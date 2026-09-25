@@ -58,7 +58,7 @@ await page.waitForTimeout(1500);
 // composite ABOVE the manager and intercept the clicks (the documented
 // focus-stealing trap from the #643 verification notes).
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   for (const id of ["tips", "stickies"]) {
     try {
       await reg.killApp(id);
@@ -68,13 +68,13 @@ await page.evaluate(async () => {
   }
 });
 await page.evaluate(async () => {
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({
     name: "E2E TinyEMU",
     backendId: "tinyemu",
     profileId: "tinyemu-linux-riscv64",
   });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 });
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
@@ -99,7 +99,7 @@ async function guestRun(cmd, settleMs = 800) {
 }
 async function readHostFile(path) {
   return page.evaluate(async (p) => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const entry = await vfs.stat(p);
     if (!entry) return null;
     return (await vfs.readBlob(p)).text();
@@ -136,7 +136,7 @@ console.log(`OK: guest write → host VFS = ${JSON.stringify(wrote.trim())}`);
 
 // ── 5. host→guest read-back through the mount ───────────────────────────────
 await page.evaluate(async (token) => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   await vfs.write("/Home/t9-host.txt", { body: token });
 }, HOST_TOKEN);
 await guestRun("cat /mnt/yore/Home/t9-host.txt > /mnt/yore/Home/t9-round.txt", 1500);
@@ -169,7 +169,7 @@ await page.waitForTimeout(800);
 const vmWin = page.locator('.yore-window[app="machines"]').last();
 await vmWin.screenshot({ path: `${SHOT_DIR}/tinyemu-9p-verified.png` });
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   for (const f of [
     "t9-ping.txt",
     "t9-mounts.txt",

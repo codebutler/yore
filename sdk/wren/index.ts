@@ -1,0 +1,259 @@
+// Persistent Wren VMs. Host methods and stdlib services stay on the caller's
+// thread; only source, output and host-call values cross the worker boundary.
+// Main remains the compatibility default. Scribe explicitly chooses worker.
+import { hostSource } from "./host-source.ts";
+import { interpretLibrarySource } from "./library-interpret.ts";
+import type { RawDebugPause } from "./debug-protocol.ts";
+import {
+  CORE_MODULE,
+  USER_MODULE,
+  attributeLine,
+  lineCount,
+  withoutShebang,
+} from "./source-lines.ts";
+import type { VMOptions, VMHost, WrenDebugPause, WrenVM } from "./types.ts";
+import {
+  renameClassDeclaration,
+  swapCompileError,
+  swapResult,
+  type SwapErrorRecord,
+} from "./hot-swap.ts";
+export type {
+  InterpretOptions,
+  VMOptions,
+  WrenDebugAction,
+  WrenDebugFrame,
+  WrenDebugger,
+  WrenDebugPause,
+  WrenDebugVariable,
+  WrenEvaluation,
+  WrenHotSwapResult,
+  WrenSetLineResult,
+  WrenStopReason,
+  WrenValueRef,
+  WrenReplaceFailure,
+  WrenVM,
+  WrenWatchdog,
+  WrenWatchdogControl,
+  WrenWatchdogOptions,
+} from "./types.ts";
+export { WATCHDOG_MESSAGE } from "./debug-protocol.ts";
+
+/** A worker stop in the caller's numbering: user lines for its own source,
+ *  bootstrap frames under "stdlib", Wren's built-in classes under "core". */
+export function attributePause(raw: RawDebugPause, offset: number): WrenDebugPause {
+  return {
+    reason: raw.reason,
+    line: attributeLine(USER_MODULE, raw.line, offset).line,
+    ...(raw.message !== undefined ? { message: raw.message } : {}),
+    frames: raw.frames.map((frame) => {
+      const at =
+        frame.module === ""
+          ? { module: CORE_MODULE, line: frame.line }
+          : attributeLine(frame.module, frame.line, offset);
+      return { ...frame, ...at, library: at.module !== USER_MODULE };
+    }),
+    globals: raw.globals,
+  };
+}
+
+export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
+  if (opts.debug && opts.thread !== "worker") {
+    throw new Error('wren: debugging needs thread: "worker"');
+  }
+  if (opts.watchdog && opts.thread !== "worker") {
+    throw new Error('wren: a watchdog needs thread: "worker"');
+  }
+  const vmRef: {
+    interpretLibrary: ((source: string) => Promise<number>) | null;
+    disposers: Array<() => void>;
+  } = {
+    interpretLibrary: null,
+    disposers: [],
+  };
+  // Keep both the wasm and the DOM/VFS graph lazy. Neither is needed merely
+  // to import createVM, and the worker never imports stdlib.ts at all.
+  const stdlib = opts.stdlib ? await import("./stdlib.ts") : null;
+  const generated = await stdlib?.stdlibBindings({
+    vmRef,
+    ...(opts.hosts ? { hosts: opts.hosts } : {}),
+  });
+  const methods: NonNullable<VMOptions["methods"]> = {
+    ...generated?.methods,
+    ...opts.methods,
+  };
+  const binMethods: NonNullable<VMOptions["binMethods"]> = {
+    ...generated?.binMethods,
+    ...opts.binMethods,
+  };
+  // Set once the bootstrap is known; see source-lines.ts. Bootstrap errors
+  // arrive while it is still Infinity, so all of them read as library lines.
+  let offset = Infinity;
+  const onError = opts.onError ?? (() => {});
+  // A hot swap's own error records go back to its caller, not to onError.
+  let captured: SwapErrorRecord[] | null = null;
+  const host: VMHost = {
+    write: opts.write ?? (() => {}),
+    onError(type, module, line, message) {
+      const at = attributeLine(module, line, offset);
+      if (captured) captured.push({ type, module: at.module, line: at.line, message });
+      else onError(type, at.module, at.line, message);
+    },
+    async call(name, arg) {
+      const result = await methods[name]?.(arg);
+      return result == null ? "" : String(result);
+    },
+    async callBin(name, bytes) {
+      const result = await binMethods[name]?.(bytes);
+      if (result == null) return new Uint8Array(0);
+      if (result instanceof Uint8Array) return result;
+      if (result instanceof ArrayBuffer) return new Uint8Array(result);
+      return new TextEncoder().encode(String(result));
+    },
+  };
+  const cleanup = () => {
+    for (const fn of vmRef.disposers.splice(0)) {
+      try {
+        fn();
+      } catch (error) {
+        console.warn("[wren] disposer threw:", error);
+      }
+    }
+  };
+  try {
+    const base = stdlib ? await stdlib.loadStdlibSource() : hostSource();
+    // An embedder's own library (Wrench's generated object model) compiles
+    // with the bootstrap, so its frames are library frames too.
+    const bootstrap = opts.library ? `${base}\n${opts.library}` : base;
+    // The first caller interpret starts just past the bootstrap. Later ones
+    // start above that, so a frame's line says which interpret compiled it.
+    const bootstrapLines = lineCount(bootstrap);
+    const modules = { ...(stdlib ? await stdlib.loadStdlibModules() : {}), ...opts.modules };
+    const debug = opts.debug;
+    const engine =
+      opts.thread === "worker"
+        ? await (
+            await import("./worker-client.ts")
+          ).createWorkerVM(
+            host,
+            bootstrap,
+            cleanup,
+            debug && {
+              offset: bootstrapLines,
+              ...(debug.stopOnErrors ? { stopOnErrors: true } : {}),
+              ...(debug.trace ? { trace: debug.trace } : {}),
+              // `offset` moves with each interpret; read it when the stop arrives.
+              onPause: (raw) => debug.onPause(attributePause(raw, offset)),
+            },
+            opts.watchdog,
+            modules,
+          )
+        : await (
+            await import("./main.ts")
+          ).createMainVM(host, bootstrap, undefined, undefined, modules);
+    offset = bootstrapLines;
+    // Each caller interpret takes the next free line range above everything
+    // already compiled into "main". See source-lines.ts.
+    let nextPad = bootstrapLines;
+    // Settles after every interpret queued so far (the engine runs them in order).
+    let quiet: Promise<unknown> = Promise.resolve();
+    const track = (run: Promise<number>) => {
+      quiet = run.catch(() => {});
+      return run;
+    };
+    let swapSerial = 0;
+    const vm: WrenVM = {
+      id: engine.id,
+      interpret: (source, interpretOpts) => {
+        const text = withoutShebang(String(source ?? ""));
+        if (interpretOpts?.library) {
+          // Glue: inside the bootstrap's range, and the caller's program stays
+          // the source user lines belong to. Debugged glue (an event dispatch)
+          // stops in the program it calls: the program's own range, never its
+          // own lines.
+          return track(
+            engine.interpret(
+              text,
+              interpretOpts.debug
+                ? {
+                    debug: true,
+                    debugOffset: offset,
+                    ...(interpretOpts.stepInto ? { stepInto: true } : {}),
+                  }
+                : undefined,
+            ),
+          );
+        }
+        const padStart = nextPad;
+        nextPad += lineCount(text);
+        offset = padStart;
+        return track(
+          engine.interpret("\n".repeat(padStart) + text, {
+            ...interpretOpts,
+            ...(interpretOpts?.debug ? { debugOffset: padStart } : {}),
+          }),
+        );
+      },
+      async hotSwap(source, className, swapOpts) {
+        const text = withoutShebang(String(source ?? ""));
+        const temp = `${className}__Swap${++swapSerial}`;
+        const renamed = renameClassDeclaration(text, className, temp);
+        if (renamed === null) {
+          return {
+            status: "compile-error",
+            line: null,
+            message: `The source does not declare class ${className}.`,
+          };
+        }
+        // Stopped in the debugger (edit and continue in break mode): the
+        // interpret that is stopped never settles until resumed, so the swap
+        // compiles and replaces on the stopped thread itself.
+        const stopped = engine.debugger?.isPaused() ? engine.debugger : null;
+        if (!stopped) await quiet;
+        // The replacement is the running program's own code, so it compiles in
+        // that program's line range: a frame in a swapped method reports the
+        // caller's line exactly as the original did. The range grows if the
+        // edit made the program longer.
+        const padStart = swapOpts?.library ? 0 : offset;
+        if (!swapOpts?.library) nextPad = Math.max(nextPad, padStart + lineCount(text));
+        const records: SwapErrorRecord[] = [];
+        captured = records;
+        let rc: number;
+        try {
+          const padded = "\n".repeat(padStart) + renamed;
+          rc = stopped
+            ? await stopped.interpretStopped(padded)
+            : await track(engine.interpret(padded));
+        } finally {
+          captured = null;
+        }
+        if (rc !== 0) return swapCompileError(records);
+        const { code, detail } = stopped
+          ? await stopped.replaceStopped(className, temp)
+          : await engine.replaceMethods(className, temp);
+        return swapResult(code, detail);
+      },
+      alive: () => engine.alive(),
+      dispose() {
+        engine.dispose();
+        cleanup();
+      },
+      ...(engine.debugger ? { debugger: engine.debugger } : {}),
+      ...(engine.watchdog ? { watchdog: engine.watchdog } : {}),
+    };
+    // Stdlib glue (Bus dispatch) is library code: compiled without the pad, so
+    // its frames stay in the bootstrap and are never blamed on the user's
+    // source. It runs after Run/REPL have flushed, so settle releases a
+    // library-only error now instead of on the next Run.
+    vmRef.interpretLibrary = (source) =>
+      interpretLibrarySource(
+        (text) => track(engine.interpret(text)),
+        source,
+        () => opts.onLibrarySettled?.(),
+      );
+    return vm;
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+}

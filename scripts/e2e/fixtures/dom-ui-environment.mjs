@@ -1,6 +1,6 @@
 import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
 import { Box, Button, Surface, Window } from "/sdk/gui/toolkit.ts";
-import { WindowBody } from "/sdk/gui/widgets/window-body.ts";
+import { WindowBody } from "/sdk/gui/internal/widgets/window-body.ts";
 import { styleSheet } from "/sdk/platform/renderer/style-rule.ts";
 import { resolveStyleSheetResource } from "/sdk/platform/renderer/dom-styles.ts";
 import { openMenu } from "/sdk/gui/menu.ts";

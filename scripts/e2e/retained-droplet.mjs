@@ -23,7 +23,7 @@ try {
   });
 
   await page.evaluate(async () => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const entry = await vfs.write("/Home/DropletProof.wren", {
       type: "wren",
       creator: "scribe",
@@ -34,7 +34,7 @@ try {
         "}",
       ].join("\n"),
     });
-    const droplets = await import("/js/scripting/droplets.ts");
+    const droplets = await import("/sdk/wren/droplets.ts");
     await droplets.runWrenEntry(entry);
   });
 

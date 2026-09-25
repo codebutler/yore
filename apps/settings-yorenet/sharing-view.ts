@@ -1,0 +1,335 @@
+// Settings → YoreNet — File Sharing + Remote Shell tabs (folded in from the
+// retired Sharing app). Each tab is a service-header band (icon tile, name,
+// one-line description, LED, labeled "Enabled" checkbox) over the service's
+// own content, which dims (opacity + no pointer events) while the service is
+// off. Writes flow through sdk/system/neighbors/identity.ts (sharing) and
+// sdk/system/shell-server/config.ts (remote shell); a folder add/remove re-
+// broadcasts hello + invalidates /Neighbors exactly like the retired app.
+// Model ops live in ./sharing-store.ts; this file is widgets + signals only.
+
+import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
+import {
+  Box,
+  Span,
+  Bold,
+  Button,
+  GhostButton,
+  Checkbox,
+  Icon,
+  Dot,
+  EmptyState,
+  each,
+  accentColor as accent,
+  foregroundColor as fg,
+  successColor as success,
+  transparentColor as transparent,
+} from "../../sdk/gui/toolkit.ts";
+import { onCleanup } from "../../sdk/gui/view.ts";
+import {
+  getSharingEnabled,
+  getSharingEnabledSync,
+  setSharingEnabled,
+  sharingEnabledProp,
+  getSharedPaths,
+} from "../../sdk/system/neighbors/identity.ts";
+import {
+  getServingEnabledSync as getShellServingSync,
+  setServingEnabled as setShellServing,
+  servingEnabledProp as shellServingEnabledProp,
+} from "../../sdk/system/shell-server/config.ts";
+import { addSharedFolder, removeSharedFolder } from "./sharing-store.ts";
+import { openFolderDialog } from "../../sdk/system/dialog.ts";
+
+export interface SharingTabsHandle {
+  fileSharingWidget: Box;
+  remoteShellWidget: Box;
+  sharingOn: ReadSignal<boolean>;
+  shellOn: ReadSignal<boolean>;
+  /** Register the ONE listener for transient status messages (Saved. /
+   *  Added … / Removed …) — view.ts surfaces them in the shared StatusBar. */
+  onNotice(fn: (text: string) => void): void;
+  refresh(): Promise<void>;
+}
+
+// A square accent-tinted icon badge — the visual anchor of each service
+// header band (mirrors settings-sharing's `iconTile()` recipe).
+function iconTile(name: string, size: number, iconSize: number): Box {
+  return new Box()
+    .flexNone()
+    .flexRow()
+    .justify("center")
+    .items("center")
+    .w(size)
+    .h(size)
+    .bg(accent(0.1))
+    .border(accent(0.35))
+    .child(new Icon(name).w(iconSize).h(iconSize).color(accent(0.9)));
+}
+
+// An LED that lights green (with a soft glow) when its signal is on and
+// rests as a hollow dim ring when off.
+function led(on: ReadSignal<boolean>): Dot {
+  return new Dot(8)
+    .bindColor(computed(() => (on.get() ? success(0.9) : transparent())))
+    .bindShadows(
+      computed(() =>
+        on.get()
+          ? [
+              { offsetX: 0, offsetY: 0, blur: 6, spread: 0, color: success(0.6) },
+              { offsetX: 0, offsetY: 0, blur: 0, spread: 1, color: success(0.5) },
+            ]
+          : [{ offsetX: 0, offsetY: 0, blur: 0, spread: 1, color: fg(0.3), inset: true }],
+      ),
+    );
+}
+
+const hint = (text: string): Span =>
+  new Span().size(13).lineHeight(1.45).color(fg(0.55)).text(text);
+
+// The header band shared by every service tab (File Sharing, Remote Shell,
+// and Web Site — see ./server-view.ts): icon + name + description on the
+// left, live LED + labeled enable checkbox on the right. Exported so
+// server-view.ts's Web Site tab reuses the exact recipe with its own
+// "Serving" checkbox label instead of duplicating it.
+export function serviceHeader(opts: {
+  icon: string;
+  name: string;
+  desc: string;
+  on: ReadSignal<boolean>;
+  tooltip: string;
+  /** Checkbox label — defaults to "Enabled"; Web Site uses "Serving". */
+  checkboxLabel?: string;
+  onToggle: (on: boolean) => void;
+}): Box {
+  return new Box()
+    .flexNone()
+    .flexRow()
+    .gap(10)
+    .items("center")
+    .padX(14)
+    .padY(12)
+    .bg(accent(0.08))
+    .borderBottom(accent(0.25))
+    .child(iconTile(opts.icon, 40, 22))
+    .child(
+      new Box()
+        .flexCol()
+        .gap(2)
+        .grow()
+        .minW(0)
+        .child(new Bold().size(18).letterSpacing(0.04).text(opts.name))
+        .child(new Span().size(14).lineHeight(1.35).color(fg(0.6)).text(opts.desc)),
+    )
+    .child(led(opts.on))
+    .child(
+      new Checkbox(opts.checkboxLabel ?? "Enabled")
+        .m(0)
+        .flexNone()
+        .tooltip(opts.tooltip)
+        .bindChecked(opts.on)
+        .onChange(opts.onToggle),
+    );
+}
+
+export function buildSharingTabs(): SharingTabsHandle {
+  // Init from the sync getters (net-fs bootstrap may already have loaded the
+  // identity record by the time this view mounts) and subscribe to the bus
+  // properties for external changes (net-fs bootstrap `quit` sets sharing
+  // off; shell-server bootstrap likewise) — same pattern as server-view.ts's
+  // `servingEnabledProp` subscription, so the LED never flashes off→on.
+  const enabled = signal(getSharingEnabledSync());
+  const shellOn = signal(getShellServingSync());
+  const folders = signal<string[]>([]);
+  let noticeListener: ((text: string) => void) | null = null;
+
+  onCleanup(sharingEnabledProp.on(() => enabled.set(getSharingEnabledSync())));
+  onCleanup(shellServingEnabledProp.on(() => shellOn.set(getShellServingSync())));
+
+  function notify(text: string): void {
+    noticeListener?.(text);
+  }
+
+  async function refreshFolders(): Promise<void> {
+    folders.set(await getSharedPaths());
+  }
+
+  async function refresh(): Promise<void> {
+    enabled.set(getSharingEnabledSync());
+    shellOn.set(getShellServingSync());
+    await getSharingEnabled(); // ensures identity is loaded — the prop subscription above updates `enabled`
+    await refreshFolders();
+  }
+
+  // ── actions ──
+
+  async function toggleSharing(on: boolean): Promise<void> {
+    await setSharingEnabled(on);
+    // `enabled` updates via the sharingEnabledProp subscription above.
+    notify(on ? "File sharing on." : "File sharing off.");
+  }
+
+  function toggleShell(on: boolean): void {
+    setShellServing(on);
+    // `shellOn` updates via the shellServingEnabledProp subscription above.
+    notify(on ? "Remote shell on (telnet :23, ssh :22, YoreNet)." : "Remote shell off.");
+  }
+
+  async function addFolder(): Promise<void> {
+    const picked = await openFolderDialog({
+      title: "Add Shared Folder",
+      folder: "/Home",
+      okLabel: "Share",
+    });
+    if (!picked) return;
+    const result = await addSharedFolder(picked);
+    if (result === "reserved") {
+      notify("Can't share " + picked + ".");
+      return;
+    }
+    if (result === "duplicate") {
+      notify("Already shared.");
+      return;
+    }
+    await refreshFolders();
+    notify("Added " + picked + ".");
+  }
+
+  async function removeFolder(path: string): Promise<void> {
+    await removeSharedFolder(path);
+    await refreshFolders();
+    notify("Removed " + path + ".");
+  }
+
+  // ── File Sharing tab ──
+
+  const fileSharingHeader = serviceHeader({
+    icon: "folder",
+    name: "File Sharing",
+    desc: "Your computer appears in /Neighbors; peers browse the folders below.",
+    on: enabled,
+    tooltip: "Enable file sharing",
+    onToggle: (on) => void toggleSharing(on),
+  });
+
+  const folderRows = each(
+    computed(() => (folders.get().length ? folders.get() : [" empty"])),
+    (path) =>
+      path === " empty"
+        ? new EmptyState("No folders shared.").padY(8)
+        : new Box()
+            .flexRow()
+            .gap(8)
+            .padY(4)
+            .padL(14)
+            .padR(10)
+            .hover((s) => s.bg(accent(0.08)))
+            .child(new Icon("folder").w(16).h(16).color(accent(0.8)).flexNone())
+            .child(new Span().grow().color(fg(0.95)).ellipsis().text(path))
+            .child(
+              new GhostButton()
+                .size(16)
+                .lineHeight(1)
+                .rounded(0)
+                .padY(0)
+                .padX(5)
+                .color(fg(0.6))
+                .hover((s) => s.color(accent(1)).border(accent(0.5)).bg(accent(0.1)))
+                .tooltip("Stop sharing")
+                .onClick(() => void removeFolder(path))
+                .child(new Icon("cancel")),
+            ),
+  )
+    .flexCol()
+    // Natural height with a scroll cap — growing this list instead pins the
+    // Add Folder row to the window bottom with a void above it (a resizable
+    // window has far more slack than the old shrink-to-fit Sharing panel).
+    .maxH(300)
+    .scrollY();
+
+  // The folders block dims (and stops taking clicks) while File Sharing is
+  // off, so the relationship to the header's checkbox reads at a glance.
+  const foldersBlock = new Box()
+    .flexCol()
+    .minH(0)
+    .gap(2)
+    .padY(10)
+    .motion(["opacity"], 120)
+    .bindOpacity(computed(() => (enabled.get() ? 1 : 0.45)))
+    .bindPointerEnabled(enabled)
+    .child(folderRows)
+    .child(
+      new Box()
+        .flexNone()
+        .flexRow()
+        .gap(8)
+        .padX(14)
+        .padT(6)
+        .child(hint("Peers can browse & drop files.").grow())
+        .child(
+          new Button()
+            .icon("plus", "Add Folder…")
+            .flexNone()
+            .onClick(() => void addFolder()),
+        ),
+    );
+
+  const fileSharingWidget = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .child(fileSharingHeader)
+    .child(foldersBlock);
+
+  // ── Remote Shell tab ──
+
+  const remoteShellHeader = serviceHeader({
+    icon: "terminal",
+    name: "Remote Shell",
+    desc: "Guests telnet (:23) / ssh (:22) in; peers open a Remote tab (consent required).",
+    on: shellOn,
+    tooltip: "Allow remote shell",
+    onToggle: (on) => toggleShell(on),
+  });
+
+  const shellAccessPanel = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .gap(8)
+    .padX(14)
+    .padY(12)
+    .motion(["opacity"], 120)
+    .bindOpacity(computed(() => (shellOn.get() ? 1 : 0.45)))
+    .bindPointerEnabled(shellOn)
+    .child(
+      hint(
+        "Telnet (:23) is plaintext; ssh (:22) is encrypted and host-keyed — prefer " +
+          "ssh where possible. Each connection prompts a one-time consent dialog " +
+          "naming the requester before any commands run.",
+      ),
+    )
+    .child(
+      hint(
+        "Off by default. SSH uses a persisted host key; with no password set, " +
+          "auth is open on the LAN (encrypted, host-keyed).",
+      ),
+    );
+
+  const remoteShellWidget = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .child(remoteShellHeader)
+    .child(shellAccessPanel);
+
+  return {
+    fileSharingWidget,
+    remoteShellWidget,
+    sharingOn: enabled,
+    shellOn,
+    onNotice: (fn) => {
+      noticeListener = fn;
+    },
+    refresh,
+  };
+}

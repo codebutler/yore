@@ -43,7 +43,7 @@ if (checkErrors() || (await checkBsod())) {
 // module and calls mod.openUrl(url, parsed) on the returned instance.
 const FAKE_PK = "a".repeat(64);
 await page.evaluate(async (pk) => {
-  const { dispatchUrl } = await import("/js/url-schemes.ts");
+  const { dispatchUrl } = await import("/sdk/system/urls.ts");
   await dispatchUrl(`chirp:user?pk=${pk}`);
 }, FAKE_PK);
 

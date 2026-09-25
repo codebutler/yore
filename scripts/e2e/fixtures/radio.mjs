@@ -1,9 +1,9 @@
-import { radioFixture } from "/sdk/gui/fixtures/radio.ts";
-import { Checkbox } from "/sdk/gui/widgets/checkbox.ts";
-import { Button } from "/sdk/gui/widgets/button.ts";
-import { Column } from "/sdk/gui/widgets/column.ts";
-import { Radio } from "/sdk/gui/widgets/radio.ts";
-import { createSemanticGroupScope } from "/sdk/gui/semantic-group-scope.ts";
+import { radioFixture } from "/sdk/gui/internal/fixtures/radio.ts";
+import { Checkbox } from "/sdk/gui/internal/widgets/checkbox.ts";
+import { Button } from "/sdk/gui/internal/widgets/button.ts";
+import { Column } from "/sdk/gui/internal/widgets/column.ts";
+import { Radio } from "/sdk/gui/internal/widgets/radio.ts";
+import { createSemanticGroupScope } from "/sdk/gui/internal/semantic-group-scope.ts";
 import { DomWidgetRenderer } from "/sdk/platform/renderer/dom-renderer.ts";
 import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
 

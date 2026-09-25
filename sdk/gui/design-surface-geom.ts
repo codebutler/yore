@@ -1,8 +1,9 @@
 // Pure DesignSurface values. All coordinates and grid steps are surface CSS pixels.
-// Array arguments are the selection, in selection order. Unselectable/locked
-// items never participate in edits; resizable:false additionally skips sizing.
+// Array arguments are the selection, in selection order. Unselectable/locked/
+// hidden items never participate in edits; resizable:false additionally skips sizing.
 // Unchanged items retain identity (including extra caller-owned fields).
-import { snapToCell } from "./drag-math.ts";
+import type { SizingMode } from "./sizing.ts";
+import { snapToCell } from "./internal/drag-math.ts";
 
 export interface DesignSize {
   width: number;
@@ -21,6 +22,38 @@ export interface DesignItem extends DesignRect {
   resizable?: boolean;
   selectable?: boolean;
   locked?: boolean;
+  /** Not drawn, not hit and never edited on the surface, yet it may stay
+   *  in the selection: another view (an outline) can still select it. */
+  hidden?: boolean;
+  /** The container item this one sits in. Its x/y are then relative to that
+   *  item's top-left, it is drawn inside it (clipped to it), and it moves and
+   *  hides with it. A missing, unknown or cyclic parent means the surface. */
+  parent?: string;
+  /** Items can be drawn into this one and dropped onto it (a frame). */
+  container?: boolean;
+  /** A container whose children FLOW (a row or column box) instead of
+   *  sitting at their x/y. Needs `container`. */
+  flow?: DesignFlow;
+  /** How each axis is sized (sdk/gui/sizing.ts): Fixed uses width/height;
+   *  Hug is the content's size, measured; Fill takes its flow container's
+   *  space (a share along the flow, stretched across it). A positioned item
+   *  that Fills has its stretched rectangle as width/height already — its
+   *  host keeps the margins. Absent = Fixed on both axes. */
+  sizing?: DesignSizing;
+}
+
+/** A flow container's layout — the toolkit's row/column box, closed. */
+export interface DesignFlow {
+  direction: "row" | "column";
+  gap: number;
+  padding: number;
+  justify: "start" | "center" | "end" | "between";
+  align: "start" | "center" | "end" | "stretch";
+}
+
+export interface DesignSizing {
+  width: SizingMode;
+  height: SizingMode;
 }
 
 export type DesignTool =
@@ -28,11 +61,41 @@ export type DesignTool =
   | { kind: "create"; token: string }
   | { kind: "interact"; id: string };
 
+/** Geometry is in the frame of the item's parent (the surface when it has
+ *  none). A `create` or `move` that carries `parent` lands in that container
+ *  (`null` = the surface): a create's rect and a move's dx/dy are then in the
+ *  NEW parent's frame (new x = old x + dx). Without `parent`, nothing changes
+ *  container — the shape a flat surface (Slide) always receives.
+ *
+ *  Flow containers: a create or move into one carries `index`, the place
+ *  among its children (not counting the moving ones) — its x/y mean nothing
+ *  there. A move OUT of a flow carries `positions`: where each item lands in
+ *  the new frame, because its stored x/y never described where it was laid
+ *  out. A resize of a flowed item only means its width/height. */
 export type DesignChange =
-  | ({ type: "create"; token: string; dragged: boolean } & DesignRect)
-  | { type: "move"; ids: string[]; dx: number; dy: number }
-  | ({ type: "resize"; id: string } & DesignRect)
-  | ({ type: "resizeSurface" } & DesignSize);
+  | ({
+      type: "create";
+      token: string;
+      dragged: boolean;
+      parent?: string | null;
+      index?: number;
+    } & DesignRect)
+  | {
+      type: "move";
+      ids: string[];
+      dx: number;
+      dy: number;
+      parent?: string | null;
+      index?: number;
+      positions?: { id: string; x: number; y: number }[];
+    }
+  | ({
+      type: "resize";
+      id: string;
+      /** The handle dragged: which axes the user sized (e/w width, n/s
+       *  height, a corner both). */
+      handle: DesignHandle;
+    } & DesignRect);
 
 export type DesignHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
@@ -53,8 +116,13 @@ export function snap(value: number, grid: number): number {
   return snapped === 0 ? 0 : snapped;
 }
 
+/** Whether a pointer can reach the item on the surface. */
+export function onSurface(item: DesignItem): boolean {
+  return item.selectable !== false && item.hidden !== true;
+}
+
 function editable(item: DesignItem): boolean {
-  return item.selectable !== false && item.locked !== true;
+  return onSurface(item) && item.locked !== true;
 }
 
 function sizeable(item: DesignItem): boolean {
@@ -114,7 +182,13 @@ export function applyResize<T extends DesignRect & Partial<DesignItem>>(
   dy: number,
   options: ResizeOptions,
 ): T {
-  if (rect.locked || rect.selectable === false || rect.resizable === false || (!dx && !dy))
+  if (
+    rect.locked ||
+    rect.selectable === false ||
+    rect.hidden ||
+    rect.resizable === false ||
+    (!dx && !dy)
+  )
     return rect;
   const west = handle.includes("w"),
     east = handle.includes("e");
@@ -189,7 +263,8 @@ export function applyResize<T extends DesignRect & Partial<DesignItem>>(
 }
 
 /** Intersecting items in source/z order. Signed marquee extents are accepted;
- * a zero-area marquee selects nothing. Locked items remain selectable. */
+ * a zero-area marquee selects nothing. Locked items remain selectable; hidden
+ * ones are not on the surface to be swept. */
 export function marqueeHits<T extends DesignItem>(items: readonly T[], marquee: DesignRect): T[] {
   if (!marquee.width || !marquee.height) return [];
   const left = Math.min(marquee.x, marquee.x + marquee.width);
@@ -198,7 +273,7 @@ export function marqueeHits<T extends DesignItem>(items: readonly T[], marquee: 
   const bottom = Math.max(marquee.y, marquee.y + marquee.height);
   return items.filter(
     (item) =>
-      item.selectable !== false &&
+      onSurface(item) &&
       item.x <= right &&
       item.x + item.width >= left &&
       item.y <= bottom &&
@@ -214,6 +289,42 @@ function union(items: readonly DesignRect[]): DesignRect {
     y,
     width: Math.max(...items.map((item) => item.x + item.width)) - x,
     height: Math.max(...items.map((item) => item.y + item.height)) - y,
+  };
+}
+
+/** One uniform delta every item can take inside its own frame. Items that do
+ *  not share a parent cannot be unioned: their x/y belong to unrelated
+ *  frames, and one shared bounds freezes or mis-clamps the group. The result
+ *  is the intersection of each item's allowable delta. An axis an item is too
+ *  large for, or whose ranges do not overlap, freezes for the whole selection. */
+export function clampSharedDelta(
+  placed: readonly { readonly item: DesignItem; readonly bounds: DesignRect }[],
+  dx: number,
+  dy: number,
+): { dx: number; dy: number } {
+  const movable = placed.filter((entry) => editable(entry.item));
+  if (!movable.length || (!dx && !dy)) return { dx: 0, dy: 0 };
+  let minX = -Infinity;
+  let maxX = Infinity;
+  let minY = -Infinity;
+  let maxY = Infinity;
+  let freezeX = false;
+  let freezeY = false;
+  for (const { item, bounds } of movable) {
+    if (item.width > bounds.width) freezeX = true;
+    else {
+      minX = Math.max(minX, bounds.x - item.x);
+      maxX = Math.min(maxX, bounds.x + bounds.width - item.x - item.width);
+    }
+    if (item.height > bounds.height) freezeY = true;
+    else {
+      minY = Math.max(minY, bounds.y - item.y);
+      maxY = Math.min(maxY, bounds.y + bounds.height - item.y - item.height);
+    }
+  }
+  return {
+    dx: freezeX || minX > maxX ? 0 : clamp(dx, minX, maxX),
+    dy: freezeY || minY > maxY ? 0 : clamp(dy, minY, maxY),
   };
 }
 
@@ -391,4 +502,156 @@ export function centerInSurface<T extends DesignItem>(
   return items.map((item) =>
     editable(item) ? changed(item, { ...item, x: item.x + dx, y: item.y + dy }) : item,
   );
+}
+
+// ── Nesting ──────────────────────────────────────────────────────────────
+// Items name their container with `parent`; their x/y are in its frame. The
+// helpers below resolve that tree once per call: an unknown, self or cyclic
+// parent is the surface, so every item has exactly one place.
+
+/** Each item's effective parent id (null = the surface). */
+export function parentsOf(items: readonly DesignItem[]): Map<string, string | null> {
+  const ids = new Set(items.map((item) => item.id));
+  const parent = new Map<string, string | null>();
+  for (const item of items) {
+    const up = item.parent;
+    parent.set(item.id, up !== undefined && up !== item.id && ids.has(up) ? up : null);
+  }
+  for (const item of items) {
+    const seen = new Set<string>([item.id]);
+    let cursor = parent.get(item.id) ?? null;
+    while (cursor !== null) {
+      if (seen.has(cursor)) {
+        parent.set(item.id, null);
+        break;
+      }
+      seen.add(cursor);
+      cursor = parent.get(cursor) ?? null;
+    }
+  }
+  return parent;
+}
+
+/** Whether `id` is `ancestor` or sits (at any depth) inside it. */
+export function isWithin(
+  parents: ReadonlyMap<string, string | null>,
+  id: string,
+  ancestor: string,
+): boolean {
+  for (let cursor: string | null = id; cursor !== null; cursor = parents.get(cursor) ?? null)
+    if (cursor === ancestor) return true;
+  return false;
+}
+
+/** The item's rectangle in surface coordinates. `rectOf` supplies each
+ *  item's own (parent-relative) rect — a gesture's preview, say. */
+export function absoluteRect<T extends DesignItem>(
+  items: readonly T[],
+  id: string,
+  rectOf: (item: T) => DesignRect = (item) => item,
+  parents: ReadonlyMap<string, string | null> = parentsOf(items),
+): DesignRect | null {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const item = byId.get(id);
+  if (!item) return null;
+  const own = rectOf(item);
+  let x = own.x,
+    y = own.y;
+  for (let up = parents.get(id) ?? null; up !== null; up = parents.get(up) ?? null) {
+    const rect = rectOf(byId.get(up)!);
+    x += rect.x;
+    y += rect.y;
+  }
+  return { x, y, width: own.width, height: own.height };
+}
+
+function inside(rect: DesignRect, x: number, y: number): boolean {
+  return x >= rect.x && y >= rect.y && x <= rect.x + rect.width && y <= rect.y + rect.height;
+}
+
+/** The innermost, topmost item under the surface point that `accept` takes.
+ *  Children are above their container and clipped to it, so a point outside
+ *  a container never reaches its children; a hidden item hides its subtree.
+ *  `enter` decides whether a container's children are searched at all. */
+export function hitItem<T extends DesignItem>(
+  items: readonly T[],
+  x: number,
+  y: number,
+  accept: (item: T) => boolean = onSurface,
+  enter: (item: T) => boolean = () => true,
+): T | undefined {
+  const parents = parentsOf(items);
+  const search = (container: string | null, ox: number, oy: number): T | undefined => {
+    const level = items.filter((item) => parents.get(item.id) === container);
+    for (let i = level.length - 1; i >= 0; i--) {
+      const item = level[i]!;
+      if (item.hidden) continue;
+      const rect = { x: ox + item.x, y: oy + item.y, width: item.width, height: item.height };
+      if (!inside(rect, x, y)) continue;
+      const inner = enter(item) ? search(item.id, rect.x, rect.y) : undefined;
+      if (inner) return inner;
+      if (accept(item)) return item;
+    }
+    return undefined;
+  };
+  return search(null, 0, 0);
+}
+
+/** The container an item dropped (or drawn) at the surface point lands in:
+ *  the innermost visible container under it that is neither moving nor
+ *  inside something that is. Null is the surface. */
+export function dropTarget<T extends DesignItem>(
+  items: readonly T[],
+  x: number,
+  y: number,
+  moving: ReadonlySet<string> = new Set(),
+): T | null {
+  const parents = parentsOf(items);
+  const moved = (item: T) => [...moving].some((id) => isWithin(parents, item.id, id));
+  return (
+    hitItem(
+      items,
+      x,
+      y,
+      (item) => item.container === true && !moved(item),
+      (item) => !moved(item),
+    ) ?? null
+  );
+}
+
+/** Where a drop at `point` (in the flow container's frame) lands among its
+ *  children, laid out at `rects` in flow order: the number of children whose
+ *  middle along the flow lies before the point. */
+export function flowIndex(
+  rects: readonly DesignRect[],
+  direction: DesignFlow["direction"],
+  point: { x: number; y: number },
+): number {
+  const at = direction === "row" ? point.x : point.y;
+  return rects.filter((r) =>
+    direction === "row" ? r.x + r.width / 2 < at : r.y + r.height / 2 < at,
+  ).length;
+}
+
+/** The insertion line for `index`: halfway into the gap before that child
+ *  (or after the last), across the container's content, in its frame. */
+export function flowInsertion(
+  rects: readonly DesignRect[],
+  flow: DesignFlow,
+  container: DesignSize,
+  index: number,
+): DesignRect {
+  const row = flow.direction === "row";
+  const before = rects[index - 1];
+  const after = rects[index];
+  const main = after
+    ? (row ? after.x : after.y) - (before ? flow.gap / 2 : Math.min(flow.gap, flow.padding) / 2)
+    : before
+      ? (row ? before.x + before.width : before.y + before.height) + flow.gap / 2
+      : flow.padding;
+  const cross0 = flow.padding;
+  const crossSize = Math.max(0, (row ? container.height : container.width) - flow.padding * 2);
+  return row
+    ? { x: main - 1, y: cross0, width: 2, height: crossSize }
+    : { x: cross0, y: main - 1, width: crossSize, height: 2 };
 }

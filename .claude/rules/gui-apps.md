@@ -5,9 +5,9 @@ path (template.html + style.css + DOM code) is **fully retired** — no app
 remains on it, and the `check-classic-path` gate (wired into `bun run
 typecheck`) fails CI if a `customElements.define`, a per-app template.html/
 style.css, or a `loadTemplate`/template-loader use reappears. Every file of a
-new app is `.ts` — stores, helpers, everything, not just the view (`manifest.ts`
-is the one `.js`, a registry-loaded literal). The root `tsconfig.json` strictly
-checks all `.ts` under `js/` automatically, so a breaking change to the toolkit
+new app is `.ts` — manifest, stores, helpers, everything, not just the view. The
+root `tsconfig.json` strictly checks every `.ts` under `apps/`, `shell/` and
+`sdk/` automatically, so a breaking change to the toolkit
 or any imported seam FAILS `bun run typecheck` instead of surfacing at runtime —
 `.js` app code is invisible to that safety net (jsconfig checks it loosely).
 calc, tasks, and glyphs are the reference apps (PR #391 is the founding change).
@@ -23,12 +23,12 @@ focus, caret, and scroll survive an update.
 
 ```
 vendor/solid            ← reactive engine (nothing imports this directly)
-sdk/gui/reactive.ts     ← the seam: signal/computed/effect + owner tree
+sdk/std/signal.ts       ← the seam: signal/computed/effect + owner tree
 sdk/gui/toolkit.ts      ← widget classes + reactive bindings (no browser API)
 sdk/platform/renderer/ ← private DOM/native realization
 sdk/gui/view.ts         ← mountView + cx (views are FUNCTIONS)
-js/gui-app.ts           ← the one bridge to pc's yore-window machinery
-js/apps/<name>/         ← your app: index.ts (lifecycle) + view.ts (UI)
+sdk/system/windows/toolkit-app.ts           ← the one bridge to pc's yore-window machinery
+apps/<name>/            ← your app: index.ts (lifecycle) + view.ts (UI)
 ```
 
 Three code kinds, one rule each:
@@ -43,7 +43,7 @@ Three code kinds, one rule each:
 ## File layout & registration
 
 ```
-js/apps/<name>/
+apps/<name>/
   manifest.ts   — module: () => import("./index.ts")   (no styles/template keys)
   index.ts      — lifecycle-only: create() → toolkitApp(opts, build, hooks)
   view.ts       — the UI: <name>View(cx) setup fn + build<Name>View(window)
@@ -56,7 +56,7 @@ js/apps/<name>/
   fluent methods resolved to inline style; pseudo-states are JS-composed
   refinements (`.hover(s => s.bg(...))`), not CSS rules.
 - **Every app file is covered automatically.** `tsconfig.nodom.json` includes
-  all `js/apps/**/*.ts(x)` and `scripts/check-app-nodom.mjs` permits no driver
+  all `apps/**/*.ts(x)` and `scripts/check-app-nodom.mjs` permits no driver
   exceptions. `tsconfig.drivers.json` is deleted. If app code needs a native
   implementation, add a typed capability contract and put its realization in
   `sdk/platform/renderer/` or `sdk/platform/vendors/`.
@@ -70,7 +70,7 @@ HTMLElement — using it fails the gate). What you use instead:
 
 - **Body content** → NAMED widgets only. App code never passes a tag name —
   `new Widget("span")` / `new Widget("yore-sidebar-item")` are banned in
-  `js/apps/**/*.ts` (the toolkit-purity gate, `scripts/check-toolkit-purity.mjs`,
+  `apps/**/*.ts` (the toolkit-purity gate, `scripts/check-toolkit-purity.mjs`,
   wired into `bun run typecheck`). Generic containers are `Box` (div) and
   `Span` (inline); text semantics are `Para`/`Paragraph`, `Heading(level)`, `Bold`,
   `InlineCode`, `CodeBlock`, `Article`; forms are `Form`/`Fieldset`/`Legend`/
@@ -83,7 +83,7 @@ HTMLElement — using it fails the gate). What you use instead:
   `inText`), `activate`, geometry commands, and typed frame events. Apps never
   receive a frame host or renderer handle.
 - **Popups/menus/dialogs** → `sdk/gui/menu.ts` (`openMenu`/`openContextMenu`)
-  / `js/dialog.js` as usual; anchor from the `ClickInfo` bounds the event
+  / `sdk/system/dialog.ts` as usual; anchor from the `ClickInfo` bounds the event
   carries (`onClick((e) => openMenu({ x: e.left, y: e.bottom, … }))`) — never
   from a held element.
 - **Canvas/graphics** → `Canvas`/`VectorCanvas` closed value APIs. Apps submit
@@ -97,7 +97,7 @@ HTMLElement — using it fails the gate). What you use instead:
   realized only below `sdk/platform/`. No `hostEl`, `attachPlatform`, generic
   host, structural browser stand-in, cast through `unknown`, or app-local DOM
   driver is permitted.
-- Network (`fetch`), timers, `js/` service modules (stores, bus, vfs) — fine,
+- Network (`fetch`), timers, public `sdk/` service modules (stores, bus, files) — fine,
   they're not DOM. Keep stores importable headless per the bun-test rule.
 
 ## Views are UI-only — NO data-model code in view.ts
@@ -105,7 +105,7 @@ HTMLElement — using it fails the gate). What you use instead:
 view.ts contains widget construction, signal wiring, and event → action
 dispatch. NOTHING else. Anything you could review without knowing a widget
 exists belongs in `store.ts` (per-app state + operations, headless-importable
-per the bun-test rule) or a shared `js/` service: history stacks, URL
+per the bun-test rule) or a shared public `sdk/` service: history stacks, URL
 normalization, VFS walks, publish/mirror logic, corpus lookups, persistence.
 The store exposes plain functions/signals; the view consumes them. (Issue
 #438 drove this rule in: spin's mirrorTree, omnia's history, surf's URL
@@ -135,7 +135,146 @@ unwound into stores — the audit that closed it is the reference for what
   `containLayout()` + a `viewportHydrator` (one shared IntersectionObserver;
   tiles attach their image/mask on viewport entry and release it on exit).
 
+## Toolbars carry tools, not system commands
+
+**No app has a toolbar button for Undo, Redo or History; for the clipboard
+(Cut, Copy, Paste, Paste Special, Duplicate); or for Print, Options/
+Preferences/Settings or Help.** Those are the same in every app, so every app
+puts them in the same three places:
+
+- **The titlebar menu.** A document window's menu already has Undo/Redo/
+  History/Revert (`sdk/system/documents.ts`); an app adds its own rows (Print…,
+  a Card ▸ submenu) through `extraMenuItems`. A non-document window gets a
+  titlebar menu with `titleMenu: true` (on `toolkitApp` or
+  `mountToolkitWindow`) plus `installAuxiliaryTitleMenu(win, items)` — Tasks'
+  Print… and Buzz's Preferences… are the small examples. Give a row its
+  shortcut (`shortcut: "Ctrl+P"`) so the menu teaches the key.
+- **The right-click menu** of the object the command acts on, where the app
+  has an object model — Slide's card menu carries Undo/Redo and New/
+  Duplicate/Delete Card. If clipboard commands were only on the toolbar and
+  the main content has no right-click menu, add one (`openContextMenu`).
+- **A keyboard shortcut**, bound to the same action/function the menus call
+  (one source: `cx.action` + `cx.bindKeys`, or the driver method both call).
+
+Toolbars carry only the app's own tools and domain commands: formatting,
+Insert Clipart, New Card, Play, Publish, Find, Back/Forward. A domain command
+whose word happens to be on the list is not the system command — Machines'
+per-VM Settings, Beacon's "Copy a link to your feed", Mail's Reply (which
+wears the undo glyph). A Win32-style **menubar** of `MenuButton`s (Flash,
+Retro: File / Movie / Help) is a menubar, not a toolbar; its Help menu stays.
+
+**Exception: games**, where Undo is a game move (Solitaire) — it may stay a
+button.
+
+`apps/toolbar-rule.test.ts` enforces this statically: it fails when a
+button's tooltip (`.tooltip("…")`, a `tip:` option, or a
+`helper("icon", "Tooltip", …)` factory call) names one of the commands, with
+an app-level exemption list (games) and a per-button allowlist for domain
+commands. Menu rows are not scanned — that is where the commands belong.
+
+**Global vs. per-tab.** An app whose window hosts different kinds of document
+(Wrench's Design and Code tabs) keeps its main toolbar for commands that apply
+whatever is in front (Wrench: Start, End, the debugger while a program
+runs) and gives each tab its own toolbar above its content for the
+commands that only apply there. Commands that only matter in one state show
+only then (`bindVisible`) — Wrench's Break/Step buttons exist while a program
+runs, Apply Code Changes while edits are pending. Prefer a standard key over a
+button: Cut/Copy/Paste/Duplicate/Delete live on the right-click menu and their
+keys, not on a tab toolbar either.
+
+**Menu buttons — the caret standard.** A toolbar icon button that opens a menu
+is `new ToolButton().icon(name).tooltip(label).ariaLabel(label).menu(() =>
+items)`. Setting the menu is what marks it (`semantics.hasPopup: "menu"`), and
+the renderer — DOM and Skia, from the shared `MENU_CARET` geometry — draws the
+small down-arrow (`img/icons/yore/menu-caret.svg`) in the button's corner. No
+label, and an app never draws a caret itself. The items are read
+on every open, so checkmarks and enablement are current; the button stays held
+down while its menu is open; click, Enter, Space and Down open it. Group many
+related commands behind a few menu buttons instead of a row of icons (Wrench's
+Order▾/Align▾/Size▾/Spacing▾/Center▾, the Code tab's
+Bookmarks▾). A labeled menubar item is `MenuButton` (Flash, Retro).
+
+**Labeled pickers.** A toolbar button that shows a current CHOICE and opens a
+menu of the others (Wrench's `Run: Form1▾` startup object, a configuration)
+is `new ToolButton().dropdown().bindText(label).menu(() => items)`.
+`dropdown()` declares `paint.menuCaret: "trailing"` and reserves right padding;
+both renderers draw the caret after the label (`MENU_CARET_TRAILING`). Mark
+the chosen row with `indicator: "radio"` + `current`, and head the menu with
+`{ header }` naming the setting. A `MenuButton` (File, Help) never takes it.
+
+**Panels▾.** An app with a `DockLayout` offers one Panels▾ menu button whose
+menu is `dock.viewMenuItems()` — one checkable row per registered panel
+(checked while open; choosing it toggles the panel) plus Reset Layout — never a
+toggle button per panel. It is `dock.panelsButton(shortcut?)` (the standard
+icon menu button with the caret; pass the hint if the app binds a key), and it
+is the LAST child of the app's status bar, at its trailing edge — never on a
+toolbar, which carries the app's tools. Burst and Wrench place it there.
+
+**Overflow.** `Toolbar` handles a narrow window itself: trailing buttons move
+into a » menu button (the caret standard) and come back when there is room.
+Only `ToolButton`s (a row, or a submenu if the button has a menu) and
+`ToolbarSeparator`s overflow; another widget (a `Select`) stops it, and a
+`Spacer` is skipped. The overflowed buttons are held, not hidden, so an app's
+own `bindVisible` keeps working, and choosing a row presses the real button.
+Nothing to write in the app. `localStorage["yore.toolbar.overflowDebug"]="1"`
+traces each reflow (`[toolbar-overflow]`). **Pinned trailing items:** a widget
+with no menu form placed after the toolbar's LAST `Spacer` (Wrench's search
+field) stays at the end instead of stopping overflow. Give it a width and a
+smaller `minW`: flex shrinks it first as the toolbar narrows, then the buttons
+before the Spacer move into », its width held in reserve.
+
+**Command palette.** Every app with a titlebar menu can offer a palette for
+free: `openQuickOpen` takes `modes: [{ prefix: ">", items }]` (a query that
+starts with the prefix searches that list) and an initial `query`, and
+`sdk/system/command-palette.ts`'s `windowCommands(window, cx)` gathers the window's
+commands — the titlebar menu's rows (document or auxiliary menu, submenus
+walked, disabled rows left out, each with its path and key hint) plus the
+view's labeled actions — as rows via `commandItems` (`sdk/gui/commands.ts`).
+Give `cx.action(name, run, { label, icon?, shortcut? })` a label only for a
+command no menu row carries (Wrench's Save Now); a label and a menu row are
+merged by label. Mark a data submenu `noPalette: true` (Recents, Revert to)
+so its rows are not listed as commands. Bind ⌘/Ctrl+Shift+P to open it with
+`query: ">"`. Wrench is the first consumer: its toolbar search field opens
+one palette over its symbols (Ctrl+T's list) with `>` for commands.
+
+**Shortcut hints.** Every toolbar tooltip and menu row names its key —
+`ToolButton.shortcut(hint)` reads "Start (F5)"; a menu row takes `shortcut:`.
+Derive the hint, never hand-write it: `cx.shortcut(action)` for a
+`cx.bindKeys` keymap, `formatShortcut(chord)` for a chord from an app's own
+table (Wrench's `WRENCH_SHORTCUTS`, tested against its key mapper), and
+`standardShortcut("undo" | "redo" | "cut" | "copy" | "paste" | "select-all" |
+"find" | "print")` for the shared editing commands (`sdk/gui/shortcuts.ts`).
+They spell keys for the platform — "Ctrl+Shift+F8" elsewhere, "⌃⇧F8" and
+"⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y elsewhere); `shell/main.ts` sets the
+platform at boot. The document menu's Undo/Redo rows use them.
+
 ## Widgets: use the defaults, grow the toolkit
+
+- **Size each axis with `widthSizing` / `heightSizing`** (`sdk/gui/sizing.ts`,
+  Figma's resizing modes): `Sizing.fixed(n, { min?, max? })`, `"hug"` (the
+  content's size) or `"fill"` (the container's space — a share of a row's
+  free space along it, `Sizing.fill({ share })`, stretched across it; the
+  container's full size in a block; between the left/right offsets when
+  positioned). The value is kept on the widget and resolved by the kernel
+  into the flex/box primitives both renderers already realize, again
+  whenever the widget is re-parented or its container's `mode`/`align`
+  changes — so it is correct in a row, a column, a block or a positioned
+  box without the caller knowing which. A Fill child of a container that
+  Hugs the same axis Hugs (Figma's rule). It owns width/grow/shrink/basis/
+  alignSelf/min/max on its axes: do not also hand-set them. `fill()`,
+  `grow()`, `flexNone()` stay as the low-level flex primitives for the
+  existing call sites. `DesignSurface` items take the same modes
+  (`sizing: { width, height }`), and its flow boxes are in flow so a
+  hugging container sizes to its children. Tests with real geometry:
+  `sdk/gui/sizing.test.ts` (Yoga) — Fill sharing, Hug, min/max, nesting.
+- **A box's content alignment is `textAlign` (x: left/center/right/justify)
+  + `verticalAlignment` (y: top/middle/bottom)**, a closed layout value both
+  renderers realize (DOM: block `align-content`; a native button, which
+  always centres, becomes a flex row that keeps its caption's spaces;
+  Skia: the text's paint offset, a block's children as a group). A check
+  control maps it onto its row. The CSS `vertical-align` method is
+  `lineAlign()` (an inline box on its line, a table cell's content) — not
+  box alignment; do not reach for it to centre text in a box.
 
 - **`Widget.inert(on = true)` / `bindInert(signal)` exclude the whole subtree
   from focus, pointer interaction and accessibility without changing its paint
@@ -144,16 +283,52 @@ unwound into stores — the audit that closed it is the reference for what
   `noPointer()` only affects pointers and does not stop Tab or programmatic
   focus. Popover uses inert while awaiting placement and during dismissal.
 
+- **`Widget.onKeyStroke(sample)` / `onFocusChange(focused)`** report key
+  strokes and focus changes on a widget OR anything inside it (keys and focus
+  bubble from the focused widget) as immutable values: `kind`, `key`,
+  `code`, `keyCode` (0 when the platform has none), `repeat`, `composing`,
+  `inText` and the four modifiers. Return a response (`{ type: "consume" }`)
+  to stop the key. Wrench's running form wires every control's host box with
+  them to raise `KeyDown(keyCode, shift)`, `GotFocus`…; `Window` is a widget,
+  so `window.onKeyStroke` hears every key in its content. `Window.onKey`
+  stays the frame-level keymap hook.
+
 - **`DesignSurface`** hosts real inert widgets on a retained artboard, with
   selection, marquee, eight-handle resize, grid snapping and immutable
-  gesture proposals. The app commits document changes; `interact` routes
+  gesture proposals. **Nesting:** an item with `container: true` accepts
+  others; an item naming it as `parent` has x/y in its frame, is drawn inside
+  its wrapper (clipped to it) and moves/hides with it. A click hits the
+  innermost item; a create drawn over a container, and a move dropped on one,
+  carry `parent` (`null` = the surface) with the rect / dx·dy in the NEW
+  parent's frame; a move that stays put omits it, so a flat surface (Slide)
+  sees exactly the old shapes. A marquee sweeps only surface-level items. The
+  pure helpers are `parentsOf`/`absoluteRect`/`hitItem`/`dropTarget` in
+  `design-surface-geom.ts`. **Flow mode:** a container with `flow`
+  (`{ direction, gap, padding, justify, align }`) lays its children out in
+  the toolkit's row/column box (no layout engine of the surface's own); a
+  child's `flex` (`{ grow, stretch }`) sizes it — `grow` 0 keeps its
+  width/height along the flow. Flowed items are hit and outlined where the
+  renderer laid them out (measured). A create or move into a flow carries
+  `index` (an insertion line shows where); a move out of one carries
+  `positions` in the new frame; a flowed item's resize means only its size.
+  `flowIndex`/`flowInsertion` are the pure helpers. `grid(step)` + `showGrid(on)` + `snap(on)` are
+  independent (dots can show while gestures land on any pixel; Alt always
+  bypasses snap). A `hidden` item is not drawn, hit, swept by the marquee,
+  given chrome or moved by a gesture, yet stays in the selection another view
+  (an outline) put it in. It has no surface grip — a host that lets the user resize
+  the artboard puts it in an `Artboard`. The app commits document changes; `interact` routes
   input to exactly one child. `SlideObjectView` and `SlidePaintLayer` are
-  its first content capabilities and, since S4, Slide's default author view
-  (`localStorage["yore.slide.designSurface"]="0"` opts back into the old
-  `Slide`-widget author path until S5 deletes it).
+  its first content capabilities and Slide's only author view: the old
+  renderer-owned author path (`DomSlideSurface` selection/drag/edit code and
+  the `yore.slide.designSurface` flag) was deleted in S5. `Slide` is now the
+  player only (in-window Play, Present, PDF); do not put authoring back in it.
   `SlideObjectView.bindEditing(signal)` edits a text object in place while it
   is the `interact` item (the artboard un-clips; the item's own presses never
   dismiss); the result arrives as an `onTextEdit` value.
+  `overlay(widget | null)` puts a layer above the chrome and capture layers,
+  filling the surface, for a designer MODE that takes the pointer (Wrench's
+  Tab Order view: numbered badges, clicks renumber). The caller maps press
+  positions to items itself; replacing or clearing the overlay disposes it.
 
 - **A Window IS its content root — style it in one chain.** `cx.window` is an
   ordinary widget for composition: `window.flexCol().fill().bg(windowColor())
@@ -233,23 +408,136 @@ unwound into stores — the audit that closed it is the reference for what
   pre-widget storage key over once. Do not hand-roll a visibility key + a
   write-back effect; nothing stored leaves the app's default alone, so
   adopting it never changes a fresh profile.
+- **Tool palettes use `ToolPalette`; fixed-size artboards use `Artboard`.**
+  Never hand-roll a tool grid, a tool strip of `IconButton`s, a toolbar of
+  selected `ToolButton`s standing in for tools, a canvas host with resize
+  grips, or a padded stage around a fixed-size surface. Brush, Burst and Slide
+  are the consumers; Wrench adopts both next.
+  - **`ToolPalette`** (`sdk/gui/internal/widgets/tool-palette.ts`) — groups of 32×32
+    bevelled icon buttons laid out `columns`-up (default 2), a rule between
+    groups, Brush's face (Win95 bevel, accent 0.1 hover, accent 0.22 active),
+    and an `options(widget, { visible? })` slot under a rule for what belongs
+    to the tools (Brush's size pips, Slide's paint colour and size). Items are
+    `{ id, icon, label, shortcut? }` tools, `{ kind: "action", …, onPress }`
+    commands (Burst's Place image, Slide's Insert Clipart) and `{ kind:
+    "toggle", …, pressed, onToggle }` options (Burst's Snap) — one face for
+    all three. Selection is value-only: pass the active tool as `value`, get
+    picks from `onPick`, write the pick back yourself. A group given as `{
+    items, value, onPick, visible? }` is its OWN selection set — sub-tools
+    that belong to one tool (Slide's paint tools, shown only in Paint).
+    `shortcut` is a HINT in the tooltip ("Pencil (P)"); the key itself stays
+    bound in the app's keymap. `onLock(tool)` reports the second click of a
+    double-click on a main-set tool (after its pick) so a designer can keep
+    the tool armed — Wrench's sticky Toolbox tool — and `locked` (a signal of
+    that tool) gives its button a solid accent border. Keyboard: ONE tab stop (the active tool),
+    arrows rove focus 2-D across groups (skipping hidden ones), Home/End jump,
+    Enter/Space activate — moving focus never changes the tool (WAI-ARIA
+    toolbar pattern), and the palette consumes those keys so a window-level
+    arrow nudge does not also fire. Glyphs must not repeat anywhere in one
+    palette (sub-groups included). **A tool palette is a dock panel when the
+    app already has dock panels; otherwise fixed.** Fixed (Brush, Slide): place
+    it with a margin (`.m(6)`) at the window's left, stretched to the work
+    area's height. Docked (Wrench's Toolbox, Burst's Tools): declare it as a
+    `DockLayout` panel in a narrow left column of the default layout (Burst:
+    `dockTabs(["tools"])` at 88px — the 2-up grid plus the `.m(6)` margins), so
+    it closes, re-docks, auto-hides and floats like the other panels and a
+    layout stored before it existed reconciles it into that default spot.
+    A docked palette also passes **`views: { persistKey }`**: a list/icons
+    `ViewToggle` at its top (stored under `yore-tool-palette.<key>.view`,
+    icons by default), icon view filling the panel with an auto-fill grid of
+    32px tiles (columns follow the width — `columns` is ignored — and so do
+    Up/Down), list view one row per tool with its name. The toggle takes the
+    `bulletlist` and `grid-2x2` glyphs, so the palette's items must not
+    (Burst's Snap moved to `wrench-align-grid` for this). The toggle's two
+    buttons are ordinary Tab stops ahead of the tools' one roving stop. A
+    fixed palette leaves `views` out and stays the N-up grid it was.
+  - **`Artboard`** (`sdk/gui/internal/widgets/artboard.ts`) — Brush's sunken,
+    scrollable client area hosting ONE fixed-size surface 1px inside the
+    bevel, top-left. `.surface(widget)` places it (absolutely positioned
+    content resolves against the surface box), `.bindSize(signal<{ width,
+    height }>)` sizes it, `.resizable({ edges?, min?, max?, snap? })` adds
+    right/bottom/corner handles that appear when the pointer comes within 28px,
+    and `.onSurfaceResize(({ width, height, phase }) => …)` reports `preview`
+    (a dashed outline shows the proposal), `commit` (possibly the unchanged
+    size) and `cancel` (the starting size, on a lost pointer or when the handles are removed mid-drag). Proposals snap,
+    then clamp. **The widget never resizes itself:** apply a commit by writing
+    the size signal and recording your own undo. It self-grows like
+    `SplitView`. It is a `Box`, so a host whose surface paints the window
+    colour tints the backdrop with `.bg(…)` to keep the edge visible.
+    `.surfaceMargin(px)` moves the surface off the bevel (default 1px, Brush's;
+    Wrench uses one grid cell). `.bindSurfaceInsets(signal<{ left, top, right,
+    bottom }>)` declares a decoration the surface draws around its bound size
+    (a window frame around a form): size, snap, limits and reports stay the
+    INNER box's, while the stage, the drag outline and the handles grow to the
+    decoration's outer edge. Slide's author card sits in one at
+    `surfaceMargin(20)`; its handles are HyperCard's Stack Info ▸ Resize
+    (`snap: 10`, 160×120 to 1920×1200), off for a read-only YoreLink peer, and
+    the status bar reads the proposed size out while a drag runs. **Burst** hosts its
+    `VectorCanvas` on one too: the model owns `doc.width/height`, a handle
+    commit goes through Burst's `commitDoc` (one undo step, anchored top-left
+    so objects keep their coordinates), the status bar reads the proposal out
+    while dragging, and a read-only peer window gets `.resizable(false)`.
+    `VectorCanvas`'s `checker` appearance draws no backdrop of its own — the
+    Artboard is the backdrop.
+  - **Wrench uses both (F3).** Its Toolbox is a 2-up `ToolPalette({ label:
+    "Toolbox", … })` — a Pointer tool plus one tool per `CONTROL_TYPES` entry,
+    `value` computed from `store.tool`, `onLock`/`locked` for the sticky
+    (double-clicked) tool — and its form sits in an `Artboard`
+    (`.resizable({ snap: GRID, min: FORM_MIN })`, backdrop tinted because the
+    form paints the window colour). A handle `preview` drives a view-local
+    size override so the form follows the drag; `commit` is
+    `store.resizeForm(w, h)` (one undo step); `cancel` drops the override.
+    DesignSurface no longer has a surface grip of its own (`surfaceResizable`
+    and the `resizeSurface` change are gone): the Artboard's handles are the
+    one surface-resize implementation.
+  - **`WindowFramePreview`** (`sdk/gui/internal/widgets/window-frame-preview.ts`) — a
+    PICTURE of an application window's frame around one client widget, for
+    designers. The titlebar, caption buttons and grip are built by the same
+    `buildWindowChrome` real windows use, the box wears `FRAME_DEFAULTS` and
+    the bottom rule is `FRAME_EDGE`, so a chrome/theme change reaches both —
+    never hand-roll a titlebar lookalike. `.bindLook(signal<WindowFrameLook>)`
+    takes a closed value (`title`, `active?`, `border?: "sizable" | "fixed" |
+    "dialog" | "tool" | "none"`, `utility?`, `close?`/`minimize?`/`maximize?`/
+    `collapse?`); a title-only change retitles in place, anything else rebuilds
+    the chrome while the client subtree stays live. `.bindClientSize(signal)`
+    is the BODY size (the frame is drawn around it); `.insets` is a signal of
+    the frame's metrics — feed it to `Artboard.bindSurfaceInsets`.
+    `windowFrameFlags(look)` returns the mount flags (`noResize`, `noTitlebar`,
+    `noClose`, …) for the same look: mount the real window with them so the
+    two cannot disagree (Wrench's run window does, via `form-chrome.ts`). It
+    registers with nothing (no window manager, taskbar, focus or stacking);
+    its buttons are inert and its titlebar does not drag — a titlebar press is
+    reported by `.onTitlebarPress(fn)` (Wrench selects the form). No caption
+    icon: Yore's frame shows one only for document windows.
+
 - **`SplitView` stays the default for every ordinary app; `DockLayout` is
   reserved for IDE-class tool apps where rearranging panels is part of the
   work — today that is Burst and (later) Wrench, and nothing else.** A sidebar,
   a rail, master/detail, an editor with a console or preview: all `SplitView`.
   Do not reach for `DockLayout` to build a sidebar. `DockLayout`
-  (`sdk/gui/widgets/dock-layout.ts`) renders a pure, bun-tested arrangement
-  value (`sdk/gui/dock-layout-model.ts` — `split | tabs | center`, one fixed
+  (`sdk/gui/internal/widgets/dock-layout.ts`) renders a pure, bun-tested arrangement
+  value (`sdk/gui/internal/dock-layout-model.ts` — `split | tabs | center`, one fixed
   center that never docks): declare panels once with `.panel({ id, title,
   icon?, content, headerTools?, closable?, minWidth? })` and the work area with
   `.center(widget)`; the user drags a panel by its header to a guide compass
   (five zones over a group, four around the center, four outer edges), tabs
   panels together, closes and reopens them. Commands: `show`/`close`/`toggle`/
   `activatePanel`/`reset`, `isVisible(id)` (a signal), and `viewMenuItems()`
-  (ready-made View rows + Reset Layout). `persistKey` stores arrangement,
+  (ready-made View rows + Reset Layout — the menu of `panelsButton()`, the
+  Panels▾ button that ends the status bar, see "Panels▾"). `persistKey` stores arrangement,
   sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
-  lazily, and RE-PARENTED on a re-dock — never rebuilt — so give `content` a
-  widget that fills (`.grow().minH(0)`) and keep its state inside it.
+  lazily (in its own reactive root, so its computeds and effects outlive the
+  render pass that built it), and RE-PARENTED on a re-dock — never rebuilt — so give `content` a
+  widget that fills (`.grow().minH(0)`) and keep its state inside it. Each
+  render runs in a scope of its own, so bindings made while a frame or a
+  panel's content is built survive later renders; before F18 the render
+  effect owned them and disposed them on its next run, and a kept tab strip
+  stopped following its active tab.
+  A default layout may close a whole tab group (`closePanel` each member):
+  reopening any member puts it where the group was, and its closed tab-mates
+  join it as tabs when they reopen (Wrench's Output / Immediate / Watches /
+  Locals / Call Stack group). In a split that holds the center, a non-center
+  child's size is PIXELS (`[1, 200]`), not a weight.
   **Auto-hide (D1)** comes free with every DockLayout: each header's pushpin
   pins its panel to the edge strip it sits nearest (`pin(id, side?)` /
   `unpin(id)` from code); the strip tab slides it out on hover (after a pause,
@@ -266,10 +554,12 @@ unwound into stores — the audit that closed it is the reference for what
   (`yore-dock.<key>#<mode>`; the default mode keeps `yore-dock.<key>`), and a
   switch moves the live content — never rebuilds it. `reset()` resets the
   current mode. Build a mode's default with the pure model ops
-  (`pinPanel(dockLayout(…), "output")` for a panel that starts auto-hidden).
+  (`pinPanel(dockLayout(…), "output")` for a panel that starts auto-hidden,
+  `closePanel(dockLayout(…), "history")` for one that starts closed but
+  remembers where View puts it back — Wrench's History).
   Do not invent a mode to have one: Burst has none (its symbol-edit state
   wants the same panels). **Floating tool windows (D2)** need one line in the
-  app's `index.ts` — `dock.floatHost(floatDockPanel)` (`js/gui-app.ts`; `sdk/gui`
+  app's `index.ts` — `dock.floatHost(floatDockPanel)` (`sdk/system/windows/toolkit-app.ts`; `sdk/gui`
   cannot mount a window, so the shell supplies one). Then a panel dragged out
   past the layout's edge, or floated from its header's right-click menu (Float /
   Auto Hide / Close — `panelMenuItems(id)`), moves into a utility tool window
@@ -306,8 +596,50 @@ unwound into stores — the audit that closed it is the reference for what
   Right expands or enters the first child, Left collapses or climbs to the
   parent, Enter does what a click does; an `onKeys` callback that calls
   `preventDefault` still wins, and a consumed arrow never reaches
-  `Window.onKey`),
-  `Toolbar`/`ToolButton` (+ `.icon()`), `StatusToggle` (statusbar icon
+  `Window.onKey`; a row click focuses the tree. `onRename(fn)` turns on
+  inline rename — F2 on the selected row, a double-click, or
+  `beginRename(id)` — and reports a changed, trimmed name as a REQUEST (the
+  row keeps the node's label until `nodes()` changes it, so a refused name
+  needs no undo); `renamable: false` opts a node out. `onActivate(fn)` makes a double-click
+  (and Enter on the selected row) OPEN the row instead — for a tree whose rows
+  open something, like Wrench's Project Explorer; rename then stays on F2 and
+  `beginRename`. `TreeNode.toggles` are
+  closed on/off row buttons (`{ id, icon, offIcon?, label, on }` →
+  `onRowToggle(id, toggle, on)`, which never selects the row); `muted` dims a
+  row. `sortable(accept)` + `onReorder({ id, ids, parent, index })` drags a
+  row between its siblings (an insertion line; the lower half of an open
+  branch lands as its first child; `index` counts the siblings once every
+  moving row is out) — distinct from `dnd()`/`onMove`, which drops INTO a
+  branch. **Multi-select is opt-in** (`multiSelect()`; single-select stays
+  the default and ignores modifiers): the selection is the APP's — show it
+  with `values(ids)`/`bindValues(signal)`, take proposals from
+  `onSelectionChange({ values, focus, anchor })` (`onSelect` is not
+  reported). Click selects one, Ctrl/Cmd-click toggles, Shift-click takes
+  the VISIBLE range from the anchor (Ctrl/Cmd+Shift adds it),
+  Shift+arrows/Home/End/PageUp/PageDown extend, Ctrl/Cmd+arrows move the
+  focus row alone, Space toggles; Enter is left to `onKeys`/the window.
+  `values` keeps picking order (kept rows first, new ones appended, a range
+  from the anchor), so a "first picked is the reference" model works. The
+  focus row carries the dashed ring (not the tree), selected rows the
+  `.selected` wash, the tree `aria-multiselectable`. A sortable drag of a
+  selected row moves its selected SIBLINGS as one block (`ids`, tree order);
+  selected rows under other parents stay put. A `dnd()` drop onto a branch
+  moves EVERY selected row: `onMove(sourceId, targetId, ids)` fires once
+  with `ids` in tree order, less rows inside another selected row (they
+  travel with it); a single-select tree's `ids` is `[sourceId]`. Dragging a
+  row that is not selected proposes it as the selection once the pointer
+  passes the drag threshold (a Ctrl-click still toggles) and it moves
+  alone — both drag kinds. `localStorage
+  ["yore.tree.selectDebug"]="1"` traces a selection from the values through
+  the rows to the renderer's `aria-selected` write. Driving `nodes()`/
+  `value()`/`values()` from an app `effect` is fine: rows build under their
+  own root, and the kernel re-snapshots a queued child list at flush, so the
+  row states written after re-parenting are what paints. Wrench's Outline is
+  the consumer — multi-select, mirrored with the designer, block drag =
+  `placeInStack(ids, index)`),
+  `Toolbar` (overflows into a » menu by itself)/`ToolButton` (+ `.icon()`,
+  `.menu(fn)` — a menu button whose caret the renderer draws — and
+  `.shortcut(hint)`; see "Toolbars carry tools"), `StatusToggle` (statusbar icon
   toggle), `Spacer`, `Tabs`, `TabbedPane` (a `Tabs` strip built from a spec
   array — trailing per-tab widget for badges — plus `.pane(value, widget)`,
   which binds that pane's visibility AND parents it into **`TabbedPane.panes`**,
@@ -315,7 +647,22 @@ unwound into stores — the audit that closed it is the reference for what
   belong, `panes` where the body belongs — and never name the panes a second
   time or build a host Box by hand. `panes` is an ordinary Box defaulting to
   `flexCol().grow().minH(0)`; restyle it when a surface needs another shape
-  (spin's dev panes are a row, help's rail scrolls). spin's devtabs and help's
+  (spin's dev panes are a row, help's rail scrolls). **Three looks**
+  (`variant`): `connected` — TabbedPane's default, the classic tab control:
+  the strip draws the frame's top rule, `panes` draws the other three sides
+  on the window colour, the selected tab shares that colour and breaks the
+  rule under it, unselected tabs sit 2px lower. Place `panes` DIRECTLY under
+  the strip (no `gap` between them — wrap the pair in a gapless column if the
+  parent has one) and pad inside `panes` (`tabs.panes.p(8)`); when the pair
+  fills a window or rail edge to edge, inset it (`.p(8)` on the wrapper) so
+  the frame does not double the window border. `subtle` — a light strip for
+  sub-panels inside a larger surface (spin's devtabs, internals' sub-tabs,
+  scribe's console, viewer's sidebar); `panes` stays unframed. `strip` — the
+  tinted bar, `Tabs`'s default (a bare `Tabs` has no panel to connect to, so
+  it cannot be `connected`). Every variant is ONE Tab stop with
+  Left/Right/Home/End moving the selection (WAI-ARIA tabs). Connected tabs
+  never scroll — a scroll container would clip the overhang — they shrink and
+  ellipsize their labels instead. Wrench's New Project dialog and help's
   Contents/Index are the reference uses — these are FIXED option strips, not
   document/session tabs), `DocumentTabs` (the DYNAMIC tab well
   `TabbedPane` is NOT: a reorderable strip over an app-owned, identity-
@@ -342,7 +689,17 @@ unwound into stores — the audit that closed it is the reference for what
   `StatusBar` (the yore-statusbar recipe), `EmptyState` (overlay placeholder),
   `Sidebar` (yore-sidebar on a Signal; item spec takes a Widget label,
   `trailing` for a Badge, `disabled` placeholder rows, nullable value
-  signal — beacon/surf/omnia's rails), `Slider`, `Progress` (+ `.chunky()`),
+  signal — beacon/surf/omnia's rails), `Slider` (`onInput` while it moves,
+  `onChangeEvent` once it settles; `.vertical()` / `.orientation(o)` stands it
+  up with min at the BOTTOM — declared `ControlState.orientation` +
+  `aria-orientation`, realized natively in both renderers (DOM: a vertical
+  writing-mode range; Skia: transposed geometry), never by rotating a
+  horizontal one. Keys are axis-independent: Up/Right increase, Down/Left
+  decrease, PageUp/PageDown a tenth of the range unless `.pageStep(n)`
+  declares a page (a scroll bar's LargeChange), Home/End. No wheel, no
+  `inverted` flag yet — add one with a caller that needs top-is-min. Wrench's
+  VSlider is the first vertical consumer),
+  `Progress` (+ `.chunky()`),
   `Select`, `TextArea`, `Link`, `Image`, `Img`, `Icon`, `Glyph` (a host-painted glyph
   whose constructor requires explicit `{ box, icon }` metrics), `Input`,
   `MediaPlayer`/`AudioPlayer`/`VideoPlayer` (chrome'd `<audio>`/`<video>` —
@@ -362,6 +719,25 @@ unwound into stores — the audit that closed it is the reference for what
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
+  `HistoryPanel` (a document's history in two tiers — Now: the start, then
+  the undo steps; Saved: named versions, then file sessions grouped and
+  collapsible, then older versions; a `HistoryTimeline` + `HistoryPanelSaved`
+  value in, jump / select / restore / revert-session / name requests out. Document apps never build it: they supply
+  labeled history and `sdk/system/documents/internal/document-history.ts` mounts it — see "Document
+  history" below),
+  `Console` (typed immutable output entries — an entry with a `link` value is
+  clickable and reported through `onLinkActivate` (Wrench's Output errors jump
+  to their line) — batched appends, virtualised long
+  transcripts, optional prompt, submission value events, get/set history with
+  draft preservation, clear/focus commands; Scribe and droplets are the first
+  consumers — evaluation and persistence stay in the application. The prompt
+  is a `CodeEditor` command line (`prompt: { placeholder, language }`): Enter
+  submits, Shift+Enter breaks the line, Up/Down on the first/last line walk
+  the history, no wrap, growing to six lines. A Wren console wires
+  `promptEditor()` with `wireCodeLanguage` on a `scratch` unit and feeds the
+  service from `onPromptChange(text, replaced)`, calling the wiring's
+  `documentReplaced()` when the Console replaced the text — Scribe's Console
+  and Wrench's Immediate window),
   `each`/`bindWidget`, `Listbox`, `VirtualList`, `Canvas`, `VectorCanvas`, `LcdDevice`
   (a retained handheld shell whose screen accepts closed canvas-scene values
   and whose buttons emit A/B/C domain actions),
@@ -379,38 +755,96 @@ unwound into stores — the audit that closed it is the reference for what
   a Grid `"Wpx 1fr"` layout via `flexRow()` + `.grow()` on a lone control —
   Grid's implicit column-stretch has no flexbox default, so a caller
   porting FROM a Grid-based row must add `.grow()` explicitly, proven by
-  settings-network's byte-diff), `PropertyGrid` (the two-column name/value
-  inspector — `sections`/`bindSections` of `{ id, label?, header: "band" |
-  "item", tools?, specs?, content? }` + `values`/`bindValues` (a key→value
-  record) in, immutable `{ key, value, phase: "preview" | "commit" | "cancel" }`
-  edits out. `cancel` carries the value the gesture opened with, so a consumer
-  that has been applying previews can restore it; only editors that can be
-  abandoned (the color popover's Escape or click-away) ever emit it. Shipped
-  row kinds are `number`, `enum` and `color`; the union is
-  additive (Wrench's Properties window grows it with text/boolean/readonly/
-  font/list plus per-spec category+description). Structure rebuilds only when
-  the SECTIONS change, so a values-only push never rebuilds the row being
-  dragged. `content`/`tools` are the composition slots for what a row cannot
-  express — an align bar, style chips, an "+ Add" select — and the grid OWNS
-  and disposes them, so build them fresh per push. Burst's Properties panel is
-  the consumer; its `color` row is a `ColorPicker`),
+  settings-network's byte-diff), `PropertyGrid` (the classic property grid — **every properties panel uses
+  it; never hand-roll name/value rows, a category band or a description strip**.
+  Its DEFAULT look is the VS/VB6 Properties window in desktop tokens, so a
+  consumer styles nothing: 20px rows with 1px gridlines, a shaded gutter, a
+  name column the user drags wider (every row carries the handle; width
+  persists under `yore-splitter.<persistKey>.columns` with
+  `new PropertyGrid({ persistKey })`), the selected row's NAME cell solid
+  accent while focus is in the grid (a wash otherwise, and no focus ring),
+  values that differ from `bindDefaults(record)` in bold at full strength (a
+  key with no default counts as set, like `(Name)`; without defaults nothing
+  is bold — the pixel face has no bold cut, so the bold is a 1px doubled
+  glyph), read-only values dimmed, and colours as a swatch plus hex. A
+  section with a `label` is a full-width shaded CATEGORY row with a collapse
+  chevron (state kept per section `id` across pushes — give ids that survive
+  re-renders, e.g. the label) and its `tools` on the right; a section
+  without one sits flush. The grid owns a description pane under a splitter
+  (`yore-splitter.<persistKey>.description`) showing the selected spec's
+  label and `description`, shown whenever any spec carries a description.
+  In: `sections`/`bindSections` of `{ id, label?, tools?, specs?, content? }`
+  + `values`/`bindValues` (a key→value record); out: immutable `{ key, value,
+  phase: "preview" | "commit" | "cancel" }` edits. Every value cell IS its
+  editor, borderless: `text`/`number`/`path` fields, `multiline` (one line at
+  rest, four while focused), `enum` and `boolean` dropdowns (True/False; the
+  chevron shows on the selected row), `color` (swatch + the value's
+  text opening `ColorPicker`; the value is `Color` text — `accent`,
+  `#336699`, `#336699/#88aadd` — so a theme pick stays a token; parse it
+  with `Color.parse`, never re-validate it as hex; `unset: "Theme"` adds a
+  clear affordance on the selected row that commits `""`), `readonly`, `font` (summary + "…" popover: family,
+  size, Bold/Italic/Underline — ONE `formatPropertyFont` string, so one
+  undo step), `list` (count + "…" popover, items joined by `\n`),
+  `size` (Figma's W/H field: the number is this row's key and a compact
+  Fixed/Hug/Fill dropdown edits ANOTHER key, `modeKey` — two edits, two
+  undo steps; the number is read-only and dimmed unless the mode is
+  `fixedMode`, so the caller shows the laid-out size there), `segmented`
+  (a row of icon buttons, one click commits, the current one held down —
+  alignment pickers; every option names an `icon`), and
+  `path`'s "…" calls `pickPath(key, current)` when set. Popovers and text
+  fields preview live, commit once, and report `cancel` with the starting
+  value on Escape (text fields put their value back). Keyboard: the grid is
+  ONE Tab stop — Up/Down/Home/End/PageUp/PageDown move the selection
+  (skipping collapsed categories; from a dropdown they also bring focus
+  back), Enter/F2/Tab go into the selected value (text selected), typing a
+  character on a text-shaped row starts editing it, Escape in an editor
+  returns to the grid. `bindSelectedKey` mirrors the selection (the
+  "sticky property", kept across a rebuild when the key survives);
+  `focusRow(key, typed?)` is type-to-edit from a designer; `bindMixed(keys)`
+  blanks a multi-selection's differing rows (edits still emit). Rows select
+  on pointer-DOWN, never with a row `onClick` (a press handler on a row makes
+  it the renderer's press target and starves the value cell's controls).
+  Structure rebuilds only when the SECTIONS change, so a values-only push
+  never rebuilds the row being edited — keep the sections signal independent
+  of the document (key it on the selected TYPES). `content`/`tools` are the
+  composition slots for what a row cannot express — an align bar, style
+  chips, an "+ Add" select, an effect's move/remove buttons — and the grid
+  OWNS and disposes them, so build them fresh per push. The grid scrolls
+  itself; do not wrap it in a `scrollY()` box. Burst's Properties panel and
+  Wrench's Properties window are the consumers),
   `ColorPicker`/`ColorPickerPanel` (roadmap I9 — the toolkit's replacement for
   `<input type="color">`, which no longer exists anywhere in the tree and is
   gate-blocked from returning. `ColorPicker` is the swatch BUTTON: give it the
   `w`/`h` the native input had and it occupies the same box, opening
   `ColorPickerPanel` in an anchored `openPopover`. `ColorPickerPanel` is the
   BODY on its own — an 8×5 palette grid, a Theme row over the palette tokens,
-  a persisted Recent row, and a hex field — so a docked always-on picker
-  (Wrench's Color Palette) needs no trigger. **The value is always a lowercase
-  `#rrggbb`** (`normalizeColorHex` is the only door; no alpha — no caller had
-  any). One `onChange` reports `{ value, phase: "preview" | "commit" |
-  "cancel" }`: preview = paint it, don't record it; commit = the value, close
-  the undo step; cancel (Escape or dismiss-without-picking) = the value the
-  picker OPENED with, so a caller that previewed can put it back. Arrows rove
-  the grid (previewing as they go), Enter commits, Escape cancels, focus
-  returns to the trigger. Theme swatches are PAINTED from their token (so the
-  grid flips with light/dark) but COMMIT the hex resolved at open time —
-  keeping the token itself is a property-model decision above the widget),
+  a persisted Recent row, a hex field and a "Different in dark mode" checkbox
+  — so a dialog can host it with no trigger (`colorDialog`). **The value is a
+  `Color`** (`sdk/std/color.ts`, re-exported by the toolkit): a theme token
+  (`Color.accent`), a fixed hex (`Color.hex("#336699")`) or an adaptive pair
+  (`Color.adaptive("#336699", "#88aadd")`); `Color.parse`/`toString` are its
+  text form (`accent`, `#336699`, `#336699/#88aadd`). **A theme colour is
+  never frozen**: a Theme swatch reports the TOKEN, and `colorPaint(color)`
+  hands the renderer the token or the `{ light, dark }` pair, so a Settings
+  accent change or a dark-mode switch repaints it with no app code. Store the
+  `Color` (or its text); call `resolveColorHex(color, environment)` only for
+  a format that cannot carry a token (an exported image or HTML file) —
+  `VectorCanvas` takes a `ThemeColor` wherever it takes a colour and its
+  SVG/PNG export writes the painted value, and `RichTextEditor.textColor`
+  keeps a token live in the document while `getStandaloneHtml()` resolves it
+  for export. Pixels (a paint layer) resolve when the stroke starts.
+  `Widget.colorScheme("light" | "dark" | null)` paints a subtree as the
+  desktop would in that mode (tokens and pairs included, in the current
+  accent) — a designer's preview (Wrench's Design tab `Preview:` picker),
+  never app chrome. The
+  checkbox splits a custom colour into Light/Dark halves beside the hex
+  field; the field and the palette edit the active half, which previews, and
+  Enter or Done commits the pair. One `onChange` reports `{ value, phase:
+  "preview" | "commit" | "cancel" }`: preview = paint it, don't record it;
+  commit = the value, close the undo step; cancel (Escape or
+  dismiss-without-picking) = the value the picker OPENED with, so a caller
+  that previewed can put it back. Arrows rove the grid (previewing as they
+  go), Enter commits, Escape cancels, focus returns to the trigger),
   `DataTable` (keeps @tanstack/table-core as a
   private headless state engine and renders the retained view from the Table
   family, Box, and Icon widgets —
@@ -436,35 +870,46 @@ unwound into stores — the audit that closed it is the reference for what
   `Window.onKey`. Every render rebuilds the rows, so when one disposes a
   focused cell widget (Internals' per-row Quit button) focus returns to the
   table rather than the page),
-  `IconGrid`/`IconGridLabel` (the icon-tile grid CONTAINER and its label — shell-migration epic #420,
-  picker-family PR-A1: wraps `js/icon-tile.js`'s container-level behaviors —
-  `wireGridDeselect`/`wireMarquee`/`arrowKeyTileNav` — plus its shared
-  `.yore-marquee`/`.yore-tile-rename` micro-sheet, adopted verbatim via
-  `iconTileSheet()` so a shadow root never gets two equivalent copies. Tile
-  CONTENT stays the caller's own DOM — `.tile(el, opts)` is an ESCAPE HATCH
-  that appends + wires icon-tile.js's
-  click/dblclick/contextmenu contract onto an already-built element; the
-  widget can't model tile content generically because it varies per surface
-  (folder-view.js's glyph+name vs. a future consumer's own shape). The
-  free-positioned desktop is NOT a consumer — its icons sit at arbitrary x/y,
-  not inside a grid container, so it stays on icon-tile.js's exported `wire*`
-  helpers directly. `js/folder-view.js`'s icon mode is the reference
-  consumer, shared by Filer and the file picker),
+  `IconGrid`/`IconGridLabel` (the icon-tile grid CONTAINER and its label:
+  selection, marquee, arrow-key tile navigation and the empty-area context
+  menu. Tile CONTENT is the caller's widget — `.tile(content, { id, onOpen,
+  onContext, … })` — because it varies per surface. The free-positioned
+  desktop is NOT a consumer: its icons sit at arbitrary x/y, not in a grid.
+  `shell/file-manager/folder-view.ts`'s icon mode is the reference consumer,
+  shared by Filer and the file picker),
+  `FileTile` (the content of one icon-view tile: a file's `Glyph` over its
+  `IconGridLabel` name, with the alias/shared/syncing badges, `.spec()` for
+  the content-type upgrade, `.syncing("up" | "down" | null)` and
+  `.beginRename()`. The caller resolves the glyph and badges (glyphForEntry,
+  the VFS, folder-sync) and places the tile in an `IconGrid` with
+  `configure: (t) => t.w(80)`. Filer's icon mode and Wrench's New Project
+  Existing tab draw it — use it for any file grid instead of re-spelling the
+  28/24 glyph + 76px label recipe),
   `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
   scrolling single-select list — cards, terminal's remote picker; one Tab
   stop whose rows never take focus: a click focuses the list, and the same
-  navigation keys as `Tree` move the selection through `onChange`), `HtmlDocument`/`HtmlView` (an in-process own-content
-  HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
-  `.onIntent(fn)`/`.onLink(fn)` (delegated `<a href>` click → href value,
-  always consumed — for rendered-markdown links; help's article pane); for
-  NON-UI, script-free HTML content you render yourself, as opposed to
-  `WebView` for sandboxed/foreign content or content that must run its own
-  scripts — omnia's reader and help's articles (#510).
-  Sit it inside an ordinary `scrollY()` Box so the app-shadow custom
-  scrollbar applies for free — no iframe, no injected scrollbar CSS),
+  navigation keys as `Tree` move the selection through `onChange`; an item's
+  `detail` is dim text at the row's right and `marks` bolds the label's
+  matched characters), `openQuickOpen({ anchor, items, placeholder, onPick,
+  onClose?, empty?, width? }, environment)` (the quick-open palette: a query
+  field over a `SelectList` that narrows as it is typed — fuzzy, best first,
+  matches marked (`sdk/std/fuzzy.ts`'s `fuzzyMatch`/`fuzzyFilter`, which any
+  filter list should reuse) — hung centred from the anchor's top in the menu
+  band; Up/Down/PageUp/PageDown/Enter on the desktop key stack, Escape or a
+  click outside closes. Items are `{ id, label, detail?, icon? }`; Go to
+  Symbol in every Wren editor is the first caller — build other "go to" /
+  command palettes on it), `MarkdownView` (renders a `StyledDocument` — see "Styled text" below — as
+  toolkit widgets; `.document(doc)`/`.bindDocument`, `.look(partial)` over the
+  closed `DocumentLook` (default `DOCUMENT_LOOK` is Help's look), `.onLink`,
+  `.resources(map)` for resource-keyed images, `.embed(key => widget)` for
+  host widgets; Help's articles and Omnia's reader), `HtmlView` (an in-process
+  own-content HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
+  `.onIntent(fn)`/`.onLink(fn)`; only for trusted ART that is not a document
+  (Omnia's Home splash). Anything that is text — an article, a help page — is
+  a `StyledDocument` in a `MarkdownView`, never HTML),
   `WebView` (a real browser-engine surface — injected `createGeckoEngine`
   factory, canvas + boot overlay, `.load({url,pubkey?})`/`.reload()`/
-  `.park()`/`.unpark()`/`.disposeEngine()`; sdk must not import js/, so the
+  `.park()`/`.unpark()`/`.disposeEngine()`; sdk must not import apps/, so the
   engine supply is always injected — Surf's experimental Gecko mode, #875),
   `EngineSurface` (renderer-owned injected engine lifecycle and navigation).
   **Unification-pass primitives (audit #420):** `ListRow` (the one
@@ -481,10 +926,11 @@ unwound into stores — the audit that closed it is the reference for what
   contained `<yore-share-status>` — `.show(info)`/`.clear()`; the owning app
   attaches `.onClick` to toggle its share-info dialog; every document editor's
   collab UI — Text now, Page/Sheet/Brush next), `IconButton` (icon-only toolbar affordance, no yore-toolbar
-  dependency), `MenuButton` (a classic menubar item — a real `<button>` that
-  resolves `.menu(fn)` (the imperative item source, re-evaluated on every open)
-  and opens the toolkit's own `openMenu` (`sdk/gui/surface.ts`) anchored to
-  itself; no longer wraps the retired `<yore-menu-button>` custom element —
+  dependency), `MenuButton` (a classic LABELED menubar item — `ToolButton.menu()` with a
+  text label and, like a Win32 menubar, no arrow: the renderer's caret is for
+  icon-only menu buttons, never a text glyph; `.menu(fn)` is the imperative item source, re-evaluated on
+  every open, and opens the toolkit's own `openMenu` (`sdk/gui/menu.ts`)
+  anchored to itself; no longer wraps the retired `<yore-menu-button>` custom element —
   drop these in a `Toolbar` for a Win32 File/Emulation/Help menubar — retro),
   `LabeledToolButton` (its vertical icon-over-label counterpart
   — archiver's Open/Extract/View/Up strip + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
@@ -492,16 +938,74 @@ unwound into stores — the audit that closed it is the reference for what
   or `.openSearch()`/`.findNext()`/`.findPrevious()` for an Edit menu — are on
   for every consumer; the line-number gutter is opt-in via `.lineNumbers()`,
   because prose editors read better without one.
-  `.completions({ symbols })` and `.diagnostics([{ line, message, severity }])`
-  are closed-VALUE setters, not callbacks: the app hands over a
-  `CodeEditorCompletionScope` (bare words complete from `symbols`, `<Name>.`
-  from that symbol's `members`) and a list of 1-BASED-line markers, and the
-  renderer does the converting, clamping and drawing — no app parsing runs
-  inside it. An empty diagnostics list clears the marks AND removes the lint
-  gutter, so an editor that never diagnoses stays pixel-identical. Scribe is
+  **Long lines never wrap by default** — they scroll horizontally, as in any
+  code editor; `.lineWrap()` opts into soft wrap (Text's persisted Word Wrap
+  menu row is the one caller). `Widget.wrap()` is flex-wrap, not this.
+  Languages: `"wren"`, `"html"` (nested CSS/JS/`<?wren ?>`), `"markdown"`,
+  `"json"`, or `null`. **Every surface that edits code is a `CodeEditor`** —
+  never a `TextArea` or an `Input` (Slide's button script, Internals' registry
+  values and the REPL prompts were converted). `.commandLine()` makes one a
+  REPL prompt — Enter reports `onSubmit(document)`, Shift+Enter breaks the
+  line, Up on the first line / Down on the last report `onHistoryStep`, and an
+  open completion list keeps those keys; its popups use the space of the pane
+  that clips it — and `.placeholder(text)` shows text while it is empty; the Wren structure (folds, separators, the code Outline
+  tree) comes from `sdk/wren/outline.ts` + `sdk/wren/code-outline-view.ts`, and
+  the fold/bookmark/find command set from `sdk/gui/code-editor-commands.ts`, so
+  Wrench and Scribe cannot drift.
+  `.completions({ symbols })` and `.diagnostics([{ line, col?, endCol?,
+  message, severity }])` are closed-VALUE setters, not callbacks: the app
+  hands over a `CodeEditorCompletionScope` (bare words complete from
+  `symbols`, `<Name>.` from that symbol's `members`) and a list of
+  1-BASED-line markers — `col`/`endCol` (1-based, end exclusive) narrow the
+  squiggle to a span of the line, absent it underlines the line's text — and
+  the renderer does the converting, clamping and drawing (gutter mark,
+  squiggle, the message on hover) — no app parsing runs inside it. An empty
+  diagnostics list clears the marks AND removes the lint gutter, so an editor
+  that never diagnoses stays pixel-identical. `.onCompletionChange(open)`
+  reports the completion list opening and closing, and `.closeCompletion()`
+  closes it (true when one was open): the keyboard broker runs before the
+  editor, so an editor inside a dialog pushes its own Escape while the list
+  is open (`wireCodeLanguage` does) or the dialog closes instead. `.separators(lines)` is the same kind of closed value — 1-based
+  lines that get a thin rule above them (Wrench's procedure separators in Full
+  Module view; empty draws nothing) — and `.setSelection({ line, col })` puts
+  the caret there and scrolls it into view (jump-to-handler, jump-to-error;
+  queued until the editor has mounted). Completion symbols and members may
+  carry `info` (documentation shown beside the list for the highlighted row;
+  Wrench's object model supplies it); a completion TYPE may name an
+  `element` type, so `list[0].` completes the element's members.
+  `.signatureHelp({ line, col, signatures: [{ label, parameters: [{ start,
+  end }], documentation? }], active, activeParameter } | null)` is signature
+  help as a closed value: the app decides when it shows and what it says,
+  the renderer draws every overload with the active parameter marked, in a
+  CodeMirror tooltip hung at the call's `(` (so, like completion, it flips
+  or shrinks inside the editor rather than being clipped by the pane).
+  `.highlights([{ line, col, endCol, kind: "declaration" | "write" |
+  "read" }])` marks document-highlight occurrences; the marks follow edits
+  until the next list, and an empty list (the default) draws nothing. Wren
+  editors get both from `wireCodeLanguage`. `.semanticTokens([{ line, col,
+  endCol, type, modifiers }])` classifies names (semantic colouring: a
+  closed `type` — class, method, property, field, parameter, variable,
+  object, module — and `modifiers` — declaration, static, library, binding,
+  imported, deprecated); the renderer draws them over the syntax colouring
+  from theme tokens. `.inlayHints([{ line, col, kind: "parameter" | "type",
+  label }])` draws labels that are never text (a parameter's name before an
+  argument, a variable's class after its name). Both follow edits until the
+  next list; empty (the default) draws nothing. `.codeActions(lines | null)` is
+  the lightbulb gutter: 1-based lines with a lightbulb, `null` (the default)
+  for no gutter at all, `[]` for the gutter with none (so text does not
+  shift as they come and go); a click reports `.onCodeActionClick((line,
+  bounds) => …)` and the app shows what applies (Wren editors: the code
+  actions menu). `.selectionRange()` reads the main selection as `{ from,
+  to }` (1-based, ordered; equal for the caret) — Format Selection and
+  Extract Method. **Bookmarks** are editor-owned line
+  marks: `toggleBookmark()` (the caret's line), `nextBookmark()` /
+  `previousBookmark()` (wrapping), `clearBookmarks()`, `bookmarkCount()`.
+  They follow the text through edits; replacing the whole document clears
+  them. They draw as a tinted line with an accent bar, not a gutter glyph
+  (the vendored CodeMirror bundle exports no gutter API). Scribe is
   the reference consumer: its scope comes from the scripting Dictionary plus
   the Wren stdlib's own parsed source, and Run's errors become gutter marks
-  that clear on the next edit. **Tab is editing input here, not traversal**:
+  that clear on the next edit. `.breakpoints(lines | null)` + `.executionLine(line | null)` are the debugger's closed values the same way: `null` breakpoints (the default) means no breakpoint gutter at all, so other editors stay pixel-identical; a gutter click reports `.onToggleBreakpoint(line)` and the app owns the set (Scribe is the first consumer). Marks **follow the text**: an edit maps each marked line (a line inserted above moves it down; deleting a marked line drops it) and `.onBreakpointsMoved(lines)` reports the whole new set — store it, or the next push moves them back. **Data tips**: `.dataTips(true)` makes the editor report the expression the pointer rests on (`.onHoverExpression(({ expression, line, col }) | null)`, a dotted chain up to the hovered word; keywords, literals and comments excluded) and `.dataTip({ line, col, text } | null)` shows the app's answer under it — a tip for any other place is ignored. `.expressionAtCaret()` is the one-line selection or that same expression at the caret (Quick Watch). Wrench's debugger (F18) is the consumer. A tip may also carry `detail` (a documentation paragraph under `text`) and `link` (a label; a click reports `.onDataTipLink(({ line, col }))`) — Wrench answers design-time hovers with docs this way, `Open in Help` included, so the same channel serves values and documentation. A right-click outside the selection moves the caret to the pressed place first, so an app's `onRightClick` menu reads `.expressionAtCaret()` for what was clicked (Wrench's Go to Definition row). **Folding**: `.foldRanges([{ from, to }] | null)` is a closed value of 1-based line regions (the `from` line stays visible; a last line that is only a closing bracket stays too, `foo() {…}`); `null` (the default) means no fold gutter at all. The gutter's chevrons and the `{…}` stand-in are drawn, not glyph characters. `.foldAll()` folds every INNERMOST region (members fold, their class stays open, so the text reads as its outline) and `.unfoldAll()` opens everything. Wrench feeds it its outline's classes and members; Scribe can adopt it the same way. **Tab is editing input here, not traversal**:
   the widget declares `tabKey("input")` (a `Widget` method over the closed
   `ControlState.tabKey` property), so shared focus policy stands down for an
   unmodified Tab/Shift+Tab while it is focused and CodeMirror indents,
@@ -519,8 +1023,10 @@ unwound into stores — the audit that closed it is the reference for what
   focusable peer should do the same, and wire its renderer realization's
   `capabilityFocus`; `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
-  the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
-  `textFieldDialog` (js/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**
+  the `onWindowClose`/`mountToolkitWindow` seams (sdk/system/windows/toolkit-app.ts) and
+  `customDialog` (sdk/system/dialog/custom.ts) for a dialog with a toolkit body;
+  every other dialog is the Dialog service in sdk/system/dialog.ts, the same API
+  Wren scripts call (`parent` makes it a sheet on your window). **Floating layer (`sdk/gui/internal/widgets/surface.ts`):**
   `Surface` (fixed body-mounted host — z-bands per the yore-window scheme,
   `raise()`, `dismissOn({outside, escape})`), `openPopover({anchor, content,
   placement?, matchWidth?})` (anchored, edge-flipped, shadow-sealed content
@@ -529,7 +1035,7 @@ unwound into stores — the audit that closed it is the reference for what
   `openContextMenu`/`closeAllMenus`, submenus, keyboard nav + typeahead,
   keepOpen/radioGroup — lives in **`sdk/gui/menu.ts`**, built on this Surface/
   Popover primitive; `Select`'s dropdown rides it — do NOT hand-roll a
-  body-mounted floater or reach into `sdk/gui/surface.ts` for menu shape from
+  body-mounted floater or reach into `sdk/gui/internal/widgets/surface.ts` for menu shape from
   a toolkit widget. `NavGroup` (the back/forward(/home) toolbar cluster — a
   ToolButton pair/triple with `enabled`-signal-bound disabled state and
   configurable icon face; `variant: "icon"` for an all-icon-mode toolbar like
@@ -558,7 +1064,7 @@ unwound into stores — the audit that closed it is the reference for what
   Overlay chrome (hearts' pass button/score/match-over) mounts via `.child()`
   positioned absolutely in board coordinates and survives `setPiles`
   rebuilds. Solitaire's four variants + hearts are the consumers (pure rule
-  modules in `js/apps/…`); `js/card-engine/` keeps only the pure half
+  modules in `apps/…`); `sdk/lib/cards/` keeps only the pure half
   (deck/history/persist/sfx).
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
@@ -574,7 +1080,7 @@ unwound into stores — the audit that closed it is the reference for what
   exists so a widget's OWN implementation can adopt the one CSS-only thing
   inline styles can't express — `@keyframes`, pseudo-elements, rules keyed on
   a DOM-owning class toggle (`SplitView`'s `.yore-split-divider:hover`,
-  `Throbber`'s spin keyframes). App code (`js/apps/**/*.ts`) must not define
+  `Throbber`'s spin keyframes). App code (`apps/**/*.ts`) must not define
   its own CSS string and call `.rootCss()` directly — that's the classic
   per-app stylesheet creeping back in through a side door. If a feature needs
   a keyframe animation or a hover-driven pseudo-selector, add a widget method
@@ -591,6 +1097,40 @@ unwound into stores — the audit that closed it is the reference for what
   `bgWindow()` …) — never hex; dark mode flips through the tokens.
 - Widening the toolkit/reactive surface: only when a real caller appears
   (we deliberately trimmed unused exports once already).
+
+## Styled text (runs) and documents
+
+Mixed formatting inside one piece of text is **runs**, composed like widgets
+(`sdk/gui/styled-text.ts`, re-exported by the toolkit) — never a row of
+`Span`/`Bold` widgets, which cannot wrap as one paragraph:
+
+```ts
+new Label("Saved ", run("report.txt").bold().underline(), " — ", run("3 warnings").color(Color.warning))
+label.bindText(computed(() => [run(String(n.get())).bold(), " items left"]))
+new Label(icon("warning-diamond"), " Low disk")        // pixel icon inline, sized to the text
+run("show").link("wrench:problems")                    // opens via the URL registry by default
+run("x").link(url).hover((s) => s.underline())         // link hover state
+new Label(markdown("**Saved** `x`"))                   // explicit; strings are never parsed
+```
+
+- A run takes the widget type modifiers (`bold`, `italic`, `underline("solid"|"dotted")`,
+  `strike`, `color(Color, a?)`, `background(Color, a?)`, relative `size`,
+  `mono`/`font`, `code`, `opacity`, `baseline("super"|"sub")`); an inner run's
+  setting wins over its parent's. Colours are `Color` values (tokens follow
+  the accent and mode). Paragraph settings (alignment incl. justify, line
+  spacing, wrapping) stay on the WIDGET.
+- `Widget.text()`/`bindText()` take `string | Run | (string|Run)[]`; a plain
+  string keeps the exact plain path. `Widget.onLink(fn)` overrides the default
+  (the shell's `links` service: `dispatchUrl`, Surf for http).
+  `Widget.onWordDoubleClick(fn)` reports a double-clicked word (both renderers).
+- Blocks are a `StyledDocument` (`sdk/gui/styled-document.ts`): paragraph,
+  heading, list, code, quote (optionally a callout), table, rule, image
+  (source or resource key; optional float), embed (host widget).
+  `markdownDocument(src)` builds one; `MarkdownView` renders it;
+  `RichTextEditor.getDocument()/setDocument()` import and export it.
+- Both renderers realize runs from the closed `ContentState.styledText`.
+  Known gaps: in Skia a code chip has no padding; in both, text does not
+  flow back under a floated image once the float ends.
 
 ## The cx contract (GPUI patterns)
 
@@ -609,7 +1149,7 @@ unwound into stores — the audit that closed it is the reference for what
   (the widget reveals its own row — `Tree`/`SelectList` call
   `scrollIntoView()` on the row they already own; app code never holds one),
   not via a Map of tile widgets. Shared list-key policy lives in
-  `sdk/gui/list-navigation.ts`.
+  `sdk/gui/internal/list-navigation.ts`.
 - `cx.new` (entities) and `cx.listener` are available but optional — calc is
   the reference use; don't force them where a plain signal/closure reads better.
 
@@ -624,8 +1164,8 @@ listWrap.print({ title: "Tasks — All", margin: "normal" });
 `PrintOptions` is closed and all-optional — `title` (the browser's page header
 and "Save as PDF" filename, restored afterwards), `orientation`
 (`portrait`/`landscape`), `margin` (`normal`/`narrow`/`none`). Omitting a field
-leaves the browser's own default. Tasks' toolbar and Page's File ▸ Print are
-the two consumers.
+leaves the browser's own default. Tasks' and Page's titlebar Print… rows
+(Ctrl/⌘+P) are the two consumers.
 
 - **An app never writes print CSS.** The renderer marks the ancestor chain from
   the widget up to `<body>`, and the shared sheet
@@ -634,15 +1174,33 @@ the two consumers.
   `background-color` and every mask-tinted `.px-*` icon disappears), and adds
   the fragmentation rules (`break-inside: avoid` on rows/list items,
   `thead` repeats, headings stick to their content). A tall subtree paginates.
-- **Dark mode prints dark-on-white.** The sheet re-points the theme tokens at
-  the LIGHT palette for the current accent, regenerated from
-  `theme-palette.ts` — not a hand-rolled palette. The renderer emits token
-  colours as `rgb(var(--c-fg) / α)`, so this reaches every widget; a widget
-  that hard-codes a literal RGB keeps it.
+- **Everything prints black on white, whatever the theme.** The sheet
+  re-points the THEME tokens at ink and paper — foreground and accent (text,
+  borders, rules, selection washes) black, window/button/input surfaces
+  white, `color-scheme: light` so `light-dark()` pairs pick their light
+  side; the status tokens (danger, warning, success, share) keep their
+  light-theme inks. The renderer emits token colours as
+  `rgb(var(--c-fg) / α)`, so this reaches every widget. A colour the program
+  chose itself — a literal `hexColor`, a Wrench form's BackColor/ForeColor, a
+  swatch — prints as chosen, and so do images and canvas pixels. Pick a
+  theme token when you mean "the theme's colour", a literal when you mean
+  that colour on paper too.
 - **Nothing is cloned or captured**, so a field's current value, a canvas's
   pixels and a list scrolled past its window all print as shown — and the live
   UI is untouched (the rules exist only inside `@media print`; measured at 0
   differing pixels across an apply/revert cycle, with focus preserved).
+- **Print-only documents go in a `PrintHost`.** Content composed only for
+  paper (a code listing, a report, Wrench's `Printer` pages) is built into a
+  `PrintHost` — a 0×0, clipped, inert box the app places anywhere in its
+  window — with `host.printContent(content, options)`. On screen nothing shows;
+  when printed the host is an ancestor of the target, so the shared sheet
+  un-clamps it and the content flows at page width. The last content stays
+  until the next print (the hold flag needs it) or `clearContent()`. Start a
+  later page with `widget.pageBreakBefore()` (a layout fragmentation hint,
+  `break-before: page`; nothing changes on screen) — on a child in BLOCK flow,
+  not a flex item. A monospace listing is `new CodeBlock(text).codeFont()
+  .preWrap()` (a `<pre>` that wraps at the page edge). Wrench's Print… and its
+  `Printer` object are the consumers.
 - **Choose the subtree, not the window.** Tasks prints its list, not its
   toolbar/filter tabs/status bar. An app may still hide one thing inside the
   printed subtree from a profile sheet it already owns (Page hides its find
@@ -660,7 +1218,7 @@ the two consumers.
 
 ## Lifecycle
 
-`toolkitApp(opts, build, hooks)` in `js/gui-app.ts` is the only mount path:
+`toolkitApp(opts, build, hooks)` in `sdk/system/windows/toolkit-app.ts` is the only mount path:
 - opts: `app`, `title`, `singleton`, `width`/`height` (+ min), `minimized`,
   `hideOnClose` (tray-resident apps), `noResize`/`noMaximize`.
 - hooks: `onShow` (load data, focus, unpark), `onHide` (park heavy UI),
@@ -756,7 +1314,7 @@ worked examples; every rule below cost a byte-diff to learn.
 
 Text, Page, Sheet, Brush, and Burst share ONE shape on the toolkit — a
 DOM-free `index.ts` lifecycle over the shared document-window machinery and a
-`view.ts` that builds the chrome from widgets/capabilities. **`js/apps/text/`
+`view.ts` that builds the chrome from widgets/capabilities. **`apps/text/`
 is the reference**; a new editor mirrors its lifecycle, while choosing the
 appropriate semantic editor capability for its body.
 
@@ -789,11 +1347,13 @@ appropriate semantic editor capability for its body.
   to ▸". Both gate `enabled` on `!isSharing(entry) && isWritablePath(path)` — a
   whole-doc restore during a live session would clobber peers. `_revert.apply`
   reloads through the SAME sanitize/load path as a normal open, then
-  re-baselines history.
+  re-baselines the commit() funnel with `sync()` — never `clear()`: the shared
+  chrome has already recorded the restore as one named, undoable step (see
+  "Document history" below).
 - **`followById(inode, { onPath, onGone })`** keeps the label + save target in
   sync across Filer/menu/peer renames; `onGone` hides the window. Peer windows
   (no file) skip it.
-- **Collab is the same for every editor**: lazy-import `./share.js`, mint the
+- **Collab is the same for every editor**: lazy-import `./share.ts`, mint the
   invite via `buildJoinUrl({ scheme: "<app>", … })`, show `makeShareInfo({ app,
   role, link, parentWin, onStop })`, and narrate status through a `ShareStatus`
   widget in the statusbar (`.show(info)` / `.clear()`, `.onClick` toggles the
@@ -810,6 +1370,95 @@ appropriate semantic editor capability for its body.
   `RichTextEditor`; Brush/Burst use closed graphics capabilities; Sheet/Slide
   use their domain widgets. Native editor/canvas/vendor state stays in the
   renderer implementation, never an app `-window.ts` DOM driver.
+
+## Document history (the shared History panel)
+
+**Document apps supply LABELED history and get the History panel for free.**
+There is one panel (`HistoryPanel`, `sdk/gui/internal/widgets/history-panel.ts`) and one
+host (`sdk/system/documents/internal/document-history.ts`); an app never builds history UI of its own.
+
+The panel has two tiers. **Now**: the start row ("Open", or the `clear()`
+reason), then the steps — the current one selected, undone ones dimmed;
+picking a step jumps (click or arrows). **Saved**: the file's VFS history as
+`version-groups.ts` groups it — named versions pinned, then one row per file
+session (app, when, how many saves) collapsed to its start / named / end
+versions until Show All, then versions older than sessions. Picking a version
+shows its preview (image, line diff, or a note) with Revert and Name…;
+picking a session offers Revert to Start. The footer's "Name This Version…"
+keeps the document as it is now as a named version (`checkpoint` with a
+label).
+
+- **Name every step.** `createHistory()` (`sdk/lib/history.ts`) takes a label on
+  `record(label)` / `commit(label)` — a string or `{ label, icon }` — and the
+  label travels with the step through undo/redo. `labelNext(label)` names the
+  next step a `commit()` funnel records when the funnel sits far from the code
+  that knows what changed (Slide's `changed(label)`, Page's formatting). An
+  unlabeled step shows as "Edit", so a caller that passes nothing is unchanged.
+  Coalescing stays per app; a `commit()` with a DIFFERENT label ends a
+  `coalesceMs` burst, so "Typing" and "Bold" are separate steps. Name the
+  object and the change: "Move Rectangle 1", "Fill Color → #4a90d9", "Edit B3",
+  "Pencil stroke". Icons are the tool's own glyph where the app has one.
+- **`clear(reason)` says why the steps start over** (Brush's "Resize canvas",
+  Burst's symbol-edit scratch history). The panel shows the reason where the
+  steps begin plus "Earlier steps were cleared." `sync()` is not a reset.
+- **An editor with its own undo stack** (Text's CodeMirror) adapts it with
+  `editorHistory(editor, enabled)` — `CodeEditor.history()` names CodeMirror's
+  events from their userEvents; the app calls `changed()` from its change funnel.
+- **Install it with `setWindowHistory(win, history)`.** A history with
+  `timeline()` gets the panel. `setWindowHistory` is observable: an app that
+  swaps histories (Burst's symbol edit, a per-tab history) just calls it again
+  and the panel follows.
+- **Placement is decided once, in the framework.** The titlebar document menu
+  gets "History" automatically, and that is the only way in: History is NOT a
+  toolbar button (see "Toolbars carry tools, not system commands"). The menu
+  row calls `showDocumentHistory(win)` (`sdk/system/documents.ts`), which opens
+  the panel in a floating tool window
+  (D2's `floatDockPanel`) OWNED by the document window: above it, hidden while
+  it is minimized, closed with it, and moved with it. An app that already has
+  dock panels (Burst; Wrench next) declares a `DockLayout` panel
+  `{ id: "history", title: "History", icon: "clock", content: () =>
+  opts.historyPanel(window) }` — index.ts supplies `buildDocumentHistoryPanel`
+  — starts it CLOSED in its default layout (`closePanel(…, "history")`, so the
+  rest render is unchanged), and calls `setDocumentHistoryHost(win, () =>
+  dock.show("history"))` so the document menu shows the dock panel instead.
+- **Restore is one undoable step.** The panel's Restore and the menu's Revert
+  to ▸ both run `restoreDocumentVersion`: flush → `restoreVersionById` →
+  `history.record("Restore <time>")` → `_revert.apply()`. So `apply` must not
+  record its own step and must not `clear()` the history (Brush's reload only
+  clears when the canvas size really changes).
+- `localStorage["yore.history.panelDebug"]="1"` traces the panel (`[history-panel]`).
+
+**Wrench adoption (done in F19 — kept as the recipe; in a YoreLink session the
+store's history switches engine to `sdk/net/yorelink/internal/y-history.ts`, same object):**
+
+1. `store.ts`: `record(next, label?)` → `history.record(label)`; give every
+   call site a name — "Add <Name>", "Move <Name>" / "Move N controls",
+   "Resize <Name>", "Resize Form", "Delete …", "Nudge …", "Align …", and
+   Properties edits as "<Property> → <value>" (Burst's `propertyStepName` in
+   `apps/burst/panels.ts` is the recipe). Keep UNDO_MAX and the "a Run
+   refuses the commit" guard as they are.
+2. `view.ts`: replace the switching `history` facade with the window history
+   itself — an effect that calls `setWindowHistory(win, …)` with the active
+   Code tab's `editorHistory(codeView.editor, …)` or `store.history` whenever
+   the active tab changes. The panel follows the swap, so Code tabs show
+   Typing/Paste steps and the designer shows model steps.
+3. Dock: declare the `history` panel (above), add it to
+   `WRENCH_DEFAULT_LAYOUT` as a tab-mate of Properties and include it in the
+   `closePanel` reduce so it starts closed; `index.ts` passes
+   `historyPanel: (w) => buildDocumentHistoryPanel(w)` and calls
+   `setDocumentHistoryHost(win, () => view.dock.show("history"))` next to
+   `floatHost(floatDockPanel)`.
+4. Revert: `_revert.apply` currently ends in `store.load(project)`, which
+   clears the history — the Restore step the chrome just recorded would be
+   wiped. Add a store method that commits the loaded project WITHOUT clearing
+   (the step is already recorded) and use it from `apply`; keep `load` for
+   opens. `record()` leaves a flag that the next REAL `commit()` absorbs; a
+   `record()`-only store like Wrench's never commits, so the flag is inert
+   there — the only rule is that nothing after the chrome's `record()` may
+   `clear()`.
+5. Tests: labels on the store's record sites (pure), and an agent-browser run
+   of design edits + code edits → History → jump, restore, dock/float/Reset
+   Layout.
 
 ## Verification (not optional)
 

@@ -16,11 +16,11 @@
 // HOW IT GROWS: Each wave adds its own files to this list IN THE SAME COMMIT
 // as the port that earns them (final-state rule 3), and the list only grows:
 //
-//   W3  js/window-manager/index.ts, js/window-manager/cluster.ts,
-//       js/window-manager/{stacking,dock-layout,snap-geom}.ts
+//   W3  sdk/system/windows/internal/index.ts, sdk/system/windows/internal/cluster.ts,
+//       sdk/system/windows/internal/{stacking,dock-layout,snap-geom}.ts
 //   W4  js/window-effects/{prefs,wobbly-model}.ts
-//   W5  js/window-actions.ts, js/window-shortcuts.ts, js/virtual-desktops.ts
-//   W6  js/app-mount.ts, js/gui-app.ts, js/window-manager/{sheet,sheet-geom,
+//   W5  sdk/system/windows.ts, shell/window-shortcuts.ts, sdk/system/desktops.ts
+//   W6  sdk/system/windows/mount.ts, sdk/system/windows/toolkit-app.ts, sdk/system/windows/internal/{sheet,sheet-geom,
 //       window-state}.ts
 //
 // #878 folds this into the repo-wide gate and deletes the script.
@@ -35,7 +35,11 @@ import { join, relative } from "node:path";
 const ROOT = new URL("..", import.meta.url).pathname;
 
 /** Policy files proven DOM-free. Append as each wave lands; never remove. */
-const POLICY_FILES = ["js/virtual-desktops.ts", "js/window-shortcuts.ts", "js/window-actions.ts"];
+const POLICY_FILES = [
+  "sdk/system/desktops.ts",
+  "shell/window-shortcuts.ts",
+  "sdk/system/windows.ts",
+];
 
 const DOM_GLOBALS = new Set([
   "document",

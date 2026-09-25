@@ -1,0 +1,1615 @@
+// TypeScript → the generator's IR (ir.ts), with the TypeScript 6 compiler
+// API (`typescript-api`; TypeScript 7 has no programmatic API). Reads every
+// module whose file-level JSDoc says `@wren-service`, classifies its exports,
+// maps their types (§ 5.3 of the bindings plan) and reads the `@wren-*` tags
+// that settle the rest (tags.ts). Anything it cannot place is a generation
+// error naming the declaration — never a guess.
+//
+// Rules, in the order they apply to an export of a tagged module:
+//   - a private/protected member (a private constructor included), a
+//     leading `_`, or — an approved exception only — `@wren-hidden`: not
+//     generated. TypeScript's own visibility is the rule: a TypeScript app
+//     and a Wren script see the same public API;
+//   - a re-export of another PUBLIC module (`export { x } from "./y.ts"`):
+//     not a member of this module. A service is its own file's declarations,
+//     so nothing is generated twice;
+//   - a re-export from a file under an `internal/` directory: a member of
+//     THIS module, exactly as if declared here (plan 2026-09-24-ts-tree-reorg
+//     § 0: "a class assembled from several files is one public file that
+//     re-exports its internals"). A re-exported class's Wren module is the
+//     re-exporting file's; a class under internal/ that a member reaches
+//     without any public file re-exporting it is an error;
+//   - a file under an `internal/` directory: never read as a module;
+//   - a function (declaration, or a const bound to one): a static member of
+//     the module's service class (`@wren-service <Name>`);
+//   - a const of a string/number/boolean literal type: a static constant;
+//   - a class: a generated class (value or handle, below);
+//   - an interface or type alias: generated only where a member's type
+//     reaches it;
+//   - anything else (an object, an enum, a namespace): an error.
+// Classes: a TypeScript class is a VALUE (crosses as its fields; immutable)
+// when it declares only public readonly data, `@wren-value` says so, or it
+// is an interface a member RETURNS; otherwise a HANDLE (crosses as an id; its
+// accessors and methods run on the host object). An interface a member
+// TAKES is a record (a Map literal in Wren). A class's Wren module is its
+// own file's (module-path.ts), whether or not that file is tagged.
+//
+// Caller context: a parameter, or a field of an options parameter, typed
+// `Window` (the semantic sdk/gui window; a `DialogParent` union counts) or
+// `AbortSignal` never crosses the wire. The binding context supplies it:
+// the calling program's window and its lifetime (bindings/define.ts Caller).
+
+import ts from "typescript-api";
+import type {
+  ClassIR,
+  ConstantIR,
+  ContextIR,
+  DocIR,
+  EventIR,
+  FieldIR,
+  FunctionIR,
+  MethodIR,
+  ParamIR,
+  ProgramIR,
+  ServiceIR,
+  TypeIR,
+} from "./ir.ts";
+import { wrenModulePath, wrenServiceName } from "./module-path.ts";
+import { readTags, type RawTag, type TagSite, type Tags } from "./tags.ts";
+
+export class GenerationError extends Error {
+  constructor(readonly problems: readonly string[]) {
+    super(`Wren binding generation failed:\n  ${problems.join("\n  ")}`);
+  }
+}
+
+/** Where tagged modules are looked for. */
+const ROOTS = ["js", "sdk"];
+/** A JSDoc line carrying the tag (` * @wren-service Name`). */
+const TAG_LINE = /^\s*\*\s*@wren-service\b/m;
+const SKIP_DIR = /(^|\/)(node_modules|vendor|generated|internal)(\/|$)/;
+
+const join = (...parts: string[]) => parts.join("/").replace(/\/+/g, "/");
+const relative = (root: string, file: string) =>
+  file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file;
+
+/** Repo-relative paths of every module whose source says `@wren-service`. */
+export function findTaggedModules(root: string): string[] {
+  const out: string[] = [];
+  for (const r of ROOTS) {
+    for (const full of ts.sys.readDirectory(join(root, r), [".ts", ".tsx"])) {
+      const rel = relative(root, full);
+      if (SKIP_DIR.test(rel) || /\.test\.tsx?$/.test(rel) || rel.endsWith(".d.ts")) continue;
+      if (TAG_LINE.test(ts.sys.readFile(full) ?? "")) out.push(rel);
+    }
+  }
+  return out.sort();
+}
+
+type Position = "param" | "return" | "field";
+
+/** A ClassIR while it is being read: its lists grow. */
+type ClassBuilder = {
+  -readonly [K in keyof ClassIR]: ClassIR[K] extends readonly (infer E)[] ? E[] : ClassIR[K];
+};
+
+interface Ctx {
+  readonly where: string;
+  readonly position: Position;
+  readonly int?: boolean;
+  readonly text?: boolean;
+  readonly typeExpr?: string;
+}
+
+export interface ReadOptions {
+  /** Exports and members not generated yet (sdk/wren/gen/g1-deferred.ts):
+   *  `Name` (an export of a tagged module), `Class.member` (a member TS
+   *  declares on class `Class`, or a field of a value interface), with `*`
+   *  matching any run of characters. An entry that matches nothing is a
+   *  generation error, so the list cannot outlive its reasons. */
+  readonly deferred?: readonly string[];
+}
+
+/** Read `files` (repo-relative) into the IR. Throws GenerationError. */
+export function readProgram(
+  root: string,
+  files: readonly string[],
+  options: ReadOptions = {},
+): ProgramIR {
+  const config = ts.readConfigFile(join(root, "tsconfig.json"), ts.sys.readFile);
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
+  const program = ts.createProgram(
+    files.map((f) => join(root, f)),
+    { ...parsed.options, noEmit: true },
+  );
+  const checker = program.getTypeChecker();
+  const problems: string[] = [];
+  const deferred = (options.deferred ?? []).map((entry) => ({
+    entry,
+    re: new RegExp(`^${entry.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`),
+    used: false,
+  }));
+  /** Is `key` (`Name` or `Class.member`) deferred? Marks the entry used. */
+  function isDeferred(key: string): boolean {
+    let hit = false;
+    for (const d of deferred)
+      if (d.re.test(key)) {
+        d.used = true;
+        hit = true;
+      }
+    return hit;
+  }
+  /** Is `name` deferred? (No bookkeeping: a check, not a use.) */
+  const deferredName = (name: string) => deferred.some((d) => d.re.test(name));
+  /** Classes a tagged module exports (declared there, or re-exported). */
+  const exportedClasses = new Set<ts.ClassDeclaration>();
+  const wrenParams = (params: readonly ParamIR[]) => params.filter((p) => !p.context && !p.hidden);
+  /** A class's `extends` target, when it is a class. */
+  function baseClassOf(c: ts.ClassDeclaration): ts.ClassDeclaration | null {
+    const clause = c.heritageClauses?.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword);
+    const expr = clause?.types[0]?.expression;
+    if (!expr) return null;
+    let sym = checker.getSymbolAtLocation(expr);
+    if (sym && sym.flags & ts.SymbolFlags.Alias) sym = checker.getAliasedSymbol(sym);
+    return sym?.declarations?.find(ts.isClassDeclaration) ?? null;
+  }
+  const rel = (sf: ts.SourceFile) => relative(root, sf.fileName).replaceAll("\\", "/");
+  /** A declaration in a file under an `internal/` directory. */
+  // Private: under an `internal/` directory, or anywhere in sdk/platform/
+  // (the browser realization no program imports). A public module that
+  // re-exports a private declaration owns it (`gui/toolkit`'s Length).
+  const isInternal = (decl: ts.Declaration) => {
+    const path = rel(decl.getSourceFile());
+    return path.startsWith("sdk/platform/") || path.split("/").slice(0, -1).includes("internal");
+  };
+  /** A class re-exported from internal/ → the public file that re-exports it. */
+  const homes = new Map<ts.Declaration, string>();
+  /** A class → the file whose Wren module it is in. */
+  const classHome = new Map<ClassBuilder, string>();
+
+  // ── JSDoc ──────────────────────────────────────────────────────────────
+
+  /** The module's own JSDoc: the block that carries `@wren-service`. */
+  const moduleDocs = new Set<ts.Node>();
+  function moduleDoc(sf: ts.SourceFile): ts.JSDoc | null {
+    const first = sf.statements[0];
+    if (!first) return null;
+    // Every JSDoc block attached to the first statement (the public
+    // getJSDocCommentsAndTags returns only the last, which is the
+    // statement's own when it has one).
+    const attached = (first as ts.Node & { readonly jsDoc?: readonly ts.JSDoc[] }).jsDoc ?? [];
+    for (const doc of attached) {
+      if (doc.tags?.some((t) => t.tagName.text === "wren-service")) {
+        moduleDocs.add(doc);
+        return doc;
+      }
+    }
+    return null;
+  }
+
+  function jsDocs(node: ts.Node): ts.JSDoc[] {
+    return ts
+      .getJSDocCommentsAndTags(node)
+      .filter((d): d is ts.JSDoc => ts.isJSDoc(d) && !moduleDocs.has(d));
+  }
+
+  function commentText(comment: string | ts.NodeArray<ts.JSDocComment> | undefined): string {
+    return (ts.getTextOfJSDocComment(comment) ?? "").trim();
+  }
+
+  function rawTags(docs: readonly ts.JSDoc[]): RawTag[] {
+    return docs.flatMap((d) =>
+      (d.tags ?? []).map((t) => ({ name: t.tagName.text, text: commentText(t.comment) })),
+    );
+  }
+
+  function tagsOf(node: ts.Node, site: TagSite, where: string): Tags {
+    const { tags, errors } = readTags(rawTags(jsDocs(node)), site, where);
+    problems.push(...errors);
+    return tags;
+  }
+
+  /** Description (first paragraph, one line) and the rest (prose, then
+   *  `@example` blocks) of a JSDoc. */
+  function docOf(docs: readonly ts.JSDoc[]): DocIR {
+    const text = docs
+      .map((d) => commentText(d.comment))
+      .filter(Boolean)
+      .join("\n\n");
+    const paragraphs = text.split(/\n\s*\n/);
+    const description = (paragraphs[0] ?? "").replace(/\s+/g, " ").trim();
+    const rest = paragraphs.slice(1).join("\n\n").trim();
+    const examples = docs
+      .flatMap((d) => d.tags ?? [])
+      .filter((t) => t.tagName.text === "example")
+      .map((t) => commentText(t.comment));
+    return { description, docs: [rest, ...examples].filter(Boolean).join("\n\n") };
+  }
+
+  function documented(doc: DocIR, where: string): DocIR {
+    if (!doc.description)
+      problems.push(`${where}: needs a JSDoc description (it is exposed to Wren).`);
+    return doc;
+  }
+
+  // ── Types ──────────────────────────────────────────────────────────────
+
+  const classes = new Map<ts.Declaration, ClassBuilder>();
+  const classNames = new Map<string, string>();
+  const pendingClasses: (() => void)[] = [];
+
+  const isNullish = (t: ts.Type) =>
+    (t.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void)) !== 0;
+
+  function declFile(sym: ts.Symbol | undefined): string | null {
+    const d = sym?.declarations?.[0];
+    return d ? rel(d.getSourceFile()) : null;
+  }
+
+  const BYTE_TYPES = new Set([
+    "Uint8Array",
+    "ArrayBuffer",
+    "Blob",
+    "ArrayBufferView",
+    "BufferSource",
+    "DataView",
+    "SharedArrayBuffer",
+  ]);
+  function isBytes(type: ts.Type): boolean {
+    const name = type.aliasSymbol?.name ?? type.getSymbol()?.name ?? "";
+    return BYTE_TYPES.has(name);
+  }
+
+  /** sdk/std/json-value.ts's JsonValue, when the program includes it. */
+  let jsonType: ts.Type | null | undefined;
+  function jsonValueType(): ts.Type | null {
+    if (jsonType !== undefined) return jsonType;
+    const sf = program.getSourceFile(join(root, "sdk", "std", "json-value.ts"));
+    const sym = sf && checker.getSymbolAtLocation(sf);
+    const alias = sym && checker.getExportsOfModule(sym).find((e) => e.name === "JsonValue");
+    jsonType = alias ? checker.getDeclaredTypeOfSymbol(alias) : null;
+    return jsonType;
+  }
+
+  function contextOf(type: ts.Type): ContextIR | null {
+    const parts = type.isUnion() ? type.types : [type];
+    for (const p of parts) {
+      const sym = p.getSymbol();
+      const file = declFile(sym);
+      if (sym?.name === "Window" && file?.startsWith("sdk/gui/")) return "window";
+      if (sym?.name === "AbortSignal" && file && /typescript|lib\./.test(file)) return "signal";
+      if (sym?.name === "AbortSignal" && file?.includes("node_modules")) return "signal";
+    }
+    return null;
+  }
+
+  function parseTypeExpr(expr: string, where: string): TypeIR | null {
+    const e = expr.trim();
+    const opt = /^optional\((.+)\)$/.exec(e);
+    if (opt) {
+      const inner = parseTypeExpr(opt[1]!, where);
+      return inner ? { ...inner, optional: true } : null;
+    }
+    const list = /^list\((.+)\)$/.exec(e);
+    if (list) {
+      const inner = parseTypeExpr(list[1]!, where);
+      return inner ? { k: "list", of: inner } : null;
+    }
+    if (e === "bytes") return { k: "bytes", native: "Uint8Array" };
+    if (/^(string|int|num|bool|any|text|path)$/.test(e)) return { k: e as "string" };
+    problems.push(`${where}: @wren-type "${expr}" is not a t.* type expression.`);
+    return null;
+  }
+
+  function mapType(type: ts.Type, ctx: Ctx, depth = 0): TypeIR | null {
+    const fail = (why: string): null => {
+      problems.push(`${ctx.where}: ${why}`);
+      return null;
+    };
+    if (ctx.typeExpr) return parseTypeExpr(ctx.typeExpr, ctx.where);
+    if (depth > 6)
+      return fail("the type is too deep to map; name it (an interface) or use @wren-type.");
+    // A type parameter crosses as its constraint (generics erase).
+    if (type.flags & ts.TypeFlags.TypeParameter) {
+      const constraint = checker.getBaseConstraintOfType(type);
+      if (!constraint || constraint === type || constraint.flags & ts.TypeFlags.Unknown)
+        return fail(
+          `the type parameter ${checker.typeToString(type)} has no constraint to cross as.`,
+        );
+      return mapType(constraint, ctx, depth + 1);
+    }
+    // sdk/std/json-value.ts's JsonValue: any value a script has (Wren's JSON).
+    if (
+      type.aliasSymbol?.name === "JsonValue" &&
+      declFile(type.aliasSymbol) === "sdk/std/json-value.ts"
+    )
+      return { k: "any" };
+    const flags = type.flags;
+    if (flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown))
+      return fail(
+        `type ${checker.typeToString(type)} is not a wire type: tighten the TypeScript signature (last resort: @wren-type).`,
+      );
+    if (type.isStringLiteral() && ctx.position !== "return")
+      return { k: "string", literals: [type.value] };
+    if (flags & (ts.TypeFlags.String | ts.TypeFlags.StringLiteral | ts.TypeFlags.TemplateLiteral))
+      return { k: ctx.text ? "text" : "string" };
+    if (type.isNumberLiteral() && ctx.position !== "return")
+      return { k: Number.isInteger(type.value) ? "int" : "num", literals: [type.value] };
+    if (flags & (ts.TypeFlags.Number | ts.TypeFlags.NumberLiteral))
+      return { k: ctx.int ? "int" : "num" };
+    if (flags & (ts.TypeFlags.Boolean | ts.TypeFlags.BooleanLiteral)) return { k: "bool" };
+    if (flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined | ts.TypeFlags.Null)) {
+      if (ctx.position === "return") return { k: "void" };
+      return fail("a parameter or field cannot be only null/undefined.");
+    }
+    if (type.isUnion()) {
+      const rest = type.types.filter((t) => !isNullish(t));
+      // `JsonValue | undefined` (an optional JsonValue) flattens and loses
+      // its alias: recognise it by assignability both ways.
+      const json = jsonValueType();
+      if (json && type.types.some((t) => t.flags & ts.TypeFlags.Undefined)) {
+        const defined = type.types.filter((t) => !(t.flags & ts.TypeFlags.Undefined));
+        const within = defined.every((t) => checker.isTypeAssignableTo(t, json));
+        const covers = (json.isUnion() ? json.types : [json]).every((j) =>
+          defined.some((t) => checker.isTypeAssignableTo(j, t)),
+        );
+        if (within && covers) return { k: "any", optional: true };
+      }
+      // Every member a byte container (BufferSource | Blob): raw bytes.
+      if (rest.length > 1 && rest.every(isBytes)) {
+        const bytes: TypeIR = { k: "bytes", native: "Uint8Array" };
+        return rest.length === type.types.length ? bytes : { ...bytes, optional: true };
+      }
+      const nullish = rest.length !== type.types.length;
+      const inner = mapUnion(type, rest, ctx, depth);
+      if (!inner) return null;
+      if (!nullish) return inner;
+      if (inner.k === "void") return inner;
+      const nullOnly =
+        type.types.some((t) => t.flags & ts.TypeFlags.Null) &&
+        !type.types.some((t) => t.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void));
+      return { ...inner, optional: true, ...(nullOnly ? { nullable: true } : {}) };
+    }
+    // A branded primitive (`number & { __widgetId: … }`) crosses as the
+    // primitive it is.
+    if (type.isIntersection()) {
+      const primitive = type.types.find(
+        (t) => t.flags & (ts.TypeFlags.Number | ts.TypeFlags.String | ts.TypeFlags.Boolean),
+      );
+      if (primitive) return mapType(primitive, ctx, depth + 1);
+    }
+    if (checker.isArrayType(type) || checker.isTupleType(type)) {
+      const args = checker.getTypeArguments(type as ts.TypeReference);
+      if (checker.isTupleType(type) && new Set(args.map((a) => checker.typeToString(a))).size > 1)
+        return fail(`the tuple ${checker.typeToString(type)} mixes types: use an interface.`);
+      const elem = args[0];
+      if (!elem) return fail("an untyped array.");
+      const of = mapType(
+        elem,
+        { ...ctx, position: ctx.position === "return" ? "return" : "field" },
+        depth + 1,
+      );
+      return of ? { k: "list", of } : null;
+    }
+    const sym = type.getSymbol() ?? type.aliasSymbol;
+    const name = sym?.name ?? "";
+    if (name === "Promise") {
+      if (ctx.position !== "return") return fail("a Promise is only a return type.");
+      const arg = checker.getTypeArguments(type as ts.TypeReference)[0];
+      return arg ? mapType(arg, ctx, depth + 1) : { k: "void" };
+    }
+    if (name === "Uint8Array" || name === "ArrayBuffer" || name === "Blob")
+      return { k: "bytes", native: name };
+    if (isBytes(type)) return { k: "bytes", native: "Uint8Array" };
+    if (contextOf(type))
+      return fail(
+        "a Window or AbortSignal is supplied by the caller: it can only be a parameter or an options field.",
+      );
+    const calls = type.getCallSignatures();
+    if (calls.length) {
+      if (ctx.position !== "param")
+        return fail("a function is only a parameter type (a block the script passes).");
+      return mapFn(calls[0]!, ctx);
+    }
+    const file = declFile(sym);
+    if (
+      !file ||
+      file.includes("node_modules") ||
+      /(^|\/)lib\.[^/]*\.d\.ts$/.test(file) ||
+      file.includes("typescript")
+    )
+      return fail(`${checker.typeToString(type)} is a native type: it cannot cross to Wren.`);
+    if (!(flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)))
+      return fail(`unmapped type ${checker.typeToString(type)}.`);
+    // A named type alias names the class, even when its target is an
+    // anonymous object literal (whose own symbol is `__type`).
+    const aliasDecl = type.aliasSymbol?.declarations?.[0];
+    const decl =
+      aliasDecl && ts.isTypeAliasDeclaration(aliasDecl) ? aliasDecl : sym?.declarations?.[0];
+    if (decl && ts.isClassDeclaration(decl)) {
+      const cls = classFor(decl);
+      return cls ? { k: cls.kind, cls: cls.name } : null;
+    }
+    if (
+      decl &&
+      (ts.isInterfaceDeclaration(decl) || ts.isTypeAliasDeclaration(decl)) &&
+      ctx.position === "return"
+    ) {
+      const cls = classFor(decl);
+      return cls ? { k: cls.kind, cls: cls.name } : null;
+    }
+    const rec = mapRecord(type, ctx, depth);
+    if (!rec) return null;
+    if (rec.context.length)
+      return fail(
+        "caller-supplied fields (Window, AbortSignal) belong in a top-level options parameter.",
+      );
+    return { k: "record", fields: rec.fields };
+  }
+
+  /** The named type alias whose union covers every one of `objects`: the
+   *  alias a flattened union's object members came from (`number | Length`
+   *  flattens to `number | {unit:"px",…} | …`; they are Length's). */
+  function owningAlias(
+    whole: ts.Type,
+    objects: readonly ts.Type[],
+  ): ts.TypeAliasDeclaration | null {
+    const candidates: ts.TypeAliasDeclaration[] = [];
+    const add = (d: ts.Declaration | undefined) => {
+      if (d && ts.isTypeAliasDeclaration(d) && !candidates.includes(d)) candidates.push(d);
+    };
+    add(whole.aliasSymbol?.declarations?.[0]);
+    for (const o of objects) {
+      add(o.aliasSymbol?.declarations?.[0]);
+      // An intersection variant (`{ mode: "hug" } & AxisBounds`) is found
+      // through its first part's declaration.
+      const part = o.isIntersection() ? o.types[0] : o;
+      let n: ts.Node | undefined = (part?.getSymbol()?.declarations?.[0] as ts.Node | undefined)
+        ?.parent;
+      while (
+        n &&
+        (ts.isUnionTypeNode(n) || ts.isParenthesizedTypeNode(n) || ts.isIntersectionTypeNode(n))
+      )
+        n = n.parent;
+      if (n && ts.isTypeAliasDeclaration(n)) add(n);
+    }
+    for (const alias of candidates) {
+      const declared = checker.getDeclaredTypeOfSymbol(checker.getSymbolAtLocation(alias.name)!);
+      const members = declared.isUnion() ? declared.types : [declared];
+      if (objects.every((o) => members.includes(o))) {
+        // The alias itself may mix in scalars (LengthValue = number | Length):
+        // then the class is the object part's own alias, found above.
+        if (members.every((m) => m.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)))
+          return alias;
+      }
+    }
+    return null;
+  }
+
+  /** A union's non-null members as one wire type: literals of one kind an
+   *  enum/num/bool, a named union of object types its value class, and
+   *  scalars mixed with those a `oneOf` (Wren tells them apart by class). */
+  function mapUnion(
+    whole: ts.Type,
+    rest: readonly ts.Type[],
+    ctx: Ctx,
+    depth: number,
+  ): TypeIR | null {
+    const fail = (why: string): null => {
+      problems.push(`${ctx.where}: ${why}`);
+      return null;
+    };
+    if (rest.length === 1) return mapType(rest[0]!, ctx, depth + 1);
+    const strings = rest.filter(
+      (t) => t.flags & (ts.TypeFlags.String | ts.TypeFlags.TemplateLiteral),
+    );
+    const literals = rest.filter((t) => t.isStringLiteral()) as ts.StringLiteralType[];
+    const numbers = rest.filter(
+      (t) => t.flags & (ts.TypeFlags.Number | ts.TypeFlags.NumberLiteral),
+    );
+    const bools = rest.filter(
+      (t) => t.flags & (ts.TypeFlags.Boolean | ts.TypeFlags.BooleanLiteral),
+    );
+    const objects = rest.filter(
+      (t) =>
+        !strings.includes(t) &&
+        !literals.includes(t as ts.StringLiteralType) &&
+        !numbers.includes(t) &&
+        !bools.includes(t),
+    );
+    const parts: TypeIR[] = [];
+    if (strings.length) parts.push({ k: ctx.text ? "text" : "string" });
+    else if (literals.length)
+      parts.push(
+        literals.length >= 2
+          ? { k: "enum", options: literals.map((l) => l.value) }
+          : {
+              k: "string",
+              ...(ctx.position !== "return" ? { literals: [literals[0]!.value] } : {}),
+            },
+      );
+    if (numbers.length) {
+      const allLiteral = numbers.every((n) => n.isNumberLiteral());
+      const values = allLiteral ? numbers.map((n) => (n as ts.NumberLiteralType).value) : [];
+      const ints = !!ctx.int || (allLiteral && values.every(Number.isInteger));
+      parts.push({
+        k: ints ? "int" : "num",
+        ...(allLiteral && ctx.position !== "return" ? { literals: values } : {}),
+      });
+    }
+    if (bools.length) parts.push({ k: "bool" });
+    // Arrays and classes are alternatives of their own (`string | Run |
+    // (string | Run)[]`); a class not generated yet (g1-deferred.ts) drops
+    // out, so the union widens when its class lands.
+    const isClassType = (t: ts.Type) =>
+      !!(t.getSymbol()?.declarations ?? []).some((d) => ts.isClassDeclaration(d));
+    for (const t of objects.filter((o) => checker.isArrayType(o) || isClassType(o))) {
+      if (isClassType(t) && isDeferred(t.getSymbol()!.name)) continue;
+      const one = mapType(t, ctx, depth + 1);
+      if (!one) return null;
+      parts.push(one);
+    }
+    const shaped = objects.filter((o) => !checker.isArrayType(o) && !isClassType(o));
+    if (shaped.length === 1) {
+      const one = mapType(shaped[0]!, ctx, depth + 1);
+      if (!one) return null;
+      parts.push(one);
+    } else if (shaped.length > 1) {
+      if (shaped.every(isBytes)) parts.push({ k: "bytes", native: "Uint8Array" });
+      else {
+        const alias = owningAlias(whole, shaped);
+        if (!alias)
+          return fail(
+            `the union ${checker.typeToString(whole)} mixes object types that no one type alias names: name the union.`,
+          );
+        const cls = classFor(alias);
+        if (!cls) return null;
+        parts.push({ k: "value", cls: cls.name });
+      }
+    }
+    if (parts.length === 1) return parts[0]!;
+    const kinds = parts.map((p) =>
+      p.k === "enum" || p.k === "text" ? "string" : p.k === "int" ? "num" : p.k,
+    );
+    if (new Set(kinds).size !== kinds.length)
+      return fail(
+        `the union ${checker.typeToString(whole)} has two alternatives of one Wren class.`,
+      );
+    // A value crosses back as bare fields: Wren could not tell which
+    // alternative came back.
+    if (ctx.position !== "param" && parts.some((p) => p.k === "value" || p.k === "record"))
+      return fail(
+        `the union ${checker.typeToString(whole)} mixes a value with scalars: only a parameter may.`,
+      );
+    return { k: "oneOf", of: parts };
+  }
+
+  /** One wire type for a field two union variants both declare. */
+  function mergeTypes(a: TypeIR, b: TypeIR): TypeIR | null {
+    const optional = !!(a.optional || b.optional);
+    const opt = (t: TypeIR): TypeIR => (optional ? { ...t, optional: true } : t);
+    const base = (t: TypeIR) => JSON.stringify({ ...t, optional: false, nullable: false });
+    if (base(a) === base(b)) return opt(a);
+    const lit = (t: TypeIR) => (t.k === "enum" ? t.options : t.k === "string" ? null : undefined);
+    const la = lit(a);
+    const lb = lit(b);
+    if (la !== undefined && lb !== undefined) {
+      if (la === null || lb === null) return opt({ k: "string" });
+      return opt({ k: "enum", options: [...new Set([...la, ...lb])] });
+    }
+    if ((a.k === "int" || a.k === "num") && (b.k === "int" || b.k === "num"))
+      return opt({ k: a.k === "int" && b.k === "int" ? "int" : "num" });
+    return null;
+  }
+
+  /** The named type that declares a property: its interface or class, or
+   *  the type alias a literal sits in (`type PressSample = ClickInfo & { … }`). */
+  function holderOf(decl: ts.Declaration): string | undefined {
+    const holder = decl.parent;
+    if (ts.isInterfaceDeclaration(holder) || ts.isClassDeclaration(holder))
+      return holder.name?.getText();
+    if (!ts.isTypeLiteralNode(holder)) return undefined;
+    let up: ts.Node = holder.parent;
+    while (
+      ts.isIntersectionTypeNode(up) ||
+      ts.isUnionTypeNode(up) ||
+      ts.isParenthesizedTypeNode(up)
+    )
+      up = up.parent;
+    return ts.isTypeAliasDeclaration(up) ? up.name.getText() : undefined;
+  }
+
+  function mapRecord(
+    type: ts.Type,
+    ctx: Ctx,
+    depth: number,
+  ): { fields: FieldIR[]; context: { tsName: string; context: ContextIR }[] } | null {
+    const fields: FieldIR[] = [];
+    const context: { tsName: string; context: ContextIR }[] = [];
+    let ok = true;
+    for (const prop of checker.getPropertiesOfType(type)) {
+      const decl = prop.valueDeclaration ?? prop.declarations?.[0];
+      const where = `${ctx.where} field ${prop.name}`;
+      const tags = decl ? tagsOf(decl, "field", where) : undefined;
+      if (tags?.hidden || prop.name.startsWith("_")) continue;
+      const holderName = decl ? holderOf(decl) : undefined;
+      if (holderName && isDeferred(`${holderName}.${prop.name}`)) continue;
+      const pt = checker.getTypeOfSymbol(prop);
+      const cx = contextOf(pt);
+      if (cx) {
+        context.push({ tsName: prop.name, context: cx });
+        continue;
+      }
+      const mapped = mapType(
+        pt,
+        {
+          where,
+          position: ctx.position === "return" ? "return" : "field",
+          ...(tags?.int ? { int: true } : {}),
+          ...(tags?.text ? { text: true } : {}),
+          ...(tags?.type ? { typeExpr: tags.type } : {}),
+        },
+        depth + 1,
+      );
+      if (!mapped) {
+        ok = false;
+        continue;
+      }
+      const optional = (prop.flags & ts.SymbolFlags.Optional) !== 0;
+      fields.push({
+        name: tags?.name ?? prop.name,
+        tsName: prop.name,
+        type: optional && !mapped.optional ? { ...mapped, optional: true } : mapped,
+        description: decl ? docOf(jsDocs(decl)).description : "",
+      });
+    }
+    return ok ? { fields, context } : null;
+  }
+
+  function mapFn(sig: ts.Signature, ctx: Ctx): TypeIR | null {
+    const ret = checker.getReturnTypeOfSignature(sig);
+    const retOk =
+      ret.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined | ts.TypeFlags.Unknown) ||
+      (ret.getSymbol()?.name === "Promise" &&
+        (checker.getTypeArguments(ret as ts.TypeReference)[0]?.flags ?? 0) &
+          (ts.TypeFlags.Void | ts.TypeFlags.Undefined));
+    if (!retOk) {
+      problems.push(
+        `${ctx.where}: a callback that returns a value cannot be answered by a worker VM: change the TypeScript API to a value shape (bindings plan § 9 #1).`,
+      );
+      return null;
+    }
+    const params: ParamIR[] = [];
+    for (const p of sig.parameters) {
+      const pt = checker.getTypeOfSymbol(p);
+      const mapped = mapType(pt, { where: `${ctx.where} (${p.name})`, position: "return" });
+      if (!mapped) return null;
+      params.push({ name: p.name, tsName: p.name, type: mapped });
+    }
+    return { k: "fn", params };
+  }
+
+  // ── Classes ────────────────────────────────────────────────────────────
+
+  function claimName(name: string, where: string) {
+    const prior = classNames.get(name);
+    if (prior && prior !== where)
+      problems.push(
+        `${where}: the Wren class ${name} is also generated from ${prior}; rename one with @wren-name.`,
+      );
+    classNames.set(name, where);
+  }
+
+  function isPublic(member: ts.ClassElement | ts.TypeElement): boolean {
+    const flags = ts.getCombinedModifierFlags(member as ts.Declaration);
+    if (flags & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) return false;
+    const name = member.name;
+    if (!name || ts.isPrivateIdentifier(name) || ts.isComputedPropertyName(name)) return false;
+    return !name.getText().startsWith("_");
+  }
+
+  function classFor(decl: ts.Declaration): ClassBuilder | null {
+    const have = classes.get(decl);
+    if (have) return have;
+    const file = rel(decl.getSourceFile());
+    const tsName = (decl as ts.NamedDeclaration).name?.getText() ?? "";
+    const where = `${file}: ${tsName}`;
+    const home = homes.get(decl) ?? file;
+    if (isInternal(decl) && !homes.has(decl)) {
+      problems.push(
+        `${where}: a member's type reaches this class under internal/, and no public module re-exports it; export it from the area's public file.`,
+      );
+      return null;
+    }
+    const tags = tagsOf(decl, "class", where);
+    if (tags.hidden) {
+      problems.push(
+        `${where}: a member's type reaches this @wren-hidden class; hide the member too.`,
+      );
+      return null;
+    }
+    if (isDeferred(tsName)) {
+      problems.push(
+        `${where}: a member's type reaches this deferred class (g1-deferred.ts); defer the member too.`,
+      );
+      return null;
+    }
+    const isClass = ts.isClassDeclaration(decl);
+    const members = isClass ? decl.members : ts.isInterfaceDeclaration(decl) ? decl.members : [];
+    const dataOnly = isClass
+      ? decl.members.every(
+          (m) =>
+            !isPublic(m) ||
+            ts.isConstructorDeclaration(m) ||
+            (ts.isPropertyDeclaration(m) &&
+              (ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Readonly) !== 0 &&
+              !(ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static)) ||
+            ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static,
+        )
+      : members.every((m) => !ts.isMethodSignature(m));
+    // A class that extends another is a handle (a widget with only a
+    // constructor is still a widget).
+    const derived = isClass && !!baseClassOf(decl);
+    const kind: "value" | "handle" = tags.value
+      ? "value"
+      : tags.handle
+        ? "handle"
+        : dataOnly && !derived
+          ? "value"
+          : "handle";
+    const ir: ClassBuilder = {
+      name: tags.name ?? tsName,
+      tsName,
+      kind,
+      declaration: isClass ? "class" : "interface",
+      file,
+      module: wrenModulePath(home),
+      ...documented(docOf(jsDocs(decl)), where),
+      fields: [],
+      props: [],
+      methods: [],
+      statics: [],
+      staticProps: [],
+      constructor: null,
+      extends: null,
+      events: [],
+    };
+    claimName(ir.name, file);
+    classes.set(decl, ir);
+    classHome.set(ir, home);
+    // Members are read after every class is registered (types may refer
+    // back to this one).
+    pendingClasses.push(() => fillClass(ir, decl, members));
+    return ir;
+  }
+
+  function fillClass(
+    ir: ClassBuilder,
+    decl: ts.Declaration,
+    members: ts.NodeArray<ts.ClassElement | ts.TypeElement> | readonly never[],
+  ) {
+    const owner = ir.name;
+    const type = checker.getTypeAtLocation(decl);
+    if (!ts.isClassDeclaration(decl)) {
+      if (ir.kind === "value") {
+        const where = `${ir.file}: ${ir.tsName}`;
+        // A union of object types (`Length`, `ThemeColor`): one value whose
+        // fields are every variant's, each optional unless all have it.
+        if (type.isUnion()) {
+          const variants = type.types.filter((t) => !isNullish(t));
+          const byName = new Map<string, { field: FieldIR; count: number }>();
+          for (const v of variants) {
+            const rec = mapRecord(v, { where, position: "return" }, 0);
+            if (!rec) return;
+            for (const f of rec.fields) {
+              const had = byName.get(f.name);
+              if (!had) byName.set(f.name, { field: f, count: 1 });
+              else {
+                const merged = mergeTypes(had.field.type, f.type);
+                if (!merged) {
+                  problems.push(`${where}: field ${f.name} has unrelated types across the union.`);
+                  return;
+                }
+                had.field = {
+                  ...had.field,
+                  type: merged,
+                  description: had.field.description || f.description,
+                };
+                had.count++;
+              }
+            }
+          }
+          ir.union = true;
+          ir.fields = [...byName.values()].map(({ field, count }) =>
+            count === variants.length
+              ? field
+              : { ...field, type: { ...field.type, optional: true } },
+          );
+          return;
+        }
+        // An interface or type alias: its properties are the value's fields.
+        const rec = mapRecord(type, { where, position: "return" }, 0);
+        if (rec) ir.fields = rec.fields;
+        return;
+      }
+      // An interface with methods: a handle over the object that
+      // implements it; its properties read (and, unless readonly, write)
+      // that object's.
+      for (const m of members as ts.NodeArray<ts.TypeElement>) {
+        if (!isPublic(m)) continue;
+        const tsName = m.name!.getText();
+        const where = `${ir.file}: ${owner}.${tsName}`;
+        const tags = tagsOf(m, "member", where);
+        if (tags.hidden) continue;
+        if (ts.isMethodSignature(m)) {
+          const fn = readFunction(m, tags.name ?? tsName, where, tags);
+          if (fn) ir.methods.push(fn);
+          continue;
+        }
+        if (ts.isPropertySignature(m)) {
+          const mapped = mapType(checker.getTypeAtLocation(m), {
+            where,
+            position: "return",
+            ...(tags.int ? { int: true } : {}),
+            ...(tags.type ? { typeExpr: tags.type } : {}),
+          });
+          if (!mapped) continue;
+          const readOnly = (ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Readonly) !== 0;
+          ir.props.push({
+            name: tags.name ?? tsName,
+            tsName,
+            type: mapped,
+            readOnly,
+            ...documented(docOf(jsDocs(m)), where),
+          });
+          continue;
+        }
+        problems.push(`${where}: this kind of interface member cannot be generated; hide it.`);
+      }
+      return;
+    }
+    const accessors = new Map<
+      string,
+      { get?: ts.GetAccessorDeclaration; set?: ts.SetAccessorDeclaration; isStatic?: boolean }
+    >();
+    // The class's own members, then each ungenerated ancestor's (folded in:
+    // Wren sees them on this class); the nearest generated ancestor is the
+    // Wren superclass and declares its own. A name the class already has
+    // hides an ancestor's (an override).
+    const sources: { owner: string; file: string; member: ts.ClassElement }[] = [];
+    const seen = new Set<string>();
+    const nameOf = (m: ts.ClassElement) =>
+      ts.isConstructorDeclaration(m) ? "constructor" : (m.name?.getText() ?? "");
+    const take = (c: ts.ClassDeclaration, own: boolean) => {
+      const owner = c.name?.getText() ?? "";
+      const file = rel(c.getSourceFile());
+      const names = new Set<string>();
+      for (const m of c.members) {
+        const n = nameOf(m);
+        // Only the class's own constructor is a script's.
+        if (!own && n === "constructor") continue;
+        if (seen.has(n)) continue;
+        // Overloads: the implementation (the declaration with a body) is
+        // the one generated; its optional parameters are the arities.
+        const hasBody = (x: ts.ClassElement) =>
+          (ts.isMethodDeclaration(x) || ts.isConstructorDeclaration(x)) && !!x.body;
+        const prior = sources.findIndex(
+          (e) => e.owner === owner && nameOf(e.member) === n && !ts.isAccessor(e.member),
+        );
+        if (prior >= 0) {
+          if (hasBody(m) && !hasBody(sources[prior]!.member))
+            sources[prior] = { owner, file, member: m };
+          continue;
+        }
+        names.add(n);
+        sources.push({ owner, file, member: m });
+      }
+      for (const n of names) seen.add(n);
+    };
+    const classDecl = decl as ts.ClassDeclaration;
+    take(classDecl, true);
+    for (let base = baseClassOf(classDecl); base; base = baseClassOf(base)) {
+      // Generated: exported by a tagged module, or declared in a public
+      // file (the kernel's WidgetNode); a private one (internal/, platform)
+      // folds into its subclass.
+      const basePublic = !isInternal(base);
+      if ((exportedClasses.has(base) || basePublic) && !deferredName(base.name?.getText() ?? "")) {
+        const parent = classFor(base);
+        if (parent) ir.extends = parent.name;
+        // Members an ancestor declares are the superclass's to generate.
+        const inherited = new Set<string>();
+        for (let b: ts.ClassDeclaration | null = base; b; b = baseClassOf(b))
+          for (const m of b.members) inherited.add(nameOf(m));
+        for (let i = sources.length - 1; i >= 0; i--) {
+          const m = sources[i]!.member;
+          const n = nameOf(m);
+          if (
+            n !== "constructor" &&
+            inherited.has(n) &&
+            ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Override
+          )
+            sources.splice(i, 1);
+        }
+        break;
+      }
+      take(base, false);
+    }
+    /** One-parameter fluent methods and zero-parameter readers, by name:
+     *  paired into properties once every member is read. */
+    const fluentOne = new Map<string, { fn: MethodIR; type: TypeIR }>();
+    const readers = new Map<string, MethodIR>();
+    const isThisReturn = (m: ts.MethodDeclaration) => m.type?.kind === ts.SyntaxKind.ThisType;
+    for (const { owner: declOwner, file: declFile, member: m } of sources) {
+      const isStatic = (ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static) !== 0;
+      if (ts.isConstructorDeclaration(m)) {
+        const flags = ts.getCombinedModifierFlags(m);
+        if (flags & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) continue;
+        if (ts.getCombinedModifierFlags(decl) & ts.ModifierFlags.Abstract) continue;
+        const where = `${ir.file}: ${owner} constructor`;
+        const tags = tagsOf(m, "member", where);
+        if (tags.hidden || isDeferred(`${declOwner}.constructor`)) continue;
+        const fn = readFunction(m, "new", where, tags);
+        if (fn) ir.constructor = fn;
+        continue;
+      }
+      if (!isPublic(m)) continue;
+      const tsName = m.name!.getText();
+      const where = `${declFile}: ${declOwner}.${tsName}`;
+      if (isDeferred(`${declOwner}.${tsName}`)) continue;
+      if (ts.isGetAccessorDeclaration(m) || ts.isSetAccessorDeclaration(m)) {
+        const a = accessors.get(`${isStatic ? "static " : ""}${tsName}`) ?? { isStatic };
+        if (ts.isGetAccessorDeclaration(m)) a.get = m;
+        else a.set = m;
+        accessors.set(`${isStatic ? "static " : ""}${tsName}`, a);
+        continue;
+      }
+      const tags = tagsOf(m, "member", where);
+      if (tags.hidden) continue;
+      if (ts.isPropertyDeclaration(m)) {
+        if (isStatic) {
+          problems.push(
+            `${where}: a static field cannot be generated; hide it or make it a function.`,
+          );
+          continue;
+        }
+        const readOnly = (ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Readonly) !== 0;
+        const pt = checker.getTypeAtLocation(m);
+        const mapped = mapType(pt, {
+          where,
+          position: "return",
+          ...(tags.int ? { int: true } : {}),
+          ...(tags.text ? { text: true } : {}),
+          ...(tags.type ? { typeExpr: tags.type } : {}),
+        });
+        if (!mapped) continue;
+        const doc = documented(docOf(jsDocs(m)), where);
+        if (ir.kind === "value")
+          ir.fields.push({
+            name: tags.name ?? tsName,
+            tsName,
+            type: mapped,
+            description: doc.description,
+          });
+        else ir.props.push({ name: tags.name ?? tsName, tsName, type: mapped, readOnly, ...doc });
+        continue;
+      }
+      if (ts.isMethodDeclaration(m)) {
+        if (!isStatic && ir.kind === "handle" && /^bind[A-Z]/.test(tsName)) {
+          const bound = readBind(m, tsName, where, tags);
+          if (bound !== undefined) {
+            if (bound) ir.methods.push(bound);
+            continue;
+          }
+        }
+        if (!isStatic && ir.kind === "handle" && /^on[A-Z]/.test(tsName)) {
+          const ev = readEvent(ir, m, tsName, where, tags);
+          if (ev !== undefined) {
+            if (ev) ir.events.push(ev);
+            continue;
+          }
+        }
+        const fluent = !isStatic && ir.kind === "handle" && isThisReturn(m);
+        const fn = readFunction(m, tags.name ?? tsName, where, tags, fluent);
+        if (!fn) continue;
+        if (isStatic) ir.statics.push(fn);
+        else if (tsName === "toString" && fn.params.length === 0)
+          ir.props.push({
+            name: "toString",
+            tsName,
+            type: fn.returns,
+            readOnly: true,
+            viaMethod: true,
+            description: fn.description,
+            docs: fn.docs,
+          });
+        else {
+          const method: MethodIR = fluent ? { ...fn, fluent: true } : fn;
+          ir.methods.push(method);
+          const crossing = wrenParams(fn.params);
+          if (fluent && crossing.length === 1 && fn.params.length === 1)
+            fluentOne.set(fn.name, { fn: method, type: { ...crossing[0]!.type, optional: false } });
+          if (!fluent && crossing.length === 0 && fn.returns.k !== "void" && !fn.async)
+            readers.set(fn.name, method);
+        }
+        continue;
+      }
+      problems.push(`${where}: this kind of class member cannot be generated; hide it.`);
+    }
+    // A container (a fluent `children(list)`) follows a list with
+    // `each(signal) {|item| … }`, one child per item.
+    if (ir.kind === "handle" && ir.methods.some((m) => m.name === "children" && m.fluent))
+      ir.methods.push({
+        name: "each",
+        tsName: "each",
+        params: [
+          { name: "items", tsName: "items", type: { k: "any" } },
+          {
+            name: "render",
+            tsName: "render",
+            type: { k: "fn", params: [{ name: "item", tsName: "item", type: { k: "any" } }] },
+          },
+        ],
+        returns: { k: "void" },
+        async: false,
+        fluent: true,
+        vm: { kind: "each" },
+        description:
+          "Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.",
+        docs: '```wren\nimport "gui/toolkit" for Column, Label\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Column.new().each(names) {|n| Label.new(n) }\nnames.value = names.value + ["Hedy"]\n```',
+      });
+    // A one-parameter fluent method with a reader (`text()`, `isText()`,
+    // `getText()`) is also a property: `w.text = "OK"` and `w.text` are
+    // sugar over the two methods, so Wrench's assignments and a chain are
+    // the same member.
+    for (const [name, { fn, type }] of fluentOne) {
+      const cap = name[0]!.toUpperCase() + name.slice(1);
+      const reader = [name, `is${cap}`, `get${cap}`].map((n) => readers.get(n)).find(Boolean);
+      if (!reader) continue;
+      // A computed that reads the property follows it when an event of the
+      // class reports the value (`Slider.onInput(value)`, `onChange(checked)`).
+      const live = ir.events.find((e) =>
+        e.spread
+          ? e.params.some((p) => p.name === name)
+          : (synthetic.find((c) => c.name === e.sample) ?? classByName(e.sample))?.fields.some(
+              (f) => f.name === name,
+            ),
+      );
+      ir.props.push({
+        name,
+        tsName: name,
+        // What the setter takes (a Label's text: a String or a List of
+        // strings, later runs), which may be wider than what reads back.
+        type,
+        readOnly: false,
+        sugar: { get: reader.name, set: fn.name, ...(live ? { live: live.name } : {}) },
+        description: fn.description,
+        docs: fn.docs,
+      });
+    }
+    for (const [key, { get, set, isStatic }] of accessors) {
+      const tsName = key.replace(/^static /, "");
+      const where = `${ir.file}: ${owner}.${tsName}`;
+      const node = get ?? set!;
+      const tags = tagsOf(node, "member", where);
+      if (tags.hidden) continue;
+      if (!get) {
+        problems.push(`${where}: a setter without a getter cannot be generated.`);
+        continue;
+      }
+      const mapped = mapType(checker.getTypeAtLocation(get), {
+        where,
+        position: "return",
+        ...(tags.int ? { int: true } : {}),
+        ...(tags.text ? { text: true } : {}),
+        ...(tags.type ? { typeExpr: tags.type } : {}),
+      });
+      if (!mapped) continue;
+      const doc = documented(docOf(jsDocs(get)), where);
+      if (isStatic) {
+        if (ir.kind !== "value" || set) {
+          problems.push(
+            `${where}: only a value class's read-only static getter can be generated (a well-known value such as Color.accent).`,
+          );
+          continue;
+        }
+        ir.staticProps.push({
+          name: tags.name ?? tsName,
+          tsName,
+          type: mapped,
+          readOnly: true,
+          ...doc,
+        });
+        continue;
+      }
+      if (ir.kind === "value") {
+        problems.push(
+          `${where}: a value crosses as its fields; an accessor cannot be read. Make it a readonly field or a method.`,
+        );
+        continue;
+      }
+      ir.props.push({ name: tags.name ?? tsName, tsName, type: mapped, readOnly: !set, ...doc });
+    }
+  }
+
+  // ── Functions ──────────────────────────────────────────────────────────
+
+  function paramName(p: ts.ParameterDeclaration): string {
+    return ts.isIdentifier(p.name) ? p.name.text : "options";
+  }
+
+  function readFunction(
+    decl: ts.SignatureDeclaration,
+    name: string,
+    where: string,
+    tags: Tags,
+    fluent = false,
+  ): FunctionIR | null {
+    const sig = checker.getSignatureFromDeclaration(decl);
+    if (!sig) {
+      problems.push(`${where}: no signature.`);
+      return null;
+    }
+    const doc = documented(docOf(jsDocs(decl)), where);
+    const params: ParamIR[] = [];
+    let ok = true;
+    let optionalSeen = false;
+    for (const p of decl.parameters) {
+      const tsName = paramName(p);
+      const pWhere = `${where}(${tsName})`;
+      if (p.dotDotDotToken) {
+        // `...parts: T[]`: Wren has no rest parameters, so it takes one T or
+        // a List of them (`Label.new("hi")`, `Label.new(["Saved ", r])`).
+        const restType = checker.getTypeAtLocation(p);
+        const elem = checker.isArrayType(restType)
+          ? checker.getTypeArguments(restType as ts.TypeReference)[0]
+          : undefined;
+        const one = elem && mapType(elem, { where: pWhere, position: "param" });
+        if (!one) {
+          if (!elem) problems.push(`${pWhere}: a rest parameter must be an array.`);
+          ok = false;
+          continue;
+        }
+        const alternatives = one.k === "oneOf" ? one.of : [one];
+        params.push({
+          name: tags.paramNames.get(tsName) ?? tsName,
+          tsName,
+          type: { k: "oneOf", of: [...alternatives, { k: "list", of: one }], optional: true },
+          rest: true,
+        });
+        continue;
+      }
+      const optional = !!p.questionToken || !!p.initializer;
+      const pt = checker.getTypeAtLocation(p);
+      const cx = contextOf(pt);
+      if (cx) {
+        params.push({ name: tsName, tsName, type: { k: "any" }, context: cx });
+        continue;
+      }
+      if (tags.hiddenParams.has(tsName)) {
+        if (!optional) {
+          problems.push(`${pWhere}: only an optional parameter can be @wren-hidden.`);
+          ok = false;
+        }
+        params.push({ name: tsName, tsName, type: { k: "any" }, hidden: true });
+        continue;
+      }
+      const ctx: Ctx = {
+        where: pWhere,
+        position: "param",
+        ...(tags.intParams.has(tsName) ? { int: true } : {}),
+        ...(tags.textParams.has(tsName) ? { text: true } : {}),
+        ...(tags.paramTypes.has(tsName) ? { typeExpr: tags.paramTypes.get(tsName)! } : {}),
+      };
+      // An options object: its caller-supplied fields drop out.
+      const erased =
+        pt.flags & ts.TypeFlags.TypeParameter ? (checker.getBaseConstraintOfType(pt) ?? pt) : pt;
+      const nonNull = erased.isUnion() ? erased.types.filter((t) => !isNullish(t)) : [erased];
+      let mapped: TypeIR | null;
+      let contextFields: { tsName: string; context: ContextIR }[] = [];
+      const objectLike =
+        nonNull.length === 1 &&
+        nonNull[0]!.flags & ts.TypeFlags.Object &&
+        !nonNull[0]!.getCallSignatures().length &&
+        !checker.isArrayType(nonNull[0]!) &&
+        !checker.isTupleType(nonNull[0]!) &&
+        !(
+          nonNull[0]!.getSymbol()?.declarations?.[0] &&
+          ts.isClassDeclaration(nonNull[0]!.getSymbol()!.declarations![0]!)
+        ) &&
+        !ctx.typeExpr;
+      if (
+        objectLike &&
+        !["Uint8Array", "ArrayBuffer", "Blob"].includes(nonNull[0]!.getSymbol()?.name ?? "")
+      ) {
+        const rec = mapRecord(nonNull[0]!, ctx, 0);
+        mapped = rec ? { k: "record", fields: rec.fields } : null;
+        contextFields = rec?.context ?? [];
+        if (mapped && optional) mapped = { ...mapped, optional: true };
+      } else {
+        mapped = mapType(pt, ctx);
+        if (mapped && optional && !mapped.optional) mapped = { ...mapped, optional: true };
+      }
+      if (!mapped) {
+        ok = false;
+        continue;
+      }
+      if (mapped.optional) optionalSeen = true;
+      else if (optionalSeen) {
+        problems.push(`${pWhere}: a required parameter after an optional one.`);
+        ok = false;
+      }
+      if (mapped.k === "record" && mapped.fields.length === 0 && contextFields.length) {
+        // Only caller-supplied fields: nothing crosses.
+        params.push({
+          name: tsName,
+          tsName,
+          type: { k: "any" },
+          context: contextFields[0]!.context,
+          contextFields,
+        });
+        continue;
+      }
+      const lifetime = tags.callbacks.get(tsName);
+      if (lifetime && mapped.k !== "fn")
+        problems.push(`${pWhere}: @wren-callback is for a block parameter.`);
+      params.push({
+        name: tags.paramNames.get(tsName) ?? tsName,
+        tsName,
+        type: mapped,
+        ...(contextFields.length ? { contextFields } : {}),
+        ...(lifetime ? { lifetime } : {}),
+      });
+    }
+    for (const p of [
+      ...tags.hiddenParams,
+      ...tags.paramNames.keys(),
+      ...tags.intParams,
+      ...tags.textParams,
+    ])
+      if (!decl.parameters.some((d) => paramName(d) === p))
+        problems.push(`${where}: a tag names a parameter "${p}" it does not have.`);
+    const rt = checker.getReturnTypeOfSignature(sig);
+    const isAsync = rt.getSymbol()?.name === "Promise";
+    let returns: TypeIR | null = { k: "void" };
+    if (!ts.isConstructorDeclaration(decl)) {
+      // A fluent method's `this` does not cross: Wren returns its receiver.
+      if (tags.nowait || fluent) returns = { k: "void" };
+      else
+        returns = mapType(rt, {
+          where: `${where} returns`,
+          position: "return",
+          ...(tags.int ? { int: true } : {}),
+          ...(tags.text ? { text: true } : {}),
+          ...(tags.type ? { typeExpr: tags.type } : {}),
+        });
+    }
+    if (!returns || !ok) return null;
+    return {
+      name,
+      tsName: decl.name?.getText() ?? name,
+      params,
+      returns,
+      async: isAsync && !tags.nowait,
+      ...doc,
+    };
+  }
+
+  const classByName = (name: string) => [...classes.values()].find((c) => c.name === name);
+
+  /** `bind<Stem>(value: ReadSignal<T>)`: the fluent method its body calls
+   *  with `value.get()` is what the Wren binding calls on every change.
+   *  undefined when the first parameter is not a signal (an ordinary method). */
+  function readBind(
+    m: ts.MethodDeclaration,
+    tsName: string,
+    where: string,
+    tags: Tags,
+  ): MethodIR | null | undefined {
+    const [first, ...rest] = m.parameters;
+    if (!first || !ts.isIdentifier(first.name)) return undefined;
+    const sym = checker.getNonNullableType(checker.getTypeAtLocation(first));
+    const symName = sym.getSymbol()?.name ?? sym.aliasSymbol?.name;
+    if (symName !== "ReadSignal" && symName !== "Signal") return undefined;
+    const param = first.name.text;
+    let setter: string | null = null;
+    let negate = false;
+    const visit = (n: ts.Node) => {
+      if (
+        !setter &&
+        ts.isCallExpression(n) &&
+        ts.isPropertyAccessExpression(n.expression) &&
+        n.expression.expression.kind === ts.SyntaxKind.ThisKeyword &&
+        n.arguments.some((arg) => {
+          // `value.get()`, or its negation (`this.hidden(!value.get())`).
+          const negated =
+            ts.isPrefixUnaryExpression(arg) && arg.operator === ts.SyntaxKind.ExclamationToken;
+          const a = negated ? (arg as ts.PrefixUnaryExpression).operand : arg;
+          const hit =
+            ts.isCallExpression(a) &&
+            ts.isPropertyAccessExpression(a.expression) &&
+            ts.isIdentifier(a.expression.expression) &&
+            a.expression.expression.text === param &&
+            a.expression.name.text === "get";
+          if (hit) negate = negated;
+          return hit;
+        })
+      )
+        setter = n.expression.name.text;
+      ts.forEachChild(n, visit);
+    };
+    if (m.body) visit(m.body);
+    if (!setter || rest.some((p) => !p.questionToken && !p.initializer)) {
+      problems.push(
+        `${where}: a bind method must call one fluent setter with ${param}.get() (this.${tsName.slice(4, 5).toLowerCase()}${tsName.slice(5)}(${param}.get())), so the Wren binding can call it.`,
+      );
+      return null;
+    }
+    return {
+      name: tags.name ?? tsName,
+      tsName,
+      params: [{ name: "signal", tsName: param, type: { k: "any" } }],
+      returns: { k: "void" },
+      async: false,
+      fluent: true,
+      vm: { kind: "bind", setter, ...(negate ? { negate: true } : {}) },
+      ...documented(docOf(jsDocs(m)), where),
+    };
+  }
+
+  // ── Events ─────────────────────────────────────────────────────────────
+
+  const synthetic: ClassBuilder[] = [];
+
+  /** An `on<Stem>(handler, …)` hook as an event, or undefined when the
+   *  method is not a hook (its first parameter is not a function, or a
+   *  later one is required): then it is an ordinary method. null: an
+   *  error was reported. */
+  function readEvent(
+    ir: ClassBuilder,
+    m: ts.MethodDeclaration,
+    tsName: string,
+    where: string,
+    tags: Tags,
+  ): EventIR | null | undefined {
+    const [first, ...rest] = m.parameters;
+    if (!first || rest.some((p) => !p.questionToken && !p.initializer)) return undefined;
+    const ft = checker.getNonNullableType(checker.getTypeAtLocation(first));
+    const sig = ft.getCallSignatures()[0];
+    if (!sig) return undefined;
+    const name = tags.event ?? tsName.slice(2);
+    const doc = documented(docOf(jsDocs(m)), where);
+    const params: { name: string; type: TypeIR }[] = [];
+    for (const p of sig.parameters) {
+      const pt = checker.getTypeOfSymbol(p);
+      const mapped = mapType(pt, { where: `${where} (${p.name})`, position: "return" });
+      if (!mapped) return null;
+      params.push({ name: p.name, type: mapped });
+    }
+    // One object parameter is the sample itself; scalars (or none) become
+    // the fields of a value class made for the event.
+    const only = params.length === 1 ? params[0]! : null;
+    if (only && only.type.k === "value")
+      return { name, tsName, sample: only.type.cls, params, spread: false, ...doc };
+    const sample = `${ir.name}${name}Event`;
+    const fields: FieldIR[] =
+      only && only.type.k === "record"
+        ? [...only.type.fields]
+        : params.map((p) => ({
+            name: p.name,
+            tsName: p.name,
+            type: p.type,
+            // The hook says what its parameters are (`The user moved the
+            // thumb: the new value.`).
+            description: doc.description,
+          }));
+    const home = classHome.get(ir) ?? ir.file;
+    const cls: ClassBuilder = {
+      name: sample,
+      tsName: sample,
+      kind: "value",
+      declaration: "interface",
+      file: ir.file,
+      module: wrenModulePath(home),
+      description: `What a ${ir.name}'s ${name} event carries.`,
+      docs: "",
+      fields,
+      props: [],
+      methods: [],
+      statics: [],
+      staticProps: [],
+      constructor: null,
+      extends: null,
+      events: [],
+      synthesized: true,
+    };
+    claimName(sample, `${ir.file} (${ir.name}.${tsName})`);
+    synthetic.push(cls);
+    classHome.set(cls, home);
+    return {
+      name,
+      tsName,
+      sample,
+      params,
+      spread: !(only && only.type.k === "record"),
+      ...doc,
+    };
+  }
+
+  // ── Modules ────────────────────────────────────────────────────────────
+
+  const modules = new Map<string, { file: string; service: ServiceIR | null; sf: ts.SourceFile }>();
+
+  // Classes a public module re-exports from internal/ live in that module.
+  // Read before any class is built: a member's type may reach one first.
+  for (const file of files) {
+    const sf = program.getSourceFile(join(root, file));
+    const moduleSym = sf && checker.getSymbolAtLocation(sf);
+    for (const exp of moduleSym ? checker.getExportsOfModule(moduleSym) : []) {
+      const target = exp.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exp) : exp;
+      const cls = target.declarations?.find(ts.isClassDeclaration);
+      if (cls && (cls.getSourceFile() === sf || isInternal(cls))) exportedClasses.add(cls);
+      if (!(exp.flags & ts.SymbolFlags.Alias)) continue;
+      const decl = checker.getAliasedSymbol(exp).declarations?.[0];
+      if (
+        !decl ||
+        !isInternal(decl) ||
+        !(
+          ts.isClassDeclaration(decl) ||
+          ts.isInterfaceDeclaration(decl) ||
+          ts.isTypeAliasDeclaration(decl)
+        )
+      )
+        continue;
+      const had = homes.get(decl);
+      if (had && had !== file)
+        problems.push(
+          `${rel(decl.getSourceFile())}: ${exp.name} is re-exported by both ${had} and ${file}.`,
+        );
+      else homes.set(decl, file);
+    }
+  }
+
+  for (const file of files) {
+    const sf = program.getSourceFile(join(root, file));
+    if (!sf) {
+      problems.push(`${file}: not in the program.`);
+      continue;
+    }
+    const mdoc = moduleDoc(sf);
+    if (!mdoc) {
+      problems.push(
+        `${file}: mentions @wren-service but has no file-level /** … @wren-service */ block before its first statement.`,
+      );
+      continue;
+    }
+    const { tags: mtags, errors } = readTags(rawTags([mdoc]), "module", file);
+    problems.push(...errors);
+    // The naming rule (module-path.ts), unless the tag names the class.
+    const serviceName = mtags.service?.name ?? wrenServiceName(file);
+    const moduleSym = checker.getSymbolAtLocation(sf);
+    const functions: FunctionIR[] = [];
+    const constants: ConstantIR[] = [];
+    for (const exp of moduleSym ? checker.getExportsOfModule(moduleSym) : []) {
+      const sym = exp.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exp) : exp;
+      const decls = sym.declarations ?? [];
+      const decl = decls[0];
+      if (!decl) continue;
+      // A re-export of a public module belongs to the module that declares
+      // it; one from internal/ is this module's own (see the header).
+      if (decl.getSourceFile() !== sf && !isInternal(decl)) continue;
+      const where = `${file}: ${exp.name}`;
+      if (ts.isInterfaceDeclaration(decl) || ts.isTypeAliasDeclaration(decl)) continue;
+      const site: TagSite = ts.isClassDeclaration(decl) ? "class" : "member";
+      const tagNode = ts.isVariableDeclaration(decl) ? decl.parent.parent : decl;
+      const tags = tagsOf(tagNode, site, where);
+      if (tags.hidden || exp.name.startsWith("_")) continue;
+      const declName = (decl as ts.NamedDeclaration).name?.getText();
+      if (isDeferred(exp.name) || (declName && isDeferred(declName))) continue;
+      if (ts.isClassDeclaration(decl)) {
+        classFor(decl);
+        continue;
+      }
+      let fnDecl: ts.SignatureDeclaration | null = null;
+      if (ts.isFunctionDeclaration(decl)) {
+        const bodies = decls.filter((d) => ts.isFunctionDeclaration(d));
+        if (bodies.length > 1) {
+          problems.push(
+            `${where}: an overloaded function cannot be generated; split it into one signature per name.`,
+          );
+          continue;
+        }
+        fnDecl = decl;
+      } else if (
+        ts.isVariableDeclaration(decl) &&
+        decl.initializer &&
+        (ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer))
+      ) {
+        fnDecl = decl.initializer;
+      }
+      if (fnDecl) {
+        if (!serviceName) {
+          problems.push(
+            `${where}: exported functions need the module's service class: @wren-service <Name>.`,
+          );
+          continue;
+        }
+        if (tags.instance)
+          problems.push(
+            `${where}: @wren-instance lands with its first consumer; nothing uses it yet.`,
+          );
+        const fn = readFunction(fnDecl, tags.name ?? exp.name, where, tags);
+        if (fn) functions.push({ ...fn, tsName: exp.name });
+        continue;
+      }
+      if (ts.isVariableDeclaration(decl)) {
+        const t = checker.getTypeAtLocation(decl);
+        if (t.isStringLiteral() || t.isNumberLiteral() || t.flags & ts.TypeFlags.BooleanLiteral) {
+          const value =
+            t.isStringLiteral() || t.isNumberLiteral()
+              ? t.value
+              : checker.typeToString(t) === "true";
+          constants.push({
+            name: tags.name ?? exp.name,
+            tsName: exp.name,
+            value: value as string | number | boolean,
+            ...documented(docOf(jsDocs(tagNode)), where),
+          });
+          continue;
+        }
+      }
+      problems.push(
+        `${where}: cannot be generated (not a function, class or literal constant): export a function or class, or move it under internal/.`,
+      );
+    }
+    let service: ServiceIR | null = null;
+    // A module that exports only classes forms no service class, unless one
+    // of its classes takes the name (its JSDoc is then that class's overview).
+    const namesClass = [...classes.values()].some((c) => c.file === file && c.name === serviceName);
+    if (functions.length || constants.length || namesClass) {
+      claimName(serviceName, file);
+      service = {
+        name: serviceName,
+        functions,
+        constants,
+        ...documented(docOf([mdoc]), `${file} (module JSDoc)`),
+      };
+    }
+    modules.set(file, { file, service, sf });
+  }
+  while (pendingClasses.length) pendingClasses.shift()!();
+
+  // A service whose name is one of its module's classes merges into it.
+  const out = new Map<
+    string,
+    { file: string; module: string; service: ServiceIR | null; classes: ClassBuilder[] }
+  >();
+  const moduleFor = (file: string) => {
+    let m = out.get(file);
+    if (!m) {
+      m = { file, module: wrenModulePath(file), service: null, classes: [] };
+      out.set(file, m);
+    }
+    return m;
+  };
+  for (const { file, service } of modules.values()) moduleFor(file).service = service;
+  for (const cls of [...classes.values(), ...synthetic])
+    moduleFor(classHome.get(cls) ?? cls.file).classes.push(cls);
+  for (const m of out.values()) {
+    const cls = m.service && m.classes.find((c) => c.name === m.service!.name);
+    if (cls && m.service) {
+      if (m.service.constants.length)
+        problems.push(`${m.file}: constants cannot merge into class ${cls.name}.`);
+      cls.statics.push(...m.service.functions.map((f) => ({ ...f, moduleFunction: true })));
+      // The module's JSDoc is the merged class's overview.
+      Object.assign(cls, { description: m.service.description, docs: m.service.docs });
+      m.service = null;
+    }
+  }
+  for (const d of deferred)
+    if (!d.used)
+      problems.push(`g1-deferred.ts: "${d.entry}" matches nothing any more; delete the entry.`);
+  if (problems.length) throw new GenerationError([...new Set(problems)]);
+  return {
+    modules: [...out.values()].sort((a, b) => a.module.localeCompare(b.module)),
+  };
+}

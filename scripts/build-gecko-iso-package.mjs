@@ -1,6 +1,6 @@
 // scripts/build-gecko-iso-package.mjs
 // Builds the "gecko" disc package — the Gecko engine (Firefox compiled to
-// WebAssembly) that js/gecko/ (Surf's experimental engine mode, #875) loads
+// WebAssembly) that sdk/lib/gecko/ (Surf's experimental engine mode, #875) loads
 // via gecko.js's embedding API.
 //
 // The engine is produced OUT OF TREE, by codebutler/firefox-wasm:
@@ -14,11 +14,11 @@
 //
 //   bun scripts/build-gecko-iso-package.mjs <path-to-firefox-wasm/gecko.js/dist>
 //
-// Prints the size + sha256 for the js/packages/registry.ts row, and writes
+// Prints the size + sha256 for the sdk/system/packages/internal/registry.ts row, and writes
 // disc.json onto the image so the app knows which wasm variant it got without
 // probing.
-import { buildIso } from "../js/vfs/iso-builder.ts";
-import { sha256Hex } from "../js/packages/verify.ts";
+import { buildIso } from "../sdk/system/files/internal/iso-builder.ts";
+import { sha256Hex } from "../sdk/system/packages/internal/verify.ts";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 

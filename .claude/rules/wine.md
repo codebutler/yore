@@ -1,7 +1,7 @@
 # Wine Assembly — the fork, and NO app-specific hacks
 
 `vendor/wine-assembly/` is an x86 + Win32 interpreter written in WAT. pc runs
-real Win32 PE executables on it (`js/apps/wine/`). Two rules dominate everything
+real Win32 PE executables on it (`apps/wine/`). Two rules dominate everything
 else in this area, and both were learned the expensive way (PR #802):
 
 1. **The `codebutler/wine-assembly` fork is the source of record. Generic fixes
@@ -22,7 +22,7 @@ else in this area, and both were learned the expensive way (PR #802):
   stack.** The fork owns the whole `ws2_32` surface and carries connections
   as vln/1 frames on a virtual LAN wire; its optional uplink
   (`ctx.netUplink` + `ctx.vlanWire`) is where pc plugs in, and
-  `js/apps/wine/worker/uplink.ts` relays those streams to Yore's vnet/Wisp
+  `apps/wine/worker/uplink.ts` relays those streams to Yore's vnet/Wisp
   seam. Keep
   `vendor/wine-assembly/patches/` absent. If standalone behavior must change,
   change the fork first.
@@ -39,7 +39,7 @@ else in this area, and both were learned the expensive way (PR #802):
 
 The emulator's job is to implement x86 + Win32 semantics correctly. It must
 behave identically no matter which program is loaded. **Banned outright**, in
-both `vendor/wine-assembly/` and pc's `js/apps/wine/`:
+both `vendor/wine-assembly/` and pc's `apps/wine/`:
 
 - Matching on a window title, class name, or module/exe name to change behavior
   (`/Comic Chat/i.test(win.title)`, `if (exe === "putty.exe")`, …).
@@ -79,7 +79,7 @@ done.
 - **Emulator (`vendor/wine-assembly/`, the fork):** x86 execution, Win32/GDI/
   comctl32 semantics, the WAT-native controls, the renderer's window model.
   Knows nothing about pc.
-- **pc's app layer (`js/apps/wine/`):** the pc window, canvas transfer/
+- **pc's app layer (`apps/wine/`):** the pc window, canvas transfer/
   compositing, input, lifecycle, VFS/registry/clipboard/socket bridges.
   Knows nothing about which guest program is running.
 
@@ -110,7 +110,7 @@ ListView** their *own* per-control canvases (`_usesOwnWindowSurface` in
 `_repaintOnce` via `_compositeChildSurfaces(parent, transform)`.
 
 pc **replaces `_repaintOnce` wholesale** with its managed compositor (`compose()`
-in `js/apps/wine/worker/guest-main.ts`), because pc fans each guest top-level out
+in `apps/wine/worker/guest-main.ts`), because pc fans each guest top-level out
 to its own pc window canvas. The renderer draws through `r.surface` (a
 `CanvasSurface` over `r.ctx`) in guest-screen coordinates, so `compose()` points
 both at each view, translated to the window's crop, and must run every

@@ -2,7 +2,7 @@
 //
 // Two desktop faces (the one you're leaving + the one you're entering) are
 // textured onto adjacent faces of a cube and spun 90° about the vertical
-// axis, against a dark void. The face textures come from js/virtual-desktops.js
+// axis, against a dark void. The face textures come from sdk/system/desktops.js
 // (wallpaper canvas composited under a drawElementImage capture of yore-desktop),
 // so this module only does the WebGL projection + animation.
 //

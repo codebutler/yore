@@ -33,7 +33,7 @@ try {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 0x100000000;
     };
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     await registry.openApp("solitaire");
   });
 
@@ -145,7 +145,7 @@ try {
   }
 
   await page.evaluate(async () => {
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     registry.quitApp("solitaire");
   });
   await win.waitFor({ state: "hidden" });

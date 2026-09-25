@@ -62,7 +62,7 @@ stored in the **browser Cache API**, not the VFS.
   adopted silently — no re-download for users who loaded a model before
   the package system existed.
 - **Registry row:** `kind: "files"` + a lazy `manifest` thunk to a GENERATED
-  module under `js/packages/manifests/` (no isoName/url/sha256/volumeName).
+  module under `sdk/system/packages/internal/manifests/` (no isoName/url/sha256/volumeName).
   Regenerate manifests with `node scripts/build-butler-model-manifests.mjs`
   (pins each HF file to a commit + records per-file sha256; extracts the
   model_lib wasm URL from the vendored web-llm bundle so the cache key can't
@@ -71,7 +71,7 @@ stored in the **browser Cache API**, not the VFS.
   changes the model_lib version → regenerate the manifests.
 - **Install state** = a receipt (installed version) in the pc-owned
   `pc/package-receipts` cache scope + every manifest key present.
-  `filesStatus` / `removeFiles` live in `js/packages/files-install.js`
+  `filesStatus` / `removeFiles` live in `sdk/system/packages/internal/files-install.ts`
   (pure, bun-tested; the real Cache API store is `file-store.js`); the
   Add/Remove panel uses them for status + Remove (no eject/trash here).
 - **No R2, no workflow, no wrangler** — nothing to upload. The trade-off:
@@ -92,7 +92,7 @@ An app declares the discs it needs in its manifest so the system can group and
 offer them:
 
 ```js
-// js/apps/<id>/manifest.js
+// apps/<id>/manifest.ts
 packages: ["omnia"]                                   // one required disc, or
 packages: [{ id: "omnia" }, { id: "omnia-extras", optional: true }]
 ```
@@ -100,9 +100,9 @@ packages: [{ id: "omnia" }, { id: "omnia-extras", optional: true }]
 A bare string is a **required** component; `{ id, optional: true }` is a
 selectable optional one. Read it with `appPackages(appId)` (normalizes to
 `{ id, optional }[]`); reverse lookup is `ownerOfPackage(pkgId)` — both in
-`js/app-registry.js`. The field drives two things: the `ensureApp` Choose
+`sdk/system/apps.ts`. The field drives two things: the `ensureApp` Choose
 Components page, and the **Add/Remove Programs** control panel
-(`js/apps/settings-packages/`, in `/System/Settings`), which lists every
+(`apps/settings-packages/`, in `/System/Settings`), which lists every
 catalog package with its owning app / size / version / status and offers
 Install / Update / Remove. Remove = `ejectBySourceId(rec.id)` then
 `moveToTrash` of the `.iso` (same effect as deleting it in Filer), plus any
@@ -112,10 +112,10 @@ offers "Shut Down & Remove" and quits the app via `quitApp` (#401).
 
 ## Where things live
 
-- **Catalog:** `js/packages/registry.js` — in-repo, type-checked. One entry
+- **Catalog:** `sdk/system/packages/internal/registry.ts` — in-repo, type-checked. One entry
   per package: `{ pkgId, title, isoName, url, bytes, sha256, version, volumeName }`,
   plus optional `channel: true`.
-- **Channel resolver:** `js/packages/channel.js` — `resolvePackageEntry(pkgId)`.
+- **Channel resolver:** `sdk/system/packages/internal/channel.ts` — `resolvePackageEntry(pkgId)`.
   For a `channel: true` package (`omnia`, `omnia-images`) it overlays the LIVE
   `{version, image:{url,bytes,sha256}}` from `packages/<id>/latest.json` on R2
   (served no-cache) onto the static row; non-channel rows pass through. Fallback
@@ -125,18 +125,18 @@ offers "Shut Down & Remove" and quits the app via `quitApp` (#401).
   — a republish is pure R2 writes (versioned `.iso` + overwrite `latest.json`),
   with NO commit-back to `registry.js` and NO redeploy (the old commit-back lost
   a push race to `main` mid-build).
-- **Orchestrator:** `js/packages/install.js` — pure, bun-tested state machine
+- **Orchestrator:** `sdk/system/packages.ts` — pure, bun-tested state machine
   (injected deps): `runInstall` (the fetch→verify→write→mount loop, no
   Welcome/Finish chrome), `installCore` (one package, full wizard),
   `planComponents` (classify each disc missing/current/stale) + `installAppCore`
   (multi-package Choose Components flow). Real-dep wiring: `ensureDisc` /
   `ensureApp`. Plus `downloadStream` + `CancelError`.
 - **Catalog helpers:** `appPackages(appId)` / `ownerOfPackage(pkgId)` in
-  `js/app-registry.js` resolve the manifest `packages` field.
-- **Control panel:** `js/apps/settings-packages/` — Add/Remove Programs
+  `sdk/system/apps.ts` resolve the manifest `packages` field.
+- **Control panel:** `apps/settings-packages/` — Add/Remove Programs
   (`/System/Settings`); Install/Update via the wizard, Remove via eject+trash.
-- **Verify:** `js/packages/verify.js` — `sha256Hex` / `verifyBytes` (pure).
-- **Wizard UI:** `js/apps/installer/` — NSIS-style multi-page Setup window
+- **Verify:** `sdk/system/packages/internal/verify.ts` — `sha256Hex` / `verifyBytes` (pure).
+- **Wizard UI:** `apps/installer/` — NSIS-style multi-page Setup window
   (Welcome/Finish banner pages + Choose Components & segmented progress interior
   pages). It is a **passive view**: `installCore`/`installAppCore` drive it via
   the `installerUI()` controller (`chooseComponents`/`begin`/`progress`/`fail`/
@@ -149,10 +149,10 @@ offers "Shut Down & Remove" and quits the app via `quitApp` (#401).
   `isUpdate` flag) — there is no separate Update/Keep confirmation screen.
 - **Stored discs:** `/Home/Library/Discs/<isoName>` — ordinary userFS `file`
   records (`kind:'disc'`, `versioning:false`). `/Home/Library/Discs` is a
-  carve-out in `USER_WRITABLE_EXCEPTIONS` (`js/vfs/index.js`) so the user can
+  carve-out in `USER_WRITABLE_EXCEPTIONS` (`sdk/system/files.ts`) so the user can
   **delete the `.iso` in Filer to uninstall**.
 - **Mounts:** `/Discs/<Volume Name>` — via `mountIso(entry, { base: "/Discs" })`
-  (`js/vfs/iso-mount.js`). Session-scoped: **no auto-remount on boot** — a disc
+  (`sdk/system/files/internal/iso-mount.ts`). Session-scoped: **no auto-remount on boot** — a disc
   re-mounts only when an app calls `ensureDisc` again (instant, from the stored
   `.iso`). Eject = `ejectIso(path)` (unmount, bytes stay). `ejectBySourceId(id)`
   drops a stale mount before re-installing an updated disc.
@@ -192,12 +192,12 @@ already dedicated, so the `/packages/<id>/…` URL maps to the bucket key `<id>/
 ## Adding a new package
 
 1. **Build a deterministic `.iso`.** Write `scripts/build-<pkg>-iso-package.mjs`
-   using `buildIso` from `js/vfs/iso-builder.ts` (a thin deterministic wrapper
+   using `buildIso` from `sdk/system/files/internal/iso-builder.ts` (a thin deterministic wrapper
    around the `xorriso` CLI — issue #293; requires `apt-get install xorriso`
    locally and in CI; pattern: `scripts/build-sample-iso-package.mjs`). Add a
    determinism test (build twice → identical sha256). Run it; it prints the byte
    length + sha256.
-2. **Add the registry entry** in `js/packages/registry.js` with the printed
+2. **Add the registry entry** in `sdk/system/packages/internal/registry.ts` with the printed
    `bytes` + `sha256`, a `version` (start at 1), and the host `url`
    (`https://pc-previews.eric-c6b.workers.dev/packages/<id>/<version>.iso`).
 3. **Upload to R2** — `--remote` is MANDATORY (without it wrangler 4.x writes to
@@ -307,7 +307,7 @@ accepts both). What stays linux-specific:
   the kernel (`vmlinux.wasm`), initramfs, and base wasm-system squashfs with a
   `manifest.json` stamped with `minEngine` (from nix-wasm `runtime/abi.js`
   `ENGINE_ABI`).
-- **Boot resolution** goes through `js/packages/linux-channel.js`
+- **Boot resolution** goes through `sdk/system/packages/internal/linux-channel.ts`
   (`resolveLinuxChannel` / `ensureLinuxImage`) — it runs the ABI guard and reads
   `nixCacheBaseUrl` the generic registry row doesn't model. Installing from
   Add/Remove uses the generic `ensureDisc` path, which ALSO guards (#401):

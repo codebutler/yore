@@ -1,6 +1,6 @@
-# Vendored @codemirror/state, @codemirror/view, @codemirror/language, @codemirror/commands, @codemirror/search, @codemirror/autocomplete, @codemirror/lint, @codemirror/lang-markdown, @codemirror/lang-html, @lezer/highlight, @lezer/common — provenance
+# Vendored @codemirror/state, @codemirror/view, @codemirror/language, @codemirror/commands, @codemirror/search, @codemirror/autocomplete, @codemirror/lint, @codemirror/lang-markdown, @codemirror/lang-html, @codemirror/lang-json, @lezer/highlight, @lezer/common — provenance
 
-Vendored by `vendor/build.sh` on 2026-09-20T01:57:51.506Z.
+Vendored by `vendor/build.sh` on 2026-09-24T02:57:17.646Z.
 
 **Do not hand-edit `codemirror.mjs` — re-run `vendor/build.sh`.**
 
@@ -15,6 +15,7 @@ Vendored by `vendor/build.sh` on 2026-09-20T01:57:51.506Z.
 | `@codemirror/lint` | 6.9.7 |
 | `@codemirror/lang-markdown` | 6.3.4 |
 | `@codemirror/lang-html` | 6.4.10 |
+| `@codemirror/lang-json` | 6.0.2 |
 | `@lezer/highlight` | 1.2.3 |
 | `@lezer/common` | 1.5.2 |
 

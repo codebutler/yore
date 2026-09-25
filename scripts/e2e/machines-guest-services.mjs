@@ -1,5 +1,5 @@
 // machines-guest-services.mjs — end-to-end proof of Machines guest/host
-// integration over the virtual LAN (js/guest-services.js).
+// integration over the virtual LAN (sdk/system/vnet/internal/guest-services.js).
 //
 // Boots the REAL Buildroot Linux profile in the v86 backend (image streams
 // from i.copy.sh), then types commands into the guest console to exercise the
@@ -22,6 +22,7 @@
 
 import { chromium } from "playwright";
 import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
+import { guestConsole } from "./lib/guest-console.mjs";
 import { existsSync } from "fs";
 
 const PORT = process.argv[2] || "8931";
@@ -60,7 +61,7 @@ page.on("console", (m) => {
     console.log(`[page:${m.type()}] ${t}`);
 });
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
-// This e2e loads .ts modules (js/apps/machines/store.ts + index.ts) below, which
+// This e2e loads .ts modules (apps/machines/store.ts + index.ts) below, which
 // the sw.js transpiler only serves once it CONTROLS the page. The app registers
 // sw.js at boot, but it doesn't always claim the page before we get here in
 // headless CI (the .js imports above don't need the SW, so boot "works" while
@@ -84,7 +85,7 @@ await page.waitForTimeout(1500);
 // Same race as qemu-vnet.mjs: the 9P + /Ctl listeners register asynchronously
 // after boot, so poll instead of reading getStatus() once.
 const status = await page.evaluate(async () => {
-  const vnet = await import("/js/vnet/index.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
   await vnet.enable({ persist: false });
   const listening = (s) => Object.fromEntries((s.services || []).map((x) => [x.port, x.listening]));
   let s = vnet.getStatus();
@@ -120,7 +121,7 @@ if (!localImage)
 // backend's catalog so the buildroot6 profile boots the local image, create a
 // VM record, then drive the manager UI (select row → Start) like a user would.
 await page.evaluate(async (imageUrl) => {
-  const { v86Backend } = await import("/js/apps/machines/backends/v86.ts");
+  const { v86Backend } = await import("/apps/machines/backends/v86.ts");
   if (!v86Backend.catalog().some((p) => p.id === "buildroot6"))
     throw new Error("buildroot6 profile missing");
   if (imageUrl) {
@@ -132,9 +133,9 @@ await page.evaluate(async (imageUrl) => {
           : p,
       );
   }
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({ name: "E2E Buildroot", backendId: "v86", profileId: "buildroot6" });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 }, localImage);
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
@@ -183,44 +184,18 @@ const canvas = page.locator("canvas").last();
 await canvas.screenshot({ path: `${SHOT_DIR}/guest-booted.png` });
 console.log("guest console settled; screenshot: guest-booted.png");
 
-// ── 3. type commands into the guest ─────────────────────────────────────────
-// Activate the VM window (yore-window.active makes desktop key handlers yield)
-// and focus the canvas so the backend's key capture is live.
-await page.evaluate(() => {
-  window.__vmWin.classList.add("active");
-  window.__vmCanvas.focus();
-});
-// keyboard.type() synthesizes characters WITHOUT physical Shift presses; the
-// scancode translator only sees .code, so uppercase and shifted symbols would
-// arrive unshifted in the guest. Type per-key with explicit Shift chords.
-const SHIFTED = {
-  "|": "Backslash",
-  "!": "Digit1",
-  ":": "Semicolon",
-  '"': "Quote",
-  ">": "Period",
-  "<": "Comma",
-  "?": "Slash",
-  _: "Minus",
-  "&": "Digit7",
-  "{": "BracketLeft",
-  "}": "BracketRight",
-};
-async function guestType(s) {
-  for (const ch of s) {
-    if (/[A-Z]/.test(ch)) await page.keyboard.press(`Shift+Key${ch}`);
-    else if (SHIFTED[ch]) await page.keyboard.press(`Shift+${SHIFTED[ch]}`);
-    else await page.keyboard.press(ch === " " ? "Space" : ch);
-    await page.waitForTimeout(30);
-  }
-}
+// ── 3. type commands into the guest (lib/guest-console) ─────────────────────
+// Typed once each, after the shell has proved it is reading: a settled screen
+// is not a live shell, and keys typed into the rest of boot are dropped.
+const guest = guestConsole(page);
 async function guestRun(cmd, settleMs = 1500) {
-  await guestType(cmd);
-  await page.keyboard.press("Enter");
+  await guest.line(cmd);
   await page.waitForTimeout(settleMs);
 }
-
-await guestRun(""); // wake the prompt
+if (!(await guest.waitForShell("guest-ready.txt")))
+  // The handshake rides the virtio-9p automount that step 0 then asserts.
+  fail("the guest shell never wrote /Home/guest-ready.txt (not ready, or virtio-9p is down)");
+console.log("guest shell ready");
 
 // ── 0. virtio-9p pc VFS (#428-B) — exercised BEFORE any network setup ───────
 // buildroot6 boots with `pc_vfs_9p: true`, so the "host9p" paravirtual device
@@ -241,7 +216,7 @@ let virtioText = null;
 const virtioDeadline = Date.now() + 30_000;
 while (Date.now() < virtioDeadline) {
   virtioText = await page.evaluate(async () => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const entry = await vfs.stat("/Home/from-virtio.txt");
     if (!entry) return null;
     return (await vfs.readBlob("/Home/from-virtio.txt")).text();
@@ -271,7 +246,7 @@ let clip = "";
 const clipDeadline = Date.now() + 30_000;
 while (Date.now() < clipDeadline) {
   clip = await page.evaluate(async () => {
-    const { getClipboardText } = await import("/js/clipboard.ts");
+    const { getClipboardText } = await import("/sdk/system/clipboard.ts");
     return getClipboardText();
   });
   if (clip === CLIP_TOKEN) break;
@@ -296,7 +271,7 @@ let fileText = null;
 const fileDeadline = Date.now() + 30_000;
 while (Date.now() < fileDeadline) {
   fileText = await page.evaluate(async () => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const entry = await vfs.stat("/Home/from-guest.txt");
     if (!entry) return null;
     return (await vfs.readBlob("/Home/from-guest.txt")).text();
@@ -312,12 +287,12 @@ console.log(`OK: 9P write from guest → /Home/from-guest.txt = ${JSON.stringify
 
 // guest reads a host-created file back
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   await vfs.write("/Home/for-guest.txt", { body: "host-says-hi" });
 });
 await guestRun(`cat /tmp/pc9/Home/for-guest.txt > /tmp/pc9/Home/roundtrip.txt`, 3000);
 const roundtrip = await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   const e = await vfs.stat("/Home/roundtrip.txt");
   return e ? (await vfs.readBlob("/Home/roundtrip.txt")).text() : null;
 });
@@ -332,7 +307,7 @@ let calcOpen = false;
 const calcDeadline = Date.now() + 30_000;
 while (Date.now() < calcDeadline) {
   calcOpen = await page.evaluate(async () => {
-    const reg = await import("/js/app-registry.ts");
+    const reg = await import("/sdk/system/apps.ts");
     return reg.appWindows("calc").length > 0;
   });
   if (calcOpen) break;
@@ -346,12 +321,13 @@ await page.screenshot({ path: `${SHOT_DIR}/desktop-done.png` });
 
 // cleanup guest file records
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   for (const p of [
     "/Home/from-guest.txt",
     "/Home/for-guest.txt",
     "/Home/roundtrip.txt",
     "/Home/from-virtio.txt",
+    "/Home/guest-ready.txt",
   ]) {
     try {
       await vfs.remove(p);

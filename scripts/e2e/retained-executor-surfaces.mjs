@@ -45,12 +45,12 @@ try {
   });
 
   await page.evaluate(async (decorations) => {
-    const settings = await import("/js/apps/executor/settings.ts");
+    const settings = await import("/apps/executor/settings.ts");
     settings.setExecutorDecorations(decorations);
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     const executor = await registry.loadAppModule("executor");
     executor.show();
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     for (let i = 0; i < 80; i++) {
       if (await vfs.stat("/Home/Library/Mac/TeachText").catch(() => null)) break;
       await new Promise((resolve) => setTimeout(resolve, 250));

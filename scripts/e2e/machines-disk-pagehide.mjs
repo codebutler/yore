@@ -28,13 +28,13 @@ await page.goto(BASE, { waitUntil: "networkidle", timeout: 60_000 });
 await waitForSw();
 
 const vmId = await page.evaluate(async () => {
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   const vm = await store.createVm({
     name: "Persist Smoke",
     backendId: "mock",
     profileId: "mock-os",
   });
-  await (await import("/js/app-registry.ts")).openApp("machines");
+  await (await import("/sdk/system/apps.ts")).openApp("machines");
   return vm.id;
 });
 console.log("vm", vmId);
@@ -49,7 +49,7 @@ let flushed = { disk: 0, snap: 0 };
 for (let i = 0; i < 40; i++) {
   await page.waitForTimeout(500);
   flushed = await page.evaluate(async (id) => {
-    const store = await import("/js/apps/machines/store.ts");
+    const store = await import("/apps/machines/store.ts");
     const disk = await store.loadDiskOverlay(id);
     return { disk: disk?.size ?? 0, snap: 0 };
   }, vmId);
@@ -62,7 +62,7 @@ if (!(flushed.disk > 0)) {
   for (let i = 0; i < 40; i++) {
     await page.waitForTimeout(250);
     flushed = await page.evaluate(async (id) => {
-      const store = await import("/js/apps/machines/store.ts");
+      const store = await import("/apps/machines/store.ts");
       const disk = await store.loadDiskOverlay(id);
       const snap = await store.loadSnapshot(id);
       return { disk: disk?.size ?? 0, snap: snap?.size ?? 0 };
@@ -82,7 +82,7 @@ await page.reload({ waitUntil: "networkidle", timeout: 60_000 });
 await waitForSw();
 
 const afterReload = await page.evaluate(async (id) => {
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   const disk = await store.loadDiskOverlay(id);
   const snap = await store.loadSnapshot(id);
   const vms = await store.listVms();
@@ -101,7 +101,7 @@ if (!(afterReload.disk > 0) || !afterReload.vmStillListed) {
 
 // Start again — boot() must receive the overlay.
 await page.evaluate(async () => {
-  await (await import("/js/app-registry.ts")).openApp("machines");
+  await (await import("/sdk/system/apps.ts")).openApp("machines");
 });
 const manager2 = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager2.getByText("Persist Smoke").first().click({ timeout: 15_000 });

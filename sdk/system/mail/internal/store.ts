@@ -1,0 +1,211 @@
+import { MailEnvelope } from "./mail-model.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
+import {
+  list as vfsList,
+  stat as vfsStat,
+  write as vfsWrite,
+  readById,
+  writeById,
+  removeById,
+  move as vfsMove,
+  mkdir as vfsMkdir,
+  appFolderIcon,
+  pathFor,
+} from "../../files.ts";
+
+const ROOT = "/Home/Library/Mail";
+const ROOT_ICON = appFolderIcon("px-mail");
+export const FOLDERS = ["Inbox", "Outbox", "Sent", "Drafts"];
+
+function folderPath(folder: string) {
+  return `${ROOT}/${folder}`;
+}
+
+async function ensureFolder(folder: string) {
+  const entries: [string, { icon?: typeof ROOT_ICON } | undefined][] = [
+    [ROOT, { icon: ROOT_ICON }],
+    [folderPath(folder), undefined],
+  ];
+  for (const [path, opts] of entries) {
+    try {
+      await vfsMkdir(path, opts);
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code !== "EEXIST" && code !== "EISDIR") {
+        const existing = await vfsStat(path).catch(() => null);
+        if (!existing) throw err;
+      }
+    }
+  }
+}
+
+export async function ensureAllFolders() {
+  for (const f of FOLDERS) await ensureFolder(f);
+}
+
+function sanitizeName(s: string | undefined) {
+  const out = String(s || "")
+    .replace(/[/\\:*?"<>|\n\r\t]+/g, " ")
+    .trim();
+  return out || "(no subject)";
+}
+
+async function uniquePath(path: string) {
+  const existing = await vfsStat(path).catch(() => null);
+  if (!existing) return path;
+  for (let i = 2; i < 1000; i++) {
+    const candidate = `${path}-${i}`;
+    const hit = await vfsStat(candidate).catch(() => null);
+    if (!hit) return candidate;
+  }
+  return path;
+}
+
+function recordFor(envelope: MailEnvelope) {
+  return {
+    type: "mail",
+    creator: "mail",
+    body: JSON.stringify(envelope),
+  };
+}
+
+export function envelopeFromRecord(rec: { body?: string } | null | undefined): MailEnvelope | null {
+  try {
+    return JSON.parse(rec?.body || "{}") as MailEnvelope;
+  } catch {
+    return null;
+  }
+}
+
+export async function listFolder(folder: string) {
+  await ensureFolder(folder);
+  const items = await vfsList(folderPath(folder)).catch(() => []);
+  const out = [];
+  for (const entry of items) {
+    if (entry.type === "folder" || entry.id == null) continue;
+    let env = null;
+    try {
+      const rec = await readById(entry.id);
+      env = envelopeFromRecord(rec);
+    } catch {
+      continue;
+    }
+    if (!env || !env.msgId) continue;
+    out.push({
+      id: entry.id,
+      path: entry.path,
+      name: entry.name,
+      envelope: env,
+    });
+  }
+  out.sort((a, b) => (b.envelope.sentAt || 0) - (a.envelope.sentAt || 0));
+  return out;
+}
+
+export async function writeMessage(folder: string, envelope: MailEnvelope) {
+  await ensureFolder(folder);
+  const name = sanitizeName(envelope.subject);
+  const path = await uniquePath(`${folderPath(folder)}/${name}`);
+  const entry = await vfsWrite(path, recordFor(envelope));
+  return { id: entry.id!, path: entry.path }; // fresh write always yields an inode id
+}
+
+export async function readEnvelope(id: string) {
+  const rec = await readById(id);
+  return envelopeFromRecord(rec);
+}
+
+export async function updateEnvelope(id: string, patch: MailEnvelope) {
+  const env = await readEnvelope(id);
+  if (!env) return null;
+  const next = { ...env, ...patch };
+  await writeById(id, recordFor(next));
+  return next;
+}
+
+export async function moveMessage(id: string, toFolder: string) {
+  await ensureFolder(toFolder);
+  const srcPath = await pathFor(id);
+  if (!srcPath) return null;
+  const env = await readEnvelope(id);
+  const name = sanitizeName(env?.subject);
+  const dstPath = await uniquePath(`${folderPath(toFolder)}/${name}`);
+  return vfsMove(srcPath, dstPath);
+}
+
+export async function deleteMessage(id: string) {
+  await removeById(id);
+}
+
+export async function markRead(id: string, ts = Date.now()) {
+  const env = await readEnvelope(id);
+  if (!env || env.readAt) return env;
+  return updateEnvelope(id, { readAt: ts });
+}
+
+export async function findInboxMsgIds(): Promise<Set<string>> {
+  const items = await listFolder("Inbox");
+  const set = new Set<string>();
+  for (const item of items) {
+    if (typeof item.envelope.msgId === "string") set.add(item.envelope.msgId);
+  }
+  return set;
+}
+
+// Seed a welcome message in the Inbox on first launch. Guarded by a
+// localStorage flag so deleting the message doesn't resurrect it. The
+// envelope has no real `from` pubkey — fromName "Yore" carries the
+// display label, and the preview pane's "click to add to contacts"
+// affordance is suppressed because env.from is null.
+const SEED_FLAG_KEY = "mail.seeded";
+
+export async function seedDefaultsIfNeeded(identity: {
+  pubkey: string;
+  screenName: string | null;
+}) {
+  try {
+    if (readLocalStorage(SEED_FLAG_KEY)) return;
+  } catch {
+    return;
+  }
+  try {
+    writeLocalStorage(SEED_FLAG_KEY, String(Date.now()));
+  } catch {}
+  const envelope: MailEnvelope = {
+    msgId: "yore-welcome-" + Date.now(),
+    from: undefined,
+    fromName: "Yore",
+    to: identity?.pubkey || undefined,
+    toName: identity?.screenName || "",
+    subject: "Welcome to Yore Mail",
+    sentAt: Date.now() - 60_000,
+    readAt: undefined,
+    body: [
+      "Hello, and welcome to Yore.",
+      "",
+      "This is YorePost — mail over YoreNet, peer to peer. No servers, no accounts.",
+      "Your address is the long key shown in the status bar below.",
+      "Share it with friends and they can write to you directly.",
+      "",
+      "Some things to try:",
+      "  · Click the compose button to write someone a message",
+      "  · Drag the dividers between panes to resize them",
+      "  · Click a column header to sort the message list",
+      "  · Right-click your address to copy it",
+      "",
+      "Your messages live in /Home/Library/Mail/ in the file system.",
+      "You can drag them around in Filer just like any other file.",
+      "",
+      "— Yore",
+    ].join("\n"),
+  };
+  try {
+    await writeMessage("Inbox", envelope);
+  } catch (e) {
+    console.error("[mail] seed default failed:", e);
+  }
+}
+
+export async function findOutboxEnvelopes() {
+  return listFolder("Outbox");
+}

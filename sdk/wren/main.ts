@@ -1,0 +1,287 @@
+// In-thread engine. Also runs inside each worker, without stdlib/DOM imports.
+import createWrenModule from "../../vendor/wren/wren.mjs";
+import {
+  createDebugEngine,
+  type DebugEngine,
+  type DebugExports,
+  type DebugMessage,
+} from "./debug-engine.ts";
+import { ABORT } from "./debug-protocol.ts";
+import { TAKE_ERROR } from "./host-source.ts";
+import { errorMessage, type InterpretOptions, type VMHost, type WrenEngine } from "./types.ts";
+
+// The slice of the Emscripten factory output this module uses. The vendored
+// glue ships untyped; `ccall` genuinely returns whatever the C signature
+// says (number here, or a Promise under ASYNCIFY), hence unknown + casts at
+// each call site.
+type WrenModule = DebugExports & {
+  ccall: (
+    name: string,
+    returnType: string | null,
+    argTypes: string[],
+    args: unknown[],
+    opts?: { async?: boolean },
+  ) => unknown;
+  _wren_watchdog_enable: (id: number) => void;
+  _malloc: (bytes: number) => number;
+  _free: (ptr: number) => void;
+  lengthBytesUTF8: (str: string) => number;
+  stringToUTF8: (str: string, ptr: number, maxBytes: number) => void;
+};
+
+let modulePromise: Promise<WrenModule> | null = null;
+function loadModule(): Promise<WrenModule> {
+  if (!modulePromise) modulePromise = createWrenModule() as Promise<WrenModule>;
+  return modulePromise;
+}
+
+const hosts = new Map<number, Host>();
+const noop = () => {};
+
+type Host = VMHost & {
+  /** Sources of the modules `import` may load, by name (not "main"). */
+  modules: Readonly<Record<string, string>>;
+  error: string;
+  disposed: boolean;
+  debug: DebugEngine | null;
+  /** The control block's words, when the VM has a watchdog. */
+  watchdog: Int32Array | null;
+  /** The watchTag of the interpret running now (0 between interprets). */
+  running: number;
+};
+
+/** Debugging needs a thread that may block: worker VMs only. */
+export type EngineDebug = {
+  control: SharedArrayBuffer;
+  /** Commands in, sync host-call replies in (debug-protocol.ts). */
+  mailbox: SharedArrayBuffer;
+  /** Bootstrap line count (source-lines.ts). */
+  offset: number;
+  /** Stops, command replies and sync host calls, to the client. */
+  send(message: DebugMessage): void;
+  /** Stop on runtime errors nothing catches. */
+  stopOnErrors?: boolean;
+  /** Post trace lines (`{ type: "trace" }`) about arming, polls and stops. */
+  trace?: boolean;
+};
+
+/** A watchdog also needs a thread that may be ended from outside: worker
+ *  VMs only. The page sets ABORT; the VM's interrupt hook polls it. */
+export type EngineWatchdog = { control: SharedArrayBuffer };
+
+// Rejections MUST NOT escape EM_ASYNC_JS: handleSleep never resumes them.
+// Return to Wren normally, then Host's wrapper consumes the local error and
+// aborts the fiber. The C shim binds by signature, so RawHost_ needs no rebuild.
+(globalThis as { __wrenHosts?: unknown }).__wrenHosts = {
+  write(id: number, text: string) {
+    const h = hosts.get(id);
+    if (h && !h.disposed) h.write(text);
+  },
+  // An `import`'s module source (wren_host.c's loadModuleFn): synchronous,
+  // registered with the VM before it ran anything. null: no such module.
+  loadModule(id: number, name: string) {
+    const h = hosts.get(id);
+    return h && Object.hasOwn(h.modules, name) ? h.modules[name] : null;
+  },
+  error(id: number, type: number, module: string, line: number, message: string) {
+    const h = hosts.get(id);
+    if (h && !h.disposed) h.onError(type, module, line, message);
+  },
+  async call(id: number, name: string, arg: string) {
+    const h = hosts.get(id)!;
+    if (name === TAKE_ERROR) {
+      const error = h.error;
+      h.error = "";
+      return error;
+    }
+    try {
+      if (h.disposed) throw new Error("wren: VM disposed");
+      const result = await h.call(name, arg);
+      if (h.disposed) throw new Error("wren: VM disposed");
+      return result;
+    } catch (error) {
+      h.error = errorMessage(error);
+      return "";
+    }
+  },
+  // The line hook's calls. A VM without an engine never installs the hook.
+  debugPoll(id: number) {
+    return hosts.get(id)?.debug?.poll() ?? 0;
+  },
+  debugPause(id: number, reason: number, line: number) {
+    return hosts.get(id)?.debug?.stop(reason, line) ?? 1;
+  },
+  // Host calls from code the debugger runs while the program is stopped.
+  callSync(id: number, name: string, arg: string) {
+    return hosts.get(id)?.debug?.callSync(name, arg) ?? "";
+  },
+  callBinSync(id: number, name: string, bytes: Uint8Array) {
+    return hosts.get(id)?.debug?.callBinSync(name, bytes) ?? new Uint8Array(0);
+  },
+  // The interrupt hook's call, every few thousand loop iterations and calls.
+  // Only VMs with a watchdog install that hook.
+  watchdogPoll(id: number) {
+    const h = hosts.get(id);
+    if (!h?.watchdog || !h.running) return 0;
+    return Atomics.load(h.watchdog, ABORT) === h.running ? 1 : 0;
+  },
+  async callBin(id: number, name: string, bytes: Uint8Array) {
+    const h = hosts.get(id)!;
+    try {
+      if (h.disposed) throw new Error("wren: VM disposed");
+      const result = await h.callBin(name, bytes);
+      if (h.disposed) throw new Error("wren: VM disposed");
+      return result;
+    } catch (error) {
+      h.error = errorMessage(error);
+      return new Uint8Array(0);
+    }
+  },
+};
+
+// One suspended stack per Emscripten module. In the main backend this queue
+// spans all VMs; a worker has one module and one VM, so only that VM waits.
+let tail = Promise.resolve();
+function enqueue<T>(job: () => T | Promise<T>): Promise<T> {
+  const p = tail.then(job, job);
+  tail = p.then(noop, noop);
+  return p;
+}
+
+async function interpret(Module: WrenModule, id: number, source: string) {
+  const ptr = allocUtf8(Module, String(source ?? ""));
+  try {
+    return (await Module.ccall("wren_vm_interpret", "number", ["number", "number"], [id, ptr], {
+      async: true,
+    })) as number;
+  } finally {
+    Module._free(ptr);
+  }
+}
+
+export async function createMainVM(
+  host: VMHost,
+  bootstrap: string,
+  debug?: EngineDebug,
+  watchdog?: EngineWatchdog,
+  modules: Readonly<Record<string, string>> = {},
+): Promise<WrenEngine> {
+  const Module = await loadModule();
+  const id = await enqueue(() => Module.ccall("wren_vm_new", "number", [], []) as number);
+  if (id < 0) throw new Error("wren: VM table full");
+  const h: Host = {
+    ...host,
+    modules,
+    error: "",
+    disposed: false,
+    debug: null,
+    watchdog: null,
+    running: 0,
+  };
+  hosts.set(id, h);
+  const pending = new Set<(error: Error) => void>();
+  const vm: WrenEngine = {
+    id,
+    alive: () => !h.disposed,
+    interpret(source, opts?: InterpretOptions) {
+      if (h.disposed) return Promise.reject(new Error("wren: VM disposed"));
+      if (opts?.debug && !debug) return Promise.reject(new Error("wren: VM has no debugger"));
+      return new Promise<number>((resolve, reject) => {
+        pending.add(reject);
+        void enqueue(async () => {
+          if (h.disposed) throw new Error("wren: VM disposed");
+          // An End names the interpret it was aimed at (its watchTag), so
+          // one that arrived as an earlier interpret finished cannot end this
+          // one, and one sent before the worker got here is not lost. (This
+          // used to clear the word here, which erased an End the page sent
+          // while the interpret was still queued: on a starved runner the
+          // budget ran out first, and `while (true) {}` was never ended.)
+          h.running = opts?.watchTag ?? 0;
+          try {
+            if (!opts?.debug) return await interpret(Module, id, source);
+            if (opts.debugOffset !== undefined) h.debug?.setOffset(opts.debugOffset);
+            h.debug?.arm(true, opts.stepInto === true);
+            try {
+              return await interpret(Module, id, source);
+            } finally {
+              h.debug?.arm(false);
+            }
+          } finally {
+            h.running = 0;
+          }
+        })
+          .then(resolve, reject)
+          .finally(() => pending.delete(reject));
+      });
+    },
+    replaceMethods(target, source) {
+      if (h.disposed) return Promise.reject(new Error("wren: VM disposed"));
+      return new Promise((resolve, reject) => {
+        pending.add(reject);
+        // Queued like an interpret: never under a suspended ASYNCIFY stack.
+        void enqueue(() => {
+          if (h.disposed) throw new Error("wren: VM disposed");
+          const targetPtr = allocUtf8(Module, target);
+          const sourcePtr = allocUtf8(Module, source);
+          try {
+            const code = Module.ccall(
+              "wren_vm_replace_methods",
+              "number",
+              ["number", "number", "number"],
+              [id, targetPtr, sourcePtr],
+            ) as number;
+            const detail = Module.ccall("wren_vm_replace_detail", "string", [], []) as string;
+            return { code, detail };
+          } finally {
+            Module._free(targetPtr);
+            Module._free(sourcePtr);
+          }
+        })
+          .then(resolve, reject)
+          .finally(() => pending.delete(reject));
+      });
+    },
+    dispose() {
+      if (h.disposed) return;
+      h.disposed = true;
+      for (const reject of pending) reject(new Error("wren: VM disposed"));
+      pending.clear();
+      // Never free a VM under a suspended ASYNCIFY stack. Main-thread VMs
+      // cannot interrupt compute or cancel an already-started host promise.
+      void enqueue(() => {
+        Module.ccall("wren_vm_free", null, ["number"], [id]);
+        hosts.delete(id);
+      });
+    },
+  };
+  try {
+    if (await vm.interpret(bootstrap)) throw new Error("wren: bootstrap failed");
+    // Enabled after the bootstrap, so its declarations are not the caller's.
+    if (debug)
+      h.debug = createDebugEngine(
+        Module,
+        id,
+        debug.control,
+        debug.mailbox,
+        debug.offset,
+        debug.send,
+        debug.stopOnErrors,
+        debug.trace,
+      );
+    if (watchdog) {
+      h.watchdog = new Int32Array(watchdog.control);
+      Module._wren_watchdog_enable(id);
+    }
+    return vm;
+  } catch (error) {
+    vm.dispose();
+    throw error;
+  }
+}
+
+function allocUtf8(Module: WrenModule, str: string) {
+  const bytes = Module.lengthBytesUTF8(str) + 1;
+  const ptr = Module._malloc(bytes);
+  Module.stringToUTF8(str, ptr, bytes);
+  return ptr;
+}

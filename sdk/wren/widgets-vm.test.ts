@@ -1,0 +1,233 @@
+// Toolkit widgets from Wren, end to end on the real VM (plan
+// 2026-09-25-wrench-g1.md § 1): a script constructs widgets with `new`,
+// chains their fluent setters, reads and writes their reader-backed
+// properties, nests them with `children`, and gets their events as blocks —
+// all through the GENERATED bindings (sdk/wren/generated/gui/toolkit), with
+// no widget-specific host code. The test's own `Probe` service hands a
+// widget back to the host so it can mount it and play a user's input.
+
+import { afterEach, expect, test } from "bun:test";
+import { RecordingRenderer, type WidgetNode } from "../gui/widget-kernel.ts";
+import { defineService, implement, method } from "./bindings/define.ts";
+import { t } from "./bindings/types.ts";
+import { Widget as WidgetDesc } from "./generated/gui/toolkit/index.ts";
+import { wrapWidget } from "./generated/gui/toolkit/host.ts";
+import { createTestVM, tick, type TestVM } from "./test-vm.ts";
+
+const Probe = defineService("Probe", {
+  description: "Test hooks.",
+  methods: {
+    keep: method({ widget: t.handle(WidgetDesc) }, t.void, "Hands a widget to the test."),
+    wait: method({}, t.string, "Parks the fiber until the test answers."),
+  },
+});
+let answer: ((value: string) => void) | null = null;
+
+let kept: WidgetNode[] = [];
+let vm: TestVM | null = null;
+afterEach(() => {
+  vm?.dispose();
+  vm = null;
+  kept = [];
+});
+
+async function boot(): Promise<TestVM> {
+  vm = await createTestVM({
+    stdlib: true,
+    library: "",
+    hosts: {
+      bindings: [
+        implement(Probe, {
+          keep: ({ widget }) => {
+            kept.push(wrapWidget.unwrap(widget));
+          },
+          wait: () => new Promise<string>((resolve) => (answer = resolve)),
+        }),
+      ],
+      classes: [],
+    },
+  });
+  await vm.interpret(`class Probe {
+  static keep(w) { Host.callJSON("probe.keep", {"widget": Refs_.ref(w)}) }
+  static wait() { Host.callJSON("probe.wait", {}) }
+}`);
+  return vm;
+}
+
+const run = async (source: string) => {
+  const v = vm!;
+  v.reset();
+  const rc = await v.interpret(source);
+  const errors = v.errors().map((e) => `${e.line}: ${e.message}`);
+  return { rc, out: v.output(), errors };
+};
+
+test("construct, chain, read and write a widget's properties", async () => {
+  await boot();
+  const r = await run(`
+import "gui/toolkit" for Button, Checkbox, Slider, Label
+var b = Button.new("Go").tooltip("Starts it").disabled(true)
+System.print(b.text)
+System.print(b.disabled)
+b.text = "Stop"
+b.disabled = false
+System.print("%(b.text) %(b.disabled)")
+var c = Checkbox.new("Tick me", true)
+System.print(c.checked)
+c.checked = false
+System.print(c.checked)
+var s = Slider.new(5, 0, 10, 1)
+s.value = 7
+System.print(s.value)
+System.print(Label.new("hi").text)
+`);
+  expect(r.errors).toEqual([]);
+  expect(r.out).toBe("Go\ntrue\nStop false\ntrue\nfalse\n7\nhi\n");
+});
+
+test("children build a tree; one host object is one Wren object", async () => {
+  await boot();
+  const r = await run(`
+import "gui/toolkit" for Column, Row, Label, Button
+var ok = Button.new("OK")
+var col = Column.new().gap(6).padding(8).children([
+  Label.new("Title"),
+  Row.new().children([ok, Button.new("Cancel")])
+])
+Probe.keep(col)
+Probe.keep(ok)
+System.print(col is Column)
+`);
+  expect(r.errors).toEqual([]);
+  expect(r.out).toBe("true\n");
+  const [col, ok] = kept;
+  expect(col!.state.layout.gap).toBe(6);
+  expect(col!.childNodes.length).toBe(2);
+  expect(col!.childNodes[1]!.childNodes[0]).toBe(ok!);
+});
+
+test("an event reaches its block with its sample; hooks are wired lazily", async () => {
+  await boot();
+  const r = await run(`
+import "gui/toolkit" for Button
+var b = Button.new("Go")
+Probe.keep(b)
+b.onClick {|e| System.print("clicked at %(e.x),%(e.y) shift=%(e.shift)") }
+`);
+  expect(r.errors).toEqual([]);
+  const b = kept[0]!;
+  const renderer = new RecordingRenderer();
+  b.mount(renderer, "root");
+  renderer.emit({
+    type: "press",
+    id: b.id,
+    button: 0,
+    clientX: 15,
+    clientY: 25,
+    clickCount: 1,
+    bounds: { left: 10, top: 20, right: 40, bottom: 50, width: 30, height: 30 },
+    modifiers: { shift: true, alt: false, ctrl: false, meta: false },
+  });
+  await tick();
+  await tick();
+  expect(vm!.output()).toContain("clicked at 15,25 shift=true");
+});
+
+test("bind<Prop>(signal) and each(signal) follow std/signal values", async () => {
+  await boot();
+  const r = await run(`
+import "gui/toolkit" for Column, Label, Button
+import "std/signal" for Signal
+var todos = Signal.new(["milk"])
+var left = Signal.computed { "%(todos.value.count) left" }
+var status = Label.new().bindText(left)
+var list = Column.new().each(todos) {|t| Label.new(t) }
+var go = Button.new("Go").bindDisabled(Signal.computed { todos.value.count > 2 })
+Probe.keep(status)
+Probe.keep(list)
+Probe.keep(go)
+todos.value = todos.value + ["eggs", "bread"]
+System.print(status.text)
+`);
+  expect(r.errors).toEqual([]);
+  expect(r.out).toBe("3 left\n");
+  const [status, list, go] = kept;
+  expect((status as { getText(): string }).getText()).toBe("3 left");
+  expect(list!.childNodes.map((c) => (c as unknown as { getText(): string }).getText())).toEqual([
+    "milk",
+    "eggs",
+    "bread",
+  ]);
+  expect((go as unknown as { isDisabled(): boolean }).isDisabled()).toBe(true);
+  const first = list!.childNodes[0];
+  await run(`todos.value = todos.value[1..-1]`);
+  expect(list!.childNodes.length).toBe(2);
+  expect(first!.lifecycle).toBe("disposed");
+});
+
+test("a computed that reads a widget's property follows the user's input", async () => {
+  await boot();
+  const r = await run(`
+import "gui/toolkit" for Slider, Label
+import "std/signal" for Signal
+var s = Slider.new(5, 0, 10, 1)
+var shown = Label.new().bindText(Signal.computed { "at %(s.value)" })
+s.onInput {|e| System.print("input %(e.value)") }
+Probe.keep(s)
+Probe.keep(shown)
+System.print(shown.text)
+`);
+  expect(r.errors).toEqual([]);
+  expect(r.out).toBe("at 5\n");
+  const [s, shown] = kept;
+  const renderer = new RecordingRenderer();
+  s!.mount(renderer, null);
+  // The user drags the thumb to 8 (the native slider path).
+  const inputs = renderer.mounts.at(-1)!.inputs;
+  const operation = inputs.beginSliderOperation(s!.id, "assistive");
+  inputs.slider({
+    type: "slider-native-input",
+    id: s!.id,
+    operation,
+    cause: "assistive",
+    observedValue: "8",
+  });
+  for (let i = 0; i < 10; i++) await tick();
+  expect(vm!.errors()).toEqual([]);
+  expect(vm!.output()).toContain("input 8");
+  expect((shown as unknown as { getText(): string }).getText()).toBe("at 8");
+});
+
+test("a block that comes due while the script waits in a host call runs then", async () => {
+  await boot();
+  const v = vm!;
+  v.reset();
+  const done = v.interpret(`
+import "gui/toolkit" for Button
+var b = Button.new("Go")
+b.onClick {|e| System.print("clicked while waiting") }
+Probe.keep(b)
+System.print("answer: %(Probe.wait())")
+`);
+  for (let i = 0; i < 20 && !kept.length; i++) await tick();
+  const b = kept[0]!;
+  const renderer = new RecordingRenderer();
+  b.mount(renderer, "root");
+  renderer.emit({
+    type: "press",
+    id: b.id,
+    button: 0,
+    clientX: 1,
+    clientY: 1,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  for (let i = 0; i < 20 && !v.output().includes("clicked"); i++) await tick();
+  // The click ran while Probe.wait() was still pending.
+  expect(v.output()).toBe("clicked while waiting\n");
+  answer!("yes");
+  await done;
+  expect(v.errors()).toEqual([]);
+  expect(v.output()).toBe("clicked while waiting\nanswer: yes\n");
+});

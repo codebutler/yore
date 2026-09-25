@@ -19,7 +19,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.openApp("machines")),
+    import("/sdk/system/apps.ts").then((registry) => registry.openApp("machines")),
   );
 
   const manager = page.locator('.yore-window[app="machines"][name="Machines"]');

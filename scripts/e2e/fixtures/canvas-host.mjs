@@ -1,13 +1,18 @@
-import { radioFixture } from "/sdk/gui/fixtures/radio.ts";
-import { checkboxFixture } from "/sdk/gui/fixtures/checkbox.ts";
-import { sliderFixture } from "/sdk/gui/fixtures/slider.ts";
-import { progressFixture } from "/sdk/gui/fixtures/progress.ts";
+import { radioFixture } from "/sdk/gui/internal/fixtures/radio.ts";
+import { checkboxFixture } from "/sdk/gui/internal/fixtures/checkbox.ts";
+import { sliderFixture, verticalSliderFixture } from "/sdk/gui/internal/fixtures/slider.ts";
+import { progressFixture } from "/sdk/gui/internal/fixtures/progress.ts";
+import { styledTextFixture } from "/sdk/gui/internal/fixtures/styled-text.ts";
 import { createCanvasUiEnvironment } from "/sdk/platform/renderer/canvas-ui-environment.ts";
 import { CORE_FONT_ASSETS, CORE_FONT_FACES } from "/sdk/platform/font-assets.ts";
-import { Glyph } from "/sdk/gui/widgets/glyph.ts";
-import { Window } from "/sdk/gui/widgets/window.ts";
-import { Engine } from "/js/apps/calc/engine.ts";
-import { CALC_FRAME_OPTIONS, mountCalc } from "/js/apps/calc/view.ts";
+import { Glyph } from "/sdk/gui/internal/widgets/glyph.ts";
+import { Window } from "/sdk/gui/internal/widgets/window.ts";
+import { Box } from "/sdk/gui/internal/widgets/box.ts";
+import { WindowFramePreview } from "/sdk/gui/internal/widgets/window-frame-preview.ts";
+import { windowFrameNode } from "/sdk/gui/internal/window-frame/frame-node.ts";
+import { signal } from "/sdk/std/signal.ts";
+import { Engine } from "/apps/calc/engine.ts";
+import { CALC_FRAME_OPTIONS, mountCalc } from "/apps/calc/view.ts";
 import { SingleWindowPolicy } from "/scripts/renderer/single-window-policy.ts";
 
 let canvasAssets;
@@ -285,15 +290,16 @@ export async function mountCanvasSyncingGlyph() {
   };
 }
 
-export async function mountCanvasSliderFixture() {
+/** `vertical` mounts the same four sliders stood up (104 × 140). */
+export async function mountCanvasSliderFixture(vertical = false) {
   const { kit, fonts } = await loadCanvasAssets();
   const canvas = document.createElement("canvas");
-  canvas.style.cssText =
-    "position:fixed;left:20px;top:20px;width:160px;height:104px;z-index:2147483647";
+  const [width, height] = vertical ? [104, 140] : [160, 104];
+  canvas.style.cssText = `position:fixed;left:20px;top:20px;width:${width}px;height:${height}px;z-index:2147483647`;
   canvas.style.setProperty("cursor", "crosshair", "important");
   document.body.append(canvas);
   const environment = createCanvasUiEnvironment(canvas, { kit, fonts, presentation: "software" });
-  const fixture = sliderFixture();
+  const fixture = vertical ? verticalSliderFixture() : sliderFixture();
   const pointerEvents = [];
   const sliderEvents = [];
   let throwOnUp = false;
@@ -339,6 +345,43 @@ export async function mountCanvasSliderFixture() {
   };
 }
 
+/** A resizable window whose body holds a `WindowFramePreview` (a designer's
+ *  picture of a sizable window), so both frames' resize grips paint on the
+ *  canvas renderer. */
+/** Resize grips on the canvas renderer: a live window's frame (left canvas)
+ *  and a `WindowFramePreview`, a designer's picture of a sizable window
+ *  (right canvas). The frame node is mounted directly: a canvas host takes
+ *  one root. */
+export async function mountCanvasWindowFrameFixture() {
+  const { kit, fonts } = await loadCanvasAssets();
+  const host = (left, width, height) => {
+    const canvas = document.createElement("canvas");
+    canvas.style.cssText = `position:fixed;left:${left}px;top:20px;width:${width}px;height:${height}px;z-index:2147483647;background:#fff`;
+    document.body.append(canvas);
+    return {
+      canvas,
+      environment: createCanvasUiEnvironment(canvas, { kit, fonts, presentation: "software" }),
+    };
+  };
+  const live = host(20, 220, 160);
+  const window = new Window({ frame: { name: "Grip", width: 200, height: 140 } });
+  window.child(new Box().h(100));
+  const frame = windowFrameNode(window).w(200);
+  live.environment.mount(frame);
+  new SingleWindowPolicy(window).restore();
+  const designer = host(260, 220, 160);
+  const preview = new WindowFramePreview(new Box())
+    .bindLook(signal({ title: "Form1" }))
+    .bindClientSize(signal({ width: 160, height: 90 }));
+  designer.environment.mount(new Box().p(12).child(preview));
+  return {
+    hide() {
+      live.canvas.style.display = "none";
+      designer.canvas.style.display = "none";
+    },
+  };
+}
+
 export async function mountCanvasProgressFixture() {
   const { kit, fonts } = await loadCanvasAssets();
   const canvas = document.createElement("canvas");
@@ -347,6 +390,25 @@ export async function mountCanvasProgressFixture() {
   document.body.append(canvas);
   const environment = createCanvasUiEnvironment(canvas, { kit, fonts, presentation: "software" });
   const fixture = progressFixture();
+  environment.mount(fixture.root);
+  return {
+    ...fixture,
+    dispose() {
+      environment.dispose();
+      canvas.remove();
+    },
+  };
+}
+
+/** Styled text (runs, icons, links, mixed sizes) on the canvas renderer, at
+ *  (left, top). `styled-text.html` mounts the same fixture on the DOM beside it. */
+export async function mountCanvasStyledTextFixture(left = 340, top = 20) {
+  const { kit, fonts } = await loadCanvasAssets();
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:300px;height:420px;z-index:2147483647`;
+  document.body.append(canvas);
+  const environment = createCanvasUiEnvironment(canvas, { kit, fonts, presentation: "software" });
+  const fixture = styledTextFixture();
   environment.mount(fixture.root);
   return {
     ...fixture,

@@ -8,11 +8,11 @@ import {
   scrollViewFixture,
   scrollAlignmentCases,
   nestedScrollViewFixture,
-} from "/sdk/gui/fixtures/scroll-view.ts";
+} from "/sdk/gui/internal/fixtures/scroll-view.ts";
 import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
-import { Box } from "/sdk/gui/widgets/box.ts";
-import { Window } from "/sdk/gui/widgets/window.ts";
-import { WindowBody } from "/sdk/gui/widgets/window-body.ts";
+import { Box } from "/sdk/gui/internal/widgets/box.ts";
+import { Window } from "/sdk/gui/internal/widgets/window.ts";
+import { WindowBody } from "/sdk/gui/internal/widgets/window-body.ts";
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 

@@ -21,10 +21,11 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const { signal } = await import("/sdk/gui/reactive.ts");
-    const { mountToolkitWindow, onWindowClose } = await import("/js/gui-app.ts");
-    const { closeWindow, showWindowGroup } = await import("/js/window-actions.ts");
-    const { buildBuddyListView } = await import("/js/apps/buzz/buddy-list-view.ts");
+    const { signal } = await import("/sdk/std/signal.ts");
+    const { mountToolkitWindow, onWindowClose } =
+      await import("/sdk/system/windows/toolkit-app.ts");
+    const { closeWindow, showWindowGroup } = await import("/sdk/system/windows.ts");
+    const { buildBuddyListView } = await import("/apps/buzz/buddy-list-view.ts");
     const proof = (window.__buzzBuddyProof = { calls: [], entry: null });
     const rosterVersion = signal(0);
     const buddiesVersion = signal(0);

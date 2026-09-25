@@ -85,7 +85,7 @@ await page.evaluate(async () => {
   } catch {
     /* ignore */
   }
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   const mkdirp = async (dir) => {
     const parts = dir.split("/").filter(Boolean);
     let cur = "";
@@ -115,7 +115,7 @@ await page.evaluate(async () => {
 });
 
 await page.evaluate(async () => {
-  const { loadAppModule } = await import("/js/app-registry.ts");
+  const { loadAppModule } = await import("/sdk/system/apps.ts");
   const surf = await loadAppModule("surf");
   await surf.show();
   await surf.open({ url: "about:flags?gecko=1" });

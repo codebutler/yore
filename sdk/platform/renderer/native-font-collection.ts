@@ -14,6 +14,7 @@ const FONT_FAMILIES = new Set<string>([
   "technical",
   "chat",
   "handwriting",
+  "prose",
 ]);
 function isFontFamily(value: string): value is FontFamily {
   return FONT_FAMILIES.has(value);
@@ -56,6 +57,11 @@ export class NativeFontCollection {
       this.dispose();
       throw error;
     }
+  }
+
+  /** Whether this collection carries a stack for role. */
+  has(role: FontFamily): boolean {
+    return this.#stacks.has(role);
   }
 
   familiesFor(role: FontFamily): readonly string[] {

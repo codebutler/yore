@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
-// Compile every production program under js/ without lib.dom. Renderer and
-// native realization may live under sdk/platform; js/ must consume only
-// semantic value contracts.
+// Compile every production program without lib.dom: the apps (apps), the
+// shell, and the sdk areas programs build on (std, system, net, lib, wren;
+// sdk/gui has its own gate). Renderer and native realization may live under
+// sdk/platform; program code must consume only semantic value contracts.
 
 import { spawnSync } from "node:child_process";
 import { compilerFailure } from "./compiler-result.mjs";
@@ -19,11 +20,15 @@ if (failure) {
   process.exit(1);
 }
 
-const programErrors = output.split("\n").filter((line) => /^js\/.*error TS/.test(line));
+const programErrors = output
+  .split("\n")
+  .filter((line) => /^(apps|shell|sdk\/(std|system|net|lib|wren))\/.*error TS/.test(line));
 if (programErrors.length) {
-  console.error("✗ program no-DOM gate: production js/ failed the no-DOM compile.\n");
+  console.error("✗ program no-DOM gate: production program code failed the no-DOM compile.\n");
   for (const line of programErrors) console.error(`  ${line}`);
   process.exit(1);
 }
 
-console.log("✓ program no-DOM gate: all production js/ TypeScript is DOM-free.");
+console.log(
+  "✓ program no-DOM gate: all production program TypeScript (apps, shell, sdk/{std,system,net,lib,wren}) is DOM-free.",
+);

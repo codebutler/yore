@@ -4,6 +4,9 @@
 import type { CanvasSurfaceAction, CanvasSurfaceState, RenderResult, ThemeColor } from "./types.ts";
 import type { CanvasImage } from "./canvas-values-contract.ts";
 import { registerCanvasWorkerTransfer } from "../canvas.ts";
+import { MONO_FONT_STACK } from "../font-assets.ts";
+import { schemeAt } from "./computed-color.ts";
+import { themeChannelVar } from "./theme-channel.ts";
 import {
   HOST_PRESENTED_EVENT,
   hostsEnabled,
@@ -23,11 +26,12 @@ function resolveCanvasColor(element: HTMLCanvasElement, value: ThemeColor): stri
     return `rgb(${value.rgb[0]} ${value.rgb[1]} ${value.rgb[2]} / ${value.opacity})`;
   if ("mix" in value)
     return `color-mix(in srgb, ${resolveCanvasColor(element, value.mix[0])} ${value.ratio * 100}%, ${resolveCanvasColor(element, value.mix[1])})`;
+  // A 2D context has no colour scheme of its own, so pick the half here.
+  if ("light" in value)
+    return resolveCanvasColor(element, schemeAt(element) === "dark" ? value.dark : value.light);
   const styles = getComputedStyle(element);
   if ("opacity" in value && "token" in value) {
-    const name =
-      value.token === "foreground" ? "fg" : value.token === "background" ? "bg" : value.token;
-    const channels = styles.getPropertyValue(`--c-${name}`).trim();
+    const channels = styles.getPropertyValue(themeChannelVar(value.token)).trim();
     return channels ? `rgb(${channels} / ${value.opacity})` : "transparent";
   }
   if (value.token === "inherit") return styles.color;
@@ -178,7 +182,7 @@ export class DomCanvasSurface {
         const context = this.#ensureNativeContext();
         const family =
           action.family === "mono"
-            ? "'Geist Mono', monospace"
+            ? MONO_FONT_STACK
             : action.family === "display"
               ? "'VT323', monospace"
               : "system-ui, sans-serif";

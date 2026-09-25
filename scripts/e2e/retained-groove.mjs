@@ -20,7 +20,7 @@ try {
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   const open = () =>
     page.evaluate(() =>
-      import("/js/app-registry.ts").then((registry) => registry.openApp("groove")),
+      import("/sdk/system/apps.ts").then((registry) => registry.openApp("groove")),
     );
   await open();
 

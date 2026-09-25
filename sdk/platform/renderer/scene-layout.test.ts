@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
-import { Column } from "../../gui/widgets/column.ts";
-import { Box } from "../../gui/widgets/box.ts";
-import { Button } from "../../gui/widgets/button.ts";
-import { Grid } from "../../gui/widgets/grid.ts";
-import { Label } from "../../gui/widgets/label.ts";
-import { Slider } from "../../gui/widgets/slider.ts";
-import { Window } from "../../gui/widgets/window.ts";
-import { WindowBody } from "../../gui/widgets/window-body.ts";
+import { Column } from "../../gui/internal/widgets/column.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Button } from "../../gui/internal/widgets/button.ts";
+import { Grid } from "../../gui/internal/widgets/grid.ts";
+import { Label } from "../../gui/internal/widgets/label.ts";
+import { Slider } from "../../gui/internal/widgets/slider.ts";
+import { Window } from "../../gui/internal/widgets/window.ts";
+import { WindowBody } from "../../gui/internal/widgets/window-body.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { YogaLayoutBox } from "./yoga-layout.ts";
@@ -590,5 +590,30 @@ test("flushes touch Yoga only where its input changed", () => {
     });
     layout.dispose();
     scene.dispose();
+  }
+});
+
+test("verticalAlignment places a block box's own text and its children", () => {
+  const top = new Label("four").w(100).h(60).verticalAlignment("top");
+  const middle = new Label("four").w(100).h(60).verticalAlignment("middle");
+  const bottom = new Label("four").w(100).h(60).verticalAlignment("bottom").textAlign("right");
+  const pieces = new Box().w(100).h(60).verticalAlignment("bottom");
+  const piece = new Label("x").h(20);
+  pieces.child(piece);
+  const root = new Column().children([top, middle, bottom, pieces]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    const textTop = (widget: Label) =>
+      (layout.get(widget.id).textRect?.top ?? layout.get(widget.id).contentRect.top) -
+      layout.get(widget.id).rect.top;
+    expect(textTop(top)).toBe(0);
+    expect(textTop(middle)).toBe(20);
+    expect(textTop(bottom)).toBe(40);
+    expect(layout.get(bottom.id).paint.typography?.align).toBe("right");
+    expect(layout.get(piece.id).rect.top - layout.get(pieces.id).rect.top).toBe(40);
+  } finally {
+    layout.dispose();
   }
 });

@@ -21,7 +21,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     await registry.openApp("settings-speech");
   });
 
@@ -55,7 +55,7 @@ try {
   await delay.focus();
   await delay.press("End");
   await page.waitForFunction(() =>
-    import("/js/tts/alerts.ts").then(
+    import("/sdk/system/speech/internal/alerts.ts").then(
       (alerts) =>
         alerts.alertPrefs().phraseOn === true &&
         alerts.alertPrefs().phrase === "Pardon me!" &&
@@ -77,7 +77,7 @@ try {
     await page.getByRole("menu").getByText("1982 robot", { exact: true }).click();
   }
   await page.waitForFunction(() =>
-    import("/js/tts/index.ts").then((tts) => tts.preferredEngine() === "sam"),
+    import("/sdk/system/speech.ts").then((tts) => tts.preferredEngine() === "sam"),
   );
 
   await win.locator(".yore-close").click();

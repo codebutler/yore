@@ -7,6 +7,8 @@ export {
   Annotation,
   EditorSelection,
   RangeSet,
+  StateField,
+  StateEffect,
 } from "@codemirror/state";
 export {
   EditorView,
@@ -18,9 +20,13 @@ export {
   highlightActiveLine,
   lineNumbers,
   highlightActiveLineGutter,
+  gutter,
+  GutterMarker,
   ViewPlugin,
   WidgetType,
   Decoration,
+  tooltips,
+  showTooltip,
 } from "@codemirror/view";
 export {
   history,
@@ -41,11 +47,20 @@ export {
   HighlightStyle,
   bracketMatching,
   indentOnInput,
+  foldService,
+  foldGutter,
+  codeFolding,
+  foldKeymap,
+  foldAll,
+  foldEffect,
+  unfoldAll,
+  foldedRanges,
 } from "@codemirror/language";
 export { tags, Tag } from "@lezer/highlight";
 export { parseMixed } from "@lezer/common";
 export { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 export { html, htmlLanguage } from "@codemirror/lang-html";
+export { json, jsonLanguage } from "@codemirror/lang-json";
 export {
   search,
   searchKeymap,

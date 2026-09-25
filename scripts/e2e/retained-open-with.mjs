@@ -23,13 +23,14 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(() => {
-    globalThis.__retainedOpenWith = import("/js/open-with-dialog.ts").then((module) =>
-      module.openWithDialog({
-        path: "/Home/mystery.bin",
-        name: "mystery.bin",
-        label: "mystery.bin",
-        type: "file",
-      }),
+    globalThis.__retainedOpenWith = import("/shell/file-manager/open-with-dialog.ts").then(
+      (module) =>
+        module.openWithDialog({
+          path: "/Home/mystery.bin",
+          name: "mystery.bin",
+          label: "mystery.bin",
+          type: "file",
+        }),
     );
   });
 

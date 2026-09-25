@@ -30,7 +30,7 @@ export const Z_LAYERS = Object.freeze({
   modal: 800,
   taskbar: 1000,
   vignette: 1800,
-  /** The boot curtain (js/boot-session.ts). */
+  /** The boot curtain (shell/boot-session.ts). */
   curtain: 100000,
   // Above the boot curtain; below menus opened from a modal dialog.
   dialog: 100500,

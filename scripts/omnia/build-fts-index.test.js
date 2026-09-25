@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { buildIndex, stripHtml } from "./build-fts-index.mjs";
-import { queryTerms, shardsForTerms, rankDocs } from "../../js/fts.ts";
+import { queryTerms, shardsForTerms, rankDocs } from "../../sdk/std/fts.ts";
 
 const CORPUS = [
   { id: "aristotle", title: "Aristotle", html: "<p>The philosopher, born in <a>Stagira</a>.</p>" },

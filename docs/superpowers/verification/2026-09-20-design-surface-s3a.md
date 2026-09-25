@@ -168,7 +168,7 @@ Minimal reproduction after waiting for `#yore-taskbar`, executed with
 
 ```js
 (async () => {
-  const vfs = await import('/js/vfs/index.ts');
+  const vfs = await import('/sdk/system/files.ts');
   await vfs.write('/Home/S3a compositor repro.slide', {
     type: 'slide', creator: 'slide', body: JSON.stringify({
       version: 2, width: 640, height: 400, current: 0,
@@ -179,7 +179,7 @@ Minimal reproduction after waiting for `#yore-taskbar`, executed with
       }] }]
     })
   });
-  const app = await (await import('/js/app-registry.ts')).loadAppModule('slide');
+  const app = await (await import('/sdk/system/apps.ts')).loadAppModule('slide');
   await app.openFile({ path: '/Home/S3a compositor repro.slide' });
 })()
 ```

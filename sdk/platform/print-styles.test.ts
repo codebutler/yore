@@ -3,8 +3,8 @@ import {
   PRINT_DOC_CLASS,
   PRINT_PATH_CLASS,
   PRINT_TARGET_CLASS,
-  lightPaletteCss,
   printPageCss,
+  printPaletteCss,
   printSubtreeDocumentCss,
   printSubtreeShadowCss,
 } from "./print-styles.ts";
@@ -31,22 +31,39 @@ describe("printPageCss", () => {
   });
 });
 
-describe("lightPaletteCss", () => {
-  const css = lightPaletteCss(PRINT_DOC_CLASS);
+describe("printPaletteCss", () => {
+  const css = printPaletteCss(PRINT_DOC_CLASS);
 
-  test("pins the LIGHT foreground, so a dark desktop still prints dark on white", () => {
-    // css/theme-colors.css's dark block is `--c-fg: 180 215 255` (near white).
-    expect(css).toContain("--c-fg: 40 60 120;");
+  test("theme text and lines print black, theme surfaces white", () => {
+    // The light theme's own foreground is dark blue (40 60 120) and the dark
+    // theme's near white; neither is ink.
+    expect(css).toContain("--c-fg: 0 0 0;");
+    expect(css).toContain("--c-accent: 0 0 0;");
+    expect(css).toContain("--c-bg: 255 255 255;");
+    for (const surface of ["window", "button", "input", "scroll-track"])
+      expect(css).toContain(`--bg-${surface}: #fff;`);
+    expect(css).not.toContain("40 60 120");
     expect(css).not.toContain("180 215 255");
   });
 
-  test("covers every accent, each out-specifying the dark media block", () => {
-    // Dark `:root[data-accent="x"]` is 0-2-0; `html.<class>[data-accent="x"]`
-    // is 0-2-1 and wins without !important.
-    expect(css).toContain(`html.${PRINT_DOC_CLASS}[data-accent="purple"] {`);
-    expect(css).toContain(`html.${PRINT_DOC_CLASS}[data-accent="gray"] {`);
-    expect(css).toContain(`html.${PRINT_DOC_CLASS} {`);
+  test("status inks keep their light-theme colour", () => {
+    expect(css).toContain("--c-danger: 200 45 45;");
+    expect(css).toContain("--c-warn: 184 78 20;");
+  });
+
+  test("light-dark() pairs print their light side", () => {
+    expect(css).toContain("color-scheme: light;");
+  });
+
+  test("covers every accent, out-specifying the dark media block", () => {
+    // Dark `:root[data-accent="x"]` is 0-2-0; `html.<class>[data-accent]` is
+    // 0-2-1 and wins without !important.
+    expect(css).toContain(`html.${PRINT_DOC_CLASS}, html.${PRINT_DOC_CLASS}[data-accent] {`);
     expect(css).not.toContain("!important");
+  });
+
+  test("the document sheet carries it inside @media print", () => {
+    expect(printSubtreeDocumentCss()).toContain(css);
   });
 });
 
@@ -57,6 +74,12 @@ describe("the subtree mask", () => {
   test("hides path siblings but never the target's own descendants", () => {
     const rule = `.${PRINT_PATH_CLASS} > *:not(.${PRINT_PATH_CLASS}):not(.${PRINT_TARGET_CLASS}) { display: none !important; }`;
     expect(doc).toContain(rule);
+    expect(shadow).toContain(rule);
+  });
+
+  test("drops the path's pseudo-element chrome (a window body's bottom rule)", () => {
+    const rule = `.${PRINT_PATH_CLASS}::before, .${PRINT_PATH_CLASS}::after { display: none !important; }`;
+    expect(doc).toContain(`html.${PRINT_DOC_CLASS} .${PRINT_PATH_CLASS}::before`);
     expect(shadow).toContain(rule);
   });
 

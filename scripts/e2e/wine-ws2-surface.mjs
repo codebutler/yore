@@ -70,7 +70,7 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
 
 // A known hostname so the gethostname assertion is deterministic.
 await page.evaluate(async () => {
-  const id = await import("/js/net-fs/identity.ts");
+  const id = await import("/sdk/system/neighbors/identity.ts");
   await id.getIdentity();
   await id.setHostname("BUTTERCUP");
 });
@@ -78,7 +78,7 @@ await page.evaluate(async () => {
 const exeBytes = await readFile(exePath);
 await page.evaluate(
   async ({ b64 }) => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     try {
       await vfs.mkdir("/Home/Programs");
@@ -99,7 +99,7 @@ await page.evaluate(
 
 console.log("[e2e] wine.openExe ws2probe.exe…");
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const wine = await reg.loadAppModule("wine");
   await wine.openExe("/Home/Programs/ws2probe.exe");
 });
@@ -108,7 +108,7 @@ let transcript = "";
 for (let i = 0; i < 120; i++) {
   transcript = await page.evaluate(async () => {
     try {
-      const vfs = await import("/js/vfs/index.ts");
+      const vfs = await import("/sdk/system/files.ts");
       return await (await vfs.readBlob("/Home/ws2probe.txt")).text();
     } catch {
       return "";

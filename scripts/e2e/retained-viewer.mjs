@@ -35,7 +35,7 @@ try {
     );
   }
   await page.evaluate(async () => {
-    const { loadAppModule } = await import("/js/app-registry.ts");
+    const { loadAppModule } = await import("/sdk/system/apps.ts");
     const viewer = await loadAppModule("viewer");
     await viewer.show("/Home/Documents/Welcome to Viewer.pdf");
   });

@@ -1,0 +1,172 @@
+// Self-divert (L4): requests addressed to this Yore computer's OWN key are served as
+// SELF — by named Host, by raw [v6] Host literal, or with no Host at all —
+// with zero peers online (the fetch seam is mocked; resolvePeer's SELF
+// loopback is covered by client.ts / the network layer).
+import { describe, expect, test, beforeEach, afterEach } from "bun:test";
+import { handleConnection, setNetWebForTests, setSelfKeyForTests } from "./proxy.ts";
+import type { ProxyConn } from "../../vnet/internal/proxy/types.ts";
+import { toIpv6, IDENTITY_YORE, splitPubkeyDnsLabels } from "../../vnet/internal/yore6-addr.ts";
+import { formatProxyNodeUrl } from "../../vnet/internal/proxy/dns.ts";
+
+const MY_KEY = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
+const OTHER_KEY = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
+const MY_V6 = toIpv6(IDENTITY_YORE, MY_KEY);
+/**
+ * The Host shape the system actually emits: a 64-hex key spans TWO labels.
+ * Building fixtures as a single `name-<64hex>` label passes pubkeyFromDnsLabel
+ * but is not a legal DNS label and is never produced by formatProxyNodeUrl —
+ * that fixture hid a routing bug where only labels[0] was parsed, yielding
+ * half a key.
+ */
+const MY_LABELS = splitPubkeyDnsLabels(MY_KEY);
+const MY_HOST = `mypc-${MY_LABELS.a}.${MY_LABELS.b}.yore.internal`;
+
+function duplexFromRequest(req: string) {
+  const readable = new ReadableStream<Uint8Array>({
+    start(c) {
+      c.enqueue(new TextEncoder().encode(req));
+      c.close();
+    },
+  });
+  const chunks: Uint8Array[] = [];
+  const writable = new WritableStream<Uint8Array>({
+    write(c) {
+      chunks.push(c);
+    },
+  });
+  return {
+    readable,
+    writable,
+    out: () => {
+      let n = 0;
+      for (const c of chunks) n += c.length;
+      const out = new Uint8Array(n);
+      let o = 0;
+      for (const c of chunks) {
+        out.set(c, o);
+        o += c.length;
+      }
+      return new TextDecoder().decode(out);
+    },
+  };
+}
+
+function connFor(req: string, destAddr: string): { conn: ProxyConn; out: () => string } {
+  const d = duplexFromRequest(req);
+  return {
+    out: d.out,
+    conn: {
+      peerKey: "",
+      port: 80,
+      protocol: "http",
+      destAddr,
+      socket: { readable: d.readable, writable: d.writable },
+    },
+  };
+}
+
+let fetched: { pubkey: string; path: string }[] = [];
+
+beforeEach(() => {
+  fetched = [];
+  setSelfKeyForTests(MY_KEY);
+  setNetWebForTests({
+    ensureNetworkForBrowse() {},
+    async fetchPage(pubkey, path) {
+      fetched.push({ pubkey, path });
+      return { body: "<html>my own site</html>" };
+    },
+    async fetchPost(pubkey, path) {
+      fetched.push({ pubkey, path });
+      return { body: "<html>posted</html>" };
+    },
+    getServers() {
+      return [];
+    },
+  });
+});
+
+afterEach(() => {
+  setSelfKeyForTests(null);
+  setNetWebForTests(null);
+});
+
+describe("self-divert (own key served locally)", () => {
+  test("Host with own full key on yore6 dest serves SELF", async () => {
+    const { conn, out } = connFor(`GET /index HTTP/1.1\r\nHost: ${MY_HOST}\r\n\r\n`, MY_V6);
+    await handleConnection(conn);
+    expect(fetched).toEqual([{ pubkey: MY_KEY, path: "/index" }]);
+    expect(conn.peerKey).toBe(MY_KEY);
+    expect(out()).toContain("my own site");
+  });
+
+  test("raw [v6] Host literal of own address serves SELF, not the directory", async () => {
+    const { conn, out } = connFor(`GET / HTTP/1.1\r\nHost: [${MY_V6}]\r\n\r\n`, MY_V6);
+    await handleConnection(conn);
+    expect(fetched).toEqual([{ pubkey: MY_KEY, path: "/" }]);
+    expect(out()).toContain("my own site");
+    expect(out()).not.toContain("Surf directory");
+  });
+
+  test("missing Host on own yore6 dest serves SELF", async () => {
+    const { conn, out } = connFor("GET / HTTP/1.1\r\n\r\n", MY_V6);
+    await handleConnection(conn);
+    expect(fetched.length).toBe(1);
+    expect(out()).toContain("my own site");
+  });
+
+  test("[v6] Host literal alone (empty destAddr) selects SELF too", async () => {
+    const { conn, out } = connFor(`GET / HTTP/1.1\r\nHost: [${MY_V6}]\r\n\r\n`, "");
+    await handleConnection(conn);
+    expect(fetched).toEqual([{ pubkey: MY_KEY, path: "/" }]);
+    expect(out()).toContain("my own site");
+  });
+
+  test("someone else's v6 literal still gets the directory", async () => {
+    const otherV6 = toIpv6(IDENTITY_YORE, OTHER_KEY);
+    const { conn, out } = connFor(`GET / HTTP/1.1\r\nHost: [${otherV6}]\r\n\r\n`, otherV6);
+    await handleConnection(conn);
+    expect(fetched.length).toBe(0);
+    expect(out()).toContain("Surf directory");
+  });
+
+  test("no identity yet → directory (no false self-match)", async () => {
+    setSelfKeyForTests(null); // getIdentitySync() is null headless
+    const { conn, out } = connFor(`GET / HTTP/1.1\r\nHost: [${MY_V6}]\r\n\r\n`, MY_V6);
+    await handleConnection(conn);
+    expect(fetched.length).toBe(0);
+    expect(out()).toContain("Surf directory");
+  });
+});
+
+describe("split-label hosts (the shape formatProxyNodeUrl emits)", () => {
+  test("the Host from a generated node URL routes to the full key", async () => {
+    const url = formatProxyNodeUrl({ hostname: "MyPC", pubkey: MY_KEY, zone: "yore.internal" });
+    const host = new URL(url).hostname;
+    expect(host).toBe(MY_HOST);
+    const { conn } = connFor(`GET / HTTP/1.1\r\nHost: ${host}\r\n\r\n`, MY_V6);
+    await handleConnection(conn);
+    // The full 64-hex key, not the 32-hex first half.
+    expect(conn.peerKey).toBe(MY_KEY);
+    expect(fetched).toEqual([{ pubkey: MY_KEY, path: "/" }]);
+  });
+
+  test("the nameless .pk form routes too", async () => {
+    const url = formatProxyNodeUrl({ hostname: "  ", pubkey: MY_KEY, zone: "yore.internal" });
+    const host = new URL(url).hostname;
+    expect(host).toBe(`${MY_LABELS.a}.${MY_LABELS.b}.pk.yore.internal`);
+    const { conn } = connFor(`GET / HTTP/1.1\r\nHost: ${host}\r\n\r\n`, MY_V6);
+    await handleConnection(conn);
+    expect(conn.peerKey).toBe(MY_KEY);
+  });
+
+  test("half a key in one label does not route", async () => {
+    const { conn, out } = connFor(
+      `GET / HTTP/1.1\r\nHost: mypc-${MY_LABELS.a}.yore.internal\r\n\r\n`,
+      MY_V6,
+    );
+    await handleConnection(conn);
+    expect(conn.peerKey).toBe("");
+    expect(out()).toContain("Surf directory");
+  });
+});

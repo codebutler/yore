@@ -7,10 +7,10 @@ Wren fork, W0 runtime changes, or W1 dependency.
 ## Spike evidence
 
 The experiments run the **real vendored wasm**, not a parser mock.
-`js/wren/test-vm.ts` is copied unchanged from W0, PR #1003
+`sdk/wren/test-vm.ts` is copied unchanged from W0, PR #1003
 (`origin/wrench-w0-wren-under-bun`, implementation commit `6ed4076d9`). The
 existing `createVM` already works under Bun; the harness captures its output
-and exact error callbacks. `bun test js/wren/compile-check.test.ts` reproduces
+and exact error callbacks. `bun test sdk/wren/compile-check.test.ts` reproduces
 the failures and the chosen alternative.
 
 | Experiment | Result |
@@ -100,7 +100,7 @@ have no service worker, so they take the direct `Worker` path.
 
 ## Scribe precedence
 
-`createScribeDiagnostics` in `store.ts` owns a revision counter and 350 ms
+`createLiveDiagnostics` in `sdk/wren/diagnostics.ts` (shared by Scribe and Wrench) owns a revision counter and 350 ms
 debounce. Edits immediately clear marks, invalidate older results, and cancel
 any in-flight compile work. Run cancels the pending debounce/check and owns
 marks for that source revision until the next edit. If the document changes

@@ -1,7 +1,7 @@
 // scripts/atlas/build-terrain-disc.test.js
 import { test, expect } from "bun:test";
 import { packTerrainIso, VOLUME_LABEL } from "./build-terrain-disc.mjs";
-import { sha256Hex } from "../../js/packages/verify.ts";
+import { sha256Hex } from "../../sdk/system/packages/internal/verify.ts";
 
 // The full disc build shells out to tippecanoe + network Natural Earth fetches,
 // so it can't run headless. What we CAN test purely is the deterministic ISO
@@ -18,7 +18,7 @@ test("terrain disc pack is deterministic", async () => {
 });
 
 test("packs a valid, parseable terrain disc", async () => {
-  const { parseIso } = await import("../../js/vfs/iso9660.ts");
+  const { parseIso } = await import("../../sdk/system/files/internal/iso9660.ts");
   const iso = packTerrainIso(FAKE_PMTILES, BBOX, "unit-test");
   const parsed = await parseIso(iso);
   expect(parsed.volumeLabel).toBe(VOLUME_LABEL);

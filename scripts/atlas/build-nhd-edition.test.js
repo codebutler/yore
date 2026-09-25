@@ -1,7 +1,7 @@
 // scripts/atlas/build-nhd-edition.test.js
 import { test, expect } from "bun:test";
 import { packHydroIso, VOLUME_LABEL } from "./build-nhd-edition.mjs";
-import { sha256Hex } from "../../js/packages/verify.ts";
+import { sha256Hex } from "../../sdk/system/packages/internal/verify.ts";
 
 // The full build shells out to ogr2ogr + tippecanoe over multi-GB NHD state
 // GDBs, so it can't run headless. We test the deterministic ISO packing layer:
@@ -17,7 +17,7 @@ test("hydro disc pack is deterministic", async () => {
 });
 
 test("packs a valid, parseable hydro disc", async () => {
-  const { parseIso } = await import("../../js/vfs/iso9660.ts");
+  const { parseIso } = await import("../../sdk/system/files/internal/iso9660.ts");
   const iso = packHydroIso(FAKE_PMTILES, BBOX, "unit-test");
   const parsed = await parseIso(iso);
   expect(parsed.volumeLabel).toBe(VOLUME_LABEL);

@@ -11,10 +11,10 @@ import {
   scrollViewFixture,
   scrollAlignmentCases,
   nestedScrollViewFixture,
-} from "../../gui/fixtures/scroll-view.ts";
-import { ScrollView } from "../../gui/widgets/scroll-view.ts";
-import { Box } from "../../gui/widgets/box.ts";
-import { Window } from "../../gui/widgets/window.ts";
+} from "../../gui/internal/fixtures/scroll-view.ts";
+import { ScrollView } from "../../gui/internal/widgets/scroll-view.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Window } from "../../gui/internal/widgets/window.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";

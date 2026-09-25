@@ -3,6 +3,7 @@ import type { KeyInput } from "../keyboard.ts";
 import { UiKeyboard } from "../ui-keyboard.ts";
 import { ACCENT_IDS, themePalette, type AccentId } from "../theme-palette.ts";
 import { DomUiScheduler } from "./dom-ui-scheduler.ts";
+import { openLink } from "../link-opener.ts";
 
 type LocalKeyOwner = (event: KeyboardEvent, kind: "down" | "up") => boolean;
 const localKeyOwners = new WeakMap<EventTarget, LocalKeyOwner>();
@@ -145,6 +146,7 @@ export function createBrowserUiServices(
           }
         },
       },
+      links: { open: (href) => openLink(href) },
       fonts: {
         ready: async (families) => {
           assertLive();

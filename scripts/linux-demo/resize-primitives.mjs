@@ -37,7 +37,7 @@ await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 console.log("[resize] desktop up");
 
 const r = await page.evaluate(async () => {
-  const { mountWindow } = await import("/js/app-mount.ts");
+  const { mountWindow } = await import("/sdk/system/windows/mount.ts");
   const { computeResizeGeometry, RESIZE_RIGHT, RESIZE_BOTTOM, RESIZE_LEFT, RESIZE_TOP } =
     await import("/sdk/platform/vendors/wayland/resize.ts");
   const win = await mountWindow({

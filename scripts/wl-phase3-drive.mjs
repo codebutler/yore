@@ -41,7 +41,7 @@ await page.goto(URL, { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(2000);
 
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const linux = await reg.loadAppModule("linux");
   const sess = await linux.openConsole();
   let buf = "";
@@ -93,7 +93,7 @@ console.log("===== GUEST CONSOLE =====\n" + guestOut + "\n===== END GUEST ====="
 
 await page.evaluate(async () => {
   const mod = await import("/sdk/platform/vendors/wayland/compositor.ts");
-  const host = await import("/js/linux/wayland-window-host.ts");
+  const host = await import("/sdk/lib/linux/internal/wayland-window-host.ts");
   window.__comp = await mod.getWaylandCompositor(host.waylandWindowHost);
 });
 
@@ -213,7 +213,7 @@ await page.evaluate(() => {
   if (close) close.click();
   else {
     // Fallback: drive the action directly.
-    import("/js/window-actions.ts").then((m) => m.closeWindow(w));
+    import("/sdk/system/windows.ts").then((m) => m.closeWindow(w));
   }
 });
 await pump(6, 700);

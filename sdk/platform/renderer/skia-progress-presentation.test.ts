@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Box } from "../../gui/widgets/box.ts";
-import { Progress } from "../../gui/widgets/progress.ts";
-import { rgbColor } from "../../gui/widgets/widget.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Progress } from "../../gui/internal/widgets/progress.ts";
+import { rgbColor } from "../../gui/internal/widgets/widget.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTarget } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";

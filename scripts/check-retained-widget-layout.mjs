@@ -6,9 +6,10 @@ import ts from "typescript-api";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { isProgramPath } from "./program-roots.mjs";
 
 const root = process.cwd();
-const widgetsPath = join(root, "sdk/gui/widgets");
+const widgetsPath = join(root, "sdk", "gui", "internal", "widgets");
 const toolkitPath = join(root, "sdk/gui/toolkit.ts");
 const legacyClassModule = /sdk\/gui\/internal\/legacy\/(?:widget|box|window|split-view)\.ts$/;
 
@@ -45,7 +46,7 @@ const toolkit = parse(toolkitPath);
 const legacyToolkitClasses = toolkit.statements.filter(
   (statement) => ts.isClassDeclaration(statement) && isExported(statement),
 ).length;
-const tracked = spawnSync("git", ["ls-files", "-z", "js", "sdk"], {
+const tracked = spawnSync("git", ["ls-files", "-z", "sdk", "shell", "apps"], {
   cwd: root,
   encoding: "utf8",
 });
@@ -77,8 +78,8 @@ if (tracked.status !== 0) {
         ts.isCallExpression(node) &&
         ts.isPropertyAccessExpression(node.expression) &&
         node.expression.name.text === "mountWidgetRoot" &&
-        path.startsWith("js/") &&
-        !path.endsWith("/gui-app.ts")
+        isProgramPath(path) &&
+        !path.endsWith("/toolkit-app.ts")
       ) {
         findings.push(`${path}: compose semantic widgets with child(), not a mount bridge`);
       }
@@ -101,14 +102,14 @@ for (const name of readdirSync(widgetsPath).filter(
   );
   widgetCount += widgets.length;
   if (widgets.length > 1) {
-    findings.push(`sdk/gui/widgets/${name}: contains ${widgets.length} widget classes`);
+    findings.push(`sdk/gui/internal/widgets/${name}: contains ${widgets.length} widget classes`);
   }
   for (const widget of widgets) {
     const implementationName = widget.name.text;
     const expected = `${kebabCase(implementationName)}.ts`;
     if (basename(path) !== expected) {
       findings.push(
-        `sdk/gui/widgets/${name}: ${widget.name.text} belongs in sdk/gui/widgets/${expected}`,
+        `sdk/gui/internal/widgets/${name}: ${widget.name.text} belongs in sdk/gui/internal/widgets/${expected}`,
       );
     }
   }

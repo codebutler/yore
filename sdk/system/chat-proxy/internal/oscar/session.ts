@@ -4,7 +4,7 @@
 
 import { connSurface } from "../../../vnet/internal/services.ts";
 import type { TcpConn } from "../../../vnet/internal/services.ts";
-import { current as hostIdentity } from "../../../identity.ts";
+import { current as hostIdentity } from "../../../identity/internal/keys.ts";
 import { getRoster } from "../../../presence.ts";
 import {
   acquireBridge,

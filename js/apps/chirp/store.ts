@@ -9,7 +9,7 @@
 // per app launch (the factory-closure rule), so a re-launch starts clean.
 
 import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/std/signal.ts";
-import { current } from "../../../sdk/system/identity.ts";
+import { currentIdentity as current } from "../../../sdk/system/identity.ts";
 import { now } from "../../../sdk/std/time.ts";
 import { identiconSvg } from "../../../sdk/std/identicon.ts";
 import { likedBy, likesFor, repliesTo, repostsFor, topLevelPosts } from "./service/interactions.ts";
@@ -65,7 +65,7 @@ export interface ChirpStore {
   lastReadTs: Signal<number>;
 
   knownEvents: Map<string, ChirpEvent>;
-  me(): { signingPubkey: string; screenName?: string | null } | null;
+  me(): { pubkey: string; screenName?: string | null } | null;
 
   ingestEvent(ev: ChirpEvent): void;
   ingestProfile(ev: ProfileEvent): void;
@@ -145,7 +145,7 @@ export function createChirpStore(): ChirpStore {
     rosterVersion.get();
     profilesVersion.get();
     const m = me();
-    if (m && m.signingPubkey === pk) return m.screenName || "";
+    if (m && m.pubkey === pk) return m.screenName || "";
     const r = roster.find((x) => x.pubkey === pk);
     if (r && r.screenName) return r.screenName;
     const p = profiles.get(pk);
@@ -220,7 +220,7 @@ export function createChirpStore(): ChirpStore {
     filtersVersion.get();
     const m = me();
     if (!m) return [];
-    return notificationsFor(allEvents(), m.signingPubkey, m.screenName || "").filter(
+    return notificationsFor(allEvents(), m.pubkey, m.screenName || "").filter(
       (n: Notification) => !feedHidden(n.event.author),
     );
   }
@@ -331,7 +331,7 @@ export function createChirpStore(): ChirpStore {
     likedByMe(id) {
       eventsVersion.get();
       const m = me();
-      return !!(m && likedBy(allEvents(), id, m.signingPubkey));
+      return !!(m && likedBy(allEvents(), id, m.pubkey));
     },
 
     nameForAuthor,

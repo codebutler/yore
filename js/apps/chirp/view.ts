@@ -453,7 +453,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         .child(
           (() => {
             const m = me();
-            if (!m || target.author !== m.signingPubkey) return new Box();
+            if (!m || target.author !== m.pubkey) return new Box();
             return new Button("Delete").tint().onClick(async () => {
               const ok = await dlg.confirm(
                 "Publish a deletion request (NIP-09)?\n\n" +
@@ -816,7 +816,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   function profileHeader(pk: string): Box {
     const box = new Box().p(10).borderBottom(fg(0.15)).flexCol();
     const m = me();
-    const isMe = !!(m && m.signingPubkey === pk);
+    const isMe = !!(m && m.pubkey === pk);
     const prof = store.profileFor(pk);
     const name = store.nameForAuthor(pk) || shortPubkey(pk);
     box.child(
@@ -1471,7 +1471,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     returnView = t;
     if (t === "profile") {
       const m = me();
-      profilePk.set(m ? m.signingPubkey : null);
+      profilePk.set(m ? m.pubkey : null);
     } else if (t === "notifications") {
       markNotificationsRead();
     } else if (t === "lists") {

@@ -12,12 +12,13 @@ import {
   matchesQuery,
 } from "./protocol.ts";
 
-import { generateKeypair } from "../../../../sdk/system/identity.ts";
+import { generateKeypair, signBytes } from "../../../../sdk/system/identity/internal/keys.ts";
 
 // Generate a throwaway secp keypair + its raw-hex public key.
 function makeKeypair() {
   const kp = generateKeypair();
-  return { priv: kp.nostrPrivKey, pubHex: kp.nostrPubkey };
+  const key = kp.nostrPrivKey;
+  return { priv: (m: Uint8Array) => signBytes(key, m), pubHex: kp.nostrPubkey };
 }
 
 test("canonicalize is stable regardless of key order and excludes sig", () => {

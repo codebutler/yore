@@ -326,8 +326,10 @@ function fakeDesktop() {
     keys: ({ app }) => [...bucket(app).keys()].sort(),
   });
 
+  const card = { pubkey: "ab".repeat(32), screenName: "Ada", profile: "" };
   const identity = stub(Identity, {
-    me: () => ({ pubkey: "ab".repeat(32), screenName: "Ada", profile: "" }),
+    me: () => card,
+    current: () => card,
   });
 
   const note = () => implement(Notification, { methods: { dismiss: () => {} } });

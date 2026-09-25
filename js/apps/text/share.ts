@@ -19,10 +19,7 @@ import {
 import type { CodeEditorCollaborationId } from "../../../sdk/platform/renderer/types.ts";
 import { joinSession } from "../../../sdk/net/yorelink.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../../sdk/net/yorelink/invite.ts";
-import {
-  current as currentIdentity,
-  loadOrCreate as loadIdentity,
-} from "../../../sdk/system/identity.ts";
+import { currentIdentity, publicIdentity as loadIdentity } from "../../../sdk/system/identity.ts";
 import { networkState } from "../../../sdk/system/yorenet.ts";
 import { cursorColorForPubkey } from "../../../sdk/system/appearance/internal/cursor-colors.ts";
 
@@ -84,8 +81,7 @@ export async function startSharing(entry: ShareEntry, hooks: ShareHooks = {}) {
   if (session) await leaveSession();
   await loadIdentity();
   const id = currentIdentity();
-  if (!id?.signingPubkey)
-    throw new Error("[text/share] identity unavailable — cannot start sharing");
+  if (!id?.pubkey) throw new Error("[text/share] identity unavailable — cannot start sharing");
   const secret = randomSecret();
   const roomId = await roomIdForSecret(secret);
   const ydoc = new Y.Doc();
@@ -105,7 +101,7 @@ export async function startSharing(entry: ShareEntry, hooks: ShareHooks = {}) {
     awareness,
     hooks,
   );
-  const link = buildJoinUrl({ scheme: "text", secret, hostPubkey: id?.signingPubkey });
+  const link = buildJoinUrl({ scheme: "text", secret, hostPubkey: id?.pubkey });
   if (typeof hooks.onStart === "function") {
     try {
       hooks.onStart(link);
@@ -173,7 +169,7 @@ export async function stopActiveSession() {
 
 function setLocalAwarenessUser(awareness: awarenessProtocol.Awareness) {
   const id = currentIdentity();
-  const pubkey = id?.signingPubkey || "anon";
+  const pubkey = id?.pubkey || "anon";
   // yRemoteSelections reads state.user.color / state.user.name to render
   // remote carets + selection highlights, so seed both off the existing
   // per-peer color identity. colorLight defaults to color+'33' (≈20% alpha)

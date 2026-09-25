@@ -1,0 +1,188 @@
+// The identity's key material: the Nostr secp256k1 keypair (BIP-340
+// Schnorr) held in IndexedDB, and the operations that need its private half
+// (sign, ECDH). System services (Mail, presence, sync, Nostr, YoreLink, the
+// chat protocol) use it; programs and Wren never do: they read the public
+// half through sdk/system/identity.ts. Signing as the user for programs
+// comes later as a permission-gated API (G6a).
+//
+// The `screenName` field on the record is a generic display name used by
+// every app that needs one (Buzz, Mail, Paint, DOOM). Identity creates new
+// records with screenName: null; the first app that needs it (in practice
+// Buzz's sign-on flow) fills it in via setScreenName.
+
+import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
+import { getIdentity, setIdentity, type IdentityRecord } from "./identity-storage.ts";
+import {
+  schnorr,
+  getSharedSecret,
+  utils as secpUtils,
+} from "../../../../vendor/noble-secp/noble-secp.mjs";
+
+// The rehydrated in-memory identity. `signing*` / `ecdh*` names are kept
+// so Trystero apps that already pass those fields keep compiling; both
+// pair aliases point at the single Nostr key.
+export interface Identity {
+  signingPubkey: string;
+  ecdhPubkey: string;
+  signingPrivateKey: Uint8Array<ArrayBuffer>;
+  ecdhPrivateKey: Uint8Array<ArrayBuffer>;
+  /** Same bytes as signingPubkey — Nostr npub hex. */
+  nostrPubkey: string;
+  /** Same bytes as signingPrivateKey — Nostr nsec raw. */
+  nostrPrivKey: Uint8Array<ArrayBuffer>;
+  screenName: string | null;
+  profile: string;
+  prefs: Record<string, PrefValue>;
+}
+
+// A stored preference value. Most prefs are scalar (screen-name-derived flags,
+// the preferred voice), but some apps persist a small object map under one key
+// (settings-security's per-app permission gate → { [appId]: PermValue }).
+export type PrefValue = string | boolean | Record<string, unknown>;
+
+let cached: Identity | null = null;
+let loadPromise: Promise<Identity> | null = null; // in-flight loadOrCreate(), shared by concurrent callers
+
+/** Mint a throwaway secp keypair (tests / one-shot). Not persisted. */
+export function generateKeypair(): {
+  nostrPrivKey: Uint8Array<ArrayBuffer>;
+  nostrPubkey: string;
+} {
+  const nostrPrivKey = secpUtils.randomSecretKey() as Uint8Array<ArrayBuffer>;
+  const nostrPubkey = bytesToHex(schnorr.getPublicKey(nostrPrivKey));
+  return { nostrPrivKey, nostrPubkey };
+}
+
+const DEFAULT_PREFS = {
+  soundsEnabled: true,
+  sendReadReceipts: true,
+  shareActivity: true,
+  awayMessage: "I am away from my computer right now.",
+};
+
+function toIdentity(rec: IdentityRecord): Identity {
+  const priv = rec.nostrPrivKey;
+  return {
+    signingPubkey: rec.nostrPubkey,
+    ecdhPubkey: rec.nostrPubkey,
+    signingPrivateKey: priv,
+    ecdhPrivateKey: priv,
+    nostrPubkey: rec.nostrPubkey,
+    nostrPrivKey: priv,
+    screenName: rec.screenName,
+    profile: rec.profile || "",
+    prefs: rec.prefs ?? { ...DEFAULT_PREFS },
+  };
+}
+
+/** The whole identity, private key included, loading or creating it once. */
+export async function loadOrCreate() {
+  if (cached) return cached;
+  // Concurrent callers must share ONE load. Otherwise two callers that both
+  // arrive before `cached` is set each run getIdentity() → find no record on
+  // first boot → generate a SEPARATE keypair → last setIdentity() wins, so the
+  // identity churns (and anything derived from the discarded key is wrong).
+  // Cache the in-flight promise so everyone awaits the same load.
+  if (loadPromise) return loadPromise;
+  loadPromise = (async () => {
+    let rec = await getIdentity();
+    if (!rec) {
+      const kp = generateKeypair();
+      rec = {
+        ...kp,
+        screenName: null,
+        profile: "",
+        prefs: { ...DEFAULT_PREFS },
+        createdTs: Date.now(),
+      };
+      await setIdentity(rec);
+    } else if (!rec.prefs) {
+      rec.prefs = { ...DEFAULT_PREFS };
+    }
+    cached = toIdentity(rec);
+    return cached;
+  })();
+  return loadPromise;
+}
+
+async function currentRecord(): Promise<IdentityRecord> {
+  const rec = await getIdentity();
+  if (!rec) throw new Error("identity record missing"); // loadOrCreate() always writes one first
+  return rec;
+}
+
+/** Saves screen name and/or profile on the identity (the public
+ *  setScreenName / setProfile call this). */
+export async function saveIdentityFields(fields: {
+  screenName?: string;
+  profile?: string;
+}): Promise<void> {
+  const cur = cached ?? (await loadOrCreate());
+  const rec = await currentRecord();
+  if (fields.screenName !== undefined) cur.screenName = rec.screenName = fields.screenName;
+  if (fields.profile !== undefined) cur.profile = rec.profile = fields.profile;
+  await setIdentity(rec);
+}
+
+/** Stores one desktop preference on the identity record (the script
+ *  permission grants live here). Programs keep their values with Prefs. */
+export async function setPref(key: string, value: PrefValue) {
+  const cur = cached ?? (await loadOrCreate());
+  cur.prefs[key] = value;
+  const rec = await currentRecord();
+  rec.prefs = { ...rec.prefs, [key]: value };
+  await setIdentity(rec);
+}
+
+/** The loaded identity, private key included, or null before loadOrCreate. */
+export function current() {
+  return cached;
+}
+
+/** Like `current()`, but throws if `loadOrCreate()` hasn't run yet. */
+export function requireCurrent(): Identity {
+  if (!cached) throw new Error("identity not loaded — call loadOrCreate first");
+  return cached;
+}
+
+/** BIP-340 Schnorr sign over `message` bytes. Returns 64-byte signature. */
+export async function signBytes(
+  signingPrivateKey: Uint8Array,
+  message: Uint8Array,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const sig = await schnorr.signAsync(message, signingPrivateKey);
+  return sig as Uint8Array<ArrayBuffer>;
+}
+
+/** BIP-340 Schnorr verify. `pubkeyHex` is 64-char x-only hex. */
+export async function verifyBytes(
+  pubkeyHex: string,
+  message: Uint8Array,
+  sig: Uint8Array,
+): Promise<boolean> {
+  try {
+    return await schnorr.verifyAsync(sig, message, hexToBytes(pubkeyHex));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * secp256k1 ECDH shared secret (32-byte x-coordinate) between our priv
+ * and a peer's x-only pubkey. Used by Buzz invite sealing; Chirp DMs
+ * use NIP-44 (Buzz invites) or NDK messages (Chirp DMs) instead.
+ */
+export async function ecdhSharedSecret(
+  ourPrivKey: Uint8Array,
+  theirPubHex: string,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const xOnly = hexToBytes(theirPubHex);
+  if (xOnly.byteLength !== 32) throw new Error("ecdh: peer pubkey must be 32 bytes");
+  // BIP-340 even-Y lift → compressed SEC1 point for noble getSharedSecret.
+  const compressed = new Uint8Array(33);
+  compressed[0] = 0x02;
+  compressed.set(xOnly, 1);
+  const shared = getSharedSecret(ourPrivKey, compressed);
+  // noble returns 33-byte compressed point; drop the prefix byte.
+  return shared.slice(1) as Uint8Array<ArrayBuffer>;
+}

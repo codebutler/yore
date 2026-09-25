@@ -9,7 +9,7 @@
 // toolkit/gui widgets. Checked with the no-DOM lib by tsconfig.nodom.json.
 
 import { alertDialog, confirmDialog, customDialog } from "../../../sdk/system/dialog.ts";
-import { current, setScreenName } from "../../../sdk/system/identity.ts";
+import { currentIdentity as current, setScreenName } from "../../../sdk/system/identity.ts";
 import { identiconSvg } from "../../../sdk/std/identicon.ts";
 import { pickLocalFile } from "../../../sdk/platform/files.ts";
 import { attachInlineCompletion } from "../../../sdk/gui/inline-completion.ts";
@@ -107,7 +107,7 @@ export interface EditProfileDeps {
 export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   const me = current();
   if (!me) return;
-  const myPk = me.signingPubkey;
+  const myPk = me.pubkey;
   const prof = deps.profile as ProfileSlice | undefined;
 
   const form = new Box().flexCol().gap(10).minW(280);

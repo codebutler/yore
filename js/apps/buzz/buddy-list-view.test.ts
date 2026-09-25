@@ -39,11 +39,8 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
     buddiesVersion: signal(0),
     identityVersion: signal(0),
     selfStatus: signal("available"),
-    me: () => ({
-      signingPubkey: "self-key",
-      screenName: "Gordon",
-      prefs: { shareActivity: false },
-    }),
+    me: () => ({ pubkey: "self-key", screenName: "Gordon", profile: "" }),
+    shareActivity: () => false,
     identiconUri: async (pubkey: string) => `data:image/svg+xml,${pubkey}`,
     isBuddy: (pubkey: string) => pubkey !== "alyx-key",
     warnLevelFor: async (pubkey: string) => (pubkey === "alyx-key" ? 20 : 0),

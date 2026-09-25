@@ -9,10 +9,7 @@
 import { Y, awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
 import { joinSession } from "../../../sdk/net/yorelink.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../../sdk/net/yorelink/invite.ts";
-import {
-  current as currentIdentity,
-  loadOrCreate as loadIdentity,
-} from "../../../sdk/system/identity.ts";
+import { currentIdentity, publicIdentity as loadIdentity } from "../../../sdk/system/identity.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 
 const APP_ID = "yore-burst";
@@ -66,7 +63,7 @@ export function isSharing(entry: BurstShareEntry) {
 function setLocalAwarenessUser(awareness: awarenessProtocol.Awareness) {
   const id = currentIdentity();
   awareness.setLocalState({
-    user: { pubkey: id?.signingPubkey || "anon", name: id?.screenName || "Anonymous" },
+    user: { pubkey: id?.pubkey || "anon", name: id?.screenName || "Anonymous" },
   });
 }
 
@@ -153,12 +150,12 @@ async function beginSession(
 export async function startHost(entry: BurstShareEntry, hooks: BurstShareHooks) {
   await loadIdentity();
   const id = currentIdentity();
-  if (!id?.signingPubkey) throw new Error("[burst/share] identity unavailable");
+  if (!id?.pubkey) throw new Error("[burst/share] identity unavailable");
   const secret = randomSecret();
   const roomId = await roomIdForSecret(secret);
   await beginSession(entry, { roomId, password: secret, role: "host" }, hooks);
   broadcastDoc(entry); // seed peers with the host's current artwork
-  return buildJoinUrl({ scheme: "burst", secret, hostPubkey: id.signingPubkey });
+  return buildJoinUrl({ scheme: "burst", secret, hostPubkey: id.pubkey });
 }
 
 // Peer: join via descriptor { roomId, secret, hostPubkey }.

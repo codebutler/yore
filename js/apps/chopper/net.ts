@@ -17,7 +17,7 @@
 
 import { ensureOnline, getTrystero } from "../../../sdk/system/yorenet.ts";
 import { installPresenceProtocol } from "../../../sdk/system/presence/internal/protocol.ts";
-import { current as currentIdentity } from "../../../sdk/system/identity.ts";
+import { currentIdentity } from "../../../sdk/system/identity.ts";
 
 const APP_ID = "yore-chopper";
 const LOBBY_ROOM = "yore-chopper-lobby";
@@ -149,7 +149,7 @@ export async function joinLobby() {
       const id = currentIdentity();
       if (!id) return null;
       return {
-        pubkey: id.signingPubkey,
+        pubkey: id.pubkey,
         screenName: id.screenName,
         inMatch: match != null,
         ts: Date.now(),
@@ -336,7 +336,7 @@ function startMatchAnnounce(matchId: string) {
       const id = currentIdentity();
       return {
         matchId,
-        hostPubkey: id?.signingPubkey || null,
+        hostPubkey: id?.pubkey || null,
         label: id?.screenName ? id.screenName + "'s game" : "Chopper match",
         ts: Date.now(),
       };

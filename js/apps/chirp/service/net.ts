@@ -1,7 +1,10 @@
 // js/apps/chirp/service/net.ts — Chirp networking via sdk/system/nostr/internal/ (NDK or ?mocknostr=1).
 // No Trystero. Maps NIP-01 ↔ ChirpEvent for the existing UI store.
 
-import { loadOrCreate, current } from "../../../../sdk/system/identity.ts";
+import {
+  publicIdentity as loadOrCreate,
+  currentIdentity as current,
+} from "../../../../sdk/system/identity.ts";
 import {
   ensureNostr,
   type NostrFilter,
@@ -81,7 +84,7 @@ async function ingestNote(note: NostrNote, run = lifecycle): Promise<void> {
   }
   if (note.kind === NIP.CONTACTS) {
     const me = current();
-    if (me && note.pubkey === me.signingPubkey) {
+    if (me && note.pubkey === me.pubkey) {
       const pks = contactsFromNote(note);
       await setFollows(pks.map((pubkey) => ({ pubkey })));
     }
@@ -89,7 +92,7 @@ async function ingestNote(note: NostrNote, run = lifecycle): Promise<void> {
   }
   if (note.kind === NIP.BOOKMARK_LIST) {
     const me = current();
-    if (me && note.pubkey === me.signingPubkey) {
+    if (me && note.pubkey === me.pubkey) {
       await setBookmarks(bookmarksFromNote(note));
     }
     return;
@@ -115,7 +118,7 @@ async function ingestNote(note: NostrNote, run = lifecycle): Promise<void> {
   await putSeen(ev);
   if (run !== lifecycle) return;
   const me = current();
-  if (me && ev.author === me.signingPubkey) await putMyEvent(ev);
+  if (me && ev.author === me.pubkey) await putMyEvent(ev);
   if (run !== lifecycle) return;
   runHooks.onEvent(ev);
 }
@@ -138,7 +141,7 @@ export async function start(h: NetHooks): Promise<void> {
   // Own timeline + metadata + contacts + notifications (#p)
   const baseFilters: NostrFilter[] = [
     {
-      authors: [me.signingPubkey],
+      authors: [me.pubkey],
       kinds: [
         NIP.TEXT,
         NIP.REPOST,
@@ -152,7 +155,7 @@ export async function start(h: NetHooks): Promise<void> {
       ],
       limit: 200,
     },
-    { "#p": [me.signingPubkey], kinds: [NIP.TEXT, NIP.REPOST, NIP.REACTION], limit: 100 },
+    { "#p": [me.pubkey], kinds: [NIP.TEXT, NIP.REPOST, NIP.REACTION], limit: 100 },
   ];
   if (followPks.length) {
     baseFilters.push({
@@ -168,7 +171,7 @@ export async function start(h: NetHooks): Promise<void> {
   const followSet = new Set(followPks);
   unsubs.push(
     handle.subscribe([{ kinds: [NIP.TEXT], limit: NETWORK_SAMPLE_CAP }], (ev) => {
-      if (followSet.has(ev.pubkey) || ev.pubkey === me.signingPubkey) {
+      if (followSet.has(ev.pubkey) || ev.pubkey === me.pubkey) {
         void ingestNote(ev, run);
         return;
       }

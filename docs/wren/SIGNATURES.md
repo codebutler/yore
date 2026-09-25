@@ -297,6 +297,7 @@ A stored file's record as a version saved it: its fields, id and name included.
 Who this desktop's user is: the public key that signs what they send, their screen name and profile.
 
 - `static me()` → `system/identity.Identity.me` — `me() → IdentityCard`. This user's public key, screen name and profile.
+- `static current()` → `system/identity.Identity.current` — `current() → IdentityCard?`. This user's public key, screen name and profile if the desktop has loaded them, or null.
 - `static setScreenName(_)` → `system/identity.Identity.setScreenName` — `setScreenName(name: string)`. Changes the user's screen name: what Buzz, Mail and the log-on panel show.
 - `static setProfile(_)` → `system/identity.Identity.setProfile` — `setProfile(text: string)`. Changes the user's profile text (Buzz's Get Info shows it).
 

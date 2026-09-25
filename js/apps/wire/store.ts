@@ -11,7 +11,7 @@
 // only subscribes to them and disposes those subscriptions on quit.
 
 import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/std/signal.ts";
-import { current as currentIdentity } from "../../../sdk/system/identity.ts";
+import { currentIdentity } from "../../../sdk/system/identity.ts";
 import * as settings from "./settings.ts";
 import * as library from "./library.ts";
 import * as net from "./net.ts";
@@ -363,7 +363,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
     const seen = new Set<string>();
     if (me) {
       out.push(me.screenName || "me");
-      if (me.signingPubkey) seen.add(me.signingPubkey);
+      if (me.pubkey) seen.add(me.pubkey);
     }
     for (const p of peerState.all()) {
       if (seen.has(p.pubkey)) continue;

@@ -66,7 +66,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
   }
 
   async function setPermission(appId: string, value: string): Promise<void> {
-    await storeSetPermission(appId, value);
+    await storeSetPermission(appId, value as PermValue | "ask");
     await refresh();
   }
 

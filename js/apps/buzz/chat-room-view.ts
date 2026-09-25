@@ -26,7 +26,7 @@ import {
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import { current as currentIdentity } from "../../../sdk/system/identity.ts";
+import { currentIdentity } from "../../../sdk/system/identity.ts";
 import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.ts";
 import { createComposer } from "./buzz-window.ts";
 import { clockLabel, containsMentionOf, messageTokens } from "./buzz-model.ts";
@@ -114,8 +114,8 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
   function memberMenuItems(pubkey: string, _screenName?: string): MenuItem[] {
     const id = currentIdentity();
     if (!id) return [];
-    const isSelf = pubkey === id.signingPubkey;
-    const canKick = !isSelf && isOwnerOrOpOf(slug, id.signingPubkey);
+    const isSelf = pubkey === id.pubkey;
+    const canKick = !isSelf && isOwnerOrOpOf(slug, id.pubkey);
     const items: MenuItem[] = [
       { label: "Send IM", action: () => cb.onOpenIm(pubkey) },
       { label: "Get Info", action: () => cb.onOpenGetInfo(pubkey) },
@@ -342,7 +342,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName), desktopEnvironment());
     });
     row.onDoubleClick(() => {
-      if (m.pubkey !== currentIdentity()?.signingPubkey) cb.onOpenIm(m.pubkey);
+      if (m.pubkey !== currentIdentity()?.pubkey) cb.onOpenIm(m.pubkey);
     });
     return row;
   }
@@ -395,7 +395,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .text("Topic")
     .onClick(async () => {
       const id = currentIdentity();
-      if (!id || !isOwnerOrOpOf(slug, id.signingPubkey)) {
+      if (!id || !isOwnerOrOpOf(slug, id.pubkey)) {
         await dlg.alert("Only the room owner or an op can set the topic.");
         return;
       }

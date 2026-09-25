@@ -95,7 +95,7 @@ import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../../sdk/lib/markdown.ts";
 import { on as busOn } from "../../../sdk/system/bus.ts";
-import { current } from "../../../sdk/system/identity.ts";
+import { currentIdentity as current } from "../../../sdk/system/identity.ts";
 import { now } from "../../../sdk/std/time.ts";
 import { networkState } from "../../../sdk/system/yorenet.ts";
 import { toExternalLink } from "../../../sdk/system/urls.ts";
@@ -168,12 +168,12 @@ function beaconView(
   // ---- identity / naming helpers ------------------------------------
   function myPubkey(): string | null {
     const c = current();
-    return c ? c.signingPubkey : null;
+    return c ? c.pubkey : null;
   }
   const shortPubkey = (pk: string) => (pk ? pk.slice(0, 8) : "????????");
   function nameForAuthor(feedId: string): string {
     const me = current();
-    if (me && me.signingPubkey === feedId) return me.screenName || "You";
+    if (me && me.pubkey === feedId) return me.screenName || "You";
     const r = rosterRef.find((x) => x.pubkey === feedId);
     if (r && r.screenName) return r.screenName;
     const s = subs.find((x) => x.id === feedId);

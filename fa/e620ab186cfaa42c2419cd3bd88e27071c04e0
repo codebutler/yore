@@ -1,0 +1,21 @@
+sdk/system/files/internal/version-pack.test.ts
+  s_b3f84e55ef458b::t_0d3606ee29fc49 165-168,170,173,177-179
+  s_b3f84e55ef458b::t_49da7429798ea1 164,180
+  s_b3f84e55ef458b::t_db1899ec69e13d 181-184,187,189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "fae620ab186cfaa42c2419cd3bd88e27071c04e0",
+  "prompts": {},
+  "sessions": {
+    "s_b3f84e55ef458b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5022a963-cccc-4af8-8832-7a5783054368",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

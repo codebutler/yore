@@ -359,6 +359,37 @@ the deeper image among equals, and scales it to fill the box, as
 draws at `SM_CXICON`, which is what `DI_DEFAULTSIZE` means. Static
 controls keep their own placement rule.
 
+![mIRC's About box with its logo at 48 pixels](assets/wine-assembly-catches-up/mirc-about-48.png)
+
+## Scrollbars on the wrong side of the frame
+
+A new report came in right after: scrollbars looked like they sat outside
+the box they scroll. They did. Windows lays out a control from the outside
+in: client edge, then the scrollbar strips, then the client. Our listbox,
+edit, TreeView and ListView each drew their sunken edge around the content
+only and put the 16-pixel strip at the window's outer edge beside it. Four
+controls, four copies of the same inverted layout. The category list in
+mIRC's Options dialog made it obvious. It is an owner-drawn LISTBOX that
+mIRC paints to look like a tree, with `LBS_DISABLENOSCROLL`, so its strip
+shows even with nothing to scroll.
+
+mIRC's chat window was a different bug that looked like the same one. Its
+scrollbar is a separate SCROLLBAR control that mIRC positions itself. That
+control drew a sunken border of its own, which made the black rule between
+the chat text and the bar. It also ignored `WS_DISABLED`, and it sized its
+thumb from the range alone while mIRC was passing `nPage` through
+`SetScrollInfo`. And every scrollbar track was flat grey where Win98 draws
+a halftone of 3D highlight over the scrollbar colour.
+
+So the edge now goes around the whole window, and the strips sit two pixels
+inside it, with hit-tests and thumb drags moved to match. The SCROLLBAR
+control is borderless and paints through the same SCROLLINFO painter
+window scrollbars use, and all three painters share one cached checkerboard
+brush. The 81 fork tests that touch these controls pass and fail exactly as
+before; the difference is only in the pictures (before on the left):
+
+![mIRC's Options dialog before and after: scrollbars outside the list frames, then inside them with halftone tracks](assets/wine-assembly-catches-up/scrollbars-before-after.png)
+
 ## What's left
 
 Honest gaps, written into `SOURCE.md`. Notepad's edit loses its initial focus
@@ -391,6 +422,8 @@ no nested menu loop.
 - **Trace the arguments, not just the calls.** The blank Options pane was
   one `parent=0` in a `CreateWindowExA` line. Every earlier trace had shown
   the call happening and looked fine.
+- **Look for the copy, not the instance.** The scrollbar report named one
+  control; the same inverted layout was hand-written in four.
 - **A bug can hide behind another bug.** The tray menu took three fixes to
   reach, and each earlier one looked like the whole problem.
 - **Choose seams the upstream design already has.** Rebuilding the old

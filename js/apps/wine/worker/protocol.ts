@@ -232,6 +232,17 @@ export interface HostFocusMessage {
   focused: boolean;
 }
 
+/** A click on one of the guest's notification-area icons, as the guest's
+ * callback message would carry it: `msg` is the WM_* mouse message (lParam),
+ * `x`/`y` the desktop point it happened at. */
+export interface TrayMouseMessage {
+  type: "tray-mouse";
+  key: string;
+  msg: number;
+  x: number;
+  y: number;
+}
+
 export type MainToWorker =
   | BootMessage
   | CanvasMessage
@@ -247,7 +258,8 @@ export type MainToWorker =
   | ClipboardHostMessage
   | PickedFileMessage
   | UplinkEventMessage
-  | HostFocusMessage;
+  | HostFocusMessage
+  | TrayMouseMessage;
 
 // ── worker → main ──────────────────────────────────────────────────────────
 
@@ -466,6 +478,23 @@ export interface FileDownloadMessage {
  *  name and answers with uplink-event. */
 export type UplinkRequestMessage = UplinkRequest;
 
+/** One guest notification-area icon (Shell_NotifyIcon). `rgba` is a
+ * `width`×`height` straight-alpha image, or null when the guest has not given
+ * the icon an HICON yet. */
+export interface TrayIconState {
+  key: string;
+  tip: string;
+  width: number;
+  height: number;
+  rgba: ArrayBuffer | null;
+}
+
+/** The guest's complete notification-area icon set, sent whenever it changes. */
+export interface TrayIconsMessage {
+  type: "tray-icons";
+  icons: TrayIconState[];
+}
+
 export type WorkerToMain =
   | StatusMessage
   | CompiledMessage
@@ -494,4 +523,5 @@ export type WorkerToMain =
   | AudioDecodeMessage
   | PickFileMessage
   | FileDownloadMessage
-  | UplinkRequestMessage;
+  | UplinkRequestMessage
+  | TrayIconsMessage;

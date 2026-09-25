@@ -55,6 +55,7 @@ import {
   type CanvasMessage,
   type InputMessage,
   type MainToWorker,
+  type TrayIconState,
   type WorkerToMain,
   type WineRunMode,
 } from "./protocol.ts";
@@ -159,6 +160,24 @@ interface Renderer {
   /** Physical key state (high bit = down) and its setter. */
   peekKeyDownState(vk: number): number;
   pokeKeyDownState(vk: number, down: boolean): void;
+  /** Shell_NotifyIcon state, per owning process then by "hwnd:id". */
+  _notifyIcons: Map<unknown, Map<string, NotifyIcon>>;
+  /** Called after every notify-icon change (the renderer's own DOM tray). */
+  updateNotificationArea(): void;
+  /** Queue the icon's callback message carrying this mouse message. */
+  _notifyIconMessage(icon: NotifyIcon, mouseMessage: number): void;
+  _mouseX?: number;
+  _mouseY?: number;
+}
+
+interface NotifyIcon {
+  hwnd: number;
+  id: number;
+  flags: number;
+  hIcon: number;
+  tip: string;
+  /** The shell's copy of the icon (lib/host-imports.js snapshotNotifyIcon). */
+  pixels?: { width: number; height: number; data: Uint8ClampedArray } | null;
 }
 
 interface WineInstance {
@@ -987,6 +1006,56 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     }
   }
 
+  // ── Notification area (Shell_NotifyIcon) ────────────────────────────────
+  // The renderer keeps each process's notify icons (with the shell's own
+  // pixel copy, taken at NIM_ADD/NIM_MODIFY) and calls
+  // updateNotificationArea() after every change; its own implementation
+  // builds DOM buttons, and a worker has no document. Replace it with a
+  // snapshot for the shell, which shows the icons in Yore's tray and sends
+  // clicks back as tray-mouse.
+  let trayScheduled = false;
+
+  function postTrayIcons(r: Renderer): void {
+    trayScheduled = false;
+    const icons: TrayIconState[] = [];
+    for (const perProcess of r._notifyIcons.values()) {
+      for (const [key, icon] of perProcess) {
+        const px = icon.pixels;
+        icons.push({
+          key,
+          tip: icon.flags & 0x04 ? icon.tip : "",
+          width: px?.width ?? 0,
+          height: px?.height ?? 0,
+          rgba: px ? px.data.slice().buffer : null,
+        });
+      }
+    }
+    post({ type: "tray-icons", icons });
+  }
+
+  function installTrayBridge(r: Renderer): void {
+    r.updateNotificationArea = () => {
+      if (trayScheduled) return;
+      trayScheduled = true;
+      setTimeout(() => postTrayIcons(r), 0);
+    };
+  }
+
+  function onTrayMouse(key: string, mouseMessage: number, x: number, y: number): void {
+    const r = renderer;
+    if (!r) return;
+    for (const perProcess of r._notifyIcons.values()) {
+      const icon = perProcess.get(key);
+      if (!icon) continue;
+      // The callback's reader asks GetCursorPos where the click was (that is
+      // where a tray menu opens), so the guest cursor goes there first.
+      r._mouseX = x;
+      r._mouseY = y;
+      r._notifyIconMessage(icon, mouseMessage);
+      return;
+    }
+  }
+
   // ── Boot (port of wine-window.ts boot()) ─────────────────────────────────
 
   async function bootGuest(msg: BootMessage): Promise<void> {
@@ -1043,6 +1112,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       r.transparentDesktop = true;
       r._repaintOnce = () => compose(r);
       renderer = r;
+      installTrayBridge(r);
       screenSurface = r.surface;
       screenCtx = r.ctx;
 
@@ -1342,6 +1412,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         break;
       case "uplink-event":
         uplink?.deliver(msg);
+        break;
+      case "tray-mouse":
+        onTrayMouse(msg.key, msg.msg, msg.x, msg.y);
         break;
       case "debug-hang":
         // TEST ONLY: pin the event loop forever. Heartbeats stop because the

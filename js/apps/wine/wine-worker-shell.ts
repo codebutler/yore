@@ -56,6 +56,7 @@ import type { UplinkRequest } from "./worker/uplink.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
 import { getIdentitySync } from "../../net-fs/identity.ts";
 import { buildGuestFrame } from "./view.ts";
+import * as tray from "../../taskbar/tray.ts";
 import { wineCursorDebug, wineFocusDebug, type WineDecorations } from "./settings.ts";
 import {
   CURSOR_TOKENS,
@@ -79,9 +80,14 @@ import {
   type ExitedMessage,
   type InputKind,
   type MainToWorker,
+  type TrayIconState,
   type ViewOpenMessage,
   type WorkerToMain,
 } from "./worker/protocol.ts";
+
+// Each guest's tray ids are "wine:<driver>:<hwnd>:<id>" — the "wine:" prefix
+// makes them the Wine app's icons in the process registry.
+let nextTrayDriver = 1;
 
 // Keys the browser/OS keeps even while the guest has focus (close tab, reload,
 // devtools, zoom, PrintScreen) — trimmed port of upstream's keepForBrowser.
@@ -208,6 +214,48 @@ export function createWineWorkerDriver(
   // Streams the guest opened out of its virtual LAN room (worker/uplink.ts),
   // each one a connection through Yore's shared vnet / Wisp seam.
   const uplinkStreams = new Map<number, VnetModule.HostSocket | null>();
+  // The guest's Shell_NotifyIcon icons, mirrored into Yore's tray.
+  const trayPrefix = `wine:${nextTrayDriver++}:`;
+  const trayIds = new Set<string>();
+
+  function onTrayIcons(icons: readonly TrayIconState[]): void {
+    const live = new Set<string>();
+    for (const icon of icons) {
+      const id = trayPrefix + icon.key;
+      live.add(id);
+      const sendMouse = (msg: number, x: number, y: number): void =>
+        post({ type: "tray-mouse", key: icon.key, msg, x, y });
+      tray.add({
+        id,
+        label: icon.tip || exeName,
+        pixels: icon.rgba
+          ? { width: icon.width, height: icon.height, data: new Uint8ClampedArray(icon.rgba) }
+          : null,
+        icon: icon.rgba ? null : "px-wine",
+        // Win98's shell reports the button transitions a click is made of;
+        // guests act on the up (mIRC restores on WM_LBUTTONDBLCLK).
+        onClick: (sample) => {
+          if (sample.clickCount >= 2) {
+            sendMouse(0x0203, sample.x, sample.y); // WM_LBUTTONDBLCLK
+            sendMouse(0x0202, sample.x, sample.y);
+            return;
+          }
+          sendMouse(0x0201, sample.x, sample.y); // WM_LBUTTONDOWN
+          sendMouse(0x0202, sample.x, sample.y); // WM_LBUTTONUP
+        },
+        onContextMenu: (sample) => {
+          sendMouse(0x0204, sample.x, sample.y); // WM_RBUTTONDOWN
+          sendMouse(0x0205, sample.x, sample.y); // WM_RBUTTONUP
+        },
+      });
+      trayIds.add(id);
+    }
+    for (const id of Array.from(trayIds)) {
+      if (live.has(id)) continue;
+      tray.remove(id);
+      trayIds.delete(id);
+    }
+  }
   let primaryAssigned = false;
   const views = new Map<number, ShellView>();
   let bootSettle: { resolve: () => void; reject: (err: Error) => void } | null = null;
@@ -1064,6 +1112,9 @@ export function createWineWorkerDriver(
       case "uplink-close":
         onUplinkRequest(m);
         break;
+      case "tray-icons":
+        if (!tornDown) onTrayIcons(m.icons);
+        break;
       case "storage-set":
         // Registry/INI write-through — validate the prefix main-side so a
         // compromised worker can't write arbitrary localStorage keys.
@@ -1322,6 +1373,8 @@ export function createWineWorkerDriver(
     // here — other guests multiplex over it.
     for (const stream of uplinkStreams.values()) stream?.close();
     uplinkStreams.clear();
+    for (const id of trayIds) tray.remove(id);
+    trayIds.clear();
     if (clipHostWatch) {
       clearInterval(clipHostWatch);
       clipHostWatch = null;

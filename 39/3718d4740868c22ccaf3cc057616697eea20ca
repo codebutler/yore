@@ -1,0 +1,19 @@
+blog/2026-09-25-dialogs-that-outlive-their-app.md
+  s_f127eaeeebdb83::t_ee85d4d1fe0197 1-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "393718d4740868c22ccaf3cc057616697eea20ca",
+  "prompts": {},
+  "sessions": {
+    "s_f127eaeeebdb83": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b61a50b-0871-4f59-afbf-d34d08c9da42",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -493,7 +493,6 @@ forms:
       // bill as it stands.
       import "system/files" for VFS
       import "system/dialog" for Dialog
-      import "file-picker" for FilePicker
       import "clipboard" for Clipboard
 
       class BillSplitter is Form {
@@ -628,14 +627,14 @@ forms:
         }
 
         saveButton_Click() {
-          var path = FilePicker.saveFile({"folder": "/Home/Documents", "name": "Bill.json", "title": "Save Bill"})
+          var path = Dialog.saveFile({"folder": "/Home/Documents", "name": "Bill.json", "title": "Save Bill"})
           if (path == null) return
           VFS.writeText(path, _bill.toJson)
           say_("Saved %(path).")
         }
 
         openButton_Click() {
-          var path = FilePicker.openFile({"folder": "/Home/Documents", "title": "Open Bill"})
+          var path = Dialog.openFile({"folder": "/Home/Documents", "title": "Open Bill"})
           if (path == null) return
           var read = Fiber.new { Bill.fromJson(VFS.readText(path)) }
           var bill = read.try()

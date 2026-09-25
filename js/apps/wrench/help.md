@@ -543,7 +543,7 @@ class Form1 is Form {
 - **The desktop library is imported.** Each desktop class comes from the
   module named after its TypeScript source, and a file that uses one says
   so at its top: `import "system/dialog" for Dialog`, `import "std/timers" for Timer`,
-  `import "system/files" for VFS`, `import "file-picker" for FilePicker`,
+  `import "system/files" for VFS`,
   `import "std/time" for Date`, `import "std/font" for Font`. Code that names a
   class nothing imports is marked, with **Add import** as its fix; picking
   such a class from the completion list adds the import for you.
@@ -552,9 +552,8 @@ class Form1 is Form {
   (true/false), `Dialog.prompt(text, {"defaultValue": "…"})` (a String, or
   `null`), `Dialog.show(text, {"buttons": ["Save", "Don't Save", "Cancel"],
   "icon": "question"})` (the label of the button picked), `Dialog.pickColor()`
-  and `Dialog.pickFont(font)`; [FilePicker](help://wren:desktop:FilePicker)'s
-  `FilePicker.openFile()` and `FilePicker.saveFile({"name": "Bill.json"})`
-  choose files. The handler waits for the answer.
+  and `Dialog.pickFont(font)`; `Dialog.openFile()` and
+  `Dialog.saveFile({"name": "Bill.json"})` choose files. The handler waits for the answer.
 - **Timers** are code, not controls: `Timer.every(1000) { tick() }` runs a
   block every second, `Timer.after(500) { … }` once. Each returns a
   [TimerHandle](help://wren:desktop:TimerHandle) — keep it to pause
@@ -1126,7 +1125,7 @@ window.
 The **Examples** tab opens a sample as a new project:
 **Hello** (a greeting and a Dialog), **Bill Splitter** (people, line items
 and shared items, tax and tip, split to the cent; saved and opened with
-`FilePicker.saveFile`/`openFile`), **Stopwatch** (`Timer.every`; Enter and
+`Dialog.saveFile`/`openFile`), **Stopwatch** (`Timer.every`; Enter and
 Escape are its Default and Cancel buttons), **Reaction Test** (key and mouse
 events), **Countdown** (`Dialog.prompt`, `Timer.every`, and `Dialog.show`
 with buttons of its own), **Print Demo** (`this.printForm()` and a two-page

@@ -235,7 +235,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       expect(svc.declaration(name)?.source).toContain(`class ${name}`);
     }
     for (const [expr, cls] of [
-      ["FilePicker.openFile", "FilePicker"],
+      ["Dialog.openFile", "Dialog"],
       ["Timer.every", "Timer"],
       ["Date.now", "Date"],
       ["Fiber.new", "Fiber"],

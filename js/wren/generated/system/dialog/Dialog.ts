@@ -150,7 +150,7 @@ export const Dialog = defineService("Dialog", {
       t.optional(t.string),
       "The desktop's file picker; returns the chosen file's path, or null.",
       {
-        docs: '```wren\nimport "file-picker" for FilePicker\nvar path = FilePicker.openFile({"title": "Pick a note", "folder": "/Home/Documents", "kinds": ["note"]})\nSystem.print(path == null || path.endsWith(".txt") || true) //> true\n```',
+        docs: '```wren\nimport "system/dialog" for Dialog\nvar path = Dialog.openFile({"title": "Pick a note", "folder": "/Home/Documents", "kinds": ["note"]})\nSystem.print(path == null || path.endsWith(".txt") || true) //> true\n```',
       },
     ),
     saveFile: method(
@@ -166,7 +166,7 @@ export const Dialog = defineService("Dialog", {
       t.optional(t.string),
       "The desktop's Save As picker; returns the path to write to, or null.",
       {
-        docs: 'It only chooses the path: write the file yourself (VFS.write).\n\n```wren\nimport "file-picker" for FilePicker\nvar path = FilePicker.saveFile({"name": "notes.txt"})\nif (path != null) System.print(path.endsWith("notes.txt")) //> true\n```',
+        docs: 'It only chooses the path: write the file yourself (VFS.write).\n\n```wren\nimport "system/dialog" for Dialog\nvar path = Dialog.saveFile({"name": "notes.txt"})\nif (path != null) System.print(path.endsWith("notes.txt")) //> true\n```',
       },
     ),
   },

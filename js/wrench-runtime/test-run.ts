@@ -24,7 +24,6 @@ import { wrenLiteral } from "../wren/bindings/dispatch.ts";
 import { VFS } from "../wren/generated/system/files/VFS.ts";
 import { Clipboard } from "../wren/generated/clipboard/Clipboard.ts";
 import { Dialog } from "../wren/generated/system/dialog/Dialog.ts";
-import { FilePicker } from "../wren/generated/file-picker/FilePicker.ts";
 import { Date as DateDesc } from "../wren/generated/std/time/Date.ts";
 import { Timer } from "../wren/generated/std/timers/Timer.ts";
 import { TimerHandle } from "../wren/generated/std/timers/TimerHandle.ts";
@@ -510,8 +509,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           },
           pickColor: () => nextAnswer<string | null>(null),
           pickFont: () => nextAnswer(null),
-        }),
-        stub(FilePicker, {
           openFile: () => nextAnswer<string | null>(null),
           saveFile: () => nextAnswer<string | null>(null),
         }),

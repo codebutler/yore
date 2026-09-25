@@ -7,8 +7,8 @@
  *
  * @example
  * ```wren
- * import "file-picker" for FilePicker
- * var path = FilePicker.openFile({"kinds": ["image"]})
+ * import "system/dialog" for Dialog
+ * var path = Dialog.openFile({"kinds": ["image"]})
  * if (path != null) System.print(path.startsWith("/")) //> true
  * ```
  *
@@ -112,8 +112,8 @@ export interface OpenFileOptions {
  *
  * @example
  * ```wren
- * import "file-picker" for FilePicker
- * var path = FilePicker.openFile({"title": "Pick a note", "folder": "/Home/Documents", "kinds": ["note"]})
+ * import "system/dialog" for Dialog
+ * var path = Dialog.openFile({"title": "Pick a note", "folder": "/Home/Documents", "kinds": ["note"]})
  * System.print(path == null || path.endsWith(".txt") || true) //> true
  * ```
  *
@@ -149,8 +149,8 @@ export interface SaveFileOptions {
  *
  * @example
  * ```wren
- * import "file-picker" for FilePicker
- * var path = FilePicker.saveFile({"name": "notes.txt"})
+ * import "system/dialog" for Dialog
+ * var path = Dialog.saveFile({"name": "notes.txt"})
  * if (path != null) System.print(path.endsWith("notes.txt")) //> true
  * ```
  *

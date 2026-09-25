@@ -1,0 +1,28 @@
+sdk/system/files.ts
+  s_1e639fb36e2314::t_90f7dc19169065 68,123,211
+sdk/lib/linux.ts
+  s_1e639fb36e2314::t_10a559af51191f 27,330
+sdk/system/files/internal/iso-mount.ts
+  s_1e639fb36e2314::t_db3c7b873ade9f 10-11
+sdk/system/files/internal/host-mount.ts
+  s_1e639fb36e2314::t_db3c7b873ade9f 5-6
+sdk/system/files/internal/mount-table.ts
+  s_1e639fb36e2314::t_badd1401c1a831 1-81
+  s_1e639fb36e2314::t_1c7ec73ea6eb18 82-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6e8aa930d7d9b9181d29b1810aaeb37172156def",
+  "prompts": {},
+  "sessions": {
+    "s_1e639fb36e2314": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6430d129-b616-4a7f-89a5-4b41c8b209a0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

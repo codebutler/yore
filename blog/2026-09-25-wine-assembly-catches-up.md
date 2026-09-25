@@ -184,13 +184,124 @@ PuTTY now depends on it for every character. And the host's WM_CHAR is
 delivered only to a thread that has called TranslateMessage, or to a
 dialog's controls, which IsDialogMessage translates for.
 
+That left Shift. `echo Hi!` came out as `echo hi1`, because `ToAsciiEx`
+reads the key state PuTTY gets from `GetKeyboardState`, which the host
+answered from the *live* keyboard. By the time the emulated loop reached
+the H, the browser had long since released Shift. Win32's key state is
+synchronized with the message queue, and the engine already stamped
+`keybd_event`'s events with a snapshot; browser keys now carry one too, and
+an empty poll no longer forgets it. (One wrong turn: agent-browser's
+`press Shift+H` sends no Shift event at all, only H with `shiftKey` set. So
+the pc shell now also forwards each event's modifier flags, which a real
+user pressing Shift before focusing the window needs as well.)
+
+## mIRC, and the connect that never completed
+
+With PuTTY talking, the obvious next test was mIRC against Yore's Buzz IRC
+bridge at `irc.buzz.internal:6667`. Pressing Connect killed it on the spot
+with an "unimplemented Windows function: `<ord>`". mIRC imports WSOCK32 by
+ordinal, and 102, 103 and 108 (`WSAAsyncGetHostByAddr`,
+`WSAAsyncGetHostByName`, `WSACancelAsyncRequest`) weren't mapped. Worse,
+they didn't exist at all. Winsock 1.1's asynchronous resolver posts its
+answer to a window as `MAKELONG(length, error)`. Since our resolution
+never waits, the request completes during the call and the message
+follows through the queue.
+
+That got it to "Connecting to irc.buzz.internal (6667)", where it sat
+forever, even though the Buzz bridge happily greeted the same connection
+opened straight from the page. Counting the engine's calls to the wire's
+`peek` settled it: zero, while mIRC idled. Frames become WSAAsyncSelect
+notifications only when the wire is drained, and only GetMessage's fetch
+drained it. mIRC idles in places that don't drain it. It connects with its
+modal About box still up, which puts it in the DialogBox pump, and it
+parks in GetMessage with no timer, where `has_pending_message` decides
+whether to wake it. PuTTY had hidden this all along because its own timers
+keep re-running GetMessage. Draining the wire in every message wait fixed
+it:
+
+![mIRC connected to the Buzz IRC bridge: welcome, MOTD and its channel Favorites](assets/wine-assembly-catches-up/mirc-buzz.png)
+
+## An About box, held up to the real thing
+
+With mIRC connected, two smaller things stood out. The taskbar button said
+`MIRC.EXE`, and the About box had a white slab behind its logo that matched
+nothing around it.
+
+The taskbar was pc's fault. In native mode, where the guest draws its own
+Win98 caption, the shell threw every `WM_SETTEXT` away. It reasoned that
+nothing visible showed the title, but the task button reads it. One line.
+
+The About box took longer, because guessing what it *should* look like is
+how the last round of PuTTY fixes went wrong. The fork carries a tool that
+boots real Windows 98 under v86 and screenshots a program there, so mIRC
+went onto a virtual CD and got photographed next to our render:
+
+![mIRC's About box on real Windows 98 (left) and in the emulator after the fixes (right)](assets/wine-assembly-catches-up/mirc-about-win98.png)
+
+The reference answered the question outright. Real Win98 doesn't show a grey
+dialog with a white box. The whole body is white, with a grey footer under
+an etched line. The logo text is coloured, and there are two blue links our
+render didn't have at all. Four separate gaps, each generic:
+
+- **Dialogs never saw `WM_ERASEBKGND`.** mIRC's DlgProc paints its own face:
+  white, an etched edge, a grey footer. Our dialog pumps filled
+  `COLOR_BTNFACE` directly, so the message never reached it. The pumps now
+  send it, and `DefDlgProc` also honours `WM_CTLCOLORDLG` when a DlgProc
+  declines. Statics ask their parent through `WM_CTLCOLORSTATIC`. None of
+  the `WM_CTLCOLOR*` family existed before.
+- **`LoadImage(..., LR_CREATEDIBSECTION)` ignored the flag for resources.**
+  mIRC loads its logo that way and recolours it through `bmBits`; we handed
+  back a device-dependent bitmap with no bits, so the text stayed black.
+- **`WM_GETFONT` on a dialog returned NULL.** mIRC derives an underlined link
+  font from the dialog's font. It got nothing from `GetObject(NULL)`, gave
+  up, and drew no links.
+- **The stock GUI font described itself wrongly.** `GetObject` on
+  `DEFAULT_GUI_FONT` said "Tahoma", height 11. A ten-line probe on the same
+  Win98 VM read back `lfHeight=-11 lfWeight=400 face=MS Sans Serif`: a
+  character height, not a cell height. Cloning our version produced a face
+  two pixels shorter than the dialog's own, clipping the links' ascenders.
+  An existing test had pinned the wrong value; it now cites the probe.
+
+The 48-pixel icon is still 16 here, and the links still lack their
+underline. Our icons don't remember the size `LoadImage` asked for, and
+created fonts ignore `lfUnderline`. Both are listed below instead of patched
+around.
+
+## A tray icon the app threw away first
+
+mIRC also puts an icon in the notification area. The engine already kept
+`Shell_NotifyIcon` state and even posted the callback messages. pc just
+never showed it, because the renderer's tray is DOM buttons and the engine
+runs in a worker. So the worker now posts the icon set to the shell, and the
+shell mirrors it into Yore's tray. That needed a raster glyph option on the
+tray and a rule that an id like `wine:3:...` belongs to the Wine app. Clicks
+go back as `WM_LBUTTONDOWN`/`UP`/`DBLCLK` and `WM_RBUTTONDOWN`/`UP` on the
+guest's callback message, with the cursor moved to where the click
+happened.
+
+The first attempt showed an empty square. The trace explained it: mIRC
+builds the icon, calls `Shell_NotifyIcon(NIM_ADD)`, and `DestroyIcon`s it on
+the very next call. That is legal, because the real shell copies the icon.
+Rasterising it afterwards drew a dead handle. The copy now happens inside
+the `NIM_ADD` itself.
+
+The second attempt showed a black square. mIRC composes the tray icon from
+`GetIconInfo`'s two bitmaps, and for a resource icon we returned NULL for
+both. It then blitted from nothing, and got a black icon with an all-opaque
+mask. `GetIconInfo` now draws real `hbmColor`/`hbmMask` planes, and the
+little blue-and-red mIRC glyph sits next to the clock:
+
+![Yore's taskbar tray with mIRC's own notification icon beside the volume and YoreNet icons](assets/wine-assembly-catches-up/mirc-tray.png)
+
 ## What's left
 
 Honest gaps, written into `SOURCE.md`. Notepad's edit loses its initial focus
 during startup (upstream too), so its caret appears only after a click.
 Captions draw in regular weight where Win98's are bold. PuTTY's "Basic
 options" header static and the tree's dotted lines are missing. UDP doesn't
-leave the virtual LAN.
+leave the virtual LAN. `LoadImage` ignores the size it's asked for on icons
+(mIRC's 48-pixel About icon draws at 16), and created fonts ignore
+`lfUnderline`.
 
 ## Lessons
 
@@ -202,6 +313,15 @@ leave the virtual LAN.
   producers. One `DispatchMessage`/`ToAsciiEx` trace named all three.
 - **Beware buffered debug output.** Two log channels that flush at different
   times will show you an order of events that never happened.
+- **A second client is the real test of a network path.** PuTTY's timers
+  quietly papered over a wait that never drained the wire; mIRC, which idles
+  without one, exposed it at once.
+- **Photograph the real thing before fixing a look.** The About box was not
+  "grey with a white box that should be grey". It was white with a grey
+  footer, and only a real Win98 screenshot said so.
+- **When an app throws a handle away, ask who was supposed to copy it.**
+  The tray icon died because the shell's copy is implicit on Windows; the
+  fix was to take the copy at the same moment Windows does.
 - **Choose seams the upstream design already has.** Rebuilding the old
   socket-import bridge on the new code would have fought the virtual LAN.
   One optional hook in it gave pc real internet access with less code than

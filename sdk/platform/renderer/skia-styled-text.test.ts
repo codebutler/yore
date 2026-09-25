@@ -1,0 +1,119 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { SkiaParagraphText } from "./skia-paragraph.ts";
+import { NativeFontCollection } from "./native-font-collection.ts";
+import { singleFaceFontAssets } from "../font-assets.ts";
+import type { StyledTextState, TypographyState } from "./types.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+const makeText = () => {
+  const fonts = new NativeFontCollection(kit, singleFaceFontAssets({ ui: face }));
+  return { fonts, text: new SkiaParagraphText(kit, fonts) };
+};
+const style: TypographyState = { family: "ui", size: 20, lineHeight: 1 };
+const state = (
+  text: string,
+  ranges: StyledTextState["ranges"],
+  links: StyledTextState["links"] = [],
+) => ({ state: { text, ranges, links } }) as const;
+
+test("a larger range grows its line; the strut is a minimum, not a clamp", () => {
+  const { fonts, text } = makeText();
+  try {
+    const plain = text.measure("ab cd", style);
+    const big = text.measure(
+      "ab cd",
+      style,
+      undefined,
+      state("ab cd", [{ start: 3, end: 5, format: { scale: 2 } }]),
+    );
+    expect(plain.height).toBe(20);
+    expect(big.height).toBeGreaterThanOrEqual(40);
+    expect(big.width).toBeGreaterThan(plain.width);
+    // Mixed sizes share one line and one baseline.
+    expect(big.lines).toBe(1);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("links hit-test by glyph; text outside a link is not a link", () => {
+  const { fonts, text } = makeText();
+  try {
+    const styled = state("go here", [{ start: 3, end: 7, format: {}, link: 0 }], [{ href: "x:y" }]);
+    const metrics = text.measure("go here", style, undefined, styled);
+    const perChar = metrics.width / 7;
+    expect(text.linkAt("go here", style, 200, styled, perChar * 5, 10)).toBe(0);
+    expect(text.linkAt("go here", style, 200, styled, perChar * 0.5, 10)).toBeNull();
+    // Past the end of the line is nothing, not the last glyph.
+    expect(text.linkAt("go here", style, 200, styled, metrics.width + 30, 10)).toBeNull();
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("an icon is a 1em inline box drawn through the paint service", () => {
+  const { fonts, text } = makeText();
+  const surface = kit.MakeSurface(200, 60)!;
+  try {
+    const value = "\uFFFC ok";
+    const styled = state(value, [{ start: 0, end: 1, format: {}, icon: "warning" }]);
+    const withIcon = text.measure(value, style, undefined, styled);
+    const without = text.measure(" ok", style);
+    expect(withIcon.width).toBeGreaterThan(without.width + 15);
+    const icons: { name: string; width: number; height: number }[] = [];
+    text.draw(surface.getCanvas(), value, style, 0, 0, 200, kit.WHITE, styled, {
+      color: () => kit.WHITE,
+      icon: (name, rect) => icons.push({ name, width: rect.width, height: rect.height }),
+    });
+    expect(icons).toEqual([{ name: "warning", width: 20, height: 20 }]);
+  } finally {
+    surface.delete();
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("whitespace collapses across ranges like the plain path", () => {
+  const { fonts, text } = makeText();
+  try {
+    const joined = text.measure("a b", style);
+    const split = text.measure(
+      "a   b",
+      style,
+      undefined,
+      state("a   b", [{ start: 2, end: 5, format: { italic: true } }]),
+    );
+    expect(split.width).toBeCloseTo(joined.width, 3);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});
+
+test("a raised run is an inline box that keeps the line's advance", () => {
+  const { fonts, text } = makeText();
+  try {
+    const plain = text.measure("x2", style);
+    const raised = text.measure(
+      "x2",
+      style,
+      undefined,
+      state("x2", [{ start: 1, end: 2, format: { baseline: "super" } }]),
+    );
+    expect(raised.width).toBeCloseTo(plain.width, 3);
+    expect(raised.lines).toBe(1);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});

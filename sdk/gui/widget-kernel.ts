@@ -544,6 +544,9 @@ export class WidgetNode {
   }
 
   content(changes: Partial<ContentState>): this {
+    // Plain text replaces styled text: its ranges index the old text.
+    if ("text" in changes && !("styledText" in changes) && this.state.content.styledText)
+      changes = { ...changes, styledText: undefined };
     return this.#update("content", changes);
   }
 
@@ -3846,6 +3849,16 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           ? strongerEventResponse(response, { type: "prevent-default" })
           : response;
       if (stopsPropagation(response)) return response;
+    }
+    // A styled-text link nobody handled opens through the desktop's URL
+    // handler (sdk/gui/styled-text.ts `Run.link`).
+    if (
+      event.type === "link" &&
+      response.type === "ignored" &&
+      target.state.content.styledText?.links.some((link) => link.href === event.href)
+    ) {
+      target.environment?.services.links.open(event.href);
+      return { type: "consume" };
     }
     return response;
   }

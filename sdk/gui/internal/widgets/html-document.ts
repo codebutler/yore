@@ -15,11 +15,4 @@ export class HtmlDocument extends Widget {
   loadHtml(html: string): this {
     return this.document(html);
   }
-
-  onLink(handler: (href: string) => void): this {
-    return this.onLinkEvent((event) => {
-      handler(event.href);
-      return { type: "consume" };
-    });
-  }
 }

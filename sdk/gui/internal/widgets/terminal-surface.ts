@@ -122,7 +122,7 @@ export class TerminalSurface extends Widget {
     return this.onTerminalNotificationEvent((event) => handler(event.notification));
   }
 
-  onLink(handler: (url: string) => void): this {
+  override onLink(handler: (url: string) => void): this {
     return this.onTerminalLinkEvent((event) => handler(event.url));
   }
 

@@ -9,6 +9,8 @@ export function recordingEnvironment(width = 320, reducedMotion = true) {
   const renderer = new RecordingRenderer();
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
+  /** Every href a widget opened through the environment, in order. */
+  const links: string[] = [];
   const environment = new UiEnvironment(
     {
       geometry: { read: () => ({ width, height: 240, scale: 1 }), subscribe: () => () => {} },
@@ -24,6 +26,7 @@ export function recordingEnvironment(width = 320, reducedMotion = true) {
         },
       },
       fonts: { ready: async () => {} },
+      links: { open: (href) => links.push(href) },
     },
     (root, owner, options) => root.mount(renderer, "recording", owner, options),
     () => {
@@ -31,5 +34,5 @@ export function recordingEnvironment(width = 320, reducedMotion = true) {
       keyboard.dispose();
     },
   );
-  return { environment, renderer, scheduler, keyboard };
+  return { environment, renderer, scheduler, keyboard, links };
 }

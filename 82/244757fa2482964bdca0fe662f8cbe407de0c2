@@ -1,0 +1,27 @@
+sdk/wren/language/imports.test.ts
+  s_1e639fb36e2314::t_ae2999934b19c9 1-102
+apps/buzz/scripts/prelude.ts
+  s_1e639fb36e2314::t_06f137c25b17d4 23
+docs/buzz-scripting.md
+  s_1e639fb36e2314::t_997e0520e43c56 81,106,138,142,412
+docs/cross-app-scripting.md
+  s_1e639fb36e2314::t_1067e38b0726c3 265-266,835,919-920,932-933,943,989-990
+sdk/wren/corpus.test.ts
+  s_1e639fb36e2314::t_b15f7f0d6a8379 9,11-12,40-47,96-153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "82244757fa2482964bdca0fe662f8cbe407de0c2",
+  "prompts": {},
+  "sessions": {
+    "s_1e639fb36e2314": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6430d129-b616-4a7f-89a5-4b41c8b209a0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

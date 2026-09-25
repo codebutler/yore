@@ -243,7 +243,7 @@ Never add a `!` pattern to a filter under the default `some` predicate.
 `e2e.yml`'s guest-services job used to run its ~11 emulator scenarios as ~11
 serial `run:` steps — 4m11s of wall clock on an 8-vCPU runner where each script
 drives one browser (~1 core). They now go through
-**`scripts/e2e/run-parallel.mjs`** in a single step (`"label=cmd"` args), which
+**`scripts/e2e/run-parallel.mjs`** in a single step (`"label@MB=cmd"` args), which
 buffers each job's output, repeats any failure at the end, and retries failures
 serially once. Two rules came out of building it:
 
@@ -267,15 +267,36 @@ serially once. Two rules came out of building it:
   :80 listener on a dead stack (`js/vnet/enable-reentry.test.ts`). To reproduce
   CI locally, run the suite in `docker run --platform linux/arm64 --cpus=3`
   on the Playwright noble image. A roomy local machine never hits it.
-- **The e2e runner shares a host.** `runs-on: [self-hosted, linux, ARM64,
-  lima]` is the `gha` lima VM (8 CPUs, 14 GiB) on the same 32 GB, 10-core
-  Mac that runs Docker's VM and every local agent's test runs. When that host
-  is busy (load average 30+, swap nearly full, measured during #1119), CI's
-  "parallel load" is really host contention. Don't run a local docker replica
-  while a CI e2e job is running; it skews both. qemu-vnet's step 5 still
-  sometimes loses the whole browser under that contention, with one QEMU
-  running (traced via `yore.machines.teardownDebug`). It passes on the serial
-  retry.
+- **The e2e runner shares a host, and each job gets 4500 MiB.** `runs-on:
+  [self-hosted, linux, ARM64, lima]` is a Docker container that
+  `gha-scheduler` starts per job inside the `gha` lima VM (8 CPUs, 14 GiB)
+  on the same 32 GB, 10-core Mac that runs Docker's VM and every local
+  agent's test runs. Each container is capped at `RUNNER_MEMORY=4500m` (a
+  memcg, no swap), with up to `MAX_RUNNERS=6` of them sharing the VM's CPUs
+  (`/etc/gha-runners/env` in the VM; that sizing is Eric's call). When the
+  host is busy (load average 30+, swap nearly full, measured during #1119),
+  CI's "parallel load" is really host contention. Don't run a local docker
+  replica while a CI e2e job is running; it skews both.
+- **Budget memory, not just cores.** A job past the container's cap is killed
+  by the memcg OOM killer; `sudo dmesg -T` in the VM (`limactl shell gha`)
+  names the victim. The GitHub runner gives step processes
+  `oom_score_adj=500`, so after a renderer the next victim is often the
+  step's own `bash`: exit 137, no retry, no summary (#1098). Four scenarios
+  at once needed ~6 GB. run-parallel now reads `memory.max` and starts a job
+  only while the running jobs' estimates fit (`"label@MB=cmd"`, measured
+  peak rounded up; 1000 MB when absent). On Linux it samples each job's
+  process-tree RSS and prints the peak per job, warning when one outgrows
+  its estimate. QEMU scenarios are ~2 GB each, v86 ~0.9, TinyEMU ~0.7.
+  Replica: `docker run --memory=4500m --memory-swap=4500m --shm-size=2g`
+  on `mcr.microsoft.com/playwright:<version>-noble` (arm64).
+- **A destroyed emulator keeps its memory after `destroy()` resolves.** A
+  QEMU worker holds its ~1.6 GB for ~2.3 s after `destroy()` resolves and
+  the VM's Web Lock is released. That tail is Chromium's worker teardown;
+  terminating the pthreads first does not shorten it. A scenario that boots
+  a second VM in the same page right away holds both (qemu-vnet's step 5:
+  one 2.8 GB renderer). That was the "step 5 loses the whole browser" flake
+  in #1119. Give the second VM a fresh page: closing the page ends the
+  renderer process and frees the memory at once.
 
 **The boot-window race this exposed** (`scripts/e2e/lib/quiet-desktop.mjs`):
 the machines/vnet scripts killed the Tip of the Day + welcome sticky windows

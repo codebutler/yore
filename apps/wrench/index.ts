@@ -16,7 +16,10 @@ import {
   isWritablePath,
   isSharedPath,
   list as vfsList,
+  checkpointById,
+  listVersionsById,
 } from "../../sdk/system/files.ts";
+import { madeVersionLabel } from "./made-version.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
@@ -42,6 +45,7 @@ import {
 import {
   isDraftPath,
   markDocumentEdited,
+  noteDocumentParticipants,
   type DocWin,
   type DocumentCfg,
 } from "../../sdk/system/documents.ts";
@@ -792,7 +796,7 @@ export function create() {
         const win = winOf();
         if (win) void openPrint(win);
       },
-      onSave: () => void flushSave(entryOf() ?? undefined),
+      onSave: () => void saveNow(entryOf() ?? undefined),
       settings,
       historyPanel: (window) => buildDocumentHistoryPanel(window),
       onWindowHistory: (history) => {
@@ -1106,11 +1110,28 @@ export function create() {
         kind: "info",
         text: `// ${updated ? "Updated" : "Made"} the app ${picked.name}.`,
       });
+      // The project as the app was made from it is a moment to keep: a
+      // named version in the file's history ("Made Bill Splitter v2").
+      await keepMadeVersion(entry, picked.name);
     } catch (error) {
       await alertDialog(error instanceof Error ? error.message : String(error), {
         title: "Make App",
         parent: entry.win,
       });
+    }
+  }
+
+  /** Name the file's current state after a make. The app was built from
+   *  the project as it is now, so save it first; then that state is the one
+   *  the version keeps. */
+  async function keepMadeVersion(entry: WrenchEntry, appName: string): Promise<void> {
+    if (entry.isPeer || !isWritablePath(entry.path)) return;
+    try {
+      await flushSave(entry);
+      const labels = (await listVersionsById(entry.id)).map((v) => v.label);
+      await checkpointById(entry.id, { label: madeVersionLabel(appName, labels) });
+    } catch (e) {
+      console.warn("[wrench] could not keep the made version:", e);
     }
   }
 
@@ -1243,6 +1264,7 @@ export function create() {
     readonly memberCount: number;
     readonly hostName: string;
     readonly hostDocName: string;
+    readonly participants?: Array<{ name: string; role: string; isSelf: boolean; pubkey?: string }>;
   }
 
   // Forward the WHOLE payload to the chip and the info sheet — never
@@ -1250,6 +1272,13 @@ export function create() {
   function onShareStatus(entry: WrenchEntry, s: ShareStatusPayload): void {
     entry.view.setShareStatus(s);
     entry.shareInfo?.update(s);
+    // The file's history records who took part in this session.
+    if (s.role === "host" && s.participants?.length) {
+      noteDocumentParticipants(
+        entry.win,
+        s.participants.map((p) => ({ name: p.name, pubkey: p.pubkey })),
+      );
+    }
     if (s.role !== "peer") return;
     if (s.hostDocName) {
       entry.win.title(s.hostDocName);
@@ -1610,6 +1639,21 @@ export function create() {
     if (entry.isPeer || !isWritablePath(entry.path)) return;
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
     entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
+  }
+
+  /** Save Now (Ctrl+S): write what is pending, and keep the project as it is
+   *  now as a version — an explicit save is a moment the file's history
+   *  always records, however recent the last one (the VFS otherwise keeps
+   *  one version per burst of autosaves). */
+  async function saveNow(entry: WrenchEntry | undefined): Promise<void> {
+    if (!entry) return;
+    await flushSave(entry);
+    if (entry.isPeer || !isWritablePath(entry.path)) return;
+    try {
+      await checkpointById(entry.id);
+    } catch (e) {
+      console.warn("[wrench] Save Now could not keep a version:", e);
+    }
   }
 
   function flushSave(entry: WrenchEntry | undefined): Promise<void> | void {

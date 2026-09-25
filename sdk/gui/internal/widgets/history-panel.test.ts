@@ -4,7 +4,7 @@ import type { HistoryTimeline } from "../history-timeline.ts";
 import { signal } from "../../../std/signal.ts";
 import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { Button } from "./button.ts";
-import { HistoryPanel, type HistoryPanelVersion } from "./history-panel.ts";
+import { HistoryPanel, type HistoryPanelSaved } from "./history-panel.ts";
 import { Label } from "./label.ts";
 import { SelectList } from "./select-list.ts";
 
@@ -45,19 +45,43 @@ const timelineOf = (
   ...extra,
 });
 
+const SAVED: HistoryPanelSaved = {
+  named: [{ id: 7, label: "Sent to Ada", detail: "10:42 AM", icon: "bookmark" }],
+  sessions: [
+    {
+      id: "w",
+      label: "Wrench",
+      detail: "Tue 9:00–10:50 AM · 14 saves",
+      icon: "wrench",
+      versions: [
+        { id: 3, label: "9:15 AM", detail: "start" },
+        { id: 5, label: "9:40 AM" },
+        { id: 7, label: "Sent to Ada", detail: "10:42 AM", icon: "bookmark" },
+        { id: 8, label: "10:50 AM", detail: "end" },
+      ],
+      collapsed: [
+        { id: 3, label: "9:15 AM", detail: "start" },
+        { id: 7, label: "Sent to Ada", detail: "10:42 AM", icon: "bookmark" },
+        { id: 8, label: "10:50 AM", detail: "end" },
+      ],
+      startVersion: 3,
+    },
+  ],
+  older: [{ id: 1, label: "Sep 2 8:00 AM" }],
+};
+
 function setup() {
   const timeline = signal<HistoryTimeline>(timelineOf(["Fill", "Move Rectangle", "Delete"], 2));
-  const versions = signal<readonly HistoryPanelVersion[]>([
-    { id: 3, label: "9:15 AM" },
-    { id: 7, label: "10:42 AM" },
-  ]);
+  const saved = signal<HistoryPanelSaved>(SAVED);
   const selectedVersion = signal<number | null>(null);
+  const selectedSession = signal<string | null>(null);
   const canRestore = signal(true);
   const log: string[] = [];
   const panel = new HistoryPanel({
     timeline,
-    versions,
+    saved,
     selectedVersion,
+    selectedSession,
     canRestore,
     onJump: (n) => {
       log.push(`jump:${n}`);
@@ -67,53 +91,80 @@ function setup() {
       log.push(`select:${id}`);
       selectedVersion.set(id);
     },
+    onSelectSession: (id) => {
+      log.push(`session:${id}`);
+      selectedSession.set(id);
+    },
     onRestore: (id) => log.push(`restore:${id}`),
+    onRevertSession: (id) => log.push(`revert-session:${id}`),
+    onNameVersion: (id) => log.push(`name:${id}`),
+    onNameCurrent: () => log.push("name-current"),
   });
   const renderer = new RecordingRenderer();
   panel.mount(renderer, "root");
-  const list = all(panel).find((n): n is SelectList<string> => n instanceof SelectList)!;
-  const rowText = () =>
-    list.childNodes.map(
-      (row) => all(row).find((n) => n.state.content.text !== undefined)?.state.content.text,
-    );
+  const lists = all(panel).filter((n): n is SelectList<string> => n instanceof SelectList);
+  const [list, savedList] = lists as [SelectList<string>, SelectList<string>];
+  const textOf = (row: WidgetNode) =>
+    all(row).find((n) => n.state.content.text !== undefined)?.state.content.text;
+  const rowText = () => list.childNodes.map(textOf);
+  const savedText = () => savedList.childNodes.map(textOf);
   const selected = () => list.childNodes.map((row) => row.state.semantics.selected);
+  const savedSelected = () => savedList.childNodes.map((row) => row.state.semantics.selected);
   const opacity = () => list.childNodes.map((row) => row.state.paint.opacity);
-  const restore = all(panel).find((n): n is Button => n instanceof Button)!;
+  const button = (label: string) =>
+    all(panel).find(
+      (n): n is Button => n instanceof Button && all(n).some((c) => c.state.content.text === label),
+    )!;
   const text = (prefix: string) =>
     all(panel).find((n) => n.state.content.text?.startsWith(prefix))!;
   return {
     timeline,
-    versions,
+    saved,
     selectedVersion,
+    selectedSession,
     canRestore,
     log,
     panel,
     renderer,
     list,
+    savedList,
     rowText,
+    savedText,
     selected,
+    savedSelected,
     opacity,
-    restore,
+    button,
     text,
   };
 }
 
-test("one list: earlier saved versions, then the start, then every step", () => {
-  const { list, rowText } = setup();
-  expect(rowText()).toEqual(["9:15 AM", "10:42 AM", "Open", "Fill", "Move Rectangle", "Delete"]);
-  expect(list.state.semantics.role).toBe("listbox");
+test("two tiers: Now lists the start and every step; Saved lists named, sessions, older", () => {
+  const { list, savedList, rowText, savedText, text } = setup();
+  expect(rowText()).toEqual(["Open", "Fill", "Move Rectangle", "Delete"]);
   expect(list.state.semantics.label).toBe("History");
+  expect(savedList.state.semantics.label).toBe("Saved versions");
+  expect(text("Now")).toBeDefined();
+  expect(text("Saved")).toBeDefined();
+  // Collapsed: the session's start, its named version, its end.
+  expect(savedText()).toEqual([
+    "Sent to Ada",
+    "Wrench",
+    "9:15 AM",
+    "Sent to Ada",
+    "10:50 AM",
+    "Sep 2 8:00 AM",
+  ]);
 });
 
 test("the current step is selected and undone steps are dimmed", () => {
   const { timeline, selected, opacity } = setup();
-  expect(selected()).toEqual([false, false, false, false, true, false]);
-  expect(opacity()).toEqual([undefined, undefined, undefined, undefined, undefined, 0.45]);
+  expect(selected()).toEqual([false, false, true, false]);
+  expect(opacity()).toEqual([undefined, undefined, undefined, 0.45]);
   timeline.set({ ...timeline.get(), position: 0 });
-  expect(selected()).toEqual([false, false, true, false, false, false]);
-  expect(opacity()).toEqual([undefined, undefined, undefined, 0.45, 0.45, 0.45]);
+  expect(selected()).toEqual([true, false, false, false]);
+  expect(opacity()).toEqual([undefined, 0.45, 0.45, 0.45]);
   timeline.set({ ...timeline.get(), position: 3 });
-  expect(opacity().slice(3)).toEqual([1, 1, 1]);
+  expect(opacity().slice(1)).toEqual([1, 1, 1]);
 });
 
 test("rows keep their identity as the position moves", () => {
@@ -125,10 +176,10 @@ test("rows keep their identity as the position moves", () => {
 
 test("clicking a step asks to jump there; the start is position 0", () => {
   const { list, renderer, log } = setup();
-  renderer.emit(press(list.childNodes[5]!.id));
-  renderer.emit(press(list.childNodes[2]!.id));
-  renderer.emit(press(list.childNodes[2]!.id)); // already there — no request
   renderer.emit(press(list.childNodes[3]!.id));
+  renderer.emit(press(list.childNodes[0]!.id));
+  renderer.emit(press(list.childNodes[0]!.id)); // already there — no request
+  renderer.emit(press(list.childNodes[1]!.id));
   expect(log).toEqual(["jump:3", "jump:0", "jump:1"]);
 });
 
@@ -143,49 +194,99 @@ test("arrow keys step through the history", () => {
 test("a new edit from the past drops the dimmed steps", () => {
   const { timeline, rowText } = setup();
   timeline.set(timelineOf(["Fill", "Paste"], 2));
-  expect(rowText().slice(2)).toEqual(["Open", "Fill", "Paste"]);
+  expect(rowText()).toEqual(["Open", "Fill", "Paste"]);
 });
 
-test("a saved version selects in place, previews, and restores by id", () => {
-  const { list, renderer, restore, log, selectedVersion, canRestore, panel, selected, text } =
-    setup();
-  const details = restore.parent!.parent!;
+test("a saved version selects the row picked, previews, reverts and names by id", () => {
+  const {
+    list,
+    savedList,
+    renderer,
+    button,
+    log,
+    selectedVersion,
+    canRestore,
+    panel,
+    text,
+    selected,
+  } = setup();
+  const revert = button("Revert");
+  const details = revert.parent!.parent!.parent!;
   expect(details.state.layout.hidden).toBe(true);
-  renderer.emit(press(list.childNodes[0]!.id));
-  expect(log).toEqual(["select:3"]);
-  expect(selected()[0]).toBe(true);
-  expect(selected()[4]).toBe(false);
+  // The named version's row inside the session, not the pinned one.
+  renderer.emit(press(savedList.childNodes[3]!.id));
+  expect(log).toEqual(["select:7"]);
+  expect(savedList.childNodes.map((r) => r.state.semantics.selected)).toEqual([
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+  ]);
+  expect(selected()).toEqual([false, false, false, false]);
   expect(details.state.layout.hidden).toBe(false);
-  panel.setPreview(new Label("preview of 3"));
-  expect(text("preview of 3")).toBeDefined();
-  renderer.emit(press(restore.id));
-  expect(log).toEqual(["select:3", "restore:3"]);
+  panel.setPreview(new Label("preview of 7"));
+  expect(text("preview of 7")).toBeDefined();
+  renderer.emit(press(revert.id));
+  renderer.emit(press(button("Name…").id));
+  expect(log).toEqual(["select:7", "restore:7", "name:7"]);
   canRestore.set(false);
-  expect(restore.isDisabled()).toBe(true);
-  // Picking a step again leaves the version; its preview goes with it.
-  renderer.emit(press(list.childNodes[4]!.id));
-  expect(log.at(-1)).toBe("select:null");
+  expect(revert.isDisabled()).toBe(true);
+  // Picking a step leaves the version; its preview goes with it.
+  renderer.emit(press(list.childNodes[1]!.id));
+  expect(log.slice(-2)).toEqual(["select:null", "jump:1"]);
   expect(selectedVersion.get()).toBeNull();
-  expect(all(panel).some((n) => n.state.content.text === "preview of 3")).toBe(false);
-  expect(details.state.layout.hidden).toBe(true);
+  expect(all(panel).some((n) => n.state.content.text === "preview of 7")).toBe(false);
+});
+
+test("a session offers Revert to Start and expands to all its versions", () => {
+  const { savedList, savedText, renderer, button, log } = setup();
+  renderer.emit(press(savedList.childNodes[1]!.id));
+  expect(log).toEqual(["session:w"]);
+  expect(text2(button("Show All (4)"))).toBe("Show All (4)");
+  renderer.emit(press(button("Revert to Start").id));
+  expect(log.at(-1)).toBe("revert-session:w");
+  renderer.emit(press(button("Show All (4)").id));
+  expect(savedText()).toEqual([
+    "Sent to Ada",
+    "Wrench",
+    "9:15 AM",
+    "9:40 AM",
+    "Sent to Ada",
+    "10:50 AM",
+    "Sep 2 8:00 AM",
+  ]);
+  expect(text2(button("Show Less"))).toBe("Show Less");
+});
+
+function text2(node: WidgetNode): string | undefined {
+  return all(node).find((n) => n.state.content.text !== undefined)?.state.content.text;
+}
+
+test("Name This Version… names the document as it is now", () => {
+  const { renderer, button, log } = setup();
+  renderer.emit(press(button("Name This Version…").id));
+  expect(log).toEqual(["name-current"]);
 });
 
 test("history off (a share session): steps dim and refuse, versions still preview", () => {
-  const { list, timeline, renderer, log, opacity, text } = setup();
+  const { list, savedList, timeline, renderer, log, opacity, text } = setup();
   const notice = text("History is off");
   expect(notice.state.layout.hidden).toBe(true);
   timeline.set({ ...timeline.get(), enabled: false });
   expect(notice.state.layout.hidden).toBe(false);
-  expect(opacity().slice(2)).toEqual([0.45, 0.45, 0.45, 0.45]);
-  renderer.emit(press(list.childNodes[2]!.id));
+  expect(opacity()).toEqual([0.45, 0.45, 0.45, 0.45]);
+  renderer.emit(press(list.childNodes[0]!.id));
   expect(log).toEqual([]);
-  renderer.emit(press(list.childNodes[1]!.id));
-  expect(log).toEqual(["select:7"]);
+  renderer.emit(press(savedList.childNodes[5]!.id));
+  expect(log).toEqual(["select:1"]);
 });
 
-test("a reset names where the history now starts; a limit reports drops", () => {
-  const { timeline, rowText, text, versions } = setup();
-  versions.set([]);
+test("a reset names where the history now starts; a limit reports drops; empty Saved says so", () => {
+  const { timeline, rowText, text, saved } = setup();
+  saved.set({ named: [], sessions: [], older: [] });
+  expect(text("No saved versions yet").state.layout.hidden).toBe(false);
   expect(text("Earlier steps were cleared").state.layout.hidden).toBe(true);
   timeline.set({ ...timelineOf([], 0), reset: { id: 99, label: "Resize canvas", icon: "resize" } });
   expect(rowText()).toEqual(["Resize canvas"]);

@@ -1,18 +1,25 @@
-// HistoryPanel — the shared Photoshop-style history of a document's edits.
+// HistoryPanel — the shared history of a document, in two tiers.
 //
-// ONE chronological list, oldest at the top: the file's saved versions from
-// before this editing session (a save glyph and a timestamp each), then the
-// state the session started from ("Open"), then every step — the applied ones
-// up to the current position and the undone ones dimmed after it. Picking a
-// step jumps there; picking a saved version previews it under the list, where
-// Restore brings it back.
+// NOW is the editing session's own undo history, Photoshop-style: the state
+// it started from ("Open"), then every step — the applied ones up to the
+// current position, the undone ones dimmed after it. Picking a step jumps
+// there.
+//
+// SAVED is the file's version history: its named versions pinned on top
+// (the ones someone labelled, like a floppy), then one group per session —
+// an app's time with the file, "Wrench · Tue 11:05 AM–12:30 PM · 14 saves"
+// — newest first, each collapsed to where it started and where it ended
+// (and any named version in between) until expanded, then versions older
+// than sessions. Picking a version previews it under the lists, with
+// Revert and Name…; picking a session offers Revert to Start and Show All.
 //
 // Values in, requests out. The panel renders a `HistoryTimeline` and the
-// versions the program chose to list; a click (or an arrow key) reports the
-// position to jump to or the version to show, and Restore reports the version
-// id. It never undoes or restores anything itself — the program applies the
-// request and pushes the resulting values back. `sdk/system/documents/internal/document-history.ts`
-// wires it to a document window; every document app gets it from there.
+// saved groups the program chose; a click (or an arrow key) reports the
+// position to jump to or the version or session to show, and the buttons
+// report what to revert or name. It never undoes, restores or names
+// anything itself — the program applies the request and pushes the new
+// values back. `sdk/system/documents/internal/document-history.ts` wires it
+// to a document window; every document app gets it from there.
 
 import {
   HISTORY_START_LABEL,
@@ -20,12 +27,13 @@ import {
   type HistoryTimeline,
   type HistoryTimelineStep,
 } from "../history-timeline.ts";
-import { computed, effect, type ReadSignal } from "../../../std/signal.ts";
+import { computed, effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";
 import { Notice } from "./notice.ts";
+import { SectionHeader } from "./section-header.ts";
 import { SelectList, type SelectListItem } from "./select-list.ts";
 import { foregroundColor } from "./widget.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
@@ -33,59 +41,113 @@ import type { WidgetNode } from "../../widget-kernel.ts";
 /** One saved version, as the panel lists it. */
 export interface HistoryPanelVersion {
   readonly id: number;
-  /** When it was saved, formatted by the program. */
+  /** The row's text: its name, or when it was saved. */
   readonly label: string;
+  /** Dim text after the label ("2:14 PM", "start"). */
+  readonly detail?: string;
+  /** The row's glyph (default: a save glyph). */
+  readonly icon?: string;
 }
+
+/** One session — an app's time with the file — as the panel lists it. */
+export interface HistoryPanelSession {
+  readonly id: string;
+  /** The app's name. */
+  readonly label: string;
+  /** "Tue 11:05 AM–12:30 PM · 14 saves". */
+  readonly detail: string;
+  /** The app's glyph. */
+  readonly icon?: string;
+  /** Every version of the session, oldest first (shown when expanded). */
+  readonly versions: readonly HistoryPanelVersion[];
+  /** What a collapsed session shows: its start, named versions, its end. */
+  readonly collapsed: readonly HistoryPanelVersion[];
+  /** The version holding the file as the session found it. */
+  readonly startVersion: number | null;
+}
+
+/** The file's saved history, grouped. */
+export interface HistoryPanelSaved {
+  readonly named: readonly HistoryPanelVersion[];
+  readonly sessions: readonly HistoryPanelSession[];
+  /** Versions older than sessions, newest first. */
+  readonly older: readonly HistoryPanelVersion[];
+}
+
+export const EMPTY_HISTORY_SAVED: HistoryPanelSaved = { named: [], sessions: [], older: [] };
 
 export interface HistoryPanelOptions {
   readonly timeline: ReadSignal<HistoryTimeline>;
-  /** Saved versions to list above the session's start, oldest first. */
-  readonly versions: ReadSignal<readonly HistoryPanelVersion[]>;
+  readonly saved: ReadSignal<HistoryPanelSaved>;
   readonly selectedVersion: ReadSignal<number | null>;
-  /** Restore is offered (a writable file, no live share). */
+  readonly selectedSession?: ReadSignal<string | null>;
+  /** Revert is offered (a writable file, no live share). */
   readonly canRestore: ReadSignal<boolean>;
   /** Apply exactly this many steps. */
   readonly onJump?: (position: number) => void;
   /** Show a saved version — or none (a step was picked). */
   readonly onSelectVersion?: (id: number | null) => void;
+  /** Show a session — or none. */
+  readonly onSelectSession?: (id: string | null) => void;
   readonly onRestore?: (id: number) => void;
+  /** Revert to the file as the session found it. */
+  readonly onRevertSession?: (id: string) => void;
+  /** Name (or rename) a saved version. */
+  readonly onNameVersion?: (id: number) => void;
+  /** Name the document as it is now (keep it as a named version). */
+  readonly onNameCurrent?: () => void;
 }
 
 /** The label of the state a history starts from. */
 export const HISTORY_BASE_LABEL = HISTORY_START_LABEL;
 
-// Row ids: the start, a step, a saved version.
+// Row ids. A version can sit in several places (named, a session's end and
+// the next session's start), so its rows carry where they are.
 const BASE_ROW = "start";
-const VERSION_PREFIX = "version:";
 const stepRow = (id: number) => `step:${id}`;
-const versionRow = (id: number) => `${VERSION_PREFIX}${id}`;
+const namedRow = (id: number) => `named:${id}`;
+const sessionRow = (sid: string) => `session:${sid}`;
+const inSessionRow = (sid: string, id: number) => `in:${sid}:${id}`;
+const olderRow = (id: number) => `older:${id}`;
+const NONE = "";
 
-function glyph(icon: string | undefined): WidgetNode {
+function glyph(icon: string | undefined, indent = 0): WidgetNode {
   const slot = new Box().w(14).h(14).flexNone();
   if (icon) slot.child(new Icon(icon).w(14).h(14));
-  return slot;
+  return indent ? new Box().flexRow().flexNone().padL(indent).child(slot) : slot;
+}
+
+function sessionGlyph(icon: string | undefined, expanded: boolean): WidgetNode {
+  return new Box()
+    .flexRow()
+    .flexNone()
+    .gap(2)
+    .child(glyph(expanded ? "chevron-down" : "chevron-right"))
+    .child(glyph(icon));
 }
 
 function note(text: string): Label {
   return new Label(text).size(13).padX(10).padY(4).color(foregroundColor(0.6));
 }
 
+type SavedRow = SelectListItem<string> & { readonly version?: number; readonly session?: string };
+
 export class HistoryPanel extends Box {
   readonly #preview = new Box().flexCol().minH(0).maxH(160).scrollY();
 
   constructor(opts: HistoryPanelOptions) {
     super();
-    const { timeline, versions, selectedVersion } = opts;
+    const { timeline, saved, selectedVersion } = opts;
+    const selectedSession = opts.selectedSession ?? signal<string | null>(null);
+    const expanded = signal<ReadonlySet<string>>(new Set());
+    // Which row of a (possibly repeated) version was picked.
+    const pickedRow = signal<string | null>(null);
 
-    const rows = computed<readonly SelectListItem<string>[]>(() => {
+    // ── Now ──
+    const steps = computed<readonly SelectListItem<string>[]>(() => {
       const t = timeline.get();
       const start: HistoryTimelineStep = t.reset ?? { id: 0, label: HISTORY_START_LABEL };
       return [
-        ...versions.get().map((v) => ({
-          id: versionRow(v.id),
-          label: v.label,
-          leading: glyph("save"),
-        })),
         { id: BASE_ROW, label: start.label, leading: glyph(start.icon), muted: !t.enabled },
         ...t.steps.map((step, i) => ({
           id: stepRow(step.id),
@@ -95,32 +157,98 @@ export class HistoryPanel extends Box {
         })),
       ];
     });
-    // The selected row: a picked saved version, else the current step.
-    const current = computed<string>(() => {
-      const picked = selectedVersion.get();
-      if (picked !== null) return versionRow(picked);
+    const savedPicked = computed(
+      () => selectedVersion.get() !== null || selectedSession.get() !== null,
+    );
+    const currentStep = computed<string>(() => {
+      if (savedPicked.get()) return NONE;
       const t = timeline.get();
       const step = t.position > 0 ? t.steps[t.position - 1] : undefined;
       return step ? stepRow(step.id) : BASE_ROW;
     });
-
-    const list = new SelectList<string>(rows, current, {
+    const stepList = new SelectList<string>(steps, currentStep, {
       onChange: (id) => {
-        if (id.startsWith(VERSION_PREFIX)) {
-          opts.onSelectVersion?.(Number(id.slice(VERSION_PREFIX.length)));
-          return;
-        }
         if (selectedVersion.get() !== null) opts.onSelectVersion?.(null);
+        if (selectedSession.get() !== null) opts.onSelectSession?.(null);
         const t = timeline.get();
         if (!t.enabled) return;
         const index = id === BASE_ROW ? 0 : t.steps.findIndex((s) => stepRow(s.id) === id) + 1;
         if (index !== t.position) opts.onJump?.(index);
       },
-    })
-      .grow()
-      .minH(0)
-      .scrollY()
-      .semantics({ label: "History" });
+    }).semantics({ label: "History" });
+
+    // ── Saved ──
+    const savedRows = computed<readonly SavedRow[]>(() => {
+      const s = saved.get();
+      const open = expanded.get();
+      const rows: SavedRow[] = [];
+      for (const v of s.named) {
+        rows.push({
+          id: namedRow(v.id),
+          label: v.label,
+          detail: v.detail,
+          leading: glyph(v.icon ?? "bookmark"),
+          version: v.id,
+        });
+      }
+      for (const g of s.sessions) {
+        const isOpen = open.has(g.id);
+        rows.push({
+          id: sessionRow(g.id),
+          label: g.label,
+          detail: g.detail,
+          leading: sessionGlyph(g.icon, isOpen),
+          session: g.id,
+        });
+        for (const v of isOpen ? g.versions : g.collapsed) {
+          rows.push({
+            id: inSessionRow(g.id, v.id),
+            label: v.label,
+            detail: v.detail,
+            leading: glyph(v.icon ?? "save", 16),
+            version: v.id,
+          });
+        }
+      }
+      for (const v of s.older) {
+        rows.push({
+          id: olderRow(v.id),
+          label: v.label,
+          detail: v.detail,
+          leading: glyph(v.icon ?? "save"),
+          version: v.id,
+        });
+      }
+      return rows;
+    });
+    const currentSaved = computed<string>(() => {
+      const sid = selectedSession.get();
+      if (sid !== null) return sessionRow(sid);
+      const vid = selectedVersion.get();
+      if (vid === null) return NONE;
+      const rows = savedRows.get();
+      const picked = pickedRow.get();
+      if (picked && rows.some((r) => r.id === picked && r.version === vid)) return picked;
+      return rows.find((r) => r.version === vid)?.id ?? NONE;
+    });
+    const savedList = new SelectList<string>(savedRows, currentSaved, {
+      onChange: (id) => {
+        const row = savedRows.get().find((r) => r.id === id);
+        if (!row) return;
+        pickedRow.set(id);
+        if (row.session !== undefined) {
+          if (selectedVersion.get() !== null) opts.onSelectVersion?.(null);
+          opts.onSelectSession?.(row.session);
+        } else if (row.version !== undefined) {
+          if (selectedSession.get() !== null) opts.onSelectSession?.(null);
+          opts.onSelectVersion?.(row.version);
+        }
+      },
+    }).semantics({ label: "Saved versions" });
+    const noSaved = note("No saved versions yet.").bindVisible(
+      computed(() => savedRows.get().length === 0),
+    );
+    savedList.bindVisible(computed(() => savedRows.get().length > 0));
 
     const off = new Notice()
       .padX(8)
@@ -142,13 +270,100 @@ export class HistoryPanel extends Box {
       )
       .bindVisible(computed(() => timeline.get().dropped > 0));
 
-    // The picked version's preview and its Restore.
-    const restore = new Button("Restore")
+    const lists = new Box()
+      .flexCol()
+      .grow()
+      .minH(0)
+      .scrollY()
+      .gap(2)
+      .children([
+        new SectionHeader("Now").padX(10).padT(4),
+        off,
+        stepList,
+        cleared,
+        dropped,
+        new SectionHeader("Saved").padX(10).padT(8),
+        savedList,
+        noSaved,
+      ]);
+
+    // ── The picked version or session ──
+    const restore = new Button("Revert")
+      .tooltip("Put this version back (you can undo it)")
       .bindDisabled(computed(() => !opts.canRestore.get()))
       .onClick(() => {
         const id = selectedVersion.get();
         if (id !== null && opts.canRestore.get()) opts.onRestore?.(id);
       });
+    const nameVersion = new Button("Name…")
+      .tooltip("Name this version so it is kept for good")
+      .bindVisible(computed(() => !!opts.onNameVersion))
+      .onClick(() => {
+        const id = selectedVersion.get();
+        if (id !== null) opts.onNameVersion?.(id);
+      });
+    const versionDetails = new Box()
+      .flexCol()
+      .gap(4)
+      .children([
+        this.#preview.padX(10),
+        new Box().flexRow().gap(6).padX(10).children([restore, nameVersion]),
+      ])
+      .bindVisible(computed(() => selectedVersion.get() !== null));
+
+    const pickedSession = computed(() => {
+      const sid = selectedSession.get();
+      return sid === null ? null : (saved.get().sessions.find((g) => g.id === sid) ?? null);
+    });
+    const revertSession = new Button("Revert to Start")
+      .tooltip("Put the file back as this session found it (you can undo it)")
+      .bindDisabled(
+        computed(() => !opts.canRestore.get() || pickedSession.get()?.startVersion == null),
+      )
+      .onClick(() => {
+        const g = pickedSession.get();
+        if (g && g.startVersion != null && opts.canRestore.get()) opts.onRevertSession?.(g.id);
+      });
+    const showAll = new Button("")
+      .bindText(
+        computed(() => {
+          const g = pickedSession.get();
+          if (!g) return "";
+          return expanded.get().has(g.id) ? "Show Less" : `Show All (${g.versions.length})`;
+        }),
+      )
+      .bindVisible(
+        computed(() => {
+          const g = pickedSession.get();
+          return !!g && g.versions.length > g.collapsed.length;
+        }),
+      )
+      .onClick(() => {
+        const g = pickedSession.get();
+        if (!g) return;
+        const next = new Set(expanded.get());
+        if (next.has(g.id)) next.delete(g.id);
+        else next.add(g.id);
+        expanded.set(next);
+      });
+    const sessionDetails = new Box()
+      .flexCol()
+      .gap(4)
+      .children([
+        new Label("")
+          .size(13)
+          .padX(10)
+          .color(foregroundColor(0.7))
+          .bindText(
+            computed(() => {
+              const g = pickedSession.get();
+              return g ? `${g.label} · ${g.detail}` : "";
+            }),
+          ),
+        new Box().flexRow().gap(6).padX(10).children([revertSession, showAll]),
+      ])
+      .bindVisible(computed(() => pickedSession.get() !== null));
+
     const details = new Box()
       .flexCol()
       .flexNone()
@@ -156,24 +371,31 @@ export class HistoryPanel extends Box {
       .padT(4)
       .padB(8)
       .borderTop(foregroundColor(0.15))
-      .children([this.#preview.padX(10), new Box().flexRow().padX(10).child(restore)])
-      .bindVisible(computed(() => selectedVersion.get() !== null));
+      .children([versionDetails, sessionDetails])
+      .bindVisible(savedPicked);
 
-    this.flexCol()
-      .fill()
-      .minH(0)
-      .minW(0)
-      .gap(4)
-      .padT(4)
-      .children([off, list, cleared, dropped, details]);
+    const nameCurrent = new Button("Name This Version…")
+      .tooltip("Keep the document as it is now as a named version")
+      .onClick(() => opts.onNameCurrent?.());
+    const footer = new Box()
+      .flexRow()
+      .flexNone()
+      .padX(10)
+      .padY(6)
+      .borderTop(foregroundColor(0.15))
+      .child(nameCurrent)
+      .bindVisible(computed(() => !!opts.onNameCurrent && !savedPicked.get()));
 
-    // Keep the selected row (normally the current step) in view.
+    this.flexCol().fill().minH(0).minW(0).gap(4).padT(4).children([lists, details, footer]);
+
+    // Keep the current step in view.
     this.own(
       effect(() => {
-        const id = current.get();
-        const index = rows.get().findIndex((row) => row.id === id);
+        const id = currentStep.get();
+        const index = steps.get().findIndex((row) => row.id === id);
         queueMicrotask(() => {
-          if (this.lifecycle === "mounted") list.childNodes[index]?.scrollIntoView();
+          if (this.lifecycle === "mounted" && index >= 0)
+            stepList.childNodes[index]?.scrollIntoView();
         });
       }),
     );

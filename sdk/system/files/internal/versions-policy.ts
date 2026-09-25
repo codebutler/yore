@@ -23,6 +23,7 @@
 
 import type { UserRecord } from "./user-fs.ts";
 import type { FileEntry } from "./entries.ts";
+import type { ChunkRef } from "./version-pack.ts";
 
 // Fields that constitute a record's *content* (vs metadata like name,
 // parentId, icon, x/y, originalPath — none of which warrant a version).
@@ -316,6 +317,12 @@ export interface PruneRow {
   /** The session that produced it (for session bookkeeping; retention
    *  ignores it). */
   session?: string | null;
+  /** A packed version's chunks (version-pack.ts): the budget counts the
+   *  unique stored bytes they add, not `size`. */
+  parts?: readonly ChunkRef[];
+  /** Captured but not yet packed: its real cost is unknown until the packer
+   *  chunks it, so the budget skips it (the packer prunes again after). */
+  pending?: boolean;
 }
 
 // `versions` is [{ vid, ts, size, label? }] in any order; returns the vids
@@ -354,9 +361,30 @@ export function pruneVersions(
   keep.add(newest.vid);
   // Byte budget: shed the oldest kept unnamed versions until under budget —
   // unprotected ones first, then protected ones. Named versions neither
-  // count nor go.
-  const kept = sorted.filter((v) => keep.has(v.vid) && !named(v));
-  let total = kept.reduce((sum, v) => sum + (v.size || 0), 0);
+  // count nor go, and neither do the chunks they hold (dropping another
+  // version never frees those). Packed versions count the unique stored
+  // bytes of their chunks; a chunk shared by several versions is paid for
+  // once, and freed only when the last of them goes.
+  const pinned = new Set<string>();
+  for (const v of sorted) if (named(v)) for (const c of v.parts ?? []) pinned.add(c.hash);
+  const kept = sorted.filter((v) => keep.has(v.vid) && !named(v) && !v.pending);
+  const refs = new Map<string, { n: number; bytes: number }>();
+  let total = 0;
+  for (const v of kept) {
+    if (!v.parts) {
+      total += v.size || 0;
+      continue;
+    }
+    for (const c of v.parts) {
+      if (pinned.has(c.hash)) continue;
+      const r = refs.get(c.hash);
+      if (r) r.n++;
+      else {
+        refs.set(c.hash, { n: 1, bytes: c.bytes });
+        total += c.bytes;
+      }
+    }
+  }
   const order = [
     ...kept.filter((v) => !protectedVids.has(v.vid)),
     ...kept.filter((v) => protectedVids.has(v.vid)),
@@ -365,7 +393,18 @@ export function pruneVersions(
     if (total <= byteBudget) break;
     if (v.vid === newest.vid) continue;
     keep.delete(v.vid);
-    total -= v.size || 0;
+    if (!v.parts) {
+      total -= v.size || 0;
+      continue;
+    }
+    for (const c of v.parts) {
+      const r = refs.get(c.hash);
+      if (!r) continue;
+      if (--r.n === 0) {
+        total -= r.bytes;
+        refs.delete(c.hash);
+      }
+    }
   }
   return sorted.filter((v) => !keep.has(v.vid)).map((v) => v.vid);
 }

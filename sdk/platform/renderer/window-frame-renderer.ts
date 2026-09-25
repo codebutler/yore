@@ -456,6 +456,25 @@ html.yore-window-dragging * {
   max-height: calc(100vh - 32px);
 }
 
+/* A resizable dialog (customDialog's \`resize\` option) opens at the size it
+ * asked for and keeps whatever the grip gives it: no alert-sized cap, and a
+ * body that lays out as a column so its content can fill the frame. */
+.yore-window.yore-dialog.yore-dialog-resizable {
+  max-width: none;
+  max-height: calc(100vh - 32px);
+}
+.yore-window.yore-dialog-resizable .yore-window-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+html.mobile .yore-window.yore-dialog.yore-dialog-resizable {
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+}
+
 /* No roll-up affordance on a dialog — the frame always stamps a
  * .yore-collapse button, so suppress it. Close is the only chrome button
  * (minimize/maximize are suppressed at mount via noMinimize/noMaximize). */

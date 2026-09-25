@@ -94,3 +94,27 @@ test("an icon re-added while it fades out replaces its old row at once", () => {
     uninstall();
   }
 });
+
+test("a raster tray icon renders its pixels on a canvas", () => {
+  const uninstall = installStub();
+  const tray = createTray();
+  const renderer = new RecordingRenderer();
+  const mounted = tray.mount(renderer, "tray-pixels");
+  const kinds = (node: { kind: string; childNodes: readonly unknown[] }): string[] => [
+    node.kind,
+    ...node.childNodes.flatMap((child) => kinds(child as typeof node)),
+  ];
+  try {
+    // A guest's notification icon (Wine's Shell_NotifyIcon) arrives as pixels.
+    add({
+      id: "tray-pixels-test",
+      label: "mIRC",
+      pixels: { width: 2, height: 2, data: new Uint8ClampedArray(16).fill(255) },
+    });
+    expect(kinds(tray)).toContain("canvas");
+  } finally {
+    mounted.dispose();
+    remove("tray-pixels-test");
+    uninstall();
+  }
+});

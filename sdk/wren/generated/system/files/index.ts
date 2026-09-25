@@ -2,51 +2,51 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import type { AnyDesc } from "../../../bindings/define.ts";
-import { VFS } from "./VFS.ts";
+import { Files } from "./Files.ts";
 import { MountInfo } from "./MountInfo.ts";
-import { VfsChange } from "./VfsChange.ts";
-import { VfsWatch } from "./VfsWatch.ts";
-import { VfsEntry } from "./VfsEntry.ts";
-import { VfsWriter } from "./VfsWriter.ts";
+import { FileChange } from "./FileChange.ts";
+import { FileWatch } from "./FileWatch.ts";
+import { FileEntry } from "./FileEntry.ts";
+import { FileWriter } from "./FileWriter.ts";
 import { FileVersion } from "./FileVersion.ts";
 import { FileVersionRecord } from "./FileVersionRecord.ts";
 import { FileSessionInfo } from "./FileSessionInfo.ts";
 import { FileSession } from "./FileSession.ts";
-import { VfsIcon } from "./VfsIcon.ts";
+import { FileIcon } from "./FileIcon.ts";
 import { StoredRecord } from "./StoredRecord.ts";
 import { SessionParticipant } from "./SessionParticipant.ts";
 export {
-  VFS,
+  Files,
   MountInfo,
-  VfsChange,
-  VfsWatch,
-  VfsEntry,
-  VfsWriter,
+  FileChange,
+  FileWatch,
+  FileEntry,
+  FileWriter,
   FileVersion,
   FileVersionRecord,
   FileSessionInfo,
   FileSession,
-  VfsIcon,
+  FileIcon,
   StoredRecord,
   SessionParticipant,
 };
 
-/** `import "system/files" for VFS, MountInfo, VfsChange, VfsWatch, VfsEntry, VfsWriter, FileVersion, FileVersionRecord, FileSessionInfo, FileSession, VfsIcon, StoredRecord, SessionParticipant` */
+/** `import "system/files" for Files, MountInfo, FileChange, FileWatch, FileEntry, FileWriter, FileVersion, FileVersionRecord, FileSessionInfo, FileSession, FileIcon, StoredRecord, SessionParticipant` */
 export const MODULE = {
   path: "system/files",
   file: "sdk/system/files.ts",
   descriptors: [
-    VFS,
+    Files,
     MountInfo,
-    VfsChange,
-    VfsWatch,
-    VfsEntry,
-    VfsWriter,
+    FileChange,
+    FileWatch,
+    FileEntry,
+    FileWriter,
     FileVersion,
     FileVersionRecord,
     FileSessionInfo,
     FileSession,
-    VfsIcon,
+    FileIcon,
     StoredRecord,
     SessionParticipant,
   ] as readonly AnyDesc[],

@@ -34,12 +34,12 @@ export interface OpenWriteOpts {
 }
 
 /**
- * A file being written piece by piece: VFS.openWrite made it.
+ * A file being written piece by piece: Files.openWrite made it.
  *
  * Each write appends and persists. Close it when done; abort leaves the
  * partial file for a later `openWrite(path, {"append": true})`.
  */
-export interface VfsWriter {
+export interface FileWriter {
   /** The file's path. */
   readonly path: string;
   /** Current logical byte length, including deferred mutations. */
@@ -60,20 +60,14 @@ export interface VfsWriter {
 }
 
 /** Blob parts stored on a file record (`blobs` array, or legacy single `blob`). */
-export function recordParts(
-  rec:
-    | {
-        blob?: unknown;
-        blobs?: unknown;
-      }
-    | null
-    | undefined,
-): Blob[] {
+export function recordParts(rec: object | null | undefined): Blob[] {
   if (!rec) return [];
-  if (Array.isArray(rec.blobs)) {
-    return rec.blobs.filter((b): b is Blob => b instanceof Blob);
+  // The stored record's byte fields; the public FileEntry does not declare them.
+  const { blob, blobs } = rec as { blob?: unknown; blobs?: unknown };
+  if (Array.isArray(blobs)) {
+    return blobs.filter((b): b is Blob => b instanceof Blob);
   }
-  if (rec.blob instanceof Blob) return [rec.blob];
+  if (blob instanceof Blob) return [blob];
   return [];
 }
 
@@ -137,7 +131,7 @@ export function asBlob(data: BufferSource | Blob): Blob {
 /** In-flight `openWrite` handles, including deferred 9P copies. `stat()` must
  * report `writer.size` — IndexedDB still holds the last flush.
  * Lives on globalThis so Vite HMR cannot split the map from the writers. */
-type LiveWriterMap = Map<string, VfsWriter>;
+type LiveWriterMap = Map<string, FileWriter>;
 function liveWriterMap(): LiveWriterMap {
   const g = globalThis as typeof globalThis & { __yoreLiveWriters?: LiveWriterMap };
   return (g.__yoreLiveWriters ??= new Map());
@@ -162,7 +156,7 @@ export async function createWriter(
   path: string,
   store: OpenWriteStore,
   opts: OpenWriteOpts = {},
-): Promise<VfsWriter> {
+): Promise<FileWriter> {
   const versioning = opts.versioning === true;
   const deferPersistence = opts.deferPersistence === true;
   let mime = opts.mime;
@@ -200,7 +194,7 @@ export async function createWriter(
     if (closed) throw new Error("EBADF: writer is closed");
   };
 
-  const writer: VfsWriter = {
+  const writer: FileWriter = {
     path,
     get size() {
       return partsByteLength(parts);

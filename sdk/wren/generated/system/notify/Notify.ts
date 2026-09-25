@@ -16,16 +16,29 @@ export const Notify = defineService("Notify", {
     show: method(
       {
         text: t.string,
-        opts: t.optional(t.record({ title: t.optional(t.string), timeout: t.optional(t.num) })),
+        opts: t.optional(
+          t.record({
+            title: t.optional(t.string),
+            timeout: t.optional(t.num),
+            actions: t.optional(t.list(t.string)),
+          }),
+        ),
+        onAction: t.optional(t.fn({ label: t.string })),
       },
       t.handle(Notification),
       "Shows text as a notification in the corner; it goes by itself after a few seconds.",
       {
-        docs: '```wren\nimport "system/notify" for Notify\nvar n = Notify.show("Saved", {"timeout": 0})\nn.dismiss()\n```',
+        docs: 'With `actions`, each label is a button; pressing one calls onAction with\nthat label and takes the notification away.\n\n```wren\nimport "system/notify" for Notify\nvar n = Notify.show("Saved", {"timeout": 0})\nn.dismiss()\nNotify.show("Printer jammed", {"actions": ["Retry", "Cancel"]}) {|label|\n  System.print(label)\n}\n```',
       },
     ),
     progress: method(
-      { text: t.string, opts: t.optional(t.record({ title: t.optional(t.string) })) },
+      {
+        text: t.string,
+        opts: t.optional(
+          t.record({ title: t.optional(t.string), actions: t.optional(t.list(t.string)) }),
+        ),
+        onAction: t.optional(t.fn({ label: t.string })),
+      },
       t.handle(ProgressNotification),
       "Shows text with a progress bar that stays until the job says it is done.",
       {

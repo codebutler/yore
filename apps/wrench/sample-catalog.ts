@@ -49,7 +49,7 @@ export const SAMPLES: readonly SampleEntry[] = [
   {
     file: "stopwatch.wrench",
     title: "Stopwatch",
-    description: "Timer.every ticks a display; Start/Stop and Reset with access keys.",
+    description: "Timers.every ticks a display; Start/Stop and Reset with access keys.",
     icon: "alarm-clock",
   },
   {

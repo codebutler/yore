@@ -21,7 +21,7 @@
  * in it, the icon Mail's folder wears; `{"base": "px-file-text"}` is one
  * glyph. Glyph names are the `px-*` icon names.
  */
-export interface VfsIcon {
+export interface FileIcon {
   /** The glyph ("px-folder"). */
   readonly base: string;
   /** A glyph drawn inside base ("px-mail"), if any. */
@@ -34,17 +34,15 @@ export interface VfsIcon {
  * A file or folder on the desktop's filesystem, as VFS reports it.
  *
  * Every field may be absent (a read-only listing has no id to write back).
- * The bytes are not here: read them with VFS.readBlob or VFS.readText.
+ * The bytes are not here: read them with Files.readBlob or Files.readText.
  */
-export type VfsEntry = VfsRecord & { [key: string]: unknown };
+export type FileEntry = FileRecord & { [key: string]: unknown };
 
 /**
- * The fields of a file or folder: what VFS.write and VFS.patch take.
- *
- * @wren-name VfsRecord
+ * The fields of a file or folder: what Files.write and Files.patch take.
  */
-export interface VfsRecord {
-  /** Its id: it survives renames and moves (VFS.statById). */
+export interface FileRecord {
+  /** Its id: it survives renames and moves (Files.statById). */
   id?: string;
   /** Its folder's id. */
   parentId?: string | null;
@@ -63,17 +61,11 @@ export interface VfsRecord {
   /** Whether overwriting it keeps a version (false: no history). */
   versioning?: boolean;
   /** Its icon, when it has its own (a folder an app made, a shortcut). */
-  icon?: VfsIcon | null;
+  icon?: FileIcon | null;
   /** An alias's target path. */
   target?: string;
   /** A note's text, or an image inline as a data URL. */
   body?: string;
-  /** OS-dragged bytes (single-payload files).
-   *  @wren-hidden bytes: VFS.readBlob */
-  blob?: Blob;
-  /** Append-built multi-part payload from vfs.openWrite — prefer over `blob`.
-   *  @wren-hidden bytes: VFS.readBlob */
-  blobs?: Blob[];
   /** A seeded file's static asset URL. */
   file?: string;
   /** Its media type ("image/png"). */
@@ -154,13 +146,13 @@ export function appEntry(row: RegistryRow) {
 }
 
 /** Current `.app` entry plus unlisted aliases for `formerLabels`. */
-export function appEntries(row: RegistryRow): VfsEntry[] {
+export function appEntries(row: RegistryRow): FileEntry[] {
   const current = appEntry(row);
   return [current, ...formerAppAliases(row, current.path as string)];
 }
 
 /** Stat-only aliases from `formerLabels` → the current `.app` path. */
-export function formerAppAliases(row: RegistryRow, currentPath: string): VfsEntry[] {
+export function formerAppAliases(row: RegistryRow, currentPath: string): FileEntry[] {
   return (row.formerLabels || [])
     .filter((label) => label && label !== row.label)
     .map((label) => {

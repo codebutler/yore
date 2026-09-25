@@ -20,7 +20,7 @@
  * //> got yo
  * ```
  *
- * @wren-service Bus
+ * @wren-service
  */
 
 import { emit as busEmit, on as busOn } from "../bus.ts";

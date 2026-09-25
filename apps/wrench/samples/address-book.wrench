@@ -245,7 +245,7 @@ modules:
     code: |
       // The address book's contacts: a list of maps, kept as JSON in a file in
       // Documents, so they are still there the next time the program runs.
-      import "system/files" for VFS
+      import "system/files" for Files
       import "std/json" for JSON
 
       class Contacts {
@@ -258,13 +258,13 @@ modules:
 
         static load() {
           __all = []
-          if (VFS.exists(path)) {
-            for (contact in JSON.parse(VFS.readText(path))) __all.add(contact)
+          if (Files.exists(path)) {
+            for (contact in JSON.parse(Files.readText(path))) __all.add(contact)
           }
           sort_()
         }
 
-        static save() { VFS.writeText(path, JSON.stringify(all)) }
+        static save() { Files.writeText(path, JSON.stringify(all)) }
 
         static add(contact) {
           all.add(contact)

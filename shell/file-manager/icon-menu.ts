@@ -15,10 +15,10 @@ import {
   isUserReadOnly,
   isEjectable,
   stat as vfsStat,
-  type VfsIcon,
+  type FileIcon,
 } from "../../sdk/system/files.ts";
 import { isHostEntryId } from "../../sdk/system/files/internal/host-mount.ts";
-import { dialogsFor, type DialogParent } from "../../sdk/system/dialog.ts";
+import { type DialogParent, confirmDialog } from "../../sdk/system/dialog.ts";
 import { showProperties } from "./properties-window.ts";
 import { appContextItems, creatableFiles } from "../../sdk/system/apps.ts";
 import { dropletIdForEntry } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
@@ -52,7 +52,7 @@ export type IconEntry = {
   path: string;
   label?: string;
   name?: string;
-  icon?: VfsIcon | null;
+  icon?: FileIcon | null;
   target?: string;
   writable?: boolean;
   /** A registry `.app` entry's app id; a record's creator stamp. */
@@ -341,9 +341,9 @@ export async function openIconMenu(
             label: "Delete",
             action: async () => {
               const name = entry.label || entry.name || "this item";
-              const ok = await dialogsFor(parent).confirm(
+              const ok = await confirmDialog(
                 `Delete “${name}” from the host folder? This deletes the real file and can’t be undone.`,
-                { title: "Delete", okLabel: "Delete" },
+                { parent, title: "Delete", okLabel: "Delete" },
               );
               if (!ok) return;
               try {

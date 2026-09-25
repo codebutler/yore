@@ -1,7 +1,8 @@
 // FancyText picker and semantic renderer entry points shared by document apps.
 // Native SVG realization lives in sdk/platform/renderer/fancy-text.ts.
 
-import { dialogsFor, type DialogParent } from "../system/dialog.ts";
+import { type DialogParent } from "../system/dialog.ts";
+import { customDialog } from "../system/dialog/custom.ts";
 import { Box, Button, Input, Span, VectorCanvas } from "../gui/toolkit.ts";
 import {
   FANCY_TEXT_STYLES,
@@ -85,7 +86,7 @@ export async function openFancyTextPicker(
     }
   });
 
-  const dialog = dialogsFor(parent).custom({ title: "Insert FancyText", body: wrap });
+  const dialog = customDialog({ parent, title: "Insert FancyText", body: wrap });
   acceptDialog = dialog.primary.accept;
   const ok = await dialog;
   if (!ok) return null;

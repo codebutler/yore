@@ -4,10 +4,10 @@
 import { defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
-export const VfsChange = defineValue("VfsChange", {
+export const FileChange = defineValue("FileChange", {
   module: "system/files",
-  wire: "system/files.VfsChange",
-  description: "One change under a watched folder, as `VFS.watch` reports it.",
+  wire: "system/files.FileChange",
+  description: "One change under a watched folder, as `Files.watch` reports it.",
   docs: "",
   fields: {
     path: t.string,

@@ -28,7 +28,7 @@ const counts = await page.evaluate(async () => {
   const net = await import("/apps/chirp/service/net.ts");
   const proto = await import("/apps/chirp/service/protocol.ts");
   const store = await import("/apps/chirp/service/store.ts");
-  const id = await import("/sdk/system/identity.ts");
+  const id = await import("/sdk/system/identity/internal/keys.ts");
   const me = await id.loadOrCreate();
   const mine = await net.post("original post for notifs");
   // throwaway author
@@ -36,11 +36,11 @@ const counts = await page.evaluate(async () => {
   const them = themKp.nostrPubkey;
   const reply = await proto.makeEvent(
     { kind: "post", author: them, ts: Date.now(), text: "nice!", replyTo: mine.id },
-    themKp.nostrPrivKey,
+    (m) => id.signBytes(themKp.nostrPrivKey, m),
   );
   const likeEv = await proto.makeEvent(
     { kind: "like", author: them, ts: Date.now() + 1, target: mine.id },
-    themKp.nostrPrivKey,
+    (m) => id.signBytes(themKp.nostrPrivKey, m),
   );
   // Verify the derivation directly.
   const notifs = await import("/apps/chirp/service/notifications.ts");

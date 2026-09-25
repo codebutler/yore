@@ -240,7 +240,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
         width: 84,
         align: "right",
         accessor: (r) => r.node.modifiedAt ?? 0,
-        cell: (r) => formatAge(r.node.modifiedAt, now().getTime()),
+        cell: (r) => formatAge(r.node.modifiedAt, now()),
       },
     ])
     .bindData(rows)

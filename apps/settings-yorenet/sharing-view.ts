@@ -37,8 +37,8 @@ import {
   setServingEnabled as setShellServing,
   servingEnabledProp as shellServingEnabledProp,
 } from "../../sdk/system/shell-server/config.ts";
-import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { addSharedFolder, removeSharedFolder } from "./sharing-store.ts";
+import { openFolderDialog } from "../../sdk/system/dialog.ts";
 
 export interface SharingTabsHandle {
   fileSharingWidget: Box;
@@ -175,10 +175,9 @@ export function buildSharingTabs(): SharingTabsHandle {
   }
 
   async function addFolder(): Promise<void> {
-    const picked = await pickPath({
+    const picked = await openFolderDialog({
       title: "Add Shared Folder",
-      mode: "directory",
-      startPath: "/Home",
+      folder: "/Home",
       okLabel: "Share",
     });
     if (!picked) return;

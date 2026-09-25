@@ -70,7 +70,7 @@ export function createClock(): Box {
 
   let timer: ReturnType<typeof setInterval> | null = null;
   const tick = () => {
-    const d = now();
+    const d = new Date(now());
     time.text(fmtTime(d));
     date.text(fmtDate(d));
   };

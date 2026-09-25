@@ -11,6 +11,11 @@ export type {
   DictItem,
   Snippet,
 } from "./scripting/internal/dictionary-model.ts";
-export { PERMISSIONS_PREF_KEY } from "./scripting/internal/permissions.ts";
+export {
+  PERMISSIONS_PREF_KEY,
+  loadPermissions,
+  setPermission,
+  type SavedPermission,
+} from "./scripting/internal/permissions.ts";
 export { safeJsonable } from "./scripting/internal/safe-jsonable.ts";
 export { madeAppNameProblem } from "./scripting/internal/droplet-manifest.ts";

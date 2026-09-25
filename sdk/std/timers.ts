@@ -16,13 +16,13 @@
  *
  * @example
  * ```wren
- * import "std/timers" for Timer
- * Timer.after(0) { System.print("a moment later") }
+ * import "std/timers" for Timers
+ * Timers.after(0) { System.print("a moment later") }
  * System.print("right away") //> right away
  * //> a moment later
  * ```
  *
- * @wren-service Timer
+ * @wren-service
  */
 
 /** Options for `every` and `after`. */
@@ -35,12 +35,12 @@ export interface TimerOptions {
 let timer: (ms: number, repeat: boolean, fn: () => void, signal?: AbortSignal) => TimerHandle;
 
 /**
- * A timer `Timer.every` or `Timer.after` made: pause it, change its pace, or cancel it.
+ * A timer `Timers.every` or `Timers.after` made: pause it, change its pace, or cancel it.
  *
  * @example
  * ```wren
- * import "std/timers" for Timer
- * var t = Timer.every(1000) { System.print("tick") }
+ * import "std/timers" for Timers
+ * var t = Timers.every(1000) { System.print("tick") }
  * t.enabled = false
  * t.interval = 250
  * System.print(t.interval) //> 250
@@ -72,9 +72,9 @@ export class TimerHandle {
 
   static #check(ms: number, repeat: boolean): void {
     if (!Number.isFinite(ms))
-      throw new Error(`Timer.${repeat ? "every" : "after"} takes milliseconds.`);
-    if (repeat && !(ms > 0)) throw new Error("Timer.every needs more than 0 milliseconds.");
-    if (!repeat && ms < 0) throw new Error("Timer.after needs 0 milliseconds or more.");
+      throw new Error(`Timers.${repeat ? "every" : "after"} takes milliseconds.`);
+    if (repeat && !(ms > 0)) throw new Error("Timers.every needs more than 0 milliseconds.");
+    if (!repeat && ms < 0) throw new Error("Timers.after needs 0 milliseconds or more.");
   }
 
   #arm(): void {
@@ -112,7 +112,7 @@ export class TimerHandle {
   /**
    * Stops it for good.
    *
-   * A cancelled `Timer.after` never runs; a cancelled `Timer.every` never
+   * A cancelled `Timers.after` never runs; a cancelled `Timers.every` never
    * ticks again.
    */
   cancel(): void {
@@ -127,10 +127,10 @@ export class TimerHandle {
  *
  * @example
  * ```wren
- * import "std/timers" for Timer
+ * import "std/timers" for Timers
  * var left = 3
  * var countdown = null
- * countdown = Timer.every(10) {
+ * countdown = Timers.every(10) {
  *   System.print(left)
  *   left = left - 1
  *   if (left == 0) countdown.cancel()
@@ -151,10 +151,10 @@ export function every(ms: number, fn: () => void, options: TimerOptions = {}): T
  *
  * @example
  * ```wren
- * import "std/timers" for Timer
- * var t = Timer.after(0) { System.print("never") }
+ * import "std/timers" for Timers
+ * var t = Timers.after(0) { System.print("never") }
  * t.cancel()
- * Timer.after(0) { System.print("later") }
+ * Timers.after(0) { System.print("later") }
  * System.print("first") //> first
  * //> later
  * ```

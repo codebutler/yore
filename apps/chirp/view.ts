@@ -40,7 +40,7 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
 import * as tray from "../../sdk/system/tray.ts";
-import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
 import { now } from "../../sdk/std/time.ts";
@@ -167,7 +167,6 @@ interface ChirpViewInternal {
 function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   // Chirp's dialogs are all about this window's own timeline/post — sheets.
   // (errors raised from inside another sheet pass that sheet's window instead)
-  const dlg = dialogsFor(cx.window);
   const store = opts.store;
   const coverSig = computed((): "cover" => "cover");
   const mediaUrls = new Set<string>(); // post <video>/<audio> URLs, revoked on dispose
@@ -326,7 +325,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .child(avatar(target.author, 24))
           .child(new Bold(name))
           .child(new Span("@" + shortPubkey(target.author)).opacity(0.55))
-          .child(new Span(relTime(target.ts, now().getTime())).opacity(0.55).mL(autoLength())),
+          .child(new Span(relTime(target.ts, now())).opacity(0.55).mL(autoLength())),
       )
       .child(linkify(target.text || "").mT(2));
   }
@@ -379,7 +378,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
               .onClick(() => openProfile(ev.author, displayName)),
           )
           .child(new Span("@" + shortPubkey(ev.author)).opacity(0.55))
-          .child(new Span(relTime(ev.ts, now().getTime())).opacity(0.55).mL(autoLength())),
+          .child(new Span(relTime(ev.ts, now())).opacity(0.55).mL(autoLength())),
       );
       card.child(linkify(ev.text || "").mT(2));
       if (ev.media) card.child(mediaWidget(ev));
@@ -453,12 +452,12 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         .child(
           (() => {
             const m = me();
-            if (!m || target.author !== m.signingPubkey) return new Box();
+            if (!m || target.author !== m.pubkey) return new Box();
             return new Button("Delete").tint().onClick(async () => {
-              const ok = await dlg.confirm(
+              const ok = await confirmDialog(
                 "Publish a deletion request (NIP-09)?\n\n" +
                   "Relays and other clients may keep a copy. This does not guarantee erasure from the internet.",
-                { title: "Request deletion", okLabel: "Request delete" },
+                { parent: cx.window, title: "Request deletion", okLabel: "Request delete" },
               );
               if (!ok) return;
               try {
@@ -540,13 +539,16 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         });
       } catch (e) {
         if (e instanceof MediaTooLargeError) {
-          await dlg.alert(
+          await alertDialog(
             `That file is too large to attach. The limit is ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB.`,
-            { title: "Attachment too large" },
+            { parent: cx.window, title: "Attachment too large" },
           );
         } else {
           console.error("[Chirp] media attach failed", e);
-          await dlg.alert("Sorry, that file couldn't be attached.", { title: "Attach failed" });
+          await alertDialog("Sorry, that file couldn't be attached.", {
+            parent: cx.window,
+            title: "Attach failed",
+          });
         }
       }
     });
@@ -701,7 +703,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   }
 
   async function openRepost(ev: ChirpEvent): Promise<void> {
-    const comment = await dlg.prompt("Add a comment (optional) and repost:", {
+    const comment = await promptDialog("Add a comment (optional) and repost:", {
+      parent: cx.window,
       title: "Repost",
       okLabel: "Repost",
       defaultValue: "",
@@ -711,7 +714,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   }
 
   function markNotificationsRead(): void {
-    const t = now().getTime();
+    const t = now();
     store.lastReadTs.set(t);
     setLastReadTs(t);
   }
@@ -784,7 +787,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .wordBreak("break-word")
       .child(new Bold(store.nameForAuthor(n.event.author) || shortPubkey(n.event.author)))
       .child(new Span(" " + (NOTIF_VERB[n.kind] || "")))
-      .child(new Span(relTime(n.event.ts, now().getTime())).opacity(0.55).mL(6));
+      .child(new Span(relTime(n.event.ts, now())).opacity(0.55).mL(6));
     body.child(line);
     if (n.event.text)
       body.child(
@@ -816,7 +819,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   function profileHeader(pk: string): Box {
     const box = new Box().p(10).borderBottom(fg(0.15)).flexCol();
     const m = me();
-    const isMe = !!(m && m.signingPubkey === pk);
+    const isMe = !!(m && m.pubkey === pk);
     const prof = store.profileFor(pk);
     const name = store.nameForAuthor(pk) || shortPubkey(pk);
     box.child(
@@ -940,7 +943,10 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       label: "New List…",
       icon: new Icon("plus"),
       action: async () => {
-        const listName = await dlg.prompt("Name the new list:", { title: "New List" });
+        const listName = await promptDialog("Name the new list:", {
+          parent: cx.window,
+          title: "New List",
+        });
         if (listName == null || !listName.trim()) return;
         const rec = await createList(listName);
         await addToList(rec.id, pk, name);
@@ -1139,7 +1145,10 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
         .borderBottom(fg(0.12))
         .child(
           new Button().icon("plus", "New List").onClick(async () => {
-            const name = await dlg.prompt("Name the new list:", { title: "New List" });
+            const name = await promptDialog("Name the new list:", {
+              parent: cx.window,
+              title: "New List",
+            });
             if (name == null || !name.trim()) return;
             await createList(name);
           }),
@@ -1282,7 +1291,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             icon: new Icon("edit"),
             action: async () => {
               const list = (await getLists()).find((l) => l.id === id);
-              const name = await dlg.prompt("Rename list:", {
+              const name = await promptDialog("Rename list:", {
+                parent: cx.window,
                 title: "Rename List",
                 defaultValue: list ? list.name : "",
               });
@@ -1294,9 +1304,9 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             icon: new Icon("trash"),
             action: async () => {
               const list = (await getLists()).find((l) => l.id === id);
-              const ok = await dlg.confirm(
+              const ok = await confirmDialog(
                 `Delete the list "${list ? list.name : ""}"? Its members aren't unfollowed — only the list is removed.`,
-                { title: "Delete List", okLabel: "Delete" },
+                { parent: cx.window, title: "Delete List", okLabel: "Delete" },
               );
               if (!ok) return;
               await deleteList(id);
@@ -1379,7 +1389,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
                       .size(11)
                       .opacity(0.6)
                       .text(
-                        `${shortPubkey(m.from)} → ${shortPubkey(m.to)} · ${relTime(m.ts, now().getTime())}`,
+                        `${shortPubkey(m.from)} → ${shortPubkey(m.to)} · ${relTime(m.ts, now())}`,
                       ),
                   )
                   .child(new Span().text(m.text)),
@@ -1471,7 +1481,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     returnView = t;
     if (t === "profile") {
       const m = me();
-      profilePk.set(m ? m.signingPubkey : null);
+      profilePk.set(m ? m.pubkey : null);
     } else if (t === "notifications") {
       markNotificationsRead();
     } else if (t === "lists") {

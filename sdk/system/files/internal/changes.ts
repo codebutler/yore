@@ -8,11 +8,11 @@
 // generator (.claude/rules/wren.md § One public API).
 
 import { createVfsBroadcast } from "./broadcast.ts";
-import type { VfsChange } from "../../files.ts";
+import type { FileChange } from "../../files.ts";
 
 // Bivariance hack: listeners annotated with narrower event shapes at their
 // own call sites must stay assignable.
-type Listener = { fire(change: VfsChange): unknown }["fire"];
+type Listener = { fire(change: FileChange): unknown }["fire"];
 
 const listeners = new Set<{ prefix: string; fn: Listener }>();
 const postBroadcast = createVfsBroadcast(
@@ -31,7 +31,7 @@ export function addChangeListener(prefix: string, fn: Listener): () => void {
  *  removal); a change from another tab is not broadcast again. */
 export function notifyChange(
   path: string,
-  extra: Omit<VfsChange, "path"> = {},
+  extra: Omit<FileChange, "path"> = {},
   remoteTab = false,
 ): void {
   for (const l of listeners) {
@@ -48,6 +48,6 @@ export function notifyChange(
 
 /** A backend's own change (a peer's listing, a host folder): tell
  *  listeners path changed. */
-export function invalidate(path: string, extra: Omit<VfsChange, "path"> = {}): void {
+export function invalidate(path: string, extra: Omit<FileChange, "path"> = {}): void {
   notifyChange(path, extra);
 }

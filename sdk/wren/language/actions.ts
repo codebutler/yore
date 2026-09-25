@@ -218,7 +218,7 @@ function tokenAt(tokens: readonly Token[], offset: number): number {
   return -1;
 }
 
-/** Add Import: a class a module defines (`Random`, `VFS`), named where no
+/** Add Import: a class a module defines (`Random`, `Files`), named where no
  *  import brings it in. */
 function addImport(
   host: ActionsHost,

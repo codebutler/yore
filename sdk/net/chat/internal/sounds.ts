@@ -3,7 +3,7 @@
 // is loaded lazily on first sound play so users who never sign on
 // don't pay for it.
 
-import { current as currentIdentity } from "../../../system/identity.ts";
+import { getAppValue } from "../../../system/prefs.ts";
 import { isPageHidden } from "../../../platform/lifecycle.ts";
 
 // Tone.js ships with no .d.ts (vendor/tone/tone.mjs is a bare bundle), so
@@ -92,8 +92,8 @@ async function ensureStarted(): Promise<ToneStatic | null> {
 
 function isAllowed(): boolean {
   if (isPageHidden()) return false;
-  const id = currentIdentity();
-  if (id && id.prefs && id.prefs.soundsEnabled === false) return false;
+  // Buzz's Preferences keep the sounds switch under Prefs ("buzz").
+  if (getAppValue("buzz", "soundsEnabled") === false) return false;
   return true;
 }
 

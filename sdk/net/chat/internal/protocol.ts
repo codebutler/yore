@@ -14,7 +14,7 @@
 // (see sdk/system/identity.ts). Peer invites use NIP-44 v2 over the same secp
 // key; private rooms keep password-derived AES-GCM.
 
-import { signBytes, verifyBytes } from "../../../system/identity.ts";
+import { requireCurrent, signBytes, verifyBytes } from "../../../system/identity/internal/keys.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 import { nip44 as nip44Raw } from "../../../../vendor/nostr-tools/nostr-tools.mjs";
 
@@ -43,6 +43,12 @@ export async function sign<T extends object>(
   const bytes = enc.encode(canonical(payload));
   const sig = await signBytes(signingPrivateKey, bytes);
   return bytesToHex(sig);
+}
+
+/** `sign` with the user's own key, which stays in the identity service:
+ *  what Buzz signs its envelopes with. */
+export async function signAsMe<T extends object>(payload: T): Promise<string> {
+  return sign(payload, requireCurrent().signingPrivateKey);
 }
 
 export async function verify<T extends object>(
@@ -157,6 +163,22 @@ export async function encryptForPeer(
   return { v: 2, ciphertext };
 }
 
+/** `encryptForPeer` from the user's own key. */
+export function encryptForPeerAsMe(
+  payload: InviteInner,
+  theirEcdhPubHex: string,
+): Promise<InvitePayload> {
+  return encryptForPeer(payload, requireCurrent().ecdhPrivateKey, theirEcdhPubHex);
+}
+
+/** `decryptFromPeer` with the user's own key. */
+export function decryptFromPeerAsMe(
+  envelope: InvitePayload,
+  theirEcdhPubHex: string,
+): Promise<unknown> {
+  return decryptFromPeer(envelope, requireCurrent().ecdhPrivateKey, theirEcdhPubHex);
+}
+
 // The decrypted result is peer-controlled plaintext (a malicious holder
 // of a valid ECDH key could send anything shaped like JSON), so this
 // returns `unknown` — callers narrow before trusting fields, same as
@@ -174,7 +196,7 @@ export async function decryptFromPeer(
   }
   // Legacy AES-GCM hex envelope (pre-NIP-44 cutover) — still decryptable
   // so an in-flight invite from an older peer isn't silently dropped.
-  const { ecdhSharedSecret } = await import("../../../system/identity.ts");
+  const { ecdhSharedSecret } = await import("../../../system/identity/internal/keys.ts");
   const bits = await ecdhSharedSecret(ourEcdhPrivKey, theirEcdhPubHex);
   const baseKey = await crypto.subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
   const key = await crypto.subtle.deriveKey(

@@ -19,7 +19,7 @@
 import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
 import { quitApp, maybeQuit, openApp, getProc } from "../../sdk/system/apps.ts";
 import { showWindowGroup } from "../../sdk/system/windows.ts";
-import { confirmDialog, dialogsFor } from "../../sdk/system/dialog.ts";
+import { confirmDialog } from "../../sdk/system/dialog.ts";
 import { signal } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type * as VfsModule from "../../sdk/system/files.ts";
@@ -180,9 +180,9 @@ async function switchDecorations(
   if (mode === current) return mode;
   if (opts?.hasRunningEngine) {
     // Raised from the hub window's Settings — a sheet on that window.
-    const ok = await dialogsFor(opts.from ?? null).confirm(
+    const ok = await confirmDialog(
       "Switching the window mode restarts the Mac. Unsaved work in Mac programs will be lost. Restart now?",
-      { title: "Executor", okLabel: "Restart", cancelLabel: "Cancel" },
+      { parent: opts.from ?? null, title: "Executor", okLabel: "Restart", cancelLabel: "Cancel" },
     );
     if (!ok) return current;
   }

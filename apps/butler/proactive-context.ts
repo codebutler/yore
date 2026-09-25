@@ -4,7 +4,7 @@ import { minutesUntilEra, type AwarenessSnapshot } from "../../sdk/system/awaren
 import { now } from "../../sdk/std/time.ts";
 
 export function buildProactiveSystemPrompt(): string {
-  const date = now().toLocaleDateString(undefined, {
+  const date = new Date(now()).toLocaleDateString(undefined, {
     weekday: "long",
     year: "numeric",
     month: "long",

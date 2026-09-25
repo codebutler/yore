@@ -16,7 +16,10 @@
 // (which is signed).
 
 import { emit as busEmit } from "./bus.ts";
-import { requireCurrent as currentIdentity, loadOrCreate as loadIdentity } from "./identity.ts";
+import {
+  requireCurrent as currentIdentity,
+  loadOrCreate as loadIdentity,
+} from "./identity/internal/keys.ts";
 import { signEnvelope, newMsgId } from "./mail/internal/protocol.ts";
 import { writeMessage } from "./mail/internal/store.ts";
 import { retryAllPending, TOPIC_OUTBOX } from "./mail/internal/net.ts";
@@ -90,7 +93,7 @@ export {
   retryAllPending,
   start,
 } from "./mail/internal/net.ts";
-export { newMsgId, signEnvelope } from "./mail/internal/protocol.ts";
+export { newMsgId, signEnvelope, signEnvelopeAsMe } from "./mail/internal/protocol.ts";
 export type { SignedMailEnvelope } from "./mail/internal/protocol.ts";
 export {
   ensureAllFolders,

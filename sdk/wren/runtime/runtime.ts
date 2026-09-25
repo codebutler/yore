@@ -89,7 +89,7 @@
 // each, so a hot swap of one form class can replace just that form's
 // handler table (`RunForm.handlers`).
 //
-// Every timer the run uses (Time.sleep, Timer.every/after) goes through
+// Every timer the run uses (Time.sleep, Timers.every/after) goes through
 // getProc(info.app), and the run registers a teardown there, so
 // killApp/maybeQuit sweep it even if End never runs. The stdlib's Dialog,
 // Timer and the Printer are the run's own implementations of their
@@ -111,7 +111,7 @@ import { beep } from "../../system/audio.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
 import { destroyWindowGroup, showWindowGroup } from "../../system/windows.ts";
-import { customDialog } from "../../system/dialog.ts";
+import { customDialog } from "../../system/dialog/custom.ts";
 import { buildInterpretSource } from "../repl.ts";
 import type {
   WrenDebugAction,
@@ -704,7 +704,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   function unloadForm(f: RunForm): void {
     dbg("unload", f.form.name);
-    // What its code started stops with it (Timer.every/after, Bus.on).
+    // What its code started stops with it (Timers.every/after, Bus.on).
     formLifetimes.get(f.id)?.abort();
     formLifetimes.delete(f.id);
     dropWindow(f);

@@ -12,7 +12,7 @@
  * if (path != null) System.print(path.startsWith("/")) //> true
  * ```
  *
- * @wren-service FilePicker
+ * @wren-service
  */
 import type { Window } from "../../../gui/toolkit.ts";
 // Reusable file / directory picker dialog. Built on customDialog so it
@@ -61,7 +61,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 // double-check `selectedPaths` after the dialog resolves and return
 // null if there's no selection, so Enter-without-selection cancels.
 
-import { customDialog } from "../../dialog.ts";
+import { customDialog } from "./open-dialog.ts";
 import { loadPickerBrowseView } from "./file-picker-browse.ts";
 import { pushHandler, isTextInput } from "../../keyboard.ts";
 import type { KeySample } from "../../../platform/input.ts";
@@ -103,6 +103,8 @@ export interface OpenFileOptions {
   folder?: string;
   /** Only these kinds of file can be picked (any when none). */
   kinds?: readonly FileKind[];
+  /** The OK button's label ("Open" when it has none). */
+  okLabel?: string;
   /** The window the picker is a sheet on; none: a centered screen modal. */
   parent?: Window | null;
   /** The owner's lifetime: when it aborts the picker closes unanswered. */
@@ -126,7 +128,7 @@ export function openFileDialog(opts: OpenFileOptions = {}): Promise<string | nul
     title: opts.title || "Open",
     mode: "file",
     startPath: opts.folder || "/Home/Documents",
-    okLabel: "Open",
+    okLabel: opts.okLabel || "Open",
     ...(opts.kinds?.length ? { accept: [...opts.kinds] } : {}),
     ...(opts.parent ? { parent: opts.parent } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
@@ -141,6 +143,8 @@ export interface SaveFileOptions {
   folder?: string;
   /** The file name it suggests. */
   name?: string;
+  /** The OK button's label ("Save" when it has none). */
+  okLabel?: string;
   /** The window the picker is a sheet on; none: a centered screen modal. */
   parent?: Window | null;
   /** The owner's lifetime: when it aborts the picker closes unanswered. */
@@ -150,7 +154,7 @@ export interface SaveFileOptions {
 /**
  * The desktop's Save As picker; returns the path to write to, or null.
  *
- * It only chooses the path: write the file yourself (VFS.write).
+ * It only chooses the path: write the file yourself (Files.write).
  *
  * @example
  * ```wren
@@ -166,8 +170,48 @@ export function saveFileDialog(opts: SaveFileOptions = {}): Promise<string | nul
     title: opts.title || "Save As",
     mode: "save",
     startPath: opts.folder || "/Home/Documents",
-    okLabel: "Save",
+    okLabel: opts.okLabel || "Save",
     ...(opts.name ? { defaultName: opts.name } : {}),
+    ...(opts.parent ? { parent: opts.parent } : {}),
+    ...(opts.signal ? { signal: opts.signal } : {}),
+  });
+}
+
+/** How `openFolderDialog` looks. */
+export interface OpenFolderOptions {
+  /** The picker's title ("Choose Folder" when it has none). */
+  title?: string;
+  /** The folder it starts in ("/Home" when it has none). */
+  folder?: string;
+  /** The OK button's label ("Choose" when it has none). */
+  okLabel?: string;
+  /** The window the picker is a sheet on; none: a centered screen modal. */
+  parent?: Window | null;
+  /** The owner's lifetime: when it aborts the picker closes unanswered. */
+  signal?: AbortSignal;
+}
+
+/**
+ * The desktop's folder picker; returns the chosen folder's path, or null.
+ *
+ * Only folders can be picked: a single click chooses one, a double click
+ * goes into it.
+ *
+ * @example
+ * ```wren
+ * import "system/dialog" for Dialog
+ * var folder = Dialog.openFolder({"title": "Share a Folder", "okLabel": "Share"})
+ * if (folder != null) System.print(folder.startsWith("/")) //> true
+ * ```
+ *
+ * @wren-name openFolder
+ */
+export function openFolderDialog(opts: OpenFolderOptions = {}): Promise<string | null> {
+  return pickPath({
+    title: opts.title || "Choose Folder",
+    mode: "directory",
+    startPath: opts.folder || "/Home",
+    okLabel: opts.okLabel || "Choose",
     ...(opts.parent ? { parent: opts.parent } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
   });
@@ -188,8 +232,8 @@ export interface PickPathOpts {
 
 // Overloads: a multi-select picker resolves to an array of paths, every
 // other mode to a single path (or null on cancel).
-/** The general picker every other one is built on.
- *  @wren-hidden overloaded; scripts call openFile and saveFile */
+/** The general picker every other one is built on (system callers only:
+ *  programs use openFileDialog / openFolderDialog / saveFileDialog). */
 export async function pickPath(opts: PickPathOpts & { multi: true }): Promise<string[] | null>;
 export async function pickPath(opts?: PickPathOpts): Promise<string | null>;
 export async function pickPath({

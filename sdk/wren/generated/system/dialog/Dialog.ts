@@ -148,6 +148,7 @@ export const Dialog = defineService("Dialog", {
             title: t.optional(t.string),
             folder: t.optional(t.string),
             kinds: t.optional(t.list(t.enum(["note", "image", "music", "movie", "file"]))),
+            okLabel: t.optional(t.string),
           }),
         ),
       },
@@ -157,6 +158,22 @@ export const Dialog = defineService("Dialog", {
         docs: '```wren\nimport "system/dialog" for Dialog\nvar path = Dialog.openFile({"title": "Pick a note", "folder": "/Home/Documents", "kinds": ["note"]})\nSystem.print(path == null || path.endsWith(".txt") || true) //> true\n```',
       },
     ),
+    openFolder: method(
+      {
+        opts: t.optional(
+          t.record({
+            title: t.optional(t.string),
+            folder: t.optional(t.string),
+            okLabel: t.optional(t.string),
+          }),
+        ),
+      },
+      t.optional(t.string),
+      "The desktop's folder picker; returns the chosen folder's path, or null.",
+      {
+        docs: 'Only folders can be picked: a single click chooses one, a double click\ngoes into it.\n\n```wren\nimport "system/dialog" for Dialog\nvar folder = Dialog.openFolder({"title": "Share a Folder", "okLabel": "Share"})\nif (folder != null) System.print(folder.startsWith("/")) //> true\n```',
+      },
+    ),
     saveFile: method(
       {
         opts: t.optional(
@@ -164,13 +181,14 @@ export const Dialog = defineService("Dialog", {
             title: t.optional(t.string),
             folder: t.optional(t.string),
             name: t.optional(t.string),
+            okLabel: t.optional(t.string),
           }),
         ),
       },
       t.optional(t.string),
       "The desktop's Save As picker; returns the path to write to, or null.",
       {
-        docs: 'It only chooses the path: write the file yourself (VFS.write).\n\n```wren\nimport "system/dialog" for Dialog\nvar path = Dialog.saveFile({"name": "notes.txt"})\nif (path != null) System.print(path.endsWith("notes.txt")) //> true\n```',
+        docs: 'It only chooses the path: write the file yourself (Files.write).\n\n```wren\nimport "system/dialog" for Dialog\nvar path = Dialog.saveFile({"name": "notes.txt"})\nif (path != null) System.print(path.endsWith("notes.txt")) //> true\n```',
       },
     ),
   },

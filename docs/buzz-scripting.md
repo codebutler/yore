@@ -78,7 +78,7 @@ A **Buzz Console** window shows script `print` output and error tracebacks.
 └──────────┬──────────┘
            ↓
 ┌─────────────────────┐
-│  Wren VM (per file) │  Prelude (Chat/Sys/Win classes) + user source
+│  Wren VM (per file) │  Prelude (Chat/Sys/Storage classes) + user source
 └─────────────────────┘
 ```
 
@@ -103,7 +103,7 @@ If no script claims the alias, the leading-slash message goes out verbatim (pres
 
 ## 4. Scripting API (Wren prelude)
 
-The prelude is a string constant defining `Chat`, `Sys`, `Win` classes — adopted into every script VM before the user source runs. mIRC-identifier style: fields are zero-arg methods that read "current event" state.
+The prelude is a string constant defining `Chat`, `Sys`, `Storage` classes — adopted into every script VM before the user source runs. mIRC-identifier style: fields are zero-arg methods that read "current event" state.
 
 ### `Chat` — chat actions, events, identifiers
 
@@ -135,12 +135,11 @@ The prelude is a string constant defining `Chat`, `Sys`, `Win` classes — adopt
 | `Sys.date` | Current date as `YYYY-MM-DD`. |
 | `Sys.beep` | Play the system beep sound. |
 
-### `Win` — window-level UI hints
+### `Chat.flash` — window-level UI hint
 
 | Surface | Description |
 |---|---|
-| `Win.flash(chan)` | Flash the channel window's taskbar entry (or tray icon if window's closed). |
-| `Win.notify(text)` | Tiny toast above the tray (rate-limited). |
+| `Chat.flash(chan)` | Flash the channel window's taskbar entry (or tray icon if window's closed). (It was `Win.flash`; the stdlib's window class is `AppWindow` now.) For a toast, `import "system/notify" for Notify` and call `Notify.show(text)`. |
 
 ### `Storage` — per-script persistence (v2, shipped)
 
@@ -410,7 +409,7 @@ Chat.on("join") {
 ```wren
 Chat.on("text") {
   if (Chat.text.contains(Chat.me)) {
-    Win.flash(Chat.chan)
+    Chat.flash(Chat.chan)
     Sys.beep()
   }
 }

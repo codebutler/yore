@@ -37,9 +37,8 @@ import {
   readFrequencyData,
 } from "../../sdk/platform/audio.ts";
 import { createAudioMedia, type AudioMedia } from "../../sdk/platform/media.ts";
-import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { list as vfsList, stat as vfsStat } from "../../sdk/system/files.ts";
-import type { VfsEntry } from "../../sdk/system/files/internal/entries.ts";
+import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
 import {
   add as addTray,
   remove as removeTray,
@@ -64,6 +63,7 @@ import { createAmpStore } from "./store.ts";
 import { createAmpDriver } from "./amp-window.ts";
 import { buildControlsView, buildPlaylistView, buildSequencerView, buildVizView } from "./view.ts";
 import type { PanelId } from "./store.ts";
+import { openFileDialog } from "../../sdk/system/dialog.ts";
 
 // Default cluster geometry (multiples of the 10px cell grid).
 const PLAYER_W = 360;
@@ -103,7 +103,7 @@ interface AmpOpenEntry {
   path?: string;
 }
 
-function openEntryFromVfs(entry: VfsEntry): AmpOpenEntry {
+function openEntryFromVfs(entry: FileEntry): AmpOpenEntry {
   const text = (key: string): string | undefined => {
     const value = entry[key];
     return typeof value === "string" ? value : undefined;
@@ -891,10 +891,9 @@ export function create() {
   }
 
   async function openFilePicker(): Promise<void> {
-    const path = await pickPath({
+    const path = await openFileDialog({
       title: "Open Music",
-      mode: "file",
-      startPath: "/Home/Music",
+      folder: "/Home/Music",
       okLabel: "Open",
     });
     if (!path) return;

@@ -30,7 +30,7 @@
 
 import { APPS, openApp, loadAppModule } from "../../apps.ts";
 import { stat as vfsStat, resolveAlias } from "../../files.ts";
-import { dialogsFor, type DialogParent } from "../../dialog.ts";
+import { type DialogParent, alertDialog } from "../../dialog.ts";
 import { appHandlesAsSecondary } from "./file-handlers.ts";
 import { MountableEntry } from "./iso-mount.ts";
 import { openExternal } from "../../../platform/external-navigation.ts";
@@ -195,7 +195,7 @@ function entryName(entry: OpenableEntry) {
 // and degrades to a centered screen modal.
 function showOpenError(message: string, entry: OpenableEntry, parent: DialogParent = null) {
   console.warn("[file-opener]", message, entry);
-  dialogsFor(parent).alert(message, { title: "Can’t open" });
+  alertDialog(message, { parent, title: "Can’t open" });
 }
 
 async function openViaApp(appId: string, entry: OpenableEntry, parent: DialogParent = null) {

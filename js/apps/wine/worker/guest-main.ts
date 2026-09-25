@@ -154,6 +154,9 @@ interface Renderer {
   /** The guest owner of a top-level window (GWL_HWNDPARENT), or 0. */
   _windowOwnerHwnd?(win: GuestWin): number;
   handleMouseMove(x: number, y: number): void;
+  /** Menu tracking for a move: highlights the row under the point, opens
+   *  cascades and switches menu-bar items while a menu is open. */
+  handleMenuHover(x: number, y: number): void;
   handleMouseUp(x: number, y: number, button: number): void;
   handleWheel(x: number, y: number, deltaY: number): void;
   handleKeyDown(vk: number): void;
@@ -969,8 +972,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         break;
       case "move": {
         if (!isDropdown) trackHoverHit(r, gx, gy);
-        // Menu hover/bar-switch lives inside the vendored handleMouseMove
-        // (menu mode owns moves when a popup is open — see renderer-input.js).
+        // Menu tracking is its own renderer entry point. Upstream's page shell
+        // calls it on every move before handleMouseMove, which relies on it:
+        // with a menu open, handleMouseMove only records the point. Without
+        // this, no menu row -- menu bar dropdown or TrackPopupMenu -- ever
+        // highlighted under the pointer.
+        r.handleMenuHover(gx, gy);
         r.handleMouseMove(gx, gy);
         // Native live window-move (port of syncLiveDrag): the guest only
         // commits win.x/y on mouseup, so mirror the pending drag position to

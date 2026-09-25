@@ -817,3 +817,83 @@ written with `superpowers:writing-plans`, and it must:
   one;
 - ship the moment in a sample in the New Project dialog, so the confusion
   is reproducible.
+
+## 6. Eric's `world` project, and the lineage problem
+
+Eric's verdict on § 2 was that almost every idea is a variant of the
+Smalltalk **image** style of environment — live objects, edit while it
+runs, inspectors, persistence of the running thing. That is right: 2.1–2.7
+are that family outright, and 2.9–2.12 lean on it. Two consequences:
+
+1. **A second pass runs on a sibling branch** (`wrench-retrofuture-ideas-2`)
+   with the image family ruled out, to find out whether any novelty is left
+   outside it.
+2. Eric already built the image-style answer once: **`/Users/eric/Code/world`**
+   ("Live Wren Platform"), surveyed read-only on 2026-09-25. What it is and
+   whether it can come here:
+
+**What `world` is.** A Smalltalk/HyperCard-style live-object substrate with
+a VB-shaped IDE on top, in Wren. 622 commits (2026-05-21 → 2026-09-19),
+~43k LOC of TypeScript (`src/`) plus ~28k of tests and ~18k lines of YAML
+world data; 1430 non-visual tests pass. The running object graph *is* the
+codebase — there are no `.wren` source files; classes, methods, instances,
+bindings and paused fibers live in memory and are written to YAML layers
+only for crash safety and git. Its own interpreter is a tree-walking Wren in
+TypeScript (`src/interpreter/`, ~9k LOC, 681/802 conformance), hosted by
+Bun, drawn with Dear ImGui through `bun:ffi` (`src/renderers/imgui/`). Its
+docs rule out a browser ("No DOM… no WebGL"). Roadmap items WP8–WP13
+(refactoring, packaging, collaboration, registry, workers) are open;
+`worlds/ide/audit/` has grown to 445 MB of audit log.
+
+**Its five ideas worth having, none of which § 2 has:**
+
+- **Layered image with copy-on-write overrides** (`src/runtime/layers.ts`,
+  `HANDOFF.md` § 7): the toolkit and the IDE are read-only layers under
+  your app; editing something from a lower layer creates a visible,
+  attributed, revertible override in yours. It answers Smalltalk's "my
+  image vs. yours" problem, and it is exactly the shape a Wrench sample or
+  a Neighbor's component (2.13) wants: open it, edit it, and your edits are
+  overrides you can see and drop.
+- **Undo stored as data** (`src/runtime/history.ts`, `graph-codec.ts`):
+  every mutation carries a serialisable inverse, so Ctrl-Z works after a
+  restart. Wrench's History panel forgets on reload; it need not.
+- **Fibers that survive a restart** (`src/runtime/fiber-persist.ts`, § 8.6a):
+  a paused fiber is saved as block source + captured `this` + an I/O log
+  and replayed to the same `yield`, with a hash check for code that changed
+  underneath. This is 2.4's "true image" without a heap format — but it
+  needs frames the interpreter can reify, which the C VM in `vendor/wren/`
+  cannot; it would be fork work, and large.
+- **Design mode as an interceptor** (`src/bridge/interceptors/design-mode.ts`):
+  the designer is the running form with a click interceptor in front of
+  user handlers; the same seam gives `--read-only` and `--record-events`.
+  Wrench's `DesignSurface` capture layer is the same idea at the toolkit
+  level, so 2.1 is the meeting point.
+- **Apps publish their own agent tools** (`Tools.define({…}) { |args| … }`,
+  `src/mcp/tools/app-tools.ts`): a program declares MCP tools from Wren,
+  hot-swappable and audited per session. In pc's terms this is G3's `Verbs`
+  class exposed on the system scripting mechanism, which is already the
+  plan — `world` shows the per-session attribution and audit that pc's
+  verbs lack.
+
+**Can it be brought into pc?** Three shapes, one recommended:
+
+- **Port it as its own app — no.** It is a second Wren engine (different
+  conformance from the vendored C VM), an immediate-mode UI that would need
+  a retained renderer against `sdk/gui` that its spec mentions but never
+  built, and a second VB-for-Wren IDE beside Wrench. Weeks to months, and
+  the result is two of the same thing.
+- **Fold its substrate ideas into Wrench — yes.** In order of value:
+  durable serialisable undo across reloads (M); explicit Apply/Revert
+  drafts keyed by method identity with base-hash conflict detection
+  (`src/runtime/drafts.ts`, S–M); layered copy-on-write overrides for
+  samples and imported components (M–L); bindings and Computed as visible,
+  persisted objects in Properties (already 2.8's direction); per-session
+  attribution and audit on `Verbs` (M). Persisted fibers stay out of scope
+  unless the fork grows frame reification.
+- **Leave the engine and renderer where they are — yes.** `HANDOFF.md`
+  §§ 2, 7, 8.6a, 11.9 and 16.5 are the specs worth linking from any plan
+  that adopts the above.
+
+The honest cost is that two "VB for Wren" efforts exist from the same
+author; deciding which is the flagship is Eric's call, and this document
+assumes it is Wrench.

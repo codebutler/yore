@@ -65,58 +65,15 @@ import {
   type VfsWriter,
 } from "./files/internal/open-write.ts";
 export type { OpenWriteOpts, VfsWriter } from "./files/internal/open-write.ts";
+import { MOUNTS, type Mount, type Xattrs } from "./files/internal/mount-table.ts";
 
 // ── Types ────────────────────────────────────────────────────────────
-
-type Xattrs = Record<string, unknown>;
 
 // The value types the Files API hands out. Re-exported here so they stay
 // this module's (and, in Wren, this module's classes) once their files move
 // under internal/ (tree-reorg plan § 0).
 export type { VfsEntry, VfsIcon, VfsRecord } from "./files/internal/entries.ts";
 export type { UserRecord, VersionListRow, VersionRow } from "./files/internal/user-fs.ts";
-
-// Structural surface of a mounted backend. Declared with method syntax
-// (bivariant params) so the loosely-typed legacy backends still assign;
-// everything beyond list/stat is optional — read-only backends omit the
-// write half, and the dispatcher's typeof/EROFS gates guarantee presence
-// before dispatch (the non-null assertions at those call sites are the
-// type-level restatement of that invariant). Records come back as
-// `object` (each backend keeps its own record type); reshape() is the
-// single place they're widened to VfsEntry.
-type BackendFs = {
-  name?: string;
-  readOnly?: boolean;
-  init?(): Promise<void>;
-  list(sub: string): Promise<Array<object | null>>;
-  stat(sub: string): Promise<object | null | undefined>;
-  read?(sub: string): Promise<object>;
-  readBlob?(sub: string): Promise<Blob>;
-  write?(sub: string, record: object): Promise<object | null>;
-  mkdir?(sub: string, opts?: object): Promise<object | null>;
-  patch?(sub: string, partial: object): Promise<object | null>;
-  remove?(sub: string): Promise<void>;
-  move?(srcSub: string, dstSub: string): Promise<object | null>;
-  isWritablePath?(sub: string): boolean;
-  xattrsFor?(sub: string): Xattrs | null;
-  ownsId?(id: string): boolean;
-  statById?(id: string): Promise<object | null>;
-  readById?(id: string): Promise<object>;
-  writeById?(id: string, record: object): Promise<object | null>;
-  patchById?(id: string, partial: object): Promise<object | null>;
-  removeById?(id: string): Promise<void>;
-  renameById?(
-    id: string,
-    opts?: { name?: string; parentId?: string | null },
-  ): Promise<object | null>;
-  pathFor?(id: string): Promise<string | null>;
-  listVersionsById?(id: string): Promise<VersionListRow[]>;
-  readVersionById?(id: string, vid: number): Promise<VersionRow | null>;
-  restoreVersionById?(id: string, vid: number): Promise<object | null>;
-  deleteVersionById?(id: string, vid: number): Promise<void>;
-};
-
-type Mount = { path: string; fs: BackendFs; xattrs?: Record<string, Xattrs>; removable?: boolean };
 
 /** One change under a watched folder, as `VFS.watch` reports it. */
 export interface VfsChange {
@@ -163,7 +120,7 @@ function listingId(path: string | null | undefined) {
 //     direct `xattrs` map keyed by mount-relative sub-path. The
 //     dispatcher overlays these onto records that don't already declare
 //     the same fields — never overrides an existing xattr.
-const MOUNTS: Mount[] = [
+const FIXED_MOUNTS: Mount[] = [
   // ── /Home — the single user home. Everything under /Home is userFS
   //     (IDB). The seeded music/movie library lives here too — see
   //     system-defaults' seedMusic / seedMovies for the boot-time write.
@@ -251,6 +208,7 @@ const MOUNTS: Mount[] = [
     },
   },
 ];
+MOUNTS.push(...FIXED_MOUNTS);
 
 // ── Dynamic mounts ───────────────────────────────────────────────────
 // Removable volumes (mounted ISO images today) attach and detach at
@@ -259,21 +217,6 @@ const MOUNTS: Mount[] = [
 // shows up in the root listing via derivedFolders like any other mount.
 // `removable: true` marks the entry ejectable; isEjectable() is the
 // shell's gate for showing an Eject menu item.
-
-/** Mount a backend at path (a disc, a host folder).
- *  @wren-hidden a backend is a TypeScript object */
-export function mount(
-  path: string,
-  fs: BackendFs,
-  { xattrs, removable = true }: { xattrs?: Record<string, Xattrs>; removable?: boolean } = {},
-) {
-  path = normalize(path);
-  if (backendFor(path) || mountsUnder(path).length > 0) {
-    throw new YoreError(`Mount point busy: ${path}`, "EEXIST");
-  }
-  MOUNTS.push({ path, fs, xattrs, removable });
-  notifyChange(path, { kind: "mount" });
-}
 
 /**
  * Ejects the removable volume mounted at path (a disc); its files stay stored.

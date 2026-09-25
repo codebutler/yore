@@ -1,0 +1,708 @@
+sdk/wren/generated/host.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 7,21
+sdk/system/files/internal/file-handlers.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 27
+apps/mail/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 46,58-60,62-68,122,294,446,502,571
+sdk/wren/generated/std/time/host.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 11
+sdk/system/shell-server/internal/p2p-client.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5
+sdk/wren/generated/std/timers/host.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 33
+apps/buzz/warnings.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 6,9,22-24,29
+apps/stickies/store.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 13-14,19,37
+sdk/system/sync.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 3
+sdk/wren/generated/system/scripting/apps/host.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 9,46,74
+apps/burst/share.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 12,66,153,158
+sdk/system/files/internal/iso-mount.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 10-11
+sdk/wren/generated/std/color/host.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-64
+sdk/wren/generated/system/files/Files.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-485
+sdk/net/yorelink/invite.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 14
+sdk/system/sync/internal/sign.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 3
+sdk/wren/generated/system/scripting/apps/AppWindow.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-41
+apps/wine/wine-worker-shell.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 50-55,219-220,823,825,941,961,963
+apps/chirp/service/dm.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 6-7,27,33,49,65,78,88-89,93-95
+apps/mail/mail-window.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 7,83-84,113-114
+sdk/system/identity/internal/user-signature.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-23
+apps/wrench/samples/countdown.wrench
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 42,46,60
+sdk/system/chat-proxy/internal/irc/session.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 6
+sdk/system/mail.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 19-22,96
+apps/archiver/extract.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 6,22,131-132,142-145,200,204,214,226,237,241,256,305
+sdk/system/mail/internal/net.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 4-7
+sdk/gui/toolkit.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 133
+sdk/wren/generated/system/files/FileVersionRecord.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 21
+sdk/system/files/internal/changes.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 11,15,34,51
+apps/calendar/tray.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 86
+apps/buzz/rooms.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 6,8,14,302,306,342,347,358-359,369-370,373,578,748,752,763,768,797,803,817-819,833-835
+apps/chirp/service/net.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5-7,87,95,121,144,158,174
+  s_7ce456a9b9bfdf::t_41ee83f345ee07 4
+sdk/wren/generated/system/identity/host.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5,13-16
+apps/calendar/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 15,65,98,252,254,257-258,369
+apps/chirp/view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 43,328,381,455,457,460,542,544,548-551,706-707,717,790,822,946-949,1148-1151,1294-1295,1307,1309,1392,1484
+sdk/std/timers.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 19-20,25,38,42-43,75-77,115,130,133,154-155,157
+apps/doom/net.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 33,393,449
+apps/wrench/samples/bill-splitter.wrench
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 494,632,639
+apps/calendar/invite-card.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 28,193
+sdk/lib/wasm-fs.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 45,414
+sdk/wren/generated/system/scripting/apps/AppInfo.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 10
+shell/file-manager/version-history.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 24-25,262-263
+sdk/system/windows/internal/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 418
+apps/calendar/invites.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 22,29,84,113,137,164,168,170
+apps/retro/retro-window.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 14,197,202,210,212,243,245,263-266,341,347
+shell/boot-session.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 18-19
+apps/wrench/semantic.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 106
+sdk/wren/gen/gen.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 48,78-86,90,97-98,107,109,114,119,122,128,138,148,154,161,172,182,194,203,209,218,226,239,242,252,297
+sdk/wren/bindings/lint.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 161,210-214
+  s_7ce456a9b9bfdf::t_96b572fd3bf972 215
+sdk/system/dialog/custom.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-12
+docs/wren/guide/variables.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 98
+sdk/wren/runtime/prelude.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 315-316,320-321,323,328,330,332,371-372,374-375,377-378
+sdk/wren/gen/ir.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 13,70-72,109-110
+sdk/platform/renderer/dom-renderer.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 11-12,1354,2356
+sdk/wren/language/service.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 35,37,50,73,112,114,147
+apps/slide/slide-window.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 31-32,641,803-811,873-882,921,1115-1116
+sdk/system/files/internal/entries.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 24,37,39,42,44-45,64,149,155
+apps/buzz/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 27,36-37,68-73,89,375-376,383,390,392,498-499,507-508,515,520,525-526,540-542,569-571,603,605,734,768,790,807,859,902,922
+apps/settings-yorenet/server-view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 42,354-357,397-401
+apps/clock/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 36
+sdk/system/dialog.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 31,34,36,41-43,47,50-62,115,188-192,197-199,205,207-212,217,219
+sdk/wren/generated/system/scripting/apps/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5,7-8,10,14
+sdk/system/identity/internal/legacy-buzz-prefs.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-56
+sdk/wren/language/actions.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 221
+docs/cross-app-scripting.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 12,84,104,126,235,239,241,243-245,248-255,258-260,265-269,291,293,298,300,318,323,430-431,614,644,672,675,680,685,692,710,779,787,835,848,856-857,861,886,919-920,932-933,943,979,981-982,989-990,1015,1017-1019,1034-1035,1085,1115,1138,1148-1149,1189-1190,1294,1316,1323,1325
+sdk/system/neighbors/identity.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 19
+sdk/wren/generated/std/timers/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5,7,9,13
+apps/clock/view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 134-135,176-177,184
+sdk/system/files/internal/versions-policy.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 12,29,46-49,52-53
+apps/viewer/render-engine.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 21,212,230,236
+apps/wrench/view.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 222,239
+sdk/platform/renderer/computed-color.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 6,24-30
+  s_7ce456a9b9bfdf::t_bd422e7a2912c2 31
+shell/file-manager/path-bar.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 6,213
+sdk/wren/runtime/controls/drawing.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 27-29
+sdk/net/yorelink.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 28-31
+apps/wrench/code-view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 39
+apps/wire/store.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 14,366
+sdk/system/mail/internal/store.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 163,178
+scripts/e2e/check-guest-filter.mjs
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 11-14,18,70-71,94-101,114-115
+  s_7ce456a9b9bfdf::t_cb32932649ec38 116-118
+sdk/system/files/internal/backends/host-fs.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 9,91
+sdk/system/neighbors/internal/host.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 20,60,86,234,254,263,265,277,279,289,291
+apps/wire/view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 36,512-515,518-519,529,531,536-539
+sdk/wren/generated/system/files/FileIcon.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-17
+sdk/system/dialog/internal/file-picker.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 15,64,106-107,131,146-147,157,173,180-219,235-236
+sdk/wren/language/signature-highlight.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 55-56,139-141,163,196-197,308,314
+.claude/rules/gui-apps.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 834-838,1026-1028
+sdk/wren/bindings/emit-wren.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 519-520,630
+sdk/system/files/internal/icons.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1,9,11-12
+apps/buzz/scripts/runtime.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 11,242
+sdk/system/files/internal/static-fs.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 27,48,58,65
+sdk/wren/runtime/runtime.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 92,100,114,707,1036,1038
+sdk/system/scripting/dictionary.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 36,344,360,362,364,387,390,393,400
+sdk/system/files/internal/user-write-policy.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 11
+sdk/system/neighbors/internal/lobby.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 14
+sdk/wren/droplets.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5
+docs/wren/SOURCE.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 25-26,44-46
+sdk/wren/source-lines.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 8
+sdk/wren/language/semantic.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 18,36,78,150,152
+blog/2026-09-25-seventeen-hidden-tags.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-167
+sdk/system/chat-proxy/internal/guest-identity.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 7
+apps/executor/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 22,183,185
+shell/file-manager/properties-window.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 107-109
+sdk/system/awareness/internal/awareness-state.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 88
+sdk/wren/generated/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5,19
+shell/file-manager/places-tree.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 27,165
+apps/terminal/remote-picker.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 19,148-149
+scripts/chirp/verify-notifications.mjs
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 31,39,43
+apps/wrench/samples/tic-tac-toe.wrench
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 233-234
+apps/scribe/errors-vm.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 9,30,32,39,50,54,88,96
+sdk/std/json-value.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 3
+sdk/system/files/internal/host-mount.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5-6
+sdk/lib/linux.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 27,330
+apps/buzz/buddy-list-view.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 42-43
+docs/wren/guide/modules.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 14-15
+sdk/system/neighbors/internal/hello.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 2
+sdk/wren/bindings/model.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 194
+sdk/wren/not-responding.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 9,30-32,34-40,42
+sdk/wren/generated/system/files/host.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 9,17,40,54-55,77
+sdk/wren/gen/module-path.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 4-5,7-9,18,26,28,36-39
+sdk/system/neighbors/internal/hello.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 6
+sdk/wren/gen/emit-ts.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 168,179-181,452,454-464,489-495,606-610
+apps/usage/store.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 27,46,68,82,84,124
+sdk/wren/generated/system/identity/Identity.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 19-26
+sdk/system/sync/internal/engine.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5,13,45
+sdk/lib/wasm-fs/internal/vfs-backing.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 67
+sdk/wren/stdlib.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 10,82
+apps/settings-packages/view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 41,97,104
+apps/archiver/store.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 4,20,305,316-317,337-338,353,371,373,388,390,422,424
+apps/help/wren-examples.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 19,27,38-42,179,211,230,309,319,331,333-334,350,373
+sdk/system/files/internal/file-opener.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 33,198
+sdk/system/files.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 28,30-31,36,50-52,62,66,68-69,76,79-80,102,124,212,242-243,286-287,306-307,309-310,314,350-352,359,431,452,496,505-507,510,522,535,549,553-554,559,577-578,580,583,627-628,640-641,661-663,686-687,707-708,711,753-754,758,777,785-786,790,794,839-840,859,862,865,886-888,892,901,917-919,922,926,958,973-975,978,1014,1057,1100-1101,1132-1133,1151-1152,1156,1165-1166,1170,1296,1337-1339,1342,1354,1361,1372,1405,1419-1421,1427,1431,1472-1475,1500,1539-1541,1545,1547,1551,1564,1585-1586,1606-1607,1677-1678,1682
+sdk/system/documents.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 54,516,521,670-671
+apps/spin/view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 12,58-59,86,207-211,248-249,419,427,595-609,611,631-632,653-654,664-666,690,694,723-725
+sdk/system/clipboard.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 23
+sdk/system/scripting/internal/droplet-manifest.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 93,101
+sdk/system/identity/internal/legacy-buzz-prefs.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-44
+sdk/system/nostr/internal/ensure.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 3
+sdk/gui/internal/widgets/color-picker-panel.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 36,137-139
+sdk/wren/generated/system/files/FileVersion.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 14
+apps/calendar/views/agenda.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 53
+scripts/e2e/check-guest-filter.test.js
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 2,23,26-30,54
+sdk/platform/renderer/canvas-surface.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 8,31
+sdk/wren/runtime/control-host.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 28,187-188,190,193
+sdk/wren/runtime/model/color.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-15
+sdk/wren/generated/system/files/FileEntry.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-61
+apps/spin/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 3
+sdk/lib/fancytext.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 4-5,89
+apps/wrench/samples/drag-and-drop.wrench
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 120-121,145,150,160
+sdk/system/chat-proxy/internal/oscar/session.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 7
+sdk/wren/reference.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 337,709-712
+apps/buzz/store.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 11-12,21,24,129-131,194,202,276,279,305,412,422,541,561,564,570,628,643,697-698
+sdk/wren/app-dispatch.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 549
+sdk/wren/bindings/impl.typecheck.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 17
+sdk/system/scripting/apps.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5,8,24-26,29,53,125-126,179,183-184,210-211,231,239,247-248
+sdk/wren/runtime/controls/drawing.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 14,63,80,90,123
+apps/brush/share.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 25,98
+sdk/wren/bindings/signatures.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 202-204
+apps/settings-yorenet/sharing-view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 41,178,180
+shell/run-dialog.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 23,38,169,177
+apps/tips/view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 47
+sdk/std/color.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 4-5,15-36,50-53,66-76,86,95-100,104,109,113,115-118,128-134,137,141,145,149,153,157,161,165,169,173,178-251,255,266-279,288-294,315,320
+apps/wrench/samples/stopwatch.wrench
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 53,56,61
+sdk/system/scripting/internal/dictionary-model.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 116,120,122-124
+sdk/wren/runtime/model/control.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 31,105,194,218-220
+sdk/net/chat/internal/protocol.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 17,48-53,166-181,199
+apps/surf/store.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 173,196,198,235-236,238,247
+sdk/wren/generated/std/timers/Timers.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-32
+apps/wrench/debug-view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 25
+sdk/system/files/internal/mount-table.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-86
+shell/desktop/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 39,85,400-401
+sdk/net/chat/internal/protocol.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 2
+sdk/system/packages.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 447
+apps/wrench/view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 374-377,1135,1232-1233,1237-1250
+  s_7ce456a9b9bfdf::t_c9db2228268fae 1251-1252
+.claude/rules/wren.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 135,138,462,464,488,496-498,531,559-570,599-602,649
+apps/beacon/service/protocol.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 3,8-9
+sdk/wren/generated/std/color/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-13
+sdk/wren/app-dispatch.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1,36,132,151-152,167,277,329,411,413,460,506
+scripts/check-public-imports.ledger.json
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 34-35,93,101,152-154,156-157
+apps/calendar/views/month.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 72
+sdk/system/files/internal/user-fs.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 80,82,89,104,124,381
+sdk/wren/runtime/test-run.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 12,19,23,73,94,224,336,474-475,505,510
+apps/wrench/samples/analog-clock.wrench
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 42-43,49
+sdk/net/yorelink/invite.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 40
+shell/file-manager/icon-menu.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 18,21,55,344,346
+apps/scribe/store.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 47
+apps/beacon/service/protocol.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 11,67-68,73,78,93-97
+docs/wren/SIGNATURES.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 9-54,101,105-106,110,137-139,151-153,155,166,171-221,231,233,244,246,248-249,251,255,264,278,280,282-288,294,303,309,320,329,348,365-366,368-369,396,400-414,418,427-444,549-550,559-560,583,585,587-588,590,964-967,980-981,992-993,1025-1026,1062-1063
+shell/taskbar/start-menu.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 61,78,313,329,340,350,364
+apps/wrench/samples/minesweeper.wrench
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 101-102,130,152,203
+sdk/system/scripting/internal/droplet-manifest.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 80
+sdk/std/font.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 23
+sdk/wren/language/diagnostics.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 188,197,205
+sdk/system/dialog/internal/open-dialog.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-540
+apps/help/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 4
+apps/beacon/service/net.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 16-19,21,72,173,181-182
+sdk/wren/generated/system/dialog/Dialog.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 6,70-76,151,161-176,184,191
+sdk/wren/language/types.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 96,329,517
+sdk/wren/diagnostics.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 22
+apps/scribe/help.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 112-113
+sdk/wren/corpus.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 9,11-12,40-47,96-153
+docs/buzz-scripting.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 81,106,138,142,412
+sdk/system/scripting/internal/vfs-script-events.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 23,46
+apps/solitaire/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 119-124
+sdk/net/chat.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 6
+apps/buzz/buddy-list-view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 91,169
+sdk/std/time.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 23,28-30,39-40,48-49,62,145
+sdk/system/web/internal/local-gateway.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 28,64,66,109,165-166,168,177
+apps/internals/view-registry.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 25,215-218,259-260,267-269,275-278,291-292,301-304
+scripts/e2e/wrench-samples-smoke.mjs
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 319,343,361,459,461
+apps/burst/burst-window.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 76,442-453,457-459,928
+sdk/wren/generated/system/notify/host.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 39-49,53-63
+sdk/wren/generated/system/notify/Notify.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 19-26,31,35-41
+sdk/wren/runtime/controls/appearance.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 22-43
+shell/taskbar/clock.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 73
+apps/spin/store.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 25,58,62,186,188,213,215,418-419,421,423
+scripts/chirp/verify-blocking.mjs
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 26,31
+apps/calendar/calendar-window.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 80
+apps/beacon/view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 94,98,170,175,184,281-284,286-287,295,297,431-432,445-446,452,465-468,470-471,551-552
+apps/chirp/service/protocol.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 15,79-80,94,99,110
+sdk/wren/language/hints.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 89-90,95
+sdk/system/presence.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 9,15,268-270
+sdk/system/notify.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 16,42-44,141-145,147,150,157,222-224,230-232,236,238-242,246,263,268,274
+sdk/wren/bindings/roundtrip.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 142,150-152,265
+apps/butler/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 849
+apps/wrench/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 48-54,808,810,948,950-951
+apps/wrench/samples.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 167,188,220,352
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 32
+sdk/platform/renderer/color-scheme-preview.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-78
+apps/wrench/language-provider.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 188,191,195-196,198,226,239,255,261,282,432,434-435
+sdk/system/identity.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-3,18,21,34-37,50,53-70,77,82
+sdk/wren/generated/system/scripting/apps/Apps.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-85
+sdk/wren/language/service.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 22
+sdk/lib/sh/internal/ash/desktop.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 55
+apps/wire/net.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 8,300,375,396,409,537
+apps/butler/proactive-context.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 7
+apps/buzz/scripts/prelude.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 3,23
+sdk/system/scripting/dictionary.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 239-242,244-245,254-257
+apps/buzz/chat-room-view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 29-30,117-118,350,403-404,408-409
+sdk/system/vnet/internal/wan/consent.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 16
+sdk/wren/runtime/model/form.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 15,90
+sdk/system/scripting.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 14-19
+sdk/wren/generated/std/time/Time.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 15
+sdk/wren/stdlib/ensure.wren
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 4
+apps/wrench/samples/address-book.wrench
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 248,261-262,267
+shell/file-manager/folder-view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 97
+apps/chirp/chirp-window.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 11-13,111
+apps/chopper/net.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 20,152,339
+apps/stickies/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 32,35,41,164,320-321,410,507-508,717
+apps/wine/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 24,409,411,418,496,508-509
+apps/wasm4/wasm4-window.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 7,37
+apps/executor/executor-window.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 249
+apps/settings-sync/view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 18,79-80,86,88
+apps/flash/flash-window.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5,81-82,92,96,102,117-120,158,163
+docs/wren/desktop/folderaction.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 10,13
+docs/wren/desktop/json.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5,10,14-15
+sdk/system/shell-server/internal/lobby.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 7
+sdk/system/identity/internal/keys.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-193
+apps/calendar/views/week.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 60
+scripts/chirp-smoke.mjs
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 50,88
+apps/buzz/prefs.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-28
+apps/tasks/view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 139,156,314
+sdk/wren/bindings/define.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 292,326,362,366,384-386,517,526,535,550,658,661-664,667-673
+sdk/wren/compile-check.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 104
+sdk/system/mail/internal/protocol.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 2,32-35
+  s_7ce456a9b9bfdf::t_a4f51f61b0fdf4 36-37
+apps/help/wren-store.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 40,42,68,90-91,109,166,168
+apps/page/driver.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 22,300-301
+sdk/system/vnet/internal/addr-learn.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 73
+sdk/wren/generated/system/files/FileChange.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-33
+sdk/wren/types.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 231
+sdk/system/scripting/bus.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 23
+.github/workflows/e2e.yml
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 144-145,161
+sdk/system/documents/internal/doc-export.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 25,129-130,146,155
+sdk/system/files/internal/open-write.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 37,42,63,65-68,70,134,159,197
+sdk/wren/FUTURE.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 14,17,31-32,40,44
+sdk/wren/generated/std/color/Color.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-127
+apps/amp/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 41,66,106,894,896
+docs/app-isolation.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 49,243
+apps/butler/tools.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 22
+sdk/wren/language/imports.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-102
+sdk/wren/runtime/step-into.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 58
+apps/atlas/map-canvas.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 18,662-663
+CLAUDE.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 86-87,101-107,116-136,204
+sdk/system/files/internal/boot.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 11,18
+apps/terminal/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 16,148-149
+sdk/system/packages/internal/linux-channel.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 292
+sdk/wren/runtime/form-model.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 31,287-288,298,313,1009,1013-1046,1092,1096-1106,1156,1158,1196,1198
+sdk/wren/runtime/model/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 9
+sdk/wren/runtime/object-model.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 25
+sdk/system/nostr/internal/blossom.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5
+apps/wrench/problems.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 119,123,129,131,133
+sdk/lib/clipart.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 11-12,192
+sdk/wren/bindings/dispatch.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 395,415-418
+  s_7ce456a9b9bfdf::t_4a7071bd6cff92 419
+sdk/system/sync/internal/lobby.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 28
+apps/butler/proactive-tips.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 48
+sdk/wren/language/library.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 264,378
+apps/help/wren-store.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 148,256,258
+sdk/system/nostr/internal/ensure.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5,25
+sdk/wren/generated/std/timers/TimerHandle.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 11-12,22
+sdk/wren/generated/system/dialog/host.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5,8,43,87-92
+  s_7ce456a9b9bfdf::t_4a05b3db0d4029 93-94
+sdk/wren/generated/system/files/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5,7-10,13,16,18-21,24,28,33,35-38,41
+apps/settings-security/view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 69
+sdk/lib/gecko/chrome.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 489,491
+sdk/platform/renderer/types.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1137-1141
+apps/buzz/scripts/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 47
+apps/wrench/help.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 411,425,462,477,545-546,557-558,569,571-575,978,1069,1073,1132,1134,1139
+shell/file-manager/open-with-dialog.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 10-11,140-141
+docs/wren/index.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 62,66,83,85
+apps/machines/index.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 25,615,748,750,869,871,1073,1075
+sdk/wren/generated/system/files/FileWriter.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-37
+shell/taskbar/quick-launch.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 12,16
+apps/wrench/sample-catalog.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 52
+sdk/wren/runtime/form-model.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 155-169,242-247,249-255
+shell/tray/yorenet.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 160-162,186-188
+apps/tama/store.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 13,60,74,120,124,126,146,148
+sdk/system/chat-proxy/internal/guest-identity.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 5
+apps/usage/view.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 243
+sdk/net/chat/internal/sounds.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 6,95-96
+sdk/system/identity/internal/keys.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-24
+apps/wrench/samples/reaction-test.wrench
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 65-66,81
+blog/2026-09-25-accent-is-a-name.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-265
+sdk/wren/watchdog.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 10
+sdk/wren/bindings/bindings.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 10,82,151-152,169
+apps/wrench/samples/resizable-notes.wrench
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 223,280,286,329
+sdk/system/web/internal/host.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 57,144,146,170,172,215,217,226
+sdk/wren/generated/system/files/FileWatch.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1-14
+apps/tasks/tray.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 38
+sdk/wren/generated/system/files/StoredRecord.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 6,23,38
+apps/settings-security/store.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 3-10
+scripts/buzz-irc-e2e.mjs
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 107-108,110
+sdk/system/icons.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 46,102
+apps/text/share.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 22,84,104,172
+apps/chirp/service/protocol.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 15,20-21
+sdk/wren/gen/program.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 251,541,605,629,632,684-685,703-718,1030
+sdk/gui/internal/widgets/widget.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 1101-1112
+sdk/std/color.test.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 2,21
+sdk/wren/bindings/marshal.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 46-48
+apps/chirp/store.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 12,68,148,223,334,409
+sdk/system/scripting/internal/permissions.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 100,107,116,141-167
+  s_7ce456a9b9bfdf::t_123f6e4403919c 168
+sdk/wren/stdlib/json-parser.wren
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 19,91
+docs/wren/guide/errors.md
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 97,99,104,106
+sdk/net/yorelink/internal/yorelink-doc.ts
+  s_7ce456a9b9bfdf::t_be1032c64b42d8 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4d7184d930c44bac915d94dd5c045d0964ca8f1c",
+  "prompts": {},
+  "sessions": {
+    "s_7ce456a9b9bfdf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b20f76e-8418-4846-a110-0040e1ed15c3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

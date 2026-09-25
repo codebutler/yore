@@ -1,0 +1,29 @@
+scripts/e2e/machines-guest-services.mjs
+  s_02f655e49d1cc1::t_a855501554d531 25,187-190,192,195,198
+  s_02f655e49d1cc1::t_519f367918fdfc 196-197,330
+scripts/e2e/v86-clipboard.mjs
+  s_02f655e49d1cc1::t_a68d45bb4f01f0 29,167,173-176,180-181,191-192
+scripts/e2e/lib/guest-console.mjs
+  s_02f655e49d1cc1::t_57f0daa4bf49d8 1-109
+scripts/e2e/v86-vsock.mjs
+  s_02f655e49d1cc1::t_c33bc18f707256 21,99,162-166,168-176,203-204
+scripts/e2e/v86-mouse-abs.mjs
+  s_02f655e49d1cc1::t_f88aa5b663c507 23-29,110-125,208-209,211-214,216-227,229,231-232,261-269
+  s_02f655e49d1cc1::t_a68d45bb4f01f0 34,192,202-207,215,228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0efcc283f99afc0c40a2c221dd0033a1224471e8",
+  "prompts": {},
+  "sessions": {
+    "s_02f655e49d1cc1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10dcd3e9-8828-412a-bf6f-e7f4ed578e19",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

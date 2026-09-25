@@ -139,12 +139,9 @@ export const G1_DEFERRED: readonly string[] = [
   "WidgetNode.writeClipboard",
   "WidgetNode.print",
   "WidgetNode.mount",
-  // The styled-text slice (branch gui-styled-text) generates Run with its
-  // run() constructor; until then Widget.text takes a String or a List of
-  // them, and widens to runs by itself when this entry goes.
-  "Run",
-  // MarkdownView renders styled documents (styled-document.ts): it
-  // generates with Run in styled text's Wren slice.
+  // MarkdownView renders styled documents (styled-document.ts): its look
+  // and resources are records the generator cannot map yet (a Map, a
+  // Length-or-number union, an embed callback).
   "MarkdownView",
   "DOCUMENT_LOOK",
   // G1.3: an event's synchronous reply (Wrench's KeyDown/MouseDown
@@ -154,6 +151,8 @@ export const G1_DEFERRED: readonly string[] = [
   "TextControl.onKeyDown",
   "TextControl.onKey",
   // G1.5: style refinements take a builder callback; they become values.
+  // A run's link hover (styled-text.ts) is the same shape.
+  "Run.hover",
   "Widget.hover",
   "Widget.parentHover",
   "Widget.active",

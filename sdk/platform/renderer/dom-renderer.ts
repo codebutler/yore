@@ -6,6 +6,7 @@ import { WINDOW_BODY_LAYOUT } from "./frame-defaults.ts";
 import { domFontFamily } from "./dom-fonts.ts";
 import { MONO_FONT_STACK } from "../font-assets.ts";
 import { prefersDarkMode } from "../preferences.ts";
+import { themeChannelVar } from "./theme-channel.ts";
 import { supportsTextSelection } from "../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
 //
@@ -1339,9 +1340,7 @@ function color(value: ThemeColor): string {
     return `rgb(${red} ${green} ${blue} / ${value.opacity})`;
   }
   if ("opacity" in value) {
-    const name =
-      value.token === "foreground" ? "fg" : value.token === "background" ? "bg" : value.token;
-    return `rgb(var(--c-${name}) / ${value.opacity})`;
+    return `rgb(var(${themeChannelVar(value.token)}) / ${value.opacity})`;
   }
   return `var(--bg-${value.token})`;
 }
@@ -1371,9 +1370,7 @@ function resolvedCanvasColor(element: HTMLCanvasElement, value: ThemeColor): str
     styles.getPropertyValue(name).trim() ||
     getComputedStyle(element.ownerDocument.documentElement).getPropertyValue(name).trim();
   if ("opacity" in value) {
-    const name =
-      value.token === "foreground" ? "fg" : value.token === "background" ? "bg" : value.token;
-    const channels = token(`--c-${name}`);
+    const channels = token(themeChannelVar(value.token));
     return channels ? `rgb(${channels} / ${value.opacity})` : "transparent";
   }
   if ("token" in value) {

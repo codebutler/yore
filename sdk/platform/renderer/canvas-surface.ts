@@ -6,6 +6,7 @@ import type { CanvasImage } from "./canvas-values-contract.ts";
 import { registerCanvasWorkerTransfer } from "../canvas.ts";
 import { MONO_FONT_STACK } from "../font-assets.ts";
 import { prefersDarkMode } from "../preferences.ts";
+import { themeChannelVar } from "./theme-channel.ts";
 import {
   HOST_PRESENTED_EVENT,
   hostsEnabled,
@@ -30,9 +31,7 @@ function resolveCanvasColor(element: HTMLCanvasElement, value: ThemeColor): stri
     return resolveCanvasColor(element, prefersDarkMode() ? value.dark : value.light);
   const styles = getComputedStyle(element);
   if ("opacity" in value && "token" in value) {
-    const name =
-      value.token === "foreground" ? "fg" : value.token === "background" ? "bg" : value.token;
-    const channels = styles.getPropertyValue(`--c-${name}`).trim();
+    const channels = styles.getPropertyValue(themeChannelVar(value.token)).trim();
     return channels ? `rgb(${channels} / ${value.opacity})` : "transparent";
   }
   if (value.token === "inherit") return styles.color;

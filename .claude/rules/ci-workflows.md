@@ -67,6 +67,13 @@ long-hold heavy jobs can never block the PR path:
 (`namespace-profile-xl` — 32 / 64 — exists as headroom for a future very heavy
 build; nothing routes to it yet.)
 
+**Correction (measured 2026-09-24, #1098):** `ci.yml`'s two check jobs now
+run on the self-hosted lima pool (`runs-on: [self-hosted, linux, ARM64,
+lima]`), not Namespace. The `xs`/`xxs` in `check (checks, xs)` is only a name.
+They share the lima VM's CPUs with the e2e emulator jobs, so a unit test's
+wall time there can be several times its time on an idle 2-CPU box. Size
+test timeouts for that (see the Wren tests' comments).
+
 **Queue depth on a shared profile matters more than any individual job's
 runtime.** `lint`/`typecheck`/`test` used to be three separate matrix jobs all
 targeting `xs`; each finishes in under a minute of real work, but every
@@ -261,6 +268,18 @@ serially once. Two rules came out of building it:
   summary, and the hung job's buffered output never printed (#1098 lost three
   runs to the wall that way). A job past the bound is killed with its process group and
   reported with what it printed. Don't raise the bound to make a slow job pass.
+- **Wait on the guest's own signal, never on a quiet screen or a timer.**
+  The runner shares a Mac with every local agent (host load average ~75
+  measured during #1132), so any fixed sleep or "screen stopped changing"
+  probe eventually loses. A QEMU guest runs qemu-guest-agent: boot is done
+  when it answers a resync, and commands go through guest-exec
+  (qemu-audio.mjs, qemu-vnet.mjs). A console v86 guest has no agent: use
+  `scripts/e2e/lib/guest-console.mjs` — `waitForShell()` retries one
+  idempotent command until its result reaches the host over the 9p
+  automount, then every other command is typed ONCE and reports completion
+  through a file it writes to `/mnt/Home`. Never re-type a non-idempotent
+  command on a timer: the extra copies run later (v86-clipboard's
+  `GOT:GOT:GOT:GOT:clip-out-…` was exactly that).
 - **"Passes alone, fails in parallel" is a race, not load.** Contention only
   widens a window that is already there. keyed-prefix-slaac's `Error: rst` was
   `vnet.enable()`/`disable()` overlapping boot's `restore()`, which left the

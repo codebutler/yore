@@ -1,0 +1,123 @@
+apps/amp/index.ts
+  s_4870583864100c::t_7744214709eb54 43,107
+apps/buzz/scripts/index.ts
+  s_4870583864100c::t_bc86fa6ed22d78 47
+apps/executor/executor-window.ts
+  s_4870583864100c::t_a0ddda81914abb 249
+apps/help/wren-examples.test.ts
+  s_4870583864100c::t_95553769e11fec 40-41,210,229
+apps/spin/store.ts
+  s_4870583864100c::t_ea3c4d20ca6c85 25,58,62,186,188,213,215,418-419,421,423
+apps/spin/view.ts
+  s_4870583864100c::t_b8505cbf5d993a 85,414,422
+apps/stickies/index.ts
+  s_4870583864100c::t_604edf1ee30f88 32,35,164,409,715
+apps/stickies/store.ts
+  s_4870583864100c::t_76d10f9dd3fa1c 13-14,19,37
+apps/surf/store.ts
+  s_4870583864100c::t_307c95e0c6f6e4 173,196,198,235-236,238,247
+apps/usage/store.ts
+  s_4870583864100c::t_83829b14f80e97 27,47,70,84,86,126
+apps/wine/wine-worker-shell.ts
+  s_4870583864100c::t_7a2f6b44811e54 215-216
+docs/wren/SIGNATURES.md
+  s_4870583864100c::t_eb18afe6e28c63 126-128,133-136,138-144,147-148,152-155,157-158,162,165-168,173,183,196,200-201,203,216,230,234-240,261,281
+sdk/lib/sh/internal/ash/desktop.ts
+  s_4870583864100c::t_9ca75fc13b7437 55
+sdk/lib/wasm-fs.ts
+  s_4870583864100c::t_351149252bdf97 45,414
+sdk/lib/wasm-fs/internal/vfs-backing.ts
+  s_4870583864100c::t_81e2e6e73b1f4d 67
+sdk/system/files.ts
+  s_4870583864100c::t_eeaaf934857923 50-52,65,67,76,86,122,144,362-363,366,370,415,487,508,552,574,587,601,611,635,763,810,829,846,914,944,953,974,978,1010,1030,1066,1109,1208,1222,1348,1394,1406,1413,1424,1457,1479,1483,1552,1599,1603,1616,1734
+sdk/system/files/internal/backends/host-fs.ts
+  s_4870583864100c::t_8ea0b48ae5076b 9,91
+sdk/system/files/internal/boot.ts
+  s_4870583864100c::t_e3696c8e095607 11,18
+sdk/system/files/internal/changes.ts
+  s_4870583864100c::t_67331cbbfc1655 11,15,34,51
+sdk/system/files/internal/entries.ts
+  s_4870583864100c::t_72b2116383ce5b 24,39,44,64,155,161
+sdk/system/files/internal/file-handlers.ts
+  s_4870583864100c::t_f2e6cc39d74661 27
+sdk/system/files/internal/icons.ts
+  s_4870583864100c::t_d838fbaf8421e4 1,9,11-12
+sdk/system/files/internal/open-write.ts
+  s_4870583864100c::t_a39f543a8b6911 42,140,165,203
+sdk/system/files/internal/static-fs.ts
+  s_4870583864100c::t_a18f11d9288021 27,48,58,65
+sdk/system/files/internal/user-fs.ts
+  s_4870583864100c::t_342527b59c961c 80,82,89,381
+sdk/system/files/internal/versions-policy.ts
+  s_4870583864100c::t_e278397ebb2ae0 12,29
+sdk/system/icons.ts
+  s_4870583864100c::t_90b34ef5799365 46,102
+sdk/system/neighbors/internal/host.ts
+  s_4870583864100c::t_9b520a2a58a736 20,60,86,234,254,263,265,277,279,289,291
+sdk/system/packages.ts
+  s_4870583864100c::t_a254fdf3fc4ad9 447
+sdk/system/packages/internal/linux-channel.ts
+  s_4870583864100c::t_4d323cdb624485 292
+sdk/system/scripting/internal/droplet-manifest.ts
+  s_4870583864100c::t_4e9f69daa3c8b9 93,101
+sdk/system/scripting/internal/vfs-script-events.ts
+  s_4870583864100c::t_f90484d70db846 23,46
+sdk/system/sync/internal/engine.ts
+  s_4870583864100c::t_87222f68ebc5fc 5,45
+sdk/system/web/internal/host.ts
+  s_4870583864100c::t_773fb7020eae8c 57,144,146,170,172,215,217,226
+sdk/system/web/internal/local-gateway.ts
+  s_4870583864100c::t_49a2cd170b6c25 28,64,66,109,165-166,168,177
+sdk/wren/generated/system/files/FileChange.ts
+  s_4870583864100c::t_0c2e6b840612a5 7,9
+sdk/wren/generated/system/files/FileEntry.ts
+  s_4870583864100c::t_8189fdd89cb286 6,8,10,23
+sdk/wren/generated/system/files/FileIcon.ts
+  s_4870583864100c::t_b6f838d89f6434 7,9
+sdk/wren/generated/system/files/FileWatch.ts
+  s_4870583864100c::t_4cf5b8a4b3829c 7,9
+sdk/wren/generated/system/files/FileWriter.ts
+  s_4870583864100c::t_3af96c0be2833a 7,9
+sdk/wren/generated/system/files/Files.ts
+  s_4870583864100c::t_79a3b78f4bd2fe 6-8,11-12,45-46,54-55,62,97,131,149-150,172,207,215,223,231,253,261,285,293,324,355,370,396,443,451,478
+sdk/wren/generated/system/files/StoredRecord.ts
+  s_4870583864100c::t_3dfa491e0c001a 6,23
+sdk/wren/generated/system/files/host.ts
+  s_4870583864100c::t_a0cd0dba269f37 9,17,54-55,77
+sdk/wren/generated/system/files/index.ts
+  s_4870583864100c::t_aa1fb29ff29aea 7-10,13,18-21,24,28,35-38,41
+sdk/wren/stdlib/json-parser.wren
+  s_4870583864100c::t_62dc56c7ad5dc1 19,91
+shell/desktop/index.ts
+  s_4870583864100c::t_2c691561dcd538 39,85
+shell/file-manager/folder-view.ts
+  s_4870583864100c::t_6296c6ff8d75c4 97
+shell/file-manager/icon-menu.ts
+  s_4870583864100c::t_09ffde21952eab 18,55
+shell/file-manager/path-bar.ts
+  s_4870583864100c::t_7dd5e3f39e11fb 6,213
+shell/file-manager/places-tree.ts
+  s_4870583864100c::t_742ff7be9c1d34 27,165
+shell/run-dialog.ts
+  s_4870583864100c::t_13c89bcf68574b 23,38,169,177
+shell/taskbar/quick-launch.ts
+  s_4870583864100c::t_ac0f19c0fdb73c 12,16
+shell/taskbar/start-menu.ts
+  s_4870583864100c::t_35d839514c316b 61,78,313,329,340,350,364
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "67d94658cc5d2836c240bb229f499515983fe301",
+  "prompts": {},
+  "sessions": {
+    "s_4870583864100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f292d62-06bb-4c10-b9b6-56a69ecf1e83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

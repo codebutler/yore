@@ -373,8 +373,14 @@ export type WidgetKind =
   | "wasm4-console"
   | "vector-canvas";
 
+/** A length: pixels, ems, characters, a percentage of the parent, a share of the viewport, a fraction of a grid, or a keyword (auto, fill, content). */
 export type Length =
-  | { readonly unit: "px"; readonly value: number }
+  | {
+      /** The length's unit ("px", "em", "percent"…) or keyword ("auto", "fill"). */
+      readonly unit: "px";
+      /** The number of units. */
+      readonly value: number;
+    }
   | { readonly unit: "em"; readonly value: number }
   | { readonly unit: "character"; readonly value: number }
   | { readonly unit: "percent"; readonly value: number }
@@ -383,12 +389,16 @@ export type Length =
   | { readonly unit: "fraction"; readonly value: number }
   | {
       readonly unit: "calculation";
+      /** A calculation's first length. */
       readonly left: Length;
+      /** A calculation's "add" or "subtract". */
       readonly operator: "add" | "subtract";
+      /** A calculation's second length. */
       readonly right: Length;
     }
   | {
       readonly unit: "environment";
+      /** The safe-area inset an environment length names. */
       readonly name:
         | "safe-area-inset-top"
         | "safe-area-inset-right"
@@ -482,7 +492,9 @@ export interface LayoutState {
 }
 
 export interface RgbColor {
+  /** Red, green and blue, each from 0 to 255. */
   readonly rgb: readonly [number, number, number];
+  /** How opaque, from 0 to 1. */
   readonly opacity: number;
 }
 
@@ -499,8 +511,10 @@ export interface WindowFramePaperAppearance {
   readonly palette: WindowFramePaperPalette;
 }
 
+/** A colour a widget paints: a theme token (accent, foreground…, with an opacity), a mix of two, a light/dark pair, or a fixed RGB. */
 export type ThemeColor =
   | {
+      /** The theme colour's name ("accent", "foreground", "window"…). */
       readonly token:
         | "accent"
         | "background"
@@ -509,10 +523,12 @@ export type ThemeColor =
         | "success"
         | "danger"
         | "share";
+      /** How opaque, from 0 to 1. */
       readonly opacity: number;
     }
   | { readonly token: "window" | "button" | "input" | "inherit" }
   | {
+      /** The two colours a mix blends. */
       readonly mix: readonly [ThemeColor, ThemeColor];
       /** Fraction contributed by the first color, from 0 through 1. */
       readonly ratio: number;
@@ -524,7 +540,9 @@ export type ThemeColor =
  *  in dark mode. The renderer picks the half when it paints, so a mode switch
  *  repaints it without the widget being told. Neither half is `inherit`. */
 export interface AdaptiveColor {
+  /** The colour in light mode. */
   readonly light: ThemeColor;
+  /** The colour in dark mode. */
   readonly dark: ThemeColor;
 }
 
@@ -1618,12 +1636,19 @@ export type RenderPatch =
   | { readonly type: "release"; readonly id: WidgetId; readonly preserve: true }
   | { readonly type: "dispose"; readonly id: WidgetId };
 
+/** A rectangle in pixels: its left and top, its width and height. */
 export interface Rect {
+  /** The left edge, in pixels. */
   readonly left: number;
+  /** The top edge, in pixels. */
   readonly top: number;
+  /** The right edge, in pixels. */
   readonly right: number;
+  /** The bottom edge, in pixels. */
   readonly bottom: number;
+  /** The width, in pixels. */
   readonly width: number;
+  /** The height, in pixels. */
   readonly height: number;
 }
 
@@ -1807,10 +1832,15 @@ export type RenderResult =
   | { readonly type: "slide"; readonly result: SlideResult }
   | { readonly type: "pdf-viewer-surface"; readonly surface: PdfViewerSurface };
 
+/** The modifier keys held during an event: shift, ctrl, alt and meta. */
 export interface EventModifiers {
+  /** Whether Shift was held. */
   readonly shift: boolean;
+  /** Whether Alt (Option) was held. */
   readonly alt: boolean;
+  /** Whether Control was held. */
   readonly ctrl: boolean;
+  /** Whether Meta (Command) was held. */
   readonly meta: boolean;
 }
 
@@ -1821,14 +1851,23 @@ export type WidgetEvent =
       readonly event: WindowFrameEvent;
     }
   | {
+      /** The kind of event. */
       readonly type: "press";
+      /** The widget's id. */
       readonly id: WidgetId;
+      /** Which mouse button: 0 the main one, 1 the middle, 2 the secondary. */
       readonly button: number;
+      /** Where the pointer was, in pixels from the left of the window. */
       readonly clientX: number;
+      /** Where the pointer was, in pixels from the top of the window. */
       readonly clientY: number;
+      /** How many clicks in a row this one completes (2 for a double-click). */
       readonly clickCount: number;
+      /** What pointed: "mouse", "pen" or "touch". */
       readonly pointerType?: "mouse" | "touch" | "pen" | "unknown";
+      /** The widget's rectangle when it happened. */
       readonly bounds: Rect;
+      /** The modifier keys held. */
       readonly modifiers: EventModifiers;
     }
   | {
@@ -1857,16 +1896,27 @@ export type WidgetEvent =
     }
   | { readonly type: "submit"; readonly id: WidgetId }
   | {
+      /** The kind of event. */
       readonly type: "key";
+      /** The widget's id. */
       readonly id: WidgetId;
+      /** Whether the key went "down" or "up". */
       readonly kind: "down" | "up";
+      /** The key's value ("a", "Enter", "ArrowUp"). */
       readonly key: string;
+      /** The physical key ("KeyA", "Enter"), whatever the layout. */
       readonly code: string;
+      /** The key's number (65 for A), 0 when the platform has none. */
       readonly keyCode?: number;
+      /** Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2 right, 3 keypad. */
       readonly location?: number;
+      /** Whether the focus is in a text field. */
       readonly inText?: boolean;
+      /** Whether the key is repeating because it is held down. */
       readonly repeat: boolean;
+      /** Whether an input method is composing text. */
       readonly composing: boolean;
+      /** The modifier keys held. */
       readonly modifiers: EventModifiers;
     }
   | { readonly type: "focus"; readonly id: WidgetId; readonly focused: boolean }
@@ -2256,9 +2306,13 @@ export type WidgetEvent =
       readonly height: number;
     }
   | {
+      /** The kind of event. */
       readonly type: "resize";
+      /** The widget's id. */
       readonly id: WidgetId;
+      /** The width, in pixels. */
       readonly width: number;
+      /** The height, in pixels. */
       readonly height: number;
     }
   | {
@@ -2287,14 +2341,23 @@ export type WidgetEvent =
       readonly modifiers: EventModifiers;
     }
   | {
+      /** The kind of event. */
       readonly type: "wheel";
+      /** The widget's id. */
       readonly id: WidgetId;
+      /** How far the wheel scrolled sideways. */
       readonly deltaX: number;
+      /** How far the wheel scrolled up or down. */
       readonly deltaY: number;
+      /** The length's unit ("px", "em", "percent"…) or keyword ("auto", "fill"). */
       readonly unit: "pixel" | "line" | "page";
+      /** Where the pointer was, in pixels from the left of the window. */
       readonly clientX: number;
+      /** Where the pointer was, in pixels from the top of the window. */
       readonly clientY: number;
+      /** The widget's rectangle when it happened. */
       readonly bounds: Rect;
+      /** The modifier keys held. */
       readonly modifiers: EventModifiers;
     }
   | {

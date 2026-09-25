@@ -9,7 +9,7 @@ const self = defineValue("Color", {
   wire: "std/color.Color",
   description:
     'A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair that differs in light and dark mode.',
-  fields: { token: t.string, light: t.string, dark: t.string, isTheme: t.bool, isAdaptive: t.bool },
+  fields: {},
 });
 export const Color = defineValue("Color", {
   module: "std/color",

@@ -4,11 +4,12 @@
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Dialog } from "./Dialog.ts";
 import { ProgressDialog } from "./ProgressDialog.ts";
-export { Dialog, ProgressDialog };
+import { CustomDialog } from "./CustomDialog.ts";
+export { Dialog, ProgressDialog, CustomDialog };
 
-/** `import "system/dialog" for Dialog, ProgressDialog` */
+/** `import "system/dialog" for Dialog, ProgressDialog, CustomDialog` */
 export const MODULE = {
   path: "system/dialog",
   file: "sdk/system/dialog.ts",
-  descriptors: [Dialog, ProgressDialog] as readonly AnyDesc[],
+  descriptors: [Dialog, ProgressDialog, CustomDialog] as readonly AnyDesc[],
 } as const;

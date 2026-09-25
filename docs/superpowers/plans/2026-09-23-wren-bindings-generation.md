@@ -260,6 +260,14 @@ oxfmt before writing, so `format:check` passes on it too.
 
 ### 5.2 Widgets: from a class to a Wren class
 
+> **Amended 2026-09-25** ([2026-09-25-wrench-g1.md](./2026-09-25-wrench-g1.md)
+> § 0–§ 1): layout and paint are NOT the designer's. Every public member of
+> every widget is generated (the "one public API" rule), fluent members stay
+> fluent in Wren, a one-parameter fluent setter is also a property when
+> TypeScript has a reader, and what is not generated yet is listed in the
+> temporary `sdk/wren/gen/g1-deferred.ts`, not tagged. The table below
+> stands where it does not contradict that.
+
 **Selection.** Every export of `sdk/gui/toolkit.ts` whose declaration is a
 class extending `Widget` (transitively, through re-export aliases) is
 generated, unless its class JSDoc carries `@wren-hidden`. `Widget` and

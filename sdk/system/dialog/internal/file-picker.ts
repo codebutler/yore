@@ -406,14 +406,13 @@ export async function pickPath({
     // save-mode default name is already present.
     primaryEnabled: mode === "save" ? !!defaultName.trim() : false,
   });
-  // `.primary` is live the instant `customDialog(...)` returns (see
-  // sdk/system/dialog.js) — every closure above that reads `primaryCtl` only runs
-  // later, on user interaction, so this assignment always lands first.
-  // customDialog's returned promise carries the live `.primary` handle
-  // (see the module comment above) — recover it structurally.
-  primaryCtl = (
-    dlg as unknown as { primary: { setEnabled: (v: boolean) => void; accept: () => void } }
-  ).primary;
+  // The dialog is live the instant `customDialog(...)` returns — every
+  // closure above that reads `primaryCtl` only runs later, on user
+  // interaction, so this assignment always lands first.
+  primaryCtl = {
+    setEnabled: (v: boolean) => dlg.setPrimaryEnabled(v),
+    accept: () => dlg.accept(),
+  };
   // A withdrawn picker never answers, so what follows the await never runs:
   // release the key handler and the view here instead.
   const withdrawn = () => {
@@ -421,7 +420,7 @@ export async function pickPath({
     view.destroy();
   };
   signal?.addEventListener("abort", withdrawn, { once: true });
-  const ok = await dlg;
+  const ok = await dlg.result();
   signal?.removeEventListener("abort", withdrawn);
   offKeyNav();
   // Read before destroy() drops the column stack.

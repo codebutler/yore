@@ -6,6 +6,621 @@ when it is stale. Change the TypeScript, then regenerate — never this file. Ea
 line is the canonical Wren signature, the host method it reaches (`(Wren)`:
 answered in the VM), and its types. See `.claude/rules/wren.md` § Bindings.
 
+## AxisSizing (value, import "gui/sizing")
+
+How one axis of a widget is sized: fixed (a size), hug (its content's size) or fill (its container's space), with optional min and max.
+
+- `mode` — `mode: string`. "fixed", "hug" or "fill".
+- `size` — `size: num?`. A fixed size, in pixels.
+- `min` — `min: num?`. The smallest size, in pixels.
+- `max` — `max: num?`. The largest size, in pixels.
+- `share` — `share: num?`. A Fill child's share of the free space (2 takes twice what 1 takes).
+
+## Heading (class is Widget, import "gui/toolkit")
+
+A heading, level 1 (largest) to 6.
+
+- `static new(_)` (Wren) — `new(level: int)`. Makes a heading of a level (1 to 6), with its text.
+- `static new(_,_)` (Wren) — `new(level: int, text: string?)`. Makes a heading of a level (1 to 6), with its text.
+
+## Fieldset (class is Widget, import "gui/toolkit")
+
+A bordered group of related controls, with a Legend as its caption.
+
+- `static new()` (Wren) — `new()`. Makes an empty group.
+
+## Legend (class is Widget, import "gui/toolkit")
+
+The caption of a Fieldset.
+
+- `static new()` (Wren) — `new()`. Makes a caption.
+- `static new(_)` (Wren) — `new(text: string?)`. Makes a caption.
+
+## Radio (class is CheckControl, import "gui/toolkit")
+
+One of a set of options, only one of which is on: the radios with the same group name are a set.
+
+- `static new()` (Wren) — `new()`. Makes a radio, on or off.
+- `static new(_)` (Wren) — `new(checked: bool?)`. Makes a radio, on or off.
+- `group(_)` → `gui/toolkit.Radio.group` — `group(value: string)`. Sets the name of the set this radio belongs to.
+
+## Progress (class is Widget, import "gui/toolkit")
+
+A progress bar: how much of a task is done, or an animated bar when that is unknown.
+
+- `static new()` (Wren) — `new()`. Makes a progress bar at a value out of max (null: unknown, animated).
+- `static new(_)` (Wren) — `new(value: num?)`. Makes a progress bar at a value out of max (null: unknown, animated).
+- `static new(_,_)` (Wren) — `new(value: num?, max: num?)`. Makes a progress bar at a value out of max (null: unknown, animated).
+- `value` (Wren) — `value: num`. Sets how much is done, out of max (null: unknown, animated).
+- `value=(_)` (Wren) — `value=(value: num)`. Sets how much is done, out of max (null: unknown, animated).
+- `value()` → `gui/toolkit.Progress.value` — `value()`. Sets how much is done, out of max (null: unknown, animated).
+- `value(_)` → `gui/toolkit.Progress.value` — `value(value: num?)`. Sets how much is done, out of max (null: unknown, animated).
+- `chunky()` → `gui/toolkit.Progress.chunky` — `chunky()`. Draws the bar as chunky blocks.
+- `fraction(_)` → `gui/toolkit.Progress.fraction` — `fraction(value: num)`. Sets how much is done as a fraction, from 0 to 1.
+- `isIndeterminate()` → `gui/toolkit.Progress.isIndeterminate` — `isIndeterminate() → bool`. Whether how much is done is unknown.
+- `getValue()` → `gui/toolkit.Progress.getValue` — `getValue() → num`. How much is done, out of max (0 while unknown).
+
+## Slider (class is Widget, import "gui/toolkit")
+
+A slider: the user drags its thumb (or uses the arrow keys) to pick a number in a range.
+
+- `static new()` (Wren) — `new()`. Makes a slider at a value, between min and max, moving in steps of step.
+- `static new(_)` (Wren) — `new(valueOrOpts: (num | {min: num, max: num, step: num?})?)`. Makes a slider at a value, between min and max, moving in steps of step.
+- `static new(_,_)` (Wren) — `new(valueOrOpts: (num | {min: num, max: num, step: num?})?, min: num?)`. Makes a slider at a value, between min and max, moving in steps of step.
+- `static new(_,_,_)` (Wren) — `new(valueOrOpts: (num | {min: num, max: num, step: num?})?, min: num?, max: num?)`. Makes a slider at a value, between min and max, moving in steps of step.
+- `static new(_,_,_,_)` (Wren) — `new(valueOrOpts: (num | {min: num, max: num, step: num?})?, min: num?, max: num?, step: num?)`. Makes a slider at a value, between min and max, moving in steps of step.
+- `value` (Wren) — `value: num`. Moves the thumb to a value.
+- `value=(_)` (Wren) — `value=(value: num)`. Moves the thumb to a value.
+- `vertical()` → `gui/toolkit.Slider.vertical` — `vertical()`. Stand the slider up: the track runs bottom (min) to top (max). The declared axis is shared state — renderers realize genuinely vertical geometry, hit testing and focus from it — and it is announced as `aria-orientation`. Keys mean the same in both axes (Up/Right increase, Down/Left decrease, PageUp/PageDown, Home/End).
+- `vertical(_)` → `gui/toolkit.Slider.vertical` — `vertical(on: bool?)`. Stand the slider up: the track runs bottom (min) to top (max). The declared axis is shared state — renderers realize genuinely vertical geometry, hit testing and focus from it — and it is announced as `aria-orientation`. Keys mean the same in both axes (Up/Right increase, Down/Left decrease, PageUp/PageDown, Home/End).
+- `pageStep(_)` → `gui/toolkit.Slider.pageStep` — `pageStep(step: num)`. How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.
+- `orientation(_)` → `gui/toolkit.Slider.orientation` — `orientation(orientation: "horizontal" | "vertical")`. Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).
+- `value(_)` → `gui/toolkit.Slider.value` — `value(value: num)`. Moves the thumb to a value.
+- `getValue()` → `gui/toolkit.Slider.getValue` — `getValue() → num`. The value the slider shows.
+- `onInput(_)` → `gui/toolkit.Slider.onInput` — `onInput(fn: Fn(e))`. The user moved the thumb: the new value.
+
+## Widget (class is WidgetNode, import "gui/toolkit")
+
+The base of every widget: its text, children, layout, colours and input events.
+
+- `text` (Wren) — `text: string | List<string>`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
+- `text=(_)` (Wren) — `text=(value: string | List<string>)`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
+- `hidden` (Wren) — `hidden: bool`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
+- `hidden=(_)` (Wren) — `hidden=(value: bool)`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
+- `rect()` → `gui/toolkit.Widget.rect` — `rect() → Rect`. Where the widget is and how big, in pixels, as it was last laid out.
+- `child(_)` → `gui/toolkit.Widget.child` — `child(child: WidgetNode)`. Puts a widget inside this one, after its other children.
+- `addChildren(_)` → `gui/toolkit.Widget.addChildren` — `addChildren(children: List<WidgetNode>)`. Puts each widget of a list inside this one, after its other children.
+- `children(_)` → `gui/toolkit.Widget.children` — `children(children: List<WidgetNode>)`. Puts each widget of a list inside this one, in order.
+- `text(_)` → `gui/toolkit.Widget.text` — `text(value: string | List<string>)`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
+- `getText()` → `gui/toolkit.Widget.getText` — `getText() → string`. The text the widget shows, without its styling ("" when it has none).
+- `tooltip(_)` → `gui/toolkit.Widget.tooltip` — `tooltip(value: string)`. Sets the text shown when the pointer rests on the widget.
+- `tabKey(_)` → `gui/toolkit.Widget.tabKey` — `tabKey(mode: "traverse" | "input")`. Declare who executes an unmodified Tab / Shift+Tab press while this control holds focus.
+- `focusStop()` → `gui/toolkit.Widget.focusStop` — `focusStop()`. Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in document order like any form control. For capability widgets (code and rich-text editors, terminals) whose focusable native peer lives inside the renderer — the renderer forwards the focus there and reports it back, so the widget, not its internals, is the stop.
+- `ariaLabel(_)` → `gui/toolkit.Widget.ariaLabel` — `ariaLabel(value: string)`. Sets the name a screen reader says for the widget.
+- `dialogNote()` → `gui/toolkit.Widget.dialogNote` — `dialogNote()`. Secondary explainer text under a dialog's primary message.
+- `flexRow()` → `gui/toolkit.Widget.flexRow` — `flexRow()`. Lays the widget's children out left to right, centred vertically.
+- `flexCol()` → `gui/toolkit.Widget.flexCol` — `flexCol()`. Lays the widget's children out top to bottom.
+- `items(_)` → `gui/toolkit.Widget.items` — `items(value: "start" | "center" | "end" | "stretch" | "baseline")`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
+- `alignSelf(_)` → `gui/toolkit.Widget.alignSelf` — `alignSelf(value: "start" | "center" | "end" | "stretch" | "baseline" | "auto")`. Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.
+- `justify(_)` → `gui/toolkit.Widget.justify` — `justify(value: "start" | "center" | "end" | "between" | "around")`. Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".
+- `fill()` → `gui/toolkit.Widget.fill` — `fill()`. Makes the widget fill its parent's width and height.
+- `widthSizing(_)` → `gui/toolkit.Widget.widthSizing` — `widthSizing(value: "fill" | "hug" | AxisSizing)`. How wide this widget is, Figma-style: `Sizing.fixed(120)`, `"hug"` (its content's width) or `"fill"` (its container's space — a share of the free space along a row, stretched across a column, between its left/right offsets when positioned). The value is resolved against the container again whenever either changes (sdk/gui/sizing.ts).
+- `heightSizing(_)` → `gui/toolkit.Widget.heightSizing` — `heightSizing(value: "fill" | "hug" | AxisSizing)`. How tall this widget is — see `widthSizing`.
+- `grow()` → `gui/toolkit.Widget.grow` — `grow()`. Lets the widget grow to take a share of its row's or column's free space (2 takes twice what 1 takes).
+- `grow(_)` → `gui/toolkit.Widget.grow` — `grow(value: num?)`. Lets the widget grow to take a share of its row's or column's free space (2 takes twice what 1 takes).
+- `shrink()` → `gui/toolkit.Widget.shrink` — `shrink()`. Lets the widget shrink when its row or column is too small (0: never).
+- `shrink(_)` → `gui/toolkit.Widget.shrink` — `shrink(value: num?)`. Lets the widget shrink when its row or column is too small (0: never).
+- `flexNone()` → `gui/toolkit.Widget.flexNone` — `flexNone()`. Keeps the widget at its own size: it neither grows nor shrinks.
+- `flex(_)` → `gui/toolkit.Widget.flex` — `flex(value: string)`. CSS-compatible shorthand kept at the semantic API boundary for existing fluent app code. The renderer still receives closed layout values.
+- `w(_)` → `gui/toolkit.Widget.w` — `w(value: string | num | Length)`. Sets the width: a number of pixels, or a Length.
+- `h(_)` → `gui/toolkit.Widget.h` — `h(value: string | num | Length)`. Sets the height: a number of pixels, or a Length.
+- `minW(_)` → `gui/toolkit.Widget.minW` — `minW(value: string | num | Length)`. Sets the smallest width the widget may have.
+- `minH(_)` → `gui/toolkit.Widget.minH` — `minH(value: string | num | Length)`. Sets the smallest height the widget may have.
+- `maxW(_)` → `gui/toolkit.Widget.maxW` — `maxW(value: string | num | Length)`. Sets the largest width the widget may have.
+- `maxH(_)` → `gui/toolkit.Widget.maxH` — `maxH(value: string | num | Length)`. Sets the largest height the widget may have.
+- `gap(_)` → `gui/toolkit.Widget.gap` — `gap(value: num)`. Sets the space between the children, in pixels.
+- `p(_)` → `gui/toolkit.Widget.p` — `p(value: num)`. Sets the padding on all four sides, in pixels.
+- `padding(_)` → `gui/toolkit.Widget.padding` — `padding(value: num)`. Sets the padding on all four sides, in pixels (the same as p).
+- `padX(_)` → `gui/toolkit.Widget.padX` — `padX(value: num)`. Sets the padding on the left and right, in pixels.
+- `padY(_)` → `gui/toolkit.Widget.padY` — `padY(value: num)`. Sets the padding on the top and bottom, in pixels.
+- `m(_)` → `gui/toolkit.Widget.m` — `m(value: num)`. Sets the margin on all four sides, in pixels.
+- `margin(_)` → `gui/toolkit.Widget.margin` — `margin(value: num)`. Sets the margin on all four sides, in pixels (the same as m).
+- `marginX(_)` → `gui/toolkit.Widget.marginX` — `marginX(value: num)`. Sets the margin on the left and right, in pixels.
+- `marginY(_)` → `gui/toolkit.Widget.marginY` — `marginY(value: num)`. Sets the margin on the top and bottom, in pixels.
+- `wrap()` → `gui/toolkit.Widget.wrap` — `wrap()`. Lets a row's children wrap onto more lines when they do not fit.
+- `scrollX()` → `gui/toolkit.Widget.scrollX` — `scrollX()`. Scrolls the widget's content sideways when it is wider than the widget.
+- `scrollY()` → `gui/toolkit.Widget.scrollY` — `scrollY()`. Scrolls the widget's content up and down when it is taller than the widget.
+- `scroll()` → `gui/toolkit.Widget.scroll` — `scroll()`. Scrolls the widget's content both ways when it does not fit.
+- `pageBreakBefore()` → `gui/toolkit.Widget.pageBreakBefore` — `pageBreakBefore()`. When this widget is printed as part of a larger subtree, start it on a new page. Fragmentation only — nothing changes on screen.
+- `pageBreakBefore(_)` → `gui/toolkit.Widget.pageBreakBefore` — `pageBreakBefore(on: bool?)`. When this widget is printed as part of a larger subtree, start it on a new page. Fragmentation only — nothing changes on screen.
+- `lineAlign(_)` → `gui/toolkit.Widget.lineAlign` — `lineAlign(value: "top" | "middle" | "bottom" | num)`. Where this inline box sits on its line, or a table cell's content in its row (an em number shifts a baseline-tuned glyph). To place a box's own text between its top and bottom, use `verticalAlignment`.
+- `verticalAlignment(_)` → `gui/toolkit.Widget.verticalAlignment` — `verticalAlignment(value: "top" | "middle" | "bottom")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
+- `rounded(_)` → `gui/toolkit.Widget.rounded` — `rounded(value: num)`. Rounds the widget's corners, by a radius in pixels.
+- `border(_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
+- `border(_,_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor, width: num?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
+- `border(_,_,_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor, width: num?, pattern: ("solid" | "dashed" | "dotted")?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
+- `noBorder()` → `gui/toolkit.Widget.noBorder` — `noBorder()`. Removes the widget's border.
+- `color(_)` → `gui/toolkit.Widget.color` — `color(value: ThemeColor)`. Sets the colour of the widget's text.
+- `bg(_)` → `gui/toolkit.Widget.bg` — `bg(value: ThemeColor)`. Sets the widget's background colour.
+- `opacity(_)` → `gui/toolkit.Widget.opacity` — `opacity(value: num)`. Sets how opaque the widget is, from 0 (invisible) to 1.
+- `colorScheme()` → `gui/toolkit.Widget.colorScheme` — `colorScheme()`. Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.
+- `colorScheme(_)` → `gui/toolkit.Widget.colorScheme` — `colorScheme(mode: ("light" | "dark")?)`. Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.
+- `size(_)` → `gui/toolkit.Widget.size` — `size(value: string | num | Length)`. Sets the text size: pixels, a Length, or "inherit".
+- `weight(_)` → `gui/toolkit.Widget.weight` — `weight(value: "bold" | "normal" | "medium" | num)`. Sets the text weight: "normal", "medium", "bold" or a number (100 to 900).
+- `mono()` → `gui/toolkit.Widget.mono` — `mono()`. The system monospace face, untracked: the desktop's inherited letter-spacing would break column alignment and makes the browser drop the font's contextual alternates (Monaspace's texture healing). A `.letterSpacing()` after this still applies.
+- `codeFont()` → `gui/toolkit.Widget.codeFont` — `codeFont()`. `mono()` for program text; the same face and tracking.
+- `font(_)` → `gui/toolkit.Widget.font` — `font(value: string)`. Compatibility spelling for fluent callers that previously supplied a CSS font stack. Map known stacks to semantic renderer families.
+- `textAlign(_)` → `gui/toolkit.Widget.textAlign` — `textAlign(value: "center" | "left" | "right" | "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
+- `align(_)` → `gui/toolkit.Widget.align` — `align(value: "center" | "left" | "right" | "justify")`. Sets how the text lines up (the same as textAlign).
+- `ellipsis()` → `gui/toolkit.Widget.ellipsis` — `ellipsis()`. Ends text that does not fit with an ellipsis (…) instead of wrapping it.
+- `nowrap()` → `gui/toolkit.Widget.nowrap` — `nowrap()`. Keeps the widget's text on one line.
+- `normalWhitespace()` → `gui/toolkit.Widget.normalWhitespace` — `normalWhitespace()`. Explicitly use ordinary whitespace, overriding an inherited pre mode.
+- `verticalText()` → `gui/toolkit.Widget.verticalText` — `verticalText()`. Set text top to bottom — a sideways label on a vertical tab strip.
+- `strike()` → `gui/toolkit.Widget.strike` — `strike()`. Draws a line through the widget's text.
+- `underline()` → `gui/toolkit.Widget.underline` — `underline()`. Underlines the widget's text, in a colour if one is given.
+- `underline(_)` → `gui/toolkit.Widget.underline` — `underline(color: ThemeColor?)`. Underlines the widget's text, in a colour if one is given.
+- `italic()` → `gui/toolkit.Widget.italic` — `italic()`. Makes the widget's text italic.
+- `reorderItem(_)` → `gui/toolkit.Widget.reorderItem` — `reorderItem(id: string)`. Mark this widget as one stable item inside its nearest reorderable host.
+- `noDrag()` → `gui/toolkit.Widget.noDrag` — `noDrag()`. Prevent a nested affordance (for example a tab close button) from starting its ancestor reorder item's drag stream.
+- `hidden()` → `gui/toolkit.Widget.hidden` — `hidden()`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
+- `hidden(_)` → `gui/toolkit.Widget.hidden` — `hidden(value: bool?)`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
+- `setHidden()` → `gui/toolkit.Widget.setHidden` — `setHidden()`. Hides the widget, or shows it again given false (the same as hidden).
+- `setHidden(_)` → `gui/toolkit.Widget.setHidden` — `setHidden(value: bool?)`. Hides the widget, or shows it again given false (the same as hidden).
+- `isHidden()` → `gui/toolkit.Widget.isHidden` — `isHidden() → bool`. Whether the widget is hidden.
+- `inert()` → `gui/toolkit.Widget.inert` — `inert()`. Exclude this entire subtree from focus, interaction and accessibility, without changing its appearance or descendants' own enabled state.
+- `inert(_)` → `gui/toolkit.Widget.inert` — `inert(on: bool?)`. Exclude this entire subtree from focus, interaction and accessibility, without changing its appearance or descendants' own enabled state.
+- `tabIndex(_)` → `gui/toolkit.Widget.tabIndex` — `tabIndex(value: num)`. Sets the widget's place in the Tab order; -1 takes it out.
+- `onLink(_)` → `gui/toolkit.Widget.onLink` — `onLink(fn: Fn(e))`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
+- `onClick(_)` → `gui/toolkit.Widget.onClick` — `onClick(fn: Fn(e))`. The user clicked the widget (or pressed Enter or Space on it).
+- `onDoubleClick(_)` → `gui/toolkit.Widget.onDoubleClick` — `onDoubleClick(fn: Fn(e))`. The user double-clicked the widget.
+- `onRightClick(_)` → `gui/toolkit.Widget.onRightClick` — `onRightClick(fn: Fn(e))`. The user right-clicked the widget (or pressed the menu key on it).
+- `onKeyStroke(_)` → `gui/toolkit.Widget.onKeyStroke` — `onKeyStroke(fn: Fn(e))`. Key strokes on this widget or anything inside it (keys bubble from the focused widget), as immutable values. Return a response to consume.
+- `onFocusChange(_)` → `gui/toolkit.Widget.onFocusChange` — `onFocusChange(fn: Fn(e))`. Focus entering (true) or leaving (false) this widget or a descendant.
+- `onHoverChange(_)` → `gui/toolkit.Widget.onHoverChange` — `onHoverChange(fn: Fn(e))`. Report entry and exit without exposing the renderer's native event.
+- `onWheel(_)` → `gui/toolkit.Widget.onWheel` — `onWheel(fn: Fn(e))`. The user turned the mouse wheel (or scrolled a trackpad) over the widget.
+- `onResize(_)` → `gui/toolkit.Widget.onResize` — `onResize(fn: Fn(e))`. The widget's laid-out size changed.
+
+## Box (class is Widget, import "gui/toolkit")
+
+A plain container for other widgets.
+
+- `static new()` (Wren) — `new()`. Makes an empty box.
+- `static new(_)` (Wren) — `new(recipe: ("input" | "window" | "button" | "link" | "plain" | "toolbar" | "tool-button" | "tint-button" | "ghost-button" | "bare-input" | "select" | "listbox" | "list-row" | "scroll-region" | "data-table-header" | "data-table-header-sortable" | "segmented-bar" | "segmented-item" | "segmented-pill-bar" | "segmented-pill-item" | "tabs" | "tab" | "tabs-subtle" | "tab-subtle" | "tabs-connected" | "tab-connected" | "tab-panel" | "taskbar-start" | "status-bar" | "throbber" | "progress" | "progress-chunky" | "paper-window" | "ruled-note" | "empty-state" | "card-table-scene" | "card-table-felt" | "card-pile" | "card-pile-clear" | "icon-grid" | "icon-grid-tile" | "playing-card" | "playing-card-back" | "card-status" | "lcd-device-shell" | "lcd-bezel" | "lcd-glow" | "lcd-button" | "lcd-brand")?)`. Makes an empty box.
+
+## Column (class is Widget, import "gui/toolkit")
+
+A container that lays its children out top to bottom.
+
+- `static new()` (Wren) — `new()`. Makes an empty column.
+
+## Row (class is Widget, import "gui/toolkit")
+
+A container that lays its children out left to right.
+
+- `static new()` (Wren) — `new()`. Makes an empty row.
+
+## Button (class is Widget, import "gui/toolkit")
+
+A push button: the user clicks it (or presses Enter or Space on it) to act.
+
+- `static new()` (Wren) — `new()`. Makes a button with a label.
+- `static new(_)` (Wren) — `new(labelOrRecipe: string?)`. Makes a button with a label.
+- `disabled` (Wren) — `disabled: bool`. Greys the button out so it cannot be clicked (or, given false, enables it again).
+- `disabled=(_)` (Wren) — `disabled=(value: bool)`. Greys the button out so it cannot be clicked (or, given false, enables it again).
+- `type(_)` → `gui/toolkit.Button.type` — `type(value: "button" | "submit" | "reset")`. Sets what the button does in a form: "button" (nothing more), "submit" or "reset".
+- `disabled()` → `gui/toolkit.Button.disabled` — `disabled()`. Greys the button out so it cannot be clicked (or, given false, enables it again).
+- `disabled(_)` → `gui/toolkit.Button.disabled` — `disabled(value: bool?)`. Greys the button out so it cannot be clicked (or, given false, enables it again).
+- `isDisabled()` → `gui/toolkit.Button.isDisabled` — `isDisabled() → bool`. Whether the button is greyed out.
+- `tint()` → `gui/toolkit.Button.tint` — `tint()`. Gives the button the tinted face of a secondary action.
+- `dialog()` → `gui/toolkit.Button.dialog` — `dialog()`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
+- `dialog(_)` → `gui/toolkit.Button.dialog` — `dialog(opts: {primary: bool?, mobile: bool?}?)`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
+- `icon(_)` → `gui/toolkit.Button.icon` — `icon(name: string)`. Puts an icon (and a label, if given) on the button.
+- `icon(_,_)` → `gui/toolkit.Button.icon` — `icon(name: string, label: string?)`. Puts an icon (and a label, if given) on the button.
+
+## Checkbox (class is CheckControl, import "gui/toolkit")
+
+A box the user ticks and unticks, with a caption.
+
+- `static new()` (Wren) — `new()`. Makes a checkbox with a caption, ticked or not.
+- `static new(_)` (Wren) — `new(label: string?)`. Makes a checkbox with a caption, ticked or not.
+- `static new(_,_)` (Wren) — `new(label: string?, checked: bool?)`. Makes a checkbox with a caption, ticked or not.
+
+## CheckControl (class is Widget, import "gui/toolkit")
+
+The base of Checkbox and Radio: a box the user turns on and off, with a caption.
+
+- `checked` (Wren) — `checked: bool`. Turns it on (true) or off (false).
+- `checked=(_)` (Wren) — `checked=(value: bool)`. Turns it on (true) or off (false).
+- `disabled` (Wren) — `disabled: bool`. Greys it out so the user cannot change it (or, given false, enables it again).
+- `disabled=(_)` (Wren) — `disabled=(value: bool)`. Greys it out so the user cannot change it (or, given false, enables it again).
+- `checked(_)` → `gui/toolkit.CheckControl.checked` — `checked(value: bool)`. Turns it on (true) or off (false).
+- `isChecked()` → `gui/toolkit.CheckControl.isChecked` — `isChecked() → bool`. Whether it is on.
+- `isDisabled()` → `gui/toolkit.CheckControl.isDisabled` — `isDisabled() → bool`. Whether the user can no longer change it.
+- `disabled()` → `gui/toolkit.CheckControl.disabled` — `disabled()`. Greys it out so the user cannot change it (or, given false, enables it again).
+- `disabled(_)` → `gui/toolkit.CheckControl.disabled` — `disabled(value: bool?)`. Greys it out so the user cannot change it (or, given false, enables it again).
+- `onChange(_)` → `gui/toolkit.CheckControl.onChange` — `onChange(fn: Fn(e))`. The user turned it on or off.
+
+## TextControl (class is Widget, import "gui/toolkit")
+
+The base of Input and TextArea: an editable text value, with its editing events.
+
+- `value` (Wren) — `value: string`. Sets the text in the field.
+- `value=(_)` (Wren) — `value=(value: string)`. Sets the text in the field.
+- `value(_)` → `gui/toolkit.TextControl.value` — `value(value: string)`. Sets the text in the field.
+- `setValue(_)` → `gui/toolkit.TextControl.setValue` — `setValue(value: string)`. Sets the text in the field (the same as value).
+- `getValue()` → `gui/toolkit.TextControl.getValue` — `getValue() → string`. The text in the field.
+- `placeholder(_)` → `gui/toolkit.TextControl.placeholder` — `placeholder(value: string)`. Sets the grey text shown while the field is empty.
+- `maxLen(_)` → `gui/toolkit.TextControl.maxLen` — `maxLen(value: num)`. Sets the most characters the field takes.
+- `autocomplete(_)` → `gui/toolkit.TextControl.autocomplete` — `autocomplete(value: "on" | "off")`. Sets whether the browser may offer earlier entries: "on" or "off".
+- `autocapitalize(_)` → `gui/toolkit.TextControl.autocapitalize` — `autocapitalize(value: "none" | "sentences" | "words" | "characters")`. Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters".
+- `spellcheck(_)` → `gui/toolkit.TextControl.spellcheck` — `spellcheck(value: bool)`. Sets whether misspelled words are underlined.
+- `readOnly()` → `gui/toolkit.TextControl.readOnly` — `readOnly()`. Makes the text read-only (or, given false, editable again).
+- `readOnly(_)` → `gui/toolkit.TextControl.readOnly` — `readOnly(value: bool?)`. Makes the text read-only (or, given false, editable again).
+- `inputMode(_)` → `gui/toolkit.TextControl.inputMode` — `inputMode(value: string)`. Sets the on-screen keyboard to use ("numeric").
+- `disabled()` → `gui/toolkit.TextControl.disabled` — `disabled()`. Greys the field out so the user cannot use it (or, given false, enables it again).
+- `disabled(_)` → `gui/toolkit.TextControl.disabled` — `disabled(value: bool?)`. Greys the field out so the user cannot use it (or, given false, enables it again).
+- `getSelection()` → `gui/toolkit.TextControl.getSelection` — `getSelection() → {from: num, to: num}?`. The selected characters, from and to (null when the field has no focus).
+- `setSelectionRange(_,_)` → `gui/toolkit.TextControl.setSelectionRange` — `setSelectionRange(start: num, end: num)`. Selects the characters from start up to end.
+- `editValue(_,_)` → `gui/toolkit.TextControl.editValue` — `editValue(value: string, start: num)`. Replaces the characters from start up to end with value, as an edit the user can undo.
+- `editValue(_,_,_)` → `gui/toolkit.TextControl.editValue` — `editValue(value: string, start: num, end: num?)`. Replaces the characters from start up to end with value, as an edit the user can undo.
+- `clearValue()` → `gui/toolkit.TextControl.clearValue` — `clearValue()`. Empties the field.
+- `clear()` → `gui/toolkit.TextControl.clear` — `clear()`. Empties the field (the same as clearValue).
+- `autofocus()` → `gui/toolkit.TextControl.autofocus` — `autofocus()`. Gives the field the focus when it is shown.
+- `selectAll()` → `gui/toolkit.TextControl.selectAll` — `selectAll()`. Selects all of the text.
+- `onValue(_)` → `gui/toolkit.TextControl.onValue` — `onValue(fn: Fn(e))`. The text changed (as the user types): the new text.
+- `onInput(_)` → `gui/toolkit.TextControl.onInput` — `onInput(fn: Fn(e))`. The user typed or deleted something: the new text.
+- `onEnter(_)` → `gui/toolkit.TextControl.onEnter` — `onEnter(fn: Fn(e))`. The user pressed Enter: the text.
+- `onEscape(_)` → `gui/toolkit.TextControl.onEscape` — `onEscape(fn: Fn(e))`. The user pressed Escape.
+- `onKeys(_)` → `gui/toolkit.TextControl.onKeys` — `onKeys(fn: Fn(e))`. Compatibility key sample for fields that need imperative consume / preventDefault hooks. New code can use onKey() and return a retained event response directly.
+- `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn: Fn(e))`. Commit a native editing gesture (`change`), distinct from live input.
+- `onBlurValue(_)` → `gui/toolkit.TextControl.onBlurValue` — `onBlurValue(fn: Fn(e))`. The field lost the focus: its text.
+- `onBlur(_)` → `gui/toolkit.TextControl.onBlur` — `onBlur(fn: Fn(e))`. The field lost the focus: its text.
+- `onFocus(_)` → `gui/toolkit.TextControl.onFocus` — `onFocus(fn: Fn(e))`. The field got the focus.
+
+## Image (class is Widget, import "gui/toolkit")
+
+A picture, from an address (a `/Home/…` path's URL, or a data: URL).
+
+- `static new()` (Wren) — `new()`. Makes an image from an address, with the text that describes it.
+- `static new(_)` (Wren) — `new(source: string?)`. Makes an image from an address, with the text that describes it.
+- `static new(_,_)` (Wren) — `new(source: string?, alt: string?)`. Makes an image from an address, with the text that describes it.
+- `source` (Wren) — `source: string`. Sets the picture's address (null: none).
+- `source=(_)` (Wren) — `source=(value: string)`. Sets the picture's address (null: none).
+- `source()` → `gui/toolkit.Image.source` — `source()`. Sets the picture's address (null: none).
+- `source(_)` → `gui/toolkit.Image.source` — `source(value: string?)`. Sets the picture's address (null: none).
+- `getSource()` → `gui/toolkit.Image.getSource` — `getSource() → string?`. The picture's address (null: none).
+- `alt(_)` → `gui/toolkit.Image.alt` — `alt(value: string)`. Sets the text that describes the picture.
+- `fit(_)` → `gui/toolkit.Image.fit` — `fit(value: "fill" | "contain" | "cover")`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
+- `onLoad(_)` → `gui/toolkit.Image.onLoad` — `onLoad(fn: Fn(e))`. The picture finished loading.
+- `onError(_)` → `gui/toolkit.Image.onError` — `onError(fn: Fn(e))`. The picture could not be loaded.
+
+## Paragraph (class is Widget, import "gui/toolkit")
+
+A paragraph of text.
+
+- `static new()` (Wren) — `new()`. Makes a paragraph with its text.
+- `static new(_)` (Wren) — `new(text: string?)`. Makes a paragraph with its text.
+
+## SelectList (class is Widget, import "gui/toolkit")
+
+A reactive single-column listbox with keyed, identity-preserving rows.
+
+
+## Select (class is Box, import "gui/toolkit")
+
+A drop-down list: the user picks one of its options.
+
+- `static new()` (Wren) — `new()`. Makes a drop-down list of options.
+- `static new(_)` (Wren) — `new(entries: List<SelectEntry>?)`. Makes a drop-down list of options.
+- `value` (Wren) — `value: string`. Picks the option with this value.
+- `value=(_)` (Wren) — `value=(value: string)`. Picks the option with this value.
+- `subtleCaret()` → `gui/toolkit.Select.subtleCaret` — `subtleCaret()`. Open 11px disclosure chevron used by low-emphasis form selectors.
+- `popupStyle(_)` → `gui/toolkit.Select.popupStyle` — `popupStyle(value: "select" | "context")`. Preserve controls whose historical dropdown used the context-menu presentation.
+- `options(_)` → `gui/toolkit.Select.options` — `options(entries: List<SelectEntry>)`. Sets the options the list offers.
+- `value(_)` → `gui/toolkit.Select.value` — `value(value: string)`. Picks the option with this value.
+- `getValue()` → `gui/toolkit.Select.getValue` — `getValue() → string`. The picked option's value.
+- `disabled()` → `gui/toolkit.Select.disabled` — `disabled()`. Greys the list out so the user cannot change it (or, given false, enables it again).
+- `disabled(_)` → `gui/toolkit.Select.disabled` — `disabled(value: bool?)`. Greys the list out so the user cannot change it (or, given false, enables it again).
+- `onChange(_)` → `gui/toolkit.Select.onChange` — `onChange(fn: Fn(e))`. The user picked an option: its value.
+
+## Spacer (class is Box, import "gui/toolkit")
+
+Empty space that grows to push its neighbours apart in a row or column.
+
+- `static new()` (Wren) — `new()`. Makes a spacer.
+
+## TextArea (class is TextControl, import "gui/toolkit")
+
+A text field for several lines.
+
+- `static new()` (Wren) — `new()`. Makes an empty text area.
+- `ruledNote()` → `gui/toolkit.TextArea.ruledNote` — `ruledNote()`. Draws ruled lines behind the text, like a note pad.
+- `rows(_)` → `gui/toolkit.TextArea.rows` — `rows(value: num)`. Sets how many lines tall the area is.
+- `autoGrow()` → `gui/toolkit.TextArea.autoGrow` — `autoGrow()`. Grows the area with its text, up to maxRows lines.
+- `autoGrow(_)` → `gui/toolkit.TextArea.autoGrow` — `autoGrow(maxRows: num?)`. Grows the area with its text, up to maxRows lines.
+- `resizable(_)` → `gui/toolkit.TextArea.resizable` — `resizable(mode: "horizontal" | "vertical" | "none" | "both")`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
+
+## Label (class is Widget, import "gui/toolkit")
+
+Text in a block: a string, or runs composed like widgets — `new Label("Saved ", run("report.txt").bold(), " — ", run("3 warnings").color(Color.warning))`.
+
+- `static new()` (Wren) — `new()`. Makes a label from its text: strings and runs, in order.
+- `static new(_)` (Wren) — `new(parts: (string | List<string>)?)`. Makes a label from its text: strings and runs, in order.
+
+## Span (class is Widget, import "gui/toolkit")
+
+A run of text inside a line.
+
+- `static new()` (Wren) — `new()`. Makes a run of text from strings and runs, in order.
+- `static new(_)` (Wren) — `new(parts: (string | List<string>)?)`. Makes a run of text from strings and runs, in order.
+
+## Input (class is TextControl, import "gui/toolkit")
+
+A one-line text field.
+
+- `static new()` (Wren) — `new()`. Makes a text field; `bare` leaves off its border and background.
+- `static new(_)` (Wren) — `new(opts: {bare: bool?}?)`. Makes a text field; `bare` leaves off its border and background.
+- `numeric(_)` → `gui/toolkit.Input.numeric` — `numeric(opts: {min: num, max: num, step: num?})`. Makes the field take numbers between min and max (in steps of step).
+- `password()` → `gui/toolkit.Input.password` — `password()`. Hides what is typed.
+- `type(_)` → `gui/toolkit.Input.type` — `type(value: "number" | "text" | "search" | "url" | "date" | "time" | "range" | "password")`. `"color"` is deliberately absent — use the toolkit's `ColorPicker`.
+- `numericBounds(_)` → `gui/toolkit.Input.numericBounds` — `numericBounds(opts: {min: num?, max: num?, step: num?})`. Sets the smallest and largest number the field takes, and its step.
+- `flat()` → `gui/toolkit.Input.flat` — `flat()`. The historical flat-input class lost its transparent resting face to the more-specific global input rule. Preserve what main actually paints: standard input chrome at rest, with the class's hover/focus refinements.
+
+## Rect (value, import "gui/toolkit")
+
+A rectangle in pixels: its left and top, its width and height.
+
+- `left` — `left: num`. The left edge, in pixels.
+- `top` — `top: num`. The top edge, in pixels.
+- `right` — `right: num`. The right edge, in pixels.
+- `bottom` — `bottom: num`. The bottom edge, in pixels.
+- `width` — `width: num`. The width, in pixels.
+- `height` — `height: num`. The height, in pixels.
+
+## Length (value, import "gui/toolkit")
+
+A length: pixels, ems, characters, a percentage of the parent, a share of the viewport, a fraction of a grid, or a keyword (auto, fill, content).
+
+- `unit` — `unit: string`. The length's unit ("px", "em", "percent"…) or keyword ("auto", "fill").
+- `value` — `value: num?`. The number of units.
+- `left` — `left: Length?`. A calculation's first length.
+- `operator` — `operator: ("add" | "subtract")?`. A calculation's "add" or "subtract".
+- `right` — `right: Length?`. A calculation's second length.
+- `name` — `name: ("safe-area-inset-top" | "safe-area-inset-right" | "safe-area-inset-bottom" | "safe-area-inset-left")?`. The safe-area inset an environment length names.
+
+## ThemeColor (value, import "gui/toolkit")
+
+A colour a widget paints: a theme token (accent, foreground…, with an opacity), a mix of two, a light/dark pair, or a fixed RGB.
+
+- `token` — `token: ("warning" | "accent" | "background" | "foreground" | "success" | "danger" | "share" | "input" | "inherit" | "window" | "button")?`. The theme colour's name ("accent", "foreground", "window"…).
+- `opacity` — `opacity: num?`. How opaque, from 0 to 1.
+- `mix` — `mix: List<ThemeColor>?`. The two colours a mix blends.
+- `ratio` — `ratio: num?`. Fraction contributed by the first color, from 0 through 1.
+- `light` — `light: ThemeColor?`. The colour in light mode.
+- `dark` — `dark: ThemeColor?`. The colour in dark mode.
+- `rgb` — `rgb: List<num>?`. Red, green and blue, each from 0 to 255.
+
+## PressSample (value, import "gui/toolkit")
+
+A click: where it happened (x, y), the widget's bounds, and the modifier keys held.
+
+- `type` — `type: string`. The kind of event.
+- `id` — `id: num`. The widget's id.
+- `button` — `button: num`. Which mouse button: 0 the main one, 1 the middle, 2 the secondary.
+- `clientX` — `clientX: num`. Where the pointer was, in pixels from the left of the window.
+- `clientY` — `clientY: num`. Where the pointer was, in pixels from the top of the window.
+- `clickCount` — `clickCount: num`. How many clicks in a row this one completes (2 for a double-click).
+- `pointerType` — `pointerType: ("mouse" | "touch" | "pen" | "unknown")?`. What pointed: "mouse", "pen" or "touch".
+- `bounds` — `bounds: Rect`. The widget's rectangle when it happened.
+- `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+- `left` — `left: num`. The left edge, in pixels.
+- `top` — `top: num`. The top edge, in pixels.
+- `right` — `right: num`. The right edge, in pixels.
+- `bottom` — `bottom: num`. The bottom edge, in pixels.
+- `width` — `width: num`. The width, in pixels.
+- `height` — `height: num`. The height, in pixels.
+- `x` — `x: num`. Where the pointer was, in pixels from the left of the window.
+- `y` — `y: num`. Where the pointer was, in pixels from the top of the window.
+- `ctrl` — `ctrl: bool`. Whether Control was held.
+- `meta` — `meta: bool`. Whether Meta (Command) was held.
+- `alt` — `alt: bool`. Whether Alt (Option) was held.
+- `shift` — `shift: bool`. Whether Shift was held.
+
+## RightClickSample (value, import "gui/toolkit")
+
+A right-click: where it happened (x, y), the widget's bounds, and the modifier keys held.
+
+- `x` — `x: num`. Where the pointer was, in pixels from the left of the window.
+- `y` — `y: num`. Where the pointer was, in pixels from the top of the window.
+- `left` — `left: num`. The left edge, in pixels.
+- `top` — `top: num`. The top edge, in pixels.
+- `right` — `right: num`. The right edge, in pixels.
+- `bottom` — `bottom: num`. The bottom edge, in pixels.
+- `bounds` — `bounds: Rect`. The widget's rectangle when it happened.
+- `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+
+## KeyStrokeSample (value, import "gui/toolkit")
+
+One key stroke on this widget or a descendant, as values: which key, its legacy numeric code (0 when the platform has none), and the modifiers held. `inText` is true while a text field has the input.
+
+- `kind` — `kind: "down" | "up"`. Whether the key went "down" or "up".
+- `key` — `key: string`. The key's value ("a", "Enter", "ArrowUp").
+- `code` — `code: string`. The physical key ("KeyA", "Enter"), whatever the layout.
+- `keyCode` — `keyCode: num`. The key's number (65 for A), 0 when the platform has none.
+- `repeat` — `repeat: bool`. Whether the key is repeating because it is held down.
+- `composing` — `composing: bool`. Whether an input method is composing text.
+- `inText` — `inText: bool`. Whether the focus is in a text field.
+- `shift` — `shift: bool`. Whether Shift was held.
+- `ctrl` — `ctrl: bool`. Whether Control was held.
+- `alt` — `alt: bool`. Whether Alt (Option) was held.
+- `meta` — `meta: bool`. Whether Meta (Command) was held.
+
+## HoverSample (value, import "gui/toolkit")
+
+Where the pointer was when it entered or left a widget (x, y).
+
+- `x` — `x: num`. Where the pointer was, in pixels from the left of the window.
+- `y` — `y: num`. Where the pointer was, in pixels from the top of the window.
+
+## EventModifiers (value, import "gui/toolkit")
+
+The modifier keys held during an event: shift, ctrl, alt and meta.
+
+- `shift` — `shift: bool`. Whether Shift was held.
+- `alt` — `alt: bool`. Whether Alt (Option) was held.
+- `ctrl` — `ctrl: bool`. Whether Control was held.
+- `meta` — `meta: bool`. Whether Meta (Command) was held.
+
+## TextControlKeySample (value, import "gui/toolkit")
+
+A key stroke in a text field: the key, its code, and the modifier keys held.
+
+- `type` — `type: string`. The kind of event.
+- `id` — `id: num`. The widget's id.
+- `kind` — `kind: "down" | "up"`. Whether the key went "down" or "up".
+- `key` — `key: string`. The key's value ("a", "Enter", "ArrowUp").
+- `code` — `code: string`. The physical key ("KeyA", "Enter"), whatever the layout.
+- `keyCode` — `keyCode: num`. The key's number (65 for A), 0 when the platform has none.
+- `location` — `location: num`. Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2 right, 3 keypad.
+- `inText` — `inText: bool`. Whether the focus is in a text field.
+- `repeat` — `repeat: bool`. Whether the key is repeating because it is held down.
+- `composing` — `composing: bool`. Whether an input method is composing text.
+- `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+- `shift` — `shift: bool`. Whether Shift was held.
+- `alt` — `alt: bool`. Whether Alt (Option) was held.
+- `ctrl` — `ctrl: bool`. Whether Control was held.
+- `meta` — `meta: bool`. Whether Meta (Command) was held.
+
+## SelectEntry (value, import "gui/toolkit")
+
+One entry of a drop-down list: an option (a value and its label) or a header.
+
+- `value` — `value: string?`. The number of units.
+- `label` — `label: string?`. The text the option shows.
+- `trailingIcon` — `trailingIcon: string?`. An icon shown after the label.
+- `header` — `header: string?`. A header's text (a row that cannot be picked).
+
+## SliderInputEvent (value, import "gui/toolkit")
+
+What a Slider's Input event carries.
+
+- `value` — `value: num`. The user moved the thumb: the new value.
+
+## WidgetLinkEvent (value, import "gui/toolkit")
+
+What a Widget's Link event carries.
+
+- `href` — `href: string`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
+
+## WidgetFocusChangeEvent (value, import "gui/toolkit")
+
+What a Widget's FocusChange event carries.
+
+- `focused` — `focused: bool`. Focus entering (true) or leaving (false) this widget or a descendant.
+
+## WidgetHoverChangeEvent (value, import "gui/toolkit")
+
+What a Widget's HoverChange event carries.
+
+- `hovered` — `hovered: bool`. Report entry and exit without exposing the renderer's native event.
+- `sample` — `sample: HoverSample`. Report entry and exit without exposing the renderer's native event.
+
+## WidgetWheelEvent (value, import "gui/toolkit")
+
+What a Widget's Wheel event carries.
+
+- `type` — `type: string`. The kind of event.
+- `id` — `id: num`. The widget's id.
+- `deltaX` — `deltaX: num`. How far the wheel scrolled sideways.
+- `deltaY` — `deltaY: num`. How far the wheel scrolled up or down.
+- `unit` — `unit: "pixel" | "line" | "page"`. The length's unit ("px", "em", "percent"…) or keyword ("auto", "fill").
+- `clientX` — `clientX: num`. Where the pointer was, in pixels from the left of the window.
+- `clientY` — `clientY: num`. Where the pointer was, in pixels from the top of the window.
+- `bounds` — `bounds: Rect`. The widget's rectangle when it happened.
+- `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+
+## WidgetResizeEvent (value, import "gui/toolkit")
+
+What a Widget's Resize event carries.
+
+- `type` — `type: string`. The kind of event.
+- `id` — `id: num`. The widget's id.
+- `width` — `width: num`. The width, in pixels.
+- `height` — `height: num`. The height, in pixels.
+
+## CheckControlChangeEvent (value, import "gui/toolkit")
+
+What a CheckControl's Change event carries.
+
+- `checked` — `checked: bool`. The user turned it on or off.
+
+## TextControlValueEvent (value, import "gui/toolkit")
+
+What a TextControl's Value event carries.
+
+- `value` — `value: string`. The text changed (as the user types): the new text.
+
+## TextControlInputEvent (value, import "gui/toolkit")
+
+What a TextControl's Input event carries.
+
+- `value` — `value: string`. The user typed or deleted something: the new text.
+
+## TextControlEnterEvent (value, import "gui/toolkit")
+
+What a TextControl's Enter event carries.
+
+- `value` — `value: string`. The user pressed Enter: the text.
+
+## TextControlEscapeEvent (value, import "gui/toolkit")
+
+What a TextControl's Escape event carries.
+
+
+## TextControlCommitEvent (value, import "gui/toolkit")
+
+What a TextControl's Commit event carries.
+
+- `value` — `value: string`. Commit a native editing gesture (`change`), distinct from live input.
+
+## TextControlBlurValueEvent (value, import "gui/toolkit")
+
+What a TextControl's BlurValue event carries.
+
+- `value` — `value: string`. The field lost the focus: its text.
+
+## TextControlBlurEvent (value, import "gui/toolkit")
+
+What a TextControl's Blur event carries.
+
+- `value` — `value: string`. The field lost the focus: its text.
+
+## TextControlFocusEvent (value, import "gui/toolkit")
+
+What a TextControl's Focus event carries.
+
+
+## ImageLoadEvent (value, import "gui/toolkit")
+
+What a Image's Load event carries.
+
+
+## ImageErrorEvent (value, import "gui/toolkit")
+
+What a Image's Error event carries.
+
+
+## SelectChangeEvent (value, import "gui/toolkit")
+
+What a Select's Change event carries.
+
+- `value` — `value: string`. The user picked an option: its value.
+
+## WidgetNode (class, import "gui/widget-kernel")
+
+The root of every widget: a node of the retained tree the renderer draws. Its own members are the renderer's; a script uses its subclasses'.
+
+
 ## Color (value, import "std/color")
 
 A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair that differs in light and dark mode.
@@ -153,6 +768,8 @@ Asks the user something in a dialog box and returns the answer.
 - `static openFolder(_)` → `system/dialog.Dialog.openFolder` — `openFolder(opts: {title: string?, folder: string?, okLabel: string?}?) → string?`. The desktop's folder picker; returns the chosen folder's path, or null.
 - `static saveFile()` → `system/dialog.Dialog.saveFile` — `saveFile() → string?`. The desktop's Save As picker; returns the path to write to, or null.
 - `static saveFile(_)` → `system/dialog.Dialog.saveFile` — `saveFile(opts: {title: string?, folder: string?, name: string?, okLabel: string?}?) → string?`. The desktop's Save As picker; returns the path to write to, or null.
+- `static custom()` → `system/dialog.Dialog.custom` — `custom() → CustomDialog`. Shows a dialog around a widget tree, and returns it open.
+- `static custom(_)` → `system/dialog.Dialog.custom` — `custom(options: {title: string?, body: WidgetNode?, okLabel: string?, cancelLabel: string?, extraButtons: List<{label: string, value: any, leading: bool?}>?, cancel: bool?, windowClass: string?, growBody: bool?, primaryEnabled: bool?, resize: {width: num, height: num, minWidth: num, minHeight: num}?, initialFocus: WidgetNode?}?) → CustomDialog`. Shows a dialog around a widget tree, and returns it open.
 
 ## ProgressDialog (class, import "system/dialog")
 
@@ -162,6 +779,15 @@ A "please wait" window `Dialog.progress` opened: update it, then close it.
 - `setProgress()` → `system/dialog.ProgressDialog.setProgress` — `setProgress()`. Moves the bar to fraction (0 to 1), or null for a bar that just moves.
 - `setProgress(_)` → `system/dialog.ProgressDialog.setProgress` — `setProgress(fraction: num?)`. Moves the bar to fraction (0 to 1), or null for a bar that just moves.
 - `close()` → `system/dialog.ProgressDialog.close` — `close()`. Takes the window away (the work is done); its cancel is not called.
+
+## CustomDialog (class, import "system/dialog")
+
+An open dialog around a widget tree: wait for its answer, gate or press its OK button, or close it.
+
+- `result()` → `system/dialog.CustomDialog.result` — `result() → any`. Waits until the user answers: true for OK, false for Cancel (or Escape), or the value of the extra button pressed.
+- `setPrimaryEnabled(_)` → `system/dialog.CustomDialog.setPrimaryEnabled` — `setPrimaryEnabled(enabled: bool)`. Enables or disables the OK button (and Enter, which presses it).
+- `accept()` → `system/dialog.CustomDialog.accept` — `accept()`. Presses OK, as the user would; nothing while it is disabled.
+- `dismiss()` → `system/dialog.CustomDialog.dismiss` — `dismiss()`. Closes the dialog as if cancelled (an answer that came some other way).
 
 ## Files (service, import "system/files")
 

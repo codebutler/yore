@@ -15,16 +15,28 @@ export type SizingMode = "fixed" | "hug" | "fill";
 
 /** Limits the resolved size never crosses, in pixels. */
 export interface AxisBounds {
+  /** The smallest size, in pixels. */
   readonly min?: number;
+  /** The largest size, in pixels. */
   readonly max?: number;
 }
 
+/** How one axis of a widget is sized: fixed (a size), hug (its content's size) or fill (its container's space), with optional min and max. */
 export type AxisSizing =
-  | ({ readonly mode: "fixed"; readonly size: number } & AxisBounds)
+  | ({
+      /** "fixed", "hug" or "fill". */
+      readonly mode: "fixed";
+      /** A fixed size, in pixels. */
+      readonly size: number;
+    } & AxisBounds)
   | ({ readonly mode: "hug" } & AxisBounds)
   /** `share` splits a row's (or column's) free space among its Fill
    *  children along the flow: 2 takes twice what 1 takes. Default 1. */
-  | ({ readonly mode: "fill"; readonly share?: number } & AxisBounds);
+  | ({
+      readonly mode: "fill";
+      /** A Fill child's share of the free space (2 takes twice what 1 takes). */
+      readonly share?: number;
+    } & AxisBounds);
 
 export interface WidgetSizing {
   readonly width?: AxisSizing;

@@ -61,8 +61,8 @@ export function lintDescriptor(desc: AnyDesc): string[] {
       out.push(`${where}: a block takes at most ${MAX_FN_PARAMS} parameters.`);
     if (ty.type === "oneOf") {
       const kinds = (ty.anyOf ?? []).map((a) => a.type);
-      if (kinds.some((k) => k === "value" || k === "fn"))
-        out.push(`${where}: t.oneOf alternatives must be plain values or handles (no value/fn).`);
+      if (kinds.some((k) => k === "fn"))
+        out.push(`${where}: t.oneOf alternatives must be plain values, values or handles (no fn).`);
       const wren = (ty.anyOf ?? []).map((a) =>
         a.type === "int" || a.type === "num"
           ? "Num"
@@ -72,7 +72,7 @@ export function lintDescriptor(desc: AnyDesc): string[] {
               ? "List"
               : a.type === "bool"
                 ? "Bool"
-                : a.type === "handle"
+                : a.type === "handle" || a.type === "value"
                   ? a.cls!.name
                   : "String",
       );
@@ -150,7 +150,9 @@ export function lintDescriptor(desc: AnyDesc): string[] {
       for (const c of ctorList(entry)) {
         if (!c.description.trim()) out.push(`${at(member)}: needs a description.`);
         checkParams(at(member), c.params);
-        if (desc.kind === "class" && !c.wren?.trim())
+        // A VM constructor is Wren the class builds itself with; a host one
+        // (a widget's `new`) asks the host for the object.
+        if (desc.kind === "class" && c.where === "vm" && !c.wren?.trim())
           out.push(`${at(member)}: a class constructor needs a body.`);
       }
     }
@@ -182,7 +184,11 @@ export function lintDescriptor(desc: AnyDesc): string[] {
     }
     for (const [member, m] of Object.entries(desc.methods)) {
       memberName(member, m.internal === true, m.where === "vm");
-      claim(member, "a method");
+      // A fluent setter shares its name with the property it backs
+      // (`text(v)` under `text=`): Wren tells `text`, `text=(_)` and
+      // `text(_)` apart, and the property is sugar over the method.
+      const backs = m.fluent && desc.props[member]?.where === "vm";
+      if (!backs) claim(member, "a method");
       checkMethod(member, m);
     }
     for (const [event, e] of Object.entries(desc.events)) {

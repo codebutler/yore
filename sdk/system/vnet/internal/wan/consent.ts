@@ -13,7 +13,7 @@
 // Shown at most once per profile: the decision is remembered (decline sets a
 // flag; consent leaves the pref enabled, which the guard also treats as decided).
 // The panel can still enable/disable/change the relay afterwards.
-import { customDialog } from "../../../dialog/custom.ts";
+import { customDialog } from "../../../dialog.ts";
 import { Box, Para, Select, Span, signal } from "../../../../gui/toolkit.ts";
 import { loadWanPrefs, saveWanPrefs } from "../../wan/config.ts";
 import { WAN_PROVIDERS, DEFAULT_PROVIDER_ID } from "./providers.ts";
@@ -82,7 +82,7 @@ export async function promptUplinkConsent(name?: string): Promise<boolean> {
     body,
     okLabel: "Connect",
     cancelLabel: "Not now",
-  });
+  }).result();
   if (!ok) return false;
 
   saveWanPrefs({ ...prefs, enabled: true, provider: provider.get() || DEFAULT_PROVIDER_ID });

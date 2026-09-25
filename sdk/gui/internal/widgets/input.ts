@@ -3,13 +3,18 @@
 import { TextControl } from "./text-control.ts";
 import { accentColor, foregroundColor, inputColor, windowColor } from "./widget.ts";
 
+/**
+ * A one-line text field.
+ */
 export class Input extends TextControl {
+  /** Makes a text field; `bare` leaves off its border and background. */
   constructor(opts: { bare?: boolean } = {}) {
     super("text-field", opts.bare ? "bare-input" : "input");
     this.minW(0);
     if (!opts.bare) this.grow().h(26);
   }
 
+  /** Makes the field take numbers between min and max (in steps of step). */
   numeric(opts: { min: number; max: number; step?: number }): this {
     return this.control({
       inputType: "number",
@@ -19,6 +24,7 @@ export class Input extends TextControl {
     });
   }
 
+  /** Hides what is typed. */
   password(): this {
     return this.control({ inputType: "password" });
   }
@@ -28,6 +34,7 @@ export class Input extends TextControl {
     return this.control({ inputType: value });
   }
 
+  /** Sets the smallest and largest number the field takes, and its step. */
   numericBounds(opts: { min?: number; max?: number; step?: number }): this {
     return this.control({ min: opts.min, max: opts.max, step: opts.step });
   }

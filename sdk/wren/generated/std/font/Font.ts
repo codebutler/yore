@@ -8,7 +8,7 @@ const self = defineValue("Font", {
   module: "std/font",
   wire: "std/font.Font",
   description: "A font as one immutable value: face, size in pixels, and three styles.",
-  fields: { name: t.string, size: t.num, bold: t.bool, italic: t.bool, underline: t.bool },
+  fields: {},
 });
 export const Font = defineValue("Font", {
   module: "std/font",

@@ -488,7 +488,7 @@ export async function handlePrompt(
   dbg("prompt", req.kind, req.title, req.message);
   const [{ alertDialog, confirmDialog, promptDialog }, { customDialog }, tk] = await Promise.all([
     import("../../system/dialog.ts"),
-    import("../../system/dialog/custom.ts"),
+    import("../../system/dialog.ts"),
     import("../../gui/toolkit.ts"),
   ]);
   const title = req.title || undefined;
@@ -520,7 +520,7 @@ export async function handlePrompt(
         cancelLabel: btns.cancelLabel || undefined,
         extraButtons: extra,
         parent,
-      });
+      }).result();
       if (result === true) return { ok: true, button: 0 };
       if (result === false || result == null) return { ok: false, button: extra.length + 1 };
       return { ok: true, button: Number(result) };
@@ -535,7 +535,7 @@ export async function handlePrompt(
         title: title || "Authentication",
         body,
         parent,
-      });
+      }).result();
       if (!ok) return { ok: false };
       return { ok: true, user: user.getValue(), pass: pass.getValue() };
     }

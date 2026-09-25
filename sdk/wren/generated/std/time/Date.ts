@@ -8,17 +8,7 @@ const self = defineValue("Date", {
   module: "std/time",
   wire: "std/time.Date",
   description: "One moment in local time, read all at once so its parts always agree.",
-  fields: {
-    year: t.num,
-    month: t.num,
-    day: t.num,
-    weekday: t.num,
-    hour: t.num,
-    minute: t.num,
-    second: t.num,
-    millisecond: t.num,
-    epoch: t.num,
-  },
+  fields: {},
 });
 export const Date = defineValue("Date", {
   module: "std/time",

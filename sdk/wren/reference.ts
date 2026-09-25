@@ -21,7 +21,6 @@
 import { GENERATED_MODULES } from "./generated/index.ts";
 import type { ClassDesc, ServiceDesc, ValueDesc } from "./bindings/define.ts";
 import { bindingSignatures } from "./bindings/signatures.ts";
-import { inheritedSignatures } from "./bindings/model.ts";
 import type {
   ObjectModelClass,
   ObjectModelMember,
@@ -722,8 +721,9 @@ export function generatedDocs(): { readonly name: string; readonly markdown: str
 export function descriptorClassDoc(desc: ServiceDesc | ClassDesc | ValueDesc): ClassDoc {
   const members = new Map<string, MemberDoc>();
   const order: string[] = [];
-  const signatures = desc.kind === "service" ? bindingSignatures(desc) : inheritedSignatures(desc);
-  for (const s of signatures) {
+  // A class's own members: an inherited one is documented on the class that
+  // declares it, which the page links as its superclass.
+  for (const s of bindingSignatures(desc)) {
     const body = [s.description, s.docs ?? ""].filter(Boolean).join("\n\n");
     members.set(s.signature, {
       heading: s.isStatic ? `${desc.name}.${s.display}` : s.display,

@@ -1,0 +1,19 @@
+blog/2026-09-25-moving-two-thousand-files.md
+  s_738ec3dbb6312a::t_be6c7d13375d53 1-188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0c838fe504d9bd0db9de12a6e113a5007c6f529c",
+  "prompts": {},
+  "sessions": {
+    "s_738ec3dbb6312a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "71b54d87-54a9-4cd8-945f-65ba9928ba83",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

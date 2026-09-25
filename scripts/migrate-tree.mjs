@@ -89,6 +89,8 @@ const ROOT_CODE = new Set(["boot.js", "sw.js", "vite.config.mts"]);
 /** Path-bearing files outside the module graph (mentions only). */
 const CONFIG_TEXT = (/** @type {string} */ f) =>
   /^(tsconfig[^/]*\.json|jsconfig\.json|package\.json|dev-server\.py|index\.html)$/.test(f) ||
+  // HTML test fixtures import modules from inline scripts.
+  (f.endsWith(".html") && CODE_ROOTS.some((r) => f.startsWith(r))) ||
   /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f);
 /** Prose rewritten only with --docs (plan § 4.5, area 8). */
 const DOC_TEXT = (/** @type {string} */ f) =>

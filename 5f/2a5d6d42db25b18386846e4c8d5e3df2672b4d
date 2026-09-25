@@ -1,0 +1,25 @@
+sdk/platform/renderer/theme-channel.test.ts
+  s_ca94d9dc215e2f::t_21cc01bb46a561 1-20
+sdk/platform/renderer/canvas-surface.ts
+  s_ca94d9dc215e2f::t_8ddf8c3fc9b1b6 9,34
+sdk/platform/renderer/dom-renderer.ts
+  s_ca94d9dc215e2f::t_748d76cd576429 9,1343,1373
+sdk/platform/renderer/theme-channel.ts
+  s_ca94d9dc215e2f::t_c24e81dcac8827 1-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5f2a5d6d42db25b18386846e4c8d5e3df2672b4d",
+  "prompts": {},
+  "sessions": {
+    "s_ca94d9dc215e2f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "276f8c5b-9bde-4669-86d9-8d8c3755efa4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -264,7 +264,7 @@
         "js/ifconfig-command.ts": "sdk/lib/sh/internal/commands/ifconfig-command.ts",
         "js/ping-command.ts": "sdk/lib/sh/internal/commands/ping-command.ts",
         "js/blog/": "sdk/lib/blog/",
-        "js/gecko/": "js/apps/surf/gecko/",
+        "js/gecko/": "sdk/lib/gecko/",
         "js/guest-agent/": "js/apps/machines/guest-agent/"
       }
     },

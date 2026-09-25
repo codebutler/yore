@@ -11,7 +11,7 @@ import { WATCHDOG_MESSAGE } from "../../sdk/wren/debug-protocol.ts";
 import { needsMore, buildInterpretSource } from "../../sdk/wren/repl.ts";
 import { USER_MODULE } from "../../sdk/wren/source-lines.ts";
 import { compileErrorSpan } from "../../sdk/wren/diagnostics.ts";
-import type { CodeEditorDiagnostic, ConsoleEntryKind } from "../../sdk/gui/toolkit.ts";
+import type { CodeEditorDiagnostic, ConsoleEntryKind, Window } from "../../sdk/gui/toolkit.ts";
 
 export const SPLIT_MIN = 0.2;
 export const SPLIT_MAX = 0.85;
@@ -251,6 +251,9 @@ export interface ScribeRuntimeState {
   watchdogEnded?: boolean;
   diagnostics: ReturnType<typeof createScribeDiagnostics>;
   errorPrinter: ReturnType<typeof createWrenErrorPrinter>;
+  /** Scribe's own window: a script's dialogs sheet onto it and the windows
+   *  it builds are Scribe's. Absent in headless tests. */
+  callerWindow?: Window;
   view: {
     getEditorValue(): string;
     appendOutput(text: string, kind: ConsoleEntryKind): void;
@@ -403,6 +406,7 @@ async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenV
   const vm = await createVM({
     thread: "worker",
     stdlib: true,
+    hosts: { bindings: [], caller: () => ({ window: entry.callerWindow ?? null }) },
     debug: {
       onPause: (pause) => {
         if (entry.vmEpoch !== epoch) return;

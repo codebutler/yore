@@ -56,7 +56,7 @@ export interface BindContext {
   /** Who is calling, for each host call: the window a dialog sheets onto,
    *  the signal that ends what the call starts. Default: no window, and a
    *  signal aborted when these bindings are disposed (the VM ends). */
-  readonly caller?: () => Caller;
+  readonly caller?: () => Partial<Caller>;
   /** Classes to dispatch beyond those the services' types reach — a
    *  subclass only ever handed over as its parent type, say. */
   readonly classes?: readonly ClassDesc[];
@@ -116,7 +116,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   let disposed = false;
   // The default caller's lifetime: the VM's.
   const lifetime = new AbortController();
-  const caller = ctx.caller ?? (() => ({ window: null, signal: lifetime.signal }));
+  // What the embedder does not say defaults to: no window, the VM's lifetime.
+  const caller = (): Caller => ({ window: null, signal: lifetime.signal, ...ctx.caller?.() });
   let nextId = 0;
   const ids = new Map<object, string>();
   const live = new Map<

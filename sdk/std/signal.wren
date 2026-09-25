@@ -180,6 +180,7 @@ class Signal {
     var items = Fn.new { source is Fn ? source.call() : source.value }
     var mapped = mapArray(items, Fn.new {|item|
       var w = render.call(item)
+      if (w == null) Fiber.abort("each's block must return a widget: end it with return, or write it on one line.")
       onCleanup { w.dispose() }
       return w
     })

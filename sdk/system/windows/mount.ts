@@ -1016,8 +1016,9 @@ setWindowPresenter({
       win,
     ).then(
       () => {
-        // A title set while it was being mounted.
-        if (win.getTitle() !== title) win.title(win.getTitle());
+        // Its frame was made before it knew its title (and the title may
+        // have changed while it was being mounted).
+        win.title(win.getTitle());
       },
       (error: unknown) =>
         console.warn("[mountWindow] a window built in code failed to show:", error),

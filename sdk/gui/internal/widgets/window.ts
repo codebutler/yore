@@ -36,7 +36,7 @@ import type {
 } from "../../../platform/renderer/window-frame-contract.ts";
 import type { Rect } from "../../../platform/renderer/types.ts";
 import { WindowBody } from "./window-body.ts";
-import type { Widget } from "./widget.ts";
+import { windowColor, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
 import { windowPresenter } from "../window-presenter.ts";
 
@@ -104,8 +104,11 @@ export class Window extends WindowBody {
    * Makes a window. With no options it is a window built in code: give it a
    * title and content, then `show()` it.
    */
-  constructor(options: WindowOptions = { frame: { name: `window-${++codeWindows}` } }) {
+  constructor(options?: WindowOptions) {
     super();
+    // Built in code: a window's own background, like any app window's.
+    if (!options) this.bg(windowColor());
+    options ??= { frame: { name: `window-${++codeWindows}` } };
     validateWindowFrameInitialGeometry(options.frame);
     const frame = Object.freeze({ ...options.frame });
     validateWindowFrameInitialGeometry(frame);

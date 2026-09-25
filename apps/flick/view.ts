@@ -26,7 +26,7 @@ import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import { createSeekBar } from "../../sdk/gui/seek-bar.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { readURL as vfsReadURL } from "../../sdk/system/files.ts";
-import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import { FRAME_ROWS } from "./asciimation.ts";
 import { createAsciimationBackend } from "./asciimation-backend.ts";
 import { createVideoBackend } from "./video-backend.ts";

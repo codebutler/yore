@@ -30,10 +30,10 @@ import {
   acquireSlot,
   releaseSlot,
   EngineBusyError,
-} from "../../sdk/lib/emscripten/internal/emscripten-slot.ts";
+  isBootCancelled,
+} from "../../sdk/lib/emscripten.ts";
 import { Box, Canvas, Icon, Span, hexColor as hex } from "../../sdk/gui/toolkit.ts";
 import { bootEngine, shutdownEngine, getInstance, typeCommand } from "./engine.ts";
-import { isBootCancelled } from "../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
 
 // The VFS folder that IS TIC-80's filesystem, and the hidden folder its engine
 // config is diverted to (must exist before boot so config writes have a parent).

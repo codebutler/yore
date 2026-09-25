@@ -466,7 +466,7 @@ async function populateAttendeePicker(
 ): Promise<void> {
   let peers: Array<{ pubkey: string; screenName?: string; lastSeen?: number }> = [];
   try {
-    const { getKnownPeers } = await import("../../sdk/system/mail/internal/net.ts");
+    const { getKnownPeers } = await import("../../sdk/system/mail.ts");
     peers = getKnownPeers().sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
   } catch (error) {
     console.warn("[calendar] could not load peer roster:", error);

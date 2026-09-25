@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // view.ts — Wire's toolkit UI. The window window (5-tab strip) and every pane
 // (Search, Hot List, Library, Transfer, Lobby) are toolkit widgets driven by
 // the reactive store (store.ts). Search results, the shared-folder roots table,

@@ -1,5 +1,4 @@
 [
-  "sdk/system/awareness.ts -> shell/screensaver-runner.ts",
   "sdk/system/chat-proxy.ts -> sdk/net/chat.ts",
   "sdk/system/chat-proxy.ts -> sdk/net/chat/internal/debug.ts",
   "sdk/system/chat-proxy/internal/chat-bridge.ts -> sdk/net/chat.ts",

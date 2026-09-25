@@ -24,7 +24,7 @@ import {
   loadOrCreate as loadIdentity,
 } from "../../sdk/system/identity.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
-import { cursorColorForPubkey } from "../../sdk/system/appearance/internal/cursor-colors.ts";
+import { cursorColorForPubkey } from "../../sdk/system/appearance.ts";
 
 const APP_ID = "yore-text";
 

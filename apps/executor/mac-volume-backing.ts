@@ -27,11 +27,7 @@
 // as vfsSyncBacking. DOM-free: registered in tsconfig.nodom.json.
 
 import { normPath } from "../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
-import {
-  vfsSyncBacking,
-  type VfsSyncBacking,
-  type VfsBackingApi,
-} from "../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
+import { vfsSyncBacking, type VfsSyncBacking, type VfsBackingApi } from "../../sdk/lib/wasm-fs.ts";
 import {
   encodeFInfo,
   decodeFInfo,

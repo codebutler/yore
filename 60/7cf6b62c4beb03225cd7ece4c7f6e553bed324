@@ -1,0 +1,55 @@
+sdk/wren/outline.ts
+  s_b198f0b3e41f80::t_643a6aa39f2a4f 641-649,651,659
+  s_b198f0b3e41f80::t_fbee7ee2b1b9b3 610-613
+sdk/wren/language/semantic.test.ts
+  s_b198f0b3e41f80::t_01051853574385 220-234,237,240
+sdk/wren/language/service.ts
+  s_b198f0b3e41f80::t_5775fa0180ab2a 42
+  s_b198f0b3e41f80::t_452d4035966fe3 1540
+sdk/wren/language/diagnostics.test.ts
+  s_b198f0b3e41f80::t_5775fa0180ab2a 405-417
+sdk/platform/code-editor-vendor.ts
+  s_b198f0b3e41f80::t_261c09da67121d 630
+  s_b198f0b3e41f80::t_0220cbf3e43e5c 634
+apps/text/view.test.ts
+  s_b198f0b3e41f80::t_235a91fe880e55 71-73
+sdk/gui/widget-kernel.ts
+  s_b198f0b3e41f80::t_fbee7ee2b1b9b3 1265-1271
+  s_b198f0b3e41f80::t_d211f57d4bb18a 450-452,1272-1286,1804-1809,2832-2837,2841-2843
+sdk/wren/code-outline-view.ts
+  s_b198f0b3e41f80::t_98349930da0346 33-36,43,47-52
+sdk/wren/outline.test.ts
+  s_b198f0b3e41f80::t_643a6aa39f2a4f 86-91
+sdk/wren/language/hints.ts
+  s_b198f0b3e41f80::t_a3b35468785cd1 31
+  s_b198f0b3e41f80::t_452d4035966fe3 194
+sdk/wren/language/editor.ts
+  s_b198f0b3e41f80::t_b16afa51dd3285 715-717,719-720
+  s_b198f0b3e41f80::t_da76971961203d 23,243-245,354,360-366,476-481,696-697,703-714,718,721-722
+  s_b198f0b3e41f80::t_7e5cd635c8ac09 683
+sdk/wren/language/diagnostics.ts
+  s_b198f0b3e41f80::t_a3b35468785cd1 22,258-259,371
+  s_b198f0b3e41f80::t_452d4035966fe3 255
+.claude/rules/gui-apps.md
+  s_b198f0b3e41f80::t_ed76cb2d987c32 974-982
+.claude/rules/wren.md
+  s_b198f0b3e41f80::t_ed76cb2d987c32 303-356,360
+sdk/wren/language/scopes.ts
+  s_b198f0b3e41f80::t_452d4035966fe3 279-286
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "607cf6b62c4beb03225cd7ece4c7f6e553bed324",
+  "prompts": {},
+  "sessions": {
+    "s_b198f0b3e41f80": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4fc5f522-03a8-4760-9f91-fba64d0dbd0a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

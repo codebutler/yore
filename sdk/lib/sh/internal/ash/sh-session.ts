@@ -26,7 +26,7 @@ import { createHostCommands } from "../../../../system/commands.ts";
 import { runSsh } from "../../../../net/ssh.ts";
 import { runPing } from "../commands/ping-command.ts";
 import { runIfconfig } from "../commands/ifconfig-command.ts";
-import { createModuleWorker } from "../../../../../js/make-worker.ts";
+import { createModuleWorker } from "../../../../platform/make-worker.ts";
 import { LineDiscipline } from "../../../../system/kernel/internal/tty/line-discipline.ts";
 import { createReadline } from "../readline.ts";
 import { tryParse, initParser } from "../parser.ts";

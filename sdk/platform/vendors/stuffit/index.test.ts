@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { isStuffit, macTimeToMillis } from "./index.js";
 
 function fixtureBlob(name) {
-  const bytes = readFileSync(new URL(`../../test-fixtures/stuffit/${name}`, import.meta.url));
+  const bytes = readFileSync(new URL(`../../../../test-fixtures/stuffit/${name}`, import.meta.url));
   return new Blob([bytes]);
 }
 

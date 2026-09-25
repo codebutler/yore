@@ -36,7 +36,7 @@ import { initVirtualDesktops } from "../sdk/system/desktops.ts";
 import { initRunDialog } from "./run-dialog.ts";
 import { providePickerBrowseView } from "../sdk/system/dialog/internal/file-picker-browse.ts";
 import { runStartupItems } from "./startup.ts";
-import { installAppTable } from "./shell-app-table.ts";
+import { installAppTable } from "./app-table.ts";
 import { startAppProviders } from "../sdk/system/apps.ts";
 import { initScreensaver } from "../sdk/system/screensaver.ts";
 import { initClipboard } from "../sdk/system/clipboard/internal/clipboard.ts";
@@ -48,7 +48,7 @@ import {
   runBootSession,
   revealDesktop,
 } from "./boot-session.ts";
-import { initNetwork } from "../shell/tray/yorenet.ts";
+import { initNetwork } from "./tray/yorenet.ts";
 import { init as initVFS } from "../sdk/system/files/internal/boot.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
 import { finishBootstrap as finishTrayBootstrap } from "./taskbar/tray.ts";
@@ -101,7 +101,7 @@ async function startSession() {
   // which is shell chrome; hand it over here instead of the picker importing
   // it. Loaded the first time a picker opens.
   providePickerBrowseView(() =>
-    import("./file-browse-view.ts").then((m) => m.createPickerBrowseView),
+    import("./file-manager/file-browse-view.ts").then((m) => m.createPickerBrowseView),
   );
 
   // Seed the first-boot defaults (desktop icons + Quick Launch pins) — app-owned

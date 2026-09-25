@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Shared context-menu builders for file/folder icons. Used by both the
 // desktop (yore-desktop-icon right-click) and Filer (tile right-click +
 // empty-area right-click). Same code path both places so behavior stays
@@ -16,16 +16,16 @@ import {
   isEjectable,
   stat as vfsStat,
   type VfsIcon,
-} from "../sdk/system/files.ts";
-import { isHostEntryId } from "../sdk/system/files/internal/host-mount.ts";
-import { dialogsFor, type DialogParent } from "../sdk/system/dialog.ts";
+} from "../../sdk/system/files.ts";
+import { isHostEntryId } from "../../sdk/system/files/internal/host-mount.ts";
+import { dialogsFor, type DialogParent } from "../../sdk/system/dialog.ts";
 import { showProperties } from "./properties-window.ts";
-import { appContextItems, creatableFiles } from "../sdk/system/apps.ts";
-import { dropletIdForEntry } from "../sdk/system/scripting/internal/droplet-manifest.ts";
-import { candidateAppsFor, openEntryWith } from "../sdk/system/files/internal/file-opener.ts";
-import { collectFileActions, runFileAction } from "../sdk/system/files/internal/file-actions.ts";
-import { fileIconForGlyph, glyphForEntry } from "../sdk/system/icons.ts";
-import { createFile } from "../sdk/system/files/internal/file-creator.ts";
+import { appContextItems, creatableFiles } from "../../sdk/system/apps.ts";
+import { dropletIdForEntry } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
+import { candidateAppsFor, openEntryWith } from "../../sdk/system/files/internal/file-opener.ts";
+import { collectFileActions, runFileAction } from "../../sdk/system/files/internal/file-actions.ts";
+import { fileIconForGlyph, glyphForEntry } from "../../sdk/system/icons.ts";
+import { createFile } from "../../sdk/system/files/internal/file-creator.ts";
 import { openQuickLook } from "./quick-look.ts";
 import { openVersionHistory } from "./version-history.ts";
 import {
@@ -33,13 +33,13 @@ import {
   pinToQuickLaunch,
   unpinFromQuickLaunch,
   findPinByTarget,
-} from "./taskbar/quick-launch.ts";
-import { isUserWritableEntry } from "../sdk/system/files/internal/user-write-policy.ts";
-import type { MenuItem } from "../sdk/gui/menu.ts";
-import { Icon } from "../sdk/gui/toolkit.ts";
+} from "../taskbar/quick-launch.ts";
+import { isUserWritableEntry } from "../../sdk/system/files/internal/user-write-policy.ts";
+import type { MenuItem } from "../../sdk/gui/menu.ts";
+import { Icon } from "../../sdk/gui/toolkit.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
-  import("../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
+  import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
 }
 
 // The slice of a VFS entry the icon menus read. Callers (desktop, Filer,
@@ -284,7 +284,7 @@ export async function openIconMenu(
       ? {
           label: "Run",
           action: async () => {
-            const { runWrenEntry } = await import("../sdk/wren/droplets.ts");
+            const { runWrenEntry } = await import("../../sdk/wren/droplets.ts");
             runWrenEntry(entry);
           },
         }
@@ -303,7 +303,7 @@ export async function openIconMenu(
         label: "Eject",
         icon: new Icon("eject"),
         action: async () => {
-          const { ejectVolume } = await import("../sdk/system/files/internal/mounters.ts");
+          const { ejectVolume } = await import("../../sdk/system/files/internal/mounters.ts");
           await ejectVolume(entry.path);
         },
       }
@@ -378,7 +378,7 @@ export function openFolderMenu(
 ) {
   const writable = isWritablePath(folderPath) && !isUserReadOnly(folderPath);
   // Host folders are now mounted from the persistent "Host" node in the
-  // places tree (js/places-tree.ts), not a menu item here — so there is no
+  // places tree (shell/file-manager/places-tree.ts), not a menu item here — so there is no
   // "Mount Host Folder…" entry in the empty-area menu anymore.
   const items = [
     {

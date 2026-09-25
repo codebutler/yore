@@ -1,6 +1,6 @@
 // Cyber FX boot readout policy (pure): the phase table startSession reports
 // against, and the legibility floor that holds the curtain up long enough to
-// read. Listed in the order js/main.ts's startSession actually runs them, so
+// read. Listed in the order shell/main.ts's startSession actually runs them, so
 // the bar only ever moves forward.
 
 export const BOOT_PHASES = [

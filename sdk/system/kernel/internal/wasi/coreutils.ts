@@ -18,7 +18,7 @@
 import { runWasi } from "./host.ts";
 import { createSab, createServicer } from "../../futex.ts";
 import { createNetBridge, type NetBackend } from "./net-bridge.ts";
-import { createModuleWorker } from "../../../../../js/make-worker.ts";
+import { createModuleWorker } from "../../../../platform/make-worker.ts";
 
 const enc = new TextEncoder();
 const WORKER_URL = new URL("./wasi-worker.ts", import.meta.url);

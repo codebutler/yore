@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Shared "Locations" tree store — the places sidebar model used by BOTH
 // Filer (js/apps/filer/) and the open/save file picker (js/file-picker →
 // its toolkit port). Folders only, lazily loaded on expand; emitted as plain
@@ -23,16 +23,16 @@ import {
   listMounts,
   isEjectable,
   watch as vfsWatch,
-} from "../sdk/system/files.ts";
-import type { VfsEntry } from "../sdk/system/files/internal/entries.ts";
-import { glyphForEntry } from "../sdk/system/icons.ts";
+} from "../../sdk/system/files.ts";
+import type { VfsEntry } from "../../sdk/system/files/internal/entries.ts";
+import { glyphForEntry } from "../../sdk/system/icons.ts";
 import {
   supportsHostMounts,
   mountHostFolder,
   isHostMount,
-} from "../sdk/system/files/internal/host-mount.ts";
-import { Icon } from "../sdk/gui/toolkit.ts";
-import type { DialogParent } from "../sdk/system/dialog.ts";
+} from "../../sdk/system/files/internal/host-mount.ts";
+import { Icon } from "../../sdk/gui/toolkit.ts";
+import type { DialogParent } from "../../sdk/system/dialog.ts";
 
 export interface TreeNodeData {
   id: string;
@@ -324,7 +324,7 @@ export function createTreeStore(opts: {
     onOpen: (path: string) => void,
   ): Promise<void> {
     if (id === HOST_SLOT_ID) {
-      const { openMenu } = await import("../sdk/gui/menu.ts");
+      const { openMenu } = await import("../../sdk/gui/menu.ts");
       openMenu(
         {
           x,

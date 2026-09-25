@@ -10,7 +10,11 @@
 // here and everything stays same-origin under COOP/COEP isolation.
 
 import { Archive } from "../../../vendor/libarchive/libarchive.mjs";
-import { openStuffit, isStuffit, macTimeToMillis } from "../../stuffit/index.js";
+import {
+  openStuffit,
+  isStuffit,
+  macTimeToMillis,
+} from "../../../sdk/platform/vendors/stuffit/index.js";
 import { isRealOsType, type ArchiveEntry as TreeEntry } from "./tree.ts";
 
 let inited = false;
@@ -38,7 +42,7 @@ function toMillis(raw: number) {
 // makeStuffitHandle). Throws if the container can't be recognized.
 //
 // StuffIt (.sit) is sniffed by magic and routed to the vendored wasm decoder
-// (js/stuffit/) — libarchive has no StuffIt support — so classic Mac forks
+// (sdk/platform/vendors/stuffit/) — libarchive has no StuffIt support — so classic Mac forks
 // survive extraction. Everything else goes through libarchive.
 export async function openArchive(blob: Blob) {
   if (await isStuffit(blob)) {

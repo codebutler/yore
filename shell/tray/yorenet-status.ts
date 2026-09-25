@@ -10,7 +10,7 @@
 // Built from sdk/gui toolkit widgets — every visual property is a fluent call,
 // so there is zero style.css (the classic template.html + style.css path this
 // module used to ride is retired, epic #420 Phase 4). The toolkit itself is
-// lazy-loaded inside ensureModal() — same discipline as js/run-dialog.ts.
+// lazy-loaded inside ensureModal() — same discipline as shell/run-dialog.ts.
 
 import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";

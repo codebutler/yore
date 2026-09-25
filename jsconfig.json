@@ -15,6 +15,6 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true
   },
-  "include": ["js/**/*.js", "js/types/**/*.d.ts"],
+  "include": ["js/**/*.js", "sdk/**/*.js", "shell/**/*.js", "js/types/**/*.d.ts"],
   "exclude": ["vendor/**", "img/**", "node_modules/**"]
 }

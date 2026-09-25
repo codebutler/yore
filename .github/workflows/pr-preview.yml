@@ -174,7 +174,7 @@ jobs:
           # Never ship vendored build-only / infra dirs into an overlay.
           rm -rf "$OVERLAY/.git" "$OVERLAY/node_modules" "$OVERLAY/infra" "$OVERLAY/.github"
 
-          # Preview watermark (js/preview-stamp.js reads this).
+          # Preview watermark (shell/preview-stamp.js reads this).
           printf '{"pr": %s, "branch": "%s", "commit": "%s", "builtAt": "%s"}\n' \
             "$PR" "$BRANCH" "$HEAD_SHA" "$(date -u +%FT%TZ)" > "$OVERLAY/preview-stamp.json"
 

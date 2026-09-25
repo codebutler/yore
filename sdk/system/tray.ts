@@ -1,6 +1,6 @@
 // System tray model: the icons running programs and services keep in the
 // tray, as a signal list. `add`/`update`/`remove` edit it; the taskbar
-// (js/taskbar/tray.ts) only draws it, so the taskbar can be rebuilt without
+// (shell/taskbar/tray.ts) only draws it, so the taskbar can be rebuilt without
 // losing an icon and nothing here knows about widgets.
 //
 // An icon is owned by the app whose id (or manifest `trayIds`) matches the

@@ -20,11 +20,11 @@
 // Directories are skipped — only files land. (DirectoryHandle recursion
 // would be a larger feature.)
 
-import { write as vfsWrite, uniqueName } from "../sdk/system/files.ts";
-import { pluginsFoldClaiming, loadPlugin } from "../sdk/system/files/internal/plugins.js";
-import { sniffMagic } from "../sdk/system/files/internal/magic.ts";
-import { SNIFF_HEAD_BYTES } from "../sdk/system/files/internal/magic-core.ts";
-import type { ExternalDropFile } from "../sdk/gui/toolkit.ts";
+import { write as vfsWrite, uniqueName } from "../../sdk/system/files.ts";
+import { pluginsFoldClaiming, loadPlugin } from "../../sdk/system/files/internal/plugins.js";
+import { sniffMagic } from "../../sdk/system/files/internal/magic.ts";
+import { SNIFF_HEAD_BYTES } from "../../sdk/system/files/internal/magic-core.ts";
+import type { ExternalDropFile } from "../../sdk/gui/toolkit.ts";
 
 // Map a magic-sniffed kind to a pixelarticon glyph class — used as a
 // fallback for the catch-all `file` type where there's no per-type

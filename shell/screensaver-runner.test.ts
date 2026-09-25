@@ -36,5 +36,5 @@ test("platform owns the saver input, focus, and shell state contracts", () => {
 });
 
 test("screensaver runner is removed from the shared DOM debt ledger", () => {
-  expect(ledger).not.toContain('"js/screensaver-runner.ts"');
+  expect(ledger).not.toContain('"shell/screensaver-runner.ts"');
 });

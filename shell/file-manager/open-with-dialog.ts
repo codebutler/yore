@@ -6,13 +6,13 @@
 // files. This replaces the old silent browser-download fallback in
 // file-opener.js — an unknown double-click now asks instead of downloading.
 
-import { APPS, type AppManifest } from "../sdk/system/apps.ts";
-import { dialogsFor, type DialogParent } from "../sdk/system/dialog.ts";
+import { APPS, type AppManifest } from "../../sdk/system/apps.ts";
+import { dialogsFor, type DialogParent } from "../../sdk/system/dialog.ts";
 import {
   openEntryWith,
   candidateAppsFor,
   type OpenableEntry as FileOpenerEntry,
-} from "../sdk/system/files/internal/file-opener.ts";
+} from "../../sdk/system/files/internal/file-opener.ts";
 import {
   Box,
   Span,
@@ -23,8 +23,8 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   inputColor as bgInput,
-} from "../sdk/gui/toolkit.ts";
-import { downloadUrl } from "../sdk/platform/files.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { downloadUrl } from "../../sdk/platform/files.ts";
 
 // APPS' registry-entry shape varies per app (opens/openMimes/openExts/
 // secondaryOpens are declared ad hoc per entry, not a uniform interface) —
@@ -61,7 +61,7 @@ function entryName(entry: Pick<OpenableEntry, "label" | "origName" | "name">): s
 }
 
 async function saveToDisk(entry: Pick<OpenableEntry, "path" | "origName" | "name">) {
-  const { readURL } = await import("../sdk/system/files.ts");
+  const { readURL } = await import("../../sdk/system/files.ts");
   const url = await readURL(entry.path).catch(() => null);
   if (!url) return;
   downloadUrl(url, entry.origName || entry.name || "file");

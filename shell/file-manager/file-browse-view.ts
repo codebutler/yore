@@ -1,6 +1,6 @@
 // The file picker's browse view, built from the file manager's own parts:
 //
-// - Left pane: the shared "Locations" tree (js/places-tree.ts, the same
+// - Left pane: the shared "Locations" tree (shell/file-manager/places-tree.ts, the same
 //   expandable toolkit Tree widget Filer uses) — PC / Neighbors / mounted
 //   volumes / a persistent Host slot. Selecting a folder navigates there;
 //   expanding drills in; the Host slot picks + mounts a host folder;
@@ -10,11 +10,11 @@
 //   right pane — Eric's standing rule: any sidebar/rail is a real
 //   `SplitView`, never a fixed-width Box.
 // - Top of right pane: the shared hybrid path bar (Back/Forward/Up +
-//   breadcrumb/type-a-path frame — see js/path-bar.ts) plus a list/icons/columns
+//   breadcrumb/type-a-path frame — see shell/file-manager/path-bar.ts) plus a list/icons/columns
 //   view-mode toggle (the toolkit's `ViewToggle` widget). The view choice
 //   persists in localStorage under VIEW_KEY so the user's last pick
 //   survives across picker invocations.
-// - Listing pane is a shared folder-view component (see js/folder-view.ts)
+// - Listing pane is a shared folder-view component (see shell/file-manager/folder-view.ts)
 //   which handles sorting, icons/list toggle, drag, drop, context menus.
 //
 // The picker (sdk/system/dialog/internal/file-picker.ts) never imports this file: the shell provides
@@ -27,9 +27,9 @@ import { createTreeStore } from "./places-tree.ts";
 import type {
   PickerBrowseOptions,
   PickerBrowseView,
-} from "../sdk/system/dialog/internal/file-picker-browse.ts";
-import { Box, SplitView, Tree, ViewToggle, signal, accentColor } from "../sdk/gui/toolkit.ts";
-import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
+} from "../../sdk/system/dialog/internal/file-picker-browse.ts";
+import { Box, SplitView, Tree, ViewToggle, signal, accentColor } from "../../sdk/gui/toolkit.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 const VIEW_KEY = "yore.file-picker.view";
 

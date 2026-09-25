@@ -1,7 +1,7 @@
 // The app service: the roster of everything launchable (every Start menu
 // entry, every desktop alias, every wallpaper) and the process records of
 // what is running. Each app's metadata lives in its own
-// `apps/<id>/manifest.ts`; the shell's table (js/shell-app-table.ts)
+// `apps/<id>/manifest.ts`; the shell's table (shell/app-table.ts)
 // collects them and hands them over at boot with registerApps(), and app
 // providers add runtime apps (registerAppProvider). This module imports
 // nothing from js/apps/.
@@ -261,7 +261,7 @@ import type { ObjectModelClass } from "./scripting/internal/object-model-doc.ts"
 
 // ── The roster ───────────────────────────────────────────────────────
 // Every launchable id → its manifest. Empty until boot calls
-// registerApps() with the shell's table (js/shell-app-table.ts); runtime
+// registerApps() with the shell's table (shell/app-table.ts); runtime
 // providers add to it through registerDynamicApp. It is one object for
 // the whole session — filled in place, never replaced — so a module may
 // keep a reference to it and read it at call time.

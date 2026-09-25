@@ -14,7 +14,7 @@
 //      logic lives (e.g. Archiver's smart extract). ctx carries the VFS
 //      entry the menu was opened on.
 //
-// The icon-menu (js/icon-menu.js) is the only consumer today; it calls
+// The icon-menu (shell/file-manager/icon-menu.js) is the only consumer today; it calls
 // collectFileActions to build the extra rows and runFileAction on click.
 // This mirrors the file-opener's candidateAppsFor / openEntryWith split
 // ("Open With ▸"), but for arbitrary verbs rather than open-handlers.

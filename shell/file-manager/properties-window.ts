@@ -11,13 +11,13 @@
 // survives lives as a fluent style call below. The toolkit is memoized and
 // loaded only when a Properties window is opened.
 
-import { mountWindow } from "../sdk/system/windows/mount.ts";
-import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
-import { restoreFromTrash, isSharedPath, readBlob } from "../sdk/system/files.ts";
-import { closeWindow } from "../sdk/system/windows.ts";
-import { followById } from "../sdk/system/files/follow.ts";
-import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../sdk/system/icons.ts";
-import type { WindowHandle } from "../sdk/platform/window.ts";
+import { mountWindow } from "../../sdk/system/windows/mount.ts";
+import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
+import { restoreFromTrash, isSharedPath, readBlob } from "../../sdk/system/files.ts";
+import { closeWindow } from "../../sdk/system/windows.ts";
+import { followById } from "../../sdk/system/files/follow.ts";
+import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
+import type { WindowHandle } from "../../sdk/platform/window.ts";
 
 // mountWindow stamps setTitle on the renderer-owned frame; type it locally.
 type PropsWin = WindowHandle;
@@ -53,7 +53,7 @@ type PropsBody = InstanceType<Toolkit["Box"]>;
 
 let toolkitPromise: Promise<Toolkit> | null = null;
 function loadToolkit() {
-  return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
+  return (toolkitPromise ??= import("../../sdk/gui/toolkit.ts"));
 }
 
 const TRASH_PREFIX = "/Home/Trash/";
@@ -169,7 +169,7 @@ async function buildBody(
   let detSection = null;
   if (entry.type === "file") {
     try {
-      const { detectEntry } = await import("../sdk/system/files/internal/type-detect.ts");
+      const { detectEntry } = await import("../../sdk/system/files/internal/type-detect.ts");
       detSection = (await detectEntry(entry))?.section || null;
     } catch {
       detSection = null;

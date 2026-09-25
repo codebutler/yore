@@ -4,7 +4,7 @@
 //
 // The desktop's platform decides the spelling: "Ctrl+Shift+Z" elsewhere,
 // "⇧⌘Z" on a Mac. The shell sets it once at boot (`setShortcutPlatform`,
-// from js/main.ts); DOM-free code and tests see "other" unless told.
+// from shell/main.ts); DOM-free code and tests see "other" unless told.
 
 export type ShortcutPlatform = "mac" | "other";
 

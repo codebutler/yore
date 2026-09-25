@@ -1450,7 +1450,7 @@ export function layeredScrollbarSheet(layerName: string) {
 //      (shell-styles.ts, shell-migration epic #420 desktop phase D2) —
 //      its tie against base.css's `.yore-glyph` still resolves the same way
 //      (both sides are adopted sheets now; base.css's
-//      installDocumentBaseSheets() runs first, at js/main.js's very top, so
+//      installDocumentBaseSheets() runs first, at shell/main.js's very top, so
 //      `.yore-desktop-glyph` still lands later in adoptedStyleSheets and
 //      still wins — see shell-styles.ts's cascade-origin note).
 //      `yore-properties` left the list too, when css/yore-properties.css was

@@ -281,6 +281,7 @@
     {
       "id": "6",
       "title": "shell/ (everything left in js/ except apps/)",
+      "applied": true,
       "review": [
         "vite.config.mts appEntries(): its import regex `\\.\\/apps\\/([^/\"']+)\\/manifest` is relative to the app table; once the table is shell/app-table.ts it imports `../js/apps/<dir>/manifest.ts` — change the regex to `\\.\\.\\/js\\/apps\\/…`."
       ],

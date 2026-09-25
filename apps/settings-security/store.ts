@@ -4,7 +4,7 @@
 // lazily, so this stays importable under bun.
 
 import { loadOrCreate, setPref } from "../../sdk/system/identity.ts";
-import { PERMISSIONS_PREF_KEY } from "../../sdk/system/scripting/internal/permissions.ts";
+import { PERMISSIONS_PREF_KEY } from "../../sdk/system/scripting.ts";
 
 export type PermValue = "always" | "never";
 export type PermMap = Record<string, PermValue>;

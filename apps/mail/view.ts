@@ -35,7 +35,7 @@ import {
   shortPub,
   type MailItem,
   type MailEnvelope,
-} from "../../sdk/system/mail/internal/mail-model.ts";
+} from "../../sdk/system/mail.ts";
 
 export interface MailViewOpts {
   onCompose: () => void;

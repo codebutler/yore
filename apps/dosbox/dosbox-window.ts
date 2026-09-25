@@ -30,7 +30,7 @@ import {
   type Window,
 } from "../../sdk/gui/toolkit.ts";
 import type { DosProgram as BootProgram } from "./engine.ts";
-import { isBootCancelled } from "../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
+import { isBootCancelled } from "../../sdk/lib/emscripten.ts";
 
 export interface DosboxDriver {
   /** Start-menu launch / re-show: boot (or focus) the persistent C: drive. */

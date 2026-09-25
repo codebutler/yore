@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Mail — the mailbox + compose windows on the sdk/gui toolkit. This file is the
 // DOM-free lifecycle (the no-DOM gate): the singleton mailbox window (folder
 // rail + message list + preview) and the per-session compose windows, both built
@@ -35,8 +35,6 @@ import {
   writeMessage,
   updateEnvelope,
   readEnvelope,
-} from "../../sdk/system/mail/internal/store.ts";
-import {
   start as startNet,
   registerKnownPeer,
   getKnownPeers,
@@ -45,18 +43,8 @@ import {
   TOPIC_SENT,
   TOPIC_OUTBOX,
   TOPIC_ROSTER,
-} from "../../sdk/system/mail/internal/net.ts";
-import {
-  requireCurrent as currentIdentity,
-  loadOrCreate as loadIdentity,
-} from "../../sdk/system/identity.ts";
-import { signEnvelope, newMsgId } from "../../sdk/system/mail/internal/protocol.ts";
-import { onPageHide } from "../../sdk/platform/lifecycle.ts";
-import { createMailTray } from "./tray.ts";
-import { buildMailView, type MailViewHandle, type MailViewOpts } from "./view.ts";
-import { buildComposeView, type ComposeViewHandle } from "./compose-view.ts";
-import { createMailPreview, pubkeyDialog, newCardDialog, type MailPreview } from "./mail-window.ts";
-import {
+  signEnvelope,
+  newMsgId,
   shortPub,
   replySubject,
   forwardSubject,
@@ -65,7 +53,16 @@ import {
   isMailPubkey,
   type MailItem,
   type MailEnvelope,
-} from "../../sdk/system/mail/internal/mail-model.ts";
+} from "../../sdk/system/mail.ts";
+import {
+  requireCurrent as currentIdentity,
+  loadOrCreate as loadIdentity,
+} from "../../sdk/system/identity.ts";
+import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import { createMailTray } from "./tray.ts";
+import { buildMailView, type MailViewHandle, type MailViewOpts } from "./view.ts";
+import { buildComposeView, type ComposeViewHandle } from "./compose-view.ts";
+import { createMailPreview, pubkeyDialog, newCardDialog, type MailPreview } from "./mail-window.ts";
 
 const AUTOSAVE_MS = 400;
 

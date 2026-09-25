@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // index.ts — Butler's DOM-free orchestrator (toolkit). Owns the app lifecycle
 // (a tray-resident singleton companion window), the persisted-for-context
 // conversation, the LLM turn orchestration (plain streamText + the grammar/
@@ -30,7 +30,7 @@ import {
 import { installProactive, type ProactiveHandle } from "./proactive.ts";
 import type { ProactiveMode, TipChoice, TipPresentation } from "./proactive-tips.ts";
 import type { ButlerProactiveMode } from "./store.ts";
-import { getAwareness } from "../../sdk/system/awareness/internal/awareness-state.ts";
+import { getAwareness } from "../../sdk/system/awareness.ts";
 import {
   MODELS,
   DEFAULT_MODEL_ID,

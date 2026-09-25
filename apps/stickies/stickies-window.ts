@@ -17,7 +17,7 @@
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import { on as busOn, emit as busEmit } from "../../sdk/system/bus.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
-import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import { prefersDarkMode, onColorSchemeChange } from "../../sdk/platform/preferences.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";

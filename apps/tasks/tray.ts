@@ -17,7 +17,7 @@ import {
 import { onChange, getAllSync, loadAll } from "./store.ts";
 import { isDue, toDateStr, addDays } from "./dates.ts";
 import { now } from "../../sdk/std/time.ts";
-import { setTasksDueToday } from "../../sdk/system/awareness/internal/awareness-state.ts";
+import { setTasksDueToday } from "../../sdk/system/awareness.ts";
 
 export interface TasksTray {
   /** Put the icon in the tray and start counting (once per instance). */

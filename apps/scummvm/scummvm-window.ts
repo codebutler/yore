@@ -22,8 +22,8 @@ import {
   acquireSlot,
   releaseSlot,
   EngineBusyError,
-} from "../../sdk/lib/emscripten/internal/emscripten-slot.ts";
-import { isBootCancelled } from "../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
+  isBootCancelled,
+} from "../../sdk/lib/emscripten.ts";
 import { bootEngine, shutdownEngine } from "./engine.ts";
 import {
   Box,

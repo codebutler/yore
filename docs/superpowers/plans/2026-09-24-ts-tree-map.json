@@ -5,7 +5,9 @@
     "A key ending in '/' is a directory: every file under it moves, keeping its sub-path, unless a longer key claims it.",
     "A file key also carries its co-located tests (<base>.test.ts, <base>-<x>.test.ts, <base>.<x>.fixture.ts) unless they are listed themselves.",
     "An entry whose old path is gone and whose new path exists is already applied (a seam PR did it) and is skipped.",
-    "Seam files that do not exist yet (§ 4.1) are listed under the name the plan gives them; fix the key when the seam lands."
+    "Seam files that do not exist yet (§ 4.1) are listed under the name the plan gives them; fix the key when the seam lands.",
+    "Every area PR starts by merging origin/main (gates green) so the codemod sees main's files too; the codemod refuses to run an area while HEAD lacks origin/main.",
+    "Running an area marks it \"applied\": true here. migrate-tree --check (in bun run typecheck) then fails on any file still at an old path of an applied area and any specifier, path or Wren import that still names one; migrate-tree --new-files fixes them."
   ],
   "areas": [
     {

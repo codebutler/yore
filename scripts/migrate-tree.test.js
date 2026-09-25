@@ -267,28 +267,69 @@ describe("modes and safety", () => {
     expect(r.errors[0]).toContain("the target exists");
   });
 
-  test("--check finds specifiers left stale, and --new-files moves a rebased file", () => {
+  test("an area run marks it applied in the map file", () => {
+    const t = fixture({
+      ...files,
+      "tree-map.json": JSON.stringify(map({ "js/a.ts": "sdk/std/a.ts" })),
+    });
+    const r = migrate({ root: t.root, mapPath: "tree-map.json", areas: ["1"], log: () => {} });
+    expect(r.ok).toBe(true);
+    expect(JSON.parse(t.read("tree-map.json")).areas[0].applied).toBe(true);
+    expect(t.git("status", "--porcelain")).toBe("");
+    // Running it again is refused; stragglers go through --new-files.
+    const again = migrate({ root: t.root, mapPath: "tree-map.json", areas: ["1"], dryRun: true });
+    expect(again.errors[0]).toContain("already applied");
+  });
+
+  test("--check fails on anything a merged-in branch left at old paths; --new-files fixes it", () => {
     const t = fixture(files);
-    const moves = { "js/d/": "sdk/d/", "js/a.ts": "sdk/std/a.ts" };
-    run(t.root, moves);
-    expect(migrate({ root: t.root, map: map(moves), check: true }).ok).toBe(true);
-    // A branch rebased over the move still imports the old path and adds a
-    // file under a moved directory.
+    const m = map({ "js/d/": "sdk/d/", "js/a.ts": "sdk/std/a.ts" });
+    run(t.root, {}, { map: m });
+    expect(m.areas[0].applied).toBe(true);
+    expect(migrate({ root: t.root, map: m, check: true }).ok).toBe(true);
+    // What main brings in after the area ran: a file under the moved
+    // directory, a file importing the moved module by its old path, and one
+    // importing an old path whose file never existed at either end.
     mkdirSync(join(t.root, "js/d"), { recursive: true });
-    mkdirSync(join(t.root, "sdk/d"), { recursive: true });
-    writeFileSync(join(t.root, "sdk/d/kept.ts"), "export {};\n");
     writeFileSync(join(t.root, "js/d/new.ts"), 'import { a } from "../a.ts";\n');
     writeFileSync(join(t.root, "js/late.ts"), 'import { a } from "./a.ts";\n');
     t.git("add", ".");
-    t.git("commit", "-q", "-m", "rebased work");
-    const check = migrate({ root: t.root, map: map(moves), check: true });
+    t.git("commit", "-q", "-m", "main's work");
+    const check = migrate({ root: t.root, map: m, check: true });
     expect(check.ok).toBe(false);
-    expect(check.errors.join("\n")).toContain("js/late.ts");
-    const r = migrate({ root: t.root, map: map(moves), newFiles: true, log: () => {} });
+    const errors = check.errors.join("\n");
+    expect(errors).toContain("js/d/new.ts: still at an old path (→ sdk/d/new.ts)");
+    expect(errors).toContain("js/late.ts");
+    const r = migrate({ root: t.root, map: m, newFiles: true, log: () => {} });
     expect(r.ok).toBe(true);
     expect(t.read("sdk/d/new.ts")).toBe('import { a } from "../std/a.ts";\n');
     expect(t.read("js/late.ts")).toBe('import { a } from "../sdk/std/a.ts";\n');
-    expect(migrate({ root: t.root, map: map(moves), check: true }).ok).toBe(true);
+    expect(migrate({ root: t.root, map: m, check: true }).ok).toBe(true);
+    // A specifier into a moved directory whose file exists at neither end.
+    writeFileSync(join(t.root, "js/ghost.ts"), 'import { g } from "./d/gone.ts";\n');
+    t.git("add", ".");
+    t.git("commit", "-q", "-m", "ghost");
+    const ghost = migrate({ root: t.root, map: m, check: true });
+    expect(ghost.errors.join("\n")).toContain(
+      "js/ghost.ts:1: ./d/gone.ts names a path an applied area moved",
+    );
+  });
+
+  test("an area run requires origin/main to be merged", () => {
+    const t = fixture(files);
+    t.git("checkout", "-q", "-b", "side");
+    t.git("checkout", "-q", "-");
+    writeFileSync(join(t.root, "js/main-only.ts"), "export {};\n");
+    t.git("add", ".");
+    t.git("commit", "-q", "-m", "on main");
+    t.git("update-ref", "refs/remotes/origin/main", "HEAD");
+    t.git("checkout", "-q", "side");
+    const r = run(t.root, { "js/a.ts": "sdk/std/a.ts" });
+    expect(r.ok).toBe(false);
+    expect(r.errors[0]).toContain("1 commit(s) behind origin/main");
+    expect(t.has("js/a.ts")).toBe(true);
+    t.git("merge", "-q", "--no-edit", "origin/main");
+    expect(run(t.root, { "js/a.ts": "sdk/std/a.ts" }).ok).toBe(true);
   });
 
   test("areas run in order", () => {
@@ -346,18 +387,18 @@ describe("path.join segments", () => {
       "vite.config.mts":
         'const t = path.join(root, "js", "shell-app-table.ts");\nconst m = path.join(root, "js", "apps", dir, "manifest.ts");\n',
     });
-    run(t.root, { "js/shell-app-table.ts": "shell/app-table.ts" });
-    expect(t.read("vite.config.mts")).toContain('path.join(root, "shell", "app-table.ts")');
-    // js/apps did not move: its segments stay.
-    expect(t.read("vite.config.mts")).toContain(
-      'path.join(root, "js", "apps", dir, "manifest.ts")',
-    );
     const two = {
       areas: [
         { id: "1", title: "t", moves: { "js/shell-app-table.ts": "shell/app-table.ts" } },
         { id: "2", title: "apps", review: ["check vite"], moves: { "js/apps/": "apps/" } },
       ],
     };
+    migrate({ root: t.root, map: two, areas: ["1"], log: () => {} });
+    expect(t.read("vite.config.mts")).toContain('path.join(root, "shell", "app-table.ts")');
+    // js/apps did not move: its segments stay.
+    expect(t.read("vite.config.mts")).toContain(
+      'path.join(root, "js", "apps", dir, "manifest.ts")',
+    );
     const r = migrate({ root: t.root, map: two, areas: ["2"], log: () => {} });
     expect(r.plan.review).toEqual(["check vite"]);
     expect(t.read("vite.config.mts")).toContain('path.join(root, "apps", dir, "manifest.ts")');

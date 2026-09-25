@@ -14,7 +14,14 @@
 // the moves staged and the rewrites in the worktree — never on a shared index),
 // --docs (also rewrite path mentions in CLAUDE.md, .claude/rules and docs/),
 // --trailer <line> (appended to both commit messages), --verbose, --force
-// (run an area while an earlier area still has pending moves).
+// (run an area out of order, or again), --allow-behind-main.
+//
+// An area run requires HEAD to contain origin/main: main-only files at old
+// paths would otherwise miss the move and break when main merges. Running an
+// area marks it `"applied": true` in the map; --check then fails on any file
+// still at an old path of an applied area, any specifier/path/Wren import
+// that still names a moved path, and any specifier into a moved-away path
+// whose file exists at neither end. --new-files moves and rewrites them.
 //
 // Everything is planned against the PRE-move tree, before anything moves:
 //
@@ -177,21 +184,17 @@ export function planMoves(map, files, opts) {
   }
   const under = (/** @type {string} */ dir) => files.filter((f) => f.startsWith(dir));
 
+  /** Areas the codemod has run (marked `"applied": true` in the map). */
+  const done = new Set(map.areas.filter((a) => a.applied).map((a) => a.id));
   if (opts.newFiles) {
-    // A rebased branch's files still under an old path whose entry is applied.
+    // A branch's files still under an old path of an applied area: added
+    // there after the area ran, or merged in from a branch (main) that never
+    // saw the move.
     for (const f of files) {
       const hit = mapper.stepEntry(f);
-      if (!hit) continue;
-      if (hit.kind === "file") {
-        if (opts.isFile(hit.to)) errors.push(`${f} and ${hit.to} both exist`);
-        continue; // the area has not run: nothing to follow
-      }
-      const dest = mapper.step(hit.key);
-      const isApplied =
-        hit.kind === "dir"
-          ? files.some((g) => g.startsWith(dest)) || opts.isDir(dest.replace(/\/$/, ""))
-          : !fileSet.has(hit.key) && opts.isFile(dest);
-      if (isApplied) moves.set(f, hit.to);
+      if (!hit || !done.has(hit.area)) continue;
+      if (hit.kind === "file" && opts.isFile(hit.to)) errors.push(`${f} and ${hit.to} both exist`);
+      else moves.set(f, hit.to);
     }
   } else {
     const chosen = new Set(opts.areas);
@@ -207,22 +210,16 @@ export function planMoves(map, files, opts) {
         .filter(([k]) => k.endsWith("/"))
         .sort((a, b) => b[0].length - a[0].length);
       if (!run) {
-        // An earlier area with a source still in place must run first: its
-        // directory entries would otherwise be swept by a later, shorter one.
-        if (idx < last && !opts.force) {
-          const pending = [
-            ...fileEntries.filter(([k]) => fileSet.has(k)).map(([k]) => k),
-            ...dirEntries
-              .filter(([k]) => under(k).some((f) => mapper.stepEntry(f)?.key === k))
-              .map(([k]) => k),
-          ];
-          if (pending.length)
-            errors.push(
-              `area ${area.id} is not applied yet (e.g. ${pending[0]} is still there); run it first or pass --force`,
-            );
-        }
+        // Areas run in order: an earlier area's directory entries would
+        // otherwise be swept by a later, shorter one.
+        if (idx < last && !opts.force && !area.applied)
+          errors.push(`area ${area.id} is not applied yet; run it first or pass --force`);
         continue;
       }
+      if (area.applied && !opts.force)
+        errors.push(
+          `area ${area.id} is already applied; use --new-files for files that arrived since`,
+        );
       const explicit = new Map();
       for (const [from, to] of fileEntries) {
         if (fileSet.has(from)) {
@@ -416,7 +413,7 @@ export function resolveSpecifier(tree, mapper, from, spec) {
     if (t !== c && tree.isFile(t))
       return { target: c, form, suffix, stale: true, now: t, absolute: path.startsWith("/") };
   }
-  return { unresolved: true };
+  return { unresolved: true, candidates: candidates.map(([c]) => c) };
 }
 
 /**
@@ -473,6 +470,12 @@ export function generatedMoves(tree, { renames, modules, genRoots }) {
       if (mod && renames.has(mod)) out.set(f, `${g}/${renames.get(mod)}${rel.slice(mod.length)}`);
     }
   return out;
+}
+
+/** Is `path` claimed by an entry of an area that has already run? */
+export function movedAway(map, mapper, path) {
+  const hit = mapper.stepEntry(path);
+  return !!hit && map.areas.some((a) => a.id === hit.area && a.applied);
 }
 
 /**
@@ -541,6 +544,8 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
     docMention: 0,
   };
   const notes = [];
+  /** --check: specifiers into moved-away paths nothing can fix. */
+  const leftovers = [];
   /** @type {Map<string, {to: string, text: string, kinds: Set<string>}>} */
   const edits = new Map();
   const dirs = wholeDirs(moves, tree.files);
@@ -606,6 +611,12 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
         if (r.unresolved) {
           if (moves.has(file) && !s.spec.startsWith("/"))
             notes.push(`${file}: unresolved specifier ${s.spec}`);
+          // A path an applied area moved away, whose file never came with it
+          // (a branch that had not merged the file when the area ran).
+          if (opts.check && r.candidates.some((c) => movedAway(map, mapper, c)))
+            leftovers.push(
+              `${file}:${s.line}: ${s.spec} names a path an applied area moved (the file is missing at both ends)`,
+            );
           continue;
         }
         let targetNew;
@@ -707,7 +718,7 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
     }
     if (next !== text) edits.set(file, { to: fileNew, text: next, kinds });
   }
-  return { edits, counts, notes, wren };
+  return { edits, counts, notes, wren, leftovers };
 }
 
 // ─── 3–4. execute ────────────────────────────────────────────────────────────
@@ -761,6 +772,16 @@ export function migrate(opts) {
         newFiles: opts.newFiles,
         force: opts.force,
       });
+  if (!opts.check && !opts.allowBehindMain) {
+    // An area must see main's files too: a file main added under an old path
+    // would otherwise stay there, and break when main merges (#1098).
+    const behind = commitsBehindMain(root);
+    if (behind) {
+      const msg = `HEAD is ${behind} commit(s) behind origin/main: merge origin/main first (gates green), then run the area (--allow-behind-main to override)`;
+      if (opts.dryRun) plan.warnings.push(msg);
+      else plan.errors.push(msg);
+    }
+  }
   if (plan.errors.length) return { ok: false, errors: plan.errors, plan };
   const wr = wrenRenames(root, tree, map, plan.moves, opts.check);
   if (!opts.check) for (const [a, b] of generatedMoves(tree, wr)) plan.moves.set(a, b);
@@ -773,13 +794,18 @@ export function migrate(opts) {
   });
   const result = { ok: true, errors: [], plan, rewrites: rw };
   if (opts.check) {
-    const stale = [...rw.edits.keys()];
-    if (stale.length) {
-      result.ok = false;
-      result.errors = stale.map(
-        (f) => `${f}: ${[...rw.edits.get(f).kinds].join(", ")} still name moved paths`,
-      );
-    }
+    // Anything at, or pointing at, an old path of an area that has run.
+    const behind = planMoves(map, files, { ...tree, newFiles: true });
+    result.errors = [
+      ...[...behind.moves].map(([a, b]) => `${a}: still at an old path (→ ${b}); run --new-files`),
+      ...behind.errors,
+      ...[...rw.edits.keys()].map(
+        (f) =>
+          `${f}: ${[...rw.edits.get(f).kinds].join(", ")} still name moved paths; run --new-files`,
+      ),
+      ...rw.leftovers,
+    ];
+    result.ok = !result.errors.length;
     return result;
   }
   if (opts.dryRun) return result;
@@ -821,6 +847,25 @@ export function migrate(opts) {
     written.push(e.to);
   }
   const extra = [];
+  if (!opts.newFiles) {
+    // The map records what has run: --check and --new-files trust only this.
+    map.areas = map.areas.map((a) =>
+      opts.areas.includes(a.id)
+        ? {
+            id: a.id,
+            title: a.title,
+            applied: true,
+            ...(a.review ? { review: a.review } : {}),
+            moves: a.moves,
+          }
+        : a,
+    );
+    if (!opts.map) {
+      const mapFile = opts.mapPath ?? DEFAULT_MAP;
+      writeFileSync(join(root, mapFile), `${JSON.stringify(map, null, 2)}\n`);
+      extra.push(mapFile);
+    }
+  }
   if (
     rw.wren.size ||
     [...plan.moves.keys()].some(
@@ -856,6 +901,17 @@ export function migrate(opts) {
       commit(root, `chore(tree): rewrite imports for ${label}`, opts.trailer);
   }
   return result;
+}
+
+/** How many commits origin/main has that HEAD lacks (0 without an origin/main). */
+function commitsBehindMain(root) {
+  const has = spawnSync("git", ["rev-parse", "--verify", "-q", "origin/main"], { cwd: root });
+  if (has.status !== 0) return 0;
+  const n = spawnSync("git", ["rev-list", "--count", "HEAD..origin/main"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  return Number(n.stdout.trim()) || 0;
 }
 
 function isTaggedModule(root, path) {
@@ -914,6 +970,7 @@ if (import.meta.main) {
     verbose: flag("--verbose"),
     commit: !flag("--no-commit"),
     trailer: values("--trailer")[0],
+    allowBehindMain: flag("--allow-behind-main"),
   };
   if (!opts.check && !opts.newFiles && !areas.length) {
     console.error("migrate-tree: choose --area <id>, --check or --new-files (see the header)");

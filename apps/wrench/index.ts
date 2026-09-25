@@ -52,7 +52,7 @@ import { Label } from "../../sdk/gui/toolkit.ts";
 import { APPS, getProc } from "../../sdk/system/apps.ts";
 import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../sdk/wren/diagnostics.ts";
-import type { AppsRegistry } from "../../sdk/system/scripting/internal/dictionary-model.ts";
+import type { AppsRegistry } from "../../sdk/system/scripting.ts";
 import { openWrenHelp, wrenLibrary, wrenLibraryState } from "../../sdk/wren/language/desktop.ts";
 import type { HelpRef } from "../../sdk/wren/language/types.ts";
 import { scriptClassFor } from "../../sdk/system/scripting/dictionary.ts";
@@ -1051,7 +1051,7 @@ export function create() {
     const [{ makeAppBody }, droplets, { madeAppNameProblem }] = await Promise.all([
       import("./make-app-view.ts"),
       import("../../sdk/wren/droplets.ts"),
-      import("../../sdk/system/scripting/internal/droplet-manifest.ts"),
+      import("../../sdk/system/scripting.ts"),
     ]);
     const made = await droplets.madeAppFor(entry.id);
     const project = entry.store.snapshot();

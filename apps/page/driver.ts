@@ -16,7 +16,7 @@
 
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
-import { setDocumentContext } from "../../sdk/system/awareness/internal/awareness-state.ts";
+import { setDocumentContext } from "../../sdk/system/awareness.ts";
 import { readById, writeById, isWritablePath } from "../../sdk/system/files.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl, fromExternalLink } from "../../sdk/system/urls.ts";
 import { dialogsFor } from "../../sdk/system/dialog.ts";

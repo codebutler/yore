@@ -31,10 +31,7 @@ import {
 } from "../../sdk/system/windows/toolkit-app.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
 import { markDocumentEdited, type DocWin, type DocumentCfg } from "../../sdk/system/documents.ts";
-import {
-  clearDocumentContext,
-  setDocumentContext,
-} from "../../sdk/system/awareness/internal/awareness-state.ts";
+import { clearDocumentContext, setDocumentContext } from "../../sdk/system/awareness.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
 import * as share from "./share.ts";
 import {

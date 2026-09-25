@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // index.ts — the Terminal app lifecycle + orchestration. DOM-free (the no-DOM
 // gate): every yore-window handle it touches is an opaque value. Each Start/dock
 // launch opens a FRESH window (its own tab set) — like Filer's new-folder-per-

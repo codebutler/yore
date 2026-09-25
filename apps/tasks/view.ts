@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment, isMobile } from "../../sdk/system/environment.ts";
 // Tasks view — the to-do UI built on the sdk/gui toolkit (no template.html, no
 // style.css). The model stays in store.ts / dates.ts; this file bridges the
 // store's change callback to signals and renders fluent widgets against them.
@@ -43,7 +43,6 @@ import { toDateStr, addDays, formatDue, dueClass } from "./dates.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { promptDate } from "../../sdk/system/dialog.ts";
 import { now } from "../../sdk/std/time.ts";
-import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 
 type Filter = "all" | "active" | "done";
 const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [

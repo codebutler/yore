@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Mandelbrot wallpaper. Click anywhere on the open desktop to zoom in
 // on that complex coordinate; right-click to zoom back out. R resets to
 // the overview, ESC quits. Iteration count drives a translucent
@@ -21,7 +21,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // seams. Dark-mode reads through sdk/gui/color-scheme's reactive capability
 // instead of matchMedia.
 
-import { getObstacleRects as getDesktopObstacleRects } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
+import { getObstacleRects as getDesktopObstacleRects } from "../../sdk/system/wallpaper.ts";
 import { pushHandler, isTextInput } from "../../sdk/system/keyboard.ts";
 import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";

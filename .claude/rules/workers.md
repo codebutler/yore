@@ -64,6 +64,8 @@ exactly this in three engines at once — BoxedWine, Executor and Machines' v86
   OffscreenCanvas + AudioContext bridges.
 - DOOM/ScummVM — emscripten `PROXY_TO_PTHREAD` (the engine's own thread);
   see `.claude/rules/sdl-emscripten.md` § off-thread.
+- `sdk/system/files/internal/chunk-worker.ts` — VFS version chunking (FastCDC +
+  SHA-256 + deflate-raw) for the content-addressed version store.
 - `apps/wine/rootless-paint-worker.ts` — BoxedWine rootless guest surfaces
   (`transferControlToOffscreen` + BGRA→RGBA + `putImageData`; #859).
 

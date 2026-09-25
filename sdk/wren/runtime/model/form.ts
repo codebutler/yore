@@ -12,6 +12,7 @@
 
 import { classRef, defineClass, method, prop } from "../../bindings/define.ts";
 import { t } from "../../bindings/types.ts";
+import { OPTIONAL_COLOR } from "./color.ts";
 import { dragEvents, wrenchEvent } from "./control.ts";
 import { Event, KeyEvent, MouseEvent } from "./events.ts";
 
@@ -86,7 +87,7 @@ export const Form = defineClass("Form", {
           "Whether the titlebar has a Maximize button. Only a resizable form can be maximized.",
       },
     }),
-    backColor: prop(t.optional(t.color), "Background colour.", {
+    backColor: prop(OPTIONAL_COLOR, "Background colour.", {
       design: {
         label: "BackColor",
         description:

@@ -130,7 +130,7 @@ export {
 export { MediaPlayer } from "./internal/widgets/media-player.ts";
 export { Panel } from "./internal/widgets/panel.ts";
 export { ColorPicker } from "./internal/widgets/color-picker.ts";
-export { Color, COLOR_TOKENS, type ColorMode, type ColorToken } from "../std/color.ts";
+export { Color, type ColorMode, type ColorToken } from "../std/color.ts";
 export {
   ColorPickerPanel,
   COLOR_PICKER_PALETTE,

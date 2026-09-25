@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `7c302696770928075b10d57c0e4b8e31e7a65bfe` (2026-09-25).
+- **Vendored snapshot:** fork commit `b98fdcd19bbc5f282844fa25ead18ef99916b2a4` (2026-09-25).
 - **Upstream base:** the fork's `main` merges upstream at `00a89bcf`
   (2026-09-21, "feat(vlan): the page address is the room's invite link").
 
@@ -137,6 +137,9 @@ and each verified with the fork's runner:
 - DialogBoxParam follows CreateWindow's parent/owner rules: a WS_CHILD
   template is a child of hWndParent. mIRC builds its Options pages that way,
   and without it the Options dialog showed only its tree and buttons.
+- TrackPopupMenu honours the TPM_*ALIGN anchors and flips/clamps the popup on
+  screen, so a tray icon's menu opens above the taskbar instead of below the
+  screen.
 
 ## Known gaps
 

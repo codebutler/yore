@@ -1,0 +1,35 @@
+.claude/rules/gui-apps.md
+  s_4818a4b7df61ab::t_1980f855d71863 837-854
+blog/2026-09-23-canvas-children-stopped-taking-clicks.md
+  s_4818a4b7df61ab::t_7521b805520728 1-102
+blog/feed.xml
+  s_4818a4b7df61ab::t_1f6d86de02458a 8-24
+js/apps/filer/filer-window.ts
+  s_4818a4b7df61ab::t_5b400b37792b4d 251-252,261
+js/folder-view.ts
+  s_4818a4b7df61ab::t_55df612aa099c0 85-86,281-283,325-332,402,436,443-448,721-725,1282
+package.json
+  s_4818a4b7df61ab::t_e553049ecd665d 21
+sdk/gui/widgets/data-table.test.ts
+  s_4818a4b7df61ab::t_1cee6f36642cd1 2-4,132-432
+sdk/gui/widgets/data-table.ts
+  s_4818a4b7df61ab::t_356e5419a82898 3-9,67-71,88-101,110-132,181-196,284-287,292-294,303,317-321,326-327,344,364,377-503
+sdk/platform/compositor.ts
+  s_4818a4b7df61ab::t_5b3b57e7ea6061 70-77,453-462
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "af6826e39fea9706b10ca342fe6149226d8db843",
+  "prompts": {},
+  "sessions": {
+    "s_4818a4b7df61ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cfd39481-3a93-4506-86d6-ffc0f3b9d82c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -183,9 +183,9 @@ the same case.
 
 With the generated class in place, Wrench's hand-written `Color` service
 (sixteen named colours, `rgb`, and `Color.theme` meaning null) had to go:
-two `Color` classes can't share a program. Eric chose to keep the names and
-`rgb` on the shared class, in TypeScript too, and to drop `Color.theme` in
-favour of plain `null`. The samples gained `import "std/color" for Color`.
+two `Color` classes can't share a program. The call was to keep the names
+and `rgb` on the shared class, in TypeScript too, and to drop `Color.theme`
+in favour of plain `null`. The samples gained `import "std/color" for Color`.
 Colour props are now `t.value(Color)`, so assigning `"red"` fails in Wren with
 `Expected 'Color' argument for 'foreColor'` instead of reaching the host. The
 old `t.color` string type is deleted, so there really is one colour type. In

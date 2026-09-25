@@ -1,0 +1,537 @@
+.github/workflows/linux-persistence-e2e.yml
+  s_2b08d4556b0486::t_98a091d2aafb81 24-25
+docs/superpowers/plans/2026-09-24-ts-tree-map.json
+  s_2b08d4556b0486::t_4330fc9e0fe59c 229
+js/apps/arkanoid/app.ts
+  s_2b08d4556b0486::t_ebfcf1b4141961 5-10
+js/apps/arkanoid/game.ts
+  s_2b08d4556b0486::t_756a1104469491 21
+js/apps/arkanoid/index.ts
+  s_2b08d4556b0486::t_559dbaeb7f25f0 4-9
+js/apps/asteroids/app.ts
+  s_2b08d4556b0486::t_240cc27084d69a 5-10
+js/apps/asteroids/game.ts
+  s_2b08d4556b0486::t_92ff5d4c3b4603 8-12
+js/apps/beacon/service/rss.test.ts
+  s_2b08d4556b0486::t_14446c53721cb0 9-10
+js/apps/beacon/service/rss.ts
+  s_2b08d4556b0486::t_5110a63419d115 13-14,165
+js/apps/beacon/view.ts
+  s_2b08d4556b0486::t_6beaf38a737303 96
+js/apps/brush/brush-window.ts
+  s_2b08d4556b0486::t_cfb0914fb08cc9 23
+js/apps/brush/index.ts
+  s_2b08d4556b0486::t_3b6ad783c17e39 10,36-37,277-278
+js/apps/brush/share.ts
+  s_2b08d4556b0486::t_53d07a09db6c57 1,23
+js/apps/burst/burst-window.ts
+  s_2b08d4556b0486::t_0725ad147ce068 73
+js/apps/burst/index.ts
+  s_2b08d4556b0486::t_3d32c0296226d1 35-36,319-320
+js/apps/burst/panels.ts
+  s_2b08d4556b0486::t_116a65efdcb9ce 65
+js/apps/burst/share.ts
+  s_2b08d4556b0486::t_a11087f98b9727 10-11
+js/apps/buzz/chat-room-view.ts
+  s_2b08d4556b0486::t_641db22f598d18 34
+js/apps/buzz/im-window-view.ts
+  s_2b08d4556b0486::t_bd454bdb8160bb 27
+js/apps/buzz/index.ts
+  s_2b08d4556b0486::t_bf78cceb1d0c6b 52-53,70-74,86-88,126
+js/apps/buzz/rooms.ts
+  s_2b08d4556b0486::t_0a008f7845dc04 6-7,10-15,18,100
+js/apps/buzz/store.ts
+  s_2b08d4556b0486::t_d892e777e4f3ed 4,20,23-24
+js/apps/buzz/warnings.ts
+  s_2b08d4556b0486::t_08382818cf8654 6-8
+js/apps/chomp/app.ts
+  s_2b08d4556b0486::t_e707ef556d7a91 5-10
+js/apps/chomp/game.ts
+  s_2b08d4556b0486::t_fcd5d94f2d1554 16
+js/apps/chomp/index.ts
+  s_2b08d4556b0486::t_31fa284907416b 4-9
+js/apps/classicube/engine.ts
+  s_2b08d4556b0486::t_2658f29a68f3c5 6
+js/apps/classicube/index.ts
+  s_2b08d4556b0486::t_59f1e5faa1b14e 19-22
+js/apps/doom/buzz-bridge.ts
+  s_2b08d4556b0486::t_3b4b69e8b74332 22
+js/apps/doom/doom-window.ts
+  s_2b08d4556b0486::t_37c508cdcae3e5 24-28,40
+js/apps/doom/index.ts
+  s_2b08d4556b0486::t_a928c7ccde05c3 12
+js/apps/dosbox/dosbox-window.ts
+  s_2b08d4556b0486::t_45d3316ead9511 33
+js/apps/dosbox/dosbox-worker.ts
+  s_2b08d4556b0486::t_fdee997d92d56d 100
+js/apps/dosbox/engine.ts
+  s_2b08d4556b0486::t_9f8ae3e262dd97 24,26,33-37
+js/apps/executor/executor-window.ts
+  s_2b08d4556b0486::t_87f7cade5cf53c 37
+js/apps/executor/executor-worker.ts
+  s_2b08d4556b0486::t_62a0de87d2846c 106-108
+js/apps/executor/mac-volume-backing.ts
+  s_2b08d4556b0486::t_3bd5ab90bde268 34
+js/apps/executor/rootless-window.ts
+  s_2b08d4556b0486::t_2aaaa0bcabcb3c 30
+js/apps/hearts/hearts.ts
+  s_2b08d4556b0486::t_e2d22a6b47e248 28-29
+js/apps/hearts/index.ts
+  s_2b08d4556b0486::t_931b5cba931eba 7-9
+js/apps/hearts/store.ts
+  s_2b08d4556b0486::t_9990866a04cdda 12
+js/apps/help/content.ts
+  s_2b08d4556b0486::t_b30cc083508042 6
+js/apps/help/view.ts
+  s_2b08d4556b0486::t_b1e875d877edd8 52
+js/apps/invaders/app.ts
+  s_2b08d4556b0486::t_59794d27eaf326 5-10
+js/apps/invaders/game.ts
+  s_2b08d4556b0486::t_5c28605344abe7 15
+js/apps/invaders/index.ts
+  s_2b08d4556b0486::t_d1c9f94687b2a4 4-9
+js/apps/linux/index.ts
+  s_2b08d4556b0486::t_ea7a46c3f141f4 13,30-36,39-44,85,209
+js/apps/linux/no-typed-guest-env.test.ts
+  s_2b08d4556b0486::t_576b1c81102b1b 2
+js/apps/machines/backends/backend-types.ts
+  s_2b08d4556b0486::t_b8b05c63308a81 55,65,117
+js/apps/machines/backends/basiliskii.ts
+  s_2b08d4556b0486::t_3db6e020162f1c 16-22,24
+js/apps/machines/backends/minivmac.ts
+  s_2b08d4556b0486::t_bae25687e527fd 2,20-24,29
+js/apps/machines/backends/mock.ts
+  s_2b08d4556b0486::t_7971f0de2f9d1b 13
+js/apps/machines/backends/qemu-worker.ts
+  s_2b08d4556b0486::t_308c18833e2cd3 46
+js/apps/machines/backends/qemu.ts
+  s_2b08d4556b0486::t_619a188cde6498 290,322
+js/apps/machines/backends/tinyemu-worker.ts
+  s_2b08d4556b0486::t_d1ea1e2f18c549 29
+js/apps/machines/backends/v86-audio-bridge.ts
+  s_2b08d4556b0486::t_10849227da24f9 14
+js/apps/machines/backends/v86-serial-bridge.test.ts
+  s_2b08d4556b0486::t_36555846b82280 7
+js/apps/machines/backends/v86-serial-bridge.ts
+  s_2b08d4556b0486::t_ea35aeb194453e 9,21
+js/apps/machines/backends/v86.ts
+  s_2b08d4556b0486::t_ad5b4d5e9f816c 58,335
+js/apps/machines/backends/vsock-mux.test.ts
+  s_2b08d4556b0486::t_f74266ab5b17c9 22-23
+js/apps/machines/backends/vsock-mux.ts
+  s_2b08d4556b0486::t_4f013aae1ee226 19
+js/apps/machines/guest-agent/qga.test.ts
+  s_2b08d4556b0486::t_edbc143c4fb5f8 2
+js/apps/machines/guest-agent/qga.ts
+  s_2b08d4556b0486::t_2949d20410684b 1
+js/apps/machines/index.ts
+  s_2b08d4556b0486::t_ed8bc9e7d3ac3d 44
+js/apps/mines/app.ts
+  s_2b08d4556b0486::t_47e9a40d4848db 5-10
+js/apps/mines/game.ts
+  s_2b08d4556b0486::t_0d5f6c399a549c 10
+js/apps/mines/index.ts
+  s_2b08d4556b0486::t_ce6dd2d721d4ca 5-10
+js/apps/page/driver.ts
+  s_2b08d4556b0486::t_313fb23caa792a 17,240-241,257,582-583
+js/apps/page/index.ts
+  s_2b08d4556b0486::t_e6c8be6b44ed2e 29-30,300-301
+js/apps/page/share.ts
+  s_2b08d4556b0486::t_2dc9f58be8ab73 5,12-13
+js/apps/scribe/index.ts
+  s_2b08d4556b0486::t_1028b6478a636b 67
+js/apps/scummvm/engine.ts
+  s_2b08d4556b0486::t_e72184a4160535 38-39,41,47-51
+js/apps/scummvm/index.ts
+  s_2b08d4556b0486::t_01a0d1ae2a11bd 11
+js/apps/scummvm/scummvm-window.ts
+  s_2b08d4556b0486::t_21798b496219e2 20-25
+js/apps/scummvm/scummvm-worker.ts
+  s_2b08d4556b0486::t_e9e4ffa70b11a6 101
+js/apps/sheet/index.ts
+  s_2b08d4556b0486::t_a7fdc063e32d72 8,34-35,291-292
+js/apps/sheet/share.ts
+  s_2b08d4556b0486::t_352bb85acba11e 6,12,19
+js/apps/sheet/sheet-images.ts
+  s_2b08d4556b0486::t_732e53d422c7b9 23,30,101,191
+js/apps/sheet/sheet-window.ts
+  s_2b08d4556b0486::t_a075aee23de4da 13
+js/apps/slide/index.ts
+  s_2b08d4556b0486::t_f90c7d49a99505 36-37,48-51,335-336
+js/apps/slide/share.ts
+  s_2b08d4556b0486::t_f93a37d302c299 6,14-20
+js/apps/slide/slide-window.ts
+  s_2b08d4556b0486::t_144a598b15b5ed 26,30
+js/apps/snake/app.ts
+  s_2b08d4556b0486::t_ec875638873f63 5-10
+js/apps/snake/game.ts
+  s_2b08d4556b0486::t_f9739ba286de81 9
+js/apps/snake/index.ts
+  s_2b08d4556b0486::t_77357c64b90d8b 6-11
+js/apps/solitaire/games/freecell.ts
+  s_2b08d4556b0486::t_49ce1cb288080b 22-23
+js/apps/solitaire/games/klondike.ts
+  s_2b08d4556b0486::t_28f0cf3e46ef17 21-22
+js/apps/solitaire/games/pyramid.ts
+  s_2b08d4556b0486::t_638077df60a2ac 23-24
+js/apps/solitaire/games/spider.ts
+  s_2b08d4556b0486::t_9992523b547d54 25-27
+js/apps/solitaire/index.ts
+  s_2b08d4556b0486::t_6e0d39772cae22 11-12,20
+js/apps/spin/view.ts
+  s_2b08d4556b0486::t_9a1ca676cde0e8 63
+js/apps/surf/store.ts
+  s_2b08d4556b0486::t_857ddeb6f7ec45 16
+js/apps/surf/view.ts
+  s_2b08d4556b0486::t_9b3670bd501530 54,56,59-60
+js/apps/terminal/session.ts
+  s_2b08d4556b0486::t_637fa2d363daaa 7,21-25,69,72
+js/apps/terminal/terminal-window.ts
+  s_2b08d4556b0486::t_2eb98136dead63 25
+js/apps/tetris/app.ts
+  s_2b08d4556b0486::t_c34b477654dc08 5-10
+js/apps/tetris/game.ts
+  s_2b08d4556b0486::t_b4a1a11ce7fecf 10
+js/apps/text/index.ts
+  s_2b08d4556b0486::t_5bbd6f7182171f 59-60,72,566,720-721
+js/apps/text/share.ts
+  s_2b08d4556b0486::t_b13ba8daeada29 3,20-21
+js/apps/text/text-model.ts
+  s_2b08d4556b0486::t_de56345c4bdf26 6
+js/apps/tic80/engine.ts
+  s_2b08d4556b0486::t_f213f908b7cbf5 37,39-40,47-51
+js/apps/tic80/index.ts
+  s_2b08d4556b0486::t_bdbc6ef5bd687e 14
+js/apps/tic80/tic80-window.ts
+  s_2b08d4556b0486::t_a6e8b489e07ae1 26,28-32,35
+js/apps/tic80/tic80-worker.ts
+  s_2b08d4556b0486::t_2b9f0b9bafc2ef 92
+js/apps/turing/game.ts
+  s_2b08d4556b0486::t_7c5f4e3da0f365 26
+js/apps/turing/index.ts
+  s_2b08d4556b0486::t_a8385935cd253a 4,6
+js/apps/walls/app.ts
+  s_2b08d4556b0486::t_a2530bd6f74664 5-10
+js/apps/walls/game.ts
+  s_2b08d4556b0486::t_af69c095c404c6 12
+js/apps/walls/index.ts
+  s_2b08d4556b0486::t_4fc064d881fe46 5-6
+js/apps/wine/engines/boxed/audio-servicer.ts
+  s_2b08d4556b0486::t_bd966bd11361a0 4
+js/apps/wine/engines/boxed/boxed-driver.ts
+  s_2b08d4556b0486::t_adf72e226a3fac 39,41,111,606-607
+js/apps/wine/live-fs.ts
+  s_2b08d4556b0486::t_dab6d1ad4acb39 4
+js/apps/wine/wine-worker-shell.ts
+  s_2b08d4556b0486::t_deb7a584dbf2ef 58,81,1304
+js/apps/wrench/code-view.ts
+  s_2b08d4556b0486::t_c18ae37b37b2bd 66-70
+js/apps/wrench/collab-model.ts
+  s_2b08d4556b0486::t_248f546936eda7 47
+js/apps/wrench/collab-sync.ts
+  s_2b08d4556b0486::t_fd64eb1669be92 24
+js/apps/wrench/index.ts
+  s_2b08d4556b0486::t_35b3fb03548f61 34-35,42-45,1402-1403
+js/apps/wrench/refactor.test.ts
+  s_2b08d4556b0486::t_53621b73893175 10-11
+js/apps/wrench/refactor.ts
+  s_2b08d4556b0486::t_4df6b8deef3026 14,31
+js/apps/wrench/share.ts
+  s_2b08d4556b0486::t_2785adb50f060b 10,13
+js/apps/wrench/store.ts
+  s_2b08d4556b0486::t_b33b4ffb719ffb 51-55,456
+js/apps/wrench/view.ts
+  s_2b08d4556b0486::t_f14b8fe6ee21fc 80
+scripts/4d-terminal-autostart-validate.mjs
+  s_2b08d4556b0486::t_9574dc79aaa19a 127
+scripts/build-blog-feed.mjs
+  s_2b08d4556b0486::t_d33c2fd3ee36e1 5,22-23
+scripts/build-gecko-iso-package.mjs
+  s_2b08d4556b0486::t_05fa28d99fa67c 3
+scripts/build-help-index.mjs
+  s_2b08d4556b0486::t_e17412c701c76a 35,38-39,41,48-50
+scripts/check-toyshell-dom.mjs
+  s_2b08d4556b0486::t_4ace02aac6ac95 2,25,93,99
+scripts/e2e/boxedwine-tcp.mjs
+  s_2b08d4556b0486::t_981b67549a2d8d 62
+scripts/e2e/check-guest-filter.mjs
+  s_2b08d4556b0486::t_0725516a8d13c2 85
+scripts/e2e/check-guest-filter.test.js
+  s_2b08d4556b0486::t_b9ddb51d35aa8d 37
+scripts/e2e/cut1-driver-smoke.mjs
+  s_2b08d4556b0486::t_230bf450e403a0 31
+scripts/e2e/guest-fs-shot.mjs
+  s_2b08d4556b0486::t_351e8c131398de 38
+scripts/e2e/keyed-lan-cross-pc.mjs
+  s_2b08d4556b0486::t_f1e6f0322d6ee1 61
+scripts/e2e/linux-persistence.mjs
+  s_2b08d4556b0486::t_362c04f0087661 262,387
+scripts/e2e/mirc-nag-repro.mjs
+  s_2b08d4556b0486::t_2d6a5a4c36ae1a 365
+scripts/e2e/putty-shell-server.mjs
+  s_2b08d4556b0486::t_85b7391c1bcd1f 45
+scripts/e2e/qemu-audio.mjs
+  s_2b08d4556b0486::t_1dd95bbcc3e84b 105
+scripts/e2e/qemu-vnet.mjs
+  s_2b08d4556b0486::t_6b8415091c0750 145
+scripts/e2e/surf-chrome-shots.mjs
+  s_2b08d4556b0486::t_cd7dd2880c2421 175
+scripts/e2e/vnet-shell-probe.mjs
+  s_2b08d4556b0486::t_35eb2771d79e73 34,75,105
+scripts/e2e/wine-telnet-shell.mjs
+  s_2b08d4556b0486::t_88495d1c5ac6cb 57
+scripts/e2e/wine-wan.mjs
+  s_2b08d4556b0486::t_d6604699a23835 138
+scripts/minivmac-spike-worker.mjs
+  s_2b08d4556b0486::t_59eb0b8c9d14ae 2
+scripts/visual/shoot-windows.mjs
+  s_2b08d4556b0486::t_4c8c247e5bec50 1318
+scripts/wayland-smoke.mjs
+  s_2b08d4556b0486::t_6f16deae4420b9 22
+scripts/weston-flowers-drive.mjs
+  s_2b08d4556b0486::t_2fdd84aa572c8e 75
+scripts/wl-eyes-cursor-diag.mjs
+  s_2b08d4556b0486::t_d5a7c462637c85 83
+scripts/wl-eyes-drive.mjs
+  s_2b08d4556b0486::t_bb31fcdd078bca 78
+scripts/wl-phase2-handshake.mjs
+  s_2b08d4556b0486::t_41e7304a76eddd 39
+scripts/wl-phase3-drive.mjs
+  s_2b08d4556b0486::t_04ca0b1ea77818 96
+scripts/wl-phase3-track.mjs
+  s_2b08d4556b0486::t_da6d2184ec73a8 52
+scripts/yore-rename-pass2.mjs
+  s_2b08d4556b0486::t_6cb27b0592386b 65-66
+sdk/gui/card-table.ts
+  s_2b08d4556b0486::t_2846f9ddfa4fab 4
+sdk/gui/internal/card-table-geom.test.ts
+  s_2b08d4556b0486::t_9893cb61134fb4 3
+sdk/gui/internal/card-table-geom.ts
+  s_2b08d4556b0486::t_bc7987483fbe3f 6-7
+sdk/gui/internal/history-timeline.ts
+  s_2b08d4556b0486::t_a1f3b9d108a164 3
+sdk/lib/cards/deck.ts
+  s_2b08d4556b0486::t_36b3c9b6e25c20 24
+sdk/lib/cards/persist.ts
+  s_2b08d4556b0486::t_54e09fc150c8a8 9
+sdk/lib/cards/sfx.ts
+  s_2b08d4556b0486::t_9e16c5715cef97 16-17
+sdk/lib/clipart.ts
+  s_2b08d4556b0486::t_aec9bb1bd63e46 11,24-25
+sdk/lib/emulator.ts
+  s_2b08d4556b0486::t_656cffc01542cf 5-8,72
+sdk/lib/emulator/internal/audio-bridge.ts
+  s_2b08d4556b0486::t_f6a48ae891cf7f 17
+sdk/lib/emulator/internal/basilisk-disk.test.ts
+  s_2b08d4556b0486::t_9ecd0a7c39d2f1 4
+sdk/lib/emulator/internal/basilisk-host.ts
+  s_2b08d4556b0486::t_2edffe7353d227 18-19
+sdk/lib/emulator/internal/guest-ctl/protocol.test.ts
+  s_2b08d4556b0486::t_a2cff12dae6e81 2,11
+sdk/lib/emulator/internal/guest-ctl/protocol.ts
+  s_2b08d4556b0486::t_43f9ab5494a0fb 1
+sdk/lib/emulator/internal/guest-ctl/tcp.ts
+  s_2b08d4556b0486::t_657d027c7370d9 1,12
+sdk/lib/emulator/internal/guest-ctl/vsock.ts
+  s_2b08d4556b0486::t_fa10c2b1882c6d 1,5
+sdk/lib/fancytext.ts
+  s_2b08d4556b0486::t_0879377ef69961 4-5,10
+sdk/lib/gecko/chrome.ts
+  s_2b08d4556b0486::t_03de32528e75bd 1-2,12-13,299,490-491
+sdk/lib/gecko/controller.ts
+  s_2b08d4556b0486::t_d4b86c5b88d92b 5-11,13,19
+sdk/lib/gecko/transport.test.ts
+  s_2b08d4556b0486::t_1f536d74077839 3
+sdk/lib/gecko/transport.ts
+  s_2b08d4556b0486::t_7967bb2abd43be 15,35
+sdk/lib/gecko/url.ts
+  s_2b08d4556b0486::t_04ab7501f56482 20-22
+sdk/lib/history.test.ts
+  s_2b08d4556b0486::t_de7abc12e14aca 3
+sdk/lib/history.ts
+  s_2b08d4556b0486::t_cf146b8cd6c073 53,55
+sdk/lib/history/linked.test.ts
+  s_2b08d4556b0486::t_8f41a3b626ac8c 2-3
+sdk/lib/history/linked.ts
+  s_2b08d4556b0486::t_b537bf4eb924cc 32-33
+sdk/lib/linux.ts
+  s_2b08d4556b0486::t_5f5105f6643653 16-20,24-35,57,529,576
+sdk/lib/linux/internal/boot-nix-system.test.ts
+  s_2b08d4556b0486::t_0846474a711534 2
+sdk/lib/linux/internal/boot-progress.ts
+  s_2b08d4556b0486::t_b5f58ba6f8191f 2
+sdk/lib/linux/internal/desktop-entries.ts
+  s_2b08d4556b0486::t_66995799c89b4f 4
+sdk/lib/linux/internal/guest-audio.ts
+  s_2b08d4556b0486::t_1161768a92f2d9 15
+sdk/lib/linux/internal/guest-fs.test.ts
+  s_2b08d4556b0486::t_5a810e08512344 7-9
+sdk/lib/linux/internal/guest-fs.ts
+  s_2b08d4556b0486::t_670e23cd9fa52e 21
+sdk/lib/linux/internal/linux-store.test.ts
+  s_2b08d4556b0486::t_9e8d39d7722571 38
+sdk/lib/linux/internal/linux-store.ts
+  s_2b08d4556b0486::t_5f5c133b6e3afe 30,37,144-145
+sdk/lib/linux/internal/net-debug.ts
+  s_2b08d4556b0486::t_f1d8fc3e33b410 28
+sdk/lib/linux/internal/state-baseline-worker.ts
+  s_2b08d4556b0486::t_a014973a1bb1a3 1
+sdk/lib/linux/internal/state-baseline.ts
+  s_2b08d4556b0486::t_f5165c25b0e28f 2-3
+sdk/lib/linux/internal/wayland-window-body-size.test.ts
+  s_2b08d4556b0486::t_5a95a72db85dba 2-4
+sdk/lib/linux/internal/wayland-window-body-size.ts
+  s_2b08d4556b0486::t_6fe07efc5d7ca1 1,5
+sdk/lib/linux/internal/wayland-window-host.ts
+  s_2b08d4556b0486::t_19245ac2398b16 1-2,8-9,13-14,23
+sdk/lib/linux/internal/wl-map-policy.test.ts
+  s_2b08d4556b0486::t_ba2df6196b5863 9
+sdk/lib/linux/internal/wl-resize.test.ts
+  s_2b08d4556b0486::t_96b709e90ee881 8
+sdk/lib/linux/internal/xwayland-client-lifetime.test.ts
+  s_2b08d4556b0486::t_36f45e3eb41f75 12,30,39
+sdk/lib/markdown.ts
+  s_2b08d4556b0486::t_a239cbc37c401d 8-9
+sdk/lib/sh.ts
+  s_2b08d4556b0486::t_e9001db3f734c2 1,13-22
+sdk/lib/sh/internal/ash/desktop.ts
+  s_2b08d4556b0486::t_44cd54a810fbdf 1,9-10,17
+sdk/lib/sh/internal/ash/index.ts
+  s_2b08d4556b0486::t_24e9d2737dff3e 1
+sdk/lib/sh/internal/ash/sh-session.ts
+  s_2b08d4556b0486::t_85db36e93d5919 1,22-33,186,267,279,1237-1239
+sdk/lib/sh/internal/ash/sh-worker.ts
+  s_2b08d4556b0486::t_b2012aeb40e41f 2,17-18
+sdk/lib/sh/internal/ash/vfs-adapter.ts
+  s_2b08d4556b0486::t_550ec0ad60ab3b 1,14-15
+sdk/lib/sh/internal/commands/ifconfig-command.test.ts
+  s_2b08d4556b0486::t_03785eb5840023 2,12-16
+sdk/lib/sh/internal/commands/ifconfig-command.ts
+  s_2b08d4556b0486::t_afb5d4727e2b57 1,21-25,208,233,238
+sdk/lib/sh/internal/commands/ping-command.test.ts
+  s_2b08d4556b0486::t_9f3a6cc09ddaaa 10
+sdk/lib/sh/internal/commands/ping-command.ts
+  s_2b08d4556b0486::t_9c5a18bf610b67 1,18-21,220,226,228,259,263,308,353,360
+sdk/lib/sh/internal/exec.test.ts
+  s_2b08d4556b0486::t_d500ea76756d58 5-6
+sdk/lib/sh/internal/exec.ts
+  s_2b08d4556b0486::t_3674d4c7aa0a51 1,41,45,76
+sdk/lib/sh/internal/expand.ts
+  s_2b08d4556b0486::t_6eb253c93ac49a 1,34
+sdk/lib/sh/internal/intrinsics.ts
+  s_2b08d4556b0486::t_211a002cbdd0e3 1
+sdk/lib/sh/internal/parser.ts
+  s_2b08d4556b0486::t_865714d0a07f07 1,18,24,58
+sdk/lib/sh/internal/readline.ts
+  s_2b08d4556b0486::t_b50e57e2326f73 1
+sdk/lib/sh/internal/shell.test.ts
+  s_2b08d4556b0486::t_f7c68c023dc87a 3-6
+sdk/lib/toy-shell.ts
+  s_2b08d4556b0486::t_f568b166ddf2ea 1,66-71,77,84
+sdk/lib/toy-shell/internal/types.ts
+  s_2b08d4556b0486::t_ede8bd2bbb8e7d 1,6,24-26,98
+sdk/lib/wasm-fs.ts
+  s_2b08d4556b0486::t_21063f8fec0d91 46,54-55
+sdk/lib/wasm-fs/internal/emscripten-vfs-fs.test.ts
+  s_2b08d4556b0486::t_b2f31d564b07b8 9
+sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts
+  s_2b08d4556b0486::t_6badeb7def2b4c 21
+sdk/lib/wasm-fs/internal/paths.ts
+  s_2b08d4556b0486::t_0c64f55e0a030a 2
+sdk/lib/wasm-fs/internal/route-backing.test.ts
+  s_2b08d4556b0486::t_0c8139bb3e289a 7
+sdk/lib/wasm-fs/internal/route-backing.ts
+  s_2b08d4556b0486::t_cdb7f05c99d12e 11
+sdk/lib/wasm-fs/internal/vfs-backing.test.ts
+  s_2b08d4556b0486::t_f4833349c219e4 7-8
+sdk/lib/wasm-fs/internal/vfs-backing.ts
+  s_2b08d4556b0486::t_09276acafd586e 16,40
+sdk/net/chat.ts
+  s_2b08d4556b0486::t_d4ed615fb6d415 6-8,17-18,423
+sdk/net/chat/internal/debug.ts
+  s_2b08d4556b0486::t_1149a3f054533c 6
+sdk/net/chat/internal/protocol.test.ts
+  s_2b08d4556b0486::t_a073d1bb795d02 2
+sdk/net/chat/internal/protocol.ts
+  s_2b08d4556b0486::t_b2007c50fde219 17-19,177
+sdk/net/chat/internal/sounds.ts
+  s_2b08d4556b0486::t_3bba5c3f355f6f 6-7,60
+sdk/net/socket.ts
+  s_2b08d4556b0486::t_b60f5a688b3c63 14-16
+sdk/net/ssh.test.ts
+  s_2b08d4556b0486::t_991a02b8f380e4 2
+sdk/net/ssh.ts
+  s_2b08d4556b0486::t_333b83e8b1485d 1,9
+sdk/net/yorelink.ts
+  s_2b08d4556b0486::t_da6f4faef51ec1 26-29
+sdk/net/yorelink/internal/y-history.test.ts
+  s_2b08d4556b0486::t_0e85a76b8da193 2
+sdk/net/yorelink/internal/y-history.ts
+  s_2b08d4556b0486::t_7289bcc477ec65 2,7,16,23
+sdk/net/yorelink/internal/yorelink-doc.ts
+  s_2b08d4556b0486::t_2aa045f831585b 30-32,36-39
+sdk/net/yorelink/invite.test.ts
+  s_2b08d4556b0486::t_7671fc0b83e726 40
+sdk/net/yorelink/invite.ts
+  s_2b08d4556b0486::t_a229255427fd4c 14
+sdk/net/yorelink/share.ts
+  s_2b08d4556b0486::t_4ebd9562466ed4 20-22,34,37
+sdk/platform/renderer/base-styles.ts
+  s_2b08d4556b0486::t_326fc70567ff07 26
+sdk/platform/renderer/window-frame-renderer.ts
+  s_2b08d4556b0486::t_6a91799e24cf3f 290
+sdk/platform/vendors/doom-engine.ts
+  s_2b08d4556b0486::t_01c8cb4ad0045f 40,102
+sdk/platform/vendors/gecko-chrome.ts
+  s_2b08d4556b0486::t_9e5978fa43f7df 1
+sdk/std/diff.ts
+  s_2b08d4556b0486::t_2a0985ed0ec83f 4
+sdk/system/chat-proxy.ts
+  s_2b08d4556b0486::t_f4d5f2ea0bf4d6 5-6,14
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_2b08d4556b0486::t_216f32f7794932 13,33-34,36
+sdk/system/clipboard/internal/clipboard.ts
+  s_2b08d4556b0486::t_db2d6ba0e7cf4c 14
+sdk/system/documents/internal/document-history.ts
+  s_2b08d4556b0486::t_7b5a8991394304 4
+sdk/system/files/internal/backends/guest-9p.ts
+  s_2b08d4556b0486::t_432f1858d19d1b 6,441
+sdk/system/packages/internal/linux-channel.ts
+  s_2b08d4556b0486::t_74d2d68a9ac17b 13,18
+sdk/system/presence.ts
+  s_2b08d4556b0486::t_688c6b07394c61 5-8,10-11
+sdk/system/shell-server/internal/sessions.ts
+  s_2b08d4556b0486::t_85cba1bf7b9c39 28
+sdk/system/sync/internal/merge.test.ts
+  s_2b08d4556b0486::t_cfc05fd925b516 6
+sdk/system/sync/invite.ts
+  s_2b08d4556b0486::t_32b9b14217c0b4 8
+sdk/system/vnet/internal/enable-reentry.test.ts
+  s_2b08d4556b0486::t_be1c72a5faa53f 16,27
+sdk/system/vnet/internal/guest-services.ts
+  s_2b08d4556b0486::t_d5afed3ad3717d 9,20-21,84
+sdk/system/vnet/internal/host-connect.test.ts
+  s_2b08d4556b0486::t_ca357f18ea6867 11,27
+sdk/system/vnet/internal/services.test.ts
+  s_2b08d4556b0486::t_a673d626574bdd 4,18,20
+sdk/system/vnet/internal/services.ts
+  s_2b08d4556b0486::t_55a8fe5f911cc3 377
+sdk/system/web/internal/local-gateway.ts
+  s_2b08d4556b0486::t_764bba56701ff9 3,11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5a4af07ca0da94b5edfbffca6236ecf7e7bf4e64",
+  "prompts": {},
+  "sessions": {
+    "s_2b08d4556b0486": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19cc28f0-8c8b-4cd4-b4f8-2289b80227c0",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

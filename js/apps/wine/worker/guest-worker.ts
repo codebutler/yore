@@ -1,6 +1,6 @@
 // guest-worker.js — bootstrap for the Wine guest worker (issue #594).
 //
-// This is a CLASSIC worker on purpose (same reasoning as wat-worker.js): the
+// This is a CLASSIC worker on purpose: the
 // vendored wine-assembly runtime is a set of classic scripts (top-level vars +
 // `window.*` registrations) that only importScripts() can load, and
 // importScripts doesn't exist in module workers. The engine itself lives in
@@ -10,9 +10,9 @@
 // still loading (the shell posts "boot" immediately after new Worker()) are
 // buffered and replayed in order once the handler exists.
 // This file has no top-level import/export declarations, so without this
-// TypeScript treats it as a global script rather than a module — colliding
-// with wat-worker.ts's own top-level `scope` declaration (also a global
-// script). `export type {}` forces module scope for tsc; sucrase strips it
+// TypeScript treats it as a global script rather than a module, whose
+// top-level declarations collide with any other global script's. `export type {}`
+// forces module scope for tsc; sucrase strips it
 // to nothing at runtime (type-only export), so the emitted classic-worker
 // script is unaffected.
 export type {};

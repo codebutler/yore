@@ -92,13 +92,13 @@ An app's cross-app surface is its **declared verbs** (`docs/cross-app-scripting.
 Reference shape (calc, already shipped):
 
 ```ts
-// js/apps/<id>/scripting.ts
+// apps/<id>/scripting.ts
 export const schemas = { compose: z.object({ to: z.string().optional(), /* … */ }) };
 export async function compose(args: z.infer<typeof schemas.compose>) { /* … */ }
 ```
 
 ```js
-// js/apps/<id>/manifest.js
+// apps/<id>/manifest.js
 scripting: () => import("./scripting.ts"),
 verbs: { compose: { description: "Open a new compose window…" } },  // name + description only
 ```
@@ -197,7 +197,7 @@ Static enforcement that an app is DOM-free (and therefore sandbox-ready):
 
 - **Host/toolkit code** (`sdk/gui/toolkit.ts`, `sdk/system/windows/toolkit-app.ts`, window-manager)
   is typechecked **with** `lib: [… "dom" …]` — it legitimately builds DOM.
-- **Sandboxed app code** (`js/apps/<id>/*.ts`) is typechecked with
+- **Sandboxed app code** (`apps/<id>/*.ts`) is typechecked with
   **`lib: ["es2022"]`** (no `dom`/`dom.iterable`). Any `document`, `window`,
   `Element`, `HTMLElement`, `CSSStyleSheet`, `KeyboardEvent`, … becomes a hard
   compile error.
@@ -220,7 +220,7 @@ still consumes the opaque root internally while that implementation is retired.
 ## 6. Audit of the direct cross-app call sites
 
 Every `loadAppModule(id).method()` call is removed or reclassified. Sites today
-(`grep loadAppModule js/apps/*/*.js js/*.js`):
+(`grep loadAppModule apps/*/*.js js/*.js`):
 
 | Caller → target | Method | Class |
 |---|---|---|

@@ -58,7 +58,7 @@ call a blocking `yore.spawn_pipeline` import, return the final exit code. Mirror
   marshalled stages from wasm memory, calls `client.spawnPipeline`).
 - **`sh-session.js`**: implement the `spawnPipeline(stages)` callback — run each
   stage via the existing `makeWorkerBinRunner` runner, wiring `kernel.pipe()` (see
-  `js/kernel/`) between stages: stage[i].stdout → stage[i+1].stdin; first stage
+  `sdk/system/kernel/internal/`) between stages: stage[i].stdout → stage[i+1].stdin; first stage
   stdin = EOF (M2b-1); last stage stdout/stderr → the terminal (`emitData`).
   Return the **last** stage's exit code. Reuse the M2a spawn-servicer wiring.
 

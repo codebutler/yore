@@ -92,7 +92,7 @@ An app declares the discs it needs in its manifest so the system can group and
 offer them:
 
 ```js
-// js/apps/<id>/manifest.js
+// apps/<id>/manifest.ts
 packages: ["omnia"]                                   // one required disc, or
 packages: [{ id: "omnia" }, { id: "omnia-extras", optional: true }]
 ```

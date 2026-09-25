@@ -32,8 +32,8 @@ Boot/exec/9P/multitty/stress demos (the old `smoke.mjs`, `probe.mjs`,
   ring + transport loop, host-call marshalling, and the `/Ctl` bridge.
 - **`runtime/web/`** — browser demo pages for interactive bisection.
 
-pc keeps `js/linux/ctl-bridge.test.js` (the ctl-device↔9P-server bridge) which
-runs under `bun test js/` alongside the rest of the pc test suite.
+pc's own Linux glue tests live beside it in `sdk/lib/linux/internal/` and
+run under `bun test` alongside the rest of the pc test suite.
 
 ## General Playwright discipline
 

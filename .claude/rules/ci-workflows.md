@@ -236,7 +236,7 @@ add the `setup-node@v4` pin and update this audit list.**
 `dorny/paths-filter`'s default predicate is `some`: a file matches a filter if it
 matches **any** rule. A rule like `!shell/tray/yorenet.ts` therefore matches
 *every file that isn't that path* — blog markdown, CSS, docs, the lot. Combined
-with a real glob (`js/network/**`), the filter still lights up for unrelated
+with a real glob (`sdk/system/**`), the filter still lights up for unrelated
 changes because the negated rule alone is enough.
 
 That bug kept E2E `guest-services` running on essentially every PR after #843
@@ -244,7 +244,7 @@ added `!tray` / `!status-window` exclusions (meant to skip YoreNet chrome). Fix
 is either:
 
 1. **Prefer explicit positives** when the keep-list is small (what `e2e.yml`'s
-   `guest` filter does now: `sdk/system/yorenet.ts` + `presence.ts`), or
+   `guest` filter does now: `sdk/system/yorenet.ts` + `sdk/system/presence/internal/protocol.ts`), or
 2. Set `predicate-quantifier: some-with-excludes` on the paths-filter step so
    `!` rules actually exclude.
 

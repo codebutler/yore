@@ -3,12 +3,12 @@ paths:
   - "sdk/system/documents.ts"
   - "sdk/system/windows/mount.ts"
   - "sdk/system/files/follow.ts"
-  - "js/apps/text/**"
-  - "js/apps/page/**"
-  - "js/apps/sheet/**"
-  - "js/apps/slide/**"
-  - "js/apps/brush/**"
-  - "js/apps/burst/**"
+  - "apps/text/**"
+  - "apps/page/**"
+  - "apps/sheet/**"
+  - "apps/slide/**"
+  - "apps/brush/**"
+  - "apps/burst/**"
 ---
 
 # Document windows — the shared file-backed-editor contract

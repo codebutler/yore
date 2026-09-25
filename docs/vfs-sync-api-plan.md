@@ -12,7 +12,7 @@ writes + an inbound `vfs.subscribe`, with echo-suppression, coalescing, self-ech
 sets, and per-app sidecar folding). See `sdk/lib/wasm-fs.ts`.
 
 The mirror exists for exactly one reason: **the guest's FS syscalls are
-synchronous, and `js/vfs` is async-only.** The reconciliation machinery is the
+synchronous, and `sdk/system/files` is async-only.** The reconciliation machinery is the
 tax for keeping *two* copies consistent. That tax buys real pain:
 
 - **Whole-tree copy up front** — cost scales with folder size; memory doubles
@@ -47,7 +47,7 @@ Two things are already true and change the shape of the work:
    legacy `FS.mount` seam is the rebuild-free path.)
 
 So this is **not** "invent a sync API." It's: **generalize the futex `SyncVfs`
-out of the WASI kernel, back its servicer with `js/vfs`, and mount it into each
+out of the WASI kernel, back its servicer with `sdk/system/files`, and mount it into each
 guest through emscripten's own custom-FS-backend seam** (or, for Wine, behind its
 own VirtualFS). We hand-roll neither the async→sync bridge nor the FS backend
 architecture — both already exist.
@@ -63,7 +63,7 @@ Four layers. The bottom two are shared and generic; the top one is per-guest.
 ```
   guest (in a worker)                      main thread
   ┌──────────────────────────┐            ┌───────────────────────────────┐
-  │ engine FS syscalls        │            │  js/vfs (async: IDB, ISO,     │
+  │ engine FS syscalls        │            │  sdk/system/files (async: IDB, ISO,     │
   │   │                       │            │   /Neighbors, static)         │
   │   ▼                       │            │        ▲                      │
   │ ④ adapter                 │            │        │ vfs.stat/list/       │
@@ -105,14 +105,14 @@ and latency is not the headline risk (IDB ops are sub-ms; emscripten guests read
 in coarse chunks, not byte-at-a-time). An engine that profiles hot opts in; we do
 *not* bake caching into the bridge.
 
-### ③ The servicer, backed by `js/vfs`
+### ③ The servicer, backed by `sdk/system/files`
 
 `createServicer(sab, backing, opts)` already exists and already runs each request
 against an async, promise-returning `SyncVfs`-shaped `backing`
 (`futex.ts:895`, wired in `sh-session.ts:1250`). We supply a **new backing
 adapter** `vfsSyncBacking(rootDir)` that maps the seven+one ops onto the real VFS:
 
-| SyncVfs op | js/vfs call | notes |
+| SyncVfs op | sdk/system/files call | notes |
 |---|---|---|
 | `stat` | `vfs.stat` | type + size |
 | `list` | `vfs.list` | name + type |
@@ -231,7 +231,7 @@ All three share ①–③ verbatim; only the top edge differs.
 
 `Atomics.wait` freezes its thread, and the **main thread must never block**. So
 the rule is: **FS syscalls must execute on a worker/pthread that may block, while
-the `js/vfs` servicer stays on main.** Grounded per-engine status:
+the `sdk/system/files` servicer stays on main.** Grounded per-engine status:
 
 | Engine | FS syscalls run on | Blockable today? | Current mirror | Work to adopt |
 |---|---|---|---|---|
@@ -522,7 +522,7 @@ chunked under the ring capacity.
 - **Cross-origin isolation** — SAB needs COOP/COEP, already in place project-wide
   via `sw.js`. No new requirement.
 - **Read-only sources (#660)** — mounted ISOs and `/Neighbors` peers are read-only
-  in `js/vfs`; the servicer surfaces that as EROFS on write, exactly the semantics
+  in `sdk/system/files`; the servicer surfaces that as EROFS on write, exactly the semantics
   a read-only Mac disc wants. The live read-through means *no* copy of a
   multi-hundred-MB ISO into guest memory (the ISO backend already lazily slices
   its source Blob — the servicer's range reads ride that).
@@ -543,7 +543,7 @@ chunked under the ring capacity.
 
 Landed on `claude/vfs-sync-api-ticket-660` (all unit-tested, four gates green):
 
-- **`sdk/lib/wasm-fs/internal/vfs-backing.ts`** — layer ③, `vfsSyncBacking` over `js/vfs`, now
+- **`sdk/lib/wasm-fs/internal/vfs-backing.ts`** — layer ③, `vfsSyncBacking` over `sdk/system/files`, now
   with the per-file read-cache + `invalidatePath`/`invalidateAll` (inbound
   invalidation wired at every servicer call site via `vfs.subscribe`).
 - **`sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts`** — the `VFSFS` Strategy-A backend.

@@ -264,7 +264,7 @@ Click the menu item to uncheck:
 
 ### Scripts menu (on buddy-list window titlebar)
 
-Top-level "Scripts" menu, opens via `openMenu` from `js/menu.js`. Built dynamically from the registry on every open.
+Top-level "Scripts" menu, opens via `openMenu` from `sdk/gui/menu.ts`. Built dynamically from the registry on every open.
 
 ```
 Show Console

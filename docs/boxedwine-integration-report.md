@@ -155,7 +155,7 @@ the process model:
 | Rootless windows | `js/linux/wayland-compositor.ts` — one `yore-window` per Wayland toplevel | `wineyore.drv` + `WineRootlessHost` — one window per HWND |
 | Network | virtio-net attached to vnet bridge (`kernel-service.ts`) | Native sockets → **`vnet.hostConnect`** (same stack; host-socket seam, not a second NIC) |
 | Audio | `sdk/lib/linux/internal/guest-audio.ts` — virtio-snd PCM → `sdk/system/audio.ts` | OSS/`/dev/dsp` → PCM bridge → **same** `sdk/system/audio.ts` |
-| Host files | 9P `/mnt/yore` → `js/vfs` | Mount exe dir + `/Home` as Wine drives (SyncVfs / Strategy A); same VFS truth |
+| Host files | 9P `/mnt/yore` → `sdk/system/files` | Mount exe dir + `/Home` as Wine drives (SyncVfs / Strategy A); same VFS truth |
 | Control plane | vsock `/Ctl` + `pcctl` | Worker protocol + watchdog (lighter; no need for full vsock) |
 
 linux-wasm remains the home for **wasm32 Linux + Wayland** apps. Machines
@@ -342,7 +342,7 @@ i386 VM). Our pipeline:
 2. Install driver into the zip; set registry so Wine loads `pc` instead of `x11`.
 3. Publish as pc disc/files package (`ensurePackage`), not as a git blob if
    multi-version; keep build scripts + driver source in-repo
-   (`vendor/boxedwine/wineyore/` or `js/apps/wine/wineyore-drv/`).
+   (`vendor/boxedwine/wineyore/` or `apps/wine/wineyore-drv/`).
 4. `fetch.sh` rebuilds emulator wasm; separate job rebuilds Wine FS when the
    driver or Wine pin moves.
 

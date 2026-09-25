@@ -6,6 +6,11 @@ Window/WebView/platform/system DOM boundary has an explicit user-approved
 disposition, this plan is rebased onto that result, and the rebased plan is
 explicitly approved
 
+**Superseded in part:** the directory tree this plan proposes is replaced by
+§ 2 of `2026-09-24-ts-tree-reorg.md`, which has landed (`sdk/{std,gui,system,net,lib,wren,platform}`,
+`apps/`, `shell/`, public = no `internal/` segment). Rebase any remaining
+work onto that layout.
+
 This plan covers only the YoreUI internal primitive refactor and workspace
 reorganization. The linked prerequisite covers the GUI SDK public DOM surface
 and complete removal of the `El` family. Completing that checklist

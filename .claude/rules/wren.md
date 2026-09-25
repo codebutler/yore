@@ -1,7 +1,7 @@
 # Wren — the fork is the source of record
 
 `vendor/wren/` is the Wren VM built as wasm. Scribe, droplets, Slide, net-web
-and (later) Wrench run on it through `js/wren/`. Same rules as Executor and
+and (later) Wrench run on it through `sdk/wren/`. Same rules as Executor and
 Wine:
 
 1. **The `codebutler/wren` fork is the source of record. VM changes go UP to
@@ -40,7 +40,7 @@ Wine:
 - **pc bridge (`vendor/wren/wren_host.c`):** the multi-VM table, the
   `__Host.call`/`callBin` foreign bridge, and `wren_debug_*` — breakpoints,
   stepping, value display — over the fork's API.
-- **pc JS (`js/wren/`):** `createVM`, the worker backend
+- **pc JS (`sdk/wren/`):** `createVM`, the worker backend
   (`docs/wren-workers.md`), the debugger engine/protocol (`debug-engine.ts`,
   `debug-protocol.ts`), and user-line attribution (`source-lines.ts`).
 - **pc JS, the editor side:** the source outline (`sdk/wren/outline.ts`), the
@@ -391,7 +391,7 @@ EM_CACHE=/private/tmp/emcache bash vendor/wren/build.sh
 
 `WREN_SRC=/path/to/fork-checkout` builds a local checkout while iterating on
 a fork branch; commit only artifacts built from a merged fork commit.
-Afterwards run `bun test js/wren apps/scribe`, and measure the hook's cost
+Afterwards run `bun test sdk/wren apps/scribe`, and measure the hook's cost
 with `bun scripts/bench-wren-hook.mjs <baseline wren.mjs>` when the
 interpreter changed.
 
@@ -426,16 +426,15 @@ what a program may import.
 ## Wren mirrors the TypeScript tree
 
 A generated class is imported from the path of the TypeScript file it was
-generated from, a leading `js/` or `sdk/` and a trailing `/index` dropped:
+generated from, a leading `sdk/` and a trailing `/index` dropped:
 
 | TypeScript | Wren |
 |---|---|
 | `sdk/std/time.ts` | `import "std/time" for Time, Date` |
-| `sdk/system/files.ts` | `import "system/files" for VFS` |
+| `sdk/system/files.ts` | `import "system/files" for VFS` (becomes `Files` in the basename-rename PR) |
 | `sdk/system/prefs.ts` | `import "system/prefs" for Prefs` |
 | `sdk/system/scripting/bus.ts` | `import "system/scripting/bus" for Bus, Subscription` |
-| `sdk/std/json.ts` (#1123) | `import "std/json" for Json` |
-| `sdk/system/files.ts` (#1123) | `import "system/files" for Files` |
+| `sdk/std/json.wren` (hand-written) | `import "std/json" for JSON` |
 
 There is no module table and no module tag: `wrenModulePath` in
 `sdk/wren/gen/module-path.ts` is the whole rule, and `wrenServiceName` beside

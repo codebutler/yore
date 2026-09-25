@@ -1,16 +1,17 @@
 ---
 paths:
-  - "js/yorelink/**"
+  - "sdk/net/yorelink.ts"
+  - "sdk/net/yorelink/**"
   - "sdk/system/clipboard.ts"
   - "sdk/system/urls.ts"
-  - "js/components/yore-share-status.js"
-  - "js/apps/text/**"
-  - "js/apps/brush/**"
+  - "sdk/gui/internal/widgets/share-status.ts"
+  - "apps/text/**"
+  - "apps/brush/**"
 ---
 
 # Sharing / collaboration — host/server Yjs over Trystero
 
-Real-time multiplayer for document apps (Text, Brush) is a **host/server model** layered on Yjs over Trystero. Lives in `js/yorelink/`.
+Real-time multiplayer for document apps (Text, Brush) is a **host/server model** layered on Yjs over Trystero. Lives in `sdk/net/yorelink.ts` (public) and `sdk/net/yorelink/`.
 
 - **Transport:** `sdk/net/yorelink.ts` — `joinSession({ roomId, appId, password, role, expectHostPubkey, docName, ydoc, awareness, hooks })`. Owns the Trystero room, the y-protocols sync + awareness channels, the member-list presence, the `connecting → connected → disconnected` state machine (8s connect timeout, live host-presence → auto-recover), and host verification. App-agnostic: the app builds its own Y.Doc shape (Y.Text / Y.Array<stroke>) + Awareness and the editor↔doc binding in its `share.js`.
 - **An invite IS an internal URL**, not a room name: `brush:join?s=<secret>&k=<hostpubkey>` (scheme = the app's registry id), routed through the existing `sdk/system/urls.ts` dispatcher to the app's `openUrl`. `sdk/net/yorelink/invite.ts` mints/parses it + holds the crypto — keep it **dependency-light** (no `identity.js`/IDB import) so it loads headless under `bun test`. `sdk/system/clipboard.ts` wraps an internal URL into a portable `…/#link=<enc>` web link on copy and unwraps on paste; `consumeLinkOnBoot` routes a `#link=` at startup.

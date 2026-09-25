@@ -1095,7 +1095,7 @@ Each new module gets a co-located `*.test.js`:
   vocabulary. `synthesizeAppClasses` output snapshots for sample
   manifests.
 
-These run headless; they must not import `js/apps/*` (cross-app rule) or
+These run headless; they must not import `apps/*` (cross-app rule) or
 anything touching the DOM. The dispatcher takes its `APPS` map as a
 parameter for the test path, defaults to the real one in production.
 

@@ -280,7 +280,7 @@ It refuses, changing nothing, with `SUPERCLASS_CHANGED`, `FIELDS_CHANGED`,
 `METHOD_REMOVED` (a changed arity is a different signature), `NOT_FOUND` or
 `UNSUPPORTED`; `detail` names the field or signature.
 
-### js/wren
+### sdk/wren
 
 - `WrenVM.hotSwap(source, className, { library? })` renames the class
   declaration in `source` to a temporary name, compiles it into the running

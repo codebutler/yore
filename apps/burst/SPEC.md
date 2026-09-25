@@ -333,7 +333,7 @@ single `BitmapObj`) and for `.svg` files (best-effort SVG→scene-graph import i
 ## 9. Collaboration (phase 2, optional)
 
 The scene graph is a structured doc, so it slots into the existing
-host/server Yjs model (`js/yorelink/`) the same way Text/Paint do: map the doc to
+host/server Yjs model (`sdk/net/yorelink/`) the same way Text/Paint do: map the doc to
 a Y.Map of layers/objects, route invites through `burst:join?s=…&k=…`. **Out of
 scope for v1** — but the data model is chosen to make it additive, not a rewrite
 (no module-level mutable state; doc is serializable; ids are stable).

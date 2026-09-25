@@ -45,7 +45,7 @@ file's "Decisions" before touching code.
    size once at start. Resize-while-vi-runs not reflowing is an accepted initial
    limitation — note it in SOURCE.md and as a follow-up, don't block on it.
 5. **Scope: the JS shell tab first** (the default backend, `session.js` +
-   `js/shell/`). Get `vi /Home/foo.txt` working there end-to-end. The **ash tab**
+   `sdk/lib/sh/internal/`). Get `vi /Home/foo.txt` working there end-to-end. The **ash tab**
    (`sh-session.js`, raw mode through the `yore_spawn` foreground path) is a
    fast-follow once the JS-shell path works — land it in the same PR if cheap,
    else a follow-up.

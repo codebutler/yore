@@ -5,9 +5,9 @@ path (template.html + style.css + DOM code) is **fully retired** — no app
 remains on it, and the `check-classic-path` gate (wired into `bun run
 typecheck`) fails CI if a `customElements.define`, a per-app template.html/
 style.css, or a `loadTemplate`/template-loader use reappears. Every file of a
-new app is `.ts` — stores, helpers, everything, not just the view (`manifest.ts`
-is the one `.js`, a registry-loaded literal). The root `tsconfig.json` strictly
-checks all `.ts` under `js/` automatically, so a breaking change to the toolkit
+new app is `.ts` — manifest, stores, helpers, everything, not just the view. The
+root `tsconfig.json` strictly checks every `.ts` under `apps/`, `shell/` and
+`sdk/` automatically, so a breaking change to the toolkit
 or any imported seam FAILS `bun run typecheck` instead of surfacing at runtime —
 `.js` app code is invisible to that safety net (jsconfig checks it loosely).
 calc, tasks, and glyphs are the reference apps (PR #391 is the founding change).
@@ -28,7 +28,7 @@ sdk/gui/toolkit.ts      ← widget classes + reactive bindings (no browser API)
 sdk/platform/renderer/ ← private DOM/native realization
 sdk/gui/view.ts         ← mountView + cx (views are FUNCTIONS)
 sdk/system/windows/toolkit-app.ts           ← the one bridge to pc's yore-window machinery
-js/apps/<name>/         ← your app: index.ts (lifecycle) + view.ts (UI)
+apps/<name>/            ← your app: index.ts (lifecycle) + view.ts (UI)
 ```
 
 Three code kinds, one rule each:
@@ -43,7 +43,7 @@ Three code kinds, one rule each:
 ## File layout & registration
 
 ```
-js/apps/<name>/
+apps/<name>/
   manifest.ts   — module: () => import("./index.ts")   (no styles/template keys)
   index.ts      — lifecycle-only: create() → toolkitApp(opts, build, hooks)
   view.ts       — the UI: <name>View(cx) setup fn + build<Name>View(window)
@@ -56,7 +56,7 @@ js/apps/<name>/
   fluent methods resolved to inline style; pseudo-states are JS-composed
   refinements (`.hover(s => s.bg(...))`), not CSS rules.
 - **Every app file is covered automatically.** `tsconfig.nodom.json` includes
-  all `js/apps/**/*.ts(x)` and `scripts/check-app-nodom.mjs` permits no driver
+  all `apps/**/*.ts(x)` and `scripts/check-app-nodom.mjs` permits no driver
   exceptions. `tsconfig.drivers.json` is deleted. If app code needs a native
   implementation, add a typed capability contract and put its realization in
   `sdk/platform/renderer/` or `sdk/platform/vendors/`.
@@ -70,7 +70,7 @@ HTMLElement — using it fails the gate). What you use instead:
 
 - **Body content** → NAMED widgets only. App code never passes a tag name —
   `new Widget("span")` / `new Widget("yore-sidebar-item")` are banned in
-  `js/apps/**/*.ts` (the toolkit-purity gate, `scripts/check-toolkit-purity.mjs`,
+  `apps/**/*.ts` (the toolkit-purity gate, `scripts/check-toolkit-purity.mjs`,
   wired into `bun run typecheck`). Generic containers are `Box` (div) and
   `Span` (inline); text semantics are `Para`/`Paragraph`, `Heading(level)`, `Bold`,
   `InlineCode`, `CodeBlock`, `Article`; forms are `Form`/`Fieldset`/`Legend`/
@@ -97,7 +97,7 @@ HTMLElement — using it fails the gate). What you use instead:
   realized only below `sdk/platform/`. No `hostEl`, `attachPlatform`, generic
   host, structural browser stand-in, cast through `unknown`, or app-local DOM
   driver is permitted.
-- Network (`fetch`), timers, `js/` service modules (stores, bus, vfs) — fine,
+- Network (`fetch`), timers, public `sdk/` service modules (stores, bus, files) — fine,
   they're not DOM. Keep stores importable headless per the bun-test rule.
 
 ## Views are UI-only — NO data-model code in view.ts
@@ -105,7 +105,7 @@ HTMLElement — using it fails the gate). What you use instead:
 view.ts contains widget construction, signal wiring, and event → action
 dispatch. NOTHING else. Anything you could review without knowing a widget
 exists belongs in `store.ts` (per-app state + operations, headless-importable
-per the bun-test rule) or a shared `js/` service: history stacks, URL
+per the bun-test rule) or a shared public `sdk/` service: history stacks, URL
 normalization, VFS walks, publish/mirror logic, corpus lookups, persistence.
 The store exposes plain functions/signals; the view consumes them. (Issue
 #438 drove this rule in: spin's mirrorTree, omnia's history, surf's URL
@@ -852,20 +852,13 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `Window.onKey`. Every render rebuilds the rows, so when one disposes a
   focused cell widget (Internals' per-row Quit button) focus returns to the
   table rather than the page),
-  `IconGrid`/`IconGridLabel` (the icon-tile grid CONTAINER and its label — shell-migration epic #420,
-  picker-family PR-A1: wraps `js/icon-tile.js`'s container-level behaviors —
-  `wireGridDeselect`/`wireMarquee`/`arrowKeyTileNav` — plus its shared
-  `.yore-marquee`/`.yore-tile-rename` micro-sheet, adopted verbatim via
-  `iconTileSheet()` so a shadow root never gets two equivalent copies. Tile
-  CONTENT stays the caller's own DOM — `.tile(el, opts)` is an ESCAPE HATCH
-  that appends + wires icon-tile.js's
-  click/dblclick/contextmenu contract onto an already-built element; the
-  widget can't model tile content generically because it varies per surface
-  (folder-view.js's glyph+name vs. a future consumer's own shape). The
-  free-positioned desktop is NOT a consumer — its icons sit at arbitrary x/y,
-  not inside a grid container, so it stays on icon-tile.js's exported `wire*`
-  helpers directly. `shell/file-manager/folder-view.ts`'s icon mode is the reference
-  consumer, shared by Filer and the file picker),
+  `IconGrid`/`IconGridLabel` (the icon-tile grid CONTAINER and its label:
+  selection, marquee, arrow-key tile navigation and the empty-area context
+  menu. Tile CONTENT is the caller's widget — `.tile(content, { id, onOpen,
+  onContext, … })` — because it varies per surface. The free-positioned
+  desktop is NOT a consumer: its icons sit at arbitrary x/y, not in a grid.
+  `shell/file-manager/folder-view.ts`'s icon mode is the reference consumer,
+  shared by Filer and the file picker),
   `FileTile` (the content of one icon-view tile: a file's `Glyph` over its
   `IconGridLabel` name, with the alias/shared/syncing badges, `.spec()` for
   the content-type upgrade, `.syncing("up" | "down" | null)` and
@@ -898,7 +891,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   scrollbar applies for free — no iframe, no injected scrollbar CSS),
   `WebView` (a real browser-engine surface — injected `createGeckoEngine`
   factory, canvas + boot overlay, `.load({url,pubkey?})`/`.reload()`/
-  `.park()`/`.unpark()`/`.disposeEngine()`; sdk must not import js/, so the
+  `.park()`/`.unpark()`/`.disposeEngine()`; sdk must not import apps/, so the
   engine supply is always injected — Surf's experimental Gecko mode, #875),
   `EngineSurface` (renderer-owned injected engine lifecycle and navigation).
   **Unification-pass primitives (audit #420):** `ListRow` (the one
@@ -1005,7 +998,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `capabilityFocus`; `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
   the `onWindowClose`/`mountToolkitWindow` seams (sdk/system/windows/toolkit-app.ts) and
-  `textFieldDialog` (sdk/system/dialog.ts). **Floating layer (`sdk/gui/surface.ts`):**
+  `textFieldDialog` (sdk/system/dialog.ts). **Floating layer (`sdk/gui/internal/widgets/surface.ts`):**
   `Surface` (fixed body-mounted host — z-bands per the yore-window scheme,
   `raise()`, `dismissOn({outside, escape})`), `openPopover({anchor, content,
   placement?, matchWidth?})` (anchored, edge-flipped, shadow-sealed content
@@ -1014,7 +1007,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `openContextMenu`/`closeAllMenus`, submenus, keyboard nav + typeahead,
   keepOpen/radioGroup — lives in **`sdk/gui/menu.ts`**, built on this Surface/
   Popover primitive; `Select`'s dropdown rides it — do NOT hand-roll a
-  body-mounted floater or reach into `sdk/gui/surface.ts` for menu shape from
+  body-mounted floater or reach into `sdk/gui/internal/widgets/surface.ts` for menu shape from
   a toolkit widget. `NavGroup` (the back/forward(/home) toolbar cluster — a
   ToolButton pair/triple with `enabled`-signal-bound disabled state and
   configurable icon face; `variant: "icon"` for an all-icon-mode toolbar like
@@ -1043,7 +1036,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   Overlay chrome (hearts' pass button/score/match-over) mounts via `.child()`
   positioned absolutely in board coordinates and survives `setPiles`
   rebuilds. Solitaire's four variants + hearts are the consumers (pure rule
-  modules in `js/apps/…`); `js/card-engine/` keeps only the pure half
+  modules in `apps/…`); `sdk/lib/cards/` keeps only the pure half
   (deck/history/persist/sfx).
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
@@ -1059,7 +1052,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   exists so a widget's OWN implementation can adopt the one CSS-only thing
   inline styles can't express — `@keyframes`, pseudo-elements, rules keyed on
   a DOM-owning class toggle (`SplitView`'s `.yore-split-divider:hover`,
-  `Throbber`'s spin keyframes). App code (`js/apps/**/*.ts`) must not define
+  `Throbber`'s spin keyframes). App code (`apps/**/*.ts`) must not define
   its own CSS string and call `.rootCss()` directly — that's the classic
   per-app stylesheet creeping back in through a side door. If a feature needs
   a keyframe animation or a hover-driven pseudo-selector, add a widget method
@@ -1298,7 +1291,7 @@ appropriate semantic editor capability for its body.
 - **`followById(inode, { onPath, onGone })`** keeps the label + save target in
   sync across Filer/menu/peer renames; `onGone` hides the window. Peer windows
   (no file) skip it.
-- **Collab is the same for every editor**: lazy-import `./share.js`, mint the
+- **Collab is the same for every editor**: lazy-import `./share.ts`, mint the
   invite via `buildJoinUrl({ scheme: "<app>", … })`, show `makeShareInfo({ app,
   role, link, parentWin, onStop })`, and narrate status through a `ShareStatus`
   widget in the statusbar (`.show(info)` / `.clear()`, `.onClick` toggles the

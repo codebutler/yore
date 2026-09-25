@@ -13,7 +13,7 @@ process.
 
 **Layered on top of:** the registry's process/service model (`getProc`,
 `registerService`, `listRunningProcesses`, Internals' Processes tab), the VFS
-(`js/vfs/`), `mountWindow` (`sdk/system/windows/mount.ts`), and the already-vendored
+(`sdk/system/files/internal/`), `mountWindow` (`sdk/system/windows/mount.ts`), and the already-vendored
 `@bjorn3/browser_wasi_shim` (`vendor/flite/flite.mjs`, proven by the Flite
 voice running a real WASI CLI binary in-browser today).
 
@@ -21,7 +21,7 @@ voice running a real WASI CLI binary in-browser today).
 > is the canonical terminal **design and implementation** record. **§1–22 are the
 > original V1 design** (the JS-shell process supervisor + real-WASI uutils
 > coreutils over the VFS); that substrate is **built and on `main`** — every
-> `§X of docs/terminal.md` reference in `js/kernel/`, `js/shell/`, `js/tty/`, and
+> `§X of docs/terminal.md` reference in `sdk/system/kernel/internal/`, `sdk/lib/sh/internal/`, `sdk/system/kernel/internal/tty/`, and
 > `apps/terminal/` resolves here. **§23 is the living implementation log for
 > Phase-3 "terminal breadth" (#91)**: `grep`/`sed`/`awk` as wasm (#94), the
 > module-worker COEP fix (#95), and a real BusyBox **`ash`** (`sh.wasm`) via the
@@ -39,8 +39,8 @@ voice running a real WASI CLI binary in-browser today).
 4. [Architecture](#4-architecture)
 5. [Module layout](#5-module-layout)
 6. [The Ghostty renderer interface](#6-the-ghostty-renderer-interface)
-7. [PTY + line discipline (`js/tty/`)](#7-pty--line-discipline-jstty)
-8. [Process model & the kernel service (`js/kernel/`)](#8-process-model--the-kernel-service-jskernel)
+7. [PTY + line discipline (`sdk/system/kernel/internal/tty/`)](#7-pty--line-discipline-jstty)
+8. [Process model & the kernel service (`sdk/system/kernel/internal/`)](#8-process-model--the-kernel-service-jskernel)
 9. [The process contract & `spawn`](#9-the-process-contract--spawn)
 10. [The shell](#10-the-shell)
 11. [Shell intrinsics — the only JS commands](#11-shell-intrinsics--the-only-js-commands)
@@ -99,7 +99,7 @@ voice running a real WASI CLI binary in-browser today).
   option (§15), not a goal of the JS shell.
 - **No networking sockets from WASI programs (v1).** WASI preview1 sockets
   are out of scope; net access stays in JS-land via the existing
-  `js/network/` surface if a builtin ever needs it.
+  `sdk/system/yorenet.ts` surface if a builtin ever needs it.
 - **Not multi-user / no real uid-gid.** WASI has no users; `whoami`-style
   data comes from `identity.js`, not a passwd file.
 
@@ -163,7 +163,7 @@ implemented. Any uutils/busybox `wasm32-wasi` build runs on it.
 > flite. Same bun-bundler pattern as the other subvendors (`build.json` +
 > `entry.mjs`, dep already in `vendor/package.json`).
 
-### 2.3 The VFS (`js/vfs/`)
+### 2.3 The VFS (`sdk/system/files/internal/`)
 
 Async, IndexedDB-backed under `/Home` (writable), static/listing mounts
 elsewhere (EROFS on mutation). Surface we lean on:
@@ -215,13 +215,13 @@ Invariants:
 └───────────────┬──────────────────────────────────────────────┘
         master  │  bytes ↕
 ┌───────────────┴──────────────────────────────────────────────┐
-│ js/tty/   Pty { master, slave } + LineDiscipline               │
+│ sdk/system/kernel/internal/tty/   Pty { master, slave } + LineDiscipline               │
 │   echo · ICANON line editing · ^C→SIGINT ^D→EOF ^Z→SIGTSTP     │
 │   winsize(cols,rows) → SIGWINCH + $COLUMNS/$LINES              │
 └───────────────┬──────────────────────────────────────────────┘
         slave    │  stdin/stdout/stderr (Stream, §9.1)
 ┌───────────────┴──────────────────────────────────────────────┐
-│ js/kernel/   service('kernel')                                 │
+│ sdk/system/kernel/internal/   service('kernel')                                 │
 │   process table: { pid, pgid, argv, cwd, env, fds, status }    │
 │   spawn(spec) → runs a JS builtin OR a WASI program            │
 │   signals · pipes · wait() · exit codes                        │
@@ -243,12 +243,12 @@ WASM the terminal *requires* (the coreutils WASM is optional/Phase-3).
 ## 5. Module layout
 
 ```
-js/tty/
+sdk/system/kernel/internal/tty/
   pty.js            Pty pair: two Streams + winsize, SIGWINCH emit
   line-discipline.js  canonical/raw mode, echo, control-char → signal map
   index.js          public surface (openPty, etc.)
 
-js/kernel/
+sdk/system/kernel/internal/
   index.js          createKernel() → the service; spawn/wait/kill/signal
   process.js        Process record + status state machine
   stream.js         byte Stream (async-iterable, EOF, backpressure)
@@ -261,7 +261,7 @@ js/kernel/
     vfs-bridge.js   PreopenDirectory backed by a VFS subtree snapshot (§13)
   bootstrap.js      registerService('kernel', …); singleton kernel
 
-js/shell/
+sdk/lib/sh/internal/
   index.js          createShell({ tty, kernel, cwd }) → REPL loop
   parser.js         bash-parser wrapper → AST (+ incomplete-input detect, §10.1)
   expand.js         POSIX expansion pipeline over env+VFS (pure core, §10.2)
@@ -292,8 +292,8 @@ vendor/file/            file/libmagic wasm32-wasi + embedded magic db (§23.9)
 vendor/vim/             Vim 9.2 TUI wasm32-wasi (`vim`, not BusyBox `vi`) (§23.5)
 ```
 
-`js/tty/`, `js/kernel/`, `js/shell/` are **service dirs** (like `js/network/`,
-`js/yorelink/`) — shared, importable, outliving any single window. The terminal
+`sdk/system/kernel/internal/tty/`, `sdk/system/kernel/internal/`, `sdk/lib/sh/internal/` are **service dirs** (like `sdk/system/yorenet.ts`,
+`sdk/net/yorelink/`) — shared, importable, outliving any single window. The terminal
 app is just one client; a second terminal window is a second pty + shell on
 the same kernel.
 
@@ -429,7 +429,7 @@ term.open(root.querySelector(".term-screen"));
 
 ---
 
-## 7. PTY + line discipline (`js/tty/`)
+## 7. PTY + line discipline (`sdk/system/kernel/internal/tty/`)
 
 ### 7.1 `Pty`
 
@@ -478,7 +478,7 @@ column layout reads terminal width from these env fallbacks.
 
 ---
 
-## 8. Process model & the kernel service (`js/kernel/`)
+## 8. Process model & the kernel service (`sdk/system/kernel/internal/`)
 
 ### 8.1 Process record
 
@@ -1479,8 +1479,8 @@ No JS-only milestone — coreutils are real WASI from the first runnable build.
 **Phase 1 — the real substrate (steps 1–5 testable in-session; 6–7 need artifacts):**
 1. `vendor/wasi/` — decouple the bjorn3 shim from flite into its own
    subvendor (no new dep; reuse `vendor/package.json`).
-2. `sdk/system/kernel/internal/stream.ts` + `js/tty/` (pty + line discipline) + `bun` tests.
-3. `js/kernel/` process model + `spawn` (intrinsic **and** WASI paths) +
+2. `sdk/system/kernel/internal/stream.ts` + `sdk/system/kernel/internal/tty/` (pty + line discipline) + `bun` tests.
+3. `sdk/system/kernel/internal/` process model + `spawn` (intrinsic **and** WASI paths) +
    `pipe` + **devfs** (`/dev/null`…) + service registration; surface in
    Internals.
 4. **`sdk/system/kernel/internal/wasi/` host + lazy live `SyncVfs` bridge** (§13; worker+SAB
@@ -1489,7 +1489,7 @@ No JS-only milestone — coreutils are real WASI from the first runnable build.
    live VFS subtree (incl. an unknown-working-set walk like a mini `find`).
    Dev-tested with `dev-server.py` setting COOP/COEP; production COEP waits on
    #72 (vendor CDN deps).
-5. `js/shell/` — parser (bash-parser wrapper) + expansion pipeline + **exec**
+5. `sdk/lib/sh/internal/` — parser (bash-parser wrapper) + expansion pipeline + **exec**
    (pipelines, redirection/fd-dup, control flow, functions, `$()`/subshells) +
    **readline** (history, tab-completion, `^R`, `PS2`) + the JS **shell
    intrinsics** (`cd`/`export`/`alias`/`jobs`/`open`/`quit`, §11–12) + tests.
@@ -1582,11 +1582,11 @@ in-session; the artifacts (uutils, Ghostty) gate only the final wiring.
 - **Pipes to/from apps** — e.g. `cat note.txt | open -a notes`, or an app
   publishing a stdin sink, bridging the CLI and GUI worlds.
 - **Networking** — any networked CLI capability rides **YoreNet**
-  (`js/network/` / trystero), never external sockets/relays (pc stays
+  (`sdk/system/yorenet.ts` / trystero), never external sockets/relays (pc stays
   self-contained). Well past v1.
 - **Remote terminals over the internal network stack** (no SSH, no relay — pc
   stays self-contained on YoreNet). A **`RemoteSession`** `TerminalSession`
-  backend (§16) over a **WebRTC data channel** (trystero, `js/network/`) to a
+  backend (§16) over a **WebRTC data channel** (trystero, `sdk/system/yorenet.ts`) to a
   peer's shell server: your Ed25519 **identity *is* the key**, the Buddies roster
   is known-hosts, DTLS encrypts, and it's consent-gated like an incoming IM. It
   reuses the session seam + identity + network stack, gives you the peer's shell
@@ -1943,7 +1943,7 @@ Milestones (all on #102):
   live; later stages read the previous stage's buffer); `^D` / `^C` EOF only the
   applet, and ash resumes afterward. Because ash has no `FEATURE_EDITING` it never
   echoes, so the session wires the §7.2 cooked-mode **`LineDiscipline`**
-  (`js/tty/`) for echo + Backspace/`^U`/`^W` + whole-line delivery.
+  (`sdk/system/kernel/internal/tty/`) for echo + Backspace/`^U`/`^W` + whole-line delivery.
 - **M3a** ✅ — **file redirections** for external commands and builtins: `>`
   (truncate write), `>>` (append), `<` (stdin read), `2>` (stderr). `dup2` is
   implemented via WASI `fd_renumber` (patched to copy-not-move semantics and
@@ -2161,7 +2161,7 @@ readline in front of ash:
   saved defaults immediately; RIGHT-clicking it opens a settings menu with
   two radio groups (renderer: Ghostty/xterm.js, shell: ash/JS shell) that
   persist in localStorage (`yore.term.defaults`). Picking a radio keeps the
-  menu open — `js/menu.js` grew opt-in `keepOpen`/`radioGroup` item flags
+  menu open — `sdk/gui/menu.ts` grew opt-in `keepOpen`/`radioGroup` item flags
   for exactly this (the pick updates `is-current` across the group in
   place). Ctrl/⌘+T also opens a defaults tab. `openShSession` honors `cwd`
   (Filer's "open terminal here"). The `#!/bin/sh` droplet /
@@ -2421,7 +2421,7 @@ over a MemVfs and checks PNG/GIF/PDF/shell/JSON identification.
 WASI preview1 has **no sockets**, so a network program (curl, and later busybox
 `wget`/`nslookup`) can't reach the internet on its own. M11 adds a **net bridge**
 that carries BSD-socket calls out of the wasm, over the futex SAB, to the
-main-thread **vnet lwIP stack** (`js/vnet/`). It is NOT a private uplink: every
+main-thread **vnet lwIP stack** (`sdk/system/vnet/internal/`). It is NOT a private uplink: every
 socket is originated via `vnet.hostConnect` — the SAME seam Wine/Executor use —
 so lwIP does the routing. A LAN destination switches across the bridge to a
 running Machines guest (`curl http://10.0.2.100/` reaches a VM); an off-LAN one
@@ -2493,7 +2493,7 @@ also works without a peer transport. Flags: `-c count` (default 4), `-i
 interval`, `-W timeout`; ^C (where the ctx carries an abort signal) stops the
 loop and prints the stats. Pure argv parse + target resolution are bun-tested
 leaves (`sdk/lib/sh/internal/commands/ping-command.test.ts`); packet framing, ownership, and firewall
-policy are covered under `js/vnet/overlay/*.test.ts`.
+policy are covered under `sdk/system/vnet/internal/overlay/*.test.ts`.
 
 **`ifconfig`:** a JS command registered in both shells
 (`sdk/lib/sh/internal/commands/ifconfig-command.ts`, the same seam as `ssh`/`ping`). A **read-only**

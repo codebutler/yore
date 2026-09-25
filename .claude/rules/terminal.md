@@ -1,9 +1,10 @@
 ---
 paths:
-  - "js/kernel/**"
-  - "js/shell/**"
-  - "js/tty/**"
-  - "js/apps/terminal/**"
+  - "sdk/system/kernel.ts"
+  - "sdk/system/kernel/**"
+  - "sdk/lib/sh.ts"
+  - "sdk/lib/sh/**"
+  - "apps/terminal/**"
   - "vendor/busybox/**"
   - "vendor/coreutils/**"
 ---

@@ -1,7 +1,8 @@
 ---
 paths:
-  - "js/linux/**"
-  - "js/apps/linux/**"
+  - "sdk/lib/linux.ts"
+  - "sdk/lib/linux/**"
+  - "apps/linux/**"
   - "vendor/linux-wasm/**"
   - "docs/linux.md"
 ---
@@ -15,8 +16,8 @@ drifts from reality:
 
 - **Architecture / code changes** (the 9P request path, the vendored JS engine in
   `vendor/linux-wasm/runtime/` — synced from the nix-wasm repo, never hand-edited —
-  the `trans_cb` kernel patch, pc's thin `js/linux/` glue (`kernel-service.js` +
-  `ctl-vsock.js`), the vendored artifacts) → update the matching **Architecture** /
+  the `trans_cb` kernel patch, pc's thin glue (`sdk/lib/linux.ts` +
+  `sdk/lib/linux/internal/`), the vendored artifacts) → update the matching **Architecture** /
   **Component reference** section.
 - **A phase moves (A–E)** → update the **Status at a glance** table _and_ the
   **Remaining work** section together. Don't leave one stale.
@@ -43,7 +44,7 @@ is not a working system — it is the host operating the guest. It races getty,
 shows up as garbage in the user's Terminal, and bit-rots the moment the
 prompt format changes.
 
-**Banned outright**, in `js/linux/` and `apps/linux/`:
+**Banned outright**, in `sdk/lib/linux.ts`, `sdk/lib/linux/` and `apps/linux/`:
 
 - Writing `export DISPLAY=…` / `GDK_USE_XSHM` / `QT_X11_NO_MITSHM` /
   `WAYLAND_DISPLAY` / `XDG_RUNTIME_DIR` (or any other login-shell env) onto

@@ -286,7 +286,10 @@ export function articleDocument(title: string, html: string): OmniaArticle {
               kind: "image",
               source: key,
               alt: attrs.get("alt") ?? "",
-              float: { width: 200 },
+              // A flag fits a 134px box; the locator map takes its height.
+              float: (attrs.get("class") ?? "").includes("omnia-flag")
+                ? { width: 200, maxHeight: 134 }
+                : { width: 200 },
             });
           }
           break;

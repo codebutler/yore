@@ -36,7 +36,8 @@ const READER_LOOK: Partial<DocumentLook> = {
   size: null,
   color: null,
   tracking: null,
-  lineHeight: 1.5,
+  lineHeight: "normal",
+  textLineHeight: 1.5,
   maxWidth: null,
   measure: ch(62),
   padX: 0,
@@ -220,6 +221,8 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
     .mB(14)
     .padY(8)
     .padX(10)
+    // The measure is the notice's text box; padding and border sit outside.
+    .boxContent()
     .maxW(ch(62))
     .alignSelf("start")
     .border(accentColor(0.4))

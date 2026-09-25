@@ -68,8 +68,9 @@ export type Block =
       readonly source: string;
       readonly alt: string;
       readonly caption?: Run;
-      /** Beside the text on the right, at this width, instead of in the flow. */
-      readonly float?: { readonly width: number };
+      /** Beside the text on the right, at this width (and no taller than
+       *  maxHeight, scaled to fit), instead of in the flow. */
+      readonly float?: { readonly width: number; readonly maxHeight?: number };
     }
   | {
       /** A place the host fills with its own widget (`MarkdownView.embed`). */

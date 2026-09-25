@@ -43,7 +43,11 @@ export interface DocumentLook {
   /** The body size; null keeps the host's (headings and code then scale
    *  from `size` fallbacks of 16). */
   readonly size: number | null;
-  readonly lineHeight: number;
+  /** The document's line height (headings, captions and anything else
+   *  without its own). */
+  readonly lineHeight: number | "normal";
+  /** Paragraphs' line height; null keeps the document's. */
+  readonly textLineHeight: number | null;
   /** The text colour; null keeps the host's. */
   readonly color: ThemeColor | null;
   /** Letter spacing in em; null keeps the host's. */
@@ -85,6 +89,7 @@ export const DOCUMENT_LOOK: DocumentLook = {
   font: "prose",
   size: 16,
   lineHeight: 1.55,
+  textLineHeight: null,
   color: { token: "foreground", opacity: 1 },
   tracking: 0,
   // 680px of text inside 40px of padding each side.
@@ -176,10 +181,13 @@ export class MarkdownView extends Box {
 
   #applyLook(): void {
     const look = this.#look;
+    // A null field inherits the host's: clear whatever an earlier look set.
     if (look.font) typeface(this, look.font);
-    if (look.tracking !== null) this.letterSpacing(look.tracking);
-    if (look.size !== null) this.size(look.size);
+    else this.paint({ typography: { ...this.state.paint.typography, family: undefined } });
+    this.letterSpacing(look.tracking ?? "inherit");
+    this.size(look.size ?? "inherit");
     if (look.color) this.color(look.color);
+    else this.paint({ foreground: undefined });
     this.lineHeight(look.lineHeight).padX(look.padX).padY(look.padY);
     if (look.maxWidth !== null) this.maxW(look.maxWidth);
   }
@@ -212,16 +220,16 @@ export class MarkdownView extends Box {
       if (block.kind !== "image") continue;
       side.child(this.#image(block));
     }
+    const before = this.#blocks(blocks.slice(0, first), "body");
+    // The column's first block collapses its space with the block above.
+    const above = before.at(-1)?.state.layout.margin?.bottom ?? 0;
     const main = new Box()
       .flexCol()
       .items("stretch")
       .grow()
       .minW(0)
-      .children(this.#blocks(blocks.slice(end), "body"));
-    return [
-      ...this.#blocks(blocks.slice(0, first), "body"),
-      new Box().flexRow().items("start").minW(0).child(main).child(side),
-    ];
+      .children(this.#blocks(blocks.slice(end), "body", false, above));
+    return [...before, new Box().flexRow().items("start").minW(0).child(main).child(side)];
   }
 
   /** Widgets for blocks, with block spacing. `context` says where they sit:
@@ -230,6 +238,7 @@ export class MarkdownView extends Box {
     blocks: readonly Block[],
     context: "body" | "tight" | "loose" | "quote",
     lastItem = false,
+    spaceAbove = 0,
   ): Widget[] {
     const out: { widget: Widget; below: number }[] = [];
     blocks.forEach((block, index) => {
@@ -244,7 +253,7 @@ export class MarkdownView extends Box {
           : block.kind === "paragraph" || block.kind === "heading"
             ? (block.spacing?.before ?? 0)
             : 0;
-      if (above) widget.mT(Math.max(0, above - (out.at(-1)?.below ?? 0)));
+      if (above) widget.mT(Math.max(0, above - (out.at(-1)?.below ?? spaceAbove)));
       if (
         (block.kind === "paragraph" || block.kind === "heading") &&
         block.spacing?.after !== undefined
@@ -263,19 +272,27 @@ export class MarkdownView extends Box {
   }
 
   #text<W extends Widget>(widget: W, text: Run): W {
-    widget.text(text).minW(0).wordBreak("break-word");
-    if (this.#look.measure !== null) widget.maxW(this.#look.measure);
+    // A document is read and copied: its text selects (and a double-click
+    // finds the word under it).
+    widget.text(text).minW(0).wordBreak("break-word").selectable();
+    // The measure is body text's; headings run the document's width.
+    if (this.#look.measure !== null && widget.kind === "paragraph") widget.maxW(this.#look.measure);
     return widget;
   }
 
   #block(block: Block, context: string): { widget: Widget; below: number } | null {
     const look = this.#look;
     switch (block.kind) {
-      case "paragraph":
+      case "paragraph": {
+        const paragraph = this.#text(new Paragraph(), block.text);
+        // A tight list item's text is the item's, at the item's line height.
+        if (look.textLineHeight !== null && context !== "tight")
+          paragraph.lineHeight(look.textLineHeight);
         return {
-          widget: this.#text(new Paragraph(), block.text),
+          widget: paragraph,
           below: context === "tight" ? 0 : look.blockGap,
         };
+      }
       case "heading": {
         const index = block.level - 1;
         const heading = this.#text(new Heading(block.level), block.text)
@@ -298,11 +315,16 @@ export class MarkdownView extends Box {
       case "code":
         return {
           widget: typeface(new CodeBlock(block.text), "code")
+            .selectable()
             .pre()
             .size((look.size ?? 16) * 0.88)
             // The block's own body-text line box sets the spacing (the code
             // is smaller than the line it sits on).
-            .lineHeight({ unit: "px", value: (look.size ?? 16) * look.lineHeight })
+            .lineHeight({
+              unit: "px",
+              value:
+                (look.size ?? 16) * (typeof look.lineHeight === "number" ? look.lineHeight : 1.2),
+            })
             .bg(accentColor(0.08))
             .rounded(4)
             .padY(12)
@@ -313,18 +335,33 @@ export class MarkdownView extends Box {
         };
       case "quote": {
         const box = new Box().flexCol().items("stretch").minW(0);
+        const children = this.#blocks(block.blocks, "quote");
         if (block.callout) {
+          // A panel: its padding holds its content, so the last block adds
+          // no space, and a list's outer item margins sit inside it.
           const [top, right, bottom, left] = look.calloutPad;
+          const listEdge = (index: number) =>
+            block.blocks.at(index)?.kind === "list" ? look.itemSpacing : 0;
           box
             .bg(accentColor(0.07))
             .borderLeft(accentColor(0.5), 3)
-            .padT(top)
+            .padT(top + listEdge(0))
             .padR(right)
-            .padB(bottom)
-            .padL(Math.max(0, left - look.listIndent));
-        } else box.borderLeft(accentColor(0.5), 3).padY(2).padX(16).color(foregroundColor(0.8));
-        if (look.measure !== null) box.maxW(look.measure);
-        for (const widget of this.#blocks(block.blocks, "quote")) box.child(widget);
+            .padB(bottom + listEdge(-1))
+            .padL(left);
+          children.at(-1)?.mB(0);
+          // A list's markers hang in the left padding, as a list's outside
+          // markers do, so its text starts at the panel's content edge.
+          block.blocks.forEach((child, index) => {
+            if (child.kind === "list") children[index]?.mL(-look.listIndent);
+          });
+          // The measure is the panel's text width; padding sits outside it.
+          if (look.measure !== null) box.boxContent().maxW(look.measure);
+        } else {
+          box.borderLeft(accentColor(0.5), 3).padY(2).padX(16).color(foregroundColor(0.8));
+          if (look.measure !== null) box.maxW(look.measure);
+        }
+        for (const widget of children) box.child(widget);
         return { widget: box, below: look.blockGap };
       }
       case "table":
@@ -352,8 +389,10 @@ export class MarkdownView extends Box {
       // The marker sits in the indent, its right edge a space short of the
       // text, like a list's outside marker. Discs and squares are shapes,
       // centred on the first line.
-      const line = (look.size ?? 16) * look.lineHeight;
-      const dot = Math.round((look.size ?? 16) * 0.36);
+      const line =
+        (look.size ?? 16) * (typeof look.lineHeight === "number" ? look.lineHeight : 1.2);
+      // A disc is a little larger than a square at the same size.
+      const dot = Math.round((look.size ?? 16) * (block.marker === "square" ? 0.3 : 0.36));
       const marker = new Box()
         .flexNone()
         .w(look.listIndent)
@@ -397,6 +436,7 @@ export class MarkdownView extends Box {
     const border = foregroundColor(0.2);
     const cell = <W extends Widget>(widget: W, column: number): W => {
       widget
+        .selectable()
         .border(border)
         .padY(5)
         .padX(10)
@@ -427,7 +467,9 @@ export class MarkdownView extends Box {
   #image(block: Extract<Block, { kind: "image" }>): Widget {
     const frame = new Box().flexCol().items("center").minW(0);
     if (this.#look.measure !== null) frame.maxW(this.#look.measure);
+    // Sized like a document image: the border sits outside the picture.
     const image = new Image(undefined, block.alt)
+      .boxContent()
       .maxW("100%")
       .border(foregroundColor(0.25))
       .bg(foregroundColor(0.04));
@@ -435,6 +477,7 @@ export class MarkdownView extends Box {
     if (block.caption)
       frame.child(
         new Label(block.caption)
+          .selectable()
           .mT(4)
           .size(13)
           .italic()
@@ -453,7 +496,11 @@ export class MarkdownView extends Box {
     list.push(placed);
     this.#images.set(block.source, list);
     this.#showImage(block.source, placed);
-    if (block.float) frame.w(block.float.width).flexNone();
+    if (block.float) {
+      frame.w(block.float.width).flexNone();
+      image.w("100%");
+      if (block.float.maxHeight !== undefined) image.maxH(block.float.maxHeight).fit("contain");
+    }
     return frame;
   }
 

@@ -154,6 +154,7 @@ export function createReaderHost(
     const content = new Box()
       .flexCol()
       .items("stretch")
+      .boxContent()
       .w(280)
       .maxH(260)
       .scrollY()

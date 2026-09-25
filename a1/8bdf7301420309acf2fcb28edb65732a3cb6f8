@@ -1,0 +1,49 @@
+sdk/wren/runtime/controls/textbox.ts
+  s_ca94d9dc215e2f::t_fff82bf3ba7eee 41
+  s_ca94d9dc215e2f::t_0029fd182040ed 131
+sdk/wren/runtime/run-view.ts
+  s_ca94d9dc215e2f::t_fff82bf3ba7eee 34,204
+sdk/wren/runtime/prelude.test.ts
+  s_ca94d9dc215e2f::t_b17f9387da968c 317,326-329,331-333
+sdk/wren/runtime/control-host.ts
+  s_ca94d9dc215e2f::t_fff82bf3ba7eee 28,194-195
+sdk/wren/runtime/form-model.test.ts
+  s_ca94d9dc215e2f::t_1b36b22efb4fea 226-233
+js/apps/wrench/view.ts
+  s_ca94d9dc215e2f::t_fff82bf3ba7eee 93,1115,1117
+js/apps/wrench/props.ts
+  s_ca94d9dc215e2f::t_fff82bf3ba7eee 19,449-451
+sdk/wren/runtime/controls/appearance.ts
+  s_ca94d9dc215e2f::t_3908fc276346c4 6-7,15-33,42
+sdk/wren/runtime/form-model.ts
+  s_ca94d9dc215e2f::t_bfe603bc8e0581 31
+  s_ca94d9dc215e2f::t_fff82bf3ba7eee 1110-1111,1114
+sdk/wren/runtime/print-view.ts
+  s_ca94d9dc215e2f::t_fff82bf3ba7eee 30
+  s_ca94d9dc215e2f::t_95bccbc0aa0a8f 50
+sdk/wren/runtime/model/library.ts
+  s_ca94d9dc215e2f::t_099af9eea00b02 52-66,69,72,76-81
+js/apps/wrench/props.test.ts
+  s_ca94d9dc215e2f::t_1b36b22efb4fea 125-131
+sdk/wren/runtime/controls/shapes.ts
+  s_ca94d9dc215e2f::t_fff82bf3ba7eee 12,20
+sdk/wren/runtime/controls/drawing.ts
+  s_ca94d9dc215e2f::t_fff82bf3ba7eee 121,207-208
+  s_ca94d9dc215e2f::t_b5a8f8e2003d6a 10-11,120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a18bdf7301420309acf2fcb28edb65732a3cb6f8",
+  "prompts": {},
+  "sessions": {
+    "s_ca94d9dc215e2f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "276f8c5b-9bde-4669-86d9-8d8c3755efa4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

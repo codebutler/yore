@@ -9,7 +9,7 @@
 // with no coordination.
 //
 // Usage:
-//   node scripts/e2e/run-parallel.mjs [--jobs N] [--retries N] "label=cmd" ...
+//   node scripts/e2e/run-parallel.mjs [--jobs N] [--retries N] [--job-timeout SEC] "label[@MB]=cmd" ...
 //
 // Concurrency defaults to E2E_JOBS, else one job per two cores (min 2). Two per
 // four cores is the measured safe ratio: at one job per core the guests boot ~3x
@@ -26,13 +26,37 @@
 // passes is reported as FLAKY and does not fail the run; a retry that fails
 // again is a real failure. Retries are serial and bounded, so the worst case is
 // one extra pass over the failures.
+//
+// Memory is budgeted as well as cores. A job may carry its measured peak in
+// its label (`qemu-vnet@2200=…`, MB; DEFAULT_JOB_MB when absent), and a job
+// starts only while the running jobs' estimates fit in the cgroup's
+// memory.max less BASE_MB for everything that is not a job (the dev server,
+// this runner, page cache). A job bigger than the budget still runs, alone. The
+// e2e runners are containers capped at 4500 MiB; four scenarios at once
+// needed ~6 GB and the kernel OOM-killed the step (#1098). On Linux each job's
+// peak anonymous RSS (its whole process tree, browser included) is sampled and
+// printed, with a warning when it outgrows its estimate, so the estimates stay
+// true and the next OOM is readable from the log.
+//
+// Every job is bounded (--job-timeout / E2E_JOB_TIMEOUT, default 300s — the
+// slowest job measured under load took ~170s). The scripts await page work with
+// no timeout of their own, so a wedged guest used to hold its slot forever: the
+// runner never reached the retry or the summary, the workflow's 15-minute limit
+// cancelled the job, and the hung script's buffered output was never printed.
+// A job past the bound is killed with its whole process group (the script AND
+// its chromium) and reported as a failure with whatever it printed so far.
 
 import { spawn } from "node:child_process";
+import { readFileSync, readdirSync } from "node:fs";
 import { cpus } from "node:os";
+
+const BASE_MB = 512;
+const DEFAULT_JOB_MB = 1000;
 
 const args = process.argv.slice(2);
 let jobs = Number(process.env.E2E_JOBS || Math.max(2, Math.floor(cpus().length / 2)));
 let retries = 1;
+let jobTimeoutSec = Number(process.env.E2E_JOB_TIMEOUT || 300);
 const specs = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--jobs") {
@@ -43,20 +67,80 @@ for (let i = 0; i < args.length; i++) {
     retries = Number(args[++i]);
     continue;
   }
+  if (args[i] === "--job-timeout") {
+    jobTimeoutSec = Number(args[++i]);
+    continue;
+  }
   const eq = args[i].indexOf("=");
   if (eq < 0) {
     console.error(`bad spec (want "label=command"): ${args[i]}`);
     process.exit(2);
   }
-  specs.push({ label: args[i].slice(0, eq), cmd: args[i].slice(eq + 1) });
+  const [, label, mb] = args[i].slice(0, eq).match(/^(.*?)(?:@(\d+))?$/);
+  specs.push({ label, mb: mb ? Number(mb) : DEFAULT_JOB_MB, cmd: args[i].slice(eq + 1) });
 }
 if (!specs.length) {
   console.error("no jobs given");
   process.exit(2);
 }
 if (!Number.isFinite(jobs) || jobs < 1) jobs = 1;
+if (!Number.isFinite(jobTimeoutSec) || jobTimeoutSec <= 0) jobTimeoutSec = 300;
 
 const fmt = (ms) => `${(ms / 1000).toFixed(1)}s`;
+
+/** The cgroup's memory limit in MB (v2, then v1), or null when unlimited. */
+function memoryLimitMb() {
+  for (const file of ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"]) {
+    try {
+      const bytes = Number(readFileSync(file, "utf8").trim());
+      // "max" (v2) is NaN; v1 reports "unlimited" as a near-2^63 number.
+      if (Number.isFinite(bytes) && bytes < 2 ** 50) return Math.floor(bytes / 2 ** 20);
+      return null;
+    } catch {}
+  }
+  return null;
+}
+const limitMb = memoryLimitMb();
+const budgetMb = limitMb == null ? Infinity : limitMb - BASE_MB;
+
+/** Anonymous RSS in KB of each live job's process tree (Linux only). */
+const live = new Map(); // child pid -> job record with peakKb
+function sampleMemory() {
+  const procs = new Map();
+  for (const pid of readdirSync("/proc")) {
+    if (!/^\d+$/.test(pid)) continue;
+    try {
+      const status = readFileSync(`/proc/${pid}/status`, "utf8");
+      const ppid = Number(/^PPid:\s+(\d+)/m.exec(status)?.[1]);
+      const anon = Number(/^RssAnon:\s+(\d+)/m.exec(status)?.[1] ?? 0);
+      procs.set(Number(pid), { ppid, anon });
+    } catch {}
+  }
+  const totals = new Map();
+  for (const [pid, p] of procs) {
+    // Walk up to the job's own child, if this process belongs to one.
+    for (let q = pid, hops = 0; q > 1 && hops < 64; q = procs.get(q)?.ppid ?? 0, hops++) {
+      if (live.has(q)) {
+        totals.set(q, (totals.get(q) ?? 0) + p.anon);
+        break;
+      }
+    }
+  }
+  for (const [pid, kb] of totals) {
+    const job = live.get(pid);
+    job.peakKb = Math.max(job.peakKb, kb);
+  }
+}
+const canSample = (() => {
+  try {
+    readFileSync("/proc/self/status");
+    return true;
+  } catch {
+    return false;
+  }
+})();
+const sampler = canSample ? setInterval(sampleMemory, 500) : null;
+const peak = (r) => (r.peakKb ? `${Math.round(r.peakKb / 1024)} MB` : "—");
 
 function runOne(spec) {
   return new Promise((resolve) => {
@@ -64,31 +148,75 @@ function runOne(spec) {
     console.log(`::group::▶ ${spec.label}`);
     console.log(`$ ${spec.cmd}`);
     console.log("::endgroup::");
-    const child = spawn("bash", ["-lc", spec.cmd], { stdio: ["ignore", "pipe", "pipe"] });
+    // detached: the job leads its own process group, so a timeout can kill
+    // the chromium it launched along with it.
+    const child = spawn("bash", ["-lc", spec.cmd], {
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: true,
+    });
+    const job = { peakKb: 0 };
+    live.set(child.pid, job);
     let out = "";
+    let timedOut = false;
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
+    const timer = setTimeout(() => {
+      timedOut = true;
+      out += `\n[run-parallel] ${spec.label} still running after ${jobTimeoutSec}s — killed\n`;
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        child.kill("SIGKILL");
+      }
+    }, jobTimeoutSec * 1000);
     child.on("close", (code) => {
+      clearTimeout(timer);
+      live.delete(child.pid);
       const ms = Date.now() - started;
-      const ok = code === 0;
-      console.log(`::group::${ok ? "✅" : "❌"} ${spec.label} (${fmt(ms)})`);
+      const ok = code === 0 && !timedOut;
+      const mark = timedOut ? "⏱️" : ok ? "✅" : "❌";
+      console.log(`::group::${mark} ${spec.label} (${fmt(ms)}, peak ${peak(job)})`);
       process.stdout.write(out.endsWith("\n") || !out ? out : out + "\n");
       console.log("::endgroup::");
-      resolve({ ...spec, ok, code, ms, out });
+      resolve({ ...spec, ok, code, ms, out, peakKb: job.peakKb });
     });
   });
 }
 
+console.log(
+  limitMb == null
+    ? `run-parallel: ${jobs} at a time; no memory limit`
+    : `run-parallel: ${jobs} at a time within ${budgetMb} MB (memory.max ${limitMb} MB less ${BASE_MB} MB base)`,
+);
 const queue = specs.slice();
 const results = [];
 const started = Date.now();
-await Promise.all(
-  Array.from({ length: Math.min(jobs, queue.length) }, async () => {
-    for (let spec = queue.shift(); spec; spec = queue.shift()) {
-      results.push(await runOne(spec));
+// Start queued jobs, in order, while a slot is free and their memory fits;
+// one that does not fit is passed over for a smaller one behind it.
+await new Promise((done) => {
+  let running = 0;
+  let reservedMb = 0;
+  const pump = () => {
+    if (!queue.length && !running) return done();
+    for (let i = 0; i < queue.length && running < jobs; ) {
+      const spec = queue[i];
+      if (running && reservedMb + spec.mb > budgetMb) {
+        i++;
+        continue;
+      }
+      queue.splice(i, 1);
+      running++;
+      reservedMb += spec.mb;
+      void runOne(spec).then((r) => {
+        results.push(r);
+        running--;
+        reservedMb -= spec.mb;
+        pump();
+      });
     }
-  }),
-);
+  };
+  pump();
+});
 
 // Retry each failure alone — see the header note on contention vs real breakage.
 for (let attempt = 1; attempt <= retries; attempt++) {
@@ -114,6 +242,7 @@ for (let attempt = 1; attempt <= retries; attempt++) {
   }
 }
 
+if (sampler) clearInterval(sampler);
 const total = Date.now() - started;
 const failed = results.filter((r) => !r.ok);
 const flaky = results.filter((r) => r.flaky);
@@ -121,7 +250,15 @@ console.log(`\n=== e2e parallel summary (${jobs} at a time, ${fmt(total)} wall) 
 for (const spec of specs) {
   const r = results.find((x) => x.label === spec.label);
   const state = r.flaky ? "FLAKY" : r.ok ? "pass" : "FAIL";
-  console.log(`  ${state.padEnd(5)} ${spec.label.padEnd(24)} ${fmt(r.ms)}`);
+  console.log(
+    `  ${state.padEnd(5)} ${spec.label.padEnd(24)} ${fmt(r.ms).padStart(7)}  peak ${peak(r).padStart(7)} (est. ${spec.mb} MB)`,
+  );
+}
+const over = results.filter((r) => r.peakKb / 1024 > r.mb);
+if (over.length) {
+  console.log(
+    `\nOver their memory estimate (raise the @MB in the workflow): ${over.map((r) => `${r.label} ${peak(r)} > ${r.mb} MB`).join(", ")}.`,
+  );
 }
 if (flaky.length) {
   console.log(

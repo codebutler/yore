@@ -475,57 +475,6 @@ export async function resolveDllSet(opts: {
   return resolved;
 }
 
-/** Basename of a guest-relative sibling path (lowercase). */
-function siblingBase(relPath: string): string {
-  const p = relPath.replace(/\\/g, "/");
-  return p.slice(p.lastIndexOf("/") + 1).toLowerCase();
-}
-
-/**
- * Append bundled VC6/MFC runtime DLLs that the exe (and sibling PE/DLL
- * files) import but don't already ship. Used by the BoxedWine zip-on-the-fly
- * path — Assembly resolves the same set inside the worker via resolveDllSet.
- */
-export async function augmentSiblingsWithRuntimeDlls(opts: {
-  exeBytes: Uint8Array;
-  siblings: Array<{ relPath: string; bytes: Uint8Array }>;
-  /** Extra basenames to force-resolve (catalog `dlls`). */
-  extraDlls?: string[];
-  detect: (bytes: Uint8Array) => string[];
-  runtimeDllBase: string;
-}): Promise<Array<{ relPath: string; bytes: Uint8Array }>> {
-  const byBase = new Map<string, Uint8Array>();
-  for (const s of opts.siblings) byBase.set(siblingBase(s.relPath), s.bytes);
-  const wanted = new Set((opts.extraDlls ?? []).map((n) => n.toLowerCase()));
-  try {
-    for (const n of opts.detect(opts.exeBytes) || []) wanted.add(n.toLowerCase());
-  } catch {
-    /* best-effort */
-  }
-  for (const s of opts.siblings) {
-    if (!/\.(exe|dll|scr)$/i.test(s.relPath)) continue;
-    try {
-      for (const n of opts.detect(s.bytes) || []) wanted.add(n.toLowerCase());
-    } catch {
-      /* best-effort */
-    }
-  }
-  const resolved = await resolveDllSet({
-    wanted,
-    byBase,
-    detect: opts.detect,
-    runtimeDllBase: opts.runtimeDllBase,
-  });
-  const out = opts.siblings.slice();
-  const seen = new Set(out.map((s) => siblingBase(s.relPath)));
-  for (const [name, bytes] of resolved) {
-    if (seen.has(name)) continue;
-    seen.add(name);
-    out.push({ relPath: name, bytes });
-  }
-  return out;
-}
-
 /** Order a resolved DLL set so every dependency precedes its dependents (mfc42
  *  imports msvcrt/msvcp60/oleaut32) — DFS topological sort over each DLL's own
  *  import table, restricted to DLLs actually in the set. Cycles are broken by

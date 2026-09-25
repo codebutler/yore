@@ -133,8 +133,8 @@ numeral antialiasing.
 The brief assumed Omnia rendered markdown too. It doesn't. Its articles are
 HTML built offline by `scripts/omnia/ingest-*.mjs`: EB1911 wikitext turned
 into `<p>`, `<a data-xref>` and `<figure>`, plus a Factbook flag and map
-floated to the right. I asked instead of guessing, and Eric chose converting
-the articles and leaving the art-heavy splash page on `HtmlView`. The
+floated to the right. I asked instead of guessing. The call was to convert
+the articles and leave the art-heavy splash page on `HtmlView`. The
 converter reads only the vocabulary the ingest scripts emit, with no DOM,
 and is tested against real excerpts from the disc.
 

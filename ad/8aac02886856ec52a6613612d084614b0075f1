@@ -1,0 +1,499 @@
+.github/workflows/e2e.yml
+  s_4870583864100c::t_70728646a73fb9 134-138,141-145,149-155
+docs/superpowers/plans/2026-09-24-ts-tree-map.json
+  s_4870583864100c::t_6632da49e46ef6 185
+js/apps/beacon/service/net.ts
+  s_4870583864100c::t_feab71a8ff829c 15
+js/apps/beacon/view.ts
+  s_4870583864100c::t_6071e1e3612857 100
+js/apps/bouncing-logo/index.ts
+  s_4870583864100c::t_ad06d7401ad4f3 10
+js/apps/butler/index.ts
+  s_4870583864100c::t_386b2520008a52 260
+js/apps/buzz/index.ts
+  s_4870583864100c::t_dc55dfb28c364b 43,54,69,750
+js/apps/buzz/manifest.ts
+  s_4870583864100c::t_ad3226badb83d6 32
+js/apps/buzz/rooms.ts
+  s_4870583864100c::t_de4a1e1664cb08 13,15,17,22
+js/apps/buzz/scripts/runtime.ts
+  s_4870583864100c::t_0d219498f36d30 15
+js/apps/buzz/store.ts
+  s_4870583864100c::t_83ffa9580c10dc 19,21-22
+js/apps/calendar/calendar-editor-window.ts
+  s_4870583864100c::t_7ea8d16bd36907 469
+js/apps/calendar/index.ts
+  s_4870583864100c::t_2163d5a7540786 50
+js/apps/calendar/invite-card.ts
+  s_4870583864100c::t_fb0518ee3e083e 3,51
+js/apps/calendar/invites.ts
+  s_4870583864100c::t_414f9f8e2b3c0d 13,15-16
+js/apps/cards/store.ts
+  s_4870583864100c::t_901c3506891a85 95
+js/apps/chirp/chirp-window.ts
+  s_4870583864100c::t_0a94187b6b76e6 34-35,41-42
+js/apps/chirp/index.ts
+  s_4870583864100c::t_b215625aee0576 1,17
+js/apps/chirp/service/dm.ts
+  s_4870583864100c::t_a52a3c82c4181c 1,4-5
+js/apps/chirp/service/net.ts
+  s_4870583864100c::t_772687a8ffab52 1,10-12,43
+js/apps/chirp/service/nip.test.ts
+  s_4870583864100c::t_e9a3c24f562de1 11
+js/apps/chirp/service/nip.ts
+  s_4870583864100c::t_290dee516e6549 4
+js/apps/chirp/service/protocol.ts
+  s_4870583864100c::t_2469bea2d09dcd 11
+js/apps/chirp/store.ts
+  s_4870583864100c::t_50b649081316a9 370-371
+js/apps/chirp/view.ts
+  s_4870583864100c::t_64389e78fe46b2 45,61-62
+js/apps/chopper/net.ts
+  s_4870583864100c::t_ebd80fea50cb15 18-19
+js/apps/doom/buzz-bridge.ts
+  s_4870583864100c::t_7e4abbd64ce731 21
+js/apps/doom/net.ts
+  s_4870583864100c::t_9326675ce7af5e 31-32,52
+js/apps/executor/mactcp-servicer.ts
+  s_4870583864100c::t_fc7f3e15945e53 3
+js/apps/internals/view-network.ts
+  s_4870583864100c::t_76cdf50104bba2 26
+js/apps/machines/backends/backend-types.ts
+  s_4870583864100c::t_36573255c4bad2 69
+js/apps/machines/backends/basiliskii.ts
+  s_4870583864100c::t_a0fc0b58839f9e 24-25
+js/apps/machines/backends/device-activity.ts
+  s_4870583864100c::t_c6dc40c5678f85 6
+js/apps/machines/backends/qemu-catalog.ts
+  s_4870583864100c::t_43e90efca6f805 412
+js/apps/machines/backends/qemu.ts
+  s_4870583864100c::t_5237a2f59f37a2 33-34,323
+js/apps/machines/backends/tinyemu-catalog.ts
+  s_4870583864100c::t_30ed309c942644 21
+js/apps/machines/backends/tinyemu.ts
+  s_4870583864100c::t_285ba7f162dd9f 18-19,105,113-114
+js/apps/machines/backends/v86-9p-bridge.ts
+  s_4870583864100c::t_d14743d3015595 7
+js/apps/machines/backends/v86.ts
+  s_4870583864100c::t_6b7bc713791d5a 40-41,336,467-468
+js/apps/machines/index.ts
+  s_4870583864100c::t_ab7c00e7d10bfd 67,73-75
+js/apps/machines/net-info.ts
+  s_4870583864100c::t_50a9a20b60b45a 6-10,22
+js/apps/mail/compose-view.ts
+  s_4870583864100c::t_e1e5c8ca2e7184 5
+js/apps/mail/index.ts
+  s_4870583864100c::t_0bb7902855c287 7-8,38,48,53,68
+js/apps/mail/mail-window.ts
+  s_4870583864100c::t_14c6eca06e11bb 6,11
+js/apps/mail/view.ts
+  s_4870583864100c::t_fab0b7b50dafba 8,38
+js/apps/settings-network/store.ts
+  s_4870583864100c::t_337764b484a5ed 7-14,22-25,33,149
+js/apps/settings-network/view.ts
+  s_4870583864100c::t_d103d6c80eed0c 46-47
+js/apps/settings-sync/index.ts
+  s_4870583864100c::t_53af8462100e8b 3
+js/apps/settings-sync/store.ts
+  s_4870583864100c::t_88277df6a7a426 11
+js/apps/settings-sync/view.ts
+  s_4870583864100c::t_6acbde7d912a4a 29
+js/apps/settings-yorenet/manifest.ts
+  s_4870583864100c::t_7a36f39a258b7b 48,54
+js/apps/settings-yorenet/server-store.ts
+  s_4870583864100c::t_4a4adbc4d9dbcd 7
+js/apps/settings-yorenet/server-view.ts
+  s_4870583864100c::t_b6e76f2bc72f39 52,60-67
+js/apps/settings-yorenet/sharing-store.ts
+  s_4870583864100c::t_2d9fe77e14ce36 8-13,43,89
+js/apps/settings-yorenet/sharing-view.ts
+  s_4870583864100c::t_f51f96946b86ee 5,34
+js/apps/settings-yorenet/status-view.ts
+  s_4870583864100c::t_dbb905b3eb15b9 33-35
+js/apps/settings-yorenet/store.ts
+  s_4870583864100c::t_3f362dc833876a 8
+js/apps/spin/store.ts
+  s_4870583864100c::t_96f0ee554b6d0d 27-30
+js/apps/spin/view.ts
+  s_4870583864100c::t_00e4958ac34c2e 61-62
+js/apps/surf/index.ts
+  s_4870583864100c::t_f1a4e52a6339cf 9
+js/apps/surf/store.ts
+  s_4870583864100c::t_0c5de78c30d4c7 26
+js/apps/surf/view.ts
+  s_4870583864100c::t_78b1523f102be4 4,57-58
+js/apps/terminal/remote-picker.ts
+  s_4870583864100c::t_2f5508d21c305d 79
+js/apps/text/share.ts
+  s_4870583864100c::t_21f4569910f615 26
+js/apps/wine/engines/boxed/boxed-driver.ts
+  s_4870583864100c::t_d058de22c6f929 40,110
+js/apps/wine/wine-worker-shell.ts
+  s_4870583864100c::t_a0717dac1738e3 66,1290,1317
+js/apps/wine/worker/winsock.ts
+  s_4870583864100c::t_ddd52fd3ed8bcf 28,87
+js/apps/wire/net.ts
+  s_4870583864100c::t_d1bf303e306e94 6-7
+js/apps/wrench/new-project-view.ts
+  s_4870583864100c::t_1fbf863fa574d9 28
+js/buzz/net.ts
+  s_4870583864100c::t_024fece04d805c 7,30
+js/desktop/index.ts
+  s_4870583864100c::t_81fc6980d61fe2 517,522,530
+js/folder-view.ts
+  s_4870583864100c::t_283e6ac90e32e5 45
+js/gecko/controller.ts
+  s_4870583864100c::t_d5998794f597f3 7,9-10
+js/gecko/url.ts
+  s_4870583864100c::t_05886f9f92303b 20-22
+js/guest-agent/qga.ts
+  s_4870583864100c::t_028fb67bea0792 11
+js/guest-ctl/tcp.ts
+  s_4870583864100c::t_61271513a97bc4 6,8-12
+js/guest-ctl/vsock.ts
+  s_4870583864100c::t_52f1b030ad695e 21
+js/ifconfig-command.test.ts
+  s_4870583864100c::t_2a07d725ba192c 12
+js/ifconfig-command.ts
+  s_4870583864100c::t_16fe89b95beeb9 7,21,204,229,234
+js/linux/kernel-service.ts
+  s_4870583864100c::t_e0bcbc97f03835 27,589
+js/linux/net-debug.ts
+  s_4870583864100c::t_27b588385fda48 17
+js/main.ts
+  s_4870583864100c::t_fb78c5422f7ae6 51,139,141
+js/ping-command.test.ts
+  s_4870583864100c::t_ad5c417e72c10d 5-10
+js/ping-command.ts
+  s_4870583864100c::t_0a473ae7b13fb8 13-21,220,226,228,259,263,308,353,360
+js/socket.ts
+  s_4870583864100c::t_e99583513c7a8a 3,10,14-16
+js/system-defaults.ts
+  s_4870583864100c::t_b11fafa34e072b 23-25,27
+js/taskbar/start-menu.ts
+  s_4870583864100c::t_b01a9d900793c0 39
+js/yorelink/y-session.ts
+  s_4870583864100c::t_ef4b95c2f48795 26-27
+js/yorelink/yorelink-doc.ts
+  s_4870583864100c::t_8e51030a98bd6a 37
+scripts/build-help-index.mjs
+  s_4870583864100c::t_57ad28af5d74d3 37,44-46
+scripts/buzz-irc-e2e.mjs
+  s_4870583864100c::t_ad05d5869488ca 113,121,136,180
+scripts/check-vnet-route-names.mjs
+  s_4870583864100c::t_c038fca6c0a3be 8
+scripts/chirp-smoke.mjs
+  s_4870583864100c::t_78ee0ce11401e9 90
+scripts/e2e/boxedwine-tcp.mjs
+  s_4870583864100c::t_732623a3134062 61
+scripts/e2e/check-guest-filter.mjs
+  s_4870583864100c::t_7232c65d0d2c78 5,62-65,68,81-84
+scripts/e2e/check-guest-filter.test.js
+  s_4870583864100c::t_5c8f16ac4f6859 7-8,22-23,32-34,45-51,59
+scripts/e2e/executor-wan.mjs
+  s_4870583864100c::t_2e99bb9b7f5da6 20,124
+scripts/e2e/fixtures/guest-tcp6.mjs
+  s_4870583864100c::t_f2c5e51051a482 32,34
+scripts/e2e/keyed-lan-cross-pc.mjs
+  s_4870583864100c::t_5d9b4f705da856 43,48-50,59,83-87,124-128
+scripts/e2e/keyed-prefix-slaac.mjs
+  s_4870583864100c::t_cdf8a738d21b9d 57-58,167,169
+scripts/e2e/machines-guest-services.mjs
+  s_4870583864100c::t_02dd3171c6748b 2,88
+scripts/e2e/mirc-nag-repro.mjs
+  s_4870583864100c::t_a30b7ba1321f34 364
+scripts/e2e/putty-shell-server.mjs
+  s_4870583864100c::t_04a80eb2c35d62 43-44
+scripts/e2e/putty-telnet-crash.mjs
+  s_4870583864100c::t_49ae994babf015 45-46
+scripts/e2e/qemu-ipv6-slaac.mjs
+  s_4870583864100c::t_5859eb11351fb7 30
+scripts/e2e/qemu-vnet.mjs
+  s_4870583864100c::t_035e8992d8b3fb 88
+scripts/e2e/retained-sync.mjs
+  s_4870583864100c::t_2dd23cb157fa9e 26,68,102
+scripts/e2e/retained-wan-consent.mjs
+  s_4870583864100c::t_44540e772080ad 28-29
+scripts/e2e/surf-gecko-hermetic.mjs
+  s_4870583864100c::t_ecc5596efee1b7 143,145,149,155
+scripts/e2e/vnet-shell-probe.mjs
+  s_4870583864100c::t_ec910faa8d84f4 33,104
+scripts/e2e/wine-telnet-shell.mjs
+  s_4870583864100c::t_70ee7022003c92 55-56
+scripts/e2e/wine-wan.mjs
+  s_4870583864100c::t_0bc1c43b6e38cb 16,124
+scripts/e2e/wine-ws2-surface.mjs
+  s_4870583864100c::t_3537e42bd58a45 73
+scripts/e2e/wisp-local-relay.mjs
+  s_4870583864100c::t_4b8ce86c6b5e79 10,13
+scripts/e2e/wisp-uplink.mjs
+  s_4870583864100c::t_8501a3152c9ffd 22-23,88
+scripts/e2e/yoreui-dom-public-api-removal.mjs
+  s_4870583864100c::t_e22a9816f92385 780
+scripts/visual/capture-shell.mjs
+  s_4870583864100c::t_b4196c468e7173 640
+scripts/visual/shoot-windows.mjs
+  s_4870583864100c::t_e9fb7af862dc4a 188,1097-1099
+sdk/platform/dom.ts
+  s_4870583864100c::t_7be2d080be4bb4 847
+sdk/system/apps.ts
+  s_4870583864100c::t_0f3a1a113c911b 136,238,259
+sdk/system/awareness.ts
+  s_4870583864100c::t_a81f1881824d59 12
+sdk/system/chat-proxy.ts
+  s_4870583864100c::t_d9f78250363e83 5-6,14
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_4870583864100c::t_af5ad7c3f21413 13,23-34,36
+sdk/system/chat-proxy/internal/guest-identity.test.ts
+  s_4870583864100c::t_a0df2c7a9f9f5c 7-9
+sdk/system/chat-proxy/internal/guest-identity.ts
+  s_4870583864100c::t_36744cd45a9878 5-6
+sdk/system/chat-proxy/internal/index.ts
+  s_4870583864100c::t_5de3594338f95a 4,7
+sdk/system/chat-proxy/internal/irc/session.ts
+  s_4870583864100c::t_8acdf71aa770e9 4-7,27
+sdk/system/chat-proxy/internal/nicks.ts
+  s_4870583864100c::t_37e8d45bf5bfb2 4
+sdk/system/chat-proxy/internal/oscar-hosts.ts
+  s_4870583864100c::t_7500b7cc993c23 4
+sdk/system/chat-proxy/internal/oscar/session.ts
+  s_4870583864100c::t_ce81d8d791a72a 5-8,50
+sdk/system/files.ts
+  s_4870583864100c::t_a68297ea76ccdb 45,54,240
+sdk/system/identity.ts
+  s_4870583864100c::t_4cc816b26202aa 4
+sdk/system/kernel/internal/wasi/net-backend.test.ts
+  s_4870583864100c::t_53440d7f45b9ca 2,6
+sdk/system/kernel/internal/wasi/net-backend.ts
+  s_4870583864100c::t_a5d90ecdd2949b 3,45,50
+sdk/system/kernel/internal/wasi/net-bridge.ts
+  s_4870583864100c::t_a7eed147e0db06 5
+sdk/system/mail.ts
+  s_4870583864100c::t_38a01c18843ebc 18-22
+sdk/system/mail/internal/net.ts
+  s_4870583864100c::t_4a1ad16629de93 1-4
+sdk/system/mail/internal/protocol.ts
+  s_4870583864100c::t_32cf86167e9a81 2-3
+sdk/system/mail/internal/store.ts
+  s_4870583864100c::t_ac81181f007fe3 2,14
+sdk/system/mail/previews.ts
+  s_4870583864100c::t_a1a91a70cd4f6e 13
+sdk/system/neighbors.ts
+  s_4870583864100c::t_ba26b328798435 3,21-24,132,320
+sdk/system/neighbors/hostnames.ts
+  s_4870583864100c::t_e1c21d31812c0a 25
+sdk/system/neighbors/identity.ts
+  s_4870583864100c::t_40aa8212d84eae 17-19
+sdk/system/neighbors/internal/bootstrap.ts
+  s_4870583864100c::t_372560a02460f3 10-12,19-20
+sdk/system/neighbors/internal/client.ts
+  s_4870583864100c::t_95fd7d6749ea65 12-14,222,225
+sdk/system/neighbors/internal/hello.test.ts
+  s_4870583864100c::t_25ed07dcbf7603 2
+sdk/system/neighbors/internal/hello.ts
+  s_4870583864100c::t_776c4d9ab9a886 6-7
+sdk/system/neighbors/internal/host.ts
+  s_4870583864100c::t_b10b83c3c5f390 21,37-38
+sdk/system/neighbors/internal/lobby.ts
+  s_4870583864100c::t_1e7da3afcfb666 11-15,17
+sdk/system/neighbors/internal/overlay.ts
+  s_4870583864100c::t_41ee3a2392e2b8 3-9,11
+sdk/system/nostr.ts
+  s_4870583864100c::t_87219a3741bd93 1,10,21,30,32,34-38,40-45,47-52,54-60
+sdk/system/nostr/internal/audit.test.ts
+  s_4870583864100c::t_ebcd4795e3cbdc 1
+sdk/system/nostr/internal/audit.ts
+  s_4870583864100c::t_37c1ff35186826 1
+sdk/system/nostr/internal/blossom.ts
+  s_4870583864100c::t_77b72ab4954f04 1,5-6,11
+sdk/system/nostr/internal/ensure.test.ts
+  s_4870583864100c::t_5c7fbb8f1f7b1f 5,25
+sdk/system/nostr/internal/ensure.ts
+  s_4870583864100c::t_d10282cc396481 1,3-4,7-10,132
+sdk/system/nostr/internal/local-upload.ts
+  s_4870583864100c::t_8dfc64986d8159 1,8
+sdk/system/nostr/internal/media-url.ts
+  s_4870583864100c::t_bd371dc0d35b2a 1
+sdk/system/nostr/internal/mock.ts
+  s_4870583864100c::t_38b0b3972e09e2 1,5
+sdk/system/nostr/internal/nip05.ts
+  s_4870583864100c::t_580552a3c0bb0c 1
+sdk/system/nostr/internal/relays.ts
+  s_4870583864100c::t_17dc82c09e038d 1,4
+sdk/system/presence.ts
+  s_4870583864100c::t_d2e726efdb2533 5-14
+sdk/system/shell-server.ts
+  s_4870583864100c::t_19f004ca15ffa4 2
+sdk/system/shell-server/internal/bootstrap.ts
+  s_4870583864100c::t_81365bbba58018 6
+sdk/system/shell-server/internal/lobby.ts
+  s_4870583864100c::t_a19d8c1fd53c80 4-5,8
+sdk/system/shell-server/internal/p2p-client.ts
+  s_4870583864100c::t_1aed60c3b80b79 4
+sdk/system/shell-server/internal/p2p-host.ts
+  s_4870583864100c::t_5f23afa9a44735 3
+sdk/system/shell-server/internal/p2p-wire.ts
+  s_4870583864100c::t_b2ec62571405b3 4
+sdk/system/shell-server/internal/ssh.ts
+  s_4870583864100c::t_3c920dc437f14a 4
+sdk/system/shell-server/internal/tcp.ts
+  s_4870583864100c::t_020492c11d6082 13
+sdk/system/sync.ts
+  s_4870583864100c::t_ca94c83bb125f1 3-6,14-17,27
+sdk/system/sync/internal/bootstrap.ts
+  s_4870583864100c::t_01b01560c5a2a7 3-4,7
+sdk/system/sync/internal/engine.ts
+  s_4870583864100c::t_096c03ed9295a3 12-13,40
+sdk/system/sync/internal/hash.ts
+  s_4870583864100c::t_2e4fdcc67d6776 3
+sdk/system/sync/internal/lobby.ts
+  s_4870583864100c::t_36f49736d23931 3-4,28
+sdk/system/sync/internal/manifest.ts
+  s_4870583864100c::t_619188218ec1ab 3
+sdk/system/sync/internal/merge.test.ts
+  s_4870583864100c::t_c60969f109b856 5-6
+sdk/system/sync/internal/sign.ts
+  s_4870583864100c::t_791c7ba20b5095 3-4
+sdk/system/sync/internal/status.ts
+  s_4870583864100c::t_4b1428a285f65f 3
+sdk/system/sync/internal/store.ts
+  s_4870583864100c::t_9b476fceb35d63 3,5
+sdk/system/sync/invite.ts
+  s_4870583864100c::t_173016fb481a51 8-9
+sdk/system/vnet.ts
+  s_4870583864100c::t_0dc04c7d702d6a 1,26-42,49,61-71,407,558,599,643,781,1141,1150,1187
+sdk/system/vnet/internal/addr-learn-status.test.ts
+  s_4870583864100c::t_7e56effe8ed04d 6,25
+sdk/system/vnet/internal/addr-learn.ts
+  s_4870583864100c::t_a72bdf565eb6f7 21
+sdk/system/vnet/internal/bridge-unicast.test.ts
+  s_4870583864100c::t_877360747bfb2b 13,28
+sdk/system/vnet/internal/config.ts
+  s_4870583864100c::t_3616b7fde4c0d1 1,110
+sdk/system/vnet/internal/dhcp-inform.test.ts
+  s_4870583864100c::t_acbbe7d399eb15 163
+sdk/system/vnet/internal/dns-no-hijack.test.ts
+  s_4870583864100c::t_6b5e2f7935ce8f 6,26
+sdk/system/vnet/internal/enable-reentry.test.ts
+  s_4870583864100c::t_52371a77deb033 15-16,26-27
+sdk/system/vnet/internal/guest-services.ts
+  s_4870583864100c::t_6e59fe794e3dc8 4,6,16,20-21,23-28,76
+sdk/system/vnet/internal/host-connect.test.ts
+  s_4870583864100c::t_7ec4991ea94e1e 7,10-11,26-27
+sdk/system/vnet/internal/host-loopback.test.ts
+  s_4870583864100c::t_457180cc73985a 6,13
+sdk/system/vnet/internal/ninep-tcp.test.ts
+  s_4870583864100c::t_fe7966543949cc 2-3
+sdk/system/vnet/internal/ninep-tcp.ts
+  s_4870583864100c::t_d481feed4f95cd 25,83
+sdk/system/vnet/internal/pool-exhaustion.test.ts
+  s_4870583864100c::t_6854b0b17b414e 5,19,32
+sdk/system/vnet/internal/proxy/dispatch.ts
+  s_4870583864100c::t_84798255bb84f6 6
+sdk/system/vnet/internal/proxy/dns.ts
+  s_4870583864100c::t_d185cf95e8f6b4 23,82
+sdk/system/vnet/internal/proxy/index.ts
+  s_4870583864100c::t_92729d5f322081 36
+sdk/system/vnet/internal/reach-policy.ts
+  s_4870583864100c::t_6c90378ca49a0d 11,16-17
+sdk/system/vnet/internal/recycle-delivery.test.ts
+  s_4870583864100c::t_f4bab1384865f1 23,36
+sdk/system/vnet/internal/services.test.ts
+  s_4870583864100c::t_9647e5004b5510 2,5,18-22,37
+sdk/system/vnet/internal/services.ts
+  s_4870583864100c::t_a5c5c2fa5ee24a 1
+sdk/system/vnet/internal/tap-pool.test.ts
+  s_4870583864100c::t_9daa2ece36d6a4 2,33
+sdk/system/vnet/internal/tap-pool.ts
+  s_4870583864100c::t_eec79b2e558fd8 30,151
+sdk/system/vnet/internal/vm-names.ts
+  s_4870583864100c::t_3f59c9e494b70e 7-8,15,71
+sdk/system/vnet/internal/wan/consent.ts
+  s_4870583864100c::t_e244ef8d194996 2,8,16-18,20
+sdk/system/vnet/internal/wan/debug.ts
+  s_4870583864100c::t_f720684e48e10e 47
+sdk/system/vnet/internal/wan/dns-delivery.test.ts
+  s_4870583864100c::t_094948dff690cd 45
+sdk/system/vnet/internal/wan/dns-over-stack.test.ts
+  s_4870583864100c::t_15efdd8f01ec36 2,9
+sdk/system/vnet/internal/wan/forward-checksum.test.ts
+  s_4870583864100c::t_14982293499cb0 19,60
+sdk/system/vnet/internal/wan/integration.test.ts
+  s_4870583864100c::t_00828d480111ce 24,73
+sdk/system/vnet/internal/wan/ipv6-ra-late-join.test.ts
+  s_4870583864100c::t_05cec368b91ae5 49
+sdk/system/vnet/internal/wan/ipv6-ra.test.ts
+  s_4870583864100c::t_cb24a91f42858f 53
+sdk/system/vnet/internal/wan/providers.ts
+  s_4870583864100c::t_4fff6e710076d7 176
+sdk/system/vnet/internal/wan/udp-egress.test.ts
+  s_4870583864100c::t_c84ec35cfbe8bd 20,27
+sdk/system/vnet/internal/wan/wan.test.ts
+  s_4870583864100c::t_7d3fd97aa82b22 171
+sdk/system/vnet/wan/config.test.ts
+  s_4870583864100c::t_34f1c0346073bf 11
+sdk/system/vnet/wan/config.ts
+  s_4870583864100c::t_0148f168c78ce0 14-15,23,100,126
+sdk/system/web.ts
+  s_4870583864100c::t_848c4ad20f22bb 14-18,45
+sdk/system/web/config.ts
+  s_4870583864100c::t_5dbef7513886cd 11,14-16
+sdk/system/web/internal/bootstrap.ts
+  s_4870583864100c::t_72c94db5b00d22 8-10,16
+sdk/system/web/internal/client.ts
+  s_4870583864100c::t_7c18324480b0c4 9-11,24
+sdk/system/web/internal/db.ts
+  s_4870583864100c::t_8de68fb0d151b5 10
+sdk/system/web/internal/directory-page.test.ts
+  s_4870583864100c::t_f2e0a26245ee40 3
+sdk/system/web/internal/directory-page.ts
+  s_4870583864100c::t_e5a7a26acba057 4-11
+sdk/system/web/internal/ensure-public.test.ts
+  s_4870583864100c::t_5c6e88fe51a58b 41
+sdk/system/web/internal/ensure-public.ts
+  s_4870583864100c::t_44acc60ace9c42 12,25
+sdk/system/web/internal/host.ts
+  s_4870583864100c::t_672c7edfd760bf 17,27,29,31-33
+sdk/system/web/internal/lobby.ts
+  s_4870583864100c::t_79161c64e3be6d 14-17,30
+sdk/system/web/internal/local-gateway.ts
+  s_4870583864100c::t_e14f2657ee34f4 9-12
+sdk/system/web/internal/proxy-directory.test.ts
+  s_4870583864100c::t_10d073f919d01d 4-9
+sdk/system/web/internal/proxy-self.test.ts
+  s_4870583864100c::t_64c64a2d7a07f2 7-9
+sdk/system/web/internal/proxy.ts
+  s_4870583864100c::t_fe8bc8c908f19a 11-12,20-27,133
+sdk/system/web/protocol.ts
+  s_4870583864100c::t_c18108c47a042e 11
+sdk/system/web/render.ts
+  s_4870583864100c::t_48bd9ea6158588 16,37,39
+sdk/system/web/storage.ts
+  s_4870583864100c::t_a44c293262185c 27-28
+sdk/system/yorenet.ts
+  s_4870583864100c::t_92cedde9978a78 8,10,28,30,748
+shell/tray/sync-status.ts
+  s_4870583864100c::t_478f3bdb532167 5-10
+shell/tray/sync.ts
+  s_4870583864100c::t_5194fa31c14d06 11-13
+shell/tray/yorenet-status.ts
+  s_4870583864100c::t_2769441ed348ea 3,34
+shell/tray/yorenet.ts
+  s_4870583864100c::t_0f5b6bef21b177 5,22,36,98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ad8aac02886856ec52a6613612d084614b0075f1",
+  "prompts": {},
+  "sessions": {
+    "s_4870583864100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f292d62-06bb-4c10-b9b6-56a69ecf1e83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

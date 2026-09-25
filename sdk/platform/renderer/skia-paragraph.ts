@@ -10,7 +10,7 @@ import { NativeFontCollection } from "./native-font-collection.ts";
 import type {
   StyledTextState,
   TextRangeState,
-  TextRangeStyle,
+  TextRangeFormat,
   ThemeColor,
   TypographyState,
 } from "./types.ts";
@@ -37,7 +37,7 @@ export interface StyledParagraphPaint {
 interface Piece {
   readonly text: string;
   readonly range: TextRangeState | null;
-  readonly style: TextRangeStyle;
+  readonly format: TextRangeFormat;
   readonly kind: "text" | "icon" | "shift";
 }
 
@@ -57,12 +57,12 @@ function collapsePieces(state: StyledTextState, uppercase: boolean): Piece[] {
   let pendingSpace = false;
   let started = false;
   for (const { text, range } of raw) {
-    const style = range?.style ?? {};
+    const style = range?.format ?? {};
     if (range?.icon) {
-      if (pendingSpace && started) out.push({ text: " ", range: null, style: {}, kind: "text" });
+      if (pendingSpace && started) out.push({ text: " ", range: null, format: {}, kind: "text" });
       pendingSpace = false;
       started = true;
-      out.push({ text: "\uFFFC", range, style, kind: "icon" });
+      out.push({ text: "\uFFFC", range, format: style, kind: "icon" });
       continue;
     }
     let value = (uppercase ? text.toUpperCase() : text).replace(/[\t\n\f\r ]+/g, " ");
@@ -76,12 +76,12 @@ function collapsePieces(state: StyledTextState, uppercase: boolean): Piece[] {
     if (pendingSpace && started) {
       // The space belongs to whichever side wrote it first; a styled space
       // (an underline) keeps its style only when it opened this piece.
-      out.push({ text: " ", range: null, style: {}, kind: "text" });
+      out.push({ text: " ", range: null, format: {}, kind: "text" });
     }
     started = true;
     pendingSpace = trailing;
     if (value)
-      out.push({ text: value, range, style, kind: style.baseline ? "shift" : "text" });
+      out.push({ text: value, range, format: style, kind: style.baseline ? "shift" : "text" });
   }
   return out;
 }
@@ -202,7 +202,7 @@ export class SkiaParagraphText {
           };
     // Mixed sizes grow their line (CSS inline boxes): the strut becomes a
     // minimum instead of the one height every line is forced to.
-    if (strutStyle && pieces?.some((piece) => (piece.style.scale ?? 1) > 1))
+    if (strutStyle && pieces?.some((piece) => (piece.format.scale ?? 1) > 1))
       Object.assign(strutStyle, { forceStrutHeight: false });
     const decoration =
       (style.underline ? this.kit.UnderlineDecoration : 0) |
@@ -297,11 +297,7 @@ export class SkiaParagraphText {
             maxContentWidth,
             lines: paragraph.getNumberOfLines(),
           };
-      use(
-        paragraph,
-        metrics,
-        pieces ? pieces.filter((piece) => piece.kind !== "text") : [],
-      );
+      use(paragraph, metrics, pieces ? pieces.filter((piece) => piece.kind !== "text") : []);
       return metrics;
     } finally {
       if (paragraph) {
@@ -333,15 +329,7 @@ export class SkiaParagraphText {
     }
     // Failures throw out of #layout and are never cached, so a style that is
     // rejected stays rejected on every call.
-    const metrics = this.#layout(
-      value,
-      style,
-      width,
-      this.kit.BLACK,
-      () => {},
-      false,
-      styled,
-    );
+    const metrics = this.#layout(value, style, width, this.kit.BLACK, () => {}, false, styled);
     if (this.#measured.size >= MEASURE_CACHE_LIMIT)
       this.#measured.delete(this.#measured.keys().next().value as string);
     // Frozen: every caller that asks for this key shares the one object.
@@ -457,7 +445,7 @@ export class SkiaParagraphText {
   #rangeTextStyle(
     base: TextStyle,
     style: TypographyState,
-    range: TextRangeStyle,
+    range: TextRangeFormat,
     paint: StyledParagraphPaint | null,
   ): TextStyle {
     const size = (base.fontSize ?? 16) * (range.scale ?? 1);
@@ -503,11 +491,13 @@ export class SkiaParagraphText {
     return family === "code" && !this.fonts.has("code") ? "mono" : family;
   }
 
-  #effective(piece: Piece, styled: StyledParagraph | null): TextRangeStyle {
+  #effective(piece: Piece, styled: StyledParagraph | null): TextRangeFormat {
     const link = piece.range?.link;
     const hover =
-      link !== undefined && styled?.hoverLink === link ? styled.state.links[link]?.hover : undefined;
-    return hover ? { ...piece.style, ...hover } : piece.style;
+      link !== undefined && styled?.hoverLink === link
+        ? styled.state.links[link]?.hover
+        : undefined;
+    return hover ? { ...piece.format, ...hover } : piece.format;
   }
 
   #addPieces(
@@ -552,7 +542,7 @@ export class SkiaParagraphText {
   }
 
   /** Typography for a raised/lowered run drawn as its own paragraph. */
-  #shiftTypography(style: TypographyState, range: TextRangeStyle, size: number): TypographyState {
+  #shiftTypography(style: TypographyState, range: TextRangeFormat, size: number): TypographyState {
     return {
       ...style,
       size,
@@ -592,11 +582,23 @@ export class SkiaParagraphText {
         tint = this.kit.Color4f(cr, cg, cb, ca * effective.opacity);
       }
       if (piece.kind === "icon" && piece.range?.icon) {
-        paint.icon(piece.range.icon, { left: x + l, top: y + t, width: r - l, height: b - t }, tint);
+        paint.icon(
+          piece.range.icon,
+          { left: x + l, top: y + t, width: r - l, height: b - t },
+          tint,
+        );
         return;
       }
       const size = (typeof style.size === "number" ? style.size : 16) * (effective.scale ?? 1);
-      this.draw(canvas, piece.text, this.#shiftTypography(style, effective, size), x + l, y + t, r - l, tint);
+      this.draw(
+        canvas,
+        piece.text,
+        this.#shiftTypography(style, effective, size),
+        x + l,
+        y + t,
+        r - l,
+        tint,
+      );
     });
   }
 

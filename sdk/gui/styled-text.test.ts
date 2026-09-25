@@ -21,17 +21,17 @@ describe("Run", () => {
     ]);
     expect(text).toBe("Saved report.txt — 3 warnings");
     expect(styled?.ranges).toEqual([
-      { start: 6, end: 16, style: { weight: "bold", underline: true } },
-      { start: 19, end: 29, style: { foreground: { token: "warning", opacity: 1 } } },
+      { start: 6, end: 16, format: { weight: "bold", underline: true } },
+      { start: 19, end: 29, format: { foreground: { token: "warning", opacity: 1 } } },
     ]);
   });
 
   test("an inner run's setting wins over its parent's; the parent fills the rest", () => {
     const value = run("very ", run("important").underline().normal(), " note").bold();
     expect(value.resolve().segments).toEqual([
-      { start: 0, end: 5, style: { weight: "bold" } },
-      { start: 5, end: 14, style: { weight: "normal", underline: true } },
-      { start: 14, end: 19, style: { weight: "bold" } },
+      { start: 0, end: 5, format: { weight: "bold" } },
+      { start: 5, end: 14, format: { weight: "normal", underline: true } },
+      { start: 14, end: 19, format: { weight: "bold" } },
     ]);
   });
 
@@ -51,7 +51,7 @@ describe("Run", () => {
 
   test("adjacent pieces with the same style join", () => {
     const value = run(run("a").bold(), run("b").bold());
-    expect(value.resolve().segments).toEqual([{ start: 0, end: 2, style: { weight: "bold" } }]);
+    expect(value.resolve().segments).toEqual([{ start: 0, end: 2, format: { weight: "bold" } }]);
   });
 
   test("theme colours stay tokens; adaptive colours stay pairs", () => {
@@ -59,7 +59,10 @@ describe("Run", () => {
       run("x").color(Color.adaptive("#000000", "#ffffff")).background(Color.accent, 0.1),
     );
     expect(styled?.ranges[0].style).toEqual({
-      foreground: { light: { rgb: [0, 0, 0], opacity: 1 }, dark: { rgb: [255, 255, 255], opacity: 1 } },
+      foreground: {
+        light: { rgb: [0, 0, 0], opacity: 1 },
+        dark: { rgb: [255, 255, 255], opacity: 1 },
+      },
       background: { token: "accent", opacity: 0.1 },
     });
   });
@@ -87,7 +90,7 @@ describe("Run", () => {
   test("an icon occupies one U+FFFC and carries its name", () => {
     const { text, styled } = lowerStyledText([icon("warning"), " Low disk"]);
     expect(text).toBe(`${ICON_CHARACTER} Low disk`);
-    expect(styled?.ranges).toEqual([{ start: 0, end: 1, style: {}, icon: "warning" }]);
+    expect(styled?.ranges).toEqual([{ start: 0, end: 1, format: {}, icon: "warning" }]);
     expect(plainText([icon("warning"), " Low disk"])).toBe(" Low disk");
     expect(String(run(icon("warning"), " x"))).toBe("[warning] x");
     expect(() => icon("⚠")).toThrow();
@@ -102,8 +105,8 @@ describe("Run", () => {
     ]);
     expect(styled?.links).toEqual([{ href: "wrench:problems", hover: { underline: true } }]);
     expect(styled?.ranges).toEqual([
-      { start: 4, end: 12, style: {}, link: 0 },
-      { start: 12, end: 16, style: { weight: "bold" }, link: 0 },
+      { start: 4, end: 12, format: {}, link: 0 },
+      { start: 12, end: 16, format: { weight: "bold" }, link: 0 },
     ]);
     expect(() => run("x").hover((s) => s.bold())).toThrow();
   });
@@ -125,14 +128,16 @@ describe("Run", () => {
 
 describe("markdown", () => {
   test("inline formatting becomes runs", () => {
-    const { text, styled } = lowerStyledText(markdown("**Saved** `x` and *it* ~~was~~ [here](help://a)"));
+    const { text, styled } = lowerStyledText(
+      markdown("**Saved** `x` and *it* ~~was~~ [here](help://a)"),
+    );
     expect(text).toBe("Saved x and it was here");
     expect(styled?.ranges).toEqual([
-      { start: 0, end: 5, style: { weight: "bold" } },
-      { start: 6, end: 7, style: { family: "code" } },
-      { start: 12, end: 14, style: { italic: true } },
-      { start: 15, end: 18, style: { strike: true } },
-      { start: 19, end: 23, style: { foreground: { token: "accent", opacity: 1 } }, link: 0 },
+      { start: 0, end: 5, format: { weight: "bold" } },
+      { start: 6, end: 7, format: { family: "code" } },
+      { start: 12, end: 14, format: { italic: true } },
+      { start: 15, end: 18, format: { strike: true } },
+      { start: 19, end: 23, format: { foreground: { token: "accent", opacity: 1 } }, link: 0 },
     ]);
     expect(styled?.links).toEqual([{ href: "help://a", hover: { underline: true } }]);
   });
@@ -140,13 +145,13 @@ describe("markdown", () => {
   test("nested emphasis nests runs", () => {
     const { styled } = lowerStyledText(markdown("**bold *both***"));
     expect(styled?.ranges).toEqual([
-      { start: 0, end: 5, style: { weight: "bold" } },
-      { start: 5, end: 9, style: { weight: "bold", italic: true } },
+      { start: 0, end: 5, format: { weight: "bold" } },
+      { start: 5, end: 9, format: { weight: "bold", italic: true } },
     ]);
   });
 
   test("entities marked escapes come back as characters", () => {
-    expect(markdown("a < b & \"c\" `<x>`").text).toBe('a < b & "c" <x>');
+    expect(markdown('a < b & "c" `<x>`').text).toBe('a < b & "c" <x>');
   });
 
   test("paragraphs join with a line break; a plain string is never parsed", () => {
@@ -160,7 +165,7 @@ describe("Label", () => {
     const label = new Label("Saved ", run("report.txt").bold());
     expect(label.state.content.text).toBe("Saved report.txt");
     expect(label.state.content.styledText?.ranges).toEqual([
-      { start: 6, end: 16, style: { weight: "bold" } },
+      { start: 6, end: 16, format: { weight: "bold" } },
     ]);
   });
 
@@ -172,14 +177,16 @@ describe("Label", () => {
 
   test("bindText follows a signal of runs", () => {
     const n = signal(3);
-    const label = new Label().bindText(computed(() => [run(String(n.get())).bold(), " items left"]));
+    const label = new Label().bindText(
+      computed(() => [run(String(n.get())).bold(), " items left"]),
+    );
     expect(label.state.content.text).toBe("3 items left");
     n.set(12);
     expect(label.state.content.text).toBe("12 items left");
     expect(label.state.content.styledText?.ranges[0]).toEqual({
       start: 0,
       end: 2,
-      style: { weight: "bold" },
+      format: { weight: "bold" },
     });
     label.dispose();
   });

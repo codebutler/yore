@@ -1202,7 +1202,7 @@ export interface HtmlDocumentPopover {
  *  typography. Every field is optional: an absent field inherits the
  *  widget's. `scale` multiplies the widget's font size; mixed sizes on one
  *  line share a baseline and the line is as tall as its tallest range. */
-export interface TextRangeStyle {
+export interface TextRangeFormat {
   readonly weight?: "normal" | "bold";
   readonly italic?: boolean;
   readonly underline?: boolean;
@@ -1219,7 +1219,7 @@ export interface TextRangeStyle {
  *  pointer is over it. Ranges refer to it by index. */
 export interface TextLinkState {
   readonly href: string;
-  readonly hover?: TextRangeStyle;
+  readonly hover?: TextRangeFormat;
 }
 
 /** One range of styled text. `start`/`end` are UTF-16 offsets into
@@ -1228,7 +1228,7 @@ export interface TextLinkState {
 export interface TextRangeState {
   readonly start: number;
   readonly end: number;
-  readonly style: TextRangeStyle;
+  readonly format: TextRangeFormat;
   readonly link?: number;
   readonly icon?: string;
 }

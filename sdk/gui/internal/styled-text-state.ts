@@ -7,23 +7,23 @@ import type {
   StyledTextState,
   TextLinkState,
   TextRangeState,
-  TextRangeStyle,
+  TextRangeFormat,
 } from "../../platform/renderer/types.ts";
-import { Run, toRun, type RunLink, type RunStyle, type StyledContent } from "../styled-text.ts";
+import { Run, toRun, type RunLink, type RunFormat, type StyledContent } from "../styled-text.ts";
 
-export function rangeStyle(style: RunStyle): TextRangeStyle {
-  const out: { -readonly [K in keyof TextRangeStyle]: TextRangeStyle[K] } = {};
-  if (style.weight) out.weight = style.weight;
-  if (style.italic !== undefined) out.italic = style.italic;
-  if (style.underline !== undefined) out.underline = style.underline;
-  if (style.strike !== undefined) out.strike = style.strike;
-  if (style.color) out.foreground = colorThemeValue(style.color, style.colorOpacity ?? 1);
-  if (style.background)
-    out.background = colorThemeValue(style.background, style.backgroundOpacity ?? 1);
-  if (style.size !== undefined) out.scale = style.size;
-  if (style.font) out.family = style.font;
-  if (style.opacity !== undefined) out.opacity = style.opacity;
-  if (style.baseline) out.baseline = style.baseline;
+export function rangeFormat(format: RunFormat): TextRangeFormat {
+  const out: { -readonly [K in keyof TextRangeFormat]: TextRangeFormat[K] } = {};
+  if (format.weight) out.weight = format.weight;
+  if (format.italic !== undefined) out.italic = format.italic;
+  if (format.underline !== undefined) out.underline = format.underline;
+  if (format.strike !== undefined) out.strike = format.strike;
+  if (format.color) out.foreground = colorThemeValue(format.color, format.colorOpacity ?? 1);
+  if (format.background)
+    out.background = colorThemeValue(format.background, format.backgroundOpacity ?? 1);
+  if (format.size !== undefined) out.scale = format.size;
+  if (format.font) out.family = format.font;
+  if (format.opacity !== undefined) out.opacity = format.opacity;
+  if (format.baseline) out.baseline = format.baseline;
   return out;
 }
 
@@ -48,14 +48,14 @@ export function lowerStyledText(content: StyledContent): {
         linkIndex.set(segment.link, link);
         links.push({
           href: segment.link.href,
-          ...(segment.link.hover ? { hover: rangeStyle(segment.link.hover) } : {}),
+          ...(segment.link.hover ? { hover: rangeFormat(segment.link.hover) } : {}),
         });
       }
     }
     return {
       start: segment.start,
       end: segment.end,
-      style: rangeStyle(segment.style),
+      format: rangeFormat(segment.format),
       ...(link !== undefined ? { link } : {}),
       ...(segment.icon ? { icon: segment.icon } : {}),
     };

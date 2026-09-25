@@ -7,7 +7,7 @@
 // router (dom-renderer.ts) turns it into a retained `link` event. Hover styles
 // ride CSS custom properties on the anchor and the static rules below.
 
-import type { StyledTextState, TextRangeStyle } from "./types.ts";
+import type { StyledTextState, TextRangeFormat } from "./types.ts";
 import { cssColor } from "./css-color.ts";
 import { domFontFamily } from "./dom-fonts.ts";
 
@@ -26,28 +26,28 @@ a[data-yore-run-link][data-yore-link-hover~="opacity"]:hover { opacity:var(--yor
 `;
 
 /** Inline style for one range, as property/value pairs. */
-export function rangeCss(style: TextRangeStyle): [string, string][] {
+export function rangeCss(format: TextRangeFormat): [string, string][] {
   const out: [string, string][] = [];
-  if (style.weight) out.push(["font-weight", style.weight === "bold" ? "700" : "400"]);
-  if (style.italic !== undefined) out.push(["font-style", style.italic ? "italic" : "normal"]);
-  const lines = [style.underline && "underline", style.strike && "line-through"].filter(Boolean);
-  if (style.underline !== undefined || style.strike !== undefined)
+  if (format.weight) out.push(["font-weight", format.weight === "bold" ? "700" : "400"]);
+  if (format.italic !== undefined) out.push(["font-style", format.italic ? "italic" : "normal"]);
+  const lines = [format.underline && "underline", format.strike && "line-through"].filter(Boolean);
+  if (format.underline !== undefined || format.strike !== undefined)
     out.push(["text-decoration-line", lines.length ? lines.join(" ") : "none"]);
-  if (style.foreground) out.push(["color", cssColor(style.foreground)]);
-  if (style.background) out.push(["background-color", cssColor(style.background)]);
-  if (style.scale !== undefined) out.push(["font-size", `${style.scale}em`]);
-  if (style.family) {
-    const family = domFontFamily(style.family);
+  if (format.foreground) out.push(["color", cssColor(format.foreground)]);
+  if (format.background) out.push(["background-color", cssColor(format.background)]);
+  if (format.scale !== undefined) out.push(["font-size", `${format.scale}em`]);
+  if (format.family) {
+    const family = domFontFamily(format.family);
     if (family) out.push(["font-family", family]);
-    if (style.family === "mono" || style.family === "code") out.push(["letter-spacing", "0"]);
+    if (format.family === "mono" || format.family === "code") out.push(["letter-spacing", "0"]);
   }
-  if (style.opacity !== undefined) out.push(["opacity", String(style.opacity)]);
-  if (style.baseline) out.push(["vertical-align", style.baseline]);
+  if (format.opacity !== undefined) out.push(["opacity", String(format.opacity)]);
+  if (format.baseline) out.push(["vertical-align", format.baseline]);
   return out;
 }
 
-function styled(element: HTMLElement, style: TextRangeStyle): HTMLElement {
-  for (const [property, value] of rangeCss(style)) element.style.setProperty(property, value);
+function styled(element: HTMLElement, format: TextRangeFormat): HTMLElement {
+  for (const [property, value] of rangeCss(format)) element.style.setProperty(property, value);
   return element;
 }
 
@@ -116,7 +116,7 @@ export function renderStyledText(host: HTMLElement, state: StyledTextState): voi
       node.textContent = text.slice(range.start, range.end);
     }
     node.setAttribute("data-yore-run", "");
-    place(styled(node, range.style), range.link);
+    place(styled(node, range.format), range.link);
     at = range.end;
   }
   if (at < text.length) place(document.createTextNode(text.slice(at)), undefined);

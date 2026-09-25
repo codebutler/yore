@@ -39,7 +39,7 @@ export type RunFont =
 
 /** A run's own type settings. An absent field inherits from the run around
  *  it, and finally from the widget showing the text. */
-export interface RunStyle {
+export interface RunFormat {
   readonly weight?: "normal" | "bold";
   readonly italic?: boolean;
   readonly underline?: boolean;
@@ -58,7 +58,7 @@ export interface RunStyle {
 /** Where a link goes and how it looks under the pointer. */
 export interface RunLink {
   readonly href: string;
-  readonly hover?: RunStyle;
+  readonly hover?: RunFormat;
 }
 
 /** One resolved piece of a run: offsets into its text, the style it
@@ -67,7 +67,7 @@ export interface RunLink {
 export interface RunSegment {
   readonly start: number;
   readonly end: number;
-  readonly style: RunStyle;
+  readonly format: RunFormat;
   readonly link?: RunLink;
   readonly icon?: string;
 }
@@ -88,21 +88,21 @@ export const ICON_CHARACTER = "\uFFFC";
 let make: (
   text: string,
   segments: readonly RunSegment[],
-  style: RunStyle,
+  format: RunFormat,
   link: RunLink | null,
 ) => Run;
 
-function merge(outer: RunStyle, inner: RunStyle): RunStyle {
+function merge(outer: RunFormat, inner: RunFormat): RunFormat {
   return { ...outer, ...inner };
 }
 
-function isEmpty(style: RunStyle): boolean {
-  for (const key in style) if (style[key as keyof RunStyle] !== undefined) return false;
+function isEmpty(format: RunFormat): boolean {
+  for (const key in format) if (format[key as keyof RunFormat] !== undefined) return false;
   return true;
 }
 
-function sameStyle(a: RunStyle, b: RunStyle): boolean {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof RunStyle>;
+function sameFormat(a: RunFormat, b: RunFormat): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof RunFormat>;
   for (const key of keys) {
     const x = a[key],
       y = b[key];
@@ -123,22 +123,22 @@ export class Run {
   /** Pieces contributed by children, each already carrying the child's own
    *  style; the parts of the text no child styled are absent. */
   readonly #segments: readonly RunSegment[];
-  readonly #style: RunStyle;
+  readonly #format: RunFormat;
   readonly #link: RunLink | null;
 
   static {
-    make = (text, segments, style, link) => new Run(text, segments, style, link);
+    make = (text, segments, format, link) => new Run(text, segments, format, link);
   }
 
   private constructor(
     text: string,
     segments: readonly RunSegment[],
-    style: RunStyle,
+    format: RunFormat,
     link: RunLink | null,
   ) {
     this.#text = text;
     this.#segments = segments;
-    this.#style = style;
+    this.#format = format;
     this.#link = link;
   }
 
@@ -147,8 +147,8 @@ export class Run {
     return this.#text;
   }
 
-  #with(style: RunStyle): Run {
-    return make(this.#text, this.#segments, merge(this.#style, style), this.#link);
+  #with(format: RunFormat): Run {
+    return make(this.#text, this.#segments, merge(this.#format, format), this.#link);
   }
 
   /** Bold type. */
@@ -204,14 +204,14 @@ export class Run {
   /** Make the run a link. Clicking it opens href through the desktop's URL
    *  handler, unless the widget showing it has an `onLink` handler. */
   link(href: string): Run {
-    return make(this.#text, this.#segments, this.#style, { href, hover: this.#link?.hover });
+    return make(this.#text, this.#segments, this.#format, { href, hover: this.#link?.hover });
   }
   /** How the run's link looks while the pointer is over it:
    *  `.link(url).hover((s) => s.underline())`. */
   hover(refine: (style: Run) => Run): Run {
     if (!this.#link) throw new Error("Run: hover() styles a link; call link(href) first.");
-    const hover = refine(make("", [], {}, null)).#style;
-    return make(this.#text, this.#segments, this.#style, { ...this.#link, hover });
+    const hover = refine(make("", [], {}, null)).#format;
+    return make(this.#text, this.#segments, this.#format, { ...this.#link, hover });
   }
 
   /** The run resolved to its text and styled pieces: this run's own style
@@ -227,7 +227,7 @@ export class Run {
         !last.icon &&
         !segment.icon &&
         last.link === segment.link &&
-        sameStyle(last.style, segment.style)
+        sameFormat(last.format, segment.format)
       ) {
         out[out.length - 1] = { ...last, end: segment.end };
       } else out.push(segment);
@@ -236,7 +236,7 @@ export class Run {
       push({
         start,
         end,
-        style: this.#style,
+        format: this.#format,
         ...(this.#link ? { link: this.#link } : {}),
       });
     };
@@ -247,7 +247,7 @@ export class Run {
       push({
         start: segment.start,
         end: segment.end,
-        style: merge(this.#style, segment.style),
+        format: merge(this.#format, segment.format),
         ...(link ? { link } : {}),
         ...(segment.icon ? { icon: segment.icon } : {}),
       });
@@ -256,7 +256,7 @@ export class Run {
     own(at, this.#text.length);
     return {
       text: this.#text,
-      segments: out.filter((s) => s.icon || s.link || !isEmpty(s.style)),
+      segments: out.filter((s) => s.icon || s.link || !isEmpty(s.format)),
     };
   }
 
@@ -285,7 +285,11 @@ export function run(...parts: readonly (string | Run)[]): Run {
     }
     const resolved = part.resolve();
     for (const segment of resolved.segments)
-      segments.push({ ...segment, start: segment.start + text.length, end: segment.end + text.length });
+      segments.push({
+        ...segment,
+        start: segment.start + text.length,
+        end: segment.end + text.length,
+      });
     text += resolved.text;
   }
   return make(text, segments, {}, null);
@@ -295,7 +299,7 @@ export function run(...parts: readonly (string | Run)[]): Run {
  *  (`icon("warning")`). Names are the desktop's icon names, never emoji. */
 export function icon(name: string): Run {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error(`icon: "${name}" is not an icon name.`);
-  return make(ICON_CHARACTER, [{ start: 0, end: 1, style: {}, icon: name }], {}, null);
+  return make(ICON_CHARACTER, [{ start: 0, end: 1, format: {}, icon: name }], {}, null);
 }
 
 /** Content as one run: a string, a run, or a list of either. */
@@ -394,7 +398,8 @@ export function markdown(source: string): Run {
   const parts: Run[] = [];
   for (const block of blocks as readonly InlineToken[]) {
     const inline =
-      block.tokens ?? (block.type === "space" ? null : [{ type: "text", raw: block.raw, text: block.raw }]);
+      block.tokens ??
+      (block.type === "space" ? null : [{ type: "text", raw: block.raw, text: block.raw }]);
     if (!inline) continue;
     if (parts.length) parts.push(run("\n"));
     parts.push(...inlineRuns(inline));

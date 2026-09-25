@@ -18,8 +18,11 @@ const makeText = () => {
   return { fonts, text: new SkiaParagraphText(kit, fonts) };
 };
 const style: TypographyState = { family: "ui", size: 20, lineHeight: 1 };
-const state = (text: string, ranges: StyledTextState["ranges"], links: StyledTextState["links"] = []) =>
-  ({ state: { text, ranges, links } }) as const;
+const state = (
+  text: string,
+  ranges: StyledTextState["ranges"],
+  links: StyledTextState["links"] = [],
+) => ({ state: { text, ranges, links } }) as const;
 
 test("a larger range grows its line; the strut is a minimum, not a clamp", () => {
   const { fonts, text } = makeText();
@@ -29,7 +32,7 @@ test("a larger range grows its line; the strut is a minimum, not a clamp", () =>
       "ab cd",
       style,
       undefined,
-      state("ab cd", [{ start: 3, end: 5, style: { scale: 2 } }]),
+      state("ab cd", [{ start: 3, end: 5, format: { scale: 2 } }]),
     );
     expect(plain.height).toBe(20);
     expect(big.height).toBeGreaterThanOrEqual(40);
@@ -45,7 +48,7 @@ test("a larger range grows its line; the strut is a minimum, not a clamp", () =>
 test("links hit-test by glyph; text outside a link is not a link", () => {
   const { fonts, text } = makeText();
   try {
-    const styled = state("go here", [{ start: 3, end: 7, style: {}, link: 0 }], [{ href: "x:y" }]);
+    const styled = state("go here", [{ start: 3, end: 7, format: {}, link: 0 }], [{ href: "x:y" }]);
     const metrics = text.measure("go here", style, undefined, styled);
     const perChar = metrics.width / 7;
     expect(text.linkAt("go here", style, 200, styled, perChar * 5, 10)).toBe(0);
@@ -63,7 +66,7 @@ test("an icon is a 1em inline box drawn through the paint service", () => {
   const surface = kit.MakeSurface(200, 60)!;
   try {
     const value = "\uFFFC ok";
-    const styled = state(value, [{ start: 0, end: 1, style: {}, icon: "warning" }]);
+    const styled = state(value, [{ start: 0, end: 1, format: {}, icon: "warning" }]);
     const withIcon = text.measure(value, style, undefined, styled);
     const without = text.measure(" ok", style);
     expect(withIcon.width).toBeGreaterThan(without.width + 15);
@@ -88,7 +91,7 @@ test("whitespace collapses across ranges like the plain path", () => {
       "a   b",
       style,
       undefined,
-      state("a   b", [{ start: 2, end: 5, style: { italic: true } }]),
+      state("a   b", [{ start: 2, end: 5, format: { italic: true } }]),
     );
     expect(split.width).toBeCloseTo(joined.width, 3);
   } finally {
@@ -105,7 +108,7 @@ test("a raised run is an inline box that keeps the line's advance", () => {
       "x2",
       style,
       undefined,
-      state("x2", [{ start: 1, end: 2, style: { baseline: "super" } }]),
+      state("x2", [{ start: 1, end: 2, format: { baseline: "super" } }]),
     );
     expect(raised.width).toBeCloseTo(plain.width, 3);
     expect(raised.lines).toBe(1);

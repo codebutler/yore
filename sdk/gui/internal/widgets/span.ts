@@ -1,6 +1,6 @@
 // Retained Span widget (#950).
 
-import { InlineText } from "./label.ts";
+import { InlineText } from "./inline-text.ts";
 import type { Run } from "../../styled-text.ts";
 
 export class Span extends InlineText {

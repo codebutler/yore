@@ -2664,7 +2664,10 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   }
   if ("text" in changes && kind === "option-group" && element instanceof HTMLOptGroupElement) {
     element.label = changes.text ?? "";
-  } else if (changes.styledText && (attachment.contentElement || attachment.children.length === 0)) {
+  } else if (
+    changes.styledText &&
+    (attachment.contentElement || attachment.children.length === 0)
+  ) {
     renderStyledText(attachment.contentElement ?? element, changes.styledText);
   } else if ("text" in changes && attachment.contentElement) {
     const value = changes.text ?? "";
@@ -2673,10 +2676,7 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
       attachment.contentElement.querySelector("[data-yore-run]")
     )
       attachment.contentElement.textContent = value;
-  } else if (
-    ("text" in changes || "styledText" in changes) &&
-    attachment.children.length === 0
-  ) {
+  } else if (("text" in changes || "styledText" in changes) && attachment.children.length === 0) {
     const value = changes.text ?? element.textContent ?? "";
     if (element.textContent !== value || element.querySelector("[data-yore-run]"))
       element.textContent = value;

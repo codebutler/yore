@@ -23,8 +23,19 @@ export function styledTextFixture() {
     run("3 warnings").color(Color.warning),
   );
   const nested = new Label(run("very ", run("important").underline(), " note").bold());
-  const sizes = new Label("Sizes ", run("big").size(1.6), " and ", run("small").size(0.7), " share a baseline");
-  const iconLine = new Label(icon("warning-diamond"), " Low disk space on ", run("Home").italic(), ".");
+  const sizes = new Label(
+    "Sizes ",
+    run("big").size(1.6),
+    " and ",
+    run("small").size(0.7),
+    " share a baseline",
+  );
+  const iconLine = new Label(
+    icon("warning-diamond"),
+    " Low disk space on ",
+    run("Home").italic(),
+    ".",
+  );
   const link = new Label(
     "Open the ",
     run("problems list")
@@ -33,10 +44,16 @@ export function styledTextFixture() {
       .hover((s) => s.underline()),
     " to fix them.",
   ).onLink((href) => links.push(href));
-  const code = new Label(markdown("Run **`make`** then ~~wait~~ read the [docs](fixture:docs).")).onLink(
-    (href) => links.push(href),
+  const code = new Label(
+    markdown("Run **`make`** then ~~wait~~ read the [docs](fixture:docs)."),
+  ).onLink((href) => links.push(href));
+  const math = new Label(
+    "E = mc",
+    run("2").baseline("super"),
+    ", H",
+    run("2").baseline("sub"),
+    "O",
   );
-  const math = new Label("E = mc", run("2").baseline("super"), ", H", run("2").baseline("sub"), "O");
   const wrapped = new Label(
     "A longer paragraph whose ",
     run("styled words wrap").bold().color(Color.danger),

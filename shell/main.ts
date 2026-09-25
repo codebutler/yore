@@ -52,7 +52,7 @@ import { initNetwork } from "./tray/yorenet.ts";
 import { init as initVFS } from "../sdk/system/files/internal/boot.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
 import { finishBootstrap as finishTrayBootstrap } from "./taskbar/tray.ts";
-import { installAwareness } from "../sdk/system/awareness.ts";
+import { installAwareness } from "./awareness.ts";
 import { readLocalStorage } from "../sdk/platform/storage.ts";
 import { canPickHostDirectory } from "../sdk/platform/files.ts";
 import {

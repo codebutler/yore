@@ -78,3 +78,37 @@ export async function sendEnvelope({
   retryAllPending().catch((e) => console.error("[mail] retry from sendEnvelope:", e));
   return { id, msgId: envelope.msgId };
 }
+
+// Also for programs, from the implementation:
+export {
+  TOPIC_OUTBOX,
+  TOPIC_RECEIVED,
+  TOPIC_ROSTER,
+  TOPIC_SENT,
+  getKnownPeers,
+  registerKnownPeer,
+  retryAllPending,
+  start,
+} from "./mail/internal/net.ts";
+export { newMsgId, signEnvelope } from "./mail/internal/protocol.ts";
+export type { SignedMailEnvelope } from "./mail/internal/protocol.ts";
+export {
+  ensureAllFolders,
+  listFolder,
+  markRead,
+  readEnvelope,
+  seedDefaultsIfNeeded,
+  updateEnvelope,
+  writeMessage,
+} from "./mail/internal/store.ts";
+export {
+  forwardBody,
+  forwardSubject,
+  fromText,
+  isMailPubkey,
+  relTime,
+  replyBody,
+  replySubject,
+  shortPub,
+} from "./mail/internal/mail-model.ts";
+export type { MailEnvelope, MailItem } from "./mail/internal/mail-model.ts";

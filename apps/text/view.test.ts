@@ -68,6 +68,9 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     // No language service: no signature help, no symbol highlights.
     signatureHelp: null,
     highlights: [],
+    // …no semantic colouring and no inlay hints…
+    semanticTokens: [],
+    inlayHints: [],
     // …and no code actions: no lightbulb gutter.
     codeActions: null,
     commandLine: false,

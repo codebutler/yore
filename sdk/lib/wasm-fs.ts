@@ -540,3 +540,8 @@ export function createVfsMirror({
     },
   };
 }
+
+// Also for programs, from the implementation:
+export { vfsSyncBacking } from "./wasm-fs/internal/vfs-backing.ts";
+export type { VfsBackingApi, VfsSyncBacking } from "./wasm-fs/internal/vfs-backing.ts";
+export { routeByTopSegment } from "./wasm-fs/internal/route-backing.ts";

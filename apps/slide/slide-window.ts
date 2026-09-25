@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Slide's app policy.  The stage is a public Slide widget: this module owns
 // the persisted stack, history, links, dialogs, collaboration and saving, but
 // never reaches through the widget for a DOM node.  The renderer turns the

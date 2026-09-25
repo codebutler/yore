@@ -28,18 +28,16 @@ import {
   setFxEnabled,
   type CloseEffect,
   type FxName,
-} from "../../sdk/system/appearance/internal/window-effects.ts";
+  ACCENT_SWATCHES,
+  accentId,
+  setAccent,
+  type AccentId,
+} from "../../sdk/system/appearance.ts";
 import { applyCyberFx } from "../../shell/cyber-fx/index.ts";
 import {
   snapEnabled,
   setSnapEnabled,
 } from "../../sdk/system/windows/internal/window-snap-prefs.ts";
-import {
-  ACCENT_SWATCHES,
-  accentId,
-  setAccent,
-  type AccentId,
-} from "../../sdk/system/appearance/internal/accent-prefs.ts";
 
 const FX_ROWS: ReadonlyArray<{ id: FxName; label: string }> = [
   { id: "wobbly", label: "Wobbly windows" },

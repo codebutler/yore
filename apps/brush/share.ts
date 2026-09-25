@@ -23,7 +23,7 @@ import type { BrushDraft, BrushEntry } from "./brush-window.ts";
 import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
 import { applyStroke, newStrokeId, type StrokeEnvelope } from "./strokes.ts";
 import { current as currentIdentity } from "../../sdk/system/identity.ts";
-import { cursorColorForPubkey } from "../../sdk/system/appearance/internal/cursor-colors.ts";
+import { cursorColorForPubkey } from "../../sdk/system/appearance.ts";
 
 // Cursor pulses: ~20 fps is smooth enough and keeps the network from being
 // flooded by hundreds of pointermoves a second.

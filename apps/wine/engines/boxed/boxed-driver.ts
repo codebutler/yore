@@ -36,7 +36,7 @@ import {
   ensureBoxedwineRootBytes,
 } from "./mounts.ts";
 import { createSab, createServicer } from "../../../../sdk/system/kernel/futex.ts";
-import { vfsSyncBacking } from "../../../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
+import { vfsSyncBacking } from "../../../../sdk/lib/wasm-fs.ts";
 import type * as VnetModule from "../../../../sdk/system/vnet.ts";
 import type * as SocketModule from "../../../../sdk/net/socket.ts";
 import { readLocalStorage } from "../../../../sdk/platform/storage.ts";

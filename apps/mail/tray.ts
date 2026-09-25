@@ -7,7 +7,7 @@ import {
   remove as removeTray,
   update as updateTray,
 } from "../../sdk/system/tray.ts";
-import { setMailUnread } from "../../sdk/system/awareness/internal/awareness-state.ts";
+import { setMailUnread } from "../../sdk/system/awareness.ts";
 
 export interface MailTray {
   /** Put the icon in the tray (once per instance), showing the last count. */

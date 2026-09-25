@@ -52,3 +52,40 @@ test("the code outline lists classes over their members and finds the caret's ro
   expect(o.rowAt(12)).toBe(null);
   expect(o.rowAt(13)).toBe(o.nodes[1]!.id);
 });
+
+test("attributes belong to what follows them, never a member of their own", () => {
+  const source = `#deprecated = "Use Card"
+class Old {
+  #deprecated
+  static make() { 1 }
+  #!doc = "x"
+  #deprecated = "use b"
+  a { 1 }
+  #group(key = "v")
+  b { 2 }
+}
+var x = 1
+#tag
+class Tagged {}
+`;
+  const [old, tagged] = outline(source).classes;
+  expect(old!.attributes).toEqual([{ name: "deprecated", value: "Use Card", runtime: false }]);
+  expect(old!.members.map((m) => [m.name, m.attributes])).toEqual([
+    ["make", [{ name: "deprecated", value: null, runtime: false }]],
+    [
+      "a",
+      [
+        { name: "doc", value: "x", runtime: true },
+        { name: "deprecated", value: "use b", runtime: false },
+      ],
+    ],
+    ["b", [{ name: "group", value: null, runtime: false }]],
+  ]);
+  expect(tagged!.attributes.map((a) => a.name)).toEqual(["tag"]);
+});
+
+test("outline rows keep their ids when lines are added above them", () => {
+  const before = codeOutline(SOURCE).nodes;
+  const after = codeOutline(`\n\n${SOURCE}`).nodes;
+  expect(JSON.stringify(after)).toBe(JSON.stringify(before));
+});

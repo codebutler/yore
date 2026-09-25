@@ -318,3 +318,11 @@ describe("Find All References and Rename from a generated declaration", () => {
     expect(svc.prepareRename(decl.unit, { line: 1, col: 1 })).toHaveProperty("error");
   });
 });
+
+test("signature help inside an unclosed call at the end of the text", () => {
+  const svc = createWrenLanguageService({
+    library: () => library,
+    provider: { units: () => [{ id: "u", source: "System.print(" }] },
+  });
+  expect(svc.signatureHelp("u", { line: 1, col: 14 })?.signatures.length).toBeGreaterThan(0);
+});

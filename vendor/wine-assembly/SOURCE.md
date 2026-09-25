@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `871665b207076d4f11334788b82992e391c70acd` (2026-09-25).
+- **Vendored snapshot:** fork commit `3f9e5ccd5a268c73959623632ed4d394e40829d4` (2026-09-25).
 - **Upstream base:** the fork's `main` merges upstream at `00a89bcf`
   (2026-09-21, "feat(vlan): the page address is the room's invite link").
 
@@ -145,6 +145,12 @@ and each verified with the fork's runner:
 - Scrollbars sit inside a control's client edge (listbox, edit, TreeView,
   ListView), tracks are Win98's halftone, and the SCROLLBAR control is
   borderless, honours WS_DISABLED and sizes its thumb by nPage.
+- `CB_GETDROPPEDCONTROLRECT` answers in screen coordinates (mIRC's Sounds page
+  was laid out from it and drew offset).
+- USER's double-click rule lives in the renderer's input path (time, box, same
+  window, CS_DBLCLKS), because a browser pointerdown has no click count; built-in
+  control classes report CS_DBLCLKS from GetClassLong. mIRC's Options tree
+  expands on LBN_DBLCLK.
 
 ## Known gaps
 

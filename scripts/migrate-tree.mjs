@@ -697,8 +697,9 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
 
     if (wantsWren) {
       // `import "time" for …`, `Runtime.hasModule("time")`, `in module "time"`.
+      // A keyword may follow a JS escape inside a string ("…\nimport \"vfs\"").
       const WREN_MODULE =
-        /(\bimport\s+|\bhasModule\(\s*|\bmodule\s+)(\\?["'])([A-Za-z0-9_/-]+)(\\?["'])/g;
+        /((?:\b|(?<=\\[nt]))(?:import\s+|hasModule\(\s*|module\s+))(\\?["'])([A-Za-z0-9_/-]+)(\\?["'])/g;
       for (const m of text.matchAll(WREN_MODULE)) {
         if (m[2] !== m[4] || !wren.has(m[3])) continue;
         const start = m.index + m[1].length + m[2].length;
@@ -807,7 +808,9 @@ export function migrate(opts) {
     }
   }
   if (plan.errors.length) return { ok: false, errors: plan.errors, plan };
-  const wr = wrenRenames(root, tree, map, plan.moves, opts.check);
+  // --check and --new-files rename every module an applied area moved, so a
+  // Wren import a merged branch (or an earlier run) left behind is found.
+  const wr = wrenRenames(root, tree, map, plan.moves, opts.check || opts.newFiles);
   if (!opts.check) for (const [a, b] of generatedMoves(tree, wr)) plan.moves.set(a, b);
   const rw = planRewrites(root, tree, map, plan.moves, {
     wren: wr.renames,

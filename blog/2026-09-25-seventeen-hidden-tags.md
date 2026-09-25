@@ -106,8 +106,10 @@ record (sounds, read receipts, share activity, away message). Those moved to
 `Prefs` under `"buzz"`. The system presence broadcaster and the chat sounds read
 the same keys, because they turned out to be Buzz's settings all along. The
 Security control panel's permission store moved into the scripting service's
-existing internal module. Values saved on the old record aren't migrated, which
-is also noted in the PR.
+existing internal module. The first draft dropped users' saved values. Review
+sent it back: the no-back-compat rule covers Wrench's formats, not a user's
+settings. So the first identity load now moves the four values into Prefs
+(a value Prefs already holds wins) and clears them from the record.
 
 ## `customDialog`, the one that couldn't go anywhere yet
 

@@ -12,6 +12,8 @@
 
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 import { getIdentity, setIdentity, type IdentityRecord } from "./identity-storage.ts";
+import { migrateLegacyBuzzPrefs } from "./legacy-buzz-prefs.ts";
+import { getAppValue, setAppValue } from "../../prefs.ts";
 import {
   schnorr,
   getSharedSecret,
@@ -53,12 +55,9 @@ export function generateKeypair(): {
   return { nostrPrivKey, nostrPubkey };
 }
 
-const DEFAULT_PREFS = {
-  soundsEnabled: true,
-  sendReadReceipts: true,
-  shareActivity: true,
-  awayMessage: "I am away from my computer right now.",
-};
+// Desktop preferences kept on the identity record (the script permission
+// grants). Buzz's own settings live in Prefs (legacy-buzz-prefs.ts).
+const DEFAULT_PREFS: Record<string, PrefValue> = {};
 
 function toIdentity(rec: IdentityRecord): Identity {
   const priv = rec.nostrPrivKey;
@@ -98,6 +97,12 @@ export async function loadOrCreate() {
       await setIdentity(rec);
     } else if (!rec.prefs) {
       rec.prefs = { ...DEFAULT_PREFS };
+    } else {
+      const rest = migrateLegacyBuzzPrefs(rec.prefs, { get: getAppValue, set: setAppValue });
+      if (rest) {
+        rec.prefs = rest;
+        await setIdentity(rec);
+      }
     }
     cached = toIdentity(rec);
     return cached;

@@ -16,12 +16,6 @@ How one axis of a widget is sized: fixed (a size), hug (its content's size) or f
 - `max` — `max: num?`. The largest size, in pixels.
 - `share` — `share: num?`. A Fill child's share of the free space (2 takes twice what 1 takes).
 
-## Toolkit (service, import "gui/toolkit")
-
-The toolkit's widgets: build a window's content from the same fluent classes a TypeScript app uses.
-
-- `static PDF_THUMB_WIDTH` (Wren) — `PDF_THUMB_WIDTH = 116`. Thumbnails render at this CSS width, px.
-
 ## Heading (class is Widget, import "gui/toolkit")
 
 A heading, level 1 (largest) to 6.

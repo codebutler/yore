@@ -2,7 +2,6 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import type { AnyDesc } from "../../../bindings/define.ts";
-import { Toolkit } from "./Toolkit.ts";
 import { Heading } from "./Heading.ts";
 import { Fieldset } from "./Fieldset.ts";
 import { Legend } from "./Legend.ts";
@@ -55,7 +54,6 @@ import { ImageLoadEvent } from "./ImageLoadEvent.ts";
 import { ImageErrorEvent } from "./ImageErrorEvent.ts";
 import { SelectChangeEvent } from "./SelectChangeEvent.ts";
 export {
-  Toolkit,
   Heading,
   Fieldset,
   Legend,
@@ -109,12 +107,11 @@ export {
   SelectChangeEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Image, Paragraph, SelectList, Select, Spacer, TextArea, Label, Span, Input, Rect, Length, ThemeColor, PressSample, RightClickSample, KeyStrokeSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, SliderInputEvent, WidgetLinkEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, TextControlBlurEvent, TextControlFocusEvent, ImageLoadEvent, ImageErrorEvent, SelectChangeEvent` */
+/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Image, Paragraph, SelectList, Select, Spacer, TextArea, Label, Span, Input, Rect, Length, ThemeColor, PressSample, RightClickSample, KeyStrokeSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, SliderInputEvent, WidgetLinkEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, TextControlBlurEvent, TextControlFocusEvent, ImageLoadEvent, ImageErrorEvent, SelectChangeEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
   descriptors: [
-    Toolkit,
     Heading,
     Fieldset,
     Legend,

@@ -319,4 +319,5 @@ export const G1_DEFERRED: readonly string[] = [
   "EDGE_MARGIN",
   "Z_BANDS",
   "DOCK_DEFAULT_MODE",
+  "PDF_THUMB_WIDTH",
 ];

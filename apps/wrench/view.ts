@@ -59,7 +59,6 @@ import {
   untrack,
   accentColor as accent,
   foregroundColor as fg,
-  hexColor,
   inputColor,
   transparentColor,
   windowColor as bgWindow,
@@ -91,7 +90,7 @@ import { openContextMenu, openMenu, type MenuItem } from "../../sdk/gui/menu.ts"
 import { formatShortcut, mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { FORMAT_COMMANDS, FORMAT_GROUP_LABELS, type FormatGroup } from "./format.ts";
 import { snapStep, type WrenchSettings } from "./settings.ts";
-import { HEX_COLOR } from "../../sdk/wren/runtime/controls/appearance.ts";
+import { colorPaintOf } from "../../sdk/wren/runtime/controls/appearance.ts";
 import { CONTROL_TYPES, controlType } from "../../sdk/wren/runtime/controls/registry.ts";
 import {
   FORM_MIN,
@@ -372,6 +371,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
 
   // The designer's Tab Order view (a mode: clicks number the controls).
   const tabOrderMode = signal(false);
+  /** The designer's appearance preview: the forms painted as in light or dark
+   *  mode (theme colours and light/dark pairs with them), or null for the
+   *  desktop's own mode. Design-time only: a run follows the desktop. */
+  const designScheme = signal<"light" | "dark" | null>(null);
 
   // ── Actions (menus, keys and scripting all dispatch these) ───────────────
   cx.action("delete", () => store.deleteSelection());
@@ -1113,9 +1116,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // The form paints the window colour (or its own BackColor).
     effect(() => {
       const color = form.doc.get().form.backColor;
-      // A file can carry a colour hexColor refuses. Paint the theme instead of
+      // A file can carry text that is not a colour. Paint the theme instead of
       // throwing out of this effect, which would leave the artboard blank.
-      surface.bg(color && HEX_COLOR.test(color) ? hexColor(color) : bgWindow());
+      surface.bg(colorPaintOf(color) ?? bgWindow());
     });
 
     // The form wears the window frame it will run in — the system's own
@@ -1129,6 +1132,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const frame = new WindowFramePreview(surface)
       .bindLook(computed(() => formFrameLook(form.doc.get().form, form.doc.get().menus.length > 0)))
       .bindClientSize(formSize)
+      .bindColorScheme(designScheme)
       .onTitlebarPress(() => form.selectObject(""))
       .onTitlePress((sample) =>
         openMenu(
@@ -1225,7 +1229,25 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         commandButton("lock", "Lock Controls", "format-lock")
           .bindActive(computed(() => store.doc.get().form.locked))
           .bindDisabled(locked),
+        new ToolbarSeparator(),
+        schemeButton(),
       ]);
+  }
+
+  /** Preview the forms in light or dark mode, whatever the desktop is in. */
+  function schemeButton(): ToolButton {
+    const labels = { desktop: "Desktop", light: "Light", dark: "Dark" } as const;
+    const choice = (mode: "light" | "dark" | null): MenuItem => ({
+      label: labels[mode ?? "desktop"],
+      indicator: "radio",
+      current: designScheme.get() === mode,
+      action: () => designScheme.set(mode),
+    });
+    return new ToolButton()
+      .dropdown()
+      .bindText(computed(() => `Preview: ${labels[designScheme.get() ?? "desktop"]}`))
+      .tooltip("Preview the form in light or dark mode")
+      .menu(() => [{ header: "Appearance" }, choice(null), choice("light"), choice("dark")]);
   }
 
   // ── Center: the document well — a Design and a Code tab per form, a Code

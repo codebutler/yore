@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // apps/linux/index.js — the Linux app (ticket #74, V2, docs/linux.md §13.1).
 //
 // The app IS the kernel service: launching it (or first use of the Terminal

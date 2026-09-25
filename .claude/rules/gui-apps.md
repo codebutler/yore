@@ -777,9 +777,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
   phase: "preview" | "commit" | "cancel" }` edits. Every value cell IS its
   editor, borderless: `text`/`number`/`path` fields, `multiline` (one line at
   rest, four while focused), `enum` and `boolean` dropdowns (True/False; the
-  chevron shows on the selected row), `color` (swatch + hex opening
-  `ColorPicker`; `unset: "Theme"` adds a clear affordance on the selected
-  row that commits `""`), `readonly`, `font` (summary + "…" popover: family,
+  chevron shows on the selected row), `color` (swatch + the value's
+  text opening `ColorPicker`; the value is `Color` text — `accent`,
+  `#336699`, `#336699/#88aadd` — so a theme pick stays a token; parse it
+  with `Color.parse`, never re-validate it as hex; `unset: "Theme"` adds a
+  clear affordance on the selected row that commits `""`), `readonly`, `font` (summary + "…" popover: family,
   size, Bold/Italic/Underline — ONE `formatPropertyFont` string, so one
   undo step), `list` (count + "…" popover, items joined by `\n`),
   `size` (Figma's W/H field: the number is this row's key and a compact
@@ -825,7 +827,15 @@ platform at boot. The document menu's Undo/Redo rows use them.
   hands the renderer the token or the `{ light, dark }` pair, so a Settings
   accent change or a dark-mode switch repaints it with no app code. Store the
   `Color` (or its text); call `resolveColorHex(color, environment)` only for
-  a format that cannot carry a token (an exported image or HTML file). The
+  a format that cannot carry a token (an exported image or HTML file) —
+  `VectorCanvas` takes a `ThemeColor` wherever it takes a colour and its
+  SVG/PNG export writes the painted value, and `RichTextEditor.textColor`
+  keeps a token live in the document while `getStandaloneHtml()` resolves it
+  for export. Pixels (a paint layer) resolve when the stroke starts.
+  `Widget.colorScheme("light" | "dark" | null)` paints a subtree as the
+  desktop would in that mode (tokens and pairs included, in the current
+  accent) — a designer's preview (Wrench's Design tab `Preview:` picker),
+  never app chrome. The
   checkbox splits a custom colour into Light/Dark halves beside the hex
   field; the field and the palette edit the active half, which previews, and
   Enter or Done commits the pair. One `onChange` reports `{ value, phase:
@@ -971,7 +981,15 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `.highlights([{ line, col, endCol, kind: "declaration" | "write" |
   "read" }])` marks document-highlight occurrences; the marks follow edits
   until the next list, and an empty list (the default) draws nothing. Wren
-  editors get both from `wireCodeLanguage`. `.codeActions(lines | null)` is
+  editors get both from `wireCodeLanguage`. `.semanticTokens([{ line, col,
+  endCol, type, modifiers }])` classifies names (semantic colouring: a
+  closed `type` — class, method, property, field, parameter, variable,
+  object, module — and `modifiers` — declaration, static, library, binding,
+  imported, deprecated); the renderer draws them over the syntax colouring
+  from theme tokens. `.inlayHints([{ line, col, kind: "parameter" | "type",
+  label }])` draws labels that are never text (a parameter's name before an
+  argument, a variable's class after its name). Both follow edits until the
+  next list; empty (the default) draws nothing. `.codeActions(lines | null)` is
   the lightbulb gutter: 1-based lines with a lightbulb, `null` (the default)
   for no gutter at all, `[]` for the gutter with none (so text does not
   shift as they come and go); a click reports `.onCodeActionClick((line,

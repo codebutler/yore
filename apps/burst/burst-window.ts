@@ -43,7 +43,7 @@ import {
   reorderStepName,
 } from "./model.ts";
 import { serialize, parse } from "./serialize.ts";
-import { renderDoc, drawSelection, drawPathEdit, pathGeometry } from "./render.ts";
+import { renderDoc, drawSelection, drawPathEdit, pathGeometry, sceneColor } from "./render.ts";
 import { createVectorSurface, type VectorSurfaceBuilder } from "./vector-surface.ts";
 import { createPanelsView, type BurstPanelsCallbacks, type BurstPanelsHandle } from "./panels.ts";
 import type {
@@ -425,7 +425,9 @@ function renderCanvasOnly(entry: BurstEntry): void {
               fontFamily: editing.obj.font,
               fontSize: editing.obj.size,
               lineHeight: editing.obj.lineHeight,
-              color: (editing.obj.fill?.type === "solid" ? editing.obj.fill.color : null) ?? "#000",
+              color: sceneColor(
+                (editing.obj.fill?.type === "solid" ? editing.obj.fill.color : null) ?? "#000",
+              ),
             },
           }
         : {}),

@@ -13,6 +13,7 @@ import {
   SlideTextEditor,
 } from "../slide-object-dom.ts";
 import { appendPaint, SlidePaint, type SlidePaintState } from "../slide-paint.ts";
+import { computedHex } from "./computed-color.ts";
 
 const slideObjectSheets = new WeakMap<Document | ShadowRoot, CSSStyleSheet>();
 
@@ -167,7 +168,7 @@ export class DomSlidePaintLayer {
       height: state.height,
       layer: "card",
       paintTool: state.tool,
-      paintColor: state.color,
+      paintColor: computedHex(this.#host, state.color),
       paintSize: state.size,
     };
   }

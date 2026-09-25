@@ -197,7 +197,7 @@ export interface ExtractResult {
 // Reads/writes go through the VFS, whose change notifications refresh Filer
 // and the Desktop automatically — no explicit re-render needed.
 // Filer's "Extract Here" file action: no Archiver window is involved, so every
-// dialog below is deliberately a centered screen modal (`dialogsFor(null)`).
+// dialog below is deliberately a centered screen modal (no `parent`).
 export async function extractArchiveInPlace(path: string): Promise<ExtractResult | null> {
   const entry = await vfsStat(path).catch(() => null);
   if (!entry) {

@@ -402,3 +402,16 @@ describe("performance", () => {
     }
   });
 });
+
+test("a block on the next line is a statement, not a call's block argument", () => {
+  const source = `for (i in 0...2) System.print(i)
+{
+  System.print("block")
+}
+`;
+  const svc = createWrenLanguageService({
+    library: () => library,
+    provider: { units: () => [{ id: "u", source }] },
+  });
+  expect(svc.diagnostics("u")).toEqual([]);
+});

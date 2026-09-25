@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // index.ts — Buzz's DOM-free orchestrator (toolkit). Owns the app lifecycle:
 // the sign-on flow, the singleton buddy-list window, the per-peer IM windows
 // and per-channel chat-room windows (instance-keyed), the secondary dialogs,
@@ -31,7 +31,7 @@ import {
   update as updateTray,
 } from "../../sdk/system/tray.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
-import { activityProp } from "../../sdk/system/awareness/internal/activity.ts";
+import { activityProp } from "../../sdk/system/awareness.ts";
 import {
   publicIdentity as loadIdentity,
   currentIdentity,

@@ -3,6 +3,7 @@
 
 import { defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Color } from "../../std/color/Color.ts";
 import { Font } from "../../std/font/Font.ts";
 import { ProgressDialog } from "./ProgressDialog.ts";
 
@@ -65,11 +66,14 @@ export const Dialog = defineService("Dialog", {
       },
     ),
     pickColor: method(
-      { color: t.optional(t.string), opts: t.optional(t.record({ title: t.optional(t.string) })) },
-      t.optional(t.string),
-      'A colour picker starting at color; returns the "#rrggbb" chosen, or null.',
       {
-        docs: '```wren\nimport "system/dialog" for Dialog\nvar c = Dialog.pickColor("#4a90d9")\nif (c != null) System.print(c.count) //> 7\n```',
+        color: t.optional(t.value(Color)),
+        opts: t.optional(t.record({ title: t.optional(t.string) })),
+      },
+      t.optional(t.value(Color)),
+      "A colour picker starting at color; returns the Color chosen, or null.",
+      {
+        docs: 'A theme colour comes back as the theme colour (`Color.accent`), so it keeps\nfollowing the desktop\'s accent and light/dark mode; a colour that differs\nin dark mode comes back as the pair.\n\n```wren\nimport "system/dialog" for Dialog\nimport "std/color" for Color\nvar c = Dialog.pickColor(Color.hex("#4a90d9"))\nif (c != null) System.print(c) //> #4a90d9\n```',
       },
     ),
     pickFont: method(

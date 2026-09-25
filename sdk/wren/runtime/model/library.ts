@@ -30,51 +30,6 @@ export const Screen = defineService("Screen", {
   },
 });
 
-const COLORS: readonly [string, string][] = [
-  ["black", "#000000"],
-  ["white", "#ffffff"],
-  ["gray", "#808080"],
-  ["silver", "#c0c0c0"],
-  ["red", "#ff0000"],
-  ["maroon", "#800000"],
-  ["yellow", "#ffff00"],
-  ["olive", "#808000"],
-  ["green", "#00ff00"],
-  ["teal", "#008080"],
-  ["cyan", "#00ffff"],
-  ["blue", "#0000ff"],
-  ["navy", "#000080"],
-  ["magenta", "#ff00ff"],
-  ["purple", "#800080"],
-  ["orange", "#ffa500"],
-];
-
-export const Color = defineService("Color", {
-  description:
-    'Colours for ForeColor, BackColor and friends, as "#rrggbb" strings. Color.theme (null) follows the desktop\'s light/dark palette.',
-  constants: {
-    ...Object.fromEntries(COLORS.map(([name, hex]) => [name, constant(hex, hex)])),
-    theme: constant(null, "Follow the desktop's theme colour."),
-  },
-  methods: {
-    rgb: method(
-      { red: t.num, green: t.num, blue: t.num },
-      t.color,
-      'A colour from three numbers 0–255, as "#rrggbb".',
-      { wren: 'return "#" + hex_(red) + hex_(green) + hex_(blue)' },
-    ),
-  },
-  wren: `
-    static hex_(n) {
-      var v = n.round
-      if (v < 0) v = 0
-      if (v > 255) v = 255
-      var digits = "0123456789abcdef"
-      return digits[(v / 16).floor] + digits[v % 16]
-    }
-  `,
-});
-
 export const Align = defineService("Align", {
   description: "Values for Alignment.",
   constants: {

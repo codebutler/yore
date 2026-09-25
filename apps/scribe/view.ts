@@ -57,7 +57,7 @@ import {
   type DictGroup,
   type DictItem,
   type Snippet,
-} from "../../sdk/system/scripting/internal/dictionary-model.ts";
+} from "../../sdk/system/scripting.ts";
 import { APPS } from "../../sdk/system/apps.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
 import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";

@@ -24,6 +24,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { createTestVM, tick } from "../../sdk/wren/test-vm.ts";
+import { Color } from "../../sdk/std/color.ts";
 import { implement, stub } from "../../sdk/wren/bindings/define.ts";
 import { generatedDocs } from "../../sdk/wren/reference.ts";
 import { Prefs } from "../../sdk/wren/generated/system/prefs/Prefs.ts";
@@ -305,7 +306,7 @@ function fakeDesktop() {
     show: ({ opts }) => opts?.buttons?.[0] ?? "OK",
     prompt: ({ opts }) => opts?.defaultValue ?? "Ada",
     promptDate: ({ opts }) => opts?.defaultValue ?? "2003-06-30",
-    pickColor: ({ color }) => color ?? "#4a90d9",
+    pickColor: ({ color }) => color ?? { ...Color.hex("#4a90d9") },
     progress: () =>
       implement(ProgressDialog, {
         methods: { setMessage: () => {}, setProgress: () => {}, close: () => {} },

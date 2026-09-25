@@ -152,6 +152,21 @@ describe("blankForm / parse / serialize", () => {
     expect(readFile(serializeForm(reset)).controls[1].props).toEqual({});
   });
 
+  test("a control's colour pair is a { light, dark } mapping in the file", () => {
+    const doc = setProp(
+      setProp(twoControls(), "c_b", "backColor", "#336699/#88aadd"),
+      "c_b",
+      "foreColor",
+      "accent",
+    );
+    const record = readFile(serializeForm(doc));
+    expect(record.controls[1].props).toEqual({
+      backColor: { light: "#336699", dark: "#88aadd" },
+      foreColor: "accent",
+    });
+    expect(parseForm(serializeForm(doc))).toEqual(doc);
+  });
+
   test("a form's Text left out is its name; a Text that differs is written", () => {
     const doc = renameForm(blankForm(), "Main");
     // blankForm's Text is "Form1": after the rename it differs from the name.
@@ -223,6 +238,21 @@ describe("blankForm / parse / serialize", () => {
     expect(foreign.form.backColor).toBeNull();
     const painted = parseForm(writeYaml({ form: { backColor: "#112233" }, controls: [] }));
     expect(painted.form.backColor).toBe("#112233");
+    // Theme colours and light/dark pairs survive the round trip as written.
+    // A theme colour is its name; a pair is a { light, dark } mapping in the
+    // file and its text in memory. The slash form never reaches a file.
+    const accent = serializeForm(parseForm(writeYaml({ form: { backColor: "accent" } })));
+    expect(accent).toContain("backColor: accent");
+    const pair = parseForm(
+      writeYaml({ form: { backColor: { light: "#336699", dark: "#88AADD" } }, controls: [] }),
+    );
+    expect(pair.form.backColor).toBe("#336699/#88aadd");
+    const written = serializeForm(pair);
+    expect(written).toContain("light:");
+    expect(written).not.toContain("#336699/#88aadd");
+    expect(parseForm(written).form.backColor).toBe("#336699/#88aadd");
+    const slash = parseForm(writeYaml({ form: { backColor: "#336699/#88aadd" }, controls: [] }));
+    expect(slash.form.backColor).toBeNull();
   });
 
   test("the window switches default on; a bad start position is Center", () => {

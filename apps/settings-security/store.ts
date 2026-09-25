@@ -7,4 +7,4 @@ export {
   loadPermissions,
   setPermission,
   type SavedPermission as PermValue,
-} from "../../sdk/system/scripting/internal/permissions.ts";
+} from "../../sdk/system/scripting.ts";

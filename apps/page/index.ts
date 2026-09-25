@@ -40,7 +40,7 @@ import {
   setWindowRevert,
 } from "../../sdk/system/windows/internal/window-policy-state.ts";
 import { pathLabel } from "./page-model.ts";
-import { clearDocumentContext } from "../../sdk/system/awareness/internal/awareness-state.ts";
+import { clearDocumentContext } from "../../sdk/system/awareness.ts";
 import { type DocumentCfg } from "../../sdk/system/documents.ts";
 import type * as ShareModule from "./share.ts";
 
@@ -128,7 +128,7 @@ export function create() {
           return new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
         }
         const { toHtmlDocument, toMarkdown } = await import("./export.ts");
-        if (format === "html") return toHtmlDocument(entry.path, surface.getHtml());
+        if (format === "html") return toHtmlDocument(entry.path, surface.getStandaloneHtml());
         // A plain-data read-only view of the content tree — no DOM node
         // crosses, so no cast is needed (this call carried an
         // `as unknown as Parameters<typeof toMarkdown>[0]` bridge until

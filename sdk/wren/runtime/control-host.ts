@@ -25,7 +25,7 @@ import {
   type PropDesc,
   type PropsImpl,
 } from "../bindings/define.ts";
-import { HEX_COLOR } from "./controls/appearance.ts";
+import { COLOR_TEXT_HINT, colorFields, colorText } from "./controls/appearance.ts";
 import { FONT_KEYS, type AnyControlInstance, type PropValue } from "./controls/types.ts";
 import type { Rect } from "./form-model.ts";
 import { BOX_PROPS, Control, VisualControl } from "./model/control.ts";
@@ -184,16 +184,17 @@ function storedProp(
   i: AnyControlInstance,
   b: ControlBacking,
 ): ErasedProp {
+  // A colour is stored as its text and crosses as the Color value.
+  const isColor = p.type.type === "value" && p.type.cls?.name === "Color";
   return {
-    get: () => i.get(key),
+    get: () => (isColor ? colorFields(i.get(key)) : i.get(key)),
     set: (raw: unknown) => {
       let value = raw as PropValue;
-      if (p.type.type === "color") {
+      if (isColor) {
         if (value === null || value === "") value = null;
         else {
-          const text = String(value).trim().toLowerCase();
-          if (!HEX_COLOR.test(text))
-            throw new Error(`${b.name()}.${key} must be a colour like "#336699".`);
+          const text = colorText(value);
+          if (text === null) throw new Error(`${b.name()}.${key} must be ${COLOR_TEXT_HINT}.`);
           value = text;
         }
       }

@@ -219,6 +219,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     "Spacing",
     "Center in Form",
     "Lock Controls",
+    "Preview: Desktop",
   ]);
   // Menu buttons say so; the renderer draws their caret.
   const popup = (bar: WidgetNode) =>
@@ -235,6 +236,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     "Make Same Size",
     "Spacing",
     "Center in Form",
+    "Preview: Desktop",
   ]);
   expect(descendants(s.view.root).some((n) => n instanceof MenuButton)).toBe(false);
   // The Toolbox is the shared ToolPalette: icon cells named for each tool.

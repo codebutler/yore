@@ -48,7 +48,6 @@ test("the prelude's classes are reserved names", () => {
     "Printer",
     "PrintDocument",
     "Screen",
-    "Color",
     "Align",
     "DragEvent",
   ]);

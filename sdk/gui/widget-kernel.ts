@@ -447,6 +447,9 @@ export class WidgetNode {
   #mountedActions: Array<() => void> = [];
   #cancelMountedActions: Dispose | null = null;
   #fileDragSource: FileDragSource | null = null;
+  /** While `replaceChildren` runs: its child-list and membership updates,
+   *  done once at the end instead of once per insert and removal. */
+  #childBatch: { queued: boolean; membership: boolean } | null = null;
   #fileDropTarget: FileDropTarget | null = null;
   #fileDragExport: FileDragExport | null = null;
   #fileDragPrepared = false;
@@ -1259,8 +1262,28 @@ export class WidgetNode {
     if (!live(this)) return this;
     const keep = new Set(children);
     if (keep.size !== children.length) throw new Error("duplicate widget child");
-    for (const child of this.childNodes.slice()) if (!keep.has(child)) this.remove(child);
-    children.forEach((child, index) => this.insert(child, index));
+    // The list it already has: nothing moves, so nothing is queued (a Tree
+    // re-rendering its rows for a selection change re-realized every row).
+    if (
+      children.length === this.childNodes.length &&
+      children.every((child, index) => child === this.childNodes[index])
+    )
+      return this;
+    // One child-list patch and one membership pass for the whole list: per
+    // insert, each walked the window's tree, which made an N-row rebuild
+    // (a code outline on every keystroke) quadratic.
+    const outer = this.#childBatch;
+    const batch = outer ?? { queued: false, membership: false };
+    this.#childBatch = batch;
+    try {
+      for (const child of this.childNodes.slice()) if (!keep.has(child)) this.remove(child);
+      children.forEach((child, index) => this.insert(child, index));
+    } finally {
+      if (!outer) {
+        this.#childBatch = null;
+        if (batch.queued) this.#queueChildren(batch.membership);
+      }
+    }
     return this;
   }
 
@@ -1778,6 +1801,12 @@ export class WidgetNode {
   }
 
   #queueChildren(reconcileChecks = true): void {
+    const batch = this.#childBatch;
+    if (batch) {
+      batch.queued = true;
+      batch.membership ||= reconcileChecks;
+      return;
+    }
     this._root?.queueChildren(this);
     if (reconcileChecks) {
       this._root?.updateCheckMembership();
@@ -2800,10 +2829,18 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   queueChildren(parent: WidgetNode): void {
     if (this.#stopped) return;
     this.#childrenSources.set(parent.id, parent);
+    // Deep snapshots are taken when the patch is read, not here: a live
+    // parent's are taken again at flush anyway, and snapshotting every
+    // child's subtree per queued change made building a long list
+    // quadratic. The list itself is this moment's.
+    const queued = parent.childNodes.slice();
+    let taken: RenderSnapshot[] | null = null;
     this.queue({
       type: "children",
       id: parent.id,
-      children: parent.childNodes.map((child) => child.snapshot()),
+      get children() {
+        return (taken ??= queued.map((child) => child.snapshot()));
+      },
     });
   }
 

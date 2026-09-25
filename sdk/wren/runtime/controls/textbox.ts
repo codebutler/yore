@@ -13,7 +13,6 @@ import {
   Input,
   TextArea,
   foregroundColor,
-  hexColor,
   inputColor,
   transparentColor,
 } from "../../../gui/toolkit.ts";
@@ -39,7 +38,7 @@ import {
   verticalAlignmentOf,
   type PropValue,
 } from "./types.ts";
-import { HEX_COLOR } from "./appearance.ts";
+import { colorPaintOf } from "./appearance.ts";
 
 export const TextBox = defineClass("TextBox", {
   description: "An editable text field (one line, or several).",
@@ -129,13 +128,7 @@ export const textbox = control(TextBox, {
           .justify(vertical === "bottom" ? "end" : vertical === "top" ? "start" : "center")
           .border(placed ? foregroundColor(0.35) : transparentColor(), placed ? 1 : 0)
           .boxBorder()
-          .bg(
-            !placed
-              ? transparentColor()
-              : typeof back === "string" && HEX_COLOR.test(back)
-                ? hexColor(back)
-                : inputColor(),
-          );
+          .bg(!placed ? transparentColor() : (colorPaintOf(back) ?? inputColor()));
         if (placed) input.noBorder().bg(transparentColor()).flexNone();
         else input.border(foregroundColor(0.35)).grow().minH(0);
       },

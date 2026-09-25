@@ -5,6 +5,8 @@
 // application supplies closed value documents and receives semantic edits;
 // no native nodes or selectors cross this boundary.
 
+import type { ThemeColor } from "./types.ts";
+
 export type SlideMode = "author" | "present";
 export type SlideLayer = "card" | "background";
 export type SlidePaintTool = "pencil" | "brush" | "eraser" | "line" | "rect" | "ellipse" | "fill";
@@ -35,8 +37,11 @@ export type SlideObject =
   | (SlideObjectBase & {
       readonly kind: "shape";
       readonly shape: "rect" | "ellipse" | "line";
+      /** `Color` text (`accent`, `#336699`, `#336699/#88aadd`); a theme
+       *  colour or a pair stays live, following the accent and mode. */
       readonly stroke: string;
       readonly strokeWidth: number;
+      /** `Color` text, or `none`. */
       readonly fill: string;
     });
 
@@ -121,7 +126,10 @@ export interface SlidePaintLayerState {
   readonly height: number;
   readonly active: boolean;
   readonly tool: SlidePaintTool;
-  readonly color: string;
+  /** The brush colour. A theme colour or a light/dark pair is resolved when a
+   *  stroke starts — pixels cannot hold a token — so each new stroke follows
+   *  the current accent and mode. */
+  readonly color: ThemeColor;
   readonly size: number;
 }
 export type SlidePaintLayerChange = Omit<SlidePaintChange, "layer">;

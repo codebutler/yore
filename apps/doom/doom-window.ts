@@ -22,11 +22,7 @@
 
 import { getProc } from "../../sdk/system/apps.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
-import {
-  acquireSlot,
-  releaseSlot,
-  EngineBusyError,
-} from "../../sdk/lib/emscripten/internal/emscripten-slot.ts";
+import { acquireSlot, releaseSlot, EngineBusyError } from "../../sdk/lib/emscripten.ts";
 import {
   Box,
   Button,

@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment, isMobile } from "../../sdk/system/environment.ts";
 // index.ts — Amp's DOM-free orchestrator (toolkit). Owns the group="amp" window
 // cluster: a lead player window (compact skinned titlebar) plus the Viz,
 // Playlist, and Sequencer companion panels, all mounted via mountToolkitWindow
@@ -37,7 +37,6 @@ import {
   readFrequencyData,
 } from "../../sdk/platform/audio.ts";
 import { createAudioMedia, type AudioMedia } from "../../sdk/platform/media.ts";
-import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { list as vfsList, stat as vfsStat } from "../../sdk/system/files.ts";
 import type { VfsEntry } from "../../sdk/system/files/internal/entries.ts";
 import {
@@ -48,7 +47,7 @@ import {
 import { openMenu, openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
 import { Icon, type Window, type WindowKeyInfo } from "../../sdk/gui/toolkit.ts";
 import { openApp, toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
-import { setMusic, clearMusic } from "../../sdk/system/awareness/internal/activity.ts";
+import { setMusic, clearMusic } from "../../sdk/system/awareness.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi.ts";
 import { createBackend, type AmpBackend, type AmpMidi } from "./backend.ts";
 import {

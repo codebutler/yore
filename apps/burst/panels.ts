@@ -45,7 +45,8 @@ import {
   foregroundColor,
   accentColor as accent,
   foregroundColor as fg,
-  hexColor as hex,
+  Color,
+  colorPaint,
   inputColor as input,
   transparentColor as transparent,
   buttonColor as bgButton,
@@ -349,10 +350,11 @@ function fxLabel(type: string): string {
   return labels[type] || type;
 }
 
-function styleSwatchColor(fill: BurstFill | null | undefined): string {
-  if (!fill) return "transparent";
-  if (fill.type === "solid") return fill.color;
-  return fill.stops[0]?.color ?? "transparent";
+/** The colour a style's swatch shows: its fill, or its first stop — a theme
+ *  colour painted as the token, so it follows the accent and mode. */
+function styleSwatchColor(fill: BurstFill | null | undefined): Color | null {
+  if (!fill) return null;
+  return Color.parse(fill.type === "solid" ? fill.color : (fill.stops[0]?.color ?? ""));
 }
 
 /** A name + tools row (the Symbols / Slices lists). */
@@ -688,7 +690,7 @@ function buildStylesSection(
       .w(12)
       .h(12)
       .border(foregroundColor(0.3))
-      .bg(swatchColor === "transparent" ? transparent() : hex(swatchColor));
+      .bg(swatchColor ? colorPaint(swatchColor) : transparent());
     const chip = new GhostButton()
       .inlineFlex()
       .gap(4)

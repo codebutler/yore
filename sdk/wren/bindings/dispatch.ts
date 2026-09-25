@@ -392,6 +392,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       constructors?: Record<string, ErasedMethod | undefined>;
       methods?: Record<string, ErasedMethod | undefined>;
       props?: Record<string, ((self: unknown) => unknown) | undefined>;
+      staticProps?: Record<string, (() => unknown) | undefined>;
     };
     const self: WrenType = {
       type: "value",
@@ -410,6 +411,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const fn = impl.methods?.[name];
       if (!fn || m.where !== "host") continue;
       register(`${v.wire}.${name}`, { self, ...m.params }, m.returns, (_raw, a) => fn(a, caller()));
+    }
+    for (const [name, p] of Object.entries(v.staticProps) as [string, PropDesc][]) {
+      const fn = impl.staticProps?.[name];
+      if (!fn || p.where !== "host") continue;
+      register(`${v.wire}.${name}`, {}, p.type, () => fn());
     }
     for (const [name, p] of Object.entries(v.props) as [string, PropDesc][]) {
       const fn = impl.props?.[name];

@@ -186,14 +186,12 @@ function rowOf(type: WrenType, design: PropDesign): DesignRow {
       return "boolean";
     case "enum":
       return "enum";
-    case "color":
-      return "color";
     case "path":
       return "path";
     case "list":
       return "list";
     case "value":
-      return type.cls?.name === "Font" ? "font" : "text";
+      return type.cls?.name === "Font" ? "font" : type.cls?.name === "Color" ? "color" : "text";
     default:
       return "text";
   }

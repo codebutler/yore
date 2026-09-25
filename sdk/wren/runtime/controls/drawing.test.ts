@@ -24,7 +24,9 @@ describe("PictureBox drawing", () => {
     expect(() => drawCall(EMPTY_DRAWING, "line", [0, "a", 1, 1], pen)).toThrow(
       /y1 must be a number/,
     );
-    expect(() => drawCall(EMPTY_DRAWING, "circle", [0, 0, 5, "red"], pen)).toThrow(/Color value/);
+    expect(() => drawCall(EMPTY_DRAWING, "circle", [0, 0, 5, "red"], pen)).toThrow(
+      /must be a Color/,
+    );
     expect(() => drawCall(EMPTY_DRAWING, "spray", [], pen)).toThrow(/no method spray/);
   });
 });

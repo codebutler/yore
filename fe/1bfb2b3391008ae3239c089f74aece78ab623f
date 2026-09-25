@@ -1,0 +1,169 @@
+sdk/wren/runtime/controls/textbox.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 118
+sdk/wren/runtime/controls/radio.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 82
+apps/calendar/calendar-editor-window.ts
+  s_1b081864709a96::t_63d938abc18f0d 440-441
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_1b081864709a96::t_1ab0d1917cb3d4 42-52,484-510
+sdk/platform/renderer/skia-checkbox.test.ts
+  s_1b081864709a96::t_63d938abc18f0d 138,274
+sdk/gui/internal/widgets/history-panel.test.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 235
+apps/omnia/content.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 214
+sdk/gui/internal/widgets/check-control.ts
+  s_1b081864709a96::t_dbd97da7381f37 45-47
+apps/settings-screensaver/view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 157
+sdk/gui/internal/widgets/select.ts
+  s_1b081864709a96::t_dbd97da7381f37 136-145
+sdk/wren/widgets-vm.test.ts
+  s_1b081864709a96::t_f3604d61593d70 69,71,73-74,85,145,161
+apps/sheet/view.ts
+  s_1b081864709a96::t_63d938abc18f0d 218
+apps/machines/view.ts
+  s_1b081864709a96::t_63d938abc18f0d 320
+  s_1b081864709a96::t_b775abb69e5a86 113-114
+apps/mail/compose-view.ts
+  s_1b081864709a96::t_63d938abc18f0d 128
+apps/mail/view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 83,88,93
+  s_1b081864709a96::t_63d938abc18f0d 98-100
+sdk/gui/internal/widgets/nav-group.ts
+  s_1b081864709a96::t_63d938abc18f0d 53
+apps/spin/view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 442
+apps/wrench/new-project-view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 281
+sdk/wren/language/refactor-view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 160
+shell/boot-session.ts
+  s_1b081864709a96::t_63d938abc18f0d 307,360
+shell/file-manager/path-bar.ts
+  s_1b081864709a96::t_63d938abc18f0d 130,401,425
+sdk/wren/generated/gui/toolkit/Button.ts
+  s_1b081864709a96::t_1ab0d1917cb3d4 4
+sdk/platform/renderer/skia-pointer.test.ts
+  s_1b081864709a96::t_63d938abc18f0d 711,715,738
+apps/scribe/view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 581-583,597-599,602-603,607-608,612-613,617-618
+  s_1b081864709a96::t_63d938abc18f0d 588,593
+sdk/gui/internal/widgets/button.test.ts
+  s_1b081864709a96::t_5e8b2918de1b6b 20-21,24,28,37-38
+apps/settings-network/view.ts
+  s_1b081864709a96::t_63d938abc18f0d 514,516
+apps/archiver/view.ts
+  s_1b081864709a96::t_63d938abc18f0d 78-80
+sdk/gui/internal/widgets/history-panel.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 293,320-321
+apps/amp/view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 211
+apps/settings-yorenet/status-view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 267
+  s_1b081864709a96::t_63d938abc18f0d 173-174
+apps/butler/store.ts
+  s_1b081864709a96::t_d8995e98b43ff4 66,117,144
+apps/chirp/chirp-window.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 485
+  s_1b081864709a96::t_63d938abc18f0d 326,330
+apps/settings-display/view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 168,180,239
+sdk/wren/gen/g1-deferred.ts
+  s_1b081864709a96::t_1ab0d1917cb3d4 153-163
+apps/calendar/invite-card.ts
+  s_1b081864709a96::t_63d938abc18f0d 189-190,200-201
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1b081864709a96::t_1ab0d1917cb3d4 358-365
+apps/chirp/view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 614-615,978,1351
+sdk/platform/renderer/skia-button-recipes.test.ts
+  s_1b081864709a96::t_63d938abc18f0d 110-112,171,181,183
+sdk/wren/runtime/controls/combobox.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 53
+apps/installer/view.ts
+  s_1b081864709a96::t_63d938abc18f0d 228
+  s_1b081864709a96::t_3fcb4aae31fde6 280
+apps/chopper/view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 509
+  s_1b081864709a96::t_63d938abc18f0d 500
+  s_1b081864709a96::t_b775abb69e5a86 458
+sdk/gui/internal/widgets/tool-button.ts
+  s_1b081864709a96::t_f53dfdce170082 108,140
+sdk/wren/runtime/controls/button.ts
+  s_1b081864709a96::t_63d938abc18f0d 75,87,94
+sdk/platform/renderer/skia-radio.test.ts
+  s_1b081864709a96::t_63d938abc18f0d 152,169,186,202,220,237,487
+apps/hearts/view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 124
+sdk/gui/internal/widgets/markdown-view.ts
+  s_1b081864709a96::t_79aa4cd8681d4f 410
+apps/wire/view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 148,304
+apps/wrench/menu-editor.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 250-251,253-257
+  s_1b081864709a96::t_63d938abc18f0d 247,249,263
+apps/buzz/signon-view.ts
+  s_1b081864709a96::t_63d938abc18f0d 77,139
+sdk/gui/internal/widgets/widget.ts
+  s_1b081864709a96::t_7d0c6cb96586ab 32,744-816,1862-1900,2348-2357
+apps/usage/view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 136
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_1ab0d1917cb3d4 129-132,226-231
+apps/wrench/code-view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 313,347-348
+apps/slide/view.ts
+  s_1b081864709a96::t_63d938abc18f0d 294
+sdk/gui/internal/widgets/widget-placement.test.ts
+  s_1b081864709a96::t_9b01372af747e9 1-69
+sdk/gui/internal/widgets/select.test.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 38
+apps/machines/download-view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 119
+apps/calendar/editor-view.ts
+  s_1b081864709a96::t_63d938abc18f0d 65
+  s_1b081864709a96::t_3fcb4aae31fde6 39
+apps/settings-packages/view.ts
+  s_1b081864709a96::t_cbe5b1dfeca995 11
+  s_1b081864709a96::t_3fcb4aae31fde6 134
+apps/cards/view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 217,271,330,333,336,339,342
+  s_1b081864709a96::t_63d938abc18f0d 378,380
+apps/solitaire/view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 136
+apps/beacon/view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 835
+apps/internals/view-registry.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 95
+apps/wrench/view.ts
+  s_1b081864709a96::t_63d938abc18f0d 1992,1996,2008,2233
+  s_1b081864709a96::t_3fcb4aae31fde6 1210-1215,1222,1236,1999-2000,2002-2003,2177,2231,2238-2240,2243,2246,2249,2252-2257,2259-2260
+sdk/wren/runtime/controls/checkbox.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 65
+apps/butler/view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 95
+sdk/system/dialog/internal/open-dialog.ts
+  s_1b081864709a96::t_b775abb69e5a86 289
+  s_1b081864709a96::t_f53dfdce170082 291
+apps/tasks/view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 180
+apps/machines/gallery-view.ts
+  s_1b081864709a96::t_3fcb4aae31fde6 136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "fe1bfb2b3391008ae3239c089f74aece78ab623f",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

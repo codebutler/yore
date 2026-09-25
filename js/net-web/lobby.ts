@@ -14,7 +14,7 @@
 import { getTrystero, noteActivity, SELF } from "../network/index.ts";
 import { installPresenceProtocol } from "../network/presence.ts";
 import { getWebIdentity, getServingEnabledSync } from "./config.ts";
-import { emit as busEmit } from "../bus.ts";
+import { emit as busEmit } from "../../sdk/system/bus.ts";
 import {
   ROOM,
   APP_ID,

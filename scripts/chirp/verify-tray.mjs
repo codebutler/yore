@@ -23,7 +23,7 @@ await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   const chirp = await reg.loadAppModule("chirp");
   chirp.hide();
-  const tray = await import("/js/tray.ts");
+  const tray = await import("/sdk/system/tray.ts");
   tray.update("chirp", { attention: true });
 });
 await page.waitForSelector('#yore-tray > #chirp[aria-pressed="true"]', {

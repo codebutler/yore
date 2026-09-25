@@ -7,7 +7,7 @@
 // Protocol: { id, buffers: ArrayBuffer[] } → { id, results } or { id, error }.
 // results[i] is { mime, description, kind } or null, 1:1 with buffers.
 
-import { loadFile } from "../../../../js/kernel/wasi/coreutils.ts";
+import { loadFile } from "../../kernel/internal/wasi/coreutils.ts";
 import { sniffBatchSync } from "./magic-core.ts";
 
 // Request/response shapes over the worker boundary (see the protocol

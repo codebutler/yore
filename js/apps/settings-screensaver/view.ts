@@ -22,8 +22,8 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS, eligibleSaverIds } from "../../../sdk/system/apps.ts";
-import { glyphForApp } from "../../icon-glyph.ts";
-import { getConfig, setConfig, previewSaver } from "../../screensaver-orchestrator.ts";
+import { glyphForApp } from "../../../sdk/system/icons.ts";
+import { getConfig, setConfig, previewSaver } from "../../../sdk/system/screensaver.ts";
 import { saverOptedOut } from "../../../sdk/system/environment/internal/boot-flags.ts";
 
 // The registry/orchestrator are inferred-typed .js modules keyed by dynamic app

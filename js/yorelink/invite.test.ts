@@ -37,7 +37,7 @@ test("parseJoinParams rejects non-join path and missing params", () => {
 });
 
 test("signRoomNonce / verifyRoomNonce: valid verifies, tampering fails", async () => {
-  const { generateKeypair } = await import("../identity.ts");
+  const { generateKeypair } = await import("../../sdk/system/identity.ts");
   const kp = generateKeypair();
   const pubHex = kp.nostrPubkey;
   const roomId = await roomIdForSecret(randomSecret());

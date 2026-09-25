@@ -9,7 +9,7 @@ export const manifest = {
   module: () => import("./index.ts"),
 
   // The LLM model weights, as "files"-kind packages (one per picker entry —
-  // see js/apps/butler/models.js + js/packages/registry.js). All optional:
+  // see js/apps/butler/models.js + sdk/system/packages/internal/registry.js). All optional:
   // Butler installs the ONE model the user picks via ensurePackage(pkgId)
   // at load time, so nothing calls ensureApp("butler") — this field exists
   // so Add/Remove Programs attributes the packages to Butler.

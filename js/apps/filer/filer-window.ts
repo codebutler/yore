@@ -27,7 +27,7 @@ import { showWindowGroup, minimizeAllWindows } from "../../../sdk/system/windows
 import { openEntry as openFileEntry } from "../../../sdk/system/files/internal/file-opener.ts";
 import { followById } from "../../../sdk/system/files/follow.ts";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../quick-look.ts";
-import { glyphForPath } from "../../icon-glyph.ts";
+import { glyphForPath } from "../../../sdk/system/icons.ts";
 import { createFolderView } from "../../folder-view.ts";
 import type { FolderViewHandle } from "../../folder-view.ts";
 import { PathBar } from "../../path-bar.ts";

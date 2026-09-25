@@ -3,7 +3,7 @@
 // pure agent helpers + STANDARD_ANIMATIONS stay in agent.ts; reply/label
 // helpers stay in butler-model.ts.
 
-import { createVoice } from "../../tts/index.ts";
+import { createVoice } from "../../../sdk/system/speech.ts";
 import { createAgent, STANDARD_ANIMATIONS } from "./agent.ts";
 import { splitStageDirections } from "./butler-model.ts";
 import { effect } from "../../../sdk/std/signal.ts";

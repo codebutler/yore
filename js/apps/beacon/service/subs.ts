@@ -7,7 +7,7 @@
 // write so the reader re-renders its sidebar.
 
 import { stat, readBlob, write, mkdir } from "../../../../sdk/system/files.ts";
-import { emit as busEmit } from "../../../bus.ts";
+import { emit as busEmit } from "../../../../sdk/system/bus.ts";
 
 export const SUBS_PATH = "/Home/Library/Beacon/subscriptions.json";
 const DIR = "/Home/Library/Beacon";

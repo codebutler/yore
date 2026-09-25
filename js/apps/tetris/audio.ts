@@ -30,14 +30,14 @@
 
 import { resumeAudio } from "../../../sdk/platform/audio.ts";
 import { FluidSynthBackend } from "../../../sdk/platform/vendors/fluid-synth.ts";
-import { soundFontUrl } from "../../audio.ts";
-import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.ts";
+import { soundFontUrl } from "../../../sdk/system/audio.ts";
+import { loadMidiFile, startPlaybackLoop } from "../../../sdk/system/midi.ts";
 
 // Document-relative (no leading slash) so it resolves under a subpath host,
 // not just at the origin root — matches the seeded-media path convention.
 const MIDI_URL = "music/tetris-theme-a.mid";
 
-// The slice of the parsed-MIDI model (js/midi-playback.ts's loadMidiFile /
+// The slice of the parsed-MIDI model (sdk/system/midi.ts's loadMidiFile /
 // js/midi-fluidsynth.ts's loadMidi) this module touches.
 type MidiData = { duration: number; durationTicks?: number };
 

@@ -1,11 +1,14 @@
 // HUD Grid wallpaper — 2advanced-style reticle grid, corner brackets, edge
 // ticks, a cursor coordinate readout, and drifting hex glyphs. Draws on the
 // desktop grid's own frame loop (registerLayer); adds no timers.
-import { registerLayer, type GridDrawState } from "../../canvas-grid.ts";
-import { getObstacleRects } from "../../desktop-obstacles.ts";
+import {
+  registerLayer,
+  type GridDrawState,
+} from "../../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { getObstacleRects } from "../../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
 import { cursorPosition } from "../../../sdk/system/appearance/internal/cursor.ts";
 import { workingArea, type WorkingArea } from "../../../sdk/system/windows/internal/index.ts";
-import { on as busOn } from "../../bus.ts";
+import { on as busOn } from "../../../sdk/system/bus.ts";
 import { TOPIC_EDGE } from "../../taskbar/edge.ts";
 import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
 import { onViewportResize } from "../../../sdk/platform/viewport.ts";

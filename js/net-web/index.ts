@@ -13,7 +13,7 @@
 
 import * as client from "./client.ts";
 import { getRoster, getActions, TOPIC_ROSTER_CHANGED, TOPIC_READY } from "./lobby.ts";
-import { on as busOn } from "../bus.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
 import { getIdentitySync } from "../net-fs/identity.ts";
 import { getServingEnabledSync } from "./config.ts";
 

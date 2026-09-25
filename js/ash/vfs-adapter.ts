@@ -2,7 +2,7 @@
 // IDB-backed, typed records) to the two shapes the terminal engine needs:
 //   • `sync`     — the async SyncVfs (stat/list/read(range)/write(range)/
 //                  truncate/mkdir/remove) the WASI servicer fulfils for the
-//                  coreutils worker (js/kernel/wasi/futex.js).
+//                  coreutils worker (sdk/system/kernel/futex.js).
 //   • `execHook` — exec.js's whole-file vfs hook (read/write/append/list/stat)
 //                  for `>`/`>>`/`<` redirection + glob listing.
 //

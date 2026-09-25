@@ -4,8 +4,8 @@
 // buildSections(). All content is public-domain, shipped on the on-demand
 // Omnia disc package (issue #288) and read off the mounted volume via the VFS.
 
-import { ensureDisc } from "../../packages/install.ts";
-import { readMaybeGzText } from "../../packages/gz.ts";
+import { ensureDisc } from "../../../sdk/system/packages.ts";
+import { readMaybeGzText } from "../../../sdk/system/packages/internal/gz.ts";
 import { readBlob, stat as vfsStat } from "../../../sdk/system/files.ts";
 import { queryTerms, shardsForTerms, rankDocs } from "../../../sdk/std/fts.ts";
 

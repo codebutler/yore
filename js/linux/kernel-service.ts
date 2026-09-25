@@ -26,13 +26,13 @@ import { waylandWindowHost } from "./wayland-window-host.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import * as vnet from "../vnet/index.ts";
 import { wrapNetForDebug } from "./net-debug.ts";
-import { ensureLinuxImage } from "../packages/linux-channel.ts";
+import { ensureLinuxImage } from "../../sdk/system/packages/internal/linux-channel.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import type { LinuxMode } from "./mode.ts";
 import { lastGuestStatusLine } from "./boot-progress.ts";
 import { liveWriteSizes } from "../../sdk/system/files/internal/open-write.ts";
 import { getDevHook } from "../../sdk/platform/dev-hooks.ts";
-import { acquireResourceLock, type ResourceLock } from "../resource-lock.ts";
+import { acquireResourceLock, type ResourceLock } from "../../sdk/system/locks.ts";
 import {
   DEFAULT_STATE_DISK_BYTES,
   LINUX_LOCK_NAME,

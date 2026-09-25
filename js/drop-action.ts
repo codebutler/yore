@@ -17,7 +17,7 @@ import {
   stat as vfsStat,
   uniqueName,
 } from "../sdk/system/files.ts";
-import { notify } from "./notify.ts";
+import { notify } from "../sdk/system/notify.ts";
 
 function basename(path: string) {
   if (!path || path === "/") return "";

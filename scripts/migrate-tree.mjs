@@ -300,7 +300,24 @@ export function specifierSites(fileName, text) {
         typeOnly,
         line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1,
       });
-    else if (n) {
+    else if (
+      n &&
+      ts.isTemplateExpression(n) &&
+      /^\.{1,2}\/(.*\/)?/.test(n.head.text) &&
+      n.head.rawText === n.head.text
+    ) {
+      // `../../vendor/pico/${name}`: the static directory prefix is a path.
+      const dir = n.head.text.slice(0, n.head.text.lastIndexOf("/") + 1);
+      const start = n.head.getStart(sf) + 1;
+      sites.push({
+        start,
+        end: start + dir.length,
+        spec: dir,
+        kind: "template",
+        typeOnly: false,
+        line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1,
+      });
+    } else if (n) {
       const head = ts.isTemplateExpression(n) ? n.head.text : ts.isIdentifier(n) ? n.text : null;
       if (head !== null)
         dynamic.push({
@@ -554,6 +571,7 @@ function render(fromNew, targetNew, form, orig, absolute) {
 export function planRewrites(root, tree, map, moves, opts = {}) {
   const mapper = createPathMapper(map);
   const counts = {
+    template: 0,
     string: 0,
     import: 0,
     dynamic: 0,
@@ -590,6 +608,15 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
     if (!tree.isFile(p) && !tree.isDir(p.replace(/\/$/, ""))) {
       const t = mapper.final(p);
       if (t !== p && (tree.isFile(t) || tree.isDir(t.replace(/\/$/, "")))) return t;
+    }
+    // A directory that split (js/kernel/wasi/: futex.ts goes one way, the
+    // rest another) follows its directory entry, as --check reads it later.
+    const d = p.replace(/\/$/, "");
+    if (tree.isDir(d) && tree.files.some((f) => f.startsWith(`${d}/`) && moves.has(f))) {
+      const hit = mapper.stepEntry(`${d}/`);
+      const dest = hit?.kind === "dir" ? hit.to.replace(/\/$/, "") : null;
+      if (dest && [...moves.values()].some((f) => f.startsWith(`${dest}/`)))
+        return dest + p.slice(d.length);
     }
     return null;
   };
@@ -632,6 +659,12 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
         if (!r) continue;
         // A plain string counts only when it names a file exactly.
         if (s.kind === "string" && (r.unresolved || r.form !== "file")) continue;
+        // A template's directory prefix counts only when it names a directory.
+        if (s.kind === "template" && (r.unresolved || r.form !== "dir")) {
+          if (moves.has(file))
+            notes.push(`${file}:${s.line}: computed specifier \`${s.spec}…\` — check by hand`);
+          continue;
+        }
         if (r.unresolved) {
           if (moves.has(file) && !s.spec.startsWith("/"))
             notes.push(`${file}: unresolved specifier ${s.spec}`);
@@ -676,6 +709,28 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
       if (moves.has(file))
         for (const d of parsed.dynamic)
           notes.push(`${file}:${d.line}: computed specifier ${d.text} — check by hand`);
+    }
+
+    if (/^\.github\/workflows\/[^/]+\.ya?ml$/.test(file) && opts.entries?.length) {
+      // A path-filter list entry `- 'X/**'` for a directory that split: one
+      // entry per destination the run's map entries name (plus X itself if
+      // anything stays), so the filter still covers every moved file.
+      for (const m of text.matchAll(/^([ \t]*-[ \t]+)(['"]?)([\w./-]+)\/\*\*\2[ \t]*$/gm)) {
+        const dir = m[3];
+        if (dirs.has(dir) || !tree.files.some((f) => f.startsWith(`${dir}/`) && moves.has(f)))
+          continue;
+        const targets = new Set();
+        for (const [from, to] of opts.entries)
+          if (from.startsWith(`${dir}/`)) targets.add(from.endsWith("/") ? `${to}**` : to);
+        if (tree.files.some((f) => f.startsWith(`${dir}/`) && !moves.has(f)))
+          targets.add(`${dir}/**`);
+        const start = m.index;
+        const end = start + m[0].length;
+        if (taken.some(([a, b]) => start < b && end > a)) continue;
+        const value = [...targets].map((t) => `${m[1]}${m[2]}${t}${m[2]}`).join("\n");
+        out.push({ start, end, value, kind: "mention" });
+        taken.push([start, end]);
+      }
     }
 
     if ((isCode || isConfig || (isDoc && (opts.docs || opts.countDocs))) && !frozen) {
@@ -813,6 +868,11 @@ export function migrate(opts) {
   const wr = wrenRenames(root, tree, map, plan.moves, opts.check || opts.newFiles);
   if (!opts.check) for (const [a, b] of generatedMoves(tree, wr)) plan.moves.set(a, b);
   const rw = planRewrites(root, tree, map, plan.moves, {
+    entries: opts.check
+      ? []
+      : map.areas
+          .filter((a) => opts.newFiles || opts.areas?.includes(a.id))
+          .flatMap((a) => Object.entries(a.moves)),
     wren: wr.renames,
     wrenNotes: wr.notes,
     docs: opts.docs,
@@ -965,7 +1025,7 @@ function report(result, opts) {
   if (!rw) return;
   const c = rw.counts;
   log(
-    `rewrites: ${rw.edits.size} files — specifiers ${c.import} static, ${c.string} path strings, ${c.dynamic} dynamic, ${c.type} type, ${c.jsdoc} jsdoc, ${c.url} new URL, ${c.stale} stale; ${c.mention} path mentions; ${c.wren} Wren imports` +
+    `rewrites: ${rw.edits.size} files — specifiers ${c.import} static, ${c.string} path strings, ${c.template} template prefixes, ${c.dynamic} dynamic, ${c.type} type, ${c.jsdoc} jsdoc, ${c.url} new URL, ${c.stale} stale; ${c.mention} path mentions; ${c.wren} Wren imports` +
       (opts.docs
         ? `; ${c.docMention} doc mentions`
         : c.docMention

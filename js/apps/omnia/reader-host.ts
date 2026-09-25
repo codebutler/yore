@@ -4,7 +4,7 @@
 // selector crosses into the application.
 
 import type { HtmlDocumentResource, HtmlView } from "../../../sdk/gui/toolkit.ts";
-import { CancelError } from "../../packages/install.ts";
+import { CancelError } from "../../../sdk/system/packages.ts";
 import { readURL } from "../../../sdk/system/files.ts";
 import { corpusBase, escapeHtml, imagesBase, imagesInstalled } from "./sections.ts";
 import { prepareReaderDocument, type ReaderDocumentState } from "./reader-document.ts";

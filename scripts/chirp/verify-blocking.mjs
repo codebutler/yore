@@ -23,7 +23,7 @@ await page.waitForTimeout(400);
 const them = await page.evaluate(async () => {
   const proto = await import("/js/apps/chirp/service/protocol.ts");
   const store = await import("/js/apps/chirp/service/store.ts");
-  const id = await import("/js/identity.ts");
+  const id = await import("/sdk/system/identity.ts");
   const themKp = id.generateKeypair();
   const pk = themKp.nostrPubkey;
   const ev = await proto.makeEvent(

@@ -2400,7 +2400,7 @@ try {
       import("/sdk/platform/renderer/dom-renderer.ts"),
       import("/sdk/gui/toolkit.ts"),
       import("/sdk/std/signal.ts"),
-      import("/js/keyboard.ts"),
+      import("/sdk/system/keyboard.ts"),
     ]);
     const widgets = {
       ...toolkit,

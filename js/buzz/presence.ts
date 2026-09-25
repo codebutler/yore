@@ -6,11 +6,11 @@ import { getLobbyActions } from "./net.ts";
 import type { LobbyRoom } from "./net.ts";
 import { sign, verify } from "./protocol.ts";
 import type { PresencePayload, PresenceEnvelope } from "./protocol.ts";
-import { current as currentIdentity } from "../identity.ts";
+import { current as currentIdentity } from "../../sdk/system/identity.ts";
 import { log, dbg, warn, shortPub } from "./debug.ts";
 import { doorOpen, doorSlam } from "./sounds.ts";
-import { activityProp } from "../activity.ts";
-import { emit as busEmit } from "../bus.ts";
+import { activityProp } from "../../sdk/system/awareness/internal/activity.ts";
+import { emit as busEmit } from "../../sdk/system/bus.ts";
 import { onUserActivity } from "../../sdk/platform/input.ts";
 
 export const TOPIC_PRESENCE_CHANGED = "yore.buzz.presence.changed";

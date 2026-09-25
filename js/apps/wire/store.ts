@@ -11,7 +11,7 @@
 // only subscribes to them and disposes those subscriptions on quit.
 
 import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/std/signal.ts";
-import { current as currentIdentity } from "../../identity.ts";
+import { current as currentIdentity } from "../../../sdk/system/identity.ts";
 import * as settings from "./settings.ts";
 import * as library from "./library.ts";
 import * as net from "./net.ts";

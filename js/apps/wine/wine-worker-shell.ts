@@ -54,7 +54,7 @@ import { postCanvasBindingsToWorker, postCanvasToWorker } from "../../../sdk/pla
 import type { CanvasWorkerTransfer } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { readBlob, write as vfsWrite } from "../../../sdk/system/files.ts";
 import * as vfs from "../../../sdk/system/files.ts";
-import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
+import { createSab, createServicer } from "../../../sdk/system/kernel/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import {
   createSockServicer,
@@ -62,7 +62,7 @@ import {
   type SockServicer,
   type NetBackend,
 } from "./worker/winsock.ts";
-import { copyText, getClipboardText } from "../../clipboard.ts";
+import { copyText, getClipboardText } from "../../../sdk/system/clipboard.ts";
 import { getIdentitySync } from "../../net-fs/identity.ts";
 import { buildGuestFrame } from "./view.ts";
 import { wineCursorDebug, wineFocusDebug, type WineDecorations } from "./settings.ts";
@@ -77,7 +77,7 @@ import {
   type WineCallbacks,
   type WineDriver,
 } from "./wine-common.ts";
-import { on as busOn } from "../../bus.ts";
+import { on as busOn } from "../../../sdk/system/bus.ts";
 import type * as SocketModule from "../../socket.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../../sdk/system/windows/internal/index.ts";
 import {

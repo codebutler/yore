@@ -11,7 +11,7 @@
 // is shared with file-sharing via js/net-fs/identity.js. The sandboxed
 // page-script Store lives in the yore-netweb `kv` store (see storage.js).
 
-import { property as busProperty } from "../bus.ts";
+import { property as busProperty } from "../../sdk/system/bus.ts";
 import { getIdentity } from "../net-fs/identity.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 

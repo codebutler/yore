@@ -3,7 +3,7 @@
 // they mutate SHELL state — cwd / env / aliases. Everything else is spawned
 // through the kernel: real /bin programs (ls, cat, echo, pwd, …) AND the
 // desktop host commands (`open`, `quit` — kernel JS builtins from the shared
-// js/host-commands.js registry, #106 item 5).
+// sdk/system/commands.js registry, #106 item 5).
 //
 // Each entry matches exec.js's builtin contract:
 //   ({ scope, argv, io, kernel, env, ctx }) => number | Promise<number>

@@ -29,7 +29,7 @@ import {
   seedWindowSize,
   reflowCluster,
 } from "../../../sdk/system/windows/internal/index.ts";
-import { getMasterVolume, setMasterVolume, isMuted, setMuted } from "../../audio.ts";
+import { getMasterVolume, setMasterVolume, isMuted, setMuted } from "../../../sdk/system/audio.ts";
 import {
   ensureAudio,
   audioState,
@@ -41,12 +41,16 @@ import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
 import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
 import { list as vfsList, stat as vfsStat } from "../../../sdk/system/files.ts";
 import type { VfsEntry } from "../../../sdk/system/files/internal/entries.ts";
-import { add as addTray, remove as removeTray, update as updateTray } from "../../tray.ts";
+import {
+  add as addTray,
+  remove as removeTray,
+  update as updateTray,
+} from "../../../sdk/system/tray.ts";
 import { openMenu, openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { Icon, type Window, type WindowKeyInfo } from "../../../sdk/gui/toolkit.ts";
 import { openApp, toggleAppVisibility, quitApp } from "../../../sdk/system/apps.ts";
-import { setMusic, clearMusic } from "../../activity.ts";
-import { loadMidiFile, startPlaybackLoop } from "../../midi-playback.ts";
+import { setMusic, clearMusic } from "../../../sdk/system/awareness/internal/activity.ts";
+import { loadMidiFile, startPlaybackLoop } from "../../../sdk/system/midi.ts";
 import { createBackend, type AmpBackend, type AmpMidi } from "./backend.ts";
 import {
   BACKEND_OPTIONS,

@@ -19,7 +19,10 @@ import {
 import type { CodeEditorCollaborationId } from "../../../sdk/platform/renderer/types.ts";
 import { joinSession } from "../../yorelink/y-session.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../yorelink/invite.ts";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.ts";
+import {
+  current as currentIdentity,
+  loadOrCreate as loadIdentity,
+} from "../../../sdk/system/identity.ts";
 import { networkState } from "../../network/index.ts";
 import { cursorColorForPubkey } from "../../../sdk/system/appearance/internal/cursor-colors.ts";
 

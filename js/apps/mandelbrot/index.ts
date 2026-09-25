@@ -21,8 +21,8 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // seams. Dark-mode reads through sdk/gui/color-scheme's reactive capability
 // instead of matchMedia.
 
-import { getObstacleRects as getDesktopObstacleRects } from "../../desktop-obstacles.ts";
-import { pushHandler, isTextInput } from "../../keyboard.ts";
+import { getObstacleRects as getDesktopObstacleRects } from "../../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
+import { pushHandler, isTextInput } from "../../../sdk/system/keyboard.ts";
 import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
 import { onWindowResize } from "../../../sdk/platform/display.ts";
 import { viewport } from "../../../sdk/platform/viewport.ts";

@@ -90,7 +90,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     store.identityVersion.get();
     const id = store.me();
     const shareActivity = id?.prefs?.shareActivity !== false;
-    // activityProp is a js/activity.ts bus property; the untyped js/bus.js
+    // activityProp is a sdk/system/awareness/internal/activity.ts bus property; the untyped sdk/system/bus.js
     // property() plumbing makes its .get() implicit-any, so cast to the
     // real shape (setMusic's track / detectGame's return in activity.ts).
     const { music, game } = opts.readActivity();

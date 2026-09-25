@@ -1,6 +1,6 @@
 // js/ash/desktop.js — the terminal's desktop handoff: the `desktop`
 // dependency injected into the shared host-command registry
-// (js/host-commands.js). `open` / `quit` go through the app registry (never a
+// (sdk/system/commands.js). `open` / `quit` go through the app registry (never a
 // cross-app import); the `mount` / `umount` verbs go through the mounter
 // catalog (sdk/system/files/internal/mounters.js) — the same dispatch the icon menu's Eject
 // uses, so the shell discovers volume types instead of hard-coding them.

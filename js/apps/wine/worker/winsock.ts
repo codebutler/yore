@@ -3,7 +3,7 @@
 // Wine runs its x86/Win32 interpreter single-threaded inside a Worker, and a
 // guest `recv()` is a BLOCKING call: the interpreter must not return until
 // bytes (or a close) arrive. We get that with the same SharedArrayBuffer +
-// Atomics futex the live-drive VFS uses (js/kernel/wasi/futex.ts): the worker
+// Atomics futex the live-drive VFS uses (sdk/system/kernel/futex.ts): the worker
 // parks on `Atomics.wait` while the main-thread SHELL services the request
 // against a real (async) network — a Wisp client to a third-party gateway.
 //

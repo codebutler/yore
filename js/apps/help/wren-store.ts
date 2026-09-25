@@ -9,12 +9,12 @@
 // language guide are authored markdown under docs/wren/ (see SOURCE.md
 // there); js/wren/reference.ts joins the two.
 
-import { listDictionaries } from "../../scripting/dictionary.ts";
+import { listDictionaries } from "../../../sdk/system/scripting/dictionary.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../wren/stdlib-files.ts";
 import { GENERATED_MODULES } from "../../wren/generated/index.ts";
 import { bindingClass } from "../../wren/bindings/model.ts";
 import type { ClassDesc, ServiceDesc, ValueDesc } from "../../wren/bindings/define.ts";
-import type { ObjectModelClass } from "../../scripting/object-model-doc.ts";
+import type { ObjectModelClass } from "../../../sdk/system/scripting/internal/object-model-doc.ts";
 import {
   CORE_CLASSES,
   DESKTOP_CLASSES,

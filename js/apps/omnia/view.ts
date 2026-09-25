@@ -49,7 +49,7 @@ import {
   type Entry,
   type Section,
 } from "./sections.ts";
-import { CancelError } from "../../packages/install.ts";
+import { CancelError } from "../../../sdk/system/packages.ts";
 import { createReaderHost } from "./reader-host.ts";
 import { createOmniaContent, homeSplashHtml } from "./content.ts";
 import {

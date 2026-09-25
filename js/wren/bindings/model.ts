@@ -4,7 +4,7 @@
 //     (js/wren/reference.ts `WrenClass`), members keyed by the canonical
 //     signature docs/wren/**.md headings use;
 //   - `bindingObjectModel` is an app's object-model class
-//     (js/scripting/object-model-doc.ts): Help's "<App> Object Model" pages
+//     (sdk/system/scripting/internal/object-model-doc.ts): Help's "<App> Object Model" pages
 //     and the app's own completion and hover docs, with every description;
 //   - `bindingCompletionSymbols` feeds Scribe's (and Wrench's) completion
 //     scope, each member carrying its descriptor description as hover info;
@@ -14,7 +14,10 @@ import type {
   CodeEditorCompletionMember,
   CodeEditorCompletionSymbol,
 } from "../../../sdk/gui/toolkit.ts";
-import type { ObjectModelClass, ObjectModelMember } from "../../scripting/object-model-doc.ts";
+import type {
+  ObjectModelClass,
+  ObjectModelMember,
+} from "../../../sdk/system/scripting/internal/object-model-doc.ts";
 import {
   lineage,
   type AnyDesc,

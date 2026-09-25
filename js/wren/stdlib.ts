@@ -20,7 +20,7 @@
 
 import { hostSource } from "./host-source.ts";
 import * as registry from "../../sdk/system/apps.ts";
-import { synthesizeAppClasses } from "../scripting/dictionary.ts";
+import { synthesizeAppClasses } from "../../sdk/system/scripting/dictionary.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "./stdlib-files.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { bindHost, type HostBindings } from "./bindings/dispatch.ts";
@@ -75,10 +75,11 @@ export async function loadStdlibModules(): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   for (const m of GENERATED_MODULES) out[m.path] = emitWrenModule(m.descriptors, m.path);
   out[FOLDER_ACTION_MODULE] =
-    `import "main" for ${PLUMBING.join(", ")}\nimport "scripting/bus" for Bus\n\n` +
+    `import "main" for ${PLUMBING.join(", ")}\nimport "system/scripting/bus" for Bus\n\n` +
     (await fetchText(STDLIB_MODULE_FILES[FOLDER_ACTION_MODULE]!));
   out[JSON_MODULE] = await fetchText(STDLIB_MODULE_FILES[JSON_MODULE]!);
-  out[APPS_MODULE] = `import "scripting/apps" for App\n\n` + synthesizeAppClasses(registry.APPS);
+  out[APPS_MODULE] =
+    `import "system/scripting/apps" for App\n\n` + synthesizeAppClasses(registry.APPS);
   if (bindingsDebug())
     for (const [name, source] of Object.entries(out))
       console.debug(`[wren-bindings] module "${name}"\n${debugDump(source)}`);

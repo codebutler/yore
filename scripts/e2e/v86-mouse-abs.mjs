@@ -229,7 +229,9 @@ for (let step = 0, end = Date.now() + 120_000; Date.now() < end; step++) {
   await page.waitForTimeout(250);
 }
 if (done === null) fail("mabs.sh never finished (no /Home/mabs.done)");
-const clip = await page.evaluate(async () => (await import("/js/clipboard.ts")).getClipboardText());
+const clip = await page.evaluate(async () =>
+  (await import("/sdk/system/clipboard.ts")).getClipboardText(),
+);
 const canvas = page.locator('.yore-window[app="machines"] canvas').last();
 await canvas.screenshot({ path: `${SHOT_DIR}/v86-mouse-abs-verified.png` });
 console.log(`mouseDebug tail: ${JSON.stringify(mouseLogs.slice(-4))}`);

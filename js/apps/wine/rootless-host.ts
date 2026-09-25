@@ -821,7 +821,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         void msg.png;
         break;
       case "CLIPBOARD_SET":
-        void import("../../clipboard.ts").then(({ copyText }) => copyText(msg.text));
+        void import("../../../sdk/system/clipboard.ts").then(({ copyText }) => copyText(msg.text));
         break;
       case "FULLSCREEN":
         applyFullscreen(msg.hwnd, msg.enter);

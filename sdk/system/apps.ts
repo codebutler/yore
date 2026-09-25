@@ -33,7 +33,7 @@
 //     openUrl(url, p)    — URL-handler hook (paired with `scheme: '...'`).
 //                          Called for cold launch AND while already
 //                          running; the app shows/focuses its own window.
-//                          See js/url-schemes.js for dispatcher + parsing.
+//                          See sdk/system/urls.js for dispatcher + parsing.
 //     onQuit()           — lifecycle hook the registry calls during
 //                          quitApp(id) / killApp(id) / maybeQuit(id) to
 //                          flush side effects the registry can't see:
@@ -91,7 +91,7 @@
 //                 'snake' to take the short name from its wallpaper
 //                 twin). Every app already implicitly claims its id as
 //                 a scheme, so most manifests don't need to declare this.
-//                 Resolved by js/url-schemes.js → mod.openUrl() if the
+//                 Resolved by sdk/system/urls.js → mod.openUrl() if the
 //                 app exports one, otherwise the dispatcher just
 //                 launches the app.
 //   fileIcon    — file-glyph override (otherwise composed from icon).
@@ -119,7 +119,7 @@
 //                 double as verbs (Mail.openCompose) stay on the instance.
 //   objectModel — optional thunk resolving to the app's scripting object
 //                 model as documentation data (ObjectModelClass[], see
-//                 js/scripting/object-model-doc.ts): the classes the app's
+//                 sdk/system/scripting/internal/object-model-doc.ts): the classes the app's
 //                 own Wren programs are written against. Help renders it
 //                 under Wren ▸ "<Label> Object Model" without importing the
 //                 app (Wrench: forms, controls, events, Printer, …).
@@ -129,7 +129,7 @@
 //                 entry, a shortcut to it — appends them after its own
 //                 items, without loading the app. Read via
 //                 appContextItems(id). A made app's "Open in Wrench"
-//                 (js/scripting/droplets.ts) is one.
+//                 (sdk/wren/droplets.ts) is one.
 //   proxy       — optional yore6 / guest-IPv6 gateway binding: eager
 //                 { identity, listen[], dns? } plus a lazy module thunk
 //                 exporting handleConnection (and optional listDnsNames).
@@ -257,7 +257,7 @@ export function appContextItems(id: string | null | undefined): readonly AppCont
 
 import type { FileActionSpec } from "./files/internal/file-handlers.ts";
 import type { ProxyManifest } from "../../js/vnet/proxy/types.ts";
-import type { ObjectModelClass } from "../../js/scripting/object-model-doc.ts";
+import type { ObjectModelClass } from "./scripting/internal/object-model-doc.ts";
 
 // ── The roster ───────────────────────────────────────────────────────
 // Every launchable id → its manifest. Empty until boot calls
@@ -279,7 +279,7 @@ export function registerApps(table: Readonly<Record<string, AppManifest>>): void
 
 // ── App providers ────────────────────────────────────────────────────
 // A provider supplies apps that exist only at runtime (Wren droplets and
-// made apps: js/scripting/droplets.ts). Boot registers each one with the
+// made apps: sdk/wren/droplets.ts). Boot registers each one with the
 // app table and starts them all once the VFS is up, before the Startup
 // folder runs, so a Startup alias to a provided app resolves like any
 // other. A provider adds and removes its apps with registerDynamicApp /
@@ -356,7 +356,7 @@ const VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 // returned by getProc(id) so the registry can guarantee clean teardown
 // on kill, even if the module's onQuit() is missing, broken, or no-ops.
 
-import { emit as busEmit, on as busOn } from "../../js/bus.ts";
+import { emit as busEmit, on as busOn } from "./bus.ts";
 import { WindowHandle } from "../platform/window.ts";
 import type { Window } from "../gui/toolkit.ts";
 import { frameStateFor, semanticWindowForHandle } from "./windows/internal/semantic-window.ts";
@@ -532,7 +532,7 @@ export function getProc(id: string) {
 }
 
 // Registry-internal hooks for window + tray auto-registration. Imported
-// by app-mount.ts and the tray model (js/tray.ts), not by app code.
+// by app-mount.ts and the tray model (sdk/system/tray.ts), not by app code.
 export function registerWindow(id: string, win: WindowHandle) {
   if (!id || !win) return;
   ensureRecord(id).windows.add(win);

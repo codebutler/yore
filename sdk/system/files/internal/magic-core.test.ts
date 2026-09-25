@@ -1,11 +1,11 @@
 // @ts-nocheck
 // Runs the REAL vendored file.wasm through magic-core's batch runner — the
 // exact code path sdk/system/files/internal/magic-worker.js executes in production — plus the pure
-// mime→kind mapping. Complements js/kernel/wasi/file-magic.test.js (which
+// mime→kind mapping. Complements sdk/system/kernel/internal/wasi/file-magic.test.js (which
 // exercises the terminal's `file` command wiring); this covers the desktop
 // sniffer built on the same binary.
 import { test, expect, describe, beforeAll } from "bun:test";
-import { loadFile } from "../../../../js/kernel/wasi/coreutils.ts";
+import { loadFile } from "../../kernel/internal/wasi/coreutils.ts";
 import { kindForMime, sniffBatchSync } from "./magic-core.ts";
 
 const A = (s) => new TextEncoder().encode(s);

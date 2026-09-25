@@ -1,7 +1,10 @@
 // Canned proactive tips — Clippy-style prompts with multiple-choice actions.
 // The model path emits the same TipPresentation shape.
 
-import { minutesUntilEra, type AwarenessSnapshot } from "../../awareness-state.ts";
+import {
+  minutesUntilEra,
+  type AwarenessSnapshot,
+} from "../../../sdk/system/awareness/internal/awareness-state.ts";
 import { MODEL_DOC_MIN_CHARS } from "./proactive-context.ts";
 
 export type ProactiveMode = "off" | "tray" | "tips";

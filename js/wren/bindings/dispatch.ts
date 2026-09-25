@@ -9,7 +9,7 @@
 // subscriptions, callbacks into the VM) is per `bindHost` call; one call per
 // VM, disposed with it.
 
-import { validateArgs } from "../../scripting/dictionary.ts";
+import { validateArgs } from "../../../sdk/system/scripting/dictionary.ts";
 import {
   ctorList,
   instanceClass,

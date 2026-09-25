@@ -22,7 +22,7 @@ on:
       - "scripts/e2e/linux-persistence.mjs"
       - "js/apps/linux/**"
       - "js/linux/**"
-      - "js/packages/linux-channel.ts"
+      - "sdk/system/packages/internal/linux-channel.ts"
       - "vendor/linux-wasm/**"
 
 permissions:

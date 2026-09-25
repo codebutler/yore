@@ -430,7 +430,7 @@ export interface ShutdownDoneMessage {
 }
 
 /** The guest EDIT clipboard changed (a copy happened in the guest) — main
- *  mirrors it to Yore's clipboard (js/clipboard.ts). */
+ *  mirrors it to Yore's clipboard (sdk/system/clipboard.ts). */
 export interface ClipboardCopyMessage {
   type: "clipboard-copy";
   text: string;

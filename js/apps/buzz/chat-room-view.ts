@@ -26,7 +26,7 @@ import {
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import { current as currentIdentity } from "../../identity.ts";
+import { current as currentIdentity } from "../../../sdk/system/identity.ts";
 import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.ts";
 import { createComposer } from "./buzz-window.ts";
 import { clockLabel, containsMentionOf, messageTokens } from "./buzz-model.ts";

@@ -32,8 +32,8 @@ await page.waitForTimeout(900);
 // Pre-install the CT 1992 sample as the atlas-1992 edition so the menu's
 // "1992 Edition" entry mounts it offline (channel fetch fails fast via shim).
 await page.evaluate(async (base) => {
-  const { installCore } = await import("/js/packages/install.ts");
-  const { verifyBytes, sha256Hex } = await import("/js/packages/verify.ts");
+  const { installCore } = await import("/sdk/system/packages.ts");
+  const { verifyBytes, sha256Hex } = await import("/sdk/system/packages/internal/verify.ts");
   const vfs = await import("/sdk/system/files.ts");
   const { mountIso, ejectIso } = await import("/sdk/system/files/internal/iso-mount.ts");
   const buf = new Uint8Array(

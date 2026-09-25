@@ -25,7 +25,7 @@ import {
   hideWindowGroup,
   destroyWindowGroup,
 } from "../../../sdk/system/windows.ts";
-import { on as busOn } from "../../bus.ts";
+import { on as busOn } from "../../../sdk/system/bus.ts";
 import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
 import {
   frontmostAppWindow,
@@ -39,7 +39,10 @@ import {
   type DocWin,
   type DocumentCfg,
 } from "../../../sdk/system/documents.ts";
-import { clearDocumentContext, setDocumentContext } from "../../awareness-state.ts";
+import {
+  clearDocumentContext,
+  setDocumentContext,
+} from "../../../sdk/system/awareness/internal/awareness-state.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../../sdk/system/windows/internal/index.ts";
 import * as share from "./share.ts";
 import {
@@ -47,9 +50,12 @@ import {
   preferredEngine,
   preferredRate,
   setPreferredEngine,
-} from "../../tts/index.ts";
-import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.ts";
-import { splitSpeechChunks } from "../../tts/chunk.ts";
+} from "../../../sdk/system/speech.ts";
+import {
+  groupedEngines,
+  DEFAULT_ENGINE,
+} from "../../../sdk/system/speech/internal/voices/index.ts";
+import { splitSpeechChunks } from "../../../sdk/system/speech/internal/chunk.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
@@ -128,7 +134,7 @@ function isWinVisible(win: WinHandle): boolean {
   return !win.isMinimized() && !win.isClosed();
 }
 
-// js/tts/voices/index.ts's groupedEngines() is a loosely-typed .ts leaf (its
+// sdk/system/speech/internal/voices/index.ts's groupedEngines() is a loosely-typed .ts leaf (its
 // Map-based grouping infers to `any[]`) — annotate its actual runtime shape
 // here rather than letting `any` leak into this file's callbacks.
 interface VoiceEngineOption {
@@ -206,7 +212,7 @@ export function create() {
     },
   };
 
-  // ── Speak (js/tts system service) ─────────────────────────────────────
+  // ── Speak (sdk/system/speech/internal system service) ─────────────────────────────────────
   let voice: ReturnType<typeof createVoice> | null = null;
   let speakingEntry: TextEntry | null = null;
   let speakToken = 0;

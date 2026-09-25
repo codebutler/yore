@@ -58,10 +58,10 @@ import { Label } from "../../../sdk/gui/toolkit.ts";
 import { APPS } from "../../../sdk/system/apps.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../wren/diagnostics.ts";
-import type { AppsRegistry } from "../../scripting/dictionary-model.ts";
+import type { AppsRegistry } from "../../../sdk/system/scripting/internal/dictionary-model.ts";
 import { openWrenHelp, wrenLibrary, wrenLibraryState } from "../../wren/language/desktop.ts";
 import type { HelpRef } from "../../wren/language/types.ts";
-import { scriptClassFor } from "../../scripting/dictionary.ts";
+import { scriptClassFor } from "../../../sdk/system/scripting/dictionary.ts";
 import { preludeForms, preludeSource } from "../../wrench-runtime/prelude.ts";
 import {
   startRun,
@@ -1041,8 +1041,8 @@ export function create() {
     if (isRunning(entry) || entry.isPeer) return;
     const [{ makeAppBody }, droplets, { madeAppNameProblem }] = await Promise.all([
       import("./make-app-view.ts"),
-      import("../../scripting/droplets.ts"),
-      import("../../scripting/droplet-manifest.ts"),
+      import("../../../sdk/wren/droplets.ts"),
+      import("../../../sdk/system/scripting/internal/droplet-manifest.ts"),
     ]);
     const made = await droplets.madeAppFor(entry.id);
     const project = entry.store.snapshot();

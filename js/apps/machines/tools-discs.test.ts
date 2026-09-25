@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { TOOLS_DISCS } from "./tools-discs.ts";
-import { getPackage } from "../../packages/registry.ts";
+import { getPackage } from "../../../sdk/system/packages/internal/registry.ts";
 
 test("every tools disc resolves to a real disc (iso) package", () => {
   expect(TOOLS_DISCS.length).toBeGreaterThan(0);

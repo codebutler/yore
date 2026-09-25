@@ -19,7 +19,7 @@
 
 import { destroyWindowGroup, showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { mountToolkitWindow, onAppWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
-import { copyText } from "../clipboard.ts";
+import { copyText } from "../../sdk/system/clipboard.ts";
 import {
   Box,
   Button,

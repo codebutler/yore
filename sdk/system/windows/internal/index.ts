@@ -2,7 +2,7 @@
 // browser realization lives in sdk/platform/renderer.
 
 import { CELL } from "./state.ts";
-import { emit as busEmit } from "../../../../js/bus.ts";
+import { emit as busEmit } from "../../bus.ts";
 import { snapEnabled } from "./window-snap-prefs.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
 import { viewport, onViewportResize } from "../../../platform/viewport.ts";

@@ -1,5 +1,5 @@
 // Tetris is app-only (no wallpaper twin). Claims the short URL scheme
-// `tetris:` so links open the windowed app. See js/url-schemes.js.
+// `tetris:` so links open the windowed app. See sdk/system/urls.js.
 export const appManifest = {
   label: "Tetris",
   kind: "app",

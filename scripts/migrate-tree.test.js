@@ -139,10 +139,23 @@ describe("specifiers are re-relativized from the post-move location", () => {
     );
   });
 
+  test("a template literal's static directory prefix is re-relativized", () => {
+    const t = fixture({
+      "js/tts/voices/pico.ts":
+        "export const f = (name: string) => new URL(`../../../vendor/pico/${name}`, import.meta.url);\n",
+      "vendor/pico/en.bin": "x\n",
+    });
+    const r = run(t.root, { "js/tts/": "sdk/system/speech/internal/" });
+    expect(r.ok).toBe(true);
+    expect(t.read("sdk/system/speech/internal/voices/pico.ts")).toContain(
+      "new URL(`../../../../../vendor/pico/${name}`, import.meta.url)",
+    );
+  });
+
   test("a template-literal specifier is reported, not guessed", () => {
     const t = fixture({
       "js/lib/load.ts":
-        "export const f = (n: string) => fetch(new URL(`./data/${n}`, import.meta.url));\n",
+        "export const f = (n: string) => fetch(new URL(`./missing/${n}`, import.meta.url));\n",
       "js/lib/data/a.txt": "a\n",
     });
     const r = run(t.root, { "js/lib/load.ts": "sdk/lib/load.ts" }, { dryRun: true });
@@ -168,6 +181,39 @@ describe("paths outside the module graph", () => {
     );
     expect(t.read("js/other.ts")).toBe(
       "// see sdk/system/apps.ts (and ../js/app-registry.ts, left alone)\n",
+    );
+  });
+
+  test("a workflow path filter over a directory that split lists each destination", () => {
+    const t = fixture({
+      "js/packages/install.ts": "export {};\n",
+      "js/packages/registry.ts": "export {};\n",
+      "js/packages/manifests/a.ts": "export {};\n",
+      ".github/workflows/e2e.yml":
+        "jobs:\n  changes:\n    steps:\n      - with:\n          filters: |\n            atlas:\n              - 'js/packages/**'\n              - 'test-fixtures/**'\n",
+    });
+    const r = run(t.root, {
+      "js/packages/install.ts": "sdk/system/packages.ts",
+      "js/packages/": "sdk/system/packages/internal/",
+    });
+    expect(r.ok).toBe(true);
+    expect(t.read(".github/workflows/e2e.yml")).toContain(
+      "              - 'sdk/system/packages.ts'\n              - 'sdk/system/packages/internal/**'\n              - 'test-fixtures/**'\n",
+    );
+  });
+
+  test("a mention of a directory that split follows its directory entry", () => {
+    const t = fixture({
+      "js/kernel/wasi/futex.ts": "export {};\n",
+      "js/kernel/wasi/host.ts": "export {};\n",
+      "js/note.ts": "// the SyncVfs interface lives in js/kernel/wasi/\n",
+    });
+    run(t.root, {
+      "js/kernel/wasi/futex.ts": "sdk/system/kernel/futex.ts",
+      "js/kernel/": "sdk/system/kernel/internal/",
+    });
+    expect(t.read("js/note.ts")).toBe(
+      "// the SyncVfs interface lives in sdk/system/kernel/internal/wasi/\n",
     );
   });
 

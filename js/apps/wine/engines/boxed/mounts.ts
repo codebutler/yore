@@ -80,7 +80,7 @@ export const BOXEDWINE_FS_PKG = "boxedwine-fs";
  * Callers that already have bytes (e2e) pass them via bootOpts instead.
  */
 export async function ensureBoxedwineRootBytes(): Promise<Uint8Array> {
-  const { ensurePackageBlob } = await import("../../../../packages/install.ts");
+  const { ensurePackageBlob } = await import("../../../../../sdk/system/packages.ts");
   const blob = await ensurePackageBlob(BOXEDWINE_FS_PKG);
   return new Uint8Array(await blob.arrayBuffer());
 }

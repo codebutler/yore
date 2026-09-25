@@ -41,7 +41,7 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
 await page.waitForTimeout(2000);
 
 await page.evaluate(async () => {
-  const { setServingEnabled } = await import("/js/shell-server/index.ts");
+  const { setServingEnabled } = await import("/sdk/system/shell-server.ts");
   const { saveWanPrefs } = await import("/js/vnet/wan/config.ts");
   const vnet = await import("/js/vnet/index.ts");
   saveWanPrefs({ enabled: true, provider: "wisp-cloudflare" });
@@ -81,7 +81,7 @@ for (let i = 0; i < 12; i++) {
     const wins = [...document.querySelectorAll('.yore-window[app="wine"]')].map(
       (w) => w.querySelector(".yore-title-label")?.textContent,
     );
-    const { getStatus } = await import("/js/shell-server/index.ts");
+    const { getStatus } = await import("/sdk/system/shell-server.ts");
     return { wins, sessions: getStatus().sessions.length };
   });
   console.log(`t=${i + 1}`, JSON.stringify(s));

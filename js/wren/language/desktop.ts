@@ -5,7 +5,7 @@
 
 import { signal, type ReadSignal } from "../../../sdk/gui/toolkit.ts";
 import { APPS, loadAppModule } from "../../../sdk/system/apps.ts";
-import type { AppsRegistry } from "../../scripting/dictionary-model.ts";
+import type { AppsRegistry } from "../../../sdk/system/scripting/internal/dictionary-model.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import type { HelpRef } from "./types.ts";
 

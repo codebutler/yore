@@ -43,7 +43,7 @@ import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { formatShortcut } from "../../../sdk/gui/shortcuts.ts";
 import { langDebug, type WrenLanguageService } from "./service.ts";
 import { notePopover, renamePrompt } from "./refactor-view.ts";
-import { pushHandler } from "../../keyboard.ts";
+import { pushHandler } from "../../../sdk/system/keyboard.ts";
 import type {
   CodeAction,
   CodeActionCommand,

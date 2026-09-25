@@ -37,7 +37,7 @@
 import { GAMES } from "./games.ts";
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
 import { releaseSlot } from "../../emscripten-slot.ts";
-import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
+import { createSab, createServicer } from "../../../sdk/system/kernel/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import * as vfs from "../../../sdk/system/files.ts";
 import { createPcmStream } from "../../../sdk/platform/audio.ts";

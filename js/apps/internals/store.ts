@@ -1,7 +1,7 @@
 // store.ts — Internals' pure data/model layer: formatting helpers, the
 // registry (localStorage) key-tree builder, and bus/network log filtering.
 // Zero imports of live service modules (app-registry/vfs/bus/network) — those
-// pull in DOM-touching transitive deps (js/keyboard.js et al.) that can't
+// pull in DOM-touching transitive deps (sdk/system/keyboard.js et al.) that can't
 // load headless, so the registry/catalog/vfs row builders that DO need them
 // live in catalog.ts instead. This file stays a dependency-light leaf module,
 // importable and bun-tested with no DOM.

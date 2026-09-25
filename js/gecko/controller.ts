@@ -2,13 +2,13 @@
 // with VFS/package/network/dialog services without exposing native surfaces to
 // the application view or the renderer.
 
-import { ensureDisc } from "../packages/install.ts";
+import { ensureDisc } from "../../sdk/system/packages.ts";
 import { readBlob, readURL } from "../../sdk/system/files.ts";
 import { enable, hostResolve, isEnabled } from "../vnet/index.ts";
 import { hostConnect } from "../socket.ts";
 import { listProxyDnsZones } from "../vnet/proxy/index.ts";
 import { ensureGuestServices } from "../guest-services.ts";
-import { pushHandler } from "../keyboard.ts";
+import { pushHandler } from "../../sdk/system/keyboard.ts";
 import { handlePrompt, showContextMenuAt, type GeckoPromptReq } from "./chrome.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type {

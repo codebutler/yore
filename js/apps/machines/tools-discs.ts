@@ -1,6 +1,6 @@
 // tools-discs.ts — the upstream Windows-guest tools ISOs offered directly from
 // the running VM's "Insert CD" indicator (issue #641). Each row names a disc
-// package (js/packages/registry.ts) mirrored into R2 from its upstream: the
+// package (sdk/system/packages/internal/registry.ts) mirrored into R2 from its upstream: the
 // manager fetches it on first insert via ensurePackageBlob (Setup wizard →
 // verify → persist under /Home/Library/Discs), then hot-inserts the raw .iso
 // bytes into the guest's optical drive on any backend that exposes insertCd. A
@@ -13,7 +13,7 @@
 // tsconfig.nodom.json alongside the rest of the app.
 
 export interface ToolsDisc {
-  /** disc-package id in js/packages/registry.ts */
+  /** disc-package id in sdk/system/packages/internal/registry.ts */
   pkgId: string;
   /** menu label in the CD indicator dropdown */
   label: string;

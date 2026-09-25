@@ -9,7 +9,7 @@
 // per app launch (the factory-closure rule), so a re-launch starts clean.
 
 import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/std/signal.ts";
-import { current } from "../../identity.ts";
+import { current } from "../../../sdk/system/identity.ts";
 import { now } from "../../../sdk/std/time.ts";
 import { identiconSvg } from "../../../sdk/std/identicon.ts";
 import { likedBy, likesFor, repliesTo, repostsFor, topLevelPosts } from "./service/interactions.ts";

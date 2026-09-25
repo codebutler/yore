@@ -14,7 +14,7 @@
 // prefix, so the app runs without being copied into the Mac folder first.
 // `addMount`/`removeMount` are the runtime seam.
 //
-// Wake protocol (mirrors the futex transport, js/kernel/wasi/futex.ts): the
+// Wake protocol (mirrors the futex transport, sdk/system/kernel/futex.ts): the
 // guest client stores TURN_SERVICER, `Atomics.notify(ctrl, I_TURN)`, then
 // `Atomics.wait(ctrl, I_TURN, TURN_SERVICER)`. Here we park on
 // `waitAsync(ctrl, I_TURN, TURN_WORKER)`; the notify resolves it, we
@@ -31,8 +31,8 @@ import {
   createServicer,
   I_TURN,
   TURN_WORKER,
-} from "../../kernel/wasi/futex.ts";
-import { VfsError } from "../../kernel/wasi/sync-vfs.ts";
+} from "../../../sdk/system/kernel/futex.ts";
+import { VfsError } from "../../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
 import { macVolumeBacking, type MacVfsApi } from "./mac-volume-backing.ts";
 
 /** Minimal Atomics.waitAsync typing (lib.dom doesn't yet declare it everywhere).

@@ -13,7 +13,7 @@
 // (de)serialize) is bun-tested; the storage wrapper degrades to in-memory
 // when localStorage is absent (headless).
 
-import { emit as busEmit } from "../bus.ts";
+import { emit as busEmit } from "../../sdk/system/bus.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 export const REACH_STORE_KEY = "yore.vnet.reach";

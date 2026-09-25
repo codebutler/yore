@@ -39,7 +39,7 @@ export async function executeLink(win: SlideWin, link: SlideLink) {
     return;
   }
   if (link.kind === "url" && link.url) {
-    const { dispatchUrl } = await import("../../url-schemes.ts");
+    const { dispatchUrl } = await import("../../../sdk/system/urls.ts");
     dispatchUrl(link.url);
     return;
   }

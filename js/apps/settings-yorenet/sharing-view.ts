@@ -3,7 +3,7 @@
 // one-line description, LED, labeled "Enabled" checkbox) over the service's
 // own content, which dims (opacity + no pointer events) while the service is
 // off. Writes flow through js/net-fs/identity.ts (sharing) and
-// js/shell-server/config.ts (remote shell); a folder add/remove re-
+// sdk/system/shell-server/config.ts (remote shell); a folder add/remove re-
 // broadcasts hello + invalidates /Neighbors exactly like the retired app.
 // Model ops live in ./sharing-store.ts; this file is widgets + signals only.
 
@@ -36,7 +36,7 @@ import {
   getServingEnabledSync as getShellServingSync,
   setServingEnabled as setShellServing,
   servingEnabledProp as shellServingEnabledProp,
-} from "../../shell-server/config.ts";
+} from "../../../sdk/system/shell-server/config.ts";
 import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
 import { addSharedFolder, removeSharedFolder } from "./sharing-store.ts";
 

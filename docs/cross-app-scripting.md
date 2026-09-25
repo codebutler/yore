@@ -236,7 +236,7 @@ The Wren-facing API is unchanged in either world. That's the point.
 
 ```wren
 // Registry queries (no app target)
-import "scripting/apps" for App
+import "system/scripting/apps" for App
 
 App.list()               // → [{ "id": String, "label": String, "kind": String,
                          //      "isRunning": Bool, "category": String }, ...]
@@ -271,7 +271,7 @@ Calc.evaluate("2+2")                // ≡ App.tell("calc", "evaluate", "2+2")
 ### `Bus` — event subscription
 
 ```wren
-import "scripting/bus" for Bus
+import "system/scripting/bus" for Bus
 
 Bus.on(topic, fn)        // → id  (use to unsubscribe)
 Bus.off(id)              // unsubscribe one
@@ -294,7 +294,7 @@ Property access and methods round-trip through host calls, so each access
 is one async call:
 
 ```wren
-import "scripting/apps" for App
+import "system/scripting/apps" for App
 
 var w = App.windows("text")[0]
 w.app                    // → "text"
@@ -933,7 +933,7 @@ for (w in Filer.windows()) {
 ### Mail rule — auto-reply to alice
 
 ```wren
-import "scripting/bus" for Bus
+import "system/scripting/bus" for Bus
 
 Bus.on("mail.received", Fn.new {|msg|
   if (msg["from"] == "alice@example.com") {
@@ -969,7 +969,7 @@ a handle whose `.stop()` unsubscribes every wrapped `Bus.on`.)
 ### Quit every game
 
 ```wren
-import "scripting/apps" for App
+import "system/scripting/apps" for App
 
 for (a in App.list()) {
   if (a["kind"] == "game" && a["isRunning"]) App.quit(a["id"])
@@ -990,7 +990,7 @@ System.print(Calc.display())   // "4"
 ### Listen for any system topic (debugging)
 
 ```wren
-import "scripting/bus" for Bus
+import "system/scripting/bus" for Bus
 import "std/json" for JSON
 
 Bus.onAny(Fn.new {|topic, payload|

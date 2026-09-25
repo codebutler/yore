@@ -5,7 +5,7 @@
 // agnostic plumbing over { write, onData, resize, kill } — the seam V2 reuses.
 
 import { createShell } from "../../shell/index.ts";
-import { getKernel } from "../../kernel/bootstrap.ts";
+import { getKernel } from "../../../sdk/system/kernel/internal/bootstrap.ts";
 import {
   loadCoreutils,
   loadBusybox,
@@ -14,10 +14,10 @@ import {
   loadVim,
   loadCaBundle,
   makeWorkerBinRunner,
-} from "../../kernel/wasi/coreutils.ts";
-import { getSharedNetProvider } from "../../kernel/wasi/net-backend.ts";
+} from "../../../sdk/system/kernel/internal/wasi/coreutils.ts";
+import { getSharedNetProvider } from "../../../sdk/system/kernel/internal/wasi/net-backend.ts";
 import * as vfs from "../../../sdk/system/files.ts";
-import { installHostCommands } from "../../host-commands.ts";
+import { installHostCommands } from "../../../sdk/system/commands.ts";
 import { runSsh } from "../../ssh-client.ts";
 import { runPing } from "../../ping-command.ts";
 import { runIfconfig } from "../../ifconfig-command.ts";

@@ -40,7 +40,7 @@ import {
   setWindowRevert,
 } from "../../../sdk/system/windows/internal/window-policy-state.ts";
 import { pathLabel } from "./page-model.ts";
-import { clearDocumentContext } from "../../awareness-state.ts";
+import { clearDocumentContext } from "../../../sdk/system/awareness/internal/awareness-state.ts";
 import { type DocumentCfg } from "../../../sdk/system/documents.ts";
 import type * as ShareModule from "./share.ts";
 

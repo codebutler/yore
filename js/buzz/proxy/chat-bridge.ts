@@ -21,10 +21,10 @@ import {
   findPeerByPubkey,
   getByPubkey,
 } from "../presence.ts";
-import { on as busOn, emit as busEmit } from "../../bus.ts";
+import { on as busOn, emit as busEmit } from "../../../sdk/system/bus.ts";
 import { ensureBuzzService, releaseBuzzService, getLobbyActions, resolvePeer } from "../service.ts";
 import { SELF } from "../../network/index.ts";
-import { current as hostIdentity } from "../../identity.ts";
+import { current as hostIdentity } from "../../../sdk/system/identity.ts";
 import type { PeerTarget } from "../net.ts";
 import type { PresencePayload } from "../protocol.ts";
 import type { GuestIdentity } from "./guest-identity.ts";

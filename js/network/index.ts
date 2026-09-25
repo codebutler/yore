@@ -25,7 +25,7 @@
 // Modeled on screensaver-orchestrator.js: singleton service initialized
 // once from main.js, exports a small public API, manages its own state.
 
-import { property as busProperty, emit as busEmit } from "../bus.ts";
+import { property as busProperty, emit as busEmit } from "../../sdk/system/bus.ts";
 import * as trystero from "../../vendor/trystero/trystero.mjs";
 import { probeWebRtcConnectivity } from "../../sdk/platform/network-probe.ts";
 

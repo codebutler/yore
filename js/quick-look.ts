@@ -31,12 +31,12 @@ import { desktopEnvironment } from "../sdk/system/environment/internal/ui-enviro
 // full-viewport backdrop (flex-centering its content).
 
 import { readById, readBlob, readURL, list as vfsList, resolveAlias } from "../sdk/system/files.ts";
-import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "./icon-glyph.ts";
+import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../sdk/system/icons.ts";
 // Type-only (erased at compile time — no runtime toolkit import, so the
 // lazy-load boot-graph note above still holds): the render widgets are
 // semantic toolkit instances.
 import { detectEntry, type Detection } from "../sdk/system/files/internal/type-detect.ts";
-import { pushHandler } from "./keyboard.ts";
+import { pushHandler } from "../sdk/system/keyboard.ts";
 import { SCROLLBAR_CSS } from "../sdk/platform/renderer/base-styles.ts";
 
 // The slice of a VFS entry Quick Look reads (structural — entries come from

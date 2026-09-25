@@ -31,7 +31,7 @@
 // @ts-nocheck — build-time / test-only Node module (not part of the browser
 // SDK surface); imports node: builtins the browser-targeted tsconfig can't type.
 import { buildIso } from "../sdk/system/files/internal/iso-builder.ts";
-import { sha256Hex } from "../js/packages/verify.ts";
+import { sha256Hex } from "../sdk/system/packages/internal/verify.ts";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";

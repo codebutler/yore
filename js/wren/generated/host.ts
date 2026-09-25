@@ -4,28 +4,28 @@
 // Every generated module's host bindings. Imports the TypeScript modules
 // themselves (the DOM, the VFS): load it lazily, on the page thread.
 import type { ServiceBinding } from "../bindings/define.ts";
-import { bindings as m_clipboard } from "./clipboard/host.ts";
-import { bindings as m_identity } from "./identity/host.ts";
-import { bindings as m_notify } from "./notify/host.ts";
-import { bindings as m_scripting_apps } from "./scripting/apps/host.ts";
-import { bindings as m_scripting_bus } from "./scripting/bus/host.ts";
 import { bindings as m_std_font } from "./std/font/host.ts";
 import { bindings as m_std_time } from "./std/time/host.ts";
 import { bindings as m_std_timers } from "./std/timers/host.ts";
+import { bindings as m_system_clipboard } from "./system/clipboard/host.ts";
 import { bindings as m_system_dialog } from "./system/dialog/host.ts";
 import { bindings as m_system_files } from "./system/files/host.ts";
+import { bindings as m_system_identity } from "./system/identity/host.ts";
+import { bindings as m_system_notify } from "./system/notify/host.ts";
 import { bindings as m_system_prefs } from "./system/prefs/host.ts";
+import { bindings as m_system_scripting_apps } from "./system/scripting/apps/host.ts";
+import { bindings as m_system_scripting_bus } from "./system/scripting/bus/host.ts";
 
 export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
-  ...m_clipboard,
-  ...m_identity,
-  ...m_notify,
-  ...m_scripting_apps,
-  ...m_scripting_bus,
   ...m_std_font,
   ...m_std_time,
   ...m_std_timers,
+  ...m_system_clipboard,
   ...m_system_dialog,
   ...m_system_files,
+  ...m_system_identity,
+  ...m_system_notify,
   ...m_system_prefs,
+  ...m_system_scripting_apps,
+  ...m_system_scripting_bus,
 ];

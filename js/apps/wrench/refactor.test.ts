@@ -11,7 +11,7 @@ import { createLinkedSteps, type LinkableHistory } from "../../linked-history.ts
 import { createHistory } from "../../undo-history.ts";
 import { loadWrenLibrary, type WrenLibrary } from "../../wren/language/library.ts";
 import { createWrenLanguageService } from "../../wren/language/service.ts";
-import type { AppsRegistry } from "../../scripting/dictionary-model.ts";
+import type { AppsRegistry } from "../../../sdk/system/scripting/internal/dictionary-model.ts";
 import { applyCodeEditorEdits } from "../../../sdk/platform/renderer/code-editor-contract.ts";
 import { blankProject, parseProject, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
 import { bindProjectSync } from "./collab-sync.ts";

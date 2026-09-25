@@ -75,13 +75,13 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { WindowFrameKeyInfo } from "../../sdk/platform/renderer/window-frame-contract.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
-import { pushHandler } from "../keyboard.ts";
+import { pushHandler } from "../../sdk/system/keyboard.ts";
 import {
   getObstacleRects,
   getObstacleCellSet,
   fillObstacleMask,
   punchObstacle,
-} from "../desktop-obstacles.ts";
+} from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
 import type {
   ToyHost,
   ToyShellFrame,

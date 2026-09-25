@@ -8,7 +8,7 @@
 // builds a fresh instance per launch (the factory-closure rule).
 
 import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/std/signal.ts";
-import { current } from "../../identity.ts";
+import { current } from "../../../sdk/system/identity.ts";
 import { identiconSvg } from "../../../sdk/std/identicon.ts";
 import {
   getStatus,

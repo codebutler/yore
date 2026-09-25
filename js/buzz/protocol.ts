@@ -11,10 +11,10 @@
 // union.
 //
 // Signatures are BIP-340 Schnorr over the system Nostr secp identity
-// (see js/identity.ts). Peer invites use NIP-44 v2 over the same secp
+// (see sdk/system/identity.ts). Peer invites use NIP-44 v2 over the same secp
 // key; private rooms keep password-derived AES-GCM.
 
-import { signBytes, verifyBytes } from "../identity.ts";
+import { signBytes, verifyBytes } from "../../sdk/system/identity.ts";
 import { bytesToHex, hexToBytes } from "../../sdk/std/hex.ts";
 import { nip44 as nip44Raw } from "../../vendor/nostr-tools/nostr-tools.mjs";
 
@@ -174,7 +174,7 @@ export async function decryptFromPeer(
   }
   // Legacy AES-GCM hex envelope (pre-NIP-44 cutover) — still decryptable
   // so an in-flight invite from an older peer isn't silently dropped.
-  const { ecdhSharedSecret } = await import("../identity.ts");
+  const { ecdhSharedSecret } = await import("../../sdk/system/identity.ts");
   const bits = await ecdhSharedSecret(ourEcdhPrivKey, theirEcdhPubHex);
   const baseKey = await crypto.subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
   const key = await crypto.subtle.deriveKey(

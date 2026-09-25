@@ -115,9 +115,9 @@ async function readHostFile(path) {
   }, path);
 }
 const readClip = () =>
-  page.evaluate(async () => (await import("/js/clipboard.ts")).getClipboardText());
+  page.evaluate(async () => (await import("/sdk/system/clipboard.ts")).getClipboardText());
 const setClip = (t) =>
-  page.evaluate(async (v) => (await import("/js/clipboard.ts")).copyText(v), t);
+  page.evaluate(async (v) => (await import("/sdk/system/clipboard.ts")).copyText(v), t);
 
 // Gate: shell up AND /mnt/yore mounted (a ping write through the native 9p mount).
 let pinged = false;

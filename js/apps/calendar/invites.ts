@@ -11,7 +11,7 @@
 // preserved so future RSVPs reach the right calendar).
 
 import { sendEnvelope } from "../../mail/api.ts";
-import { on as busOn } from "../../bus.ts";
+import { on as busOn } from "../../../sdk/system/bus.ts";
 import { TOPIC_RECEIVED } from "../../mail/net.ts";
 import type { SignedMailEnvelope } from "../../mail/protocol.ts";
 import {
@@ -24,7 +24,7 @@ import {
 import {
   requireCurrent as currentMailIdentity,
   loadOrCreate as loadMailIdentity,
-} from "../../identity.ts";
+} from "../../../sdk/system/identity.ts";
 
 const INVITE_KIND = "calendar-invite";
 const RSVP_KIND = "calendar-rsvp";

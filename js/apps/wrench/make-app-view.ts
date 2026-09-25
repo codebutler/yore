@@ -1,6 +1,6 @@
 // The Make App dialog's body (F10) — widgets only. index.ts opens it in the
 // toolkit dialog (`customDialog`) on the IDE window and hands what comes back
-// to the droplet registry (js/scripting/droplets.ts, makeApp).
+// to the droplet registry (sdk/wren/droplets.ts, makeApp).
 //
 // VB6's Make EXE dialog is copied only where pc has a counterpart: the name
 // (the Start-menu label and file name), the icon, and where the app appears.

@@ -13,7 +13,7 @@ import {
   createWrenLanguageService,
   type WrenLanguageService,
 } from "../../wren/language/service.ts";
-import type { AppsRegistry } from "../../scripting/dictionary-model.ts";
+import type { AppsRegistry } from "../../../sdk/system/scripting/internal/dictionary-model.ts";
 import { parseProject, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
 import { eventClass, parseControlRef, wrenchLanguageProvider } from "./language-provider.ts";
 

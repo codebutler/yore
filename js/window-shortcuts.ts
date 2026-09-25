@@ -9,7 +9,7 @@ import { desktopEnvironment } from "../sdk/system/environment/internal/ui-enviro
 // Registered at app boot near the bottom of the broker stack: games and
 // menus push above this, so they only see the keys we don't claim.
 
-import { pushHandler, isTextInput } from "./keyboard.ts";
+import { pushHandler, isTextInput } from "../sdk/system/keyboard.ts";
 import { activateWindow, listWindowHandles } from "../sdk/system/windows/internal/index.ts";
 import { frameStateFor } from "../sdk/system/windows/internal/semantic-window.ts";
 import { minimizeWindow } from "../sdk/system/windows.ts";

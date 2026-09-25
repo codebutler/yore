@@ -2,7 +2,7 @@
 // classic Mac OS "Speech" panel: an Options popup switching between the
 // Voice page (voice picker + test button + rate slider) and the Talking
 // Alerts page (phrase/text checkboxes + delay slider). All state persists
-// through the js/tts prefs (preferredEngine/preferredRate/alertPrefs);
+// through the sdk/system/speech/internal prefs (preferredEngine/preferredRate/alertPrefs);
 // this window is a view onto them, so Text's Voice submenu and this panel
 // stay in sync.
 
@@ -29,9 +29,16 @@ import {
   setPreferredRate,
   RATE_MIN,
   RATE_MAX,
-} from "../../tts/index.ts";
-import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.ts";
-import { ALERT_PHRASES, alertPrefs, setAlertPrefs } from "../../tts/alerts.ts";
+} from "../../../sdk/system/speech.ts";
+import {
+  groupedEngines,
+  DEFAULT_ENGINE,
+} from "../../../sdk/system/speech/internal/voices/index.ts";
+import {
+  ALERT_PHRASES,
+  alertPrefs,
+  setAlertPrefs,
+} from "../../../sdk/system/speech/internal/alerts.ts";
 
 const SAMPLE_SENTENCE = "This is the system voice. The quick brown fox jumps over the lazy dog.";
 // The classic panel's discrete delay stops, as slider indexes.

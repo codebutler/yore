@@ -1,7 +1,7 @@
 // view.ts — Scribe's UI: toolbar, editor/REPL vertical split, Dictionary
 // sidebar (a SplitView, per the toolkit-app-porting rule), statusbar. Widget
 // construction + signal wiring only — VM/REPL state lives in store.ts,
-// document/save lifecycle in index.ts, and the Dictionary model in js/scripting/dictionary-model.ts. The editor is the
+// document/save lifecycle in index.ts, and the Dictionary model in sdk/system/scripting/internal/dictionary-model.ts. The editor is the
 // toolkit's own `CodeEditor` widget (CodeMirror wrapped, DOM-free from this
 // file's point of view) — no app-local DOM driver needed.
 
@@ -57,7 +57,7 @@ import {
   type DictGroup,
   type DictItem,
   type Snippet,
-} from "../../scripting/dictionary-model.ts";
+} from "../../../sdk/system/scripting/internal/dictionary-model.ts";
 import { APPS } from "../../../sdk/system/apps.ts";
 import type { MenuItem } from "../../../sdk/gui/menu.ts";
 import { createWrenLanguageService } from "../../wren/language/service.ts";

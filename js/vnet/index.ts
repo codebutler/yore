@@ -34,7 +34,7 @@ import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.
 import { resolveVmLabel } from "./vm-names.ts";
 import { adaptByteStream, type HostSocket } from "./host-socket.ts";
 import * as services from "./services.ts";
-import { emit } from "../bus.ts";
+import { emit } from "../../sdk/system/bus.ts";
 import { enableWan, type WanHandle } from "./wan/wan.ts";
 import {
   enableProxy,

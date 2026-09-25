@@ -30,7 +30,7 @@
 
 import { ensureOnline, getTrystero } from "../../network/index.ts";
 import { installPresenceProtocol } from "../../network/presence.ts";
-import { current as currentIdentity } from "../../identity.ts";
+import { current as currentIdentity } from "../../../sdk/system/identity.ts";
 import { syncBuzzRoom } from "./buzz-bridge.ts";
 
 const APP_ID = "yore-doom";

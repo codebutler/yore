@@ -5,7 +5,7 @@
 // audio module's mute/volume so the pet honours the player's mute toggle.
 
 import { isTabHidden } from "../../../sdk/platform/tab.ts";
-import { isMuted, getMasterVolume } from "../../audio.ts";
+import { isMuted, getMasterVolume } from "../../../sdk/system/audio.ts";
 
 // Minimal structural view of the vendored Tone.js surface this module uses.
 // The vendored bundle is untyped; every synth node here shares one shape.

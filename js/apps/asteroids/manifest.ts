@@ -1,6 +1,6 @@
 // Asteroids is app-only (no wallpaper twin). Claims the short URL
 // scheme `asteroids:` so links open the windowed app. See
-// js/url-schemes.js.
+// sdk/system/urls.js.
 export const appManifest = {
   label: "Asteroids",
   kind: "app",

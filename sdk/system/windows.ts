@@ -14,7 +14,7 @@ import {
 import { saveClusterOpenState } from "./windows/internal/cluster.ts";
 import { confirmDialog } from "./dialog.ts";
 import { isMobile } from "./environment/internal/mobile.ts";
-import { emit as busEmit } from "../../js/bus.ts";
+import { emit as busEmit } from "./bus.ts";
 import { closeEffect, cyberFx, fxEnabled } from "./appearance/internal/window-effects.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { WindowHandle } from "../platform/window.ts";

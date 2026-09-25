@@ -13,7 +13,7 @@ import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { createHistory } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../../sdk/system/documents.ts";
 import { readById, writeById, isWritablePath } from "../../../sdk/system/files.ts";
-import { notify } from "../../notify.ts";
+import { notify } from "../../../sdk/system/notify.ts";
 import { recalc } from "./formula.ts";
 import type { SheetViewHandle } from "./view.ts";
 import {

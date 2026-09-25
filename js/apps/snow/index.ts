@@ -15,10 +15,13 @@
 // CLAUDE.md's "third-party JS goes in as a script global" convention; its
 // type surface stays local to Snow below.
 
-import { registerLayer, type GridDrawState } from "../../canvas-grid.ts";
+import {
+  registerLayer,
+  type GridDrawState,
+} from "../../../sdk/system/wallpaper/internal/canvas-grid.ts";
 import { rgbColor } from "../../../sdk/gui/toolkit.ts";
-import { pushHandler } from "../../keyboard.ts";
-import { getObstacleRects } from "../../desktop-obstacles.ts";
+import { pushHandler } from "../../../sdk/system/keyboard.ts";
+import { getObstacleRects } from "../../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
 
 interface MatterVector {
   x: number;

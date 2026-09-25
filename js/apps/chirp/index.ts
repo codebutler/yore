@@ -4,8 +4,8 @@
 // <input> + @mention popover.
 
 import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
-import { on as busOn } from "../../bus.ts";
-import * as tray from "../../tray.ts";
+import { on as busOn } from "../../../sdk/system/bus.ts";
+import * as tray from "../../../sdk/system/tray.ts";
 import { start as netStart, stop as netStop } from "./service/net.ts";
 import { onDm } from "./service/dm.ts";
 import {

@@ -51,7 +51,7 @@ import {
   type PointerSample,
 } from "../../../../sdk/platform/input.ts";
 import type { Dispose } from "../../../../sdk/platform/lifecycle.ts";
-import { readSystemClipboard, writeSystemClipboardRaw } from "../../../clipboard.ts";
+import { readSystemClipboard, writeSystemClipboardRaw } from "../../../../sdk/system/clipboard.ts";
 import type {
   Backend,
   ImageAsset,

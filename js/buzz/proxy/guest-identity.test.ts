@@ -4,7 +4,7 @@ import {
   serializeGuestIdentity,
   restoreGuestIdentity,
 } from "./guest-identity.ts";
-import { verifyBytes, signBytes } from "../../identity.ts";
+import { verifyBytes, signBytes } from "../../../sdk/system/identity.ts";
 import { hexToBytes } from "../../../sdk/std/hex.ts";
 import { bytesToHex } from "../../../sdk/std/hex.ts";
 

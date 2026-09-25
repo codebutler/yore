@@ -1,9 +1,9 @@
 // @ts-nocheck
 import { test, expect, describe } from "bun:test";
 import { createShell } from "./index.ts";
-import { createKernel } from "../kernel/index.ts";
-import { MemVfs } from "../kernel/wasi/sync-vfs.ts";
-import { installHostCommands } from "../host-commands.ts";
+import { createKernel } from "../../sdk/system/kernel.ts";
+import { MemVfs } from "../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
+import { installHostCommands } from "../../sdk/system/commands.ts";
 
 const enc = (s) => new TextEncoder().encode(s);
 const dec = (b) => new TextDecoder().decode(b);

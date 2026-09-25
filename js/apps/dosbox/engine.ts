@@ -22,7 +22,7 @@
 // canvas cannot leave a guest button stuck.
 
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
-import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
+import { createSab, createServicer } from "../../../sdk/system/kernel/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
 import * as vfs from "../../../sdk/system/files.ts";

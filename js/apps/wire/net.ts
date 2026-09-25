@@ -5,7 +5,10 @@
 
 import { ensureOnline, getTrystero } from "../../network/index.ts";
 import { installPresenceProtocol } from "../../network/presence.ts";
-import { loadOrCreate as loadIdentity, current as currentIdentity } from "../../identity.ts";
+import {
+  loadOrCreate as loadIdentity,
+  current as currentIdentity,
+} from "../../../sdk/system/identity.ts";
 
 import * as peerState from "./peer-state.ts";
 import * as library from "./library.ts";

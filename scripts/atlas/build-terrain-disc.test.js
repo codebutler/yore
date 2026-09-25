@@ -1,7 +1,7 @@
 // scripts/atlas/build-terrain-disc.test.js
 import { test, expect } from "bun:test";
 import { packTerrainIso, VOLUME_LABEL } from "./build-terrain-disc.mjs";
-import { sha256Hex } from "../../js/packages/verify.ts";
+import { sha256Hex } from "../../sdk/system/packages/internal/verify.ts";
 
 // The full disc build shells out to tippecanoe + network Natural Earth fetches,
 // so it can't run headless. What we CAN test purely is the deterministic ISO

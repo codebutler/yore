@@ -15,9 +15,9 @@ import {
   add as addTray,
   update as updateTray,
   flashActivity as flashTrayActivity,
-} from "../tray.ts";
-import { notify, notifyProgress } from "../notify.ts";
-import { on as busOn } from "../bus.ts";
+} from "../../sdk/system/tray.ts";
+import { notify, notifyProgress } from "../../sdk/system/notify.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
 import type * as StatusWindowModule from "./status-window.ts";
 import { accentColor, foregroundColor, successColor, warningColor } from "../../sdk/gui/toolkit.ts";

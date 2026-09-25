@@ -26,7 +26,7 @@ import { bindingSignatures } from "../bindings/signatures.ts";
 import { ctorList, type AnyDesc, type MethodDesc } from "../bindings/define.ts";
 import { eventMethodName } from "../bindings/emit-wren.ts";
 import type { WrenType } from "../bindings/types.ts";
-import { listDictionaries } from "../../scripting/dictionary.ts";
+import { listDictionaries } from "../../../sdk/system/scripting/dictionary.ts";
 import type { LangClass, LangMember, LangMemberKind, LangParam, TypeRef } from "./types.ts";
 
 /** The module the scriptable apps' classes are imported from

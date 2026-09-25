@@ -23,22 +23,26 @@ import {
 } from "../../../sdk/system/windows.ts";
 import { onBrowserOffline, onVisibilityChange } from "../../../sdk/platform/lifecycle.ts";
 import { toggleAppVisibility, quitApp } from "../../../sdk/system/apps.ts";
-import { on as busOn, emit as busEmit } from "../../bus.ts";
+import { on as busOn, emit as busEmit } from "../../../sdk/system/bus.ts";
 import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import { add as addTray, remove as removeTray, update as updateTray } from "../../tray.ts";
+import {
+  add as addTray,
+  remove as removeTray,
+  update as updateTray,
+} from "../../../sdk/system/tray.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
-import { activityProp } from "../../activity.ts";
+import { activityProp } from "../../../sdk/system/awareness/internal/activity.ts";
 import {
   loadOrCreate as loadIdentity,
   current as currentIdentity,
   setProfile,
   setPref,
   setScreenName,
-} from "../../identity.ts";
+} from "../../../sdk/system/identity.ts";
 import { identiconSvg } from "../../../sdk/std/identicon.ts";
 import { ensureOnline, networkState, SELF } from "../../network/index.ts";
-import { autogenScreenName } from "../../screen-names.ts";
-import { screensaverActive } from "../../screensaver-orchestrator.ts";
+import { autogenScreenName } from "../../../sdk/system/identity/internal/screen-names.ts";
+import { screensaverActive } from "../../../sdk/system/screensaver.ts";
 import {
   getLobby,
   getLobbyActions,
@@ -344,7 +348,7 @@ export function create() {
   };
 
   async function addToAddressBook(pubkey: string, name: string): Promise<void> {
-    const ab = await import("../../address-book.ts");
+    const ab = await import("../../../sdk/system/contacts.ts");
     await ab.load();
     const existing = ab.findByBuddiesPubkey(pubkey);
     const card =

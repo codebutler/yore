@@ -18,8 +18,8 @@
 // Edition installs are OPTIONAL and user-driven (the toolbar edition menu →
 // loadEdition runs the Setup wizard on demand); launching Atlas never forces one.
 
-import { ensureDisc, CancelError } from "../../packages/install.ts";
-import { readMaybeGzText } from "../../packages/gz.ts";
+import { ensureDisc, CancelError } from "../../../sdk/system/packages.ts";
+import { readMaybeGzText } from "../../../sdk/system/packages/internal/gz.ts";
 import { readBlob, stat as vfsStat } from "../../../sdk/system/files.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
 import { readSetting, writeSetting } from "../../../sdk/platform/storage.ts";
@@ -29,7 +29,7 @@ export { CancelError };
 // ---- layer-source catalog ---------------------------------------------------
 // ONE declarative catalog of every map data source, in menu order. This is the
 // extension point for future datasets (another country's roads, another
-// region's hydrography): add a row here + a package in js/packages/registry.js
+// region's hydrography): add a row here + a package in sdk/system/packages/internal/registry.js
 // + a build script — no renderer or menu changes.
 //
 // Two kinds of row:

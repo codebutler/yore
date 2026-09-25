@@ -493,7 +493,7 @@ forms:
       // bill as it stands.
       import "system/files" for VFS
       import "system/dialog" for Dialog
-      import "clipboard" for Clipboard
+      import "system/clipboard" for Clipboard
 
       class BillSplitter is Form {
         Form_Load() {

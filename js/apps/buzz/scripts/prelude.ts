@@ -19,7 +19,7 @@
 // the chan + parsed args carried in the payload.
 
 export const PRELUDE = `
-import "scripting/bus" for Bus as ChatBus_
+import "system/scripting/bus" for Bus as ChatBus_
 
 class Chat {
   static msg(chan, text) { Host.callJSON("chat.msg", {"chan": chan, "text": text}) }

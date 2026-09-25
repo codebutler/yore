@@ -63,7 +63,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 
 import { customDialog } from "../../dialog.ts";
 import { loadPickerBrowseView } from "./file-picker-browse.ts";
-import { pushHandler, isTextInput } from "../../../../js/keyboard.ts";
+import { pushHandler, isTextInput } from "../../keyboard.ts";
 import type { KeySample } from "../../../platform/input.ts";
 // Type-only — erased at runtime, so the lazy-toolkit boot rule below holds.
 import type { Input as InputWidget } from "../../../gui/toolkit.ts";

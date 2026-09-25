@@ -15,10 +15,10 @@ import {
   onWindowClose,
 } from "../../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
-import type { AddressBookCard } from "../../address-book.ts";
+import type { AddressBookCard } from "../../../sdk/system/contacts.ts";
 import { showWindowGroup, destroyWindowGroup } from "../../../sdk/system/windows.ts";
 import { toggleAppVisibility, loadAppModule } from "../../../sdk/system/apps.ts";
-import { on as busOn, emit as busEmit } from "../../bus.ts";
+import { on as busOn, emit as busEmit } from "../../../sdk/system/bus.ts";
 import {
   moveToTrash,
   pathFor,
@@ -46,7 +46,10 @@ import {
   TOPIC_OUTBOX,
   TOPIC_ROSTER,
 } from "../../mail/net.ts";
-import { requireCurrent as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.ts";
+import {
+  requireCurrent as currentIdentity,
+  loadOrCreate as loadIdentity,
+} from "../../../sdk/system/identity.ts";
 import { signEnvelope, newMsgId } from "../../mail/protocol.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { createMailTray } from "./tray.ts";
@@ -247,7 +250,7 @@ export function create() {
     const pubkey = selectedEnv?.from || "";
     if (!isMailPubkey(pubkey)) return;
     const fromName = selectedEnv?.fromName || "";
-    const ab = await import("../../address-book.ts");
+    const ab = await import("../../../sdk/system/contacts.ts");
     await ab.load();
     const existing = ab.findByMailPubkey(pubkey);
     const cardsMod = (await loadAppModule("cards")) as {
@@ -410,7 +413,7 @@ export function create() {
     bounds: { left: number; bottom: number },
   ): Promise<void> {
     const me = currentIdentity();
-    const ab = await import("../../address-book.ts");
+    const ab = await import("../../../sdk/system/contacts.ts");
     await ab.load();
     const bookEntries = ab
       .getAll()
@@ -465,7 +468,7 @@ export function create() {
     if (res.saveName) {
       name = res.saveName;
       try {
-        const ab = await import("../../address-book.ts");
+        const ab = await import("../../../sdk/system/contacts.ts");
         await ab.load();
         const existing = ab.findByMailPubkey(hex);
         if (existing) await ab.upsert({ id: existing.id, title: name });

@@ -1,7 +1,7 @@
 // js/apps/chirp/service/net.ts — Chirp networking via js/nostr/ (NDK or ?mocknostr=1).
 // No Trystero. Maps NIP-01 ↔ ChirpEvent for the existing UI store.
 
-import { loadOrCreate, current } from "../../../identity.ts";
+import { loadOrCreate, current } from "../../../../sdk/system/identity.ts";
 import {
   ensureNostr,
   type NostrFilter,
@@ -20,7 +20,7 @@ import {
   setLastReadTs,
 } from "./store.ts";
 import { getBlocks, getFollows, setFollows, setBookmarks, TOPIC_BLOCKS_CHANGED } from "./lists.ts";
-import { on as busOn } from "../../../bus.ts";
+import { on as busOn } from "../../../../sdk/system/bus.ts";
 import {
   NIP,
   noteToChirpEvent,

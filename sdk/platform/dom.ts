@@ -162,7 +162,7 @@ const NOOP_STREAM_CTL: PointerStreamCtl = { capture: () => {} };
 // path's first node (`composedPath()[0]`), NOT `e.target`: an app body renders
 // inside a shadow root, so by capture-phase the target has retargeted to the
 // shadow host and an inner input/textarea/contenteditable would look non-text.
-// Mirrors js/keyboard.ts's `isTextInput` (which platform can't import — that's
+// Mirrors sdk/system/keyboard.ts's `isTextInput` (which platform can't import — that's
 // a js/ program module), inlined here so the cast to a DOM node lives at the
 // platform boundary alone.
 export function eventInText(e: Event): boolean {

@@ -57,7 +57,7 @@ async function dismissChrome() {
 await dismissChrome();
 
 const prep = await page.evaluate(async () => {
-  const { setServingEnabled, getStatus } = await import("/js/shell-server/index.ts");
+  const { setServingEnabled, getStatus } = await import("/sdk/system/shell-server.ts");
   const vnet = await import("/js/vnet/index.ts");
   const sockets = await import("/js/socket.ts");
   setServingEnabled(true);
@@ -128,7 +128,7 @@ for (let i = 0; i < 60; i++) {
       w: w.offsetWidth,
       h: w.offsetHeight,
     }));
-    const { getStatus } = await import("/js/shell-server/index.ts");
+    const { getStatus } = await import("/sdk/system/shell-server.ts");
     return { wins, sessions: getStatus().sessions.length };
   });
   console.log(

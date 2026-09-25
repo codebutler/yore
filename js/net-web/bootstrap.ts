@@ -7,7 +7,7 @@
 
 import { getState, ensureOnline, networkState } from "../network/index.ts";
 import { registerService, notifyServicesChanged } from "../../sdk/system/apps.ts";
-import { emit as busEmit } from "../bus.ts";
+import { emit as busEmit } from "../../sdk/system/bus.ts";
 import {
   getWebIdentity,
   servingEnabledProp,

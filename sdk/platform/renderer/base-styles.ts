@@ -716,7 +716,7 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
    Quick Launch, and the Start menu. Surfaces tune dimensions via
    CSS vars; the structural rules (position, flex centering, composed
    overlay positioning, alias/shared corner-badge anchor) all live here.
-   Pair with \`createGlyph\` in js/icon-glyph.js for the JS side. */
+   Pair with \`createGlyph\` in sdk/system/icons.js for the JS side. */
 .yore-glyph {
   --yore-glyph-size: ${GLYPH_DEFAULTS.box}px;
   --yore-glyph-icon: ${GLYPH_DEFAULTS.icon}px;

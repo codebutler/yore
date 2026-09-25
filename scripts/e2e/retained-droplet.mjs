@@ -34,7 +34,7 @@ try {
         "}",
       ].join("\n"),
     });
-    const droplets = await import("/js/scripting/droplets.ts");
+    const droplets = await import("/sdk/wren/droplets.ts");
     await droplets.runWrenEntry(entry);
   });
 

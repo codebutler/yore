@@ -22,8 +22,8 @@ import { CTL_PORT, type CtlSeams } from "./guest-ctl/protocol.ts";
 import { serveNinePTcp, NINEP_TCP_PORT } from "./ninep-tcp.ts";
 import { openApp, APPS } from "../sdk/system/apps.ts";
 import { openEntry } from "../sdk/system/files/internal/file-opener.ts";
-import { copyText, getClipboardText } from "./clipboard.ts";
-import { notify } from "./notify.ts";
+import { copyText, getClipboardText } from "../sdk/system/clipboard.ts";
+import { notify } from "../sdk/system/notify.ts";
 import * as vfs from "../sdk/system/files.ts";
 import { unregisterService } from "./vnet/services.ts";
 

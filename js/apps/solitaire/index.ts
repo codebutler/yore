@@ -7,7 +7,7 @@
 // the widget owns every element.)
 
 import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
-import { notify, type Notification } from "../../notify.ts";
+import { notify, type Notification } from "../../../sdk/system/notify.ts";
 import { makeHistory } from "../../card-engine/history.ts";
 import { isMuted, setMuted, play as sfx } from "../../card-engine/sfx.ts";
 import {

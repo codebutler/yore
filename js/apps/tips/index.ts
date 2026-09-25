@@ -3,7 +3,7 @@
 // gate-checked). Singleton utility window.
 //
 // openUrl is the boot-time entry: the Startup alias targets `tips:startup`
-// (js/url-schemes.js), so a login launch lands here — same as Stickies. Both
+// (sdk/system/urls.js), so a login launch lands here — same as Stickies. Both
 // paths just open the tip window; onShow re-syncs the checkbox with the
 // filesystem (the user may have deleted the alias in Filer in the meantime).
 

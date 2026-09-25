@@ -9,9 +9,12 @@
 
 import { describe, test, expect } from "bun:test";
 import { createMacTcpServicer } from "./mactcp-servicer.ts";
-import type { NetBackend, SockStream } from "../../kernel/wasi/net-bridge.ts";
+import type {
+  NetBackend,
+  SockStream,
+} from "../../../sdk/system/kernel/internal/wasi/net-bridge.ts";
 
-// Ring layout — MUST match js/kernel/wasi/futex.ts (and mactcp_bridge.cpp).
+// Ring layout — MUST match sdk/system/kernel/futex.ts (and mactcp_bridge.cpp).
 const I_TURN = 0,
   I_OP = 1,
   I_STATUS = 2,

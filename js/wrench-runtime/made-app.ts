@@ -1,6 +1,6 @@
 // A made app (F10): a Wrench project that Make App turned into a droplet,
 // launched straight into run mode with no IDE. The droplet registry
-// (js/scripting/droplets.ts) registers each `.wrench` file in the Droplets
+// (sdk/wren/droplets.ts) registers each `.wrench` file in the Droplets
 // folder with this module; a shipped app can use it the same way.
 //
 // Lifecycle mapping (registry ↔ run):
@@ -23,7 +23,7 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import { startRun, type RunCallbacks, type RunHandle, type RunInfo } from "./runtime.ts";
 import { parseProject, type ProjectDoc } from "./project-model.ts";
 import { pathFor, readById } from "../../sdk/system/files.ts";
-import { dropletStem } from "../scripting/droplet-manifest.ts";
+import { dropletStem } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
 import { quitApp } from "../../sdk/system/apps.ts";
 import { hideWindowGroup, showWindowGroup } from "../../sdk/system/windows.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";

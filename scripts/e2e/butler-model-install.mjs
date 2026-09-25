@@ -48,7 +48,7 @@ await page.goto(`${BASE}/?user=Tester`, { waitUntil: "networkidle" });
 
 // ---- install through the real wizard ----
 await page.evaluate((pkgId) => {
-  window.__install = import("/js/packages/install.ts").then((m) => m.ensurePackage(pkgId));
+  window.__install = import("/sdk/system/packages.ts").then((m) => m.ensurePackage(pkgId));
 }, PKG);
 await page.waitForSelector(`${WIN} [aria-label="Installer welcome"]:not([hidden])`, {
   timeout: 15000,
@@ -63,7 +63,7 @@ console.log("install: OK");
 
 // ---- every manifest key present in the Cache API, sizes spot-checked ----
 const report = await page.evaluate(async (pkgId) => {
-  const manifest = (await import(`/js/packages/manifests/${pkgId}.js`)).default;
+  const manifest = (await import(`/sdk/system/packages/internal/manifests/${pkgId}.js`)).default;
   const missing = [];
   let sized = 0;
   for (const f of manifest.files) {
@@ -72,9 +72,9 @@ const report = await page.evaluate(async (pkgId) => {
     if (!r) missing.push(f.key);
     else if ((await r.blob()).size === f.bytes) sized++;
   }
-  const { filesStatus } = await import("/js/packages/files-install.ts");
-  const { cacheFileStore } = await import("/js/packages/file-store.ts");
-  const { getPackage } = await import("/js/packages/registry.ts");
+  const { filesStatus } = await import("/sdk/system/packages/internal/files-install.ts");
+  const { cacheFileStore } = await import("/sdk/system/packages/internal/file-store.ts");
+  const { getPackage } = await import("/sdk/system/packages/internal/registry.ts");
   const st = await filesStatus(getPackage(pkgId), manifest, cacheFileStore());
   return { total: manifest.files.length, missing, sized, state: st.state };
 }, PKG);
@@ -94,7 +94,7 @@ const ms = await page.evaluate(async (pkgId) => {
     return realFetch(u, ...a);
   };
   const t0 = performance.now();
-  await (await import("/js/packages/install.ts")).ensurePackage(pkgId);
+  await (await import("/sdk/system/packages.ts")).ensurePackage(pkgId);
   window.fetch = realFetch;
   return Math.round(performance.now() - t0);
 }, PKG);
@@ -119,10 +119,10 @@ console.log("butler wizard + cancel status: OK");
 
 // ---- remove drops every key ----
 const left = await page.evaluate(async (pkgId) => {
-  const manifest = (await import(`/js/packages/manifests/${pkgId}.js`)).default;
-  const { removeFiles } = await import("/js/packages/files-install.ts");
-  const { cacheFileStore } = await import("/js/packages/file-store.ts");
-  const { getPackage } = await import("/js/packages/registry.ts");
+  const manifest = (await import(`/sdk/system/packages/internal/manifests/${pkgId}.js`)).default;
+  const { removeFiles } = await import("/sdk/system/packages/internal/files-install.ts");
+  const { cacheFileStore } = await import("/sdk/system/packages/internal/file-store.ts");
+  const { getPackage } = await import("/sdk/system/packages/internal/registry.ts");
   await removeFiles(getPackage(pkgId), manifest, cacheFileStore());
   let present = 0;
   for (const f of manifest.files) {

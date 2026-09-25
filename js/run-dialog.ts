@@ -12,17 +12,21 @@ import { semanticWindowForHandle } from "../sdk/system/windows/internal/semantic
 // The suggestion UI is loaded lazily on first open so arming the global F2
 // handler does not construct or evaluate the popup engine.
 
-import { pushHandler, isTextInput } from "./keyboard.ts";
+import { pushHandler, isTextInput } from "../sdk/system/keyboard.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import type { ListboxHandle } from "../sdk/gui/toolkit.ts";
-import type { GlyphIcon, GlyphSpec, glyphForEntry as glyphForEntryFn } from "./icon-glyph.ts";
+import type {
+  GlyphIcon,
+  GlyphSpec,
+  glyphForEntry as glyphForEntryFn,
+} from "../sdk/system/icons.ts";
 import type { VfsEntry } from "../sdk/system/files/internal/entries.ts";
 import { mountWindow } from "../sdk/system/windows/mount.ts";
 import { APPS, openApp, loadAppModule } from "../sdk/system/apps.ts";
 import { stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
 import { openEntry } from "../sdk/system/files/internal/file-opener.ts";
-import { glyphForEntry, glyphFromName } from "./icon-glyph.ts";
-import { parseSchemeUrl, hasScheme, dispatchUrl } from "./url-schemes.ts";
+import { glyphForEntry, glyphFromName } from "../sdk/system/icons.ts";
+import { parseSchemeUrl, hasScheme, dispatchUrl } from "../sdk/system/urls.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
 import { hasOpenModalLayer } from "../sdk/platform/shell-state.ts";
 import { viewport } from "../sdk/platform/viewport.ts";

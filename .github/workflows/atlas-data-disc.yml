@@ -11,9 +11,9 @@
 #   3. upload it to R2 at pc-packages/atlas-data/<version>.iso, and
 #   4. publish the channel pointer pc-packages/atlas-data/latest.json (version +
 #      digest) to R2 — served no-cache by the Worker. atlas-data is a CHANNEL
-#      package (js/packages/channel.js): the app resolves the live version/
+#      package (sdk/system/packages/internal/channel.js): the app resolves the live version/
 #      digest from latest.json at runtime, so a republish is PURE R2 writes —
-#      no commit back to js/packages/registry.js, no gh-pages redeploy, no push
+#      no commit back to sdk/system/packages/internal/registry.js, no gh-pages redeploy, no push
 #      race (#297). The committed seed (test-fixtures/atlas-data.iso) is only
 #      the offline fallback.
 #

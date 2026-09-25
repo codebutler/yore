@@ -19,15 +19,15 @@ import {
   loadVim,
   loadCaBundle,
   makeWorkerBinRunner,
-} from "../kernel/wasi/coreutils.ts";
-import { getSharedNetProvider } from "../kernel/wasi/net-backend.ts";
-import { createSab, createServicer, raiseSignal } from "../kernel/wasi/futex.ts";
-import { createHostCommands } from "../host-commands.ts";
+} from "../../sdk/system/kernel/internal/wasi/coreutils.ts";
+import { getSharedNetProvider } from "../../sdk/system/kernel/internal/wasi/net-backend.ts";
+import { createSab, createServicer, raiseSignal } from "../../sdk/system/kernel/futex.ts";
+import { createHostCommands } from "../../sdk/system/commands.ts";
 import { runSsh } from "../ssh-client.ts";
 import { runPing } from "../ping-command.ts";
 import { runIfconfig } from "../ifconfig-command.ts";
 import { createModuleWorker } from "../make-worker.ts";
-import { LineDiscipline } from "../tty/line-discipline.ts";
+import { LineDiscipline } from "../../sdk/system/kernel/internal/tty/line-discipline.ts";
 import { createReadline } from "../shell/readline.ts";
 import { tryParse, initParser } from "../shell/parser.ts";
 import * as vfs from "../../sdk/system/files.ts";
@@ -242,7 +242,7 @@ export async function openShSession(
 
   // Build the runner used by spawnApplet. Each ash tab gets its own runner
   // instance pointing at the same packages + async VFS. Desktop host commands
-  // (`open`, `quit` — js/host-commands.js, #106 item 5) resolve FIRST: ash
+  // (`open`, `quit` — sdk/system/commands.js, #106 item 5) resolve FIRST: ash
   // routes every non-builtin through yore_spawn, so a JS-implemented command in
   // the spawn path gives the sandboxed shell desktop reach with no new bridge
   // ops — and it works inside pipelines and `$()`, which a builtin can't.
@@ -1412,7 +1412,7 @@ export async function openShSession(
       // which is meaningless with no foreground job.
       if (!ld.canonical || currentSink !== ashQueue) {
         // Same narrowing LineDiscipline.write needs everywhere it's called
-        // with caller-supplied bytes — see js/tty/pty.ts's `master.write`.
+        // with caller-supplied bytes — see sdk/system/kernel/internal/tty/pty.ts's `master.write`.
         ld.write(bytes as Uint8Array<ArrayBuffer>);
         return;
       }

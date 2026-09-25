@@ -106,7 +106,7 @@ import { loadGeom, saveGeom } from "../../sdk/system/windows/internal/window-geo
 import { installAuxiliaryTitleMenu } from "../../sdk/system/documents.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { createRunMenus, menuHosts, menuMethod, type RunMenu } from "./run-menus.ts";
-import { beep } from "../audio.ts";
+import { beep } from "../../sdk/system/audio.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
 import { destroyWindowGroup, showWindowGroup } from "../../sdk/system/windows.ts";

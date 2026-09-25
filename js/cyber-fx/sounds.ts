@@ -1,7 +1,7 @@
 // Cyber FX sound scheme: window + Start-menu bus topics → short cues.
 // Subscribes once; reads the pref per event so the Appearance toggle needs
 // no reinstall.
-import { on } from "../bus.ts";
+import { on } from "../../sdk/system/bus.ts";
 import { playSystemTone, primeAudioForGesture } from "../../sdk/platform/audio.ts";
 import {
   TOPIC_BEFORE_CLOSE,

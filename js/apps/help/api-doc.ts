@@ -241,7 +241,7 @@ export function moduleApiMarkdown({
 
 // Linkify inline-code mentions of known API tokens into `help://` links —
 // the MSDN deep cross-referencing. `map` is token → help value (e.g.
-// "bus.js" → "sysapi:js/bus.js", "mountWindow" → "sysapi:sdk/system/windows/mount.js").
+// "bus.js" → "sysapi:sdk/system/bus.js", "mountWindow" → "sysapi:sdk/system/windows/mount.js").
 // Only single-backtick inline code is touched, and fenced code blocks are
 // skipped, so signatures/examples aren't rewritten. Tokens that are already
 // part of a markdown link are left alone.

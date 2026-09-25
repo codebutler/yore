@@ -9,7 +9,7 @@ name: Rebuild Gecko engine disc
 #   3. upload pc-packages/gecko/<version>.iso  (immutable, versioned)
 #   4. publish the channel pointer pc-packages/gecko/latest.json
 #
-# `gecko` is a CHANNEL package: js/packages/channel.js resolves the live version
+# `gecko` is a CHANNEL package: sdk/system/packages/internal/channel.js resolves the live version
 # + digest from latest.json at runtime, so a republish is PURE R2 writes — no
 # commit back to registry.ts, no redeploy. The version always auto-bumps from
 # the live pointer, so a rebuild can never overwrite an existing object.

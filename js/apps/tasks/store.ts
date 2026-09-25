@@ -23,7 +23,7 @@ import {
   appFolderIcon,
   watch as vfsWatch,
 } from "../../../sdk/system/files.ts";
-import { emit as busEmit, on as busOn } from "../../bus.ts";
+import { emit as busEmit, on as busOn } from "../../../sdk/system/bus.ts";
 
 // The canonical task shape — the view imports this type.
 export interface Task {

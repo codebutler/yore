@@ -22,7 +22,7 @@ import {
 import type { WrenCallback } from "../wren/bindings/types.ts";
 import { wrenLiteral } from "../wren/bindings/dispatch.ts";
 import { VFS } from "../wren/generated/system/files/VFS.ts";
-import { Clipboard } from "../wren/generated/clipboard/Clipboard.ts";
+import { Clipboard } from "../wren/generated/system/clipboard/Clipboard.ts";
 import { Dialog } from "../wren/generated/system/dialog/Dialog.ts";
 import { Date as DateDesc } from "../wren/generated/std/time/Date.ts";
 import { Timer } from "../wren/generated/std/timers/Timer.ts";

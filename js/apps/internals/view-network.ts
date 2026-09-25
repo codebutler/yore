@@ -24,7 +24,7 @@ import {
   clearMessageLog,
   TOPIC_NETWORK_MESSAGE,
 } from "../../network/index.ts";
-import { on } from "../../bus.ts";
+import { on } from "../../../sdk/system/bus.ts";
 import {
   formatBytes,
   formatAgo,

@@ -1,0 +1,19 @@
+scripts/check-sharedjs-dom.mjs
+  s_ca94d9dc215e2f::t_7b355b38afb362 78-79,83-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "75e94dea2d881f9284fb15ef8c616bec6bcba105",
+  "prompts": {},
+  "sessions": {
+    "s_ca94d9dc215e2f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "276f8c5b-9bde-4669-86d9-8d8c3755efa4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

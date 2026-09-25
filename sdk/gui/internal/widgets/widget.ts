@@ -423,10 +423,22 @@ export class Widget extends WidgetNode {
     return this;
   }
 
-  /** The widget's text: a string, or styled runs
-   *  (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts).
-   *  Paragraph settings — alignment, line spacing, wrapping — stay on the
-   *  widget. */
+  /**
+   * The widget's text: a string, or styled runs
+   * (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts).
+   * Paragraph settings — alignment, line spacing, wrapping — stay on the
+   * widget.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Label
+   * import "gui/styled-text" for Run
+   * import "std/color" for Color
+   * var status = Label.new("")
+   * status.text = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]
+   * System.print(status.text) //> Saved report.txt — 3 warnings
+   * ```
+   */
   text(value: StyledContent): this {
     const { text, styled } = lowerStyledText(value);
     return this.content({ text, styledText: styled });

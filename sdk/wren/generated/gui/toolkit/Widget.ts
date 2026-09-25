@@ -9,6 +9,7 @@ import { Length } from "./Length.ts";
 import { PressSample } from "./PressSample.ts";
 import { Rect } from "./Rect.ts";
 import { RightClickSample } from "./RightClickSample.ts";
+import { Run } from "../styled-text/Run.ts";
 import { ThemeColor } from "./ThemeColor.ts";
 import { WidgetFocusChangeEvent } from "./WidgetFocusChangeEvent.ts";
 import { WidgetHoverChangeEvent } from "./WidgetHoverChangeEvent.ts";
@@ -26,9 +27,12 @@ export const Widget = defineClass("Widget", {
   extends: WidgetNode,
   props: {
     text: prop(
-      t.oneOf(t.string, t.list(t.string)),
+      t.oneOf(t.string, t.handle(Run), t.list(t.oneOf(t.string, t.handle(Run)))),
       'The widget\'s text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.',
-      { wren: { get: "return this.getText()", set: "this.text(value)" } },
+      {
+        wren: { get: "return this.getText()", set: "this.text(value)" },
+        docs: '```wren\nimport "gui/toolkit" for Label\nimport "gui/styled-text" for Run\nimport "std/color" for Color\nvar status = Label.new("")\nstatus.text = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]\nSystem.print(status.text) //> Saved report.txt — 3 warnings\n```',
+      },
     ),
     hidden: prop(
       t.bool,
@@ -64,10 +68,13 @@ export const Widget = defineClass("Widget", {
       },
     ),
     text: method(
-      { value: t.oneOf(t.string, t.list(t.string)) },
+      { value: t.oneOf(t.string, t.handle(Run), t.list(t.oneOf(t.string, t.handle(Run)))) },
       t.void,
       'The widget\'s text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.',
-      { fluent: true },
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Label\nimport "gui/styled-text" for Run\nimport "std/color" for Color\nvar status = Label.new("")\nstatus.text = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]\nSystem.print(status.text) //> Saved report.txt — 3 warnings\n```',
+      },
     ),
     getText: method(
       {},
@@ -309,7 +316,7 @@ export const Widget = defineClass("Widget", {
       {
         color: t.value(ThemeColor),
         width: t.optional(t.num),
-        pattern: t.optional(t.enum(["solid", "dashed", "dotted"])),
+        pattern: t.optional(t.enum(["solid", "dotted", "dashed"])),
       },
       t.void,
       'Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".',

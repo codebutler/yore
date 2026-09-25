@@ -1,0 +1,59 @@
+.claude/rules/gui-apps.md
+  s_1b081864709a96::t_4a97f46093378b 297-300
+  s_1b081864709a96::t_6e4c2e897bac8b 286-296,301,307
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_1b081864709a96::t_349c9612dd2ae6 564
+  s_1b081864709a96::t_1d3a5db31b1366 562-563,565
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_349c9612dd2ae6 243
+sdk/gui/internal/widgets/widget.ts
+  s_1b081864709a96::t_4a97f46093378b 2154-2157
+docs/superpowers/plans/2026-09-25-wrench-g1.md
+  s_1b081864709a96::t_6e4c2e897bac8b 206-207
+  s_1b081864709a96::t_c2ff3d7151c0ad 211-227
+sdk/wren/runtime/run-view.test.ts
+  s_1b081864709a96::t_633855094b797a 105-135
+sdk/wren/runtime/run-view.ts
+  s_1b081864709a96::t_a81fb50c4da1d4 2-4,11-12,15,27,56,209-228,233-236,254-255,280-296,300-301,320,344,346,350,357-359,363-371,373,379-384,423-425,434-436,449,634-638
+  s_1b081864709a96::t_19bfd14241118f 229-232,474-476
+sdk/platform/renderer/dom-renderer.ts
+  s_1b081864709a96::t_7b3499d8fd2c2e 2941-2947,2982-2992,3001
+sdk/wren/runtime/controls/dblclick.test.ts
+  s_1b081864709a96::t_ccc4a9ad44fadd 79-80,82-84,88-90
+sdk/wren/runtime/controls/filelists.ts
+  s_1b081864709a96::t_b3d17785c2efd7 139,256
+sdk/wren/runtime/controls/flowboxes.ts
+  s_1b081864709a96::t_2c2cf8a539a7e3 11,98-101,105,112,119-122,125
+sdk/wren/runtime/controls/groupbox.ts
+  s_1b081864709a96::t_7447bce9f3c061 5,44-49,56-57,66,70-71
+sdk/wren/runtime/controls/image.ts
+  s_1b081864709a96::t_54dd374b565e18 90
+sdk/wren/runtime/controls/label.ts
+  s_1b081864709a96::t_e5028f50ad3d6a 89
+sdk/wren/runtime/controls/listbox.ts
+  s_1b081864709a96::t_75f7263d1bede8 82
+sdk/wren/runtime/controls/picturebox.ts
+  s_1b081864709a96::t_cd41760c0e7cdf 95-99,114,161-162,165,174-175
+sdk/wren/runtime/controls/types.ts
+  s_1b081864709a96::t_2aed27ffa2a872 84-86
+sdk/wren/runtime/flow-host.ts
+  s_1b081864709a96::t_5aeacc1d2bc3c9 1,6,10,18-23,26,28,31-38,41,44,47-53
+sdk/wren/runtime/print-view.ts
+  s_1b081864709a96::t_18d5a08d48fd90 34,54-55,62,68-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d46ee85dea2694b2d21a0b03139c99f6d9a6804d",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

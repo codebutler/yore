@@ -380,7 +380,10 @@ class ProcessRecord {
   timeouts: Set<number>;
   frames: Set<() => void>;
   teardowns: Set<() => void>;
-  _quitting: boolean;
+  // Set while quitApp runs on this record; settles when the quit ends —
+  // cancelled (the record stays) or torn down (the record is gone). loadApp
+  // waits on it so a relaunch never reuses a dying instance (see quitApp).
+  quitting: Promise<void> | null;
 
   constructor(id: string, entry: AppManifest | undefined) {
     this.id = id;
@@ -393,7 +396,7 @@ class ProcessRecord {
     this.timeouts = new Set();
     this.frames = new Set();
     this.teardowns = new Set();
-    this._quitting = false; // guards quitApp re-entrancy (see quitApp)
+    this.quitting = null;
   }
   hasLiveWindow() {
     // A window is "live" if it's both still mounted in the DOM and not
@@ -615,6 +618,10 @@ function isLoaded(id: string) {
 // just return the module. Both shapes flow through the same callers
 // (mod.show(...), mod.isVisible(), etc.).
 async function loadApp(id: string) {
+  // A launch during a quit waits for the quit to settle: cancelled → the same
+  // instance is shown; completed → a fresh generation is created. Loop, since
+  // another quit may start while this one is being awaited.
+  for (let q = processes.get(id)?.quitting; q; q = processes.get(id)?.quitting) await q;
   const rec = ensureRecord(id);
   if (rec.instance) return rec.instance;
   if (!rec.module) {
@@ -633,9 +640,18 @@ async function loadApp(id: string) {
 // resource, stop a visual if applicable, and drop the record. Shared by
 // killApp (forceful) and quitApp (after the close flow's prompts have
 // all been confirmed).
+//
+// Teardown is scoped to a RECORD, never re-resolved by id: a deferred
+// teardown (quitApp's fade) or a late window-closed signal must not hit a
+// newer generation of the same app that launched in the meantime. A record
+// that is no longer current has already been torn down — no-op.
 function teardownApp(id: string) {
   const rec = processes.get(id);
-  if (!rec) return;
+  if (rec) teardownRecord(rec);
+}
+function teardownRecord(rec: ProcessRecord) {
+  const id = rec.id;
+  if (processes.get(id) !== rec) return;
   try {
     rec.instance?.onQuit?.();
   } catch (e) {
@@ -662,31 +678,42 @@ function teardownApp(id: string) {
 // closed, teardownApp flushes onQuit() and sweeps the leftover footprint
 // (tray icon, timers, listeners) and drops the record.
 //
-// _quitting guards re-entrancy: amp wires onClose: () => quitApp('amp'),
+// rec.quitting guards re-entrancy: amp wires onClose: () => quitApp('amp'),
 // so closeWindow → close policy → quitApp would loop forever otherwise.
-// The inner call no-ops; the outer quit's teardownApp removes the window.
+// The inner call no-ops; the outer quit's teardown removes the window.
+//
+// Relaunch ordering: rec.quitting stays set from the first close until the
+// deferred teardown, and loadApp waits on it. So an openApp issued mid-quit
+// (while a prompt is up, or during the fade) runs strictly after this quit
+// settles — it either finds the cancelled app still running or builds a
+// fresh generation — and can never hand the dying instance a show() that
+// the teardown then undoes. The promise resolves after the teardown, so
+// `await quitApp(id)` means the app is fully gone (or the user cancelled).
 export async function quitApp(id: string) {
   const rec = processes.get(id);
-  if (!rec || rec._quitting) return;
-  rec._quitting = true;
-  // Lead/ungrouped windows only — closeWindow handles cluster members.
-  const leads = systemWindowHandles(id).filter((w) => !w.group() || w.clusterLead());
-  for (const w of leads) {
-    let closed = false;
-    try {
-      closed = await closeWindow(w);
-    } catch (e) {
-      console.error("[registry] quit close threw:", id, e);
+  if (!rec || rec.quitting) return;
+  let settle!: () => void;
+  rec.quitting = new Promise<void>((resolve) => (settle = resolve));
+  try {
+    // Lead/ungrouped windows only — closeWindow handles cluster members.
+    const leads = systemWindowHandles(id).filter((w) => !w.group() || w.clusterLead());
+    for (const w of leads) {
+      let closed = false;
+      try {
+        closed = await closeWindow(w);
+      } catch (e) {
+        console.error("[registry] quit close threw:", id, e);
+      }
+      if (!closed) return; // user cancelled → abort, the app keeps running
     }
-    if (!closed) {
-      rec._quitting = false;
-      return;
-    } // user cancelled → abort
+    // All windows closed. Defer the teardown by the close-flow fade so the
+    // window finishes animating out before sweepRecord yanks it from the DOM.
+    await new Promise((resolve) => setTimeout(resolve, SHOW_HIDE_MS));
+    teardownRecord(rec);
+  } finally {
+    rec.quitting = null;
+    settle();
   }
-  // All windows closed. Defer the teardown by the close-flow fade so the
-  // window finishes animating out before sweepRecord yanks it from the DOM.
-  // (_quitting stays true through the defer; teardownApp drops the record.)
-  setTimeout(() => teardownApp(id), SHOW_HIDE_MS);
 }
 
 // Auto-quit hook: after a window closes (destroyed via × / destroyWindowGroup,
@@ -703,7 +730,11 @@ export async function quitApp(id: string) {
 // staleness is on the app to fix.
 export function maybeQuit(id: string) {
   const rec = processes.get(id);
-  if (!rec) return;
+  if (rec) maybeQuitRecord(rec);
+}
+function maybeQuitRecord(rec: ProcessRecord) {
+  const id = rec.id;
+  if (processes.get(id) !== rec) return; // already torn down (a later generation may run)
   if (rec.keepsRunning()) return;
   try {
     rec.instance?.onQuit?.();
@@ -1006,11 +1037,18 @@ function unloadVisual(id: string) {
 // cycles. Hidden windows (minimize, or a tray app's onClose) stay
 // connected and remain registered for re-show. Defer maybeQuit one tick so
 // every cluster member is settled before it re-checks.
+//
+// The check is scoped to the record that owns the window. A window of a
+// generation that has since been torn down (its record swept, the app
+// relaunched) must not auto-quit the new generation — whose own window may
+// still be mounting, so it would look footprint-less and be dropped.
 busOn<WindowHandle>(TOPIC_WINDOW_CLOSED, (win) => {
   const id = win.app();
   if (!id) return;
+  const rec = processes.get(id);
+  if (!rec?.windows.has(win)) return;
   if (!win.isConnected()) unregisterWindow(id, win);
-  setTimeout(() => maybeQuit(id), 0);
+  setTimeout(() => maybeQuitRecord(rec), 0);
 });
 
 // ── Process + service listings ───────────────────────────────────────

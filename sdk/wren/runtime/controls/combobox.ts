@@ -2,8 +2,8 @@
 // (type your own text) waits for a combo widget; this is its "Dropdown List"
 // style.
 
-import { Select, foregroundColor, inputColor } from "../../../sdk/gui/toolkit.ts";
-import { defineClass } from "../../wren/bindings/define.ts";
+import { Select, foregroundColor, inputColor } from "../../../gui/toolkit.ts";
+import { defineClass } from "../../bindings/define.ts";
 import {
   INPUT_EVENTS,
   LIST_METHODS,

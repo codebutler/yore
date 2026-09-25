@@ -1,6 +1,6 @@
 // Compile-only service: each owner reuses a worker, never the run VM.
 // See docs/wren-compile-check.md for the deliberate-error technique and limits.
-import { createModuleWorker } from "../make-worker.ts";
+import { createModuleWorker } from "../../js/make-worker.ts";
 export interface WrenDiagnostic {
   line: number;
   message: string;

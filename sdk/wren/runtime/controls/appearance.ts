@@ -8,7 +8,7 @@ import {
   signal,
   type ThemeColor,
   type Widget,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../../gui/toolkit.ts";
 import type { PropValue } from "./types.ts";
 
 export const HEX_COLOR = /^#[0-9a-f]{6}$/i;

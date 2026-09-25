@@ -13,7 +13,7 @@
 // `implement()` checks a host implementation against it member by member —
 // a missing member, a wrong value type, a wrong return type, an event fired
 // with the wrong fields or a setter on a read-only prop fails the typecheck
-// (js/wren/bindings/impl.typecheck.ts pins each case).
+// (sdk/wren/bindings/impl.typecheck.ts pins each case).
 //
 // Where a member runs. Most members are answered by the HOST (a host call,
 // dispatched from the descriptor). A member given a `wren` body is answered
@@ -28,7 +28,7 @@
 //
 // Pure and DOM-free. A descriptor module must never import its `.host.ts`.
 
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import type { Window } from "../../gui/toolkit.ts";
 import type { ArgsOf, HostOf, Params, WrenType } from "./types.ts";
 
 type Awaitable<T> = T | Promise<T>;
@@ -290,7 +290,7 @@ export interface ServiceDesc<
   readonly kind: "service";
   readonly name: string;
   /** The Wren module the class is imported from (`import "system/files" for VFS`):
-   *  a generated class's TypeScript module path (js/wren/gen/module-path.ts).
+   *  a generated class's TypeScript module path (sdk/wren/gen/module-path.ts).
    *  "main" for a class compiled into the program's own module (the
    *  bootstrap: Wrench's object model). */
   readonly module: string;
@@ -324,7 +324,7 @@ export interface ClassDesc<
   readonly kind: "class";
   readonly name: string;
   /** The Wren module the class is imported from (`import "system/files" for VFS`):
-   *  a generated class's TypeScript module path (js/wren/gen/module-path.ts).
+   *  a generated class's TypeScript module path (sdk/wren/gen/module-path.ts).
    *  "main" for a class compiled into the program's own module (the
    *  bootstrap: Wrench's object model). */
   readonly module: string;
@@ -363,7 +363,7 @@ export interface ValueDesc<
   readonly kind: "value";
   readonly name: string;
   /** The Wren module the class is imported from (`import "system/files" for VFS`):
-   *  a generated class's TypeScript module path (js/wren/gen/module-path.ts).
+   *  a generated class's TypeScript module path (sdk/wren/gen/module-path.ts).
    *  "main" for a class compiled into the program's own module (the
    *  bootstrap: Wrench's object model). */
   readonly module: string;

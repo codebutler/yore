@@ -2,7 +2,7 @@
 // Fiber — from the VM's own source), pc's desktop library (VFS, Dialog — the
 // stdlib sources and binding descriptors) and the scriptable apps' classes
 // (Calc). Member LISTS come from source exactly as Help's reference builds
-// them (js/wren/reference.ts); DESCRIPTIONS from the same authored pages
+// them (sdk/wren/reference.ts); DESCRIPTIONS from the same authored pages
 // under docs/wren/. Pure: `buildWrenLibrary` takes strings; `loadWrenLibrary`
 // fetches them through an injected `fetchText`, so nothing loads at import.
 
@@ -26,11 +26,11 @@ import { bindingSignatures } from "../bindings/signatures.ts";
 import { ctorList, type AnyDesc, type MethodDesc } from "../bindings/define.ts";
 import { eventMethodName } from "../bindings/emit-wren.ts";
 import type { WrenType } from "../bindings/types.ts";
-import { listDictionaries } from "../../../sdk/system/scripting/dictionary.ts";
+import { listDictionaries } from "../../system/scripting/dictionary.ts";
 import type { LangClass, LangMember, LangMemberKind, LangParam, TypeRef } from "./types.ts";
 
 /** The module the scriptable apps' classes are imported from
- *  (`import "apps" for Calc`), assembled at boot (js/wren/stdlib.ts). */
+ *  (`import "apps" for Calc`), assembled at boot (sdk/wren/stdlib.ts). */
 export const APPS_MODULE = "apps";
 
 export interface WrenLibrary {
@@ -48,7 +48,7 @@ export interface LibraryApp {
 export interface LibrarySources {
   /** The VM's core: wren_core.c, wren_core.wren, the optional modules. */
   readonly core: CoreSources;
-  /** js/wren/stdlib/*.wren, in STDLIB_FILES order. */
+  /** sdk/wren/stdlib/*.wren, in STDLIB_FILES order. */
   readonly stdlib: readonly string[];
   /** Authored pages by class name: docs/wren/core/*.md, docs/wren/desktop/*.md. */
   readonly docs: ReadonlyMap<string, string>;

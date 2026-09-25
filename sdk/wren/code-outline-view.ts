@@ -1,10 +1,10 @@
 // The code Outline — a Tree of a Wren text's classes and their members
-// (js/wren/outline.ts's `codeOutline`), shared by Wrench's Outline panel and
+// (sdk/wren/outline.ts's `codeOutline`), shared by Wrench's Outline panel and
 // Scribe's Outline rail. A click puts the caret on the row's line without
 // taking the keyboard (arrow keys stay in the tree); a double-click or Enter
 // goes there. The row holding the caret is the selected one.
 
-import { Tree, computed, effect, untrack, type ReadSignal } from "../../sdk/gui/toolkit.ts";
+import { Tree, computed, effect, untrack, type ReadSignal } from "../gui/toolkit.ts";
 import { codeOutline } from "./outline.ts";
 
 export interface CodeOutlineTreeOpts {

@@ -27,7 +27,7 @@ import {
   transparentColor,
   windowColor as bgWindow,
   type Widget,
-} from "../../sdk/gui/toolkit.ts";
+} from "../../gui/toolkit.ts";
 import { HEX_COLOR, appearance } from "./controls/appearance.ts";
 import { controlType } from "./controls/registry.ts";
 import { formFrameLook } from "./form-chrome.ts";

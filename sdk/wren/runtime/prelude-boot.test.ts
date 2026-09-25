@@ -7,8 +7,8 @@
 
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { createVM } from "../wren/index.ts";
-import { lineCount } from "../wren/source-lines.ts";
+import { createVM } from "../index.ts";
+import { lineCount } from "../source-lines.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import { parseProject } from "./project-model.ts";
 import { preludeForms, preludeSource } from "./prelude.ts";
@@ -23,7 +23,10 @@ const ASSERT_BOOT_TIME = !process.env.CI;
 /** The biggest sample's prelude: every control type, its forms, its menus. */
 function library(): string {
   const project = parseProject(
-    readFileSync(new URL("../apps/wrench/samples/bill-splitter.wrench", import.meta.url), "utf8"),
+    readFileSync(
+      new URL("../../../js/apps/wrench/samples/bill-splitter.wrench", import.meta.url),
+      "utf8",
+    ),
   );
   return preludeSource(
     preludeForms(project.forms),

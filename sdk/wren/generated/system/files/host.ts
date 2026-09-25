@@ -3,7 +3,7 @@
 
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
 import { bytesOf, compact, handleWrapper, nul, opt } from "../../../bindings/marshal.ts";
-import * as M from "../../../../../sdk/system/files.ts";
+import * as M from "../../../../system/files.ts";
 import * as D from "./index.ts";
 
 export const wrapVfsWatch = handleWrapper(D.VfsWatch, (o: M.VfsWatch) => ({

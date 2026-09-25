@@ -1,5 +1,5 @@
 // Button scripts are Wren programs. The Wren VM is compiled to WebAssembly
-// (vendor/wren/) and driven by js/wren/index.js; here we map the generic
+// (vendor/wren/) and driven by sdk/wren/index.js; here we map the generic
 // host contract that wren_host.c expects onto this stack's navigation +
 // system actions. The prelude is interpreted for the author, so the
 // shortest useful script is just `Slide.next()`.
@@ -32,7 +32,7 @@
 // and `current` so the same script behaves correctly from the author window,
 // windowed Play, and fullscreen Present without re-rendering the wrong view.
 
-import { createVM } from "../../wren/index.ts";
+import { createVM } from "../../../sdk/wren/index.ts";
 import { beep } from "../../../sdk/system/audio.ts";
 import { SLIDE_PRELUDE } from "./script-prelude.ts";
 

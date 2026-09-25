@@ -4,7 +4,7 @@
 // window-snapshot class);
 // Buzz-specific host methods use the stdlib's Host.callJSON convention
 // (dotted "chat.*" names, JSON-encoded args/results — see
-// js/wren/stdlib.js for the envelope).
+// sdk/wren/stdlib.js for the envelope).
 //
 // Chat.on(event) is sugar over Bus.on("buzz.<event>") — chat events are
 // emitted onto the system bus by rooms.js (buzz.text / buzz.join /

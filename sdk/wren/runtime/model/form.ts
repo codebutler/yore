@@ -10,8 +10,8 @@
 // a VB6 form does. The user's subclass constructs it (construct: false):
 // the boot source registers each instance with WrenchForms_.add_.
 
-import { classRef, defineClass, method, prop } from "../../wren/bindings/define.ts";
-import { t } from "../../wren/bindings/types.ts";
+import { classRef, defineClass, method, prop } from "../../bindings/define.ts";
+import { t } from "../../bindings/types.ts";
 import { dragEvents, wrenchEvent } from "./control.ts";
 import { Event, KeyEvent, MouseEvent } from "./events.ts";
 

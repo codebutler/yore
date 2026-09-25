@@ -1,4 +1,4 @@
-import { createModuleWorker } from "../make-worker.ts";
+import { createModuleWorker } from "../../js/make-worker.ts";
 import {
   ABORT,
   COMMAND,

@@ -10,11 +10,11 @@ import {
   inputColor,
   signal,
   type SelectListItem,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../../gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { dirRows, fileRows, normalizePath, type DirRow, type FileEntry } from "./files-model.ts";
-import { defineClass, method, prop } from "../../wren/bindings/define.ts";
-import { t } from "../../wren/bindings/types.ts";
+import { defineClass, method, prop } from "../../bindings/define.ts";
+import { t } from "../../bindings/types.ts";
 import {
   INPUT_EVENTS,
   VisualControl,
@@ -29,7 +29,7 @@ import { control, type PropValue } from "./types.ts";
 
 async function listing(path: string): Promise<FileEntry[]> {
   try {
-    const vfs = await import("../../../sdk/system/files.ts");
+    const vfs = await import("../../../system/files.ts");
     return (await vfs.list(path)) as FileEntry[];
   } catch {
     // A folder that is gone lists nothing (VB6 raised "Path not found"; a

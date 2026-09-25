@@ -18,7 +18,7 @@ import {
   hasMainRun,
   type ProjectDoc,
   type ProjectInfo,
-} from "../../wrench-runtime/project-model.ts";
+} from "../../../sdk/wren/runtime/project-model.ts";
 
 export interface ProjectPropertiesBody {
   readonly body: Widget;

@@ -1,7 +1,7 @@
 // A rename plan's edits as a CodeEditor applies them — pure, shared by every
 // Wren editor that applies a plan (Scribe, Slide, Wrench's refactor.ts).
 
-import type { CodeEditorTextEdit } from "../../../sdk/gui/toolkit.ts";
+import type { CodeEditorTextEdit } from "../../gui/toolkit.ts";
 import type { TextEdit } from "./types.ts";
 
 /** The service's edits as CodeEditor spans, 1-based (a rename's are one

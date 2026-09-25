@@ -79,23 +79,28 @@ import { windowCommands } from "../../../sdk/system/command-palette.ts";
 import { onCleanup, root as reactiveRoot } from "../../../sdk/std/signal.ts";
 import { createLinkedSteps, lastStepId } from "../../../sdk/lib/history/linked.ts";
 import { notify } from "../../../sdk/system/notify.ts";
-import { createReferencesView } from "../../wren/language/refactor-view.ts";
+import { createReferencesView } from "../../../sdk/wren/language/refactor-view.ts";
 import {
   createProblemsView,
   problemsSummary,
   sortProblems,
   type Problem,
-} from "../../wren/language/problems-view.ts";
+} from "../../../sdk/wren/language/problems-view.ts";
 import { createWrenchRefactor } from "./refactor.ts";
 import { openContextMenu, openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { formatShortcut, mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { FORMAT_COMMANDS, FORMAT_GROUP_LABELS, type FormatGroup } from "./format.ts";
 import { snapStep, type WrenchSettings } from "./settings.ts";
-import { HEX_COLOR } from "../../wrench-runtime/controls/appearance.ts";
-import { CONTROL_TYPES, controlType } from "../../wrench-runtime/controls/registry.ts";
-import { FORM_MIN, GRID, controlById, type OutlineEntry } from "../../wrench-runtime/form-model.ts";
-import { formFrameLook } from "../../wrench-runtime/form-chrome.ts";
-import { STARTUP_MAIN, hasMainRun, startupLabel } from "../../wrench-runtime/project-model.ts";
+import { HEX_COLOR } from "../../../sdk/wren/runtime/controls/appearance.ts";
+import { CONTROL_TYPES, controlType } from "../../../sdk/wren/runtime/controls/registry.ts";
+import {
+  FORM_MIN,
+  GRID,
+  controlById,
+  type OutlineEntry,
+} from "../../../sdk/wren/runtime/form-model.ts";
+import { formFrameLook } from "../../../sdk/wren/runtime/form-chrome.ts";
+import { STARTUP_MAIN, hasMainRun, startupLabel } from "../../../sdk/wren/runtime/project-model.ts";
 import {
   wrenchKeyCommand,
   wrenchShortcut,
@@ -110,39 +115,39 @@ import {
   type CodeSource,
   type CodeView,
 } from "./code-view.ts";
-import { createWrenLanguageService } from "../../wren/language/service.ts";
-import { wireCodeLanguage } from "../../wren/language/editor.ts";
+import { createWrenLanguageService } from "../../../sdk/wren/language/service.ts";
+import { wireCodeLanguage } from "../../../sdk/wren/language/editor.ts";
 import {
   buildDeclarationView,
   declarationCaret,
   type DeclarationView,
-} from "../../wren/language/declaration-view.ts";
-import type { WrenLibrary } from "../../wren/language/library.ts";
-import type { CodeActionCommand, Definition, HelpRef } from "../../wren/language/types.ts";
-import { symbolPalette } from "../../wren/language/editor.ts";
+} from "../../../sdk/wren/language/declaration-view.ts";
+import type { WrenLibrary } from "../../../sdk/wren/language/library.ts";
+import type { CodeActionCommand, Definition, HelpRef } from "../../../sdk/wren/language/types.ts";
+import { symbolPalette } from "../../../sdk/wren/language/editor.ts";
 import {
   ADD_CONTROL_COMMAND,
   parseControlRef,
   wrenchLanguageProvider,
 } from "./language-provider.ts";
-import { FORM_OBJECT } from "../../wrench-runtime/code-model.ts";
+import { FORM_OBJECT } from "../../../sdk/wren/runtime/code-model.ts";
 import { navDebug } from "./code-nav.ts";
-import { codeOutlineTree as codeOutlineTreeOf } from "../../wren/code-outline-view.ts";
+import { codeOutlineTree as codeOutlineTreeOf } from "../../../sdk/wren/code-outline-view.ts";
 import { parseTabId, type ProjectStore } from "./project-store.ts";
-import type { RunOutput, RunPause, RunState } from "../../wrench-runtime/runtime.ts";
+import type { RunOutput, RunPause, RunState } from "../../../sdk/wren/runtime/runtime.ts";
 import type {
   WrenDebugAction,
   WrenDebugVariable,
   WrenEvaluation,
   WrenValueRef,
-} from "../../wren/index.ts";
+} from "../../../sdk/wren/index.ts";
 import { firstUserFrame, type BreakpointMap, type BreakpointStore } from "./debug-model.ts";
 import { buildCallStackPanel, buildLocalsPanel, openQuickWatch } from "./debug-view.ts";
 import { buildMenuEditor } from "./menu-editor.ts";
-import { menuTree, type MenuNode } from "../../wrench-runtime/menu-model.ts";
-import type { PrintWhat } from "../../wrench-runtime/print-model.ts";
-import { printJob } from "../../wrench-runtime/print-view.ts";
-import { tabOrder } from "../../wrench-runtime/form-model.ts";
+import { menuTree, type MenuNode } from "../../../sdk/wren/runtime/menu-model.ts";
+import type { PrintWhat } from "../../../sdk/wren/runtime/print-model.ts";
+import { printJob } from "../../../sdk/wren/runtime/print-view.ts";
+import { tabOrder } from "../../../sdk/wren/runtime/form-model.ts";
 import { absoluteRect, hitItem } from "../../../sdk/gui/design-surface-geom.ts";
 
 export interface WrenchViewOpts {
@@ -1535,7 +1540,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const activeUnit = () => activeTabInfo.get()?.unit ?? null;
 
   // In front of a Code tab or a declaration tab the Outline lists that
-  // file's classes and members instead (js/wren/code-outline-view.ts): a
+  // file's classes and members instead (sdk/wren/code-outline-view.ts): a
   // click puts the caret on the member, a double-click or Enter goes there.
   // The row the caret is in is the selected one.
   const codeOutlineTab = computed(() => {

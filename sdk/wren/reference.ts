@@ -1,5 +1,5 @@
 // The Wren reference, parsed from source: Help renders its class pages from
-// it, and the Wren language service (js/wren/language/) its hover docs and
+// it, and the Wren language service (sdk/wren/language/) its hover docs and
 // declaration tabs. String in, string out, no DOM/fetch, so it imports
 // cleanly under `bun test`.
 //
@@ -8,9 +8,9 @@
 //   - the core library from the fork's own source, vendored pristine under
 //     vendor/wren-docs/src/ (the C primitives in wren_core.c + the Wren half in
 //     wren_core.wren + the optional modules' .wren declarations);
-//   - the desktop library from pc's stdlib sources (js/wren/stdlib/*.wren)
+//   - the desktop library from pc's stdlib sources (sdk/wren/stdlib/*.wren)
 //     and, for the generated classes, their binding descriptors
-//     (js/wren/bindings/model.ts `bindingClass`);
+//     (sdk/wren/bindings/model.ts `bindingClass`);
 //   - Wrench's object model from its registry data (the manifest's
 //     `objectModel` thunk), rendered by `modelClassMarkdown`.
 // DESCRIPTIONS are authored markdown under docs/wren/, keyed by signature
@@ -25,7 +25,7 @@ import { inheritedSignatures } from "./bindings/model.ts";
 import type {
   ObjectModelClass,
   ObjectModelMember,
-} from "../../sdk/system/scripting/internal/object-model-doc.ts";
+} from "../system/scripting/internal/object-model-doc.ts";
 
 // ── Signatures ───────────────────────────────────────────────────────────
 
@@ -656,7 +656,7 @@ export interface DesktopClass {
   readonly name: string;
   /** The stdlib `.wren` file that declares it (repo-relative), or null for a class
    *  generated from the TypeScript source (its members, docs and examples
-   *  come from its descriptor, js/wren/generated/). */
+   *  come from its descriptor, sdk/wren/generated/). */
   readonly file: string | null;
   /** The module a program imports it from, or null when it is in scope
    *  without an import (the bootstrap's Ensure, Error, Runtime). */
@@ -673,14 +673,14 @@ export const DESKTOP_CLASSES: readonly DesktopClass[] = [
   ),
   {
     name: "FolderAction",
-    file: "js/wren/stdlib/folder-action.wren",
+    file: "sdk/wren/stdlib/folder-action.wren",
     module: "wren/stdlib/folder-action",
   },
   { name: "JSON", file: "sdk/std/json.wren", module: "std/json" },
-  { name: "Ensure", file: "js/wren/stdlib/ensure.wren", module: null },
-  { name: "Error", file: "js/wren/stdlib/ensure.wren", module: null },
-  { name: "ArgumentError", file: "js/wren/stdlib/ensure.wren", module: null },
-  { name: "Runtime", file: "js/wren/stdlib/runtime.wren", module: null },
+  { name: "Ensure", file: "sdk/wren/stdlib/ensure.wren", module: null },
+  { name: "Error", file: "sdk/wren/stdlib/ensure.wren", module: null },
+  { name: "ArgumentError", file: "sdk/wren/stdlib/ensure.wren", module: null },
+  { name: "Runtime", file: "sdk/wren/stdlib/runtime.wren", module: null },
 ];
 
 /** Every generated class's markdown (its overview, each member's prose and

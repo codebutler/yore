@@ -15,7 +15,7 @@
 //    Important: NOT `__rN` — a leading `__` makes Wren parse the name
 //    as a static-field reference, valid only inside a class, so the
 //    interpret would fail with "Cannot use a static field outside of a
-//    class definition". Same trap that bit HOST_CLASS in js/wren/index.js.
+//    class definition". Same trap that bit HOST_CLASS in sdk/wren/index.js.
 
 // True if `src` has a non-zero open-bracket depth or a clear continuation
 // operator at the end — the user is mid-expression, REPL should keep

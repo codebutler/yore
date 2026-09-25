@@ -1,7 +1,7 @@
 // CheckBox — an on/off option with a caption, on the toolkit `Checkbox`.
 
-import { Checkbox, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
-import { NAME, defineClass } from "../../wren/bindings/define.ts";
+import { Checkbox, foregroundColor, transparentColor } from "../../../gui/toolkit.ts";
+import { NAME, defineClass } from "../../bindings/define.ts";
 import {
   INPUT_EVENTS,
   VisualControl,

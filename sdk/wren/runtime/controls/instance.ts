@@ -9,8 +9,8 @@
 // repaint (the widget already shows them — repainting a field on each
 // keystroke would echo into it), so `get` reads the live value.
 
-import type { KeyStrokeSample, Widget } from "../../../sdk/gui/toolkit.ts";
-import type { ClassDesc } from "../../wren/bindings/define.ts";
+import type { KeyStrokeSample, Widget } from "../../../gui/toolkit.ts";
+import type { ClassDesc } from "../../bindings/define.ts";
 import type { ControlInstance, ControlMembers, PropValue } from "./types.ts";
 
 /** What a control's `wire` may hand back: its click action (access keys,

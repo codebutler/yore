@@ -3,7 +3,7 @@
 
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
 import { handleWrapper } from "../../../bindings/marshal.ts";
-import * as M from "../../../../../sdk/std/timers.ts";
+import * as M from "../../../../std/timers.ts";
 import * as D from "./index.ts";
 
 export const wrapTimerHandle = handleWrapper(D.TimerHandle, (o: M.TimerHandle) => ({

@@ -3,7 +3,7 @@
 
 import { implement, type ServiceBinding } from "../../../../bindings/define.ts";
 import { handleWrapper, opt } from "../../../../bindings/marshal.ts";
-import * as M from "../../../../../../sdk/system/scripting/bus.ts";
+import * as M from "../../../../../system/scripting/bus.ts";
 import * as D from "./index.ts";
 
 export const wrapSubscription = handleWrapper(D.Subscription, (o: M.Subscription) => ({

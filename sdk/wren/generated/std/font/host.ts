@@ -3,7 +3,7 @@
 
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
 import { opt, revive } from "../../../bindings/marshal.ts";
-import * as M from "../../../../../sdk/std/font.ts";
+import * as M from "../../../../std/font.ts";
 import * as D from "./index.ts";
 
 /** This module's bindings (its service, its values' host members). */

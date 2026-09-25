@@ -16,7 +16,7 @@ import {
   foregroundColor as fg,
   inputColor as bgInput,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../gui/toolkit.ts";
 import { foldRegions, outline, separatorLines } from "../outline.ts";
 import { wireCodeLanguage, type CodeLanguageOpts } from "./editor.ts";
 import type { WrenLanguageService } from "./service.ts";

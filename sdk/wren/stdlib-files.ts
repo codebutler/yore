@@ -6,15 +6,15 @@
 /** Bootstrap files, in load order: pure-Wren plumbing compiled into every
  *  stdlib VM's "main" module (JSON_, Ensure, Error, Runtime). */
 export const STDLIB_FILES = [
-  "js/wren/stdlib/json-parser.wren",
-  "js/wren/stdlib/ensure.wren",
-  "js/wren/stdlib/runtime.wren",
+  "sdk/wren/stdlib/json-parser.wren",
+  "sdk/wren/stdlib/ensure.wren",
+  "sdk/wren/stdlib/runtime.wren",
 ] as const;
 
 /** Hand-written Wren library modules a program imports, by module name →
  *  file. Named after the file's path, like a generated module
- *  (js/wren/gen/module-path.ts): `sdk/std/json.wren` is "std/json". */
+ *  (sdk/wren/gen/module-path.ts): `sdk/std/json.wren` is "std/json". */
 export const STDLIB_MODULE_FILES: Readonly<Record<string, string>> = {
   "std/json": "sdk/std/json.wren",
-  "wren/stdlib/folder-action": "js/wren/stdlib/folder-action.wren",
+  "wren/stdlib/folder-action": "sdk/wren/stdlib/folder-action.wren",
 };

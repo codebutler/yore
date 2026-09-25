@@ -6,8 +6,8 @@
 // answer fails here, not in a user's program.
 
 import { describe, expect, test } from "bun:test";
-import { lineage, type PropDesc } from "../../wren/bindings/define.ts";
-import type { WrenType } from "../../wren/bindings/types.ts";
+import { lineage, type PropDesc } from "../../bindings/define.ts";
+import type { WrenType } from "../../bindings/types.ts";
 import { addControl, setCode } from "../form-model.ts";
 import { blankProject, replaceForm } from "../project-model.ts";
 import { startTestRun } from "../test-run.ts";

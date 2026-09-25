@@ -1,4 +1,4 @@
-// First executed tests for the Wren stdlib (js/wren/stdlib/). These
+// First executed tests for the Wren stdlib (sdk/wren/stdlib/). These
 // boot the REAL bootstrap — hostSource + json-parser.wren + ensure.wren + the rest,
 // and the generated modules a program imports — and stub only the host
 // members a given test exercises (`hosts.bindings`), so an override wins

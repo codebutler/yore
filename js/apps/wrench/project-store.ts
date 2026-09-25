@@ -22,7 +22,11 @@ import {
   type ReadSignal,
   type Signal,
 } from "../../../sdk/std/signal.ts";
-import { ensureMember, type Caret, type ProcedureKind } from "../../wrench-runtime/code-model.ts";
+import {
+  ensureMember,
+  type Caret,
+  type ProcedureKind,
+} from "../../../sdk/wren/runtime/code-model.ts";
 import {
   PROJECT_VERSION,
   addForm as addFormTo,
@@ -40,7 +44,7 @@ import {
   type ModuleDoc,
   type ProjectDoc,
   type ProjectInfo,
-} from "../../wrench-runtime/project-model.ts";
+} from "../../../sdk/wren/runtime/project-model.ts";
 import {
   createWrenchStore,
   type EditInfo,

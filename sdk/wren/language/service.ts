@@ -24,13 +24,13 @@
 // `localStorage["yore.wren.langDebug"]="1"` traces every query as
 // `[wren-lang]` lines.
 
-import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../platform/storage.ts";
 import type {
   CodeEditorCompletionMember,
   CodeEditorCompletionScope,
   CodeEditorCompletionSymbol,
   CodeEditorCompletionType,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../gui/toolkit.ts";
 import type { OutlineClass, OutlineMember, Token } from "../outline.ts";
 import {
   analyzeUnit,

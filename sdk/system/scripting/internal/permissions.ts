@@ -8,7 +8,7 @@
 // (Esc / titlebar ×) denies without persisting anything.
 //
 // Enforced in ONE place: createAppDispatcher's `checkPermission` hook
-// (js/wren/app-dispatch.js), wired ONLY by the Wren stdlib glue — in-realm
+// (sdk/wren/app-dispatch.js), wired ONLY by the Wren stdlib glue — in-realm
 // direct callers (Cards → Mail.openCompose) and Butler's tell_app tool
 // don't pass the hook and stay ungated.
 //

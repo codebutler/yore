@@ -17,7 +17,7 @@
 // the stdlib bootstrap, so a failure inside a generated setter is attributed
 // to the library, never to a line of the user's code. It declares:
 //
-//   the descriptors' classes   emitted by js/wren/bindings/emit-wren.ts
+//   the descriptors' classes   emitted by sdk/wren/bindings/emit-wren.ts
 //   class WrenchHost_          which form's event is running, the event and
 //                              menu dispatchers, a block's delivery, the
 //                              dialog message loop, placing a control
@@ -77,8 +77,8 @@ import {
   type EventObject,
   type HandlerWarning,
 } from "./code-model.ts";
-import { emitWrenModule } from "../wren/bindings/emit-wren.ts";
-import { completionMembers, inheritedSignatures } from "../wren/bindings/model.ts";
+import { emitWrenModule } from "../bindings/emit-wren.ts";
+import { completionMembers, inheritedSignatures } from "../bindings/model.ts";
 import { WRENCH_DESCRIPTORS } from "./model/index.ts";
 import { Form } from "./model/form.ts";
 

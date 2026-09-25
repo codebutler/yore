@@ -9,7 +9,7 @@ import {
   refOfKey,
   stackRows,
 } from "./debug-model.ts";
-import type { RunPause } from "../../wrench-runtime/runtime.ts";
+import type { RunPause } from "../../../sdk/wren/runtime/runtime.ts";
 
 describe("breakpoints", () => {
   test("toggle, move with an edit, drop", () => {

@@ -1,7 +1,7 @@
 // Wrench's rename engine — headless, bun-tested (refactor.test.ts). One path
 // for every rename in a project, wherever it starts: F2 in a Code tab, the
 // designer's (Name) row, the Outline's and Project Explorer's F2, a menu
-// item's Name. The Wren language service plans it (js/wren/language/
+// item's Name. The Wren language service plans it (sdk/wren/language/
 // symbols.ts: every reference across the forms and modules, handlers named
 // after a control, `Forms.Book.names`, M2's naming rules); this file applies
 // the plan:
@@ -29,10 +29,10 @@ import {
   type LinkedSteps,
   type LinkableHistory,
 } from "../../../sdk/lib/history/linked.ts";
-import type { WrenLanguageService } from "../../wren/language/service.ts";
-import type { Position, RenamePlan, SymbolInfo } from "../../wren/language/types.ts";
-import { editorEdits } from "../../wren/language/edits.ts";
-import { menuById } from "../../wrench-runtime/menu-model.ts";
+import type { WrenLanguageService } from "../../../sdk/wren/language/service.ts";
+import type { Position, RenamePlan, SymbolInfo } from "../../../sdk/wren/language/types.ts";
+import { editorEdits } from "../../../sdk/wren/language/edits.ts";
+import { menuById } from "../../../sdk/wren/runtime/menu-model.ts";
 import { controlRef, parseControlRef } from "./language-provider.ts";
 import type { ProjectStore, RenameEngine } from "./project-store.ts";
 import { repointHandlers, type ModelRename } from "./store.ts";

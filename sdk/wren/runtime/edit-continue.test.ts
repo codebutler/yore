@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createVM } from "../wren/index.ts";
+import { createVM } from "../index.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
 import {

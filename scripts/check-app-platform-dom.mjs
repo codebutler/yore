@@ -28,7 +28,7 @@ function walk(directory) {
 }
 walk(appsDir);
 // The Wrench runtime is app code shared by Wrench and its made apps.
-walk(resolve(root, "js/wrench-runtime"));
+walk(resolve(root, "sdk", "wren", "runtime"));
 
 const findings = [];
 for (const file of files) {

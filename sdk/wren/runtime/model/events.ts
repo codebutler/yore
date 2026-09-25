@@ -8,8 +8,8 @@
 // crosses back: preventDefault() and a drag's answers reach the host through
 // the prelude's WrenchHost_ glue, which these VM members call.
 
-import { classRef, defineValue, method, prop } from "../../wren/bindings/define.ts";
-import { t } from "../../wren/bindings/types.ts";
+import { classRef, defineValue, method, prop } from "../../bindings/define.ts";
+import { t } from "../../bindings/types.ts";
 
 /** What an event can happen to: a control, a form or a menu item. */
 export const SENDER = t.oneOf(

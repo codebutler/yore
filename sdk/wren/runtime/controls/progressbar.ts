@@ -1,8 +1,8 @@
 // ProgressBar — a read-only bar showing how far along something is, on the
 // toolkit `Progress` (chunky, the OS's own look).
 
-import { Progress, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
-import { defineClass } from "../../wren/bindings/define.ts";
+import { Progress, foregroundColor, transparentColor } from "../../../gui/toolkit.ts";
+import { defineClass } from "../../bindings/define.ts";
 import { MOUSE_EVENTS, VisualControl, made, numProp, wrenchEvent } from "../model/control.ts";
 import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";

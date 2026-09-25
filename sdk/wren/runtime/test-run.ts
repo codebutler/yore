@@ -1,4 +1,4 @@
-// Test-only: boot a Wrench project on the real Wren VM (js/wren/test-vm.ts)
+// Test-only: boot a Wrench project on the real Wren VM (sdk/wren/test-vm.ts)
 // with its controls built as runtime.ts builds them and answered by the same
 // generated dispatch and the same control host (control-host.ts) — the same
 // prelude, boot, start and event sources, the same routing (the form's
@@ -9,24 +9,18 @@
 // What a test asserts is the Wren the user would run. Not imported by app
 // code.
 
-import type { MenuItem } from "../../sdk/gui/menu.ts";
-import { createTestVM, type TestVM } from "../wren/test-vm.ts";
-import type { WrenDebugPause, WrenDebugger } from "../wren/types.ts";
-import {
-  implement,
-  instanceOf,
-  stub,
-  type ClassDesc,
-  type Instance,
-} from "../wren/bindings/define.ts";
-import type { WrenCallback } from "../wren/bindings/types.ts";
-import { wrenLiteral } from "../wren/bindings/dispatch.ts";
-import { VFS } from "../wren/generated/system/files/VFS.ts";
-import { Clipboard } from "../wren/generated/system/clipboard/Clipboard.ts";
-import { Dialog } from "../wren/generated/system/dialog/Dialog.ts";
-import { Date as DateDesc } from "../wren/generated/std/time/Date.ts";
-import { Timer } from "../wren/generated/std/timers/Timer.ts";
-import { TimerHandle } from "../wren/generated/std/timers/TimerHandle.ts";
+import type { MenuItem } from "../../gui/menu.ts";
+import { createTestVM, type TestVM } from "../test-vm.ts";
+import type { WrenDebugPause, WrenDebugger } from "../types.ts";
+import { implement, instanceOf, stub, type ClassDesc, type Instance } from "../bindings/define.ts";
+import type { WrenCallback } from "../bindings/types.ts";
+import { wrenLiteral } from "../bindings/dispatch.ts";
+import { VFS } from "../generated/system/files/VFS.ts";
+import { Clipboard } from "../generated/system/clipboard/Clipboard.ts";
+import { Dialog } from "../generated/system/dialog/Dialog.ts";
+import { Date as DateDesc } from "../generated/std/time/Date.ts";
+import { Timer } from "../generated/std/timers/Timer.ts";
+import { TimerHandle } from "../generated/std/timers/TimerHandle.ts";
 import { Printer } from "./model/printer.ts";
 import { Form } from "./model/form.ts";
 import { Program, Screen } from "./model/library.ts";

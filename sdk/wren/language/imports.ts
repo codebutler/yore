@@ -1,6 +1,6 @@
 // A unit's `import "m" for A, B as C` statements, and where adding one goes.
 // Every generated class is reached only through its module's import
-// (js/wren/stdlib.ts), so the diagnostics (not-imported), the Add Import
+// (sdk/wren/stdlib.ts), so the diagnostics (not-imported), the Add Import
 // action and import-adding completion all read and write imports through
 // this one place. Pure: tokens in, spans out.
 

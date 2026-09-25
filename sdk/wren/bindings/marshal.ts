@@ -1,4 +1,4 @@
-// The generic conversions a GENERATED host adapter (js/wren/generated/**/
+// The generic conversions a GENERATED host adapter (sdk/wren/generated/**/
 // host.ts) uses between the binding layer's values and a TypeScript API's:
 // nulls become undefined, a value's fields become an instance of its class,
 // a host object becomes a handle instance and back, and bytes take the shape

@@ -24,7 +24,7 @@ import {
   type MethodsImpl,
   type PropDesc,
   type PropsImpl,
-} from "../wren/bindings/define.ts";
+} from "../bindings/define.ts";
 import { HEX_COLOR } from "./controls/appearance.ts";
 import { FONT_KEYS, type AnyControlInstance, type PropValue } from "./controls/types.ts";
 import type { Rect } from "./form-model.ts";

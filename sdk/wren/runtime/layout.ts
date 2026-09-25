@@ -15,7 +15,7 @@
 // A Fill axis follows both edges, so there is exactly one way to stretch.
 
 import type { PropValue } from "./controls/types.ts";
-import { Sizing, type AxisSizing, type WidgetSizing } from "../../sdk/gui/sizing.ts";
+import { Sizing, type AxisSizing, type WidgetSizing } from "../../gui/sizing.ts";
 
 export type SizingMode = "fixed" | "hug" | "fill";
 export const SIZING_MODES: readonly SizingMode[] = ["fixed", "hug", "fill"];

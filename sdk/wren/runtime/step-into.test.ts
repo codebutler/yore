@@ -5,7 +5,7 @@
 // requested between interprets, which the startup interpret's arm discards.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import type { WrenDebugPause, WrenDebugger } from "../wren/types.ts";
+import type { WrenDebugPause, WrenDebugger } from "../types.ts";
 import {
   STARTUP_MAIN,
   addModule,
@@ -40,7 +40,10 @@ async function stepFromDesign(p: ProjectDoc, steps: ("stepInto" | "stepOver")[])
 describe("Step Into from design", () => {
   test("stops on the startup form's Form_Load first line (Address Book)", async () => {
     const p = parseProject(
-      readFileSync(new URL("../apps/wrench/samples/address-book.wrench", import.meta.url), "utf8"),
+      readFileSync(
+        new URL("../../../js/apps/wrench/samples/address-book.wrench", import.meta.url),
+        "utf8",
+      ),
     );
     const { run, stops } = await stepFromDesign(p, ["stepInto", "stepOver"]);
     try {

@@ -10,7 +10,7 @@ import {
   isMargin,
   isOrientation,
   type PageSetup,
-} from "../../wrench-runtime/print-model.ts";
+} from "../../../sdk/wren/runtime/print-model.ts";
 
 export interface WrenchSettings {
   /** The designer grid step, px. */

@@ -3,7 +3,7 @@
 // typed host adapters. Plain data, no compiler objects, so it can be printed
 // (`--explain`) and tested.
 
-/** A wire type: the `t.*` vocabulary (js/wren/bindings/types.ts). */
+/** A wire type: the `t.*` vocabulary (sdk/wren/bindings/types.ts). */
 export type TypeIR = {
   readonly optional?: boolean;
   /** Optional as `T | null` with no undefined: the API takes null, not absent. */
@@ -23,7 +23,7 @@ export type TypeIR = {
 );
 
 /** What the embedder supplies for a parameter or field the script never
- *  passes (js/wren/bindings/define.ts `Caller`). */
+ *  passes (sdk/wren/bindings/define.ts `Caller`). */
 export type ContextIR = "window" | "signal";
 
 export interface FieldIR {

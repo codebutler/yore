@@ -1,8 +1,8 @@
 // HSlider — a horizontal value slider (VB6's HScrollBar, which VB programs
 // used as one), on the toolkit `Slider`.
 
-import { Slider, transparentColor, foregroundColor } from "../../../sdk/gui/toolkit.ts";
-import { defineClass } from "../../wren/bindings/define.ts";
+import { Slider, transparentColor, foregroundColor } from "../../../gui/toolkit.ts";
+import { defineClass } from "../../bindings/define.ts";
 import { INPUT_EVENTS, VisualControl, made, numProp, wrenchEvent } from "../model/control.ts";
 import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";

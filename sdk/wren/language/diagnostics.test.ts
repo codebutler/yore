@@ -7,12 +7,12 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { APP_TABLE } from "../../shell-app-table.ts";
-import { wrenchLanguageProvider } from "../../apps/wrench/language-provider.ts";
-import type { AppsRegistry } from "../../../sdk/system/scripting/internal/dictionary-model.ts";
+import { APP_TABLE } from "../../../js/shell-app-table.ts";
+import { wrenchLanguageProvider } from "../../../js/apps/wrench/language-provider.ts";
+import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
 import { buzzSeeds, helpExamples, ROOT, wrenchSamples } from "../corpus.test.ts";
 import { compileErrorSpan } from "../diagnostics.ts";
-import { PRELUDE } from "../../apps/buzz/scripts/prelude.ts";
+import { PRELUDE } from "../../../js/apps/buzz/scripts/prelude.ts";
 import { closestNames, editDistance } from "./diagnostics.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import { createWrenLanguageService } from "./service.ts";

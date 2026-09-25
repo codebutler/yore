@@ -3,7 +3,7 @@
 
 import { implement, type ServiceBinding } from "../../../../bindings/define.ts";
 import { compact, handleWrapper, nul, opt } from "../../../../bindings/marshal.ts";
-import * as M from "../../../../../../sdk/system/scripting/apps.ts";
+import * as M from "../../../../../system/scripting/apps.ts";
 import * as D from "./index.ts";
 
 export const wrapWin = handleWrapper(D.Win, (o: M.AppWindow) => ({

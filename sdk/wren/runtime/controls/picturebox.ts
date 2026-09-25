@@ -16,9 +16,9 @@ import {
   Image as ImageWidget,
   foregroundColor,
   transparentColor,
-} from "../../../sdk/gui/toolkit.ts";
-import { defineClass, method } from "../../wren/bindings/define.ts";
-import { t } from "../../wren/bindings/types.ts";
+} from "../../../gui/toolkit.ts";
+import { defineClass, method } from "../../bindings/define.ts";
+import { t } from "../../bindings/types.ts";
 import {
   ADD_METHOD,
   MOUSE_EVENTS,
@@ -137,7 +137,7 @@ export const picturebox = control(PictureBox, {
         picture.source(null);
         return;
       }
-      void import("../../../sdk/system/files.ts")
+      void import("../../../system/files.ts")
         .then((vfs) => vfs.readURL(path))
         .then((url) => {
           if (shown === path) picture.source(url ?? null);

@@ -3,9 +3,9 @@
 
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
 import { compact, handleWrapper, nul, opt, revive } from "../../../bindings/marshal.ts";
-import * as M from "../../../../../sdk/system/dialog.ts";
+import * as M from "../../../../system/dialog.ts";
 import * as D from "./index.ts";
-import { Font as T_Font } from "../../../../../sdk/std/font.ts";
+import { Font as T_Font } from "../../../../std/font.ts";
 
 export const wrapProgressDialog = handleWrapper(D.ProgressDialog, (o: M.ProgressDialog) => ({
   props: {},

@@ -19,14 +19,14 @@
 // one, so no interpret can install the line hook (runtime.ts, runDebugs).
 // System.print has nowhere to go and is dropped.
 
-import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../gui/toolkit.ts";
 import { startRun, type RunCallbacks, type RunHandle, type RunInfo } from "./runtime.ts";
 import { parseProject, type ProjectDoc } from "./project-model.ts";
-import { pathFor, readById } from "../../sdk/system/files.ts";
-import { dropletStem } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
-import { quitApp } from "../../sdk/system/apps.ts";
-import { hideWindowGroup, showWindowGroup } from "../../sdk/system/windows.ts";
-import { alertDialog } from "../../sdk/system/dialog.ts";
+import { pathFor, readById } from "../../system/files.ts";
+import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts";
+import { quitApp } from "../../system/apps.ts";
+import { hideWindowGroup, showWindowGroup } from "../../system/windows.ts";
+import { alertDialog } from "../../system/dialog.ts";
 
 export interface MadeAppProgram {
   readonly project: ProjectDoc;

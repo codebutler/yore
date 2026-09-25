@@ -6,8 +6,8 @@
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { SEED_SCRIPTS } from "../apps/buzz/scripts/seed.ts";
-import { parseProject, type ProjectDoc } from "../wrench-runtime/project-model.ts";
+import { SEED_SCRIPTS } from "../../js/apps/buzz/scripts/seed.ts";
+import { parseProject, type ProjectDoc } from "./runtime/project-model.ts";
 import { generatedDocs } from "./reference.ts";
 
 export const ROOT = join(import.meta.dir, "../..");
@@ -73,7 +73,7 @@ export function wrenchSampleUnits(): CorpusText[] {
 
 /** The desktop stdlib's `.wren` files. */
 export function stdlibSources(): CorpusText[] {
-  return walk(join(ROOT, "js/wren/stdlib"), ".wren").map((path) => ({
+  return walk(join(ROOT, "sdk", "wren", "stdlib"), ".wren").map((path) => ({
     name: relative(ROOT, path),
     source: readFileSync(path, "utf8"),
   }));

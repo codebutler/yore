@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Box } from "../../../sdk/gui/toolkit.ts";
+import { Box } from "../../../gui/toolkit.ts";
 import { controlInstance } from "./instance.ts";
 import type { PropValue } from "./types.ts";
 

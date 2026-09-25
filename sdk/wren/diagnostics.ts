@@ -2,10 +2,10 @@
 // that edit and run Wren (Scribe, Wrench). Leaf module: no wasm, no DOM.
 
 import { USER_MODULE } from "./source-lines.ts";
-import type { CodeEditorDiagnostic } from "../../sdk/gui/toolkit.ts";
+import type { CodeEditorDiagnostic } from "../gui/toolkit.ts";
 
 // ── Run errors → editor diagnostics (roadmap I1b) ────────────────────────
-// Wren reports through the embedder's errorFn, which js/wren/index.ts
+// Wren reports through the embedder's errorFn, which sdk/wren/index.ts
 // surfaces verbatim as (type, module, line, message) — there is no text to
 // re-parse. The three WrenErrorType values are:
 //
@@ -16,7 +16,7 @@ import type { CodeEditorDiagnostic } from "../../sdk/gui/toolkit.ts";
 //
 // So a compile error maps straight across, while a runtime error has to
 // borrow its line from the stack. createVM labels each frame's module
-// (js/wren/source-lines.ts): the user's source is "main", the stdlib/host
+// (sdk/wren/source-lines.ts): the user's source is "main", the stdlib/host
 // bootstrap is "stdlib". The innermost "main" frame is where the user's code
 // was when it failed — the failing line itself, or the call into the library
 // that raised (`VFS.read` rejecting, `App.launch(42)` failing validation).

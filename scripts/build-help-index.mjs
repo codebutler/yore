@@ -55,8 +55,8 @@ function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const full = join(dir, name);
     const rel = relative(ROOT, full);
-    // js/wrench-runtime is app code (Wrench and its made apps), not SDK surface.
-    if (rel.startsWith("js/apps") || rel.startsWith("js/wrench-runtime") || rel.includes("vendor"))
+    // sdk/wren/runtime is app code (Wrench and its made apps), not SDK surface.
+    if (rel.startsWith("js/apps") || rel.startsWith("sdk/wren/runtime") || rel.includes("vendor"))
       continue;
     if (statSync(full).isDirectory()) walk(full, out);
     else if (/\.(js|ts)$/.test(name) && !/\.test\.(js|ts)$/.test(name) && !name.endsWith(".d.ts"))

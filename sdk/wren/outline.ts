@@ -7,13 +7,13 @@
 // best-effort outline (an unclosed body runs to the end of its class or file).
 // On top of it: what a CodeEditor folds and rules off, how a member reads as
 // written, and the rows of a code Outline tree. Wrench's code model
-// (js/wrench-runtime/code-model.ts) and the Wren language service
-// (js/wren/language/) read their source through it too.
+// (sdk/wren/runtime/code-model.ts) and the Wren language service
+// (sdk/wren/language/) read their source through it too.
 //
 // Line numbers are 1-BASED throughout (Wren's error lines, CodeEditor's
 // diagnostics, folds and selections).
 
-import type { CodeEditorFoldRange, TreeNode } from "../../sdk/gui/toolkit.ts";
+import type { CodeEditorFoldRange, TreeNode } from "../gui/toolkit.ts";
 
 // ── Tokens ────────────────────────────────────────────────────────────────
 

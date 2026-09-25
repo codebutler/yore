@@ -16,8 +16,8 @@ import {
   hexColor,
   inputColor,
   transparentColor,
-} from "../../../sdk/gui/toolkit.ts";
-import { NAME, defineClass } from "../../wren/bindings/define.ts";
+} from "../../../gui/toolkit.ts";
+import { NAME, defineClass } from "../../bindings/define.ts";
 import {
   INPUT_EVENTS,
   VisualControl,

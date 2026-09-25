@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createTestVM } from "../wren/test-vm.ts";
+import { createTestVM } from "../test-vm.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import {
   bootClassSource,
@@ -294,7 +294,7 @@ System.print(list1.tag["row"])`),
   test("an unknown control fails when its line runs", async () => {
     // Inside a method a lowercase bare name is a send to `this` (M2), so
     // Wren compiles it; the run fails at the line. The language service
-    // reports it while typing (js/wren/language/diagnostics.ts).
+    // reports it while typing (sdk/wren/language/diagnostics.ts).
     const code = `class Form1 is Form {\n  button1_Click() {\n    text9.text = "a"\n  }\n}\n`;
     const run = await startTestRun(project(code));
     expect(await run.fire("button1", "Click")).toBe(2);

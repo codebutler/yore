@@ -7,9 +7,9 @@
 // internal `pages_` field — and runtime.ts prints it from a running form's
 // window.
 
-import { ctor, defineService, defineValue, method, prop } from "../../wren/bindings/define.ts";
-import { t, type ArgsOf, type HostOf } from "../../wren/bindings/types.ts";
-import { Font } from "../../wren/generated/std/font/Font.ts";
+import { ctor, defineService, defineValue, method, prop } from "../../bindings/define.ts";
+import { t, type ArgsOf, type HostOf } from "../../bindings/types.ts";
+import { Font } from "../../generated/std/font/Font.ts";
 
 export const PrintDocument = defineValue("PrintDocument", {
   description:

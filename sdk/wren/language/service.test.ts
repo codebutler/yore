@@ -8,7 +8,7 @@ import { join } from "node:path";
 import {
   completionMembersAt,
   completionSymbolsAt,
-} from "../../../sdk/platform/renderer/code-editor-completion.ts";
+} from "../../platform/renderer/code-editor-completion.ts";
 import { docSummary, loadWrenLibrary, memberName, type WrenLibrary } from "./library.ts";
 import { createWrenLanguageService, declarationClass, declarationUnit } from "./service.ts";
 import type { LangClass, LanguageProvider } from "./types.ts";

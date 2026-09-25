@@ -3,7 +3,7 @@
 
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
 import { nul } from "../../../bindings/marshal.ts";
-import * as M from "../../../../../sdk/system/clipboard.ts";
+import * as M from "../../../../system/clipboard.ts";
 import * as D from "./index.ts";
 
 /** This module's bindings (its service, its values' host members). */

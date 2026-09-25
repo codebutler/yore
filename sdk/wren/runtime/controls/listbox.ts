@@ -6,8 +6,8 @@ import {
   inputColor,
   signal,
   type SelectListItem,
-} from "../../../sdk/gui/toolkit.ts";
-import { defineClass } from "../../wren/bindings/define.ts";
+} from "../../../gui/toolkit.ts";
+import { defineClass } from "../../bindings/define.ts";
 import {
   INPUT_EVENTS,
   LIST_METHODS,

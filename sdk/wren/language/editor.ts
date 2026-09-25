@@ -27,8 +27,8 @@ import {
   type QuickOpenItem,
   type QuickOpenMode,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
-import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
+} from "../../gui/toolkit.ts";
+import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import { formatEdits, type LineRange } from "../format.ts";
 import { editorEdits } from "./edits.ts";
 import {
@@ -39,11 +39,11 @@ import {
   codeKeyCommand,
   type CodeKey,
 } from "./keys.ts";
-import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { formatShortcut } from "../../../sdk/gui/shortcuts.ts";
+import { openContextMenu, type MenuItem } from "../../gui/menu.ts";
+import { formatShortcut } from "../../gui/shortcuts.ts";
 import { langDebug, type WrenLanguageService } from "./service.ts";
 import { notePopover, renamePrompt } from "./refactor-view.ts";
-import { pushHandler } from "../../../sdk/system/keyboard.ts";
+import { pushHandler } from "../../system/keyboard.ts";
 import type {
   CodeAction,
   CodeActionCommand,

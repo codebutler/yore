@@ -14,7 +14,7 @@ import {
   foregroundColor as fg,
   signal,
   type TreeNode,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../gui/toolkit.ts";
 import type { DiagnosticSeverity } from "./types.ts";
 
 /** One problem as a list shows it: a place and what is wrong there. */

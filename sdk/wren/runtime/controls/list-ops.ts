@@ -4,7 +4,7 @@
 // applies it to the control's stored state (items newline-joined, the
 // selected index).
 
-import type { JsonValue } from "../../../sdk/std/json-value.ts";
+import type { JsonValue } from "../../../std/json-value.ts";
 import { listItems, type ControlStore } from "./instance.ts";
 import type { PropValue } from "./types.ts";
 

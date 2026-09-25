@@ -5,9 +5,9 @@
 // and moves the caret. Go to Definition inside it opens further declarations
 // the same way; a source place goes back to the app (`goTo`).
 
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { mountToolkitWindow, onWindowClose } from "../../../sdk/system/windows/toolkit-app.ts";
-import { showWindowGroup } from "../../../sdk/system/windows.ts";
+import type { Window } from "../../gui/toolkit.ts";
+import { mountToolkitWindow, onWindowClose } from "../../system/windows/toolkit-app.ts";
+import { showWindowGroup } from "../../system/windows.ts";
 import {
   buildDeclarationView,
   declarationCaret,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { foregroundColor } from "../../../sdk/gui/toolkit.ts";
+import { foregroundColor } from "../../../gui/toolkit.ts";
 import { lineScene, shapeBox, shapeScene } from "./shape-geom.ts";
 
 describe("Shape and Line geometry", () => {

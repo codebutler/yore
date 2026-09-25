@@ -97,21 +97,21 @@
 // asked; a timer belongs to the form that made it, stops when it unloads,
 // and ticks through the dispatch queue (or a dialog's loop) like an event.
 
-import type { KeyStrokeSample, Window } from "../../sdk/gui/toolkit.ts";
-import { Label } from "../../sdk/gui/toolkit.ts";
-import { viewport } from "../../sdk/platform/viewport.ts";
-import { getProc } from "../../sdk/system/apps.ts";
-import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
-import { loadGeom, saveGeom } from "../../sdk/system/windows/internal/window-geom-store.ts";
-import { installAuxiliaryTitleMenu } from "../../sdk/system/documents.ts";
-import { openMenu } from "../../sdk/gui/menu.ts";
+import type { KeyStrokeSample, Window } from "../../gui/toolkit.ts";
+import { Label } from "../../gui/toolkit.ts";
+import { viewport } from "../../platform/viewport.ts";
+import { getProc } from "../../system/apps.ts";
+import { mountToolkitWindow } from "../../system/windows/toolkit-app.ts";
+import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-store.ts";
+import { installAuxiliaryTitleMenu } from "../../system/documents.ts";
+import { openMenu } from "../../gui/menu.ts";
 import { createRunMenus, menuHosts, menuMethod, type RunMenu } from "./run-menus.ts";
-import { beep } from "../../sdk/system/audio.ts";
-import { storage } from "../../sdk/system/prefs/app-state.ts";
+import { beep } from "../../system/audio.ts";
+import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
-import { destroyWindowGroup, showWindowGroup } from "../../sdk/system/windows.ts";
-import { customDialog } from "../../sdk/system/dialog.ts";
-import { buildInterpretSource } from "../wren/repl.ts";
+import { destroyWindowGroup, showWindowGroup } from "../../system/windows.ts";
+import { customDialog } from "../../system/dialog.ts";
+import { buildInterpretSource } from "../repl.ts";
 import type {
   WrenDebugAction,
   WrenDebugPause,
@@ -121,10 +121,10 @@ import type {
   WrenStopReason,
   WrenValueRef,
   WrenVM,
-} from "../wren/index.ts";
-import { WATCHDOG_MESSAGE } from "../wren/debug-protocol.ts";
-import { notRespondingSheet } from "../wren/not-responding.ts";
-import type { WrenErrorRecord } from "../wren/diagnostics.ts";
+} from "../index.ts";
+import { WATCHDOG_MESSAGE } from "../debug-protocol.ts";
+import { notRespondingSheet } from "../not-responding.ts";
+import type { WrenErrorRecord } from "../diagnostics.ts";
 import { controlType, type PropValue } from "./controls/registry.ts";
 import { parseMnemonic } from "./controls/mnemonic.ts";
 import { FORM_OBJECT, findClass, handlerName, outline } from "./code-model.ts";
@@ -160,12 +160,12 @@ import {
   type ErrorReport,
 } from "./run-bridge.ts";
 import { DEFAULT_PAGE_SETUP, printerDocument, type PageSetup } from "./print-model.ts";
-import { implement, type Caller, type ClassDesc, type Instance } from "../wren/bindings/define.ts";
+import { implement, type Caller, type ClassDesc, type Instance } from "../bindings/define.ts";
 import { controlHost } from "./control-host.ts";
 import { Form } from "./model/form.ts";
 import { WRENCH_DESCRIPTORS } from "./model/index.ts";
 import { Program, Screen } from "./model/library.ts";
-import { wrenLiteral } from "../wren/bindings/dispatch.ts";
+import { wrenLiteral } from "../bindings/dispatch.ts";
 import { Printer } from "./model/printer.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
@@ -2388,7 +2388,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
     try {
-      const { createVM } = await import("../wren/index.ts");
+      const { createVM } = await import("../index.ts");
       const created = await createVM({
         thread: "worker",
         stdlib: true,

@@ -5,7 +5,7 @@
 //     caller's source: the host plumbing (Host, Refs_, Callbacks_) and the
 //     pure-Wren helpers (JSON, Ensure, Error, ArgumentError, Runtime);
 //   - the MODULES a program imports by name. Every class generated from the
-//     TypeScript source (js/wren/generated/, scripts/build-wren-bindings.mjs)
+//     TypeScript source (sdk/wren/generated/, scripts/build-wren-bindings.mjs)
 //     lives in the Wren module that mirrors its TypeScript module's path —
 //     `import "system/files" for VFS`, `import "system/dialog" for Dialog` — and compiles the
 //     first time a program imports it. Nothing generated is in scope without
@@ -19,10 +19,10 @@
 // its own classes or answer a descriptor itself (stdlibBindings).
 
 import { hostSource } from "./host-source.ts";
-import * as registry from "../../sdk/system/apps.ts";
-import { synthesizeAppClasses } from "../../sdk/system/scripting/dictionary.ts";
+import * as registry from "../system/apps.ts";
+import { synthesizeAppClasses } from "../system/scripting/dictionary.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "./stdlib-files.ts";
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../platform/storage.ts";
 import { bindHost, type HostBindings } from "./bindings/dispatch.ts";
 import type { ServiceBinding } from "./bindings/define.ts";
 import type { VMHosts } from "./types.ts";
@@ -88,7 +88,7 @@ export async function loadStdlibModules(): Promise<Record<string, string>> {
 }
 
 // The per-VM handle createVM threads through (vm is filled in after the
-// VM's closures exist — see js/wren/index.ts).
+// VM's closures exist — see sdk/wren/index.ts).
 type VmRefLike = {
   /** Interpret stdlib glue as library code (no user-line offset). */
   interpretLibrary: ((src: string) => Promise<number>) | null;

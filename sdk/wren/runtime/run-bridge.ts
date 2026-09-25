@@ -9,8 +9,8 @@ import {
   WREN_ERROR_RUNTIME,
   WREN_ERROR_STACK_TRACE,
   type WrenErrorRecord,
-} from "../wren/diagnostics.ts";
-import { USER_MODULE } from "../wren/source-lines.ts";
+} from "../diagnostics.ts";
+import { USER_MODULE } from "../source-lines.ts";
 
 export interface ErrorReport {
   readonly kind: "compile" | "runtime";

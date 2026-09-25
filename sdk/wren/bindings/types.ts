@@ -8,8 +8,8 @@
 //
 // Pure and DOM-free: descriptor modules import this under `bun test`.
 
-import type { TypeSpec } from "../../../sdk/system/scripting/dictionary.ts";
-import type { JsonValue } from "../../../sdk/std/json-value.ts";
+import type { TypeSpec } from "../../system/scripting/dictionary.ts";
+import type { JsonValue } from "../../std/json-value.ts";
 import type { ClassDesc, Instance, ValueDesc } from "./define.ts";
 
 export type WrenKind =

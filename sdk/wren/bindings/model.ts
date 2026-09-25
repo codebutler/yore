@@ -1,7 +1,7 @@
 // Descriptor → the member models Help and the editors read, so neither has to
 // parse generated Wren back out of the bootstrap:
 //   - `bindingClass` is the shape Help's reference builds a class page from
-//     (js/wren/reference.ts `WrenClass`), members keyed by the canonical
+//     (sdk/wren/reference.ts `WrenClass`), members keyed by the canonical
 //     signature docs/wren/**.md headings use;
 //   - `bindingObjectModel` is an app's object-model class
 //     (sdk/system/scripting/internal/object-model-doc.ts): Help's "<App> Object Model" pages
@@ -10,14 +10,11 @@
 //     scope, each member carrying its descriptor description as hover info;
 //   - `designRows` is a designer's Properties-grid rows (Wrench's).
 
-import type {
-  CodeEditorCompletionMember,
-  CodeEditorCompletionSymbol,
-} from "../../../sdk/gui/toolkit.ts";
+import type { CodeEditorCompletionMember, CodeEditorCompletionSymbol } from "../../gui/toolkit.ts";
 import type {
   ObjectModelClass,
   ObjectModelMember,
-} from "../../../sdk/system/scripting/internal/object-model-doc.ts";
+} from "../../system/scripting/internal/object-model-doc.ts";
 import {
   lineage,
   type AnyDesc,

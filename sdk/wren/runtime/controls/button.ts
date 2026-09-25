@@ -2,9 +2,9 @@
 // the toolkit `Button` (the OS-standard face, so design and run paint
 // identically in both themes).
 
-import { Button as ButtonWidget, buttonColor, foregroundColor } from "../../../sdk/gui/toolkit.ts";
-import { NAME, defineClass, prop } from "../../wren/bindings/define.ts";
-import { t } from "../../wren/bindings/types.ts";
+import { Button as ButtonWidget, buttonColor, foregroundColor } from "../../../gui/toolkit.ts";
+import { NAME, defineClass, prop } from "../../bindings/define.ts";
+import { t } from "../../bindings/types.ts";
 import {
   INPUT_EVENTS,
   VisualControl,

@@ -28,7 +28,7 @@
 // stdlib glue can wrap them in the {__err:{code, message}} envelope every
 // other stdlib host method already uses.
 
-import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../gui/toolkit.ts";
 
 const _VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 const WINDOWED_KINDS = new Set(["app"]);
@@ -254,8 +254,7 @@ export function createAppDispatcher({
     // adds minimized only after the fade-out completes).
     const state = win.frameState();
     if (state.minimized || state.closed) {
-      const restore =
-        wm.restoreWindow || (await import("../../sdk/system/windows.ts")).restoreWindow;
+      const restore = wm.restoreWindow || (await import("../system/windows.ts")).restoreWindow;
       restore(win);
     } else {
       wm.activateWindow(win);
@@ -439,7 +438,7 @@ export function createAppDispatcher({
     // Lazy-load to dodge a startup cycle: the window-actions module
     // depends on a bunch of UI plumbing we don't want at app-dispatch
     // load time.
-    const wa = await import("../../sdk/system/windows.ts");
+    const wa = await import("../system/windows.ts");
     switch (method) {
       case "close":
         await wa.closeWindow(win);
@@ -672,4 +671,4 @@ export function createAppDispatcher({
 }
 
 export { DispatchError };
-import { YoreError } from "../../sdk/std/errors.ts";
+import { YoreError } from "../std/errors.ts";

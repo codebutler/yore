@@ -7,7 +7,7 @@ import {
   windowFrameFlags,
   type WindowFrameFlags,
   type WindowFrameLook,
-} from "../../sdk/gui/toolkit.ts";
+} from "../../gui/toolkit.ts";
 import type { FormSpec } from "./form-model.ts";
 
 type FormChrome = Pick<

@@ -4,8 +4,8 @@
 // lives with the host (run-menus.ts), which builds the titlebar menu and
 // popups from it; its Click block stays in the VM (listeners "vm").
 
-import { classRef, ctor, defineClass, method, prop } from "../../wren/bindings/define.ts";
-import { t } from "../../wren/bindings/types.ts";
+import { classRef, ctor, defineClass, method, prop } from "../../bindings/define.ts";
+import { t } from "../../bindings/types.ts";
 import { wrenchEvent } from "./control.ts";
 import { Event } from "./events.ts";
 

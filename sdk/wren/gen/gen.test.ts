@@ -270,7 +270,7 @@ export function hello(name: string): string {
     const generated = run(root);
     expect(generated.stderr).toBe("");
     expect(generated.status).toBe(0);
-    const service = join(root, "js/wren/generated/greeter/Greeter.ts");
+    const service = join(root, "sdk", "wren", "generated", "greeter", "Greeter.ts");
     expect(readFileSync(service, "utf8")).toContain('defineService("Greeter"');
 
     expect(run(root, "--check").status).toBe(0);
@@ -281,7 +281,7 @@ export function hello(name: string): string {
     expect(stale.stderr).toContain("stale js/wren/generated/greeter/Greeter.ts");
 
     run(root);
-    writeFileSync(join(root, "js/wren/generated/greeter/Old.ts"), "// gone\n");
+    writeFileSync(join(root, "sdk", "wren", "generated", "greeter", "Old.ts"), "// gone\n");
     const stray = run(root, "--check");
     expect(stray.status).toBe(1);
     expect(stray.stderr).toContain("left over js/wren/generated/greeter/Old.ts");

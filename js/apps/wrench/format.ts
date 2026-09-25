@@ -34,7 +34,7 @@ import {
   sizeToGrid,
   type DesignItem,
 } from "../../../sdk/gui/design-surface-geom.ts";
-import { controlType } from "../../wrench-runtime/controls/registry.ts";
+import { controlType } from "../../../sdk/wren/runtime/controls/registry.ts";
 import {
   applyRects,
   frameSize,
@@ -42,7 +42,7 @@ import {
   parentMap,
   setFormProp,
   type FormDoc,
-} from "../../wrench-runtime/form-model.ts";
+} from "../../../sdk/wren/runtime/form-model.ts";
 
 export type FormatCommandId =
   | "align-left"

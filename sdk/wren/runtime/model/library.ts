@@ -4,8 +4,8 @@
 // Color and Align are values for colour and Alignment properties, answered
 // in the VM.
 
-import { constant, defineService, method, prop } from "../../wren/bindings/define.ts";
-import { t } from "../../wren/bindings/types.ts";
+import { constant, defineService, method, prop } from "../../bindings/define.ts";
+import { t } from "../../bindings/types.ts";
 
 export const Program = defineService("Program", {
   description:

@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
-import * as M from "../../../../../sdk/system/prefs.ts";
+import * as M from "../../../../system/prefs.ts";
 import * as D from "./index.ts";
 
 /** This module's bindings (its service, its values' host members). */

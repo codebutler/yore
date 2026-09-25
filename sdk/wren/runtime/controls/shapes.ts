@@ -9,11 +9,11 @@ import {
   hexColor,
   type CanvasPrimitive,
   type ThemeColor,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../../gui/toolkit.ts";
 import { HEX_COLOR } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
 import { lineScene, shapeScene, type LineLook, type ShapeLook } from "./shape-geom.ts";
-import { defineClass, type ClassDesc } from "../../wren/bindings/define.ts";
+import { defineClass, type ClassDesc } from "../../bindings/define.ts";
 import { Control, colorProp, enumProp, made, numProp } from "../model/control.ts";
 import { control, type PropValue } from "./types.ts";
 

@@ -3,7 +3,7 @@
 // modes). Shared by the run window (run-view.ts) and the printed form image
 // (print-view.ts); the designer gets the same layout from DesignSurface.
 
-import { Box } from "../../sdk/gui/toolkit.ts";
+import { Box } from "../../gui/toolkit.ts";
 import { hostSizing, placedSizing, type ControlModes, type FlowProps } from "./layout.ts";
 
 /** Put `flow` onto a box (a new layer, or one already on screen). */

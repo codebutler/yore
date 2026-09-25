@@ -6,9 +6,9 @@
 // it can be found. The widget here is only the box's own face — the flow of
 // children is the host's (DesignSurface's flow mode, run-view's flow layer).
 
-import { Box, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
+import { Box, foregroundColor, transparentColor } from "../../../gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
-import { defineClass } from "../../wren/bindings/define.ts";
+import { defineClass } from "../../bindings/define.ts";
 import {
   ADD_METHOD,
   BOX_PROPS,

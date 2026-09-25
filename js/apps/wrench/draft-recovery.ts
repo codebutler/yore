@@ -1,7 +1,7 @@
 // What Wrench tells the user after moving drafts it could not open to the
 // Trash (index.ts's cold-launch restore). Pure, so it is bun-testable.
 
-import { WRONG_VERSION } from "../../wrench-runtime/project-model.ts";
+import { WRONG_VERSION } from "../../../sdk/wren/runtime/project-model.ts";
 
 /** One notice for every draft trashed in a launch; `messages` are their load
  *  errors. Drafts an older Wrench saved are the expected case and are named as

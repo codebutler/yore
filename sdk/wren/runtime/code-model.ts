@@ -2,7 +2,7 @@
 //
 // One Wren text per form. Everything the Code tab and the runtime need to know
 // about that text comes from `outline()` (the shared Wren outline,
-// js/wren/outline.ts, which every editor that shows Wren reads): each class
+// sdk/wren/outline.ts, which every editor that shows Wren reads): each class
 // and its members. This file adds what Wrench makes of it — handlers,
 // procedures, the dropdowns.
 //
@@ -11,12 +11,12 @@
 // `<Object>_<Event>` on the form's class; `Form_Load` names the form itself,
 // as in VB6 — never `Form1_Load`.
 
-import { findClass, memberAt, outline, type Outline, type OutlineMember } from "../wren/outline.ts";
+import { findClass, memberAt, outline, type Outline, type OutlineMember } from "../outline.ts";
 import {
   ensureMember as ensureClassMember,
   type CodeEdit,
   type ProcedureKind,
-} from "../wren/members.ts";
+} from "../members.ts";
 
 export {
   findClass,
@@ -30,7 +30,7 @@ export {
   type OutlineMember,
   type Token,
   type TokenKind,
-} from "../wren/outline.ts";
+} from "../outline.ts";
 
 // ── Handlers ──────────────────────────────────────────────────────────────
 
@@ -165,11 +165,11 @@ export const WREN_KEYWORDS: ReadonlySet<string> = new Set([
 ]);
 
 // ── Edits ─────────────────────────────────────────────────────────────────
-// Inserting a member is shared by every Wren editor (js/wren/members.ts: the
+// Inserting a member is shared by every Wren editor (sdk/wren/members.ts: the
 // language service's Generate Event Handler uses it too); a form's class
 // that has gone missing comes back as `class <Form> is Form`.
 
-export { memberHeader, type Caret, type CodeEdit, type ProcedureKind } from "../wren/members.ts";
+export { memberHeader, type Caret, type CodeEdit, type ProcedureKind } from "../members.ts";
 
 /** Insert `header { … }` into the form's class, or find it (members.ts). */
 export function ensureMember(

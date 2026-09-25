@@ -1,7 +1,7 @@
 // A made app's lifecycle mapping (F10), against a fake run: the registry's
 // show/hide/isVisible/openFile/onQuit onto one Wrench run in "app" mode.
 import { describe, expect, test } from "bun:test";
-import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../gui/toolkit.ts";
 import { madeAppInstance, type MadeAppDeps } from "./made-app.ts";
 import { blankProject } from "./project-model.ts";
 import type { RunCallbacks, RunHandle, RunInfo, RunState } from "./runtime.ts";

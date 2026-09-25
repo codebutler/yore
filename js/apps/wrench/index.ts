@@ -59,20 +59,20 @@ import { storage } from "../../../sdk/system/prefs/app-state.ts";
 import { computed, effect, signal, type Signal } from "../../../sdk/std/signal.ts";
 import { Label } from "../../../sdk/gui/toolkit.ts";
 import { APPS } from "../../../sdk/system/apps.ts";
-import { createWrenChecker } from "../../wren/compile-check.ts";
-import { createLiveDiagnostics } from "../../wren/diagnostics.ts";
+import { createWrenChecker } from "../../../sdk/wren/compile-check.ts";
+import { createLiveDiagnostics } from "../../../sdk/wren/diagnostics.ts";
 import type { AppsRegistry } from "../../../sdk/system/scripting/internal/dictionary-model.ts";
-import { openWrenHelp, wrenLibrary, wrenLibraryState } from "../../wren/language/desktop.ts";
-import type { HelpRef } from "../../wren/language/types.ts";
+import { openWrenHelp, wrenLibrary, wrenLibraryState } from "../../../sdk/wren/language/desktop.ts";
+import type { HelpRef } from "../../../sdk/wren/language/types.ts";
 import { scriptClassFor } from "../../../sdk/system/scripting/dictionary.ts";
-import { preludeForms, preludeSource } from "../../wrench-runtime/prelude.ts";
+import { preludeForms, preludeSource } from "../../../sdk/wren/runtime/prelude.ts";
 import {
   startRun,
   type RunDiagnostic,
   type RunHandle,
   type RunPause,
   type RunState,
-} from "../../wrench-runtime/runtime.ts";
+} from "../../../sdk/wren/runtime/runtime.ts";
 import { createBreakpointStore, type BreakpointStore } from "./debug-model.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import {
@@ -92,7 +92,7 @@ import {
   DEFAULT_PRINT_WHAT,
   printsSomething,
   type PrintWhat,
-} from "../../wrench-runtime/print-model.ts";
+} from "../../../sdk/wren/runtime/print-model.ts";
 import {
   blankProject,
   locateLine,
@@ -101,10 +101,10 @@ import {
   serializeProject,
   type ProjectDoc,
   type SourceUnit,
-} from "../../wrench-runtime/project-model.ts";
+} from "../../../sdk/wren/runtime/project-model.ts";
 import type { CodeEditorDiagnostic } from "../../../sdk/gui/toolkit.ts";
 import { SETTINGS_KEY, normalizeSettings, type WrenchSettings } from "./settings.ts";
-import { SAVE_DEBOUNCE_MS, pathLabel } from "../../wrench-runtime/form-model.ts";
+import { SAVE_DEBOUNCE_MS, pathLabel } from "../../../sdk/wren/runtime/form-model.ts";
 import { trashedDraftsNotice } from "./draft-recovery.ts";
 import type { NewProjectChoice, NewProjectResult } from "./new-project.ts";
 
@@ -289,12 +289,14 @@ export function create() {
   let printWhat: PrintWhat = DEFAULT_PRINT_WHAT;
   // The Wren library (core, desktop library, scriptable apps) the language
   // service's hover, completion and declarations read — shared with every
-  // Wren editor (js/wren/language/desktop.ts) — and the stdlib source the
+  // Wren editor (sdk/wren/language/desktop.ts) — and the stdlib source the
   // compile checks declare. Loaded once, on demand.
   const library = wrenLibraryState;
   let stdlibSource: Promise<string> | null = null;
   function loadStdlib(): Promise<string> {
-    return (stdlibSource ||= import("../../wren/stdlib.ts").then((m) => m.loadStdlibSource()));
+    return (stdlibSource ||= import("../../../sdk/wren/stdlib.ts").then((m) =>
+      m.loadStdlibSource(),
+    ));
   }
   // The scripting system's per-app classes (Text, Mail…): a control may not
   // take one's name.

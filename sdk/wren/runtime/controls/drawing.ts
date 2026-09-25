@@ -12,10 +12,10 @@ import {
   hexColor,
   type CanvasPrimitive,
   type ThemeColor,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../../gui/toolkit.ts";
 import { HEX_COLOR } from "./appearance.ts";
-import { method } from "../../wren/bindings/define.ts";
-import { t } from "../../wren/bindings/types.ts";
+import { method } from "../../bindings/define.ts";
+import { t } from "../../bindings/types.ts";
 import type { PropValue } from "./types.ts";
 
 export type DrawOp =

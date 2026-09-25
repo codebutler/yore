@@ -4,9 +4,9 @@
 // group. At design time each one is its own native group so the designer
 // shows exactly the stored `Value`s; the form model keeps them exclusive.
 
-import { Radio, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
-import { NAME, defineClass, prop } from "../../wren/bindings/define.ts";
-import { t } from "../../wren/bindings/types.ts";
+import { Radio, foregroundColor, transparentColor } from "../../../gui/toolkit.ts";
+import { NAME, defineClass, prop } from "../../bindings/define.ts";
+import { t } from "../../bindings/types.ts";
 import {
   INPUT_EVENTS,
   VisualControl,

@@ -20,7 +20,7 @@
 //   strings in 1.2 core, so they are written bare: a control's `y: 30` sits
 //   next to its `x: 70`, and a Label whose Text is `yes` is `text: yes`.
 
-import { parse } from "../../vendor/yaml/yaml.mjs";
+import { parse } from "../../../vendor/yaml/yaml.mjs";
 
 /** A value the emitter writes: what a project record holds. */
 export type YamlValue = string | number | boolean | null | readonly YamlValue[] | YamlRecord;

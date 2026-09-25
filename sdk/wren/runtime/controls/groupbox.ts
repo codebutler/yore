@@ -2,8 +2,8 @@
 // toolkit `Fieldset` + `Legend`. A container (F8): controls drawn into it are
 // its children, and its RadioButtons are one set.
 
-import { Fieldset, Legend, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
-import { NAME, defineClass } from "../../wren/bindings/define.ts";
+import { Fieldset, Legend, foregroundColor, transparentColor } from "../../../gui/toolkit.ts";
+import { NAME, defineClass } from "../../bindings/define.ts";
 import {
   ADD_METHOD,
   MOUSE_EVENTS,

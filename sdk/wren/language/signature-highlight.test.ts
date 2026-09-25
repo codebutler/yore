@@ -5,8 +5,8 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { completionMembersAt } from "../../../sdk/platform/renderer/code-editor-completion.ts";
-import { completionChain } from "../../../sdk/platform/renderer/code-editor-completion.ts";
+import { completionMembersAt } from "../../platform/renderer/code-editor-completion.ts";
+import { completionChain } from "../../platform/renderer/code-editor-completion.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import { chainParts, createWrenLanguageService, type WrenLanguageService } from "./service.ts";
 import type { LanguageProvider, SignatureHelp, SourceUnit } from "./types.ts";

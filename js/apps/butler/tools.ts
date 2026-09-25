@@ -46,7 +46,7 @@ export const TOOLS = {
     inputSchema: z.object({}),
     execute: async () => {
       const { listRunningProcesses, appWindows } = await import("../../../sdk/system/apps.ts");
-      const { ensureWindowId } = await import("../../wren/app-dispatch.ts");
+      const { ensureWindowId } = await import("../../../sdk/wren/app-dispatch.ts");
       const open = listRunningProcesses()
         .filter((p) => p.id !== "butler" && p.windowCount > 0)
         .map((p) => {
@@ -160,7 +160,7 @@ export const TOOLS = {
       const { activateWindow } = await import("../../../sdk/system/windows/internal/index.ts");
       const { restoreWindow } = await import("../../../sdk/system/windows.ts");
       const { frontmostAppWindow } = await import("../../../sdk/system/windows/toolkit-app.ts");
-      const { createAppDispatcher } = await import("../../wren/app-dispatch.ts");
+      const { createAppDispatcher } = await import("../../../sdk/wren/app-dispatch.ts");
       const dictionary = await import("../../../sdk/system/scripting/dictionary.ts");
       const { safeJsonable } =
         await import("../../../sdk/system/scripting/internal/safe-jsonable.ts");

@@ -36,9 +36,9 @@ import {
   type DocumentCfg,
   type DocWin,
 } from "../../../sdk/system/documents.ts";
-import { createWrenChecker } from "../../wren/compile-check.ts";
-import { loadStdlibSource } from "../../wren/stdlib.ts";
-import { notRespondingSheet } from "../../wren/not-responding.ts";
+import { createWrenChecker } from "../../../sdk/wren/compile-check.ts";
+import { loadStdlibSource } from "../../../sdk/wren/stdlib.ts";
+import { notRespondingSheet } from "../../../sdk/wren/not-responding.ts";
 import { mountToolkitWindow, onWindowClose } from "../../../sdk/system/windows/toolkit-app.ts";
 import { findMenuItems } from "../../../sdk/gui/code-editor-commands.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";

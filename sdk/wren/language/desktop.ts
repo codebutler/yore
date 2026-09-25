@@ -3,9 +3,9 @@
 // loaded once on first use, and opening Help at a class's page. A cross-app
 // service cache — not app state — so it lives at module level.
 
-import { signal, type ReadSignal } from "../../../sdk/gui/toolkit.ts";
-import { APPS, loadAppModule } from "../../../sdk/system/apps.ts";
-import type { AppsRegistry } from "../../../sdk/system/scripting/internal/dictionary-model.ts";
+import { signal, type ReadSignal } from "../../gui/toolkit.ts";
+import { APPS, loadAppModule } from "../../system/apps.ts";
+import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import type { HelpRef } from "./types.ts";
 

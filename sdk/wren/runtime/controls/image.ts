@@ -8,8 +8,8 @@ import {
   Image as ImageWidget,
   foregroundColor,
   transparentColor,
-} from "../../../sdk/gui/toolkit.ts";
-import { defineClass } from "../../wren/bindings/define.ts";
+} from "../../../gui/toolkit.ts";
+import { defineClass } from "../../bindings/define.ts";
 import {
   MOUSE_EVENTS,
   VisualControl,
@@ -67,7 +67,7 @@ export const image = control(Image, {
         picture.source(null);
         return;
       }
-      void import("../../../sdk/system/files.ts")
+      void import("../../../system/files.ts")
         .then((vfs) => vfs.readURL(path))
         .then((url) => {
           if (at === generation) picture.source(url ?? null);

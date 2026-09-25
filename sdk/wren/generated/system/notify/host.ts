@@ -3,7 +3,7 @@
 
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
 import { compact, handleWrapper, opt } from "../../../bindings/marshal.ts";
-import * as M from "../../../../../sdk/system/notify.ts";
+import * as M from "../../../../system/notify.ts";
 import * as D from "./index.ts";
 
 export const wrapNotification = handleWrapper(D.Notification, (o: M.Notification) => ({

@@ -9,7 +9,7 @@ import { loadStdlibModules, loadStdlibSource } from "../stdlib.ts";
 import { GENERATED_MODULES } from "../generated/index.ts";
 import { VFS } from "../generated/system/files/VFS.ts";
 import { Clipboard } from "../generated/system/clipboard/Clipboard.ts";
-import { WRENCH_DESCRIPTORS } from "../../wrench-runtime/model/index.ts";
+import { WRENCH_DESCRIPTORS } from "../runtime/model/index.ts";
 import { lineCount } from "../source-lines.ts";
 import { bindHost, defineService, method, stub, t } from "./index.ts";
 import { emitWrenModule } from "./emit-wren.ts";

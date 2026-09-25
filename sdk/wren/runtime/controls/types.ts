@@ -6,7 +6,7 @@
 // Lives apart from registry.ts so a control module can import it without a
 // circular load (registry.ts imports every control module).
 
-import type { KeyStrokeSample, Widget } from "../../../sdk/gui/toolkit.ts";
+import type { KeyStrokeSample, Widget } from "../../../gui/toolkit.ts";
 import {
   NAME,
   lineage,
@@ -15,8 +15,8 @@ import {
   type HostKeys,
   type MethodsImpl,
   type PropsImpl,
-} from "../../wren/bindings/define.ts";
-import { designProps, designRows } from "../../wren/bindings/model.ts";
+} from "../../bindings/define.ts";
+import { designProps, designRows } from "../../bindings/model.ts";
 
 export type PropValue = string | number | boolean | null;
 

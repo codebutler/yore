@@ -7,7 +7,7 @@
 // leaving the folder unregisters it). A Wren script is listed under
 // Start ▸ Droplets; a Wrench project (written by Wrench's Make App, F10) is
 // a made app: a Start-menu app with its own icon that runs its forms with no
-// IDE (js/wrench-runtime/made-app.ts owns that lifecycle).
+// IDE (sdk/wren/runtime/made-app.ts owns that lifecycle).
 //
 // Wren script lifecycle mapping (runner ↔ script's `class Main` statics, detected
 // by droplet-manifest.js's source scan):
@@ -52,8 +52,8 @@ import {
 import { mountToolkitWindow } from "../system/windows/toolkit-app.ts";
 import { showWindowGroup, hideWindowGroup } from "../system/windows.ts";
 import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
-import { createVM, WATCHDOG_MESSAGE, type WrenVM } from "../../js/wren/index.ts";
-import { notRespondingSheet } from "../../js/wren/not-responding.ts";
+import { createVM, WATCHDOG_MESSAGE, type WrenVM } from "./index.ts";
+import { notRespondingSheet } from "./not-responding.ts";
 import {
   DROPLETS_DIR,
   dropletStem,
@@ -301,10 +301,7 @@ function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
       kind === "wrench"
         ? // Lazy: the Wrench runtime loads on the made app's first launch,
           // never at boot.
-          () =>
-            import("../../js/wrench-runtime/made-app.ts").then((m) =>
-              m.madeAppFileModule(id, inode),
-            )
+          () => import("./runtime/made-app.ts").then((m) => m.madeAppFileModule(id, inode))
         : () => Promise.resolve(makeDropletModule(id, stem, inode)),
     // A made app opens the project it was made from in Wrench, wherever it
     // is shown (Start menu, /Apps, Filer, a shortcut).

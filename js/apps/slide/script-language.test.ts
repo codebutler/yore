@@ -8,8 +8,8 @@ import {
   completionMembersAt,
   completionSymbolsAt,
 } from "../../../sdk/platform/renderer/code-editor-completion.ts";
-import { loadWrenLibrary, type WrenLibrary } from "../../wren/language/library.ts";
-import { createWrenLanguageService } from "../../wren/language/service.ts";
+import { loadWrenLibrary, type WrenLibrary } from "../../../sdk/wren/language/library.ts";
+import { createWrenLanguageService } from "../../../sdk/wren/language/service.ts";
 import { SCRIPT_UNIT, slideScriptProvider } from "./script-language.ts";
 
 const ROOT = join(import.meta.dir, "../../..");

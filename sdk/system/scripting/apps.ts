@@ -30,7 +30,7 @@
  */
 
 import type { JsonValue } from "../../std/json-value.ts";
-import { createAppDispatcher } from "../../../js/wren/app-dispatch.ts";
+import { createAppDispatcher } from "../../wren/app-dispatch.ts";
 import { createScriptPermissionGate } from "./internal/permissions.ts";
 import { safeJsonable } from "./internal/safe-jsonable.ts";
 

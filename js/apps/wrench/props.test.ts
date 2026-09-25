@@ -6,8 +6,8 @@ import {
   setCode,
   setFormProp,
   type FormDoc,
-} from "../../wrench-runtime/form-model.ts";
-import { CONTROL_TYPES } from "../../wrench-runtime/controls/registry.ts";
+} from "../../../sdk/wren/runtime/form-model.ts";
+import { CONTROL_TYPES } from "../../../sdk/wren/runtime/controls/registry.ts";
 import {
   FORM_PROPS,
   NEW_HANDLER,

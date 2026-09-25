@@ -1,5 +1,5 @@
 // Adding a member to a Wren class (./members.ts); Wrench's form-flavoured
-// uses are js/wrench-runtime/code-model.test.ts.
+// uses are sdk/wren/runtime/code-model.test.ts.
 
 import { expect, test } from "bun:test";
 import { ensureMember, memberHeader } from "./members.ts";

@@ -6,7 +6,7 @@
 // yields or finishes on its own, the sheet closes itself; a click that races
 // that is harmless, because End and Wait only act on a script that is still
 // not responding.
-import { dialogsFor, type DialogParent } from "../../sdk/system/dialog.ts";
+import { dialogsFor, type DialogParent } from "../system/dialog.ts";
 import type { WrenWatchdogOptions } from "./types.ts";
 
 export function notRespondingSheet(opts: {

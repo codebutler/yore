@@ -34,7 +34,7 @@
 import { pushHandler } from "./keyboard.ts";
 import type { KeySample } from "../platform/input.ts";
 import type { WindowHandle } from "../platform/window.ts";
-import type { Window } from "../gui/toolkit.ts";
+import type { ColorChange, Window } from "../gui/toolkit.ts";
 import { frameStateFor, nativeWindowHandle } from "./windows/internal/semantic-window.ts";
 import { isMobile } from "./environment/internal/mobile.ts";
 import type { WidgetNode } from "../gui/widget-kernel.ts";
@@ -611,18 +611,16 @@ export async function colorDialog(
   color?: string | null,
   opts: PickerDialogOptions = {},
 ): Promise<string | null> {
-  const [{ Box, ColorPickerPanel }, { desktopEnvironment }] = await Promise.all([
-    loadToolkit(),
-    import("./environment/internal/ui-environment.ts"),
-  ]);
+  const [{ Box, Color, ColorPickerPanel, resolveColorHex }, { desktopEnvironment }] =
+    await Promise.all([loadToolkit(), import("./environment/internal/ui-environment.ts")]);
   const start = color && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : "#000000";
   const parent = opts.parent;
   const environment =
     parent && "requireEnvironment" in parent ? parent.requireEnvironment() : desktopEnvironment();
   let current = start;
-  const panel = new ColorPickerPanel({ value: start, environment }).onChange(
-    (change: { value: string; phase: string }) => {
-      if (change.phase !== "cancel") current = change.value;
+  const panel = new ColorPickerPanel({ value: Color.hex(start), environment }).onChange(
+    (change: ColorChange) => {
+      if (change.phase !== "cancel") current = resolveColorHex(change.value, environment);
     },
   );
   const ok = await customDialog({

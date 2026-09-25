@@ -130,14 +130,14 @@ export {
 export { MediaPlayer } from "./internal/widgets/media-player.ts";
 export { Panel } from "./internal/widgets/panel.ts";
 export { ColorPicker } from "./internal/widgets/color-picker.ts";
+export { Color, COLOR_TOKENS, type ColorMode, type ColorToken } from "../std/color.ts";
 export {
   ColorPickerPanel,
   COLOR_PICKER_PALETTE,
   COLOR_PICKER_THEME_TOKENS,
   COLOR_PICKER_TRIGGER,
-  normalizeColorHex,
   recentColors,
-  resolveThemeColors,
+  resolveColorHex,
   type ColorChange,
   type ColorPickerPanelOptions,
   type ColorPickerPhase,
@@ -315,6 +315,7 @@ export {
   accentColor,
   backgroundColor,
   buttonColor,
+  colorPaint,
   dangerColor,
   foregroundColor,
   hexColor,

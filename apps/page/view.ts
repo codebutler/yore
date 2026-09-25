@@ -12,7 +12,9 @@
 
 import {
   Box,
+  Color,
   ColorPicker,
+  resolveColorHex,
   Label,
   Toolbar,
   ToolButton,
@@ -166,13 +168,14 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
   // document: `foreColor` goes through `execCommand`, so previewing every
   // hovered swatch would pile that many entries into the editor's own undo
   // stack for a colour the user may never choose.
-  const colorInput = new ColorPicker("#000000")
+  const colorInput = new ColorPicker(Color.hex("#000000"))
     .w(30)
     .h(22)
     .tooltip("Color")
     .onOpen(() => opts.onColorOpen())
     .onChange((change) => {
-      if (change.phase === "commit") opts.onColor(change.value);
+      if (change.phase === "commit")
+        opts.onColor(resolveColorHex(change.value, colorInput.requireEnvironment()));
     });
 
   const toolbar1 = new Toolbar()

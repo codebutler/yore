@@ -22,6 +22,7 @@ import type {
   PointerStreamOpts,
 } from "../../../platform/renderer/pointer-stream-contract.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
+import type { Color } from "../../../std/color.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
 import type { ReorderableOpts } from "../../drag-reorder.ts";
 import { Sizing, type AxisSizing } from "../../sizing.ts";
@@ -167,6 +168,37 @@ export const hexColor = (value: string, opacity = 1): RgbColor => {
   };
 };
 export const transparentColor = (): ThemeColor => ({ rgb: [0, 0, 0], opacity: 0 });
+/**
+ * The paint for a `Color` value (sdk/std/color.ts). A theme colour stays its
+ * token and an adaptive colour stays a light/dark pair, so the renderer picks
+ * the current accent and mode each time it paints — a Settings accent change
+ * or a dark-mode switch repaints it without the caller doing anything.
+ * `opacity` scales every half.
+ */
+export const colorPaint = (color: Color, opacity = 1): ThemeColor => {
+  switch (color.token) {
+    case "":
+      return color.light === color.dark
+        ? hexColor(color.light, opacity)
+        : { light: hexColor(color.light, opacity), dark: hexColor(color.dark, opacity) };
+    case "window":
+    case "button":
+    case "input": {
+      const surface: ThemeColor = { token: color.token };
+      return opacity >= 1 ? surface : mixColor(surface, opacity, transparentColor());
+    }
+    case "accent":
+    case "foreground":
+    case "background":
+    case "warning":
+    case "success":
+    case "danger":
+    case "share":
+      return { token: color.token, opacity };
+    default:
+      throw new Error(`colorPaint: unknown theme colour ${color.token}`);
+  }
+};
 export const px = (value: number): Length => ({ unit: "px", value });
 export const em = (value: number): Length => ({ unit: "em", value });
 export const ch = (value: number): Length => ({ unit: "character", value });

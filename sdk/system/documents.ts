@@ -44,6 +44,8 @@ import {
   listVersionsById,
   restoreVersionById,
   beginSessionById,
+  checkpointById,
+  labelVersionById,
   type FileSession,
   type SessionParticipant,
 } from "./files.ts";
@@ -327,9 +329,21 @@ export async function documentMenuItems(
       // `versions` is only ever non-empty when `inode` resolved above, so
       // the cast just recovers what the runtime already guarantees.
       items: versions.slice(0, REVERT_MENU_LIMIT).map((v) => ({
-        label: new Date(v.ts).toLocaleString(),
-        action: () => doRevert(win, inode as string, v.vid, v.ts),
+        label: v.label
+          ? `${v.label} — ${new Date(v.ts).toLocaleString()}`
+          : new Date(v.ts).toLocaleString(),
+        action: () => doRevert(win, inode as string, v.vid, v.ts, v.label),
       })),
+    });
+  }
+  // Name This Version… — keep the document as it is now as a named version
+  // (sdk/system/files.ts `checkpoint`): never thinned out, like a labelled
+  // floppy.
+  if (getWindowHistory(win) || revert) {
+    items.push({
+      label: "Name This Version…",
+      disabled: !path || !writable,
+      action: () => void nameDocumentVersion(win),
     });
   }
   // Optional per-app extension: extraMenuItems(win) → extra items appended
@@ -486,6 +500,7 @@ interface VersionRow {
   ts: number;
   size: number;
   type?: string;
+  label?: string | null;
 }
 
 /** Show the History panel for a document window — the titlebar menu's
@@ -495,9 +510,50 @@ export function showDocumentHistory(win: DocWin): void {
   void import("./documents/internal/document-history.ts").then((m) => m.openDocumentHistory(win));
 }
 
-/** The history step a restore records: "Restore 10:42:03 AM". */
-export function restoreStepLabel(ts: number) {
-  return { label: `Restore ${new Date(ts).toLocaleTimeString()}`, icon: "reload" };
+/** The history step a restore records: "Restore 10:42:03 AM", or
+ *  "Restore “Sent to Ada”" for a named version. */
+export function restoreStepLabel(ts: number, name?: string | null) {
+  return {
+    label: name ? `Restore “${name}”` : `Restore ${new Date(ts).toLocaleTimeString()}`,
+    icon: "reload",
+  };
+}
+
+/**
+ * Name a version of a document window's file — or, with no `vid`, keep the
+ * document as it is now as a named version. Asks for the name on the
+ * window; an empty name removes an existing one.
+ */
+export async function nameDocumentVersion(
+  win: DocWin,
+  vid?: number,
+  current?: string | null,
+): Promise<void> {
+  const inode = win.instanceKey();
+  if (!inode) return;
+  const name = await promptDialog(
+    vid == null ? "Name this version of the document:" : "Name this version:",
+    {
+      parent: win,
+      title: "Name Version",
+      defaultValue: current ?? "",
+      okLabel: "Name",
+      trim: true,
+    },
+  );
+  if (name == null) return;
+  try {
+    if (vid == null) {
+      if (!name) return;
+      // The latest keystrokes belong in the named state.
+      await getWindowRevert(win)?.flush?.();
+      await checkpointById(String(inode), { label: name });
+    } else {
+      await labelVersionById(String(inode), vid, name);
+    }
+  } catch (e) {
+    console.warn("[document] naming failed:", e);
+  }
 }
 
 // Restore a saved version into the live editor as ONE undoable step: flush
@@ -505,17 +561,22 @@ export function restoreStepLabel(ts: number) {
 // version back onto the record, record the pre-restore state as a named
 // step, then reload the editor through the app's own apply(). Shared by
 // Revert to ▸ and the History panel's Restore.
-export async function restoreDocumentVersion(win: DocWin, vid: number, ts: number) {
+export async function restoreDocumentVersion(
+  win: DocWin,
+  vid: number,
+  ts: number,
+  name?: string | null,
+) {
   const inode = win.instanceKey();
   if (!inode) return;
-  await doRevert(win, String(inode), vid, ts);
+  await doRevert(win, String(inode), vid, ts, name);
 }
 
-async function doRevert(win: DocWin, inode: string, vid: number, ts: number) {
+async function doRevert(win: DocWin, inode: string, vid: number, ts: number, name?: string | null) {
   try {
     await getWindowRevert(win)?.flush?.();
     await restoreVersionById(inode, vid, { window: win });
-    getWindowHistory(win)?.record?.(restoreStepLabel(ts));
+    getWindowHistory(win)?.record?.(restoreStepLabel(ts, name));
     await getWindowRevert(win)?.apply?.();
     // Reverted content is user-chosen content — an untouched draft that
     // gets reverted has earned the close-prompt.

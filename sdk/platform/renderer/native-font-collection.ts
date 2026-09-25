@@ -14,6 +14,7 @@ const FONT_FAMILIES = new Set<string>([
   "technical",
   "chat",
   "handwriting",
+  "prose",
 ]);
 function isFontFamily(value: string): value is FontFamily {
   return FONT_FAMILIES.has(value);

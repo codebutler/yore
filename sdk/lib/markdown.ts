@@ -25,23 +25,17 @@ export function mdToHtml(md: string) {
   return marked.parse(md ?? "") as string;
 }
 
-// The markdown content stylesheet, rooted on a `.md-doc` container class so
-// ONE copy of the rules styles both render targets: the sandboxed-iframe
-// document (`wrapMarkdownHtml` puts the class on <body> — Text preview, Surf,
-// Spin, Beacon, which render user/remote content) and an in-process WebView's
-// nested shadow root (a wrapper <div class="md-doc"> carries it — Help, which
-// renders trusted in-app content; issue #510). The element rules stay bare:
-// both targets are their own selector scope (a document / a shadow root), so
-// they can't leak. Fonts and theme tokens need no <link> in the WebView case —
-// @font-face and :root custom properties from the main document reach through
-// shadow boundaries.
+// The markdown content stylesheet for the sandboxed-iframe document
+// (`wrapMarkdownHtml` puts the `.md-doc` class on <body>): Text preview,
+// Surf, Spin and Beacon, which render user/remote content. In-process
+// documents (Help) use the toolkit's MarkdownView instead, whose default
+// `DOCUMENT_LOOK` (sdk/gui/internal/widgets/markdown-view.ts) carries these
+// same metrics as typed values — keep the two in step.
 export const MARKDOWN_CSS = `
   .md-doc {
     font-family: 'Cairo', sans-serif;
     font-size: 16px;
-    /* An iframe document starts from UA defaults; an in-process WebView
-       INHERITS through the shadow boundary (help) — base.css's chrome
-       letter-spacing would widen the text, so pin it to the iframe look. */
+    /* Pinned so the look never picks up an inherited chrome tracking. */
     letter-spacing: normal;
     line-height: 1.55;
     padding: 32px 40px;

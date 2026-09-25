@@ -25,6 +25,8 @@ export function domFontFamily(
       return "'Share Tech Mono','VT323',monospace";
     case "chat":
       return `'Cairo','${CORE_FONT_FACES.krypton.family}',sans-serif`;
+    case "prose":
+      return "'Cairo',sans-serif";
     case "handwriting":
       return "'Comic Neue','Comic Sans MS',cursive";
     case undefined:

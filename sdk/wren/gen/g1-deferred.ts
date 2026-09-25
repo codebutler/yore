@@ -46,7 +46,7 @@ export const G1_DEFERRED: readonly string[] = [
   "WidgetNode.onImageLoadEvent",
   "WidgetNode.onImageErrorEvent",
   "WidgetNode.onHtmlIntentEvent",
-  "WidgetNode.onHtmlWordEvent",
+  "WidgetNode.onWordEvent",
   "WidgetNode.onHtmlPopoverDismissEvent",
   "WidgetNode.onRichTextInputEvent",
   "WidgetNode.onRichTextPasteEvent",
@@ -143,6 +143,10 @@ export const G1_DEFERRED: readonly string[] = [
   // run() constructor; until then Widget.text takes a String or a List of
   // them, and widens to runs by itself when this entry goes.
   "Run",
+  // MarkdownView renders styled documents (styled-document.ts): it
+  // generates with Run in styled text's Wren slice.
+  "MarkdownView",
+  "DOCUMENT_LOOK",
   // G1.3: an event's synchronous reply (Wrench's KeyDown/MouseDown
   // preventDefault already replays; the toolkit's needs a value shape).
   "*Sample.preventDefault",
@@ -395,7 +399,6 @@ export const G1_DEFERRED: readonly string[] = [
   "Glyph",
   "Grid",
   "HistoryPanel",
-  "HtmlDocument",
   "HtmlView",
   "Icon",
   "IconButton",

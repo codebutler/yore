@@ -354,6 +354,11 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
     },
     events: {
       ...base.events,
+      WordDoubleClick: (fire) => {
+        o.onWordDoubleClick((p0) => {
+          fire({ e: { word: p0.word, x: p0.x, y: p0.y } });
+        });
+      },
       Link: (fire) => {
         o.onLink((p0) => {
           fire({ e: { href: p0 } });

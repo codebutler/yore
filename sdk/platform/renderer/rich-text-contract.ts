@@ -3,7 +3,7 @@
 // while native nodes, ranges, selectors, classes, CSS, and events remain
 // renderer-private.
 
-import type { Rect, ThemeColor } from "./types.ts";
+import type { Rect, StyledTextState, ThemeColor } from "./types.ts";
 
 export type RichTextProfile = "word-processor";
 
@@ -109,8 +109,33 @@ export interface RichTextFormatState {
   readonly block: string;
 }
 
+/** A rich-text document as closed blocks of styled text: what the editor
+ *  imports and exports (sdk/gui/styled-document.ts is the toolkit value). */
+export type RichTextBlock =
+  | { readonly kind: "paragraph"; readonly text: StyledTextState }
+  | {
+      readonly kind: "heading";
+      readonly level: 1 | 2 | 3 | 4 | 5 | 6;
+      readonly text: StyledTextState;
+    }
+  | {
+      readonly kind: "list";
+      readonly ordered: boolean;
+      readonly items: readonly (readonly RichTextBlock[])[];
+    }
+  | { readonly kind: "quote"; readonly blocks: readonly RichTextBlock[] }
+  | { readonly kind: "code"; readonly text: string }
+  | { readonly kind: "rule" }
+  | {
+      readonly kind: "table";
+      readonly header: readonly StyledTextState[];
+      readonly rows: readonly (readonly StyledTextState[])[];
+    };
+
 export type RichTextAction =
   | { readonly type: "read-html" }
+  | { readonly type: "read-document" }
+  | { readonly type: "set-document"; readonly blocks: readonly RichTextBlock[] }
   /** The markup with every theme colour written as the colour it paints now —
    *  for a file that leaves the desktop. */
   | { readonly type: "read-standalone-html" }
@@ -184,6 +209,7 @@ export type RichTextResult =
   | { readonly type: "nullable-string"; readonly value: string | null }
   | { readonly type: "number"; readonly value: number }
   | { readonly type: "nodes"; readonly value: readonly RichTextHtmlNode[] }
+  | { readonly type: "document"; readonly value: readonly RichTextBlock[] }
   | { readonly type: "selection"; readonly value: RichTextSelection | null }
   | { readonly type: "format-state"; readonly value: RichTextFormatState }
   | { readonly type: "link"; readonly value: RichTextLinkInfo | null }

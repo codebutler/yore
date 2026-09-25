@@ -132,7 +132,6 @@ export {
   type GlyphSpec,
 } from "./internal/widgets/glyph.ts";
 export { FileTile, type FileTileBadges, type FileTileSync } from "./internal/widgets/file-tile.ts";
-export { HtmlDocument } from "./internal/widgets/html-document.ts";
 export { Icon } from "./internal/widgets/icon.ts";
 export { Image } from "./internal/widgets/image.ts";
 export { Img } from "./internal/widgets/img.ts";
@@ -257,6 +256,22 @@ export {
   type RunFont,
   type StyledContent,
 } from "./styled-text.ts";
+export {
+  markdownDocument,
+  styledDocument,
+  documentText,
+  type Block,
+  type ListItem,
+  type ColumnAlign,
+  type BlockSpacing,
+  type StyledDocument,
+} from "./styled-document.ts";
+export {
+  MarkdownView,
+  DOCUMENT_LOOK,
+  type DocumentLook,
+  type DocumentResource,
+} from "./internal/widgets/markdown-view.ts";
 export { Span } from "./internal/widgets/span.ts";
 export { GhostButton } from "./internal/widgets/ghost-button.ts";
 export { Input } from "./internal/widgets/input.ts";
@@ -332,7 +347,6 @@ export {
   type HtmlDocumentPopover,
   type HtmlDocumentResource,
   type HtmlIntent,
-  type HtmlWord,
 } from "./internal/widgets/html-view.ts";
 export { Bold } from "./internal/widgets/bold.ts";
 export { Sidebar, type SidebarGroup, type SidebarItemSpec } from "./internal/widgets/sidebar.ts";
@@ -364,6 +378,7 @@ export {
   warningColor,
   windowColor,
   type ContextPressSample,
+  type WordSample,
   type DragSample,
   type HoverSample,
   type KeyStrokeSample,

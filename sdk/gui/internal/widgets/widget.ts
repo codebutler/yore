@@ -49,6 +49,16 @@ export type PressSample = PressEvent &
     preventDefault(): void;
     consume(): void;
   };
+/** A double-clicked word and where the pointer was. */
+export interface WordSample {
+  /** The word: letters, apostrophes and hyphens around the point. */
+  readonly word: string;
+  /** Where the pointer was, in pixels from the left of the window. */
+  readonly x: number;
+  /** Where the pointer was, in pixels from the top of the window. */
+  readonly y: number;
+}
+
 export type ContextPressSample = Extract<WidgetEvent, { type: "context-press" }>;
 export type PointerSample = Extract<WidgetEvent, { type: "pointer" }>;
 /** Where the pointer was when it entered or left a widget (x, y). */
@@ -430,6 +440,15 @@ export class Widget extends WidgetNode {
   /** `text()` that follows a signal: `bindText(computed(() => [run(n).bold(), " left"]))`. */
   bindText(value: ReadSignal<StyledContent>): this {
     return this.own(effect(() => this.text(value.get())));
+  }
+
+  /** The word under a double-click in this widget's text (or any text
+   *  inside it), with the pointer's position for a popover. */
+  onWordDoubleClick(handler: (sample: WordSample) => void): this {
+    return this.onWordEvent((event) => {
+      handler({ word: event.word, x: event.x, y: event.y });
+      return { type: "consume" };
+    });
   }
 
   /** Handle a click on a link in this widget's content. Without a handler

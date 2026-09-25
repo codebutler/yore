@@ -133,7 +133,12 @@ export class SkiaParagraphText {
     style: TypographyState,
     width: number | undefined,
     color: InputColor,
-    use: (paragraph: Paragraph, metrics: ParagraphMetrics, boxes: readonly Piece[]) => void,
+    use: (
+      paragraph: Paragraph,
+      metrics: ParagraphMetrics,
+      boxes: readonly Piece[],
+      content: string,
+    ) => void,
     paintEllipsis = false,
     styled: StyledParagraph | null = null,
     paint: StyledParagraphPaint | null = null,
@@ -297,7 +302,12 @@ export class SkiaParagraphText {
             maxContentWidth,
             lines: paragraph.getNumberOfLines(),
           };
-      use(paragraph, metrics, pieces ? pieces.filter((piece) => piece.kind !== "text") : []);
+      use(
+        paragraph,
+        metrics,
+        pieces ? pieces.filter((piece) => piece.kind !== "text") : [],
+        content,
+      );
       return metrics;
     } finally {
       if (paragraph) {
@@ -442,6 +452,61 @@ export class SkiaParagraphText {
     return found;
   }
 
+  /** The word under (x, y), relative to the paragraph's top-left, laid out
+   *  at width as draw lays it out; "" off every glyph. Letters, apostrophes
+   *  and hyphens, like the DOM's word lookup. */
+  wordAt(
+    value: string,
+    style: TypographyState,
+    width: number,
+    styled: StyledParagraph | null,
+    x: number,
+    y: number,
+  ): string {
+    let word = "";
+    this.#layout(
+      value,
+      style,
+      width,
+      this.kit.BLACK,
+      (paragraph, metrics, _boxes, content) => {
+        const offset =
+          !style.ellipsis &&
+          (style.nowrap || (metrics.lines === 1 && width < metrics.minContentWidth))
+            ? style.align === "right"
+              ? width - metrics.width
+              : style.align === "center"
+                ? (width - metrics.width) / 2
+                : 0
+            : 0;
+        const px = x - offset;
+        const { pos } = paragraph.getGlyphPositionAtCoordinate(px, y);
+        for (const index of [pos, pos - 1]) {
+          if (index < 0 || index >= content.length) continue;
+          const [rect] = paragraph.getRectsForRange(
+            index,
+            index + 1,
+            this.kit.RectHeightStyle.Max,
+            this.kit.RectWidthStyle.Tight,
+          );
+          if (!rect) continue;
+          const [l, t, r, b] = rect.rect;
+          if (px < l || px > r || y < t || y > b) continue;
+          const isWordChar = (c: string | undefined) => !!c && /[A-Za-z'-]/.test(c);
+          let start = index,
+            end = index;
+          while (start > 0 && isWordChar(content[start - 1])) start--;
+          while (end < content.length && isWordChar(content[end])) end++;
+          word = content.slice(start, end).replace(/^['-]+|['-]+$/g, "");
+          break;
+        }
+      },
+      style.ellipsis,
+      styled,
+    );
+    return word;
+  }
+
   #rangeTextStyle(
     base: TextStyle,
     style: TypographyState,
@@ -480,6 +545,9 @@ export class SkiaParagraphText {
       decoration,
       decorationColor: color,
       decorationThickness: 1,
+      ...(range.underlineStyle === "dotted"
+        ? { decorationStyle: this.kit.DecorationStyle.Dotted }
+        : {}),
       ...(range.background && paint ? { backgroundColor: paint.color(range.background) } : {}),
     };
   }

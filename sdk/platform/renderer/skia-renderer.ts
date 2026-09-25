@@ -180,6 +180,8 @@ export class SkiaTree {
   /** The styled-text link under the pointer, and the one a press began on. */
   hoverLink: { readonly id: WidgetId; readonly link: number; readonly href: string } | null = null;
   linkPress: { readonly id: WidgetId; readonly link: number; readonly href: string } | null = null;
+  /** The last primary release, to recognise a double-click. */
+  lastRelease: { readonly time: number; readonly x: number; readonly y: number } | null = null;
   focus: WidgetId | null = null;
   focusVisible = false;
   hover: WidgetId | null = null;
@@ -1633,6 +1635,37 @@ export class SkiaWidgetRenderer
     return null;
   }
 
+  /** A second release close in time and place is a double-click: report the
+   *  word under it to the nearest widget on the path that asked for words. */
+  #doubleClickWord(tree: SkiaTree, x: number, y: number): void {
+    const now = performance.now();
+    const last = tree.lastRelease;
+    tree.lastRelease = { time: now, x, y };
+    if (!last || now - last.time > 500 || Math.hypot(x - last.x, y - last.y) > 4) return;
+    tree.lastRelease = null;
+    const path = this.#targetWidgets(tree, this.#hit(tree, x, y));
+    const owner = path.find((id) => tree.scene.get(id).state.interactions.word);
+    if (owner === undefined) return;
+    for (const id of path) {
+      const item = tree.layout.get(id);
+      if (item.text === null || !item.paint.typography) continue;
+      const point = this.#sliderPoint(tree, id, { x, y });
+      if (!point) return;
+      const box = item.textRect ?? item.contentRect;
+      const styled = tree.scene.get(id).state.content.styledText;
+      const word = tree.painter.text.wordAt(
+        item.text,
+        item.paint.typography,
+        box.width,
+        styled ? { state: styled } : null,
+        point.x - box.left,
+        point.y - box.top,
+      );
+      if (word) tree.events({ type: "word", id: owner, word, x, y });
+      return;
+    }
+  }
+
   #updateHoverLink(tree: SkiaTree, x: number | null, y: number | null): void {
     const next = x === null || y === null ? null : this.#styledLink(tree, x, y);
     const current = tree.hoverLink;
@@ -2284,6 +2317,8 @@ export class SkiaWidgetRenderer
       tree.pointerSamples.delete(id);
       tree.pointerStreamCaptures.delete(id);
       if (tree.stopped) return delivery();
+      if (sample.type === "up" && (sample.button ?? 0) === 0)
+        this.#doubleClickWord(tree, sample.x, sample.y);
       // A click that began and ended on the same styled-text link is that
       // link's event, not a press of the widget around it.
       const linkPress = tree.linkPress;

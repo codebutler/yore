@@ -1047,7 +1047,9 @@ export interface TypographyState {
     | "workbench"
     | "technical"
     | "chat"
-    | "handwriting";
+    | "handwriting"
+    /** Long-form reading text: documents, articles (Cairo). */
+    | "prose";
   readonly size?: number | Length | "inherit";
   readonly weight?: "normal" | "medium" | "bold" | number;
   readonly lineHeight?: number | Length | "normal";
@@ -1224,9 +1226,12 @@ export interface TextRangeFormat {
   readonly weight?: "normal" | "bold";
   readonly italic?: boolean;
   readonly underline?: boolean;
+  readonly underlineStyle?: "dotted";
   readonly strike?: boolean;
   readonly foreground?: ThemeColor;
   readonly background?: ThemeColor;
+  /** Pad and round the background into a chip (inline code). */
+  readonly chip?: boolean;
   readonly scale?: number;
   readonly family?: TypographyState["family"];
   readonly opacity?: number;
@@ -1295,7 +1300,6 @@ export interface ContentState {
   readonly webSandbox?: string;
   readonly webReferrerPolicy?: "no-referrer";
   readonly htmlDocument?: string;
-  readonly htmlProfile?: "markdown";
   readonly htmlStyles?: string;
   readonly htmlMobile?: boolean;
   readonly htmlResources?: readonly HtmlDocumentResource[];
@@ -1512,7 +1516,8 @@ export interface InteractionState {
   readonly imageLoad?: boolean;
   readonly imageError?: boolean;
   readonly htmlIntent?: boolean;
-  readonly htmlWord?: boolean;
+  /** Report the word under a double-click (any text widget). */
+  readonly word?: boolean;
   readonly htmlPopoverDismiss?: boolean;
   readonly richTextInput?: boolean;
   readonly richTextPaste?: boolean;
@@ -1966,7 +1971,7 @@ export type WidgetEvent =
       readonly intent: { readonly name: string; readonly value: string };
     }
   | {
-      readonly type: "html-word";
+      readonly type: "word";
       readonly id: WidgetId;
       readonly word: string;
       readonly x: number;

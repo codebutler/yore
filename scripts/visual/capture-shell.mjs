@@ -966,7 +966,7 @@ async function main() {
       app: "calendar",
       open: async () => {
         const opened = await evalPage(`(async()=>{
-          const [{mountToolkitWindow},{createEditorDriver},{buildCalendarEditorView}]=await Promise.all([import("/sdk/system/windows/toolkit-app.ts"),import("/js/apps/calendar/calendar-editor-window.ts"),import("/js/apps/calendar/editor-view.ts")]);
+          const [{mountToolkitWindow},{createEditorDriver},{buildCalendarEditorView}]=await Promise.all([import("/sdk/system/windows/toolkit-app.ts"),import("/apps/calendar/calendar-editor-window.ts"),import("/apps/calendar/editor-view.ts")]);
           const start=new Date(2003,7,31,9,0,0,0).getTime();
           const seed={id:null,title:"",location:"",notes:"",category:"personal",allDay:false,dtStart:start,dtEnd:start+60*60*1000,recur:null,exdates:[],overrides:{},attendees:[]};
           let driver;

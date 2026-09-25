@@ -94,14 +94,14 @@ const installed = await page.evaluate(async (base) => {
 // 3. Pick "Detailed" from the edition menu — the genuine user flow: the
 //    toolbar button opens the edition shelf (body-mounted .yore-context-menu);
 //    selecting an edition mounts the installed disc and reloads the dataset
-//    (js/apps/atlas/index.js selectEdition → "<label> loaded.").
+//    (apps/atlas/index.js selectEdition → "<label> loaded.").
 await win.locator("button:has(.px-database)").click();
 await page.locator(".yore-context-menu").waitFor({ state: "visible", timeout: 5000 });
 await page.locator(".yore-context-menu").getByText("Detailed — Natural Earth").click();
 await win.getByText("Detailed loaded").waitFor({ timeout: 20000 });
 await page.waitForTimeout(400);
 const isDetailed = await page.evaluate(() =>
-  import("/js/apps/atlas/data-source.ts").then((m) => m.editionInstalled("atlas-data")),
+  import("/apps/atlas/data-source.ts").then((m) => m.editionInstalled("atlas-data")),
 );
 await win.screenshot({ path: `${OUT}/atlas-detailed.png` });
 

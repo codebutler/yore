@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Browser smoke test for Wrench's samples (js/apps/wrench/samples/): each
+// Browser smoke test for Wrench's samples (apps/wrench/samples/): each
 // committed project is opened in the real IDE, Run with F5, driven through
 // real keyboard/mouse input, and its visible result asserted. Uses the
 // repository's browser driver (agent-browser), never Playwright.
@@ -69,7 +69,7 @@ async function until(what, fn, ms = 15000) {
 // ── Page-side probes (run inside the browser) ─────────────────────────────
 async function openSample(file) {
   const vfs = await import("/sdk/system/files.ts");
-  const text = await (await fetch(`/js/apps/wrench/samples/${file}`)).text();
+  const text = await (await fetch(`/apps/wrench/samples/${file}`)).text();
   try {
     await vfs.mkdir("/Home/Documents/Wrench");
   } catch {}

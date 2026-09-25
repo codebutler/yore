@@ -21,8 +21,8 @@ await page.waitForTimeout(400);
 
 // Craft + persist a foreign post, re-open so it hydrates into the firehose.
 const them = await page.evaluate(async () => {
-  const proto = await import("/js/apps/chirp/service/protocol.ts");
-  const store = await import("/js/apps/chirp/service/store.ts");
+  const proto = await import("/apps/chirp/service/protocol.ts");
+  const store = await import("/apps/chirp/service/store.ts");
   const id = await import("/sdk/system/identity.ts");
   const themKp = id.generateKeypair();
   const pk = themKp.nostrPubkey;
@@ -51,7 +51,7 @@ if (before < 1) throw new Error("foreign post not in firehose before block");
 
 // Block them; the firehose should drop their post.
 await page.evaluate(async (pk) => {
-  const lists = await import("/js/apps/chirp/service/lists.ts");
+  const lists = await import("/apps/chirp/service/lists.ts");
   await lists.block(pk, "Blockee");
 }, them);
 await page.waitForTimeout(500);
@@ -60,7 +60,7 @@ const after = await page
   .count();
 if (after >= before) throw new Error(`block did not hide post (before=${before} after=${after})`);
 const stillBlocked = await page.evaluate(
-  async (pk) => (await import("/js/apps/chirp/service/lists.ts")).isBlocked(pk),
+  async (pk) => (await import("/apps/chirp/service/lists.ts")).isBlocked(pk),
   them,
 );
 if (!stillBlocked) throw new Error("isBlocked false after block");
@@ -71,7 +71,7 @@ await page
 
 // Unblock → posts reappear.
 await page.evaluate(async (pk) => {
-  await (await import("/js/apps/chirp/service/lists.ts")).unblock(pk);
+  await (await import("/apps/chirp/service/lists.ts")).unblock(pk);
 }, them);
 await page.waitForTimeout(500);
 const restored = await page

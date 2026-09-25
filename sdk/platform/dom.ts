@@ -682,7 +682,7 @@ export function devicePixelRatio(): number {
 
 /** Mobile Safari (and Android browsers) cap per-tab GPU memory tightly
  *  enough that a multi-GB local LLM usually can't load — Butler's model
- *  picker (js/apps/butler/models.ts) uses this to pick a phone-friendly
+ *  picker (apps/butler/models.ts) uses this to pick a phone-friendly
  *  default instead. iPadOS 13+ reports a Mac UA, so the touch-points check
  *  catches it. */
 export function isMobileUserAgent(): boolean {

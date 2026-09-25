@@ -36,7 +36,7 @@ try {
   await addInput.fill("Caret draft");
   await addInput.evaluate((input) => input.setSelectionRange(2, 6, "forward"));
   await page.evaluate(async () => {
-    const store = await import("/js/apps/tasks/store.ts");
+    const store = await import("/apps/tasks/store.ts");
     await store.createTask({ text: "Retained Neighbor" });
   });
   await win.getByText("Retained Neighbor", { exact: true }).waitFor();
@@ -102,7 +102,7 @@ try {
 
   // Fill the viewport and prove scrolling survives another keyed insertion.
   await page.evaluate(async () => {
-    const store = await import("/js/apps/tasks/store.ts");
+    const store = await import("/apps/tasks/store.ts");
     for (let index = 0; index < 18; index++) {
       await store.createTask({ text: `Scroll proof ${String(index).padStart(2, "0")}` });
     }
@@ -121,7 +121,7 @@ try {
   });
   assert.equal(scrollState.top, 47);
   await page.evaluate(async () => {
-    const store = await import("/js/apps/tasks/store.ts");
+    const store = await import("/apps/tasks/store.ts");
     await store.createTask({ text: "Scroll preservation insertion" });
   });
   await win.getByText("Scroll preservation insertion", { exact: true }).waitFor();

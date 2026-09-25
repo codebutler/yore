@@ -31,8 +31,8 @@ try {
   await page.evaluate(async () => {
     const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
     const { showWindowGroup } = await import("/sdk/system/windows.ts");
-    const { buildMailView } = await import("/js/apps/mail/view.ts");
-    const { createMailPreview } = await import("/js/apps/mail/mail-window.ts");
+    const { buildMailView } = await import("/apps/mail/view.ts");
+    const { createMailPreview } = await import("/apps/mail/mail-window.ts");
     localStorage.removeItem("yore-splitter.mail.folders.w");
     localStorage.removeItem("yore-splitter.mail.list.h");
     const noop = () => {};

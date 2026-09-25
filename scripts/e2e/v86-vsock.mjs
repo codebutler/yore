@@ -106,7 +106,7 @@ console.log("pcctl + test script staged in /Home");
 
 // Boot buildroot6 via the real backend (ctlVsock: true in the catalog).
 await page.evaluate(async (imageUrl) => {
-  const { v86Backend } = await import("/js/apps/machines/backends/v86.ts");
+  const { v86Backend } = await import("/apps/machines/backends/v86.ts");
   const orig = v86Backend.catalog.bind(v86Backend);
   v86Backend.catalog = () =>
     orig().map((p) =>
@@ -114,7 +114,7 @@ await page.evaluate(async (imageUrl) => {
         ? { ...p, config: { ...p.config, bzimage: { url: imageUrl, async: false } } }
         : p,
     );
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({ name: "E2E Vsock", backendId: "v86", profileId: "buildroot6" });
   const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");

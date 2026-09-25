@@ -8,7 +8,7 @@
 // `@mention` autocomplete use. The renderer owns its document-level portal.
 //
 // First consumer: Chirp's composer/reply fields
-// (js/apps/chirp/chirp-window.ts), replacing an earlier
+// (apps/chirp/chirp-window.ts), replacing an earlier
 // sdk/platform/text-autocomplete.ts (landed during #627/#807) that hard-coded
 // Chirp's `.chirp-mention-pop*` class names and the `@`-grammar directly into
 // the platform layer — a shared/generic layer must never know about a

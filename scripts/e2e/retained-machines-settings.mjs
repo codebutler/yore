@@ -27,7 +27,7 @@ try {
   await page.waitForSelector("yore-taskbar, #yore-taskbar", { timeout: 20_000 });
   await page.evaluate(
     async ({ name }) => {
-      const store = await import("/js/apps/machines/store.ts");
+      const store = await import("/apps/machines/store.ts");
       await store.createVm({ name, backendId: "v86", profileId: "freedos" });
       const registry = await import("/sdk/system/apps.ts");
       await registry.openApp("machines");
@@ -92,7 +92,7 @@ try {
     await manager.getByText(renamed, { exact: true }).first().waitFor();
 
     const saved = await page.evaluate(async () => {
-      const store = await import("/js/apps/machines/store.ts");
+      const store = await import("/apps/machines/store.ts");
       return (await store.listVms()).find((vm) => vm.name === "Retained Settings Proof");
     });
     assert.deepEqual(saved?.overrides, {

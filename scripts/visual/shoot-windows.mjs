@@ -186,8 +186,9 @@ await page.evaluate(async (screenName) => {
       import("/vendor/noble-secp/noble-secp.mjs"),
       import("/sdk/system/identity.ts"),
       import("/sdk/system/neighbors/identity.ts"),
-      // A baseline revision from before the Weave → Spin rename only has the old path.
-      import("/js/apps/spin/store.ts").catch(() => import("/js/apps/weave/store.ts")),
+      // (A baseline from before the Weave → Spin rename also predates the tree
+      // reorganization, whose paths every import here now uses.)
+      import("/apps/spin/store.ts"),
       import("/sdk/system/files.ts"),
     ]);
   const nostrPrivKey = new Uint8Array(32).fill(1);
@@ -1126,8 +1127,8 @@ const SCENES = [
       const [{ mountToolkitWindow }, { createEditorDriver }, { buildCalendarEditorView }] =
         await Promise.all([
           import("/sdk/system/windows/toolkit-app.ts"),
-          import("/js/apps/calendar/calendar-editor-window.ts"),
-          import("/js/apps/calendar/editor-view.ts"),
+          import("/apps/calendar/calendar-editor-window.ts"),
+          import("/apps/calendar/editor-view.ts"),
         ]);
       const start = new Date(2003, 7, 31, 9, 0, 0, 0).getTime();
       const seed = {
@@ -1196,7 +1197,7 @@ const SCENES = [
     open: async () => {
       const [{ mountToolkitWindow }, { buildGetinfoView }, { identiconSvg }] = await Promise.all([
         import("/sdk/system/windows/toolkit-app.ts"),
-        import("/js/apps/buzz/dialogs.ts"),
+        import("/apps/buzz/dialogs.ts"),
         import("/sdk/std/identicon.ts"),
       ]);
       const pubkey = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2";
@@ -1225,7 +1226,7 @@ const SCENES = [
     open: async () => {
       const [{ mountToolkitWindow }, { buildPrefsView }] = await Promise.all([
         import("/sdk/system/windows/toolkit-app.ts"),
-        import("/js/apps/buzz/dialogs.ts"),
+        import("/apps/buzz/dialogs.ts"),
       ]);
       const mounted = await mountToolkitWindow(
         {
@@ -1261,7 +1262,7 @@ const SCENES = [
     open: async () => {
       const [{ mountToolkitWindow }, { buildAwayView }] = await Promise.all([
         import("/sdk/system/windows/toolkit-app.ts"),
-        import("/js/apps/buzz/dialogs.ts"),
+        import("/apps/buzz/dialogs.ts"),
       ]);
       const mounted = await mountToolkitWindow(
         {
@@ -1288,7 +1289,7 @@ const SCENES = [
     open: async () => {
       const [{ mountToolkitWindow }, { buildInviteView }] = await Promise.all([
         import("/sdk/system/windows/toolkit-app.ts"),
-        import("/js/apps/buzz/dialogs.ts"),
+        import("/apps/buzz/dialogs.ts"),
       ]);
       const mounted = await mountToolkitWindow(
         {

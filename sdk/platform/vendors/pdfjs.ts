@@ -17,7 +17,7 @@
 // from sdk/platform/vendors/**"), ALL of pdf.js's DOM glue lives here now:
 // canvas + text-layer creation, the IntersectionObserver-driven lazy page
 // render/release loop, thumbnails, container resize/scroll reads, and the
-// search-highlight DOM walk. `js/apps/viewer/render-engine.ts` (DOM-free,
+// search-highlight DOM walk. `apps/viewer/render-engine.ts` (DOM-free,
 // tsconfig.nodom.json) drives it purely through the `PdfPageHost` contract
 // below — page indices, scale numbers, and the same opaque `page`/
 // `textContent` values it already gets from pdf-engine.ts's worker-proxied,

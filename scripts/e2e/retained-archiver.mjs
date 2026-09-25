@@ -26,7 +26,7 @@ try {
         await import("/sdk/system/windows/toolkit-app.ts");
       const { showWindowGroup } = await import("/sdk/system/windows.ts");
       const { signal, computed } = await import("/sdk/std/signal.ts");
-      const { buildArchiverView } = await import("/js/apps/archiver/view.ts");
+      const { buildArchiverView } = await import("/apps/archiver/view.ts");
 
       const archiveOpen = signal(true);
       const archiveName = signal("proof.zip");

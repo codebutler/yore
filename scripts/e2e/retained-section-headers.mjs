@@ -52,8 +52,8 @@ try {
     const toolkit = await import("/sdk/gui/toolkit.ts");
     const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
     const { showWindowGroup } = await import("/sdk/system/windows.ts");
-    const { createPanelsView } = await import("/js/apps/burst/panels.ts");
-    const { addObject, createRect, newDoc } = await import("/js/apps/burst/model.ts");
+    const { createPanelsView } = await import("/apps/burst/panels.ts");
+    const { addObject, createRect, newDoc } = await import("/apps/burst/model.ts");
     const callbacks = new Proxy(
       {},
       {

@@ -29,8 +29,8 @@ try {
         await import("/sdk/system/windows/toolkit-app.ts");
       const { closeWindow, showWindowGroup } = await import("/sdk/system/windows.ts");
       const viewModule = reference
-        ? await import("/js/apps/butler/view.ts")
-        : await import("/js/apps/butler/settings-view.ts");
+        ? await import("/apps/butler/view.ts")
+        : await import("/apps/butler/settings-view.ts");
       window.__butlerSettingsProof = { calls: [], views: [] };
       window.__openButlerSettingsProof = async () => {
         let result;

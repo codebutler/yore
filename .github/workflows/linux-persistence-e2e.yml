@@ -20,7 +20,7 @@ on:
     paths:
       - ".github/workflows/linux-persistence-e2e.yml"
       - "scripts/e2e/linux-persistence.mjs"
-      - "js/apps/linux/**"
+      - "apps/linux/**"
       - "sdk/lib/linux.ts"
       - "sdk/lib/linux/internal/**"
       - "sdk/system/packages/internal/linux-channel.ts"

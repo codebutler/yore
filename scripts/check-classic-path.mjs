@@ -9,7 +9,7 @@
 //      the epic is ZERO custom elements; every window/taskbar/desktop/menu/
 //      dialog/table/select is now a plain element built by an sdk/gui widget
 //      or a factory. (Retired across the #539/#545/#549/#553 un-wrap series.)
-//   2. A per-app `js/apps/<id>/style.css` or `template.html` — the classic
+//   2. A per-app `apps/<id>/style.css` or `template.html` — the classic
 //      "template.html + style.css loaded via loadTemplate/importCss" app shape.
 //      Every app is a toolkit view now (`.claude/rules/gui-apps.md`); app CSS
 //      is fluent widget calls, not a stylesheet.
@@ -45,7 +45,7 @@ const walkSource = (p) => {
     else if (SOURCE_RE.test(full)) srcFiles.push(full);
   }
 };
-for (const dir of ["js", "sdk", "shell", "apps"])
+for (const dir of ["sdk", "shell", "apps"])
   if (existsSync(join(root, dir))) walkSource(join(root, dir));
 
 // ── 3. template-loader / loadTemplate — retired ──────────────────────────
@@ -79,7 +79,7 @@ if (
 }
 
 // ── 2. per-app style.css / template.html — the classic app shape ─────────
-const appsDir = join(root, "js/apps");
+const appsDir = join(root, "apps");
 if (existsSync(appsDir)) {
   const walkApps = (p) => {
     for (const e of readdirSync(p)) {

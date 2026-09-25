@@ -4,8 +4,8 @@
 <main id="host"></main>
 <script type="module">
   const [{ Window }, { Button }, { createDomUiEnvironment }] = await Promise.all([
-    import("/sdk/gui/widgets/window.ts"),
-    import("/sdk/gui/widgets/button.ts"),
+    import("/sdk/gui/internal/widgets/window.ts"),
+    import("/sdk/gui/internal/widgets/button.ts"),
     import("/sdk/platform/renderer/dom-ui-environment.ts"),
   ]);
   const host = document.querySelector("#host");

@@ -12,7 +12,7 @@
 //     never could (the fork wall, §23.4).
 //
 // Dependency-light by design: a pure factory over an injected `desktop`
-// (the app-registry handoff lives in js/apps/terminal/desktop.js), so this
+// (the app-registry handoff lives in apps/terminal/desktop.js), so this
 // module loads headless under `bun test` with a fake.
 
 const enc = new TextEncoder();

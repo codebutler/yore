@@ -110,7 +110,7 @@ export interface ComponentSpec {
   totalBytes: number;
 }
 
-// The controller js/apps/installer/index.js's installerUI() returns — drives
+// The controller apps/installer/index.js's installerUI() returns — drives
 // the Setup wizard's Welcome/Components/progress/Finish pages. Injected so
 // this module unit-tests headless with a fake.
 export interface InstallerUI {

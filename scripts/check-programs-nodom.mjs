@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Compile every production program without lib.dom: the apps (js/apps), the
+// Compile every production program without lib.dom: the apps (apps), the
 // shell, and the sdk areas programs build on (std, system, net, lib, wren;
 // sdk/gui has its own gate). Renderer and native realization may live under
 // sdk/platform; program code must consume only semantic value contracts.
@@ -22,7 +22,7 @@ if (failure) {
 
 const programErrors = output
   .split("\n")
-  .filter((line) => /^(js|shell|sdk\/(std|system|net|lib|wren))\/.*error TS/.test(line));
+  .filter((line) => /^(apps|shell|sdk\/(std|system|net|lib|wren))\/.*error TS/.test(line));
 if (programErrors.length) {
   console.error("✗ program no-DOM gate: production program code failed the no-DOM compile.\n");
   for (const line of programErrors) console.error(`  ${line}`);
@@ -30,5 +30,5 @@ if (programErrors.length) {
 }
 
 console.log(
-  "✓ program no-DOM gate: all production program TypeScript (js, shell, sdk/{std,system,net,lib,wren}) is DOM-free.",
+  "✓ program no-DOM gate: all production program TypeScript (apps, shell, sdk/{std,system,net,lib,wren}) is DOM-free.",
 );

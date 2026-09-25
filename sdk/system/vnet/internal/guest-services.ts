@@ -43,7 +43,7 @@ export async function resetGuestServicesForTests(): Promise<void> {
 //
 // ONE server instance (lazy — ~1k lines of protocol code a session with no 9P
 // client never needs) backs every transport: the TCP :564 export below AND the
-// Machines backend's virtio-9p mounts (js/apps/machines/backends/v86.ts, issue
+// Machines backend's virtio-9p mounts (apps/machines/backends/v86.ts, issue
 // #428-B). createNinePServer isolates per-connection state (negotiated msize +
 // fid namespace) by cid, so every consumer MUST draw cids from the one
 // allocator here — a transport that numbers its own connections from 1 would

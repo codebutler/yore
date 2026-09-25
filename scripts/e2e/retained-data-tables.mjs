@@ -28,7 +28,7 @@ try {
       body: "retained table proof",
     });
     await (await import("/sdk/system/apps.ts")).openApp("calc");
-    await (await import("/js/apps/filer/filer-window.ts")).openFiler("/Home");
+    await (await import("/apps/filer/filer-window.ts")).openFiler("/Home");
   });
 
   if (!baseline) {

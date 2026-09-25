@@ -1,6 +1,6 @@
 // Type-only declarations for the emscripten/SDL glue's Module shape, shared
 // by pc's classic-script engine drivers (DOOM/ScummVM/TIC-80/DOSBox/
-// ClassiCube — js/apps/<name>/engine.ts). No runtime code: every export here
+// ClassiCube — apps/<name>/engine.ts). No runtime code: every export here
 // is an `interface`/`type`, so importing this module is free under any
 // tsconfig (root and nodom) and can never desync the boot graph.
 //

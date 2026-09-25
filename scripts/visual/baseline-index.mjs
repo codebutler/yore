@@ -29,12 +29,12 @@ const exists = (p) =>
 // or a template-less frame app); `sys-*` + the scene catalog → system scene.
 async function classify(name) {
   const id = name.replace(/__\d+$/, "");
-  const app = `${tree}/js/apps/${id}`;
+  const app = `${tree}/apps/${id}`;
   if (!(await exists(app)))
     return { id, kind: "scene", area: "system scene (see SCENES in shoot-windows.mjs)" };
-  if (await exists(`${app}/view.ts`)) return { id, kind: "toolkit", area: `js/apps/${id}/` };
-  if (await exists(`${app}/template.html`)) return { id, kind: "classic", area: `js/apps/${id}/` };
-  return { id, kind: "classic (frame)", area: `js/apps/${id}/` };
+  if (await exists(`${app}/view.ts`)) return { id, kind: "toolkit", area: `apps/${id}/` };
+  if (await exists(`${app}/template.html`)) return { id, kind: "classic", area: `apps/${id}/` };
+  return { id, kind: "classic (frame)", area: `apps/${id}/` };
 }
 
 const pngs = (await readdir(dir)).filter((f) => f.endsWith(".png")).sort();

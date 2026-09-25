@@ -17,7 +17,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const DIRS = ["js", "sdk", "shell", "apps", "css"]
+const DIRS = ["sdk", "shell", "apps", "css"]
   .map((name) => join(ROOT, name))
   .filter((dir) => existsSync(dir));
 const EXTENSIONS = [".ts", ".tsx", ".js", ".mjs", ".html", ".css"];

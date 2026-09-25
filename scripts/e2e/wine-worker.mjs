@@ -142,7 +142,7 @@ await page.keyboard.press("Escape");
 // ── Freeze the worker and prove the watchdog ───────────────────────────────
 console.log("[e2e] forcing a worker freeze…");
 await page.evaluate(async () => {
-  const shell = await import("/js/apps/wine/wine-worker-shell.ts");
+  const shell = await import("/apps/wine/wine-worker-shell.ts");
   shell.debugHangGuests();
 });
 

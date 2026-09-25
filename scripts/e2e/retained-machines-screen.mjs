@@ -20,7 +20,7 @@ page.on("pageerror", (error) => errors.push(String(error?.stack || error?.messag
 
 async function launchMock() {
   await page.evaluate(async () => {
-    const store = await import("/js/apps/machines/store.ts");
+    const store = await import("/apps/machines/store.ts");
     await store.createVm({
       name: "Retained Screen Proof",
       backendId: "mock",

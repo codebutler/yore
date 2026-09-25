@@ -5,12 +5,12 @@
     "dev": "vite",
     "render:calc": "bun scripts/render-calc.mjs",
     "typecheck": "bun scripts/typecheck.mjs",
-    "lint": "oxlint --max-warnings 0 js sdk shell scripts",
-    "lint:fix": "oxlint --fix js sdk shell scripts",
-    "format": "oxfmt --write --threads=1 js sdk shell scripts",
-    "format:check": "oxfmt --check --threads=1 js sdk shell scripts",
+    "lint": "oxlint --max-warnings 0 apps sdk shell scripts",
+    "lint:fix": "oxlint --fix apps sdk shell scripts",
+    "format": "oxfmt --write --threads=1 apps sdk shell scripts",
+    "format:check": "oxfmt --check --threads=1 apps sdk shell scripts",
     "build:help-index": "bun scripts/build-help-index.mjs",
-    "check:help-index": "bun run build:help-index && git diff --exit-code js/apps/help/sdk-index.json",
+    "check:help-index": "bun run build:help-index && git diff --exit-code apps/help/sdk-index.json",
     "build:blog-feed": "bun scripts/build-blog-feed.mjs",
     "build:wren-bindings": "bun scripts/build-wren-bindings.mjs",
     "check:blog-feed": "bun run build:blog-feed && git diff --exit-code blog/feed.xml",
@@ -18,7 +18,7 @@
     "migrate:toolkit-classes": "bun scripts/migrate-toolkit-class-imports.mjs",
     "visual:shell:capture": "bun scripts/visual/capture-shell.mjs",
     "visual:shell:compare": "bun scripts/visual/compare-shell.mjs",
-    "test": "bun test --parallel=4 js/ sdk/ shell/ scripts/e2e/check-guest-filter.test.js scripts/migrate-tree.test.js scripts/tree-gates.test.js"
+    "test": "bun test --parallel=4 apps/ sdk/ shell/ scripts/e2e/check-guest-filter.test.js scripts/migrate-tree.test.js scripts/tree-gates.test.js"
   },
   "devDependencies": {
     "@bjorn3/browser_wasi_shim": "0.4.2",

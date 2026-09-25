@@ -326,6 +326,7 @@
     {
       "id": "7",
       "title": "apps/ (js/ disappears)",
+      "applied": true,
       "review": [
         "vite.config.mts appDirOf(): the regex `^js\\/apps\\/([^/]+)\\/(.+)$` becomes `^apps\\/…`; appEntries()'s table regex becomes `\\.\\.\\/apps\\/…`.",
         "tsconfig*.json, package.json lint/format/test globs and scripts/check-programs-nodom.mjs's `^js/` regex: the `js` root is gone (plan § 4.4).",

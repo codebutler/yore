@@ -47,7 +47,7 @@ export function getClipboardText(): string {
 }
 
 // `navigator.clipboard` only exists under lib.dom.d.ts (WorkerNavigator has
-// no `.clipboard`), so js/apps/** (DOM-free) can't call it directly — these
+// no `.clipboard`), so apps/** (DOM-free) can't call it directly — these
 // two raw seams are for a guest→host/host→guest mirror that hands over
 // arbitrary text verbatim, bypassing `copyText`'s internal-URL wrap (Machines'
 // basiliskii/qemu backends).

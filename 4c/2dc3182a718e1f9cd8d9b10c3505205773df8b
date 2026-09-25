@@ -1,0 +1,19 @@
+scripts/check-public-toolkit-api-allowlist.mjs
+  s_4870583864100c::t_7fbb6d631ddd28 38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4c2dc3182a718e1f9cd8d9b10c3505205773df8b",
+  "prompts": {},
+  "sessions": {
+    "s_4870583864100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f292d62-06bb-4c10-b9b6-56a69ecf1e83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

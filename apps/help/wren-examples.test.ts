@@ -40,6 +40,7 @@ import { AppWindow } from "../../sdk/wren/generated/system/scripting/apps/AppWin
 import { Files } from "../../sdk/wren/generated/system/files/Files.ts";
 import { FileWriter } from "../../sdk/wren/generated/system/files/FileWriter.ts";
 import { FileWatch } from "../../sdk/wren/generated/system/files/FileWatch.ts";
+import { FileSession } from "../../sdk/wren/generated/system/files/FileSession.ts";
 
 const ROOT = join(import.meta.dir, "../..");
 const DOCS = join(ROOT, "docs/wren");
@@ -114,12 +115,22 @@ function fakeDesktop() {
   // enough for examples that look at bytes.
   const png = () => new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
   const entries = new Map<string, FakeEntry>();
-  const versions = new Map<string, number>();
+  // A burst of writes keeps no version in the fake; checkpoints keep one.
+  type FakeVersion = { vid: number; ts: number; size: number; type: string; label: string | null };
+  const versions = new Map<string, FakeVersion[]>();
+  type FakeSession = {
+    sid: string;
+    path: string;
+    app: string;
+    writes: number;
+    endedAt: number | null;
+  };
+  const sessions: FakeSession[] = [];
+  let nextVid = 1;
   let nextId = 1;
   const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
   const put = (path: string, fields: Omit<FakeEntry, "id" | "path" | "name" | "parent">) => {
     const old = entries.get(path);
-    if (old && old.type !== "folder") versions.set(path, (versions.get(path) ?? 0) + 1);
     const e: FakeEntry = {
       id: old?.id ?? `i_${nextId++}`,
       path,
@@ -164,9 +175,23 @@ function fakeDesktop() {
     ...(e.target !== undefined ? { target: e.target } : {}),
     ...(e.icon !== undefined ? { icon: e.icon } : {}),
   });
-  const text = (path: string, body: string) => {
+  const text = (path: string, body: string, session?: string) => {
     erofs(path);
+    const s = sessions.find((x) => x.sid === session && x.path === path && x.endedAt === null);
+    if (s) s.writes++;
     return view(put(path, { type: "note", body }));
+  };
+  const keep = (path: string, label?: string | null) => {
+    const e = get(path);
+    const v = {
+      vid: nextVid++,
+      ts: 0,
+      size: bytesOf(e).length,
+      type: e.type,
+      label: label ?? null,
+    };
+    versions.set(path, [v, ...(versions.get(path) ?? [])]);
+    return v;
   };
   const move = (from: string, to: string) => {
     const e = get(from);
@@ -249,7 +274,7 @@ function fakeDesktop() {
       const e = get(path);
       return e.body ?? new TextDecoder().decode(bytesOf(e));
     },
-    writeText: ({ path, text: body }) => text(path, body),
+    writeText: ({ path, text: body, opts }) => text(path, body, opts?.session),
     writeBlob: ({ path, bytes }) => {
       erofs(path);
       return view(put(path, { type: "file", bytes }));
@@ -262,13 +287,54 @@ function fakeDesktop() {
       const e = byId(id);
       return view(move(e.path, `${e.parent}/${options.name ?? e.name}`));
     },
-    listVersions: ({ path }) =>
-      Array.from({ length: versions.get(path) ?? 0 }, (_, i) => ({
-        vid: `v${i + 1}`,
-        ts: 0,
-        size: 0,
-        type: "note",
-      })),
+    listVersions: ({ path }) => versions.get(path) ?? [],
+    checkpoint: ({ path, opts }) => keep(path, opts?.label),
+    labelVersion: ({ path, vid, label }) => {
+      const v = (versions.get(path) ?? []).find((x) => x.vid === vid);
+      if (!v) throw enoent(`version ${vid}`);
+      v.label = label || null;
+      return v;
+    },
+    beginSession: ({ path, opts }) => {
+      const e = get(path);
+      const s: FakeSession = {
+        sid: `s${sessions.length + 1}`,
+        path,
+        app: opts?.app ?? "script",
+        writes: 0,
+        endedAt: null,
+      };
+      sessions.push(s);
+      return implement(FileSession, {
+        props: {
+          id: { get: () => s.sid },
+          fileId: { get: () => e.id },
+          open: { get: () => s.endedAt === null },
+        },
+        methods: {
+          checkpoint: ({ opts: o }) => keep(path, o?.label),
+          addParticipants: () => {},
+          end: () => void (s.endedAt = 1),
+        },
+      });
+    },
+    listSessions: ({ path }) =>
+      sessions
+        .filter((s) => s.path === path)
+        .reverse()
+        .map((s) => ({
+          sid: s.sid,
+          recordId: get(path).id,
+          app: s.app,
+          implicit: false,
+          startedAt: 0,
+          endedAt: s.endedAt,
+          lastWriteAt: null,
+          writes: s.writes,
+          openVid: null,
+          closeVid: null,
+          participants: [],
+        })),
     mkAlias: ({ path, target }) => {
       erofs(path);
       return view(put(path, { type: "alias", target }));

@@ -152,6 +152,19 @@ describe("specifiers are re-relativized from the post-move location", () => {
     );
   });
 
+  test("join(import.meta.dir, …) is a path from the file's own directory", () => {
+    const t = fixture({
+      "js/apps/help/x.test.ts":
+        'const ROOT = join(import.meta.dir, "../../..");\nconst lib = resolve(import.meta.dir, "../../../vendor/x/x.js");\n',
+      "vendor/x/x.js": "x\n",
+    });
+    const r = run(t.root, { "js/apps/": "apps/" });
+    expect(r.ok).toBe(true);
+    expect(t.read("apps/help/x.test.ts")).toBe(
+      'const ROOT = join(import.meta.dir, "../..");\nconst lib = resolve(import.meta.dir, "../../vendor/x/x.js");\n',
+    );
+  });
+
   test("a template-literal specifier is reported, not guessed", () => {
     const t = fixture({
       "js/lib/load.ts":

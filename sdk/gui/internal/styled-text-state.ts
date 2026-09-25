@@ -9,7 +9,7 @@ import type {
   TextRangeState,
   TextRangeFormat,
 } from "../../platform/renderer/types.ts";
-import { Run, toRun, type RunLink, type RunFormat, type StyledContent } from "../styled-text.ts";
+import { Run, resolveRun, toRun, type RunLink, type RunFormat, type StyledContent } from "../styled-text.ts";
 
 export function rangeFormat(format: RunFormat): TextRangeFormat {
   const out: { -readonly [K in keyof TextRangeFormat]: TextRangeFormat[K] } = {};
@@ -35,7 +35,7 @@ export function lowerStyledText(content: StyledContent): {
   readonly styled: StyledTextState | undefined;
 } {
   if (typeof content === "string") return { text: content, styled: undefined };
-  const resolved = (content instanceof Run ? content : toRun(content)).resolve();
+  const resolved = resolveRun(content instanceof Run ? content : toRun(content));
   if (!resolved.segments.length) return { text: resolved.text, styled: undefined };
   const links: TextLinkState[] = [];
   const linkIndex = new Map<RunLink, number>();

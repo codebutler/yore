@@ -14,10 +14,6 @@ export const G1_DEFERRED: readonly string[] = [
   // G1.x (the kernel): WidgetNode's public members are the renderer's kernel
   // AND the app-facing focus/dispose/measure/children API, in one class.
   "WidgetNode.*",
-  // The styled-text slice (branch gui-styled-text) generates Run with its
-  // run() constructor; until then Widget.text takes a String or a List of
-  // them, and widens to runs by itself when this entry goes.
-  "Run",
   // G1.2: signals. Every bind<Prop>(signal) becomes the generic Wren rule.
   "*.bind*",
   // G1.3: an event's synchronous reply (Wrench's KeyDown/MouseDown
@@ -27,6 +23,8 @@ export const G1_DEFERRED: readonly string[] = [
   "TextControl.onKeyDown",
   "TextControl.onKey",
   // G1.5: style refinements take a builder callback; they become values.
+  // A run's link hover (styled-text.ts) is the same shape.
+  "Run.hover",
   "Widget.hover",
   "Widget.parentHover",
   "Widget.active",

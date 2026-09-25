@@ -1,6 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { Color } from "../std/color.ts";
-import { icon, markdown, plainText, run, toRun, ICON_CHARACTER } from "./styled-text.ts";
+import {
+  icon,
+  markdown,
+  plainText,
+  resolveRun,
+  run,
+  toRun,
+  Run,
+  ICON_CHARACTER,
+} from "./styled-text.ts";
 import { lowerStyledText } from "./internal/styled-text-state.ts";
 import { Label } from "./internal/widgets/label.ts";
 import { recordingEnvironment } from "./test-environment.ts";
@@ -28,7 +37,7 @@ describe("Run", () => {
 
   test("an inner run's setting wins over its parent's; the parent fills the rest", () => {
     const value = run("very ", run("important").underline().normal(), " note").bold();
-    expect(value.resolve().segments).toEqual([
+    expect(resolveRun(value).segments).toEqual([
       { start: 0, end: 5, format: { weight: "bold" } },
       { start: 5, end: 14, format: { weight: "normal", underline: true } },
       { start: 14, end: 19, format: { weight: "bold" } },
@@ -46,12 +55,12 @@ describe("Run", () => {
   test("runs are immutable", () => {
     const base = run("x");
     base.bold();
-    expect(base.resolve().segments).toEqual([]);
+    expect(resolveRun(base).segments).toEqual([]);
   });
 
   test("adjacent pieces with the same style join", () => {
     const value = run(run("a").bold(), run("b").bold());
-    expect(value.resolve().segments).toEqual([{ start: 0, end: 2, format: { weight: "bold" } }]);
+    expect(resolveRun(value).segments).toEqual([{ start: 0, end: 2, format: { weight: "bold" } }]);
   });
 
   test("theme colours stay tokens; adaptive colours stay pairs", () => {
@@ -118,6 +127,14 @@ describe("Run", () => {
       [0, 1, 0],
       [1, 2, 1],
     ]);
+  });
+
+  test("new Run is run(); Run.icon and Run.markdown are icon() and markdown()", () => {
+    expect(lowerStyledText(new Run("a", run("b").bold()))).toEqual(
+      lowerStyledText(run("a", run("b").bold())),
+    );
+    expect(lowerStyledText(Run.icon("x"))).toEqual(lowerStyledText(icon("x")));
+    expect(lowerStyledText(Run.markdown("**b**"))).toEqual(lowerStyledText(markdown("**b**")));
   });
 
   test("toRun accepts a string, a run or a list", () => {

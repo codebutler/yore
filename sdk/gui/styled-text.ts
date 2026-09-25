@@ -91,6 +91,37 @@ let make: (
   format: RunFormat,
   link: RunLink | null,
 ) => Run;
+let resolveOf: (value: Run) => ResolvedRun;
+
+/** A run's text and every styled piece of it, resolved (the toolkit's view
+ *  of a run; its own fields are private). */
+export function resolveRun(value: Run): ResolvedRun {
+  return resolveOf(value);
+}
+
+/** Children's text and styled pieces, each child resolved in turn. */
+function compose(parts: readonly (string | Run)[]): {
+  text: string;
+  segments: RunSegment[];
+} {
+  let text = "";
+  const segments: RunSegment[] = [];
+  for (const part of parts) {
+    if (typeof part === "string") {
+      text += part;
+      continue;
+    }
+    const resolved = resolveOf(part);
+    for (const segment of resolved.segments)
+      segments.push({
+        ...segment,
+        start: segment.start + text.length,
+        end: segment.end + text.length,
+      });
+    text += resolved.text;
+  }
+  return { text, segments };
+}
 
 function merge(outer: RunFormat, inner: RunFormat): RunFormat {
   return { ...outer, ...inner };
@@ -116,30 +147,54 @@ function sameFormat(a: RunFormat, b: RunFormat): boolean {
 /**
  * A piece of styled text: immutable, composed like a widget.
  *
- * Build one with `run(...)`; every modifier returns a new run.
+ * Every modifier returns a new run; runs nest, and an inner run's setting
+ * wins over its parent's.
+ *
+ * @example
+ * ```wren
+ * import "gui/styled-text" for Run
+ * import "std/color" for Color
+ * var saved = Run.new("Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning))
+ * System.print(saved) //> Saved report.txt — 3 warnings
+ * ```
  */
 export class Run {
-  readonly #text: string;
+  #text = "";
   /** Pieces contributed by children, each already carrying the child's own
    *  style; the parts of the text no child styled are absent. */
-  readonly #segments: readonly RunSegment[];
-  readonly #format: RunFormat;
-  readonly #link: RunLink | null;
+  #segments: readonly RunSegment[] = [];
+  #format: RunFormat = {};
+  #link: RunLink | null = null;
 
   static {
-    make = (text, segments, format, link) => new Run(text, segments, format, link);
+    make = (text, segments, format, link) => {
+      const value = new Run();
+      value.#text = text;
+      value.#segments = segments;
+      value.#format = format;
+      value.#link = link;
+      return value;
+    };
+    resolveOf = (value) => value.#resolve();
   }
 
-  private constructor(
-    text: string,
-    segments: readonly RunSegment[],
-    format: RunFormat,
-    link: RunLink | null,
-  ) {
+  /** A run of text and nested runs, in order: `Run.new("very ", Run.new("big").bold())`. */
+  constructor(...parts: readonly (string | Run)[]) {
+    const { text, segments } = compose(parts);
     this.#text = text;
     this.#segments = segments;
-    this.#format = format;
-    this.#link = link;
+  }
+
+  /** A pixel icon inline in the text, sized to it (`Run.icon("warning-diamond")`); the desktop's icon names, never emoji. */
+  static icon(name: string): Run {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(name))
+      throw new Error(`icon: "${name}" is not an icon name.`);
+    return make(ICON_CHARACTER, [{ start: 0, end: 1, format: {}, icon: name }], {}, null);
+  }
+
+  /** Markdown's inline formatting as runs: **bold**, *italic*, ~~strike~~, `code`, [links](url). Explicit: a plain string is never parsed. */
+  static markdown(source: string): Run {
+    return markdownRun(source);
   }
 
   /** The run's text, with U+FFFC where an icon sits. */
@@ -216,7 +271,7 @@ export class Run {
 
   /** The run resolved to its text and styled pieces: this run's own style
    *  under each child's, adjacent equal pieces joined. */
-  resolve(): ResolvedRun {
+  #resolve(): ResolvedRun {
     const out: RunSegment[] = [];
     const push = (segment: RunSegment) => {
       if (segment.end <= segment.start) return;
@@ -262,7 +317,7 @@ export class Run {
 
   /** The run's text; icons read as their names in brackets. */
   toString(): string {
-    const { text, segments } = this.resolve();
+    const { text, segments } = this.#resolve();
     let result = "",
       at = 0;
     for (const segment of segments) {
@@ -274,32 +329,15 @@ export class Run {
   }
 }
 
-/** A run of text and nested runs: `run("very ", run("big").bold(), " deal")`. */
+/** A run of text and nested runs: `run("very ", run("big").bold(), " deal")`
+ *  (the same as `new Run(...)`). */
 export function run(...parts: readonly (string | Run)[]): Run {
-  let text = "";
-  const segments: RunSegment[] = [];
-  for (const part of parts) {
-    if (typeof part === "string") {
-      text += part;
-      continue;
-    }
-    const resolved = part.resolve();
-    for (const segment of resolved.segments)
-      segments.push({
-        ...segment,
-        start: segment.start + text.length,
-        end: segment.end + text.length,
-      });
-    text += resolved.text;
-  }
-  return make(text, segments, {}, null);
+  return new Run(...parts);
 }
 
-/** A pixel icon inline in the text, sized to it and wrapping with it
- *  (`icon("warning")`). Names are the desktop's icon names, never emoji. */
+/** A pixel icon inline in the text (`Run.icon`). */
 export function icon(name: string): Run {
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error(`icon: "${name}" is not an icon name.`);
-  return make(ICON_CHARACTER, [{ start: 0, end: 1, format: {}, icon: name }], {}, null);
+  return Run.icon(name);
 }
 
 /** Content as one run: a string, a run, or a list of either. */
@@ -394,6 +432,10 @@ export function inlineRuns(tokens: readonly InlineToken[]): Run[] {
  * structure (headings, lists, tables) is a document's, not a run's.
  */
 export function markdown(source: string): Run {
+  return markdownRun(source);
+}
+
+function markdownRun(source: string): Run {
   const blocks = marked.lexer(String(source ?? ""));
   const parts: Run[] = [];
   for (const block of blocks as readonly InlineToken[]) {

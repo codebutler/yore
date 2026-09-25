@@ -2677,7 +2677,9 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     )
       attachment.contentElement.textContent = value;
   } else if (("text" in changes || "styledText" in changes) && attachment.children.length === 0) {
-    const value = changes.text ?? element.textContent ?? "";
+    // A styledText-only patch (styled → plain with unchanged text) keeps the
+    // element's text; an explicit text patch replaces it.
+    const value = "text" in changes ? (changes.text ?? "") : (element.textContent ?? "");
     if (element.textContent !== value || element.querySelector("[data-yore-run]"))
       element.textContent = value;
   }

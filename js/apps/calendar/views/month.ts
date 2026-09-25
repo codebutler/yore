@@ -33,7 +33,7 @@ import {
 import { categoryColor } from "../categories.ts";
 import { expandEvents } from "../recurrence.ts";
 import { openContextMenu } from "../../../../sdk/gui/menu.ts";
-import { now } from "../../../time.ts";
+import { now } from "../../../../sdk/std/time.ts";
 import { brighten, type CalEvent } from "./common.ts";
 
 const MAX_CHIPS = 3;

@@ -57,28 +57,6 @@ The desktop's file pickers: choose a file to open, or where to save one.
 - `static saveFile()` → `file-picker.FilePicker.saveFile` — `saveFile() → string?`. The desktop's Save As picker; returns the path to write to, or null.
 - `static saveFile(_)` → `file-picker.FilePicker.saveFile` — `saveFile(opts: {title: string?, folder: string?, name: string?}?) → string?`. The desktop's Save As picker; returns the path to write to, or null.
 
-## Font (value, import "font")
-
-A font as one immutable value: face, size in pixels, and three styles.
-
-- `static new(_,_)` (Wren) — `new(name: string, size: num)`. A Font in face name at size pixels, with the styles given (none by default).
-- `static new(_,_,_)` (Wren) — `new(name: string, size: num, bold: bool?)`. A Font in face name at size pixels, with the styles given (none by default).
-- `static new(_,_,_,_)` (Wren) — `new(name: string, size: num, bold: bool?, italic: bool?)`. A Font in face name at size pixels, with the styles given (none by default).
-- `static new(_,_,_,_,_)` (Wren) — `new(name: string, size: num, bold: bool?, italic: bool?, underline: bool?)`. A Font in face name at size pixels, with the styles given (none by default).
-- `static default()` → `font.Font.default` — `default() → Font`. The desktop's default font: the window's face at 14 pixels.
-- `name` — `name: string`. The face: "" for the default, or one of the desktop's faces.
-- `size` — `size: num`. The size in pixels, 6 to 96.
-- `bold` — `bold: bool`. true when the text is bold.
-- `italic` — `italic: bool`. true when the text is italic.
-- `underline` — `underline: bool`. true when the text is underlined.
-- `toString` → `font.Font.toString` — `toString: string (read-only)`. The face, the size and the styles that are on ("serif 18px bold").
-- `withName(_)` → `font.Font.withName` — `withName(name: string) → Font`. A copy in face name.
-- `withSize(_)` → `font.Font.withSize` — `withSize(size: num) → Font`. A copy at size pixels.
-- `withBold(_)` → `font.Font.withBold` — `withBold(bold: bool) → Font`. A copy, bold or not.
-- `withItalic(_)` → `font.Font.withItalic` — `withItalic(italic: bool) → Font`. A copy, italic or not.
-- `withUnderline(_)` → `font.Font.withUnderline` — `withUnderline(underline: bool) → Font`. A copy, underlined or not.
-- `equals(_)` → `font.Font.equals` — `equals(other: Font) → bool`. Whether other has the same face, size and styles (what `==` asks).
-
 ## Identity (service, import "identity")
 
 Who this desktop's user is: the public key that signs what they send, their screen name and profile.
@@ -196,20 +174,42 @@ A subscription `Bus.on` or `Bus.onAny` made: cancel it to stop listening.
 - `active` → `scripting/bus.Subscription.active` — `active: bool (read-only)`. Whether it still delivers events.
 - `cancel()` → `scripting/bus.Subscription.cancel` — `cancel()`. Stops it for good.
 
-## Time (service, import "time")
+## Font (value, import "std/font")
+
+A font as one immutable value: face, size in pixels, and three styles.
+
+- `static new(_,_)` (Wren) — `new(name: string, size: num)`. A Font in face name at size pixels, with the styles given (none by default).
+- `static new(_,_,_)` (Wren) — `new(name: string, size: num, bold: bool?)`. A Font in face name at size pixels, with the styles given (none by default).
+- `static new(_,_,_,_)` (Wren) — `new(name: string, size: num, bold: bool?, italic: bool?)`. A Font in face name at size pixels, with the styles given (none by default).
+- `static new(_,_,_,_,_)` (Wren) — `new(name: string, size: num, bold: bool?, italic: bool?, underline: bool?)`. A Font in face name at size pixels, with the styles given (none by default).
+- `static default()` → `std/font.Font.default` — `default() → Font`. The desktop's default font: the window's face at 14 pixels.
+- `name` — `name: string`. The face: "" for the default, or one of the desktop's faces.
+- `size` — `size: num`. The size in pixels, 6 to 96.
+- `bold` — `bold: bool`. true when the text is bold.
+- `italic` — `italic: bool`. true when the text is italic.
+- `underline` — `underline: bool`. true when the text is underlined.
+- `toString` → `std/font.Font.toString` — `toString: string (read-only)`. The face, the size and the styles that are on ("serif 18px bold").
+- `withName(_)` → `std/font.Font.withName` — `withName(name: string) → Font`. A copy in face name.
+- `withSize(_)` → `std/font.Font.withSize` — `withSize(size: num) → Font`. A copy at size pixels.
+- `withBold(_)` → `std/font.Font.withBold` — `withBold(bold: bool) → Font`. A copy, bold or not.
+- `withItalic(_)` → `std/font.Font.withItalic` — `withItalic(italic: bool) → Font`. A copy, italic or not.
+- `withUnderline(_)` → `std/font.Font.withUnderline` — `withUnderline(underline: bool) → Font`. A copy, underlined or not.
+- `equals(_)` → `std/font.Font.equals` — `equals(other: Font) → bool`. Whether other has the same face, size and styles (what `==` asks).
+
+## Time (service, import "std/time")
 
 The desktop's clock: the time now, and a pause.
 
-- `static now()` → `time.Time.now` — `now() → num`. The time now, as milliseconds since 1 January 1970 UTC.
-- `static yyyymmdd()` → `time.Time.yyyymmdd` — `yyyymmdd() → string`. Today's date as eight digits, year first ("20030923").
-- `static sleep(_)` → `time.Time.sleep` — `sleep(ms: num)`. Waits ms milliseconds, then carries on.
+- `static now()` → `std/time.Time.now` — `now() → num`. The time now, as milliseconds since 1 January 1970 UTC.
+- `static yyyymmdd()` → `std/time.Time.yyyymmdd` — `yyyymmdd() → string`. Today's date as eight digits, year first ("20030923").
+- `static sleep(_)` → `std/time.Time.sleep` — `sleep(ms: num)`. Waits ms milliseconds, then carries on.
 
-## Date (value, import "time")
+## Date (value, import "std/time")
 
 One moment in local time, read all at once so its parts always agree.
 
-- `static now()` → `time.Date.now` — `now() → Date`. The local date and time now (in the desktop's year, 2003).
-- `static fromEpoch(_)` → `time.Date.fromEpoch` — `fromEpoch(ms: num) → Date`. The local date and time ms milliseconds after 1 January 1970 UTC.
+- `static now()` → `std/time.Date.now` — `now() → Date`. The local date and time now (in the desktop's year, 2003).
+- `static fromEpoch(_)` → `std/time.Date.fromEpoch` — `fromEpoch(ms: num) → Date`. The local date and time ms milliseconds after 1 January 1970 UTC.
 - `year` — `year: num`. The year.
 - `month` — `month: num`. The month, 1 (January) to 12.
 - `day` — `day: num`. The day of the month, 1 to 31.
@@ -220,22 +220,22 @@ One moment in local time, read all at once so its parts always agree.
 - `millisecond` — `millisecond: num`. The millisecond, 0 to 999.
 - `epoch` — `epoch: num`. Milliseconds since 1 January 1970 UTC: the moment itself.
 
-## Timer (service, import "timers")
+## Timer (service, import "std/timers")
 
 Runs code later, or again and again, while the rest of the program carries on.
 
-- `static every(_,_)` → `timers.Timer.every` — `every(ms: num, fn: Fn()) → TimerHandle`. Runs fn every ms milliseconds (more than 0), starting ms from now, until it is cancelled.
-- `static after(_,_)` → `timers.Timer.after` — `after(ms: num, fn: Fn()) → TimerHandle`. Runs fn once, ms milliseconds from now (0 or more).
+- `static every(_,_)` → `std/timers.Timer.every` — `every(ms: num, fn: Fn()) → TimerHandle`. Runs fn every ms milliseconds (more than 0), starting ms from now, until it is cancelled.
+- `static after(_,_)` → `std/timers.Timer.after` — `after(ms: num, fn: Fn()) → TimerHandle`. Runs fn once, ms milliseconds from now (0 or more).
 
-## TimerHandle (class, import "timers")
+## TimerHandle (class, import "std/timers")
 
 A timer `Timer.every` or `Timer.after` made: pause it, change its pace, or cancel it.
 
-- `interval` → `timers.TimerHandle.interval` — `interval: num`. Its milliseconds. Setting it starts the wait again from now.
-- `interval=(_)` → `timers.TimerHandle.interval=` — `interval=(value: num)`. Its milliseconds. Setting it starts the wait again from now.
-- `enabled` → `timers.TimerHandle.enabled` — `enabled: bool`. false pauses it; true starts it again from now. A cancelled or finished timer reads false.
-- `enabled=(_)` → `timers.TimerHandle.enabled=` — `enabled=(value: bool)`. false pauses it; true starts it again from now. A cancelled or finished timer reads false.
-- `cancel()` → `timers.TimerHandle.cancel` — `cancel()`. Stops it for good.
+- `interval` → `std/timers.TimerHandle.interval` — `interval: num`. Its milliseconds. Setting it starts the wait again from now.
+- `interval=(_)` → `std/timers.TimerHandle.interval=` — `interval=(value: num)`. Its milliseconds. Setting it starts the wait again from now.
+- `enabled` → `std/timers.TimerHandle.enabled` — `enabled: bool`. false pauses it; true starts it again from now. A cancelled or finished timer reads false.
+- `enabled=(_)` → `std/timers.TimerHandle.enabled=` — `enabled=(value: bool)`. false pauses it; true starts it again from now. A cancelled or finished timer reads false.
+- `cancel()` → `std/timers.TimerHandle.cancel` — `cancel()`. Stops it for good.
 
 ## VFS (service, import "vfs")
 

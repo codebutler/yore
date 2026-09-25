@@ -5,7 +5,7 @@
 // backend turns semantic host nodes into VFS records and owns only VFS IDs.
 
 import { mimeForName, iconForMime } from "../mime.ts";
-import { YoreError } from "../../errors.ts";
+import { YoreError } from "../../../sdk/std/errors.ts";
 import type { VfsEntry } from "../entries.ts";
 import {
   hostDirectoryOperations,

@@ -23,7 +23,7 @@ import {
   removeLocalStorage,
   writeLocalStorage,
 } from "../sdk/platform/storage.ts";
-import type { JsonValue } from "./json-value.ts";
+import type { JsonValue } from "../sdk/std/json-value.ts";
 
 function safeGet(k: string) {
   try {

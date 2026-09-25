@@ -9,7 +9,7 @@ export const manifest = {
   module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. The system
-  // clock pins the year via js/time.js, so scripts read it from here
+  // clock pins the year via sdk/std/time.js, so scripts read it from here
   // rather than the host's wall clock.
   verbs: {
     now: {

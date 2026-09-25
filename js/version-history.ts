@@ -29,7 +29,7 @@ import {
   deleteVersionById,
   readById,
 } from "./vfs/index.ts";
-import { diffLines, collapseContext } from "./diff-lines.ts";
+import { diffLines, collapseContext } from "../sdk/std/diff.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 
 type Toolkit = typeof ToolkitModule;

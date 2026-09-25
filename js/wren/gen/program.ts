@@ -212,11 +212,11 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     return BYTE_TYPES.has(name);
   }
 
-  /** js/json-value.ts's JsonValue, when the program includes it. */
+  /** sdk/std/json-value.ts's JsonValue, when the program includes it. */
   let jsonType: ts.Type | null | undefined;
   function jsonValueType(): ts.Type | null {
     if (jsonType !== undefined) return jsonType;
-    const sf = program.getSourceFile(join(root, "js/json-value.ts"));
+    const sf = program.getSourceFile(join(root, "sdk", "std", "json-value.ts"));
     const sym = sf && checker.getSymbolAtLocation(sf);
     const alias = sym && checker.getExportsOfModule(sym).find((e) => e.name === "JsonValue");
     jsonType = alias ? checker.getDeclaredTypeOfSymbol(alias) : null;
@@ -270,8 +270,11 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         );
       return mapType(constraint, ctx, depth + 1);
     }
-    // js/json-value.ts's JsonValue: any value a script has (Wren's JSON).
-    if (type.aliasSymbol?.name === "JsonValue" && declFile(type.aliasSymbol) === "js/json-value.ts")
+    // sdk/std/json-value.ts's JsonValue: any value a script has (Wren's JSON).
+    if (
+      type.aliasSymbol?.name === "JsonValue" &&
+      declFile(type.aliasSymbol) === "sdk/std/json-value.ts"
+    )
       return { k: "any" };
     const flags = type.flags;
     if (flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown))

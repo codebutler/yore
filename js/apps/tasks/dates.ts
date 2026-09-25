@@ -3,7 +3,7 @@
 // cleanly headless under `bun test` (see dates.test.js).
 //
 // "today" is always passed in by the caller (the app sources it from
-// js/time.js `now()`, which pins the year) — these functions never read the
+// sdk/std/time.js `now()`, which pins the year) — these functions never read the
 // wall clock, which keeps them deterministic and testable.
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

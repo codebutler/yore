@@ -43,7 +43,7 @@ forms:
       // Dialog.show asks with buttons of its own whether to go again, and answers
       // with the label of the one picked.
       import "dialog" for Dialog
-      import "timers" for Timer
+      import "std/timers" for Timer
 
       class Form1 is Form {
         startButton_Click() {

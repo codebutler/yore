@@ -9,7 +9,7 @@
 // model and runtime validation of arguments before execute() fires.
 
 import { tool, z } from "../../../vendor/web-llm/web-llm.mjs";
-import { now } from "../../time.ts";
+import { now } from "../../../sdk/std/time.ts";
 
 export const TOOLS = {
   get_time: tool({

@@ -107,7 +107,7 @@ describe("Wrench problems", () => {
   });
 
   test("a wrong number of arguments to a control's event and a library method", () => {
-    const code = `import "timers" for Timer
+    const code = `import "std/timers" for Timer
 class Form1 is Form {
   go() {
     button1.onClick(1, 2)
@@ -121,7 +121,7 @@ class Form1 is Form {
     ]);
     // Without the import, Timer is not in scope: an error with its fix.
     expect(problems(form(code.slice(code.indexOf("\n") + 1)))).toContain(
-      '4:5 error not-imported Timer is in module "timers": add import "timers" for Timer.',
+      '4:5 error not-imported Timer is in module "std/timers": add import "std/timers" for Timer.',
     );
   });
 });

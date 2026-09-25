@@ -16,7 +16,7 @@ import {
   isWritablePath,
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
-import { YoreError } from "../../errors.ts";
+import { YoreError } from "../../../sdk/std/errors.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../window-actions.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import {

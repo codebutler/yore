@@ -12,7 +12,7 @@
 import { add as addTray, remove as removeTray, update as updateTray } from "../../tray.ts";
 import { onChange, getAllSync, loadAll } from "./store.ts";
 import { isDue, toDateStr, addDays } from "./dates.ts";
-import { now } from "../../time.ts";
+import { now } from "../../../sdk/std/time.ts";
 import { setTasksDueToday } from "../../awareness-state.ts";
 
 export interface TasksTray {

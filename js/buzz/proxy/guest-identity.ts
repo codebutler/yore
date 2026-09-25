@@ -3,7 +3,7 @@
 // the guest's NICK / AIM screen name. Not persisted.
 
 import { generateKeypair } from "../../identity.ts";
-import { bytesToHex, hexToBytes } from "../../hex.ts";
+import { bytesToHex, hexToBytes } from "../../../sdk/std/hex.ts";
 
 export interface GuestIdentity {
   signingPubkey: string;

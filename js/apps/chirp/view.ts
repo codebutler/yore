@@ -43,7 +43,7 @@ import * as tray from "../../tray.ts";
 import { dialogsFor } from "../../dialog.ts";
 import { loadAppModule } from "../../app-registry.ts";
 import { networkState } from "../../network/index.ts";
-import { now } from "../../time.ts";
+import { now } from "../../../sdk/std/time.ts";
 import { setLastReadTs } from "./service/store.ts";
 import { getMedia, hasMedia, putMedia, type MediaRec } from "./service/store.ts";
 import {

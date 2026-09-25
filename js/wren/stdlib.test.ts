@@ -8,7 +8,7 @@ import { describe, test, expect } from "bun:test";
 import { createTestVM as createVMForTest } from "./test-vm.ts";
 import { stub } from "./bindings/define.ts";
 import { Clipboard } from "./generated/clipboard/Clipboard.ts";
-import { Time as TimeDesc } from "./generated/time/Time.ts";
+import { Time as TimeDesc } from "./generated/std/time/Time.ts";
 
 describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   const createTestVM = (opts: Parameters<typeof createVMForTest>[0] = {}) =>
@@ -150,7 +150,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     expect(await vm.interpret("System.print(Time)")).toBe(1);
     expect(vm.errors()[0]?.message).toBe("Error at 'Time': Variable is used but not defined.");
     vm.reset();
-    expect(await vm.interpret('import "time" for Time\nSystem.print(Time)')).toBe(0);
+    expect(await vm.interpret('import "std/time" for Time\nSystem.print(Time)')).toBe(0);
     expect(vm.output()).toBe("Time\n");
     vm.dispose();
   });
@@ -169,7 +169,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       },
     });
     const rc = await vm.interpret(
-      'import "time" for Time\nSystem.print(Time.now())\nTime.sleep(25)\n',
+      'import "std/time" for Time\nSystem.print(Time.now())\nTime.sleep(25)\n',
     );
     expect(rc).toBe(0);
     expect(vm.output()).toBe("1700000000000\n");
@@ -183,7 +183,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       stdlib: true,
       hosts: { bindings: [stub(TimeDesc, { sleep: ({ ms }) => void slept.push(ms) })] },
     });
-    expect(await vm.interpret('import "time" for Time\nTime.sleep("soon")')).toBe(2);
+    expect(await vm.interpret('import "std/time" for Time\nTime.sleep("soon")')).toBe(2);
     expect(slept).toEqual([]);
     const errs = vm.errors();
     // Fiber.abort only renders a string. Ensure aborts `message`, not the

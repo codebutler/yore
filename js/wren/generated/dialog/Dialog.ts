@@ -3,7 +3,7 @@
 
 import { defineService, method } from "../../bindings/define.ts";
 import { t } from "../../bindings/types.ts";
-import { Font } from "../font/Font.ts";
+import { Font } from "../std/font/Font.ts";
 import { ProgressDialog } from "./ProgressDialog.ts";
 
 export const Dialog = defineService("Dialog", {
@@ -80,7 +80,7 @@ export const Dialog = defineService("Dialog", {
       t.optional(t.value(Font)),
       "A font picker starting at font; returns the Font chosen, or null.",
       {
-        docs: '```wren\nimport "dialog" for Dialog\nimport "font" for Font\nvar f = Dialog.pickFont(Font.new("serif", 18))\nif (f != null) System.print(f.size > 0) //> true\n```',
+        docs: '```wren\nimport "dialog" for Dialog\nimport "std/font" for Font\nvar f = Dialog.pickFont(Font.new("serif", 18))\nif (f != null) System.print(f.size > 0) //> true\n```',
       },
     ),
     progress: method(

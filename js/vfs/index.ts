@@ -39,7 +39,7 @@
 import { appsByCategory } from "../app-registry.ts";
 import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
 import * as vfsApi from "./index.ts";
-import { YoreError } from "../errors.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
 import { userFS, type VersionListRow, type VersionRow } from "./user-fs.ts";
 import { staticFs } from "./static-fs.ts";
 import { netFS } from "../net-fs/index.ts";

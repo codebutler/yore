@@ -12,7 +12,7 @@
 //                (pages of lines, each with its font), checked and handed to
 //                the view, which renders it into a PrintHost and prints it.
 
-import { FONT_FAMILIES } from "../font-families.ts";
+import { FONT_FAMILIES } from "../../sdk/std/font/families.ts";
 import { controlType, type PropValue } from "./controls/registry.ts";
 import { changedProps, type FormDoc } from "./form-model.ts";
 import type { PrintDocumentValue, PrintOptionsValue } from "./model/printer.ts";

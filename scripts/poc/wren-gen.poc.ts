@@ -14,7 +14,7 @@
 //      a Wren property through the setter by name, reads it back from
 //      `widget.state.<slot>.<key>`, and fires the widget's own `on*` hook
 //      into a Wren block — no per-widget code.
-//   3. A service module (the tagged fixture, plus untagged `js/time.ts` and
+//   3. A service module (the tagged fixture, plus untagged `sdk/std/time.ts` and
 //      `sdk/platform/clipboard.ts` named on the command line where the
 //      `@wren-service` tag would be) becomes a `defineService` descriptor
 //      plus a generated adapter that calls the real exports; the `@wren-*`
@@ -52,7 +52,7 @@ const SERVICE_MODULES: Record<string, string> = {
   // Where `@wren-service <Name>` would sit in the module's file-level JSDoc.
   // (Named *Gen here only because the PoC boots beside the hand stdlib, whose
   // Time and Clipboard classes G0 deletes.)
-  "js/time.ts": "TimeGen",
+  "sdk/std/time.ts": "TimeGen",
   "sdk/platform/clipboard.ts": "ClipboardGen",
   "scripts/poc/wren-gen.fixture.ts": "", // tagged in the file itself
 };

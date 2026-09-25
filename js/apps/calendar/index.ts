@@ -9,7 +9,7 @@ import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts"
 import { showWindowGroup, closeWindow } from "../../window-actions.ts";
 import { toggleAppVisibility } from "../../app-registry.ts";
 import { dialogsFor } from "../../dialog.ts";
-import { now } from "../../time.ts";
+import { now } from "../../../sdk/std/time.ts";
 
 import {
   loadAll,

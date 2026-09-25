@@ -1,7 +1,7 @@
 // Timers that repeat or run once, pausable and re-paceable, and that stop by
 // themselves when their owner ends (an AbortSignal). The TypeScript API a
 // program schedules with, instead of pairing setInterval with bookkeeping of
-// its own; Wren's Timer is generated from it (js/wren/generated/timers/).
+// its own; Wren's Timer is generated from it (js/wren/generated/std/timers/).
 
 /**
  * Runs code later, or again and again, while the rest of the program carries on.
@@ -16,7 +16,7 @@
  *
  * @example
  * ```wren
- * import "timers" for Timer
+ * import "std/timers" for Timer
  * Timer.after(0) { System.print("a moment later") }
  * System.print("right away") //> right away
  * //> a moment later
@@ -39,7 +39,7 @@ let timer: (ms: number, repeat: boolean, fn: () => void, signal?: AbortSignal) =
  *
  * @example
  * ```wren
- * import "timers" for Timer
+ * import "std/timers" for Timer
  * var t = Timer.every(1000) { System.print("tick") }
  * t.enabled = false
  * t.interval = 250
@@ -127,7 +127,7 @@ export class TimerHandle {
  *
  * @example
  * ```wren
- * import "timers" for Timer
+ * import "std/timers" for Timer
  * var left = 3
  * var countdown = null
  * countdown = Timer.every(10) {
@@ -151,7 +151,7 @@ export function every(ms: number, fn: () => void, options: TimerOptions = {}): T
  *
  * @example
  * ```wren
- * import "timers" for Timer
+ * import "std/timers" for Timer
  * var t = Timer.after(0) { System.print("never") }
  * t.cancel()
  * Timer.after(0) { System.print("later") }

@@ -7,7 +7,7 @@
 
 import { getActions, findPeerByPubkey } from "./lobby.ts";
 import { getIdentitySync } from "../net-fs/identity.ts";
-import { YoreError } from "../errors.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
 import { SELF } from "../network/index.ts";
 import {
   KIND_INFO,

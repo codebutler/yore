@@ -1,7 +1,7 @@
 // A font as one immutable value: one of the desktop's faces, a pixel size and
 // three styles. The font dialog answers one (js/dialog.ts fontDialog),
 // Wrench's controls and printer lines carry one; Wren's Font is generated
-// from this class (js/wren/generated/font/).
+// from this class (js/wren/generated/std/font/).
 
 /**
  * A font as one immutable value: face, size in pixels, and three styles.
@@ -14,7 +14,7 @@
  *
  * @example
  * ```wren
- * import "font" for Font
+ * import "std/font" for Font
  * var f = Font.new("serif", 18)
  * f = f.withBold(true).withSize(24)
  * System.print(f) //> serif 24px bold
@@ -23,7 +23,7 @@
  * @wren-service Font
  */
 
-import { FONT_FAMILIES } from "./font-families.ts";
+import { FONT_FAMILIES } from "./font/families.ts";
 
 /** The size a font gets when it is given none it can use. */
 const DEFAULT_FONT_SIZE = 14;
@@ -50,7 +50,7 @@ export class Font {
    *
    * @example
    * ```wren
-   * import "font" for Font
+   * import "std/font" for Font
    * System.print(Font.new("code", 12, true, false, false)) //> code 12px bold
    * System.print(Font.new("serif", 400).size) //> 96
    * ```
@@ -93,7 +93,7 @@ export class Font {
    *
    * @example
    * ```wren
-   * import "font" for Font
+   * import "std/font" for Font
    * System.print(Font.default()) //> default 14px
    * ```
    */

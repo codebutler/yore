@@ -317,4 +317,4 @@ export const netFS = {
 function throwErofs(sub: string): never {
   throw new YoreError(`Read-only path: ${sub}`, "EROFS");
 }
-import { YoreError } from "../errors.ts";
+import { YoreError } from "../../sdk/std/errors.ts";

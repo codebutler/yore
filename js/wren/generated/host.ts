@@ -7,14 +7,14 @@ import type { ServiceBinding } from "../bindings/define.ts";
 import { bindings as m_clipboard } from "./clipboard/host.ts";
 import { bindings as m_dialog } from "./dialog/host.ts";
 import { bindings as m_file_picker } from "./file-picker/host.ts";
-import { bindings as m_font } from "./font/host.ts";
 import { bindings as m_identity } from "./identity/host.ts";
 import { bindings as m_notify } from "./notify/host.ts";
 import { bindings as m_prefs } from "./prefs/host.ts";
 import { bindings as m_scripting_apps } from "./scripting/apps/host.ts";
 import { bindings as m_scripting_bus } from "./scripting/bus/host.ts";
-import { bindings as m_time } from "./time/host.ts";
-import { bindings as m_timers } from "./timers/host.ts";
+import { bindings as m_std_font } from "./std/font/host.ts";
+import { bindings as m_std_time } from "./std/time/host.ts";
+import { bindings as m_std_timers } from "./std/timers/host.ts";
 import { bindings as m_vfs } from "./vfs/host.ts";
 import { bindings as m_vfs_open_write } from "./vfs/open-write/host.ts";
 
@@ -22,14 +22,14 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_clipboard,
   ...m_dialog,
   ...m_file_picker,
-  ...m_font,
   ...m_identity,
   ...m_notify,
   ...m_prefs,
   ...m_scripting_apps,
   ...m_scripting_bus,
-  ...m_time,
-  ...m_timers,
+  ...m_std_font,
+  ...m_std_time,
+  ...m_std_timers,
   ...m_vfs,
   ...m_vfs_open_write,
 ];

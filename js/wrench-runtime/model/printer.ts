@@ -9,7 +9,7 @@
 
 import { ctor, defineService, defineValue, method, prop } from "../../wren/bindings/define.ts";
 import { t, type ArgsOf, type HostOf } from "../../wren/bindings/types.ts";
-import { Font } from "../../wren/generated/font/Font.ts";
+import { Font } from "../../wren/generated/std/font/Font.ts";
 
 export const PrintDocument = defineValue("PrintDocument", {
   description:

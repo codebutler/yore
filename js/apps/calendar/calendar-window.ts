@@ -20,7 +20,7 @@ import {
   WEEKDAY_LABELS,
   MONTH_LABELS,
 } from "./util/date.ts";
-import { now } from "../../time.ts";
+import { now } from "../../../sdk/std/time.ts";
 
 export interface CalendarDriverOpts {
   onPickDay: (d: Date) => void;

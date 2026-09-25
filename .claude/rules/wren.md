@@ -430,7 +430,7 @@ generated from, a leading `js/` or `sdk/` and a trailing `/index` dropped:
 
 | TypeScript | Wren |
 |---|---|
-| `js/time.ts` | `import "time" for Time, Date` |
+| `js/time.ts` | `import "std/time" for Time, Date` |
 | `js/vfs/index.ts` | `import "vfs" for VFS` |
 | `js/vfs/entries.ts` | `import "vfs/entries" for VfsEntry` |
 | `js/scripting/bus.ts` | `import "scripting/bus" for Bus, Subscription` |

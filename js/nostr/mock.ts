@@ -2,7 +2,7 @@
 // Publishes land in a shared event list; subscribe filters scan that list
 // and emit matching events. No WebSockets.
 
-import { bytesToHex } from "../hex.ts";
+import { bytesToHex } from "../../sdk/std/hex.ts";
 
 export interface MockNostrEvent {
   id: string;

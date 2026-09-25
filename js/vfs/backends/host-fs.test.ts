@@ -6,7 +6,7 @@
 // removeEntry(), and FileSystemFileHandle.move().
 
 import { describe, expect, test } from "bun:test";
-import { YoreError } from "../../errors.ts";
+import { YoreError } from "../../../sdk/std/errors.ts";
 import { createHostFs } from "./host-fs.ts";
 import {
   HostDirectoryError,

@@ -14,7 +14,7 @@
 // chrome, not "outside".
 
 import { PICKER_EMOJI } from "./buzz-model.ts";
-import { identiconSvg } from "../../identicon.ts";
+import { identiconSvg } from "../../../sdk/std/identicon.ts";
 import {
   Box,
   Widget,

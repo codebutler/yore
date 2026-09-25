@@ -380,7 +380,7 @@ describe("M1.13: PrintDocument, Printer.print and printForm (real VM)", () => {
   test("a document is built line by line, each line keeping its Font", async () => {
     const run = await startTestRun(project(`class Form1 is Form {}`));
     expect(
-      await run.vm.interpret(`import "font" for Font
+      await run.vm.interpret(`import "std/font" for Font
 var doc = PrintDocument.new()
 doc.font = Font.new("", 20).withBold(true)
 doc.line("Invoice")
@@ -412,7 +412,7 @@ Printer.print(doc, {"orientation": "landscape"})`),
     const run = await startTestRun(project(`class Form1 is Form {}`));
     expect(await run.vm.interpret(`PrintDocument.new().font = "big"`)).toBe(2);
     expect(await run.vm.interpret(`Printer.print("not a document")`)).toBe(2);
-    const doc = `import "font" for Font
+    const doc = `import "std/font" for Font
 var d = PrintDocument.new()
 d.font = Font.new("Arial", 12)
 d.line("x")

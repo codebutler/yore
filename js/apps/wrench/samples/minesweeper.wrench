@@ -98,8 +98,8 @@ forms:
           text: ""
     menus: []
     code: |
-      import "timers" for Timer
-      import "time" for Date
+      import "std/timers" for Timer
+      import "std/time" for Date
 
       class Minesweeper is Form {
         // The board is made at run time: one Button.new() per square, each with

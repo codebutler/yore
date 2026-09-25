@@ -3,7 +3,7 @@
 // leaf) so it imports clean under `bun test`. No widget, no DOM, no store.
 
 import { startOfWeek, addDays, formatMonthYear, formatDateLong } from "./util/date.ts";
-import { YoreError } from "../../errors.ts";
+import { YoreError } from "../../../sdk/std/errors.ts";
 
 export type ViewName = "month" | "week" | "day" | "agenda";
 

@@ -31,7 +31,7 @@ import {
   setPref,
   setScreenName,
 } from "../../identity.ts";
-import { identiconSvg } from "../../identicon.ts";
+import { identiconSvg } from "../../../sdk/std/identicon.ts";
 import { ensureOnline, networkState, SELF } from "../../network/index.ts";
 import { autogenScreenName } from "../../screen-names.ts";
 import { screensaverActive } from "../../screensaver-orchestrator.ts";

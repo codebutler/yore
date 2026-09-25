@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { AwarenessSnapshot } from "../../awareness-state.ts";
-import { now } from "../../time.ts";
+import { now } from "../../../sdk/std/time.ts";
 import { matchCannedTip } from "./proactive-tips.ts";
 import { gateReason } from "./proactive.ts";
 import { parseProactiveReply } from "./proactive-parse.ts";

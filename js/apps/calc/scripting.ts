@@ -10,7 +10,7 @@
 
 import { z } from "../../../vendor/zod/zod.mjs";
 import { loadAppModule } from "../../app-registry.ts";
-import { YoreError } from "../../errors.ts";
+import { YoreError } from "../../../sdk/std/errors.ts";
 import { Engine, dispatchKey } from "./engine.ts";
 
 interface CalcApp {

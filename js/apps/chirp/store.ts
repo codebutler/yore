@@ -10,8 +10,8 @@
 
 import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/std/signal.ts";
 import { current } from "../../identity.ts";
-import { now } from "../../time.ts";
-import { identiconSvg } from "../../identicon.ts";
+import { now } from "../../../sdk/std/time.ts";
+import { identiconSvg } from "../../../sdk/std/identicon.ts";
 import { likedBy, likesFor, repliesTo, repostsFor, topLevelPosts } from "./service/interactions.ts";
 import { notificationsFor, unreadCount } from "./service/notifications.ts";
 import { matchesQuery, parseHashtags } from "./service/protocol.ts";

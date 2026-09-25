@@ -1,7 +1,10 @@
 import { ensureOnline, getTrystero, SELF } from "../../yorenet.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { emit as busEmit } from "../../bus.ts";
-import { requireCurrent as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.ts";
+import {
+  requireCurrent as currentIdentity,
+  loadOrCreate as loadIdentity,
+} from "../../identity/internal/keys.ts";
 import { verifyEnvelope, isSignedMailEnvelope, type SignedMailEnvelope } from "./protocol.ts";
 import {
   ensureAllFolders,

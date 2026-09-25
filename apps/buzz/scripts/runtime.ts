@@ -8,7 +8,7 @@
 // the handler closure inside the VM.
 
 import { createVM } from "../../../sdk/wren/index.ts";
-import { current as currentIdentity } from "../../../sdk/system/identity.ts";
+import { currentIdentity } from "../../../sdk/system/identity.ts";
 import { beep } from "../../../sdk/system/audio.ts";
 import { now } from "../../../sdk/std/time.ts";
 import { sendChatMessage, localEcho, roomTopic, setTopic } from "../rooms.ts";
@@ -239,7 +239,7 @@ export async function loadScript(
       const { key, msg } = JSON.parse(json);
       return JSON.stringify(await hmacHex(key, msg));
     },
-    "sys.now": () => JSON.stringify(now()),
+    "sys.now": () => JSON.stringify(new Date(now())),
     "sys.time": () => JSON.stringify(new Date(now()).toTimeString().slice(0, 8)),
     "sys.date": () => JSON.stringify(new Date(now()).toISOString().slice(0, 10)),
     "sys.setTimer": (json: string) => {

@@ -2,7 +2,7 @@
 // duplex for the Terminal `remote` provider.
 
 import { ensureOnline } from "../../yorenet.ts";
-import { loadOrCreate } from "../../identity.ts";
+import { loadOrCreate } from "../../identity/internal/keys.ts";
 import {
   start as startLobby,
   getActions,

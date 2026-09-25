@@ -29,7 +29,7 @@ import {
   resolvePeer,
 } from "../../chat-proxy.ts";
 import { SELF } from "../../yorenet.ts";
-import { current as hostIdentity } from "../../identity.ts";
+import { current as hostIdentity } from "../../identity/internal/keys.ts";
 import type { PeerTarget } from "../../../net/chat.ts";
 import type { PresencePayload } from "../../../net/chat/internal/protocol.ts";
 import type { GuestIdentity } from "./guest-identity.ts";

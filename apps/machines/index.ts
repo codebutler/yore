@@ -22,7 +22,7 @@ import {
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
-import { confirmDialog, dialogsFor } from "../../sdk/system/dialog.ts";
+import { confirmDialog, alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
 import { acquireResourceLock, type ResourceLock } from "../../sdk/system/locks.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import {
@@ -612,7 +612,7 @@ export function createMachines() {
       // Quota guard: refuse to commit to a multi-GB download that can't fit.
       const shortfall = await quotaShortfall(asset.size - have);
       if (shortfall) {
-        await dialogsFor(findManagerWindow()).alert(shortfall);
+        await alertDialog(shortfall, { parent: findManagerWindow() });
         return false;
       }
       if (!(await runImageDownload(asset, have))) return false;
@@ -745,8 +745,9 @@ export function createMachines() {
     // wedge the VM forever. Same-tab re-entry is already caught by `running`.
     const lock = await acquireResourceLock(vmLockName(vmId));
     if (!lock) {
-      await dialogsFor(findManagerWindow()).alert(
+      await alertDialog(
         `"${vm.name}" is already running in another browser tab.\n\nPower it off there before starting it here.`,
+        { parent: findManagerWindow() },
       );
       return;
     }
@@ -865,11 +866,9 @@ export function createMachines() {
     const insertCdImage = async (): Promise<void> => {
       if (!handle?.insertCd) return;
       try {
-        const { pickPath } = await import("../../sdk/system/dialog/internal/file-picker.ts");
-        const path = await pickPath({
+        const path = await openFileDialog({
           title: "Insert CD Image",
-          mode: "file",
-          startPath: "/Home",
+          folder: "/Home",
           okLabel: "Insert",
           parent: win,
         });
@@ -1071,8 +1070,9 @@ export function createMachines() {
   async function removeSelected(): Promise<void> {
     const id = view?.selectedId.get();
     if (!id || running.has(id)) return;
-    const ok = await dialogsFor(findManagerWindow()).confirm(
+    const ok = await confirmDialog(
       "Remove this virtual machine, its hard disk, and its saved state from Library/Machines?",
+      { parent: findManagerWindow() },
     );
     if (!ok) return;
     await deleteVm(id);

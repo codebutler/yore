@@ -12,7 +12,7 @@ export const Time = defineService("Time", {
 
   methods: {
     now: method({}, t.num, "The time now, as milliseconds since 1 January 1970 UTC.", {
-      docs: 'Subtract two readings to time something. The year is the desktop\'s (2003).\n\n```wren\nimport "std/time" for Time\nSystem.print(Time.now() > 0) //> true\n```',
+      docs: "Subtract two readings to time something. The year is the desktop's (2003);\n`Date.now()` reads the moment's parts.\n\n```wren\nimport \"std/time\" for Time\nSystem.print(Time.now() > 0) //> true\n```",
     }),
     yyyymmdd: method({}, t.string, 'Today\'s date as eight digits, year first ("20030923").', {
       docs: '```wren\nimport "std/time" for Time\nSystem.print(Time.yyyymmdd().count) //> 8\n```',

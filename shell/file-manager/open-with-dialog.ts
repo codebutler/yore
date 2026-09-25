@@ -7,7 +7,8 @@
 // file-opener.js — an unknown double-click now asks instead of downloading.
 
 import { APPS, type AppManifest } from "../../sdk/system/apps.ts";
-import { dialogsFor, type DialogParent } from "../../sdk/system/dialog.ts";
+import { type DialogParent } from "../../sdk/system/dialog.ts";
+import { customDialog } from "../../sdk/system/dialog/custom.ts";
 import {
   openEntryWith,
   candidateAppsFor,
@@ -135,7 +136,8 @@ export async function openWithDialog(
     list.child(row);
   }
 
-  const dialog = dialogsFor(parent).custom({
+  const dialog = customDialog({
+    parent,
     title: "Open With",
     body,
     okLabel: "Open",

@@ -84,6 +84,14 @@ export const bindings: readonly ServiceBinding[] = [
       const r = await M.openFileDialog({ ...compact(a.opts), parent: c.window, signal: c.signal });
       return nul(r);
     },
+    openFolder: async (a, c) => {
+      const r = await M.openFolderDialog({
+        ...compact(a.opts),
+        parent: c.window,
+        signal: c.signal,
+      });
+      return nul(r);
+    },
     saveFile: async (a, c) => {
       const r = await M.saveFileDialog({ ...compact(a.opts), parent: c.window, signal: c.signal });
       return nul(r);

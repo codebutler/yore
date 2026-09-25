@@ -242,7 +242,7 @@ Apps.list()               // → [{ "id": String, "label": String, "kind": Strin
                          //      "isRunning": Bool, "category": String }, ...]
 Apps.exists(id)           // → Bool — id is a registered app
 Apps.isRunning(id)        // → Bool
-App.dictionary(id)       // → { "verbs": {...}, "events": {...} }  (the manifest)
+Apps.dictionary(id)      // → { "verbs": {...}, "events": {...} }  (the manifest)
 
 // Standard Suite verbs (registry-implemented, every app gets these)
 Apps.launch(id)           // openApp(id) — windowed: show(); visual: start()
@@ -262,7 +262,8 @@ Apps.tell(id, verb, args, opts)  // opts: {"timeout": ms, "window": idOrTitle}
 
 // Sugared per-app classes — synthesised at VM boot from each declared
 // dictionary (see §7). Verbs become static methods on a class named after
-// the app's label, PascalCased:
+// the app's label, PascalCased, and imported from "apps":
+import "apps" for Calc, Mail
 Mail.compose({"to": "alice"})       // ≡ Apps.tell("mail", "compose", {...})
 Finder.showDesktop()                // ≡ Apps.tell("finder", "showDesktop")
 Calc.evaluate("2+2")                // ≡ Apps.tell("calc", "evaluate", "2+2")
@@ -610,7 +611,7 @@ built-in `validateArgs` when no Zod schema is present.
 ### Standard verbs are NOT declared
 
 The Standard Suite (§8) is implicit on every app — apps don't list it in
-their dictionary. `App.dictionary(id)` exposes both the declared verbs
+their dictionary. `Apps.dictionary(id)` exposes both the declared verbs
 AND the standard ones, marked `standard: true`, so the Scribe's
 Dictionary tab can group them.
 
@@ -831,6 +832,7 @@ static callJSON(name, arg) {
 
 ```wren
 import "system/dialog" for Dialog
+import "apps" for Mail
 
 var f = Fiber.new { Mail.send({"draftId": "xxx"}) }
 var err = f.try
@@ -914,6 +916,8 @@ in Filer minimises every yore-window via the existing helper.)
 ### Compose a mail and open it
 
 ```wren
+import "apps" for Mail
+
 var draftId = Mail.compose({
   "to": "alice@example.com",
   "subject": "lunch?",
@@ -925,6 +929,8 @@ System.print("Drafted %(draftId)")
 ### Bulk-close every Filer window whose label starts with "Trash"
 
 ```wren
+import "apps" for Filer
+
 for (w in Filer.windows()) {
   if (w.label.startsWith("Trash")) w.close()
 }
@@ -934,6 +940,7 @@ for (w in Filer.windows()) {
 
 ```wren
 import "system/scripting/bus" for Bus
+import "apps" for Mail
 
 Bus.on("mail.received", Fn.new {|msg|
   if (msg["from"] == "alice@example.com") {
@@ -979,6 +986,8 @@ for (a in Apps.list()) {
 ### Activate Calc, drive the keypad
 
 ```wren
+import "apps" for Calc
+
 Calc.activate()
 Calc.press("2")
 Calc.press("+")

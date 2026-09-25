@@ -3,10 +3,10 @@
 // hours. We rate-limit (locally) at one warn per target per hour.
 
 import { recordWarning, warningsFor } from "./storage.ts";
-import { sign, verify } from "../../sdk/net/chat/internal/protocol.ts";
+import { signAsMe, verify } from "../../sdk/net/chat/internal/protocol.ts";
 import type { WarnEnvelope, WarnPayload } from "../../sdk/net/chat/internal/protocol.ts";
 import { getLobbyActions } from "../../sdk/net/chat.ts";
-import { current as currentIdentity } from "../../sdk/system/identity.ts";
+import { currentIdentity } from "../../sdk/system/identity.ts";
 
 const HOUR = 3_600_000;
 const DECAY_HOURS = 10;
@@ -19,14 +19,14 @@ export async function issueWarn(targetPubkey: string) {
   const last = recentlyWarned.get(targetPubkey) || 0;
   if (Date.now() - last < HOUR) return false;
   const id = currentIdentity()!;
-  if (id.signingPubkey === targetPubkey) return false;
-  const payload = { targetPubkey, signerPubkey: id.signingPubkey, ts: Date.now() };
-  const sig = await sign(payload, id.signingPrivateKey);
+  if (id.pubkey === targetPubkey) return false;
+  const payload = { targetPubkey, signerPubkey: id.pubkey, ts: Date.now() };
+  const sig = await signAsMe(payload);
   const actions = getLobbyActions();
   if (!actions || !actions.sendWarn) return false;
   await actions.sendWarn({ ...payload, sig }, undefined);
   // Record locally too — we should see our own warn in our own tally.
-  await recordWarning(targetPubkey, id.signingPubkey, payload.ts);
+  await recordWarning(targetPubkey, id.pubkey, payload.ts);
   recentlyWarned.set(targetPubkey, payload.ts);
   return true;
 }

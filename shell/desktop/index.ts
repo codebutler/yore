@@ -397,16 +397,8 @@ async function openQuickLookForIcon(id: string) {
 }
 
 function showBrokenAliasToast(entry: DesktopEntry) {
-  notify(`"${nameOf(entry)}" could not be found.`, {
-    timeout: 5000,
-    actions: [
-      {
-        label: "Remove",
-        onClick: () => {
-          vfsRemove(entry.path).catch(() => {});
-        },
-      },
-    ],
+  notify(`"${nameOf(entry)}" could not be found.`, { timeout: 5000, actions: ["Remove"] }, () => {
+    vfsRemove(entry.path).catch(() => {});
   });
 }
 

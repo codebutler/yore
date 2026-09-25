@@ -24,7 +24,7 @@ import {
 import { onBrowserOffline, onVisibilityChange } from "../../sdk/platform/lifecycle.ts";
 import { toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
 import { on as busOn, emit as busEmit } from "../../sdk/system/bus.ts";
-import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import {
   add as addTray,
   remove as removeTray,
@@ -33,10 +33,9 @@ import {
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { activityProp } from "../../sdk/system/awareness.ts";
 import {
-  loadOrCreate as loadIdentity,
-  current as currentIdentity,
+  publicIdentity as loadIdentity,
+  currentIdentity,
   setProfile,
-  setPref,
   setScreenName,
 } from "../../sdk/system/identity.ts";
 import { identiconSvg } from "../../sdk/std/identicon.ts";
@@ -47,7 +46,6 @@ import {
   getLobby,
   getLobbyActions,
   rejoinLobby as netRejoinLobby,
-  sign,
   newMsgId,
 } from "../../sdk/net/chat.ts";
 import type { LobbyRoom, PeerTarget } from "../../sdk/net/chat.ts";
@@ -67,7 +65,12 @@ import {
   setStatus as setMyStatus,
   TOPIC_PRESENCE_CHANGED,
 } from "../../sdk/system/presence.ts";
-import { verify, encryptForPeer, decryptFromPeer } from "../../sdk/net/chat/internal/protocol.ts";
+import {
+  verify,
+  signAsMe,
+  encryptForPeerAsMe,
+  decryptFromPeerAsMe,
+} from "../../sdk/net/chat/internal/protocol.ts";
 import type {
   ImEnvelope,
   ImPayload,
@@ -83,6 +86,7 @@ import type {
 import { doorOpen, doorSlam, knock } from "../../sdk/net/chat/internal/sounds.ts";
 import { log, warn, dbg, shortPub } from "../../sdk/net/chat/internal/debug.ts";
 import { issueWarn, handleIncomingWarn, warnLevel } from "./warnings.ts";
+import { awayMessage, buzzFlag, setAwayMessage, setBuzzFlag } from "./prefs.ts";
 import { isInRoom } from "./rooms.ts";
 import * as buzzScripts from "./scripts/index.ts";
 import type { ScriptsStorage } from "./scripts/index.ts";
@@ -365,27 +369,27 @@ export function create() {
   // `from` is the window the action was invoked from (the buddy list, or the
   // IM window whose menu raised it) so the confirm is a sheet on THAT window.
   async function warnAction(pubkey: string, from: WinHandle | null): Promise<void> {
-    const dlg = dialogsFor(from);
     const rec = getByPubkey(pubkey);
     const name = rec?.screenName || "this user";
     if (
-      !(await dlg.confirm(`Warn ${name}? This will publicly raise their warning level by 10%.`, {
+      !(await confirmDialog(`Warn ${name}? This will publicly raise their warning level by 10%.`, {
+        parent: from,
         title: "Warn",
         okLabel: "Warn",
       }))
     )
       return;
     const ok = await issueWarn(pubkey);
-    if (!ok) await dlg.alert("You've already warned this user recently.");
+    if (!ok) await alertDialog("You've already warned this user recently.", { parent: from });
     else store.refreshRoster();
   }
 
   async function blockAction(pubkey: string, from: WinHandle | null): Promise<void> {
     const rec = getByPubkey(pubkey);
     if (
-      !(await dialogsFor(from).confirm(
+      !(await confirmDialog(
         `Block ${rec?.screenName || "this user"}? Their messages will be hidden from your view.`,
-        { title: "Block", okLabel: "Block" },
+        { parent: from, title: "Block", okLabel: "Block" },
       ))
     )
       return;
@@ -491,8 +495,8 @@ export function create() {
   }
 
   async function sendInvite(recipientPubkey: string, from: WinHandle | null): Promise<void> {
-    const dlg = dialogsFor(from);
-    const slug = await dlg.prompt("Invite to which room? (e.g. cool-lounge)", {
+    const slug = await promptDialog("Invite to which room? (e.g. cool-lounge)", {
+      parent: from,
       title: "Send invite",
       okLabel: "Next",
     });
@@ -500,25 +504,26 @@ export function create() {
     let password: string | null = null;
     if (!isInRoom(slug)) {
       password =
-        (await dlg.prompt("Room password (if any):", {
+        (await promptDialog("Room password (if any):", {
+          parent: from,
           title: "Send invite",
           okLabel: "Send",
         })) || null;
     }
     const peerId = findPeerByPubkey(recipientPubkey);
     if (!peerId) {
-      await dlg.alert("Can't reach that user.");
+      await alertDialog("Can't reach that user.", { parent: from });
       return;
     }
     const rec = getByPubkey(recipientPubkey) || getRecord(peerId);
     if (!rec?.ecdhPubkey) {
-      await dlg.alert("That user is missing encryption key.");
+      await alertDialog("That user is missing encryption key.", { parent: from });
       return;
     }
     const id = currentIdentity()!;
     const inner = { roomSlug: slug, fromName: id.screenName!, password, ts: Date.now() };
-    const envelope = await encryptForPeer(inner, id.ecdhPrivateKey, rec.ecdhPubkey);
-    const sig = await sign(envelope, id.signingPrivateKey);
+    const envelope = await encryptForPeerAsMe(inner, rec.ecdhPubkey);
+    const sig = await signAsMe(envelope);
     const actions = getLobbyActions();
     if (!actions) return;
     try {
@@ -532,9 +537,9 @@ export function create() {
     return {
       screenName: id?.screenName || "",
       profile: id?.profile || "",
-      soundsEnabled: id?.prefs?.soundsEnabled !== false,
-      sendReadReceipts: id?.prefs?.sendReadReceipts !== false,
-      shareActivity: id?.prefs?.shareActivity !== false,
+      soundsEnabled: buzzFlag("soundsEnabled"),
+      sendReadReceipts: buzzFlag("sendReadReceipts"),
+      shareActivity: buzzFlag("shareActivity"),
     };
   }
 
@@ -561,9 +566,9 @@ export function create() {
             onSave: async (next) => {
               if (next.screenName) await setScreenName(next.screenName);
               await setProfile(next.profile);
-              await setPref("soundsEnabled", next.soundsEnabled);
-              await setPref("sendReadReceipts", next.sendReadReceipts);
-              await setPref("shareActivity", next.shareActivity);
+              setBuzzFlag("soundsEnabled", next.soundsEnabled);
+              setBuzzFlag("sendReadReceipts", next.sendReadReceipts);
+              setBuzzFlag("shareActivity", next.shareActivity);
               if (prefsWin) hideWindowGroup(prefsWin);
               await broadcastPresence();
             },
@@ -595,9 +600,9 @@ export function create() {
         },
         (window) =>
           buildAwayView(window, {
-            read: () => String(currentIdentity()?.prefs?.awayMessage || ""),
+            read: () => awayMessage(),
             onConfirm: async (message) => {
-              await setPref("awayMessage", message);
+              setAwayMessage(message);
               await setMyStatus("away", message);
               if (awayWin) hideWindowGroup(awayWin);
             },
@@ -726,7 +731,7 @@ export function create() {
       const me = currentIdentity();
       if (me) {
         candidates.push({
-          pubkey: me.signingPubkey,
+          pubkey: me.pubkey,
           screenName: me.screenName || "?",
         });
       }
@@ -746,7 +751,6 @@ export function create() {
 
   const autoRepliedThisSession = new Set<string>();
   async function maybeAutoReplyAway(targetPubkey: string, peerId: PeerTarget): Promise<void> {
-    const id = currentIdentity()!;
     const presence = await import("../../sdk/system/presence.ts");
     if (presence.getStatus() !== "away") return;
     const awayMsg = presence.getAwayMessage();
@@ -761,7 +765,7 @@ export function create() {
       ts: Date.now(),
       toPubkey: targetPubkey,
     };
-    const sig = await sign(payload, id.signingPrivateKey);
+    const sig = await signAsMe(payload);
     try {
       await actions.sendIm({ ...payload, sig }, peerId);
     } catch {}
@@ -783,7 +787,7 @@ export function create() {
       }
       // IMs addressed to a proxy guest identity are handled by chat-bridge.
       const me = currentIdentity()!;
-      if (inner.toPubkey && inner.toPubkey !== me.signingPubkey) return;
+      if (inner.toPubkey && inner.toPubkey !== me.pubkey) return;
       log("im recv:", shortPub(rec.pubkey), "msgId=" + inner.msgId);
       const { isNew } = await store.receiveIm({
         pubkey: rec.pubkey,
@@ -800,7 +804,7 @@ export function create() {
       });
       // Auto-ack.
       const ackPayload = { msgId: inner.msgId, ts: Date.now() };
-      const ackSig = await sign(ackPayload, me.signingPrivateKey);
+      const ackSig = await signAsMe(ackPayload);
       try {
         await actions.sendAck({ ...ackPayload, sig: ackSig }, peerId);
       } catch {}
@@ -848,16 +852,11 @@ export function create() {
           : recordsForPeer(peerId).length
             ? recordsForPeer(peerId)
             : getRoster().filter((r) => r.peerId === peerId);
-      const id = currentIdentity()!;
       for (const rec of candidates) {
         if (!rec.ecdhPubkey) continue;
         let inner: unknown;
         try {
-          inner = await decryptFromPeer(
-            envelope as InvitePayload,
-            id.ecdhPrivateKey,
-            rec.ecdhPubkey,
-          );
+          inner = await decryptFromPeerAsMe(envelope as InvitePayload, rec.ecdhPubkey);
         } catch {
           continue;
         }
@@ -900,7 +899,7 @@ export function create() {
       everSeenPeer = true;
       lastInboundTs = Date.now();
     }
-    const myPub = currentIdentity()?.signingPubkey;
+    const myPub = currentIdentity()?.pubkey;
     const currentSet = new Set(roster.map((p) => p.pubkey).filter(Boolean));
     for (const pk of currentSet) {
       if (pk === myPub || onlineNow.has(pk)) continue;
@@ -920,7 +919,7 @@ export function create() {
     const lobby = getLobby();
     if (lobby && !signedOnSetupDone) onActionsReady(lobby);
     signedOnSetupDone = false;
-    console.log("[Buzz] your signing pubkey is:", currentIdentity()?.signingPubkey);
+    console.log("[Buzz] your signing pubkey is:", currentIdentity()?.pubkey);
     await broadcastPresence();
     if (!unsubPresence) unsubPresence = busOn(TOPIC_PRESENCE_CHANGED, onPresenceChanged);
     unsubSaver = screensaverActive.on((active: boolean, prev: boolean | undefined) => {

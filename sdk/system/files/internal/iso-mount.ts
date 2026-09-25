@@ -7,7 +7,8 @@
 // session-scoped — a reload starts with no discs mounted, which keeps
 // eject trivial and avoids stale references to deleted source files.
 
-import { readBlob, stat, mount, unmount, isEjectable } from "../../files.ts";
+import { readBlob, stat, unmount, isEjectable } from "../../files.ts";
+import { mount } from "./mount-table.ts";
 import { parseIso } from "./iso9660.ts";
 import { createIsoFs } from "./backends/iso-fs.ts";
 

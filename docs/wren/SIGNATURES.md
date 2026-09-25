@@ -148,9 +148,11 @@ Asks the user something in a dialog box and returns the answer.
 - `static promptDate()` → `system/dialog.Dialog.promptDate` — `promptDate() → string?`. Asks for a date; returns it as "YYYY-MM-DD" ("" if the field was cleared), or null on Cancel.
 - `static promptDate(_)` → `system/dialog.Dialog.promptDate` — `promptDate(opts: {title: string?, defaultValue: string?, okLabel: string?, cancelLabel: string?}?) → string?`. Asks for a date; returns it as "YYYY-MM-DD" ("" if the field was cleared), or null on Cancel.
 - `static openFile()` → `system/dialog.Dialog.openFile` — `openFile() → string?`. The desktop's file picker; returns the chosen file's path, or null.
-- `static openFile(_)` → `system/dialog.Dialog.openFile` — `openFile(opts: {title: string?, folder: string?, kinds: List<"note" | "image" | "music" | "movie" | "file">?}?) → string?`. The desktop's file picker; returns the chosen file's path, or null.
+- `static openFile(_)` → `system/dialog.Dialog.openFile` — `openFile(opts: {title: string?, folder: string?, kinds: List<"note" | "image" | "music" | "movie" | "file">?, okLabel: string?}?) → string?`. The desktop's file picker; returns the chosen file's path, or null.
+- `static openFolder()` → `system/dialog.Dialog.openFolder` — `openFolder() → string?`. The desktop's folder picker; returns the chosen folder's path, or null.
+- `static openFolder(_)` → `system/dialog.Dialog.openFolder` — `openFolder(opts: {title: string?, folder: string?, okLabel: string?}?) → string?`. The desktop's folder picker; returns the chosen folder's path, or null.
 - `static saveFile()` → `system/dialog.Dialog.saveFile` — `saveFile() → string?`. The desktop's Save As picker; returns the path to write to, or null.
-- `static saveFile(_)` → `system/dialog.Dialog.saveFile` — `saveFile(opts: {title: string?, folder: string?, name: string?}?) → string?`. The desktop's Save As picker; returns the path to write to, or null.
+- `static saveFile(_)` → `system/dialog.Dialog.saveFile` — `saveFile(opts: {title: string?, folder: string?, name: string?, okLabel: string?}?) → string?`. The desktop's Save As picker; returns the path to write to, or null.
 
 ## ProgressDialog (class, import "system/dialog")
 
@@ -343,6 +345,7 @@ A stored file's record as a version saved it: its fields, id and name included.
 Who this desktop's user is: the public key that signs what they send, their screen name and profile.
 
 - `static me()` → `system/identity.Identity.me` — `me() → IdentityCard`. This user's public key, screen name and profile.
+- `static current()` → `system/identity.Identity.current` — `current() → IdentityCard?`. This user's public key, screen name and profile if the desktop has loaded them, or null.
 - `static setScreenName(_)` → `system/identity.Identity.setScreenName` — `setScreenName(name: string)`. Changes the user's screen name: what Buzz, Mail and the log-on panel show.
 - `static setProfile(_)` → `system/identity.Identity.setProfile` — `setProfile(text: string)`. Changes the user's profile text (Buzz's Get Info shows it).
 
@@ -359,9 +362,11 @@ The public half of the identity: what a script may read.
 Shows a small notice in the corner of the desktop that goes away by itself.
 
 - `static show(_)` → `system/notify.Notify.show` — `show(text: string) → Notification`. Shows text as a notification in the corner; it goes by itself after a few seconds.
-- `static show(_,_)` → `system/notify.Notify.show` — `show(text: string, opts: {title: string?, timeout: num?}?) → Notification`. Shows text as a notification in the corner; it goes by itself after a few seconds.
+- `static show(_,_)` → `system/notify.Notify.show` — `show(text: string, opts: {title: string?, timeout: num?, actions: List<string>?}?) → Notification`. Shows text as a notification in the corner; it goes by itself after a few seconds.
+- `static show(_,_,_)` → `system/notify.Notify.show` — `show(text: string, opts: {title: string?, timeout: num?, actions: List<string>?}?, onAction: Fn(label)?) → Notification`. Shows text as a notification in the corner; it goes by itself after a few seconds.
 - `static progress(_)` → `system/notify.Notify.progress` — `progress(text: string) → ProgressNotification`. Shows text with a progress bar that stays until the job says it is done.
-- `static progress(_,_)` → `system/notify.Notify.progress` — `progress(text: string, opts: {title: string?}?) → ProgressNotification`. Shows text with a progress bar that stays until the job says it is done.
+- `static progress(_,_)` → `system/notify.Notify.progress` — `progress(text: string, opts: {title: string?, actions: List<string>?}?) → ProgressNotification`. Shows text with a progress bar that stays until the job says it is done.
+- `static progress(_,_,_)` → `system/notify.Notify.progress` — `progress(text: string, opts: {title: string?, actions: List<string>?}?, onAction: Fn(label)?) → ProgressNotification`. Shows text with a progress bar that stays until the job says it is done.
 
 ## Notification (class, import "system/notify")
 

@@ -30,7 +30,6 @@ interface FileEntry {
   type: string;
   size?: number;
   modifiedAt?: number;
-  blob?: { size?: number };
   body?: string;
   file?: string;
 }
@@ -46,7 +45,6 @@ const MAX_BLOB_RESOLVES = 400;
 // resolving them would mean a readBlob per file, which isn't worth it here.
 function entrySize(e: FileEntry): number {
   if (typeof e.size === "number") return e.size;
-  if (e.blob && typeof e.blob.size === "number") return e.blob.size;
   if (typeof e.body === "string") return e.body.length;
   return 0;
 }

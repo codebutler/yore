@@ -556,9 +556,18 @@ non-public in TypeScript itself:
   `import "system/files" for Entry`). A class under `internal/` that a
   member's type reaches without any public re-export fails generation.
 - **`@wren-hidden` is for approved exceptions only**: something truly
-  inexpressible in Wren (a Blob stored in a record field, which bytes cannot
-  ride inside), or an API Eric has ruled scripts must not have. Each one
-  says why in its tag text. A new one needs Eric's approval.
+  inexpressible in Wren, or an API Eric has ruled scripts must not have.
+  Each one says why in its tag text. A new one needs Eric's approval. **None
+  are in the tree today** — G0's 17 were each resolved with visibility
+  instead: secrets (the identity's keys, `setPref`) and system-only
+  plumbing (`vfs.mount`, `pickPath`) moved under `internal/`; a Blob field
+  left the public record type (`readBlob` reads bytes); shapes a script
+  could not call were redesigned for both languages (notification actions
+  as labels + `onAction(label)`, `time.now()` as epoch ms); TypeScript-only
+  conveniences were deleted (`dialogsFor`, `textFieldDialog`). An API whose
+  argument is a widget tree (`customDialog`) lives in a public module that
+  is not a `@wren-service` (`sdk/system/dialog/custom.ts`) until G1 brings
+  the toolkit to Wren. Reach for those moves before a tag.
 
 **Expose something to Wren:**
 

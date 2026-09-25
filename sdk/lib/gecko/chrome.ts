@@ -486,8 +486,9 @@ export async function handlePrompt(
   parent?: Window | null,
 ): Promise<GeckoPromptReply> {
   dbg("prompt", req.kind, req.title, req.message);
-  const [{ alertDialog, confirmDialog, promptDialog, customDialog }, tk] = await Promise.all([
+  const [{ alertDialog, confirmDialog, promptDialog }, { customDialog }, tk] = await Promise.all([
     import("../../system/dialog.ts"),
+    import("../../system/dialog/custom.ts"),
     import("../../gui/toolkit.ts"),
   ]);
   const title = req.title || undefined;

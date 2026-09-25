@@ -11,7 +11,7 @@
 import { getTrystero, noteActivity, SELF } from "../../yorenet.ts";
 import type { Room } from "../../../../vendor/trystero/trystero.mjs";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
-import { loadOrCreate } from "../../identity.ts";
+import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { getIdentity, type NetFsIdentity } from "../identity.ts";
 import { signHello, verifyHello } from "./hello.ts";
 import { emit as busEmit } from "../../bus.ts";

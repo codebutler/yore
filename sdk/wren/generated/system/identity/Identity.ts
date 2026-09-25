@@ -16,6 +16,14 @@ export const Identity = defineService("Identity", {
     me: method({}, t.value(IdentityCard), "This user's public key, screen name and profile.", {
       docs: '```wren\nimport "system/identity" for Identity\nSystem.print(Identity.me().profile is String) //> true\n```',
     }),
+    current: method(
+      {},
+      t.optional(t.value(IdentityCard)),
+      "This user's public key, screen name and profile if the desktop has loaded them, or null.",
+      {
+        docs: 'The desktop loads the identity as it starts, so this is null only very\nearly. `me()` waits for it instead.\n\n```wren\nimport "system/identity" for Identity\nvar card = Identity.current()\nSystem.print(card == null || card.pubkey.count == 64) //> true\n```',
+      },
+    ),
     setScreenName: method(
       { name: t.string },
       t.void,

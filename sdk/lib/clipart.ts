@@ -8,7 +8,8 @@
 // the openclipart.org curation flow. The picker doesn't care where
 // the SVGs come from; it just reads manifest.json.
 
-import { dialogsFor, type DialogParent } from "../system/dialog.ts";
+import { type DialogParent } from "../system/dialog.ts";
+import { customDialog } from "../system/dialog/custom.ts";
 import {
   Box,
   Button,
@@ -188,7 +189,7 @@ export async function openClipartPicker(parent: DialogParent = null) {
   input.onInput(refresh);
   refresh(input.getValue());
 
-  const dialog = dialogsFor(parent).custom({ title: "Insert Clipart", body: wrap });
+  const dialog = customDialog({ parent, title: "Insert Clipart", body: wrap });
   acceptDialog = dialog.primary.accept;
   const ok = await dialog;
   const selected = selectedId.get();

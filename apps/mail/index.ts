@@ -43,7 +43,7 @@ import {
   TOPIC_SENT,
   TOPIC_OUTBOX,
   TOPIC_ROSTER,
-  signEnvelope,
+  signEnvelopeAsMe,
   newMsgId,
   shortPub,
   replySubject,
@@ -55,9 +55,17 @@ import {
   type MailEnvelope,
 } from "../../sdk/system/mail.ts";
 import {
-  requireCurrent as currentIdentity,
-  loadOrCreate as loadIdentity,
+  currentIdentity as loadedIdentity,
+  publicIdentity as loadIdentity,
+  type PublicIdentity,
 } from "../../sdk/system/identity.ts";
+
+/** The user's public identity; Mail's windows only open after show() loaded it. */
+function currentIdentity(): PublicIdentity {
+  const me = loadedIdentity();
+  if (!me) throw new Error("identity not loaded");
+  return me;
+}
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import { createMailTray } from "./tray.ts";
 import { buildMailView, type MailViewHandle, type MailViewOpts } from "./view.ts";
@@ -111,7 +119,7 @@ export function create() {
       preview = createMailPreview(v.previewBodyHost);
       mailWin = window;
       const me = currentIdentity();
-      v.setIdentity(me.signingPubkey, me.screenName || "");
+      v.setIdentity(me.pubkey, me.screenName || "");
       view = v;
       return v;
     },
@@ -283,7 +291,7 @@ export function create() {
   async function copyAddress(): Promise<void> {
     const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
     try {
-      await nav.clipboard?.writeText(currentIdentity().signingPubkey);
+      await nav.clipboard?.writeText(currentIdentity().pubkey);
     } catch (e) {
       console.error("[mail] copy:", e);
     }
@@ -435,7 +443,7 @@ export function create() {
     if (peers.length > 0) {
       items.push({ header: bookEntries.length > 0 ? "Other peers" : "Known peers" });
       for (const p of peers) {
-        const isSelf = p.pubkey === me.signingPubkey;
+        const isSelf = p.pubkey === me.pubkey;
         const name = p.screenName || "(unnamed)";
         items.push({
           label: `${name} · ${p.pubkey.slice(0, 12)}…${isSelf ? " — yourself" : ""}`,
@@ -491,7 +499,7 @@ export function create() {
     return {
       v: 1,
       msgId: entry.msgId,
-      from: me.signingPubkey,
+      from: me.pubkey,
       fromName: me.screenName || "",
       to: entry.toValue || "",
       toName: "",
@@ -554,14 +562,13 @@ export function create() {
     entry.cview.setSending(true);
     entry.cview.setStatus("queueing…");
     await flushDraft(entry);
-    const me = currentIdentity();
     const envelope: MailEnvelope = {
       ...composeEnvelope(entry),
       to,
       attempts: 0,
       lastAttemptAt: 0,
     };
-    envelope.sig = await signEnvelope(envelope, me.signingPrivateKey);
+    envelope.sig = await signEnvelopeAsMe(envelope);
     if (entry.draftId) {
       await updateEnvelope(entry.draftId, envelope);
       const srcPath = await pathFor(entry.draftId);

@@ -21,14 +21,13 @@ import { isAppWindowVisible, loadAppModule } from "../../sdk/system/apps.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
 import { mountToolkitInstanceWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
-import { alertDialog, dialogsFor } from "../../sdk/system/dialog.ts";
+import { alertDialog, confirmDialog, openFileDialog } from "../../sdk/system/dialog.ts";
 import {
   stat as vfsStat,
   list as vfsList,
   readBlob,
   isWritablePath,
 } from "../../sdk/system/files.ts";
-import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { buildWineView } from "./view.ts";
 import { createWineWorkerDriver } from "./wine-worker-shell.ts";
 import { createBoxedWineDriver } from "./engines/boxed/boxed-driver.ts";
@@ -407,17 +406,16 @@ export function create() {
 
   // ── "Open…" — run a local .exe from the VFS ──────────────────────────────
   async function openLocal(from: Window | null): Promise<void> {
-    const path = await pickPath({
+    const path = await openFileDialog({
       title: "Run Windows Program",
-      mode: "file",
-      startPath: "/Home",
+      folder: "/Home",
       okLabel: "Run",
     });
     if (!path || typeof path !== "string") return;
     const entry = (await vfsStat(path)) as WineEntry | null;
     if (!entry) return;
     if (!/\.(exe|scr)$/i.test(entryName(entry))) {
-      await dialogsFor(from).alert("Pick a Windows program (.exe or .scr).", { title: "Wine" });
+      await alertDialog("Pick a Windows program (.exe or .scr).", { parent: from, title: "Wine" });
       return;
     }
     await openExeEntry(entry, {});
@@ -495,7 +493,7 @@ export function create() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       view.setStatus(`Failed: ${msg}`);
-      await dialogsFor(from).alert(`Couldn’t get “${demo.label}” — ${msg}`, { title: "Wine" });
+      await alertDialog(`Couldn’t get “${demo.label}” — ${msg}`, { parent: from, title: "Wine" });
     } finally {
       view.setProgress(null);
       busy = false;
@@ -507,7 +505,8 @@ export function create() {
     demo: WineDemo,
     from: Window | null,
   ): Promise<void> {
-    const ok = await dialogsFor(from).confirm(`Move “${demo.label}” to the Trash?`, {
+    const ok = await confirmDialog(`Move “${demo.label}” to the Trash?`, {
+      parent: from,
       title: "Wine",
       okLabel: "Remove",
     });

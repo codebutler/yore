@@ -249,7 +249,7 @@ describe("--check", () => {
 export function hello(name: string): string {
   return "hi " + name;
 }`),
-      "js/wren/signatures-document.ts": `export async function signaturesDocument(): Promise<string> {
+      "sdk/wren/signatures-document.ts": `export async function signaturesDocument(): Promise<string> {
   return "signatures\\n";
 }
 `,
@@ -278,13 +278,13 @@ export function hello(name: string): string {
     writeFileSync(service, readFileSync(service, "utf8").replace("Says hello", "Says goodbye"));
     const stale = run(root, "--check");
     expect(stale.status).toBe(1);
-    expect(stale.stderr).toContain("stale js/wren/generated/greeter/Greeter.ts");
+    expect(stale.stderr).toContain("stale sdk/wren/generated/greeter/Greeter.ts");
 
     run(root);
     writeFileSync(join(root, "sdk", "wren", "generated", "greeter", "Old.ts"), "// gone\n");
     const stray = run(root, "--check");
     expect(stray.status).toBe(1);
-    expect(stray.stderr).toContain("left over js/wren/generated/greeter/Old.ts");
+    expect(stray.stderr).toContain("left over sdk/wren/generated/greeter/Old.ts");
   }, 60_000);
 
   test("fails when generation errors", () => {

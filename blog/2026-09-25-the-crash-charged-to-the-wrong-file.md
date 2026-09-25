@@ -3,6 +3,7 @@ title: "The crash charged to the wrong file"
 date: 2026-09-25T21:21:12Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
+pr: https://github.com/codebutler/pc/pull/1171
 tags: [ci, bun, testing, gc, debugging]
 summary: >
   CI kept losing a Bun test worker to a SIGSEGV "while running
@@ -129,7 +130,7 @@ says to delete it when the pinned Bun ships the fix.
 
 At the baseline rate, 300 clean runs would happen by chance about 0.03% of
 the time. The full suite then passed ten times with no crash. In CI the crash
-had hit 4 of 418 completed runs since September 18.
+had hit at least 4 of 418 completed runs since September 18 (a lower bound: a run rerun green keeps only its last attempt's log).
 
 The second change is for the next crash, whatever causes it. `bun run test`
 now goes through `scripts/test.mjs`, which parses Bun's

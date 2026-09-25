@@ -22,6 +22,7 @@
 
 import { chromium } from "playwright";
 import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
+import { guestConsole } from "./lib/guest-console.mjs";
 import { existsSync } from "fs";
 
 const PORT = process.argv[2] || "8931";
@@ -183,44 +184,18 @@ const canvas = page.locator("canvas").last();
 await canvas.screenshot({ path: `${SHOT_DIR}/guest-booted.png` });
 console.log("guest console settled; screenshot: guest-booted.png");
 
-// ── 3. type commands into the guest ─────────────────────────────────────────
-// Activate the VM window (yore-window.active makes desktop key handlers yield)
-// and focus the canvas so the backend's key capture is live.
-await page.evaluate(() => {
-  window.__vmWin.classList.add("active");
-  window.__vmCanvas.focus();
-});
-// keyboard.type() synthesizes characters WITHOUT physical Shift presses; the
-// scancode translator only sees .code, so uppercase and shifted symbols would
-// arrive unshifted in the guest. Type per-key with explicit Shift chords.
-const SHIFTED = {
-  "|": "Backslash",
-  "!": "Digit1",
-  ":": "Semicolon",
-  '"': "Quote",
-  ">": "Period",
-  "<": "Comma",
-  "?": "Slash",
-  _: "Minus",
-  "&": "Digit7",
-  "{": "BracketLeft",
-  "}": "BracketRight",
-};
-async function guestType(s) {
-  for (const ch of s) {
-    if (/[A-Z]/.test(ch)) await page.keyboard.press(`Shift+Key${ch}`);
-    else if (SHIFTED[ch]) await page.keyboard.press(`Shift+${SHIFTED[ch]}`);
-    else await page.keyboard.press(ch === " " ? "Space" : ch);
-    await page.waitForTimeout(30);
-  }
-}
+// ── 3. type commands into the guest (lib/guest-console) ─────────────────────
+// Typed once each, after the shell has proved it is reading: a settled screen
+// is not a live shell, and keys typed into the rest of boot are dropped.
+const guest = guestConsole(page);
 async function guestRun(cmd, settleMs = 1500) {
-  await guestType(cmd);
-  await page.keyboard.press("Enter");
+  await guest.line(cmd);
   await page.waitForTimeout(settleMs);
 }
-
-await guestRun(""); // wake the prompt
+if (!(await guest.waitForShell("guest-ready.txt")))
+  // The handshake rides the virtio-9p automount that step 0 then asserts.
+  fail("the guest shell never wrote /Home/guest-ready.txt (not ready, or virtio-9p is down)");
+console.log("guest shell ready");
 
 // ── 0. virtio-9p pc VFS (#428-B) — exercised BEFORE any network setup ───────
 // buildroot6 boots with `pc_vfs_9p: true`, so the "host9p" paravirtual device
@@ -352,6 +327,7 @@ await page.evaluate(async () => {
     "/Home/for-guest.txt",
     "/Home/roundtrip.txt",
     "/Home/from-virtio.txt",
+    "/Home/guest-ready.txt",
   ]) {
     try {
       await vfs.remove(p);

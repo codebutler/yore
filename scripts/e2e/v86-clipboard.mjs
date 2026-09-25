@@ -26,6 +26,7 @@
 
 import { chromium } from "playwright";
 import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
+import { guestConsole } from "./lib/guest-console.mjs";
 import { existsSync, readFileSync } from "fs";
 
 const PORT = process.argv[2] || "8939";
@@ -163,68 +164,21 @@ if (!settled) fail("guest console never settled (boot timeout)");
 await page.waitForTimeout(2000);
 console.log("guest console settled");
 
-async function focusGuest() {
-  await page.evaluate(() => {
-    window.__vmWin.classList.add("active");
-    window.__vmCanvas.focus();
-  });
-}
-async function guestType(s) {
-  for (const ch of s) {
-    if (/[A-Z]/.test(ch)) await page.keyboard.press(`Shift+Key${ch}`);
-    else if (ch === "$") await page.keyboard.press("Shift+Digit4");
-    else if (ch === "(") await page.keyboard.press("Shift+Digit9");
-    else if (ch === ")") await page.keyboard.press("Shift+Digit0");
-    else if (ch === '"') await page.keyboard.press("Shift+Quote");
-    else if (ch === ":") await page.keyboard.press("Shift+Semicolon");
-    else if (ch === ">") await page.keyboard.press("Shift+Period");
-    else if (ch === "/") await page.keyboard.press("Slash");
-    else if (ch === ".") await page.keyboard.press("Period");
-    else await page.keyboard.press(ch === " " ? "Space" : ch);
-    await page.waitForTimeout(30);
-  }
-}
-async function guestRun(cmd, settleMs = 2500) {
-  await focusGuest();
-  await guestType(cmd);
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(settleMs);
-}
+const guest = guestConsole(page);
 const readClip = () =>
   page.evaluate(async () => (await import("/js/clipboard.ts")).getClipboardText());
 const setClip = (t) =>
   page.evaluate(async (v) => (await import("/js/clipboard.ts")).copyText(v), t);
 
-/** The text of a /Home file the guest wrote over 9p, or null. */
-const hostFile = (path) =>
-  page.evaluate(async (p) => {
-    const vfs = await import("/js/vfs/index.ts");
-    if (!(await vfs.stat(p))) return null;
-    return (await (await vfs.readBlob(p)).text()).trim();
-  }, path);
-async function waitForHostFile(path, ms) {
-  for (const end = Date.now() + ms; Date.now() < end; ) {
-    const text = await hostFile(path);
-    if (text !== null) return text;
-    await page.waitForTimeout(500);
-  }
-  return null;
-}
-
-// Readiness: the shell runs a command and 9p carries its result to the host.
-// The command is idempotent, so a copy that ran late does no harm, and it is
-// the only thing ever typed more than once.
-let ready = null;
-for (let attempt = 0; attempt < 10 && ready === null; attempt++) {
-  await guestRun("echo ready > /mnt/Home/clip-ready.txt", 0);
-  ready = await waitForHostFile("/Home/clip-ready.txt", 10_000);
-}
-if (ready === null) fail("the guest shell never wrote /Home/clip-ready.txt (not ready)");
+// Readiness: an idempotent command whose result reaches the host over 9p, the
+// only thing typed more than once (lib/guest-console.mjs).
+if (!(await guest.waitForShell("clip-ready.txt")))
+  fail("the guest shell never wrote /Home/clip-ready.txt (not ready)");
 console.log("guest shell ready");
 
 // ── Phase 1: guest → browser (clipset) ──────────────────────────────────────
-await guestRun("sh /mnt/Home/clip1.sh", 0);
-const done1 = await waitForHostFile("/Home/clip1.done", 120_000);
+await guest.line("sh /mnt/Home/clip1.sh");
+const done1 = await guest.waitForHostFile("/Home/clip1.done", 120_000);
 if (done1 === null) fail("clip1.sh never finished (no /Home/clip1.done)");
 if (done1 !== "0") fail(`pcctl clipset exited ${done1}`);
 const clip = await readClip();
@@ -234,8 +188,8 @@ console.log(`OK: guest→browser clipboard over vsock → ${JSON.stringify(clip)
 // ── Phase 2: browser → guest (clipget), relayed back prefixed ───────────────
 await setClip(T2);
 const want = `GOT:${T2}`;
-await guestRun("sh /mnt/Home/clip2.sh", 0);
-const done2 = await waitForHostFile("/Home/clip2.done", 120_000);
+await guest.line("sh /mnt/Home/clip2.sh");
+const done2 = await guest.waitForHostFile("/Home/clip2.done", 120_000);
 if (done2 === null) fail("clip2.sh never finished (no /Home/clip2.done)");
 const relayed = await readClip();
 const canvas = page.locator('.yore-window[app="machines"] canvas').last();

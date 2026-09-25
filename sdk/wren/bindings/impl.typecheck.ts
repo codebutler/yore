@@ -87,7 +87,7 @@ implement(Button, {
   // @ts-expect-error — `name` is read-only: an implementation may not offer a setter.
   props: { ...okImpl.props, name: { get: () => "x", set: (_v: string) => {} } },
 });
-// @ts-expect-error — a class with events must be wired.
+// @ts-expect-error — a class with events must be wired (at once, or lazily per event).
 implement(Button, { props: okImpl.props, methods: okImpl.methods });
 
 const Files = defineService("Files", {

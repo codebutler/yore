@@ -11,6 +11,9 @@ export type TypeIR = {
 } & (
   | {
       readonly k: "string" | "int" | "num" | "bool" | "any" | "void" | "text" | "path";
+      /** The only values TypeScript takes (`"inherit"`, `1 | 2 | … | 6`):
+       *  the adapter narrows to them, failing with the list. */
+      readonly literals?: readonly (string | number)[];
     }
   /** Raw bytes; `native` is the shape the TypeScript API speaks. */
   | { readonly k: "bytes"; readonly native: "Uint8Array" | "Blob" | "ArrayBuffer" }
@@ -20,6 +23,8 @@ export type TypeIR = {
   /** A generated class: `value` crosses as its fields, `handle` as an id. */
   | { readonly k: "value" | "handle"; readonly cls: string }
   | { readonly k: "fn"; readonly params: readonly ParamIR[] }
+  /** Alternatives of different Wren classes (`number | Length`). */
+  | { readonly k: "oneOf"; readonly of: readonly TypeIR[] }
 );
 
 /** What the embedder supplies for a parameter or field the script never
@@ -46,6 +51,9 @@ export interface ParamIR {
   /** Absent from the Wren signature (`@wren-hidden <param>`): the TS
    *  function gets undefined. */
   readonly hidden?: boolean;
+  /** A TypeScript rest parameter: Wren passes one item or a List, the
+   *  adapter spreads it. */
+  readonly rest?: boolean;
   /** `@wren-callback`: when a block parameter's reference is released. */
   readonly lifetime?:
     | { readonly kind: "once" | "held" }
@@ -72,7 +80,11 @@ export interface FunctionIR extends DocIR {
   readonly moduleFunction?: boolean;
 }
 
-export interface MethodIR extends FunctionIR {}
+export interface MethodIR extends FunctionIR {
+  /** Returns `this` in TypeScript: the Wren method returns its receiver
+   *  (nothing crosses back), so a chain reads the same in both. */
+  readonly fluent?: boolean;
+}
 
 export interface PropIR extends DocIR {
   readonly name: string;
@@ -81,6 +93,26 @@ export interface PropIR extends DocIR {
   readonly readOnly: boolean;
   /** A zero-argument TypeScript method read as a Wren getter (`toString()`). */
   readonly viaMethod?: boolean;
+  /** Sugar over the class's own methods, answered in the VM: the getter
+   *  calls `get` (a reader: `text()`, `isDisabled()`), the setter calls the
+   *  one-parameter fluent method `set` (`text(value)`). Nothing extra
+   *  crosses the wire. */
+  readonly sugar?: { readonly get: string; readonly set: string | null };
+}
+
+/** An `on<Stem>(handler)` hook: the event `Stem`, delivering one `e`. */
+export interface EventIR extends DocIR {
+  /** The Wren event name (`Click`); its block method is `onClick(fn)`. */
+  readonly name: string;
+  /** The TypeScript hook (`onClick`). */
+  readonly tsName: string;
+  /** The value class `e` is: the hook's sample interface, or one the
+   *  generator made from its scalar parameters. */
+  readonly sample: string;
+  /** The handler's TypeScript parameters, in order; one object parameter
+   *  is the sample itself (`spread: false`), scalars are its fields. */
+  readonly params: readonly { readonly name: string; readonly type: TypeIR }[];
+  readonly spread: boolean;
 }
 
 export interface ConstantIR extends DocIR {
@@ -108,8 +140,20 @@ export interface ClassIR extends DocIR {
   readonly statics: readonly FunctionIR[];
   /** A value's static getters (`static get accent()` → `Color.accent`). */
   readonly staticProps: readonly PropIR[];
-  /** A value's host constructor (a public TS constructor), if any. */
+  /** A value's host constructor (a public TS constructor), if any; for a
+   *  handle, the constructor a script calls (`Button.new("OK")`), run on
+   *  the host, whose instance becomes the script's handle. */
   readonly constructor: FunctionIR | null;
+  /** The nearest generated superclass (its Wren name), or null. */
+  readonly extends: string | null;
+  /** A handle's events (`on<Stem>` hooks). */
+  readonly events: readonly EventIR[];
+  /** A value class the generator made (an event's scalar parameters): no
+   *  TypeScript declaration backs it. */
+  readonly synthesized?: boolean;
+  /** A value over a union of object types (`Length`): its Map is one of the
+   *  variants, so the adapter hands it to TypeScript as the union. */
+  readonly union?: boolean;
 }
 
 export interface ServiceIR extends DocIR {

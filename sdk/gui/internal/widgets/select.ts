@@ -8,6 +8,9 @@ import { Span } from "./span.ts";
 import { isSelectOption, type SelectEntry } from "./select-types.ts";
 import { percent, accentColor, foregroundColor } from "./widget.ts";
 
+/**
+ * A drop-down list: the user picks one of its options.
+ */
 export class Select extends Box {
   readonly #entries = signal<readonly SelectEntry[]>([]);
   readonly #value = signal("");
@@ -20,6 +23,7 @@ export class Select extends Box {
   #popupStyle: "select" | "context" = "select";
   #request = 0;
 
+  /** Makes a drop-down list of options. */
   constructor(entries: readonly SelectEntry[] = []) {
     super("select");
     this.#label = new Span().noPointer();
@@ -88,6 +92,7 @@ export class Select extends Box {
     return this;
   }
 
+  /** Sets the options the list offers. */
   options(entries: readonly SelectEntry[]): this {
     this.#entries.set(entries);
     const selectable = entries.filter(isSelectOption);
@@ -104,6 +109,7 @@ export class Select extends Box {
     return this.own(effect(() => this.options(entries.get())));
   }
 
+  /** Picks the option with this value. */
   value(value: string): this {
     this.#value.set(value);
     this.control({ value });
@@ -114,15 +120,18 @@ export class Select extends Box {
     return this.own(effect(() => this.value(value.get())));
   }
 
+  /** The user picked an option: its value. */
   onChange(handler: (value: string) => void): this {
     this.#changeHandlers.push(handler);
     return this;
   }
 
+  /** The picked option's value. */
   getValue(): string {
     return this.#value.get();
   }
 
+  /** Greys the list out so the user cannot change it (or, given false, enables it again). */
   disabled(value = true): this {
     this.#disabled = value;
     if (value) this.#close();

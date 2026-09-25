@@ -11,7 +11,6 @@ export const Identity = defineService("Identity", {
   description:
     "Who this desktop's user is: the public key that signs what they send, their screen name and profile.",
   docs: 'The same identity signs Buzz, Mail and collaboration messages. Scripts\nread its public half; the private key never leaves the desktop.\n\n```wren\nimport "system/identity" for Identity\nvar me = Identity.me()\nSystem.print(me.pubkey.count) //> 64\n```',
-
   methods: {
     me: method({}, t.value(IdentityCard), "This user's public key, screen name and profile.", {
       docs: '```wren\nimport "system/identity" for Identity\nSystem.print(Identity.me().profile is String) //> true\n```',

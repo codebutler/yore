@@ -2,7 +2,11 @@
 
 import { TextControl } from "./text-control.ts";
 
+/**
+ * A text field for several lines.
+ */
 export class TextArea extends TextControl {
+  /** Makes an empty text area. */
   constructor() {
     super("text-area");
     this.wFull().boxBorder();
@@ -13,18 +17,22 @@ export class TextArea extends TextControl {
     // `CodeEditor`, which declares `tabKey: "input"`.
   }
 
+  /** Draws ruled lines behind the text, like a note pad. */
   ruledNote(): this {
     return this.grow().paint({ recipe: "ruled-note" });
   }
 
+  /** Sets how many lines tall the area is. */
   rows(value: number): this {
     return this.control({ rows: Math.max(1, Math.floor(value)) });
   }
 
+  /** Grows the area with its text, up to maxRows lines. */
   autoGrow(maxRows = 5): this {
     return this.control({ autoGrowRows: Math.max(1, Math.floor(maxRows)) });
   }
 
+  /** Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none". */
   resizable(mode: "both" | "horizontal" | "vertical" | "none"): this {
     return this.resize(mode);
   }

@@ -113,7 +113,7 @@ export function createScriptPermissionGate() {
       );
     },
     ask: async (appId: string, label: string) => {
-      const { customDialog } = await import("../../dialog/custom.ts");
+      const { customDialog } = await import("../../dialog.ts");
       const { Box, Label: TextLabel, run } = await import("../../../gui/toolkit.ts");
       const body = new Box()
         .child(new TextLabel("Allow scripts to control ", run(label).bold(), "?"))
@@ -134,7 +134,9 @@ export function createScriptPermissionGate() {
           { label: "Never", value: "never" },
           { label: "Once", value: "once" },
         ],
-      }).then((v) => (v === true ? "always" : v));
+      })
+        .result()
+        .then((v) => (v === true ? "always" : v));
     },
   });
 }

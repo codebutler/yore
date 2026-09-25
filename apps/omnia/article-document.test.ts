@@ -118,8 +118,10 @@ describe("articleDocument", () => {
     ]);
     expect(article.nations.map((n) => n.path)).toEqual(["flags/af.svg", "maps/af.gif"]);
     expect(article.figureNoticeKey).toBeNull();
-    const flag = article.document.blocks[1];
-    expect(flag.kind === "image" && flag.float).toEqual({ width: 200 });
+    const [, flag, map] = article.document.blocks;
+    // The flag fits a 134px box; the locator map keeps its height.
+    expect(flag.kind === "image" && flag.float).toEqual({ width: 200, maxHeight: 134 });
+    expect(map.kind === "image" && map.float).toEqual({ width: 200 });
     expect(para(article.document.blocks[4]).text.text).toBe(
       "Background. <p>Ahmad Shah DURRANI unified the Pashtun tribes.",
     );

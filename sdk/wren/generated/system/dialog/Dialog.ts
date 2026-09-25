@@ -4,15 +4,16 @@
 import { defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Color } from "../../std/color/Color.ts";
+import { CustomDialog } from "./CustomDialog.ts";
 import { Font } from "../../std/font/Font.ts";
 import { ProgressDialog } from "./ProgressDialog.ts";
+import { WidgetNode } from "../../gui/widget-kernel/WidgetNode.ts";
 
 export const Dialog = defineService("Dialog", {
   module: "system/dialog",
   wire: "system/dialog.Dialog",
   description: "Asks the user something in a dialog box and returns the answer.",
   docs: 'Every call pauses the script until the user answers. From a droplet or\nScribe the dialog opens in the middle of the screen, above every window;\nfrom a Wrench program it comes up as a sheet on the form whose code asked.\nCancel (or Escape, or the close box) answers null or false.\n\n```wren\nimport "system/dialog" for Dialog\nvar name = Dialog.prompt("What\'s your name?", {"defaultValue": "Ada"})\nif (name != null) Dialog.alert("Hello, %(name)!", {"title": "Greetings"})\n```',
-
   methods: {
     alert: method(
       {
@@ -189,6 +190,34 @@ export const Dialog = defineService("Dialog", {
       "The desktop's Save As picker; returns the path to write to, or null.",
       {
         docs: 'It only chooses the path: write the file yourself (Files.write).\n\n```wren\nimport "system/dialog" for Dialog\nvar path = Dialog.saveFile({"name": "notes.txt"})\nif (path != null) System.print(path.endsWith("notes.txt")) //> true\n```',
+      },
+    ),
+    custom: method(
+      {
+        options: t.optional(
+          t.record({
+            title: t.optional(t.string),
+            body: t.optional(t.handle(WidgetNode)),
+            okLabel: t.optional(t.string),
+            cancelLabel: t.optional(t.string),
+            extraButtons: t.optional(
+              t.list(t.record({ label: t.string, value: t.any, leading: t.optional(t.bool) })),
+            ),
+            cancel: t.optional(t.bool),
+            windowClass: t.optional(t.string),
+            growBody: t.optional(t.bool),
+            primaryEnabled: t.optional(t.bool),
+            resize: t.optional(
+              t.record({ width: t.num, height: t.num, minWidth: t.num, minHeight: t.num }),
+            ),
+            initialFocus: t.optional(t.handle(WidgetNode)),
+          }),
+        ),
+      },
+      t.handle(CustomDialog),
+      "Shows a dialog around a widget tree, and returns it open.",
+      {
+        docs: 'Wait for the answer with `result()`: true on OK, false on Cancel, Escape\nor a click outside. `cancel: false` leaves one button (an auto-apply\nform\'s Done); `extraButtons` adds more between Cancel and OK, each\nanswering with its value (`leading: true` puts one at the start of the\nrow). `primaryEnabled: false` starts OK disabled until\n`setPrimaryEnabled(true)`. `growBody` flexes the body to fill a resizable\ndialog (`resize` gives the size floors); `initialFocus` is the widget the\nkeys drive first. The body\'s whole tree is disposed when the dialog\nsettles. `windowClass` names a window class for sizing (the file picker\'s\n600×460).\n\n```wren\nimport "system/dialog" for Dialog\nimport "gui/toolkit" for Column, Label, Input\nvar name = Input.new().value("Ada")\nvar dialog = Dialog.custom({\n  "title": "Hello",\n  "body": Column.new().gap(6).children([Label.new("Who are you?"), name])\n})\nif (dialog.result() == true) System.print("Hello, %(name.value)!") //> Hello, Ada!\n```',
       },
     ),
   },

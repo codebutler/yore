@@ -138,6 +138,9 @@ export interface MethodDesc<
   readonly internal?: boolean;
   /** Markdown after the one-line description: prose and examples. */
   readonly docs?: string;
+  /** A host method whose TypeScript returns `this`: the Wren method returns
+   *  its receiver, so a chain reads the same in both (nothing crosses back). */
+  readonly fluent?: boolean;
 }
 
 /** A constructor. Each entry is one arity: a constructor cannot delegate to
@@ -213,6 +216,7 @@ type MethodOptions = {
   readonly wren?: string;
   readonly internal?: boolean;
   readonly docs?: string;
+  readonly fluent?: boolean;
 };
 
 export function method<
@@ -234,6 +238,7 @@ export function method<
     ...(options?.wren !== undefined ? { wren: options.wren } : {}),
     ...(options?.internal ? { internal: true } : {}),
     ...(options?.docs ? { docs: options.docs } : {}),
+    ...(options?.fluent ? { fluent: true } : {}),
   };
 }
 
@@ -442,6 +447,7 @@ export function defineClass<
   const E extends Members<EventDesc> = {},
   X extends ClassDesc | null = null,
   const L extends Listeners = "host",
+  const K extends Ctors = {},
 >(
   name: string,
   spec: {
@@ -452,14 +458,17 @@ export function defineClass<
     readonly methods?: M;
     readonly events?: E;
     readonly listeners?: L;
-    readonly constructors?: Ctors;
+    readonly constructors?: K;
     readonly wren?: string;
     readonly construct?: boolean;
     readonly idGetter?: boolean;
     readonly module?: string;
     readonly docs?: string;
   },
-): ClassDesc<P, M, E, L> & { readonly extends: X } {
+): Omit<ClassDesc<P, M, E, L>, "extends" | "constructors"> & {
+  readonly extends: X;
+  readonly constructors: K;
+} {
   return {
     kind: "class",
     name,
@@ -472,7 +481,7 @@ export function defineClass<
     methods: (spec.methods ?? {}) as M,
     events: (spec.events ?? {}) as E,
     listeners: (spec.listeners ?? spec.extends?.listeners ?? "host") as L,
-    constructors: spec.constructors ?? {},
+    constructors: (spec.constructors ?? {}) as K,
     wren: spec.wren ?? "",
     construct: spec.construct ?? spec.extends?.construct ?? true,
     idGetter: spec.idGetter ?? true,
@@ -604,19 +613,22 @@ export type HostKeys<M> = {
  *  constraint `ClassDesc` itself has an unbounded `extends` chain. */
 type Depth = [never, 0, 1, 2, 3, 4, 5, 6, 7];
 type Parent<C> = C extends { readonly extends: infer X } ? X : null;
+// Inferred from the member records themselves: inferring a type argument
+// of ClassDesc from an EMPTY record (`{}`) yields its constraint, a string
+// index that turns every key lookup below into `never`.
 type AllProps<C, D extends number = 8> = [D] extends [never]
   ? {}
-  : C extends ClassDesc<infer P>
+  : C extends ClassDesc & { readonly props: infer P }
     ? (Parent<C> extends ClassDesc ? AllProps<Parent<C>, Depth[D]> : {}) & P
     : {};
 type AllMethods<C, D extends number = 8> = [D] extends [never]
   ? {}
-  : C extends ClassDesc<Members<PropDesc>, infer M>
+  : C extends ClassDesc & { readonly methods: infer M }
     ? (Parent<C> extends ClassDesc ? AllMethods<Parent<C>, Depth[D]> : {}) & M
     : {};
 type AllEvents<C, D extends number = 8> = [D] extends [never]
   ? {}
-  : C extends ClassDesc<Members<PropDesc>, Members<MethodDesc>, infer E>
+  : C extends ClassDesc & { readonly events: infer E }
     ? (Parent<C> extends ClassDesc ? AllEvents<Parent<C>, Depth[D]> : {}) & E
     : {};
 
@@ -694,12 +706,23 @@ export type StaticsImpl<V extends ValueDesc> = {
 export type ClassImpl<C extends ClassDesc> = {
   readonly props: PropsImpl<AllProps<C>>;
   readonly methods: MethodsImpl<AllMethods<C>>;
+  /** Events wired LAZILY: `Click` runs once, when a script first gives the
+   *  instance a block for Click (subscribing some hooks changes what a
+   *  widget does: a press handler makes it the press target). */
+  readonly events?: { readonly [K in keyof AllEvents<C>]?: (fire: Fire<AllEvents<C>>[K]) => void };
 } & ([keyof AllEvents<C>] extends [never]
   ? { readonly wire?: never }
   : // Only a class whose events the host delivers must be wired; an erased
     // ClassDesc (either kind) may be.
     [C["listeners"]] extends ["host"]
-    ? { readonly wire: (fire: Fire<AllEvents<C>>) => void | (() => void) }
+    ? // Wired at once (`wire`), or lazily per event (`events`).
+        | { readonly wire: (fire: Fire<AllEvents<C>>) => void | (() => void) }
+        | {
+            readonly wire?: never;
+            readonly events: {
+              readonly [K in keyof AllEvents<C>]?: (fire: Fire<AllEvents<C>>[K]) => void;
+            };
+          }
     : [C["listeners"]] extends ["vm"]
       ? { readonly wire?: never }
       : { readonly wire?: (fire: Fire<AllEvents<C>>) => void | (() => void) });
@@ -711,13 +734,17 @@ export type Instance<C extends ClassDesc> = ClassImpl<C> & { readonly [INSTANCE]
 
 /** A service descriptor bound to its host implementation — or a value
  *  descriptor bound to its statics' (they dispatch the same way). */
-export interface ServiceBinding<S extends ServiceDesc | ValueDesc = ServiceDesc | ValueDesc> {
+export interface ServiceBinding<
+  S extends ServiceDesc | ValueDesc | ClassDesc = ServiceDesc | ValueDesc | ClassDesc,
+> {
   readonly desc: S;
   readonly impl: S extends ServiceDesc
     ? Partial<ServiceImpl<S>>
     : S extends ValueDesc
       ? Partial<StaticsImpl<S>>
-      : never;
+      : S extends ClassDesc
+        ? ClassConstructorsImpl
+        : never;
 }
 
 /** What `implement` takes for a descriptor. */
@@ -742,6 +769,30 @@ export function implement<D extends ServiceDesc | ClassDesc | ValueDesc>(
     : never {
   if (desc.kind === "service" || desc.kind === "value") return { desc, impl } as never;
   return instanceOf(desc, impl) as never;
+}
+
+/** A class's host constructors (`Button.new("OK")`): each returns the new
+ *  host instance, which becomes the script's handle. */
+export interface ClassConstructorsImpl {
+  readonly constructors: Readonly<
+    Record<string, (args: Record<string, unknown>, caller: Caller) => object>
+  >;
+}
+
+type CtorParams<E> =
+  E extends CtorDesc<infer P> ? P : E extends readonly CtorDesc<infer P>[] ? P : never;
+
+/** Bind a class's host constructors, each typed by its descriptor. */
+export function constructorsOf<C extends ClassDesc>(
+  desc: C,
+  constructors: {
+    readonly [K in keyof C["constructors"]]: (
+      args: ArgsOf<CtorParams<C["constructors"][K]>>,
+      caller: Caller,
+    ) => object;
+  },
+): ServiceBinding<C> {
+  return { desc, impl: { constructors } } as unknown as ServiceBinding<C>;
 }
 
 /** Mark a host object as an instance of `desc` without checking it against

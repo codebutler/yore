@@ -8,7 +8,10 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { APP_TABLE } from "../../../shell/app-table.ts";
-import { wrenchLanguageProvider } from "../../../apps/wrench/language-provider.ts";
+import {
+  wrenchLanguageProvider,
+  wrenchLangClasses,
+} from "../../../apps/wrench/language-provider.ts";
 import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
 import { buzzSeeds, helpExamples, ROOT, wrenchSamples } from "../corpus.test.ts";
 import { compileErrorSpan } from "../diagnostics.ts";
@@ -29,10 +32,15 @@ beforeAll(async () => {
 function script(
   source: string,
   lib: readonly { id: string; source: string }[] = [],
+  wrench = false,
 ): readonly LangDiagnostic[] {
   return createWrenLanguageService({
     library: () => library,
-    provider: { units: () => [{ id: "s", source }, ...lib] },
+    provider: {
+      units: () => [{ id: "s", source }, ...lib],
+      // Wrench's Help snippets are form code: its object model is in scope.
+      ...(wrench ? { classes: () => wrenchLangClasses() } : {}),
+    },
   }).diagnostics("s");
 }
 const brief = (list: readonly LangDiagnostic[]) =>
@@ -75,7 +83,12 @@ describe("the shipped texts are clean", () => {
     expect(all.length).toBeGreaterThan(400);
     const found: Record<string, string[]> = {};
     for (const ex of all.filter((e) => !e.error)) {
-      const list = brief(script(ex.source));
+      // A Wrench snippet is form code: Wrench's classes are in scope, and the
+      // controls it names are on a form the snippet does not show.
+      const wrench = ex.name.startsWith("apps/wrench/");
+      const list = brief(
+        script(ex.source, [], wrench).filter((d) => !(wrench && d.code === "unknown-name")),
+      );
       if (list.length) found[ex.name] = list;
     }
     expect(found).toEqual(MEANT as Record<string, string[]>);

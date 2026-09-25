@@ -6,7 +6,7 @@
 //
 //   await alertDialog('Disk full', { title: 'Error' });
 //   const ok = await confirmDialog('Discard changes?');
-//   const ok = await customDialog({ title: 'Pick one', body: someWidget });
+//   const ok = await customDialog({ title: 'Pick one', body: someWidget }).result();
 //
 // Per-window concurrency: each window can host one sheet (tracked on
 // handle-keyed sheet state) and there's one full-screen slot (screenDialog). Opening
@@ -47,14 +47,15 @@ export type {
   OpenFolderOptions,
   SaveFileOptions,
 } from "./dialog/internal/file-picker.ts";
-// The dialog machinery (and customDialog, whose body is a widget tree: see
-// dialog/custom.ts) lives in dialog/internal/open-dialog.ts.
+// The dialog machinery lives in dialog/internal/open-dialog.ts; its
+// customDialog (a dialog around a widget tree) is Dialog.custom in Wren.
 import {
   customDialog,
   loadToolkit,
   openDialog,
   type DialogParent,
 } from "./dialog/internal/open-dialog.ts";
+export { CustomDialog, customDialog } from "./dialog/internal/open-dialog.ts";
 export type {
   DialogExtraButton,
   DialogParent,
@@ -169,7 +170,7 @@ export async function messageDialog(
     extraButtons: buttons.slice(1).map((label) => ({ label, value: label })),
     parent: opts.parent ?? null,
     signal: opts.signal,
-  });
+  }).result();
   if (answer === true) return buttons[0] ?? null;
   return typeof answer === "string" && buttons.includes(answer) ? answer : null;
 }
@@ -226,7 +227,7 @@ export async function colorDialog(
     cancelLabel: "Cancel",
     parent: parent ?? null,
     signal: opts.signal,
-  });
+  }).result();
   return ok === true ? current : null;
 }
 
@@ -274,7 +275,7 @@ export async function fontDialog(
     cancelLabel: "Cancel",
     parent: opts.parent ?? null,
     signal: opts.signal,
-  });
+  }).result();
   if (ok !== true) return null;
   const px = Number(size.getValue());
   return new Font(
@@ -542,7 +543,7 @@ export async function promptDialog(
     cancelLabel: opts.cancelLabel,
     parent: opts.parent,
     signal: opts.signal,
-  });
+  }).result();
   if (!ok) return null;
   const value = opts.trim === false ? input.getValue() : input.getValue().trim();
   return value;
@@ -599,7 +600,7 @@ export async function promptDate(
     cancelLabel: opts.cancelLabel,
     parent: opts.parent,
     signal: opts.signal,
-  });
+  }).result();
   if (!ok) return null;
   return input.getValue();
 }

@@ -432,6 +432,10 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   return type;
 }
 
+/**
+ * The root of every widget: a node of the retained tree the renderer draws.
+ * Its own members are the renderer's; a script uses its subclasses'.
+ */
 export class WidgetNode {
   readonly id = widgetId();
   readonly childNodes: WidgetNode[] = [];

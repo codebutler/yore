@@ -2,7 +2,7 @@
 // Native SVG realization lives in sdk/platform/renderer/fancy-text.ts.
 
 import { type DialogParent } from "../system/dialog.ts";
-import { customDialog } from "../system/dialog/custom.ts";
+import { customDialog } from "../system/dialog.ts";
 import { Box, Button, Input, Span, VectorCanvas } from "../gui/toolkit.ts";
 import {
   FANCY_TEXT_STYLES,
@@ -87,8 +87,8 @@ export async function openFancyTextPicker(
   });
 
   const dialog = customDialog({ parent, title: "Insert FancyText", body: wrap });
-  acceptDialog = dialog.primary.accept;
-  const ok = await dialog;
+  acceptDialog = () => dialog.accept();
+  const ok = await dialog.result();
   if (!ok) return null;
   return { text: input.getValue() || DEFAULT_TEXT, styleId: selectedId };
 }

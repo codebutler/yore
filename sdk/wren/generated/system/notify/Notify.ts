@@ -11,7 +11,6 @@ export const Notify = defineService("Notify", {
   wire: "system/notify.Notify",
   description: "Shows a small notice in the corner of the desktop that goes away by itself.",
   docs: 'A click dismisses it early. Use it for news that needs no answer; a\nquestion belongs in a Dialog.\n\n```wren\nimport "system/notify" for Notify\nNotify.show("Copied 12 characters", {"title": "Clipboard"})\nvar n = Notify.progress("Working…")\nn.update({"value": 1, "max": 2})\nn.done("Finished")\n```',
-
   methods: {
     show: method(
       {

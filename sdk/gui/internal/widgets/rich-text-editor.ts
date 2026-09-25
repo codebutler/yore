@@ -95,7 +95,7 @@ export class RichTextEditor extends Widget {
     return this.#write({ type: "set-document", blocks: toRichTextBlocks(document.blocks) });
   }
 
-  getText(): string {
+  override getText(): string {
     return this.#string({ type: "read-offset-text" });
   }
 

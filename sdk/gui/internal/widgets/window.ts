@@ -180,7 +180,7 @@ export class Window extends WindowBody {
   title(value: string | null): this {
     if (value !== null) this.#label = value;
     // Before it is shown the title waits for the frame (show() carries it).
-    if (this.lifecycle === "mounted") this.#command({ type: "set-title", title: value });
+    if (this.#frame.lifecycle !== "detached") this.#command({ type: "set-title", title: value });
     return this;
   }
 
@@ -201,8 +201,8 @@ export class Window extends WindowBody {
    * ```
    */
   show(owner: Window | null = null): this {
-    if (this.lifecycle === "mounted") return this.setVisibility(true).activate();
-    if (this.lifecycle === "disposed") throw new Error("the window was closed");
+    if (this.#frame.lifecycle === "mounted") return this.setVisibility(true).activate();
+    if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
     const presenter = windowPresenter();
     if (!presenter) throw new Error("there is no desktop to show the window on");
     presenter.present(this, { owner, title: this.#label, bodySize: this.#pendingBodySize });
@@ -532,7 +532,8 @@ export class Window extends WindowBody {
   setBodySize(width: number, height: number): this {
     validateWindowFrameBodySize(width, height);
     // Before it is shown the size waits for the frame (show() carries it).
-    if (this.lifecycle !== "mounted") this.#pendingBodySize = { width, height };
+    // (Its frame, not its content: content can leave a mounted frame.)
+    if (this.#frame.lifecycle === "detached") this.#pendingBodySize = { width, height };
     else this.#command({ type: "set-body-size", width, height });
     return this;
   }

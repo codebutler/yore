@@ -50,6 +50,12 @@ realization remains renderer-owned.
 - Register typed close/page-lifecycle hooks once to flush saves, collaboration,
   timers, and resources. Do not subscribe to native events or inspect the
   frame.
+- Every document window is a **file session** (`beginSession` in
+  `sdk/system/files.ts`, opened by `installDocumentWindow`, ended when the
+  window goes away). The app's save funnel passes `{ window: entry.win }` to
+  `writeById`/`patchById` so its autosaves join that session — the VFS then
+  keeps one version per burst of edits, not one per save. A collaboration
+  host reports who joined with `noteDocumentParticipants(win, people)`.
 
 ## History panel
 

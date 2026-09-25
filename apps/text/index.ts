@@ -30,7 +30,12 @@ import {
   onAppWindowClose,
 } from "../../sdk/system/windows/toolkit-app.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
-import { markDocumentEdited, type DocWin, type DocumentCfg } from "../../sdk/system/documents.ts";
+import {
+  markDocumentEdited,
+  noteDocumentParticipants,
+  type DocWin,
+  type DocumentCfg,
+} from "../../sdk/system/documents.ts";
 import { clearDocumentContext, setDocumentContext } from "../../sdk/system/awareness.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
 import * as share from "./share.ts";
@@ -524,7 +529,11 @@ export function create() {
     if (entry.isPeer) return; // peer windows don't own the file
     if (!isWritablePath(entry.path!)) return;
     const body = share.currentText(entry) ?? entry.view.editor.getValue();
-    return writeById(entry.id!, { type: "txt", creator: "text", body }).catch((e: unknown) => {
+    return writeById(
+      entry.id!,
+      { type: "txt", creator: "text", body },
+      { window: entry.win },
+    ).catch((e: unknown) => {
       console.error("[text] save failed:", e);
     }) as Promise<void>;
   }
@@ -560,6 +569,7 @@ export function create() {
     memberCount: number;
     hostName: string;
     hostDocName: string;
+    participants?: Array<{ name: string; role: string; isSelf: boolean; pubkey?: string }>;
   }
 
   // Drive window from a session status update. Host stays editable; a peer is
@@ -569,6 +579,13 @@ export function create() {
     const { role, state, memberCount, hostName, hostDocName } = s;
     entry.view.setShareStatus({ role, state, memberCount, hostName });
     entry.shareInfo?.update(s);
+    // The file's history records who took part in this editing session.
+    if (role === "host" && s.participants?.length) {
+      noteDocumentParticipants(
+        entry.win,
+        s.participants.map((p) => ({ name: p.name, pubkey: p.pubkey })),
+      );
+    }
     if (role !== "peer") return;
     if (hostDocName && entry.path !== hostDocName) {
       entry.win.title(hostDocName);

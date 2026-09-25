@@ -987,7 +987,11 @@ function flushSave(entry: BurstEntry): Promise<unknown> | void {
   if (!entry.doc || !entry.path) return;
   if (!isWritablePath(entry.path)) return;
   const body = serialize(entry.doc);
-  return writeById(entry.id!, { type: "burst", creator: "burst", body }).catch((err: unknown) => {
+  return writeById(
+    entry.id!,
+    { type: "burst", creator: "burst", body },
+    { window: entry.win },
+  ).catch((err: unknown) => {
     console.error("[burst] save failed:", err);
   });
 }

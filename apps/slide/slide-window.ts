@@ -391,9 +391,11 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       entry.saveTimer = null;
     }
     if (!entry.id || !entry.stack || !isWritablePath(entry.path!)) return;
-    return writeById(entry.id, recordBody(entry.stack)).catch((error: unknown) => {
-      console.error("[slide] save failed:", error);
-    });
+    return writeById(entry.id, recordBody(entry.stack), { window: entry.win }).catch(
+      (error: unknown) => {
+        console.error("[slide] save failed:", error);
+      },
+    );
   }
 
   // `label` names the history step this change records (the History panel).

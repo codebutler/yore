@@ -168,16 +168,18 @@ export function createPageDriver(entry: PageEntry): PageDriver {
       entry.saveTimer = null;
     }
     if (!entry.id || entry.writable === false) return;
-    return writeById(entry.id, { type: "page", creator: "page", body: surface.getHtml() }).catch(
-      (err: { code?: string } | null) => {
-        console.error("[page] save failed:", err);
-        const msg =
-          err && err.code === "EROFS"
-            ? `"${entry.path}" is read-only — changes not saved.`
-            : `Could not save "${entry.path}".`;
-        notify(msg, { title: "Page", timeout: 5000 });
-      },
-    );
+    return writeById(
+      entry.id,
+      { type: "page", creator: "page", body: surface.getHtml() },
+      { window: entry.win },
+    ).catch((err: { code?: string } | null) => {
+      console.error("[page] save failed:", err);
+      const msg =
+        err && err.code === "EROFS"
+          ? `"${entry.path}" is read-only — changes not saved.`
+          : `Could not save "${entry.path}".`;
+      notify(msg, { title: "Page", timeout: 5000 });
+    });
   }
 
   // `label` names the history step this change records (the History panel).

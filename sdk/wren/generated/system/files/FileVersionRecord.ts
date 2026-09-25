@@ -16,6 +16,9 @@ export const FileVersionRecord = defineValue("FileVersionRecord", {
     ts: t.num,
     size: t.num,
     snapshot: t.value(StoredRecord),
+    session: t.optional(t.string),
+    reason: t.optional(t.string),
+    label: t.optional(t.string),
   },
   fieldDocs: {
     vid: "The version's number (Files.restoreVersionById takes it).",
@@ -23,5 +26,8 @@ export const FileVersionRecord = defineValue("FileVersionRecord", {
     ts: "When it was saved, in milliseconds since 1970.",
     size: "Its size in bytes.",
     snapshot: "The file's record as it was.",
+    session: "The id of the session whose work it is (null when unknown).",
+    reason: 'Why it was kept: "burst", "open", "close", "checkpoint", "rename", "restore".',
+    label: "Its name, when someone named it (named versions are kept for good).",
   },
 });

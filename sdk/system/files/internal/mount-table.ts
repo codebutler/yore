@@ -6,7 +6,13 @@
 
 import { YoreError } from "../../../std/errors.ts";
 import { notifyChange } from "./changes.ts";
-import type { VersionListRow, VersionRow } from "./user-fs.ts";
+import type {
+  SessionInfo,
+  SessionParticipant,
+  VersionListRow,
+  VersionRow,
+  WriteCtx,
+} from "./user-fs.ts";
 
 export type Xattrs = Record<string, unknown>;
 
@@ -26,9 +32,9 @@ export type BackendFs = {
   stat(sub: string): Promise<object | null | undefined>;
   read?(sub: string): Promise<object>;
   readBlob?(sub: string): Promise<Blob>;
-  write?(sub: string, record: object): Promise<object | null>;
+  write?(sub: string, record: object, ctx?: WriteCtx): Promise<object | null>;
   mkdir?(sub: string, opts?: object): Promise<object | null>;
-  patch?(sub: string, partial: object): Promise<object | null>;
+  patch?(sub: string, partial: object, ctx?: WriteCtx): Promise<object | null>;
   remove?(sub: string): Promise<void>;
   move?(srcSub: string, dstSub: string): Promise<object | null>;
   isWritablePath?(sub: string): boolean;
@@ -36,8 +42,8 @@ export type BackendFs = {
   ownsId?(id: string): boolean;
   statById?(id: string): Promise<object | null>;
   readById?(id: string): Promise<object>;
-  writeById?(id: string, record: object): Promise<object | null>;
-  patchById?(id: string, partial: object): Promise<object | null>;
+  writeById?(id: string, record: object, ctx?: WriteCtx): Promise<object | null>;
+  patchById?(id: string, partial: object, ctx?: WriteCtx): Promise<object | null>;
   removeById?(id: string): Promise<void>;
   renameById?(
     id: string,
@@ -46,8 +52,18 @@ export type BackendFs = {
   pathFor?(id: string): Promise<string | null>;
   listVersionsById?(id: string): Promise<VersionListRow[]>;
   readVersionById?(id: string, vid: number): Promise<VersionRow | null>;
-  restoreVersionById?(id: string, vid: number): Promise<object | null>;
+  restoreVersionById?(id: string, vid: number, ctx?: WriteCtx): Promise<object | null>;
   deleteVersionById?(id: string, vid: number): Promise<void>;
+  checkpointById?(id: string, label?: string | null): Promise<VersionListRow | null>;
+  labelVersionById?(id: string, vid: number, label: string): Promise<VersionListRow>;
+  beginSessionById?(
+    id: string,
+    opts: { app: string; participants?: SessionParticipant[] },
+  ): Promise<SessionInfo>;
+  endSession?(sid: string): Promise<SessionInfo | null>;
+  getSession?(sid: string): Promise<SessionInfo | null>;
+  addSessionParticipants?(sid: string, people: SessionParticipant[]): Promise<void>;
+  listSessionsById?(id: string): Promise<SessionInfo[]>;
 };
 
 export type Mount = {

@@ -1130,6 +1130,11 @@ export interface PaintState {
   readonly visibility?: "visible" | "hidden";
   readonly brightness?: number;
   readonly backdropBlur?: number;
+  /** Paint this subtree as the desktop would in `light` or `dark` mode —
+   *  theme tokens and light/dark pairs resolve for that mode, in the user's
+   *  current accent — whatever mode the desktop is in (a designer's
+   *  preview). Absent: the desktop's own mode. */
+  readonly colorScheme?: "light" | "dark";
   readonly texture?: "felt" | "checkerboard";
   /** A labeled button that opens a menu of choices draws a caret after its
    *  label (`MENU_CARET_TRAILING`, in the padding the widget reserves). An

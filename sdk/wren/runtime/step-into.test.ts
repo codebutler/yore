@@ -41,7 +41,7 @@ describe("Step Into from design", () => {
   test("stops on the startup form's Form_Load first line (Address Book)", async () => {
     const p = parseProject(
       readFileSync(
-        new URL("../../../js/apps/wrench/samples/address-book.wrench", import.meta.url),
+        new URL("../../../apps/wrench/samples/address-book.wrench", import.meta.url),
         "utf8",
       ),
     );

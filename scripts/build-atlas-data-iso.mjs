@@ -1,7 +1,7 @@
 // scripts/build-atlas-data-iso.mjs
 // Builds "Atlas Data" — the optional on-demand disc the Atlas app installs via
 // ensureDisc("atlas-data") to upgrade from the tiny vendored base map
-// (js/apps/atlas/us.json) to a detailed atlas. Same mechanism as Omnia
+// (apps/atlas/us.json) to a detailed atlas. Same mechanism as Omnia
 // (issue #288): a sharded, gzip-compressed read-only .iso served from R2,
 // verified + mounted at /Discs/Atlas Data, read through the VFS.
 //
@@ -135,7 +135,7 @@ export function buildAtlasDiscFiles(dataset) {
 
 // ── Mode: --from-base (re-shard the vendored base into the disc layout) ─────
 function datasetFromBase() {
-  const basePath = fileURLToPath(new URL("../js/apps/atlas/us.json", import.meta.url));
+  const basePath = fileURLToPath(new URL("../apps/atlas/us.json", import.meta.url));
   const base = JSON.parse(readFileSync(basePath, "utf8"));
   return {
     bbox: base.bbox,

@@ -249,8 +249,8 @@ await page.evaluate(async () => {
 
 log("create + start XP…");
 const created = await page.evaluate(async () => {
-  const store = await import("/js/apps/machines/store.ts");
-  const { v86Backend } = await import("/js/apps/machines/backends/v86.ts");
+  const store = await import("/apps/machines/store.ts");
+  const { v86Backend } = await import("/apps/machines/backends/v86.ts");
   v86Backend.imageAssets = () => [];
   const vm = await store.createVm({
     name: "E2E XP Tools",

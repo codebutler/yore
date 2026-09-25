@@ -25,7 +25,7 @@ try {
     const { mountToolkitWindow, onWindowClose } =
       await import("/sdk/system/windows/toolkit-app.ts");
     const { closeWindow, showWindowGroup } = await import("/sdk/system/windows.ts");
-    const { buildBuddyListView } = await import("/js/apps/buzz/buddy-list-view.ts");
+    const { buildBuddyListView } = await import("/apps/buzz/buddy-list-view.ts");
     const proof = (window.__buzzBuddyProof = { calls: [], entry: null });
     const rosterVersion = signal(0);
     const buddiesVersion = signal(0);

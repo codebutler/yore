@@ -1,0 +1,2499 @@
+// Wrench IDE body — the toolkit tree for ONE project window: a main toolbar
+// (Run, the startup object, the project's commands and a search field that is
+// also the command palette; no menubar — the window's titlebar document menu
+// is Wrench's only menu), a DockLayout with the Toolbox and Outline (left), the
+// Project Explorer and Properties (right) and the
+// Output / Immediate / Watches / Locals / Call Stack group (bottom) around a
+// DocumentTabs well: a `Form1 [Design]` tab per open form (a DesignSurface
+// hosting REAL retained control widgets under its capture layer, framed, on
+// an Artboard), a `[Code]` tab per open form or module (code-view.ts), and a
+// status bar reading out the selection's name + geometry. The panels act on
+// the ACTIVE form (the project store's follow store); every designer and
+// code pane is bound to its own form or module. While a Run is live the
+// designers are read-only and say so. Format and edit commands come from one
+// table (format.ts) whether they are reached from a toolbar, the designer's
+// right-click menu, or the document menu.
+// The debugger (F18): breakpoints in every Code tab, Break / Step / Run To
+// Cursor / Set Next Statement / Quick Watch as toolbar buttons, keys and
+// document-menu rows, and the Locals and Call Stack panels, all acting on
+// the Run's stop (runtime.ts) through index.ts.
+// UI-only: every gesture and grid edit is a value event the stores commit to
+// form-model / project-model; file lifecycle lives in index.ts.
+
+import {
+  Artboard,
+  Badge,
+  Box,
+  Console,
+  GhostButton,
+  Input,
+  ListRow,
+  Notice,
+  ShareStatus,
+  DesignSurface,
+  DockLayout,
+  DocumentTabs,
+  EmptyState,
+  Label,
+  PropertyGrid,
+  SearchField,
+  Select,
+  Spacer,
+  StatusBar,
+  Toolbar,
+  PrintHost,
+  ToolButton,
+  ToolPalette,
+  ToolbarSeparator,
+  Tree,
+  WindowFramePreview,
+  closePanel,
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
+  each,
+  computed,
+  effect,
+  signal,
+  untrack,
+  accentColor as accent,
+  foregroundColor as fg,
+  inputColor,
+  transparentColor,
+  windowColor as bgWindow,
+  type CodeEditorDiagnostic,
+  type DesignSize,
+  type DocumentTab,
+  type ReadSignal,
+  type TreeNode,
+  type Widget,
+  type ShareStatusInfo,
+  type PrintOptions,
+  type PopoverHandle,
+  type Window,
+} from "../../sdk/gui/toolkit.ts";
+import { commandItems } from "../../sdk/gui/commands.ts";
+import { windowCommands } from "../../sdk/system/command-palette.ts";
+import { onCleanup, root as reactiveRoot } from "../../sdk/std/signal.ts";
+import { createLinkedSteps, lastStepId } from "../../sdk/lib/history/linked.ts";
+import { notify } from "../../sdk/system/notify.ts";
+import { createReferencesView } from "../../sdk/wren/language/refactor-view.ts";
+import {
+  createProblemsView,
+  problemsSummary,
+  sortProblems,
+  type Problem,
+} from "../../sdk/wren/language/problems-view.ts";
+import { createWrenchRefactor } from "./refactor.ts";
+import { openContextMenu, openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { formatShortcut, mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { FORMAT_COMMANDS, FORMAT_GROUP_LABELS, type FormatGroup } from "./format.ts";
+import { snapStep, type WrenchSettings } from "./settings.ts";
+import { colorPaintOf } from "../../sdk/wren/runtime/controls/appearance.ts";
+import { CONTROL_TYPES, controlType } from "../../sdk/wren/runtime/controls/registry.ts";
+import {
+  FORM_MIN,
+  GRID,
+  controlById,
+  type OutlineEntry,
+} from "../../sdk/wren/runtime/form-model.ts";
+import { formFrameLook } from "../../sdk/wren/runtime/form-chrome.ts";
+import { STARTUP_MAIN, hasMainRun, startupLabel } from "../../sdk/wren/runtime/project-model.ts";
+import {
+  wrenchKeyCommand,
+  wrenchShortcut,
+  type WrenchDesignItem,
+  type WrenchStore,
+} from "./store.ts";
+import { NEW_HANDLER, eventOfKey } from "./props.ts";
+import {
+  buildCodeView,
+  type CodeCollaboration,
+  type CodeHistory,
+  type CodeSource,
+  type CodeView,
+} from "./code-view.ts";
+import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
+import { wireCodeLanguage } from "../../sdk/wren/language/editor.ts";
+import {
+  buildDeclarationView,
+  declarationCaret,
+  type DeclarationView,
+} from "../../sdk/wren/language/declaration-view.ts";
+import type { WrenLibrary } from "../../sdk/wren/language/library.ts";
+import type { CodeActionCommand, Definition, HelpRef } from "../../sdk/wren/language/types.ts";
+import { symbolPalette } from "../../sdk/wren/language/editor.ts";
+import {
+  ADD_CONTROL_COMMAND,
+  parseControlRef,
+  wrenchLanguageProvider,
+} from "./language-provider.ts";
+import { FORM_OBJECT } from "../../sdk/wren/runtime/code-model.ts";
+import { navDebug } from "./code-nav.ts";
+import { codeOutlineTree as codeOutlineTreeOf } from "../../sdk/wren/code-outline-view.ts";
+import { parseTabId, type ProjectStore } from "./project-store.ts";
+import type { RunOutput, RunPause, RunState } from "../../sdk/wren/runtime/runtime.ts";
+import type {
+  WrenDebugAction,
+  WrenDebugVariable,
+  WrenEvaluation,
+  WrenValueRef,
+} from "../../sdk/wren/index.ts";
+import { firstUserFrame, type BreakpointMap, type BreakpointStore } from "./debug-model.ts";
+import { buildCallStackPanel, buildLocalsPanel, openQuickWatch } from "./debug-view.ts";
+import { buildMenuEditor } from "./menu-editor.ts";
+import { menuTree, type MenuNode } from "../../sdk/wren/runtime/menu-model.ts";
+import type { PrintWhat } from "../../sdk/wren/runtime/print-model.ts";
+import { printJob } from "../../sdk/wren/runtime/print-view.ts";
+import { tabOrder } from "../../sdk/wren/runtime/form-model.ts";
+import { absoluteRect, hitItem } from "../../sdk/gui/design-surface-geom.ts";
+
+export interface WrenchViewOpts {
+  /** Help at a class's page (a code hover's Open in Help). */
+  onHelpClass: (help: HelpRef) => void;
+  /** A property value was refused (a bad name, a bad colour); show why. */
+  onRejected: (message: string) => void;
+  /** Events ▸ New handler…: the new method's name, or null (Cancel). */
+  promptHandlerName: (event: string, suggestion: string) => Promise<string | null>;
+  /** A Path row's "…": open the file picker; null when cancelled. */
+  pickPath: (key: string, current: string) => Promise<string | null>;
+  /** Tools ▸ Options (the dialog lives in index.ts). */
+  onOptions: () => void;
+  /** Print… (the dialog lives in index.ts). */
+  onPrint: () => void;
+  /** Ctrl+S: save the project now (after Format on Save, when it is on). */
+  onSave: () => void;
+  /** The IDE-wide Options (grid size, show grid, snap). */
+  settings: ReadSignal<WrenchSettings>;
+  /** This window's Run: "idle" before the first, then the runtime's states. */
+  runState: ReadSignal<"idle" | RunState>;
+  /** The code the running program runs; null when nothing runs. */
+  /** The code the running program runs, per form or module id; null when
+   *  nothing runs. */
+  appliedCode: ReadSignal<ReadonlyMap<string, string> | null>;
+  /** Apply Code Changes: Edit and Continue now, not after the typing pause. */
+  onApplyCode: () => void;
+  /** Start. `"step-into"` starts stopped at the first line (F8 in design). */
+  onRun: (mode?: "step-into") => void;
+  onEnd: () => void;
+  onRestart: () => void;
+  /** The Wren library (core, desktop, app classes) the language service
+   *  reads; null until it has loaded. */
+  library: ReadSignal<WrenLibrary | null>;
+  /** The Immediate window's command line: one line of Wren. */
+  onImmediate: (line: string) => void;
+  /** Watches changed (added or removed): re-evaluate them. */
+  onWatchesChanged: () => void;
+  /** Insert File: pick a file and read its text; null when cancelled. */
+  pickText: () => Promise<string | null>;
+  /** The project's name, or its file's (the Explorer's root row). */
+  projectTitle: ReadSignal<string>;
+  /** Project Properties (the sheet lives in index.ts). */
+  onProjectProperties: () => void;
+  /** A YoreLink peer's window (no Make App: the project is the host's). */
+  isPeer: boolean;
+  /** Make App (the sheet lives in index.ts). */
+  onMakeApp: () => void;
+  /** Remove a form or module (index.ts asks first). */
+  onRemove: (unit: string) => void;
+  /** The History dock panel's content (sdk/system/documents/internal/document-history.ts builds it). */
+  historyPanel: (window: Window) => Widget;
+  /** The window's history changed (a tab switch, a session starting):
+   *  index.ts installs it with setWindowHistory. */
+  onWindowHistory: (history: CodeHistory) => void;
+  /** The YoreLink chip in the status bar was clicked. */
+  onShareStatusClick: () => void;
+  /** The project window's breakpoints, per form or module (session state). */
+  breakpoints: BreakpointStore;
+  /** Break mode's stop, or null while running or in design. */
+  pause: ReadSignal<RunPause | null>;
+  /** The Run's debugger (each is a no-op without a Run). */
+  debug: WrenchDebugActions;
+}
+
+export interface WrenchDebugActions {
+  resume(action: WrenDebugAction): void;
+  /** Break (Ctrl+Break): stop at the next line that runs. */
+  breakNow(): void;
+  runToCursor(unit: string, line: number): void;
+  setNextStatement(unit: string, line: number): void;
+  evaluate(source: string, frame: number): Promise<WrenEvaluation>;
+  children(ref: WrenValueRef): Promise<readonly WrenDebugVariable[]>;
+  /** The breakpoints changed (a Run picks them up at once). */
+  breakpointsChanged(lines: BreakpointMap): void;
+}
+
+export interface WrenchViewHandle {
+  root: Window;
+  dock: DockLayout;
+  /** The active form's designer surface, while its Design tab is built. */
+  surface(): DesignSurface | null;
+  tabs: DocumentTabs;
+  grid: PropertyGrid;
+  /** Output panel: one line (errors carry their clickable source line). */
+  output(entry: RunOutput): void;
+  clearOutput(): void;
+  /** Immediate window: System.print and the results of its own lines. */
+  print(entry: RunOutput): void;
+  /** Print…: print the chosen sections of the current form or module, or
+   *  of the whole project. */
+  printProject(what: PrintWhat, projectName: string, options: PrintOptions): void;
+  /** Watches: the expressions, and their values once evaluated. */
+  watchExpressions(): readonly string[];
+  setWatchValues(values: readonly string[]): void;
+  /** Editor marks per form/module id (live compile checks, a Run's errors). */
+  setDiagnostics(byUnit: ReadonlyMap<string, readonly CodeEditorDiagnostic[]>): void;
+  /** Show Code: that form's or module's Code tab at a line. */
+  showCode(unit: string, line: number): void;
+  /** The window's history now: the Code tab's editor history in front, the
+   *  active form's model history otherwise (reported via onWindowHistory). */
+  history: ReadSignal<CodeHistory>;
+  /** A YoreLink session binds every Code tab — open now or opened later —
+   *  to its shared text; null unbinds them. */
+  setCodeCollaboration(
+    provider: ((unit: string) => Promise<CodeCollaboration | null>) | null,
+  ): void;
+  setShareStatus(info: ShareStatusInfo): void;
+  clearShareStatus(): void;
+  /** A line above the designer (a peer's "Connecting to host…"); null hides it. */
+  setBanner(text: string | null): void;
+  /** The Format submenu — shared by the designer's right-click menu and the
+   *  titlebar document menu. */
+  formatMenuItems(): MenuItem[];
+  /** The document menu's Edit: the designer's clipboard rows and Order. */
+  editMenuItems(): MenuItem[];
+  /** The document menu's Code: the Code tab in front's commands. */
+  codeMenuItems(): MenuItem[];
+  /** The document menu's View: Code/Object/Tab Order, then the panels. */
+  viewMenuItems(): MenuItem[];
+  /** The Debug submenu of the titlebar document menu. */
+  debugMenuItems(): MenuItem[];
+  /** The stack frame Locals, the Immediate window and Watches look at. */
+  selectedFrame(): number;
+  dispose(): void;
+}
+
+/** Toolbox left with the Outline under it; Project Explorer and Properties
+ *  down the right, VB6-style; all closable and back from View. The bottom
+ *  group — Output, Immediate, Watches, Object
+ *  Browser — starts closed under the document well; the first Run opens
+ *  Output and Immediate. */
+const WRENCH_DEFAULT_LAYOUT = [
+  "history",
+  "menus",
+  "references",
+  "problems",
+  "output",
+  "immediate",
+  "watches",
+  "locals",
+  "callstack",
+].reduce(
+  (layout, panel) => closePanel(layout, panel),
+  dockLayout(
+    dockSplit(
+      "x",
+      [
+        dockSplit("y", [dockTabs(["toolbox"]), dockTabs(["outline"])], [1, 1]),
+        dockSplit(
+          "y",
+          [
+            dockCenter(),
+            dockTabs([
+              "output",
+              "immediate",
+              "watches",
+              "locals",
+              "callstack",
+              "references",
+              "problems",
+            ]),
+          ],
+          // A center split: the center flexes (1) and the bottom group is px.
+          [1, 200],
+        ),
+        dockSplit(
+          "y",
+          [dockTabs(["explorer"]), dockTabs(["properties", "history", "menus"])],
+          [1, 2],
+        ),
+      ],
+      [160, 1, 260],
+    ),
+  ),
+);
+
+/** How long the project must be still before every file's problems are
+ *  asked again (the tab being typed in asks about itself sooner). */
+const PROBLEMS_DELAY_MS = 600;
+/** The language service's id for the Immediate window's prompt. */
+const IMMEDIATE_UNIT = "*immediate";
+
+/** The Outline's root row: the form. Control ids are `c_…`; this cannot be one. */
+const OUTLINE_FORM = "*form";
+/** The Outline's "Menu" branch (the form's titlebar menu), after the controls. */
+const OUTLINE_MENUS = "*menus";
+
+const FORMAT_GROUPS: readonly FormatGroup[] = ["align", "size", "hspace", "vspace", "center"];
+
+/** The designer's picture of a form's titlebar menu: every item as the run
+ *  will show it (checks, shortcuts, submenus), plus the ones the run hides
+ *  or greys — marked, and still clickable, because a pick here opens the
+ *  item's handler rather than running it. */
+function designMenuRows(nodes: readonly MenuNode[], open: (id: string) => void): MenuItem[] {
+  return nodes.map(({ item, children }): MenuItem => {
+    if (item.separator) return { separator: true };
+    const notes = [item.visible ? "" : "hidden", item.enabled ? "" : "disabled"].filter(Boolean);
+    const label = notes.length ? `${item.text}  (${notes.join(", ")})` : item.text;
+    if (children.length) return { label, items: () => designMenuRows(children, open) };
+    return {
+      label,
+      ...(item.checked ? { current: true } : {}),
+      ...(item.shortcut ? { shortcut: item.shortcut } : {}),
+      action: () => open(item.id),
+    };
+  });
+}
+
+function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
+  const window = cx.window;
+  // The panels (Toolbox, Properties, Outline, the edit and
+  // Format commands) act on the ACTIVE form: this store follows it.
+  const store = project.follow;
+  const running = computed(() => {
+    const state = opts.runState.get();
+    return state === "starting" || state === "running";
+  });
+  // The designer takes no edits while the program runs, nor while this copy
+  // is a YoreLink peer with no verified host.
+  const locked = computed(() => running.get() || project.readOnly.get());
+
+  // The designer's Tab Order view (a mode: clicks number the controls).
+  const tabOrderMode = signal(false);
+
+  // ── Actions (menus, keys and scripting all dispatch these) ───────────────
+  cx.action("delete", () => store.deleteSelection());
+  cx.action("select-all", () => store.selectAll());
+  cx.action("pointer", () => {
+    tabOrderMode.set(false);
+    store.pointerTool();
+  });
+  // Focus decides which undo a command drives: in the Code tab, the code
+  // editor's own history; in the designer, the model's. The document menu
+  // reads the same object (wired in index.ts); it must not call the model
+  // history directly or a Code-tab Undo rewinds a hidden design change.
+  const codeActive = () => parseTabId(project.activeTab.get() ?? "")?.kind === "code";
+  let history!: ReadSignal<CodeHistory>;
+  cx.action("undo", () => untrack(() => history.get()).undo());
+  cx.action("redo", () => untrack(() => history.get()).redo());
+  cx.action("cut", () => void store.cut());
+  cx.action("copy", () => void store.copy());
+  cx.action("paste", () => void store.paste());
+  cx.action("duplicate", () => void store.duplicate());
+  cx.action("bring-front", () => void store.bringToFront());
+  cx.action("send-back", () => void store.sendToBack());
+  cx.action("options", () => opts.onOptions());
+  cx.action("print", () => opts.onPrint());
+  // In break mode Start is Continue (VB6's F5).
+  const paused = computed(() => opts.pause.get() !== null);
+  cx.action("run", () => {
+    if (paused.get()) {
+      opts.debug.resume("continue");
+      return;
+    }
+    if (opts.runState.get() === "running") return;
+    opts.onRun();
+  });
+  cx.action("end", () => opts.onEnd());
+  cx.action("restart", () => opts.onRestart());
+  // Edit and Continue: some file's code differs from what the program runs.
+  const codePending = computed(() => {
+    const applied = opts.appliedCode.get();
+    if (applied === null || !running.get()) return false;
+    const p = project.project.get();
+    return (
+      p.forms.some((f) => applied.get(f.id) !== f.doc.code) ||
+      p.modules.some((m) => applied.get(m.id) !== m.code)
+    );
+  });
+  cx.action("apply-code", () => {
+    if (codePending.get()) opts.onApplyCode();
+  });
+  // F7 / Shift+F7: the code or the designer of what is in front (a module
+  // has no designer: its form-less View Object shows the active form's).
+  cx.action("view-code", () => {
+    const unit = activeUnit() ?? project.activeForm.get();
+    if (unit) project.openCode(unit);
+  });
+  cx.action("view-object", () => project.openDesign(project.activeForm.get()));
+  cx.action("add-form", () => void project.addForm());
+  cx.action("add-module", () => void project.addModule());
+  cx.action("make-app", () => {
+    if (!running.get() && !opts.isPeer) opts.onMakeApp();
+  });
+  /** The startup object (a form id or `Main.run()`) as one named, undoable
+   *  step. Project-level changes have no history of their own, so the step
+   *  is anchored in the active form's history and linked to the value — the
+   *  way a rename that touched only closed files is (refactor.ts). The
+   *  project store's edit carries it to a YoreLink session. */
+  function setStartup(startup: string): void {
+    const before = untrack(() => project.info.get().startup);
+    if (startup === before || untrack(() => running.get() || project.readOnly.get())) return;
+    const p = untrack(() => project.project.get());
+    const label = `Startup Object → ${startupLabel({ ...p, project: { ...p.project, startup } })}`;
+    project.setInfo({ startup });
+    const anchor = untrack(() => project.active.get().history);
+    const was = lastStepId(anchor);
+    anchor.record(label);
+    const step = lastStepId(anchor);
+    linked.link(label, [
+      {
+        value: {
+          get: () => untrack(() => project.info.get().startup),
+          set: (value) => project.setInfo({ startup: value }),
+        },
+        before,
+        after: startup,
+        label: "Startup Object",
+        order: 0,
+      },
+      ...(step !== null && step !== was ? [{ history: anchor, stepId: step, order: 1 }] : []),
+    ]);
+  }
+  cx.action("project-explorer", () => void dock.show("explorer").activatePanel("explorer"));
+  // Shift+F12 / F2 in a declaration tab ask about the member on the caret's
+  // line (references in the program; a rename is refused unless it is one
+  // of the program's own declarations).
+  cx.action("find-references", () => {
+    const tab = activeTabInfo.get();
+    if (tab?.kind === "decl") void declViews.get(tab.unit)?.findReferences();
+    else void codeCaret()?.view.findReferences();
+  });
+  // Alt+F8 / Alt+Shift+F8: the next / previous problem in the Code tab in
+  // front; with none there (or no Code tab), the program's first or last.
+  const goToProblem = (forward: boolean) => {
+    if (codeCaret()?.view.goToProblem(forward)) return;
+    const list = problemList.get();
+    const target = forward ? list[0] : list[list.length - 1];
+    if (target) revealProblem(target, true);
+  };
+  cx.action("next-problem", () => goToProblem(true));
+  cx.action("previous-problem", () => goToProblem(false));
+  cx.action("problems", () => void dock.show("problems").activatePanel("problems"));
+  cx.action("rename-symbol", () => {
+    const tab = activeTabInfo.get();
+    if (tab?.kind === "decl") declViews.get(tab.unit)?.renameSymbol();
+    else void codeCaret()?.view.renameSymbol();
+  });
+  // F12: the member or class the caret is on, in the project's own code.
+  cx.action("go-to-definition", () => {
+    const tab = activeTabInfo.get();
+    if (tab?.kind === "decl") void declViews.get(tab.unit)?.goToDefinition();
+    else void codeCaret()?.view.goToDefinition();
+  });
+  cx.action("tab-order", () => tabOrderMode.set(!tabOrderMode.get()));
+  // Slice 5: code actions (Ctrl+.), formatting (Shift+Alt+F; Format on
+  // Save formats every open Code tab before Ctrl+S saves), Go to Symbol
+  // (Ctrl+T from anywhere, Ctrl+Shift+O in a Code tab).
+  cx.action("code-actions", () => void codeCaret()?.view.showCodeActions());
+  cx.action("format-document", () => void codeCaret()?.view.formatDocument());
+  cx.action("format-selection", () => void codeCaret()?.view.formatSelection());
+  cx.action("go-to-file-symbol", () => void codeCaret()?.view.goToSymbol("file"));
+  cx.action("go-to-symbol", () => {
+    const view = codeCaret()?.view;
+    if (view) {
+      view.goToSymbol("project");
+      return;
+    }
+    void openSearch("");
+  });
+  // ⌘/Ctrl+Shift+P: the same search, opened on its commands.
+  cx.action("command-palette", () => void openSearch(">"));
+  // The toolbar's search: the project's symbols (Ctrl+T's list), and after
+  // a `>` every command the window offers — its titlebar menu's rows and
+  // the labeled actions below (sdk/system/command-palette.ts). Commands are read
+  // on each open, so their enablement and key hints are current.
+  let palette: PopoverHandle | null = null;
+  let paletteRequest = 0;
+  /** What was typed into the toolbar's field while the commands load: the
+   *  field keeps taking keys until the palette opens with all of them. */
+  let typedAhead = "";
+  async function openSearch(query: string): Promise<void> {
+    const request = ++paletteRequest;
+    palette?.close();
+    const commands = await windowCommands(window, cx);
+    if (request !== paletteRequest) return;
+    query = typedAhead || query;
+    typedAhead = "";
+    searchText.set("");
+    const handle: PopoverHandle = symbolPalette({
+      symbols: language.workspaceSymbols(),
+      scope: "project",
+      anchor: window.measure(),
+      environment: window.requireEnvironment(),
+      unitLabel: unitName,
+      goTo: (definition) => showDefinition(definition, activeUnit() ?? ""),
+      placeholder: "Go to a symbol, or type > for commands",
+      modes: [{ prefix: ">", items: commandItems(commands), empty: "No matching commands" }],
+      query,
+      onClose: () => {
+        if (palette === handle) palette = null;
+      },
+    });
+    palette = handle;
+  }
+
+  // ── Toolbar buttons and menu rows over the actions above; their key
+  // hints come from the one shortcut table the key mapper is tested against.
+  const keyHint = (command: string): string | null => {
+    const chord = wrenchShortcut(command);
+    return chord ? formatShortcut(chord) : null;
+  };
+  // Ctrl+S (after Format on Save). The document menu has no Save row once
+  // the project has a file, so the label lists it in the command palette.
+  cx.action(
+    "save",
+    () => {
+      for (const view of codeViews.values()) view.formatForSave();
+      opts.onSave();
+    },
+    { label: "Save Now", icon: "save", shortcut: keyHint("save") },
+  );
+  const commandButton = (icon: string, tip: string, command?: string) =>
+    new ToolButton()
+      .icon(icon)
+      .tooltip(tip)
+      .ariaLabel(tip)
+      .shortcut(command ? keyHint(command) : null)
+      .onClick(() => void (command && cx.dispatch(command)));
+  const menuRow = (
+    label: string,
+    command: string,
+    opts: { icon?: string; disabled?: boolean; current?: boolean } = {},
+  ): MenuItem => {
+    const shortcut = keyHint(command);
+    return {
+      label,
+      ...(opts.icon ? { iconName: opts.icon } : {}),
+      ...(shortcut ? { shortcut } : {}),
+      ...(opts.current !== undefined ? { indicator: "check" as const, current: opts.current } : {}),
+      disabled: opts.disabled ?? false,
+      action: () => void cx.dispatch(command),
+    };
+  };
+
+  // ── Debugger (F18) ──────────────────────────────────────────────────────
+  const selectedFrame = signal(0);
+  /** The Code tab in front: its file and caret line (full-module). */
+  const codeCaret = (): { unit: string; line: number; view: CodeView } | null => {
+    const unit = codeActive() ? activeUnit() : null;
+    const view = unit ? codeViews.get(unit) : undefined;
+    return unit && view ? { unit, line: view.caretLine(), view } : null;
+  };
+  cx.action("debug-break", () => opts.debug.breakNow());
+  cx.action("debug-step-into", () => {
+    if (paused.get()) opts.debug.resume("stepInto");
+    else if (!running.get()) opts.onRun("step-into");
+  });
+  // From design, Step Over starts stopped at the first line too (VB6's
+  // Shift+F8): there is no call yet to step over. Step Out needs a frame.
+  cx.action("debug-step-over", () => {
+    if (paused.get()) opts.debug.resume("stepOver");
+    else if (!running.get()) opts.onRun("step-into");
+  });
+  cx.action("debug-step-out", () => {
+    if (paused.get()) opts.debug.resume("stepOut");
+  });
+  cx.action("debug-toggle-breakpoint", () => {
+    const at = codeCaret();
+    if (at) opts.breakpoints.toggle(at.unit, at.line);
+  });
+  cx.action("debug-clear-breakpoints", () => opts.breakpoints.clear());
+  cx.action("debug-run-to-cursor", () => {
+    const at = codeCaret();
+    if (at && running.get()) opts.debug.runToCursor(at.unit, at.line);
+  });
+  cx.action("debug-set-next", () => {
+    const at = codeCaret();
+    if (at && paused.get()) opts.debug.setNextStatement(at.unit, at.line);
+  });
+  cx.action("debug-quick-watch", () => {
+    if (!paused.get()) return;
+    void openQuickWatch({
+      parent: window,
+      expression: codeCaret()?.view.expression() ?? "",
+      evaluate: (source) => opts.debug.evaluate(source, selectedFrame.get()),
+      children: (ref) => opts.debug.children(ref),
+    }).then((expr) => {
+      if (!expr) return;
+      watches.set([...watches.get(), expr]);
+      dock.show("watches").activatePanel("watches");
+      opts.onWatchesChanged();
+    });
+  });
+  // A Run picks up breakpoint edits at once, stopped or running.
+  effect(() => opts.debug.breakpointsChanged(opts.breakpoints.lines.get()));
+  // Each stop: the innermost frame of the user's code, its line in front,
+  // and the panels that describe it.
+  effect(() => {
+    const pause = opts.pause.get();
+    untrack(() => {
+      if (!pause) return;
+      selectedFrame.set(firstUserFrame(pause));
+      // Opened once, the first time the program stops; after that the user's
+      // choice of tab stands.
+      if (!dock.isVisible("locals").get() && !dock.isVisible("callstack").get()) {
+        dock.show("callstack");
+        dock.show("locals");
+      }
+      if (pause.unit) openCode(pause.unit)?.reveal({ line: pause.line, col: 1 });
+    });
+  });
+  function showFrame(index: number): void {
+    const frame = opts.pause.get()?.frames.find((f) => f.index === index);
+    if (frame?.unit) openCode(frame.unit)?.reveal({ line: frame.line, col: 1 });
+    opts.onWatchesChanged();
+  }
+  function debugMenuItems(): MenuItem[] {
+    const stopped = paused.get();
+    const inCode = codeCaret() !== null;
+    const row = (label: string, action: string, disabled: boolean, icon?: string) =>
+      menuRow(label, action, { disabled, ...(icon ? { icon } : {}) });
+    return [
+      row(stopped ? "Continue" : "Start", "run", running.get() && !stopped, "play"),
+      row("Break", "debug-break", !running.get() || stopped, "pause"),
+      { separator: true },
+      row("Step Into", "debug-step-into", running.get() && !stopped, "arrow-bar-down"),
+      row("Step Over", "debug-step-over", running.get() && !stopped, "forward"),
+      row("Step Out", "debug-step-out", !stopped, "arrow-bar-up"),
+      row("Run To Cursor", "debug-run-to-cursor", !running.get() || !inCode),
+      row("Set Next Statement", "debug-set-next", !stopped || !inCode),
+      { separator: true },
+      row("Toggle Breakpoint", "debug-toggle-breakpoint", !inCode, "circle"),
+      row(
+        "Clear All Breakpoints",
+        "debug-clear-breakpoints",
+        opts.breakpoints.lines.get().size === 0,
+      ),
+      row("Quick Watch…", "debug-quick-watch", !stopped, "search"),
+      { separator: true },
+      row("Apply Code Changes", "apply-code", !codePending.get(), "zap"),
+    ];
+  }
+  /** The Code tab's commands (the document menu's Code), for the file in
+   *  front; disabled rows when a designer is. */
+  function codeMenuItems(): MenuItem[] {
+    const view = codeCaret()?.view;
+    if (!view)
+      return [
+        {
+          label: "Open a Code tab for its commands",
+          ...(keyHint("view-code") ? { shortcut: keyHint("view-code")! } : {}),
+          disabled: true,
+        },
+        menuRow("Go to Symbol in Project…", "go-to-symbol", { icon: "search" }),
+      ];
+    return [
+      menuRow("View Object", "view-object", { icon: "wrench" }),
+      menuRow("Go to Definition", "go-to-definition", { icon: "arrow-right" }),
+      menuRow("Find All References", "find-references", { icon: "bulletlist" }),
+      menuRow("Rename Symbol…", "rename-symbol", { icon: "pencil" }),
+      { separator: true },
+      menuRow("Next Problem", "next-problem", { icon: "arrow-down" }),
+      menuRow("Previous Problem", "previous-problem", { icon: "arrow-up" }),
+      menuRow("Problems", "problems", { icon: "warning-diamond" }),
+      { separator: true },
+      menuRow("Quick Fix / Refactor…", "code-actions", { icon: "lightbulb" }),
+      menuRow("Format Document", "format-document", { icon: "text-align-left" }),
+      menuRow("Format Selection", "format-selection", { icon: "text-align-left" }),
+      menuRow("Go to Symbol in File…", "go-to-file-symbol", { icon: "search" }),
+      menuRow("Go to Symbol in Project…", "go-to-symbol", { icon: "search" }),
+      { separator: true },
+      ...view.menuItems(),
+    ];
+  }
+  /** The document menu's View: which window the unit shows, then panels. */
+  function viewMenuItems(): MenuItem[] {
+    return [
+      menuRow("Code", "view-code", { icon: "script" }),
+      menuRow("Object", "view-object", { icon: "wrench" }),
+      menuRow("Tab Order", "tab-order", {
+        icon: "numbered-list",
+        current: tabOrderMode.get(),
+        disabled: running.get() || codeActive(),
+      }),
+      { separator: true },
+      ...dock.viewMenuItems(),
+    ];
+  }
+  for (const command of FORMAT_COMMANDS)
+    cx.action(`format-${command.id}`, () => void store.format(command.id));
+
+  // ── Toolbox: the shared ToolPalette (Brush, Burst, Slide) with its list/icons
+  // views — icon view fills the panel's width. A double-click keeps a control
+  // tool armed (the sticky tool). ────────────────────────────────────────────
+  const toolValue = computed(() => {
+    const tool = store.tool.get();
+    return tool.kind === "create" ? tool.token : "pointer";
+  });
+  const toolbox = new ToolPalette({
+    label: "Toolbox",
+    groups: [
+      [
+        { id: "pointer", icon: "cursor", label: "Pointer" },
+        ...CONTROL_TYPES.map((kind) => ({ id: kind.type, icon: kind.icon, label: kind.label })),
+      ],
+    ],
+    value: toolValue,
+    locked: computed(() => (store.sticky.get() ? toolValue.get() : null)),
+    onPick: (id) => (id === "pointer" ? store.pointerTool() : store.armCreate(id)),
+    onLock: (id) => {
+      if (id !== "pointer") store.lockTool(id);
+    },
+    views: { persistKey: "wrench.toolbox" },
+  })
+    .m(6)
+    // Grows to the slot, but never below its tools: the panel scrolls.
+    .grow()
+    .shrink(0);
+
+  // ── Properties: the object list over the grid (which owns its own
+  // description pane and column splitter) ────────────────────────────────
+  const objectSelect = new Select()
+    .bindOptions(store.objects)
+    .bindValue(store.selectedObject)
+    .onChange((value) => store.selectObject(value))
+    .flexNone()
+    .marginX(6)
+    .marginY(6);
+  const grid = new PropertyGrid({ persistKey: "wrench.properties" })
+    .pickPath((key, current) => opts.pickPath(key, current))
+    .bindSections(store.sections)
+    .bindValues(store.values)
+    .bindDefaults(store.defaults)
+    .bindMixed(store.mixed)
+    .bindSelectedKey(store.propertyKey)
+    .onEdit((edit) => {
+      // Events ▸ New handler…: ask for the method's name, hand the event to
+      // it, and open its stub.
+      const event = eventOfKey(edit.key);
+      if (event && edit.value === NEW_HANDLER) {
+        store.editProperty({ ...edit, phase: "cancel" });
+        if (edit.phase === "commit") void newHandler(event);
+        return;
+      }
+      const message = store.editProperty(edit);
+      if (message) opts.onRejected(message);
+    });
+  const lowerFirst = (name: string) => name.slice(0, 1).toLowerCase() + name.slice(1);
+  async function newHandler(event: string): Promise<void> {
+    const [first] = store.selected.get();
+    const suggestion = first ? `${lowerFirst(first.name)}${event}` : `on${event}`;
+    const name = await opts.promptHandlerName(event, suggestion);
+    if (!name) return;
+    const out = store.newHandler(event, name);
+    if ("error" in out) opts.onRejected(out.error);
+    else openCode(project.activeForm.get())?.reveal(out.caret);
+  }
+  grid.own(
+    effect(() => {
+      const epoch = store.editorEpoch.get();
+      untrack(() => {
+        if (epoch > 0) grid.abandonDraft();
+      });
+    }),
+  );
+  // Read-only while the program runs, like the designer and the code: inert
+  // (no focus, no pointer, no edits) and dimmed so it reads as locked.
+  const properties = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .ariaLabel("Properties")
+    .bindInert(locked)
+    .bindOpacity(computed(() => (locked.get() ? 0.5 : 1)))
+    .children([objectSelect, grid]);
+
+  // ── Outline: the form and its controls as a tree ─────────────────────────
+  // Each level lists its controls in stack order — bottom first, the
+  // topmost LAST — so a row's position is its z-order, and a drag between
+  // rows is `placeInStack` at that index. Selection is the store's, shown
+  // here and written back: the tree is multi-select, mirroring the
+  // designer's selection both ways (an empty selection is the form row).
+  // Dragging a selected row moves the selection as one block — the Tree's
+  // `ids` in stack order and its `index` among the rest, which is exactly
+  // `placeInStack`. Rename, reorder and the per-row lock/eye all go through
+  // store methods that are one undo step each.
+  const menuNode = ({ item, children }: MenuNode): TreeNode => ({
+    id: item.id,
+    label: item.separator ? "────" : item.name,
+    renamable: !item.separator,
+    muted: !item.visible,
+    ...(children.length ? { children: children.map(menuNode) } : {}),
+  });
+  const controlNode = (entry: OutlineEntry): TreeNode => {
+    const c = entry.control;
+    return {
+      id: c.id,
+      label: c.name,
+      icon: controlType(c.type).icon,
+      muted: c.hidden === true,
+      toggles: [
+        { id: "locked", icon: "lock", offIcon: "unlock", label: "Lock", on: c.locked === true },
+        {
+          id: "hidden",
+          icon: "eye-off",
+          offIcon: "eye",
+          label: "Hide in designer",
+          on: c.hidden === true,
+        },
+      ],
+      ...(entry.children.length ? { children: entry.children.map(controlNode) } : {}),
+    };
+  };
+  const outlineNodes = computed((): TreeNode[] => [
+    {
+      id: OUTLINE_FORM,
+      label: store.formName.get(),
+      icon: "window-frame",
+      // The form row's lock is Format ▸ Lock Controls (every control).
+      toggles: [
+        {
+          id: "lock-all",
+          icon: "lock",
+          offIcon: "unlock",
+          label: "Lock Controls",
+          on: store.doc.get().form.locked,
+        },
+      ],
+      children: [
+        ...store.outline.get().map(controlNode),
+        // The titlebar menu under the form, as the Menu Editor shows it.
+        ...(store.menus.get().length
+          ? [
+              {
+                id: OUTLINE_MENUS,
+                label: "Menu",
+                icon: "menu",
+                renamable: false,
+                children: menuTree(store.menus.get()).map(menuNode),
+              },
+            ]
+          : []),
+      ],
+    },
+  ]);
+  /** Menu ids in the Outline (they rename by name; no drag, no toggles). */
+  const outlineMenuIds = computed(() => new Set(store.menus.get().map((m) => m.id)));
+  const outlineContainers = computed(
+    () =>
+      new Set(
+        store.doc
+          .get()
+          .controls.filter((c) => controlType(c.type).container)
+          .map((c) => c.id),
+      ),
+  );
+  // The store names the form "".
+  const storeId = (id: string) => (id === OUTLINE_FORM ? "" : id);
+  // Containers start open; a branch the user closes stays closed.
+  const collapsed = new Set<string>();
+  const outlineTree = new Tree()
+    .expanded([OUTLINE_FORM])
+    .onToggle((id, open) => {
+      if (open) collapsed.delete(id);
+      else collapsed.add(id);
+    })
+    .multiSelect()
+    .grow()
+    .minH(0)
+    .ariaLabel("Outline")
+    .onSelectionChange(({ values, focus }) =>
+      store.selectOutline(values.map(storeId), storeId(focus)),
+    )
+    .onRename((id, name) => {
+      const message = outlineMenuIds.get().has(id)
+        ? store.setMenuProp(id, "name", name)
+        : store.renameObject(id === OUTLINE_FORM ? "" : id, name);
+      if (message) opts.onRejected(message);
+    })
+    .onRowToggle((id, toggle, on) => {
+      if (toggle === "lock-all") cx.dispatch("format-lock");
+      else if (toggle === "locked" || toggle === "hidden") store.setDesignFlag(id, toggle, on);
+    })
+    // Controls reorder among themselves, and into or out of a container;
+    // nothing lands beside the form or inside a control that holds none.
+    .sortable(
+      (move) =>
+        !move.ids.includes(OUTLINE_FORM) &&
+        !move.ids.includes(OUTLINE_MENUS) &&
+        !move.ids.some((id) => outlineMenuIds.get().has(id)) &&
+        move.parent !== null &&
+        (move.parent === OUTLINE_FORM || outlineContainers.get().has(move.parent)),
+    )
+    .onReorder(
+      (move) =>
+        void store.placeInStack(
+          move.ids,
+          move.index,
+          move.parent === OUTLINE_FORM || move.parent === null ? "" : move.parent,
+        ),
+    )
+    // The tree owns its plain keys; Delete here means the selected control.
+    .onKeys((key, preventDefault) => {
+      if ((key === "Delete" || key === "Backspace") && store.selected.get().length) {
+        preventDefault();
+        cx.dispatch("delete");
+      }
+    })
+    .onContext((detail) => {
+      if (detail.kind === "root") return;
+      // The menu rows: their handler, or the Menu Editor.
+      if (detail.id === OUTLINE_MENUS || outlineMenuIds.get().has(detail.id)) {
+        const item = store.menus.get().find((m) => m.id === detail.id);
+        openContextMenu(
+          detail.x,
+          detail.y,
+          [
+            ...(item && !item.separator
+              ? [
+                  {
+                    label: "View Code",
+                    iconName: "script",
+                    action: () => showMenuHandler(project.activeForm.get(), item.id),
+                  },
+                ]
+              : []),
+            { label: "Menu Editor", iconName: "menu", action: () => dock.show("menus") },
+          ],
+          environment(),
+        );
+        return;
+      }
+      if (detail.id === OUTLINE_FORM) store.selectObject("");
+      else store.selectOnly(detail.id);
+      openContextMenu(
+        detail.x,
+        detail.y,
+        [
+          {
+            label: "Rename",
+            iconName: "pencil",
+            action: () => void outlineTree.beginRename(detail.id),
+          },
+          { separator: true },
+          ...designerMenuItems(),
+        ],
+        environment(),
+      );
+    });
+  outlineTree.own(
+    effect(() => {
+      const nodes = outlineNodes.get();
+      const selection = store.selectionOrder.get();
+      const open = [
+        OUTLINE_FORM,
+        OUTLINE_MENUS,
+        ...outlineContainers.get(),
+        ...store.menus.get().map((m) => m.id),
+      ].filter((id) => !collapsed.has(id));
+      untrack(() =>
+        outlineTree
+          .nodes(nodes)
+          .expanded(open)
+          .values(selection.length ? selection : [OUTLINE_FORM]),
+      );
+    }),
+  );
+
+  // ── Designers: one per open form tab — a DesignSurface over real, inert
+  // control widgets, bound to THAT form's store (its selection, tool and
+  // items), framed and on an Artboard. Built when its tab first shows and
+  // disposed with the tab. While an Artboard handle drags, the form follows
+  // it live; the commit is one undo step and a cancel puts the stored size
+  // back. ─────────────────────────────────────────────────────────────────
+  // Popups ride the window's own environment (the owner the menu belongs to).
+  const environment = () => window.requireEnvironment();
+  const designers = new Map<string, DesignSurface>();
+  function buildDesigner(formId: string, form: WrenchStore): Box {
+    const resizing = signal<DesignSize | null>(null);
+    const formSize = computed(() => resizing.get() ?? form.formSize.get());
+    const surface = new DesignSurface()
+      .minItemSize(10)
+      .bindSize(formSize)
+      .bindSelection(form.selection)
+      .bindTool(form.tool)
+      .bindItems(form.items, (item: WrenchDesignItem) => {
+        const kind = controlType(item.control.type);
+        const instance = kind.build("design", item.control.props);
+        // Push live prop edits (the Properties window) into the retained widget.
+        effect(() => {
+          const control = controlById(form.doc.get(), item.id);
+          if (!control) return;
+          for (const [key, value] of Object.entries(control.props)) instance.set(key, value);
+        });
+        return instance.widget;
+      })
+      .onChange((change) => form.applyChange(change))
+      // Figma: double-clicking a resize handle makes those axes Hug.
+      .onHandleDoubleClick((sample) =>
+        form.hugContents(sample.id, [
+          ...(sample.width ? (["width"] as const) : []),
+          ...(sample.height ? (["height"] as const) : []),
+        ]),
+      );
+    // Properties shows a Hug or Fill control's laid-out size; the layout
+    // lands after the items do, so it re-reads once they have.
+    form.setLaidOut((id) => surface.placed().find((item) => item.id === id) ?? null);
+    surface.own(() => form.setLaidOut(null));
+    effect(() => {
+      form.items.get();
+      const timer = setTimeout(() => form.layoutChanged(), 30);
+      onCleanup(() => clearTimeout(timer));
+    });
+    // ── Tab Order view: every control wears its place in the Tab order; clicking
+    // controls in turn numbers them from 0 (each click is one undo step, and
+    // VB6's renumbering keeps the rest in order). The overlay takes the
+    // pointer, so the form cannot be edited by accident; Esc or the toolbar
+    // button leaves the mode. ────────────────────────────────────────────────
+    effect(() => {
+      // Only the form in front numbers its controls.
+      const on = tabOrderMode.get() && !running.get() && project.activeForm.get() === formId;
+      untrack(() => {
+        if (!on) {
+          surface.overlay(null);
+          return;
+        }
+        form.pointerTool();
+        form.selection.set([]);
+        let next = 0;
+        const layer = new Box().cursor("pointer").ariaLabel("Tab order");
+        layer.onClick((event) => {
+          const bounds = layer.measure();
+          const x = event.x - bounds.left;
+          const y = event.y - bounds.top;
+          // The innermost control under the press (inside its container).
+          const hit = hitItem(surface.placed(), x, y, () => true);
+          if (!hit) return;
+          form.setTabIndex(hit.id, next);
+          next = Math.min(next + 1, form.doc.get().controls.length - 1);
+        });
+        layer.own(
+          effect(() => {
+            const doc = form.doc.get();
+            const placed = surface.placed();
+            const old = [...layer.childNodes];
+            layer.replaceChildren(
+              tabOrder(doc).map((c) => {
+                const at = absoluteRect(placed, c.id);
+                return new Badge(String(c.tabIndex))
+                  .absolute()
+                  .left(at?.x ?? c.x)
+                  .top(at?.y ?? c.y)
+                  .rounded(0)
+                  .padX(5)
+                  .padY(1)
+                  .size(16)
+                  .lineHeight(1)
+                  .weight(700)
+                  .bg(accent())
+                  .color(bgWindow())
+                  .noPointer();
+              }),
+            );
+            for (const node of old) node.dispose();
+          }),
+        );
+        surface.overlay(layer);
+      });
+    });
+
+    // The form paints the window colour (or its own BackColor).
+    effect(() => {
+      const color = form.doc.get().form.backColor;
+      // A file can carry text that is not a colour. Paint the theme instead of
+      // throwing out of this effect, which would leave the artboard blank.
+      surface.bg(colorPaintOf(color) ?? bgWindow());
+    });
+
+    // The form wears the window frame it will run in — the system's own
+    // titlebar, buttons and edges, tracking Text / BorderStyle / ControlBox /
+    // MinButton / MaxButton — as the WinForms designer draws it. Width/Height
+    // stay the client area; the frame is drawn around it. A press on its
+    // titlebar selects the form.
+    // A form with menu items shows the titlebar menu's chevron; pressing the
+    // title opens a picture of that menu, and picking an item opens its
+    // Click handler (as double-clicking a control does).
+    const frame = new WindowFramePreview(surface)
+      .bindLook(computed(() => formFrameLook(form.doc.get().form, form.doc.get().menus.length > 0)))
+      .bindClientSize(formSize)
+      .onTitlebarPress(() => form.selectObject(""))
+      .onTitlePress((sample) =>
+        openMenu(
+          {
+            x: sample.left,
+            y: sample.bottom,
+            items: () =>
+              designMenuRows(menuTree(form.doc.get().menus), (id) => showMenuHandler(formId, id)),
+          },
+          environment(),
+        ),
+      );
+
+    // The framed form on Brush's sunken client area, a grid cell in from its
+    // top-left so the frame never touches the bevel. The right/bottom/corner
+    // handles sit on the frame's outer edge and resize the client area. A form
+    // paints the window colour, so the backdrop gets a workspace tint.
+    const stage = new Artboard()
+      .surfaceMargin(GRID)
+      .surface(frame)
+      .bindSize(formSize)
+      .bindSurfaceInsets(frame.insets)
+      .onSurfaceResize(({ width, height, phase }) => {
+        if (phase === "preview") {
+          resizing.set({ width, height });
+          // Anchored controls follow the edges while the handle drags.
+          form.previewFormSize({ width, height });
+          return;
+        }
+        resizing.set(null);
+        form.previewFormSize(null);
+        if (phase === "commit") form.resizeForm(width, height);
+      })
+      .bg(fg(0.16));
+    // Options ▸ grid size / show grid / snap reach both the surface and the
+    // form's own resize handles.
+    effect(() => {
+      const settings = opts.settings.get();
+      surface.grid(settings.gridSize).showGrid(settings.showGrid).snap(settings.snapToGrid);
+      stage.resizable({ snap: snapStep(settings), min: FORM_MIN });
+    });
+
+    // ── Right-click: VB6's designer menu over the same commands ───────────────
+    surface.onContextMenu((sample) => {
+      // A right-click on an unselected control selects it first; on the bare
+      // form it leaves the selection alone (Paste lands on the form).
+      if (sample.itemId) form.selectOnly(sample.itemId);
+      openContextMenu(sample.x, sample.y, designerMenuItems(), environment());
+    });
+    // Double-click a control (or the form) → its default event's handler,
+    // created when missing (VB6). The form's default event is Load.
+    surface.onActivate((id) => {
+      if (id === null) {
+        showHandler(formId, FORM_OBJECT, "Load");
+        return;
+      }
+      const control = controlById(form.doc.get(), id);
+      const event = control ? controlType(control.type).events[0] : undefined;
+      if (control && event) showHandler(formId, control.name, event.name);
+    });
+    // Read-only while the program runs (or a peer has no host).
+    stage.bindInert(locked);
+    designers.set(formId, surface);
+    stage.own(() => {
+      if (designers.get(formId) === surface) designers.delete(formId);
+    });
+    return new Box().flexCol().grow().minH(0).children([designerToolbar(), stage]);
+  }
+
+  /** The Design tab's own toolbar: the designer's commands that have no
+   *  standard key. The clipboard lives on the right-click menu and its keys;
+   *  the Format commands are grouped behind menu buttons. */
+  function designerToolbar(): Toolbar {
+    const formatButton = (icon: string, tip: string, items: () => MenuItem[]) =>
+      new ToolButton().icon(icon).tooltip(tip).ariaLabel(tip).menu(items).bindDisabled(locked);
+    return new Toolbar()
+      .flexNone()
+      .ariaLabel("Designer")
+      .children([
+        commandButton("numbered-list", "Tab Order", "tab-order")
+          .bindActive(tabOrderMode)
+          .bindDisabled(locked),
+        commandButton("script", "View Code", "view-code"),
+        new ToolbarSeparator(),
+        formatButton("wrench-bring-front", "Order", orderMenuItems),
+        formatButton("align-left", "Align", () => formatRows("align")),
+        formatButton("wrench-same-size", "Make Same Size", () => formatRows("size")),
+        formatButton("wrench-hspace-equal", "Spacing", () => [
+          ...formatRows("hspace", true),
+          { separator: true },
+          ...formatRows("vspace", true),
+        ]),
+        formatButton("wrench-center-h", "Center in Form", () => formatRows("center", true)),
+        commandButton("lock", "Lock Controls", "format-lock")
+          .bindActive(computed(() => store.doc.get().form.locked))
+          .bindDisabled(locked),
+      ]);
+  }
+
+  // ── Center: the document well — a Design and a Code tab per form, a Code
+  // tab per module, as the project store lists them. Each pane is built the
+  // first time its tab shows (under its own reactive root: DocumentTabs calls
+  // the factory from inside its own effect) and disposed when it closes. ───
+  const codeViews = new Map<string, CodeView>();
+  /** Bumped when a Code tab is built or disposed (the map is not reactive). */
+  const codeViewsChanged = signal(0);
+  let collaborate: ((unit: string) => Promise<CodeCollaboration | null>) | null = null;
+  /** Each unit's marks (live checks, a Run's errors), kept while its Code
+   *  tab is closed so it shows them when it opens. */
+  const unitDiagnostics = signal<ReadonlyMap<string, readonly CodeEditorDiagnostic[]>>(new Map());
+  const moduleName = (id: string) =>
+    computed(() => project.modules.get().find((m) => m.id === id)?.name ?? "");
+  const unitName = (id: string) => project.storeOf(id)?.formName.get() ?? moduleName(id).get();
+
+  function formSource(form: WrenchStore, id: string): CodeSource {
+    return {
+      code: form.code,
+      className: form.formName,
+      eventObjects: form.eventObjects,
+      running: form.running,
+      readOnly: form.readOnly,
+      procedureKind: "method",
+      setCode: (code) => form.setCode(code),
+      ensureHandler: (object, event) => form.ensureHandler(object, event),
+      addProcedure: (kind, name, params) => form.addProcedure(kind, name, params),
+      debug: codeDebug(id),
+    };
+  }
+  function codeDebug(unit: string): CodeSource["debug"] {
+    const bp = opts.breakpoints;
+    return {
+      breakpoints: computed(() => bp.lines.get().get(unit) ?? []),
+      toggle: (line) => bp.toggle(unit, line),
+      set: (lines) => bp.set(unit, lines),
+      executionLine: computed(() => {
+        const pause = opts.pause.get();
+        return pause && pause.unit === unit ? pause.line : null;
+      }),
+      paused,
+      async tip(expression) {
+        if (!paused.get()) return null;
+        const r = await opts.debug.evaluate(expression, selectedFrame.get());
+        return r.ok ? `${expression} = ${r.value.value}` : null;
+      },
+    };
+  }
+  function moduleSource(id: string): CodeSource {
+    return {
+      code: project.moduleCode(id),
+      className: moduleName(id),
+      eventObjects: { get: () => [] },
+      running: project.running,
+      readOnly: project.readOnly,
+      procedureKind: "static",
+      setCode: (code) => project.setModuleCode(id, code),
+      ensureHandler: () => null,
+      addProcedure: (kind, name, params) => project.addModuleProcedure(id, kind, name, params),
+      debug: codeDebug(id),
+    };
+  }
+  // The project's Wren language service: hover docs, completion and Go to
+  // Definition for every Code tab, over the project's code and Wrench's
+  // object model (language-provider.ts) and the Wren library.
+  // The Immediate window's prompt is a scratch unit: it sees the project
+  // (Forms, every class), and the project never sees it. A plain value, not a
+  // signal: typing in Immediate must not re-run every Code tab's language
+  // effects (the prompt asks the service itself).
+  let immediateSource = "";
+  const projectProvider = wrenchLanguageProvider(() => project.project.get());
+  const language = createWrenLanguageService({
+    library: () => opts.library.get(),
+    provider: {
+      ...projectProvider,
+      units: () => [
+        ...projectProvider.units(),
+        { id: IMMEDIATE_UNIT, source: immediateSource, label: "Immediate", scratch: true },
+      ],
+    },
+  });
+  // ── Find All References and Rename Symbol ──────────────────────────────
+  // Every rename in the project — F2 in a Code tab, the (Name) row, the
+  // Outline's and Explorer's F2, a menu item's Name — goes through one engine
+  // (refactor.ts). Its pieces land in each file's own history, linked, so
+  // one undo from any tab restores all of them (the window history below).
+  const linked = createLinkedSteps({
+    // A file edited since the rename keeps its edits; say so, or the undo
+    // looks like it half-worked.
+    onSkipped: (skipped, label, undo) =>
+      void notify(
+        `${undo ? "Undo" : "Redo"} of "${label}" left ${skipped.join(", ")} as ${skipped.length === 1 ? "it is" : "they are"}: ${skipped.length === 1 ? "it was" : "they were"} edited since.`,
+        { title: "Wrench" },
+      ),
+  });
+  const refactor = createWrenchRefactor({
+    project,
+    service: () => language,
+    linked,
+    editorOf(unit) {
+      const view = codeViews.get(unit);
+      return view
+        ? {
+            applyEdits: (edits, label) => view.applyEdits(edits, label),
+            history: () => view.history.get(),
+          }
+        : null;
+    },
+  });
+  project.setRenameEngine(refactor);
+  onCleanup(() => project.setRenameEngine(null));
+  const renameOpts = {
+    unitLabel: (unit: string) => unitName(unit),
+    apply: (plan: Parameters<typeof refactor.apply>[0]) => refactor.apply(plan),
+  };
+  const references = createReferencesView({
+    unitLabel: (unit) => unitName(unit),
+    query: (symbol) => language.referencesOf(symbol),
+    reveal(ref, focus) {
+      const caret = { line: ref.line, col: ref.col };
+      if (focus) openCode(ref.unit)?.reveal(caret);
+      else {
+        project.openCode(ref.unit);
+        codeViews.get(ref.unit)?.reveal(caret, false);
+      }
+    },
+  });
+  // Any edit or undo in any file re-asks a shown list (debounced), so its
+  // rows keep pointing at the lines they name.
+  effect(() => {
+    project.project.get();
+    references.programChanged();
+  });
+  // ── Problems: every file's, the compiler's with the language service's.
+  // Each open Code tab asks the service about its own file as it is typed
+  // in (wren/language/editor.ts); the whole program is asked again once
+  // the project has been still for a moment.
+  function revealProblem(p: Problem, focus: boolean): void {
+    const caret = { line: p.line, col: p.col };
+    if (focus) openCode(p.unit)?.reveal(caret);
+    else {
+      project.openCode(p.unit);
+      codeViews.get(p.unit)?.reveal(caret, false);
+    }
+  }
+  const problemsView = createProblemsView({
+    unitLabel: (unit) => unitName(unit),
+    reveal: revealProblem,
+  });
+  const problemList = signal<readonly Problem[]>([]);
+  let problemsTimer: ReturnType<typeof setTimeout> | null = null;
+  function recomputeProblems(): void {
+    const compiled = unitDiagnostics.get();
+    const found: Problem[] = [];
+    for (const list of language.problems().values()) found.push(...list);
+    for (const [unit, list] of compiled)
+      for (const d of list)
+        found.push({
+          unit,
+          line: d.line,
+          col: d.col ?? 1,
+          severity: d.severity,
+          message: d.message,
+        });
+    const order = project.project.get();
+    const list = sortProblems(found, [
+      ...order.forms.map((f) => f.id),
+      ...order.modules.map((m) => m.id),
+    ]);
+    problemList.set(list);
+    problemsView.show(list);
+  }
+  effect(() => {
+    project.project.get();
+    unitDiagnostics.get();
+    opts.library.get();
+    untrack(() => {
+      for (const view of codeViews.values()) view.refreshDiagnostics();
+      if (problemsTimer) clearTimeout(problemsTimer);
+      problemsTimer = setTimeout(() => {
+        problemsTimer = null;
+        recomputeProblems();
+      }, PROBLEMS_DELAY_MS);
+    });
+  });
+  onCleanup(() => {
+    if (problemsTimer) clearTimeout(problemsTimer);
+  });
+  function showReferences(result: Parameters<typeof references.show>[0]): void {
+    references.show(result);
+    dock.show("references").activatePanel("references");
+  }
+  /** Go to Definition's destination: a place in a form's or module's code,
+   *  a class's declaration tab, or a control in its form's designer. */
+  function showDefinition(definition: Definition, from: string): void {
+    navDebug("goTo", { from, definition });
+    switch (definition.kind) {
+      case "source":
+        (definition.unit.startsWith("decl:")
+          ? openDeclaration(definition.unit.slice(5))
+          : openCode(definition.unit)
+        )?.reveal({ line: definition.line, col: definition.col });
+        return;
+      case "declaration": {
+        const view = openDeclaration(definition.className);
+        const decl = language.declaration(definition.className);
+        if (decl) view?.reveal(declarationCaret(decl, definition));
+        return;
+      }
+      case "provider": {
+        const control = parseControlRef(definition.ref);
+        if (control) {
+          project.openDesign(control.formId);
+          project.storeOf(control.formId)?.selectOnly(control.controlId);
+          return;
+        }
+        if (definition.ref.startsWith("form:")) project.openDesign(definition.ref.slice(5));
+      }
+    }
+  }
+  /** Declaration tabs, by class name. */
+  const declViews = new Map<string, DeclarationView>();
+  function buildDeclaration(className: string): Widget {
+    const decl = language.declaration(className);
+    if (!decl) return new EmptyState(`${className} has no declaration.`);
+    const view = buildDeclarationView(decl, {
+      language,
+      window,
+      goTo: (definition) => showDefinition(definition, decl.unit),
+      openHelp: opts.onHelpClass,
+      showReferences,
+      rename: renameOpts,
+    });
+    declViews.set(className, view);
+    codeViewsChanged.set(codeViewsChanged.get() + 1);
+    view.pane.own(() => {
+      if (declViews.get(className) === view) declViews.delete(className);
+      codeViewsChanged.set(codeViewsChanged.get() + 1);
+    });
+    return view.pane;
+  }
+  /** A class's declaration tab, open and in front. */
+  function openDeclaration(className: string): DeclarationView | null {
+    project.openDeclaration(className);
+    return declViews.get(className) ?? null;
+  }
+
+  /** A code action's command (language-provider.ts): add the control an
+   *  unreachable handler names to its form, one step. */
+  function runLanguageCommand(command: CodeActionCommand): string | null {
+    if (command.id !== ADD_CONTROL_COMMAND) return `Wrench cannot ${command.id}.`;
+    const form = project.storeOf(command.args.unit ?? "");
+    if (!form) return "That form is not open.";
+    return form.addNamedControl(command.args.type ?? "button", command.args.name ?? "");
+  }
+
+  function buildCode(unit: string): CodeView {
+    const form = project.storeOf(unit);
+    const code = buildCodeView(form ? formSource(form, unit) : moduleSource(unit), {
+      language,
+      window,
+      onShow: () => project.openCode(unit),
+      pickText: opts.pickText,
+      unit,
+      goTo: (definition) => showDefinition(definition, unit),
+      openHelp: opts.onHelpClass,
+      command: (name) => void cx.dispatch(name),
+      shortcut: keyHint,
+      showReferences,
+      rename: renameOpts,
+      runCommand: runLanguageCommand,
+      formatOnSave: computed(() => opts.settings.get().formatOnSave),
+    });
+    effect(() => code.setDiagnostics(unitDiagnostics.get().get(unit) ?? []));
+    codeViews.set(unit, code);
+    codeViewsChanged.set(codeViewsChanged.get() + 1);
+    code.pane.own(() => {
+      if (codeViews.get(unit) === code) codeViews.delete(unit);
+      codeViewsChanged.set(codeViewsChanged.get() + 1);
+    });
+    if (collaborate) void bindShared(unit, code, collaborate);
+    return code;
+  }
+  /** Bind a Code tab to its shared text, unless the session changed (or the
+   *  tab closed) while the registration was being built. */
+  async function bindShared(
+    unit: string,
+    code: CodeView,
+    provider: (unit: string) => Promise<CodeCollaboration | null>,
+  ): Promise<void> {
+    const shared = await provider(unit);
+    if (shared && collaborate === provider && codeViews.get(unit) === code)
+      code.bindCollaboration(shared);
+  }
+  /** The unit's Code tab, open and in front, with its editor. */
+  function openCode(unit: string): CodeView | null {
+    project.openCode(unit);
+    return codeViews.get(unit) ?? null;
+  }
+  function showHandler(formId: string, object: string, event: string): void {
+    openCode(formId)?.showHandler(object, event);
+  }
+  /** A menu item's Click handler (its Handler method, or <Name>_Click),
+   *  created when missing, shown in its form's Code tab. */
+  function showMenuHandler(formId: string, id: string): void {
+    const caret = project.storeOf(formId)?.ensureMenuHandler(id);
+    if (caret) openCode(formId)?.reveal(caret);
+  }
+  const activeTabInfo = computed(() => parseTabId(project.activeTab.get() ?? ""));
+  /** The unit the well is showing (a form or module id), if any. */
+  const activeUnit = () => activeTabInfo.get()?.unit ?? null;
+
+  // In front of a Code tab or a declaration tab the Outline lists that
+  // file's classes and members instead (sdk/wren/code-outline-view.ts): a
+  // click puts the caret on the member, a double-click or Enter goes there.
+  // The row the caret is in is the selected one.
+  const codeOutlineTab = computed(() => {
+    const tab = activeTabInfo.get();
+    return tab && (tab.kind === "code" || tab.kind === "decl")
+      ? { kind: tab.kind, unit: tab.unit }
+      : null;
+  });
+  const codeOutlineTree = codeOutlineTreeOf({
+    source: computed(() => {
+      const tab = codeOutlineTab.get();
+      if (!tab) return null;
+      if (tab.kind === "decl") return language.declaration(tab.unit)?.source ?? null;
+      return project.storeOf(tab.unit)?.code.get() ?? project.moduleCode(tab.unit).get();
+    }),
+    caretLine: computed(() => {
+      const tab = codeOutlineTab.get();
+      codeViewsChanged.get();
+      if (!tab) return 0;
+      const view = tab.kind === "decl" ? declViews.get(tab.unit) : codeViews.get(tab.unit);
+      return view?.caretLine() ?? 0;
+    }),
+    reveal(line, focus) {
+      const tab = untrack(() => codeOutlineTab.get());
+      if (!tab) return;
+      const caret = { line, col: 1 };
+      if (tab.kind === "decl") {
+        if (focus) openDeclaration(tab.unit)?.reveal(caret);
+        else declViews.get(tab.unit)?.reveal(caret, false);
+      } else if (focus) openCode(tab.unit)?.reveal(caret);
+      else codeViews.get(tab.unit)?.reveal(caret, false);
+    },
+  });
+  const inCode = computed(() => codeOutlineTab.get() !== null);
+  const outline = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .children([
+      new Box()
+        .flexCol()
+        .grow()
+        .minH(0)
+        .bindVisible(computed(() => !inCode.get()))
+        .bindInert(locked)
+        .child(outlineTree),
+      new Box().flexCol().grow().minH(0).bindVisible(inCode).child(codeOutlineTree),
+    ]);
+  // The window's history: the Code tab in front has its editor's (named
+  // typing steps, or the session's per-peer undo); otherwise the active
+  // form's model history. The document menu, the History panel and the
+  // toolbar all read this one object — never the model's directly, or a
+  // Code-tab Undo would rewind a hidden design change.
+  history = computed<CodeHistory>(() => {
+    const tab = activeTabInfo.get();
+    codeViewsChanged.get();
+    const view = tab?.kind === "code" ? codeViews.get(tab.unit) : undefined;
+    return linked.wrap(view ? view.history.get() : project.active.get().history);
+  });
+  effect(() => opts.onWindowHistory(history.get()));
+
+  // One DocumentTab object per tab id, so the strip retains its rows.
+  const tabObjects = new Map<string, DocumentTab>();
+  const tabList = computed<readonly DocumentTab[]>(() =>
+    project.tabs.get().map((tab) => {
+      let entry = tabObjects.get(tab.id);
+      if (!entry) {
+        const isModule = !project.storeOf(tab.unit);
+        entry = {
+          id: tab.id,
+          title: computed(() =>
+            tab.kind === "decl"
+              ? `${tab.unit} [Declaration]`
+              : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
+          ),
+          icon:
+            tab.kind === "design"
+              ? "wrench"
+              : tab.kind === "decl"
+                ? "book"
+                : isModule
+                  ? "file-text"
+                  : "script",
+          closable: true,
+        };
+        tabObjects.set(tab.id, entry);
+      }
+      return entry;
+    }),
+  );
+  const tabs = new DocumentTabs()
+    .grow()
+    .minH(0)
+    .bindTabs(tabList)
+    .bindActive(project.activeTab)
+    .pane((tab) =>
+      untrack(() =>
+        reactiveRoot((dispose) => {
+          const info = parseTabId(tab.id)!;
+          const form = project.storeOf(info.unit);
+          const pane: Widget =
+            info.kind === "design" && form
+              ? buildDesigner(info.unit, form)
+              : info.kind === "decl"
+                ? buildDeclaration(info.unit)
+                : buildCode(info.unit).pane;
+          pane.own(dispose);
+          return pane;
+        }),
+      ),
+    )
+    .emptyState(
+      new EmptyState("Open a form or a module from the Project Explorer (double-click it)."),
+    )
+    .onClose((id) => {
+      project.closeTab(id);
+      tabObjects.delete(id);
+    })
+    .onReorder((source, target, after) => {
+      const ids = project.tabs.get().map((t) => t.id);
+      const from = ids.indexOf(source);
+      if (from < 0) return;
+      ids.splice(from, 1);
+      const to = ids.indexOf(target);
+      if (to < 0) return;
+      ids.splice(after ? to + 1 : to, 0, source);
+      project.reorderTabs(ids);
+    });
+
+  // ── Output: System.print, compile and runtime errors (click → the line) ──
+  const output = new Console({ prompt: false })
+    .grow()
+    .minH(0)
+    .onLinkActivate((entry) => {
+      const link = entry.link ?? "";
+      const at = link.lastIndexOf(":");
+      const line = Number(link.slice(at + 1));
+      if (at > 0 && line > 0) showCodeAt(link.slice(0, at), line);
+    });
+
+  // ── Immediate: System.print, plus a line of Wren run in the running
+  // program between events (a bare expression prints its value). ──────────
+  const immediate = new Console({
+    prompt: {
+      placeholder: "Wren to run in the running program — e.g. Forms.Form1.text1.text",
+      language: "wren",
+    },
+  })
+    .grow()
+    .minH(0)
+    .onSubmit(({ line }) => opts.onImmediate(line));
+  // A Wren editor on the project's language service: completion (Forms and
+  // every class), hover, signature help and diagnostics.
+  const immediateEditor = immediate.promptEditor()!;
+  const immediateLanguage = wireCodeLanguage(immediateEditor, {
+    service: language,
+    unit: IMMEDIATE_UNIT,
+    window,
+    goTo: (definition) =>
+      definition.kind === "source" && definition.unit === IMMEDIATE_UNIT
+        ? immediateEditor.setSelection({ line: definition.line, col: definition.col })
+        : showDefinition(definition, IMMEDIATE_UNIT),
+    openHelp: opts.onHelpClass,
+    commandLine: true,
+  });
+  // The prompt's own Ctrl+. (its quick fixes) and Ctrl+T, before the
+  // window's keymap sends them to the Code tab in front.
+  immediateEditor.onKeyStroke((key) =>
+    key.kind === "down" && !key.composing && immediateLanguage.handleKey(key)
+      ? { type: "consume" }
+      : undefined,
+  );
+  immediate.onPromptChange((text, replaced) => {
+    immediateSource = text;
+    if (replaced) immediateLanguage.documentReplaced();
+  });
+
+  // ── Watches: expressions re-evaluated after each event handler finishes
+  // (no debugger needed: the values are read between events). ────────────
+  const watches = signal<readonly string[]>([]);
+  const watchValues = signal<readonly string[]>([]);
+  const watchRows = computed(() =>
+    watches.get().map((expr, index) => ({ expr, index, value: watchValues.get()[index] ?? "" })),
+  );
+  const watchInput = new Input()
+    .placeholder("Add a watch: a Wren expression, then Enter")
+    .flexNone()
+    .m(6)
+    .onEnter((value) => {
+      const expr = value.trim();
+      if (!expr) return;
+      watches.set([...watches.get(), expr]);
+      watchInput.clearValue();
+      opts.onWatchesChanged();
+    });
+  const watchList = each(watchRows, (row) =>
+    new ListRow()
+      .child(new Label(row.expr).codeFont().size(13).grow().minW(0).ellipsis())
+      .child(new Label(row.value).codeFont().size(13).color(fg(0.7)).ellipsis().maxW(220))
+      .child(
+        new GhostButton()
+          .icon("close")
+          .tooltip("Remove this watch")
+          .ariaLabel(`Remove watch ${row.expr}`)
+          .onClick(() => {
+            const next = [...watches.get()];
+            next.splice(row.index, 1);
+            watches.set(next);
+            const values = [...watchValues.get()];
+            values.splice(row.index, 1);
+            watchValues.set(values);
+          }),
+      ),
+  )
+    .flexCol()
+    .grow()
+    .minH(0)
+    .scrollY();
+  const watchPanel = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .ariaLabel("Watches")
+    .children([watchInput, watchList]);
+
+  // ── Project Explorer: the project, its forms and its modules as a Tree
+  // (VB6's Project window). A double-click (or Enter) opens a form's designer
+  // or a module's code; F2 renames (a form's class, a module's class line
+  // follow); the play toggle marks the startup form. Its buttons and
+  // right-click menu act on the selected row. ─────────────────────────────
+  const EXPLORER_ROOT = "*project";
+  const FORMS_FOLDER = "*forms";
+  const MODULES_FOLDER = "*modules";
+  const explorerNodes = computed((): TreeNode[] => {
+    const p = project.project.get();
+    return [
+      {
+        id: EXPLORER_ROOT,
+        label: opts.projectTitle.get(),
+        icon: "wrench",
+        renamable: false,
+        children: [
+          {
+            id: FORMS_FOLDER,
+            label: "Forms",
+            icon: "folder",
+            renamable: false,
+            children: p.forms.map((f) => ({
+              id: f.id,
+              label: f.doc.form.name,
+              icon: "window-frame",
+              toggles: [
+                {
+                  id: "startup",
+                  icon: "play",
+                  label: "Startup form",
+                  on: p.project.startup === f.id,
+                },
+              ],
+            })),
+          },
+          ...(p.modules.length
+            ? [
+                {
+                  id: MODULES_FOLDER,
+                  label: "Modules",
+                  icon: "folder",
+                  renamable: false,
+                  children: p.modules.map((m) => ({
+                    id: m.id,
+                    label: m.name,
+                    icon: "file-text",
+                  })),
+                },
+              ]
+            : []),
+        ],
+      },
+    ];
+  });
+  // The row the Explorer's commands act on: a form or a module.
+  const explorerPick = signal<string | null>(null);
+  const isUnit = (id: string | null): id is string =>
+    id !== null && !id.startsWith("*") && !!unitName(id);
+  const pickedUnit = (): string | null => {
+    const picked = explorerPick.get();
+    return isUnit(picked) ? picked : activeUnit();
+  };
+  const isForm = (id: string | null) => id !== null && !!project.storeOf(id);
+  function renameUnit(id: string, name: string): void {
+    const form = project.storeOf(id);
+    const message = form ? form.renameObject("", name) : project.renameModule(id, name);
+    if (message) opts.onRejected(message);
+  }
+  const explorerTree = new Tree()
+    .expanded([EXPLORER_ROOT, FORMS_FOLDER, MODULES_FOLDER])
+    .grow()
+    .minH(0)
+    .ariaLabel("Project Explorer")
+    .onSelect((id) => explorerPick.set(id))
+    .onActivate((id) => {
+      if (isForm(id)) project.openDesign(id);
+      else if (isUnit(id)) project.openCode(id);
+    })
+    .onRename((id, name) => {
+      if (isUnit(id)) renameUnit(id, name);
+    })
+    .onRowToggle((id, toggle, on) => {
+      if (toggle === "startup" && on) setStartup(id);
+    })
+    .onKeys((key, preventDefault) => {
+      const unit = explorerPick.get();
+      if ((key === "Delete" || key === "Backspace") && isUnit(unit)) {
+        preventDefault();
+        opts.onRemove(unit);
+      }
+    })
+    .onContext((detail) => {
+      if (detail.kind === "root") return;
+      explorerPick.set(detail.id);
+      openContextMenu(detail.x, detail.y, explorerMenuItems(detail.id), environment());
+    });
+  // The row of whatever the well shows, unless the user picked another.
+  explorerTree.own(
+    effect(() => {
+      const nodes = explorerNodes.get();
+      const unit = activeUnit();
+      untrack(() => {
+        explorerTree.nodes(nodes);
+        if (unit) {
+          explorerPick.set(unit);
+          explorerTree.value(unit);
+        }
+      });
+    }),
+  );
+  function explorerMenuItems(id: string): MenuItem[] {
+    const unit = isUnit(id) ? id : null;
+    const form = unit !== null && isForm(unit);
+    const name = unit ? unitName(unit) : "";
+    return [
+      ...(unit
+        ? [
+            {
+              label: "View Code",
+              iconName: "script",
+              action: () => project.openCode(unit),
+            },
+            ...(form
+              ? [
+                  {
+                    label: "View Object",
+                    iconName: "wrench",
+                    action: () => project.openDesign(unit),
+                  },
+                ]
+              : []),
+            { separator: true },
+          ]
+        : []),
+      {
+        label: "Add Form",
+        iconName: "window-frame",
+        disabled: running.get(),
+        action: () => cx.dispatch("add-form"),
+      },
+      {
+        label: "Add Module",
+        iconName: "file-text",
+        disabled: running.get(),
+        action: () => cx.dispatch("add-module"),
+      },
+      ...(unit
+        ? [
+            { separator: true },
+            {
+              label: "Rename",
+              iconName: "pencil",
+              disabled: running.get(),
+              action: () => void explorerTree.beginRename(unit),
+            },
+            {
+              label: `Remove ${name}`,
+              iconName: "delete",
+              disabled: running.get(),
+              action: () => opts.onRemove(unit),
+            },
+            ...(form
+              ? [
+                  {
+                    label: "Set as Startup",
+                    iconName: "play",
+                    indicator: "check" as const,
+                    current: project.info.get().startup === unit,
+                    action: () => setStartup(unit),
+                  },
+                ]
+              : []),
+          ]
+        : []),
+      { separator: true },
+      {
+        label: "Project Properties…",
+        iconName: "settings-cog",
+        disabled: running.get(),
+        action: opts.onProjectProperties,
+      },
+    ];
+  }
+  const explorerTool = (icon: string, tip: string, run: () => void) =>
+    new ToolButton().icon(icon).tooltip(tip).ariaLabel(tip).onClick(run);
+  const explorerPanel = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .ariaLabel("Project")
+    .children([
+      new Toolbar().flexNone().children([
+        explorerTool("script", "View Code", () => {
+          const unit = pickedUnit();
+          if (unit) project.openCode(unit);
+        }).bindDisabled(computed(() => !isUnit(pickedUnit()))),
+        explorerTool("wrench", "View Object", () => {
+          const unit = pickedUnit();
+          if (isForm(unit)) project.openDesign(unit!);
+        }).bindDisabled(computed(() => !isForm(pickedUnit()))),
+        new ToolbarSeparator(),
+        // The project's shape is locked while it runs; its code is not.
+        explorerTool("window-frame", "Add Form", () => cx.dispatch("add-form")).bindDisabled(
+          running,
+        ),
+        explorerTool("file-text", "Add Module", () => cx.dispatch("add-module")).bindDisabled(
+          running,
+        ),
+        explorerTool("delete", "Remove", () => {
+          const unit = pickedUnit();
+          if (unit) opts.onRemove(unit);
+        }).bindDisabled(computed(() => running.get() || !isUnit(pickedUnit()))),
+      ]),
+      explorerTree,
+    ]);
+
+  // ── Locals + Call Stack. Built here, not in the panels' content factories:
+  // DockLayout calls those from inside its own render, which would own (and
+  // later dispose) their bindings. ──────────────────────────────────────
+  const debugPanelOpts = {
+    pause: opts.pause,
+    frame: selectedFrame,
+    unitName,
+    children: (ref: WrenValueRef) => opts.debug.children(ref),
+    onFrame: (frame: number) => showFrame(frame),
+  };
+  const localsPanel = buildLocalsPanel(debugPanelOpts);
+  const callStackPanel = buildCallStackPanel(debugPanelOpts);
+
+  const menuEditor = buildMenuEditor(store, {
+    viewCode: (id) => showMenuHandler(project.activeForm.get(), id),
+    onRejected: (message) => opts.onRejected(message),
+    environment,
+    locked,
+  });
+
+  const dock = new DockLayout({ persistKey: "wrench.dock", defaultLayout: WRENCH_DEFAULT_LAYOUT })
+    .panel({
+      id: "toolbox",
+      title: "Toolbox",
+      icon: "toolcase",
+      minWidth: 100,
+      // A tool per control type outgrows a short Toolbox slot; the panel scrolls rather than painting over its
+      // neighbour.
+      content: () => new Box().flexCol().grow().minH(0).scrollY().child(toolbox),
+    })
+    .panel({
+      id: "outline",
+      title: "Outline",
+      icon: "bulletlist",
+      minWidth: 120,
+      content: () => outline,
+    })
+    .panel({
+      id: "explorer",
+      title: "Project",
+      icon: "folder",
+      minWidth: 160,
+      content: () => explorerPanel,
+    })
+    .panel({
+      id: "properties",
+      title: "Properties",
+      icon: "settings-cog",
+      minWidth: 200,
+      content: () => properties,
+    })
+    .panel({
+      id: "output",
+      title: "Output",
+      icon: "terminal",
+      minWidth: 200,
+      content: () => output,
+    })
+    .panel({
+      id: "immediate",
+      title: "Immediate",
+      icon: "enter-key",
+      minWidth: 200,
+      content: () => immediate,
+    })
+    .panel({
+      id: "watches",
+      title: "Watches",
+      icon: "eye",
+      minWidth: 200,
+      content: () => watchPanel,
+    })
+    .panel({
+      id: "locals",
+      title: "Locals",
+      icon: "list-box",
+      minWidth: 200,
+      content: () => localsPanel,
+    })
+    .panel({
+      id: "callstack",
+      title: "Call Stack",
+      icon: "blocks",
+      minWidth: 200,
+      content: () => callStackPanel,
+    })
+    .panel({
+      id: "references",
+      title: "References",
+      icon: "bulletlist",
+      minWidth: 200,
+      content: () => references.root,
+    })
+    .panel({
+      id: "problems",
+      title: "Problems",
+      icon: "warning-diamond",
+      minWidth: 200,
+      content: () => problemsView.root,
+    })
+    .panel({
+      id: "history",
+      title: "History",
+      icon: "clock",
+      minWidth: 200,
+      content: () => opts.historyPanel(window),
+    })
+    .panel({
+      id: "menus",
+      title: "Menu Editor",
+      icon: "menu",
+      minWidth: 200,
+      content: () => menuEditor,
+    })
+    .center(tabs)
+    .grow()
+    .minW(0)
+    .minH(0);
+
+  // ── The main toolbar: only what applies to the whole project, whatever
+  // tab is in front — Run (Start, End, the startup object and what the
+  // program is doing), the debugger while a program runs, the project's
+  // domain commands (Add Form, Add Module, Make App), and the search field
+  // on the right. Panels▾ ends the status bar, as in every dock app.
+  // Undo/Redo/History, Print, Options and Help live in the titlebar
+  // document menu (and their keys); each tab carries its own commands. ─────
+  /** The Run▾ menu: every form, then Main.run() (offered once a module
+   *  declares it), then Project Properties. */
+  const startupMenuItems = (): MenuItem[] => {
+    const p = project.project.get();
+    const current = p.project.startup;
+    const mainReady = hasMainRun(p);
+    return [
+      { header: "Startup Object" },
+      ...p.forms.map(
+        (f): MenuItem => ({
+          label: f.doc.form.name,
+          iconName: "window-frame",
+          indicator: "radio",
+          current: current === f.id,
+          action: () => setStartup(f.id),
+        }),
+      ),
+      {
+        label: STARTUP_MAIN,
+        iconName: "file-text",
+        indicator: "radio",
+        current: current === STARTUP_MAIN,
+        disabled: !mainReady && current !== STARTUP_MAIN,
+        action: () => setStartup(STARTUP_MAIN),
+      },
+      { separator: true },
+      {
+        label: "Project Properties…",
+        iconName: "settings-cog",
+        action: () => opts.onProjectProperties(),
+      },
+    ];
+  };
+  const startupButton = new ToolButton()
+    .dropdown()
+    .bindText(computed(() => `Run: ${startupLabel(project.project.get())}`))
+    .tooltip("Startup Object")
+    .menu(startupMenuItems)
+    .bindDisabled(computed(() => running.get() || project.readOnly.get()));
+  // What the program is doing: nothing in design, "Running", or where it
+  // stopped — a click there shows that line.
+  const runStateText = computed(() => {
+    const pause = opts.pause.get();
+    if (pause) return pause.unit ? `Paused at ${unitName(pause.unit)}:${pause.line}` : "Paused";
+    const state = opts.runState.get();
+    return state === "running" ? "Running" : state === "starting" ? "Starting…" : "";
+  });
+  const runState = new ToolButton()
+    .bindText(runStateText)
+    .bindTooltip(
+      computed(() => (opts.pause.get()?.unit ? "Show the line the program stopped at" : "")),
+    )
+    .border(transparentColor())
+    .bg(transparentColor())
+    .color(fg(0.6))
+    .size(13)
+    .minW(0)
+    .padX(4)
+    .hover((style) => style.color(fg()))
+    .bindVisible(computed(() => runStateText.get() !== ""))
+    .onClick(() => {
+      const pause = opts.pause.get();
+      if (pause?.unit) showCodeAt(pause.unit, pause.line);
+    });
+  // The search field is a trigger: a click, Enter or the first typed key
+  // opens the palette, whose own field takes the typing from there. Keys
+  // typed before it opens (the commands load first) go with it.
+  const searchText = signal("");
+  const search = new SearchField(searchText, { placeholder: "Search  (> for commands)" })
+    .w(240)
+    .minW(120)
+    .h(22)
+    .padY(0)
+    .bg(inputColor())
+    .border(fg(0.25))
+    .tooltip(
+      `Go to a symbol (${keyHint("go-to-symbol") ?? ""}), or > for commands (${keyHint("command-palette") ?? ""})`,
+    )
+    .onClick(() => void openSearch(searchText.get()));
+  search.inputWidget.onInput((value) => {
+    typedAhead = value;
+    if (!value) return;
+    void openSearch(value);
+  });
+  search.inputWidget.onEnter(() => void openSearch(searchText.get()));
+  const toolbar = new Toolbar()
+    .flexNone()
+    .ariaLabel("Standard")
+    .children([
+      // Start is Continue in break mode (VB6's F5).
+      commandButton("play", "Start", "run")
+        .bindTooltip(computed(() => (paused.get() ? "Continue" : "Start")))
+        .bindDisabled(computed(() => running.get() && !paused.get())),
+      // End is one click; Restart lives in the titlebar menu and Shift+F5.
+      commandButton("stop", "End", "end").bindDisabled(computed(() => !running.get())),
+      startupButton,
+      runState,
+      // The debugger's buttons exist only while a program runs.
+      new ToolbarSeparator().bindVisible(running),
+      commandButton("pause", "Break", "debug-break").bindVisible(running).bindDisabled(paused),
+      commandButton("arrow-bar-down", "Step Into", "debug-step-into")
+        .bindVisible(running)
+        .bindDisabled(computed(() => !paused.get())),
+      commandButton("forward", "Step Over", "debug-step-over")
+        .bindVisible(running)
+        .bindDisabled(computed(() => !paused.get())),
+      commandButton("arrow-bar-up", "Step Out", "debug-step-out")
+        .bindVisible(running)
+        .bindDisabled(computed(() => !paused.get())),
+      commandButton("zap", "Apply Code Changes", "apply-code").bindVisible(codePending),
+      new ToolbarSeparator(),
+      commandButton("window-frame", "Add Form", "add-form").bindDisabled(locked),
+      commandButton("file-text", "Add Module", "add-module").bindDisabled(locked),
+      new ToolbarSeparator(),
+      commandButton("archive", "Make App", "make-app").bindDisabled(
+        computed(() => running.get() || opts.isPeer),
+      ),
+      new Spacer(),
+      search,
+    ]);
+
+  // ── Menus: the Format submenu (right-click + document menu), the Order
+  // and Edit rows, and the designer's right-click menu. Built on open, so
+  // enablement is current. ──────────────────────────────────────────────────
+  function formatRows(group: FormatGroup, long = false): MenuItem[] {
+    return FORMAT_COMMANDS.filter((c) => c.group === group).map((command) => ({
+      label: long ? command.tooltip : command.label,
+      iconName: command.icon,
+      disabled: !store.formatEnabled(command.id),
+      action: () => void cx.dispatch(`format-${command.id}`),
+    }));
+  }
+  const lockRow = (): MenuItem => ({
+    label: FORMAT_GROUP_LABELS.lock,
+    iconName: "lock",
+    indicator: "check",
+    current: store.doc.get().form.locked,
+    action: () => void cx.dispatch("format-lock"),
+  });
+  function formatMenuItems(): MenuItem[] {
+    return [
+      ...FORMAT_GROUPS.map((group) => ({
+        label: FORMAT_GROUP_LABELS[group],
+        items: () => formatRows(group),
+      })),
+      { separator: true },
+      lockRow(),
+    ];
+  }
+  function orderMenuItems(): MenuItem[] {
+    const none = store.selected.get().length === 0;
+    return [
+      menuRow("Bring to Front", "bring-front", { icon: "wrench-bring-front", disabled: none }),
+      menuRow("Send to Back", "send-back", { icon: "wrench-send-back", disabled: none }),
+    ];
+  }
+  /** The designer's clipboard and selection commands (right-click, and the
+   *  document menu's Edit). */
+  function editMenuItems(): MenuItem[] {
+    const none = store.selected.get().length === 0;
+    return [
+      menuRow("Cut", "cut", { icon: "cut", disabled: none }),
+      menuRow("Copy", "copy", { icon: "copy", disabled: none }),
+      menuRow("Paste", "paste", { icon: "clipboard", disabled: !store.canPaste() }),
+      menuRow("Duplicate", "duplicate", { icon: "section-copy", disabled: none }),
+      menuRow("Delete", "delete", { icon: "delete", disabled: none }),
+      menuRow("Select All", "select-all"),
+    ];
+  }
+  function designerMenuItems(): MenuItem[] {
+    return [
+      ...editMenuItems(),
+      { separator: true },
+      { label: "Order", iconName: "wrench-bring-front", items: orderMenuItems },
+      ...formatMenuItems(),
+      { separator: true },
+      menuRow("Tab Order", "tab-order", {
+        icon: "numbered-list",
+        current: tabOrderMode.get(),
+        disabled: running.get(),
+      }),
+      menuRow("View Code", "view-code", { icon: "script" }),
+      {
+        label: "Properties",
+        iconName: "settings-cog",
+        action: () => {
+          dock.show("properties").activatePanel("properties");
+        },
+      },
+    ];
+  }
+
+  // ── Keys: one window handler over a pure mapper (typing wins) ─────────────
+  window.onKey((event) => {
+    const command = wrenchKeyCommand(event);
+    if (!command) return;
+    // The designer's keys belong to the designer; in the Code tab only the
+    // IDE-wide ones (Run, views, undo) apply.
+    const global = [
+      "run",
+      "restart",
+      "view-code",
+      "view-object",
+      "undo",
+      "redo",
+      "print",
+      "go-to-definition",
+      "find-references",
+      "rename-symbol",
+      "next-problem",
+      "previous-problem",
+      "code-actions",
+      "format-document",
+      "go-to-file-symbol",
+      "go-to-symbol",
+      "command-palette",
+      "save",
+    ];
+    // Ctrl+., Shift+Alt+F and Ctrl+Shift+O act on the Code tab in front.
+    if (
+      (command.type === "code-actions" ||
+        command.type === "format-document" ||
+        command.type === "go-to-file-symbol") &&
+      !codeActive()
+    )
+      return;
+    // F12, Shift+F12 and F2 mean something only in the code or a
+    // declaration (F2 elsewhere is the Outline's and the Project Explorer's
+    // rename).
+    const textActive = codeActive() || activeTabInfo.get()?.kind === "decl";
+    if (
+      (command.type === "go-to-definition" ||
+        command.type === "find-references" ||
+        command.type === "rename-symbol") &&
+      !textActive
+    )
+      return;
+    if (textActive && !global.includes(command.type) && !command.type.startsWith("debug-")) return;
+    if (command.type === "type") {
+      if (!store.selected.get().length && store.selectedObject.get() !== "") return;
+      const key = store.typeToEditKey();
+      if (!key) return;
+      // The Properties panel may be closed or behind another tab.
+      dock.show("properties").activatePanel("properties");
+      if (!grid.focusRow(key, command.text)) return;
+      event.preventDefault();
+      return true;
+    }
+    if (command.type === "nudge") {
+      if (!store.nudge(command)) return;
+      event.preventDefault();
+      return true;
+    }
+    if (!cx.dispatch(command.type)) return;
+    event.preventDefault();
+    return true;
+  });
+
+  // ── Status bar: the selection readout + the armed tool's hint ─────────────
+  const hint = computed(() => {
+    if (tabOrderMode.get())
+      return "Tab Order: click controls in the order Tab visits them — Esc when done";
+    const tool = store.tool.get();
+    if (tool.kind !== "create") return store.doc.get().form.locked ? "Controls are locked" : "";
+    const label = controlType(tool.token).label;
+    return store.sticky.get()
+      ? `Placing ${label} controls — Esc to stop`
+      : `Click or drag on the form to place a ${label}`;
+  });
+  const statusbar = new StatusBar()
+    .items("center")
+    .child(new Label().bindText(store.status).tabularNums().selectable())
+    .child(new Spacer())
+    .child(new Label().bindText(hint).color(fg(0.6)).ellipsis());
+
+  // ── Run lockout: the designer is read-only while the program runs. The
+  // toolbar's run state ("Running", "Paused at …") says so; no banner. ─────
+  toolbox.bindInert(locked);
+  // The program's problems, counted; a click opens the Problems panel.
+  const problemCount = new GhostButton()
+    .mL(12)
+    .padX(4)
+    .color(fg(0.6))
+    .child(
+      new Label().bindText(
+        computed(() => (problemList.get().length ? problemsSummary(problemList.get()) : "")),
+      ),
+    )
+    .bindVisible(computed(() => problemList.get().length > 0))
+    .tooltip("Problems")
+    .onClick(() => void cx.dispatch("problems"));
+  statusbar.child(problemCount);
+  const shareStatus = new ShareStatus().mL(10).onClick(() => opts.onShareStatusClick());
+  statusbar.child(shareStatus);
+  // Panels▾: every dock panel, checked while it is open.
+  statusbar.child(dock.panelsButton());
+  // A YoreLink peer's session line ("Connecting to host…"), as Text shows it.
+  const bannerText = signal<string | null>(null);
+  const banner = new Notice()
+    .flexNone()
+    .padX(10)
+    .padY(4)
+    .size(13)
+    .bindText(computed(() => bannerText.get() ?? ""))
+    .bindHidden(computed(() => bannerText.get() === null));
+  window.flexCol().fill().bg(bgWindow()).color(fg());
+  // Print…'s pages are composed here and never show.
+  const printHost = new PrintHost();
+  const root = window.children([toolbar, banner, dock, statusbar, printHost]);
+  function showCodeAt(unit: string, line: number): void {
+    openCode(unit)?.reveal({ line, col: 1 });
+  }
+  return {
+    root,
+    dock,
+    surface: () => designers.get(project.activeForm.get()) ?? null,
+    tabs,
+    grid,
+    formatMenuItems,
+    editMenuItems: () => [
+      ...editMenuItems(),
+      { separator: true },
+      { label: "Order", iconName: "wrench-bring-front", items: orderMenuItems },
+    ],
+    codeMenuItems,
+    viewMenuItems,
+    output(entry: RunOutput) {
+      output.appendEntries({
+        kind: entry.kind,
+        text: entry.text,
+        ...(entry.line !== undefined && entry.unit ? { link: `${entry.unit}:${entry.line}` } : {}),
+      });
+    },
+    clearOutput() {
+      output.clear();
+    },
+    print(entry: RunOutput) {
+      immediate.appendEntries({ kind: entry.kind, text: entry.text });
+    },
+    printProject(what: PrintWhat, projectName: string, options: PrintOptions) {
+      // Range: Project prints every form, then every module; Current Module
+      // prints the module in front (a module's Code tab), else the active form.
+      const p = project.project.get();
+      const unit = activeUnit();
+      const mod = unit ? p.modules.find((m) => m.id === unit) : undefined;
+      const job =
+        what.range === "project"
+          ? printJob(
+              p.forms.map((f) => f.doc),
+              what,
+              projectName,
+              p.modules,
+            )
+          : mod
+            ? printJob([], what, projectName, [mod])
+            : printJob(store.doc.get(), what, projectName);
+      printHost.printContent(job, options);
+    },
+    debugMenuItems,
+    selectedFrame: () => selectedFrame.get(),
+    watchExpressions: () => watches.get(),
+    setWatchValues(values: readonly string[]) {
+      watchValues.set(values);
+    },
+    setDiagnostics(byUnit: ReadonlyMap<string, readonly CodeEditorDiagnostic[]>) {
+      unitDiagnostics.set(byUnit);
+    },
+    showCode: showCodeAt,
+    history,
+    setCodeCollaboration(provider: ((unit: string) => Promise<CodeCollaboration | null>) | null) {
+      collaborate = provider;
+      for (const [unit, code] of codeViews) {
+        if (provider) void bindShared(unit, code, provider);
+        else code.bindCollaboration(null);
+      }
+    },
+    setShareStatus: (info: ShareStatusInfo) => shareStatus.show(info),
+    clearShareStatus: () => shareStatus.clear(),
+    setBanner: (text: string | null) => bannerText.set(text),
+  };
+}
+
+export function buildWrenchView(
+  window: Window,
+  project: ProjectStore,
+  opts: WrenchViewOpts,
+): WrenchViewHandle {
+  return mountView(window, (cx) => wrenchView(cx, project, opts));
+}

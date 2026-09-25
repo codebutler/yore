@@ -16,8 +16,8 @@ await page.waitForTimeout(800);
 if (await page.$("#bsod")) throw new Error("BSOD on boot");
 
 const result = await page.evaluate(async () => {
-  const media = await import("/js/apps/chirp/service/media.ts");
-  const store = await import("/js/apps/chirp/service/store.ts");
+  const media = await import("/apps/chirp/service/media.ts");
+  const store = await import("/apps/chirp/service/store.ts");
   const cnv = document.createElement("canvas");
   cnv.width = 200;
   cnv.height = 120;

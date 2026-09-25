@@ -6,7 +6,7 @@
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { SEED_SCRIPTS } from "../../js/apps/buzz/scripts/seed.ts";
+import { SEED_SCRIPTS } from "../../apps/buzz/scripts/seed.ts";
 import { parseProject, type ProjectDoc } from "./runtime/project-model.ts";
 import { generatedDocs } from "./reference.ts";
 
@@ -29,7 +29,7 @@ function walk(dir: string, ext: string): string[] {
 export function helpExamples(): (CorpusText & { readonly error: boolean })[] {
   const out: (CorpusText & { error: boolean })[] = [];
   const texts = [
-    ...[...walk(join(ROOT, "docs/wren"), ".md"), join(ROOT, "js/apps/wrench/help.md")].map(
+    ...[...walk(join(ROOT, "docs/wren"), ".md"), join(ROOT, "apps", "wrench", "help.md")].map(
       (file) => ({ name: relative(ROOT, file), markdown: readFileSync(file, "utf8") }),
     ),
     // The generated classes' examples: JSDoc on their TypeScript.
@@ -57,7 +57,7 @@ export function helpExamples(): (CorpusText & { readonly error: boolean })[] {
 
 /** Every shipped Wrench sample, parsed. */
 export function wrenchSamples(): { file: string; project: ProjectDoc }[] {
-  const dir = join(ROOT, "js/apps/wrench/samples");
+  const dir = join(ROOT, "apps", "wrench", "samples");
   return readdirSync(dir)
     .filter((f) => f.endsWith(".wrench"))
     .map((file) => ({ file, project: parseProject(readFileSync(join(dir, file), "utf8")) }));

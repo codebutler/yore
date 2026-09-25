@@ -10,7 +10,7 @@
 // currently-selected engine; setEngine() lazily loads a different one.
 // Apps hold the returned object in their closure state (built on first
 // use, dispose()d in onQuit) — no module-level mutable state here, so
-// several apps can speak independently (hoisted from js/apps/butler/).
+// several apps can speak independently (hoisted from apps/butler/).
 
 import { engineEntry, DEFAULT_ENGINE, VOICE_ENGINES } from "./speech/internal/voices/index.ts";
 import { createSpeechAudio, type SpeechAudio, type SpeechPlayback } from "../platform/speech.ts";

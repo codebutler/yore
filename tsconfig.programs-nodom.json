@@ -1,5 +1,5 @@
 {
-  "//": "No-DOM compile for all program TypeScript: apps (js/apps), the shell, and the sdk areas programs build on (std, system, net, lib, wren; sdk/gui has its own gate). Browser/native realization belongs in sdk/platform.",
+  "//": "No-DOM compile for all program TypeScript: the apps, the shell, and the sdk areas programs build on (std, system, net, lib, wren; sdk/gui has its own gate). Browser/native realization belongs in sdk/platform.",
   "compilerOptions": {
     "lib": ["es2022", "webworker"],
     "types": [],
@@ -14,8 +14,8 @@
     "allowImportingTsExtensions": true
   },
   "include": [
-    "js/**/*.ts",
-    "js/**/*.tsx",
+    "apps/**/*.ts",
+    "apps/**/*.tsx",
     "shell/**/*.ts",
     "shell/**/*.tsx",
     "sdk/std/**/*.ts",
@@ -25,8 +25,8 @@
     "sdk/wren/**/*.ts"
   ],
   "exclude": [
-    "js/**/*.test.ts",
-    "js/**/*.test.tsx",
+    "apps/**/*.test.ts",
+    "apps/**/*.test.tsx",
     "shell/**/*.test.ts",
     "shell/**/*.test.tsx",
     "sdk/**/*.test.ts",

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Generates js/apps/help/sdk-index.json — the catalog the Help app's
+// Generates apps/help/sdk-index.json — the catalog the Help app's
 // "System APIs" section reads to build its Contents tree. Walks the shared
-// js/ tree (everything an app can import), excluding app internals
-// (js/apps/**), tests, and vendored code, and records each module's path,
+// tree (everything outside the apps: the sdk areas programs build on and the
+// shell), excluding tests and vendored code, and records each module's path,
 // title, one-line blurb, and exported names (used for cross-reference
 // linkifying in the Help app).
 //
@@ -16,28 +16,30 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { extractExports, extractHeader } from "../js/apps/help/api-doc.ts";
+import { extractExports, extractHeader } from "../apps/help/api-doc.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const JS_DIR = join(ROOT, "js");
-const OUT = join(JS_DIR, "apps/help/sdk-index.json");
+/** The shared tree, in the reorganized layout (docs/superpowers/plans/2026-09-24-ts-tree-reorg.md). */
+const SHARED_ROOTS = ["sdk/std", "sdk/system", "sdk/net", "sdk/lib", "sdk/wren", "shell"];
+const OUT = join(ROOT, "apps/help/sdk-index.json");
 
 // Friendly section labels + display order for known directories. Anything
 // not listed falls back to its path and sorts alphabetically after these.
 const GROUP_LABELS = {
-  js: "Core",
-  "sdk/gui": "UI components",
-  "js/vfs": "Filesystem (VFS)",
+  "sdk/std": "Standard library",
+  "sdk/system": "System services",
+  "sdk/net": "Network objects",
+  "sdk/lib": "Libraries",
+  shell: "Desktop shell",
+  "sdk/system/files/internal": "Filesystem (VFS)",
   "shell/taskbar": "Taskbar & tray",
   "shell/desktop": "Desktop",
   "sdk/system/windows/internal": "Window manager",
-  "js/network": "Networking",
   "sdk/net/yorelink/internal": "YoreLink",
   "sdk/system/scripting/internal": "Scripting",
   "sdk/system/mail/internal": "Mail service",
   "sdk/net/chat/internal": "Buzz service",
   "sdk/lib/cards": "Card engine",
-  "js/lib": "App-shape frames",
   "sdk/lib/sh/internal": "Shell",
   "sdk/system/kernel/internal": "Linux kernel",
   "sdk/system/kernel/internal/tty": "TTY",
@@ -56,7 +58,7 @@ function walk(dir, out = []) {
     const full = join(dir, name);
     const rel = relative(ROOT, full);
     // sdk/wren/runtime is app code (Wrench and its made apps), not SDK surface.
-    if (rel.startsWith("js/apps") || rel.startsWith("sdk/wren/runtime") || rel.includes("vendor"))
+    if (rel.startsWith("apps") || rel.startsWith("sdk/wren/runtime") || rel.includes("vendor"))
       continue;
     if (statSync(full).isDirectory()) walk(full, out);
     else if (/\.(js|ts)$/.test(name) && !/\.test\.(js|ts)$/.test(name) && !name.endsWith(".d.ts"))
@@ -75,13 +77,13 @@ function blurbFor(path, source) {
   return text.length > 120 ? text.slice(0, 117) + "…" : text;
 }
 
-const files = walk(JS_DIR).sort();
+const files = SHARED_ROOTS.flatMap((r) => walk(join(ROOT, r))).sort();
 /** @type {Map<string, any[]>} */
 const byDir = new Map();
 for (const path of files) {
   const source = readFileSync(join(ROOT, path), "utf8");
   if (!/^export\s/m.test(source)) continue; // skip side-effect-only modules
-  const dir = path.includes("/", 3) ? path.slice(0, path.lastIndexOf("/")) : "js";
+  const dir = path.slice(0, path.lastIndexOf("/"));
   const title = path.slice(path.lastIndexOf("/") + 1).replace(/\.(js|ts)$/, "");
   const exports = extractExports(source).map((e) => e.name);
   if (!byDir.has(dir)) byDir.set(dir, []);

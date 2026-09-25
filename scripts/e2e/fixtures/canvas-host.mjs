@@ -10,8 +10,8 @@ import { Box } from "/sdk/gui/internal/widgets/box.ts";
 import { WindowFramePreview } from "/sdk/gui/internal/widgets/window-frame-preview.ts";
 import { windowFrameNode } from "/sdk/gui/internal/window-frame/frame-node.ts";
 import { signal } from "/sdk/std/signal.ts";
-import { Engine } from "/js/apps/calc/engine.ts";
-import { CALC_FRAME_OPTIONS, mountCalc } from "/js/apps/calc/view.ts";
+import { Engine } from "/apps/calc/engine.ts";
+import { CALC_FRAME_OPTIONS, mountCalc } from "/apps/calc/view.ts";
 import { SingleWindowPolicy } from "/scripts/renderer/single-window-policy.ts";
 
 let canvasAssets;

@@ -4,7 +4,7 @@
 // `apps/<id>/manifest.ts`; the shell's table (shell/app-table.ts)
 // collects them and hands them over at boot with registerApps(), and app
 // providers add runtime apps (registerAppProvider). This module imports
-// nothing from js/apps/.
+// nothing from apps/.
 //
 // App code is lazy via the `module: () => import(...)` thunk inside each
 // manifest — modules cache after first load so subsequent launches are a
@@ -96,7 +96,7 @@
 //                 launches the app.
 //   fileIcon    — file-glyph override (otherwise composed from icon).
 //   help        — relative path to a markdown help page for this app
-//                 (e.g. 'js/apps/calc/help.md'). The Help app lists every
+//                 (e.g. 'apps/calc/help.md'). The Help app lists every
 //                 app that declares one under its "Applications" section
 //                 and renders the file; other apps can deep-link to it via
 //                 loadAppModule('help').then(m => m.show({ app: '<id>' })).

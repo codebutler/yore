@@ -46,7 +46,7 @@ await page.evaluate(async () => {
 });
 
 await page.evaluate(async () => {
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({
     name: "E2E System 7.5",
     backendId: "basiliskii",

@@ -27,9 +27,9 @@ await page.waitForTimeout(1500);
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   await reg.loadAppModule("buzz");
-  const scripts = await import("/js/apps/buzz/scripts/index.ts");
+  const scripts = await import("/apps/buzz/scripts/index.ts");
   await scripts.init();
-  const view = await import("/js/apps/buzz/chat-room-view.js");
+  const view = await import("/apps/buzz/chat-room-view.js");
   await view.openFor("testroom");
 });
 
@@ -53,7 +53,7 @@ await page.evaluate(async () => {
   const vfs = await import("/sdk/system/files.ts");
   const src = 'Chat.alias("etest") {\n  Chat.echo(Chat.chan, "echo works locally")\n}\n';
   await vfs.write("/Home/Library/Buzz/Scripts/etest.wren", { type: "note", body: src });
-  const scripts = await import("/js/apps/buzz/scripts/index.ts");
+  const scripts = await import("/apps/buzz/scripts/index.ts");
   await scripts.reload();
 });
 await composer.fill("/etest");
@@ -68,12 +68,12 @@ console.log("PASS: Chat.echo via /etest alias rendered a local line");
 // local: true + fromSelf: true (fromSelf keeps it out of script dispatch;
 // local marks it as never having hit the wire).
 const sawLocal = await page.evaluate(async () => {
-  const rooms = await import("/js/apps/buzz/rooms.ts");
+  const rooms = await import("/apps/buzz/rooms.ts");
   let local = null;
   const un = rooms.onAnyRoomEvent((slug, event, data) => {
     if (event === "message" && data?.local) local = data;
   });
-  const scripts = await import("/js/apps/buzz/scripts/index.ts");
+  const scripts = await import("/apps/buzz/scripts/index.ts");
   await scripts.maybeRunAlias("testroom", "/etest");
   un();
   return local ? { text: local.body?.text, fromSelf: local.fromSelf } : null;

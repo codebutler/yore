@@ -101,7 +101,7 @@ class Console {
 
 // Request/render context a page script sees. Shared by host.ts (serving
 // peers — path/query/method/post only) and Spin's preview render (adds
-// preview/storeOverlay/onError/onLog — see js/apps/spin/store.ts).
+// preview/storeOverlay/onError/onLog — see apps/spin/store.ts).
 export interface RenderCtx {
   path?: string;
   query?: Record<string, string>;

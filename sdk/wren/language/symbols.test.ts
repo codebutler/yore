@@ -1,7 +1,7 @@
 // The symbol index, app-agnostic: Find All References and Rename Symbol over
 // a plain multi-file program (Scribe's shape) and a scripted object (Slide's).
 // The Wrench matrix — controls, handlers, forms and modules — is
-// js/apps/wrench/references.test.ts.
+// apps/wrench/references.test.ts.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";

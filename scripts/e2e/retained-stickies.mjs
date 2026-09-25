@@ -20,7 +20,7 @@ try {
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   const sticky = await page.evaluate(async () => {
     const [{ createStickyRecord }, registry, vfs] = await Promise.all([
-      import("/js/apps/stickies/index.ts"),
+      import("/apps/stickies/index.ts"),
       import("/sdk/system/apps.ts"),
       import("/sdk/system/files.ts"),
     ]);

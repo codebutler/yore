@@ -955,7 +955,7 @@ try {
     );
 
     await page.evaluate(async () => {
-      const { createWineRootlessHost } = await import("/js/apps/wine/rootless-host.ts");
+      const { createWineRootlessHost } = await import("/apps/wine/rootless-host.ts");
       window.__yoreWineProbe = { adopted: 0, outbound: 0 };
       const host = createWineRootlessHost({
         mode: "native",

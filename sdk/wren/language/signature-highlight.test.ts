@@ -1,7 +1,7 @@
 // LSP slice 2 (+3), app-agnostic: signature help, document highlight and the
 // type inference that makes chains like `contacts.all[0].name` resolve —
 // over a plain multi-file program (Scribe's shape) and the real library. The
-// Wrench cells (controls, forms, samples) are js/apps/wrench/language-provider.test.ts.
+// Wrench cells (controls, forms, samples) are apps/wrench/language-provider.test.ts.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";

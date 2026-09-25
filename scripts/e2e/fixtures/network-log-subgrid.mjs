@@ -1,4 +1,4 @@
-import { buildNetworkLogList } from "/js/apps/internals/network-log-view.ts";
+import { buildNetworkLogList } from "/apps/internals/network-log-view.ts";
 import { signal } from "/sdk/std/signal.ts";
 import { Box } from "/sdk/gui/internal/widgets/box.ts";
 import { DomWidgetRenderer } from "/sdk/platform/renderer/dom-renderer.ts";

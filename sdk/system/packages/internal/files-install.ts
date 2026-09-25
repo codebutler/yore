@@ -50,7 +50,7 @@ import type { PackageEntry } from "./registry.ts";
  * }} FilesInstallDeps
  */
 
-// The subset of js/apps/installer/index.js's installerUI() controller this
+// The subset of apps/installer/index.js's installerUI() controller this
 // module drives (no Choose Components page — a files package is a single
 // implicit component). Injected so this module unit-tests headless.
 export interface FilesInstallerUI {

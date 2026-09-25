@@ -11,7 +11,7 @@
 // hand-tuned per scheme (there are no ANSI tokens — these are picked to read
 // well on the token backgrounds and stay close to the classic palette).
 //
-// Relocated from js/apps/terminal/term-theme.ts (#627 Phase 3 §5): reading
+// Relocated from apps/terminal/term-theme.ts (#627 Phase 3 §5): reading
 // `matchMedia`/`getComputedStyle`/`document.documentElement` is real DOM
 // work, so it moved here alongside the two renderer wrappers it serves —
 // `sdk/platform/` is the only layer allowed to touch the DOM. Only those two

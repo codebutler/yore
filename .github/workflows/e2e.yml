@@ -88,19 +88,19 @@ jobs:
             # HTMLElement compiles clean and throws on construction. Cut 1
             # shipped exactly that: four green gates, five dead apps. Scoped to
             # the seam (platform + the toolkit's handout + the driver files
-            # that consume it) rather than all of js/apps/**, so an ordinary
+            # that consume it) rather than all of apps/**, so an ordinary
             # app tweak still skips.
             hostdriver:
               - *shared
               - 'scripts/e2e/cut1-driver-smoke.mjs'
               - 'sdk/platform/**'
               - 'sdk/gui/toolkit.ts'
-              - 'js/apps/**/*-window.ts'
+              - 'apps/**/*-window.ts'
             atlas:
               - *shared
               - 'scripts/e2e/disc-install.mjs'
               - 'scripts/e2e/atlas-editions-shot.mjs'
-              - 'js/apps/atlas/**'
+              - 'apps/atlas/**'
               - 'sdk/system/packages.ts'
               - 'sdk/system/packages/internal/**'
               - 'sdk/system/files.ts'
@@ -122,7 +122,7 @@ jobs:
               - 'scripts/e2e/keyed-lan-cross-pc.mjs'
               - 'scripts/e2e/fixtures/guest-tcp6.mjs'
               - 'vendor/v86/**'
-              - 'js/apps/machines/**'
+              - 'apps/machines/**'
               # YoreNet fabric only — not tray/Status chrome. paths-filter's
               # default predicate (`some`) treats a rule `!foo` as "match every
               # file that isn't foo", so the old `js/network/**` + `!tray` /
@@ -165,7 +165,7 @@ jobs:
               - *shared
               - 'scripts/e2e/wine-ws2-surface.mjs'
               - 'scripts/e2e/fixtures/ws2probe.c'
-              - 'js/apps/wine/**'
+              - 'apps/wine/**'
               - 'vendor/wine-assembly/**'
 
   # Disc install flow + Atlas streaming-edition rendering (issue #400), against

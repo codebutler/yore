@@ -28,7 +28,7 @@ try {
     const { mountToolkitWindow, onWindowClose } =
       await import("/sdk/system/windows/toolkit-app.ts");
     const { closeWindow, showWindowGroup } = await import("/sdk/system/windows.ts");
-    const dialogs = await import("/js/apps/buzz/dialogs.ts");
+    const dialogs = await import("/apps/buzz/dialogs.ts");
     const proof = (window.__buzzDialogsProof = { calls: [], entries: {} });
 
     async function mount(name, title, frame, build) {

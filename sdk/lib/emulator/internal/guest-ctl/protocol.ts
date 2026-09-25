@@ -67,7 +67,7 @@ function frameResponse(status: string, payloadStr: string) {
 
 /**
  * The /Ctl seams the desktop injects (open/clipboard/notify): read generates,
- * write acts. Provided by the Linux app (js/apps/linux/index.js).
+ * write acts. Provided by the Linux app (apps/linux/index.js).
  */
 export interface CtlSeams {
   openApp: (id: string) => unknown;

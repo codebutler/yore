@@ -2,7 +2,7 @@
 // real library: one fix per rule, applied, and the problem gone afterwards;
 // what a fix must not do (drop a call's effect); and the refactorings —
 // Extract Method (with its refusals), Generate Event Handler, Add Import.
-// Wrench's own (unreachable handlers) are js/apps/wrench/problems.test.ts.
+// Wrench's own (unreachable handlers) are apps/wrench/problems.test.ts.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";

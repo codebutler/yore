@@ -1,6 +1,6 @@
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Shared "Locations" tree store — the places sidebar model used by BOTH
-// Filer (js/apps/filer/) and the open/save file picker (js/file-picker →
+// Filer (apps/filer/) and the open/save file picker (js/file-picker →
 // its toolkit port). Folders only, lazily loaded on expand; emitted as plain
 // TreeNodeData the toolkit `Tree` widget renders.
 //

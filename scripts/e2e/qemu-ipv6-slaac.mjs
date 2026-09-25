@@ -31,7 +31,7 @@ await page.evaluate(async () => {
   await vnet.enable({ persist: false });
 });
 await page.evaluate(async () => {
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({ name: "SLAAC", backendId: "qemu", profileId: "qemu-linux-x86_64" });
   const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");

@@ -27,7 +27,7 @@ function collectSourceFiles(directory) {
   return files;
 }
 
-const files = ["js", "sdk", "shell", "apps"]
+const files = ["sdk", "shell", "apps"]
   .map((dir) => join(root, dir))
   .filter((dir) => existsSync(dir))
   .flatMap(collectSourceFiles);

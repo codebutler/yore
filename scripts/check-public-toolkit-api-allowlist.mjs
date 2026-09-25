@@ -35,7 +35,7 @@ export const ALLOWED_PUBLIC_SIGNATURE_FINDINGS = new Set();
  */
 export const ALLOWED_APP_IMPLEMENTATION_IMPORTS = new Map([
   [
-    "js/apps/calc/skia-renderer.test.ts|../../../sdk/gui/internal/widgets/window-body.ts",
+    "apps/calc/skia-renderer.test.ts|../../sdk/gui/internal/widgets/window-body.ts",
     ["WindowBody=WindowBody"],
   ],
 ]);

@@ -46,7 +46,7 @@ const toolkit = parse(toolkitPath);
 const legacyToolkitClasses = toolkit.statements.filter(
   (statement) => ts.isClassDeclaration(statement) && isExported(statement),
 ).length;
-const tracked = spawnSync("git", ["ls-files", "-z", "js", "sdk", "shell", "apps"], {
+const tracked = spawnSync("git", ["ls-files", "-z", "sdk", "shell", "apps"], {
   cwd: root,
   encoding: "utf8",
 });

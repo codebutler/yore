@@ -45,7 +45,7 @@ try {
   });
 
   await page.evaluate(async (decorations) => {
-    const settings = await import("/js/apps/executor/settings.ts");
+    const settings = await import("/apps/executor/settings.ts");
     settings.setExecutorDecorations(decorations);
     const registry = await import("/sdk/system/apps.ts");
     const executor = await registry.loadAppModule("executor");

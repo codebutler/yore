@@ -517,6 +517,8 @@ function valueSource(v: ValueDesc): string {
   );
   for (const [name, m] of Object.entries(v.statics))
     lines.push(...methodLines(v.name, name, m, `${v.wire}.${name}`, [], true));
+  for (const [name, p] of Object.entries(v.staticProps))
+    lines.push(...propLines(v.name, name, p, `${v.wire}.${name}`, [], true));
   for (const [name, f] of Object.entries(v.fields)) {
     lines.push(
       `  // ${v.name}.${name}`,
@@ -626,6 +628,7 @@ export function reachable(descs: readonly AnyDesc[]): AnyDesc[] {
       if (d.extends) visitDesc(d.extends);
       Object.values(d.fields).forEach(visitType);
       Object.values(d.statics).forEach(visitMethod);
+      Object.values(d.staticProps).forEach((p) => visitType(p.type));
       Object.values(d.props).forEach((p) => visitType(p.type));
       Object.values(d.methods).forEach(visitMethod);
       visitCtors(d.constructors);

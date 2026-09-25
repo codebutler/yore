@@ -43,7 +43,9 @@ export function compact<T extends object>(record: T | null | undefined): Compact
  *  from, so the API receives what it declares (its methods work). The class
  *  is a plain data class: its fields are its own properties. */
 export function revive<C extends object>(
-  cls: abstract new (...args: never[]) => C,
+  // Only the prototype is used — no constructor runs — so a class whose
+  // constructor is private (values made only by its statics) revives too.
+  cls: { readonly prototype: C },
   fields: object,
 ): C {
   return Object.assign(Object.create(cls.prototype) as C, fields);

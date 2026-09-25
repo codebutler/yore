@@ -262,6 +262,7 @@ function methodDesc(desc: ClassyDesc, name: string, isStatic: boolean): MethodDe
 
 function bindingPropType(desc: ClassyDesc, name: string): WrenType | undefined {
   if (desc.kind === "value" && desc.fields[name]) return desc.fields[name];
+  if (desc.kind === "value" && desc.staticProps[name]) return desc.staticProps[name].type;
   return desc.props[name]?.type;
 }
 

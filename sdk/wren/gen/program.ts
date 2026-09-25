@@ -538,6 +538,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       props: [],
       methods: [],
       statics: [],
+      staticProps: [],
       constructor: null,
     };
     claimName(ir.name, file);
@@ -601,7 +602,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     }
     const accessors = new Map<
       string,
-      { get?: ts.GetAccessorDeclaration; set?: ts.SetAccessorDeclaration }
+      { get?: ts.GetAccessorDeclaration; set?: ts.SetAccessorDeclaration; isStatic?: boolean }
     >();
     for (const m of members as ts.NodeArray<ts.ClassElement>) {
       const isStatic = (ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static) !== 0;
@@ -625,10 +626,10 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       const tsName = m.name!.getText();
       const where = `${ir.file}: ${owner}.${tsName}`;
       if (ts.isGetAccessorDeclaration(m) || ts.isSetAccessorDeclaration(m)) {
-        const a = accessors.get(tsName) ?? {};
+        const a = accessors.get(`${isStatic ? "static " : ""}${tsName}`) ?? { isStatic };
         if (ts.isGetAccessorDeclaration(m)) a.get = m;
         else a.set = m;
-        accessors.set(tsName, a);
+        accessors.set(`${isStatic ? "static " : ""}${tsName}`, a);
         continue;
       }
       const tags = tagsOf(m, "member", where);
@@ -680,7 +681,8 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       }
       problems.push(`${where}: this kind of class member cannot be generated; hide it.`);
     }
-    for (const [tsName, { get, set }] of accessors) {
+    for (const [key, { get, set, isStatic }] of accessors) {
+      const tsName = key.replace(/^static /, "");
       const where = `${ir.file}: ${owner}.${tsName}`;
       const node = get ?? set!;
       const tags = tagsOf(node, "member", where);
@@ -698,6 +700,22 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       });
       if (!mapped) continue;
       const doc = documented(docOf(jsDocs(get)), where);
+      if (isStatic) {
+        if (ir.kind !== "value" || set) {
+          problems.push(
+            `${where}: only a value class's read-only static getter can be generated (a well-known value such as Color.accent).`,
+          );
+          continue;
+        }
+        ir.staticProps.push({
+          name: tags.name ?? tsName,
+          tsName,
+          type: mapped,
+          readOnly: true,
+          ...doc,
+        });
+        continue;
+      }
       if (ir.kind === "value") {
         problems.push(
           `${where}: a value crosses as its fields; an accessor cannot be read. Make it a readonly field or a method.`,
@@ -1009,7 +1027,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     if (cls && m.service) {
       if (m.service.constants.length)
         problems.push(`${m.file}: constants cannot merge into class ${cls.name}.`);
-      cls.statics.push(...m.service.functions);
+      cls.statics.push(...m.service.functions.map((f) => ({ ...f, moduleFunction: true })));
       // The module's JSDoc is the merged class's overview.
       Object.assign(cls, { description: m.service.description, docs: m.service.docs });
       m.service = null;

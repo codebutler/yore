@@ -139,7 +139,7 @@ const staticsOf = (desc: Callable) =>
   desc.kind === "service" ? desc.methods : (desc.statics ?? {});
 
 function recording(desc: Callable, seen: Seen[]): ServiceImpl<ServiceDesc> {
-  return Object.fromEntries(
+  const members = Object.fromEntries(
     Object.entries(staticsOf(desc)).map(([member, m]) => [
       member,
       (args: Record<string, unknown>) => {
@@ -147,7 +147,9 @@ function recording(desc: Callable, seen: Seen[]): ServiceImpl<ServiceDesc> {
         return sample(m.returns);
       },
     ]),
-  ) as ServiceImpl<ServiceDesc>;
+  );
+  // A value's statics are grouped (`{ statics }`), as its generated host is.
+  return (desc.kind === "value" ? { statics: members } : members) as ServiceImpl<ServiceDesc>;
 }
 
 async function roundTripService(desc: Callable, library?: string): Promise<void> {

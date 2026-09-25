@@ -6,6 +6,52 @@ when it is stale. Change the TypeScript, then regenerate — never this file. Ea
 line is the canonical Wren signature, the host method it reaches (`(Wren)`:
 answered in the VM), and its types. See `.claude/rules/wren.md` § Bindings.
 
+## Color (value, import "std/color")
+
+A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair that differs in light and dark mode.
+
+- `static theme(_)` → `std/color.Color.theme` — `theme(token: string) → Color`. The theme colour named token ("accent", "foreground", …); any other name is an error.
+- `static hex(_)` → `std/color.Color.hex` — `hex(value: string) → Color`. A fixed colour, the same in light and dark mode, from "#rrggbb" or "#rgb".
+- `static rgb(_,_,_)` → `std/color.Color.rgb` — `rgb(red: num, green: num, blue: num) → Color`. A fixed colour from red, green and blue, each 0 to 255.
+- `static adaptive(_,_)` → `std/color.Color.adaptive` — `adaptive(light: string, dark: string) → Color`. A colour that is light in light mode and dark in dark mode (each "#rrggbb").
+- `static parse(_)` → `std/color.Color.parse` — `parse(text: string) → Color?`. The colour a text names, or null: a theme colour ("accent"), a hex ("#336699") or an adaptive pair ("#336699/#88aadd") — what toString writes.
+- `static normalizeHex(_)` → `std/color.Color.normalizeHex` — `normalizeHex(input: string) → string?`. The canonical lowercase "#rrggbb" for "#rgb", "#rrggbb" or either without the hash, or null when the text is not a hex colour.
+- `static tokens` → `std/color.Color.tokens` — `tokens: List<string> (read-only)`. The names of the theme colours, in the order pickers offer them.
+- `static accent` → `std/color.Color.accent` — `accent: Color (read-only)`. The desktop's accent colour.
+- `static foreground` → `std/color.Color.foreground` — `foreground: Color (read-only)`. The desktop's text colour.
+- `static background` → `std/color.Color.background` — `background: Color (read-only)`. The desktop's background colour.
+- `static window` → `std/color.Color.window` — `window: Color (read-only)`. The desktop's window colour.
+- `static button` → `std/color.Color.button` — `button: Color (read-only)`. The desktop's button face colour.
+- `static input` → `std/color.Color.input` — `input: Color (read-only)`. The desktop's text-field colour.
+- `static success` → `std/color.Color.success` — `success: Color (read-only)`. The desktop's colour for success.
+- `static warning` → `std/color.Color.warning` — `warning: Color (read-only)`. The desktop's colour for warnings.
+- `static danger` → `std/color.Color.danger` — `danger: Color (read-only)`. The desktop's colour for errors and destructive actions.
+- `static share` → `std/color.Color.share` — `share: Color (read-only)`. The desktop's colour for shared things.
+- `static black` → `std/color.Color.black` — `black: Color (read-only)`. Black, #000000.
+- `static white` → `std/color.Color.white` — `white: Color (read-only)`. White, #ffffff.
+- `static gray` → `std/color.Color.gray` — `gray: Color (read-only)`. Gray, #808080.
+- `static silver` → `std/color.Color.silver` — `silver: Color (read-only)`. Silver, #c0c0c0.
+- `static red` → `std/color.Color.red` — `red: Color (read-only)`. Red, #ff0000.
+- `static maroon` → `std/color.Color.maroon` — `maroon: Color (read-only)`. Maroon, #800000.
+- `static yellow` → `std/color.Color.yellow` — `yellow: Color (read-only)`. Yellow, #ffff00.
+- `static olive` → `std/color.Color.olive` — `olive: Color (read-only)`. Olive, #808000.
+- `static green` → `std/color.Color.green` — `green: Color (read-only)`. Green, #00ff00.
+- `static teal` → `std/color.Color.teal` — `teal: Color (read-only)`. Teal, #008080.
+- `static cyan` → `std/color.Color.cyan` — `cyan: Color (read-only)`. Cyan, #00ffff.
+- `static blue` → `std/color.Color.blue` — `blue: Color (read-only)`. Blue, #0000ff.
+- `static navy` → `std/color.Color.navy` — `navy: Color (read-only)`. Navy, #000080.
+- `static magenta` → `std/color.Color.magenta` — `magenta: Color (read-only)`. Magenta, #ff00ff.
+- `static purple` → `std/color.Color.purple` — `purple: Color (read-only)`. Purple, #800080.
+- `static orange` → `std/color.Color.orange` — `orange: Color (read-only)`. Orange, #ffa500.
+- `token` — `token: string`. The theme colour this colour follows ("accent", …), or "" for a fixed or adaptive colour.
+- `light` — `light: string`. The hex painted in light mode ("" for a theme colour).
+- `dark` — `dark: string`. The hex painted in dark mode ("" for a theme colour; the same as light for a fixed colour).
+- `isTheme` — `isTheme: bool`. true when this colour follows a theme colour.
+- `isAdaptive` — `isAdaptive: bool`. true when this colour has a different hex in dark mode.
+- `toString` → `std/color.Color.toString` — `toString: string (read-only)`. The theme colour's name, the hex, or "light/dark" for an adaptive colour.
+- `hexIn(_)` → `std/color.Color.hexIn` — `hexIn(mode: "light" | "dark") → string?`. The hex this colour paints in mode ("light" or "dark"), or null for a theme colour, which only the desktop can resolve.
+- `equals(_)` → `std/color.Color.equals` — `equals(other: Color) → bool`. Whether other is the same theme colour, or has the same light and dark hex.
+
 ## Font (value, import "std/font")
 
 A font as one immutable value: face, size in pixels, and three styles.

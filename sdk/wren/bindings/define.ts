@@ -359,6 +359,7 @@ export interface ValueDesc<
   C extends Ctors = Ctors,
   P extends Members<PropDesc> = Members<PropDesc>,
   M extends Members<MethodDesc> = Members<MethodDesc>,
+  SP extends Members<PropDesc> = Members<PropDesc>,
 > {
   readonly kind: "value";
   readonly name: string;
@@ -380,6 +381,9 @@ export interface ValueDesc<
   /** Static methods on the value's class the host answers (`Date.now()`):
    *  how code gets a value it cannot build itself. Not inherited. */
   readonly statics: S;
+  /** Read-only static properties the host answers (`Color.accent`): a
+   *  well-known value read without parentheses. Not inherited. */
+  readonly staticProps: SP;
   /** A field's one-line description, for the fields that have one. */
   readonly fieldDocs: Readonly<Record<string, string>>;
   /** Constructors (`Font.new(name, size)`): VM ones build the Map `_m`
@@ -510,6 +514,7 @@ export function defineValue<
   const C extends Ctors = {},
   const P extends Members<PropDesc> = {},
   const M extends Members<MethodDesc> = {},
+  const SP extends Members<PropDesc> = {},
 >(
   name: string,
   spec: {
@@ -518,6 +523,7 @@ export function defineValue<
     readonly fields: F;
     readonly fieldDocs?: { readonly [K in keyof F]?: string };
     readonly statics?: S;
+    readonly staticProps?: SP;
     readonly wire?: string;
     readonly constructors?: C;
     readonly props?: P;
@@ -526,7 +532,7 @@ export function defineValue<
     readonly module?: string;
     readonly docs?: string;
   },
-): ValueDesc<F, X extends ValueDesc ? Merge<X["allFields"], F> : F, S, C, P, M> & {
+): ValueDesc<F, X extends ValueDesc ? Merge<X["allFields"], F> : F, S, C, P, M, SP> & {
   readonly extends: X;
 } {
   const parent = spec.extends ?? null;
@@ -541,6 +547,7 @@ export function defineValue<
     fields: spec.fields,
     allFields: { ...parent?.allFields, ...spec.fields } as never,
     statics: (spec.statics ?? {}) as S,
+    staticProps: (spec.staticProps ?? {}) as SP,
     fieldDocs: (spec.fieldDocs ?? {}) as Readonly<Record<string, string>>,
     constructors: (spec.constructors ?? {}) as C,
     props: (spec.props ?? {}) as P,
@@ -648,13 +655,22 @@ type HostCtorKeys<C> = {
  *  value's fields as `self`. */
 export type StaticsImpl<V extends ValueDesc> = {
   readonly statics: { readonly [K in keyof V["statics"]]: MethodImpl<V["statics"][K]> };
-} & ([HostCtorKeys<V["constructors"]>] extends [never]
+} & ([HostKeys<V["staticProps"]>] extends [never]
   ? {}
   : {
-      readonly constructors: {
-        readonly [K in HostCtorKeys<V["constructors"]>]: CtorImpl<V, V["constructors"][K]>;
+      readonly staticProps: {
+        readonly [K in HostKeys<V["staticProps"]>]: () => Awaitable<
+          V["staticProps"][K] extends PropDesc<infer T> ? HostOf<T> : never
+        >;
       };
     }) &
+  ([HostCtorKeys<V["constructors"]>] extends [never]
+    ? {}
+    : {
+        readonly constructors: {
+          readonly [K in HostCtorKeys<V["constructors"]>]: CtorImpl<V, V["constructors"][K]>;
+        };
+      }) &
   ([HostKeys<V["methods"]>] extends [never]
     ? {}
     : {

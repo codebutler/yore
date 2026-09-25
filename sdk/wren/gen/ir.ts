@@ -67,6 +67,9 @@ export interface FunctionIR extends DocIR {
   readonly returns: TypeIR;
   /** The TS function returns a Promise the fiber waits on. */
   readonly async: boolean;
+  /** A module function merged into its module's class as a static: the host
+   *  calls it as `M.fn`, not `M.Class.fn`. */
+  readonly moduleFunction?: boolean;
 }
 
 export interface MethodIR extends FunctionIR {}
@@ -103,6 +106,8 @@ export interface ClassIR extends DocIR {
   readonly props: readonly PropIR[];
   readonly methods: readonly MethodIR[];
   readonly statics: readonly FunctionIR[];
+  /** A value's static getters (`static get accent()` → `Color.accent`). */
+  readonly staticProps: readonly PropIR[];
   /** A value's host constructor (a public TS constructor), if any. */
   readonly constructor: FunctionIR | null;
 }

@@ -122,7 +122,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     ).toBe(2);
     const errs = vm.errors();
     expect(errs[0]?.message).toContain("'handler'");
-    expect(errs.map((e) => e.module)).toContain("scripting/bus");
+    expect(errs.map((e) => e.module)).toContain("system/scripting/bus");
     expect(marks(vm)).toEqual([2]);
     vm.dispose();
   });

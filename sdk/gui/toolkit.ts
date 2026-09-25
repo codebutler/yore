@@ -361,6 +361,7 @@ export type {
   CanvasPrimitive,
   VectorCanvasAction,
   VectorCanvasBounds,
+  VectorCanvasColor,
   VectorCanvasColorStop,
   VectorCanvasDoubleClick,
   VectorCanvasEffect,

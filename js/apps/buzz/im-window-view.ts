@@ -16,7 +16,8 @@ import {
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
-  hexColor as hex,
+  Color,
+  colorPaint,
   transparentColor as transparent,
   windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
@@ -69,7 +70,8 @@ function bodySpan(body: Body): Span {
     if (st.bold) span.weight(700);
     if (st.italic) span.italic();
     if (st.underline) span.underline();
-    if (st.color) span.color(hex(st.color));
+    const color = st.color ? Color.parse(st.color) : null;
+    if (color) span.color(colorPaint(color));
   }
   return span;
 }
@@ -87,14 +89,14 @@ function imView(window: Window, opts: ImViewOpts): Internal {
   const bold = signal(false);
   const italic = signal(false);
   const underline = signal(false);
-  const color = signal("#000000");
+  const color = signal(Color.hex("#000000"));
 
   function currentStyle(): Body["style"] {
     const s: Body["style"] = {};
     if (bold.get()) s.bold = true;
     if (italic.get()) s.italic = true;
     if (underline.get()) s.underline = true;
-    if (color.get() && color.get() !== "#000000") s.color = color.get();
+    if (!color.get().equals(Color.hex("#000000"))) s.color = color.get().toString();
     return s;
   }
 
@@ -244,7 +246,9 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .bindWeight(computed(() => (bold.get() ? 700 : 400)))
     .bindItalic(italic)
     .bindUnderline(underline)
-    .bindForeground(computed(() => (color.get() === "#000000" ? fg() : hex(color.get()))));
+    .bindForeground(
+      computed(() => (color.get().equals(Color.hex("#000000")) ? fg() : colorPaint(color.get()))),
+    );
   const inputRow = new Box()
     .flexRow()
     .gap(6)

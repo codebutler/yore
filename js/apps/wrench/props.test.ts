@@ -122,6 +122,13 @@ describe("applyPropertyEdit", () => {
     expect(controlById(d, "c_a")?.props.backColor).toBe("#336699");
     d = applyPropertyEdit(d, ["c_a"], "backColor", "");
     expect(controlById(d, "c_a")?.props.backColor).toBeNull();
+    // A theme colour is kept as its name and a pair as its text — never
+    // resolved to the hex it paints today.
+    d = applyPropertyEdit(d, ["c_a"], "backColor", "accent");
+    expect(controlById(d, "c_a")?.props.backColor).toBe("accent");
+    d = applyPropertyEdit(d, ["c_a"], "backColor", "#336699/#88AADD");
+    expect(controlById(d, "c_a")?.props.backColor).toBe("#336699/#88aadd");
+    expect(() => applyPropertyEdit(d, ["c_a"], "backColor", "red")).toThrow(PropertyEditError);
     d = applyPropertyEdit(d, ["c_a"], "tabIndex", 2);
     expect(controlById(d, "c_a")?.tabIndex).toBe(2);
     d = applyPropertyEdit(d, ["c_b"], "alignment", "center");

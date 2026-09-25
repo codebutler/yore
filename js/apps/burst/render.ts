@@ -15,7 +15,9 @@ import type {
   BurstStroke,
   BurstSymbol,
 } from "./burst-types.ts";
+import { Color, colorPaint } from "../../../sdk/gui/toolkit.ts";
 import type {
+  VectorCanvasColor,
   VectorCanvasEffect,
   VectorCanvasNode,
   VectorCanvasPaint,
@@ -25,14 +27,25 @@ import type {
 } from "../../../sdk/platform/renderer/vector-canvas-contract.ts";
 import type { VectorSurfaceBuilder } from "./vector-surface.ts";
 
+/** A document colour as the scene paints it. Burst stores `Color` text
+ *  (`accent`, `#336699`, `#336699/#88aadd`), so a theme colour stays live and
+ *  follows the accent and mode; anything else (`none`) passes through. */
+export function sceneColor(value: string): VectorCanvasColor {
+  const color = Color.parse(value);
+  return color ? colorPaint(color) : value;
+}
+
 function paint(fill: BurstFill | null | undefined): VectorCanvasPaint | undefined {
   if (!fill) return undefined;
-  if (fill.type === "solid") return { type: "solid", color: fill.color };
+  if (fill.type === "solid") return { type: "solid", color: sceneColor(fill.color) };
   if (fill.type === "linear") {
     return {
       type: "linear-gradient",
       angle: fill.angle ?? 90,
-      stops: fill.stops.map((stop: BurstFillStop) => ({ offset: stop.offset, color: stop.color })),
+      stops: fill.stops.map((stop: BurstFillStop) => ({
+        offset: stop.offset,
+        color: sceneColor(stop.color),
+      })),
     };
   }
   return {
@@ -44,7 +57,7 @@ function paint(fill: BurstFill | null | undefined): VectorCanvasPaint | undefine
 function stroke(value: BurstStroke | null | undefined): VectorCanvasStroke | undefined {
   if (!value || value.width <= 0) return undefined;
   return {
-    color: value.color,
+    color: sceneColor(value.color),
     width: value.width,
     ...(value.align === undefined ? {} : { alignment: value.align }),
     ...(value.cap === undefined ? {} : { cap: value.cap }),
@@ -54,7 +67,12 @@ function stroke(value: BurstStroke | null | undefined): VectorCanvasStroke | und
 }
 
 function effects(values: BurstEffect[] | undefined): readonly VectorCanvasEffect[] | undefined {
-  return values?.length ? values : undefined;
+  if (!values?.length) return undefined;
+  return values.map((effect) =>
+    effect.type === "shadow" || effect.type === "glow"
+      ? { ...effect, color: sceneColor(effect.color) }
+      : effect,
+  );
 }
 
 function transform(obj: BurstObj): VectorCanvasTransform | undefined {
@@ -260,7 +278,7 @@ export function renderDoc(surface: VectorSurfaceBuilder, doc: BurstDoc): void {
       y: 0,
       width: doc.width,
       height: doc.height,
-      paint: { type: "solid", color: doc.bg },
+      paint: { type: "solid", color: sceneColor(doc.bg) },
     });
   for (const layer of doc.layers) {
     if (!layer.visible) continue;

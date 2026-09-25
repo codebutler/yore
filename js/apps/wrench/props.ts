@@ -16,7 +16,7 @@ import type {
   PropertyValues as GridValues,
 } from "../../../sdk/gui/toolkit.ts";
 import { formatPropertyFont, parsePropertyFont } from "../../../sdk/gui/property-font.ts";
-import { HEX_COLOR } from "../../../sdk/wren/runtime/controls/appearance.ts";
+import { COLOR_TEXT_HINT, colorText } from "../../../sdk/wren/runtime/controls/appearance.ts";
 import { FONT_FAMILIES } from "../../../sdk/std/font/families.ts";
 import {
   controlType,
@@ -446,10 +446,9 @@ function coerce(spec: PropSpec, value: GridValue, clamp: boolean): PropValue {
     case "boolean":
       return value === true || value === "true";
     case "color": {
-      const text = String(value).trim().toLowerCase();
-      if (text === "" && spec.theme) return null;
-      if (!HEX_COLOR.test(text))
-        throw new PropertyEditError(`${spec.label} must be a colour like #336699.`);
+      if (String(value).trim() === "" && spec.theme) return null;
+      const text = colorText(value);
+      if (text === null) throw new PropertyEditError(`${spec.label} must be ${COLOR_TEXT_HINT}.`);
       return text;
     }
     case "enum": {

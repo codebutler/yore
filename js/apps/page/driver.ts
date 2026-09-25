@@ -31,6 +31,8 @@ import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import {
   Box,
   Button,
+  colorPaint,
+  type Color,
   FieldLabel,
   Input,
   type RichTextContextMenuRequest,
@@ -116,7 +118,7 @@ export interface PageDriver {
   fontSize(size: string): void;
   /** Capture the editor selection before the color popover steals focus. */
   beginColor(): void;
-  setColor(value: string): void;
+  setColor(color: Color): void;
   openLink(): void;
   insertFancyText(): void;
   insertClipart(): void;
@@ -221,11 +223,13 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   const beginColor = () => {
     colorRange = surface.selection();
   };
-  const setColor = (value: string) => {
+  // A theme colour or a light/dark pair stays live in the document, so the
+  // text follows the accent and the mode (HTML export resolves it).
+  const setColor = (color: Color) => {
     surface.focus();
     if (colorRange) surface.select(colorRange);
     nameNext("foreColor");
-    surface.format("foreColor", value);
+    surface.textColor(colorPaint(color));
   };
 
   function refreshActiveState(): void {

@@ -18,6 +18,8 @@ import {
   type SlidePaintTool,
   type SlideTextEdit,
   type ReadSignal,
+  Color,
+  colorPaint,
 } from "../../../sdk/gui/toolkit.ts";
 import type { SlideDesignItem } from "./slide-adapter.ts";
 import { STACK_MAX, STACK_MIN, STACK_SNAP } from "./slide-model.ts";
@@ -30,7 +32,8 @@ interface AuthorState {
   readonly layer: SlideLayer;
   readonly tool: DesignTool;
   readonly paintTool: SlidePaintTool;
-  readonly paintColor: string;
+  /** The brush colour; a theme colour follows the accent and mode stroke by stroke. */
+  readonly paintColor: Color;
   readonly paintSize: number;
   /** Stack-size handles. Off for a read-only YoreLink peer. */
   readonly resizable: boolean;
@@ -46,7 +49,7 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
     layer: "card",
     tool: { kind: "pointer" },
     paintTool: "pencil",
-    paintColor: "#000000",
+    paintColor: Color.hex("#000000"),
     paintSize: 1,
     resizable: true,
   });
@@ -90,7 +93,7 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
                 height: item.height,
                 active: false,
                 tool: "pencil",
-                color: "#000000",
+                color: colorPaint(Color.hex("#000000")),
                 size: 1,
               })
                 .bindState(
@@ -101,7 +104,7 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
                     active:
                       state.get().tool.kind === "interact" && state.get().layer === item.layer,
                     tool: state.get().paintTool,
-                    color: state.get().paintColor,
+                    color: colorPaint(state.get().paintColor),
                     size: state.get().paintSize,
                   })),
                 )

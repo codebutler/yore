@@ -158,6 +158,9 @@ describe("Slide adapter", () => {
     expect(isAllowedShapeColor("none")).toBe(true);
     expect(isAllowedShapeColor("url(https://example.com/x)")).toBe(false);
     expect(isAllowedShapeColor("red")).toBe(false);
+    expect(isAllowedShapeColor("accent")).toBe(true);
+    expect(isAllowedShapeColor("#336699/#88aadd")).toBe(true);
+    expect(isAllowedShapeColor("accent;background:url(x)")).toBe(false);
 
     expect(
       mapSlideObject({

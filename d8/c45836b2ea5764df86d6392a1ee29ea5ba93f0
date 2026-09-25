@@ -1,0 +1,314 @@
+apps/mail/mail-window.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 7,89,119
+sdk/wren/generated/gui/toolkit/KeyStrokeSample.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-39
+sdk/wren/generated/gui/toolkit/PressSample.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-61
+sdk/wren/generated/gui/widget-kernel/WidgetNode.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-12
+sdk/wren/generated/gui/toolkit/Progress.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-44
+sdk/wren/bindings/define.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 141-143,219,241,450,461,468-471,484,616-618,621,626,631,709-712,718-725,737-739,745-747,774-796
+  s_7ce456a9b9bfdf::t_0360b56f2fb973 797
+sdk/wren/bindings/marshal.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 11-18,49-67,156-193,195
+  s_7ce456a9b9bfdf::t_da5c58f95bfff4 194
+sdk/wren/generated/gui/toolkit/SelectEntry.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-24
+sdk/wren/generated/gui/toolkit/TextControlEnterEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-14
+sdk/wren/gen/gen.test.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 146,149,155-179,271-349
+  s_7ce456a9b9bfdf::t_d41ae00c30dfff 350-351
+sdk/wren/generated/gui/toolkit/Column.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-14
+sdk/wren/generated/gui/toolkit/Spacer.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-14
+sdk/wren/generated/gui/toolkit/Radio.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-23
+sdk/wren/generated/host.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 7-8,23-24
+sdk/wren/generated/system/dialog/index.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 7-8,10,14
+sdk/lib/clipart.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 12,193-194
+shell/file-manager/version-history.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 28,396
+sdk/wren/generated/gui/toolkit/SliderInputEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-14
+docs/wren/SIGNATURES.md
+  s_7ce456a9b9bfdf::t_8b425487e24844 9-623,771-772,783-790
+  s_7ce456a9b9bfdf::t_441ccc7a029a8c 791
+sdk/wren/generated/gui/widget-kernel/index.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-13
+sdk/wren/reference.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 724-726
+sdk/wren/generated/gui/toolkit/TextControlCommitEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-14
+sdk/wren/generated/gui/toolkit/Heading.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-21
+sdk/wren/language/diagnostics.test.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 11-14,35,39-43,86-91
+sdk/wren/widgets-vm.test.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-130
+sdk/wren/generated/gui/toolkit/Input.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-50
+sdk/wren/generated/gui/toolkit/Label.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-22
+sdk/wren/generated/gui/toolkit/Image.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-50
+sdk/gui/internal/widgets/span.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 6-8,10
+sdk/wren/generated/gui/sizing/index.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-13
+sdk/wren/generated/gui/toolkit/index.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-167
+sdk/wren/generated/gui/toolkit/WidgetFocusChangeEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-14
+apps/chirp/chirp-window.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 12,244,547
+sdk/wren/generated/gui/toolkit/Checkbox.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-21
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 98
+sdk/gui/internal/widgets/label.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 9
+sdk/platform/renderer/types.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 376,378-383,392,394,396,401,495,497,514,517,526,531,543,545,1644,1646,1648,1650,1652,1654,1656,1840,1842,1844,1846,1848,1859,1861,1863,1865,1867,1869,1871,1873,1875,1904,1906,1908,1910,1912,1914,1916,1918,1920,1922,1924,2314,2316,2318,2320,2349,2351,2353,2355,2357,2359,2361,2363,2365
+sdk/wren/generated/gui/toolkit/TextArea.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-35
+sdk/wren/generated/gui/toolkit/EventModifiers.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-19
+sdk/wren/generated/std/color/Color.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 12
+sdk/gui/internal/widgets/progress.test.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 9,12,17,27
+apps/slide/slide-window.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 32,882,1124-1125
+sdk/wren/generated/gui/toolkit/TextControlInputEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-14
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_7ce456a9b9bfdf::t_8b425487e24844 196-225,235,237-251,255-258
+  s_7ce456a9b9bfdf::t_d60f8251488239 259
+apps/wrench/debug-view.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 25,165
+sdk/gui/internal/widgets/checkbox.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 5-7,9
+sdk/wren/generated/gui/toolkit/ImageLoadEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-13
+apps/wrench/code-view.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 39,550,567
+sdk/wren/gen/ir.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 14-16,26-27,54-56,83-87,96-115,143-145,147-156
+sdk/wren/generated/gui/toolkit/SelectList.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-13
+sdk/wren/generated/gui/toolkit/Legend.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-15
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-446
+sdk/wren/gen/g1-deferred.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-324
+sdk/gui/internal/widgets/image.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 6-8,10,17,22-27,32-34,47,52
+sdk/wren/generated/gui/toolkit/Slider.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-60
+sdk/wren/generated/gui/toolkit/Row.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-14
+sdk/gui/internal/widgets/column.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 5-7,9
+sdk/wren/generated/system/dialog/host.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 4-5,10,12-24,26-47,49-52,58-62,65-69,72,80,88,96,109,116-120,124-128,133,140-144,147-162
+  s_7ce456a9b9bfdf::t_69b36edd624e16 163
+sdk/gui/internal/widgets/paragraph.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 5-7,9
+sdk/wren/generated/gui/toolkit/WidgetWheelEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-36
+sdk/wren/generated/std/font/Font.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 11
+sdk/wren/generated/gui/toolkit/Paragraph.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-17
+sdk/gui/toolkit.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 13-30,107-108,113-114,387,512-514
+sdk/gui/internal/widgets/spacer.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 5-7,9
+sdk/wren/generated/system/dialog/CustomDialog.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-31
+sdk/system/dialog/internal/file-picker.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 409-415,423
+sdk/system/scripting/internal/permissions.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 116,137-139
+sdk/wren/generated/gui/toolkit/CheckControl.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-41
+sdk/wren/generated/gui/toolkit/RightClickSample.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-35
+apps/wrench/index.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 58,865-866,885,974,993,1018,1047,1086-1087,1619
+sdk/gui/internal/widgets/heading.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 5-7,9
+docs/superpowers/plans/2026-09-25-wrench-g1.md
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-202
+sdk/wren/generated/gui/toolkit/CheckControlChangeEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-14
+sdk/wren/generated/gui/toolkit/Box.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-75
+sdk/wren/generated/gui/toolkit/Select.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-61
+sdk/gui/sizing.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 18,20,24,26-31,35-39
+apps/spin/view.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 12,59,605-612
+sdk/system/dialog.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 9,50-51,58,173,230,278,546,603
+sdk/gui/internal/widgets/button.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 27-29,31,39,48,53,62,67,98
+sdk/gui/internal/widgets/slider.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 8-10,12,55,60,65-69,89
+sdk/wren/generated/gui/sizing/AxisSizing.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-27
+sdk/wren/generated/gui/toolkit/WidgetResizeEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-19
+sdk/wren/gen/program.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 48,104-112,114-118,127-155,158-164,332-333,336-337,364,373-380,450-621,635-636,731-736,750-752,757,774-775,795-829,831,875-942,947,950,957-958,997-1005,1018-1026,1031-1050,1107,1122-1140,1176,1237-1238,1259-1337,1348-1350,1406-1407,1495-1496,1508-1510
+sdk/gui/internal/widgets/row.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 5-7,9
+sdk/wren/generated/index.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 5-7,22-24
+sdk/wren/generated/system/scripting/apps/host.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 4-5,9-18,20-41,43-46,82-85
+sdk/lib/fancytext.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 5,90-91
+sdk/wren/generated/std/timers/host.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 4-5,9-16,18-22,25-28,30-33
+sdk/wren/gen/g1-deferred.test.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-34
+sdk/wren/bindings/impl.typecheck.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 90
+sdk/wren/bindings/lint.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 64-65,75,153-155,187-191
+sdk/gui/widget-kernel.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 435-438
+sdk/wren/generated/gui/toolkit/Rect.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-21
+sdk/wren/generated/gui/toolkit/TextControlFocusEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-13
+scripts/build-wren-bindings.mjs
+  s_7ce456a9b9bfdf::t_8b425487e24844 34,86-88
+sdk/system/dialog/internal/open-dialog.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 4,14,24,26,28,30,32,103,105-106,466-533,549,551,553,555,557,559,561,563,565,567,578-596
+sdk/wren/generated/gui/toolkit/TextControlBlurEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-14
+sdk/gui/internal/widgets/text-area.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 5-7,9,20,25,30,35
+sdk/wren/generated/system/notify/host.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 4-5,9-15,17-24,28,37-43,52,66
+sdk/wren/runtime/runtime.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 114,1382,2269
+apps/help/wren-examples.test.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 34,387-395
+sdk/gui/internal/widgets/select-types.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 4,6,8,13,17
+sdk/gui/internal/widgets/text-control.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 9,11,13,15,17,19,21,23,29-31,35-38,53,58,63,68,73,78,83-85,90,95,100,113,122,127,133,139,144,168,177,222,227,234,241,246,251,260
+sdk/wren/generated/gui/toolkit/host.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-905
+shell/file-manager/open-with-dialog.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 11,150-151
+sdk/gui/internal/widgets/select.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 11-13,26,95,112,123,129,134
+sdk/lib/gecko/chrome.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 491,523,538
+sdk/wren/generated/gui/toolkit/WidgetHoverChangeEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-18
+sdk/wren/language/imports.test.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 14-17,50-54
+apps/omnia/article-document.test.ts
+  s_7ce456a9b9bfdf::t_410dd6498d0825 121-124
+sdk/wren/generated/gui/toolkit/SelectChangeEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-14
+sdk/wren/bindings/dispatch.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 90-93,361-375,478-486
+sdk/wren/generated/gui/toolkit/Fieldset.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-14
+sdk/wren/generated/std/time/Date.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 11
+sdk/gui/internal/widgets/radio.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 5-7,9,14
+sdk/wren/generated/gui/toolkit/ImageErrorEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-13
+sdk/system/vnet/internal/wan/consent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 16,85
+sdk/gui/internal/widgets/progress.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 9-11,13,19,37,44,49,54-55
+sdk/gui/internal/widgets/check-control.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 8-10,12,30,35,48-53,58
+sdk/wren/generated/gui/toolkit/ThemeColor.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-52
+sdk/wren/generated/gui/toolkit/Button.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-56
+sdk/wren/generated/gui/toolkit/TextControlEscapeEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-13
+.claude/rules/wren.md
+  s_7ce456a9b9bfdf::t_8b425487e24844 609-642
+sdk/wren/generated/gui/toolkit/TextControlKeySample.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-48
+sdk/wren/generated/gui/toolkit/TextControl.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-127
+sdk/gui/internal/widgets/legend.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 5-7,9
+sdk/wren/generated/gui/toolkit/HoverSample.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-17
+apps/page/driver.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 22,314,319
+sdk/wren/generated/gui/widget-kernel/host.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-15
+sdk/wren/generated/system/dialog/Dialog.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 7,10,195-221
+  s_7ce456a9b9bfdf::t_e5c7a493f8b22c 222
+sdk/wren/bindings/emit-wren.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 103-109,155,170-177,199-204,375-379,488-501,626-642
+sdk/gui/internal/widgets/widget.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 34,37,39,41,43,45,47,61,63,65,81,83,85,87,89,91,93,95,97,99,101,116,118,120,122,124,126,128,130,132,362-366,379,385,390,395,401-408,432-436,460,502,544,553,566-568,573-575,580-582,591,618-620,629,634,702,719,742,747,752,757,762,771,776,781,786,815,820,825,831,859,942,947,952,1009,1014-1016,1021,1169,1174,1209,1351,1356,1436,1441,1454,1505,1548,1553,1578,1738,1743,1748,1763,1768,1797,1829,2011,2016
+sdk/wren/gen/emit-ts.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 28,31,83-84,106-107,111-122,139-142,155,157-164,167,189-191,228-230,239-242,245,256-258,273-277,293-295,297-302,307-313,327-332,342-347,364-370,382-406,472-477,524-525,539-549,558-559,618-656,676-682,684,696-705
+sdk/wren/generated/gui/toolkit/WidgetLinkEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-16
+sdk/gui/internal/widgets/fieldset.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 5-7,9
+sdk/gui/internal/widgets/input.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 6-8,10,17,27,37
+sdk/wren/generated/gui/toolkit/Length.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-43
+sdk/wren/generated/gui/toolkit/Span.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-21
+sdk/wren/generated/gui/toolkit/TextControlBlurValueEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-14
+sdk/gui/internal/widgets/box.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 6-8,10
+sdk/wren/generated/gui/toolkit/TextControlValueEvent.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 1-14
+sdk/wren/generated/system/scripting/bus/host.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 4-5,9-15,17-20
+docs/superpowers/plans/2026-09-23-wren-bindings-generation.md
+  s_7ce456a9b9bfdf::t_8b425487e24844 263-270
+apps/terminal/remote-picker.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 19,157-159,164
+sdk/wren/generated/system/files/host.ts
+  s_7ce456a9b9bfdf::t_8b425487e24844 4-12,16-27,48-70,107-111,114,124-127,132-136,147-150,152-155,172-176,181-185,190,204-207,212,216,230-239,243-252,263-266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d8c45836b2ea5764df86d6392a1ee29ea5ba93f0",
+  "prompts": {},
+  "sessions": {
+    "s_7ce456a9b9bfdf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b20f76e-8418-4846-a110-0040e1ed15c3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

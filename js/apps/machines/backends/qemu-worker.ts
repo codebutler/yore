@@ -227,6 +227,11 @@ function vsockReceive(packet: Uint8Array) {
 let audioRingSize = 0;
 let audioChannels = 2;
 let audioFreq = 48000;
+// yore.machines.audioDebug (passed in init; see qemu-audio-bridge.ts): bytes
+// drained and their peak, reported every 2 s with the ring's head and tail.
+let audioDebugTimer = 0;
+let audioPumped = 0;
+let audioPeak = 0;
 
 function pumpAudio() {
   if (!engine) return;
@@ -243,6 +248,10 @@ function pumpAudio() {
   for (let i = 0; i < n; i++) bytes[i] = heap[base + ((tail + i) % audioRingSize)];
   engine._qemu_wasm_audio_out_set_tail((tail + n) % audioRingSize);
   const pcm = new Int16Array(bytes.buffer, 0, n >> 1);
+  if (audioDebugTimer) {
+    audioPumped += n;
+    for (let i = 0; i < pcm.length; i += 7) audioPeak = Math.max(audioPeak, Math.abs(pcm[i]));
+  }
   self.postMessage({ type: "audio", pcm, freq: audioFreq, channels: audioChannels }, [pcm.buffer]);
 }
 
@@ -960,6 +969,19 @@ async function boot(m) {
     audioFreq = engine._qemu_wasm_audio_out_freq() || 48000;
     audioChannels = engine._qemu_wasm_audio_out_channels() || 2;
     audioTimer = setInterval(pumpAudio, 20);
+    if (m.audioDebug) {
+      audioDebugTimer = setInterval(() => {
+        if (!engine) return;
+        self.postMessage({
+          type: "worker-log",
+          message:
+            `[machines-audio qemu] ring head ${engine._qemu_wasm_audio_out_head()} ` +
+            `tail ${engine._qemu_wasm_audio_out_tail()} of ${audioRingSize}; ` +
+            `pumped ${audioPumped} bytes, peak ${audioPeak} (${audioFreq} Hz x${audioChannels})`,
+        });
+        audioPeak = 0;
+      }, 2000);
+    }
   }
   // vsock /Ctl (#644): poll the tx ring on the same cadence as net — /Ctl is a
   // low-rate request/response channel, but a 33ms latency would gate every
@@ -1091,6 +1113,8 @@ self.onmessage = async (e) => {
       clipTimer = 0;
       if (audioTimer) clearInterval(audioTimer);
       audioTimer = 0;
+      if (audioDebugTimer) clearInterval(audioDebugTimer);
+      audioDebugTimer = 0;
       try {
         engine?._qemu_wasm_input(CTL_PAUSE, 0, 0);
       } catch {}

@@ -20,6 +20,17 @@
 // plain numbers and typed arrays.
 
 import { createMixBus, type AudioMixBus } from "../../../../sdk/platform/audio.ts";
+import { readLocalStorage } from "../../../../sdk/platform/storage.ts";
+
+// localStorage["yore.machines.audioDebug"]="1" narrates the chunks that reach
+// the bridge (sampled: count, frames, peak, the context's clock), prefixed
+// [machines-audio qemu], alongside the worker's ring reports (qemu-worker.ts).
+// "No sound" is then one of: the ring stayed empty (the guest or QEMU made
+// none), the worker never pumped, or chunks arrived and were scheduled.
+function audioDbg(): ((...args: unknown[]) => void) | null {
+  if (readLocalStorage("yore.machines.audioDebug") !== "1") return null;
+  return (...args: unknown[]) => console.log("[machines-audio qemu]", ...args);
+}
 
 /** Schedule chunks no more than this far ahead; also the first-chunk pad (s). */
 const START_PAD_S = 0.02;
@@ -34,6 +45,8 @@ export function createAudioBridge(): QemuAudioBridge {
   let destroyed = false;
   let cursor = 0; // next chunk start, in AudioContext time
   const bus: AudioMixBus = createMixBus();
+  const dbg = audioDbg();
+  let chunks = 0;
 
   return {
     deliver(pcm, freq, channels) {
@@ -50,6 +63,11 @@ export function createAudioBridge(): QemuAudioBridge {
       const at = Math.max(cursor, (now ?? 0) + START_PAD_S);
       const dur = bus.scheduleMultiChannel(chans, freq, at);
       if (dur) cursor = at + dur;
+      if (dbg && chunks++ % 25 === 0) {
+        let peak = 0;
+        for (let i = 0; i < pcm.length; i += 7) peak = Math.max(peak, Math.abs(pcm[i]!));
+        dbg(`chunk ${chunks}: ${frames} frames @${freq}, peak ${peak}, now ${now}, scheduled ${dur}`);
+      }
     },
     destroy() {
       if (destroyed) return;

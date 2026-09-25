@@ -35,6 +35,7 @@ import { registerVmName } from "../../../vnet/vm-names.ts";
 import { getInstalledImage } from "../image-store.ts";
 import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.ts";
 import { mouseDbg } from "./mouse-debug.ts";
+import { readLocalStorage } from "../../../../sdk/platform/storage.ts";
 import { qcodeForKeyEvent } from "./qemu-keymap.ts";
 import { mountGuestScreen } from "./screen.ts";
 import type { Box } from "../../../../sdk/gui/toolkit.ts";
@@ -594,6 +595,8 @@ export const qemuBackend: Backend = {
         media,
         net: !!config.net,
         ctlVsock: !!config.ctlVsock,
+        // The worker cannot read localStorage; qemu-audio-bridge.ts names the flag.
+        audioDebug: readLocalStorage("yore.machines.audioDebug") === "1",
         chrSlots,
         // The HMP monitor slot: insertCd/ejectCd drive `eject -f`/`change` by
         // writing into this chardev's guest-bound ring (#641).

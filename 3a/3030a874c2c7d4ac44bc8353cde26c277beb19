@@ -1,0 +1,23 @@
+docs/app-isolation.md
+  s_1e639fb36e2314::t_a9f66a5f1c6269 243
+sdk/system/scripting/dictionary.ts
+  s_1e639fb36e2314::t_67a763e92afcb4 344,364
+sdk/system/scripting/internal/dictionary-model.ts
+  s_1e639fb36e2314::t_9ae08adeb9ccaf 116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3a3030a874c2c7d4ac44bc8353cde26c277beb19",
+  "prompts": {},
+  "sessions": {
+    "s_1e639fb36e2314": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6430d129-b616-4a7f-89a5-4b41c8b209a0",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

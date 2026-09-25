@@ -8,13 +8,14 @@ import { Widget } from "./Widget.ts";
 export const Label = defineClass("Label", {
   module: "gui/toolkit",
   wire: "gui/toolkit.Label",
-  description: "A line (or paragraph) of text.",
+  description:
+    'Text in a block: a string, or runs composed like widgets — `new Label("Saved ", run("report.txt").bold(), " — ", run("3 warnings").color(Color.warning))`.',
   docs: "",
   extends: Widget,
   constructors: {
     new: ctor(
-      { text: t.optional(t.string), kind: t.optional(t.enum(["label", "text-run"])) },
-      "Makes a label with its text.",
+      { parts: t.optional(t.oneOf(t.string, t.list(t.string))) },
+      "Makes a label from its text: strings and runs, in order.",
       { host: true },
     ),
   },

@@ -12,6 +12,7 @@ import { RightClickSample } from "./RightClickSample.ts";
 import { ThemeColor } from "./ThemeColor.ts";
 import { WidgetFocusChangeEvent } from "./WidgetFocusChangeEvent.ts";
 import { WidgetHoverChangeEvent } from "./WidgetHoverChangeEvent.ts";
+import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 import { WidgetResizeEvent } from "./WidgetResizeEvent.ts";
 import { WidgetWheelEvent } from "./WidgetWheelEvent.ts";
@@ -23,9 +24,11 @@ export const Widget = defineClass("Widget", {
   docs: 'A widget is made with its own class (`Button.new("OK")`, `Column.new()`); these members are every widget\'s. Setters return the widget, so a tree reads as one chain.',
   extends: WidgetNode,
   props: {
-    text: prop(t.string, "Sets the text the widget shows.", {
-      wren: { get: "return this.getText()", set: "this.text(value)" },
-    }),
+    text: prop(
+      t.oneOf(t.string, t.list(t.string)),
+      'The widget\'s text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.',
+      { wren: { get: "return this.getText()", set: "this.text(value)" } },
+    ),
     hidden: prop(
       t.bool,
       "Hides the widget (or shows it again, given false). A hidden widget takes no space.",
@@ -59,8 +62,17 @@ export const Widget = defineClass("Widget", {
         docs: '```wren\nimport "gui/toolkit" for Column, Label\nvar list = Column.new().children([Label.new("one"), Label.new("two")])\n```',
       },
     ),
-    text: method({ value: t.string }, t.void, "Sets the text the widget shows.", { fluent: true }),
-    getText: method({}, t.string, 'The text the widget shows ("" when it has none).'),
+    text: method(
+      { value: t.oneOf(t.string, t.list(t.string)) },
+      t.void,
+      'The widget\'s text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.',
+      { fluent: true },
+    ),
+    getText: method(
+      {},
+      t.string,
+      'The text the widget shows, without its styling ("" when it has none).',
+    ),
     tooltip: method(
       { value: t.string },
       t.void,
@@ -400,6 +412,10 @@ export const Widget = defineClass("Widget", {
     ),
   },
   events: {
+    Link: event(
+      { e: t.value(WidgetLinkEvent) },
+      "Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.",
+    ),
     Click: event(
       { e: t.value(PressSample) },
       "The user clicked the widget (or pressed Enter or Space on it).",

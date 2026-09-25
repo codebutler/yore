@@ -9,7 +9,7 @@
 // the same id, so anyone holding the id keeps working when their file
 // gets moved or renamed.
 //
-// IDB schema (version 3):
+// IDB schema (version 4):
 //   db:           'yore-vfs'
 //   objectStore:  'files', keyPath: 'id'
 //   indexes:
@@ -18,20 +18,32 @@
 //   objectStore:  'versions', keyPath: 'vid' (autoIncrement)
 //   indexes:
 //     byRecord      → recordId            (all versions of a record)
+//   objectStore:  'sessions', keyPath: 'sid'        (v4)
+//   indexes:
+//     byRecord      → recordId            (all sessions on a record)
+//   objectStore:  'versionState', keyPath: 'recordId' (v4 — burst bookkeeping)
 //
 // ── Version history (issue #59) ──────────────────────────────────
-// Every content-changing overwrite of an existing record (write /
-// writeById / patchById — patch routes through write) snapshots the
-// *prior* record into `versions` before the put, in the same tx:
-//   { vid, recordId, ts, size, snapshot }
+// A content-changing overwrite of an existing record (write / writeById /
+// patchById — patch routes through write) MAY snapshot the *prior* record
+// into `versions` before the put, in the same tx:
+//   { vid, recordId, ts, size, snapshot, session, reason, label }
 // ts is the prior record's modifiedAt (when that content was authored),
 // size its payload byte count, snapshot the full prior record (Blobs
-// structured-clone into IDB). New records create no version; metadata
-// writes (rename/move/icon/x/y) don't either — see contentChanged() in
-// versions-policy.js, which also owns the retention pruning run after
-// each capture. Records opt out with `versioning: false`. Deleting a
-// record (remove / clobbering move/rename) purges its versions; Trash
-// is a plain move, so a trashed record's history rides along for free.
+// structured-clone into IDB), session the session whose write produced
+// it. Whether it does is the burst policy (versions-policy.ts): a burst of
+// writes by one session keeps only its pre-burst state. Explicit moments
+// always keep one — a session opening/closing, a rename/move, a restore,
+// checkpoint(). The capture engine is version-ledger.ts, run here over an
+// IDB-backed store. New records create no version; metadata writes (icon,
+// x/y) don't either — see contentChanged(). Records opt out with
+// `versioning: false`. Deleting a record (remove / clobbering
+// move/rename) purges its versions and sessions; Trash is a plain move,
+// so a trashed record's history rides along for free.
+//
+// Sessions (`sessions` store) record who worked on a file: one app (one
+// window, or one script/source) from open to close, several possibly at
+// once. See versions-policy.ts SessionRow.
 //
 // Record shape:
 //   { id, parentId, name, type, modifiedAt, ...payload }
@@ -76,7 +88,28 @@
 // is resolved from a path→id map built in depth order. The root inode
 // (id: ROOT_ID, parentId: null, name: '') is always inserted first.
 
-import { contentChanged, payloadSize, pruneVersions } from "./versions-policy.ts";
+import type {
+  CaptureReason,
+  RecordVersionState,
+  SessionParticipantRow,
+  SessionRow,
+} from "./versions-policy.ts";
+import {
+  addParticipants,
+  beginSession,
+  captureLive,
+  endSession,
+  labelVersion,
+  pruneRecord,
+  recordWrite,
+  resolveWriteSession,
+  sweepSessions,
+  type LedgerRecord,
+  type LedgerStore,
+  type LedgerVersion,
+} from "./version-ledger.ts";
+import { contentChanged } from "./versions-policy.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
 import type { FileEntry } from "./entries.ts";
 
 // A stored files-store row: any FileEntry payload plus the invariants
@@ -111,6 +144,12 @@ export type VersionRow = {
   size: number;
   /** The file's record as it was. */
   snapshot: UserRecord;
+  /** The id of the session whose work it is (null when unknown). */
+  session?: string | null;
+  /** Why it was kept: "burst", "open", "close", "checkpoint", "rename", "restore". */
+  reason?: string;
+  /** Its name, when someone named it (named versions are kept for good). */
+  label?: string | null;
 };
 
 // What listVersionsById returns per version (metadata only — the
@@ -129,6 +168,69 @@ export type VersionListRow = {
   size: number;
   /** The file's type then. */
   type?: string;
+  /** The id of the session whose work it is (null when unknown). */
+  session?: string | null;
+  /** Why it was kept: "burst", "open", "close", "checkpoint", "rename", "restore". */
+  reason?: string;
+  /** Its name, when someone named it (named versions are kept for good). */
+  label?: string | null;
+};
+
+/**
+ * One app's time with a file, from opening it to closing it.
+ *
+ * A document window is one; a script or Filer writing the file outside any
+ * window gets one per source that ends after a few quiet minutes. Several
+ * may overlap on one file.
+ *
+ * @wren-name FileSessionInfo
+ */
+export type SessionInfo = {
+  /** The session's id (a version's `session` names it). */
+  sid: string;
+  /** The id of the file. */
+  recordId: string;
+  /** The app (or script source) that had the file open. */
+  app: string;
+  /** True when no window opened it: writes from a script, Filer, a neighbor. */
+  implicit: boolean;
+  /** When it opened, in milliseconds since 1970. */
+  startedAt: number;
+  /** When it closed (null while it is still open). */
+  endedAt: number | null;
+  /** How it ended: "close", "quiet" (an implicit session), or "crash" (its tab went away). */
+  endReason?: string;
+  /** When it last changed the file (null if it never did). */
+  lastWriteAt: number | null;
+  /** How many times it changed the file. */
+  writes: number;
+  /** The version holding the file as it was when the session opened (null: none). */
+  openVid: number | null;
+  /** The version holding the file as it was when the session closed (null: none yet). */
+  closeVid: number | null;
+  /** Who took part: this user, and anyone who joined a shared session. */
+  participants: SessionParticipant[];
+};
+
+/** Someone who took part in a session. */
+export type SessionParticipant = {
+  /** Their screen name. */
+  name: string;
+  /** Their public key, when known. */
+  pubkey?: string | null;
+};
+
+// How a write names its session and source (files.ts builds it).
+export type WriteCtx = {
+  /** The session id the caller named, or found for its window. */
+  session?: string | null;
+  /** The session for a record id (a window's open sessions). */
+  sessionFor?: (recordId: string) => string | undefined;
+  /** Who is writing when no session is named: an app id or "script". */
+  source?: string;
+  /** An explicit moment (restore): always keep the prior state. */
+  force?: boolean;
+  reason?: CaptureReason;
 };
 
 // v1 (pre-inode) record shape, seen only inside the upgrade migration.
@@ -142,12 +244,28 @@ type V1Record = {
 };
 
 const DB_NAME = "yore-vfs";
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const STORE = "files";
 const INDEX_PARENT = "byParent";
 const INDEX_PARENT_NAME = "byParentName";
 const VERSIONS = "versions";
 const INDEX_BY_RECORD = "byRecord";
+const SESSIONS = "sessions";
+const STATE = "versionState";
+const ALL_STORES = [STORE, VERSIONS, SESSIONS, STATE];
+
+// This page's id: its explicit sessions carry it, and it holds a Web Lock
+// named after it for its lifetime, so a later boot can tell a session whose
+// tab is gone (crashed, reloaded without closing) from one still open in
+// another tab.
+const TAB_ID = newId();
+const TAB_LOCK_PREFIX = "yore.files.tab.";
+
+// `localStorage["yore.files.versionsDebug"]="1"` traces every capture
+// decision, session open/close and sweep as `[vfs-versions]`.
+function dbg(...args: unknown[]) {
+  if (readLocalStorage("yore.files.versionsDebug") === "1") console.log("[vfs-versions]", ...args);
+}
 
 // Well-known root id for the userFS mount. Records whose parentId is
 // ROOT_ID live at the top of the writable subtree (sub-path '/<name>').
@@ -213,6 +331,15 @@ function upgradeFn(e: IDBVersionChangeEvent) {
   if (!db.objectStoreNames.contains(VERSIONS)) {
     const versions = db.createObjectStore(VERSIONS, { keyPath: "vid", autoIncrement: true });
     versions.createIndex(INDEX_BY_RECORD, "recordId", { unique: false });
+  }
+  // v4: sessions + per-record burst state. Existing versions keep their
+  // rows; they simply carry no session/reason/label.
+  if (!db.objectStoreNames.contains(SESSIONS)) {
+    const sessions = db.createObjectStore(SESSIONS, { keyPath: "sid" });
+    sessions.createIndex(INDEX_BY_RECORD, "recordId", { unique: false });
+  }
+  if (!db.objectStoreNames.contains(STATE)) {
+    db.createObjectStore(STATE, { keyPath: "recordId" });
   }
 }
 
@@ -281,7 +408,7 @@ async function tx<T>(
 ): Promise<T> {
   const db = await openDB();
   return new Promise<T>((resolve, reject) => {
-    const t = db.transaction([STORE, VERSIONS], mode);
+    const t = db.transaction(ALL_STORES, mode);
     const store = t.objectStore(STORE);
     let result: T;
     Promise.resolve(fn(store, t))
@@ -372,40 +499,142 @@ async function withPath<T extends { id: string; parentId: string | null; name: s
 
 // ── Version capture / purge (same-tx as the triggering mutation) ────
 
-// Snapshot `prior` into the versions store if overwriting it with
-// `next` counts as a content change, then prune per the retention
-// policy. No-op for folders, opted-out records, and metadata writes.
-async function maybeCaptureVersion(
-  t: IDBTransaction,
-  prior: UserRecord | null | undefined,
-  next: FileEntry,
-) {
-  if (!prior || prior.type === "folder") return;
-  if (prior.versioning === false || next?.versioning === false) return;
-  if (!contentChanged(prior, next)) return;
-  const versions = t.objectStore(VERSIONS);
-  await reqAsync(
-    versions.add({
-      recordId: prior.id,
-      ts: prior.modifiedAt || Date.now(),
-      size: payloadSize(prior),
-      snapshot: { ...prior },
-    }),
-  );
-  const all = await reqAsync<VersionRow[]>(versions.index(INDEX_BY_RECORD).getAll(prior.id));
-  const drop = pruneVersions(
-    all.map((v) => ({ vid: v.vid, ts: v.ts, size: v.size })),
-    Date.now(),
-  );
-  for (const vid of drop) await reqAsync(versions.delete(vid));
+// The version ledger's store over one transaction.
+function ledger(t: IDBTransaction): LedgerStore {
+  const versions = () => t.objectStore(VERSIONS);
+  const sessions = () => t.objectStore(SESSIONS);
+  const state = () => t.objectStore(STATE);
+  return {
+    newId,
+    getState: (id) => reqAsync<RecordVersionState | undefined>(state().get(id)),
+    putState: async (row) => void (await reqAsync(state().put(row))),
+    addVersion: async (row) => (await reqAsync(versions().add(row))) as number,
+    getVersion: (vid) => reqAsync<LedgerVersion | undefined>(versions().get(vid)),
+    putVersion: async (row) => void (await reqAsync(versions().put(row))),
+    deleteVersion: async (vid) => void (await reqAsync(versions().delete(vid))),
+    versionMeta: async (id) => {
+      const all = await reqAsync<LedgerVersion[]>(versions().index(INDEX_BY_RECORD).getAll(id));
+      return all.map((v) => ({
+        vid: v.vid,
+        ts: v.ts,
+        size: v.size,
+        label: v.label ?? null,
+        session: v.session ?? null,
+      }));
+    },
+    getSession: (sid) => reqAsync<SessionRow | undefined>(sessions().get(sid)),
+    putSession: async (row) => void (await reqAsync(sessions().put(row))),
+    deleteSession: async (sid) => void (await reqAsync(sessions().delete(sid))),
+    sessionsOf: (id) => reqAsync<SessionRow[]>(sessions().index(INDEX_BY_RECORD).getAll(id)),
+  };
 }
 
-// Drop every version of a record — called wherever the record itself is
-// deleted (remove/removeById and clobbering move/renameById).
+// Account for an overwrite (or a create) in the version ledger, before the
+// put. `prior` is null for a create.
+async function accountWrite(
+  t: IDBTransaction,
+  prior: UserRecord | null | undefined,
+  next: FileEntry & { id: string; modifiedAt: number },
+  ctx: WriteCtx | undefined,
+) {
+  if (prior?.type === "folder" || next.type === "folder") return;
+  // Records that keep no history (disc images, progressive downloads)
+  // stay out of the ledger entirely; so do metadata-only writes.
+  if (next.versioning === false) return;
+  if (prior && !contentChanged(prior, next)) return;
+  const store = ledger(t);
+  const now = next.modifiedAt;
+  const source =
+    ctx?.source ||
+    (typeof next.creator === "string" && next.creator) ||
+    (typeof prior?.creator === "string" && prior.creator) ||
+    "unknown";
+  const session = await resolveWriteSession(store, next.id, {
+    sid: ctx?.session ?? ctx?.sessionFor?.(next.id) ?? null,
+    source,
+    now,
+    tab: TAB_ID,
+  });
+  const r = await recordWrite(store, prior as LedgerRecord | null, next as LedgerRecord, {
+    session,
+    now,
+    force: ctx?.force,
+    reason: ctx?.reason,
+  });
+  dbg("write", next.id, session.app, session.implicit ? "implicit" : "explicit", {
+    captured: r.captured,
+  });
+}
+
+// Drop every version, session and burst state of a record — called
+// wherever the record itself is deleted (remove/removeById and clobbering
+// move/renameById).
 async function purgeVersions(t: IDBTransaction, recordId: string) {
   const versions = t.objectStore(VERSIONS);
   const keys = await reqAsync(versions.index(INDEX_BY_RECORD).getAllKeys(recordId));
   for (const k of keys) await reqAsync(versions.delete(k));
+  const sessions = t.objectStore(SESSIONS);
+  const sids = await reqAsync(sessions.index(INDEX_BY_RECORD).getAllKeys(recordId));
+  for (const k of sids) await reqAsync(sessions.delete(k));
+  await reqAsync(t.objectStore(STATE).delete(recordId));
+}
+
+// Hold this tab's lock for the page's lifetime (see TAB_ID); resolves once
+// it is granted. Browsers without Web Locks report no liveness.
+let tabLock: Promise<boolean> | null = null;
+function holdTabLock(): Promise<boolean> {
+  if (tabLock) return tabLock;
+  tabLock = new Promise((resolve) => {
+    const locks = globalThis.navigator?.locks;
+    if (!locks) return resolve(false);
+    locks
+      .request(TAB_LOCK_PREFIX + TAB_ID, () => {
+        resolve(true);
+        return new Promise<void>(() => {});
+      })
+      .catch(() => resolve(false));
+  });
+  return tabLock;
+}
+
+async function aliveTabs(): Promise<Set<string> | null> {
+  const locks = globalThis.navigator?.locks;
+  if (!locks || !(await holdTabLock())) return null;
+  const q = await locks.query();
+  const out = new Set<string>();
+  for (const l of q.held ?? []) {
+    if (l.name?.startsWith(TAB_LOCK_PREFIX)) out.add(l.name.slice(TAB_LOCK_PREFIX.length));
+  }
+  return out;
+}
+
+function listRow(v: LedgerVersion): VersionListRow {
+  return {
+    vid: v.vid,
+    ts: v.ts,
+    size: v.size,
+    type: v.snapshot?.type,
+    session: v.session ?? null,
+    reason: v.reason ?? "legacy",
+    label: v.label ?? null,
+  };
+}
+
+function sessionInfo(row: SessionRow): SessionInfo {
+  return {
+    sid: row.sid,
+    recordId: row.recordId,
+    app: row.app,
+    implicit: row.implicit,
+    startedAt: row.startedAt,
+    endedAt: row.endedAt,
+    ...(row.endReason ? { endReason: row.endReason } : {}),
+    lastWriteAt: row.lastWriteAt,
+    writes: row.writes,
+    openVid: row.openVid,
+    closeVid: row.closeVid,
+    participants: row.participants.map((p) => ({ ...p })),
+  };
 }
 
 // ── Public API ────────────────────────────────────────────────────────
@@ -420,6 +649,28 @@ export const userFS = {
     // inode). Safe every boot: only removes name:"" under ROOT_ID, never
     // the root inode itself (parentId: null).
     await this.purgePhantomRootChildren();
+    await this.sweepSessions();
+  },
+
+  // End sessions nobody closed: a tab that crashed or reloaded with a
+  // document open, an implicit session gone quiet.
+  async sweepSessions() {
+    const alive = await aliveTabs();
+    return tx("readwrite", async (store, t) => {
+      const all = await reqAsync<SessionRow[]>(
+        t.objectStore(SESSIONS).index(INDEX_BY_RECORD).getAll(),
+      );
+      const open = all.filter((s) => s.endedAt === null);
+      if (!open.length) return [];
+      const ended = await sweepSessions(ledger(t), open, {
+        now: Date.now(),
+        aliveTabs: alive,
+        liveOf: async (id) =>
+          ((await reqAsync<UserRecord | undefined>(store.get(id))) as LedgerRecord) ?? null,
+      });
+      if (ended.length) dbg("sweep", ended);
+      return ended;
+    });
   },
 
   async purgePhantomRootChildren() {
@@ -480,7 +731,7 @@ export const userFS = {
   // basename("/") is "" and findChildByName(ROOT, "") misses the root
   // itself, so a naive write would mint a phantom empty-named sibling
   // under ROOT (Filer's blank Home row / Home>Home tree nesting).
-  async write(subPath: string, record: object) {
+  async write(subPath: string, record: object, ctx?: WriteCtx) {
     return tx("readwrite", async (store, t) => {
       if (!subPath || subPath === "/") {
         const existing = await reqAsync<UserRecord | undefined>(store.get(ROOT_ID));
@@ -493,7 +744,6 @@ export const userFS = {
           name: "",
           modifiedAt: Date.now(),
         };
-        if (existing) await maybeCaptureVersion(t, existing, full);
         await reqAsync(store.put(full));
         return { ...full, path: "/" };
       }
@@ -513,7 +763,7 @@ export const userFS = {
         name,
         modifiedAt: Date.now(),
       };
-      if (existing) await maybeCaptureVersion(t, existing, full);
+      await accountWrite(t, existing, full, ctx);
       await reqAsync(store.put(full));
       return { ...full, path: subPath };
     });
@@ -531,9 +781,9 @@ export const userFS = {
     return this.write(subPath, { type: "folder", ...init });
   },
 
-  async patch(subPath: string, partial: object) {
+  async patch(subPath: string, partial: object, ctx?: WriteCtx) {
     const existing = await this.read(subPath);
-    return this.write(subPath, { ...existing, ...partial });
+    return this.write(subPath, { ...existing, ...partial }, ctx);
   },
 
   async remove(subPath: string) {
@@ -572,6 +822,9 @@ export const userFS = {
         name: dstName,
         modifiedAt: Date.now(),
       };
+      // A rename or move is a moment worth a version (the state it had
+      // under its old name).
+      if (rec.type !== "folder") await captureLive(ledger(t), rec, "rename", updated.modifiedAt);
       await reqAsync(store.put(updated));
       return { ...updated, path: dstSubPath };
     });
@@ -595,7 +848,7 @@ export const userFS = {
 
   // Update the record at `id` with `record`'s fields. Keeps the
   // existing parentId/name (use renameById to change those).
-  async writeById(id: string, record: object) {
+  async writeById(id: string, record: object, ctx?: WriteCtx) {
     return tx("readwrite", async (store, t) => {
       const existing = await reqAsync<UserRecord | undefined>(store.get(id));
       if (!existing) throw new Error("ENOENT: id " + id);
@@ -606,13 +859,13 @@ export const userFS = {
         name: existing.name,
         modifiedAt: Date.now(),
       };
-      await maybeCaptureVersion(t, existing, next);
+      await accountWrite(t, existing, next, ctx);
       await reqAsync(store.put(next));
       return withPath(store, next);
     });
   },
 
-  async patchById(id: string, partial: object) {
+  async patchById(id: string, partial: object, ctx?: WriteCtx) {
     return tx("readwrite", async (store, t) => {
       const existing = await reqAsync<UserRecord | undefined>(store.get(id));
       if (!existing) throw new Error("ENOENT: id " + id);
@@ -620,7 +873,7 @@ export const userFS = {
       // Ignore parentId/name overrides via patchById — use renameById.
       next.parentId = existing.parentId;
       next.name = existing.name;
-      await maybeCaptureVersion(t, existing, next);
+      await accountWrite(t, existing, next, ctx);
       await reqAsync(store.put(next));
       return withPath(store, next);
     });
@@ -672,6 +925,7 @@ export const userFS = {
         name: nextName,
         modifiedAt: Date.now(),
       };
+      if (rec.type !== "folder") await captureLive(ledger(t), rec, "rename", updated.modifiedAt);
       await reqAsync(store.put(updated));
       return withPath(store, updated);
     });
@@ -687,12 +941,20 @@ export const userFS = {
         t.objectStore(VERSIONS).index(INDEX_BY_RECORD).getAll(id),
       );
       return all
-        .map((v) => ({ vid: v.vid, ts: v.ts, size: v.size, type: v.snapshot?.type }))
+        .map((v) => ({
+          vid: v.vid,
+          ts: v.ts,
+          size: v.size,
+          type: v.snapshot?.type,
+          session: v.session ?? null,
+          reason: v.reason ?? "legacy",
+          label: v.label ?? null,
+        }))
         .sort((a, b) => b.ts - a.ts || b.vid - a.vid);
     });
   },
 
-  // Full version row ({ vid, recordId, ts, size, snapshot }) or null.
+  // Full version row ({ vid, recordId, ts, size, snapshot, … }) or null.
   async readVersionById(id: string, vid: number): Promise<VersionRow | null> {
     return tx("readonly", async (_store, t) => {
       const v = await reqAsync<VersionRow | undefined>(t.objectStore(VERSIONS).get(vid));
@@ -708,10 +970,10 @@ export const userFS = {
   },
 
   // Restore a version's content onto the live record. Routes through
-  // writeById, so the current state is itself captured as a new version
-  // first — restore is always undoable. Identity/location fields stay
-  // current (restore changes content, not where the file lives).
-  async restoreVersionById(id: string, vid: number) {
+  // writeById as an explicit moment, so the current state is kept as a
+  // version first — restore is always undoable. Identity/location fields
+  // stay current (restore changes content, not where the file lives).
+  async restoreVersionById(id: string, vid: number, ctx?: WriteCtx) {
     const version = await this.readVersionById(id, vid);
     if (!version) throw new Error("ENOENT: version " + vid + " of id " + id);
     const cur = await this.readById(id);
@@ -722,7 +984,84 @@ export const userFS = {
       if (curRec[k] !== undefined) next[k] = curRec[k];
       else delete next[k];
     }
-    return this.writeById(id, next);
+    return this.writeById(id, next, { ...ctx, force: true, reason: "restore" });
+  },
+
+  // Keep the live state as a version now (optionally named). Returns the
+  // version's metadata, or null for a record that keeps no history.
+  async checkpointById(id: string, label?: string | null): Promise<VersionListRow | null> {
+    return tx("readwrite", async (store, t) => {
+      const rec = await reqAsync<UserRecord | undefined>(store.get(id));
+      if (!rec) throw new Error("ENOENT: id " + id);
+      if (rec.type === "folder") return null;
+      const l = ledger(t);
+      const vid = await captureLive(l, rec as LedgerRecord, "checkpoint", Date.now(), label);
+      if (vid == null) return null;
+      const v = (await l.getVersion(vid))!;
+      dbg("checkpoint", id, vid, label ?? "");
+      return listRow(v);
+    });
+  },
+
+  // Name (or with "" un-name) a version.
+  async labelVersionById(id: string, vid: number, label: string) {
+    return tx("readwrite", async (_store, t) => {
+      const v = await labelVersion(ledger(t), id, vid, label, Date.now());
+      if (!v) throw new Error("ENOENT: version " + vid + " of id " + id);
+      return listRow(v);
+    });
+  },
+
+  // ── Sessions ──
+
+  async beginSessionById(
+    id: string,
+    opts: { app: string; participants?: SessionParticipantRow[] },
+  ): Promise<SessionInfo> {
+    return tx("readwrite", async (store, t) => {
+      const rec = await reqAsync<UserRecord | undefined>(store.get(id));
+      if (!rec) throw new Error("ENOENT: id " + id);
+      const row = await beginSession(ledger(t), rec as LedgerRecord, {
+        app: opts.app,
+        now: Date.now(),
+        tab: TAB_ID,
+        participants: opts.participants,
+      });
+      dbg("begin", id, opts.app, row.sid, "open vid", row.openVid);
+      return sessionInfo(row);
+    });
+  },
+
+  async endSession(sid: string): Promise<SessionInfo | null> {
+    return tx("readwrite", async (store, t) => {
+      const l = ledger(t);
+      const row = await l.getSession(sid);
+      if (!row) return null;
+      const rec = await reqAsync<UserRecord | undefined>(store.get(row.recordId));
+      const ended = await endSession(l, sid, (rec as LedgerRecord) ?? null, { now: Date.now() });
+      dbg("end", row.recordId, row.app, sid, "close vid", ended?.closeVid);
+      if (ended) await pruneRecord(l, row.recordId, Date.now());
+      return ended ? sessionInfo(ended) : null;
+    });
+  },
+
+  async addSessionParticipants(sid: string, people: SessionParticipantRow[]) {
+    return tx("readwrite", async (_store, t) => addParticipants(ledger(t), sid, people));
+  },
+
+  async getSession(sid: string): Promise<SessionInfo | null> {
+    return tx("readonly", async (_store, t) => {
+      const row = await ledger(t).getSession(sid);
+      return row ? sessionInfo(row) : null;
+    });
+  },
+
+  // Newest-first sessions on a record.
+  async listSessionsById(id: string): Promise<SessionInfo[]> {
+    return tx("readonly", async (_store, t) => {
+      const rows = await ledger(t).sessionsOf(id);
+      return rows.map(sessionInfo).sort((a, b) => b.startedAt - a.startedAt);
+    });
   },
 
   // Root inode is well-known.

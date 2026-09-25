@@ -16,7 +16,14 @@ import {
   resolveWidgetStyle,
   type WidgetPaintContext,
 } from "./widget-defaults.ts";
-import type { LayoutState, PaintState, Rect, TypographyState, WidgetId } from "./types.ts";
+import type {
+  LayoutState,
+  PaintState,
+  Rect,
+  StyledTextState,
+  TypographyState,
+  WidgetId,
+} from "./types.ts";
 import { windowFramePartPresentation, type WindowFrameOptions } from "./window-frame-contract.ts";
 
 export interface SceneLayoutEnvironment {
@@ -33,6 +40,7 @@ export interface SceneLayoutEnvironment {
     text: string,
     style: TypographyState,
     width?: number,
+    styled?: StyledTextState | null,
   ) => { width: number; height: number };
   readonly scrollOffset?: (id: WidgetId) => { left: number; top: number } | undefined;
   readonly imageSize?: (id: WidgetId) => { width: number; height: number } | undefined;
@@ -60,6 +68,8 @@ export interface LaidOutNode {
   readonly layout: LayoutState;
   readonly paint: PaintState;
   readonly text: string | null;
+  /** Styled ranges over `text`, when the widget's text is styled. */
+  readonly styledText: StyledTextState | null;
   readonly hovered: boolean;
   readonly focusVisible: boolean;
   readonly frameCollapsed: boolean;
@@ -399,6 +409,7 @@ export class SceneLayout {
           layout: resolved.layout,
           paint,
           text,
+          styledText: text === null ? null : (node.state.content.styledText ?? null),
           hovered: interaction?.hovered ?? false,
           focusVisible: interaction?.focusVisible ?? false,
           frameCollapsed: environment.frameCollapsed ?? false,
@@ -482,11 +493,13 @@ export class SceneLayout {
             node.kind === "checkbox" || node.kind === "radio"
               ? CHECK_CONTROL_DEFAULTS.size + (resolved.layout.gap ?? CHECK_CONTROL_DEFAULTS.gap)
               : 0;
-          measureLeaf(id, box, ["text", text, paint.typography, lead], (width) => {
+          const styled = node.state.content.styledText ?? null;
+          measureLeaf(id, box, ["text", text, paint.typography, lead, styled], (width) => {
             const measured = environment.measureText(
               text,
               paint.typography!,
               width === undefined ? undefined : Math.max(0, width - lead),
+              styled,
             );
             return {
               width: measured.width + lead,
@@ -610,8 +623,14 @@ export class SceneLayout {
             style.text,
             style.paint.typography!,
             contentRect.width,
+            style.styledText,
           );
-          const natural = environment.measureText(style.text, style.paint.typography!);
+          const natural = environment.measureText(
+            style.text,
+            style.paint.typography!,
+            undefined,
+            style.styledText,
+          );
           // Paragraph measurement reports the longest painted line. The
           // anonymous flex item still owns its allocated wrapping width, or a
           // second measure/draw at the longest-line width could rewrap.
@@ -680,6 +699,7 @@ export class SceneLayout {
             style.text,
             style.paint.typography!,
             contentRect.width,
+            style.styledText,
           );
           const offset =
             (contentRect.height - height) * (style.layout.verticalAlignment === "middle" ? 0.5 : 1);

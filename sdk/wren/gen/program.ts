@@ -538,14 +538,26 @@ export function readProgram(
       });
     }
     if (bools.length) parts.push({ k: "bool" });
-    if (objects.length === 1) {
-      const one = mapType(objects[0]!, ctx, depth + 1);
+    // Arrays and classes are alternatives of their own (`string | Run |
+    // (string | Run)[]`); a class not generated yet (g1-deferred.ts) drops
+    // out, so the union widens when its class lands.
+    const isClassType = (t: ts.Type) =>
+      !!(t.getSymbol()?.declarations ?? []).some((d) => ts.isClassDeclaration(d));
+    for (const t of objects.filter((o) => checker.isArrayType(o) || isClassType(o))) {
+      if (isClassType(t) && isDeferred(t.getSymbol()!.name)) continue;
+      const one = mapType(t, ctx, depth + 1);
       if (!one) return null;
       parts.push(one);
-    } else if (objects.length > 1) {
-      if (objects.every(isBytes)) parts.push({ k: "bytes", native: "Uint8Array" });
+    }
+    const shaped = objects.filter((o) => !checker.isArrayType(o) && !isClassType(o));
+    if (shaped.length === 1) {
+      const one = mapType(shaped[0]!, ctx, depth + 1);
+      if (!one) return null;
+      parts.push(one);
+    } else if (shaped.length > 1) {
+      if (shaped.every(isBytes)) parts.push({ k: "bytes", native: "Uint8Array" });
       else {
-        const alias = owningAlias(whole, objects);
+        const alias = owningAlias(whole, shaped);
         if (!alias)
           return fail(
             `the union ${checker.typeToString(whole)} mixes object types that no one type alias names: name the union.`,
@@ -1027,7 +1039,9 @@ export function readProgram(
       ir.props.push({
         name,
         tsName: name,
-        type: type.k === "bool" || type.k === reader.returns.k ? type : reader.returns,
+        // What the setter takes (a Label's text: a String or a List of
+        // strings, later runs), which may be wider than what reads back.
+        type,
         readOnly: false,
         sugar: { get: reader.name, set: fn.name },
         description: fn.description,
@@ -1105,8 +1119,25 @@ export function readProgram(
       const tsName = paramName(p);
       const pWhere = `${where}(${tsName})`;
       if (p.dotDotDotToken) {
-        problems.push(`${pWhere}: a rest parameter cannot be generated.`);
-        ok = false;
+        // `...parts: T[]`: Wren has no rest parameters, so it takes one T or
+        // a List of them (`Label.new("hi")`, `Label.new(["Saved ", r])`).
+        const restType = checker.getTypeAtLocation(p);
+        const elem = checker.isArrayType(restType)
+          ? checker.getTypeArguments(restType as ts.TypeReference)[0]
+          : undefined;
+        const one = elem && mapType(elem, { where: pWhere, position: "param" });
+        if (!one) {
+          if (!elem) problems.push(`${pWhere}: a rest parameter must be an array.`);
+          ok = false;
+          continue;
+        }
+        const alternatives = one.k === "oneOf" ? one.of : [one];
+        params.push({
+          name: tags.paramNames.get(tsName) ?? tsName,
+          tsName,
+          type: { k: "oneOf", of: [...alternatives, { k: "list", of: one }], optional: true },
+          rest: true,
+        });
         continue;
       }
       const optional = !!p.questionToken || !!p.initializer;

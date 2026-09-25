@@ -37,6 +37,7 @@ import { EventModifiers } from "./EventModifiers.ts";
 import { TextControlKeySample } from "./TextControlKeySample.ts";
 import { SelectEntry } from "./SelectEntry.ts";
 import { SliderInputEvent } from "./SliderInputEvent.ts";
+import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
 import { WidgetFocusChangeEvent } from "./WidgetFocusChangeEvent.ts";
 import { WidgetHoverChangeEvent } from "./WidgetHoverChangeEvent.ts";
 import { WidgetWheelEvent } from "./WidgetWheelEvent.ts";
@@ -89,6 +90,7 @@ export {
   TextControlKeySample,
   SelectEntry,
   SliderInputEvent,
+  WidgetLinkEvent,
   WidgetFocusChangeEvent,
   WidgetHoverChangeEvent,
   WidgetWheelEvent,
@@ -107,7 +109,7 @@ export {
   SelectChangeEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Image, Paragraph, SelectList, Select, Spacer, TextArea, Label, Span, Input, Rect, Length, ThemeColor, PressSample, RightClickSample, KeyStrokeSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, SliderInputEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, TextControlBlurEvent, TextControlFocusEvent, ImageLoadEvent, ImageErrorEvent, SelectChangeEvent` */
+/** `import "gui/toolkit" for Toolkit, Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Image, Paragraph, SelectList, Select, Spacer, TextArea, Label, Span, Input, Rect, Length, ThemeColor, PressSample, RightClickSample, KeyStrokeSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, SliderInputEvent, WidgetLinkEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, TextControlBlurEvent, TextControlFocusEvent, ImageLoadEvent, ImageErrorEvent, SelectChangeEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -147,6 +149,7 @@ export const MODULE = {
     TextControlKeySample,
     SelectEntry,
     SliderInputEvent,
+    WidgetLinkEvent,
     WidgetFocusChangeEvent,
     WidgetHoverChangeEvent,
     WidgetWheelEvent,

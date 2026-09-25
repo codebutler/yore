@@ -51,6 +51,9 @@ export interface ParamIR {
   /** Absent from the Wren signature (`@wren-hidden <param>`): the TS
    *  function gets undefined. */
   readonly hidden?: boolean;
+  /** A TypeScript rest parameter: Wren passes one item or a List, the
+   *  adapter spreads it. */
+  readonly rest?: boolean;
   /** `@wren-callback`: when a block parameter's reference is released. */
   readonly lifetime?:
     | { readonly kind: "once" | "held" }

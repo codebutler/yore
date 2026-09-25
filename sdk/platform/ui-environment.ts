@@ -35,6 +35,8 @@ export interface UiEnvironmentServices {
     ready(families: readonly NonNullable<TypographyState["family"]>[]): Promise<void>;
   };
   readonly keyboard: { push: KeyboardBroker; dispatch(event: KeyInput): boolean };
+  /** Opens a link a user clicked in styled text when no widget handled it. */
+  readonly links: { open(href: string): void };
 }
 
 /** Host-owned services and root mounting. Native targets stay in the mount closure. */

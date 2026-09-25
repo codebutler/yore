@@ -10,8 +10,11 @@ import { FileEntry } from "./FileEntry.ts";
 import { FileWriter } from "./FileWriter.ts";
 import { FileVersion } from "./FileVersion.ts";
 import { FileVersionRecord } from "./FileVersionRecord.ts";
+import { FileSessionInfo } from "./FileSessionInfo.ts";
+import { FileSession } from "./FileSession.ts";
 import { FileIcon } from "./FileIcon.ts";
 import { StoredRecord } from "./StoredRecord.ts";
+import { SessionParticipant } from "./SessionParticipant.ts";
 export {
   Files,
   MountInfo,
@@ -21,11 +24,14 @@ export {
   FileWriter,
   FileVersion,
   FileVersionRecord,
+  FileSessionInfo,
+  FileSession,
   FileIcon,
   StoredRecord,
+  SessionParticipant,
 };
 
-/** `import "system/files" for Files, MountInfo, FileChange, FileWatch, FileEntry, FileWriter, FileVersion, FileVersionRecord, FileIcon, StoredRecord` */
+/** `import "system/files" for Files, MountInfo, FileChange, FileWatch, FileEntry, FileWriter, FileVersion, FileVersionRecord, FileSessionInfo, FileSession, FileIcon, StoredRecord, SessionParticipant` */
 export const MODULE = {
   path: "system/files",
   file: "sdk/system/files.ts",
@@ -38,7 +44,10 @@ export const MODULE = {
     FileWriter,
     FileVersion,
     FileVersionRecord,
+    FileSessionInfo,
+    FileSession,
     FileIcon,
     StoredRecord,
+    SessionParticipant,
   ] as readonly AnyDesc[],
 } as const;

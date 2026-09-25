@@ -31,7 +31,7 @@ export class WebView extends Widget {
     return this.content({ webReferrerPolicy: value });
   }
 
-  onLink(handler: (href: string) => void): this {
+  override onLink(handler: (href: string) => void): this {
     return this.onWebViewNavigationEvent((event) => {
       if (event.navigation.type === "link") handler(event.navigation.href);
     });

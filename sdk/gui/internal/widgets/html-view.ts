@@ -71,11 +71,4 @@ export class HtmlView extends Widget {
       return { type: "consume" };
     });
   }
-
-  onLink(handler: (href: string) => void): this {
-    return this.onLinkEvent((event) => {
-      handler(event.href);
-      return { type: "consume" };
-    });
-  }
 }

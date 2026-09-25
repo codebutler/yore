@@ -3,15 +3,19 @@
 
 import { ctor, defineClass } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { Label } from "./Label.ts";
+import { Widget } from "./Widget.ts";
 
 export const Span = defineClass("Span", {
   module: "gui/toolkit",
   wire: "gui/toolkit.Span",
   description: "A run of text inside a line.",
   docs: "",
-  extends: Label,
+  extends: Widget,
   constructors: {
-    new: ctor({ text: t.optional(t.string) }, "Makes a run of text.", { host: true }),
+    new: ctor(
+      { parts: t.optional(t.oneOf(t.string, t.list(t.string))) },
+      "Makes a run of text from strings and runs, in order.",
+      { host: true },
+    ),
   },
 });

@@ -1216,6 +1216,49 @@ export interface HtmlDocumentPopover {
   readonly width: number;
 }
 
+/** How one range of a widget's styled text differs from the widget's own
+ *  typography. Every field is optional: an absent field inherits the
+ *  widget's. `scale` multiplies the widget's font size; mixed sizes on one
+ *  line share a baseline and the line is as tall as its tallest range. */
+export interface TextRangeFormat {
+  readonly weight?: "normal" | "bold";
+  readonly italic?: boolean;
+  readonly underline?: boolean;
+  readonly strike?: boolean;
+  readonly foreground?: ThemeColor;
+  readonly background?: ThemeColor;
+  readonly scale?: number;
+  readonly family?: TypographyState["family"];
+  readonly opacity?: number;
+  readonly baseline?: "super" | "sub";
+}
+
+/** A link inside styled text: where it goes and how it looks while the
+ *  pointer is over it. Ranges refer to it by index. */
+export interface TextLinkState {
+  readonly href: string;
+  readonly hover?: TextRangeFormat;
+}
+
+/** One range of styled text. `start`/`end` are UTF-16 offsets into
+ *  `StyledTextState.text`. An icon range covers exactly one U+FFFC and draws
+ *  the named pixel icon in its place, sized to the text. */
+export interface TextRangeState {
+  readonly start: number;
+  readonly end: number;
+  readonly format: TextRangeFormat;
+  readonly link?: number;
+  readonly icon?: string;
+}
+
+/** A widget's text as plain text plus sorted, non-overlapping styled
+ *  ranges. Text outside every range is drawn in the widget's own style. */
+export interface StyledTextState {
+  readonly text: string;
+  readonly ranges: readonly TextRangeState[];
+  readonly links: readonly TextLinkState[];
+}
+
 export interface ContentState {
   /** Renderer-owned frame configuration for a semantic application window. */
   readonly windowFrame?: WindowFrameOptions;
@@ -1224,6 +1267,9 @@ export interface ContentState {
   /** Renderer-owned body surface configuration. */
   readonly surface?: SurfaceState;
   readonly text?: string;
+  /** Styled ranges over `text` (runs, inline icons, links). Absent for
+   *  plain text, which every renderer draws exactly as before. */
+  readonly styledText?: StyledTextState;
   /** Leading title text, kept separate from semantic suffix children. */
   readonly windowTitleLabel?: string;
   /** Marks a document-title pill whose double-click is reserved for rename. */

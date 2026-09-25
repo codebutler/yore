@@ -177,6 +177,9 @@ export class SkiaTree {
   readonly progressStarts = new Map<WidgetId, number>();
   progressReducedMotion: boolean | undefined;
   stopped = false;
+  /** The styled-text link under the pointer, and the one a press began on. */
+  hoverLink: { readonly id: WidgetId; readonly link: number; readonly href: string } | null = null;
+  linkPress: { readonly id: WidgetId; readonly link: number; readonly href: string } | null = null;
   focus: WidgetId | null = null;
   focusVisible = false;
   hover: WidgetId | null = null;
@@ -273,6 +276,7 @@ export class SkiaTree {
       () => target.reducedMotion,
       () => target.scale,
     );
+    this.painter.hoveredLink = (id) => (this.hoverLink?.id === id ? this.hoverLink.link : null);
     if (progressStart !== undefined) {
       this.progressReducedMotion = target.reducedMotion;
       const seedProgress = (id: WidgetId, ancestorHidden: boolean): void => {
@@ -372,7 +376,8 @@ export class SkiaTree {
       frameActive: this.active,
       frameOptions: this.scene.get(this.scene.rootId).state.content.windowFrame,
       frameCollapsed: this.collapsed,
-      measureText: (value, style, width) => this.target.text.measure(value, style, width),
+      measureText: (value, style, width, styled) =>
+        this.target.text.measure(value, style, width, styled ? { state: styled } : null),
       interaction: (id) => {
         const parent = this.scene.has(id) ? this.scene.get(id).parent : null;
         return {
@@ -1600,8 +1605,45 @@ export class SkiaWidgetRenderer
     return path;
   }
 
+  /** The styled-text link at a point: the nearest widget on the hit path
+   *  whose text carries links, asked where its paragraph puts the point. */
+  #styledLink(
+    tree: SkiaTree,
+    x: number,
+    y: number,
+  ): { readonly id: WidgetId; readonly link: number; readonly href: string } | null {
+    for (const id of this.#targetWidgets(tree, this.#hit(tree, x, y))) {
+      const styled = tree.scene.get(id).state.content.styledText;
+      if (!styled?.links.length) continue;
+      const item = tree.layout.get(id);
+      if (item.text === null || !item.paint.typography) return null;
+      const point = this.#sliderPoint(tree, id, { x, y });
+      if (!point) return null;
+      const box = item.textRect ?? item.contentRect;
+      const link = tree.painter.text.linkAt(
+        item.text,
+        item.paint.typography,
+        box.width,
+        { state: styled },
+        point.x - box.left,
+        point.y - box.top,
+      );
+      return link === null ? null : { id, link, href: styled.links[link].href };
+    }
+    return null;
+  }
+
+  #updateHoverLink(tree: SkiaTree, x: number | null, y: number | null): void {
+    const next = x === null || y === null ? null : this.#styledLink(tree, x, y);
+    const current = tree.hoverLink;
+    if (current?.id === next?.id && current?.link === next?.link) return;
+    // The painter reads it on the host's next draw after this pointer sample.
+    tree.hoverLink = next;
+  }
+
   pointerCursor(tree: SkiaTree): PaintState["cursor"] | null {
     if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree) return null;
+    if (tree.hoverLink) return "pointer";
     const path = this.#preparePointerPresentation(tree);
     const observation = tree.pointerPresentation;
     for (const id of path) {
@@ -2107,6 +2149,7 @@ export class SkiaWidgetRenderer
     tree.presentationPath = [];
     tree.hover = null;
     tree.hoverPointerId = null;
+    this.#updateHoverLink(tree, null, null);
     tree.flush();
     return true;
   }
@@ -2130,6 +2173,12 @@ export class SkiaWidgetRenderer
       if (tree.pointerPresentation?.pointerId === id) tree.pointerPresentation = null;
     } else tree.pointerPresentation = { pointerId: id, x: sample.x, y: sample.y };
     const presentationPath = this.#preparePointerPresentation(tree);
+    this.#updateHoverLink(
+      tree,
+      sample.type === "cancel" ? null : sample.x,
+      sample.type === "cancel" ? null : sample.y,
+    );
+    if (sample.type === "down" && (sample.button ?? 0) === 0) tree.linkPress = tree.hoverLink;
     const targetWidgets = this.#targetWidgets(tree, this.#hit(tree, sample.x, sample.y));
     const hit = this.#pointerTarget(tree, targetWidgets);
     if (sample.type === "down") this.#outsidePress(tree, sample, targetWidgets);
@@ -2235,6 +2284,19 @@ export class SkiaWidgetRenderer
       tree.pointerSamples.delete(id);
       tree.pointerStreamCaptures.delete(id);
       if (tree.stopped) return delivery();
+      // A click that began and ended on the same styled-text link is that
+      // link's event, not a press of the widget around it.
+      const linkPress = tree.linkPress;
+      tree.linkPress = null;
+      if (
+        sample.type === "up" &&
+        linkPress !== null &&
+        tree.hoverLink?.id === linkPress.id &&
+        tree.hoverLink.link === linkPress.link
+      ) {
+        tree.events({ type: "link", id: linkPress.id, href: linkPress.href });
+        return delivery();
+      }
       if (
         sample.type === "up" &&
         pressed !== null &&

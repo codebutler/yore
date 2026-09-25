@@ -9,11 +9,22 @@ export const FileVersion = defineValue("FileVersion", {
   wire: "system/files.FileVersion",
   description: "One saved version of a file: its number, when it was saved, and its size.",
   docs: "",
-  fields: { vid: t.num, ts: t.num, size: t.num, type: t.optional(t.string) },
+  fields: {
+    vid: t.num,
+    ts: t.num,
+    size: t.num,
+    type: t.optional(t.string),
+    session: t.optional(t.string),
+    reason: t.optional(t.string),
+    label: t.optional(t.string),
+  },
   fieldDocs: {
     vid: "The version's number (Files.restoreVersionById takes it).",
     ts: "When it was saved, in milliseconds since 1970.",
     size: "Its size in bytes.",
     type: "The file's type then.",
+    session: "The id of the session whose work it is (null when unknown).",
+    reason: 'Why it was kept: "burst", "open", "close", "checkpoint", "rename", "restore".',
+    label: "Its name, when someone named it (named versions are kept for good).",
   },
 });

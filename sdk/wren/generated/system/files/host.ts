@@ -45,6 +45,29 @@ export const wrapFileWriter = handleWrapper(D.FileWriter, (o: M.FileWriter) => (
     },
   },
 }));
+export const membersFileSession = (o: M.FileSession): ClassImpl<typeof D.FileSession> => {
+  return {
+    props: {
+      id: { get: () => o.id },
+      fileId: { get: () => o.fileId },
+      open: { get: () => o.open },
+    },
+    methods: {
+      checkpoint: async (a, _c) => {
+        const r = await o.checkpoint(((r) => ({ ...compact(r) }))(a.opts));
+        return nul(r);
+      },
+      addParticipants: async (a, _c) => {
+        await o.addParticipants(a.people.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      },
+      end: async (_a, _c) => {
+        await o.end();
+      },
+    },
+    events: {},
+  };
+};
+export const wrapFileSession = handleClass(D.FileSession, M.FileSession, membersFileSession);
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
@@ -78,13 +101,14 @@ export const bindings: readonly ServiceBinding[] = [
     isWritablePath: (a, _c) => M.isWritablePath(a.path),
     isSharedPath: (a, _c) => M.isSharedPath(a.path),
     read: async (a, _c) => await M.read(a.path),
-    write: async (a, _c) =>
+    write: async (a, c) =>
       await M.write(
         a.path,
         ((r) => ({
           ...compact(r),
           icon: r?.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
         }))(a.record),
+        { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
       ),
     openWrite: async (a, _c) => {
       const r = await M.openWrite(a.path, ((r) => ({ ...compact(r) }))(a.opts));
@@ -102,14 +126,14 @@ export const bindings: readonly ServiceBinding[] = [
           icon: r?.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r?.icon),
         }))(a.opts),
       ),
-    patch: async (a, _c) =>
+    patch: async (a, c) =>
       await M.patch(
         a.path,
         ((r) => ({
           ...compact(r),
           icon: r?.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
         }))(a.partial),
-        ((r) => ({ ...compact(r) }))(a.opts),
+        { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
       ),
     rename: async (a, _c) => await M.rename(a.srcPath, a.dstPath),
     copy: async (a, _c) => await M.copy(a.srcPath, a.dstPath),
@@ -119,8 +143,16 @@ export const bindings: readonly ServiceBinding[] = [
       return await bytesOf(r);
     },
     readText: async (a, _c) => await M.readText(a.path),
-    writeText: async (a, _c) => await M.writeText(a.path, a.text),
-    writeBlob: async (a, _c) => await M.writeBlob(a.path, new Uint8Array(a.bytes)),
+    writeText: async (a, c) =>
+      await M.writeText(a.path, a.text, {
+        ...((r) => ({ ...compact(r) }))(a.opts),
+        window: c.window,
+      }),
+    writeBlob: async (a, c) =>
+      await M.writeBlob(a.path, new Uint8Array(a.bytes), {
+        ...((r) => ({ ...compact(r) }))(a.opts),
+        window: c.window,
+      }),
     readFork: async (a, _c) => {
       const r = await M.readFork(a.path, a.name);
       return r == null ? null : await bytesOf(r);
@@ -134,21 +166,23 @@ export const bindings: readonly ServiceBinding[] = [
       return nul(r);
     },
     readById: async (a, _c) => await M.readById(a.id),
-    writeById: async (a, _c) =>
+    writeById: async (a, c) =>
       await M.writeById(
         a.id,
         ((r) => ({
           ...compact(r),
           icon: r?.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
         }))(a.record),
+        { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
       ),
-    patchById: async (a, _c) =>
+    patchById: async (a, c) =>
       await M.patchById(
         a.id,
         ((r) => ({
           ...compact(r),
           icon: r?.icon == null ? undefined : ((r) => ({ ...compact(r) }))(r.icon),
         }))(a.partial),
+        { ...((r) => ({ ...compact(r) }))(a.opts), window: c.window },
       ),
     removeById: async (a, _c) => {
       await M.removeById(a.id);
@@ -166,9 +200,57 @@ export const bindings: readonly ServiceBinding[] = [
       const r = await M.readVersionById(a.id, a.vid);
       return nul(r);
     },
-    restoreVersionById: async (a, _c) => await M.restoreVersionById(a.id, a.vid),
+    restoreVersionById: async (a, c) =>
+      await M.restoreVersionById(a.id, a.vid, {
+        ...((r) => ({ ...compact(r) }))(a.opts),
+        window: c.window,
+      }),
     deleteVersionById: async (a, _c) => {
       await M.deleteVersionById(a.id, a.vid);
+    },
+    checkpointById: async (a, _c) => {
+      const r = await M.checkpointById(a.id, ((r) => ({ ...compact(r) }))(a.opts));
+      return nul(r);
+    },
+    checkpoint: async (a, _c) => {
+      const r = await M.checkpoint(a.path, ((r) => ({ ...compact(r) }))(a.opts));
+      return nul(r);
+    },
+    labelVersionById: async (a, _c) => await M.labelVersionById(a.id, a.vid, a.label),
+    labelVersion: async (a, _c) => await M.labelVersion(a.path, a.vid, a.label),
+    listSessionsById: async (a, _c) => {
+      const r = await M.listSessionsById(a.id);
+      return r.map((x) => x);
+    },
+    listSessions: async (a, _c) => {
+      const r = await M.listSessions(a.path);
+      return r.map((x) => x);
+    },
+    beginSessionById: async (a, c) => {
+      const r = await M.beginSessionById(a.id, {
+        ...((r) => ({
+          ...compact(r),
+          participants:
+            r?.participants == null
+              ? undefined
+              : r.participants.map((x) => ((r) => ({ ...compact(r) }))(x)),
+        }))(a.opts),
+        window: c.window,
+      });
+      return wrapFileSession.wrap(r);
+    },
+    beginSession: async (a, c) => {
+      const r = await M.beginSession(a.path, {
+        ...((r) => ({
+          ...compact(r),
+          participants:
+            r?.participants == null
+              ? undefined
+              : r.participants.map((x) => ((r) => ({ ...compact(r) }))(x)),
+        }))(a.opts),
+        window: c.window,
+      });
+      return wrapFileSession.wrap(r);
     },
     pathFor: async (a, _c) => {
       const r = await M.pathFor(a.id);

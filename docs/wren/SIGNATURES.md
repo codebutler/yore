@@ -89,16 +89,16 @@ A slider: the user drags its thumb (or uses the arrow keys) to pick a number in 
 
 The base of every widget: its text, children, layout, colours and input events.
 
-- `text` (Wren) — `text: string`. Sets the text the widget shows.
-- `text=(_)` (Wren) — `text=(value: string)`. Sets the text the widget shows.
+- `text` (Wren) — `text: string | List<string>`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
+- `text=(_)` (Wren) — `text=(value: string | List<string>)`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
 - `hidden` (Wren) — `hidden: bool`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `hidden=(_)` (Wren) — `hidden=(value: bool)`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `rect()` → `gui/toolkit.Widget.rect` — `rect() → Rect`. Where the widget is and how big, in pixels, as it was last laid out.
 - `child(_)` → `gui/toolkit.Widget.child` — `child(child: WidgetNode)`. Puts a widget inside this one, after its other children.
 - `addChildren(_)` → `gui/toolkit.Widget.addChildren` — `addChildren(children: List<WidgetNode>)`. Puts each widget of a list inside this one, after its other children.
 - `children(_)` → `gui/toolkit.Widget.children` — `children(children: List<WidgetNode>)`. Puts each widget of a list inside this one, in order.
-- `text(_)` → `gui/toolkit.Widget.text` — `text(value: string)`. Sets the text the widget shows.
-- `getText()` → `gui/toolkit.Widget.getText` — `getText() → string`. The text the widget shows ("" when it has none).
+- `text(_)` → `gui/toolkit.Widget.text` — `text(value: string | List<string>)`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
+- `getText()` → `gui/toolkit.Widget.getText` — `getText() → string`. The text the widget shows, without its styling ("" when it has none).
 - `tooltip(_)` → `gui/toolkit.Widget.tooltip` — `tooltip(value: string)`. Sets the text shown when the pointer rests on the widget.
 - `tabKey(_)` → `gui/toolkit.Widget.tabKey` — `tabKey(mode: "traverse" | "input")`. Declare who executes an unmodified Tab / Shift+Tab press while this control holds focus.
 - `focusStop()` → `gui/toolkit.Widget.focusStop` — `focusStop()`. Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in document order like any form control. For capability widgets (code and rich-text editors, terminals) whose focusable native peer lives inside the renderer — the renderer forwards the focus there and reports it back, so the widget, not its internals, is the stop.
@@ -176,6 +176,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `inert()` → `gui/toolkit.Widget.inert` — `inert()`. Exclude this entire subtree from focus, interaction and accessibility, without changing its appearance or descendants' own enabled state.
 - `inert(_)` → `gui/toolkit.Widget.inert` — `inert(on: bool?)`. Exclude this entire subtree from focus, interaction and accessibility, without changing its appearance or descendants' own enabled state.
 - `tabIndex(_)` → `gui/toolkit.Widget.tabIndex` — `tabIndex(value: num)`. Sets the widget's place in the Tab order; -1 takes it out.
+- `onLink(_)` → `gui/toolkit.Widget.onLink` — `onLink(fn: Fn(e))`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
 - `onClick(_)` → `gui/toolkit.Widget.onClick` — `onClick(fn: Fn(e))`. The user clicked the widget (or pressed Enter or Space on it).
 - `onDoubleClick(_)` → `gui/toolkit.Widget.onDoubleClick` — `onDoubleClick(fn: Fn(e))`. The user double-clicked the widget.
 - `onRightClick(_)` → `gui/toolkit.Widget.onRightClick` — `onRightClick(fn: Fn(e))`. The user right-clicked the widget (or pressed the menu key on it).
@@ -347,18 +348,17 @@ A text field for several lines.
 
 ## Label (class is Widget, import "gui/toolkit")
 
-A line (or paragraph) of text.
+Text in a block: a string, or runs composed like widgets — `new Label("Saved ", run("report.txt").bold(), " — ", run("3 warnings").color(Color.warning))`.
 
-- `static new()` (Wren) — `new()`. Makes a label with its text.
-- `static new(_)` (Wren) — `new(text: string?)`. Makes a label with its text.
-- `static new(_,_)` (Wren) — `new(text: string?, kind: ("label" | "text-run")?)`. Makes a label with its text.
+- `static new()` (Wren) — `new()`. Makes a label from its text: strings and runs, in order.
+- `static new(_)` (Wren) — `new(parts: (string | List<string>)?)`. Makes a label from its text: strings and runs, in order.
 
-## Span (class is Label, import "gui/toolkit")
+## Span (class is Widget, import "gui/toolkit")
 
 A run of text inside a line.
 
-- `static new()` (Wren) — `new()`. Makes a run of text.
-- `static new(_)` (Wren) — `new(text: string?)`. Makes a run of text.
+- `static new()` (Wren) — `new()`. Makes a run of text from strings and runs, in order.
+- `static new(_)` (Wren) — `new(parts: (string | List<string>)?)`. Makes a run of text from strings and runs, in order.
 
 ## Input (class is TextControl, import "gui/toolkit")
 
@@ -511,6 +511,12 @@ One entry of a drop-down list: an option (a value and its label) or a header.
 What a Slider's Input event carries.
 
 - `value` — `value: num`. The user moved the thumb: the new value.
+
+## WidgetLinkEvent (value, import "gui/toolkit")
+
+What a Widget's Link event carries.
+
+- `href` — `href: string`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
 
 ## WidgetFocusChangeEvent (value, import "gui/toolkit")
 
@@ -806,35 +812,53 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static isSharedPath(_)` → `system/files.Files.isSharedPath` — `isSharedPath(path: string) → bool`. Whether path is a folder this desktop shares with its neighbors on YoreNet.
 - `static read(_)` → `system/files.Files.read` — `read(path: string) → FileEntry`. The entry at path; aborts with `ENOENT: <path>` if nothing is there.
 - `static write(_,_)` → `system/files.Files.write` — `write(path: string, record: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → FileEntry`. Writes an entry to path and returns it as stored.
+- `static write(_,_,_)` → `system/files.Files.write` — `write(path: string, record: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}, opts: {session: string?}?) → FileEntry`. Writes an entry to path and returns it as stored.
 - `static openWrite(_)` → `system/files.Files.openWrite` — `openWrite(path: string) → FileWriter`. Opens a file for writing piece by piece (created or emptied, or appended to), as a FileWriter.
 - `static openWrite(_,_)` → `system/files.Files.openWrite` — `openWrite(path: string, opts: {append: bool?, mime: string?, versioning: bool?, deferPersistence: bool?}?) → FileWriter`. Opens a file for writing piece by piece (created or emptied, or appended to), as a FileWriter.
 - `static storageQuotaShortfall(_)` → `system/files.Files.storageQuotaShortfall` — `storageQuotaShortfall(bytesNeeded: num) → string?`. null when bytesNeeded more bytes fit in the browser's storage, else why they do not.
 - `static mkdir(_)` → `system/files.Files.mkdir` — `mkdir(path: string) → FileEntry`. Creates the folder at path (its parent must exist) and returns it; a folder already there is kept.
 - `static mkdir(_,_)` → `system/files.Files.mkdir` — `mkdir(path: string, opts: {icon: {base: string, inside: string?}?}?) → FileEntry`. Creates the folder at path (its parent must exist) and returns it; a folder already there is kept.
 - `static patch(_,_)` → `system/files.Files.patch` — `patch(path: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → FileEntry`. Changes some of the fields of the entry at path and returns it.
-- `static patch(_,_,_)` → `system/files.Files.patch` — `patch(path: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}, opts: {bookkeeping: bool?}?) → FileEntry`. Changes some of the fields of the entry at path and returns it.
+- `static patch(_,_,_)` → `system/files.Files.patch` — `patch(path: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}, opts: {bookkeeping: bool?, session: string?}?) → FileEntry`. Changes some of the fields of the entry at path and returns it.
 - `static rename(_,_)` → `system/files.Files.rename` — `rename(srcPath: string, dstPath: string) → FileEntry`. Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
 - `static copy(_,_)` → `system/files.Files.copy` — `copy(srcPath: string, dstPath: string) → FileEntry`. Copies the file at srcPath to dstPath (across volumes too) and returns the copy.
 - `static move(_,_)` → `system/files.Files.move` — `move(srcPath: string, dstPath: string) → FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
 - `static readBlob(_)` → `system/files.Files.readBlob` — `readBlob(path: string) → bytes`. The raw bytes of the file at path, as a String of bytes, however the file stores them.
 - `static readText(_)` → `system/files.Files.readText` — `readText(path: string) → string`. The text of the file at path (a note, a `.txt`, a `.wren` script), decoded as UTF-8.
 - `static writeText(_,_)` → `system/files.Files.writeText` — `writeText(path: string, text: string) → FileEntry`. Writes text to path as a text file and returns the file's entry.
+- `static writeText(_,_,_)` → `system/files.Files.writeText` — `writeText(path: string, text: string, opts: {session: string?}?) → FileEntry`. Writes text to path as a text file and returns the file's entry.
 - `static writeBlob(_,_)` → `system/files.Files.writeBlob` — `writeBlob(path: string, bytes: bytes) → FileEntry`. Writes raw bytes to path as a file and returns its entry; the kind is guessed from the extension.
+- `static writeBlob(_,_,_)` → `system/files.Files.writeBlob` — `writeBlob(path: string, bytes: bytes, opts: {session: string?}?) → FileEntry`. Writes raw bytes to path as a file and returns its entry; the kind is guessed from the extension.
 - `static readFork(_,_)` → `system/files.Files.readFork` — `readFork(path: string, name: string) → bytes?`. The named alternate stream of the file at path (a Mac resource fork is "rsrc"), or null.
 - `static readURL(_)` → `system/files.Files.readURL` — `readURL(path: string) → string`. A URL for the file at path that a picture or player can load, valid for a few minutes.
 - `static remove(_)` → `system/files.Files.remove` — `remove(path: string)`. Deletes the item at path for good, with its version history. Moving it to the Trash is kinder: `moveToTrash`.
 - `static statById(_)` → `system/files.Files.statById` — `statById(id: string) → FileEntry?`. The entry with id (it survives renames and moves), or null if it is gone.
 - `static readById(_)` → `system/files.Files.readById` — `readById(id: string) → FileEntry`. The entry with id; aborts with `ENOENT` if it is gone.
 - `static writeById(_,_)` → `system/files.Files.writeById` — `writeById(id: string, record: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → FileEntry`. Replaces the entry with id (wherever it now is) with record; returns it.
+- `static writeById(_,_,_)` → `system/files.Files.writeById` — `writeById(id: string, record: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}, opts: {session: string?}?) → FileEntry`. Replaces the entry with id (wherever it now is) with record; returns it.
 - `static patchById(_,_)` → `system/files.Files.patchById` — `patchById(id: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → FileEntry`. Changes some fields of the entry with id; returns it.
+- `static patchById(_,_,_)` → `system/files.Files.patchById` — `patchById(id: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}, opts: {session: string?}?) → FileEntry`. Changes some fields of the entry with id; returns it.
 - `static removeById(_)` → `system/files.Files.removeById` — `removeById(id: string)`. Deletes the entry with id for good. Nothing happens if it is already gone.
 - `static renameById(_)` → `system/files.Files.renameById` — `renameById(id: string) → FileEntry`. Renames the entry with id, or moves it into the folder with parentId; returns it.
 - `static renameById(_,_)` → `system/files.Files.renameById` — `renameById(id: string, options: {name: string?, parentId: string?}?) → FileEntry`. Renames the entry with id, or moves it into the folder with parentId; returns it.
-- `static listVersionsById(_)` → `system/files.Files.listVersionsById` — `listVersionsById(id: string) → List<FileVersion>`. The saved versions of the file with id, oldest first (see `listVersions`).
-- `static listVersions(_)` → `system/files.Files.listVersions` — `listVersions(path: string) → List<FileVersion>`. The saved versions of the file at path, oldest first: each overwrite keeps the old contents.
+- `static listVersionsById(_)` → `system/files.Files.listVersionsById` — `listVersionsById(id: string) → List<FileVersion>`. The saved versions of the file with id, newest first (see `listVersions`).
+- `static listVersions(_)` → `system/files.Files.listVersions` — `listVersions(path: string) → List<FileVersion>`. The saved versions of the file at path, newest first.
 - `static readVersionById(_,_)` → `system/files.Files.readVersionById` — `readVersionById(id: string, vid: num) → FileVersionRecord?`. One saved version of the file with id, with the record as it was; null if there is none.
 - `static restoreVersionById(_,_)` → `system/files.Files.restoreVersionById` — `restoreVersionById(id: string, vid: num) → FileEntry`. Puts a saved version back as the file's contents; returns the file.
+- `static restoreVersionById(_,_,_)` → `system/files.Files.restoreVersionById` — `restoreVersionById(id: string, vid: num, opts: {session: string?}?) → FileEntry`. Puts a saved version back as the file's contents; returns the file.
 - `static deleteVersionById(_,_)` → `system/files.Files.deleteVersionById` — `deleteVersionById(id: string, vid: num)`. Forgets one saved version of the file with id.
+- `static checkpointById(_)` → `system/files.Files.checkpointById` — `checkpointById(id: string) → FileVersion?`. Keeps the file with id as it is now as a version (see `checkpoint`); null for a file that keeps no history.
+- `static checkpointById(_,_)` → `system/files.Files.checkpointById` — `checkpointById(id: string, opts: {label: string?}?) → FileVersion?`. Keeps the file with id as it is now as a version (see `checkpoint`); null for a file that keeps no history.
+- `static checkpoint(_)` → `system/files.Files.checkpoint` — `checkpoint(path: string) → FileVersion?`. Keeps the file at path as it is now as a version, and returns it; null for a file that keeps no history.
+- `static checkpoint(_,_)` → `system/files.Files.checkpoint` — `checkpoint(path: string, opts: {label: string?}?) → FileVersion?`. Keeps the file at path as it is now as a version, and returns it; null for a file that keeps no history.
+- `static labelVersionById(_,_,_)` → `system/files.Files.labelVersionById` — `labelVersionById(id: string, vid: num, label: string) → FileVersion`. Names the version vid of the file with id (an empty label removes the name); returns it.
+- `static labelVersion(_,_,_)` → `system/files.Files.labelVersion` — `labelVersion(path: string, vid: num, label: string) → FileVersion`. Names a saved version of the file at path, like labelling a floppy; returns it.
+- `static listSessionsById(_)` → `system/files.Files.listSessionsById` — `listSessionsById(id: string) → List<FileSessionInfo>`. The sessions on the file with id, newest first (see `listSessions`).
+- `static listSessions(_)` → `system/files.Files.listSessions` — `listSessions(path: string) → List<FileSessionInfo>`. The sessions on the file at path, newest first: which app had it open, when, and how often it changed it.
+- `static beginSessionById(_)` → `system/files.Files.beginSessionById` — `beginSessionById(id: string) → FileSession`. Opens a session on the file with id (see `beginSession`).
+- `static beginSessionById(_,_)` → `system/files.Files.beginSessionById` — `beginSessionById(id: string, opts: {app: string?, participants: List<{name: string, pubkey: string?}>?}?) → FileSession`. Opens a session on the file with id (see `beginSession`).
+- `static beginSession(_)` → `system/files.Files.beginSession` — `beginSession(path: string) → FileSession`. Opens a session on the file at path: the program's work on it is grouped in the file's history until the session ends.
+- `static beginSession(_,_)` → `system/files.Files.beginSession` — `beginSession(path: string, opts: {app: string?, participants: List<{name: string, pubkey: string?}>?}?) → FileSession`. Opens a session on the file at path: the program's work on it is grouped in the file's history until the session ends.
 - `static pathFor(_)` → `system/files.Files.pathFor` — `pathFor(id: string) → string?`. The path of the entry with id now, or null if it is gone.
 - `static mkAlias(_,_)` → `system/files.Files.mkAlias` — `mkAlias(path: string, target: string) → FileEntry`. Creates an alias at path that opens target; returns it.
 - `static mkAlias(_,_,_)` → `system/files.Files.mkAlias` — `mkAlias(path: string, target: string, extra: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}?) → FileEntry`. Creates an alias at path that opens target; returns it.
@@ -921,6 +945,9 @@ One saved version of a file: its number, when it was saved, and its size.
 - `ts` — `ts: num`. When it was saved, in milliseconds since 1970.
 - `size` — `size: num`. Its size in bytes.
 - `type` — `type: string?`. The file's type then.
+- `session` — `session: string?`. The id of the session whose work it is (null when unknown).
+- `reason` — `reason: string?`. Why it was kept: "burst", "open", "close", "checkpoint", "rename", "restore".
+- `label` — `label: string?`. Its name, when someone named it (named versions are kept for good).
 
 ## FileVersionRecord (value, import "system/files")
 
@@ -931,6 +958,38 @@ One saved version of a file, with the record as it was.
 - `ts` — `ts: num`. When it was saved, in milliseconds since 1970.
 - `size` — `size: num`. Its size in bytes.
 - `snapshot` — `snapshot: StoredRecord`. The file's record as it was.
+- `session` — `session: string?`. The id of the session whose work it is (null when unknown).
+- `reason` — `reason: string?`. Why it was kept: "burst", "open", "close", "checkpoint", "rename", "restore".
+- `label` — `label: string?`. Its name, when someone named it (named versions are kept for good).
+
+## FileSessionInfo (value, import "system/files")
+
+One app's time with a file, from opening it to closing it.
+
+- `sid` — `sid: string`. The session's id (a version's `session` names it).
+- `recordId` — `recordId: string`. The id of the file.
+- `app` — `app: string`. The app (or script source) that had the file open.
+- `implicit` — `implicit: bool`. True when no window opened it: writes from a script, Filer, a neighbor.
+- `startedAt` — `startedAt: num`. When it opened, in milliseconds since 1970.
+- `endedAt` — `endedAt: num?`. When it closed (null while it is still open).
+- `endReason` — `endReason: string?`. How it ended: "close", "quiet" (an implicit session), or "crash" (its tab went away).
+- `lastWriteAt` — `lastWriteAt: num?`. When it last changed the file (null if it never did).
+- `writes` — `writes: num`. How many times it changed the file.
+- `openVid` — `openVid: num?`. The version holding the file as it was when the session opened (null: none).
+- `closeVid` — `closeVid: num?`. The version holding the file as it was when the session closed (null: none yet).
+- `participants` — `participants: List<SessionParticipant>`. Who took part: this user, and anyone who joined a shared session.
+
+## FileSession (class, import "system/files")
+
+A session a program opened on a file with `Files.beginSession`: its writes are grouped in the file's history until `end`.
+
+- `id` → `system/files.FileSession.id` — `id: string (read-only)`. The session's id: pass it as a write's `session` option.
+- `fileId` → `system/files.FileSession.fileId` — `fileId: string (read-only)`. The id of the file it is on.
+- `open` → `system/files.FileSession.open` — `open: bool (read-only)`. True until the session ends.
+- `checkpoint()` → `system/files.FileSession.checkpoint` — `checkpoint() → FileVersion?`. Keeps the file as it is now as a version of this session, optionally named.
+- `checkpoint(_)` → `system/files.FileSession.checkpoint` — `checkpoint(opts: {label: string?}?) → FileVersion?`. Keeps the file as it is now as a version of this session, optionally named.
+- `addParticipants(_)` → `system/files.FileSession.addParticipants` — `addParticipants(people: List<{name: string, pubkey: string?}>)`. Records more people taking part (someone joined a shared session).
+- `end()` → `system/files.FileSession.end` — `end()`. Ends the session: the file's state now is kept as its close. Ending twice does nothing.
 
 ## FileIcon (value, import "system/files")
 
@@ -965,6 +1024,13 @@ A stored file's record as a version saved it: its fields, id and name included.
 - `y` — `y: num?`. Its position on the desktop, top.
 - `hidden` — `hidden: bool?`. Present on former-label aliases: list() omits them, stat() still finds them.
 - `creator` — `creator: string?`. The app that made it ("script" for a script's).
+
+## SessionParticipant (value, import "system/files")
+
+Someone who took part in a session.
+
+- `name` — `name: string`. Their screen name.
+- `pubkey` — `pubkey: string?`. Their public key, when known.
 
 ## Identity (service, import "system/identity")
 

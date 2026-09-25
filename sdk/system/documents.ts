@@ -43,6 +43,9 @@ import {
   isWritablePath,
   listVersionsById,
   restoreVersionById,
+  beginSessionById,
+  type FileSession,
+  type SessionParticipant,
 } from "./files.ts";
 import { closeAllMenus, openMenu, type MenuItem } from "../gui/menu.ts";
 import { windowHandle, type WindowHandle, type WindowTitleRect } from "../platform/window.ts";
@@ -404,6 +407,7 @@ export function installDocumentWindow(handle: WindowHandle, documentCfg: Documen
     closeAllMenus(desktopEnvironment());
   });
   installDocumentDirtyTracking(win, live);
+  installDocumentSession(win);
   handle.onTitleClick((clickCount) => {
     if (clickCount > 1) return;
     const title = handle.titleRect();
@@ -411,6 +415,40 @@ export function installDocumentWindow(handle: WindowHandle, documentCfg: Documen
     const request = ++menuRequest;
     void openDocumentMenu(win, live, title, () => request === menuRequest);
   });
+}
+
+// Every document window is a session on its file (sdk/system/files.ts
+// `beginSession`): opening it keeps the file's state as the session's start,
+// the app's saves (which pass `{ window }`) join it, and the window going
+// away — closed, its app quit — keeps the state as the session's close. A
+// tab that dies first leaves it to the next boot's sweep.
+const documentSessions = new WeakMap<DocWin, Promise<FileSession | null>>();
+
+function installDocumentSession(win: DocWin) {
+  const id = win.instanceKey();
+  if (!id || documentSessions.has(win)) return;
+  let gone = false;
+  const opening = beginSessionById(String(id), { window: win }).then(
+    (session) => {
+      if (gone) void session.end();
+      return gone ? null : session;
+    },
+    (e: unknown) => {
+      console.warn("[document] session did not open:", e);
+      return null;
+    },
+  );
+  documentSessions.set(win, opening);
+  win.own(() => {
+    gone = true;
+    void opening.then((session) => session?.end());
+  });
+}
+
+/** Record people taking part in a document window's session — a YoreLink
+ *  collaborator joining. Nothing happens for a window with no session. */
+export function noteDocumentParticipants(win: DocWin, people: SessionParticipant[]): void {
+  void documentSessions.get(win)?.then((session) => session?.addParticipants(people));
 }
 
 /** Title-bar menu for a window that is not a document. Peer windows use this
@@ -476,7 +514,7 @@ export async function restoreDocumentVersion(win: DocWin, vid: number, ts: numbe
 async function doRevert(win: DocWin, inode: string, vid: number, ts: number) {
   try {
     await getWindowRevert(win)?.flush?.();
-    await restoreVersionById(inode, vid);
+    await restoreVersionById(inode, vid, { window: win });
     getWindowHistory(win)?.record?.(restoreStepLabel(ts));
     await getWindowRevert(win)?.apply?.();
     // Reverted content is user-chosen content — an untouched draft that

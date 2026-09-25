@@ -354,6 +354,11 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
     },
     events: {
       ...base.events,
+      Link: (fire) => {
+        o.onLink((p0) => {
+          fire({ e: { href: p0 } });
+        });
+      },
       Click: (fire) => {
         o.onClick((p0) => {
           fire({
@@ -799,7 +804,7 @@ export const membersLabel = (o: M.Label): ClassImpl<typeof D.Label> => {
 };
 export const wrapLabel = handleClass(D.Label, M.Label, membersLabel);
 export const membersSpan = (o: M.Span): ClassImpl<typeof D.Span> => {
-  const base = membersLabel(o);
+  const base = membersWidget(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapSpan = handleClass(D.Span, M.Span, membersSpan);
@@ -879,9 +884,21 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Spacer, { new: (_a, _c) => wrapSpacer.wrap(new M.Spacer()) }),
   constructorsOf(D.TextArea, { new: (_a, _c) => wrapTextArea.wrap(new M.TextArea()) }),
   constructorsOf(D.Label, {
-    new: (a, _c) => wrapLabel.wrap(new M.Label(opt(a.text), opt(a.kind))),
+    new: (a, _c) =>
+      wrapLabel.wrap(
+        new M.Label(
+          ...(a.parts == null ? [] : Array.isArray(a.parts) ? a.parts : [a.parts]).map((x) => x),
+        ),
+      ),
   }),
-  constructorsOf(D.Span, { new: (a, _c) => wrapSpan.wrap(new M.Span(opt(a.text))) }),
+  constructorsOf(D.Span, {
+    new: (a, _c) =>
+      wrapSpan.wrap(
+        new M.Span(
+          ...(a.parts == null ? [] : Array.isArray(a.parts) ? a.parts : [a.parts]).map((x) => x),
+        ),
+      ),
+  }),
   constructorsOf(D.Input, {
     new: (a, _c) => wrapInput.wrap(new M.Input(((r) => ({ ...compact(r) }))(a.opts))),
   }),

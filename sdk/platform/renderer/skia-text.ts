@@ -1,5 +1,9 @@
 import type { CanvasKit, Canvas, Paint } from "../../../vendor/canvaskit/canvaskit.cjs";
-import { SkiaParagraphText } from "./skia-paragraph.ts";
+import {
+  SkiaParagraphText,
+  type StyledParagraph,
+  type StyledParagraphPaint,
+} from "./skia-paragraph.ts";
 import { singleFaceFontAssets, type NativeFontAssets } from "../font-assets.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
 import type { TypographyState } from "./types.ts";
@@ -45,9 +49,19 @@ export class SkiaText {
     return { minWidth: metrics.minContentWidth, maxWidth: metrics.maxContentWidth };
   }
 
-  measure(text: string, style: TypographyState, availableWidth?: number): TextMetrics {
+  measure(
+    text: string,
+    style: TypographyState,
+    availableWidth?: number,
+    styled: StyledParagraph | null = null,
+  ): TextMetrics {
     if (this.#disposed) throw new Error("Text renderer is disposed");
-    const { width, height, baseline } = this.#paragraph.measure(text, style, availableWidth);
+    const { width, height, baseline } = this.#paragraph.measure(
+      text,
+      style,
+      availableWidth,
+      styled,
+    );
     return { width, height, baseline };
   }
 
@@ -59,10 +73,36 @@ export class SkiaText {
     top: number,
     width: number,
     paint: Paint,
+    styled: StyledParagraph | null = null,
+    styledPaint: StyledParagraphPaint | null = null,
   ): TextMetrics {
     if (this.#disposed) throw new Error("Text renderer is disposed");
-    const metrics = this.#paragraph.draw(canvas, text, style, x, top, width, paint.getColor());
+    const metrics = this.#paragraph.draw(
+      canvas,
+      text,
+      style,
+      x,
+      top,
+      width,
+      paint.getColor(),
+      styled,
+      styledPaint,
+    );
     return { width: metrics.width, height: metrics.height, baseline: metrics.baseline };
+  }
+
+  /** The index of the styled-text link under (x, y), relative to the text
+   *  box's top-left, or null. */
+  linkAt(
+    text: string,
+    style: TypographyState,
+    width: number,
+    styled: StyledParagraph,
+    x: number,
+    y: number,
+  ): number | null {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    return this.#paragraph.linkAt(text, style, width, styled, x, y);
   }
 
   dispose(): void {

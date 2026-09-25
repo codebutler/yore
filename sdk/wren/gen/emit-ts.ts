@@ -363,7 +363,10 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
         const conv = t.fields
           // A required `any` is kept even when null (compact would drop it).
           .filter(
-            (f) => f.type.k === "record" || coded(f.type, cx) || (f.type.k === "any" && !f.type.optional),
+            (f) =>
+              f.type.k === "record" ||
+              coded(f.type, cx) ||
+              (f.type.k === "any" && !f.type.optional),
           )
           .map(
             (f) =>
@@ -388,13 +391,15 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
         for (const alt of t.of) {
           if (!coded(alt, cx) && alt.k !== "record") continue;
           const test =
-            alt.k === "value" || alt.k === "record"
-              ? `typeof ${e} === "object" && ${e} !== null`
-              : alt.k === "string"
-                ? `typeof ${e} === "string"`
-                : alt.k === "int" || alt.k === "num"
-                  ? `typeof ${e} === "number"`
-                  : null;
+            alt.k === "list"
+              ? `Array.isArray(${e})`
+              : alt.k === "value" || alt.k === "record" || alt.k === "handle"
+                ? `typeof ${e} === "object" && ${e} !== null${t.of.some((x) => x.k === "list") ? ` && !Array.isArray(${e})` : ""}`
+                : alt.k === "string"
+                  ? `typeof ${e} === "string"`
+                  : alt.k === "int" || alt.k === "num"
+                    ? `typeof ${e} === "number"`
+                    : null;
           if (test) out = `(${test} ? ${toTs(e, { ...alt, optional: false }, cx)} : ${out})`;
         }
         return out;
@@ -464,6 +469,12 @@ function callArgs(fn: FunctionIR, cx: HostCx): string {
         return `{ ...${toTs(arg, { ...p.type, optional: false }, cx)}, ${extra} }`;
       }
       if (p.type.k === "fn") return fnArg(p, arg, cx);
+      if (p.rest) {
+        // One item or a List of them, spread (null: none).
+        const t = p.type as Extract<TypeIR, { k: "oneOf" }>;
+        const list = t.of[t.of.length - 1]! as Extract<TypeIR, { k: "list" }>;
+        return `...(${arg} == null ? [] : Array.isArray(${arg}) ? ${arg} : [${arg}]).map((x) => ${toTs("x", { ...list.of, optional: false }, cx)})`;
+      }
       return toTs(arg, p.type, cx);
     })
     .join(", ");

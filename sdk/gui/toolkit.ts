@@ -245,6 +245,15 @@ export {
 } from "./internal/widgets/view-toggle.ts";
 export { Window, type WindowOptions } from "./internal/widgets/window.ts";
 export { Label } from "./internal/widgets/label.ts";
+export {
+  Run,
+  run,
+  icon,
+  markdown,
+  plainText,
+  type RunFont,
+  type StyledContent,
+} from "./styled-text.ts";
 export { Span } from "./internal/widgets/span.ts";
 export { GhostButton } from "./internal/widgets/ghost-button.ts";
 export { Input } from "./internal/widgets/input.ts";

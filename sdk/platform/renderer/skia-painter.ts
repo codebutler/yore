@@ -75,6 +75,9 @@ export class SkiaPainter {
   #progressTilePixels = 0;
   readonly #spins = new Map<WidgetId, number>();
   #progressAnimating = false;
+  /** The styled-text link the pointer is over in a widget, if any; the
+   *  renderer's hit testing keeps it current. */
+  hoveredLink: (id: WidgetId) => number | null = () => null;
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating;
   }
@@ -1053,6 +1056,27 @@ export class SkiaPainter {
                 textRect.top,
                 textRect.width,
                 paint,
+                item.styledText
+                  ? { state: item.styledText, hoverLink: this.hoveredLink(item.id) }
+                  : null,
+                item.styledText
+                  ? {
+                      color: (value) => this.#color(value, foreground),
+                      icon: (name, rect, color) => {
+                        const [r, g, b, a] = color as Float32Array;
+                        this.#icons.draw(
+                          canvas,
+                          name,
+                          {
+                            ...rect,
+                            right: rect.left + rect.width,
+                            bottom: rect.top + rect.height,
+                          },
+                          { rgb: [r * 255, g * 255, b * 255], opacity: a },
+                        );
+                      },
+                    }
+                  : null,
               );
             } finally {
               canvas.restore();

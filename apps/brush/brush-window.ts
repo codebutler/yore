@@ -260,7 +260,9 @@ export function createBrushDriver(wrap: Artboard, entry: BrushEntry): BrushDrive
     // current on every scheduleSave, which is a save-path restructure, not
     // a patch — left as a disclosed limitation.
     return Promise.resolve(baseEditor.snapshot().src)
-      .then((body) => writeById(entry.id!, { type: "image", creator: "brush", body }))
+      .then((body) =>
+        writeById(entry.id!, { type: "image", creator: "brush", body }, { window: entry.win }),
+      )
       .catch((err: unknown) => {
         console.error("[brush] save failed:", err);
       });

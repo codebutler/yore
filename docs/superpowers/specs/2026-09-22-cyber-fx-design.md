@@ -40,7 +40,7 @@ and the blog post.
 
 ## 1. Preferences
 
-`js/window-effects/prefs.ts` gains two names on the existing `FxName`
+`sdk/system/appearance/internal/window-effects.ts` gains two names on the existing `FxName`
 storage pattern (`"1"`/`"0"` in localStorage, default otherwise, read from
 storage at each gesture so the panel, the console and other tabs agree):
 
@@ -60,7 +60,7 @@ still wins. The legacy `yore.fx.burn` migration is unchanged.
 
 ### Appearance panel
 
-`js/apps/settings-display/view.ts` gets a fieldset "Cyber FX" with two
+`apps/settings-display/view.ts` gets a fieldset "Cyber FX" with two
 `Checkbox` rows, "Cyber FX (scanlines, boot readout, transitions)" and
 "UI sounds". The sounds row is disabled while the master is off. Unlike the
 existing effect rows these are **not** disabled when `hostsEnabled()` is
@@ -96,14 +96,14 @@ CSS in a new `css/yore-ambience.css` (imported from `css/main.css` beside
 - **Edge tint:** the radial vignette deepens to `rgb(var(--c-accent) / 0.10)` at the edge instead of neutral black.
 - **Sweep:** a `::after` band, 120px tall, `linear-gradient` of accent at 0.06 peak, `translateY` keyframe from -120px to 100vh over 8s, linear, infinite. Browser-composited transform only.
 
-Policy: `js/cyber-fx/index.ts` calls `setScreenAmbience({ scanlines: cyber,
+Policy: `shell/cyber-fx/index.ts` calls `setScreenAmbience({ scanlines: cyber,
 sweep: cyber && !prefersReducedMotion() })` at `startSession` and whenever the
 panel flips the pref (the panel calls `applyCyberFx()` from that module).
 Reduced motion keeps the static scanlines and drops the sweep.
 
 ## 3. UI sounds
 
-New cues in `js/system-sounds.ts`, synthesized with `playSystemTone` from
+New cues in `sdk/system/audio/internal/system-sounds.ts`, synthesized with `playSystemTone` from
 `sdk/platform/audio.ts` (the `beep` path), which routes through the master
 gain so volume/mute apply. Not Tone's `toDestination()`, which bypasses mute
 today (the login/logout chimes have that bug; out of scope, noted in the
@@ -114,7 +114,7 @@ blog post).
 | `open` | `yore.window.opened` | two rising square ticks, 1200→1800 Hz, 30 ms each, vol 0.03 |
 | `close` | `yore.window.before-close` | descending triangle 900→300 Hz over 90 ms, vol 0.04 |
 | `minimize` | `yore.window.before-minimize` | one sine blip 700 Hz, 40 ms, vol 0.03 |
-| `restore` | new bus topic `yore.window.restored`, emitted at the top of `restoreWindow` in `js/window-actions.ts` | one sine blip 1000 Hz, 40 ms |
+| `restore` | new bus topic `yore.window.restored`, emitted at the top of `restoreWindow` in `sdk/system/windows.ts` | one sine blip 1000 Hz, 40 ms |
 | `menu` | new bus topic `yore.startmenu.opened` emitted in `start-menu.ts` where `openState.set(true)` runs | soft click: square 2400 Hz, 12 ms, vol 0.02 |
 
 `playSystemTone` gains two optional fields (platform mechanism, no
@@ -123,12 +123,12 @@ A two-tone cue is two calls with a delay. The `open` cue skips a window whose
 frame is flagged minimized at registration (document editors mount
 minimized and show later).
 
-`js/cyber-fx/sounds.ts` is the subscriber, armed from `js/cyber-fx/index.ts`
+`shell/cyber-fx/sounds.ts` is the subscriber, armed from `shell/cyber-fx/index.ts`
 after `revealDesktop()`, so boot-time window mounts never tick. Cues are
 dropped while the AudioContext is not `running` (a suspended context would
 queue them and play them all at once on the first gesture). It
 subscribes once and reads `cyberSounds()` per event, so flipping the pref
-needs no re-install. A pure throttle (`js/cyber-fx/throttle.ts`, bun-tested)
+needs no re-install. A pure throttle (`shell/cyber-fx/throttle.ts`, bun-tested)
 allows one cue per kind per 80 ms, so a cluster of windows closing together
 plays once.
 
@@ -155,7 +155,7 @@ left to right into the target text (a `setInterval` at 30 ms, cleared on
 settle; runs only while a swap is in flight). Under `prefersReducedMotion()`
 the label swaps instantly.
 
-Policy (`js/boot-readout.ts`, pure map + thin driver):
+Policy (`shell/boot-readout.ts`, pure map + thin driver):
 
 ```ts
 export const BOOT_PHASES = [
@@ -170,7 +170,7 @@ export const BOOT_PHASES = [
 export function phaseFraction(id: BootPhaseId): number; // index / (n - 1)
 ```
 
-`js/main.ts` calls `reportBootPhase(id)` at each matching step in
+`shell/main.ts` calls `reportBootPhase(id)` at each matching step in
 `startSession` (and `"vfs"` after `initVFS()`). `reportBootPhase` is a no-op
 unless the readout is active. The Log On panel remains a modal on the
 curtain; the readout runs behind it during `startSession`.
@@ -210,7 +210,7 @@ the existing 180 ms slide ends in a power-on blink: opacity 0.35 for 45 ms,
 then 1. The slide transitions transform only, so the opacity steps are
 instant. Toolkit `opacity()` calls, not a CSS rule.
 
-**Reduced motion for the whole suite.** `js/anim-speed.ts`'s `animDuration`
+**Reduced motion for the whole suite.** `sdk/system/appearance/internal/anim-speed.ts`'s `animDuration`
 returns 0 when `prefersReducedMotion()` is true. Every GL effect already
 takes its duration from it, and a zero-duration dissolve completes on its
 first frame. The floor is 1 ms, not 0: the dissolve engine divides by the
@@ -220,17 +220,17 @@ preference is off.
 
 ## 6. HUD Grid wallpaper
 
-`js/apps/hud-grid/` — `manifest.ts` (`kind: "wallpaper"`, `icon:
+`apps/hud-grid/` — `manifest.ts` (`kind: "wallpaper"`, `icon:
 "px-grid"` or a new yore glyph), `index.ts` (factory `create()` returning
 `{ start, stop, isActive }`), `layer.ts` (pure geometry, bun-tested),
 `help.md`. Registered in `app-registry.ts` next to the other wallpapers.
 
-Painted on `registerLayer` from `js/canvas-grid.ts`:
+Painted on `registerLayer` from `sdk/system/wallpaper/internal/canvas-grid.ts`:
 
 - Reticle grid: a 1 px line every 8 cells at `theme.fill` alpha 0.10 and every 32 cells at 0.18 (no per-cell dots: tens of thousands of primitives per frame).
 - Corner brackets: 40 px L-shapes in the four screen corners, accent at 0.35.
 - Edge ticks: 4 px ticks every 5 cells along all four edges, 12 px every 20.
-- Cursor readout: `X:0420 Y:0310` in VT323 12 px near the cursor, from `cursorPosition()` in `js/cursor.ts`; hidden when the cursor is over a window (uses `js/desktop-obstacles.ts`).
+- Cursor readout: `X:0420 Y:0310` in VT323 12 px near the cursor, from `cursorPosition()` in `sdk/system/appearance/internal/cursor.ts`; hidden when the cursor is over a window (uses `sdk/system/wallpaper/internal/desktop-obstacles.ts`).
 - Drift glyphs: 12 two-character hex strings at 0.12 alpha drifting upward at 6 px/s, respawning at the bottom.
 
 Repaints only when the grid's own tick runs (the layer draws with `dt`); it
@@ -241,10 +241,10 @@ adds no timers of its own. Colors from the `theme` object so dark mode flips.
 `bun test`:
 
 - `prefs.test.ts`: `cyber` defaults off, `cyberSounds` requires master, `closeEffect()` default flips with `cyber`, explicit choice wins, `"wipe"` round-trips.
-- `js/cyber-fx/throttle.test.ts`: one cue per kind per window, kinds independent.
-- `js/boot-readout.test.ts`: `phaseFraction` monotonic, last phase is 1, unknown id throws.
+- `shell/cyber-fx/throttle.test.ts`: one cue per kind per window, kinds independent.
+- `shell/boot-readout.test.ts`: `phaseFraction` monotonic, last phase is 1, unknown id throws.
 - `window-effects-interlace` band math and `wipe` progress split extracted as pure functions and tested (the shaders themselves are verified visually).
-- `js/apps/hud-grid/layer.test.ts`: tick/bracket geometry for a given W/H/CELL, drift wraps.
+- `apps/hud-grid/layer.test.ts`: tick/bracket geometry for a given W/H/CELL, drift wraps.
 
 Browser (agent-browser, `?user=X&saver=0&welcome=0`):
 

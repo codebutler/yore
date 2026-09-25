@@ -12,7 +12,7 @@ ASYNCIFY stack awaits a `postMessage` host-call reply. Interprets queue within
 that VM, while another worker can execute independently. The main backend
 retains W0's module-wide queue, because its VMs share an ASYNCIFY stack.
 
-The alternative examined was `js/kernel/wasi/futex.ts`: `createSab`,
+The alternative examined was `sdk/system/kernel/futex.ts`: `createSab`,
 `createServicer`, and `SyncVfsClient` bridge synchronous WASI syscalls through
 `Atomics.wait`. Wren's existing wasm already suspends on promises; retaining
 that facility avoids a second codec, bounded shared-buffer management and a
@@ -76,7 +76,7 @@ format, with one relabelling: caller source compiles after as many blank
 lines as the bootstrap occupies, so `createVM` can tell the two apart and
 reports bootstrap frames under module `stdlib` at their original lines, and
 caller frames under `main` at the caller's own lines
-(`js/wren/source-lines.ts`). Newly surfaced host errors include the Host
+(`sdk/wren/source-lines.ts`). Newly surfaced host errors include the Host
 wrapper frames and the calling script's original line.
 
 ## Measurements
@@ -127,7 +127,7 @@ suites run against both backends, including exact W0 error shapes. Additional
 regressions cover ordering, host rejection/recovery, same-VM queuing,
 cross-VM isolation, detached binary results, safe slice handling, active and
 queued disposal, infinite loops, worker death, and fresh creation afterward.
-`js/classic-workers.test.ts` checks the worker declarations as part of the gate.
+`shell/classic-workers.test.ts` checks the worker declarations as part of the gate.
 All four local gates passed: lint, formatting, typechecking, and 3,519 tests
 with zero failures (55 focused Wren/stdlib/worker/scanner tests). The unrelated
 whole-project migration integration test needed a 60-second budget: W0 source

@@ -695,8 +695,8 @@ consumer migrations.
 ## Explicit browser environments, overlays, and menu ownership
 
 The DOM renderer no longer installs a mount provider or viewport source when
-imported. `js/bootstrap-ui.ts` explicitly creates the browser host and installs
-the desktop's selected environment. `js/ui-environment.ts` retains only that
+imported. `shell/bootstrap-ui.ts` explicitly creates the browser host and installs
+the desktop's selected environment. `sdk/system/environment/internal/ui-environment.ts` retains only that
 semantic environment; importing it does not initialize a browser or choose a
 backend. `sdk/platform/widget-mount.ts` and its global registration API were
 deleted. All former standalone callers now mount through an explicit
@@ -1839,7 +1839,7 @@ complete slider support or the broader plan.
 
 ### Slider semantic input cutover (in progress)
 
-Slider numeric authority now lives in `sdk/gui/slider-model.ts`, and mounted
+Slider numeric authority now lives in `sdk/gui/internal/slider-model.ts`, and mounted
 value projection, input/change ordering, commit baselines, pointer capture, key
 defaults, and stale-operation correlation are GUI-owned. DOM and Skia implement
 the required mechanical projection and native-observation hooks; the old

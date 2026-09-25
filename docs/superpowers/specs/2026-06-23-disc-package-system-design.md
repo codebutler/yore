@@ -51,7 +51,7 @@ exist.
 - **On-demand install at app launch** via `ensureDisc(pkgId)`; a retro
   InstallShield/dial-up-style **Setup wizard** shows download progress. No
   separate catalog/Setup-browser app.
-- **In-repo manifest** (`js/packages/registry.js`) — type-checked catalog.
+- **In-repo manifest** (`sdk/system/packages/internal/registry.ts`) — type-checked catalog.
 - Hosted on the **existing R2 bucket via `infra/preview-worker`** (new
   `packages/<id>/<version>.iso` route, CORP headers it already stamps).
 - ISOs are **reproducible**: a deterministic `scripts/build-<pkg>-iso.mjs` per
@@ -66,19 +66,19 @@ exist.
 
 ## Architecture
 
-Dependency direction: app → `js/packages/install.js` → (registry, vfs,
+Dependency direction: app → `sdk/system/packages.ts` → (registry, vfs,
 iso-mount, fetch). Apps never touch `iso-mount.js` or the Worker directly;
 `ensureDisc(pkgId)` is the only seam.
 
 ### New code (small)
-- **`js/packages/registry.js`** — the catalog. Each entry:
+- **`sdk/system/packages/internal/registry.ts`** — the catalog. Each entry:
   ```js
   { pkgId: 'sample', title: 'Sample Disc', isoName: 'sample.iso',
     url: 'https://<worker>/packages/sample/1.iso',
     bytes: 1234567, sha256: '…', version: 1, volumeName: 'Sample Disc' }
   ```
   Statically imported, type-checked under `checkJs`. `pkgId`s unique.
-- **`js/packages/install.js`** — core orchestration. `ensureDisc(pkgId)`:
+- **`sdk/system/packages.ts`** — core orchestration. `ensureDisc(pkgId)`:
   resolves the registry entry; if `/Home/Library/Discs/<isoName>` exists and
   its recorded version matches the registry, mounts and returns the
   `/Discs/<volume>` path; otherwise runs the installer (fetch → verify →
@@ -87,25 +87,25 @@ iso-mount, fetch). Apps never touch `iso-mount.js` or the Worker directly;
   imports cleanly headless. Keeps an in-flight `Map<pkgId, Promise>` so
   concurrent callers share one download/mount (same concurrency-safety lesson
   as `mountWindow`'s cache).
-- **`js/apps/installer/`** — the Setup wizard app (`index.js` +
+- **`apps/installer/`** — the Setup wizard app (`index.js` +
   `template.html` + `style.css`). Singleton, shadow-isolated yore-window. Retro
   progress bar + byte counter + Cancel; error and "Done" states. UI only;
   driven by `install.js`. Registered in `app-registry.js` and `app-mount.js`
   like any app.
 
 ### Reused / lightly extended
-- **`js/vfs/iso-mount.js`** — add a `{ base }` option so package installs mount
+- **`sdk/system/files/internal/iso-mount.ts`** — add a `{ base }` option so package installs mount
   at `/Discs/<vol>` while user-double-clicked ISOs keep mounting at the
   computer root (default unchanged). `mountIso` already dedupes by source id
   and returns the existing path; `ejectIso` unchanged.
-- **`js/vfs/iso9660.js`, `js/vfs/backends/iso-fs.js`** — unchanged (parser +
+- **`sdk/system/files/internal/iso9660.ts`, `sdk/system/files/internal/backends/iso-fs.ts`** — unchanged (parser +
   Blob-slicing backend; `iso-fs` already accepts a raw Blob).
-- **`js/vfs/index.js`** — ISO persistence (`mkdir` + `write` under `/Home`) and
+- **`sdk/system/files.ts`** — ISO persistence (`mkdir` + `write` under `/Home`) and
   uninstall (`remove`/`moveToTrash`) are ordinary userFS ops; no changes.
 - **`infra/preview-worker`** — add a `packages/<id>/<version>.iso` route served
   with the CORP/COOP/COEP headers it already stamps. Same R2 bucket; objects
   uploaded out of band (build script output).
-- **`js/vfs/iso-builder.js`** + new **`scripts/build-<pkg>-iso.mjs`** — pure,
+- **`sdk/system/files/internal/iso-builder.ts`** + new **`scripts/build-<pkg>-iso.mjs`** — pure,
   deterministic ISO regeneration (pattern: `scripts/build-sample-iso.mjs`).
   Prints the sha256 to paste into the registry.
 

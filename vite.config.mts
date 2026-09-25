@@ -234,10 +234,6 @@ export default defineConfig({
   // Wrench's sample projects are YAML, which import analysis cannot lex.
   assetsInclude: ["**/*.pem", "**/*.wrench"],
   plugins: [yoreHmr()],
-  esbuild: {
-    jsx: "automatic",
-    jsxImportSource: "/js/ui",
-  },
   server: {
     host: "127.0.0.1",
     port: 8000,

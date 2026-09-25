@@ -12,7 +12,8 @@
 //
 // Options: --root <dir> (default: the repo), --map <path>, --no-commit (leave
 // the moves staged and the rewrites in the worktree — never on a shared index),
-// --docs (also rewrite path mentions in CLAUDE.md, .claude/rules and docs/),
+// --docs (also rewrite path mentions in CLAUDE.md, .claude/rules and docs/;
+// --doc-file <path> adds a frozen file such as an active plan),
 // --trailer <line> (appended to both commit messages), --verbose, --force
 // (run an area out of order, or again), --allow-behind-main.
 //
@@ -620,6 +621,11 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
     if (!tree.isFile(p) && !tree.isDir(p.replace(/\/$/, ""))) {
       const t = mapper.final(p);
       if (t !== p && (tree.isFile(t) || tree.isDir(t.replace(/\/$/, "")))) return t;
+      // A prose mention of a module by its old .js name (it became .ts).
+      if (p.endsWith(".js")) {
+        const ts = mapper.final(p.replace(/\.js$/, ".ts"));
+        if (ts !== p.replace(/\.js$/, ".ts") && tree.isFile(ts)) return ts;
+      }
     }
     // A directory that split (js/kernel/wasi/: futex.ts goes one way, the
     // rest another) follows its directory entry, as --check reads it later.
@@ -645,8 +651,9 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
         ROOT_CODE.has(file) ||
         /^vendor\/[^/]+\/pc-[^/]+\.js$/.test(file));
     const isConfig = CONFIG_TEXT(file);
-    const isDoc = DOC_TEXT(file) && !isCode;
-    const frozen = FROZEN(file);
+    const forced = !!opts.docFiles?.includes(file);
+    const isDoc = (DOC_TEXT(file) || forced) && !isCode;
+    const frozen = FROZEN(file) && !forced;
     const wantsWren = wren.size > 0 && WREN_TEXT.test(file) && !frozen;
     if (!isCode && !isConfig && !(isDoc && (opts.docs || opts.countDocs)) && !wantsWren) continue;
     if (frozen && !isCode) continue;
@@ -914,6 +921,7 @@ export function migrate(opts) {
     wren: wr.renames,
     wrenNotes: wr.notes,
     docs: opts.docs,
+    docFiles: opts.docFiles,
     countDocs: opts.dryRun,
     check: opts.check,
   });
@@ -1097,6 +1105,7 @@ if (import.meta.main) {
     verbose: flag("--verbose"),
     commit: !flag("--no-commit"),
     trailer: values("--trailer")[0],
+    docFiles: values("--doc-file"),
     allowBehindMain: flag("--allow-behind-main"),
   };
   if (!opts.check && !opts.newFiles && !areas.length) {

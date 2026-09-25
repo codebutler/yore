@@ -187,6 +187,7 @@ function openDialog({
   primaryEnabled = true,
   resize = null,
   initialFocus = null,
+  signal = null,
 }: {
   title?: string;
   message?: string;
@@ -202,6 +203,7 @@ function openDialog({
   primaryEnabled?: boolean;
   resize?: DialogResize | null;
   initialFocus?: WidgetNode | null;
+  signal?: AbortSignal | null;
 }) {
   // The primary-button control handle (Risk #1 fix, shell-migration epic
   // #420 picker-family PR-A4): a caller that needs to enable/disable the OK
@@ -229,6 +231,8 @@ function openDialog({
   // answered itself (a "not responding" script that finished on its own).
   let dismiss = () => {};
   const promise = new Promise((resolve) => {
+    // The owner is already gone: nothing opens and nothing answers.
+    if (signal?.aborted) return;
     const cancelValue = mode === "confirm" || mode === "custom" ? false : undefined;
     const okValue = mode === "confirm" || mode === "custom" ? true : undefined;
 
@@ -271,9 +275,11 @@ function openDialog({
     let offKeys: (() => void) | null = null;
     let win: WindowHandle | null = null;
     const slot = { reject: () => resolveWith(cancelValue) };
-    function resolveWith(value: unknown) {
-      if (settled) return;
+    // Closes the window and frees the slot and keys. Returns the teardown's
+    // completion (a sheet's genie runs before the promise it resolves).
+    function close(): Promise<unknown> {
       settled = true;
+      signal?.removeEventListener("abort", withdraw);
       offKeys?.();
       if (parentWin) {
         if (sheetDialogs.get(parentWin) === slot) sheetDialogs.delete(parentWin);
@@ -282,14 +288,26 @@ function openDialog({
       // before resolution so a sheet's genie animation can capture live content.
       const sheetTd = win?.takeSheetTeardown();
       const modalTd = win?.takeModalTeardown();
-      const finish = () => resolve(value);
       try {
-        const tdResult = sheetTd?.() ?? modalTd?.();
-        Promise.resolve(tdResult).then(finish, finish);
-      } catch {
-        finish();
+        return Promise.resolve(sheetTd?.() ?? modalTd?.());
+      } catch (error) {
+        return Promise.reject(error);
       }
     }
+    function resolveWith(value: unknown) {
+      if (settled) return;
+      const finish = () => resolve(value);
+      close().then(finish, finish);
+    }
+    // The owner's lifetime ended (its app was killed or quit, a script
+    // finished): the dialog goes WITHOUT answering. An answer would resume the
+    // dead owner's code — a Cancel at Wrench's startup opens a blank project,
+    // which after a kill mounts a window for an app that is no longer running.
+    function withdraw() {
+      if (settled) return;
+      close().catch(() => {});
+    }
+    signal?.addEventListener("abort", withdraw, { once: true });
     if (parentWin) sheetDialogs.set(parentWin, slot);
     else screenDialog = slot;
 
@@ -481,6 +499,8 @@ export interface MessageDialogOptions {
   cancelLabel?: string;
   /** The window the dialog is a sheet on; none: a centered screen modal. */
   parent?: DialogParent;
+  /** The owner's lifetime: when it aborts the dialog closes unanswered. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -501,7 +521,9 @@ export function alertDialog(message: string, opts: MessageDialogOptions = {}): P
   // system voice. The module reads its own prefs and no-ops when disabled;
   // dynamic import keeps the tts service out of the dialog path until an
   // alert actually fires. Passing `p` cancels the announcement on dismiss.
-  import("./speech/internal/alerts.ts").then((m) => m.announceAlert(message, p)).catch(() => {});
+  import("./speech/internal/alerts.ts")
+    .then((m) => m.announceAlert(message, p, opts.signal))
+    .catch(() => {});
   return p.then(() => undefined);
 }
 
@@ -552,6 +574,8 @@ export interface MessageBoxOptions {
   icon?: MessageIcon;
   /** The window the dialog is a sheet on; none: a centered screen modal. */
   parent?: DialogParent;
+  /** The owner's lifetime: when it aborts the dialog closes unanswered. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -583,6 +607,7 @@ export async function messageDialog(
     cancel: false,
     extraButtons: buttons.slice(1).map((label) => ({ label, value: label })),
     parent: opts.parent ?? null,
+    signal: opts.signal,
   });
   if (answer === true) return buttons[0] ?? null;
   return typeof answer === "string" && buttons.includes(answer) ? answer : null;
@@ -594,6 +619,8 @@ export interface PickerDialogOptions {
   title?: string;
   /** The window the dialog is a sheet on; none: a centered screen modal. */
   parent?: DialogParent;
+  /** The owner's lifetime: when it aborts the dialog closes unanswered. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -637,6 +664,7 @@ export async function colorDialog(
     okLabel: "OK",
     cancelLabel: "Cancel",
     parent: parent ?? null,
+    signal: opts.signal,
   });
   return ok === true ? current : null;
 }
@@ -684,6 +712,7 @@ export async function fontDialog(
     okLabel: "OK",
     cancelLabel: "Cancel",
     parent: opts.parent ?? null,
+    signal: opts.signal,
   });
   if (ok !== true) return null;
   const px = Number(size.getValue());
@@ -747,6 +776,7 @@ export function customDialog({
   primaryEnabled,
   resize,
   initialFocus,
+  signal,
 }: {
   title?: string;
   body?: WidgetNode;
@@ -763,6 +793,10 @@ export function customDialog({
   /** Focus this body widget on open instead of the first text field / OK
    *  (a grid or list the arrow keys should drive straight away). */
   initialFocus?: WidgetNode | null;
+  /** The owner's lifetime: when it aborts the dialog closes and the promise
+   *  never settles. A parentless dialog opened by an app passes its
+   *  `getProc(id).signal`, so killing or quitting the app takes the dialog. */
+  signal?: AbortSignal | null;
 } = {}) {
   return openDialog({
     title,
@@ -777,6 +811,7 @@ export function customDialog({
     primaryEnabled,
     resize,
     initialFocus,
+    signal,
     mode: "custom",
   });
 }
@@ -854,6 +889,9 @@ export interface ProgressDialogOptions {
   message?: string;
   /** The cancel button's label (default "Cancel"). */
   cancelLabel?: string;
+  /** The owner's lifetime: when it aborts the window closes without calling
+   *  onCancel (the work it tracked went with its owner). */
+  signal?: AbortSignal;
 }
 
 /**
@@ -875,7 +913,7 @@ export interface ProgressDialogOptions {
  * @wren-callback onCancel once
  */
 export function progressDialog(
-  { title, message = "", cancelLabel }: ProgressDialogOptions = {},
+  { title, message = "", cancelLabel, signal }: ProgressDialogOptions = {},
   onCancel?: () => void,
 ): ProgressDialog {
   let settled = false;
@@ -900,6 +938,8 @@ export function progressDialog(
     teardown();
     onCancel?.();
   }
+  if (signal?.aborted) teardown();
+  else signal?.addEventListener("abort", teardown, { once: true });
 
   Promise.all([import("./windows/mount.ts"), import("./windows.ts"), loadToolkit()]).then(
     ([{ mountWindow }, { destroyWindowGroup }, tk]) => {
@@ -1011,6 +1051,8 @@ export async function promptDialog(
     cancelLabel?: string;
     trim?: boolean;
     parent?: DialogParent;
+    /** The owner's lifetime: when it aborts the dialog closes unanswered. */
+    signal?: AbortSignal;
   } = {},
 ): Promise<string | null> {
   const { Box, Label, Input } = await loadToolkit();
@@ -1029,6 +1071,7 @@ export async function promptDialog(
     okLabel: opts.okLabel,
     cancelLabel: opts.cancelLabel,
     parent: opts.parent,
+    signal: opts.signal,
   });
   if (!ok) return null;
   const value = opts.trim === false ? input.getValue() : input.getValue().trim();
@@ -1061,6 +1104,8 @@ export async function promptDate(
     okLabel?: string;
     cancelLabel?: string;
     parent?: DialogParent;
+    /** The owner's lifetime: when it aborts the dialog closes unanswered. */
+    signal?: AbortSignal;
   } = {},
 ): Promise<string | null> {
   const { Box, Input, fg, accent } = await loadToolkit();
@@ -1083,6 +1128,7 @@ export async function promptDate(
     okLabel: opts.okLabel,
     cancelLabel: opts.cancelLabel,
     parent: opts.parent,
+    signal: opts.signal,
   });
   if (!ok) return null;
   return input.getValue();
@@ -1107,6 +1153,8 @@ export async function textFieldDialog(
     cancelLabel?: string;
     trim?: boolean;
     parent?: DialogParent;
+    /** The owner's lifetime: when it aborts the dialog closes unanswered. */
+    signal?: AbortSignal;
     extraField?: {
       label: string;
       defaultValue?: string;
@@ -1141,6 +1189,7 @@ export async function textFieldDialog(
     okLabel: opts.okLabel,
     cancelLabel: opts.cancelLabel,
     parent: opts.parent,
+    signal: opts.signal,
   });
   if (!ok) return null;
   const value = opts.trim === false ? input.getValue() : input.getValue().trim();

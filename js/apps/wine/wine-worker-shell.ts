@@ -366,11 +366,13 @@ export function createWineWorkerDriver(
     view.canvas = canvas;
     view.host = host;
     view.window = cb.getPrimaryWin();
-    view.setTitle = native ? () => {} : cb.setTitle;
+    // Native (CSD) mode paints the caption in the guest, but the task button
+    // still reads the Yore window's title — keep it in sync with WM_SETTEXT.
+    view.setTitle = cb.setTitle;
     transferCanvas(view, canvas);
     view.unwire = wireViewInput(view);
     cb.onAdopted();
-    if (!native) view.setTitle(view.title || exeName);
+    view.setTitle(view.title || exeName);
     // Native: strip Yore's own frame (background/border/shadow) so only the
     // guest's Win98 decoration shows.
     view.window?.appearance({ clientDecorated: native });
@@ -403,10 +405,10 @@ export function createWineWorkerDriver(
       },
       (window) => {
         view.window = window;
-        if (!native) {
-          window.title(view.title || exeName);
-          view.setTitle = (t) => window.title(t);
-        }
+        // Native: the guest paints its caption; the title only feeds the
+        // task button. Managed: it is the visible Yore titlebar too.
+        window.title(view.title || exeName);
+        view.setTitle = (t) => window.title(t);
         const frame = buildGuestFrame(window, native);
         {
           const hostBox = frame.host;

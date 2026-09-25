@@ -4,6 +4,7 @@ import type { UiEnvironmentServices } from "../ui-environment.ts";
 import { cssCursor } from "./css-cursor.ts";
 import { WINDOW_BODY_LAYOUT } from "./frame-defaults.ts";
 import { domFontFamily } from "./dom-fonts.ts";
+import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
 import { MONO_FONT_STACK } from "../font-assets.ts";
 import { prefersDarkMode } from "../preferences.ts";
 import { themeChannelVar } from "./theme-channel.ts";
@@ -457,7 +458,9 @@ function statusHeaderRecipeCss(): string {
 `;
 }
 
-const RETAINED_CSS = `
+const RETAINED_CSS =
+  STYLED_TEXT_CSS +
+  `
 [hidden] { display:none !important; }
 [data-yore-file-drop-active] { outline:1px solid rgb(var(--c-accent) / .85); outline-offset:-1px; }
 [data-yore-animation="marquee"] { will-change:transform; }
@@ -2659,13 +2662,22 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   }
   if ("text" in changes && kind === "option-group" && element instanceof HTMLOptGroupElement) {
     element.label = changes.text ?? "";
+  } else if (changes.styledText && (attachment.contentElement || attachment.children.length === 0)) {
+    renderStyledText(attachment.contentElement ?? element, changes.styledText);
   } else if ("text" in changes && attachment.contentElement) {
     const value = changes.text ?? "";
-    if (attachment.contentElement.textContent !== value)
+    if (
+      attachment.contentElement.textContent !== value ||
+      attachment.contentElement.querySelector("[data-yore-run]")
+    )
       attachment.contentElement.textContent = value;
-  } else if ("text" in changes && attachment.children.length === 0) {
-    const value = changes.text ?? "";
-    if (element.textContent !== value) element.textContent = value;
+  } else if (
+    ("text" in changes || "styledText" in changes) &&
+    attachment.children.length === 0
+  ) {
+    const value = changes.text ?? element.textContent ?? "";
+    if (element.textContent !== value || element.querySelector("[data-yore-run]"))
+      element.textContent = value;
   }
   if ("icon" in changes && kind === "icon") {
     if (attachment.iconClass) element.classList.remove(attachment.iconClass);
@@ -4290,6 +4302,18 @@ function clickAttachment(tree: DomTree, event: Event): Attachment | null {
   return index >= 0 ? (nodes[index] ?? null) : null;
 }
 
+/** The nearest retained widget on the event's path. */
+function ownerAttachment(tree: DomTree, event: Event): Attachment | null {
+  for (const value of event.composedPath()) {
+    if (!(value instanceof Element)) continue;
+    const id = tree.elements.get(value);
+    if (id === undefined) continue;
+    const candidate = tree.attachments.get(id);
+    if (candidate) return candidate;
+  }
+  return null;
+}
+
 function interactionAttachment(
   tree: DomTree,
   event: Event,
@@ -4473,6 +4497,21 @@ function installEventRouting(
           return;
         }
       }
+    }
+    // A link in styled text (dom-styled-text.ts) is never a navigation: it
+    // reports the owning widget's link event, handled or not.
+    const runLink = event
+      .composedPath()
+      .find(
+        (value): value is HTMLAnchorElement =>
+          value instanceof HTMLAnchorElement && value.hasAttribute("data-yore-run-link"),
+      );
+    if (runLink) {
+      event.preventDefault();
+      const owner = ownerAttachment(tree, event);
+      const href = runLink.getAttribute("href");
+      if (owner && href) respond(event, tree.events({ type: "link", id: owner.id, href }));
+      return;
     }
     const linkTarget = interactionAttachment(tree, event, "link");
     if (linkTarget) {

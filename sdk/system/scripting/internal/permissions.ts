@@ -114,15 +114,9 @@ export function createScriptPermissionGate() {
     },
     ask: async (appId: string, label: string) => {
       const { customDialog } = await import("../../dialog.ts");
-      const { Box, Bold, Span, Label: TextLabel } = await import("../../../gui/toolkit.ts");
+      const { Box, Label: TextLabel, run } = await import("../../../gui/toolkit.ts");
       const body = new Box()
-        .child(
-          new Box().children([
-            new Span("Allow scripts to control "),
-            new Bold(label),
-            new Span("?"),
-          ]),
-        )
+        .child(new TextLabel("Allow scripts to control ", run(label).bold(), "?"))
         .child(
           new TextLabel()
             .text("“Always” and “Never” are remembered — change them later in Security settings.")

@@ -15,9 +15,10 @@ import {
 } from "../../sdk/system/files/internal/file-opener.ts";
 import {
   Box,
+  Label,
   Span,
-  Bold,
   Icon,
+  run,
   signal,
   computed,
   accentColor as accent,
@@ -90,15 +91,15 @@ export async function openWithDialog(
     .sort((a, b) => a.label.localeCompare(b.label));
   const apps = [...candidates.map((c) => ({ id: c.id, label: c.label, icon: c.icon })), ...rest];
 
-  const intro = new Box()
-    .flexRow()
-    .flexWrap("wrap")
+  const intro = new Label(
+    "There’s no app set to open ",
+    run(entryName(entry)).bold(),
+    ". Choose an application to open it with:",
+  )
     .mB(10)
     .maxW(320)
     .lineHeight(1.35)
-    .child(new Span("There’s no app set to open "))
-    .child(new Bold(entryName(entry)).wordBreak("break-all"))
-    .child(new Span(". Choose an application to open it with:"));
+    .wordBreak("break-word");
 
   const list = new Box().maxH(260).scrollY().border(fg(0.25)).bg(bgInput());
   const body = new Box().child(intro).child(list);

@@ -58,6 +58,11 @@ export class NativeFontCollection {
     }
   }
 
+  /** Whether this collection carries a stack for role. */
+  has(role: FontFamily): boolean {
+    return this.#stacks.has(role);
+  }
+
   familiesFor(role: FontFamily): readonly string[] {
     if (this.#disposed) throw new Error("Native font collection is disposed");
     const stack = this.#stacks.get(role);

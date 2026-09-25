@@ -387,7 +387,7 @@ export async function openRunDialog(initialValue = "") {
       );
     }
     row.child(icoBox);
-    row.child(new engine.Span(s.label).flexNone().nowrap());
+    row.child(new engine.Span(s.label ?? "").flexNone().nowrap());
     if (s.kind === "path" && s.entry?.path) {
       row.child(
         new engine.Span(s.entry.path).grow().align("right").opacity(0.55).size(13).ellipsis(),

@@ -6,7 +6,7 @@ import { foregroundColor } from "./widget.ts";
 
 export class SectionHeader extends Label {
   constructor(text?: string) {
-    super(text);
+    super(...(text === undefined ? [] : [text]));
     this.size(12).uppercase().letterSpacing(0.06).color(foregroundColor(0.55));
   }
 

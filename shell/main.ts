@@ -41,6 +41,7 @@ import { startAppProviders } from "../sdk/system/apps.ts";
 import { initScreensaver } from "../sdk/system/screensaver.ts";
 import { initClipboard } from "../sdk/system/clipboard/internal/clipboard.ts";
 import { consumeLinkOnBoot } from "../sdk/system/urls.ts";
+import { installLinkOpener } from "./link-opener.ts";
 import { installScriptingBridges } from "../sdk/system/scripting/internal/system-events.ts";
 import {
   mountBootCurtain,
@@ -73,6 +74,8 @@ mountBootCurtain();
 installCursorPaths();
 // Shortcut hints spell keys for this keyboard ("⇧⌘Z" on a Mac).
 setShortcutPlatform(isApplePlatform() ? "mac" : "other");
+// A clicked link in styled text opens through the URL registry.
+installLinkOpener();
 // Hand the registry the shipped apps (and the droplet provider, started
 // below) before anything — the VFS's /Apps listing, the login panel, the
 // taskbar — can look an app up.

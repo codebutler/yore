@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Styled text on both renderers</title>
+<style>
+  body { margin: 0; }
+  #dom { position: fixed; left: 20px; top: 20px; width: 300px; }
+</style>
+<div id="dom"></div>
+<script type="module">
+  import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
+  import { styledTextFixture } from "/sdk/gui/internal/fixtures/styled-text.ts";
+  import { mountCanvasStyledTextFixture } from "/scripts/e2e/fixtures/canvas-host.mjs";
+  const dom = styledTextFixture();
+  createDomUiEnvironment(document.getElementById("dom")).mount(dom.root);
+  window.__dom = dom;
+  window.__canvas = await mountCanvasStyledTextFixture();
+  window.__styledTextReady = true;
+</script>

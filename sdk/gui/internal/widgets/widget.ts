@@ -24,6 +24,8 @@ import type {
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { Color } from "../../../std/color.ts";
 import { colorThemeValue } from "../../../platform/renderer/css-color.ts";
+import type { StyledContent } from "../../styled-text.ts";
+import { lowerStyledText } from "../styled-text-state.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
 import type { ReorderableOpts } from "../../drag-reorder.ts";
 import { Sizing, type AxisSizing } from "../../sizing.ts";
@@ -365,12 +367,27 @@ export class Widget extends WidgetNode {
     return this;
   }
 
-  text(value: string): this {
-    return this.content({ text: value });
+  /** The widget's text: a string, or styled runs
+   *  (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts).
+   *  Paragraph settings — alignment, line spacing, wrapping — stay on the
+   *  widget. */
+  text(value: StyledContent): this {
+    const { text, styled } = lowerStyledText(value);
+    return this.content({ text, styledText: styled });
   }
 
-  bindText(value: ReadSignal<string>): this {
-    return this.own(effect(() => this.content({ text: value.get() })));
+  /** `text()` that follows a signal: `bindText(computed(() => [run(n).bold(), " left"]))`. */
+  bindText(value: ReadSignal<StyledContent>): this {
+    return this.own(effect(() => this.text(value.get())));
+  }
+
+  /** Handle a click on a link in this widget's content. Without a handler
+   *  a styled-text link opens through the desktop's URL handler. */
+  onLink(handler: (href: string) => void): this {
+    return this.onLinkEvent((event) => {
+      handler(event.href);
+      return { type: "consume" };
+    });
   }
 
   tooltip(value: string): this {

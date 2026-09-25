@@ -3,9 +3,88 @@ import type {
   Canvas,
   Paragraph,
   InputColor,
+  ParagraphBuilder,
+  TextStyle,
 } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { NativeFontCollection } from "./native-font-collection.ts";
-import type { TypographyState } from "./types.ts";
+import type {
+  StyledTextState,
+  TextRangeState,
+  TextRangeStyle,
+  ThemeColor,
+  TypographyState,
+} from "./types.ts";
+
+/** Styled ranges over a paragraph's text (sdk/gui/styled-text.ts). */
+export interface StyledParagraph {
+  readonly state: StyledTextState;
+  /** The link the pointer is over; its hover style applies. */
+  readonly hoverLink?: number | null;
+}
+
+/** Paint-time services for a styled paragraph: range colours and icons. */
+export interface StyledParagraphPaint {
+  readonly color: (value: ThemeColor) => InputColor;
+  readonly icon: (
+    name: string,
+    rect: { left: number; top: number; width: number; height: number },
+    color: InputColor,
+  ) => void;
+}
+
+/** One piece of a styled paragraph after whitespace collapsing: text, an
+ *  icon, or a raised/lowered run (both inline boxes, i.e. placeholders). */
+interface Piece {
+  readonly text: string;
+  readonly range: TextRangeState | null;
+  readonly style: TextRangeStyle;
+  readonly kind: "text" | "icon" | "shift";
+}
+
+/** CSS `vertical-align: super|sub` offsets, as a share of the parent size. */
+const BASELINE_SHIFT = { super: 1 / 3, sub: -1 / 5 } as const;
+
+function collapsePieces(state: StyledTextState, uppercase: boolean): Piece[] {
+  const raw: { text: string; range: TextRangeState | null }[] = [];
+  let at = 0;
+  for (const range of state.ranges) {
+    if (range.start > at) raw.push({ text: state.text.slice(at, range.start), range: null });
+    raw.push({ text: state.text.slice(range.start, range.end), range });
+    at = range.end;
+  }
+  if (at < state.text.length) raw.push({ text: state.text.slice(at), range: null });
+  const out: Piece[] = [];
+  let pendingSpace = false;
+  let started = false;
+  for (const { text, range } of raw) {
+    const style = range?.style ?? {};
+    if (range?.icon) {
+      if (pendingSpace && started) out.push({ text: " ", range: null, style: {}, kind: "text" });
+      pendingSpace = false;
+      started = true;
+      out.push({ text: "\uFFFC", range, style, kind: "icon" });
+      continue;
+    }
+    let value = (uppercase ? text.toUpperCase() : text).replace(/[\t\n\f\r ]+/g, " ");
+    if (value.startsWith(" ")) {
+      pendingSpace = true;
+      value = value.slice(1);
+    }
+    if (!value) continue;
+    const trailing = value.endsWith(" ");
+    if (trailing) value = value.slice(0, -1);
+    if (pendingSpace && started) {
+      // The space belongs to whichever side wrote it first; a styled space
+      // (an underline) keeps its style only when it opened this piece.
+      out.push({ text: " ", range: null, style: {}, kind: "text" });
+    }
+    started = true;
+    pendingSpace = trailing;
+    if (value)
+      out.push({ text: value, range, style, kind: style.baseline ? "shift" : "text" });
+  }
+  return out;
+}
 
 export interface ParagraphMetrics {
   readonly width: number;
@@ -54,8 +133,10 @@ export class SkiaParagraphText {
     style: TypographyState,
     width: number | undefined,
     color: InputColor,
-    use: (paragraph: Paragraph, metrics: ParagraphMetrics) => void,
+    use: (paragraph: Paragraph, metrics: ParagraphMetrics, boxes: readonly Piece[]) => void,
     paintEllipsis = false,
+    styled: StyledParagraph | null = null,
+    paint: StyledParagraphPaint | null = null,
   ): ParagraphMetrics {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
     const family = style.family ?? "ui",
@@ -74,9 +155,12 @@ export class SkiaParagraphText {
       throw new Error("Paragraph emergency word breaking is not implemented yet");
     if (style.pre || style.preWrap || style.preLine)
       throw new Error("Paragraph preformatted whitespace is not implemented yet");
-    const content = (style.uppercase ? value.toUpperCase() : value)
-      .replace(/[\t\n\f\r ]+/g, " ")
-      .replace(/^ +| +$/g, "");
+    const pieces = styled ? collapsePieces(styled.state, style.uppercase === true) : null;
+    const content = pieces
+      ? pieces.map((piece) => piece.text).join("")
+      : (style.uppercase ? value.toUpperCase() : value)
+          .replace(/[\t\n\f\r ]+/g, " ")
+          .replace(/^ +| +$/g, "");
     // DOM lowers ellipsis to white-space: nowrap; intrinsic and measure keep
     // that natural single-line contribution even though draw may truncate it.
     const singleLine = style.nowrap || style.ellipsis;
@@ -116,6 +200,24 @@ export class SkiaParagraphText {
             heightMultiplier: lineHeight,
             cssLineHeight,
           };
+    // Mixed sizes grow their line (CSS inline boxes): the strut becomes a
+    // minimum instead of the one height every line is forced to.
+    if (strutStyle && pieces?.some((piece) => (piece.style.scale ?? 1) > 1))
+      Object.assign(strutStyle, { forceStrutHeight: false });
+    const decoration =
+      (style.underline ? this.kit.UnderlineDecoration : 0) |
+      (style.strike ? this.kit.LineThroughDecoration : 0);
+    const baseTextStyle: TextStyle = {
+      fontFamilies: [...fontFamilies],
+      fontSize: size,
+      color,
+      fontStyle,
+      fontVariations,
+      heightMultiplier: lineHeight,
+      halfLeading: true,
+      letterSpacing: (typeof style.letterSpacing === "number" ? style.letterSpacing : 0) * size,
+      ...(decoration ? { decoration, decorationColor: color, decorationThickness: 1 } : {}),
+    };
     const builder = this.kit.ParagraphBuilder.MakeFromFontProvider(
       new this.kit.ParagraphStyle({
         disableHinting: true,
@@ -130,23 +232,15 @@ export class SkiaParagraphText {
               : style.align === "justify"
                 ? this.kit.TextAlign.Justify
                 : this.kit.TextAlign.Left,
-        textStyle: {
-          fontFamilies: [...fontFamilies],
-          fontSize: size,
-          color,
-          fontStyle,
-          fontVariations,
-          heightMultiplier: lineHeight,
-          halfLeading: true,
-          letterSpacing: (typeof style.letterSpacing === "number" ? style.letterSpacing : 0) * size,
-        },
+        textStyle: baseTextStyle,
         strutStyle,
       }),
       this.fonts.provider,
     );
     let paragraph: Paragraph | undefined;
     try {
-      builder.addText(content);
+      if (pieces) this.#addPieces(builder, pieces, baseTextStyle, style, styled, paint);
+      else builder.addText(content);
       paragraph = builder.build();
       this.#paragraphs++;
       // This discovery width does not cap intrinsic metrics: CanvasKit reports
@@ -203,7 +297,11 @@ export class SkiaParagraphText {
             maxContentWidth,
             lines: paragraph.getNumberOfLines(),
           };
-      use(paragraph, metrics);
+      use(
+        paragraph,
+        metrics,
+        pieces ? pieces.filter((piece) => piece.kind !== "text") : [],
+      );
       return metrics;
     } finally {
       if (paragraph) {
@@ -214,11 +312,18 @@ export class SkiaParagraphText {
     }
   }
 
-  measure(value: string, style: TypographyState, width?: number): ParagraphMetrics {
+  measure(
+    value: string,
+    style: TypographyState,
+    width?: number,
+    styled: StyledParagraph | null = null,
+  ): ParagraphMetrics {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
     // Every TypographyState field is a primitive or a plain value, so JSON is a
     // faithful key; differing key order only costs a miss, never a wrong hit.
-    const key = `${width ?? ""}\u0000${value}\u0000${JSON.stringify(style)}`;
+    const key = `${width ?? ""}\u0000${value}\u0000${JSON.stringify(style)}${
+      styled ? `\u0000${JSON.stringify(styled.state.ranges)}` : ""
+    }`;
     const hit = this.#measured.get(key);
     if (hit) {
       // Refresh recency: Map iteration order is the eviction order.
@@ -228,7 +333,15 @@ export class SkiaParagraphText {
     }
     // Failures throw out of #layout and are never cached, so a style that is
     // rejected stays rejected on every call.
-    const metrics = this.#layout(value, style, width, this.kit.BLACK, () => {});
+    const metrics = this.#layout(
+      value,
+      style,
+      width,
+      this.kit.BLACK,
+      () => {},
+      false,
+      styled,
+    );
     if (this.#measured.size >= MEASURE_CACHE_LIMIT)
       this.#measured.delete(this.#measured.keys().next().value as string);
     // Frozen: every caller that asks for this key shares the one object.
@@ -244,13 +357,15 @@ export class SkiaParagraphText {
     y: number,
     width: number,
     color: InputColor,
+    styled: StyledParagraph | null = null,
+    paint: StyledParagraphPaint | null = null,
   ): ParagraphMetrics {
     return this.#layout(
       value,
       style,
       width,
       color,
-      (paragraph, metrics) => {
+      (paragraph, metrics, boxes) => {
         if (style.vertical) {
           canvas.save();
           // Local +x (the line) becomes device +y. The line box sits just
@@ -271,9 +386,218 @@ export class SkiaParagraphText {
                 : 0
             : 0;
         canvas.drawParagraph(paragraph, x + offset, y);
+        if (boxes.length && paint)
+          this.#drawBoxes(canvas, paragraph, boxes, style, color, styled, paint, x + offset, y);
       },
       style.ellipsis,
+      styled,
+      paint,
     );
+  }
+
+  /** The link under a point, relative to the paragraph's top-left, laid out
+   *  at width exactly as draw lays it out; null off every link. */
+  linkAt(
+    value: string,
+    style: TypographyState,
+    width: number,
+    styled: StyledParagraph,
+    x: number,
+    y: number,
+  ): number | null {
+    let found: number | null = null;
+    this.#layout(
+      value,
+      style,
+      width,
+      this.kit.BLACK,
+      (paragraph, metrics) => {
+        const offset =
+          !style.ellipsis &&
+          (style.nowrap || (metrics.lines === 1 && width < metrics.minContentWidth))
+            ? style.align === "right"
+              ? width - metrics.width
+              : style.align === "center"
+                ? (width - metrics.width) / 2
+                : 0
+            : 0;
+        const px = x - offset;
+        const { pos } = paragraph.getGlyphPositionAtCoordinate(px, y);
+        const pieces = collapsePieces(styled.state, style.uppercase === true);
+        for (const index of [pos, pos - 1]) {
+          if (index < 0) continue;
+          const [rect] = paragraph.getRectsForRange(
+            index,
+            index + 1,
+            this.kit.RectHeightStyle.Max,
+            this.kit.RectWidthStyle.Tight,
+          );
+          if (!rect) continue;
+          const [l, t, r, b] = rect.rect;
+          if (px < l || px > r || y < t || y > b) continue;
+          let at = 0;
+          for (const piece of pieces) {
+            // A placeholder (icon, raised run) is one character.
+            const length = piece.kind === "text" ? piece.text.length : 1;
+            if (index < at + length) {
+              found = piece.range?.link ?? null;
+              break;
+            }
+            at += length;
+          }
+          break;
+        }
+      },
+      style.ellipsis,
+      styled,
+    );
+    return found;
+  }
+
+  #rangeTextStyle(
+    base: TextStyle,
+    style: TypographyState,
+    range: TextRangeStyle,
+    paint: StyledParagraphPaint | null,
+  ): TextStyle {
+    const size = (base.fontSize ?? 16) * (range.scale ?? 1);
+    const weight = range.weight ?? style.weight;
+    const bold = weight === "bold" || (typeof weight === "number" && weight >= 600);
+    const italic = range.italic ?? style.italic;
+    const baseColor = base.color as InputColor;
+    let color: InputColor = range.foreground && paint ? paint.color(range.foreground) : baseColor;
+    if (range.opacity !== undefined) {
+      const [r, g, b, a] = color as Float32Array;
+      color = this.kit.Color4f(r, g, b, a * range.opacity);
+    }
+    const underline = range.underline ?? style.underline;
+    const strike = range.strike ?? style.strike;
+    const decoration =
+      (underline ? this.kit.UnderlineDecoration : 0) |
+      (strike ? this.kit.LineThroughDecoration : 0);
+    const mono = range.family === "mono" || range.family === "code";
+    return {
+      ...base,
+      fontFamilies: range.family
+        ? [...this.fonts.familiesFor(this.#family(range.family))]
+        : base.fontFamilies,
+      fontSize: size,
+      color,
+      fontStyle: {
+        slant: italic ? this.kit.FontSlant.Italic : this.kit.FontSlant.Upright,
+        weight: bold ? this.kit.FontWeight.Bold : this.kit.FontWeight.Normal,
+      },
+      fontVariations: [{ axis: "wght", value: bold ? 700 : numericWeight(weight) }],
+      letterSpacing: mono ? 0 : base.letterSpacing,
+      decoration,
+      decorationColor: color,
+      decorationThickness: 1,
+      ...(range.background && paint ? { backgroundColor: paint.color(range.background) } : {}),
+    };
+  }
+
+  /** "code" is the program-text spelling of the one monospace face
+   *  (dom-fonts.ts); a host that registers no separate code stack draws it
+   *  in mono. */
+  #family(family: NonNullable<TypographyState["family"]>): NonNullable<TypographyState["family"]> {
+    return family === "code" && !this.fonts.has("code") ? "mono" : family;
+  }
+
+  #effective(piece: Piece, styled: StyledParagraph | null): TextRangeStyle {
+    const link = piece.range?.link;
+    const hover =
+      link !== undefined && styled?.hoverLink === link ? styled.state.links[link]?.hover : undefined;
+    return hover ? { ...piece.style, ...hover } : piece.style;
+  }
+
+  #addPieces(
+    builder: ParagraphBuilder,
+    pieces: readonly Piece[],
+    base: TextStyle,
+    style: TypographyState,
+    styled: StyledParagraph | null,
+    paint: StyledParagraphPaint | null,
+  ): void {
+    for (const piece of pieces) {
+      const effective = this.#effective(piece, styled);
+      const text = this.#rangeTextStyle(base, style, effective, paint);
+      const size = text.fontSize ?? 16;
+      if (piece.kind === "icon") {
+        // Like `.px-icon`: a 1em square sitting 0.125em below the baseline.
+        builder.addPlaceholder(
+          size,
+          size,
+          this.kit.PlaceholderAlignment.Baseline,
+          this.kit.TextBaseline.Alphabetic,
+          size * 0.875,
+        );
+        continue;
+      }
+      if (piece.kind === "shift") {
+        const metrics = this.measure(piece.text, this.#shiftTypography(style, effective, size));
+        const shift = (base.fontSize ?? 16) * BASELINE_SHIFT[effective.baseline ?? "super"];
+        builder.addPlaceholder(
+          metrics.width,
+          metrics.height,
+          this.kit.PlaceholderAlignment.Baseline,
+          this.kit.TextBaseline.Alphabetic,
+          metrics.baseline + shift,
+        );
+        continue;
+      }
+      builder.pushStyle(new this.kit.TextStyle(text));
+      builder.addText(piece.text);
+      builder.pop();
+    }
+  }
+
+  /** Typography for a raised/lowered run drawn as its own paragraph. */
+  #shiftTypography(style: TypographyState, range: TextRangeStyle, size: number): TypographyState {
+    return {
+      ...style,
+      size,
+      nowrap: true,
+      ellipsis: false,
+      lineHeight: undefined,
+      align: "left",
+      family: range.family ? this.#family(range.family) : style.family,
+      weight: range.weight ?? style.weight,
+      italic: range.italic ?? style.italic,
+      underline: range.underline ?? style.underline,
+      strike: range.strike ?? style.strike,
+      ...(range.family === "mono" || range.family === "code" ? { letterSpacing: 0 } : {}),
+    };
+  }
+
+  #drawBoxes(
+    canvas: Canvas,
+    paragraph: Paragraph,
+    boxes: readonly Piece[],
+    style: TypographyState,
+    color: InputColor,
+    styled: StyledParagraph | null,
+    paint: StyledParagraphPaint,
+    x: number,
+    y: number,
+  ): void {
+    const rects = paragraph.getRectsForPlaceholders();
+    boxes.forEach((piece, index) => {
+      const placed = rects[index];
+      if (!placed) return;
+      const [l, t, r, b] = placed.rect;
+      const effective = this.#effective(piece, styled);
+      let tint: InputColor = effective.foreground ? paint.color(effective.foreground) : color;
+      if (effective.opacity !== undefined) {
+        const [cr, cg, cb, ca] = tint as Float32Array;
+        tint = this.kit.Color4f(cr, cg, cb, ca * effective.opacity);
+      }
+      if (piece.kind === "icon" && piece.range?.icon) {
+        paint.icon(piece.range.icon, { left: x + l, top: y + t, width: r - l, height: b - t }, tint);
+        return;
+      }
+      const size = (typeof style.size === "number" ? style.size : 16) * (effective.scale ?? 1);
+      this.draw(canvas, piece.text, this.#shiftTypography(style, effective, size), x + l, y + t, r - l, tint);
+    });
   }
 
   dispose(): void {

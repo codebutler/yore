@@ -240,7 +240,7 @@ Three buckets:
 - **Intent** → becomes a declared verb (handler+schema in `scripting.ts`); caller
   uses `tellApp`.
 - **Lifecycle** (`show`/`isVisible`) → already Standard Suite verbs (§7); caller
-  uses `tellApp`/`App.<verb>`.
+  uses `tellApp`/`Apps.<verb>`.
 - **Live-object handoff** → the genuine exception. None obviously return live
   objects (all pass strings/records, return ids/void), but each must be
   confirmed during migration. `terminal.openConsole` is the one to verify

@@ -113,7 +113,7 @@ function renderVerbSignature(className: string, verb: string, decl: NormalizedVe
 
 function standardSuiteGroup(): DictGroup {
   const items: DictItem[] = [
-    { kind: "subhead", text: "Available on every app via App.<verb>(id):" },
+    { kind: "subhead", text: "Available on every app via Apps.<verb>(id):" },
     ...STANDARD_VERBS_DOC.map(
       ({ verb, description }): DictItem => ({
         kind: "row",

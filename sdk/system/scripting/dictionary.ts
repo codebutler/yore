@@ -341,7 +341,7 @@ export function assertNoClassCollisions(apps: AppsMap) {
 // Standard Suite verbs every synthesized class also gets — same set
 // the dispatcher's standardCall implements (sdk/wren/app-dispatch.js#
 // STANDARD_VERBS). Listed by (name, isNoOp) so the synthesizer can emit
-// the right App.<verb>(id) sugar.
+// the right Apps.<verb>(id) sugar.
 const STANDARD_SUITE_PROXIES = [
   "launch",
   "activate",
@@ -361,7 +361,7 @@ const STANDARD_SUITE_PROXIES = [
  * overloads cover the no-arg, with-arg, and with-arg-plus-opts cases
  * (opts: {"timeout": ms} — see Apps.tell). Every synthesized class
  * ALSO carries the Standard Suite (launch/activate/quit/show/hide/...)
- * forwarded to App.<verb>(id) so scripts can stay inside the per-app
+ * forwarded to Apps.<verb>(id) so scripts can stay inside the per-app
  * class (e.g. `Calc.activate(); Calc.press(...)`) without switching to
  * the generic App namespace mid-flow.
  *

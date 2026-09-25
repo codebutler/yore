@@ -71,7 +71,7 @@ export function stopAnnouncement() {
 // the dialog's own) cancels the announcement when it settles, so a
 // dismissed alert stops talking mid-sentence instead of finishing.
 // Returns true when an announcement was scheduled (false = disabled/no-op).
-export function announceAlert(message: string, until: Promise<unknown>) {
+export function announceAlert(message: string, until: Promise<unknown>, signal?: AbortSignal) {
   const prefs = alertPrefs();
   if (!prefs.phraseOn && !prefs.textOn) return false;
   const parts = [];
@@ -94,8 +94,11 @@ export function announceAlert(message: string, until: Promise<unknown>) {
   if (delayMs > 0) delayTimer = setTimeout(speakNow, delayMs);
   else speakNow();
 
-  until?.finally?.(() => {
+  const stop = () => {
     if (token === announceToken) stopAnnouncement();
-  });
+  };
+  until?.finally?.(stop);
+  // A withdrawn alert never settles `until`: its owner's end stops the voice.
+  signal?.addEventListener("abort", stop, { once: true });
   return true;
 }

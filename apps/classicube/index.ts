@@ -14,6 +14,7 @@
 // at the top of show(), before any await, so two near-simultaneous launches
 // can't both boot an engine.
 
+import { getProc } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
 import { acquireSlot, EngineBusyError } from "../../sdk/lib/emscripten/internal/emscripten-slot.ts";
@@ -94,7 +95,7 @@ export function create() {
         if (e instanceof EngineBusyError) {
           await alertDialog(
             `Only one game engine can run at a time. Quit ${e.holderLabel} first.`,
-            { title: "Can't start ClassiCube", parent: null },
+            { title: "Can't start ClassiCube", parent: null, signal: getProc("classicube").signal },
           );
           return;
         }

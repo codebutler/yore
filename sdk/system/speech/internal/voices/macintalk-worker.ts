@@ -102,7 +102,7 @@ async function applyVoice(m: MacinTalkModule, want: string) {
 
 // The root tsconfig's lib includes `dom` (for the rest of js/**/*.ts), which
 // types `self` as Window; this file actually runs as a WorkerGlobalScope —
-// same dodge as js/apps/tama/tama-worker.ts's `scope`.
+// same dodge as apps/tama/tama-worker.ts's `scope`.
 const scope = self as unknown as {
   onmessage: ((e: MessageEvent) => void) | null;
   postMessage(msg: unknown, transfer?: Transferable[]): void;

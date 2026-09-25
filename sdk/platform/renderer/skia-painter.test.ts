@@ -393,6 +393,27 @@ test("theme mixing preserves premultiplied alpha and inherited colors", () => {
   ).toEqual({ rgb: [255, 255, 255], opacity: 0.5 });
 });
 
+test("an adaptive colour resolves the half for the painted scheme", () => {
+  const inherited = { rgb: [10, 20, 30], opacity: 1 } as const;
+  const pair = {
+    light: { rgb: [1, 2, 3], opacity: 1 },
+    dark: { token: "accent", opacity: 0.5 },
+  } as const;
+  expect(resolveThemeColor(pair, palette, inherited)).toEqual({ rgb: [1, 2, 3], opacity: 1 });
+  expect(resolveThemeColor(pair, palette, inherited, "light")).toEqual({
+    rgb: [1, 2, 3],
+    opacity: 1,
+  });
+  expect(resolveThemeColor(pair, palette, inherited, "dark")).toEqual({
+    rgb: palette.accent.rgb,
+    opacity: palette.accent.opacity * 0.5,
+  });
+  // Inside a mix, each half still follows the scheme.
+  expect(
+    resolveThemeColor({ mix: [pair, pair], ratio: 0.5 }, palette, inherited, "dark").rgb,
+  ).toEqual(palette.accent.rgb);
+});
+
 test("every window-resize part paints the shared grip marks, in the scheme's colour", () => {
   const text = new SkiaText(kit, { ui: face, mono: face });
   const environment: SceneLayoutEnvironment = {

@@ -3,7 +3,7 @@
 //
 // Shared, browser-free leaf module: the boot login, Buzz sign-on, and
 // Mail identity all seed a default screen name from here. Hoisted to the
-// top level (out of js/apps/buzz/) so consumers don't reach across the
+// top level (out of apps/buzz/) so consumers don't reach across the
 // app boundary — see CLAUDE.md "No cross-app imports".
 
 const ADJ = [

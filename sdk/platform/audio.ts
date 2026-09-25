@@ -275,7 +275,7 @@ export function loadSharedWorkletModule(url: string): Promise<void> {
 
 // ── Opaque node-graph seams for DOM-free callers (#627 Phase 3) ────────────
 // AudioContext/GainNode/AudioBufferSourceNode/OscillatorNode only exist under
-// lib.dom.d.ts, not the no-DOM gate's webworker lib — so js/apps/** code
+// lib.dom.d.ts, not the no-DOM gate's webworker lib — so apps/** code
 // (Machines' qemu/v86 audio bridges) can't name them directly. These two
 // factories hold the real Web Audio node graph in here and hand back a
 // narrow, plain-data surface instead.

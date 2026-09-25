@@ -1,7 +1,8 @@
 ---
 paths:
-  - "js/linux/**"
-  - "js/apps/linux/**"
+  - "sdk/lib/linux.ts"
+  - "sdk/lib/linux/**"
+  - "apps/linux/**"
   - "vendor/linux-wasm/**"
   - "docs/linux.md"
 ---
@@ -15,8 +16,8 @@ drifts from reality:
 
 - **Architecture / code changes** (the 9P request path, the vendored JS engine in
   `vendor/linux-wasm/runtime/` — synced from the nix-wasm repo, never hand-edited —
-  the `trans_cb` kernel patch, pc's thin `js/linux/` glue (`kernel-service.js` +
-  `ctl-vsock.js`), the vendored artifacts) → update the matching **Architecture** /
+  the `trans_cb` kernel patch, pc's thin glue (`sdk/lib/linux.ts` +
+  `sdk/lib/linux/internal/`), the vendored artifacts) → update the matching **Architecture** /
   **Component reference** section.
 - **A phase moves (A–E)** → update the **Status at a glance** table _and_ the
   **Remaining work** section together. Don't leave one stale.
@@ -33,7 +34,7 @@ Bump the **Last updated** line at the top of `docs/linux.md`. Keep it honest —
 The guest is a real Linux system. Its environment, daemons, and login shell
 come from the **guest image** (nix-wasm `userspace/system.nix` `/etc/profile` +
 `environment.variables`, `userspace/init.nix` inittab). pc's
-`js/linux/kernel-service.ts` must not type into a guest console to make the
+`sdk/lib/linux.ts` must not type into a guest console to make the
 guest "just work".
 
 This is the same class of puppeteering CLAUDE.md bans for Wine: driving
@@ -43,7 +44,7 @@ is not a working system — it is the host operating the guest. It races getty,
 shows up as garbage in the user's Terminal, and bit-rots the moment the
 prompt format changes.
 
-**Banned outright**, in `js/linux/` and `js/apps/linux/`:
+**Banned outright**, in `sdk/lib/linux.ts`, `sdk/lib/linux/` and `apps/linux/`:
 
 - Writing `export DISPLAY=…` / `GDK_USE_XSHM` / `QT_X11_NO_MITSHM` /
   `WAYLAND_DISPLAY` / `XDG_RUNTIME_DIR` (or any other login-shell env) onto
@@ -73,6 +74,6 @@ stale, republish the linux channel — do not paper over it by typing. If you
 can't bake it yet, **leave the gap visible** (`cannot open display:`) and say
 so plainly.
 
-The mechanical gate is `js/linux/no-typed-guest-env.test.ts` (the host) and
-`js/apps/linux/no-typed-guest-env.test.ts` (the app). Do not weaken either to
+The mechanical gate is `sdk/lib/linux/internal/no-typed-guest-env.test.ts` (the host) and
+`apps/linux/no-typed-guest-env.test.ts` (the app). Do not weaken either to
 make a workaround compile.

@@ -189,7 +189,7 @@ test("a labelled section is a category row over its property rows and content", 
     "align bar",
   ]);
   expect((editor(grid, "Type") as Select).getValue()).toBe("linear");
-  expect((editor(grid, "Color") as ColorPicker).getValue()).toBe("#ff0000");
+  expect((editor(grid, "Color") as ColorPicker).getValue().toString()).toBe("#ff0000");
   const angle = editor(grid, "Angle") as Input;
   expect(angle.getValue()).toBe("90");
   expect(angle.state.control).toMatchObject({ inputType: "number", min: 0, step: 15 });
@@ -289,7 +289,7 @@ test("the color row forwards the picker's preview, commit and cancel phases", as
     .onEdit((edit) => edits.push(edit));
   environment.mount(grid);
   const color = editor(grid, "Color") as ColorPicker;
-  expect(color.getValue()).toBe("#ff0000");
+  expect(color.getValue().toString()).toBe("#ff0000");
 
   renderer.commandResults.push({
     type: "rect",
@@ -303,7 +303,7 @@ test("the color row forwards the picker's preview, commit and cancel phases", as
     { key: "fill.color", value: "#000000", phase: "preview" },
     { key: "fill.color", value: "#ff0000", phase: "cancel" },
   ]);
-  expect(color.getValue()).toBe("#ff0000");
+  expect(color.getValue().toString()).toBe("#ff0000");
 });
 
 test("a values-only push updates editors in place, without rebuilding rows", () => {
@@ -316,7 +316,7 @@ test("a values-only push updates editors in place, without rebuilding rows", () 
 
   expect(editor(grid, "Angle")).toBe(angle);
   expect(angle.getValue()).toBe("25");
-  expect(color.getValue()).toBe("#0000ff");
+  expect(color.getValue().toString()).toBe("#0000ff");
   expect(labels(row(grid, "Color")!)).toContain("#0000ff");
 });
 

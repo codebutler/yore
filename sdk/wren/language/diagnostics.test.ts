@@ -3,16 +3,16 @@
 // Wren text is clean: the Wrench samples, the Help examples that run, Buzz's
 // seed scripts. Then one broken snippet per rule, and what each rule must
 // leave alone (a receiver whose class is not certain). Wrench's own seeds
-// (controls, handlers) are js/apps/wrench/problems.test.ts.
+// (controls, handlers) are apps/wrench/problems.test.ts.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { APP_TABLE } from "../../../shell/app-table.ts";
-import { wrenchLanguageProvider } from "../../../js/apps/wrench/language-provider.ts";
+import { wrenchLanguageProvider } from "../../../apps/wrench/language-provider.ts";
 import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
 import { buzzSeeds, helpExamples, ROOT, wrenchSamples } from "../corpus.test.ts";
 import { compileErrorSpan } from "../diagnostics.ts";
-import { PRELUDE } from "../../../js/apps/buzz/scripts/prelude.ts";
+import { PRELUDE } from "../../../apps/buzz/scripts/prelude.ts";
 import { closestNames, editDistance } from "./diagnostics.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import { createWrenLanguageService } from "./service.ts";

@@ -12,7 +12,8 @@
 //
 // Options: --root <dir> (default: the repo), --map <path>, --no-commit (leave
 // the moves staged and the rewrites in the worktree — never on a shared index),
-// --docs (also rewrite path mentions in CLAUDE.md, .claude/rules and docs/),
+// --docs (also rewrite path mentions in CLAUDE.md, .claude/rules and docs/;
+// --doc-file <path> adds a frozen file such as an active plan),
 // --trailer <line> (appended to both commit messages), --verbose, --force
 // (run an area out of order, or again), --allow-behind-main.
 //
@@ -78,6 +79,9 @@ import {
   wrenModulePath,
 } from "./tree-map.mjs";
 
+/** The importing file's own directory, as a join's first argument. */
+const HERE =
+  /^(import\.meta\.dir(name)?|__dirname|(path\.|posix\.)?dirname\((fileURLToPath\()?import\.meta\.url\)?\))$/;
 /** A call whose literal arguments are path segments. */
 const JOIN_CALLEE = /^(path\.|posix\.)?(join|resolve)$/;
 const CODE = /\.(ts|tsx|js|mjs|cjs|mts)$/;
@@ -86,6 +90,8 @@ const ROOT_CODE = new Set(["boot.js", "sw.js", "vite.config.mts"]);
 /** Path-bearing files outside the module graph (mentions only). */
 const CONFIG_TEXT = (/** @type {string} */ f) =>
   /^(tsconfig[^/]*\.json|jsconfig\.json|package\.json|dev-server\.py|index\.html)$/.test(f) ||
+  // HTML test fixtures import modules from inline scripts.
+  (f.endsWith(".html") && CODE_ROOTS.some((r) => f.startsWith(r))) ||
   /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f);
 /** Prose rewritten only with --docs (plan § 4.5, area 8). */
 const DOC_TEXT = (/** @type {string} */ f) =>
@@ -355,7 +361,10 @@ export function specifierSites(fileName, text) {
       lit(n.arguments[0], "url");
     else if (ts.isCallExpression(n) && JOIN_CALLEE.test(n.expression.getText(sf))) {
       // path.join(root, "js", "apps", dir): a run of literal segments is a path.
+      // join(import.meta.dir, "../..") — a run right after the file's own
+      // directory is a path relative to the file.
       let run = [];
+      let fromHere = false;
       const flush = () => {
         if (run.length)
           joins.push({
@@ -363,13 +372,17 @@ export function specifierSites(fileName, text) {
             end: run.at(-1).getEnd(),
             segs: run.map((a) => a.text),
             quote: run[0].getText(sf)[0],
+            fromHere,
           });
         run = [];
       };
-      for (const a of n.arguments) {
+      n.arguments.forEach((a, i) => {
         if (ts.isStringLiteral(a)) run.push(a);
-        else flush();
-      }
+        else {
+          flush();
+          fromHere = i === 0 && HERE.test(a.getText(sf));
+        }
+      });
       flush();
     }
     ts.forEachChild(n, visit);
@@ -608,6 +621,11 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
     if (!tree.isFile(p) && !tree.isDir(p.replace(/\/$/, ""))) {
       const t = mapper.final(p);
       if (t !== p && (tree.isFile(t) || tree.isDir(t.replace(/\/$/, "")))) return t;
+      // A prose mention of a module by its old .js name (it became .ts).
+      if (p.endsWith(".js")) {
+        const ts = mapper.final(p.replace(/\.js$/, ".ts"));
+        if (ts !== p.replace(/\.js$/, ".ts") && tree.isFile(ts)) return ts;
+      }
     }
     // A directory that split (js/kernel/wasi/: futex.ts goes one way, the
     // rest another) follows its directory entry, as --check reads it later.
@@ -633,8 +651,9 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
         ROOT_CODE.has(file) ||
         /^vendor\/[^/]+\/pc-[^/]+\.js$/.test(file));
     const isConfig = CONFIG_TEXT(file);
-    const isDoc = DOC_TEXT(file) && !isCode;
-    const frozen = FROZEN(file);
+    const forced = !!opts.docFiles?.includes(file);
+    const isDoc = (DOC_TEXT(file) || forced) && !isCode;
+    const frozen = FROZEN(file) && !forced;
     const wantsWren = wren.size > 0 && WREN_TEXT.test(file) && !frozen;
     if (!isCode && !isConfig && !(isDoc && (opts.docs || opts.countDocs)) && !wantsWren) continue;
     if (frozen && !isCode) continue;
@@ -654,11 +673,12 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
         parsed = { sites: [], dynamic: [], joins: [] };
       }
       for (const s of parsed.sites) {
-        taken.push([s.start, s.end]);
+        if (s.kind !== "string") taken.push([s.start, s.end]);
         const r = resolveSpecifier(tree, mapper, file, s.spec);
         if (!r) continue;
         // A plain string counts only when it names a file exactly.
         if (s.kind === "string" && (r.unresolved || r.form !== "file")) continue;
+        if (s.kind === "string") taken.push([s.start, s.end]);
         // A template's directory prefix counts only when it names a directory.
         if (s.kind === "template" && (r.unresolved || r.form !== "dir")) {
           if (moves.has(file))
@@ -691,6 +711,31 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
         }
       }
       for (const j of parsed.joins) {
+        if (j.fromHere) {
+          // Re-relativize from the file's new directory, when it names
+          // something that exists (the repo root, a vendored file). A lone
+          // literal naming a file was already handled as a path string.
+          if (taken.some(([x, y]) => j.start < y && j.end > x)) continue;
+          const rel = j.segs.join("/");
+          const base = posix.normalize(posix.join(posix.dirname(file), rel));
+          if (base.startsWith("../")) continue;
+          const isDir = base === "." || tree.isDir(base);
+          if (!isDir && !tree.isFile(base)) continue;
+          const target = isDir ? (dirs.get(base) ?? base) : (moves.get(base) ?? base);
+          const fileNew = moves.get(file) ?? file;
+          const next = posix.relative(posix.dirname(fileNew), target) || ".";
+          if (next === posix.normalize(rel)) continue;
+          const value =
+            j.segs.length === 1
+              ? j.quote + next + j.quote
+              : next
+                  .split("/")
+                  .map((seg) => j.quote + seg + j.quote)
+                  .join(", ");
+          out.push({ start: j.start, end: j.end, value, kind: "string" });
+          taken.push([j.start, j.end]);
+          continue;
+        }
         const joined = posix.normalize(j.segs.join("/")).replace(/\/$/, "");
         if (!oldRoots.has(joined.split("/")[0])) continue;
         const to = mentionTarget(joined);
@@ -876,6 +921,7 @@ export function migrate(opts) {
     wren: wr.renames,
     wrenNotes: wr.notes,
     docs: opts.docs,
+    docFiles: opts.docFiles,
     countDocs: opts.dryRun,
     check: opts.check,
   });
@@ -1059,6 +1105,7 @@ if (import.meta.main) {
     verbose: flag("--verbose"),
     commit: !flag("--no-commit"),
     trailer: values("--trailer")[0],
+    docFiles: values("--doc-file"),
     allowBehindMain: flag("--allow-behind-main"),
   };
   if (!opts.check && !opts.newFiles && !areas.length) {

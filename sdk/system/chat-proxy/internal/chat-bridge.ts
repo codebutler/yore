@@ -1,5 +1,5 @@
 // chat-bridge.ts — minimal Buzz room join/send/recv for the guest proxy.
-// Does not touch js/apps/buzz (no storage / UI). Wire format matches rooms.ts.
+// Does not touch apps/buzz (no storage / UI). Wire format matches rooms.ts.
 // Each proxy TCP session speaks as its own ephemeral GuestIdentity.
 
 import {
@@ -35,7 +35,7 @@ import type { PresencePayload } from "../../../net/chat/internal/protocol.ts";
 import type { GuestIdentity } from "./guest-identity.ts";
 import { dbg, warn } from "../../../net/chat/internal/debug.ts";
 
-/** Bus topics consumed by js/apps/buzz/rooms.ts for local UI ingest. */
+/** Bus topics consumed by apps/buzz/rooms.ts for local UI ingest. */
 export const TOPIC_PROXY_ROOM_CHAT = "yore.buzz.proxy.room-chat";
 export const TOPIC_PROXY_ROOM_PRESENCE = "yore.buzz.proxy.room-presence";
 

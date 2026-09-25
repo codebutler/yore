@@ -1,0 +1,1037 @@
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+// Beacon view (sdk/gui toolkit, DOM-free) — a feed reader with two backends.
+// P2P feeds: a "feed" is a peer's pubkey; subscribing means following that
+// pubkey, posts are signed events broadcast to online followers and
+// backfilled to offline ones on reconnect. RSS feeds: a "feed" is a URL
+// polled over plain fetch (the dev blog ships as the built-in
+// "Development Blog" Atom subscription at blog/feed.xml). Three-pane reader:
+// subscription sidebar, headline list, reading pane. You can also publish
+// to your own (P2P) feed.
+//
+// The sidebar drives the OS yore-sidebar-* window through the toolkit's Sidebar
+// component (richer per-item content — unread pills, online dots, discover
+// add-glyphs — via its Widget-label/trailing/onContext spec); post bodies
+// render in sandboxed iframes because they come from untrusted peers.
+//
+// The feed filtering/counting/discovery/backfill data model lives in
+// apps/beacon/service/feed-store.ts (issue #438 W3 "views are UI-only" cleanup) — this
+// file keeps only the mutable `knownEvents`/`backfilled` state (tightly
+// wired to the network callbacks + dataTick bump) and thin wrappers that
+// hand that state to the pure feed-store functions.
+
+import {
+  Box,
+  Label,
+  Span,
+  Heading,
+  Button,
+  ToolButton,
+  WebView,
+  EmptyState,
+  Icon,
+  Input,
+  TextArea,
+  Tabs,
+  StatusBar,
+  Toolbar,
+  Badge,
+  Sidebar,
+  SplitView,
+  Dot,
+  ListRow,
+  type SidebarGroup,
+  type SidebarItemSpec,
+  Widget,
+  bindWidget,
+  each,
+  accentColor as accent,
+  foregroundColor as fg,
+  windowColor as bgWindow,
+  em,
+  percent,
+  transparentColor as transparent,
+  type ContextPressSample,
+} from "../../sdk/gui/toolkit.ts";
+import { signal, computed, effect, untrack } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import {
+  start as netStart,
+  stop as netStop,
+  post as netPost,
+  backfillFrom as netBackfillFrom,
+} from "./service/net.ts";
+import {
+  getSubs,
+  subscribe as doSubscribe,
+  unsubscribe as doUnsubscribe,
+  TOPIC_SUBS_CHANGED,
+  type Subscription,
+} from "./service/subs.ts";
+import {
+  getSeen,
+  getReadIds,
+  getMeta,
+  setMeta,
+  putSeen,
+  markRead as storeMarkRead,
+  markUnread as storeMarkUnread,
+  markManyRead,
+  deleteMyEvent,
+} from "./service/store.ts";
+import {
+  parseFollowTarget as parseFollowTargetPure,
+  eventsForFeed as eventsForFeedPure,
+  discoveredFeeds as discoveredFeedsPure,
+  unreadCountFor as unreadCountForPure,
+  totalUnread as totalUnreadPure,
+  maybeBackfill as maybeBackfillPure,
+  refreshAll as refreshAllPure,
+  searchEvents,
+  isPeerFeedId,
+} from "./service/feed-store.ts";
+import { fetchRssFeed, looksLikeFeedUrl } from "./service/rss.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../sdk/lib/markdown.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
+import { currentIdentity as current } from "../../sdk/system/identity.ts";
+import { now } from "../../sdk/std/time.ts";
+import { networkState } from "../../sdk/system/yorenet.ts";
+import { toExternalLink } from "../../sdk/system/urls.ts";
+import * as tray from "../../sdk/system/tray.ts";
+
+const TRAY_ID = "beacon";
+
+// Post bodies render in a sandboxed iframe — they arrive from untrusted peers
+// and arbitrary feeds, so raw-HTML passthrough must never execute. `sandbox`
+// omits `allow-scripts`, which is what enforces that.
+//
+// `allow-same-origin` is required, and costs nothing here: a bare `sandbox=""`
+// gives the frame an OPAQUE origin, and under the desktop's COEP
+// `require-corp` every same-origin subresource then counts as cross-origin and
+// is blocked (`ERR_BLOCKED_BY_RESPONSE.NotSameOriginAfterDefaultedToSameOriginByCoep`)
+// — which killed post images AND the frame's own css/fonts.css + css/tokens.css
+// links, so articles lost their theme too. Without `allow-scripts` the document
+// still can't run anything, so a same origin grants it no reach: nested frames
+// inherit the sandbox flags and cannot re-enable scripting.
+const ARTICLE_SANDBOX = "allow-same-origin";
+
+import type { BeaconEvent } from "./service/feed-store.ts";
+interface RosterPeer {
+  pubkey: string;
+  screenName?: string;
+}
+
+export interface BeaconView {
+  openUrl(url: string): Promise<void>;
+  refreshTray(): void;
+  dispose(): void;
+}
+
+// Re-exported for API compatibility — the implementation moved to
+// apps/beacon/service/feed-store.ts.
+export function parseFollowTarget(raw: string | null | undefined): string | null {
+  return parseFollowTargetPure(raw ?? "");
+}
+
+function beaconView(
+  cx: ViewCx,
+  hooks: { requestShow(): void },
+): { root: Window; openUrl(url: string): Promise<void>; refreshTray(): void; cleanup(): void } {
+  // Every dialog Beacon raises is about this window's own feed/post — sheets,
+  // not desktop-wide modals.
+  const dlg = dialogsFor(cx.window);
+  const knownEvents = new Map<string, BeaconEvent>();
+  const backfilled = new Set<string>();
+
+  let subs: Subscription[] = [];
+  let subSet = new Set<string>();
+  let rosterRef: RosterPeer[] = [];
+  let readIds = new Set<string>();
+  let netStarted = false;
+
+  const selectedFeed = signal("all"); // 'all' | 'mine' | 'public' | '<pubkey>'
+  const selectedPostId = signal<string | null>(null);
+  // Reader pane mode: what occupies the right column. "blank" mirrors the
+  // classic boot state — the template shipped its yore-empty HIDDEN, and only
+  // clearArticle() (sidebar change, post delete) revealed the message.
+  const readerMode = signal<"blank" | "empty" | "article" | "compose">("blank");
+  // Monotonic tick — bumped whenever list/sidebar data changed (classic
+  // renderList/renderSidebar call sites map to bumps).
+  const dataTick = signal(0);
+  const bump = () => dataTick.set(dataTick.get() + 1);
+  const statusText = signal("offline");
+  // Toolbar full-text filter over the headline list (title + body).
+  const searchQuery = signal("");
+
+  // ---- identity / naming helpers ------------------------------------
+  function myPubkey(): string | null {
+    const c = current();
+    return c ? c.pubkey : null;
+  }
+  const shortPubkey = (pk: string) => (pk ? pk.slice(0, 8) : "????????");
+  function nameForAuthor(feedId: string): string {
+    const me = current();
+    if (me && me.pubkey === feedId) return me.screenName || "You";
+    const r = rosterRef.find((x) => x.pubkey === feedId);
+    if (r && r.screenName) return r.screenName;
+    const s = subs.find((x) => x.id === feedId);
+    if (s && s.title) return s.title;
+    // An RSS feed id is its URL — show it whole, not a hex-style stub.
+    return isPeerFeedId(feedId) ? shortPubkey(feedId) : feedId;
+  }
+  function relTime(ts: number): string {
+    const secs = Math.max(0, Math.round((now() - ts) / 1000));
+    if (secs < 60) return `${secs}s`;
+    if (secs < 3600) return `${Math.floor(secs / 60)}m`;
+    if (secs < 86400) return `${Math.floor(secs / 3600)}h`;
+    return `${Math.floor(secs / 86400)}d`;
+  }
+  // RSS items carry real-world publish instants that need not relate to the
+  // desktop's own (mockable) clock — show their calendar day, not an "ago".
+  function timeLabel(ev: BeaconEvent): string {
+    if (ev.format !== "html") return relTime(ev.ts);
+    if (!ev.ts) return "";
+    try {
+      return new Date(ev.ts).toISOString().slice(0, 10);
+    } catch {
+      return "";
+    }
+  }
+  function fullTime(ts: number): string {
+    try {
+      return new Date(ts).toLocaleString();
+    } catch {
+      return "";
+    }
+  }
+
+  // ---- feed selection / filtering -----------------------------------
+  // Multiply-iterable snapshot of the known-events cache — feed-store.js
+  // functions may walk it more than once per call (maybeBackfill/refreshAll
+  // ask lastTsForAuthor once per roster peer), so a single-use Map iterator
+  // isn't safe to share; each wrapper below takes its own fresh snapshot.
+  const eventsSnapshot = (): BeaconEvent[] => [...knownEvents.values()];
+
+  function eventsForFeed(feed: string): BeaconEvent[] {
+    return eventsForFeedPure(eventsSnapshot(), feed, myPubkey() ?? "", subSet);
+  }
+
+  // Distinct authors we've ever seen on the network (from cached posts +
+  // live presence), excluding ourselves — the auto-built feed directory.
+  function discoveredFeeds(): { pubkey: string; online: boolean }[] {
+    return discoveredFeedsPure(eventsSnapshot(), myPubkey() ?? "", rosterRef, nameForAuthor);
+  }
+  function unreadCountFor(feed: string): number {
+    return unreadCountForPure(eventsSnapshot(), feed, myPubkey() ?? "", subSet, readIds);
+  }
+  function totalUnread(): number {
+    return totalUnreadPure(eventsSnapshot(), myPubkey() ?? "", subSet, readIds);
+  }
+
+  // ---- status / tray -------------------------------------------------
+  function updateStatus(): void {
+    const peers = rosterRef.length;
+    const unread = totalUnread();
+    const bits = [networkState.get(), `${peers} feed${peers === 1 ? "" : "s"} online`];
+    if (unread) bits.push(`${unread} unread`);
+    statusText.set(bits.join(" · "));
+  }
+
+  function ensureTray(): void {
+    if (tray.has(TRAY_ID)) return;
+    tray.add({
+      id: TRAY_ID,
+      label: "Beacon",
+      icon: "px-rss-square",
+      onClick: () => hooks.requestShow(),
+    });
+  }
+  function updateTrayBadge(): void {
+    if (!tray.has(TRAY_ID)) return;
+    const attention = totalUnread() > 0 && !cx.window.visible.get();
+    untrack(() => tray.update(TRAY_ID, { attention }));
+  }
+  const refresh = () => {
+    bump();
+    updateStatus();
+    updateTrayBadge();
+  };
+
+  // ---- read state / posts --------------------------------------------
+  async function setRead(id: string, read: boolean): Promise<void> {
+    if (read) {
+      readIds.add(id);
+      await storeMarkRead(id);
+    } else {
+      readIds.delete(id);
+      await storeMarkUnread(id);
+    }
+    refresh();
+  }
+
+  async function copyPostLink(ev: BeaconEvent): Promise<void> {
+    // P2P posts share a beacon: deep link; RSS items share the item's own link.
+    const link = isPeerFeedId(ev.author)
+      ? toExternalLink(`beacon:post?k=${ev.author}&id=${ev.id}`)
+      : ev.link || ev.author;
+    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    try {
+      await nav.clipboard!.writeText(link);
+      dlg.alert("A link to this post has been copied to the clipboard.", { title: "Copy Link" });
+    } catch {
+      await dlg.prompt("Copy this link to share the post:", {
+        title: "Copy Link",
+        defaultValue: link,
+      });
+    }
+  }
+
+  async function deletePost(ev: BeaconEvent): Promise<void> {
+    const ok = await dlg.confirm(
+      "Delete this post? It's removed from your device, but peers who already received it keep their copy.",
+      { title: "Delete Post", okLabel: "Delete" },
+    );
+    if (!ok) return;
+    await deleteMyEvent(ev.id);
+    knownEvents.delete(ev.id);
+    readIds.delete(ev.id);
+    if (selectedPostId.get() === ev.id) clearArticle();
+    refresh();
+  }
+
+  async function openPost(id: string): Promise<void> {
+    const ev = knownEvents.get(id);
+    if (!ev) return;
+    selectedPostId.set(id);
+    if (!readIds.has(id)) {
+      readIds.add(id);
+      await storeMarkRead(id);
+    }
+    readerMode.set("article");
+    refresh();
+  }
+
+  function clearArticle(): void {
+    selectedPostId.set(null);
+    readerMode.set("empty");
+  }
+
+  function openPostMenu(x: number, y: number, ev: BeaconEvent): void {
+    const items: MenuItem[] = [
+      readIds.has(ev.id)
+        ? { label: "Mark as unread", action: () => setRead(ev.id, false) }
+        : { label: "Mark as read", action: () => setRead(ev.id, true) },
+      { label: "Copy link to post", action: () => copyPostLink(ev) },
+    ];
+    if (ev.author === myPubkey()) {
+      items.push({ separator: true });
+      items.push({ label: "Delete post…", action: () => deletePost(ev) });
+    }
+    openContextMenu(x, y, items, desktopEnvironment());
+  }
+
+  // ---- network event handling ---------------------------------------
+  function onEvent(event: BeaconEvent): void {
+    if (knownEvents.has(event.id)) return;
+    knownEvents.set(event.id, event);
+    refresh();
+  }
+  function onRoster(r: RosterPeer[]): void {
+    rosterRef = r;
+    bump();
+    updateStatus();
+    void maybeBackfill(r);
+  }
+  async function maybeBackfill(roster: RosterPeer[]): Promise<void> {
+    await maybeBackfillPure(roster, subSet, eventsSnapshot(), backfilled, netBackfillFrom);
+  }
+  async function refreshAll(): Promise<number> {
+    // Re-backfill every subscribed feed currently online.
+    return refreshAllPure(rosterRef, subSet, eventsSnapshot(), netBackfillFrom);
+  }
+
+  // ---- subscriptions ------------------------------------------------
+  async function refreshSubs(): Promise<void> {
+    subs = await getSubs();
+    subSet = new Set(subs.map((s) => s.id));
+    bump();
+    updateStatus();
+  }
+
+  // ---- RSS backend ----------------------------------------------------
+  // Poll every subscribed RSS feed: fetch, parse, persist new items into the
+  // seen cache so they survive reload and share the P2P read-state machinery.
+  async function refreshRssFeeds(): Promise<number> {
+    let added = 0;
+    for (const sub of subs.filter((s) => s.kind === "rss")) {
+      try {
+        const feed = await fetchRssFeed(sub.id);
+        // Adopt the channel title when the subscription doesn't have one yet.
+        if (feed.title && !sub.title) await doSubscribe(sub.id, feed.title, "rss");
+        for (const item of feed.items) {
+          // A stable guid can carry edited content (the blog's guid is the
+          // post slug) — update in place when anything changed. Read state
+          // keys on the id, so a correction doesn't re-flag the post unread.
+          const prev = knownEvents.get(item.id);
+          if (
+            prev &&
+            prev.title === item.title &&
+            prev.body === item.body &&
+            prev.ts === item.ts &&
+            prev.link === item.link
+          ) {
+            continue;
+          }
+          knownEvents.set(item.id, item);
+          await putSeen(item);
+          added++;
+        }
+        // Paint per feed — a big first import shouldn't wait for slower feeds.
+        if (added) refresh();
+      } catch (err) {
+        console.warn("[beacon] rss refresh failed", sub.id, err);
+      }
+    }
+    if (added) refresh();
+    return added;
+  }
+
+  async function subscribeRss(url: string): Promise<void> {
+    await doSubscribe(url, "", "rss");
+    await refreshSubs();
+    await refreshRssFeeds();
+  }
+
+  // One-shot: pre-subscribe the built-in dev-blog feed (relative URL — the
+  // feed ships with the site). The meta flag makes unsubscribing stick.
+  const BLOG_FEED_URL = "blog/feed.xml";
+  async function seedDefaultFeeds(): Promise<void> {
+    try {
+      if (await getMeta("rssBlogSeeded")) return;
+      await setMeta("rssBlogSeeded", 1);
+      await doSubscribe(BLOG_FEED_URL, "Development Blog", "rss");
+    } catch (err) {
+      console.warn("[beacon] seed default feeds failed", err);
+    }
+  }
+
+  async function subscribeTo(pubkey: string): Promise<void> {
+    const known = rosterRef.find((r) => r.pubkey === pubkey);
+    await doSubscribe(pubkey, known?.screenName || "");
+    backfilled.delete(pubkey);
+    await maybeBackfill(rosterRef);
+  }
+
+  async function promptFollow(): Promise<void> {
+    const raw = await dlg.prompt("Paste a feed's pubkey, a Beacon follow link, or an RSS URL:", {
+      title: "Follow Feed",
+      okLabel: "Follow",
+    });
+    if (raw == null) return;
+    if (looksLikeFeedUrl(raw)) {
+      await subscribeRss(raw.trim());
+      selectedFeed.set(raw.trim());
+      clearArticle();
+      return;
+    }
+    const pubkey = parseFollowTarget(raw);
+    if (!pubkey) {
+      dlg.alert("That doesn't look like a feed pubkey, follow link, or RSS URL.", {
+        title: "Follow Feed",
+      });
+      return;
+    }
+    if (pubkey === myPubkey()) {
+      dlg.alert("That's your own feed.", { title: "Follow Feed" });
+      return;
+    }
+    await subscribeTo(pubkey);
+  }
+
+  async function shareMyFeed(): Promise<void> {
+    const pk = myPubkey();
+    if (!pk) return;
+    const link = toExternalLink(`beacon:follow?k=${pk}`);
+    const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
+    try {
+      await nav.clipboard!.writeText(link);
+      dlg.alert("A link to your feed has been copied to the clipboard.", { title: "Share Feed" });
+    } catch {
+      await dlg.prompt("Copy this link to share your feed:", {
+        title: "Share Feed",
+        defaultValue: link,
+      });
+    }
+  }
+
+  async function markFeedRead(feed: string): Promise<void> {
+    const ids = eventsForFeed(feed)
+      .map((e) => e.id)
+      .filter((id) => !readIds.has(id));
+    if (!ids.length) return;
+    for (const id of ids) readIds.add(id);
+    await markManyRead(ids);
+    refresh();
+  }
+
+  cx.action("refresh", () => {
+    void refreshAll();
+    void refreshRssFeeds();
+  });
+  cx.action("compose", () => openComposer());
+  cx.action("follow", () => void promptFollow());
+  cx.action("mark-all-read", () => void markFeedRead(selectedFeed.get()));
+  cx.action("share-feed", () => void shareMyFeed());
+
+  // ---- toolbar --------------------------------------------------------
+  // ToolButton (<yore-tool-button>) self-classes as `.yore-toolbar-btn` on
+  // connect — the SAME shared base-sheet rule plain `yore-toolbar > button`
+  // children pick up (base.css joins both selectors) — so this paints
+  // identically to the classic app without any inline overrides.
+  const tbBtn = (icon: string, tip: string, action: string) =>
+    new ToolButton()
+      .tooltip(tip)
+      .child(new Icon(icon))
+      .onClick(() => {
+        cx.dispatch(action);
+      });
+  const searchInput = new Input()
+    .grow()
+    .minW(0)
+    .h(24)
+    .minH(24)
+    .padY(4)
+    .padX(6)
+    .size(14)
+    .color(fg(0.9))
+    .autocomplete("off")
+    .spellcheck(false)
+    .placeholder("Search posts…");
+  searchInput.onInput((v) => searchQuery.set(v));
+  const toolbar = new Toolbar()
+    .child(tbBtn("reload", "Refresh — catch up from online feeds", "refresh"))
+    .child(tbBtn("edit", "New post to your feed", "compose"))
+    .child(tbBtn("plus", "Follow a feed by pubkey, link, or RSS URL", "follow"))
+    .child(
+      new Box()
+        .grow()
+        .minW(0)
+        .flexRow()
+        .items("center")
+        .gap(6)
+        .padX(8)
+        .child(new Icon("search").w(14).h(14).opacity(0.55).flexNone())
+        .child(searchInput),
+    )
+    .child(tbBtn("check", "Mark all read", "mark-all-read"))
+    .child(tbBtn("link", "Copy a link to your feed", "share-feed"));
+
+  // ---- sidebar --------------------------------------------------------
+  // Per-item context menu: mark read / unsubscribe (subscriptions only).
+  // Shared by every non-discover item (top items + subscriptions).
+  function feedContextMenu(value: string): (e: ContextPressSample) => void {
+    return (e) => {
+      const items: MenuItem[] = [{ label: "Mark feed read", action: () => markFeedRead(value) }];
+      if (subSet.has(value)) {
+        items.push({ separator: true });
+        items.push({
+          label: "Unsubscribe",
+          action: async () => {
+            const ok = await dlg.confirm(`Unsubscribe from “${nameForAuthor(value)}”?`, {
+              title: "Unsubscribe",
+            });
+            if (!ok) return;
+            await doUnsubscribe(value);
+            if (selectedFeed.get() === value) {
+              selectedFeed.set("all");
+              clearArticle();
+            }
+          },
+        });
+      }
+      openContextMenu(e.clientX, e.clientY, items, desktopEnvironment());
+    };
+  }
+  function mkItem(value: string, label: string, count: number): SidebarItemSpec {
+    return {
+      id: value,
+      label: new Span(label).clip().ellipsis().nowrap(),
+      trailing:
+        count > 0
+          ? new Badge()
+              .tabularNums()
+              .bg(accent(0.2))
+              .color(accent(1))
+              .padX(6)
+              .size(em(0.85))
+              .text(String(count))
+          : undefined,
+      onContext: feedContextMenu(value),
+    };
+  }
+  function mkDiscoverItem(f: { pubkey: string; online: boolean }): SidebarItemSpec {
+    const name = new Span().clip().ellipsis().nowrap();
+    if (f.online) {
+      name.child(
+        new Dot(6).inlineFlex().mR(5).lineAlign("middle").bg(accent(1)).tooltip("online now"),
+      );
+    }
+    name.child(new Span(nameForAuthor(f.pubkey)));
+    return {
+      id: "discover:" + f.pubkey,
+      label: name,
+      trailing: new Icon("plus").w(14).h(14).opacity(0.6),
+    };
+  }
+
+  const sidebar = bindWidget(() => {
+    dataTick.get(); // rebuild on data change
+    const active = selectedFeed.get();
+
+    const groups: SidebarGroup[] = [
+      {
+        // Top (no header): All Items + Public Feeds + My Feed
+        items: [
+          mkItem("all", "All Items", unreadCountFor("all")),
+          mkItem("public", "Public Feeds", unreadCountFor("public")),
+          mkItem("mine", "My Feed", 0),
+        ],
+      },
+      {
+        header: "Subscriptions",
+        items:
+          subs.length === 0
+            ? [{ id: "no-feeds", label: "No feeds yet", disabled: true }]
+            : subs.map((s) => mkItem(s.id, nameForAuthor(s.id), unreadCountFor(s.id))),
+      },
+    ];
+
+    // Discover — auto-built directory of every feed seen on the network
+    // that you don't already follow. Online feeds float to the top.
+    const discoverable = discoveredFeeds().filter((f) => !subSet.has(f.pubkey));
+    if (discoverable.length) {
+      groups.push({ header: "Discover", items: discoverable.map(mkDiscoverItem) });
+    }
+
+    // Throwaway signal — just seeds the initial [active] highlight; the real
+    // pick logic runs off `onChange` (fires on every click, even a re-click,
+    // matching the classic's unconditional sidebar-change → onSidebarPick).
+    const railValue = signal(active);
+    // The rail itself carries the classic .bc-sidebar full-height scroll.
+    // yore-sidebar's own component CSS always paints a 1px border-right
+    // (css/yore-sidebar.css) — the classic app overrode its color via an
+    // inline .borderRight(fg(0.15)) rather than removing it. .noBorder()
+    // kills that built-in border so there isn't a second (1px-narrower-
+    // content) line underneath the outer SplitView's divider (see the
+    // `main` assembly below), which is now the boundary line.
+    return new Sidebar(groups, railValue, { onChange: (v) => void onSidebarPick(v) })
+      .wFull()
+      .h(percent(100))
+      .scrollY()
+      .noBorder();
+  });
+
+  async function onSidebarPick(value: string): Promise<void> {
+    if (value.startsWith("discover:")) {
+      // Clicking a discoverable feed subscribes to it.
+      const pubkey = value.slice("discover:".length);
+      await subscribeTo(pubkey);
+      // After subscribing, switch to that feed.
+      selectedFeed.set(pubkey);
+      clearArticle();
+      return;
+    }
+    selectedFeed.set(value);
+    clearArticle();
+    bump();
+  }
+
+  // ---- headline list --------------------------------------------------
+  // Renders one headline row. Event objects served out of `knownEvents` keep
+  // stable identity across renders (onEvent only inserts once, never
+  // mutates), so `each()` below only creates/disposes rows for events that
+  // actually enter/leave the current feed — a mark-read elsewhere, a roster
+  // tick, or an unrelated subscribe no longer rebuilds all ~500 rows (was a
+  // bindWidget keyed on the same `dataTick` the whole app bumps on any
+  // change). Per-row state that DOES need to react to those unrelated ticks
+  // (unread dot/weight, the "who · when" meta line, which can change as the
+  // roster/subs update author names) is wired with its own effect scoped to
+  // this row's widgets, so only that row's DOM updates in place.
+  function renderRow(ev: BeaconEvent): Widget {
+    const isSelected = computed(() => selectedPostId.get() === ev.id);
+    const isUnread = computed(() => {
+      dataTick.get();
+      return !readIds.has(ev.id);
+    });
+
+    const dot = new Dot(7).mT(6);
+    dot.own(effect(() => void dot.bg(isUnread.get() ? accent(1) : transparent())));
+
+    const title = new Label()
+      .clip()
+      .ellipsis()
+      .nowrap()
+      .text(ev.title || "(untitled)");
+    title.own(
+      effect(() => {
+        if (isUnread.get()) title.weight(700);
+        else title.weight("normal");
+      }),
+    );
+
+    const meta = new Label().opacity(0.55).size(em(0.9)).clip().ellipsis().nowrap();
+    meta.own(
+      effect(() => {
+        dataTick.get(); // roster/subs changes can update the author's display name
+        meta.text(`${nameForAuthor(ev.author)} · ${timeLabel(ev)}`);
+      }),
+    );
+
+    const main = new Box().minW(0).grow().child(title).child(meta);
+    // items("start") overrides ListRow's centered default: this row's body
+    // is a two-line title+meta stack, so the leading unread dot aligns to
+    // the top (near the title's baseline via its own .mT(6)) rather than
+    // centering against the full two-line height.
+    const row = new ListRow({
+      leading: dot,
+      selected: isSelected,
+      borderBottom: true,
+      onClick: () => void openPost(ev.id),
+    })
+      .items("start")
+      .child(main);
+    row.onContextPress((event) => {
+      openPostMenu(event.clientX, event.clientY, ev);
+    });
+    return row;
+  }
+
+  const feedEvents = computed(() => {
+    dataTick.get();
+    return searchEvents(eventsForFeed(selectedFeed.get()), searchQuery.get());
+  });
+  const listEmpty = computed(() => feedEvents.get().length === 0);
+  const emptyMessage = computed(() => {
+    if (searchQuery.get().trim()) return "No matching posts. Try a different search.";
+    const feed = selectedFeed.get();
+    return feed === "mine"
+      ? "You haven't posted yet. Use the compose button to publish."
+      : feed === "public"
+        ? "No public posts seen yet. They'll appear here as peers broadcast."
+        : "No posts yet. Subscribe to a feed or wait for posts to arrive.";
+  });
+  const listEmptyBox = new Box()
+    .p(12)
+    .opacity(0.6)
+    .bindText(emptyMessage)
+    .bindHidden(computed(() => !listEmpty.get()));
+  const listRows = each(feedEvents, renderRow, new Box().flexCol());
+  const list = new Box()
+    .scrollY() // no border-right — the inner SplitView's divider replaces it
+    .child(listEmptyBox)
+    .child(listRows);
+
+  // ---- reader pane ----------------------------------------------------
+  function articlePane(ev: BeaconEvent): Widget {
+    const metaRow = new Box().marginX(14).mB(8).opacity(0.6).borderBottom(fg(0.15)).padB(8);
+    metaRow.child(
+      new Span(
+        `${nameForAuthor(ev.author)} · ${ev.format === "html" ? timeLabel(ev) : fullTime(ev.ts)}`,
+      ),
+    );
+    // Offer a one-click subscribe when reading an unfollowed author (e.g.
+    // from the Public Feeds firehose).
+    if (ev.author !== myPubkey() && !subSet.has(ev.author) && isPeerFeedId(ev.author)) {
+      metaRow.child(new Span(" "));
+      metaRow.child(
+        new Button()
+          .text("Subscribe")
+          .minW(0)
+          .mL(4)
+          .padY(1)
+          .padX(8)
+          .onClick(async () => {
+            await subscribeTo(ev.author);
+            bump();
+          }),
+      );
+    }
+    // Render Markdown in a sandboxed iframe (no scripts) — post bodies come
+    // from untrusted peers, so raw-HTML passthrough must not execute.
+    // RSS items arrive as prerendered HTML (inline content:encoded, or markdown
+    // fetched from Atom `<content src>` and rendered in fetchRssFeed); P2P posts
+    // are markdown. Both render in the same sandboxed iframe.
+    // Both render in the same sandboxed iframe (RSS content is still remote/
+    // untrusted in the general case), so scripts never execute either way.
+    const bodyHtml = ev.format === "html" ? ev.body || "" : mdToHtml(ev.body || "");
+    const frame = new WebView()
+      .sandbox(ARTICLE_SANDBOX)
+      .document(wrapMarkdownHtml(bodyHtml, ARTICLE_CSS))
+      .grow()
+      .wFull()
+      .noBorder()
+      .bg(bgWindow());
+    return (
+      new Box()
+        .flexCol()
+        .h(percent(100))
+        .child(new Heading(1, ev.title || "(untitled)").mT(12).marginX(14).mB(4).size(20))
+        .child(metaRow)
+        // items("stretch") undoes flexRow's align-items:center — the classic
+        // .bc-article-body stretched the iframe to the full remaining height.
+        .child(new Box().grow().minH(0).flexRow().items("stretch").child(frame))
+    );
+  }
+
+  // ---- composer ---------------------------------------------------------
+  function composerPane(): Widget {
+    const composeTab = signal("write");
+    // Classic .bc-compose-title declared font-size 1.2em, but base.css
+    // input[type="text"] (0-1-1) out-specified it — the input PAINTED at the
+    // base 14px face. Port what painted; only the padding override was live.
+    const titleInput = new Input()
+      .wFull()
+      .flexNone()
+      .h(24)
+      .minH(24)
+      .padY(4)
+      .padX(6)
+      .size(14)
+      .color(fg(0.9))
+      .placeholder("Post title")
+      .maxLen(200);
+    const body = new TextArea()
+      .grow()
+      .minH(0)
+      .resize("none")
+      .color(fg(0.9))
+      .placeholder("Write your post… Markdown supported.");
+    const preview = new WebView()
+      .sandbox(ARTICLE_SANDBOX)
+      .grow()
+      .minH(0)
+      .wFull()
+      .border(fg(0.2))
+      .bg(bgWindow());
+    const canPublish = signal(false);
+    const sync = () => canPublish.set(titleInput.getValue().trim().length > 0);
+    titleInput.onInput(sync);
+    body.onInput(sync);
+
+    const publish = new Button()
+      .text("Publish")
+      .bindDisabled(computed(() => !canPublish.get()))
+      .onClick(async () => {
+        const title = titleInput.getValue().trim();
+        if (!title) return;
+        canPublish.set(false);
+        try {
+          const ev = (await netPost(title, body.getValue())) as BeaconEvent;
+          await openPost(ev.id); // show the freshly published post
+        } catch (err) {
+          console.error("[Beacon] publish failed", err);
+          canPublish.set(true);
+        }
+      });
+    publish.own(effect(() => void publish.opacity(canPublish.get() ? 1 : 0.5)));
+    publish.own(effect(() => void publish.cursor(canPublish.get() ? "pointer" : "default")));
+
+    // Write ↔ Preview: refresh the srcdoc when switching to Preview.
+    body.bindHidden(computed(() => composeTab.get() === "preview"));
+    preview.bindHidden(computed(() => composeTab.get() !== "preview"));
+    preview.own(
+      effect(() => {
+        if (composeTab.get() === "preview") {
+          // Same wrapper + sheet as the reader, so Preview is WYSIWYG.
+          preview.document(wrapMarkdownHtml(mdToHtml(body.getValue() || ""), ARTICLE_CSS));
+        } else {
+          queueMicrotask(() => {
+            if (body.lifecycle === "mounted") body.focus();
+          });
+        }
+      }),
+    );
+
+    const pane = new Box()
+      .absolute()
+      .inset(0)
+      .flexCol()
+      .padY(10)
+      .padX(12)
+      .gap(8)
+      .bg(bgWindow())
+      .child(titleInput)
+      .child(
+        new Box().child(
+          new Tabs(
+            [
+              { value: "write", label: "Write" },
+              { value: "preview", label: "Preview" },
+            ],
+            composeTab,
+            { variant: "subtle" },
+          ),
+        ),
+      )
+      .child(body)
+      .child(preview)
+      .child(
+        new Box()
+          .flexRow()
+          .justify("end")
+          .gap(8)
+          .child(new Button().text("Cancel").onClick(() => closeComposer()))
+          .child(publish),
+      );
+    queueMicrotask(() => titleInput.focus());
+    return pane;
+  }
+
+  function openComposer(): void {
+    readerMode.set("compose");
+  }
+  function closeComposer(): void {
+    // Restore whatever the reader was showing before.
+    const sel = selectedPostId.get();
+    if (sel && knownEvents.has(sel)) readerMode.set("article");
+    else readerMode.set("empty");
+  }
+
+  const reader = new Box()
+    .relative()
+    .scrollY()
+    .grow() // fills the remaining row width as the inner SplitView's pane B
+    .minW(0)
+    .child(
+      bindWidget(() => {
+        const mode = readerMode.get();
+        if (mode === "blank") return new Box();
+        if (mode === "compose") return composerPane();
+        if (mode === "article") {
+          dataTick.get(); // subscribe state affects the Subscribe button
+          const sel = selectedPostId.get();
+          const ev = sel ? knownEvents.get(sel) : null;
+          if (ev) return articlePane(ev);
+        }
+        // osStyle({overlay:true}) matches the real OS <yore-empty>[data-overlay]
+        // pixel-for-pixel — the plain EmptyState recipe above is a different,
+        // toolkit-native look.
+        return new EmptyState("Select a post to read.", { overlay: true });
+      })
+        .flexCol()
+        .h(percent(100)),
+    );
+
+  // ---- deep links -----------------------------------------------------
+  async function openUrl(url: string): Promise<void> {
+    // beacon:post?k=<hex>&id=<id> — open a specific post (deep link).
+    const postId = /[?&]id=([0-9a-f]{64})/.exec(url || "")?.[1];
+    const author = parseFollowTarget(url);
+    if (postId) {
+      if (knownEvents.has(postId)) {
+        await openPost(postId);
+      } else if (author && author !== myPubkey()) {
+        // Don't have it cached — subscribe to the author so it backfills,
+        // then open it once it arrives.
+        await doSubscribe(author, "");
+        backfilled.delete(author);
+        await maybeBackfill(rosterRef);
+        if (knownEvents.has(postId)) await openPost(postId);
+        else selectedFeed.set(author);
+        bump();
+      }
+      return;
+    }
+    // beacon:follow?k=<hex> — subscribe to a feed by pubkey.
+    if (author && author !== myPubkey()) {
+      await subscribeTo(author);
+      selectedFeed.set(author);
+      bump();
+    }
+  }
+
+  // ---- start ----------------------------------------------------------
+  const offSubs = busOn(TOPIC_SUBS_CHANGED, () => void refreshSubs());
+  const offNet = networkState.on(() => updateStatus());
+  // Badge follows window visibility (tray attention clears when visible).
+  effect(() => {
+    cx.window.visible.get();
+    updateTrayBadge();
+  });
+  ensureTray();
+
+  async function startNetwork(): Promise<void> {
+    // Hydrate from cache first so the reader isn't empty pre-connect.
+    readIds = (await getReadIds()) as Set<string>;
+    const cached = (await getSeen({ limit: 500 })) as BeaconEvent[];
+    for (const ev of cached) knownEvents.set(ev.id, ev);
+    await seedDefaultFeeds();
+    await refreshSubs();
+    refresh();
+    // RSS feeds poll over plain fetch — no P2P network needed, so kick this
+    // off before (and regardless of) the Trystero connect below.
+    void refreshRssFeeds();
+    if (netStarted) return;
+    netStarted = true;
+    // The net module's JSDoc types the callbacks loosely (object) — adapt.
+    await netStart({
+      onEvent: (e: object) => onEvent(e as BeaconEvent),
+      onRoster: (r: object[]) => onRoster(r as RosterPeer[]),
+    });
+    updateStatus();
+  }
+  void startNetwork().catch((e: unknown) => console.warn("[beacon] start:", e));
+
+  // ---- assembly ---------------------------------------------------------
+  // Two nested SplitViews (rail outer, list inner) replace the classic's
+  // fixed 3-column grid ("180px 240px 1fr"); `slotPx` is each old grid track,
+  // divider included.
+  const listSplit = new SplitView(list, reader, {
+    persistKey: "beacon.list.w",
+    slotPx: 240,
+    min: 180,
+    max: 520,
+  });
+  const mainSplit = new SplitView(sidebar, listSplit, {
+    persistKey: "beacon.sidebar.w",
+    slotPx: 180,
+    min: 140,
+    max: 340,
+  });
+
+  const root = cx.window;
+  root.fill();
+  root
+    .child(toolbar.flexNone())
+    .child(mainSplit)
+    .child(new StatusBar().selectable().child(new Label().bindText(statusText)));
+
+  let cleaned = false;
+  function cleanup(): void {
+    if (cleaned) return;
+    cleaned = true;
+    tray.remove(TRAY_ID);
+    offSubs?.();
+    offNet?.();
+    netStop();
+    netStarted = false;
+  }
+
+  return { root, openUrl, refreshTray: updateTrayBadge, cleanup };
+}
+
+export function buildBeaconView(window: Window, hooks: { requestShow(): void }): BeaconView {
+  const { openUrl, refreshTray, cleanup, dispose } = mountView(window, (cx) =>
+    beaconView(cx, hooks),
+  );
+  return {
+    openUrl,
+    refreshTray,
+    dispose: () => {
+      dispose();
+      cleanup();
+    },
+  };
+}

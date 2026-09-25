@@ -291,7 +291,7 @@ for (const exported of publicExports) {
 }
 
 function sourceFiles() {
-  const result = spawnSync("git", ["ls-files", "js", "sdk", "shell", "apps"], {
+  const result = spawnSync("git", ["ls-files", "sdk", "shell", "apps"], {
     cwd: root,
     encoding: "utf8",
   });

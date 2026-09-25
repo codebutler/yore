@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
-const tracked = spawnSync("git", ["ls-files", "-z", "js", "sdk", "shell", "apps"], {
+const tracked = spawnSync("git", ["ls-files", "-z", "sdk", "shell", "apps"], {
   encoding: "utf8",
 });
 if (tracked.status !== 0) {

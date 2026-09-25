@@ -35,7 +35,7 @@ Domain: **https://yore.computer/** (Porkbun) — canonical public URL.
 
 | Name | Role |
 | --- | --- |
-| **YoreNet** | The network fabric / “come online” layer — the user-facing name for every P2P surface: tray icon + status window (“YoreNet — online (2 peers)”), **Settings → YoreNet** (`js/apps/settings-yorenet/`, was `settings-p2p`), Internals’ YoreNet tab, and app copy that used to say “P2P” / “peer-to-peer” / “the network”. Terminal `ifconfig yore0` / `ping` say YoreNet too. |
+| **YoreNet** | The network fabric / “come online” layer — the user-facing name for every P2P surface: tray icon + status window (“YoreNet — online (2 peers)”), **Settings → YoreNet** (`apps/settings-yorenet/`, was `settings-p2p`), Internals’ YoreNet tab, and app copy that used to say “P2P” / “peer-to-peer” / “the network”. Terminal `ifconfig yore0` / `ping` say YoreNet too. |
 | **`yore://`** | How you browse YoreNet (peer websites) |
 | **Surf** | Browser app that opens `yore://` (app name unchanged) |
 | **Network** | UI for peer folders (`/Network`, Filer) — label unchanged |
@@ -125,7 +125,7 @@ Touch copy and chrome that humans see; leave wire/DOM prefixes alone.
 
 - [x] Document title / boot splash / about strings: pc → Yore / YoreOS
 - [x] Desktop computer icon label → **Yore Computer**
-- [x] Hostname device pool: add `YORE` (`js/net-fs/hostnames.ts`)
+- [x] Hostname device pool: add `YORE` (`sdk/system/neighbors/hostnames.ts`)
 - [x] Help / Start menu blurbs that say “pc” as the product
 - [x] CLAUDE.md / AGENTS.md Naming: `cb` → `yore`; link this plan
 - [x] Screenshots: before/after for desktop + boot if copy is visible

@@ -3,8 +3,8 @@
 // collaborative editors (identity → secret → room → host verification →
 // connect/disconnect → teardown) so each app only supplies its doc shape.
 //
-// This mirrors the proven lifecycle in js/apps/text/share.js and
-// js/apps/brush/share.js (which predate this helper and keep their own
+// This mirrors the proven lifecycle in apps/text/share.js and
+// apps/brush/share.js (which predate this helper and keep their own
 // copies, including cursor overlays). New document apps (Page, Sheet,
 // Slide) build on this instead.
 //

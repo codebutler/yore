@@ -7,14 +7,10 @@
 // header first; this file is only the affordance around it.
 
 import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
-import {
-  COLOR_PICKER_TRIGGER,
-  ColorPickerPanel,
-  normalizeColorHex,
-  type ColorChange,
-} from "./color-picker-panel.ts";
+import { Color } from "../../../std/color.ts";
+import { COLOR_PICKER_TRIGGER, ColorPickerPanel, type ColorChange } from "./color-picker-panel.ts";
 import { Button } from "./button.ts";
-import { accentColor, foregroundColor, hexColor } from "./widget.ts";
+import { accentColor, colorPaint, foregroundColor } from "./widget.ts";
 
 const TRIGGER_WIDTH = COLOR_PICKER_TRIGGER.width;
 const TRIGGER_HEIGHT = COLOR_PICKER_TRIGGER.height;
@@ -28,7 +24,7 @@ const TRIGGER_HEIGHT = COLOR_PICKER_TRIGGER.height;
  * `phase === "commit"`.
  */
 export class ColorPicker extends Button {
-  readonly #value = signal("#000000");
+  readonly #value = signal(Color.hex("#000000"));
   #onChange: ((change: ColorChange) => void) | null = null;
   #onOpen: (() => void) | null = null;
   #panel: ColorPickerPanel | null = null;
@@ -38,9 +34,9 @@ export class ColorPicker extends Button {
    *  and so the popover's dismiss does not cancel a panel already disposed. */
   #closing = false;
 
-  constructor(value = "#000000") {
+  constructor(value: Color = Color.hex("#000000")) {
     super("ghost-button");
-    this.#value.set(normalizeColorHex(value) ?? "#000000");
+    this.#value.set(value);
     this.w(TRIGGER_WIDTH)
       .h(TRIGGER_HEIGHT)
       .minW(0)
@@ -54,7 +50,9 @@ export class ColorPicker extends Button {
       .semantics({ role: "button", expanded: false, label: "Color" })
       .hover((style) => style.border(accentColor(0.75)))
       .focusStyle((style) => style.outline(accentColor(0.6), 1, 1));
-    this.own(effect(() => this.bg(hexColor(this.#value.get()))));
+    // Painted from the value itself, so a theme colour follows the accent and
+    // mode, and an adaptive one shows the half for the current mode.
+    this.own(effect(() => this.bg(colorPaint(this.#value.get()))));
     this.onClick((sample) => {
       void this.toggle(sample.bounds);
     });
@@ -67,16 +65,16 @@ export class ColorPicker extends Button {
   }
 
   /** Set the colour the swatch shows. Reports nothing. */
-  value(hex: string): this {
-    this.#value.set(normalizeColorHex(hex) ?? this.#value.get());
+  value(color: Color): this {
+    this.#value.set(color);
     return this;
   }
 
-  bindValue(source: ReadSignal<string>): this {
+  bindValue(source: ReadSignal<Color>): this {
     return this.own(effect(() => this.value(source.get())));
   }
 
-  getValue(): string {
+  getValue(): Color {
     return this.#value.get();
   }
 

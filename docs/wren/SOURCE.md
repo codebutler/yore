@@ -1,7 +1,7 @@
 # Help's Wren section — sources, license, conventions
 
 The pages under `docs/wren/` are the Wren section of the Help app
-(`js/apps/help/`). Two kinds live here:
+(`apps/help/`). Two kinds live here:
 
 - **Adapted from Wren's own documentation** — `guide/*.md` (the language
   guide) and `core/*.md` (core library descriptions). Wren's docs are
@@ -17,7 +17,7 @@ The pages under `docs/wren/` are the Wren section of the Help app
 ## Conventions
 
 **Code examples run.** Every ` ```wren ` block is executed by
-`js/apps/help/wren-examples.test.ts` in a fresh VM with pc's stdlib loaded —
+`apps/help/wren-examples.test.ts` in a fresh VM with pc's stdlib loaded —
 the same VM Scribe gives you. So:
 
 - A block must run on its own (fresh VM each time): declare what it uses.
@@ -52,7 +52,7 @@ the same VM Scribe gives you. So:
 names (`### atan(x)`, `### [index]=(value)`, `### +(other)`); a static member
 is class-qualified (`### Num.fromString(value)`, `### List.new()`). Help
 generates the member LIST from source and joins these descriptions to it;
-`js/apps/help/wren-ref.test.ts` fails when a member has no section, or a
+`apps/help/wren-ref.test.ts` fails when a member has no section, or a
 section names a member that does not exist.
 
 **Links** between Help pages use `help://` values: `help://wren:guide:<slug>`,

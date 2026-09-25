@@ -1,0 +1,460 @@
+// Every Wren example in Help's Wren section runs — in the same VM Scribe uses
+// (the real wasm, the pc stdlib loaded, so reserved class names collide
+// exactly as they would in Scribe).
+//
+// Contract for authors (docs/wren/**/*.md):
+//   ```wren        runs in a fresh VM; must finish without an error.
+//   ```wren error  must end in a compile or runtime error. A `//! text`
+//                  comment names text the error message must contain.
+//   //> text       expected output. When a block has any, its printed lines
+//                  must equal them exactly, in order (end-of-line or a line
+//                  of its own).
+//   ```text        illustration only (grammar, output) — not run. Rare.
+//
+// Every generated class's JSDoc `@example` runs too (Help's generated
+// pages are built from those): `generatedDocs()` hands them over as the
+// same markdown.
+//
+// Host calls are answered by the real generated bindings where they are
+// headless and deterministic (Time, Date, Timer, Font, Bus), and by a
+// small in-memory desktop below (the VFS, dialogs, the clipboard, other
+// apps), typed against the generated descriptors so it cannot drift.
+
+import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { createTestVM, tick } from "../../sdk/wren/test-vm.ts";
+import { implement, stub } from "../../sdk/wren/bindings/define.ts";
+import { generatedDocs } from "../../sdk/wren/reference.ts";
+import { Prefs } from "../../sdk/wren/generated/system/prefs/Prefs.ts";
+import { Clipboard } from "../../sdk/wren/generated/system/clipboard/Clipboard.ts";
+import { Dialog } from "../../sdk/wren/generated/system/dialog/Dialog.ts";
+import { ProgressDialog } from "../../sdk/wren/generated/system/dialog/ProgressDialog.ts";
+import { Identity } from "../../sdk/wren/generated/system/identity/Identity.ts";
+import { Notify } from "../../sdk/wren/generated/system/notify/Notify.ts";
+import { Notification } from "../../sdk/wren/generated/system/notify/Notification.ts";
+import { ProgressNotification } from "../../sdk/wren/generated/system/notify/ProgressNotification.ts";
+import { App } from "../../sdk/wren/generated/system/scripting/apps/App.ts";
+import { Win } from "../../sdk/wren/generated/system/scripting/apps/Win.ts";
+import { VFS } from "../../sdk/wren/generated/system/files/VFS.ts";
+import { VfsWriter } from "../../sdk/wren/generated/system/files/VfsWriter.ts";
+import { VfsWatch } from "../../sdk/wren/generated/system/files/VfsWatch.ts";
+
+const ROOT = join(import.meta.dir, "../..");
+const DOCS = join(ROOT, "docs/wren");
+
+interface WrenExample {
+  readonly file: string;
+  readonly line: number;
+  readonly source: string;
+  readonly expectError: boolean;
+}
+
+function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? walk(path) : path.endsWith(".md") ? [path] : [];
+  });
+}
+
+function extractExamples(file: string, markdown: string): WrenExample[] {
+  const out: WrenExample[] = [];
+  const lines = markdown.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const open = /^```(\S*)\s*(.*)$/.exec(lines[i]!);
+    if (!open) continue;
+    const lang = open[1]!;
+    const body: string[] = [];
+    let j = i + 1;
+    while (j < lines.length && !/^```\s*$/.test(lines[j]!)) body.push(lines[j++]!);
+    if (lang === "wren")
+      out.push({
+        file,
+        line: i + 1,
+        source: body.join("\n"),
+        expectError: /\berror\b/.test(open[2]!),
+      });
+    i = j;
+  }
+  return out;
+}
+
+function expectedOutput(source: string): string[] | null {
+  const expected: string[] = [];
+  for (const line of source.split("\n")) {
+    const m = /\/\/> ?(.*)$/.exec(line);
+    if (m) expected.push(m[1]!.replace(/\s+$/, ""));
+  }
+  return expected.length ? expected : null;
+}
+
+function expectedError(source: string): string | null {
+  const m = /\/\/! ?(.*)$/m.exec(source);
+  return m ? m[1]!.trim() : null;
+}
+
+// ── The in-memory desktop the examples talk to ──────────────────────────
+
+interface FakeEntry {
+  id: string;
+  path: string;
+  name: string;
+  parent: string;
+  type: string;
+  body?: string;
+  bytes?: Uint8Array;
+  target?: string;
+  icon?: { base: string; inside?: string };
+}
+
+function fakeDesktop() {
+  const enc = new TextEncoder();
+  // cat.png/dot.png are just a PNG signature and an IHDR chunk header —
+  // enough for examples that look at bytes.
+  const png = () => new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+  const entries = new Map<string, FakeEntry>();
+  const versions = new Map<string, number>();
+  let nextId = 1;
+  const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
+  const put = (path: string, fields: Omit<FakeEntry, "id" | "path" | "name" | "parent">) => {
+    const old = entries.get(path);
+    if (old && old.type !== "folder") versions.set(path, (versions.get(path) ?? 0) + 1);
+    const e: FakeEntry = {
+      id: old?.id ?? `i_${nextId++}`,
+      path,
+      name: path.slice(path.lastIndexOf("/") + 1),
+      parent: parentOf(path),
+      ...fields,
+    };
+    entries.set(path, e);
+    return e;
+  };
+  for (const f of ["/Home", "/Home/Documents", "/Home/Desktop", "/Home/Pictures", "/Home/Trash"])
+    put(f, { type: "folder" });
+  put("/Home/Documents/hello.txt", { type: "note", body: "Hello from the VFS" });
+  put("/Home/Documents/todo.txt", { type: "note", body: "water the plants\nfeed the cat" });
+  put("/Home/Pictures/cat.png", { type: "image", bytes: png() });
+  put("/Home/Pictures/dot.png", { type: "image", bytes: png() });
+
+  const enoent = (path: string) => Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
+  const writable = (path: string) => path.startsWith("/Home/");
+  const erofs = (path: string) => {
+    if (!writable(path))
+      throw Object.assign(new Error(`Cannot write ${path} (read-only mount)`), { code: "EROFS" });
+  };
+  const get = (path: string) => {
+    const e = entries.get(path);
+    if (!e) throw enoent(path);
+    return e;
+  };
+  const byId = (id: string) => {
+    for (const e of entries.values()) if (e.id === id) return e;
+    throw enoent(id);
+  };
+  const bytesOf = (e: FakeEntry) => e.bytes ?? enc.encode(e.body ?? "");
+  const view = (e: FakeEntry) => ({
+    id: e.id,
+    path: e.path,
+    name: e.name,
+    parent: e.parent,
+    type: e.type,
+    size: bytesOf(e).length,
+    ...(e.body !== undefined ? { body: e.body } : {}),
+    ...(e.target !== undefined ? { target: e.target } : {}),
+    ...(e.icon !== undefined ? { icon: e.icon } : {}),
+  });
+  const text = (path: string, body: string) => {
+    erofs(path);
+    return view(put(path, { type: "note", body }));
+  };
+  const move = (from: string, to: string) => {
+    const e = get(from);
+    entries.delete(from);
+    const moved = { ...e, path: to, name: to.slice(to.lastIndexOf("/") + 1), parent: parentOf(to) };
+    entries.set(to, moved);
+    return moved;
+  };
+
+  const vfs = stub(VFS, {
+    isEjectable: () => false,
+    listMounts: () => [
+      { path: "/", backend: "system", writable: "partial" },
+      { path: "/Home", backend: "user", writable: "yes" },
+    ],
+    list: ({ path }) =>
+      [...entries.values()]
+        .filter((e) => e.parent === path && e.path !== path)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(view),
+    stat: ({ path }) => {
+      const e = entries.get(path);
+      return e ? view(e) : null;
+    },
+    exists: ({ path }) => entries.has(path),
+    isWritablePath: ({ path }) => writable(path),
+    isSharedPath: () => false,
+    isUserReadOnly: ({ path }) => !writable(path),
+    read: ({ path }) => view(get(path)),
+    write: ({ path, record }) => {
+      erofs(path);
+      return view(put(path, { type: record.type ?? "file", body: record.body ?? "" }));
+    },
+    patch: ({ path, partial }) => {
+      const e = get(path);
+      return view(put(path, { type: e.type, body: partial.body ?? e.body ?? "" }));
+    },
+    openWrite: ({ path }) => {
+      erofs(path);
+      let body = "";
+      let size = 0;
+      return implement(VfsWriter, {
+        props: { path: { get: () => path }, size: { get: () => size } },
+        methods: {
+          write: ({ data }) => {
+            const chunk = typeof data === "string" ? data : new TextDecoder().decode(data);
+            body += chunk;
+            size += enc.encode(chunk).length;
+          },
+          truncate: () => {},
+          flush: () => {},
+          close: () => void put(path, { type: "note", body }),
+          abort: () => {},
+        },
+      });
+    },
+    storageQuotaShortfall: () => null,
+    // A watch that reports nothing: the fake's writes notify no one.
+    watch: () => {
+      let active = true;
+      return implement(VfsWatch, {
+        props: { active: { get: () => active } },
+        methods: { cancel: () => void (active = false) },
+      });
+    },
+    mkdir: ({ path, opts }) => {
+      erofs(path);
+      return view(put(path, { type: "folder", ...(opts?.icon ? { icon: opts.icon } : {}) }));
+    },
+    appFolderIcon: ({ inside }) => ({ base: "px-folder", inside }),
+    copy: ({ srcPath, dstPath }) => {
+      erofs(dstPath);
+      const e = get(srcPath);
+      return view(put(dstPath, { type: e.type, body: e.body, bytes: e.bytes }));
+    },
+    move: ({ srcPath, dstPath }) => view(move(srcPath, dstPath)),
+    rename: ({ srcPath, dstPath }) => view(move(srcPath, dstPath)),
+    readBlob: ({ path }) => bytesOf(get(path)),
+    readText: ({ path }) => {
+      const e = get(path);
+      return e.body ?? new TextDecoder().decode(bytesOf(e));
+    },
+    writeText: ({ path, text: body }) => text(path, body),
+    writeBlob: ({ path, bytes }) => {
+      erofs(path);
+      return view(put(path, { type: "file", bytes }));
+    },
+    remove: ({ path }) => void entries.delete(get(path).path),
+    statById: ({ id }) => view(byId(id)),
+    readById: ({ id }) => view(byId(id)),
+    pathFor: ({ id }) => byId(id).path,
+    renameById: ({ id, options }) => {
+      const e = byId(id);
+      return view(move(e.path, `${e.parent}/${options.name ?? e.name}`));
+    },
+    listVersions: ({ path }) =>
+      Array.from({ length: versions.get(path) ?? 0 }, (_, i) => ({
+        vid: `v${i + 1}`,
+        ts: 0,
+        size: 0,
+        type: "note",
+      })),
+    mkAlias: ({ path, target }) => {
+      erofs(path);
+      return view(put(path, { type: "alias", target }));
+    },
+    resolveAlias: ({ path }) => {
+      const e = get(path);
+      return view(e.type === "alias" && e.target ? get(e.target) : e);
+    },
+    uniqueName: ({ parent, base }) => {
+      if (!entries.has(`${parent}/${base}`)) return base;
+      const dot = base.lastIndexOf(".");
+      const [stem, ext] = dot > 0 ? [base.slice(0, dot), base.slice(dot)] : [base, ""];
+      for (let n = 2; ; n++)
+        if (!entries.has(`${parent}/${stem} (${n})${ext}`)) return `${stem} (${n})${ext}`;
+    },
+    moveToTrash: ({ path }) => move(path, `/Home/Trash/${get(path).name}`).path,
+  });
+
+  let clipboard = "copied text";
+  let lastCopied = "";
+  const board = stub(Clipboard, {
+    read: () => clipboard,
+    write: ({ text: t }) => {
+      clipboard = t;
+      lastCopied = t;
+    },
+    lastCopied: () => lastCopied,
+  });
+
+  // The user always answers: OK, the first button, the starting text (or
+  // "Ada"), the files and choices below.
+  const dialog = stub(Dialog, {
+    alert: () => {},
+    confirm: () => true,
+    show: ({ opts }) => opts?.buttons?.[0] ?? "OK",
+    prompt: ({ opts }) => opts?.defaultValue ?? "Ada",
+    promptDate: ({ opts }) => opts?.defaultValue ?? "2003-06-30",
+    pickColor: ({ color }) => color ?? "#4a90d9",
+    progress: () =>
+      implement(ProgressDialog, {
+        methods: { setMessage: () => {}, setProgress: () => {}, close: () => {} },
+      }),
+    pickFont: ({ font }) =>
+      font ?? { name: "serif", size: 18, bold: true, italic: false, underline: false },
+    openFile: ({ opts }) =>
+      opts?.kinds?.includes("image") ? "/Home/Pictures/cat.png" : "/Home/Documents/hello.txt",
+    saveFile: ({ opts }) => `${opts?.folder ?? "/Home/Documents"}/${opts?.name ?? "untitled.txt"}`,
+  });
+
+  const stored = new Map<string, Map<string, unknown>>();
+  const bucket = (app: string) => stored.get(app) ?? stored.set(app, new Map()).get(app)!;
+  const prefs = stub(Prefs, {
+    get: ({ app, key }) => (bucket(app).get(key) ?? null) as never,
+    set: ({ app, key, value }) => void bucket(app).set(key, value),
+    remove: ({ app, key }) => void bucket(app).delete(key),
+    keys: ({ app }) => [...bucket(app).keys()].sort(),
+  });
+
+  const card = { pubkey: "ab".repeat(32), screenName: "Ada", profile: "" };
+  const identity = stub(Identity, {
+    me: () => card,
+    current: () => card,
+  });
+
+  const note = () => implement(Notification, { methods: { dismiss: () => {} } });
+  const notify = stub(Notify, {
+    show: () => note(),
+    progress: () =>
+      implement(ProgressNotification, {
+        methods: { update: () => {}, done: () => {}, dismiss: () => {} },
+      }),
+  });
+
+  const known = (id: string) => ["calc", "text"].includes(id);
+  const unknownApp = (id: string) =>
+    Object.assign(new Error(`no app "${id}"`), { code: "UNKNOWN_APP" });
+  const state = { label: "Calculator", bounds: [120, 80, 260, 320] };
+  const calcWindow = implement(Win, {
+    props: {
+      app: { get: () => "calc" },
+      id: { get: () => "w_1" },
+      label: { get: () => state.label },
+      group: { get: () => null },
+      minimized: { get: () => false },
+      focused: { get: () => true },
+      bounds: { get: () => state.bounds },
+    },
+    methods: {
+      refresh: () => {},
+      setTitle: ({ title }) => void (state.label = title),
+      setBounds: ({ bounds }) => void (state.bounds = bounds),
+      close: () => {},
+      focus: () => {},
+      minimize: () => {},
+      restore: () => {},
+    },
+  });
+  const lifecycle = ({ id }: { id: string }) => {
+    if (!known(id)) throw unknownApp(id);
+  };
+  const app = stub(App, {
+    list: () => [
+      {
+        id: "calc",
+        label: "Calculator",
+        kind: "app",
+        category: "app",
+        icon: "px-calculator",
+        isRunning: true,
+      },
+      {
+        id: "text",
+        label: "Text",
+        kind: "app",
+        category: "app",
+        icon: "px-file-text",
+        isRunning: false,
+      },
+    ],
+    exists: ({ id }) => known(id),
+    isRunning: ({ id }) => id === "calc",
+    isVisible: ({ id }) => id === "calc",
+    launch: lifecycle,
+    activate: lifecycle,
+    quit: lifecycle,
+    kill: lifecycle,
+    show: lifecycle,
+    hide: lifecycle,
+    windows: ({ id }) => (id === "calc" ? [calcWindow] : []),
+    windowCount: ({ id }) => (id === "calc" ? 1 : 0),
+    tell: ({ id, verb }) => {
+      if (!known(id)) throw unknownApp(id);
+      return id === "calc" && verb === "display" ? "42" : null;
+    },
+  });
+
+  return { hosts: { bindings: [vfs, board, dialog, prefs, identity, notify, app] } };
+}
+
+// ── The run ─────────────────────────────────────────────────────────────
+
+const files = walk(DOCS).sort();
+const examples = [
+  ...files.flatMap((f) => extractExamples(relative(ROOT, f), readFileSync(f, "utf8"))),
+  ...generatedDocs().flatMap((d) => extractExamples(`@example ${d.name}`, d.markdown)),
+];
+
+describe("Wren examples in docs/wren run in Scribe's VM", () => {
+  test("the section has examples to run", () => {
+    // Guard against a vacuous pass: a path or fence change must not
+    // silently turn this suite into zero assertions.
+    expect(files.length).toBeGreaterThan(10);
+    expect(examples.length).toBeGreaterThan(100);
+    expect(examples.filter((e) => e.file.startsWith("@example")).length).toBeGreaterThan(60);
+  });
+
+  for (const ex of examples) {
+    test(`${ex.file}:${ex.line}`, async () => {
+      const vm = await createTestVM({ stdlib: true, ...fakeDesktop() });
+      try {
+        const rc = await vm.interpret(ex.source);
+        // Bus handlers and parked fibers finish on later turns.
+        await tick();
+        await tick();
+        const errors = vm.errors();
+        const report = errors.map((e) => `${e.type}:${e.line}: ${e.message}`).join("\n");
+        if (ex.expectError) {
+          expect(rc === 0 && errors.length === 0 ? "ran cleanly" : "failed").toBe("failed");
+          const want = expectedError(ex.source);
+          if (want) expect(report).toContain(want);
+        } else {
+          expect(report).toBe("");
+          expect(rc).toBe(0);
+        }
+        const want = expectedOutput(ex.source);
+        if (want) {
+          const got = vm
+            .output()
+            .replace(/\n$/, "")
+            .split("\n")
+            .map((l) => l.replace(/\s+$/, ""));
+          expect(got).toEqual(want);
+        }
+      } finally {
+        // Disposing ends the VM's lifetime, which cancels its timers.
+        vm.dispose();
+      }
+    });
+  }
+});

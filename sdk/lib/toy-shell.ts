@@ -20,7 +20,7 @@ import { desktopEnvironment } from "../system/environment/internal/ui-environmen
 // it gives a game is opaque: a `CanvasSurface` (draw + size, never the
 // element), `KeySample`s (never `KeyboardEvent`), `PointerStreamOpts`
 // callbacks (never `PointerEvent`), plain `Rect`s (no `.el` — no game reads
-// the obstacle as an element). `js/apps/snake/{app,game}.ts` is the
+// the obstacle as an element). `apps/snake/{app,game}.ts` is the
 // reference consumer; the other 7 toy games port against this contract next.
 //
 // Host shape:

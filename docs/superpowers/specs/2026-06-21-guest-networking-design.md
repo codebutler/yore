@@ -100,7 +100,7 @@ shape v86 already does.
   - This `runtime/` is synced verbatim into pc's `vendor/linux-wasm/runtime/`.
 - **pc** owns the IP-layer network and all UI:
   - `js/vnet/`: the virtual-network service (stack + bridge + DHCP + DNS + `addPort`).
-  - `js/apps/settings-network/`: the control panel.
+  - `apps/settings-network/`: the control panel.
   - vendored `tcpip` + `@tcpip/dhcp` + `@tcpip/dns` + `@tcpip/v86`.
   - the Linux app wires its guest's `net-device` stream into `vnet.addPort(...)`.
 
@@ -155,7 +155,7 @@ runs fine under COOP/COEP isolation since it's same-origin).
 The single owner of the tcpip.js stack. Consumed by the Linux app, the Machines v86 backend
 (later), and the control panel. **No cross-app imports** — this is the hoisted shared service.
 
-- `js/vnet/index.js`:
+- `sdk/system/vnet.ts`:
   - `enable()` / `disable()` / `isEnabled()` — lazily `createStack()`, create the bridge with
     the gateway IP, start DHCP + DNS; teardown removes interfaces and stops the servers.
   - `addPort(duplexStream) → { detach() }` — `stack.interfaces.createTap()`, pipe
@@ -167,20 +167,20 @@ The single owner of the tcpip.js stack. Consumed by the Linux app, the Machines 
     the PC-shell `ping` command).
   - config get/set (persisted; see below); changing config while enabled restarts the
     affected servers.
-- `js/vnet/config.js`: **pure** config defaults + validation (bun-testable, no DOM/IDB at
+- `sdk/system/vnet/internal/config.ts`: **pure** config defaults + validation (bun-testable, no DOM/IDB at
   module load): CIDR parse/validate, gateway-in-subnet check, DHCP pool within subnet & not
   colliding with the gateway, DNS record shape. Defaults: subnet `10.0.2.0/24`, gateway
   `10.0.2.1`, DHCP pool `10.0.2.100–10.0.2.200`, DNS `10.0.2.1`, one default DNS record for
   the gateway name. Config persisted in a small IndexedDB store (or `yore.*` settings record);
   the pure half stays separable.
 
-### Linux app wiring (`js/apps/linux/` + `js/linux/`)
+### Linux app wiring (`apps/linux/` + `js/linux/`)
 When the kernel service boots (or when vnet is enabled), grab the guest's `net-device`
 `{ readable, writable }` stream from the runtime and call `vnet.addPort(stream)`; detach on
 kernel shutdown. The Linux guest's NIC carrier follows `vnet.isEnabled()` via
 `VIRTIO_NET_F_STATUS`.
 
-## Control panel (pc) — `js/apps/settings-network/`
+## Control panel (pc) — `apps/settings-network/`
 
 New windowed app (singleton utility window; pattern = `js/apps/settings-sharing/`). Isolated
 shadow root, `styles:[importCss(...)]`, all chrome via the OS components.
@@ -192,7 +192,7 @@ shadow root, `styles:[importCss(...)]`, all chrome via the OS components.
 - **DNS static records** (default: gateway name → gateway IP; room to name host services).
 - **Live status**: link/enabled state, attached ports (Linux, v86, …), each guest's leased
   IP + hostname, TX/RX packet counters.
-- Inputs validated through `js/vnet/config.js`; invalid config is rejected with an inline
+- Inputs validated through `sdk/system/vnet/internal/config.ts`; invalid config is rejected with an inline
   message (no native `alert`). Use `yore-toolbar`, `yore-statusbar`, `yore-table` (or bespoke rows)
   for the lease list, `yore-select` where needed — never browser-native chrome.
 - Manifest: `kind:"app"`, `category` "system", a network glyph (reuse an existing `px-` icon
@@ -208,9 +208,9 @@ shadow root, `styles:[importCss(...)]`, all chrome via the OS components.
    `js/vnet/` (stack + bridge + DHCP + DNS + `addPort` + `ping` + config); wire the Linux
    guest in → real desktop shows DHCP lease + guest↔gateway ping + a host TCP service reached
    from the guest by name.
-3. **pc — control panel.** `js/apps/settings-network/` over `js/vnet/`.
+3. **pc — control panel.** `apps/settings-network/` over `js/vnet/`.
 4. **Fast-follows (out of v1, designed for):**
-   - **v86 attach:** in the Machines v86 backend (`js/apps/machines/backends/v86.js`), when
+   - **v86 attach:** in the Machines v86 backend (`apps/machines/backends/v86.ts`), when
      vnet is enabled, `vnet.addPort(createV86NetworkStream(emulator))` on boot; detach on
      power-off. The Machines manager shell is untouched.
    - **PC-shell ping:** add `ping` as a host-bridged shell command (like the grep/sed/awk
@@ -219,7 +219,7 @@ shadow root, `styles:[importCss(...)]`, all chrome via the OS components.
 
 ## Testing
 
-- **`bun test` (pure leaf logic):** `js/vnet/config.js` — CIDR parse/validate,
+- **`bun test` (pure leaf logic):** `sdk/system/vnet/internal/config.ts` — CIDR parse/validate,
   gateway-in-subnet, DHCP-pool-within-subnet/no-gateway-collision, DNS record shape, default
   config. (Must import with no `indexedDB`/DOM at module load.)
 - **nix-wasm node harness:** `net-spike.mjs` — guest↔tcpip.js ICMP + TCP over the tap

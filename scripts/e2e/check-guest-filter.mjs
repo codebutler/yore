@@ -58,7 +58,7 @@ export function matchesSome(path, rules) {
 }
 
 const MUST_MATCH = [
-  "js/apps/machines/store.ts",
+  "apps/machines/store.ts",
   "sdk/system/yorenet.ts",
   "sdk/system/presence/internal/protocol.ts",
   "sdk/system/vnet.ts",
@@ -77,7 +77,7 @@ const MUST_NOT_MATCH = [
   "docs/superpowers/specs/2026-08-12-627-phase5-text-input.md",
   "css/tokens.css",
   "sdk/system/appearance/internal/accent-prefs.ts",
-  "js/apps/settings-display/view.ts",
+  "apps/settings-display/view.ts",
   "shell/tray/yorenet.ts",
   "shell/tray/yorenet-status.ts",
   "sdk/system/neighbors/internal/peer-names.ts",

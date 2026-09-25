@@ -115,7 +115,7 @@ async function main() {
     await svc.ensureBuzzService("app");
     await sleep(500);
 
-    const rooms = await import("/js/apps/buzz/rooms.ts");
+    const rooms = await import("/apps/buzz/rooms.ts");
     await rooms.joinRoom("cyberpals");
     await sleep(300);
 
@@ -155,7 +155,7 @@ async function main() {
     await sleep(1200);
 
     const members = rooms.roomMembers("cyberpals").map((m) => m.screenName);
-    const storage = await import("/js/apps/buzz/storage.ts");
+    const storage = await import("/apps/buzz/storage.ts");
     const msgs = await storage.messagesFor("room:cyberpals", { limit: 50 });
     const hello = msgs.find((x) => x.body?.text === "hello-from-mac");
     if (!hello) {
@@ -175,7 +175,7 @@ async function main() {
     }
 
     // Host → guest IM via store deliver path
-    const storeMod = await import("/js/apps/buzz/store.ts");
+    const storeMod = await import("/apps/buzz/store.ts");
     // createBuzzStore isn't the live one — use deliverLocalImToGuest + also
     // the isProxyPeerId path through a minimal deliverNow clone.
     const bridge = await import("/sdk/system/chat-proxy/internal/chat-bridge.ts");

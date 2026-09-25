@@ -3,7 +3,7 @@
 //
 // Cursor-following feedback — the hovered-cell + neighbour glow, the
 // click pulses, the row+column trail, the corner frame, the [W×H]
-// label — all live in the Crosshair wallpaper app (js/apps/crosshair/).
+// label — all live in the Crosshair wallpaper app (apps/crosshair/).
 // It's an opt-in toy, not core desktop chrome.
 
 import { CELL } from "../../windows/internal/state.ts";

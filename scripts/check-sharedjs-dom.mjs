@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Shared-js DOM RATCHET (#627 / #874).
 //
-// This checker covers ONLY shared code under js/** EXCEPT js/apps/** and
+// This checker covers ONLY shared code under js/** EXCEPT apps/** and
 // sdk/wren/runtime/** (both compiled without DOM by check-app-nodom)
 // (services, the window manager, the taskbar/desktop shell, VFS, dialogs, …).
 // App DOM is accounted separately by check-app-nodom.mjs. Shared code had no
@@ -52,14 +52,17 @@ const walk = (p) => {
     const full = join(p, e);
     if (statSync(full).isDirectory()) {
       // Gated by check-app-nodom (a real no-DOM compile), like the apps it serves.
-      if (["js/apps", "apps", "sdk/wren/runtime"].includes(relative(root, full))) continue;
+      if (["apps", "apps", "sdk/wren/runtime"].includes(relative(root, full))) continue;
       walk(full);
     } else if (/\.(js|ts|tsx)$/.test(full) && !/\.test\.(js|ts)$/.test(full)) {
       files.push(full);
     }
   }
 };
-for (const r of PROGRAM_ROOTS) if (existsSync(join(root, r))) walk(join(root, r));
+// Gated by check-app-nodom (a real no-DOM compile), like the apps it serves.
+const APP_CODE = ["apps", "sdk/wren/runtime"];
+for (const r of PROGRAM_ROOTS)
+  if (!APP_CODE.includes(r) && existsSync(join(root, r))) walk(join(root, r));
 
 const newDomFindings = []; // hits in files NOT on the list → new DOM, rejected
 const nowClean = []; // listed files with zero hits → ratchet: delete the entry
@@ -75,10 +78,15 @@ for (const file of files) {
       const name = node.text;
       if (DOM_GLOBALS.has(name) || HTML_ELEMENT_RE.test(name)) {
         const parent = node.parent;
+        // A member NAMED like a DOM global (`static get window()`, a
+        // `window` field) declares that name; it references nothing.
         const isPropertyKey =
           (ts.isPropertyAssignment(parent) ||
             ts.isMethodDeclaration(parent) ||
-            ts.isPropertySignature(parent)) &&
+            ts.isPropertySignature(parent) ||
+            ts.isPropertyDeclaration(parent) ||
+            ts.isGetAccessorDeclaration(parent) ||
+            ts.isSetAccessorDeclaration(parent)) &&
           parent.name === node;
         const isAccessName = ts.isPropertyAccessExpression(parent) && parent.name === node;
         const isBindingKey = ts.isBindingElement(parent) && parent.propertyName === node;

@@ -1,6 +1,6 @@
 // The shell's app table — every app that ships with Yore, keyed by id.
 // Boot hands it to the registry with `installAppTable()`; the registry
-// (sdk/system/apps.ts) is the service and imports nothing from js/apps/.
+// (sdk/system/apps.ts) is the service and imports nothing from apps/.
 // Adding or removing an app means touching its manifest and this table.
 //
 // Target path after the tree reorganization: shell/app-table.ts
@@ -15,118 +15,118 @@
 // (file-opener's type → app) walk it in this order.
 
 import { registerApps, registerAppProvider, type AppManifest } from "../sdk/system/apps.ts";
-import { manifest as surfManifest } from "../js/apps/surf/manifest.ts";
-import { manifest as spinManifest } from "../js/apps/spin/manifest.ts";
-import { manifest as buzzManifest } from "../js/apps/buzz/manifest.ts";
-import { manifest as butlerManifest } from "../js/apps/butler/manifest.ts";
-import { manifest as wireManifest } from "../js/apps/wire/manifest.ts";
-import { manifest as chirpManifest } from "../js/apps/chirp/manifest.ts";
-import { manifest as beaconManifest } from "../js/apps/beacon/manifest.ts";
-import { manifest as ampManifest } from "../js/apps/amp/manifest.ts";
-import { manifest as camManifest } from "../js/apps/cam/manifest.ts";
-import { manifest as grooveManifest } from "../js/apps/groove/manifest.ts";
-import { manifest as flickManifest } from "../js/apps/flick/manifest.ts";
-import { manifest as viewerManifest } from "../js/apps/viewer/manifest.ts";
-import { manifest as calcManifest } from "../js/apps/calc/manifest.ts";
-import { manifest as installerManifest } from "../js/apps/installer/manifest.ts";
-import { manifest as atlasManifest } from "../js/apps/atlas/manifest.ts";
-import { manifest as omniaManifest } from "../js/apps/omnia/manifest.ts";
-import { manifest as stickiesManifest } from "../js/apps/stickies/manifest.ts";
-import { manifest as textManifest } from "../js/apps/text/manifest.ts";
-import { manifest as scribeManifest } from "../js/apps/scribe/manifest.ts";
-import { manifest as pageManifest } from "../js/apps/page/manifest.ts";
-import { manifest as sheetManifest } from "../js/apps/sheet/manifest.ts";
-import { manifest as slideManifest } from "../js/apps/slide/manifest.ts";
-import { manifest as mailManifest } from "../js/apps/mail/manifest.ts";
-import { manifest as solitaireManifest } from "../js/apps/solitaire/manifest.ts";
-import { manifest as heartsManifest } from "../js/apps/hearts/manifest.ts";
-import { manifest as brushManifest } from "../js/apps/brush/manifest.ts";
-import { manifest as burstManifest } from "../js/apps/burst/manifest.ts";
-import { manifest as wrenchManifest } from "../js/apps/wrench/manifest.ts";
-import { manifest as clockManifest } from "../js/apps/clock/manifest.ts";
-import { manifest as calendarManifest } from "../js/apps/calendar/manifest.ts";
-import { manifest as tasksManifest } from "../js/apps/tasks/manifest.ts";
-import { manifest as usageManifest } from "../js/apps/usage/manifest.ts";
-import { manifest as cardsManifest } from "../js/apps/cards/manifest.ts";
-import { manifest as internalsManifest } from "../js/apps/internals/manifest.ts";
-import { manifest as terminalManifest } from "../js/apps/terminal/manifest.ts";
-import { manifest as linuxManifest } from "../js/apps/linux/manifest.ts";
-import { manifest as glyphsManifest } from "../js/apps/glyphs/manifest.ts";
-import { manifest as settingsScreensaverManifest } from "../js/apps/settings-screensaver/manifest.ts";
-import { manifest as settingsPackagesManifest } from "../js/apps/settings-packages/manifest.ts";
-import { manifest as settingsSecurityManifest } from "../js/apps/settings-security/manifest.ts";
-import { manifest as settingsNetworkManifest } from "../js/apps/settings-network/manifest.ts";
-import { manifest as settingsSpeechManifest } from "../js/apps/settings-speech/manifest.ts";
-import { manifest as settingsDisplayManifest } from "../js/apps/settings-display/manifest.ts";
-import { manifest as settingsYoreNetManifest } from "../js/apps/settings-yorenet/manifest.ts";
-import { manifest as settingsSyncManifest } from "../js/apps/settings-sync/manifest.ts";
-import { manifest as filerManifest } from "../js/apps/filer/manifest.ts";
-import { manifest as archiverManifest } from "../js/apps/archiver/manifest.ts";
-import { manifest as eggManifest } from "../js/apps/egg/manifest.ts";
-import { manifest as reversiManifest } from "../js/apps/reversi/manifest.ts";
-import { manifest as retroManifest } from "../js/apps/retro/manifest.ts";
-import { manifest as tamaManifest } from "../js/apps/tama/manifest.ts";
-import { manifest as pinballManifest } from "../js/apps/pinball/manifest.ts";
-import { manifest as gliderManifest } from "../js/apps/glider/manifest.ts";
-import { manifest as chopperManifest } from "../js/apps/chopper/manifest.ts";
-import { manifest as classicubeManifest } from "../js/apps/classicube/manifest.ts";
-import { manifest as doomManifest } from "../js/apps/doom/manifest.ts";
-import { manifest as wineManifest } from "../js/apps/wine/manifest.ts";
-import { manifest as executorManifest } from "../js/apps/executor/manifest.ts";
-import { manifest as dosboxManifest } from "../js/apps/dosbox/manifest.ts";
-import { manifest as flashManifest } from "../js/apps/flash/manifest.ts";
-import { manifest as scummvmManifest } from "../js/apps/scummvm/manifest.ts";
-import { manifest as tic80Manifest } from "../js/apps/tic80/manifest.ts";
-import { manifest as tuxracerManifest } from "../js/apps/tuxracer/manifest.ts";
-import { manifest as wasm4Manifest } from "../js/apps/wasm4/manifest.ts";
-import { manifest as machinesManifest } from "../js/apps/machines/manifest.ts";
-import { manifest as helpManifest } from "../js/apps/help/manifest.ts";
-import { manifest as tipsManifest } from "../js/apps/tips/manifest.ts";
+import { manifest as surfManifest } from "../apps/surf/manifest.ts";
+import { manifest as spinManifest } from "../apps/spin/manifest.ts";
+import { manifest as buzzManifest } from "../apps/buzz/manifest.ts";
+import { manifest as butlerManifest } from "../apps/butler/manifest.ts";
+import { manifest as wireManifest } from "../apps/wire/manifest.ts";
+import { manifest as chirpManifest } from "../apps/chirp/manifest.ts";
+import { manifest as beaconManifest } from "../apps/beacon/manifest.ts";
+import { manifest as ampManifest } from "../apps/amp/manifest.ts";
+import { manifest as camManifest } from "../apps/cam/manifest.ts";
+import { manifest as grooveManifest } from "../apps/groove/manifest.ts";
+import { manifest as flickManifest } from "../apps/flick/manifest.ts";
+import { manifest as viewerManifest } from "../apps/viewer/manifest.ts";
+import { manifest as calcManifest } from "../apps/calc/manifest.ts";
+import { manifest as installerManifest } from "../apps/installer/manifest.ts";
+import { manifest as atlasManifest } from "../apps/atlas/manifest.ts";
+import { manifest as omniaManifest } from "../apps/omnia/manifest.ts";
+import { manifest as stickiesManifest } from "../apps/stickies/manifest.ts";
+import { manifest as textManifest } from "../apps/text/manifest.ts";
+import { manifest as scribeManifest } from "../apps/scribe/manifest.ts";
+import { manifest as pageManifest } from "../apps/page/manifest.ts";
+import { manifest as sheetManifest } from "../apps/sheet/manifest.ts";
+import { manifest as slideManifest } from "../apps/slide/manifest.ts";
+import { manifest as mailManifest } from "../apps/mail/manifest.ts";
+import { manifest as solitaireManifest } from "../apps/solitaire/manifest.ts";
+import { manifest as heartsManifest } from "../apps/hearts/manifest.ts";
+import { manifest as brushManifest } from "../apps/brush/manifest.ts";
+import { manifest as burstManifest } from "../apps/burst/manifest.ts";
+import { manifest as wrenchManifest } from "../apps/wrench/manifest.ts";
+import { manifest as clockManifest } from "../apps/clock/manifest.ts";
+import { manifest as calendarManifest } from "../apps/calendar/manifest.ts";
+import { manifest as tasksManifest } from "../apps/tasks/manifest.ts";
+import { manifest as usageManifest } from "../apps/usage/manifest.ts";
+import { manifest as cardsManifest } from "../apps/cards/manifest.ts";
+import { manifest as internalsManifest } from "../apps/internals/manifest.ts";
+import { manifest as terminalManifest } from "../apps/terminal/manifest.ts";
+import { manifest as linuxManifest } from "../apps/linux/manifest.ts";
+import { manifest as glyphsManifest } from "../apps/glyphs/manifest.ts";
+import { manifest as settingsScreensaverManifest } from "../apps/settings-screensaver/manifest.ts";
+import { manifest as settingsPackagesManifest } from "../apps/settings-packages/manifest.ts";
+import { manifest as settingsSecurityManifest } from "../apps/settings-security/manifest.ts";
+import { manifest as settingsNetworkManifest } from "../apps/settings-network/manifest.ts";
+import { manifest as settingsSpeechManifest } from "../apps/settings-speech/manifest.ts";
+import { manifest as settingsDisplayManifest } from "../apps/settings-display/manifest.ts";
+import { manifest as settingsYoreNetManifest } from "../apps/settings-yorenet/manifest.ts";
+import { manifest as settingsSyncManifest } from "../apps/settings-sync/manifest.ts";
+import { manifest as filerManifest } from "../apps/filer/manifest.ts";
+import { manifest as archiverManifest } from "../apps/archiver/manifest.ts";
+import { manifest as eggManifest } from "../apps/egg/manifest.ts";
+import { manifest as reversiManifest } from "../apps/reversi/manifest.ts";
+import { manifest as retroManifest } from "../apps/retro/manifest.ts";
+import { manifest as tamaManifest } from "../apps/tama/manifest.ts";
+import { manifest as pinballManifest } from "../apps/pinball/manifest.ts";
+import { manifest as gliderManifest } from "../apps/glider/manifest.ts";
+import { manifest as chopperManifest } from "../apps/chopper/manifest.ts";
+import { manifest as classicubeManifest } from "../apps/classicube/manifest.ts";
+import { manifest as doomManifest } from "../apps/doom/manifest.ts";
+import { manifest as wineManifest } from "../apps/wine/manifest.ts";
+import { manifest as executorManifest } from "../apps/executor/manifest.ts";
+import { manifest as dosboxManifest } from "../apps/dosbox/manifest.ts";
+import { manifest as flashManifest } from "../apps/flash/manifest.ts";
+import { manifest as scummvmManifest } from "../apps/scummvm/manifest.ts";
+import { manifest as tic80Manifest } from "../apps/tic80/manifest.ts";
+import { manifest as tuxracerManifest } from "../apps/tuxracer/manifest.ts";
+import { manifest as wasm4Manifest } from "../apps/wasm4/manifest.ts";
+import { manifest as machinesManifest } from "../apps/machines/manifest.ts";
+import { manifest as helpManifest } from "../apps/help/manifest.ts";
+import { manifest as tipsManifest } from "../apps/tips/manifest.ts";
 
 // ── Games (wallpaper twin + windowed twin live in the same dir) ──────
 import {
   wallpaperManifest as snakeManifest,
   appManifest as snakeAppManifest,
-} from "../js/apps/snake/manifest.ts";
+} from "../apps/snake/manifest.ts";
 import {
   wallpaperManifest as arkanoidManifest,
   appManifest as arkanoidAppManifest,
-} from "../js/apps/arkanoid/manifest.ts";
+} from "../apps/arkanoid/manifest.ts";
 import {
   wallpaperManifest as chompManifest,
   appManifest as chompAppManifest,
-} from "../js/apps/chomp/manifest.ts";
+} from "../apps/chomp/manifest.ts";
 import {
   wallpaperManifest as invadersManifest,
   appManifest as invadersAppManifest,
-} from "../js/apps/invaders/manifest.ts";
+} from "../apps/invaders/manifest.ts";
 import {
   wallpaperManifest as minesManifest,
   appManifest as minesAppManifest,
-} from "../js/apps/mines/manifest.ts";
+} from "../apps/mines/manifest.ts";
 import {
   wallpaperManifest as wallsManifest,
   appManifest as wallsAppManifest,
-} from "../js/apps/walls/manifest.ts";
-import { appManifest as tetrisAppManifest } from "../js/apps/tetris/manifest.ts";
-import { appManifest as asteroidsAppManifest } from "../js/apps/asteroids/manifest.ts";
-import { manifest as teapotManifest } from "../js/apps/teapot/manifest.ts";
+} from "../apps/walls/manifest.ts";
+import { appManifest as tetrisAppManifest } from "../apps/tetris/manifest.ts";
+import { appManifest as asteroidsAppManifest } from "../apps/asteroids/manifest.ts";
+import { manifest as teapotManifest } from "../apps/teapot/manifest.ts";
 
 // ── Wallpapers (ambient full-screen visual) ──────────────────────────
-import { manifest as matrixManifest } from "../js/apps/matrix/manifest.ts";
-import { manifest as hudGridManifest } from "../js/apps/hud-grid/manifest.ts";
-import { manifest as conwayManifest } from "../js/apps/conway/manifest.ts";
-import { manifest as snowManifest } from "../js/apps/snow/manifest.ts";
-import { manifest as sonarManifest } from "../js/apps/sonar/manifest.ts";
-import { manifest as mandelbrotManifest } from "../js/apps/mandelbrot/manifest.ts";
-import { manifest as turingManifest } from "../js/apps/turing/manifest.ts";
-import { manifest as crosshairManifest } from "../js/apps/crosshair/manifest.ts";
+import { manifest as matrixManifest } from "../apps/matrix/manifest.ts";
+import { manifest as hudGridManifest } from "../apps/hud-grid/manifest.ts";
+import { manifest as conwayManifest } from "../apps/conway/manifest.ts";
+import { manifest as snowManifest } from "../apps/snow/manifest.ts";
+import { manifest as sonarManifest } from "../apps/sonar/manifest.ts";
+import { manifest as mandelbrotManifest } from "../apps/mandelbrot/manifest.ts";
+import { manifest as turingManifest } from "../apps/turing/manifest.ts";
+import { manifest as crosshairManifest } from "../apps/crosshair/manifest.ts";
 
 // ── Savers (screensaver pool) ────────────────────────────────────────
-import { manifest as bouncingLogoManifest } from "../js/apps/bouncing-logo/manifest.ts";
-import { manifest as starfieldManifest } from "../js/apps/starfield/manifest.ts";
-import { manifest as pipesManifest } from "../js/apps/pipes/manifest.ts";
-import { manifest as flyingToastersManifest } from "../js/apps/flying-toasters/manifest.ts";
+import { manifest as bouncingLogoManifest } from "../apps/bouncing-logo/manifest.ts";
+import { manifest as starfieldManifest } from "../apps/starfield/manifest.ts";
+import { manifest as pipesManifest } from "../apps/pipes/manifest.ts";
+import { manifest as flyingToastersManifest } from "../apps/flying-toasters/manifest.ts";
 
 export const APP_TABLE: Readonly<Record<string, AppManifest>> = {
   surf: surfManifest,

@@ -6,7 +6,7 @@
 // mouse/keyboard on the guest window — never PostMessage, so the input pipeline
 // stays under test), and cross-references two independent liveness signals:
 //
-//   HOST  js/apps/wine/freeze-watch.ts — a 100ms main-thread heartbeat. Its
+//   HOST  apps/wine/freeze-watch.ts — a 100ms main-thread heartbeat. Its
 //         lateness IS the user-visible freeze, on any GPU, with no
 //         interpretation. It also samples the /dev/yorewm turn word, so it knows
 //         whether the guest was parked waiting on us across each stall.

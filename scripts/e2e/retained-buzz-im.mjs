@@ -28,7 +28,7 @@ try {
     const { mountToolkitWindow, onWindowClose } =
       await import("/sdk/system/windows/toolkit-app.ts");
     const { closeWindow, showWindowGroup } = await import("/sdk/system/windows.ts");
-    const { buildImView } = await import("/js/apps/buzz/im-window-view.ts");
+    const { buildImView } = await import("/apps/buzz/im-window-view.ts");
     const proof = (window.__buzzImProof = { calls: [], entry: null });
     const messages = signal([
       {

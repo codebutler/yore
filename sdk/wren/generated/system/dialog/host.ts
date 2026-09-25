@@ -26,28 +26,37 @@ export const wrapProgressDialog = handleWrapper(D.ProgressDialog, (o: M.Progress
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Dialog, {
     alert: async (a, c) => {
-      await M.alertDialog(a.message, { ...compact(a.opts), parent: c.window });
+      await M.alertDialog(a.message, { ...compact(a.opts), parent: c.window, signal: c.signal });
     },
     confirm: async (a, c) =>
-      await M.confirmDialog(a.message, { ...compact(a.opts), parent: c.window }),
+      await M.confirmDialog(a.message, { ...compact(a.opts), parent: c.window, signal: c.signal }),
     show: async (a, c) => {
-      const r = await M.messageDialog(a.message, { ...compact(a.opts), parent: c.window });
+      const r = await M.messageDialog(a.message, {
+        ...compact(a.opts),
+        parent: c.window,
+        signal: c.signal,
+      });
       return nul(r);
     },
     pickColor: async (a, c) => {
-      const r = await M.colorDialog(opt(a.color), { ...compact(a.opts), parent: c.window });
+      const r = await M.colorDialog(opt(a.color), {
+        ...compact(a.opts),
+        parent: c.window,
+        signal: c.signal,
+      });
       return nul(r);
     },
     pickFont: async (a, c) => {
       const r = await M.fontDialog(a.font == null ? undefined : revive(T_Font, a.font), {
         ...compact(a.opts),
         parent: c.window,
+        signal: c.signal,
       });
       return nul(r);
     },
-    progress: (a, _c) => {
+    progress: (a, c) => {
       const r = M.progressDialog(
-        compact(a.options),
+        { ...compact(a.options), signal: c.signal },
         ((f) =>
           f == null
             ? undefined
@@ -59,19 +68,23 @@ export const bindings: readonly ServiceBinding[] = [
       return wrapProgressDialog.wrap(r);
     },
     prompt: async (a, c) => {
-      const r = await M.promptDialog(a.message, { ...compact(a.opts), parent: c.window });
+      const r = await M.promptDialog(a.message, {
+        ...compact(a.opts),
+        parent: c.window,
+        signal: c.signal,
+      });
       return nul(r);
     },
     promptDate: async (a, c) => {
-      const r = await M.promptDate({ ...compact(a.opts), parent: c.window });
+      const r = await M.promptDate({ ...compact(a.opts), parent: c.window, signal: c.signal });
       return nul(r);
     },
     openFile: async (a, c) => {
-      const r = await M.openFileDialog({ ...compact(a.opts), parent: c.window });
+      const r = await M.openFileDialog({ ...compact(a.opts), parent: c.window, signal: c.signal });
       return nul(r);
     },
     saveFile: async (a, c) => {
-      const r = await M.saveFileDialog({ ...compact(a.opts), parent: c.window });
+      const r = await M.saveFileDialog({ ...compact(a.opts), parent: c.window, signal: c.signal });
       return nul(r);
     },
   }),

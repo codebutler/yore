@@ -3,7 +3,7 @@
 // A small, self-contained slice of the DOM boundary: `document.title` and
 // `document.hidden` (the Page Visibility API), and nothing else. `sdk/platform/`
 // is the ONLY layer allowed to name lib-dom types (see dom.ts's header) — a
-// program module (js/apps/**, js/lib/**, js/**) that needs to read/write the
+// program module (apps/**, js/lib/**, js/**) that needs to read/write the
 // tab title or react to backgrounding imports these functions instead of
 // touching `document` itself.
 

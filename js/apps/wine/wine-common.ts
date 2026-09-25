@@ -65,31 +65,40 @@ export function wineInstanceToken(key: string): string {
 
 export const VENDOR_BASE = "vendor/wine-assembly/";
 
-// Load order mirrors upstream index.html (compile-wat.js is worker-only and
-// recorder.js is not vendored).
-export const RUNTIME_SCRIPTS = [
+// The classic scripts the guest worker loads, in the runtime's own dependency
+// order (upstream index.html's WINE_RUNTIME_SCRIPTS, minus everything that is
+// page chrome — the browser shell, touch/phone UI, media import, the lobby —
+// or an optional backend pc does not vendor: the D3D/GL renderers, guest
+// threads, the recorder, and lib/app-profiles.js, whose per-program byte
+// patches are exactly what pc never runs). region-map.generated.js must stay
+// first: several libraries read its global at evaluation time.
+// vendor/wine-assembly/fetch.sh's LIB_FILES vendors exactly these.
+export const WORKER_RUNTIME_SCRIPTS = [
+  "lib/region-map.generated.js",
   "lib/mem-utils.js",
   "lib/dib.js",
+  "lib/gdi-surface.js",
+  "lib/surface.js",
   "lib/resources-icon.js",
   "lib/renderer-input.js",
+  "lib/presentation-filter.js",
   "lib/renderer.js",
+  "lib/dll-registry.js",
+  "lib/byte-provider.js",
+  "lib/pe.js",
+  "lib/process-boot.js",
   "lib/dll-loader.js",
   "lib/storage.js",
   "lib/filesystem.js",
-  "lib/hlp-parser.js",
-  "lib/vendor/webaudio-tinysynth.js",
+  "lib/font-substitutions.js",
+  "lib/host-audio.js",
+  "lib/host-window.js",
+  "lib/worker-imports.js",
+  "lib/vfs-seed.js",
   "lib/host-imports.js",
   "lib/thread-manager.js",
   "host.js",
 ];
-
-// The guest worker skips webaudio-tinysynth: it's DOM/AudioContext-bound
-// (customElements at load), and host-imports' `window.WebAudioTinySynth`
-// lookup is guarded — MIDI simply stays silent until audio is bridged to the
-// main thread (issue #594 phase 3).
-export const WORKER_RUNTIME_SCRIPTS = RUNTIME_SCRIPTS.filter(
-  (f) => f !== "lib/vendor/webaudio-tinysynth.js",
-);
 
 // Managed mode keeps a fixed guest screen (windows are cropped + re-hosted, so
 // the guest's own coordinate space is invisible). Native mode instead makes the
@@ -173,6 +182,8 @@ export interface WineExports {
   opendlg_refresh_listbox?(dlgHwnd: number): void;
   hittest_sync?(hwnd: number, x: number, y: number): number;
   get_capture_hwnd?(): number;
+  get_caret_visible?(): number;
+  get_caret_hwnd?(): number;
   // Clipboard bridge (patches/clipboard-exports.patch). The system EDIT control
   // keeps one in-guest plaintext buffer shared by Ctrl+C/X/V and the
   // WM_COPY/WM_CUT/WM_PASTE the Edit menu sends; these read/replace it so Yore can
@@ -347,29 +358,16 @@ export function unimplementedApiMessage(exeName: string, api: string): string {
   );
 }
 
-// ── Exe / guest-VFS loading (port of host.js loadExe minus its fetch) ──────
+// ── Exe / guest-VFS loading ────────────────────────────────────────────────
 
-/** Load the exe bytes into the interpreter (bytes come from YoreFS). */
-export function loadExeBytes(wine: WineExeHost, bytes: Uint8Array, name: string): number {
-  const ex = wine.instance!.exports;
-  const staging = ex.get_staging();
-  new Uint8Array(wine.memory!.buffer).set(bytes, staging);
-  const entry = ex.load_pe(bytes.length);
-  ex.init_dx_com_thunks?.();
-  wine._exeBytes = bytes;
-  wine._exeName = name;
-  wine._exeUrl = "";
+/** Put the exe image on the guest C:\ as both c:\app.exe and c:\<name> (the
+ *  paths GetModuleFileName and a program re-reading its own image look for).
+ *  host.js's loadExe then maps it from the bytes it is handed. */
+export function seedExeImage(wine: WineExeHost, bytes: Uint8Array, name: string): void {
   const vfs = wine.hostCtx?.vfs;
-  if (vfs) {
-    vfs.files.set("c:\\app.exe", { data: bytes, attrs: 0x20 });
-    vfs.files.set("c:\\" + name.toLowerCase(), { data: bytes, attrs: 0x20 });
-  }
-  if (ex.set_exe_name) {
-    const nameBytes = new TextEncoder().encode(name);
-    new Uint8Array(wine.memory!.buffer).set(nameBytes, staging);
-    ex.set_exe_name(staging, nameBytes.length);
-  }
-  return entry;
+  if (!vfs) return;
+  vfs.files.set("c:\\app.exe", { data: bytes, attrs: 0x20 });
+  vfs.files.set("c:\\" + name.toLowerCase(), { data: bytes, attrs: 0x20 });
 }
 
 /** Map the exe's YoreFS sibling files into the guest C:\ (lowercased backslash

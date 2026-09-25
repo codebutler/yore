@@ -10,6 +10,8 @@
 // on main, webworker lib in the worker) and by bun tests — keep it free of
 // runtime code and DOM-only types (OffscreenCanvas exists in both libs).
 
+import type { UplinkEvent, UplinkRequest } from "./uplink.ts";
+
 export type WineRunMode = "managed" | "native";
 
 /** Worker posts a heartbeat on this cadence while the run loop is alive. */
@@ -80,14 +82,9 @@ export interface BootMessage {
    *  lists/reads/writes /Home through it; the shell services it against a
    *  vfsSyncBacking rooted at /Home. */
   hostSab?: SharedArrayBuffer;
-  /** The winsock→Wisp uplink's SAB (issue: Wine usermode socket egress). The
-   *  worker's SyncSockClient blocks on it for each blocking socket op; the shell
-   *  services it against a Wisp client. Present only when the Internet uplink
-   *  (settings-network) is enabled at launch — absent ⇒ sockets fail as before. */
-  netSab?: SharedArrayBuffer;
   mode: WineRunMode;
   /** This machine's name as Yore knows it (net-fs identity) — what the guest's
-   *  gethostname() reports. Absent ⇒ "pc". */
+   *  GetComputerName / gethostname() report. Absent ⇒ "pc". */
   hostname?: string;
   /** Guest screen size (fixed 640×480 managed; the Yore desktop in native). */
   screen: { w: number; h: number };
@@ -139,6 +136,10 @@ export interface InputMessage {
   deltaY?: number;
   vk?: number;
   ch?: number;
+  /** Modifier state the browser reported with a key event. A modifier's own
+   *  key-down can be missed (pressed before the window had focus, or by a
+   *  driver that only sets the flags), and translation reads this state. */
+  mods?: { shift: boolean; ctrl: boolean; alt: boolean };
   /** A "down" that is the second click of a double-click (DOM `detail >= 2`).
    *  The worker folds it into a WM_LBUTTONDBLCLK so listbox folder navigation
    *  (the Open/Save dialog) works in the worker runner, not just main-thread. */
@@ -218,15 +219,10 @@ export interface PickedFileMessage {
   bytes: Uint8Array | null;
 }
 
-/** Main→worker: a winsock FD_* event for WSAAsyncSelect (PuTTY WM_NETEVENT). */
-export interface SockNotifyMessage {
-  type: "sock-notify";
-  fd: number;
-  /** FD_READ=1, FD_WRITE=2, FD_CONNECT=0x10, FD_CLOSE=0x20, … */
-  event: number;
-  /** Winsock error in the high word of lParam (0 = none). */
-  err?: number;
-}
+/** Main→worker: what happened to an uplink stream the worker opened (see
+ *  worker/uplink.ts) — connected, bytes arrived, the far end closed, or the
+ *  connect/stream failed. */
+export type UplinkEventMessage = UplinkEvent;
 
 /** Main→worker: the Wine instance's Yore window group gained/lost host focus
  *  (another Yore app is active). Guest NC paint uses this so Win98 titlebars
@@ -250,7 +246,7 @@ export type MainToWorker =
   | AudioDecodedMessage
   | ClipboardHostMessage
   | PickedFileMessage
-  | SockNotifyMessage
+  | UplinkEventMessage
   | HostFocusMessage;
 
 // ── worker → main ──────────────────────────────────────────────────────────
@@ -278,7 +274,7 @@ export interface RunningMessage {
  *  write-through), "z" = Yore's /Home (the Z:\ live drive). Absent ⇒ "c". */
 export interface GoMessage {
   type: "go";
-  drive?: "c" | "z" | "net";
+  drive?: "c" | "z";
 }
 
 export interface HeartbeatMessage {
@@ -465,14 +461,10 @@ export interface FileDownloadMessage {
   bytes: Uint8Array;
 }
 
-/** WSAAsyncSelect connect: worker returns WSAEWOULDBLOCK immediately; main
- *  opens the stream and replies with sock-notify FD_CONNECT (PuTTY). */
-export interface SockConnectAsyncMessage {
-  type: "sock-connect-async";
-  fd: number;
-  host: string;
-  port: number;
-}
+/** Worker→main: open / feed / close a stream leaving the guest's virtual LAN
+ *  room (worker/uplink.ts). The shell opens it through Yore's network seam by
+ *  name and answers with uplink-event. */
+export type UplinkRequestMessage = UplinkRequest;
 
 export type WorkerToMain =
   | StatusMessage
@@ -502,4 +494,4 @@ export type WorkerToMain =
   | AudioDecodeMessage
   | PickFileMessage
   | FileDownloadMessage
-  | SockConnectAsyncMessage;
+  | UplinkRequestMessage;

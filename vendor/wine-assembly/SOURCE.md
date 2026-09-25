@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `3f9e5ccd5a268c73959623632ed4d394e40829d4` (2026-09-25).
+- **Vendored snapshot:** fork commit `d3f10f863a371d109ac30e29e0ffc82fee2a9c98` (2026-09-25).
 - **Upstream base:** the fork's `main` merges upstream at `00a89bcf`
   (2026-09-21, "feat(vlan): the page address is the room's invite link").
 
@@ -151,6 +151,12 @@ and each verified with the fork's runner:
   window, CS_DBLCLKS), because a browser pointerdown has no click count; built-in
   control classes report CS_DBLCLKS from GetClassLong. mIRC's Options tree
   expands on LBN_DBLCLK.
+- The blinking caret of a control inside a nested child (mIRC's input box in an
+  MDI child) is placed at the control's real client origin; it used to miss the
+  intermediate frames' non-client offsets and draw too high.
+- A GetMessage resumed from its message wait keeps the WH_KEYBOARD hook it
+  enters: `resume_message_wait` now owns EIP, and the hosts no longer overwrite
+  it with the return address. mIRC quit on the first key typed while idle.
 
 ## Known gaps
 

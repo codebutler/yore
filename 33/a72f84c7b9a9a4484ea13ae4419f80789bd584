@@ -1,0 +1,59 @@
+jsconfig.json
+  s_4870583864100c::t_ca95c57540488d 18
+package.json
+  s_4870583864100c::t_bf3f1add0ce2f4 8-11,21
+scripts/build-help-index.mjs
+  s_ca94d9dc215e2f::t_298cda9a34eb78 4-5,22-24,29-34,80,86
+scripts/check-app-nodom.mjs
+  s_4870583864100c::t_cc3af3bdf2420d 107
+scripts/check-classic-path.mjs
+  s_4870583864100c::t_be8dd50d4748d7 48
+scripts/check-deprecated-widget-el.mjs
+  s_4870583864100c::t_3dc2a0f08d0e69 8
+scripts/check-gui-dom.mjs
+  s_4870583864100c::t_d861e596b81936 30
+scripts/check-icon-contract.mjs
+  s_4870583864100c::t_f5d3c45a7e2333 12,15-18
+scripts/check-no-native-color-input.mjs
+  s_4870583864100c::t_8a9a81f7b2938d 20
+scripts/check-platform-imports.mjs
+  s_4870583864100c::t_f3c3b61d009776 74-77
+scripts/check-programs-nodom.mjs
+  s_4870583864100c::t_756d0dadc04cdd 25,33
+scripts/check-public-toolkit-api.mjs
+  s_4870583864100c::t_ce18d0fe87247d 294
+scripts/check-retained-widget-layout.mjs
+  s_4870583864100c::t_13f87022de981d 49
+scripts/check-ts-import-extensions.mjs
+  s_4870583864100c::t_37cfe534529c1f 30
+tsconfig.json
+  s_4870583864100c::t_ab393812eb54a0 17
+tsconfig.programs-nodom.json
+  s_4870583864100c::t_b98b66ff03db28 2,17-18,28-29
+vite.config.mts
+  s_4870583864100c::t_1e9f79a087b71c 16,34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "33a72f84c7b9a9a4484ea13ae4419f80789bd584",
+  "prompts": {},
+  "sessions": {
+    "s_4870583864100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f292d62-06bb-4c10-b9b6-56a69ecf1e83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_ca94d9dc215e2f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "276f8c5b-9bde-4669-86d9-8d8c3755efa4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

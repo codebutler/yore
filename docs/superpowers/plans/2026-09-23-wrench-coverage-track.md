@@ -93,7 +93,7 @@ that anyone rewrote the app.
 
 **Acceptance test — "rebuild the real app".** For the reference apps
 (§ 4.1, one per phase) it IS the acceptance test: the phase ships a
-committed sample under `js/apps/wrench/samples/` that reproduces the named
+committed sample under `apps/wrench/samples/` that reproduces the named
 behaviours of the real app, runs from the IDE and via Make App, and passes
 the samples test + browser smoke. It is not a replacement: samples stay in
 New From Template (F10), and the real app keeps its place in the registry.
@@ -146,24 +146,24 @@ runtime work (one TypeScript API to author).
 surface, not a hand subset), S10 clipboard, plus the retirement of every
 hand-written stdlib binding.
 
-**Design.** Bindings plan § 5.1–§ 5.4, § 5.6–§ 5.9 in full: `js/wren/gen/`,
+**Design.** Bindings plan § 5.1–§ 5.4, § 5.6–§ 5.9 in full: `sdk/wren/gen/`,
 `scripts/build-wren-bindings.mjs` with `--check`, `--explain <Class>` and
 `--undocumented`, the `@wren-*` tag reader, the TypeScript→`t.*` map, the
 service mapper and typed adapter emitter, the committed
-`js/wren/generated/` tree (one file per class), the typecheck gate, and the
+`sdk/wren/generated/` tree (one file per class), the typecheck gate, and the
 post-merge `regenerate-wren-bindings.yml` (Option C). Tagged and documented
 in this phase: `Clipboard` (`sdk/platform/clipboard.ts`), `VFS`
-(`js/vfs/index.ts` — all of it: versions, mounts, xattrs, `readURL`,
-`openWrite` as a handle class), `Time` (`js/time.ts`), `Dialog`
-(`js/dialog.ts` + `js/file-picker.ts`), `Identity` (`js/identity.ts`),
-`Storage` (`js/app-state.ts` — today it exports one `storage` object, not
+(`sdk/system/files.ts` — all of it: versions, mounts, xattrs, `readURL`,
+`openWrite` as a handle class), `Time` (`sdk/std/time.ts`), `Dialog`
+(`sdk/system/dialog.ts` + `sdk/system/dialog/internal/file-picker.ts`), `Identity` (`sdk/system/identity.ts`),
+`Storage` (`sdk/system/prefs/app-state.ts` — today it exports one `storage` object, not
 functions; the phase gives it a function surface, `get`/`set`/`remove`/
 `keys` keyed by app id, which is what § 5.6 generates), `Notify`
-(`js/notify.ts`), `App`/`Win`
-(`js/app-registry.ts` + `js/scripting/app-dispatch.ts`), `Bus` (`js/bus.ts`),
-and `Timer`/`TimerHandle` over the **new `js/timers.ts`** (the TypeScript
+(`sdk/system/notify.ts`), `App`/`Win`
+(`sdk/system/apps.ts` + `js/scripting/app-dispatch.ts`), `Bus` (`sdk/system/bus.ts`),
+and `Timer`/`TimerHandle` over the **new `sdk/std/timers.ts`** (the TypeScript
 API that `timer.host.ts`'s `setInterval` glue should have been). `Date`
-and `Font` move: date parts onto `js/time.ts`; `Font` is generated from
+and `Font` move: date parts onto `sdk/std/time.ts`; `Font` is generated from
 the print model's type in G1.
 
 **What the author writes** — a Scribe droplet after G0 (names are the
@@ -177,16 +177,16 @@ Timer.after(2000) { Dialog.alert("Done") }
 ```
 
 **Files.** `js/wren/gen/*` (new), `scripts/build-wren-bindings.mjs` (new),
-`js/wren/generated/**` (new, committed), `js/timers.ts` (new), JSDoc + tags
-on the ten modules above, `js/wren/stdlib.ts` (bootstrap assembly only),
-`js/wren/reference.ts` (`DESKTOP_CLASSES` derived from the generated set),
-`js/apps/help/wren-examples.test.ts` (stub host over generated
-descriptors), `js/wren/bindings/bindings.test.ts` (droplet golden set
+`js/wren/generated/**` (new, committed), `sdk/std/timers.ts` (new), JSDoc + tags
+on the ten modules above, `sdk/wren/stdlib.ts` (bootstrap assembly only),
+`sdk/wren/reference.ts` (`DESKTOP_CLASSES` derived from the generated set),
+`apps/help/wren-examples.test.ts` (stub host over generated
+descriptors), `sdk/wren/bindings/bindings.test.ts` (droplet golden set
 deleted), `scripts/typecheck.mjs`, `package.json`,
 `.github/workflows/regenerate-wren-bindings.yml` (new),
 `.claude/rules/ci-workflows.md`, `.claude/rules/wren.md` (§ Bindings
 rewritten), Scribe's droplet samples + Help's Wren pages. **Deleted:**
-`js/wren/stdlib/{vfs,clipboard,dialog,timer,date,font}.ts` + `.host.ts`,
+`sdk/wren/stdlib/{vfs,clipboard,dialog,timer,date,font}.ts` + `.host.ts`,
 `stdlib/{app,bus,time}.wren`, `stdlib/services.ts`, `docs/wren/desktop/*.md`.
 
 **Apps:** needs 13 / unlocks 0 (its consumers close at G3 and G6a). **Size: L**
@@ -226,10 +226,10 @@ class Main is Form {
 }
 ```
 
-**Files.** `js/wren/gen/{classify,widgets,probe}.ts`, `js/wrench-runtime/
+**Files.** `sdk/wren/gen/{classify,widgets,probe}.ts`, `js/wrench-runtime/
 {widget-host,placed,form-runtime}.ts` (new), `js/wrench-runtime/
 {program,screen,menu-model,print-model,color,align}.ts` (tagged),
-`prelude.ts` (glue only), `runtime.ts`, `test-run.ts`, `js/apps/wrench/
+`prelude.ts` (glue only), `runtime.ts`, `test-run.ts`, `apps/wrench/
 {props,toolbox,view}.ts` (read `generated/designer/*`), JSDoc + `@wren-control`
 on ~20 widgets in `sdk/gui/widgets/`, samples (all), `help.md`. **Deleted:**
 `js/wrench-runtime/controls/*` (all), `js/wrench-runtime/model/*`,
@@ -264,7 +264,7 @@ and same-origin), `CodeEditor` (the language service answers `language ==
 list in bindings plan § 8 G2). Members with synchronous-return callbacks
 (`rowClass`, `configureRow`, `canDrag`/`canDrop`) are left out pending
 § 5.2 #1; the widgets still generate without them. The toolbar rule applies
-to made apps (`js/apps/toolbar-rule.test.ts` scans sample projects).
+to made apps (`apps/toolbar-rule.test.ts` scans sample projects).
 
 **What the author writes** — Cards (contacts, § 4.1):
 
@@ -282,9 +282,9 @@ class Main is Form {
 ```
 
 **Files.** JSDoc + tags on ~30 files under `sdk/gui/widgets/`,
-`js/wren/gen/{classify,widgets}.ts` (the four capabilities),
-`js/wrench-runtime/layout.ts` (edge docking for flow containers),
-`js/apps/toolbar-rule.test.ts`, `js/wren/generated/**` (regenerated),
+`sdk/wren/gen/{classify,widgets}.ts` (the four capabilities),
+`sdk/wren/runtime/layout.ts` (edge docking for flow containers),
+`apps/toolbar-rule.test.ts`, `js/wren/generated/**` (regenerated),
 samples (`cards.wrench`, `usage.wrench` new; `address-book.wrench`
 rewritten onto SplitView + Toolbar), `help.md`.
 
@@ -301,7 +301,7 @@ report sizes the JSDoc: roughly 120 members.
 tray/background · L8 instance windows · S7 disc packages (passthrough).
 
 **Design.** A project carries an **app manifest** — a typed literal block in
-`ProjectInfo` (`js/wrench-runtime/project-model.ts`) edited in Project
+`ProjectInfo` (`sdk/wren/runtime/project-model.ts`) edited in Project
 Properties ▸ App and stamped onto the made-app record by Make App, so the
 registry offers the app's file types, scheme and verbs without loading the
 runtime:
@@ -340,7 +340,7 @@ derives from the set.
 **`Program`** (a `@wren-service` module in G1) gains `onOpen`, `onUrl`,
 `onLaunch` (typed events on the runtime's program class) and `disc(id)`
 (`ensureDisc` → mount path). **`Tray`** is `@wren-service Tray` on
-`js/taskbar/tray.ts` — `add(spec)`/`update`/`remove`/`flashActivity` with
+`shell/taskbar/tray.ts` — `add(spec)`/`update`/`remove`/`flashActivity` with
 `TrayIconSpec` as a generated value class and the click/context samples as
 events (the `onClick`/`onContext` fields of the spec become `Tray.onClick`/
 `Tray.onContext` through the callback rule) — scoped by the runtime to the
@@ -373,10 +373,10 @@ class Note is Form {
 }
 ```
 
-**Files.** `js/app-registry.ts`, `js/scripting/{droplets,droplet-manifest}.ts`,
+**Files.** `sdk/system/apps.ts`, `js/scripting/{droplets,droplet-manifest}.ts`,
 `js/wrench-runtime/{made-app,project-model,runtime,prelude,program}.ts`,
-`form-runtime.ts` (`key`, `instance`), `js/taskbar/tray.ts` (tag + JSDoc),
-`js/apps/wrench/{project-properties-view,make-app-view}.ts`, `code-model.ts`
+`form-runtime.ts` (`key`, `instance`), `shell/taskbar/tray.ts` (tag + JSDoc),
+`apps/wrench/{project-properties-view,make-app-view}.ts`, `code-model.ts`
 (the `Verbs` check), `js/wren/generated/**`, samples (`stickies.wrench`
 new), `help.md`.
 
@@ -451,7 +451,7 @@ revision's sketch (`canvas_Frame(e)` → `_world.step(e.dt)` → `canvas.draw {
 `js/wren/gen/services.ts` (`@wren-local`, union flattening),
 `js/wrench-runtime/{scene-builder,scene-decoder}.ts` (+ tests),
 `widget-host.ts` (frame clock + coalescing), `run-view.ts`,
-`sdk/gui/widgets/canvas.ts` (JSDoc), `js/wren/generated/**`, samples
+`sdk/gui/internal/widgets/canvas.ts` (JSDoc), `js/wren/generated/**`, samples
 (`asteroids.wrench` new; `analog-clock.wrench` rewritten), `help.md`,
 `docs/wren-workers.md` (local methods section).
 
@@ -501,8 +501,8 @@ class Main is Form {
 ```
 
 **Files.** `js/wrench-runtime/{layer-run,made-app,project-model}.ts`,
-`js/scripting/droplets.ts` (`kind`/category from the stamp),
-`js/app-registry.ts` (visual-module shape), `js/apps/wrench/
+`sdk/wren/droplets.ts` (`kind`/category from the stamp),
+`sdk/system/apps.ts` (visual-module shape), `apps/wrench/
 {project-properties-view,make-app-view}.ts`, samples (`conway.wrench`,
 `starfield.wrench`, `snake.wrench` new), `help.md`.
 
@@ -516,12 +516,12 @@ its own).
 (runtime work, named per sub-phase).
 
 **G6a — identity, fetch, formats.** Gaps S1, S3, S8. `@wren-service` +
-JSDoc on `js/identity.ts` (already in G0: adds `sign`/`verify` over
+JSDoc on `sdk/system/identity.ts` (already in G0: adds `sign`/`verify` over
 `callBin`), a new **`js/net-fetch.ts`** (`Net.fetch(url, options)` →
 `Response` value: `status`, `text`, `json`, `bytes` — **parity with
 TypeScript apps, Decision 4**: anything the browser allows; CORS and the
 page's cross-origin isolation still apply; no per-app prompt; the
-`js/wren/FUTURE.md` deferral is closed), `js/markdown.ts` (hoisted if the
+`sdk/wren/FUTURE.md` deferral is closed), `sdk/lib/markdown.ts` (hoisted if the
 Help/Omnia renderer is not shared yet), the archive module, the image
 pixel helpers under `sdk/platform/` (wrapped as values, never a context).
 **Size: S** (one PR; JSDoc is most of it).
@@ -531,20 +531,20 @@ does not exist today**: `js/network/rooms.ts` (`joinRoom(name)` → a `Room`
 class with `send`/`on`/`peers`/`onJoin`/`onLeave`/`leave`, bytes over
 `callBin`, TURN from the central proxy, presence through
 `installPresenceProtocol`, rooms swept when the VM ends), plus
-`@wren-service` on `js/network/index.ts` (`Net.online`/`state`/`peers`),
+`@wren-service` on `sdk/system/yorenet.ts` (`Net.online`/`state`/`peers`),
 `js/buddies/presence.ts` (`Presence`), `js/nostr/` (`Nostr`) and
-`js/mail/api.ts` + `net.ts` (`Post`). Not exposed: raw Trystero, TURN
+`sdk/system/mail.ts` + `net.ts` (`Post`). Not exposed: raw Trystero, TURN
 config, relay URLs (read-only through `Nostr.relays`). Reference: Wire
 (§ 4.1), verified on a PR preview deploy. **Size: M** (two PRs: the room
 API with a TypeScript consumer; the tags + sample).
 
-**G6c — audio, MIDI, speech.** Gap S4. `@wren-service` on `js/audio.ts`
+**G6c — audio, MIDI, speech.** Gap S4. `@wren-service` on `sdk/system/audio.ts`
 (`Audio`: volume/mute, `beep`) and on **new thin TypeScript homes for the
 platform buses** (`js/audio-play.ts`: `tone`, `play(path|bytes)` → `Sound`
 handle, `stream(rate, channels)` → `PcmStream` handle, `analyser()`
 snapshots — over `sdk/platform/audio.ts`'s `createDacToneBus`/
 `createPcmPlayer`/`createPcmStream`/`readFrequencyData`), `js/midi-fluidsynth.js`
-(→ `.ts`, `Midi`: `play`, `noteOn`/`noteOff`, `program`), `js/tts/index.ts`
+(→ `.ts`, `Midi`: `play`, `noteOn`/`noteOff`, `program`), `sdk/system/speech.ts`
 (`Speech`: `say` → handle, `voices`, `voice=`, `rate=`). Handles are swept
 when the run ends (audio must stop in `onQuit`). Reference: Groove.
 **Size: S–M.**
@@ -553,8 +553,8 @@ when the run ends (audio must stop in `onQuit`). Reference: Groove.
 a closure inside its `store.ts`, hoist it to `js/settings/<name>.ts` first
 (the "shared code is hoisted" rule; a TypeScript consumer — the panel —
 in the same PR), then tag each: `System.appearance`, `.screensaver`
-(`js/screensaver-orchestrator.ts`), `.speech`, `.yorenet`, `.security`,
-`.sync`, `.packages` (`js/packages/install.ts`), `.network` (`js/vnet/`).
+(`sdk/system/screensaver.ts`), `.speech`, `.yorenet`, `.security`,
+`.sync`, `.packages` (`sdk/system/packages.ts`), `.network` (`js/vnet/`).
 Reference: Settings ▸ Screensaver. **Size: M.**
 
 **Apps (G6 together):** needs 39 / unlocks 28 — G6a 7 (archiver, atlas,
@@ -567,7 +567,7 @@ modules named; nothing under `js/wrench-runtime/`.
 
 **Kind:** runtime/platform work (document-window mounting for made apps,
 share) + annotation pass (`RichTextEditor`, `Sheet`, `Slide`,
-`VectorCanvas`, `Artboard`, `js/document-window.ts`).
+`VectorCanvas`, `Artboard`, `sdk/system/documents.ts`).
 
 **Gaps:** L7 document-window lifecycle · C10 domain documents · S5 YoreLink
 for a made app.
@@ -577,7 +577,7 @@ twin of `DocumentCfg`); with it the startup form mounts through
 `mountToolkitInstanceWindow({ instanceKey: inode, document, … })`, so
 drafts, recents, promotion, the titlebar document menu, rename-follow and
 the close prompt are the shared chrome. **`Document` is generated** from
-`@wren-service Document` on `js/document-window.ts` (`markDocumentEdited`,
+`@wren-service Document` on `sdk/system/documents.ts` (`markDocumentEdited`,
 `restoreDrafts`, `createDraft`, the history seam) plus the runtime's
 document class (`path`, `edited`, `onOpen`, `onSave`, `history`, `share`,
 `onRemoteChange`, `peers`). The domain widgets are `@wren-control` with
@@ -596,10 +596,10 @@ revision's sketch (`this.document.onOpen { |e| editor.text = e.text }`,
 `Speech.say(...)`, `onRemoteChange`).
 
 **Files.** `js/wrench-runtime/{made-app,runtime,project-model,document-runtime}.ts`,
-`js/document-window.ts` (tag + JSDoc), `sdk/gui/widgets/{rich-text-editor,
+`sdk/system/documents.ts` (tag + JSDoc), `sdk/gui/widgets/{rich-text-editor,
 sheet,slide,vector-canvas,artboard}.ts` (JSDoc + tags), `js/yorelink/
 program-share.ts` (hoisted from Text's `share.ts` if the two can be one),
-`js/apps/wrench/project-properties-view.ts` (Document page),
+`apps/wrench/project-properties-view.ts` (Document page),
 `js/wren/generated/**`, samples (`text.wrench` new), `help.md`,
 `.claude/rules/document-windows.md`.
 
@@ -651,7 +651,7 @@ places them, and they slot into § 6's single sequence.
 
 Every phase ships all four, in the phase PR:
 
-1. **Round trip** — `js/wren/bindings/roundtrip.test.ts` iterates every
+1. **Round trip** — `sdk/wren/bindings/roundtrip.test.ts` iterates every
    generated descriptor: each prop set/get through the real VM against a
    recording impl, each method with a sample of each param type, each
    event fired from the host and seen by a Wren handler. Generated
@@ -736,7 +736,7 @@ ambiguity; no bespoke per-API code.
 
 | # | Phase | Kind | Depends on | Size | Needs | Unlocks | Cumulative (of 65) |
 |---|---|---|---|---|---|---|---|
-| 1 | **G0** generator + stdlib services | generator + annotation + `js/timers.ts` | — | L | 13 | 0 | 2 |
+| 1 | **G0** generator + stdlib services | generator + annotation + `sdk/std/timers.ts` | — | L | 13 | 0 | 2 |
 | 2 | **G1** widgets, generic host, Wrench regenerated | generator + runtime + annotation | G0 | L | — | 0 | 2 |
 | 3 | **G2** chrome, data, content widgets (+ G8 report) | annotation + 4 generator capabilities | G1 | M | 27 | 2 (hearts, solitaire) | 4 |
 | 4 | **G3** made-app contract | runtime + annotation | G1 | M | 32 | 5 (calc, cards, stickies, tasks, tips) | 9 |

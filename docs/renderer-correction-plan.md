@@ -46,7 +46,7 @@ Inspected examples:
 | `#dragSlider` and `pointer` | Coordinate projection/capture mechanics and value/commit policy live together | Separate geometric interpretation from the shared control transition/commit model |
 | DOM `syncNativeRadioGroup` and renderer `checked-state` events; kernel `#initialCheckedStates` | Native normalization requires special reconciliation; group scope differs between DOM and Skia | Explicit shared group scope and transactional native reconciliation, including mount rollback |
 | `scene-layout.ts`, `widget-defaults.ts`, DOM recipe stylesheet, control-default modules | Some defaults are shared; others are still selected or interpreted independently | Complete one style/default contract and classify legitimate renderer realizations |
-| Skia `#frame`, `js/app-mount.ts`, canvas host | Partial window state exists in the backend while desktop mounting remains concrete | Shared/program window policy with a separate realization adapter |
+| Skia `#frame`, `sdk/system/windows/mount.ts`, canvas host | Partial window state exists in the backend while desktop mounting remains concrete | Shared/program window policy with a separate realization adapter |
 | Browser fixtures compared to Chromium pixels and event sequences | Useful compatibility evidence was treated as architectural proof | Shared behavioral specifications plus independent adapter and visual checks |
 
 The approximately 4,000 lines in the core Skia/layout/canvas-host implementation

@@ -25,7 +25,7 @@ The browser surface of the runtime is tiny:
   no browser.
 - `boot.js` fetches `vmlinux.wasm` / `initramfs.cpio.gz` via `fetch()`, creates a
   shared `WebAssembly.Memory`, and spawns **one Web Worker per CPU/task**
-  (`kernel-worker.js`) via `js/make-worker.js`. `make-worker.js` already falls back
+  (`kernel-worker.js`) via `sdk/platform/make-worker.ts`. `make-worker.js` already falls back
   to a plain `new Worker(url, {type:"module"})` when no service worker controls the
   page — which is always true under Node.
 - The worker side only touches `self.onmessage` / `self.postMessage` /
@@ -77,7 +77,7 @@ Runs inside each Node worker thread. Before importing the real worker:
   `../../js/linux/boot.js`, plus `createNixClosureStore`, `createNixCacheExport`,
   and `MemVfs`.
 - Builds `file://` URLs to the vendored artifacts and calls `bootLinux()` mirroring
-  `js/linux/kernel-service.js` (the production nix-system wiring): `vfs` = MemVfs
+  `sdk/lib/linux.ts` (the production nix-system wiring): `vfs` = MemVfs
   for the writable `/mnt/yore` mount, `nixStore` = `createNixClosureStore(store.json)`,
   `nixCache` = `createNixCacheExport(nix-cache)`.
 - Returns a session object:

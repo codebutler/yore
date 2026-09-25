@@ -1,6 +1,6 @@
 # wan0 uplink — provenance & attribution
 
-The wan0 Wisp uplink (`js/vnet/wan/`) is built in part from code ported out of
+The wan0 Wisp uplink (`sdk/system/vnet/internal/wan/`) is built in part from code ported out of
 **v86** — an x86 emulator whose userspace "fake network" is a self-contained
 TCP/IP slirp + Wisp client. v86 is **BSD-2-Clause** licensed (permissive), so
 this code may be adapted into pc. The AGPL/GPL Wisp implementations (Mercury's

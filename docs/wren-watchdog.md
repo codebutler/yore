@@ -24,7 +24,7 @@ fire-and-forget, so it doesn't give control back. This is Windows' rule: a
 program is hung when it hasn't returned to its message loop, not when it has
 been running for a long time.
 
-The clock is on the page (`js/wren/watchdog.ts`), because a worker can't run
+The clock is on the page (`sdk/wren/watchdog.ts`), because a worker can't run
 a timer while it computes. Every interpret on the VM is timed: editor Runs,
 REPL lines, and Bus dispatch.
 
@@ -83,7 +83,7 @@ cover that.
 ## API
 
 ```ts
-import { createVM, WATCHDOG_MESSAGE } from "js/wren/index.ts";
+import { createVM, WATCHDOG_MESSAGE } from "sdk/wren/index.ts";
 
 const vm = await createVM({
   thread: "worker",           // required, as for `debug`
@@ -102,7 +102,7 @@ vm.watchdog?.notResponding(); // also end() / wait()
   `WATCHDOG_MESSAGE` and a stack frame at the loop or call.
 - `onResponding` fires once each time a not-responding spell ends: the script
   yielded or finished on its own, or finished after End.
-- `js/wren/not-responding.ts` `notRespondingSheet({ parent, title, name })`
+- `sdk/wren/not-responding.ts` `notRespondingSheet({ parent, title, name })`
   returns ready-made `watchdog` options. They open one confirm sheet per VM
   on `parent` (End / Wait) and close it themselves when the script recovers
   or the VM is disposed.

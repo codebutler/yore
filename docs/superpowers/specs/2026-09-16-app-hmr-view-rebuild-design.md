@@ -40,15 +40,15 @@ What ships instead:
   importers through Vite's module graph, stopping at each **registry entry
   module**, and stamps a fresh, monotonic revision on exactly those modules,
   then sends one `yore:app-update` `{ id, entry, revision }` per app reached
-  and returns `[]`. Entries come from parsing `js/app-registry.ts` (its
+  and returns `[]`. Entries come from parsing `sdk/system/apps.ts` (its
   manifest imports + the `APPS` literal) and each manifest's `module:` thunk
   — a directory can hold two apps (`mines` at `index.ts`, `mines-app` at
   `app.ts`), so the directory name is not the id.
 - `resolveId` resolves each app-local relative import to
   `?yore-app-rev=<that module's revision>`; untouched modules keep their URL
   and therefore their live instance.
-- `js/dev-hmr-client.ts` re-imports `<entry>?yore-hmr-entry=<rev>` and hands
-  the module to `hotReplaceApp` (`js/dev-hmr.ts`).
+- `shell/dev-hmr-client.ts` re-imports `<entry>?yore-hmr-entry=<rev>` and hands
+  the module to `hotReplaceApp` (`shell/dev-hmr.ts`).
 - Anything outside `js/apps/`, plus `manifest.ts`, is a `full-reload`.
 - Effect: editing `view.ts` re-evaluates `view.ts` and `index.ts` only.
   `store.ts` / `engine.ts` keep module identity, so module-level state

@@ -1,6 +1,10 @@
 # Reorganizing the TypeScript tree so Wren can mirror it
 
-**Status:** plan, awaiting Eric's review. Nothing moves until § 5 is answered.
+**Status:** done. The seams of § 4.1 landed first (#1128–#1133), then areas 1–7 of
+the map (#1137, #1139, #1140, #1142, #1144, #1145, #1146, #1150, #1151), then
+the docs and rules of § 4.5 with area 8. `js/` no longer exists. Still to come,
+each its own PR: the basename class renames of § 2.1 rule 3, and the public
+re-export files the public-imports ledger is waiting for.
 **Date:** 2026-09-24
 **Branch of record:** `wrench-integration` at `53ea9ae3b`; G0's VM module-import
 plumbing (`wren-gen-g0`, one commit, `dae1abf42`) is the only in-flight change

@@ -920,7 +920,7 @@ try {
     await lead.waitFor({ state: "detached" });
   });
 
-  await step("Wayland CSD and Wine native guest-window boundaries", async () => {
+  await step("Wayland CSD native guest-window boundary", async () => {
     await page.evaluate(async () => {
       const { mountToolkitWindow } = await import("/js/gui-app.ts");
       const { Box } = await import("/sdk/gui/toolkit.ts");
@@ -938,7 +938,6 @@ try {
       showWindowGroup(win);
       win.appearance({ clientDecorated: true });
       window.__yoreNativeGuest = win;
-      window.__yoreNativeBody = body;
     });
     const native = page.locator('.yore-window[app="wine-e2e"]');
     await native.waitFor({ state: "visible" });
@@ -953,45 +952,6 @@ try {
     );
 
     await page.evaluate(async () => {
-      const { createWineRootlessHost } = await import("/js/apps/wine/rootless-host.ts");
-      window.__yoreWineProbe = { adopted: 0, outbound: 0 };
-      const host = createWineRootlessHost({
-        mode: "native",
-        appId: "wine-e2e",
-        getPrimaryHost: () => window.__yoreNativeBody,
-        getPrimaryWin: () => window.__yoreNativeGuest,
-        onHostToGuest: () => window.__yoreWineProbe.outbound++,
-        onAdopted: () => window.__yoreWineProbe.adopted++,
-      });
-      host.handleGuestMessage({
-        type: "CREATE",
-        hwnd: 0x101,
-        parent: 0,
-        style: 0x10cf0000,
-        exstyle: 0,
-        x: 120,
-        y: 110,
-        w: 320,
-        h: 240,
-        title: "Wine Native Probe",
-      });
-      host.handleGuestMessage({
-        type: "SURFACE_FLUSH",
-        hwnd: 0x101,
-        x: 0,
-        y: 0,
-        w: 320,
-        h: 240,
-        format: 1,
-        pitch: 320 * 4,
-        pixels: new Uint8Array(320 * 240 * 4).fill(90),
-      });
-      window.__yoreWineHost = host;
-    });
-    await page.waitForFunction(() => window.__yoreWineProbe.adopted === 1);
-    await native.locator("canvas").waitFor({ state: "visible" });
-    await page.evaluate(async () => {
-      window.__yoreWineHost.dispose();
       const { closeWindow } = await import("/js/window-actions.ts");
       await closeWindow(window.__yoreNativeGuest);
     });

@@ -1,18 +1,13 @@
-// wine-wordpad.mjs — WordPad (and Write→WordPad) must show a window on both
-// engines. Assembly: GetCharWidthA + bundled MFC. BoxedWine: zip includes
-// mfc42.dll (+ wordpad.exe for Write).
-// Usage: node scripts/e2e/wine-wordpad.mjs [baseUrl] [assembly|boxed|both]
+// wine-wordpad.mjs — WordPad (and Write→WordPad) must show a window under
+// wine-assembly (GetCharWidthA + bundled MFC).
+// Usage: node scripts/e2e/wine-wordpad.mjs [baseUrl]
 import { chromium } from "playwright";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 
 const BASE = process.argv[2] || "http://127.0.0.1:8000";
-const MODE = (process.argv[3] || "both").toLowerCase();
 const OUT = "/tmp/wine-wordpad";
 await mkdir(OUT, { recursive: true });
-
-const engines =
-  MODE === "both" ? ["assembly", "boxed"] : MODE === "boxed" ? ["boxed"] : ["assembly"];
 
 async function ensureBins() {
   const dir = "/tmp/wine-bins";
@@ -37,7 +32,8 @@ const browser = await chromium.launch({
 
 const results = [];
 
-for (const engine of engines) {
+{
+  const engine = "assembly";
   for (const demo of [
     { id: "wordpad", label: "WordPad", bytes: wordpadBytes, name: "wordpad.exe" },
     { id: "write", label: "Write", bytes: writeBytes, name: "write.exe" },
@@ -61,10 +57,9 @@ for (const engine of engines) {
       null,
       { timeout: 90000 },
     );
-    await page.evaluate((eng) => {
-      localStorage.setItem("yore.wine.engine", eng);
+    await page.evaluate(() => {
       localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
-    }, engine);
+    });
     await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
     await page.waitForFunction(
       () => !!document.querySelector("#yore-taskbar") && !!navigator.serviceWorker?.controller,
@@ -72,14 +67,12 @@ for (const engine of engines) {
       { timeout: 90000 },
     );
 
-    // Install + launch via openExe (companions + BoxedWine runtime zip).
+    // Install + launch via openExe (companions + bundled runtime DLLs).
     const launch = await page.evaluate(
-      async ({ demoId, engine: eng }) => {
+      async ({ demoId }) => {
         const { loadAppModule } = await import("/js/app-registry.ts");
         const { installDemo, exePath, demoDlls } = await import("/js/apps/wine/demos-store.ts");
         const { WINE_DEMOS } = await import("/js/apps/wine/catalog.ts");
-        const { setWineEngine } = await import("/js/apps/wine/settings.ts");
-        setWineEngine(eng);
         const demo = WINE_DEMOS.find((d) => d.id === demoId);
         if (!demo) return { ok: false, err: "demo missing" };
         await installDemo(demo);
@@ -90,19 +83,17 @@ for (const engine of engines) {
           args: demo.args,
           winver: demo.winver,
           dlls: demoDlls(demo),
-          demoId: demo.id,
         });
         return { ok: true, path };
       },
-      { demoId: demo.id, engine },
+      { demoId: demo.id },
     );
 
     const t0 = Date.now();
     let showing = false;
     let fatal = null;
     while (Date.now() - t0 < 120000) {
-      // BoxedWine logs "Showing Window"; Assembly adopts a .yore-window titled WordPad.
-      const boxedShow = logs.some((l) => /Showing Window/i.test(l));
+      // Assembly adopts a .yore-window titled WordPad.
       const asmWin = await page.evaluate(() =>
         [...document.querySelectorAll('.yore-window[app="wine"]')].some((w) => {
           if (w.classList.contains("minimized")) return false;
@@ -113,7 +104,7 @@ for (const engine of engines) {
           return /wordpad/i.test(t);
         }),
       );
-      showing = boxedShow || asmWin;
+      showing = asmWin;
       const fatalLine = logs.find((l) =>
         /Fatal:|Boot failed|never showed a window|exited before opening|Couldn.t start/i.test(l),
       );

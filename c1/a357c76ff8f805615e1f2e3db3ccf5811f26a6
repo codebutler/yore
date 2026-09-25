@@ -1,0 +1,26 @@
+shell/file-manager/properties-window.ts
+  s_1e639fb36e2314::t_bd55cc3b29c739 107-109
+sdk/system/files/internal/open-write.ts
+  s_1e639fb36e2314::t_422d304c2f9602 63,65-68,70
+sdk/system/files/internal/versions-policy.ts
+  s_1e639fb36e2314::t_eb9aa5e9f206a6 46-49
+  s_1e639fb36e2314::t_6014c95ac91e11 52-53
+sdk/system/files.ts
+  s_1e639fb36e2314::t_84b5f04af6c9bd 62,505-507,510
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c1a357c76ff8f805615e1f2e3db3ccf5811f26a6",
+  "prompts": {},
+  "sessions": {
+    "s_1e639fb36e2314": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6430d129-b616-4a7f-89a5-4b41c8b209a0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

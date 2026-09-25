@@ -197,6 +197,15 @@ const GATE_OFF = "printf '\\000'|dd of=/dev/port bs=1 seek=97 count=1";
 let stats = { chunks: 0, frames: 0, peak: 0 };
 const audioDeadline = Date.now() + 60_000;
 while (Date.now() < audioDeadline) {
+  // Start every attempt from a clean prompt. The readiness probe can pass on
+  // a late kernel message ("random: crng init done") rather than the shell,
+  // and keys typed into the rest of boot get dropped: once the `\` of
+  // '\266' went missing, the unclosed quote left ash at its `>` continuation
+  // prompt and every retry was typed into the string (seen in 1 of 3 solo
+  // runs). ^C abandons whatever line is open.
+  await page.evaluate(() => window.__vmCanvas.focus());
+  await page.keyboard.press("Control+c");
+  await page.waitForTimeout(300);
   await guestRun(SET_PIT, 500);
   await guestRun(DIV_LO, 500);
   await guestRun(DIV_HI, 500);

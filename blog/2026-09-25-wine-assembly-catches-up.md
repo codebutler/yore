@@ -262,10 +262,9 @@ render didn't have at all. Four separate gaps, each generic:
   two pixels shorter than the dialog's own, clipping the links' ascenders.
   An existing test had pinned the wrong value; it now cites the probe.
 
-The 48-pixel icon is still 16 here, and the links still lack their
-underline. Our icons don't remember the size `LoadImage` asked for, and
-created fonts ignore `lfUnderline`. Both are listed below instead of patched
-around.
+The links still lack their underline, because created fonts ignore
+`lfUnderline`. That one is listed below instead of patched around. The icon
+was wrong too at first. It comes up again further down.
 
 ## A tray icon the app threw away first
 
@@ -293,15 +292,82 @@ little blue-and-red mIRC glyph sits next to the clock:
 
 ![Yore's taskbar tray with mIRC's own notification icon beside the volume and YoreNet icons](assets/wine-assembly-catches-up/mirc-tray.png)
 
+## Three bugs behind one menu
+
+The next ask was the tray icon's right-click menu. Getting to it turned up
+three unrelated bugs, one behind the other.
+
+The first was that the About box's Continue button couldn't be clicked at
+all. There were two causes. pc listened for the drag's button-up on the
+"mouse" family of the global pointer stream. But some `pointerdown` handler
+on the page cancels the default, and a cancelled `pointerdown` suppresses the
+compatibility `mouseup`. So the guest saw the button go down and never come
+up, and a Win32 button acts on `WM_LBUTTONUP`. Separately, the window manager
+docked the About window under mIRC's main window. Guest windows share a
+group, and group members dock by default, like the Amp cluster. So the box
+was painted about 150 pixels below where the guest hit-tested it. The drag
+stream now uses pointer events, and non-primary guest windows are
+`detached`.
+
+The second: with Continue clickable, mIRC died on the click with
+`Maximum call stack size exceeded`. That was not a pc bug, and the unchanged
+base crashed the same way. Closing the dialog re-activated mIRC's MDI status
+window, and `mdi_client_activate` moved focus to the child frame even though
+the child's own input box already had it. mIRC's `EN_KILLFOCUS` handler puts
+focus straight back into its input box. That re-activated the child, which
+took focus again, and so on until the stack ran out. MDI activation now
+leaves focus alone when it is already inside the child.
+
+The third was the tray menu itself. mIRC calls `TrackPopupMenu` at the
+cursor, which for a tray icon is on the bottom edge of the screen. Our popup
+always put its top-left corner at the point, so the whole menu was below the
+screen. USER honours the `TPM_*ALIGN` anchors, flips a popup to the other
+side of the point when it would cross an edge, and clamps it on screen. Ours
+does that now:
+
+![mIRC's tray menu opening above Yore's taskbar](assets/wine-assembly-catches-up/mirc-tray-menu.png)
+
+## The Options dialog that was only a frame
+
+Picking Options from that menu showed a dialog with its category tree and
+its buttons, and a big empty pane between them. The pages turned out to be
+built in an unusual way. For each page, mIRC runs a *modal* `DialogBoxParamA`
+on a `WS_CHILD` template. The page's DLGPROC, during `WM_INITDIALOG`, walks
+the page's controls and re-creates each one on the Options dialog with
+`CreateWindowExA`, parented by `GetParent(page)`. Then it ends the page.
+
+`GetParent(page)` returned NULL. Our `DialogBoxParam` always made a
+top-level window owned by `hWndParent`, whatever the template said, so every
+re-created control got `parent=0` and went nowhere. The trace showed it
+plainly: `CreateWindowExA(class="Static", title="Full Name:", …, parent=0)`.
+Windows applies CreateWindow's rules here, so a `WS_CHILD` template is a
+child of `hWndParent`. `CreateDialogParam` already did that; `DialogBox` now
+does too:
+
+![mIRC's Options dialog with the Connect page filled in from Yore's identity](assets/wine-assembly-catches-up/mirc-options.png)
+
+## Icons at the size they were asked for
+
+Back to the About box's logo. mIRC calls
+`LoadImage(IMAGE_ICON, 48, 48)`, asks `GetIconInfo` how big the result is,
+and `DrawIconEx`s it at that size. Our icon handles remembered only
+`{module, resource}`, so every load of a group was the same icon: its first
+image, drawn at its own size and clipped. Handles now carry the size they
+were loaded at. Drawing picks the group entry nearest that size, preferring
+the deeper image among equals, and scales it to fill the box, as
+`DrawIconEx` does. `GetIconInfo` reports the loaded size, and `DrawIcon`
+draws at `SM_CXICON`, which is what `DI_DEFAULTSIZE` means. Static
+controls keep their own placement rule.
+
 ## What's left
 
 Honest gaps, written into `SOURCE.md`. Notepad's edit loses its initial focus
 during startup (upstream too), so its caret appears only after a click.
 Captions draw in regular weight where Win98's are bold. PuTTY's "Basic
 options" header static and the tree's dotted lines are missing. UDP doesn't
-leave the virtual LAN. `LoadImage` ignores the size it's asked for on icons
-(mIRC's 48-pixel About icon draws at 16), and created fonts ignore
-`lfUnderline`.
+leave the virtual LAN. Created fonts ignore `lfUnderline`.
+`TrackPopupMenu(TPM_RETURNCMD)` still returns no selection, because there is
+no nested menu loop.
 
 ## Lessons
 
@@ -322,6 +388,11 @@ leave the virtual LAN. `LoadImage` ignores the size it's asked for on icons
 - **When an app throws a handle away, ask who was supposed to copy it.**
   The tray icon died because the shell's copy is implicit on Windows; the
   fix was to take the copy at the same moment Windows does.
+- **Trace the arguments, not just the calls.** The blank Options pane was
+  one `parent=0` in a `CreateWindowExA` line. Every earlier trace had shown
+  the call happening and looked fine.
+- **A bug can hide behind another bug.** The tray menu took three fixes to
+  reach, and each earlier one looked like the whole problem.
 - **Choose seams the upstream design already has.** Rebuilding the old
   socket-import bridge on the new code would have fought the virtual LAN.
   One optional hook in it gave pc real internet access with less code than

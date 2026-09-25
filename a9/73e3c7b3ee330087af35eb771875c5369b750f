@@ -1,0 +1,23 @@
+js/wren/watchdog.test.ts
+  s_02f655e49d1cc1::t_0b6070f46a053e 193,198-199,202-226,228-252,254-260,265-267,269-270,276-285,287-308,327,355,358-373
+  s_02f655e49d1cc1::t_590ab742bafdc6 196
+  s_02f655e49d1cc1::t_85a3e3ebb23cb3 189,200
+  s_02f655e49d1cc1::t_365033ab7c3b33 197
+  s_02f655e49d1cc1::t_9348074a4937dd 190-192,194-195,310-326,328,330-354,356
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a973e3c7b3ee330087af35eb771875c5369b750f",
+  "prompts": {},
+  "sessions": {
+    "s_02f655e49d1cc1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10dcd3e9-8828-412a-bf6f-e7f4ed578e19",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

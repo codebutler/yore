@@ -357,11 +357,16 @@ describe("helpers", () => {
 
 describe("performance", () => {
   test("one unit per keystroke; every unit when typing pauses", () => {
+    // The re-index counts hold at any size; 240 methods a unit is for the
+    // timings, which are asserted only off CI. On CI the program is smaller
+    // so the checks cost what they test (the full size took 5.6 s on a
+    // contended runner, #1098).
+    const methods = process.env.CI ? 40 : 240;
     const body = (n: number) =>
       Array.from(
-        { length: 240 },
+        { length: methods },
         (_, i) =>
-          `  m${i}_${n}() {\n    var x = ${i}\n    return x + m${(i + 1) % 240}_${n}() + C${(n + 1) % 20}.make().m0_${(n + 1) % 20}()\n  }`,
+          `  m${i}_${n}() {\n    var x = ${i}\n    return x + m${(i + 1) % methods}_${n}() + C${(n + 1) % 20}.make().m0_${(n + 1) % 20}()\n  }`,
       ).join("\n");
     let units = Array.from({ length: 20 }, (_, n) => ({
       id: `u${n}`,
@@ -388,7 +393,7 @@ describe("performance", () => {
     const projectMs = performance.now() - started;
     expect([...all.values()].every((l) => l.length === 0)).toBe(true);
     console.log(
-      `[perf] diagnostics 20×240: first unit ${coldMs.toFixed(1)} ms, after a keystroke ${editMs.toFixed(1)} ms, whole program ${projectMs.toFixed(0)} ms`,
+      `[perf] diagnostics 20×${methods}: first unit ${coldMs.toFixed(1)} ms, after a keystroke ${editMs.toFixed(1)} ms, whole program ${projectMs.toFixed(0)} ms`,
     );
     // Timing is asserted only off CI (a shared runner's clock is not ours).
     if (!process.env.CI) {

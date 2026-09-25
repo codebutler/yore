@@ -31,6 +31,9 @@ function library(): string {
   );
 }
 
+// Compiling the stdlib and this 83 KB prelude is what the test is for: 0.15 s
+// on a 2-CPU replica, 2.7 s with eight busy loops beside it (CI shares its
+// CPUs with the e2e emulators, and hit bun's 5 s default, #1098).
 test("the prelude compiles with the stdlib, with zero errors", async () => {
   const errors: string[] = [];
   const vm = await createVM({
@@ -41,28 +44,39 @@ test("the prelude compiles with the stdlib, with zero errors", async () => {
   expect(await vm.interpret("System.print([Form, Control, Button, Event])")).toBe(0);
   expect(errors).toEqual([]);
   vm.dispose();
-});
+}, 15_000);
 
+// Twelve boots (a warm-up and five samples per thread, six in workers) went
+// past bun's 5 s default on a contended CI runner (5.1 s, #1098). Where
+// nothing is asserted there is nothing for a median or a warm-up to protect:
+// CI boots one worker VM, cold (the main thread's boot is the test above),
+// and logs it. With eight busy loops beside a 2-CPU replica that one boot
+// took 2.9 s.
+const SAMPLES = ASSERT_BOOT_TIME ? 5 : 1;
 test(`stdlib + prelude: worker boot within ${BOOT_BUDGET_MS} ms`, async () => {
   const source = library();
   const boot = async (thread: "main" | "worker") => {
-    (await createVM({ stdlib: true, thread, library: source })).dispose();
+    if (ASSERT_BOOT_TIME) (await createVM({ stdlib: true, thread, library: source })).dispose();
     const times: number[] = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < SAMPLES; i++) {
       const t0 = performance.now();
       const vm = await createVM({ stdlib: true, thread, library: source });
       times.push(performance.now() - t0);
       vm.dispose();
     }
-    return times.sort((a, b) => a - b)[2]!;
+    return times.sort((a, b) => a - b)[Math.floor(SAMPLES / 2)]!;
   };
-  const main = await boot("main");
   const worker = await boot("worker");
+  if (!ASSERT_BOOT_TIME) {
+    console.log(
+      `[wrench-prelude] ${lineCount(source)} lines; one cold worker boot ${worker.toFixed(1)} ms`,
+    );
+    return;
+  }
+  const main = await boot("main");
   console.log(
     `[wrench-prelude] ${lineCount(source)} lines; boot median main ${main.toFixed(1)} ms, worker ${worker.toFixed(1)} ms`,
   );
-  if (ASSERT_BOOT_TIME) {
-    expect(worker).toBeLessThan(BOOT_BUDGET_MS);
-    expect(main).toBeLessThan(BOOT_BUDGET_MS);
-  }
-});
+  expect(worker).toBeLessThan(BOOT_BUDGET_MS);
+  expect(main).toBeLessThan(BOOT_BUDGET_MS);
+}, 15_000);

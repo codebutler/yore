@@ -9,7 +9,7 @@
 // with no coordination.
 //
 // Usage:
-//   node scripts/e2e/run-parallel.mjs [--jobs N] [--retries N] [--job-timeout SEC] "label[@MB]=cmd" ...
+//   node scripts/e2e/run-parallel.mjs [--jobs N] [--retries N] [--job-timeout SEC] "label=cmd" ...
 //
 // Concurrency defaults to E2E_JOBS, else one job per two cores (min 2). Two per
 // four cores is the measured safe ratio: at one job per core the guests boot ~3x
@@ -27,9 +27,9 @@
 // again is a real failure. Retries are serial and bounded, so the worst case is
 // one extra pass over the failures.
 //
-// Memory is budgeted as well as cores. A job may carry its measured peak in
-// its label (`qemu-vnet@2200=…`, MB; DEFAULT_JOB_MB when absent), and a job
-// starts only while the running jobs' estimates fit in the cgroup's
+// Memory is budgeted as well as cores. Each job's measured peak is looked up
+// by label in ./memory-estimates.mjs (DEFAULT_JOB_MB when absent; a label
+// written `qemu-vnet@2200` overrides it), and a job starts only while the running jobs' estimates fit in the cgroup's
 // memory.max less BASE_MB for everything that is not a job (the dev server,
 // this runner, page cache). A job bigger than the budget still runs, alone. The
 // e2e runners are containers capped at 4500 MiB; four scenarios at once
@@ -49,6 +49,7 @@
 import { spawn } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { cpus } from "node:os";
+import { MEMORY_ESTIMATES_MB } from "./memory-estimates.mjs";
 
 const BASE_MB = 512;
 const DEFAULT_JOB_MB = 1000;
@@ -77,7 +78,8 @@ for (let i = 0; i < args.length; i++) {
     process.exit(2);
   }
   const [, label, mb] = args[i].slice(0, eq).match(/^(.*?)(?:@(\d+))?$/);
-  specs.push({ label, mb: mb ? Number(mb) : DEFAULT_JOB_MB, cmd: args[i].slice(eq + 1) });
+  const estimate = mb ? Number(mb) : (MEMORY_ESTIMATES_MB[label] ?? DEFAULT_JOB_MB);
+  specs.push({ label, mb: estimate, cmd: args[i].slice(eq + 1) });
 }
 if (!specs.length) {
   console.error("no jobs given");
@@ -257,7 +259,7 @@ for (const spec of specs) {
 const over = results.filter((r) => r.peakKb / 1024 > r.mb);
 if (over.length) {
   console.log(
-    `\nOver their memory estimate (raise the @MB in the workflow): ${over.map((r) => `${r.label} ${peak(r)} > ${r.mb} MB`).join(", ")}.`,
+    `\nOver their memory estimate (raise them in scripts/e2e/memory-estimates.mjs): ${over.map((r) => `${r.label} ${peak(r)} > ${r.mb} MB`).join(", ")}.`,
   );
 }
 if (flaky.length) {

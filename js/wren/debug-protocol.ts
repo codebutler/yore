@@ -19,7 +19,7 @@
 export const RESUME = 0; // 0 while stopped; the client stores a RESUME_CODES value
 export const PAUSE = 1; // 1 = stop at the next line of the caller's source
 export const VERSION = 2; // bumped after every breakpoint edit
-export const ABORT = 3; // 1 = abort the running interpret (watchdog End)
+export const ABORT = 3; // watchdog End: the tag of the interpret to abort (0 = none)
 export const SYNC = 4; // 0 while a sync host call waits; the client stores 1 with the reply
 export const COUNT = 5; // number of breakpoint lines that follow
 export const LINES = 6; // first breakpoint line (user numbering)

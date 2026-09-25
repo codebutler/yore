@@ -81,6 +81,7 @@ scope.onmessage = ({ data }) => {
           debug: data.debug,
           debugOffset: data.debugOffset,
           stepInto: data.stepInto,
+          watchTag: data.id + 1,
         });
       }
       scope.postMessage({ type: "result", id: data.id, result });

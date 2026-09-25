@@ -209,9 +209,14 @@ needs the cross toolchain: `gcc-i686-linux-gnu libc6-dev-i386-cross`, invoked as
 pushing with `docker run --platform linux/arm64 ubuntu:24.04` (match the release
 the job log shows) — that reproduces the runner's apt view.
 
-`e2e.yml` runs on `pull_request_target`, so a PR executes the BASE branch's
-workflow file with the PR head's scripts. A fix to a script is tested by the
-PR; a fix to `e2e.yml` itself is NOT exercised until it merges — watch the
+`e2e.yml` runs on `pull_request_target`, so a PR executes the **default
+branch's (`main`'s)** workflow file with the PR head's scripts, whatever the
+PR's base is. Measured on #1132: base `wrench-integration`, whose e2e.yml
+already carried new job settings, yet the run received `main`'s job list.
+Anything a PR must control goes in a checked-out file, not the workflow
+(run-parallel's memory estimates live in `scripts/e2e/memory-estimates.mjs`
+for this reason). A fix to a script is tested by the
+PR; a fix to `e2e.yml` itself is NOT exercised until it reaches `main` — watch the
 push-to-`main` run afterwards. A job that only runs when a shared path changes
 (`dev-server.py`, `package.json`) can stay broken on `main` for weeks unseen,
 which is how this one did.
@@ -243,7 +248,7 @@ Never add a `!` pattern to a filter under the default `some` predicate.
 `e2e.yml`'s guest-services job used to run its ~11 emulator scenarios as ~11
 serial `run:` steps — 4m11s of wall clock on an 8-vCPU runner where each script
 drives one browser (~1 core). They now go through
-**`scripts/e2e/run-parallel.mjs`** in a single step (`"label@MB=cmd"` args), which
+**`scripts/e2e/run-parallel.mjs`** in a single step (`"label=cmd"` args), which
 buffers each job's output, repeats any failure at the end, and retries failures
 serially once. Two rules came out of building it:
 
@@ -283,8 +288,8 @@ serially once. Two rules came out of building it:
   `oom_score_adj=500`, so after a renderer the next victim is often the
   step's own `bash`: exit 137, no retry, no summary (#1098). Four scenarios
   at once needed ~6 GB. run-parallel now reads `memory.max` and starts a job
-  only while the running jobs' estimates fit (`"label@MB=cmd"`, measured
-  peak rounded up; 1000 MB when absent). On Linux it samples each job's
+  only while the running jobs' estimates fit (measured peaks, rounded up, in
+  `scripts/e2e/memory-estimates.mjs` by label; 1000 MB when absent). On Linux it samples each job's
   process-tree RSS and prints the peak per job, warning when one outgrows
   its estimate. QEMU scenarios are ~2 GB each, v86 ~0.9, TinyEMU ~0.7.
   Replica: `docker run --memory=4500m --memory-swap=4500m --shm-size=2g`

@@ -33,6 +33,11 @@ export type InterpretOptions = {
    */
   stepInto?: boolean;
   /**
+   * Worker plumbing, set by the worker client: the nonzero tag a watchdog End
+   * names when it aims at this interpret. Callers leave it unset.
+   */
+  watchTag?: number;
+  /**
    * Glue the embedder writes (an event dispatch, a boot line), not the
    * caller's program. It compiles inside the bootstrap's line range, so its
    * frames are library frames, and it leaves the caller's program the source

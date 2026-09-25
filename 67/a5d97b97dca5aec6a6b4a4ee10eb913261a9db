@@ -1,0 +1,23 @@
+scripts/migrate-tree.mjs
+  s_4870583864100c::t_5a00218f96de24 303-320,574,653-658,992
+scripts/migrate-tree.test.js
+  s_4870583864100c::t_6236c05deb7bca 142-154,158
+scripts/tree-imports.mjs
+  s_4870583864100c::t_3fb0a70c334c90 44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "67a5d97b97dca5aec6a6b4a4ee10eb913261a9db",
+  "prompts": {},
+  "sessions": {
+    "s_4870583864100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f292d62-06bb-4c10-b9b6-56a69ecf1e83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

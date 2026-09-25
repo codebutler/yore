@@ -38,6 +38,10 @@ export function collectEdges(root, from) {
       // Module edges only: a `new URL` of an asset (a wasm, an image) is not
       // an import, but a worker's module is.
       if (s.kind === "url" && !CODE.test(s.spec.replace(/[?#].*$/, ""))) continue;
+      // A plain path string (the codemod rewrites those) is not an import
+      // site, even when it is later handed to import(): the gates judge the
+      // module graph a reader sees, as before.
+      if (s.kind === "string") continue;
       const r = resolveSpecifier(tree, mapper, file, s.spec);
       if (!r || r.unresolved) continue;
       const target = r.stale ? r.now : r.target;

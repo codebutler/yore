@@ -125,6 +125,20 @@ describe("specifiers are re-relativized from the post-move location", () => {
     expect(t.read("js/old.js")).toContain('import("../sdk/lib/lazy.ts")');
   });
 
+  test("a relative path string naming an existing file, read through new URL(name, …)", () => {
+    const t = fixture({
+      "sdk/gui/floating-layer.ts": "export {};\n",
+      "sdk/platform/z.test.ts":
+        'const files = ["../gui/floating-layer.ts", "./not-there.ts", "../gui/"];\nfor (const f of files) new URL(f, import.meta.url);\n',
+    });
+    const r = run(t.root, { "sdk/gui/floating-layer.ts": "sdk/gui/internal/floating-layer.ts" });
+    expect(r.ok).toBe(true);
+    // Only the exact existing file is rewritten; the rest are left alone.
+    expect(t.read("sdk/platform/z.test.ts")).toContain(
+      'const files = ["../gui/internal/floating-layer.ts", "./not-there.ts", "../gui/"];',
+    );
+  });
+
   test("a template-literal specifier is reported, not guessed", () => {
     const t = fixture({
       "js/lib/load.ts":

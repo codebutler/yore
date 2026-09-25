@@ -283,6 +283,24 @@ describe("a Wren module moving under internal/", () => {
   });
 });
 
+describe("the generated tree moving itself", () => {
+  test("a run that moves js/wren/ (generated included) still commits its rewrites", () => {
+    const t = fixture({
+      "js/time.ts": "/**\n * Clock.\n * @wren-service\n */\nexport function now() { return 0; }\n",
+      "js/wren/generated/index.ts": 'import { MODULE as m_time } from "./time/index.ts";\n',
+      "js/wren/generated/time/index.ts": 'import "../../../time.ts";\n',
+      "js/wren/gen/x.ts": 'import "../../time.ts";\n',
+    });
+    const r = run(t.root, { "js/wren/": "sdk/wren/" });
+    expect(r.ok).toBe(true);
+    expect(t.git("log", "--format=%s", "-1").trim()).toBe(
+      "chore(tree): rewrite imports for area 1",
+    );
+    expect(t.read("sdk/wren/gen/x.ts")).toBe('import "../../../js/time.ts";\n');
+    expect(t.git("status", "--porcelain")).toBe("");
+  });
+});
+
 describe("modes and safety", () => {
   const files = {
     "js/a.ts": "export const a = 1;\n",

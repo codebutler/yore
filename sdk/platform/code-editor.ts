@@ -113,6 +113,9 @@ export class CodeEditorSurface {
     if (state.signatureHelp !== previous.signatureHelp)
       handle.setSignatureHelp(state.signatureHelp);
     if (state.highlights !== previous.highlights) handle.setHighlights(state.highlights);
+    if (state.semanticTokens !== previous.semanticTokens)
+      handle.setSemanticTokens(state.semanticTokens);
+    if (state.inlayHints !== previous.inlayHints) handle.setInlayHints(state.inlayHints);
     if (state.codeActions !== previous.codeActions) handle.setCodeActions(state.codeActions);
     if (state.commandLine !== previous.commandLine) handle.setCommandLine(state.commandLine);
     if (state.placeholder !== previous.placeholder) handle.setPlaceholder(state.placeholder);
@@ -286,6 +289,8 @@ export class CodeEditorSurface {
         foldRanges: state.foldRanges,
         signatureHelp: state.signatureHelp,
         highlights: state.highlights,
+        semanticTokens: state.semanticTokens,
+        inlayHints: state.inlayHints,
         codeActions: state.codeActions,
         onCodeAction: (line, bounds) => this.callbacks.onCodeAction(line, bounds),
         commandLine: state.commandLine,

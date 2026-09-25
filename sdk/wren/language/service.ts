@@ -31,7 +31,7 @@ import type {
   CodeEditorCompletionSymbol,
   CodeEditorCompletionType,
 } from "../../gui/toolkit.ts";
-import type { OutlineClass, OutlineMember, Token } from "../outline.ts";
+import type { OutlineAttribute, OutlineClass, OutlineMember, Token } from "../outline.ts";
 import {
   analyzeUnit,
   constructedReturn,
@@ -45,6 +45,8 @@ import {
 import type { WrenLibrary } from "./library.ts";
 import { createSymbolIndex, type SymbolIndex } from "./symbols.ts";
 import { unitDiagnostics } from "./diagnostics.ts";
+import { semanticTokens } from "./semantic.ts";
+import { inlayHints } from "./hints.ts";
 import { codeActionsAt, fixableLines } from "./actions.ts";
 import { importedNames, importInsertion } from "./imports.ts";
 import { IMPORTABLE_MODULES } from "../reference.ts";
@@ -54,6 +56,8 @@ import type {
   Definition,
   DocumentHighlight,
   HoverDoc,
+  InlayHint,
+  InlayHintOptions,
   LangClass,
   LangDiagnostic,
   LangGlobal,
@@ -65,6 +69,7 @@ import type {
   ReferencesResult,
   RenamePlan,
   Resolution,
+  SemanticToken,
   SignatureHelp,
   SignatureInfo,
   SourceUnit,
@@ -142,6 +147,11 @@ export interface WrenLanguageService {
   workspaceSymbols(): readonly WorkspaceSymbol[];
   /** The same for one unit: Go to Symbol in File. */
   documentSymbols(unit: string): readonly WorkspaceSymbol[];
+  /** What each identifier of a unit is (./semantic.ts): semantic colouring.
+   *  Only that unit's index is brought up to date. */
+  semanticTokens(unit: string): readonly SemanticToken[];
+  /** Parameter names and inferred types drawn into a unit (./hints.ts). */
+  inlayHints(unit: string, options: InlayHintOptions): readonly InlayHint[];
 }
 
 export interface LanguageServiceOptions {
@@ -164,6 +174,64 @@ function analyze(source: string): UnitScopes {
   return a;
 }
 
+/** The item (in source order, not overlapping) whose [from, to] holds
+ *  `offset` — a binary search: every identifier of a unit asks. */
+function around<T>(
+  items: readonly T[],
+  offset: number,
+  from: (item: T) => number,
+  to: (item: T) => number,
+): T | null {
+  let lo = 0;
+  let hi = items.length - 1;
+  let best = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (from(items[mid]!) <= offset) {
+      best = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  const item = best >= 0 ? items[best]! : null;
+  return item && offset <= to(item) ? item : null;
+}
+
+/** An analysis's locals by name: resolving a name reads only its own. */
+const localsByName = new WeakMap<UnitScopes, Map<string, LocalName[]>>();
+function localsNamed(scopes: UnitScopes, name: string): readonly LocalName[] {
+  let byName = localsByName.get(scopes);
+  if (!byName) {
+    byName = new Map();
+    for (const l of scopes.locals) {
+      const list = byName.get(l.name);
+      if (list) list.push(l);
+      else byName.set(l.name, [l]);
+    }
+    localsByName.set(scopes, byName);
+  }
+  return byName.get(name) ?? [];
+}
+
+/** Where each name is assigned (`name = …`, not after a dot), per
+ *  analysis. */
+const assignments = new WeakMap<UnitScopes, Map<string, number[]>>();
+function assignmentsOf(scopes: UnitScopes): ReadonlyMap<string, readonly number[]> {
+  let byName = assignments.get(scopes);
+  if (!byName) {
+    byName = new Map();
+    const t = scopes.tokens;
+    for (let k = 0; k < t.length; k++) {
+      const x = t[k]!;
+      if (x.kind !== "ident" || t[k + 1]?.text !== "=" || t[k - 1]?.text === ".") continue;
+      const list = byName.get(x.text);
+      if (list) list.push(x.start);
+      else byName.set(x.text, [x.start]);
+    }
+    assignments.set(scopes, byName);
+  }
+  return byName;
+}
+
 /** `//` lines directly above a line: its documentation. */
 function leadingComment(scopes: UnitScopes, line: number): string {
   const { source, lineStarts } = scopes;
@@ -176,6 +244,12 @@ function leadingComment(scopes: UnitScopes, line: number): string {
     out.unshift(text.replace(/^\/\/+\s?/, ""));
   }
   return out.join(" ").replace(/\s+/g, " ").trim();
+}
+
+/** A `#deprecated` attribute's text ("" with none), or undefined. */
+function deprecation(attributes: readonly OutlineAttribute[]): string | undefined {
+  const a = attributes.find((x) => x.name === "deprecated");
+  return a ? (a.value ?? "") : undefined;
 }
 
 function outlineMember(unit: SourceUnit, scopes: UnitScopes, m: OutlineMember): LangMember {
@@ -202,6 +276,7 @@ function outlineMember(unit: SourceUnit, scopes: UnitScopes, m: OutlineMember): 
     }
   const pos = positionOf(scopes, nameTok?.start ?? m.start);
   const description = leadingComment(scopes, m.startLine);
+  const deprecated = deprecation(m.attributes);
   return {
     name: m.name,
     kind,
@@ -209,14 +284,18 @@ function outlineMember(unit: SourceUnit, scopes: UnitScopes, m: OutlineMember): 
     display,
     ...(description ? { description } : {}),
     definition: { kind: "source", unit: unit.id, line: pos.line, col: pos.col },
+    ...(m.foreign ? { foreign: true } : {}),
+    ...(deprecated !== undefined ? { deprecated } : {}),
   };
 }
 
 function userClass(unit: SourceUnit, scopes: UnitScopes, cls: OutlineClass): LangClass {
   const pos = positionOf(scopes, cls.nameStart);
   const description = leadingComment(scopes, cls.startLine);
+  const deprecated = deprecation(cls.attributes);
   return {
     name: cls.name,
+    ...(deprecated !== undefined ? { deprecated } : {}),
     origin: "user",
     superclass: cls.superclass ?? "Object",
     ...(description ? { description } : {}),
@@ -590,9 +669,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   }
   function contextAt(unit: SourceUnit, offset: number, inferring = new Set<string>()): Context {
     const scopes = analyze(unit.source);
-    const cls =
-      scopes.outline.classes.find((c) => offset >= c.open && offset <= (c.close ?? c.end)) ?? null;
-    const member = cls?.members.find((m) => offset >= m.start && offset <= m.end) ?? null;
+    const cls = around(scopes.outline.classes, offset, (c) => c.open, (c) => c.close ?? c.end);
+    const member = cls ? around(cls.members, offset, (m) => m.start, (m) => m.end) : null;
     return { unit, scopes, offset, cls, member, inferring };
   }
   function isStaticContext(ctx: Context): boolean {
@@ -769,15 +847,13 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     }
     return type;
   }
-  /** Whether `name` is assigned in [from, to) anywhere but at `declared`. */
+  /** Whether `name` is assigned in [from, to) anywhere but at `declared`.
+   *  One pass per analysis finds every assignment (a module variable's
+   *  range is the whole unit, and strict queries ask per identifier). */
   function reassigned(ctx: Context, name: string, from: number, to: number, declared: number) {
-    const t = ctx.scopes.tokens;
-    for (let k = tokenIndexFrom(t, from); k < t.length && t[k]!.start < to; k++) {
-      const x = t[k]!;
-      if (x.text !== name || x.start === declared || t[k - 1]?.text === ".") continue;
-      if (t[k + 1]?.text === "=") return true;
-    }
-    return false;
+    return (assignmentsOf(ctx.scopes).get(name) ?? []).some(
+      (at) => at !== declared && at >= from && at < to,
+    );
   }
   /** A local's class: a loop variable's is its sequence's element, a block
    *  parameter's what the callee passes it, a handler parameter's what the
@@ -980,8 +1056,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       };
     }
     // Locals: the innermost visible declaration before the position.
-    const local = ctx.scopes.locals
-      .filter((l) => l.name === name && ctx.offset >= l.from && ctx.offset <= l.to)
+    const local = localsNamed(ctx.scopes, name)
+      .filter((l) => ctx.offset >= l.from && ctx.offset <= l.to)
       .filter((l) => l.kind === "module" || l.at.start <= ctx.offset)
       .sort((a, b) => b.from - a.from)[0];
     if (local) {
@@ -1073,6 +1149,9 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function lineOfDef(def: Definition | undefined): string {
     return def?.kind === "source" ? `line ${def.line}` : "";
   }
+  function deprecatedNote(text: string | undefined): string {
+    return text === undefined ? "" : text ? `Deprecated: ${text}` : "Deprecated.";
+  }
   function hoverOf(r: Resolution): HoverDoc | null {
     const typed = r.type ? `: ${typeLabel(r.type)}` : "";
     switch (r.kind) {
@@ -1107,7 +1186,9 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
             : cls.library
               ? `${cls.library}.`
               : "";
-        const detail = [cls.description, where].filter(Boolean).join("\n");
+        const detail = [deprecatedNote(cls.deprecated), cls.description, where]
+          .filter(Boolean)
+          .join("\n");
         return {
           text: `class ${cls.name}${lineageText}`,
           ...(detail ? { detail } : {}),
@@ -1123,7 +1204,9 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
           owner.origin === "user" && member.definition?.kind === "source"
             ? `Declared in ${owner.name}, ${lineOfDef(member.definition)}.`
             : "";
-        const detail = [member.description, where].filter(Boolean).join("\n");
+        const detail = [deprecatedNote(member.deprecated), member.description, where]
+          .filter(Boolean)
+          .join("\n");
         return { text, ...(detail ? { detail } : {}), ...helpOf(owner) };
       }
       case "global": {
@@ -1711,6 +1794,27 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     return list;
   }
 
+  // ── Semantic tokens (./semantic.ts) and inlay hints (./hints.ts) ─────────
+  const semanticHost = {
+    unitNamed,
+    analyze,
+    occurrences: (unit: string) => index.occurrencesIn(unit),
+    symbolIn: (unit: string, k: string) => index.symbolIn(unit, k),
+    classNamed: (name: string) => inQuery(() => classNamed(name)),
+    ownMembers: (cls: LangClass) => inQuery(() => ownMembers(cls)),
+  };
+  const hintsHost = { ...diagnosticsHost, typeName };
+  function timed<T extends readonly unknown[]>(what: string, unit: string, run: () => T): T {
+    const started = performance.now();
+    const list = run();
+    langDebug(what, {
+      unit,
+      count: list.length,
+      ms: Math.round((performance.now() - started) * 10) / 10,
+    });
+    return list;
+  }
+
   // ── Code actions (./actions.ts) and symbols ──────────────────────────────
   const actionsHost = {
     provider,
@@ -1801,6 +1905,14 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       return u ? symbolsOf(u) : [];
     },
     diagnostics: diagnosticsOf,
+    semanticTokens: (unit) =>
+      declarationClass(unit) !== null
+        ? []
+        : timed("semanticTokens", unit, () => inQuery(() => semanticTokens(semanticHost, unit))),
+    inlayHints: (unit, options) =>
+      declarationClass(unit) !== null
+        ? []
+        : timed("inlayHints", unit, () => inlayHints(hintsHost, unit, options)),
     problems() {
       const out = new Map<string, readonly LangDiagnostic[]>();
       for (const unit of provider.units())

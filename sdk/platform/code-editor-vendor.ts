@@ -108,6 +108,8 @@ import type {
   CodeEditorFoldRange,
   CodeEditorHighlight,
   CodeEditorHover,
+  CodeEditorInlayHint,
+  CodeEditorSemanticToken,
   CodeEditorSignatureHelp,
   CodeEditorTextEdit,
 } from "./renderer/code-editor-contract.ts";
@@ -238,6 +240,29 @@ function clippingSpace(dom: HTMLElement): DOMRect {
     node = node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
   }
   return new DOMRect(0, 0, innerWidth, innerHeight);
+}
+
+/** An inlay hint: a label in the text that is not part of it. */
+class InlayHintWidget extends WidgetType {
+  constructor(
+    readonly label: string,
+    readonly kind: CodeEditorInlayHint["kind"],
+  ) {
+    super();
+  }
+  override eq(other: InlayHintWidget): boolean {
+    return other.label === this.label && other.kind === this.kind;
+  }
+  toDOM(): HTMLElement {
+    const span = document.createElement("span");
+    span.className = `cm-inlay-hint cm-inlay-hint-${this.kind}`;
+    span.setAttribute("aria-hidden", "true");
+    span.textContent = this.label;
+    return span;
+  }
+  override ignoreEvent(): boolean {
+    return false;
+  }
 }
 
 /** The text an empty editor shows (`placeholder` state). */
@@ -587,6 +612,56 @@ const baseTheme = EditorView.theme({
   ".cm-symbol-highlight-declaration": {
     boxShadow: "inset 0 0 0 1px rgb(var(--c-accent) / 0.6)",
   },
+  // Semantic colouring: what a name IS, drawn over the syntax colouring (a
+  // syntax span inside a mark takes the mark's colour). Seven colour tokens
+  // cannot give nine kinds nine hues, so hue says the kind that matters most
+  // (class, method, property, field) and type/weight/line say the rest:
+  // parameters and the class side (static) are italic, declarations are
+  // heavier, the host's (generated bindings, `foreign`) is underlined with
+  // dots, deprecated is struck through. Locals keep the plain foreground.
+  ".cm-sem *": { color: "inherit", fontStyle: "inherit", fontWeight: "inherit" },
+  ".cm-sem-class, .cm-sem-module": {
+    color: "color-mix(in srgb, rgb(var(--c-accent)) 50%, rgb(var(--c-danger)))",
+  },
+  ".cm-sem-class.cm-sem-library": {
+    color:
+      "color-mix(in srgb, color-mix(in srgb, rgb(var(--c-accent)) 50%, rgb(var(--c-danger))) 70%, rgb(var(--c-fg)))",
+  },
+  ".cm-sem-method": { color: "color-mix(in srgb, rgb(var(--c-warn)) 55%, rgb(var(--c-fg)))" },
+  ".cm-sem-property, .cm-sem-object": {
+    color: "color-mix(in srgb, rgb(var(--c-accent)) 45%, rgb(var(--c-fg)))",
+  },
+  ".cm-sem-field": { color: "color-mix(in srgb, rgb(var(--c-share)) 55%, rgb(var(--c-fg)))" },
+  ".cm-sem-parameter, .cm-sem-static": { fontStyle: "italic" },
+  ".cm-sem-declaration.cm-sem-class, .cm-sem-declaration.cm-sem-method, .cm-sem-declaration.cm-sem-property":
+    { fontWeight: "650" },
+  ".cm-sem-binding": {
+    textDecorationLine: "underline",
+    textDecorationStyle: "dotted",
+    textDecorationColor: "rgb(var(--c-fg) / 0.4)",
+    textUnderlineOffset: "3px",
+  },
+  ".cm-sem-deprecated": {
+    textDecorationLine: "line-through",
+    textDecorationStyle: "solid",
+    textDecorationColor: "rgb(var(--c-fg) / 0.6)",
+  },
+  // Inlay hints: smaller, dim, on a faint chip, so they never read as code.
+  ".cm-inlay-hint": {
+    display: "inline-block",
+    margin: "0 3px 0 0",
+    padding: "0 3px",
+    borderRadius: "3px",
+    fontSize: "0.85em",
+    lineHeight: "1.3",
+    color: "rgb(var(--c-fg) / 0.55)",
+    background: "rgb(var(--c-fg) / 0.07)",
+    fontStyle: "normal",
+    fontWeight: "normal",
+    userSelect: "none",
+    pointerEvents: "none",
+  },
+  ".cm-inlay-hint-type": { margin: "0 0 0 1px" },
   ".cm-diagnostic": {
     padding: "2px 0",
     borderLeft: "3px solid rgb(var(--c-fg) / 0.3)",
@@ -995,6 +1070,8 @@ export function createCodeEditor({
   foldRanges = null,
   signatureHelp = null,
   highlights = [],
+  semanticTokens = [],
+  inlayHints = [],
   codeActions = null,
   onCodeAction,
   commandLine = false,
@@ -1029,6 +1106,8 @@ export function createCodeEditor({
   foldRanges?: readonly CodeEditorFoldRange[] | null;
   signatureHelp?: CodeEditorSignatureHelp | null;
   highlights?: readonly CodeEditorHighlight[];
+  semanticTokens?: readonly CodeEditorSemanticToken[];
+  inlayHints?: readonly CodeEditorInlayHint[];
   codeActions?: readonly number[] | null;
   onCodeAction?: (line: number, bounds: CodeEditorBounds) => void;
   /** Enter submits, Shift+Enter breaks the line, Up/Down at the first/last
@@ -1291,6 +1370,70 @@ export function createCodeEditor({
       view.dispatch({});
     });
   }
+  // Semantic tokens and inlay hints: the same shape as highlights — the
+  // app's list, mapped through every edit until the next list replaces it.
+  // A long module has thousands of tokens, so marks are shared per class
+  // name, and a list arriving while typing replaces the mapped one in one
+  // dispatch.
+  let semanticSet: DecorationSet = Decoration.none;
+  let hintSet: DecorationSet = Decoration.none;
+  const semanticMarks = new Map<string, Decoration>();
+  const semanticMark = (t: CodeEditorSemanticToken): Decoration => {
+    let cls = `cm-sem cm-sem-${t.type}`;
+    for (const m of t.modifiers) cls += ` cm-sem-${m}`;
+    let mark = semanticMarks.get(cls);
+    if (!mark) semanticMarks.set(cls, (mark = Decoration.mark({ class: cls })));
+    return mark;
+  };
+  const semanticPlugin = ViewPlugin.define(
+    () => ({
+      update(u: { docChanged: boolean; changes: Parameters<DecorationSet["map"]>[0] }) {
+        if (!u.docChanged) return;
+        semanticSet = suppress ? Decoration.none : semanticSet.map(u.changes);
+        hintSet = suppress ? Decoration.none : hintSet.map(u.changes);
+      },
+    }),
+    { decorations: () => semanticSet },
+  );
+  const hintPlugin = ViewPlugin.define(() => ({}), { decorations: () => hintSet });
+  /** A 1-based line and column's offset, clamped to the live document. */
+  function clampedOffset(line: number, col: number): number {
+    const doc = view.state.doc;
+    const n = Math.min(Math.max(1, Math.floor(line) || 1), doc.lines);
+    const at = doc.line(n);
+    return at.from + Math.min(Math.max(0, Math.floor(col) - 1), at.length);
+  }
+  /** Deferred like highlights (the usual caller answers an edit). */
+  function applySemanticTokens(list: readonly CodeEditorSemanticToken[]): void {
+    queueMicrotask(() => {
+      if (destroyed) return;
+      const ranges = [];
+      for (const t of list) {
+        const from = clampedOffset(t.line, t.col);
+        const to = clampedOffset(t.line, t.endCol);
+        if (to > from) ranges.push(semanticMark(t).range(from, to));
+      }
+      semanticSet = Decoration.set(ranges, true);
+      view.dispatch({});
+    });
+  }
+  function applyInlayHints(list: readonly CodeEditorInlayHint[]): void {
+    queueMicrotask(() => {
+      if (destroyed) return;
+      hintSet = Decoration.set(
+        list.map((h) =>
+          Decoration.widget({
+            widget: new InlayHintWidget(h.label, h.kind),
+            // A parameter's name sits before its argument with the caret
+            // after it; a type sits after its name with the caret before it.
+            side: h.kind === "parameter" ? -1 : 1,
+          }).range(clampedOffset(h.line, h.col)),
+        ),
+        true,
+      );
+      view.dispatch({});
+    });
+  }
   function applySignatureHelp(help: CodeEditorSignatureHelp | null): void {
     // Deferred: the app answers a keystroke from inside CM's update.
     queueMicrotask(() => {
@@ -1515,6 +1658,8 @@ export function createCodeEditor({
         separatorDecorations,
         bookmarkPlugin,
         highlightPlugin,
+        semanticPlugin,
+        hintPlugin,
         signatureField,
         gutterCompartment.of(gutter(showLineNumbers)),
         foldCompartment.of(folding()),
@@ -1676,6 +1821,8 @@ export function createCodeEditor({
   if (currentLine !== null) applyExecutionLine();
   if (signatureHelp) applySignatureHelp(signatureHelp);
   if (highlights.length > 0) applyHighlights(highlights);
+  if (semanticTokens.length > 0) applySemanticTokens(semanticTokens);
+  if (inlayHints.length > 0) applyInlayHints(inlayHints);
 
   return {
     view,
@@ -1757,6 +1904,8 @@ export function createCodeEditor({
     setDataTip: showTip,
     setSignatureHelp: applySignatureHelp,
     setHighlights: applyHighlights,
+    setSemanticTokens: applySemanticTokens,
+    setInlayHints: applyInlayHints,
     setCodeActions(lines: readonly number[] | null) {
       const hadGutter = bulbLines !== null;
       bulbLines = lines ? new Set(lines) : null;

@@ -226,9 +226,11 @@ export function analyzeUnit(source: string): UnitScopes {
   for (const cls of tree.classes) {
     const found = new Map<string, FieldName>();
     const end = cls.close ?? source.length;
-    for (let k = 0; k < tokens.length; k++) {
+    // Only the class's own tokens: a pass over the whole unit per class
+    // made a long module quadratic.
+    for (let k = tokenIndexFrom(tokens, cls.open); k < tokens.length; k++) {
       const t = tokens[k]!;
-      if (t.start < cls.open || t.start >= end) continue;
+      if (t.start >= end) break;
       if (t.kind !== "ident" || !t.text.startsWith("_")) continue;
       const assigned =
         tokens[k + 1]?.text === "=" && tokens[k + 2]?.text !== "=" && tokens[k - 1]?.text !== ".";

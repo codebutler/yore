@@ -42,6 +42,7 @@ import {
 import { openContextMenu, type MenuItem } from "../../gui/menu.ts";
 import { formatShortcut } from "../../gui/shortcuts.ts";
 import { langDebug, type WrenLanguageService } from "./service.ts";
+import { wrenEditorPrefs } from "./editor-prefs.ts";
 import { notePopover, renamePrompt } from "./refactor-view.ts";
 import { pushHandler } from "../../system/keyboard.ts";
 import type {
@@ -245,6 +246,7 @@ const DIAGNOSTICS_DELAY_MS = 300;
 
 export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): CodeLanguage {
   const { service, unit } = opts;
+  const prompt = opts.commandLine === true;
   let caret: Position = { line: 1, col: 1 };
   editor.onSelectionChange((selection) => {
     caret = selection;
@@ -350,8 +352,53 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     diagnosticsTimer = setTimeout(() => {
       diagnosticsTimer = null;
       own.set(service.diagnostics(unit));
+      decorate();
     }, delay);
   }
+
+  // ── Semantic colouring and inlay hints: asked with the diagnostics, once
+  // typing rests (the unit's index is up to date by then, so they read it
+  // for a few milliseconds more). Between asks the marks follow the edits.
+  // A prompt gets colours but no hints: a one-line command has no room.
+  const prefs = wrenEditorPrefs();
+  let coloured = false;
+  let hinted = false;
+  function decorate(): void {
+    const colours = prefs.semanticColors.get();
+    if (colours || coloured) {
+      editor.semanticTokens(
+        colours
+          ? service.semanticTokens(unit).map(({ line, col, endCol, type, modifiers }) => ({
+              line,
+              col,
+              endCol,
+              type,
+              modifiers,
+            }))
+          : [],
+      );
+      coloured = colours;
+    }
+    const hints = {
+      parameters: !prompt && prefs.parameterHints.get(),
+      types: !prompt && prefs.typeHints.get(),
+    };
+    if (hints.parameters || hints.types || hinted) {
+      editor.inlayHints(
+        service
+          .inlayHints(unit, hints)
+          .map(({ line, col, kind, label }) => ({ line, col, kind, label })),
+      );
+      hinted = hints.parameters || hints.types;
+    }
+  }
+  // A toggle (in this editor or another) takes effect at once.
+  effect(() => {
+    prefs.semanticColors.get();
+    prefs.parameterHints.get();
+    prefs.typeHints.get();
+    scheduleDiagnostics(0);
+  });
   editor.onChange(() => scheduleDiagnostics());
   scheduleDiagnostics(0);
   // The library loads late, and until it has, no receiver's class is known:
@@ -413,7 +460,6 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
 
   // ── Code actions: lightbulbs on the lines with a fix, Ctrl+. at the caret
   // (the selection's lines, for Extract Method), a menu of what applies.
-  const prompt = opts.commandLine === true;
   if (!prompt) {
     editor.codeActions([]);
     effect(() => void editor.codeActions(service.fixableLines(unit, own.get())));
@@ -602,9 +648,30 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
         action: () => goToSymbol("project"),
       },
     ];
+    // What every Wren editor draws beyond the text: one setting each, for
+    // all of them (./editor-prefs.ts).
+    const toggle = (
+      label: string,
+      iconName: string,
+      flag: { get(): boolean; set(on: boolean): void },
+    ): MenuItem => ({
+      label,
+      iconName,
+      indicator: "check",
+      current: flag.get(),
+      action: () => flag.set(!flag.get()),
+    });
+    const view: MenuItem[] = [
+      { separator: true },
+      toggle("Semantic Colors", "colors-swatch", prefs.semanticColors),
+      toggle("Parameter Name Hints", "comment-text", prefs.parameterHints),
+      toggle("Type Hints", "info-box", prefs.typeHints),
+    ];
     // A prompt keeps its quick fixes (no refactorings) and the project's
-    // symbols.
-    return prompt ? [{ ...all[0]!, label: "Quick Fix…" }, all[all.length - 1]!] : all;
+    // symbols; it shows colours, never hints.
+    return prompt
+      ? [{ ...all[0]!, label: "Quick Fix…" }, all[all.length - 1]!, ...view.slice(0, 2)]
+      : [...all, ...view];
   }
 
   editor.own(() => {

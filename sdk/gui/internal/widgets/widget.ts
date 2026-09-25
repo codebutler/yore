@@ -49,6 +49,16 @@ export type PressSample = PressEvent &
     preventDefault(): void;
     consume(): void;
   };
+/** A double-clicked word and where the pointer was. */
+export interface WordSample {
+  /** The word: letters, apostrophes and hyphens around the point. */
+  readonly word: string;
+  /** Where the pointer was, in pixels from the left of the window. */
+  readonly x: number;
+  /** Where the pointer was, in pixels from the top of the window. */
+  readonly y: number;
+}
+
 export type ContextPressSample = Extract<WidgetEvent, { type: "context-press" }>;
 export type PointerSample = Extract<WidgetEvent, { type: "pointer" }>;
 /** Where the pointer was when it entered or left a widget (x, y). */
@@ -432,6 +442,15 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.text(value.get())));
   }
 
+  /** The word under a double-click in this widget's text (or any text
+   *  inside it), with the pointer's position for a popover. */
+  onWordDoubleClick(handler: (sample: WordSample) => void): this {
+    return this.onWordEvent((event) => {
+      handler({ word: event.word, x: event.x, y: event.y });
+      return { type: "consume" };
+    });
+  }
+
   /** Handle a click on a link in this widget's content. Without a handler
    *  a styled-text link opens through the desktop's URL handler. */
   onLink(handler: (href: string) => void): this {
@@ -479,6 +498,7 @@ export class Widget extends WidgetNode {
     return this.control({ focusStop: true });
   }
 
+  /** Follows a signal with the widget's tooltip. */
   bindTooltip(value: ReadSignal<string>): this {
     return this.own(effect(() => this.tooltip(value.get())));
   }
@@ -591,10 +611,12 @@ export class Widget extends WidgetNode {
     return this.sizing({ height: axisSizing(value) });
   }
 
+  /** Follows a signal with how the width is decided. */
   bindWidthSizing(value: ReadSignal<AxisSizing | "hug" | "fill">): this {
     return this.own(effect(() => this.widthSizing(value.get())));
   }
 
+  /** Follows a signal with how the height is decided. */
   bindHeightSizing(value: ReadSignal<AxisSizing | "hug" | "fill">): this {
     return this.own(effect(() => this.heightSizing(value.get())));
   }
@@ -688,6 +710,7 @@ export class Widget extends WidgetNode {
     return this.layout({ width: length(value) });
   }
 
+  /** Follows a signal with the width. */
   bindWidth(value: ReadSignal<LengthValue>): this {
     return this.own(effect(() => this.w(value.get())));
   }
@@ -1308,8 +1331,9 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** Follows a signal with how opaque the widget is. */
   bindOpacity(value: ReadSignal<number>): this {
-    return this.own(effect(() => this.paint({ opacity: value.get() })));
+    return this.own(effect(() => this.opacity(value.get())));
   }
 
   brightness(value: number): this {
@@ -1324,12 +1348,14 @@ export class Widget extends WidgetNode {
     return this.paint({ backdropBlur: value });
   }
 
+  /** Follows a signal with the background colour. */
   bindBackground(value: ReadSignal<ThemeColor>): this {
-    return this.own(effect(() => this.paint({ background: value.get() })));
+    return this.own(effect(() => this.bg(value.get())));
   }
 
+  /** Follows a signal with the text colour. */
   bindForeground(value: ReadSignal<ThemeColor>): this {
-    return this.own(effect(() => this.paint({ foreground: value.get() })));
+    return this.own(effect(() => this.color(value.get())));
   }
 
   /** Sets the text size: pixels, a Length, or "inherit". */
@@ -1342,6 +1368,7 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, weight: value } });
   }
 
+  /** Follows a signal with the text weight. */
   bindWeight(value: ReadSignal<"normal" | "medium" | "bold" | number>): this {
     return this.own(effect(() => this.weight(value.get())));
   }
@@ -1711,12 +1738,14 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.interactions({ outsidePress: value.get() })));
   }
 
+  /** Follows a signal with whether the widget shows (true) or is hidden. */
   bindVisible(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.layout({ hidden: !value.get() })));
+    return this.own(effect(() => this.hidden(!value.get())));
   }
 
+  /** Follows a signal with whether the widget is hidden. */
   bindHidden(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.layout({ hidden: value.get() })));
+    return this.own(effect(() => this.hidden(value.get())));
   }
 
   /** Hides the widget (or shows it again, given false). A hidden widget takes no space. */

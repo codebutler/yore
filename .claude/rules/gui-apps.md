@@ -898,15 +898,15 @@ platform at boot. The document menu's Undo/Redo rows use them.
   band; Up/Down/PageUp/PageDown/Enter on the desktop key stack, Escape or a
   click outside closes. Items are `{ id, label, detail?, icon? }`; Go to
   Symbol in every Wren editor is the first caller — build other "go to" /
-  command palettes on it), `HtmlDocument`/`HtmlView` (an in-process own-content
-  HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
-  `.onIntent(fn)`/`.onLink(fn)` (delegated `<a href>` click → href value,
-  always consumed — for rendered-markdown links; help's article pane); for
-  NON-UI, script-free HTML content you render yourself, as opposed to
-  `WebView` for sandboxed/foreign content or content that must run its own
-  scripts — omnia's reader and help's articles (#510).
-  Sit it inside an ordinary `scrollY()` Box so the app-shadow custom
-  scrollbar applies for free — no iframe, no injected scrollbar CSS),
+  command palettes on it), `MarkdownView` (renders a `StyledDocument` — see "Styled text" below — as
+  toolkit widgets; `.document(doc)`/`.bindDocument`, `.look(partial)` over the
+  closed `DocumentLook` (default `DOCUMENT_LOOK` is Help's look), `.onLink`,
+  `.resources(map)` for resource-keyed images, `.embed(key => widget)` for
+  host widgets; Help's articles and Omnia's reader), `HtmlView` (an in-process
+  own-content HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
+  `.onIntent(fn)`/`.onLink(fn)`; only for trusted ART that is not a document
+  (Omnia's Home splash). Anything that is text — an article, a help page — is
+  a `StyledDocument` in a `MarkdownView`, never HTML),
   `WebView` (a real browser-engine surface — injected `createGeckoEngine`
   factory, canvas + boot overlay, `.load({url,pubkey?})`/`.reload()`/
   `.park()`/`.unpark()`/`.disposeEngine()`; sdk must not import apps/, so the
@@ -1097,6 +1097,40 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `bgWindow()` …) — never hex; dark mode flips through the tokens.
 - Widening the toolkit/reactive surface: only when a real caller appears
   (we deliberately trimmed unused exports once already).
+
+## Styled text (runs) and documents
+
+Mixed formatting inside one piece of text is **runs**, composed like widgets
+(`sdk/gui/styled-text.ts`, re-exported by the toolkit) — never a row of
+`Span`/`Bold` widgets, which cannot wrap as one paragraph:
+
+```ts
+new Label("Saved ", run("report.txt").bold().underline(), " — ", run("3 warnings").color(Color.warning))
+label.bindText(computed(() => [run(String(n.get())).bold(), " items left"]))
+new Label(icon("warning-diamond"), " Low disk")        // pixel icon inline, sized to the text
+run("show").link("wrench:problems")                    // opens via the URL registry by default
+run("x").link(url).hover((s) => s.underline())         // link hover state
+new Label(markdown("**Saved** `x`"))                   // explicit; strings are never parsed
+```
+
+- A run takes the widget type modifiers (`bold`, `italic`, `underline("solid"|"dotted")`,
+  `strike`, `color(Color, a?)`, `background(Color, a?)`, relative `size`,
+  `mono`/`font`, `code`, `opacity`, `baseline("super"|"sub")`); an inner run's
+  setting wins over its parent's. Colours are `Color` values (tokens follow
+  the accent and mode). Paragraph settings (alignment incl. justify, line
+  spacing, wrapping) stay on the WIDGET.
+- `Widget.text()`/`bindText()` take `string | Run | (string|Run)[]`; a plain
+  string keeps the exact plain path. `Widget.onLink(fn)` overrides the default
+  (the shell's `links` service: `dispatchUrl`, Surf for http).
+  `Widget.onWordDoubleClick(fn)` reports a double-clicked word (both renderers).
+- Blocks are a `StyledDocument` (`sdk/gui/styled-document.ts`): paragraph,
+  heading, list, code, quote (optionally a callout), table, rule, image
+  (source or resource key; optional float), embed (host widget).
+  `markdownDocument(src)` builds one; `MarkdownView` renders it;
+  `RichTextEditor.getDocument()/setDocument()` import and export it.
+- Both renderers realize runs from the closed `ContentState.styledText`.
+  Known gaps: in Skia a code chip has no padding; in both, text does not
+  flow back under a floated image once the float ends.
 
 ## The cx contract (GPUI patterns)
 

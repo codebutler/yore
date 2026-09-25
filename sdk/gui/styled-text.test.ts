@@ -144,27 +144,44 @@ describe("Run", () => {
 });
 
 describe("markdown", () => {
+  const fg = { token: "foreground", opacity: 1 };
+  const accent = { token: "accent", opacity: 1 };
+
   test("inline formatting becomes runs", () => {
     const { text, styled } = lowerStyledText(
       markdown("**Saved** `x` and *it* ~~was~~ [here](help://a)"),
     );
     expect(text).toBe("Saved x and it was here");
     expect(styled?.ranges).toEqual([
-      { start: 0, end: 5, format: { weight: "bold" } },
-      { start: 6, end: 7, format: { family: "code" } },
+      { start: 0, end: 5, format: { weight: "bold", foreground: fg } },
+      {
+        start: 6,
+        end: 7,
+        format: {
+          family: "code",
+          chip: true,
+          scale: 0.92,
+          background: { token: "accent", opacity: 0.08 },
+        },
+      },
       { start: 12, end: 14, format: { italic: true } },
       { start: 15, end: 18, format: { strike: true } },
-      { start: 19, end: 23, format: { foreground: { token: "accent", opacity: 1 } }, link: 0 },
+      { start: 19, end: 23, format: { foreground: accent, underline: true }, link: 0 },
     ]);
-    expect(styled?.links).toEqual([{ href: "help://a", hover: { underline: true } }]);
+    expect(styled?.links).toEqual([{ href: "help://a" }]);
   });
 
   test("nested emphasis nests runs", () => {
     const { styled } = lowerStyledText(markdown("**bold *both***"));
     expect(styled?.ranges).toEqual([
-      { start: 0, end: 5, format: { weight: "bold" } },
-      { start: 5, end: 9, format: { weight: "bold", italic: true } },
+      { start: 0, end: 5, format: { weight: "bold", foreground: fg } },
+      { start: 5, end: 9, format: { weight: "bold", italic: true, foreground: fg } },
     ]);
+  });
+
+  test("a dotted underline is its own style", () => {
+    const { styled } = lowerStyledText(run("x").underline("dotted"));
+    expect(styled?.ranges[0].format).toEqual({ underline: true, underlineStyle: "dotted" });
   });
 
   test("entities marked escapes come back as characters", () => {

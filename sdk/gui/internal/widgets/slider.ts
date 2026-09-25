@@ -82,6 +82,7 @@ export class Slider extends Widget {
     this.semantics({ valueNow: range.value, valueMin: range.min, valueMax: range.max });
   }
 
+  /** Follows a signal with the slider's value. */
   bindValue(value: ReadSignal<number>): this {
     return this.own(effect(() => this.value(value.get())));
   }

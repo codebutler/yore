@@ -354,6 +354,11 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
     },
     events: {
       ...base.events,
+      WordDoubleClick: (fire) => {
+        o.onWordDoubleClick((p0) => {
+          fire({ e: { word: p0.word, x: p0.x, y: p0.y } });
+        });
+      },
       Link: (fire) => {
         o.onLink((p0) => {
           fire({ e: { href: p0 } });
@@ -798,6 +803,33 @@ export const membersTextArea = (o: M.TextArea): ClassImpl<typeof D.TextArea> => 
   };
 };
 export const wrapTextArea = handleClass(D.TextArea, M.TextArea, membersTextArea);
+export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      title: (a, _c) => {
+        o.title(nul(a.value));
+      },
+      getTitle: (_a, _c) => o.getTitle(),
+      show: (_a, c) => {
+        o.show(c.window);
+      },
+      isActive: (_a, _c) => o.isActive(),
+      isMinimized: (_a, _c) => o.isMinimized(),
+      isVisible: (_a, _c) => o.isVisible(),
+      setVisibility: (a, _c) => {
+        o.setVisibility(a.visible);
+      },
+      setBodySize: (a, _c) => {
+        o.setBodySize(a.width, a.height);
+      },
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapWindow = handleClass(D.Window, M.Window, membersWindow);
 export const membersLabel = (o: M.Label): ClassImpl<typeof D.Label> => {
   const base = membersWidget(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -883,6 +915,31 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   constructorsOf(D.Spacer, { new: (_a, _c) => wrapSpacer.wrap(new M.Spacer()) }),
   constructorsOf(D.TextArea, { new: (_a, _c) => wrapTextArea.wrap(new M.TextArea()) }),
+  constructorsOf(D.Window, {
+    new: (a, _c) =>
+      wrapWindow.wrap(
+        new M.Window(
+          ((r) => ({
+            ...compact(r),
+            frame: ((r) => ({
+              ...compact(r),
+              minWidth:
+                r?.minWidth == null
+                  ? undefined
+                  : typeof r.minWidth === "string"
+                    ? literal(r.minWidth, ["content"] as const)
+                    : r.minWidth,
+              minHeight:
+                r?.minHeight == null
+                  ? undefined
+                  : typeof r.minHeight === "string"
+                    ? literal(r.minHeight, ["content"] as const)
+                    : r.minHeight,
+            }))(r?.frame),
+          }))(a.options),
+        ),
+      ),
+  }),
   constructorsOf(D.Label, {
     new: (a, _c) =>
       wrapLabel.wrap(

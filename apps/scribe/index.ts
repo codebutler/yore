@@ -257,6 +257,7 @@ export function create() {
     }
     const created: ScribeEntry = {
       win: mountedWin,
+      callerWindow: mountedWin,
       view,
       id,
       path: entryStat.path!,

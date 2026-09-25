@@ -31,6 +31,10 @@ export const Progress = defineClass("Progress", {
       "Sets how much is done, out of max (null: unknown, animated).",
       { fluent: true },
     ),
+    bindValue: method({ signal: t.any }, t.void, "Follows a signal with how much is done.", {
+      wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
+      fluent: true,
+    }),
     chunky: method({}, t.void, "Draws the bar as chunky blocks.", { fluent: true }),
     fraction: method(
       { value: t.num },
@@ -41,4 +45,5 @@ export const Progress = defineClass("Progress", {
     isIndeterminate: method({}, t.bool, "Whether how much is done is unknown."),
     getValue: method({}, t.num, "How much is done, out of max (0 while unknown)."),
   },
+  wrenImports: { "std/signal": ["Signal"] },
 });

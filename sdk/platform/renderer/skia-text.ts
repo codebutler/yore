@@ -105,6 +105,19 @@ export class SkiaText {
     return this.#paragraph.linkAt(text, style, width, styled, x, y);
   }
 
+  /** The word under (x, y), relative to the text box's top-left, or "". */
+  wordAt(
+    text: string,
+    style: TypographyState,
+    width: number,
+    styled: StyledParagraph | null,
+    x: number,
+    y: number,
+  ): string {
+    if (this.#disposed) throw new Error("Text renderer is disposed");
+    return this.#paragraph.wordAt(text, style, width, styled, x, y);
+  }
+
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;

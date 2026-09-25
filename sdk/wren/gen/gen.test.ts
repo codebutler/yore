@@ -326,7 +326,13 @@ export class Label extends Base {
     expect(label.constructor?.params.map((p) => p.name)).toEqual(["text"]);
     expect(label.extends).toBe("Base");
     expect(label.methods).toEqual([]);
-    expect(base.methods.filter((m) => m.fluent).map((m) => m.name)).toEqual(["text", "children"]);
+    expect(base.methods.filter((m) => m.fluent).map((m) => m.name)).toEqual([
+      "text",
+      "children",
+      "each",
+    ]);
+    // A container follows a list through std/signal (a VM member).
+    expect(base.methods.find((m) => m.name === "each")?.vm).toEqual({ kind: "each" });
     expect(base.props.map((p) => [p.name, p.sugar])).toEqual([
       ["text", { get: "getText", set: "text" }],
     ]);

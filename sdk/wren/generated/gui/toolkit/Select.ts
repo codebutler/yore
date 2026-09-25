@@ -22,7 +22,10 @@ export const Select = defineClass("Select", {
   },
   props: {
     value: prop(t.string, "Picks the option with this value.", {
-      wren: { get: "return this.getValue()", set: "this.value(value)" },
+      wren: {
+        get: 'Signal.live_(this, "value") {|fn| this.onChange(fn) }\nreturn this.getValue()',
+        set: "this.value(value)",
+      },
     }),
   },
   methods: {
@@ -44,7 +47,17 @@ export const Select = defineClass("Select", {
       "Sets the options the list offers.",
       { fluent: true },
     ),
+    bindOptions: method(
+      { signal: t.any },
+      t.void,
+      "Follows a signal with the options the list offers.",
+      { wren: "Signal.bind_(this, signal) {|v| this.options(v) }\nreturn this", fluent: true },
+    ),
     value: method({ value: t.string }, t.void, "Picks the option with this value.", {
+      fluent: true,
+    }),
+    bindValue: method({ signal: t.any }, t.void, "Follows a signal with the picked option.", {
+      wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
       fluent: true,
     }),
     getValue: method({}, t.string, "The picked option's value."),
@@ -54,8 +67,15 @@ export const Select = defineClass("Select", {
       "Greys the list out so the user cannot change it (or, given false, enables it again).",
       { fluent: true },
     ),
+    bindDisabled: method(
+      { signal: t.any },
+      t.void,
+      "Follows a signal with whether the list is greyed out.",
+      { wren: "Signal.bind_(this, signal) {|v| this.disabled(v) }\nreturn this", fluent: true },
+    ),
   },
   events: {
     Change: event({ e: t.value(SelectChangeEvent) }, "The user picked an option: its value."),
   },
+  wrenImports: { "std/signal": ["Signal"] },
 });

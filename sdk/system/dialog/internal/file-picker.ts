@@ -105,6 +105,8 @@ export interface OpenFileOptions {
   kinds?: readonly FileKind[];
   /** The window the picker is a sheet on; none: a centered screen modal. */
   parent?: Window | null;
+  /** The owner's lifetime: when it aborts the picker closes unanswered. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -127,6 +129,7 @@ export function openFileDialog(opts: OpenFileOptions = {}): Promise<string | nul
     okLabel: "Open",
     ...(opts.kinds?.length ? { accept: [...opts.kinds] } : {}),
     ...(opts.parent ? { parent: opts.parent } : {}),
+    ...(opts.signal ? { signal: opts.signal } : {}),
   });
 }
 
@@ -140,6 +143,8 @@ export interface SaveFileOptions {
   name?: string;
   /** The window the picker is a sheet on; none: a centered screen modal. */
   parent?: Window | null;
+  /** The owner's lifetime: when it aborts the picker closes unanswered. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -164,6 +169,7 @@ export function saveFileDialog(opts: SaveFileOptions = {}): Promise<string | nul
     okLabel: "Save",
     ...(opts.name ? { defaultName: opts.name } : {}),
     ...(opts.parent ? { parent: opts.parent } : {}),
+    ...(opts.signal ? { signal: opts.signal } : {}),
   });
 }
 
@@ -176,6 +182,8 @@ export interface PickPathOpts {
   multi?: boolean;
   defaultName?: string;
   parent?: Window | null;
+  /** The owner's lifetime: when it aborts the picker closes unanswered. */
+  signal?: AbortSignal;
 }
 
 // Overloads: a multi-select picker resolves to an array of paths, every
@@ -193,6 +201,7 @@ export async function pickPath({
   multi = false,
   defaultName = "",
   parent,
+  signal,
 }: PickPathOpts = {}) {
   // Lazily pull in the `.ts` deps (see the import-section note above) — safe
   // here because pickPath only runs on user action, long after sw.js controls
@@ -343,6 +352,7 @@ export async function pickPath({
     okLabel,
     cancelLabel: "Cancel",
     parent,
+    signal,
     windowClass: "yore-file-picker-dialog",
     growBody: true,
     // The picker is the one resizable dialog. Size + floors mirror
@@ -360,7 +370,15 @@ export async function pickPath({
   primaryCtl = (
     dlg as unknown as { primary: { setEnabled: (v: boolean) => void; accept: () => void } }
   ).primary;
+  // A withdrawn picker never answers, so what follows the await never runs:
+  // release the key handler and the view here instead.
+  const withdrawn = () => {
+    offKeyNav();
+    view.destroy();
+  };
+  signal?.addEventListener("abort", withdrawn, { once: true });
   const ok = await dlg;
+  signal?.removeEventListener("abort", withdrawn);
   offKeyNav();
   // Read before destroy() drops the column stack.
   const saveFolder = view.browsedFolder();

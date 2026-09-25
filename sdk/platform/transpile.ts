@@ -16,13 +16,10 @@ export function isTranspileTarget(pathname: string): boolean {
 
 export function transpileSource(src: string, pathname: string): string {
   const out = transform(src, {
-    transforms: pathname.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
-    jsxRuntime: "automatic",
-    jsxImportSource: "/js/ui",
-    // production:true → stable `jsx`/`jsxs` automatic runtime (jsx-runtime).
-    // production:false would emit `jsxDEV` from jsx-dev-runtime, which this
-    // project does not ship. Keep in sync with sw.js.
-    production: true,
+    // Type-strip only. There is no JSX runtime (views are fluent widget
+    // builders), so JSX in a .tsx is a transpile error naming the file and
+    // line, not a 404 for a runtime module. Keep in sync with sw.js.
+    transforms: ["typescript"],
     filePath: pathname,
     sourceMapOptions: { compiledFilename: pathname },
   });

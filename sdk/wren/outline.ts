@@ -607,7 +607,10 @@ export function foldRegions(tree: Outline): CodeEditorFoldRange[] {
 export function memberHead(source: string, m: OutlineMember): string {
   // A getter has no parameter list after its name (`static helper { … }`);
   // the setter's name already ends in `=`.
-  const header = source.slice(m.start).split("\n")[0] ?? "";
+  // The header's line only: splitting the rest of the source made an
+  // outline of a long module quadratic.
+  const eol = source.indexOf("\n", m.start);
+  const header = source.slice(m.start, eol < 0 ? undefined : eol);
   const at = header.indexOf(m.name);
   const takesList =
     at >= 0 &&
@@ -635,8 +638,17 @@ export interface CodeOutline {
 export function codeOutline(source: string): CodeOutline {
   const lines = new Map<string, number>();
   const spans: { id: string; from: number; to: number }[] = [];
+  // Ids name a row by what it is, counting namesakes, never by its line: a
+  // line added above keeps every row (and a long module's outline is not
+  // rebuilt on each Enter).
+  const seen = new Map<string, number>();
+  const unique = (key: string): string => {
+    const n = seen.get(key) ?? 0;
+    seen.set(key, n + 1);
+    return n ? `${key}#${n}` : key;
+  };
   const nodes = outline(source).classes.map((cls): TreeNode => {
-    const id = `c:${cls.name}:${cls.startLine}`;
+    const id = unique(`c:${cls.name}`);
     lines.set(id, cls.startLine);
     spans.push({ id, from: cls.startLine, to: cls.endLine });
     return {
@@ -644,7 +656,7 @@ export function codeOutline(source: string): CodeOutline {
       label: cls.name,
       icon: "script",
       children: cls.members.map((m): TreeNode => {
-        const memberId = `m:${cls.name}:${m.signature}:${m.startLine}`;
+        const memberId = unique(`m:${id}:${m.isStatic ? "s" : "i"}:${m.signature}`);
         lines.set(memberId, m.startLine);
         spans.push({ id: memberId, from: m.startLine, to: m.endLine });
         return {

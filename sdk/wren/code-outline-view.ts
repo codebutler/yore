@@ -30,19 +30,26 @@ export function codeOutlineTree(opts: CodeOutlineTreeOpts): Tree {
     .ariaLabel("Code Outline")
     .onSelect((id) => go(id, false))
     .onActivate((id) => go(id, true));
+  // Typing inside a body leaves the rows as they were: hand the tree new
+  // rows only when they differ, or every keystroke rebuilds every row (a
+  // long module's outline cost tens of milliseconds a key).
+  let shown: string | null = null;
   tree.own(
     effect(() => {
       const o = outlined.get();
       const caret = opts.caretLine.get();
       untrack(() => {
         if (!o) {
+          shown = null;
           tree.nodes([]).value(null);
           return;
         }
-        tree
-          .nodes(o.nodes)
-          .expanded(o.nodes.map((n) => n.id))
-          .value(o.rowAt(caret));
+        const rows = JSON.stringify(o.nodes);
+        if (rows !== shown) {
+          shown = rows;
+          tree.nodes(o.nodes).expanded(o.nodes.map((n) => n.id));
+        }
+        tree.value(o.rowAt(caret));
       });
     }),
   );

@@ -83,3 +83,9 @@ class Tagged {}
   ]);
   expect(tagged!.attributes.map((a) => a.name)).toEqual(["tag"]);
 });
+
+test("outline rows keep their ids when lines are added above them", () => {
+  const before = codeOutline(SOURCE).nodes;
+  const after = codeOutline(`\n\n${SOURCE}`).nodes;
+  expect(JSON.stringify(after)).toBe(JSON.stringify(before));
+});

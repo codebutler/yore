@@ -977,7 +977,15 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `.highlights([{ line, col, endCol, kind: "declaration" | "write" |
   "read" }])` marks document-highlight occurrences; the marks follow edits
   until the next list, and an empty list (the default) draws nothing. Wren
-  editors get both from `wireCodeLanguage`. `.codeActions(lines | null)` is
+  editors get both from `wireCodeLanguage`. `.semanticTokens([{ line, col,
+  endCol, type, modifiers }])` classifies names (semantic colouring: a
+  closed `type` — class, method, property, field, parameter, variable,
+  object, module — and `modifiers` — declaration, static, library, binding,
+  imported, deprecated); the renderer draws them over the syntax colouring
+  from theme tokens. `.inlayHints([{ line, col, kind: "parameter" | "type",
+  label }])` draws labels that are never text (a parameter's name before an
+  argument, a variable's class after its name). Both follow edits until the
+  next list; empty (the default) draws nothing. `.codeActions(lines | null)` is
   the lightbulb gutter: 1-based lines with a lightbulb, `null` (the default)
   for no gutter at all, `[]` for the gutter with none (so text does not
   shift as they come and go); a click reports `.onCodeActionClick((line,

@@ -39,6 +39,7 @@ import {
   positionOf,
   returnedExpression,
   tokenIndexFrom,
+  trailingBlock,
   type LocalName,
   type UnitScopes,
 } from "./scopes.ts";
@@ -1536,7 +1537,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         else if (x === "," && d === 0) written++;
       }
     }
-    if (tokens[close + 1]?.text === "{" && close < tokens.length) written++;
+    if (close >= 0 && trailingBlock(tokens, close)) written++;
     const argument = commas;
     // What is being called.
     let via: TypeRef | null | undefined;

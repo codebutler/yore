@@ -627,11 +627,11 @@ const baseTheme = EditorView.theme({
     color:
       "color-mix(in srgb, color-mix(in srgb, rgb(var(--c-accent)) 50%, rgb(var(--c-danger))) 70%, rgb(var(--c-fg)))",
   },
-  ".cm-sem-method": { color: "color-mix(in srgb, rgb(var(--c-warn)) 55%, rgb(var(--c-fg)))" },
+  ".cm-sem-method": { color: "color-mix(in srgb, rgb(var(--c-warn)) 80%, rgb(var(--c-fg)))" },
   ".cm-sem-property, .cm-sem-object": {
     color: "color-mix(in srgb, rgb(var(--c-accent)) 45%, rgb(var(--c-fg)))",
   },
-  ".cm-sem-field": { color: "color-mix(in srgb, rgb(var(--c-share)) 55%, rgb(var(--c-fg)))" },
+  ".cm-sem-field": { color: "color-mix(in srgb, rgb(var(--c-share)) 70%, rgb(var(--c-fg)))" },
   ".cm-sem-parameter, .cm-sem-static": { fontStyle: "italic" },
   ".cm-sem-declaration.cm-sem-class, .cm-sem-declaration.cm-sem-method, .cm-sem-declaration.cm-sem-property":
     { fontWeight: "650" },

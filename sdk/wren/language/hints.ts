@@ -28,7 +28,7 @@
 //     literal (`"…"`, `12`, `[…]`, `{…}`, `true`).
 
 import type { Token } from "../outline.ts";
-import { positionOf, type UnitScopes } from "./scopes.ts";
+import { positionOf, trailingBlock, type UnitScopes } from "./scopes.ts";
 import { WREN_KEYWORDS, type IndexOccurrence } from "./symbols.ts";
 import type {
   InlayHint,
@@ -191,7 +191,7 @@ export function inlayHints(
         if (close < 0) continue;
         const args = argumentsOf(tokens, k + 1, close);
         if (args.length === 0) continue;
-        const block = tokens[close + 1]?.text === "{" ? 1 : 0;
+        const block = trailingBlock(tokens, close) ? 1 : 0;
         const arity = args.length + block;
         // What is called: a member of the value before the dot, or of this.
         let candidates: readonly { owner: LangClass; member: LangMember }[] | null = null;

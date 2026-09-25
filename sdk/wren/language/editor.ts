@@ -20,6 +20,7 @@ import {
   effect,
   openQuickOpen,
   signal,
+  untrack,
   type CodeEditor,
   type CodeEditorDiagnostic,
   type CodeEditorTextEdit,
@@ -239,6 +240,9 @@ export function symbolPalette(opts: {
 
 /** How long the caret rests before its symbol's occurrences are marked. */
 const HIGHLIGHT_DELAY_MS = 60;
+/** How soon after an edit completion's names are gathered again: short
+ *  enough that a name just declared is offered by the time it is typed. */
+const COMPLETION_DELAY_MS = 80;
 /** How long typing rests before the service's diagnostics are asked again:
  *  long enough that a half-typed name (`button1.te`) is not flagged
  *  mid-word. */
@@ -347,12 +351,19 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
   // (one unit's index — cheap), shown with the app's own marks.
   const own = signal<readonly LangDiagnostic[]>([]);
   let diagnosticsTimer: ReturnType<typeof setTimeout> | null = null;
+  let decorateTimer: ReturnType<typeof setTimeout> | null = null;
   function scheduleDiagnostics(delay = DIAGNOSTICS_DELAY_MS): void {
     if (diagnosticsTimer) clearTimeout(diagnosticsTimer);
     diagnosticsTimer = setTimeout(() => {
       diagnosticsTimer = null;
       own.set(service.diagnostics(unit));
-      decorate();
+      // Its own task: the unit's index is warm, and neither task alone holds
+      // the thread long on a long module.
+      if (decorateTimer) clearTimeout(decorateTimer);
+      decorateTimer = setTimeout(() => {
+        decorateTimer = null;
+        decorate();
+      }, 0);
     }, delay);
   }
 
@@ -462,7 +473,12 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
   // (the selection's lines, for Extract Method), a menu of what applies.
   if (!prompt) {
     editor.codeActions([]);
-    effect(() => void editor.codeActions(service.fixableLines(unit, own.get())));
+    // Lightbulbs follow the diagnostics, not every keystroke: the service
+    // reads the program, which would make this effect re-run per edit.
+    effect(() => {
+      const list = own.get();
+      untrack(() => editor.codeActions(service.fixableLines(unit, list)));
+    });
   }
   editor.onCodeActionClick((line, bounds) =>
     showActionsMenu({ from: { line, col: 1 }, to: { line, col: 1 } }, bounds.left, bounds.bottom),
@@ -664,7 +680,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     const view: MenuItem[] = [
       { separator: true },
       toggle("Semantic Colors", "colors-swatch", prefs.semanticColors),
-      toggle("Parameter Name Hints", "comment-text", prefs.parameterHints),
+      toggle("Parameter Name Hints", "wrench-label", prefs.parameterHints),
       toggle("Type Hints", "info-box", prefs.typeHints),
     ];
     // A prompt keeps its quick fixes (no refactorings) and the project's
@@ -677,14 +693,33 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
   editor.own(() => {
     if (highlightTimer) clearTimeout(highlightTimer);
     if (diagnosticsTimer) clearTimeout(diagnosticsTimer);
+    if (decorateTimer) clearTimeout(decorateTimer);
+    if (completionTimer) clearTimeout(completionTimer);
     offEscape?.();
     offCompletionEscape?.();
     note?.close();
   });
 
-  // Completion: the service's scope for this unit (it re-reads the project,
-  // so this effect follows every edit and the library's late load).
-  effect(() => void editor.completions(service.completionScope(unit)));
+  // Completion: the service's scope for this unit, asked again shortly after
+  // each edit and when the library lands. Asked per keystroke, a long
+  // module's scope (thousands of names) was the biggest cost of typing.
+  let completionTimer: ReturnType<typeof setTimeout> | null = null;
+  function scheduleCompletions(): void {
+    if (completionTimer) clearTimeout(completionTimer);
+    completionTimer = setTimeout(() => {
+      completionTimer = null;
+      editor.completions(service.completionScope(unit));
+    }, COMPLETION_DELAY_MS);
+  }
+  editor.onChange(() => scheduleCompletions());
+  // Now, and again when the library lands (as diagnostics do: once it is
+  // in, the effect reads nothing and never runs again).
+  let completionLibrary = false;
+  effect(() => {
+    if (completionLibrary) return;
+    completionLibrary = service.classNamed("Object") !== null;
+    untrack(() => editor.completions(service.completionScope(unit)));
+  });
 
   // ── Hover: a stopped program's value, else what the name is ────────────
   editor.dataTips(true);

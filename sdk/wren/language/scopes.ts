@@ -276,6 +276,14 @@ export function positionOf(scopes: UnitScopes, offset: number): { line: number; 
   return { line: lo + 1, col: offset - scopes.lineStarts[lo]! + 1 };
 }
 
+/** Whether the call closing at token `close` takes a block argument: a
+ *  `{` right after the `)`, on the same line — on the next line it is a
+ *  block statement of its own. */
+export function trailingBlock(tokens: readonly Token[], close: number): boolean {
+  const next = tokens[close + 1];
+  return next?.text === "{" && next.line === tokens[close]!.line;
+}
+
 /** The index of the first token starting at or after `offset`
  *  (`tokens.length` when none does). */
 export function tokenIndexFrom(tokens: readonly Token[], offset: number): number {

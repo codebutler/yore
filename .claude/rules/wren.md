@@ -300,10 +300,64 @@ index alone brought up to date) and the resolver.
   menu row always works); a compile error (`Variable is used but not
   defined`) has no lightbulb — Add Import is offered at the caret instead.
 
+## Semantic colouring and inlay hints (slice 6)
+
+- **Semantic tokens** are `service.semanticTokens(unit)`
+  (`sdk/wren/language/semantic.ts`): every identifier the symbol index
+  resolved, classified by its KEY and the class it names — never by
+  re-tokenizing or a second resolver. Types: `class`, `method` (a
+  constructor is a static method), `property` (getter, setter, constant),
+  `field` (`__x` carries `static`), `parameter`, `variable`, `object` (a
+  provider's control), `module` (an import's path string). Modifiers:
+  `declaration`, `static`, `library` (not the program's), `binding` (a
+  generated class — `LangClass.binding` — or a `foreign` member), `imported`
+  (a class with a `module`), `deprecated`. A `send:` the index could not
+  resolve gets NO token: the syntax colour stands rather than a guess. So a
+  local named like a class reads as a local, and an imported binding (dotted
+  underline) differs from the program's class.
+- **`#deprecated`** (or `#deprecated = "Use load"`) above a class or member
+  is Wren's own attribute syntax: the outline carries attributes
+  (`OutlineMember.attributes`, `OutlineClass.attributes` — they were parsed
+  as bogus members before), `LangMember`/`LangClass.deprecated` hold the
+  text, hover says it, and every use is struck through. The binding
+  generator has no `@deprecated` yet: nothing generated is deprecated, so
+  add it with the first binding that is.
+- **Inlay hints** are `service.inlayHints(unit, { parameters, types })`
+  (`sdk/wren/language/hints.ts`), on the STRICT query diagnostics use:
+  parameter names before arguments at calls into a known signature, and a
+  `var`'s (or `for` variable's) class after its name. Left out, on purpose
+  (each read as noise on the shipped samples): an argument already spelled
+  like the parameter (a variable, `_field`, `r.height`, `a[0]`,
+  `item["cents"]`), a one-argument call unless the argument is a bare
+  `true`/`false`/`null`/number, an unnamed parameter (a core `_`), a block
+  or map literal argument, a counting loop's variable, and a type the line
+  spells (`Contact.new(…)`, a literal).
+- **UI** (`wireCodeLanguage`): both are asked in their own task right after
+  the diagnostics (300 ms after typing rests); between asks the marks and
+  hints follow the edits. A prompt gets colours, never hints. Three
+  desktop-wide toggles (`sdk/wren/language/editor-prefs.ts`, localStorage
+  `yore.wren.semanticColors` / `inlayParameterNames` / `inlayTypes`, all on
+  by default) are checkable rows in the Code menu of every Wren editor; a
+  toggle reaches open editors at once.
+- **Palette** (`code-editor-vendor.ts`): seven colour tokens cannot give nine
+  kinds nine hues, so hue carries the four that matter most — class/module
+  (accent+danger), method (warn), field (share), property/control (accent,
+  close to the foreground in the dark theme) — and style carries the rest:
+  italic for parameters and the class side, heavier declarations, a dotted
+  underline for the host's, a line through deprecated. Locals keep the
+  foreground.
+- **Perf:** a 2000-line unit re-indexes in ~20 ms after an edit, classifies
+  in ~2 ms and hints in ~8 ms; typing in Scribe on it shows no long task
+  (the base was ~3.3 s a keystroke — see the blog post of this slice for
+  the kernel and outline fixes that made it so). `semantic.test.ts` carries
+  the check.
+- **Debug:** `yore.wren.langDebug` adds `semanticTokens` and `inlayHints`
+  lines (count, ms).
+
 ## The symbol index — references, rename, and what comes next
 
 Find All References and Rename Symbol (and the later LSP-parity slices:
-signature help, document highlight, diagnostics and next semantic colouring) stand
+signature help, document highlight, diagnostics and semantic colouring) stand
 on ONE project-wide index, `sdk/wren/language/symbols.ts`, built from the
 service's own resolver (an `IndexHost` it hands in), so references can never
 disagree with hover or Go to Definition. Query it through the service:

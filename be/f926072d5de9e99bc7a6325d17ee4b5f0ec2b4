@@ -1,0 +1,31 @@
+sdk/system/notify.ts
+  s_1e639fb36e2314::t_2e05c2dac0516f 42-44,141-145,147,150,157,222-224,230-232,236,238-242,246,263,268,274
+sdk/wren/generated/system/notify/host.ts
+  s_1e639fb36e2314::t_679991cecd1dbc 39-49,53-63
+js/apps/solitaire/index.ts
+  s_1e639fb36e2314::t_d5462a8d1ceed1 119-124
+sdk/wren/generated/system/notify/Notify.ts
+  s_1e639fb36e2314::t_679991cecd1dbc 19-26,31,35-41
+shell/tray/yorenet.ts
+  s_1e639fb36e2314::t_d5462a8d1ceed1 160-162,186-188
+docs/wren/SIGNATURES.md
+  s_1e639fb36e2314::t_679991cecd1dbc 316-317,319-320
+shell/desktop/index.ts
+  s_1e639fb36e2314::t_d5462a8d1ceed1 400-401
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "bef926072d5de9e99bc7a6325d17ee4b5f0ec2b4",
+  "prompts": {},
+  "sessions": {
+    "s_1e639fb36e2314": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6430d129-b616-4a7f-89a5-4b41c8b209a0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

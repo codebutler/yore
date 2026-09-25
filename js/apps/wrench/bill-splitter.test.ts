@@ -168,7 +168,9 @@ System.print([b.tipCents, b.total])`);
         expect(Math.abs(shares[i]!.items - exact)).toBeLessThanOrEqual(bill.items.length);
       });
     });
-  });
+    // 500 bills through the VM is the point: 0.43 s on a 2-CPU replica, up to
+    // 6.4 s with eight busy loops beside it (CI shares its CPUs, #1098).
+  }, 15_000);
 
   test("fixed amounts that don't add up are refused, by name", async () => {
     vm.reset();

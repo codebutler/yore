@@ -1,12 +1,13 @@
 // The New Project dialog's body — widgets only. Four tabs over one icon-grid
 // shape: New (templates), Examples (the shipped samples), Existing (the
-// system folder view, browsing for a .wrench) and Recent (the document
+// browsed folder, a .wrench to pick) and Recent (the document
 // window's recents). index.ts opens it in the system dialog and acts on the
 // choice (new-project.ts).
 
 import {
   Box,
   Checkbox,
+  FileTile,
   Icon,
   IconGrid,
   IconGridLabel,
@@ -16,28 +17,43 @@ import {
   TabbedPane,
   ToolButton,
   computed,
+  dangerColor,
   effect,
   signal,
   foregroundColor as fg,
+  type FileTileSync,
   type KeyStrokeSample,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { createFolderView } from "../../folder-view.ts";
+import { getSyncStatus, subscribeSyncStatus } from "../../folder-sync/index.ts";
+import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../icon-glyph.ts";
 import type { SampleEntry, TemplateEntry } from "./sample-catalog.ts";
 import {
   NEW_PROJECT_TABS,
   existingStartFolder,
+  existingTiles,
   parentFolder,
+  type ExistingEntry,
   type NewProjectChoice,
   type NewProjectTab,
   type RecentRow,
 } from "./new-project.ts";
+
+/** A folder listing's entry as the Existing tab draws it: the VFS entry's
+ *  own icon fields, and whether it is a shared folder. */
+export interface ExistingListEntry extends ExistingEntry {
+  readonly icon?: unknown;
+  readonly iconImg?: string;
+  readonly shared?: boolean;
+}
 
 export interface NewProjectBodyOpts {
   readonly templates: readonly TemplateEntry[];
   readonly samples: readonly SampleEntry[];
   readonly recents: readonly RecentRow[];
   readonly showAtStartup: boolean;
+  /** The Existing tab's listing of a folder. */
+  readonly listFolder: (path: string) => Promise<readonly ExistingListEntry[]>;
   /** A double-click, or Enter on a tile: open the choice now. */
   readonly onOpen: () => void;
   /** The choice Open would act on changed (null: nothing to open). */
@@ -171,32 +187,93 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
       : "";
   });
 
-  // ── Existing: the system folder view, .wrench files selectable ────────
+  // ── Existing: an icon grid over the browsed folder, .wrench selectable ─
+  // A fresh grid per listing, so each folder opens scrolled to the top.
   const folder = signal(existingStartFolder(opts.recents));
-  const folderView = createFolderView({
-    path: folder.get(),
-    viewMode: "icons",
-    selectableTypes: ["wrench"],
-    acceptFolders: false,
-    readOnly: true,
-    onOpen: (entry) => {
-      if (entry.type === "folder") {
-        folderView.navigate(entry.path);
-        return;
-      }
-      if (entry.type !== "wrench") return;
-      choices.existing.set({ kind: "file", path: entry.path });
-      opts.onOpen();
-    },
-    onSelectionChange: (paths) => {
-      const [path] = paths;
-      choices.existing.set(path ? { kind: "file", path } : null);
-    },
-    onListChange: () => {
-      folder.set(folderView.currentPath());
-      choices.existing.set(null);
-    },
+  const folderGridFor = () => new IconGrid().ariaLabel("existing projects");
+  let folderGrid = folderGridFor();
+  const folderHost = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .child(folderGrid)
+    .onKeyStroke((sample) => arrowKeys(folderGrid, sample));
+  let folderFocused = false;
+  folderHost.onFocusChange((focused) => {
+    folderFocused = focused;
   });
+  let listing = 0;
+  async function browse(path: string): Promise<void> {
+    const generation = ++listing;
+    let entries: readonly ExistingListEntry[] = [];
+    let error: unknown = null;
+    try {
+      entries = await opts.listFolder(path);
+    } catch (e) {
+      error = e;
+    }
+    if (generation !== listing) return;
+    const grid = folderGridFor();
+    if (error !== null) {
+      grid.child(
+        new Span()
+          .p(12)
+          .color(dangerColor())
+          .uiFont()
+          .selectable()
+          .text(`Cannot list ${path}: ${error instanceof Error ? error.message : String(error)}`),
+      );
+    }
+    for (const tile of existingTiles(entries)) {
+      const { entry } = tile;
+      grid.tile(folderTile(entry, tile.title), {
+        id: entry.path,
+        selectable: tile.selectable,
+        dimmed: tile.dimmed,
+        configure: (widget) => widget.w(80),
+        onOpen: () => {
+          if (entry.type === "folder") {
+            void browse(entry.path);
+            return;
+          }
+          if (entry.type !== "wrench") return;
+          choices.existing.set({ kind: "file", path: entry.path });
+          opts.onOpen();
+        },
+      });
+    }
+    grid.onSelectionChange((ids) => {
+      const [id] = ids;
+      choices.existing.set(id ? { kind: "file", path: id } : null);
+    });
+    const refocus = folderFocused;
+    const previous = folderGrid;
+    folderGrid = grid;
+    folderHost.replaceChildren([grid]);
+    previous.dispose();
+    folder.set(path);
+    choices.existing.set(null);
+    if (refocus) grid.focus();
+  }
+  // The file manager's icon-view tile, badges and content-type upgrade
+  // included.
+  function folderTile(entry: ExistingListEntry, title: string): Widget {
+    const sync = (state: string): FileTileSync =>
+      state === "syncing-up" ? "up" : state === "syncing-down" ? "down" : null;
+    const tile = new FileTile(glyphForEntry(entry), title, {
+      isAlias: entry.type === "alias" || entry.type === "shortcut",
+      isShared: entry.shared === true,
+      syncing: sync(getSyncStatus(entry.path)),
+    });
+    tile.own(
+      subscribeSyncStatus((path, state) => {
+        if (path === entry.path) tile.syncing(sync(state));
+      }),
+    );
+    upgradeGlyphSpecWhenDetected(entry, (spec) => tile.spec(spec));
+    return tile;
+  }
+  void browse(folder.get());
   const up = new ToolButton()
     .icon("arrow-up")
     .tooltip("Up one folder")
@@ -204,24 +281,8 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     .bindDisabled(computed(() => parentFolder(folder.get()) === null))
     .onClick(() => {
       const parent = parentFolder(folder.get());
-      if (parent) folderView.navigate(parent);
+      if (parent) void browse(parent);
     });
-  const folderHost = new Box()
-    .flexCol()
-    .grow()
-    .minH(0)
-    .onKeyStroke((sample) => {
-      if (sample.kind !== "down" || sample.composing) return;
-      const handled = folderView.handleArrowKey({
-        key: sample.key,
-        shiftKey: sample.shift,
-        ctrlKey: sample.ctrl,
-        altKey: sample.alt,
-        metaKey: sample.meta,
-      });
-      return handled ? ({ type: "consume" } as const) : undefined;
-    });
-  folderView.mountInto(folderHost);
   const existingPane = new Box()
     .flexCol()
     .grow()
@@ -282,7 +343,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
         ? sampleGrid
         : value === "recent"
           ? recentList
-          : folderHost;
+          : folderGrid;
 
   let startup = opts.showAtStartup;
   const startupBox = new Checkbox("Show this dialog at startup", startup);
@@ -314,7 +375,8 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     dispose: () => {
       stop();
       stopFocus();
-      folderView.destroy();
+      listing++;
+      folderGrid.dispose();
     },
   };
 }

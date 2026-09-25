@@ -866,6 +866,14 @@ platform at boot. The document menu's Undo/Redo rows use them.
   not inside a grid container, so it stays on icon-tile.js's exported `wire*`
   helpers directly. `js/folder-view.js`'s icon mode is the reference
   consumer, shared by Filer and the file picker),
+  `FileTile` (the content of one icon-view tile: a file's `Glyph` over its
+  `IconGridLabel` name, with the alias/shared/syncing badges, `.spec()` for
+  the content-type upgrade, `.syncing("up" | "down" | null)` and
+  `.beginRename()`. The caller resolves the glyph and badges (glyphForEntry,
+  the VFS, folder-sync) and places the tile in an `IconGrid` with
+  `configure: (t) => t.w(80)`. Filer's icon mode and Wrench's New Project
+  Existing tab draw it — use it for any file grid instead of re-spelling the
+  28/24 glyph + 76px label recipe),
   `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
   scrolling single-select list — cards, terminal's remote picker; one Tab
   stop whose rows never take focus: a click focuses the list, and the same

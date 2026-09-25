@@ -79,6 +79,10 @@ const light = [
   ["bun", ["scripts/check-sharedjs-dom.mjs"]],
   ["bun", ["scripts/check-vnet-route-names.mjs"]],
   ["bun", ["scripts/check-workflow-paths.mjs"]],
+  // The TypeScript tree reorganization (docs/superpowers/plans/2026-09-24-ts-tree-reorg.md).
+  ["bun", ["scripts/check-public-imports.mjs"]],
+  ["bun", ["scripts/check-layer-direction.mjs"]],
+  ["bun", ["scripts/migrate-tree.mjs", "--check"]],
 ];
 
 // availableParallelism() honours container CPU quotas and affinity; cpus()

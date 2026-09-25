@@ -10,9 +10,16 @@
 //     leading `_`, or — an approved exception only — `@wren-hidden`: not
 //     generated. TypeScript's own visibility is the rule: a TypeScript app
 //     and a Wren script see the same public API;
-//   - a re-export (`export { x } from "./y.ts"`): not a member of this
-//     module's service. A service is its own file's declarations;
-//   - a file under an `internal/` directory: never read (plumbing);
+//   - a re-export of another PUBLIC module (`export { x } from "./y.ts"`):
+//     not a member of this module. A service is its own file's declarations,
+//     so nothing is generated twice;
+//   - a re-export from a file under an `internal/` directory: a member of
+//     THIS module, exactly as if declared here (plan 2026-09-24-ts-tree-reorg
+//     § 0: "a class assembled from several files is one public file that
+//     re-exports its internals"). A re-exported class's Wren module is the
+//     re-exporting file's; a class under internal/ that a member reaches
+//     without any public file re-exporting it is an error;
+//   - a file under an `internal/` directory: never read as a module;
 //   - a function (declaration, or a const bound to one): a static member of
 //     the module's service class (`@wren-service <Name>`);
 //   - a const of a string/number/boolean literal type: a static constant;
@@ -104,6 +111,13 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
   const checker = program.getTypeChecker();
   const problems: string[] = [];
   const rel = (sf: ts.SourceFile) => relative(root, sf.fileName).replaceAll("\\", "/");
+  /** A declaration in a file under an `internal/` directory. */
+  const isInternal = (decl: ts.Declaration) =>
+    rel(decl.getSourceFile()).split("/").slice(0, -1).includes("internal");
+  /** A class re-exported from internal/ → the public file that re-exports it. */
+  const homes = new Map<ts.Declaration, string>();
+  /** A class → the file whose Wren module it is in. */
+  const classHome = new Map<ClassBuilder, string>();
 
   // ── JSDoc ──────────────────────────────────────────────────────────────
 
@@ -475,6 +489,13 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     const file = rel(decl.getSourceFile());
     const tsName = (decl as ts.NamedDeclaration).name?.getText() ?? "";
     const where = `${file}: ${tsName}`;
+    const home = homes.get(decl) ?? file;
+    if (isInternal(decl) && !homes.has(decl)) {
+      problems.push(
+        `${where}: a member's type reaches this class under internal/, and no public module re-exports it; export it from the area's public file.`,
+      );
+      return null;
+    }
     const tags = tagsOf(decl, "class", where);
     if (tags.hidden) {
       problems.push(
@@ -508,7 +529,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       kind,
       declaration: isClass ? "class" : "interface",
       file,
-      module: wrenModulePath(file),
+      module: wrenModulePath(home),
       ...documented(docOf(jsDocs(decl)), where),
       fields: [],
       props: [],
@@ -518,6 +539,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     };
     claimName(ir.name, file);
     classes.set(decl, ir);
+    classHome.set(ir, home);
     // Members are read after every class is registered (types may refer
     // back to this one).
     pendingClasses.push(() => fillClass(ir, decl, members));
@@ -830,6 +852,29 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
 
   const modules = new Map<string, { file: string; service: ServiceIR | null; sf: ts.SourceFile }>();
 
+  // Classes a public module re-exports from internal/ live in that module.
+  // Read before any class is built: a member's type may reach one first.
+  for (const file of files) {
+    const sf = program.getSourceFile(join(root, file));
+    const moduleSym = sf && checker.getSymbolAtLocation(sf);
+    for (const exp of moduleSym ? checker.getExportsOfModule(moduleSym) : []) {
+      if (!(exp.flags & ts.SymbolFlags.Alias)) continue;
+      const decl = checker.getAliasedSymbol(exp).declarations?.[0];
+      if (
+        !decl ||
+        !isInternal(decl) ||
+        !(ts.isClassDeclaration(decl) || ts.isInterfaceDeclaration(decl))
+      )
+        continue;
+      const had = homes.get(decl);
+      if (had && had !== file)
+        problems.push(
+          `${rel(decl.getSourceFile())}: ${exp.name} is re-exported by both ${had} and ${file}.`,
+        );
+      else homes.set(decl, file);
+    }
+  }
+
   for (const file of files) {
     const sf = program.getSourceFile(join(root, file));
     if (!sf) {
@@ -855,8 +900,9 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       const decls = sym.declarations ?? [];
       const decl = decls[0];
       if (!decl) continue;
-      // A re-export belongs to the module that declares it.
-      if (decl.getSourceFile() !== sf) continue;
+      // A re-export of a public module belongs to the module that declares
+      // it; one from internal/ is this module's own (see the header).
+      if (decl.getSourceFile() !== sf && !isInternal(decl)) continue;
       const where = `${file}: ${exp.name}`;
       if (ts.isInterfaceDeclaration(decl) || ts.isTypeAliasDeclaration(decl)) continue;
       const site: TagSite = ts.isClassDeclaration(decl) ? "class" : "member";
@@ -950,7 +996,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     return m;
   };
   for (const { file, service } of modules.values()) moduleFor(file).service = service;
-  for (const cls of classes.values()) moduleFor(cls.file).classes.push(cls);
+  for (const cls of classes.values()) moduleFor(classHome.get(cls) ?? cls.file).classes.push(cls);
   for (const m of out.values()) {
     const cls = m.service && m.classes.find((c) => c.name === m.service!.name);
     if (cls && m.service) {

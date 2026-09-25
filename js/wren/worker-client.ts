@@ -282,7 +282,11 @@ export async function createWorkerVM(
       ? {
           end() {
             if (!clock.notResponding() || !worker) return;
-            Atomics.store(words, ABORT, 1);
+            // The worker runs interprets in order, so the oldest timed one is
+            // the one computing. Its tag is its request id + 1 (vm-worker.ts).
+            const running = timed.values().next();
+            if (running.done) return;
+            Atomics.store(words, ABORT, running.value + 1);
           },
           wait: () => clock.wait(),
           notResponding: () => clock.notResponding(),

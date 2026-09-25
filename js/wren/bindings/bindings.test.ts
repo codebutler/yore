@@ -97,11 +97,12 @@ describe("compile gate", () => {
   });
 
   // Eighteen VM boots (a warm-up and five samples of three kinds, twelve of
-  // them in workers) take ~1 s here but went past bun's 5 s default on the xs
-  // runner, where a worker boot is ~430 ms. Where nothing is asserted there
-  // is nothing for a median to protect, so CI takes one sample of each (six
-  // boots, four workers: 1.1 s measured under a 2-CPU `--parallel=4` replica
-  // where the old test hit 5 s) and the timeout leaves room for a slower host.
+  // them in workers) take ~1 s here but went past bun's 5 s default on CI,
+  // whose runner shares its CPUs with the e2e emulators (#1098). Where
+  // nothing is asserted there is nothing for a median or a warm-up to
+  // protect: CI boots one worker VM, cold, that imports every generated
+  // module (the main thread's is the test above), and logs it. Six boots
+  // took 7.2 s with eight busy loops beside a 2-CPU replica; one takes ~3 s.
   const SAMPLES = ASSERT_BOOT_TIME ? 5 : 1;
   test(`worker boot within ${BOOT_BUDGET_MS} ms`, async () => {
     const emitRuns = ASSERT_BOOT_TIME ? 100 : 10;
@@ -115,7 +116,7 @@ describe("compile gate", () => {
     const boot = async (thread: "main" | "worker", all: boolean) => {
       const times: number[] = [];
       // One warm-up: the first VM in the process pays wasm instantiation.
-      (await createVM({ stdlib: true, thread })).dispose();
+      if (ASSERT_BOOT_TIME) (await createVM({ stdlib: true, thread })).dispose();
       for (let i = 0; i < SAMPLES; i++) {
         const t0 = performance.now();
         const vm = await createVM({ stdlib: true, thread });
@@ -125,20 +126,24 @@ describe("compile gate", () => {
       }
       return times.sort((a, b) => a - b)[Math.floor(SAMPLES / 2)]!;
     };
+    const workerAll = await boot("worker", true);
+    if (!ASSERT_BOOT_TIME) {
+      console.log(
+        `[wren-bindings] emit ${emitMs.toFixed(3)} ms; one cold worker boot importing every module ${workerAll.toFixed(1)} ms`,
+      );
+      return;
+    }
     const main = await boot("main", false);
     const worker = await boot("worker", false);
-    const workerAll = await boot("worker", true);
     console.log(
-      `[wren-bindings] emit ${emitMs.toFixed(3)} ms; boot ${SAMPLES > 1 ? "median" : "one sample"} ` +
+      `[wren-bindings] emit ${emitMs.toFixed(3)} ms; boot median ` +
         `main ${main.toFixed(1)} ms, worker ${worker.toFixed(1)} ms, ` +
         `worker importing every module ${workerAll.toFixed(1)} ms`,
     );
-    if (ASSERT_BOOT_TIME) {
-      expect(worker).toBeLessThan(BOOT_BUDGET_MS);
-      expect(main).toBeLessThan(BOOT_BUDGET_MS);
-      expect(workerAll).toBeLessThan(BOOT_BUDGET_MS);
-    }
-  }, 10_000);
+    expect(worker).toBeLessThan(BOOT_BUDGET_MS);
+    expect(main).toBeLessThan(BOOT_BUDGET_MS);
+    expect(workerAll).toBeLessThan(BOOT_BUDGET_MS);
+  }, 15_000);
 });
 
 describe("readers", () => {

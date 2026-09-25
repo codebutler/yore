@@ -354,30 +354,27 @@ jobs:
       #   keyed-prefix-slaac key-derived RA + self-divert HTTP to the host /128 (L10)
       #   keyed-lan-cross-pc two browser contexts, live divert claim + echo splice (L10)
       #
-      # @MB is each scenario's peak memory (anonymous RSS of its whole process
-      # tree, browser included), measured on an arm64 noble replica and rounded
-      # up; run-parallel starts a job only while the running ones fit in the
-      # container's memory.max (4500 MiB here). The two QEMU scenarios are the
-      # heavy ones (~2 GB each: a 512 MB guest plus a 500 MB TB cache). The
-      # summary prints each job's measured peak and flags one that outgrows
-      # its number — raise it then. (#1098: four at once needed ~6 GB, and the
-      # memcg OOM killer took the step with exit 137.)
+      # run-parallel budgets memory as well as cores: each scenario's measured
+      # peak is in scripts/e2e/memory-estimates.mjs (beside the scripts, since
+      # pull_request_target runs main's copy of this file for every PR), and a
+      # job starts only while the running ones fit in the container's
+      # memory.max (4500 MiB here). The summary prints each job's peak.
       - name: Machines/vnet e2e suite (parallel)
         env:
           SHOT_DIR: shots
         run: |
           node scripts/e2e/run-parallel.mjs \
-            "guest-services@1000=node scripts/e2e/machines-guest-services.mjs 8931" \
-            "qemu-vnet@2200=node scripts/e2e/qemu-vnet.mjs 8931" \
-            "v86-mouse-abs@1000=node scripts/e2e/v86-mouse-abs.mjs 8931" \
-            "tinyemu-ctl@800=node scripts/e2e/tinyemu-ctl.mjs 8931" \
-            "v86-clipboard@1100=node scripts/e2e/v86-clipboard.mjs 8931" \
-            "qemu-audio@2300=node scripts/e2e/qemu-audio.mjs 8931" \
-            "tinyemu-9p@800=node scripts/e2e/tinyemu-9p.mjs 8931" \
-            "v86-vsock@1000=node scripts/e2e/v86-vsock.mjs 8931" \
-            "v86-audio@600=node scripts/e2e/v86-audio.mjs 8931" \
-            "keyed-prefix-slaac@400=node scripts/e2e/keyed-prefix-slaac.mjs 8931" \
-            "keyed-lan-cross-pc@700=node scripts/e2e/keyed-lan-cross-pc.mjs 8931"
+            "guest-services=node scripts/e2e/machines-guest-services.mjs 8931" \
+            "qemu-vnet=node scripts/e2e/qemu-vnet.mjs 8931" \
+            "v86-mouse-abs=node scripts/e2e/v86-mouse-abs.mjs 8931" \
+            "tinyemu-ctl=node scripts/e2e/tinyemu-ctl.mjs 8931" \
+            "v86-clipboard=node scripts/e2e/v86-clipboard.mjs 8931" \
+            "qemu-audio=node scripts/e2e/qemu-audio.mjs 8931" \
+            "tinyemu-9p=node scripts/e2e/tinyemu-9p.mjs 8931" \
+            "v86-vsock=node scripts/e2e/v86-vsock.mjs 8931" \
+            "v86-audio=node scripts/e2e/v86-audio.mjs 8931" \
+            "keyed-prefix-slaac=node scripts/e2e/keyed-prefix-slaac.mjs 8931" \
+            "keyed-lan-cross-pc=node scripts/e2e/keyed-lan-cross-pc.mjs 8931"
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4

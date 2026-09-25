@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-09-23T18:05:00Z</updated>
+  <updated>2026-09-24T22:04:24Z</updated>
+  <entry>
+    <title>Retiring BoxedWine: 20,000 lines, one engine</title>
+    <id>2026-09-24-retiring-boxedwine</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-24-retiring-boxedwine.md"/>
+    <published>2026-09-24T22:04:24Z</published>
+    <updated>2026-09-24T22:04:24Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wine"/>
+    <category term="cleanup"/>
+    <category term="emulation"/>
+    <category term="architecture"/>
+    <summary>Yore&#39;s Wine app had two engines. BoxedWine ran real Wine 11 and was too slow and too heavy to live with, so we removed it. Wine now runs only on wine-assembly. This post covers what came out and how we checked that nothing still depended on it.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01QXg14qsQQ6YuuAXPZw2o6D" title="Session"/>
+    <content type="text/markdown" src="2026-09-24-retiring-boxedwine.md"/>
+  </entry>
   <entry>
     <title>Every click went to the desktop: Chrome changed how canvas children hit-test</title>
     <id>2026-09-23-canvas-children-stopped-taking-clicks</id>

@@ -1,0 +1,432 @@
+sdk/platform/renderer/slide-contract.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 8-9,40-41,44,129-132
+sdk/platform/slide-object-dom.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 9-21,114,116
+sdk/wren/generated/std/color/Color.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-127
+sdk/wren/runtime/control-host.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 28,187-188,190,193,196-197
+sdk/wren/language/editor-prefs.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-54
+apps/wrench/props.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 19,449-451
+apps/dosbox/engine.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 24,32
+sdk/wren/language/editor.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 23,46,243-245,253,354,360-366,369-412,476-481,667-685,687-690,696-697,703-722
+sdk/wren/outline.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 55-91
+sdk/wren/language/types.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 67-71,99-103,489-549
+apps/settings-screensaver/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 27
+apps/pipes/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 11
+apps/egg/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+sdk/system/awareness-structural.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 3-4
+sdk/wren/language/scopes.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 229-231,233,279-285
+  s_b3f84e55ef458b::t_48156f31a2b404 286-287
+apps/conway/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 7
+apps/settings-yorenet/server-view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+sdk/wren/runtime/run-view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 34,204
+sdk/wren/runtime/runtime.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 100,1036,1038
+apps/buzz/chat-room-view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1,20-21,75,82,204-207,296-298
+apps/flying-toasters/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 11
+sdk/wren/runtime/print-view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 30,50
+apps/burst/burst-window.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 46,429-431
+sdk/wren/runtime/test-run.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 12,336,505
+sdk/gui/internal/widgets/property-grid.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 309-332
+apps/butler/proactive.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 8
+apps/hud-grid/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 4-5
+.claude/rules/gui-apps.md
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 780-784,830-838,984-992
+apps/stickies/stickies-window.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 20
+apps/buzz/scripts/menu.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+sdk/wren/runtime/form-model.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 155-169,241-255
+apps/wrench/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 93,374-377,1119,1121,1135,1232-1233,1237-1250
+  s_b3f84e55ef458b::t_d5ca0c6e5bdda7 1251-1252
+sdk/platform/rich-text.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 74-81,467-484,570-597
+  s_b3f84e55ef458b::t_758ad400a13e6e 598-599
+sdk/wren/bindings/roundtrip.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 142,150-152,265
+CLAUDE.md
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 48,76,78,93,97
+apps/starfield/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 8
+sdk/wren/generated/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 5,19
+sdk/wren/runtime/form-model.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 31,1009,1013-1046,1092,1096-1106,1156,1158,1196,1198
+sdk/platform/renderer/vector-canvas-contract.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 8-17,19,29,33,44,49,183
+sdk/wren/reference.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 709-712
+apps/help/wren-store.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 17
+apps/mail/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1,46-56
+apps/wrench/samples/minesweeper.wrench
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 101,152
+apps/slide/slide-adapter.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 161-163
+apps/chirp/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+apps/executor/rootless-window.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+apps/wrench/samples/tic-tac-toe.wrench
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 233-234
+sdk/platform/renderer/css-color.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-67
+sdk/platform/vector-canvas-surface.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 8,19,56-105,242,388,432,500,521,549,701-703
+sdk/system/appearance.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-15
+apps/wrench/semantic.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-122
+sdk/system/environment.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-7
+sdk/wren/gen/ir.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 13,70-72,109-110
+apps/mandelbrot/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1,24
+sdk/wren/generated/std/color/host.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-64
+sdk/wren/language/symbols.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 106-108,1118
+sdk/wren/runtime/prelude.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 315-316,320-321,323,325-328,330-332,371-372,374-375,377-378
+sdk/wren/gen/program.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 251,541,605,629,632,684-685,703-718,1030
+apps/amp/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1,51
+sdk/wren/runtime/controls/drawing.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 27-29
+apps/slide/slide-adapter.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 6,66-67,71-72
+apps/omnia/content.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 24
+sdk/platform/code-editor.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 116-118,292-293
+apps/calendar/views/month.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+apps/slide/slide-design-view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 21-22,35-36,52,96,107
+apps/tic80/tic80-window.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 33-34
+sdk/system/mail.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 81-114
+apps/tic80/engine.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 37-42,44
+apps/butler/tools.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 165
+apps/burst/render.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 18,20,30-37,40,45-48,60,70-75,281
+apps/scummvm/engine.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 38-44
+apps/scummvm/scummvm-window.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 25-26
+apps/stickies/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+apps/wire/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+sdk/platform/renderer/rich-text-contract.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 6,114-116,130-131
+sdk/platform/renderer/types.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 180-183,244,1137-1141
+sdk/std/color.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 2,21
+apps/omnia/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 43
+apps/buzz/im-window-view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 19-20,73-74,92,99,249-251
+apps/tasks/tray.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 20
+sdk/system/wallpaper.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-8
+sdk/wren/bindings/model.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 194
+sdk/wren/bindings/signatures.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 202-204
+apps/machines/backends/minivmac.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 21
+sdk/wren/language/diagnostics.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 22,255,258-259,371
+sdk/wren/bindings/emit-wren.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 519-520,630
+sdk/platform/code-editor-vendor.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 111-112,245-267,615-664,1073-1074,1109-1110,1373-1436,1661-1662,1824-1825,1907-1908
+apps/cam/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+sdk/wren/generated/host.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 7,21
+apps/classicube/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 20
+sdk/wren/gen/emit-ts.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 168,179-181,452,454-464,489-495,606-610
+sdk/gui/internal/widgets/slide-content.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 35
+sdk/wren/language/signature-highlight.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 321-328
+sdk/wren/language/hints.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-163
+sdk/wren/outline.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 222-230,233-234,258-259,330-353,362,422,482-483,486-491,495,501,505-506,528-529,531-538,545,610-613,641-649,651,659
+sdk/system/awareness.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 2-5,37,53-54
+apps/matrix/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 8
+apps/terminal/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+sdk/wren/language/service.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 34,42,49-50,60-61,73,151-155,178-235,250-255,280,288-289,296,299,673-686,863-865,867-869,1072-1073,1165-1167,1202-1204,1220-1222,1552,1810-1830,1921-1928
+apps/clock/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 31
+apps/crosshair/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 13
+sdk/wren/runtime/controls/appearance.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 6-7,15-54,63
+sdk/wren/runtime/controls/shapes.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 12,20
+apps/page/driver.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 19,29-30,116,223-225,229
+sdk/wren/runtime/controls/drawing.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 10-11,14,63,80,90,121-123,208-209
+apps/installer/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 26
+sdk/wren/runtime/model/form.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 15,90
+sdk/wren/runtime/object-model.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 25
+apps/buzz/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1,34
+sdk/wren/runtime/model/control.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 31,105,194,218-220
+apps/text/share.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 27
+apps/wrench/samples/drag-and-drop.wrench
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 120-121,145,150,160
+sdk/wren/bindings/dispatch.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 395,415-418
+  s_b3f84e55ef458b::t_4515bdb1d070a1 419
+sdk/wren/language/hints.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-245
+apps/wire/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+sdk/wren/runtime/controls/textbox.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 41,131
+apps/doom/doom-window.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 25
+sdk/platform/renderer/code-editor-contract.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 151-193,284-291
+apps/butler/proactive-context.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 3
+apps/bouncing-logo/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 9
+apps/groove/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 28
+apps/calendar/tray.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 21
+apps/machines/vm-view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 20,73-78,121-126
+  s_b3f84e55ef458b::t_2340672710680c 127
+apps/wine/engines/boxed/boxed-driver.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 39
+sdk/system/scripting.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-16
+apps/wrench/samples/analog-clock.wrench
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 42
+sdk/gui/internal/widgets/color-picker-panel.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 36,137-139
+sdk/std/color.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 4-5,15-36,50-53,66-76,86,95-100,104,109,113,115-118,128-134,137,141,145,149,153,157,161,165,169,173,178-251,255,266-279,288-294,315,320
+apps/scribe/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 60
+apps/slide/slide-window.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1,266-268,287,292,877-878,880,1287
+sdk/lib/emscripten.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-16
+apps/butler/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1,33
+apps/dosbox/dosbox-window.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 33
+apps/flick/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 29
+apps/calendar/invites.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 13
+apps/linux/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+docs/wren/SIGNATURES.md
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 9-54,137-139,604-605,614-615,638,640,642-643,645,1019-1022,1035-1036,1047-1048,1080-1081,1117-1118
+.claude/rules/wren.md
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 303-356,360,589-592,639
+apps/executor/mac-volume-backing.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 30
+sdk/wren/generated/std/color/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-13
+sdk/wren/language/semantic.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-150
+shell/main.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 55
+sdk/wren/code-outline-view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 33-36,43,47-52
+apps/tasks/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+sdk/platform/renderer/color-scheme-preview.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-78
+sdk/wren/language/semantic.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-242
+sdk/wren/bindings/define.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 362,384-386,517,526,535,550,658,661-664,667-673
+sdk/wren/runtime/model/color.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-15
+apps/calendar/views/week.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+apps/wrench/props.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 125-131
+apps/text/view.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 71-73
+sdk/gui/toolkit.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 133,364,388-391
+sdk/system/dialog.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 34,627-631,636-638,644,646-651,656,658
+apps/mail/tray.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 10
+apps/wrench/samples/reaction-test.wrench
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 65
+apps/wrench/view.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 222,239
+sdk/platform/renderer/canvas-surface.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 8,31
+sdk/wren/bindings/impl.typecheck.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 17
+apps/brush/share.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 26
+apps/snow/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 18
+sdk/platform/renderer/slide-content.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 16,171
+sdk/wren/bindings/lint.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 210-215
+sdk/wren/language/library.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 264,348,383
+apps/wrench/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 55,1054
+apps/sonar/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 10
+apps/amp/amp-window.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 23
+apps/atlas/map-canvas.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+sdk/gui/internal/widgets/code-editor.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 13-14,45-46,206-222
+  s_b3f84e55ef458b::t_f713e80635b070 223
+apps/calendar/calendar-editor-window.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 469
+blog/2026-09-25-names-that-know-what-they-are.md
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-191
+apps/classicube/engine.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 6
+apps/help/wren-examples.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 27,375
+apps/spin/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+apps/text/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 39
+sdk/gui/internal/widgets/widget.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 26,179-180,1084-1094
+  s_b3f84e55ef458b::t_ae5123b2c4890e 1095
+apps/settings-display/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 31-35
+sdk/lib/wasm-fs.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 543-547
+scripts/check-public-imports.ledger.json
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 151-153,155-156
+sdk/platform/renderer/dom-renderer.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 9-11,1351,2353,4076-4083
+sdk/wren/language/diagnostics.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 405-417
+shell/awareness.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-138
+sdk/platform/renderer/computed-color.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-31
+sdk/wren/bindings/marshal.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 46-48
+apps/buzz/buzz-window.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 93-95,102,151,297
+sdk/wren/runtime/model/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 9
+apps/beacon/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1
+apps/page/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 101,176
+apps/mail/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 38
+apps/butler/proactive-tips.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 4
+apps/page/index.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 43,131
+apps/wrench/help.md
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 569,571-575,1069
+apps/burst/render.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-55
+apps/machines/backends/basiliskii.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 19
+apps/settings-security/store.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 7
+sdk/gui/internal/widgets/property-grid.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 144-145,1036-1038
+sdk/wren/generated/system/dialog/host.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 5,8,43
+apps/help/wren-store.test.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 90-91
+blog/2026-09-25-accent-is-a-name.md
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1-265
+sdk/gui/widget-kernel.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 450-452,1265-1286,1804-1809,2832-2837,2841-2843
+apps/surf/view.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 55
+sdk/wren/generated/system/dialog/Dialog.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 6,70-76
+apps/burst/panels.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 48-49,353-357,693
+apps/wine/wine-worker-shell.ts
+  s_b3f84e55ef458b::t_cc9c4cee32fd88 1,58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "af4829feea75605501b355a462a864334a761314",
+  "prompts": {},
+  "sessions": {
+    "s_b3f84e55ef458b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5022a963-cccc-4af8-8832-7a5783054368",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -50,7 +50,7 @@ there into Executor QD calls — do not port `quickdraw.py`.
 | Gestalt | `gestalt.cpp` | No `'appr'` / `'apvr'` |
 | AM traps | — | Absent |
 | Rootless | `pcbridge`, `--bpp 32` | Direct XRGB PixMaps |
-| Settings | `js/apps/executor/settings.ts` | `"mac" \| "windows"` |
+| Settings | `apps/executor/settings.ts` | `"mac" \| "windows"` |
 
 ### `appearence` RE (transfer inventory)
 

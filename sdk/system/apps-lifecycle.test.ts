@@ -5,6 +5,7 @@
 import { expect, test } from "bun:test";
 import {
   APPS,
+  getProc,
   killApp,
   listRunningProcesses,
   openApp,
@@ -119,4 +120,47 @@ test("a dead generation's window-closed signal does not auto-quit its successor"
   emit(TOPIC_WINDOW_CLOSED, staleWindow);
   await new Promise((resolve) => setTimeout(resolve, 10));
   expect(app.quits).toEqual([1]);
+});
+
+// A parentless dialog has no window of the app's to follow, so it holds the
+// process lifetime instead (Wrench's startup New Project dialog outlived
+// killApp("wrench") before it did).
+test("a process's lifetime signal aborts when killApp tears it down", async () => {
+  const id = "fake-lifetime-kill";
+  fakeApp(id);
+  await openApp(id);
+  const lifetime = getProc(id).signal;
+  expect(lifetime.aborted).toBe(false);
+
+  killApp(id);
+  expect(lifetime.aborted).toBe(true);
+
+  // The next generation lives on a fresh signal.
+  await openApp(id);
+  const next = getProc(id).signal;
+  expect(next).not.toBe(lifetime);
+  expect(next.aborted).toBe(false);
+});
+
+test("a process's lifetime signal aborts when quitApp finishes, not before", async () => {
+  const id = "fake-lifetime-quit";
+  fakeApp(id);
+  await openApp(id);
+  const lifetime = getProc(id).signal;
+
+  const quit = quitApp(id);
+  expect(lifetime.aborted).toBe(false); // the quit's close flow is still running
+  await quit;
+  expect(lifetime.aborted).toBe(true);
+  expect(running(id)).toBe(false);
+});
+
+test("a dialog whose owner is already gone never opens and never answers", async () => {
+  const { alertDialog, confirmDialog } = await import("./dialog.ts");
+  const gone = AbortSignal.abort();
+  let answered = false;
+  void alertDialog("orphan", { signal: gone }).then(() => (answered = true));
+  void confirmDialog("orphan?", { signal: gone }).then(() => (answered = true));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(answered).toBe(false);
 });

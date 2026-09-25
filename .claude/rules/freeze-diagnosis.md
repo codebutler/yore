@@ -18,7 +18,7 @@ measure, stop and measure it.
 
 | What | Where | Answers |
 |---|---|---|
-| Host heartbeat | `js/apps/wine/freeze-watch.ts` | How long was the main thread unavailable? (= the user-visible freeze, on any hardware) |
+| Host heartbeat | `apps/wine/freeze-watch.ts` | How long was the main thread unavailable? (= the user-visible freeze, on any hardware) |
 | Turn-word sampling | same | Was the guest parked waiting on us across the stall? |
 | JS self-profiler | same | Was the thread in OUR JavaScript, or in native code with no JS on the stack? |
 | Guest pump probe | `scripts/e2e/guest-probe/wineprobe.c` | Is the guest app's message pump hung? (Windows' own "Not Responding" test) |
@@ -140,7 +140,7 @@ changes how often we pay, never who pays.
 
 Guest painting left the main thread, per `.claude/rules/workers.md`:
 
-- `js/apps/wine/rootless-paint-worker.ts` — one shared module worker per
+- `apps/wine/rootless-paint-worker.ts` — one shared module worker per
   rootless host; owns each hwnd's `OffscreenCanvas` + `ImageData`
 - `rootless-host.ts` calls `transferControlToOffscreen` at bind time and posts
   transferred BGRA copies; main never `getContext`/`putImageData`s guest pixels

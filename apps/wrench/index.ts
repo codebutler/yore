@@ -49,7 +49,7 @@ import { alertDialog, confirmDialog, customDialog, promptDialog } from "../../sd
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
 import { Label } from "../../sdk/gui/toolkit.ts";
-import { APPS } from "../../sdk/system/apps.ts";
+import { APPS, getProc } from "../../sdk/system/apps.ts";
 import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../sdk/wren/diagnostics.ts";
 import type { AppsRegistry } from "../../sdk/system/scripting/internal/dictionary-model.ts";
@@ -271,6 +271,9 @@ export function create() {
   // paste can land in another open project), the Options, and whether the
   // Format toolbar shows.
   const clipboard = memoryClipboard();
+  // What Wrench opens with no window to sheet onto (the startup New Project
+  // dialog, launch notices) goes with the app when it is killed or quit.
+  const proc = getProc("wrench");
   const settings = signal<WrenchSettings>(readSettings());
   function saveSettings(raw: WrenchSettings): void {
     const next = normalizeSettings(raw);
@@ -463,7 +466,11 @@ export function create() {
         } finally {
           const trashed = unreadableDrafts;
           unreadableDrafts = null;
-          if (trashed.length) await alertDialog(trashedDraftsNotice(trashed), { title: "Wrench" });
+          if (trashed.length)
+            await alertDialog(trashedDraftsNotice(trashed), {
+              title: "Wrench",
+              signal: proc.signal,
+            });
         }
         // A launch always ends with a window: when no draft opened, fall
         // through to a fresh one (this call, so exactly one, whatever failed).
@@ -508,6 +515,7 @@ export function create() {
         }
         await alertDialog(`Wrench can't open ${pathLabel(startPath)}.\n\n${loaded.message}`, {
           title: "Wrench",
+          signal: proc.signal,
         });
         return false;
       }
@@ -596,7 +604,8 @@ export function create() {
       console.error("[wrench] could not trash unreadable draft:", error);
     }
     if (unreadableDrafts) unreadableDrafts.push(message);
-    else await alertDialog(trashedDraftsNotice([message]), { title: "Wrench" });
+    else
+      await alertDialog(trashedDraftsNotice([message]), { title: "Wrench", signal: proc.signal });
   }
 
   /** A window's state (an owner's, or a YoreLink peer's). */
@@ -859,8 +868,14 @@ export function create() {
       growBody: true,
       resize: { width: 600, height: 480, minWidth: 460, minHeight: 380 },
       parent,
+      signal: proc.signal,
     });
+    // Killed or quit with the dialog up: it closes unanswered, so nothing
+    // after the await runs — the view goes with the process instead.
+    const disposeView = () => view.dispose();
+    proc.signal.addEventListener("abort", disposeView, { once: true });
     const answer = await dialog;
+    proc.signal.removeEventListener("abort", disposeView);
     const choice = view.choice();
     view.dispose();
     saveSettings({ ...settings.get(), showNewProjectDialog: view.showAtStartup() });

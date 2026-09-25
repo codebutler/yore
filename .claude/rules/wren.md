@@ -1,7 +1,7 @@
 # Wren — the fork is the source of record
 
 `vendor/wren/` is the Wren VM built as wasm. Scribe, droplets, Slide, net-web
-and (later) Wrench run on it through `js/wren/`. Same rules as Executor and
+and (later) Wrench run on it through `sdk/wren/`. Same rules as Executor and
 Wine:
 
 1. **The `codebutler/wren` fork is the source of record. VM changes go UP to
@@ -40,12 +40,12 @@ Wine:
 - **pc bridge (`vendor/wren/wren_host.c`):** the multi-VM table, the
   `__Host.call`/`callBin` foreign bridge, and `wren_debug_*` — breakpoints,
   stepping, value display — over the fork's API.
-- **pc JS (`js/wren/`):** `createVM`, the worker backend
+- **pc JS (`sdk/wren/`):** `createVM`, the worker backend
   (`docs/wren-workers.md`), the debugger engine/protocol (`debug-engine.ts`,
   `debug-protocol.ts`), and user-line attribution (`source-lines.ts`).
-- **pc JS, the editor side:** the source outline (`js/wren/outline.ts`), the
+- **pc JS, the editor side:** the source outline (`sdk/wren/outline.ts`), the
   reference parser Help and the language service share
-  (`js/wren/reference.ts`), and the language service (`js/wren/language/`,
+  (`sdk/wren/reference.ts`), and the language service (`sdk/wren/language/`,
   below).
 
 ## The language service — one resolver for every Wren editor
@@ -53,7 +53,7 @@ Wine:
 Hover docs, completion and Go to Definition in any Wren editor (Wrench's
 Code tabs, Scribe, and Slide's button-script editor) come from ONE
 resolver, `createWrenLanguageService({ library, provider })` in
-`js/wren/language/service.ts`, so the three cannot disagree. It is pure and
+`sdk/wren/language/service.ts`, so the three cannot disagree. It is pure and
 headless (bun-tested in `service.test.ts`); an app never re-implements name
 lookup, and never hand-builds a completion list.
 
@@ -104,17 +104,17 @@ lookup, and never hand-builds a completion list.
   a dotted chain with `completionMembersAt` (`sdk/platform/renderer/
   code-editor-completion.ts`). Test a provider through that same function.
 - **UI wiring** is shared too: `wireCodeLanguage(editor, { service, unit,
-  window, goTo, openHelp, values?, moreMenuItems? })` (`js/wren/language/
+  window, goTo, openHelp, values?, moreMenuItems? })` (`sdk/wren/language/
   editor.ts`) hooks a `CodeEditor`'s hover, F12, right-click and completion
   to the service for one unit. The app supplies only where a `Definition`
   goes (`goTo`) and how Help opens; `values` lets a debugger's break-mode
   data tips win over docs. Wrench's provider is
-  `js/apps/wrench/language-provider.ts`; the matrix over its samples is
+  `apps/wrench/language-provider.ts`; the matrix over its samples is
   `language-provider.test.ts`.
   Scribe's provider is inline in its view (one script unit); Slide's is
-  `js/apps/slide/script-language.ts` (the prelude's `Slide` class + `G`).
+  `apps/slide/script-language.ts` (the prelude's `Slide` class + `G`).
   Editors without tabs open declarations with
-  `js/wren/language/declaration-window.ts` (`goToDefinition`); the view
+  `sdk/wren/language/declaration-window.ts` (`goToDefinition`); the view
   itself is `declaration-view.ts`, and the shared library loader and Help
   opener are `desktop.ts`.
 - **Debug:** `localStorage["yore.wren.langDebug"]="1"` traces every resolve,
@@ -181,7 +181,7 @@ lookup, and never hand-builds a completion list.
 span on one line, 1-based, a `severity`, a rule `code`, and `suggestions` —
 the text that would replace the span, what slice 5's quick fixes apply);
 `service.problems()` is every unit's. The rules live in
-`js/wren/language/diagnostics.ts` over a `DiagnosticsHost` the service hands
+`sdk/wren/language/diagnostics.ts` over a `DiagnosticsHost` the service hands
 in, and read ONE unit: its tokens, `index.occurrencesIn(unit)` (that unit's
 index alone brought up to date) and the resolver.
 
@@ -198,7 +198,7 @@ index alone brought up to date) and the resolver.
   `unreachable-handler` — Wrench's, through the provider hook
   `LanguageProvider.diagnostics(unit)` (`unreachableHandlers` in
   `wrench-runtime/prelude.ts`). Compile errors stay the checker's;
-  `compileErrorSpan` (`js/wren/diagnostics.ts`) turns `Error at 'tok'` into
+  `compileErrorSpan` (`sdk/wren/diagnostics.ts`) turns `Error at 'tok'` into
   a column.
 - **A false positive is worse than a miss.** Types come from a STRICT query
   (`strict` in service.ts): a variable or field assigned more than once, a
@@ -219,7 +219,7 @@ index alone brought up to date) and the resolver.
   Wrench sample, every Help example that runs and Buzz's seed scripts —
   zero findings, except the four that show a mistake on purpose (listed
   there). A new rule lands only with that test green. Wrench's seeds are
-  `js/apps/wrench/problems.test.ts`.
+  `apps/wrench/problems.test.ts`.
 - **Editors:** `wireCodeLanguage` asks for its unit 300 ms after typing
   rests (and when the library lands, and on `refreshDiagnostics()` — a load
   is no edit), merges `externalDiagnostics` (the compiler's, a Run's) and
@@ -234,7 +234,7 @@ index alone brought up to date) and the resolver.
 ## Code actions, formatting and Go to Symbol (slice 5)
 
 - **Code actions** are `service.codeActions(unit, { from, to })`
-  (`js/wren/language/actions.ts`): quick fixes for the diagnostics on the
+  (`sdk/wren/language/actions.ts`): quick fixes for the diagnostics on the
   range's lines, preferred first, then refactorings. A `CodeAction` is a
   closed value — `edit` (per-unit `UnitEdit`s, one named step; a
   `TextEdit` may now carry `endLine`), `rename` (the Rename prompt at a
@@ -256,13 +256,13 @@ index alone brought up to date) and the resolver.
   an assignment to an outer local, two results; top-level code becomes a
   `Fn` declared where the code was), **Generate Event Handler** (on an
   object with provider handlers not yet declared, into
-  `provider.handlerClass(unit)`, via `js/wren/members.ts` — Wrench's code
+  `provider.handlerClass(unit)`, via `sdk/wren/members.ts` — Wrench's code
   model uses the same `ensureMember`), **Add Import** (a class an
-  importable module defines — `IMPORTABLE_MODULES` in `js/wren/reference.ts`:
+  importable module defines — `IMPORTABLE_MODULES` in `sdk/wren/reference.ts`:
   every generated module, `random`/`meta`, the hand-written library
   modules — and no import brings in).
   `service.fixableLines(unit, diagnostics)` are the lightbulb lines.
-- **The formatter** (`js/wren/format.ts`, `formatWren` / `formatEdits`) never
+- **The formatter** (`sdk/wren/format.ts`, `formatWren` / `formatEdits`) never
   adds, moves or joins a line break (Wren's statements end at one): indent
   two spaces per line that opens brackets, continuation lines one level
   deeper (or their own deeper alignment), intra-line spacing, at most one
@@ -281,7 +281,7 @@ index alone brought up to date) and the resolver.
   the actions menu (lightbulb click, `showCodeActions`, right-click Quick
   Fix / Refactor…), `formatDocument` / `formatSelection`, `goToSymbol`,
   `save` (formats first when `formatOnSave` is on), `commandMenuItems()`
-  for a Code submenu. Keys are `js/wren/language/keys.ts`
+  for a Code submenu. Keys are `sdk/wren/language/keys.ts`
   (`codeKeyCommand`, matched on the physical key: ⌥⇧F types "Ï"): Scribe
   and Slide call `handleKey` from their editor's key strokes; Wrench maps
   them in `wrenchKeyCommand`. Edits go through `opts.applyEdits` when the
@@ -304,7 +304,7 @@ index alone brought up to date) and the resolver.
 
 Find All References and Rename Symbol (and the later LSP-parity slices:
 signature help, document highlight, diagnostics and next semantic colouring) stand
-on ONE project-wide index, `js/wren/language/symbols.ts`, built from the
+on ONE project-wide index, `sdk/wren/language/symbols.ts`, built from the
 service's own resolver (an `IndexHost` it hands in), so references can never
 disagree with hover or Go to Definition. Query it through the service:
 `symbolAt`, `references`, `prepareRename`, `rename(unit, at, name)`, and the
@@ -344,20 +344,20 @@ applied by the service.
   `indexStats.reindexed` counts re-indexes.
 - **Applying a plan** is the app's: `CodeEditor.applyEdits(edits, label)`
   lands one unit's edits as ONE named undo step with the caret, bookmarks and
-  breakpoints following (`editorEdits` in `js/wren/language/edits.ts`
+  breakpoints following (`editorEdits` in `sdk/wren/language/edits.ts`
   converts). Scribe and Slide apply their one unit; Wrench's engine
-  (`js/apps/wrench/refactor.ts`) applies every file plus the designer's half
+  (`apps/wrench/refactor.ts`) applies every file plus the designer's half
   and is the ONLY rename path in a project — (Name), the Outline's and
   Explorer's F2 and a menu item's Name (Text edits that carry the name
   along included) go through it via `ProjectStore.setRenameEngine`.
-- **One undo across files:** `js/linked-history.ts` links the step each
+- **One undo across files:** `sdk/lib/history/linked.ts` links the step each
   history got; `wrap(h)` moves the group from the window's Undo/History
   panel, and every member is subscribed, so a code editor's own ⌘Z (which
   runs before the window sees the key) brings the rest along on a
   microtask. Files with no open editor join by value (restored only while
   they still hold what the rename left). Code members move before the form
   model (`order`), because the model's restore re-runs followNames.
-- **UI** (`js/wren/language/refactor-view.ts`, wired by `wireCodeLanguage`'s
+- **UI** (`sdk/wren/language/refactor-view.ts`, wired by `wireCodeLanguage`'s
   `showReferences`/`rename` options): the Rename prompt pushes its own
   keyboard-broker handler so Enter/Escape are its own above a dialog's
   Enter-is-OK; `createReferencesView` is the grouped list (Wrench's
@@ -391,7 +391,7 @@ EM_CACHE=/private/tmp/emcache bash vendor/wren/build.sh
 
 `WREN_SRC=/path/to/fork-checkout` builds a local checkout while iterating on
 a fork branch; commit only artifacts built from a merged fork commit.
-Afterwards run `bun test js/wren js/apps/scribe`, and measure the hook's cost
+Afterwards run `bun test sdk/wren apps/scribe`, and measure the hook's cost
 with `bun scripts/bench-wren-hook.mjs <baseline wren.mjs>` when the
 interpreter changed.
 
@@ -419,33 +419,32 @@ The language service keeps imports cheap to write: completion offers
 classes not yet imported and adds the import line when one is accepted
 (`CodeEditorCompletionSymbol.additionalEdits`); a use without an import is
 the `not-imported` diagnostic, whose quick fix adds it; Add Import is on the
-right-click menu. The import helpers are `js/wren/language/imports.ts`.
+right-click menu. The import helpers are `sdk/wren/language/imports.ts`.
 Help's generated pages open with the import line. `Runtime.modules` lists
 what a program may import.
 
 ## Wren mirrors the TypeScript tree
 
 A generated class is imported from the path of the TypeScript file it was
-generated from, a leading `js/` or `sdk/` and a trailing `/index` dropped:
+generated from, a leading `sdk/` and a trailing `/index` dropped:
 
 | TypeScript | Wren |
 |---|---|
-| `js/time.ts` | `import "std/time" for Time, Date` |
-| `sdk/system/files.ts` | `import "system/files" for VFS` |
+| `sdk/std/time.ts` | `import "std/time" for Time, Date` |
+| `sdk/system/files.ts` | `import "system/files" for VFS` (becomes `Files` in the basename-rename PR) |
 | `sdk/system/prefs.ts` | `import "system/prefs" for Prefs` |
-| `js/scripting/bus.ts` | `import "system/scripting/bus" for Bus, Subscription` |
-| `sdk/std/json.ts` (#1123) | `import "std/json" for Json` |
-| `sdk/system/files.ts` (#1123) | `import "system/files" for Files` |
+| `sdk/system/scripting/bus.ts` | `import "system/scripting/bus" for Bus, Subscription` |
+| `sdk/std/json.wren` (hand-written) | `import "std/json" for JSON` |
 
 There is no module table and no module tag: `wrenModulePath` in
-`js/wren/gen/module-path.ts` is the whole rule, and `wrenServiceName` beside
+`sdk/wren/gen/module-path.ts` is the whole rule, and `wrenServiceName` beside
 it names a module's service class after the file's basename in PascalCase
 (`file-picker.ts` → `FilePicker`). `@wren-service <Name>` only overrides the
 class name when the basename is not it (`sdk/system/files.ts` → `VFS`). Both are
-table-tested in `js/wren/gen/gen.test.ts`, so moving TypeScript files (the
+table-tested in `sdk/wren/gen/gen.test.ts`, so moving TypeScript files (the
 #1123 reorg) is a data change: the classes follow their files. The
 hand-written library modules follow the same rule by their own path
-(`js/wren/stdlib/folder-action.wren` → `"wren/stdlib/folder-action"`), and
+(`sdk/wren/stdlib/folder-action.wren` → `"wren/stdlib/folder-action"`), and
 `"apps"` holds the scriptable apps' generated classes.
 
 ## Bindings — generated from the TypeScript
@@ -460,7 +459,7 @@ an error naming the declaration — never a guess. The plan is
 `docs/superpowers/plans/2026-09-23-wren-bindings-generation.md`.
 
 The output is committed, one file per Wren class, under
-`js/wren/generated/<module>/` (`<Class>.ts` descriptors, `host.ts` typed
+`sdk/wren/generated/<module>/` (`<Class>.ts` descriptors, `host.ts` typed
 adapters that call the real TypeScript, `index.ts`), plus the root
 `index.ts` (`GENERATED_MODULES`) / `host.ts` (`GENERATED_BINDINGS`) and
 `docs/wren/SIGNATURES.md`. `bun run typecheck` runs
@@ -515,10 +514,10 @@ non-public in TypeScript itself:
 2. Document every exported member with JSDoc: the first sentence is the
    one-line description (required: a member without one fails generation),
    then prose, then `@example` fences with ```` ```wren ```` (run by
-   `js/apps/help/wren-examples.test.ts`: `//>` expected output). Examples
+   `apps/help/wren-examples.test.ts`: `//>` expected output). Examples
    `import` what they use.
 3. Type it properly. `unknown`/`any` is refused; tighten the signature
-   (a `JsonValue` from `js/json-value.ts` is any script value). Use a tag
+   (a `JsonValue` from `sdk/std/json-value.ts` is any script value). Use a tag
    only for what the types cannot say. `bun scripts/build-wren-bindings.mjs
    --explain <Class>` prints what the generator made of it;
    `--undocumented` lists members with no example.
@@ -543,14 +542,14 @@ not that file is tagged.
 **Caller context.** A parameter, or a field of a top-level options
 parameter, typed `Window` (the semantic `sdk/gui` window) or `AbortSignal`
 never crosses: the binding supplies the calling program's window and its
-lifetime (`Caller`, `BindContext.caller` in `js/wren/bindings/`). So
+lifetime (`Caller`, `BindContext.caller` in `sdk/wren/bindings/`). So
 `every(ms, fn, { signal })` stops when the script ends, and a dialog is
 owned by the program's window, without the script passing either.
 
 **Errors.** Throw to abort the calling fiber; the message is what the script
 sees. An error with a string `.code` reads `CODE: message`.
 
-**The tags** (`js/wren/gen/tags.ts`, the complete vocabulary — an unknown
+**The tags** (`sdk/wren/gen/tags.ts`, the complete vocabulary — an unknown
 `@wren-*` tag or one in the wrong place fails generation):
 
 | Tag | On | Meaning |
@@ -567,7 +566,7 @@ sees. An error with a string `.code` reads `CODE: message`.
 | `@wren-control`, `@wren-category`, `@wren-container`, `@wren-slot`, `@wren-design`, `@wren-default` | widget class / member | Designer metadata on `sdk/gui` classes (G1, plan § 5.5); `@wren-category` is the control's Toolbox group. |
 | `@wren-tray` | class | A non-visual class Wrench shows in its **component tray**: dropped on a form, its public properties edited in Properties, its events handled as `name_Event` like a control's (F15/F16 build it; reverses M1's "no invisible form controls" for the tray only). |
 
-**Hand-written Wren that stays:** the bootstrap (`js/wren/stdlib/{json-parser,
+**Hand-written Wren that stays:** the bootstrap (`sdk/wren/stdlib/{json-parser,
 ensure,runtime}.wren`, in `STDLIB_FILES`: plumbing compiled into "main",
 the JSON engine as `JSON_`) and library modules written in Wren
 (`sdk/std/json.wren` — the public `JSON` — and `folder-action.wren`, in
@@ -576,10 +575,10 @@ are not bindings: they call generated classes through imports like any
 program.
 
 **Descriptors below the generator.** The DSL the generated files use lives
-in `js/wren/bindings/`; Wrench's object model (`js/wrench-runtime/model/`)
+in `sdk/wren/bindings/`; Wrench's object model (`sdk/wren/runtime/model/`)
 still authors descriptors in it by hand until G1 generates the widgets.
 
-**The vocabulary** (`t.*`, `js/wren/bindings/types.ts`): `string int num bool
+**The vocabulary** (`t.*`, `sdk/wren/bindings/types.ts`): `string int num bool
 any void bytes color path`, `text` (any value, the host gets its text: a
 Wrench control's `text = 42` shows 42), `enum([...])`, `list(of)`,
 `record({fields}?)`, `handle(ClassDesc)` (an instance proxy; identity
@@ -621,12 +620,12 @@ object code holds.
 **Design metadata** (`prop(type, description, { design })`): the Properties
 row's `label`, `row` (derived from the type when absent), `options` labels,
 `min`/`max`, `exclusive`, and the stored `default` (`NAME`: the object's
-name). `designRows`/`designProps` (`js/wren/bindings/model.ts`) read it;
+name). `designRows`/`designProps` (`sdk/wren/bindings/model.ts`) read it;
 Wrench's `control()` derives a control type's rows, defaults and Events rows
 from it, so a Properties row cannot disagree with the setter's checks.
 
 **Add a Wrench control:** declare its class on `Control` or `VisualControl`
-(`js/wrench-runtime/model/control.ts`: shared prop groups, event groups,
+(`sdk/wren/runtime/model/control.ts`: shared prop groups, event groups,
 `made(type)` for `new()`) beside its `build`, and hand both to `control()`
 (`controls/types.ts`); register it in `CONTROL_TYPES`. `build` returns a
 `ControlInstance<typeof Desc>`: its stored values, and `members` for the
@@ -636,7 +635,7 @@ against the descriptor). Everything else — the Wren class, the host side
 Events rows, completions, Help's Wrench Object Model page, SIGNATURES.md and
 the round trip (`controls/descriptors.test.ts`) — follows.
 
-**Rules the lint enforces** (`js/wren/bindings/lint.ts`, run by
+**Rules the lint enforces** (`sdk/wren/bindings/lint.ts`, run by
 `bindings.test.ts`): classes and events PascalCase, members and params
 lowerCamel with no trailing `_` or reserved word (an internal member's name
 ends in `_`; a VM method may be an operator), every member described in one
@@ -645,7 +644,7 @@ constructor has a body, design options match the enum, constants UPPER_SNAKE
 or lowerCamel, optionals trail, at most one `t.bytes` per member and
 never nested, enums of two or more, no two members with one Wren signature.
 
-**`js/wren/bindings/impl.typecheck.ts` is a gate, not dead code.** Nothing
+**`sdk/wren/bindings/impl.typecheck.ts` is a gate, not dead code.** Nothing
 imports it; it exists so the strict typecheck compiles its `@ts-expect-error`
 pins (tests are excluded from `tsconfig.json`, so a pin in a `*.test.ts` is
 never checked). Removing its directives must produce ten errors; if it

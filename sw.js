@@ -193,12 +193,9 @@ async function transpileAndServe(req, pathname) {
   let code;
   try {
     code = transform(src, {
-      transforms: pathname.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
-      jsxRuntime: "automatic",
-      jsxImportSource: "/js/ui",
-      // production:true → stable `jsx`/`jsxs` automatic runtime (jsx-runtime).
-      // Keep in sync with sdk/platform/transpile.ts.
-      production: true,
+      // Type-strip only: there is no JSX runtime, so JSX is a transpile error
+      // with its file and line. Keep in sync with sdk/platform/transpile.ts.
+      transforms: ["typescript"],
       filePath: pathname,
       sourceMapOptions: { compiledFilename: pathname },
     }).code;

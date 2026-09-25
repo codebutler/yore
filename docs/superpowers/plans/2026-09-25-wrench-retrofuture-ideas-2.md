@@ -286,8 +286,9 @@ a number and the program asks for that field the way the control would
 no?* for a CheckBox), and a Button is pressed by choosing its number.
 `Form_Answer(e)` lets the program say something of its own at any step
 (`e.say("Thanks — the total is now $42.10")`), and `*` always goes back,
-`0` always hangs up. With **Speak** on, the same session runs through the
-desktop's voice, for a caller who is using Buzz's voice line.
+`0` always hangs up. With **Speak** on, the host's desktop reads each
+exchange aloud in its own voice as it happens — an answering machine
+playing in the room — so the author hears the program take the call.
 
 **Divergence point.** In 1980 the touch-tone menu and the screen form were
 designed by the same people with the same tool, and the tool kept both

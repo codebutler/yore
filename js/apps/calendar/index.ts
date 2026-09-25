@@ -62,7 +62,7 @@ async function installMailIntegration(): Promise<void> {
 export function create() {
   let view: CalendarViewHandle | undefined;
   let currentViewName: ViewName = "month";
-  let focusDate = startOfMonth(now());
+  let focusDate = startOfMonth(new Date(now()));
   const driver: CalendarDriver = createCalendarDriver({
     onPickDay: (date) => {
       focusDate = date;
@@ -95,7 +95,7 @@ export function create() {
         miniMonth: driver.root,
         onSelectView: (name) => switchView(name),
         onToday: () => {
-          focusDate = startOfMonth(now());
+          focusDate = startOfMonth(new Date(now()));
           driver.setBrowsing(focusDate);
           renderCurrentView();
         },
@@ -366,7 +366,7 @@ interface NewEventSeed {
 }
 
 function newEventSeed(defaultDate?: Date): NewEventSeed {
-  const base = defaultDate ? startOfDay(defaultDate) : startOfDay(now());
+  const base = defaultDate ? startOfDay(defaultDate) : startOfDay(new Date(now()));
   const start = new Date(base);
   start.setHours(9, 0, 0, 0);
   const end = new Date(start);

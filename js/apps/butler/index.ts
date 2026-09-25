@@ -849,7 +849,7 @@ export function create() {
   // Single hard-coded system prompt (not user-editable). The year is pinned to
   // 2003 via time.js so the model can't drift out of the 2000s-era PC framing.
   function buildSystemContent(): string {
-    const date = now().toLocaleDateString(undefined, {
+    const date = new Date(now()).toLocaleDateString(undefined, {
       weekday: "long",
       year: "numeric",
       month: "long",

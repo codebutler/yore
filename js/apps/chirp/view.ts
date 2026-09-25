@@ -326,7 +326,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .child(avatar(target.author, 24))
           .child(new Bold(name))
           .child(new Span("@" + shortPubkey(target.author)).opacity(0.55))
-          .child(new Span(relTime(target.ts, now().getTime())).opacity(0.55).mL(autoLength())),
+          .child(new Span(relTime(target.ts, now())).opacity(0.55).mL(autoLength())),
       )
       .child(linkify(target.text || "").mT(2));
   }
@@ -379,7 +379,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
               .onClick(() => openProfile(ev.author, displayName)),
           )
           .child(new Span("@" + shortPubkey(ev.author)).opacity(0.55))
-          .child(new Span(relTime(ev.ts, now().getTime())).opacity(0.55).mL(autoLength())),
+          .child(new Span(relTime(ev.ts, now())).opacity(0.55).mL(autoLength())),
       );
       card.child(linkify(ev.text || "").mT(2));
       if (ev.media) card.child(mediaWidget(ev));
@@ -711,7 +711,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   }
 
   function markNotificationsRead(): void {
-    const t = now().getTime();
+    const t = now();
     store.lastReadTs.set(t);
     setLastReadTs(t);
   }
@@ -784,7 +784,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .wordBreak("break-word")
       .child(new Bold(store.nameForAuthor(n.event.author) || shortPubkey(n.event.author)))
       .child(new Span(" " + (NOTIF_VERB[n.kind] || "")))
-      .child(new Span(relTime(n.event.ts, now().getTime())).opacity(0.55).mL(6));
+      .child(new Span(relTime(n.event.ts, now())).opacity(0.55).mL(6));
     body.child(line);
     if (n.event.text)
       body.child(
@@ -1379,7 +1379,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
                       .size(11)
                       .opacity(0.6)
                       .text(
-                        `${shortPubkey(m.from)} → ${shortPubkey(m.to)} · ${relTime(m.ts, now().getTime())}`,
+                        `${shortPubkey(m.from)} → ${shortPubkey(m.to)} · ${relTime(m.ts, now())}`,
                       ),
                   )
                   .child(new Span().text(m.text)),

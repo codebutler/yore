@@ -174,7 +174,7 @@ function broadcastHello() {
 export async function post(title: string, body: string) {
   const c = requireIdentity();
   const event = await makeEvent(
-    { kind: EVENT_KINDS.POST, author: c.signingPubkey, ts: now().getTime(), title, body },
+    { kind: EVENT_KINDS.POST, author: c.signingPubkey, ts: now(), title, body },
     c.signingPrivateKey,
   );
   await putMyEvent(event);

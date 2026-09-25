@@ -69,7 +69,7 @@ export function buildMonthView(opts: MonthViewOpts): Widget {
   }
 
   const focusMonth = startOfMonth(focusDate).getMonth();
-  const today = now();
+  const today = new Date(now());
   const byDay = bucketEventsByDay(events, days);
 
   for (const day of days) {

@@ -83,7 +83,7 @@ export function createCalendarTray({ onClick }: { onClick: () => void }): Calend
 }
 
 function summarizeUpcoming() {
-  const today = now();
+  const today = new Date(now());
   const start = startOfDay(today).getTime();
   const end = startOfDay(addDays(today, 1)).getTime();
   const instances = expandEvents(getAllSync(), { start, end });

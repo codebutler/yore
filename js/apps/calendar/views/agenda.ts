@@ -50,7 +50,7 @@ export function buildAgendaView({ focusDate, events: rawEvents, onEdit }: Agenda
   }
 
   let currentDayKey: string | null = null;
-  const today = now();
+  const today = new Date(now());
   let firstHead = true;
   for (const ev of visible) {
     const d = new Date(Math.max(ev.dtStart, winStart));

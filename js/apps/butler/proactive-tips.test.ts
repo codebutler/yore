@@ -45,7 +45,7 @@ test("gateReason blocks gaming / screensaver / cooldown", () => {
 });
 
 test("meeting-soon tip has Open Calendar choice", () => {
-  const start = now().getTime() + 10 * 60_000;
+  const start = now() + 10 * 60_000;
   const tip = matchCannedTip(
     base({
       calendar: { eventsToday: 1, nextEvent: { title: "Standup", dtStart: start } },

@@ -35,7 +35,7 @@ export function createTasksTray({ onClick }: { onClick: () => void }): TasksTray
     loadAll()
       .then(() => {
         if (!installed) return;
-        const today = toDateStr(now());
+        const today = toDateStr(new Date(now()));
         const active = getAllSync().filter((t) => !t.done);
         const due = active.filter((t) => isDue(t.due, today)).length;
         const remaining = active.length;

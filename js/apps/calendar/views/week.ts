@@ -57,7 +57,7 @@ export function buildTimelineView(
   const start = cols === 7 ? startOfWeek(focusDate) : startOfDay(focusDate);
   const days: Date[] = [];
   for (let i = 0; i < cols; i++) days.push(addDays(start, i));
-  const today = now();
+  const today = new Date(now());
   const winStart = start.getTime();
   const winEnd = addDays(start, cols).getTime();
   const events = expandEvents(rawEvents, { start: winStart, end: winEnd }) as CalEvent[];

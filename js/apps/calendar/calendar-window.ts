@@ -77,7 +77,7 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
     const cells = WEEKDAY_SHORT.map((weekday) =>
       new Span().align("center").size(11).color(fg(0.6)).text(weekday),
     );
-    const today = now();
+    const today = new Date(now());
     const focus = opts.getFocus();
     for (const day of monthGridDays(browsing)) {
       const outside = day.getMonth() !== browsing.getMonth();

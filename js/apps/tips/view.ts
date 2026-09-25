@@ -44,7 +44,7 @@ interface Hooks {
 function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "dispose"> {
   // Open on today's tip — deterministic per calendar day, identical for
   // everyone. Next Tip advances from there.
-  const tipIndex = signal(tipIndexForDate(now(), TIPS.length));
+  const tipIndex = signal(tipIndexForDate(new Date(now()), TIPS.length));
   const startup = signal(false);
 
   function nextTip(): void {

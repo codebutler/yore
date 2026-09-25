@@ -406,7 +406,7 @@ export function createChirpStore(): ChirpStore {
 
 // A stable "now in ms" for relative-time labels (mockable display clock).
 export function nowMs(): number {
-  return now().getTime();
+  return now();
 }
 
 // Re-export computed so view/index can build derived signals without a second

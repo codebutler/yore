@@ -131,8 +131,8 @@ export interface ClockView {
 
 function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void } {
   const mobile = isMobile();
-  const time = signal(now());
-  const boot = now();
+  const time = signal(new Date(now()));
+  const boot = new Date(now());
   const viewYear = signal(boot.getFullYear());
   const viewMonth = signal(boot.getMonth()); // 0-11
 
@@ -173,15 +173,15 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
   }
   effect(() => {
     if (cx.window.visible.get()) {
-      time.set(now());
-      if (timer === undefined) timer = setInterval(() => time.set(now()), 1000);
+      time.set(new Date(now()));
+      if (timer === undefined) timer = setInterval(() => time.set(new Date(now())), 1000);
     } else {
       stopTick();
     }
   });
 
   function resync(): void {
-    const d = now();
+    const d = new Date(now());
     time.set(d);
     viewYear.set(d.getFullYear());
     viewMonth.set(d.getMonth());

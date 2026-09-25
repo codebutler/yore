@@ -33,7 +33,7 @@ export function create() {
   // Named currentTime so it doesn't shadow the imported now() helper;
   // the manifest maps the public `now` verb here via jsMethod.
   function currentTime() {
-    const d = now();
+    const d = new Date(now());
     const pad = (n: number) => String(n).padStart(2, "0");
     return {
       iso:

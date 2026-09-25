@@ -2151,7 +2151,10 @@ export class Widget extends WidgetNode {
     return this.onWheelEvent(handler);
   }
 
-  /** The widget's laid-out size changed. */
+  /**
+   * The widget's laid-out size changed — or, since the event bubbles, the
+   * size of a descendant that is watched too: the sample's `id` says whose.
+   */
   onResize(handler: (sample: ResizeSample) => WidgetEventResponse | void): this {
     return this.onResizeEvent(handler);
   }

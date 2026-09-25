@@ -81,6 +81,9 @@ export type ControlMembers<D extends ClassDesc> = {
 
 interface InstanceBase {
   readonly widget: Widget;
+  /** A container's box its controls are placed in, when it is not the
+   *  widget itself (a Row's flow box). Its top-left is their (0, 0). */
+  readonly content?: Widget;
   /** Set a stored value (and repaint). */
   set(prop: string, value: PropValue): void;
   /** A stored value, live at run time (what the user typed or picked). */

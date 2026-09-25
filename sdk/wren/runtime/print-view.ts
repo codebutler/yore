@@ -31,7 +31,7 @@ import { appearance, colorPaintOf } from "./controls/appearance.ts";
 import { controlType } from "./controls/registry.ts";
 import { formFrameLook } from "./form-chrome.ts";
 import { flowOfControl, parentMap, type FormDoc } from "./form-model.ts";
-import { flowHost, flowLayer, placedHost } from "./flow-host.ts";
+import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
 import { modesOf, realizedModes } from "./layout.ts";
 import { formAsText, type PrintWhat, type PrinterDoc } from "./print-model.ts";
 
@@ -51,25 +51,22 @@ function formImage(doc: FormDoc): Widget {
     .color(fg());
   // Each control in its container's box, in that container's frame.
   const parents = parentMap(doc.controls);
-  const boxes = new Map<string, Box>();
-  const layers = new Map<string, Box>();
+  const boxes = new Map<string, Widget>();
+  const layers = new Map<string, Widget>();
   doc.controls.forEach((control, z) => {
     const kind = controlType(control.type);
     const instance = kind.build("design", control.props);
     form.own(() => instance.dispose());
     const parent = parents.get(control.id) ?? null;
     const flow = parent === null ? null : flowOfControl(doc.controls.find((c) => c.id === parent));
-    const box = new Box().z(z).child(instance.widget);
+    const box = instance.widget.z(z);
     const modes = realizedModes(modesOf(control.props), kind.container === true && !kind.flow);
     if (flow) flowHost(box, control, modes);
     else placedHost(box, control, modes);
     if (kind.container) box.overflow("hidden");
     const own = flowOfControl(control);
-    if (own) {
-      const layer = flowLayer(own);
-      layers.set(control.id, layer);
-      box.flexCol().child(layer);
-    }
+    if (own) layers.set(control.id, applyFlow(instance.content ?? box, own));
+    else if (instance.content) layers.set(control.id, instance.content);
     boxes.set(control.id, box);
   });
   for (const control of doc.controls) {

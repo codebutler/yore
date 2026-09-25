@@ -2,7 +2,7 @@
 // toolkit `Fieldset` + `Legend`. A container (F8): controls drawn into it are
 // its children, and its RadioButtons are one set.
 
-import { Fieldset, Legend, foregroundColor, transparentColor } from "../../../gui/toolkit.ts";
+import { Box, Fieldset, Legend, foregroundColor, transparentColor } from "../../../gui/toolkit.ts";
 import { NAME, defineClass } from "../../bindings/define.ts";
 import {
   ADD_METHOD,
@@ -41,15 +41,20 @@ export const groupbox = control(GroupBox, {
   container: true,
   build: (_mode, props) => {
     const legend = new Legend().padX(4);
-    const widget = new Fieldset()
-      .fill()
+    // The frame is a face inside the control: the controls it holds sit on
+    // the control's own box, from its top-left, beside the face (so its
+    // Click is not theirs, and its caption and border take none of their room).
+    const face = new Fieldset()
+      .absolute()
+      .inset(0)
       .m(0)
       .padX(8)
       .padY(4)
       .boxBorder()
       .border(foregroundColor(0.35))
       .child(legend);
-    const look = appearance(widget, {
+    const widget = new Box().fill().relative().child(face);
+    const look = appearance(face, {
       foreground: foregroundColor(),
       background: transparentColor(),
     });
@@ -58,12 +63,12 @@ export const groupbox = control(GroupBox, {
       props,
       (values) => {
         legend.text(captionText(String(values.text ?? "")));
-        widget.opacity(dimmed(values));
+        face.opacity(dimmed(values));
         look(values);
       },
       (fire) => {
-        widget.onClick(() => fire("Click"));
-        widget.onDoubleClick(() => fire("DblClick"));
+        face.onClick(() => fire("Click"));
+        face.onDoubleClick(() => fire("DblClick"));
       },
     );
   },

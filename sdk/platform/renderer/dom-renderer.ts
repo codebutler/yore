@@ -2938,8 +2938,13 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
     setAttribute(element, "name", changes.group);
   if ("selected" in changes && element instanceof HTMLOptionElement)
     element.selected = changes.selected ?? false;
-  if ("enabled" in changes && "disabled" in element)
-    (element as HTMLButtonElement).disabled = changes.enabled === false;
+  if ("enabled" in changes) {
+    if ("disabled" in element) (element as HTMLButtonElement).disabled = changes.enabled === false;
+    // An element with no native disabled state (a box, a list) is disabled
+    // the way the Skia renderer's hit test treats it: nothing in it takes
+    // pointer, focus or keys.
+    else setInert(attachment.element, "disabled", changes.enabled === false);
+  }
   if ("readOnly" in changes && input) input.readOnly = changes.readOnly ?? false;
   if ("required" in changes && input) input.required = changes.required ?? false;
   if ("placeholder" in changes && input) input.placeholder = changes.placeholder ?? "";
@@ -2974,6 +2979,17 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
     setAttribute(element, "max", changes.max?.toString());
 }
 
+/** Why a subtree is inert: the semantic flag, a disabled element with no
+ *  native disabled state, or both. */
+const inertReasons = new WeakMap<HTMLElement, { semantic: boolean; disabled: boolean }>();
+
+function setInert(subtree: HTMLElement, reason: "semantic" | "disabled", on: boolean): void {
+  const reasons = inertReasons.get(subtree) ?? { semantic: false, disabled: false };
+  reasons[reason] = on;
+  inertReasons.set(subtree, reasons);
+  subtree.inert = reasons.semantic || reasons.disabled;
+}
+
 function applySemantics(
   element: HTMLElement,
   changes: Partial<SemanticsState>,
@@ -2982,9 +2998,7 @@ function applySemantics(
   // Composite controls put ordinary semantics on their inner native peer;
   // inert belongs on the wrapper so labels and all descendants are covered.
   if ("inert" in changes)
-    perfPhase("inert-native", () => {
-      subtree.inert = changes.inert ?? false;
-    });
+    perfPhase("inert-native", () => setInert(subtree, "semantic", changes.inert ?? false));
   if ("capturesInput" in changes) {
     element.toggleAttribute("data-capture-input", changes.capturesInput ?? false);
   }

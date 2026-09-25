@@ -86,7 +86,7 @@ export const label = control(Label, {
           )
           .verticalAlignment(verticalAlignmentOf(values.verticalAlignment, "top"))
           .opacity(dimmed(values));
-        if (mode === "run") widget.inert(values.enabled === false);
+        if (mode === "run") widget.enabled(values.enabled !== false);
         look(values);
       },
       (fire) => {

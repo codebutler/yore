@@ -240,7 +240,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onFocusChange(_)` → `gui/toolkit.Widget.onFocusChange` — `onFocusChange(fn: Fn(e))`. Focus entering (true) or leaving (false) this widget or a descendant.
 - `onHoverChange(_)` → `gui/toolkit.Widget.onHoverChange` — `onHoverChange(fn: Fn(e))`. Report entry and exit without exposing the renderer's native event.
 - `onWheel(_)` → `gui/toolkit.Widget.onWheel` — `onWheel(fn: Fn(e))`. The user turned the mouse wheel (or scrolled a trackpad) over the widget.
-- `onResize(_)` → `gui/toolkit.Widget.onResize` — `onResize(fn: Fn(e))`. The widget's laid-out size changed.
+- `onResize(_)` → `gui/toolkit.Widget.onResize` — `onResize(fn: Fn(e))`. The widget's laid-out size changed — or, since the event bubbles, the size of a descendant that is watched too: the sample's `id` says whose.
 
 ## Box (class is Widget, import "gui/toolkit")
 

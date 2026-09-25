@@ -76,16 +76,18 @@ test("a disabled PictureBox takes no Click or DblClick; enabling it does", () =>
   instance.on("DblClick", () => events.push("DblClick"));
   const renderer = new RecordingRenderer();
   const mounted = instance.widget.mount(renderer, null);
+  // The picture's face takes the presses; the controls it holds sit beside it.
+  const face = instance.widget.childNodes[0]!;
   try {
-    expect(instance.widget.state.semantics.inert).toBe(true);
-    press(renderer, instance.widget.id, 1);
-    press(renderer, instance.widget.id, 2);
+    expect(face.state.control.enabled).toBe(false);
+    press(renderer, face.id, 1);
+    press(renderer, face.id, 2);
     expect(events).toEqual([]);
     instance.set("enabled", true);
     mounted.flush();
-    expect(instance.widget.state.semantics.inert).toBe(false);
-    press(renderer, instance.widget.id, 1);
-    press(renderer, instance.widget.id, 2);
+    expect(face.state.control.enabled).toBe(true);
+    press(renderer, face.id, 1);
+    press(renderer, face.id, 2);
     expect(events).toEqual(["Click", "Click", "DblClick"]);
   } finally {
     mounted.dispose();

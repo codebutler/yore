@@ -136,7 +136,7 @@ export const filelist = control(FileList, {
         if (`${path}\n${pattern}` === shown) select();
         else load(path, pattern);
         widget.opacity(dimmed(values));
-        if (mode === "run") widget.inert(values.enabled === false);
+        if (mode === "run") widget.enabled(values.enabled !== false);
         look(values);
       },
       (emit, store) => {
@@ -253,7 +253,7 @@ export const dirlist = control(DirList, {
         const next = normalizePath(String(values.path ?? "/"));
         if (next !== path) load(next);
         widget.opacity(dimmed(values));
-        if (mode === "run") widget.inert(values.enabled === false);
+        if (mode === "run") widget.enabled(values.enabled !== false);
         look(values);
       },
       (emit) => {

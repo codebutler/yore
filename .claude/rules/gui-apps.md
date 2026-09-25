@@ -283,12 +283,28 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `noPointer()` only affects pointers and does not stop Tab or programmatic
   focus. Popover uses inert while awaiting placement and during dismissal.
 
+- **`Widget.enabled(v)` / `isEnabled()` / `bindEnabled(signal)` is the one
+  enabled state for every widget** (there is no `disabled()`): a control
+  greys out natively, and a disabled widget and everything inside it take no
+  clicks, keys or focus (shared policy; the DOM renderer makes an element
+  with no native disabled state inert, as Skia's hit test already did).
+  Placement is widget API too: `move(x, y, w?, h?)` sets the left/top offsets
+  (which place a positioned widget) and makes a given axis Fixed,
+  `width(n)`/`height(n)` make one axis Fixed, `getLeft/getTop/getWidth/
+  getHeight` read them back (a non-Fixed axis reads its laid-out size),
+  `bringToFront()`/`sendToBack()` order it among its siblings (give the
+  container `z(0)` so a negative z stays in front of its background), and
+  `tag(value)`/`getTag()` keep a value of the caller's. `onResize` BUBBLES
+  (a watched descendant's resize reaches its ancestors — Toolbar's overflow
+  relies on it), so a handler that means its own size checks `e.id ===
+  widget.id`; Wrench's run form shrank to its OK button without that check.
+
 - **`Widget.onKeyStroke(sample)` / `onFocusChange(focused)`** report key
   strokes and focus changes on a widget OR anything inside it (keys and focus
   bubble from the focused widget) as immutable values: `kind`, `key`,
   `code`, `keyCode` (0 when the platform has none), `repeat`, `composing`,
   `inText` and the four modifiers. Return a response (`{ type: "consume" }`)
-  to stop the key. Wrench's running form wires every control's host box with
+  to stop the key. Wrench's running form wires every control's own widget with
   them to raise `KeyDown(keyCode, shift)`, `GotFocus`…; `Window` is a widget,
   so `window.onKeyStroke` hears every key in its content. `Window.onKey`
   stays the frame-level keymap hook.

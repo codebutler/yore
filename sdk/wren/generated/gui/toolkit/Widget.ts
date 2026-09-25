@@ -559,7 +559,10 @@ export const Widget = defineClass("Widget", {
       { e: t.value(WidgetWheelEvent) },
       "The user turned the mouse wheel (or scrolled a trackpad) over the widget.",
     ),
-    Resize: event({ e: t.value(WidgetResizeEvent) }, "The widget's laid-out size changed."),
+    Resize: event(
+      { e: t.value(WidgetResizeEvent) },
+      "The widget's laid-out size changed — or, since the event bubbles, the size of a descendant that is watched too: the sample's `id` says whose.",
+    ),
   },
   wrenImports: { "std/signal": ["Signal"] },
 });

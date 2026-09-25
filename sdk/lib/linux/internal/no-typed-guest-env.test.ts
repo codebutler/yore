@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const dir = dirname(fileURLToPath(import.meta.url));
-const kernel = readFileSync(join(dir, "kernel-service.ts"), "utf8");
+const kernel = readFileSync(join(dir, "../../linux.ts"), "utf8");
 
 test("kernel-service must not inject login-shell env or image-owned daemons", () => {
   expect(kernel).not.toMatch(/seedDisplayEnv/);

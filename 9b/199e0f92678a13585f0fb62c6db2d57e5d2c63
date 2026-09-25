@@ -1,0 +1,37 @@
+sdk/platform/renderer/canvas-surface.ts
+  s_ca94d9dc215e2f::t_efc0f12870d561 8,31
+sdk/platform/renderer/types.ts
+  s_ca94d9dc215e2f::t_efc0f12870d561 1133-1137
+apps/wrench/view.test.ts
+  s_ca94d9dc215e2f::t_d9c5de85efdd98 239
+  s_ca94d9dc215e2f::t_df68c82e5f74d9 222
+sdk/gui/internal/widgets/widget.ts
+  s_ca94d9dc215e2f::t_2c0f19c0fe6fe3 1084-1094
+  s_ca94d9dc215e2f::t_b399d770a0c93a 1095
+sdk/platform/renderer/color-scheme-preview.ts
+  s_ca94d9dc215e2f::t_efc0f12870d561 1-78
+sdk/platform/renderer/dom-renderer.ts
+  s_ca94d9dc215e2f::t_efc0f12870d561 10-11,1351,2353
+sdk/platform/renderer/computed-color.ts
+  s_ca94d9dc215e2f::t_efc0f12870d561 6,24-30
+  s_ca94d9dc215e2f::t_01b865d232e5ad 31
+apps/wrench/view.ts
+  s_ca94d9dc215e2f::t_3b7f46376cf57d 374-377,1135,1232-1233,1237-1250
+  s_ca94d9dc215e2f::t_f1f8955e40d96f 1251-1252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "9b199e0f92678a13585f0fb62c6db2d57e5d2c63",
+  "prompts": {},
+  "sessions": {
+    "s_ca94d9dc215e2f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "276f8c5b-9bde-4669-86d9-8d8c3755efa4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

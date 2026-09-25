@@ -37,10 +37,12 @@ export class CheckControl extends Widget {
     return this.state.control.checked ?? false;
   }
 
+  /** Follows a signal with whether it is on. */
   bindChecked(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.checked(value.get())));
   }
 
+  /** Follows a signal with whether it is greyed out. */
   bindDisabled(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.disabled(value.get())));
   }

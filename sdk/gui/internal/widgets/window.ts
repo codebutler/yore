@@ -38,6 +38,10 @@ import type { Rect } from "../../../platform/renderer/types.ts";
 import { WindowBody } from "./window-body.ts";
 import type { Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
+import { windowPresenter } from "../window-presenter.ts";
+
+/** Frame names for windows built in code: unique within the page. */
+let codeWindows = 0;
 
 export interface WindowOptions {
   readonly frame: WindowFrameOptions;
@@ -96,7 +100,11 @@ export class Window extends WindowBody {
   #disposingFrame = false;
   #deferredReveal: { active: boolean } | null = null;
 
-  constructor(options: WindowOptions) {
+  /**
+   * Makes a window. With no options it is a window built in code: give it a
+   * title and content, then `show()` it.
+   */
+  constructor(options: WindowOptions = { frame: { name: `window-${++codeWindows}` } }) {
     super();
     validateWindowFrameInitialGeometry(options.frame);
     const frame = Object.freeze({ ...options.frame });
@@ -165,11 +173,40 @@ export class Window extends WindowBody {
     return this;
   }
 
+  /** Sets the title in the window's titlebar (null: its name). */
   title(value: string | null): this {
     if (value !== null) this.#label = value;
-    this.#command({ type: "set-title", title: value });
+    // Before it is shown the title waits for the frame (show() carries it).
+    if (this.lifecycle === "mounted") this.#command({ type: "set-title", title: value });
     return this;
   }
+
+  /** The title in the window's titlebar. */
+  getTitle(): string {
+    return this.#label;
+  }
+
+  /**
+   * Shows the window. The first time, it goes on the desktop as a window of
+   * the program `owner` belongs to (a script's own window, supplied for it);
+   * after that it comes back where it was.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window, Label
+   * Window.new().title("Hello").setBodySize(240, 80).children([Label.new("Hi!")]).show()
+   * ```
+   */
+  show(owner: Window | null = null): this {
+    if (this.lifecycle === "mounted") return this.setVisibility(true).activate();
+    if (this.lifecycle === "disposed") throw new Error("the window was closed");
+    const presenter = windowPresenter();
+    if (!presenter) throw new Error("there is no desktop to show the window on");
+    presenter.present(this, { owner, title: this.#label, bodySize: this.#pendingBodySize });
+    return this;
+  }
+
+  #pendingBodySize: { width: number; height: number } | null = null;
 
   /** Semantic identity helpers used by application policy code. */
   name(): string {
@@ -298,6 +335,7 @@ export class Window extends WindowBody {
     return this;
   }
 
+  /** Whether this is the window the user is working in. */
   isActive(): boolean {
     return this.frameState().active;
   }
@@ -306,10 +344,12 @@ export class Window extends WindowBody {
     return this.frameState().closed;
   }
 
+  /** Whether the window is minimized to the taskbar. */
   isMinimized(): boolean {
     return this.frameState().minimized;
   }
 
+  /** Whether the window is showing. */
   isVisible(): boolean {
     return this.frameState().visible;
   }
@@ -466,6 +506,7 @@ export class Window extends WindowBody {
     return result.type === "dispose" ? result.dispose : () => {};
   }
 
+  /** Shows (true) or hides (false) the window, keeping it. */
   setVisibility(visible: boolean): this {
     this.applyFrameState({ visible });
     return this;
@@ -484,9 +525,12 @@ export class Window extends WindowBody {
 
   /** Size the frame so this window's BODY content box is exactly width × height.
    *  The window system measures its own chrome; callers never add an allowance. */
+  /** Sizes the window so its content area is width × height pixels. */
   setBodySize(width: number, height: number): this {
     validateWindowFrameBodySize(width, height);
-    this.#command({ type: "set-body-size", width, height });
+    // Before it is shown the size waits for the frame (show() carries it).
+    if (this.lifecycle !== "mounted") this.#pendingBodySize = { width, height };
+    else this.#command({ type: "set-body-size", width, height });
     return this;
   }
 

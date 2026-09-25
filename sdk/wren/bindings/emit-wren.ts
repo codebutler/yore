@@ -46,6 +46,10 @@ import {
 } from "./define.ts";
 import { wrenClassName, type Params, type WrenType } from "./types.ts";
 
+/** The host method a parked call is waited on again through
+ *  (`Callbacks_.resume_`, dispatch.ts). */
+export const RESUME = "__wren.resume";
+
 /** Most params a `t.fn` block may declare (Callbacks_.fire's arity arms). */
 export const MAX_FN_PARAMS = 8;
 
@@ -124,6 +128,16 @@ class Callbacks_ {
     if (__fns == null) return
     __fns.remove(id)
     __decode.remove(id)
+  }
+  // A host call the host answered early because blocks came due while it
+  // waited (a slider moved while dialog.result() was pending): run them,
+  // then wait on the same call again. Anything else is the call's answer.
+  static resume_(r) {
+    while (r is Map && r.containsKey("__wren_resume")) {
+      for (run in r["run"]) fire(run[0], run[1])
+      r = JSON_.parse(Host.call("${RESUME}", JSON_.stringify(r["__wren_resume"])))
+    }
+    return r
   }
   static fire(id, json) {
     var fn = __fns == null ? null : __fns[id]
@@ -513,18 +527,16 @@ function classSource(c: ClassDesc): string {
       continue;
     }
     const fnType: WrenType = { type: "fn", params: e.args };
-    lines.push(
-      ...block(
-        `${method}(fn)`,
-        callBody({
-          wire: `${c.wire}.${method}`,
-          lead: self,
-          params: { fn: fnType },
-          returns: { type: "void" },
-        }),
-        "  ",
-      ),
-    );
+    // Subscribing returns the object, so a chain reads on (`b.onClick {…}`
+    // inside `children([…])`), as the TypeScript hook returns `this`.
+    const body = callBody({
+      wire: `${c.wire}.${method}`,
+      lead: self,
+      params: { fn: fnType },
+      returns: { type: "void" },
+    });
+    body[body.length - 1] = body[body.length - 1]!.replace(/^return /, "");
+    lines.push(...block(`${method}(fn)`, [...body, "return this"], "  "));
   }
   lines.push(...fragment(c.wren), "}");
   if (c.construct)
@@ -631,7 +643,17 @@ export function emitWrenModule(descs: readonly AnyDesc[], module: string): strin
       names.add(d.extends.name);
       bases.set(d.extends.module, names);
     }
-  for (const dep of moduleDependencies(descs, module)) {
+  // Library classes a VM member names (std/signal's Signal).
+  for (const d of own)
+    if (d.kind === "class")
+      for (const [m, names] of Object.entries(d.wrenImports ?? {})) {
+        const set = bases.get(m) ?? new Set<string>();
+        for (const n of names) set.add(n);
+        bases.set(m, set);
+      }
+  const deps = new Set(moduleDependencies(descs, module));
+  for (const m of bases.keys()) deps.add(m);
+  for (const dep of [...deps].sort()) {
     if (dep === "main") continue;
     const names = bases.get(dep);
     header.push(

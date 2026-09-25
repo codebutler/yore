@@ -18,8 +18,10 @@ const Probe = defineService("Probe", {
   description: "Test hooks.",
   methods: {
     keep: method({ widget: t.handle(WidgetDesc) }, t.void, "Hands a widget to the test."),
+    wait: method({}, t.string, "Parks the fiber until the test answers."),
   },
 });
+let answer: ((value: string) => void) | null = null;
 
 let kept: WidgetNode[] = [];
 let vm: TestVM | null = null;
@@ -39,6 +41,7 @@ async function boot(): Promise<TestVM> {
           keep: ({ widget }) => {
             kept.push(wrapWidget.unwrap(widget));
           },
+          wait: () => new Promise<string>((resolve) => (answer = resolve)),
         }),
       ],
       classes: [],
@@ -46,6 +49,7 @@ async function boot(): Promise<TestVM> {
   });
   await vm.interpret(`class Probe {
   static keep(w) { Host.callJSON("probe.keep", {"widget": Refs_.ref(w)}) }
+  static wait() { Host.callJSON("probe.wait", {}) }
 }`);
   return vm;
 }
@@ -127,4 +131,103 @@ b.onClick {|e| System.print("clicked at %(e.x),%(e.y) shift=%(e.shift)") }
   await tick();
   await tick();
   expect(vm!.output()).toContain("clicked at 15,25 shift=true");
+});
+
+test("bind<Prop>(signal) and each(signal) follow std/signal values", async () => {
+  await boot();
+  const r = await run(`
+import "gui/toolkit" for Column, Label, Button
+import "std/signal" for Signal
+var todos = Signal.new(["milk"])
+var left = Signal.computed { "%(todos.value.count) left" }
+var status = Label.new().bindText(left)
+var list = Column.new().each(todos) {|t| Label.new(t) }
+var go = Button.new("Go").bindDisabled(Signal.computed { todos.value.count > 2 })
+Probe.keep(status)
+Probe.keep(list)
+Probe.keep(go)
+todos.value = todos.value + ["eggs", "bread"]
+System.print(status.text)
+`);
+  expect(r.errors).toEqual([]);
+  expect(r.out).toBe("3 left\n");
+  const [status, list, go] = kept;
+  expect((status as { getText(): string }).getText()).toBe("3 left");
+  expect(list!.childNodes.map((c) => (c as unknown as { getText(): string }).getText())).toEqual([
+    "milk",
+    "eggs",
+    "bread",
+  ]);
+  expect((go as unknown as { isDisabled(): boolean }).isDisabled()).toBe(true);
+  const first = list!.childNodes[0];
+  await run(`todos.value = todos.value[1..-1]`);
+  expect(list!.childNodes.length).toBe(2);
+  expect(first!.lifecycle).toBe("disposed");
+});
+
+test("a computed that reads a widget's property follows the user's input", async () => {
+  await boot();
+  const r = await run(`
+import "gui/toolkit" for Slider, Label
+import "std/signal" for Signal
+var s = Slider.new(5, 0, 10, 1)
+var shown = Label.new().bindText(Signal.computed { "at %(s.value)" })
+s.onInput {|e| System.print("input %(e.value)") }
+Probe.keep(s)
+Probe.keep(shown)
+System.print(shown.text)
+`);
+  expect(r.errors).toEqual([]);
+  expect(r.out).toBe("at 5\n");
+  const [s, shown] = kept;
+  const renderer = new RecordingRenderer();
+  s!.mount(renderer, null);
+  // The user drags the thumb to 8 (the native slider path).
+  const inputs = renderer.mounts.at(-1)!.inputs;
+  const operation = inputs.beginSliderOperation(s!.id, "assistive");
+  inputs.slider({
+    type: "slider-native-input",
+    id: s!.id,
+    operation,
+    cause: "assistive",
+    observedValue: "8",
+  });
+  for (let i = 0; i < 10; i++) await tick();
+  expect(vm!.errors()).toEqual([]);
+  expect(vm!.output()).toContain("input 8");
+  expect((shown as unknown as { getText(): string }).getText()).toBe("at 8");
+});
+
+test("a block that comes due while the script waits in a host call runs then", async () => {
+  await boot();
+  const v = vm!;
+  v.reset();
+  const done = v.interpret(`
+import "gui/toolkit" for Button
+var b = Button.new("Go")
+b.onClick {|e| System.print("clicked while waiting") }
+Probe.keep(b)
+System.print("answer: %(Probe.wait())")
+`);
+  for (let i = 0; i < 20 && !kept.length; i++) await tick();
+  const b = kept[0]!;
+  const renderer = new RecordingRenderer();
+  b.mount(renderer, "root");
+  renderer.emit({
+    type: "press",
+    id: b.id,
+    button: 0,
+    clientX: 1,
+    clientY: 1,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+  for (let i = 0; i < 20 && !v.output().includes("clicked"); i++) await tick();
+  // The click ran while Probe.wait() was still pending.
+  expect(v.output()).toBe("clicked while waiting\n");
+  answer!("yes");
+  await done;
+  expect(v.errors()).toEqual([]);
+  expect(v.output()).toBe("clicked while waiting\nanswer: yes\n");
 });

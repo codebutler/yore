@@ -30,6 +30,7 @@ export class Progress extends Widget {
     });
   }
 
+  /** Follows a signal with how much is done. */
   bindValue(value: ReadSignal<number>): this {
     return this.own(effect(() => this.value(value.get())));
   }

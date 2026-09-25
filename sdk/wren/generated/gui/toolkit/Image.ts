@@ -42,9 +42,20 @@ export const Image = defineClass("Image", {
       'Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).',
       { fluent: true },
     ),
+    bindFit: method(
+      { signal: t.any },
+      t.void,
+      "Follows a signal with how the picture fills the widget.",
+      { wren: "Signal.bind_(this, signal) {|v| this.fit(v) }\nreturn this", fluent: true },
+    ),
+    bindSource: method({ signal: t.any }, t.void, "Follows a signal with the picture's address.", {
+      wren: "Signal.bind_(this, signal) {|v| this.source(v) }\nreturn this",
+      fluent: true,
+    }),
   },
   events: {
     Load: event({ e: t.value(ImageLoadEvent) }, "The picture finished loading."),
     Error: event({ e: t.value(ImageErrorEvent) }, "The picture could not be loaded."),
   },
+  wrenImports: { "std/signal": ["Signal"] },
 });

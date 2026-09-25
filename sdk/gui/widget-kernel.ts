@@ -1206,10 +1206,12 @@ export class WidgetNode {
     merge(this.state.control, changes);
   }
 
+  /** Puts a widget inside this one, after its other children. */
   append(child: WidgetNode): this {
     return this.insert(child, this.childNodes.length);
   }
 
+  /** Puts a widget inside this one at an index (0: first). */
   insert(child: WidgetNode, index: number): this {
     if (!live(this) || !live(child)) return this;
     if (child === this || child.contains(this)) throw new Error("widget cycle");
@@ -1265,6 +1267,9 @@ export class WidgetNode {
     return this;
   }
 
+  /**
+   * Makes a list of widgets this one's children, in order; the others leave (they are not disposed).
+   */
   replaceChildren(children: readonly WidgetNode[]): this {
     if (!live(this)) return this;
     const keep = new Set(children);
@@ -1294,6 +1299,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** Takes a child out of this widget; true when it was one. */
   remove(child: WidgetNode): boolean {
     if (!live(this)) return false;
     const index = this.childNodes.indexOf(child);
@@ -1313,12 +1319,14 @@ export class WidgetNode {
     return true;
   }
 
+  /** Takes every child out of this widget. */
   clearChildren(): this {
     if (!live(this)) return this;
     for (const child of this.childNodes.slice()) if (child.parent === this) this.remove(child);
     return this;
   }
 
+  /** Whether a widget is this one or inside it. */
   contains(candidate: WidgetNode): boolean {
     for (let current: WidgetNode | null = candidate; current; current = current.parent) {
       if (current === this) return true;
@@ -1464,6 +1472,7 @@ export class WidgetNode {
     return this._root.whenReady(this.id);
   }
 
+  /** Gives the widget the keyboard focus (it must be on screen). */
   focus(preventScroll = false): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1471,6 +1480,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** Takes the keyboard focus away from the widget. */
   blur(): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1485,6 +1495,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** Where the widget is on the screen and how big, in pixels (it must be on screen). */
   measure(): Rect {
     if (!live(this)) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
     if (!this._root) throw new Error("widget is not mounted");
@@ -1501,6 +1512,9 @@ export class WidgetNode {
     return result.rect;
   }
 
+  /**
+   * Scrolls the widget's containers until it shows: "nearest" (the least scrolling), "start", "center" or "end".
+   */
   scrollIntoView(block: "nearest" | "start" | "center" | "end" = "nearest"): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1652,6 +1666,9 @@ export class WidgetNode {
     return new MountedWidgetTree(root);
   }
 
+  /**
+   * Takes the widget off the screen for good and releases what it holds; a disposed widget cannot come back.
+   */
   dispose(): void {
     if (this.lifecycle === "disposed") return;
     const root = this._root ?? this._detachedRoot;

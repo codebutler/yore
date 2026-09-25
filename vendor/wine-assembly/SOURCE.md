@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `f910f17b55423d899385ad5d051af5513bb9d79a` (2026-09-25).
+- **Vendored snapshot:** fork commit `e0dbeaa9d8a9b64363fadb0a6654e98867d38319` (2026-09-25).
 - **Upstream base:** the fork's `main` merges upstream at `00a89bcf`
   (2026-09-21, "feat(vlan): the page address is the room's invite link").
 
@@ -116,6 +116,21 @@ and each verified with the fork's runner:
   itself, used to type every key three times and lose Shift.
 - `HlpParser` reads the SYSTEM header and `|TOPIC` geometry from the file
   (the merge had restored the older fixed-offset parser).
+- Dialog faces: the dialog pumps send `WM_ERASEBKGND` to the dialog instead of
+  filling COLOR_BTNFACE themselves, DefDlgProc erases with the
+  `WM_CTLCOLORDLG` brush, statics erase with the `WM_CTLCOLORSTATIC` brush,
+  and a DlgProc's `WM_CTLCOLOR*` answer is returned as the brush. mIRC's About
+  box paints its white face and grey footer this way (checked against real
+  Windows 98 under v86).
+- `LoadImage(IMAGE_BITMAP, LR_CREATEDIBSECTION)` makes a DIB section for a
+  resource too, so `bmBits` is real (mIRC recolours its logo through it).
+- DefDlgProc answers `WM_GETFONT` with the DS_SETFONT font, and GetObject on
+  DEFAULT_GUI_FONT reports Win98's `lfHeight` -11 and face "MS Sans Serif"
+  (measured under v86; it said Tahoma, 11).
+- `GetIconInfo` on a resource icon returns real `hbmColor`/`hbmMask` planes.
+- `icon_rasterize_rgba` export, and `Shell_NotifyIcon` copies the icon's pixels
+  at NIM_ADD/NIM_MODIFY (renderer `icon.pixels`), because apps DestroyIcon the
+  handle straight after. pc shows these in Yore's tray.
 
 ## Known gaps
 
@@ -127,3 +142,6 @@ and each verified with the fork's runner:
 - Resize in native decoration mode shows the Win98 outline until mouse-up,
   as upstream intends.
 - UDP does not leave the virtual LAN room.
+- `LoadImage` ignores the requested size for icons (mIRC's 48-pixel About icon
+  draws at its resource's first size), and created fonts ignore
+  `lfUnderline` (mIRC's About links are not underlined).

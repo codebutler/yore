@@ -177,7 +177,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     .ariaLabel("Add task")
     .tooltip("Add task")
     .child(new Icon("plus").w(14).h(14))
-    .bindDisabled(computed(() => draft.get().trim() === ""))
+    .bindEnabled(computed(() => draft.get().trim() !== ""))
     .onClick(cx.listener(() => cx.dispatch("add-task")));
   const toolbar = new Box().flexRow().gap(6).p(6).child(addInput.grow()).child(addBtn);
   // Print is not a toolbar button (gui-apps.md's toolbar rule): it lives in

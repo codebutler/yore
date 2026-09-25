@@ -511,9 +511,9 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
   function onCopyText(text: string, btn: Button, restore: string): void {
     if (!text) return;
     btn.writeClipboard(text);
-    btn.text("Copied!").disabled(true);
+    btn.text("Copied!").enabled(false);
     const timer = setTimeout(() => {
-      btn.text(restore).disabled(false);
+      btn.text(restore).enabled(true);
     }, 1200);
     btn.own(() => clearTimeout(timer));
   }

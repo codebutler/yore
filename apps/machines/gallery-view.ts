@@ -133,7 +133,7 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
     .minW(76)
     .padX(14)
     .padY(3)
-    .bindDisabled(computed(() => !selected.get()))
+    .bindEnabled(computed(() => selected.get() !== null))
     .onClick(() => {
       const s = selected.get();
       if (s) opts.onOk();

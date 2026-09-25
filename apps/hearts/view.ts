@@ -121,7 +121,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .border(accent(0.6))
     .bg(accent(0.18))
     .color(fg())
-    .bindDisabled(computed(() => !passEnabled.get()))
+    .bindEnabled(computed(() => passEnabled.get()))
     .bindVisible(passVisible)
     .bindOpacity(computed(() => (passEnabled.get() ? 1 : 0.45)))
     .onClick(() => opts.onPassClick());

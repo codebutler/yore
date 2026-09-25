@@ -42,19 +42,9 @@ export class CheckControl extends Widget {
     return this.own(effect(() => this.checked(value.get())));
   }
 
-  /** Follows a signal with whether it is greyed out. */
-  bindDisabled(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.disabled(value.get())));
-  }
-
-  /** Whether the user can no longer change it. */
-  isDisabled(): boolean {
-    return this.state.control.enabled === false;
-  }
-
-  /** Greys it out so the user cannot change it (or, given false, enables it again). */
-  disabled(value = true): this {
-    return this.control({ enabled: !value }).cursor(value ? "default" : "pointer");
+  /** Lets the user change it (or, given false, greys it out). */
+  override enabled(value = true): this {
+    return super.enabled(value).cursor(value ? "pointer" : "default");
   }
 
   /** The user turned it on or off. */

@@ -708,11 +708,11 @@ test("Space arms a button until keyup and cancels on focus, disabling, and consu
     expect(presses).toBe(1);
     button.focus();
     app.renderer.keySample(app.tree, down);
-    button.disabled(true);
+    button.enabled(false);
     app.root.flush();
     app.renderer.keySample(app.tree, up);
     expect(presses).toBe(1);
-    button.disabled(false);
+    button.enabled(true);
     app.root.flush();
     button.focus();
     app.renderer.keySample(app.tree, down);
@@ -735,7 +735,7 @@ test("captured Button ineligibility emits one semantic cancel", () => {
   app.root.child(button).flush();
   try {
     app.renderer.pointer(app.tree, { type: "down", x: 5, y: 25, pointerId: 12 });
-    button.disabled().flush();
+    button.enabled(false).flush();
     expect(phases).toEqual(["down", "cancel"]);
   } finally {
     app.dispose();

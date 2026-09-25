@@ -80,24 +80,24 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
   const replyBtn = new ToolButton()
     .icon("undo")
     .tooltip("Reply")
-    .disabled()
+    .enabled(false)
     .onClick(() => opts.onReply());
   const forwardBtn = new ToolButton()
     .icon("forward")
     .tooltip("Forward")
-    .disabled()
+    .enabled(false)
     .onClick(() => opts.onForward());
   const deleteBtn = new ToolButton()
     .icon("delete")
     .tooltip("Delete")
-    .disabled()
+    .enabled(false)
     .onClick(() => opts.onDelete());
   const toolbar = new Toolbar().children([composeBtn, replyBtn, forwardBtn, deleteBtn]);
 
   function setActionsEnabled(on: boolean): void {
-    replyBtn.disabled(!on);
-    forwardBtn.disabled(!on);
-    deleteBtn.disabled(!on);
+    replyBtn.enabled(on);
+    forwardBtn.enabled(on);
+    deleteBtn.enabled(on);
   }
 
   // ── folder rail (Sidebar with reactive count badges) ────────────────────────

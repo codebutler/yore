@@ -578,42 +578,44 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   const notPaused = computed(() => debugState.get() !== "paused");
   const toolbar = new Toolbar()
     .child(
-      toolButton("play", "Run", "Run editor source (Ctrl-R)", () =>
-        cx.dispatch("run"),
-      ).bindDisabled(busy),
+      toolButton("play", "Run", "Run editor source (Ctrl-R)", () => cx.dispatch("run")).bindEnabled(
+        computed(() => !busy.get()),
+      ),
     )
     .child(
       toolButton("stop", "Stop", "Stop the script and reset its VM", () =>
         cx.dispatch("stop"),
-      ).bindDisabled(computed(() => !busy.get())),
+      ).bindEnabled(computed(() => busy.get())),
     )
     .child(
       toolButton("reload", "Reset VM", "Reset the VM (clears all defined vars and classes)", () =>
         cx.dispatch("reset-vm"),
-      ).bindDisabled(busy),
+      ).bindEnabled(computed(() => !busy.get())),
     )
     .child(new ToolbarSeparator())
     .child(
-      debugButton("next", "Continue", () => cx.dispatch("debug-continue")).bindDisabled(notPaused),
-    )
-    .child(
-      debugButton("pause", "Pause", () => cx.dispatch("debug-pause")).bindDisabled(
-        computed(() => debugState.get() !== "running"),
+      debugButton("next", "Continue", () => cx.dispatch("debug-continue")).bindEnabled(
+        computed(() => !notPaused.get()),
       ),
     )
     .child(
-      debugButton("redo", "Step Over", () => cx.dispatch("debug-step-over")).bindDisabled(
-        notPaused,
+      debugButton("pause", "Pause", () => cx.dispatch("debug-pause")).bindEnabled(
+        computed(() => debugState.get() === "running"),
       ),
     )
     .child(
-      debugButton("arrow-bar-down", "Step Into", () => cx.dispatch("debug-step-into")).bindDisabled(
-        notPaused,
+      debugButton("redo", "Step Over", () => cx.dispatch("debug-step-over")).bindEnabled(
+        computed(() => !notPaused.get()),
       ),
     )
     .child(
-      debugButton("arrow-bar-up", "Step Out", () => cx.dispatch("debug-step-out")).bindDisabled(
-        notPaused,
+      debugButton("arrow-bar-down", "Step Into", () => cx.dispatch("debug-step-into")).bindEnabled(
+        computed(() => !notPaused.get()),
+      ),
+    )
+    .child(
+      debugButton("arrow-bar-up", "Step Out", () => cx.dispatch("debug-step-out")).bindEnabled(
+        computed(() => !notPaused.get()),
       ),
     )
     .child(new ToolbarSeparator())

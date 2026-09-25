@@ -439,7 +439,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   // Standard toolbar button (ToolButton = the shared .yore-toolbar-btn face).
   const publishBtn = new ToolButton()
     .tooltip("Publish to the live site")
-    .bindDisabled(publishingSig)
+    .bindEnabled(computed(() => !publishingSig.get()))
     .child(new Icon("upload"))
     .child(new Span().size(12).letterSpacing(0.02).text("Publish"))
     .onClick(() => void publishSite());

@@ -286,9 +286,9 @@ export function openDialog({
     // live for as long as the dialog is open, no matter when the caller
     // invokes them relative to the async mount below.
     let primaryOn = !!primaryEnabled;
-    let okBtnRef: { disabled: (disabled: boolean) => void } | null = null;
+    let okBtnRef: { enabled: (enabled: boolean) => void } | null = null;
     function applyPrimaryEnabled() {
-      okBtnRef?.disabled(!primaryOn);
+      okBtnRef?.enabled(primaryOn);
     }
     primaryControl.setEnabled = (v: boolean) => {
       primaryOn = !!v;

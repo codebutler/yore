@@ -110,7 +110,8 @@ function toolbarBtn(opts: {
     .flexNone()
     .tooltip(opts.tip)
     .onClick(opts.onClick);
-  if (opts.disabled) b.bindDisabled(opts.disabled);
+  const disabled = opts.disabled;
+  if (disabled) b.bindEnabled(computed(() => !disabled.get()));
   return b;
 }
 
@@ -316,7 +317,7 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
       .grow()
       .minW(0)
       .tooltip("Comma/space-separated TCP/UDP ports; empty = all ports");
-    portsInput.disabled(!net.reachable);
+    portsInput.enabled(net.reachable);
     const commitPorts = () => opts.onReachPorts(vmId, portsInput.getValue());
     portsInput.onEnter(commitPorts).onBlur(commitPorts);
     rows.push(["Allowed ports", portsInput]);

@@ -832,7 +832,7 @@ function beaconView(
 
     const publish = new Button()
       .text("Publish")
-      .bindDisabled(computed(() => !canPublish.get()))
+      .bindEnabled(computed(() => canPublish.get()))
       .onClick(async () => {
         const title = titleInput.getValue().trim();
         if (!title) return;

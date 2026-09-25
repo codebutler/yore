@@ -1207,14 +1207,19 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
    *  the Format commands are grouped behind menu buttons. */
   function designerToolbar(): Toolbar {
     const formatButton = (icon: string, tip: string, items: () => MenuItem[]) =>
-      new ToolButton().icon(icon).tooltip(tip).ariaLabel(tip).menu(items).bindDisabled(locked);
+      new ToolButton()
+        .icon(icon)
+        .tooltip(tip)
+        .ariaLabel(tip)
+        .menu(items)
+        .bindEnabled(computed(() => !locked.get()));
     return new Toolbar()
       .flexNone()
       .ariaLabel("Designer")
       .children([
         commandButton("numbered-list", "Tab Order", "tab-order")
           .bindActive(tabOrderMode)
-          .bindDisabled(locked),
+          .bindEnabled(computed(() => !locked.get())),
         commandButton("script", "View Code", "view-code"),
         new ToolbarSeparator(),
         formatButton("wrench-bring-front", "Order", orderMenuItems),
@@ -1228,7 +1233,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         formatButton("wrench-center-h", "Center in Form", () => formatRows("center", true)),
         commandButton("lock", "Lock Controls", "format-lock")
           .bindActive(computed(() => store.doc.get().form.locked))
-          .bindDisabled(locked),
+          .bindEnabled(computed(() => !locked.get())),
         new ToolbarSeparator(),
         schemeButton(),
       ]);
@@ -1984,23 +1989,23 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         explorerTool("script", "View Code", () => {
           const unit = pickedUnit();
           if (unit) project.openCode(unit);
-        }).bindDisabled(computed(() => !isUnit(pickedUnit()))),
+        }).bindEnabled(computed(() => isUnit(pickedUnit()))),
         explorerTool("wrench", "View Object", () => {
           const unit = pickedUnit();
           if (isForm(unit)) project.openDesign(unit!);
-        }).bindDisabled(computed(() => !isForm(pickedUnit()))),
+        }).bindEnabled(computed(() => isForm(pickedUnit()))),
         new ToolbarSeparator(),
         // The project's shape is locked while it runs; its code is not.
-        explorerTool("window-frame", "Add Form", () => cx.dispatch("add-form")).bindDisabled(
-          running,
+        explorerTool("window-frame", "Add Form", () => cx.dispatch("add-form")).bindEnabled(
+          computed(() => !running.get()),
         ),
-        explorerTool("file-text", "Add Module", () => cx.dispatch("add-module")).bindDisabled(
-          running,
+        explorerTool("file-text", "Add Module", () => cx.dispatch("add-module")).bindEnabled(
+          computed(() => !running.get()),
         ),
         explorerTool("delete", "Remove", () => {
           const unit = pickedUnit();
           if (unit) opts.onRemove(unit);
-        }).bindDisabled(computed(() => running.get() || !isUnit(pickedUnit()))),
+        }).bindEnabled(computed(() => !(running.get() || !isUnit(pickedUnit())))),
       ]),
       explorerTree,
     ]);
@@ -2169,7 +2174,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindText(computed(() => `Run: ${startupLabel(project.project.get())}`))
     .tooltip("Startup Object")
     .menu(startupMenuItems)
-    .bindDisabled(computed(() => running.get() || project.readOnly.get()));
+    .bindEnabled(computed(() => !(running.get() || project.readOnly.get())));
   // What the program is doing: nothing in design, "Running", or where it
   // stopped — a click there shows that line.
   const runStateText = computed(() => {
@@ -2223,30 +2228,36 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       // Start is Continue in break mode (VB6's F5).
       commandButton("play", "Start", "run")
         .bindTooltip(computed(() => (paused.get() ? "Continue" : "Start")))
-        .bindDisabled(computed(() => running.get() && !paused.get())),
+        .bindEnabled(computed(() => !(running.get() && !paused.get()))),
       // End is one click; Restart lives in the titlebar menu and Shift+F5.
-      commandButton("stop", "End", "end").bindDisabled(computed(() => !running.get())),
+      commandButton("stop", "End", "end").bindEnabled(computed(() => running.get())),
       startupButton,
       runState,
       // The debugger's buttons exist only while a program runs.
       new ToolbarSeparator().bindVisible(running),
-      commandButton("pause", "Break", "debug-break").bindVisible(running).bindDisabled(paused),
+      commandButton("pause", "Break", "debug-break")
+        .bindVisible(running)
+        .bindEnabled(computed(() => !paused.get())),
       commandButton("arrow-bar-down", "Step Into", "debug-step-into")
         .bindVisible(running)
-        .bindDisabled(computed(() => !paused.get())),
+        .bindEnabled(computed(() => paused.get())),
       commandButton("forward", "Step Over", "debug-step-over")
         .bindVisible(running)
-        .bindDisabled(computed(() => !paused.get())),
+        .bindEnabled(computed(() => paused.get())),
       commandButton("arrow-bar-up", "Step Out", "debug-step-out")
         .bindVisible(running)
-        .bindDisabled(computed(() => !paused.get())),
+        .bindEnabled(computed(() => paused.get())),
       commandButton("zap", "Apply Code Changes", "apply-code").bindVisible(codePending),
       new ToolbarSeparator(),
-      commandButton("window-frame", "Add Form", "add-form").bindDisabled(locked),
-      commandButton("file-text", "Add Module", "add-module").bindDisabled(locked),
+      commandButton("window-frame", "Add Form", "add-form").bindEnabled(
+        computed(() => !locked.get()),
+      ),
+      commandButton("file-text", "Add Module", "add-module").bindEnabled(
+        computed(() => !locked.get()),
+      ),
       new ToolbarSeparator(),
-      commandButton("archive", "Make App", "make-app").bindDisabled(
-        computed(() => running.get() || opts.isPeer),
+      commandButton("archive", "Make App", "make-app").bindEnabled(
+        computed(() => !(running.get() || opts.isPeer)),
       ),
       new Spacer(),
       search,

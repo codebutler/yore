@@ -157,7 +157,7 @@ export function renamePrompt(opts: RenamePromptOptions): PopoverHandle {
 
   const renameButton = new Button("Rename")
     .onClick(() => run())
-    .bindDisabled(computed(() => !result.get().ok));
+    .bindEnabled(computed(() => result.get().ok));
   const content = new Box()
     .flexCol()
     .gap(6)

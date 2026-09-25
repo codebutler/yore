@@ -66,12 +66,12 @@ test("construct, chain, read and write a widget's properties", async () => {
   await boot();
   const r = await run(`
 import "gui/toolkit" for Button, Checkbox, Slider, Label
-var b = Button.new("Go").tooltip("Starts it").disabled(true)
+var b = Button.new("Go").tooltip("Starts it").enabled(false).tag("go")
 System.print(b.text)
-System.print(b.disabled)
+System.print(b.enabled)
 b.text = "Stop"
-b.disabled = false
-System.print("%(b.text) %(b.disabled)")
+b.enabled = true
+System.print("%(b.text) %(b.enabled) %(b.tag)")
 var c = Checkbox.new("Tick me", true)
 System.print(c.checked)
 c.checked = false
@@ -82,7 +82,7 @@ System.print(s.value)
 System.print(Label.new("hi").text)
 `);
   expect(r.errors).toEqual([]);
-  expect(r.out).toBe("Go\ntrue\nStop false\ntrue\nfalse\n7\nhi\n");
+  expect(r.out).toBe("Go\nfalse\nStop true go\ntrue\nfalse\n7\nhi\n");
 });
 
 test("children build a tree; one host object is one Wren object", async () => {
@@ -142,7 +142,7 @@ var todos = Signal.new(["milk"])
 var left = Signal.computed { "%(todos.value.count) left" }
 var status = Label.new().bindText(left)
 var list = Column.new().each(todos) {|t| Label.new(t) }
-var go = Button.new("Go").bindDisabled(Signal.computed { todos.value.count > 2 })
+var go = Button.new("Go").bindEnabled(Signal.computed { todos.value.count <= 2 })
 Probe.keep(status)
 Probe.keep(list)
 Probe.keep(go)
@@ -158,7 +158,7 @@ System.print(status.text)
     "eggs",
     "bread",
   ]);
-  expect((go as unknown as { isDisabled(): boolean }).isDisabled()).toBe(true);
+  expect((go as unknown as { isEnabled(): boolean }).isEnabled()).toBe(false);
   const first = list!.childNodes[0];
   await run(`todos.value = todos.value[1..-1]`);
   expect(list!.childNodes.length).toBe(2);

@@ -62,7 +62,7 @@ export const checkbox = control(CheckBox, {
         widget
           .text(captionText(String(values.text ?? "")))
           .checked(values.value === true)
-          .disabled(values.enabled === false)
+          .enabled(values.enabled !== false)
           .verticalAlignment(verticalAlignmentOf(values.verticalAlignment, "middle"));
         enabled = values.enabled !== false;
         look(values);

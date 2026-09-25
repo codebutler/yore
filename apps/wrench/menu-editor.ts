@@ -244,21 +244,23 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
       tool("trash", "Delete", () => {
         const at = current.get();
         if (at) store.deleteMenus([at.id]);
-      }).bindDisabled(none),
+      }).bindEnabled(computed(() => !none.get())),
       new ToolbarSeparator(),
-      tool("arrow-up", "Move Up", step("up")).bindDisabled(cannot("up")),
-      tool("arrow-down", "Move Down", step("down")).bindDisabled(cannot("down")),
-      tool("arrow-left", "Outdent (out of its submenu)", step("outdent")).bindDisabled(
-        cannot("outdent"),
+      tool("arrow-up", "Move Up", step("up")).bindEnabled(computed(() => !cannot("up").get())),
+      tool("arrow-down", "Move Down", step("down")).bindEnabled(
+        computed(() => !cannot("down").get()),
       ),
-      tool("arrow-right", "Indent (into the submenu above)", step("indent")).bindDisabled(
-        cannot("indent"),
+      tool("arrow-left", "Outdent (out of its submenu)", step("outdent")).bindEnabled(
+        computed(() => !cannot("outdent").get()),
+      ),
+      tool("arrow-right", "Indent (into the submenu above)", step("indent")).bindEnabled(
+        computed(() => !cannot("indent").get()),
       ),
       new ToolbarSeparator(),
       tool("script", "View Code", () => {
         const at = current.get();
         if (at && !at.separator) opts.viewCode(at.id);
-      }).bindDisabled(computed(() => !current.get() || current.get()!.separator)),
+      }).bindEnabled(computed(() => !(!current.get() || current.get()!.separator))),
     ]);
 
   const split = new SplitView(tree, grid, {

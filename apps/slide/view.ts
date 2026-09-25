@@ -291,7 +291,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     clearShareStatus: () => shareStatus.clear(),
     setBanner: (text) => bannerText.set(text),
     setAuthoringEnabled: (enabled) => {
-      for (const button of authoringButtons) button.disabled(!enabled);
+      for (const button of authoringButtons) button.enabled(enabled);
       authoringEnabled.set(enabled);
     },
   };

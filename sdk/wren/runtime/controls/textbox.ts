@@ -115,7 +115,7 @@ export const textbox = control(TextBox, {
           .value(String(values.text ?? ""))
           .textAlign(align === "center" || align === "right" ? align : "left")
           .readOnly(values.locked === true)
-          .disabled(values.enabled === false)
+          .enabled(values.enabled !== false)
           .control({ maxLength: max > 0 ? max : undefined });
         if (input instanceof Input) input.type(values.password === true ? "password" : "text");
         look!(values);

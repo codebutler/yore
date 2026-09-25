@@ -8,7 +8,7 @@
 // the browser Cache API instead of an .iso: status comes from filesStatus()
 // and Remove drops the cached files rather than trashing a disc.
 
-import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
+import { computed, signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -131,7 +131,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
     return new Button()
       .text(label)
       .when(danger, (b) => b.color(accent(1)))
-      .bindDisabled(busy as ReadSignal<boolean>)
+      .bindEnabled(computed(() => !busy.get()))
       .onClick(onClick);
   }
 

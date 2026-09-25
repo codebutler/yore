@@ -186,8 +186,8 @@ export function renderInviteCard(envUnknown: unknown): Widget {
     .active((b) => b.bg(declineColor.bg));
 
   const respond = async (kind: "accepted" | "declined") => {
-    acceptBtn.disabled(true);
-    declineBtn.disabled(true);
+    acceptBtn.enabled(false);
+    declineBtn.enabled(false);
     status.text(kind === "accepted" ? "Accepting…" : "Declining…");
     try {
       const me = await publicIdentity();
@@ -197,8 +197,8 @@ export function renderInviteCard(envUnknown: unknown): Widget {
       console.error("[calendar] RSVP failed:", e);
       const message = e instanceof Error ? e.message : String(e);
       status.text("Failed: " + message);
-      acceptBtn.disabled(false);
-      declineBtn.disabled(false);
+      acceptBtn.enabled(true);
+      declineBtn.enabled(true);
     }
   };
   acceptBtn.onClick(() => void respond("accepted"));

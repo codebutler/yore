@@ -165,7 +165,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
 
   const fxBoxes = FX_ROWS.map((row, i) =>
     new Checkbox(row.label)
-      .disabled(!canFx)
+      .enabled(canFx)
       .bindChecked(computed(() => !!fx.get()[i]))
       .onChange((on) => {
         setFxEnabled(row.id, on);
@@ -177,7 +177,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
 
   const closeSelect = new Select(CLOSE_OPTIONS)
     .w(150)
-    .disabled(!canFx)
+    .enabled(canFx)
     .bindValue(close)
     .onChange((raw) => {
       const style = CLOSE_OPTIONS.find((o) => o.value === raw)?.value ?? "fade";
@@ -236,7 +236,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
       applyCyberFx();
     });
   const cyberSoundBox = new Checkbox("UI sounds")
-    .bindDisabled(computed(() => !cyber.get()))
+    .bindEnabled(computed(() => cyber.get()))
     .bindChecked(cyberSnd)
     .onChange((on) => {
       setFxEnabled("cyberSounds", on);

@@ -611,8 +611,8 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .bindVisible(computed(() => pendingMedia.get() != null));
 
     const postBtn = new Button("Chirp")
-      .bindDisabled(
-        computed(() => composeText.get().trim().length === 0 && pendingMedia.get() == null),
+      .bindEnabled(
+        computed(() => !(composeText.get().trim().length === 0 && pendingMedia.get() == null)),
       )
       .onClick(async () => {
         const text = composeText.get().trim();
@@ -975,7 +975,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
     replyTA = ta;
     onCleanup(attachAutocomplete(ta, { getCandidates: autocompleteCandidates }));
     const btn = new Button("Reply")
-      .bindDisabled(computed(() => replyText.get().trim().length === 0))
+      .bindEnabled(computed(() => replyText.get().trim().length !== 0))
       .onClick(async () => {
         const root = threadRoot.get();
         const text = replyText.get().trim();
@@ -1348,7 +1348,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       )
       .child(
         new Button("Send DM")
-          .bindDisabled(computed(() => !dmPeer.get() || !dmDraft.get().trim()))
+          .bindEnabled(computed(() => !(!dmPeer.get() || !dmDraft.get().trim())))
           .onClick(async () => {
             const raw = dmPeer.get() || "";
             const pk = decodeNpubOrHex(raw);

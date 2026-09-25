@@ -125,7 +125,7 @@ function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHan
     getBody: () => body.getValue(),
     setBody: (v) => body.value(v),
     setStatus: (text) => status.text(text),
-    setSending: (on) => sendBtn.disabled(on),
+    setSending: (on) => sendBtn.enabled(!on),
     focusBody: () => body.focus(),
   };
 }

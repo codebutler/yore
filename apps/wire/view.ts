@@ -145,7 +145,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
       new Button("Cancel")
         .minW(0)
         .padX(10)
-        .bindDisabled(computed(() => !store.searchActive()))
+        .bindEnabled(computed(() => store.searchActive()))
         .onClick(() => store.cancelSearch()),
     );
 
@@ -301,7 +301,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     )
     .child(
       new Button("Get Selected File(s)")
-        .bindDisabled(computed(() => !store.hasSelection()))
+        .bindEnabled(computed(() => store.hasSelection()))
         .onClick(() => {
           if (store.downloadSelected()) store.activeTab.set("transfer");
         }),

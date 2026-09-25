@@ -170,8 +170,8 @@ export function buildStatusView(): StatusViewHandle {
   function copyText(text: string, btn: Button): void {
     if (!text) return;
     btn.writeClipboard(text);
-    btn.text("Copied!").disabled(true);
-    setTimeout(() => btn.text("Copy").disabled(false), 1200);
+    btn.text("Copied!").enabled(false);
+    setTimeout(() => btn.text("Copy").enabled(true), 1200);
   }
 
   // ── shared little builders ──
@@ -264,7 +264,7 @@ export function buildStatusView(): StatusViewHandle {
     .text("Copy")
     .tint()
     .nowrap()
-    .bindDisabled(computed(() => !npub.get().startsWith("npub")))
+    .bindEnabled(computed(() => npub.get().startsWith("npub")))
     .onClick(() => void copyText(npub.get(), copyNpubBtn));
 
   const identityPanel = new Panel("This desktop's identity")

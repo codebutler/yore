@@ -116,7 +116,7 @@ function downloadView(window: Window, opts: DownloadViewOpts): Omit<DownloadView
     .minW(76)
     .padX(14)
     .padY(3)
-    .bindDisabled(computed(() => phase.get() === "downloading"))
+    .bindEnabled(computed(() => phase.get() !== "downloading"))
     .onClick(() => opts.onDownload());
   const foot = new Box().flexRow().justify("end").gap(8).padX(10).padY(8).borderTop(fg(0.15));
   foot.children([cancelBtn, downloadBtn]);

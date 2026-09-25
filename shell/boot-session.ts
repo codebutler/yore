@@ -304,7 +304,7 @@ export function showLogin({
 
       const logOn = new Button("OK").dialog({ primary: true });
       const sync = () => {
-        logOn.disabled(input.getValue().trim() === "");
+        logOn.enabled(input.getValue().trim() !== "");
       };
       input.onInput(sync);
       sync();
@@ -357,7 +357,7 @@ export function showLogin({
         win = w;
         off = pushHandler("boot-login", (e) => {
           if (e.key === "Enter") {
-            if (!logOn.isDisabled()) finish(true);
+            if (logOn.isEnabled()) finish(true);
             return true;
           }
           if (e.key === "Escape" && !required) {

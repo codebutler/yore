@@ -77,18 +77,6 @@ export const TextControl = defineClass("TextControl", {
       wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
       fluent: true,
     }),
-    bindDisabled: method(
-      { signal: t.any },
-      t.void,
-      "Follows a signal with whether the field is greyed out.",
-      { wren: "Signal.bind_(this, signal) {|v| this.disabled(v) }\nreturn this", fluent: true },
-    ),
-    disabled: method(
-      { value: t.optional(t.bool) },
-      t.void,
-      "Greys the field out so the user cannot use it (or, given false, enables it again).",
-      { fluent: true },
-    ),
     bindReadOnly: method(
       { signal: t.any },
       t.void,

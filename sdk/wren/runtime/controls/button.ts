@@ -72,7 +72,7 @@ export const button = control(Button, {
         // layer, not the control state, is what makes design-time children inert.
         const next = String(values.text ?? "");
         if (next !== caption) paintCaption(widget, (caption = next));
-        widget.disabled(values.enabled === false);
+        widget.enabled(values.enabled !== false);
         const vertical = verticalAlignmentOf(values.verticalAlignment, "middle");
         // Middle is the native button's own centring; only the others ask.
         if (vertical !== "middle" || aligned) {
@@ -84,14 +84,14 @@ export const button = control(Button, {
       (fire) => {
         widget.onClick(() => fire("Click"));
         const activate = () => {
-          if (widget.isDisabled()) return;
+          if (!widget.isEnabled()) return;
           widget.focus();
           fire("Click");
         };
         return {
           activate,
           press: () => {
-            if (!widget.isDisabled()) fire("Click");
+            if (widget.isEnabled()) fire("Click");
           },
           // A held Space or Enter (a KeyDown handler ran first) presses it.
           keyDefault: (sample) => (pressKey(sample, true) ? "replay" : "none"),

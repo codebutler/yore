@@ -105,7 +105,7 @@ export class ToolButton extends Button {
       this.#close();
       return;
     }
-    if (!this.#items || this.isDisabled()) return;
+    if (!this.#items || !this.isEnabled()) return;
 
     const request = ++this.#request;
     const items = await this.#items();
@@ -137,7 +137,7 @@ export class ToolButton extends Button {
       label,
       ...(this.#iconName ? { iconName: this.#iconName } : {}),
       ...(this.#shortcut ? { shortcut: this.#shortcut } : {}),
-      disabled: this.isDisabled(),
+      disabled: !this.isEnabled(),
       ...(items
         ? { items: async () => [...(await items())] }
         : {

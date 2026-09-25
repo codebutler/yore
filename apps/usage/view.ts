@@ -133,7 +133,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     .child(new Icon("reload"))
     .tooltip("Rescan (Ctrl/⌘+R)")
     .ariaLabel("Rescan")
-    .bindDisabled(scanning)
+    .bindEnabled(computed(() => !scanning.get()))
     .onClick(cx.listener(() => cx.dispatch("rescan")));
   const totalLabel = new Label()
     .size(14)

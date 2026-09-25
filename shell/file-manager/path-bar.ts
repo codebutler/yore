@@ -127,7 +127,7 @@ function initializePathBar(
       .tooltip(label)
       .child(new Icon(icon).w(16).h(16));
     if (!first) button.borderLeft(accent(0.35));
-    if (disabled) button.disabled().opacity(0.4).cursor("default");
+    if (disabled) button.enabled(false).opacity(0.4).cursor("default");
     else if (activate) button.onClick(() => activate());
     return button;
   }
@@ -398,7 +398,7 @@ function initializePathBar(
       .lineHeight("normal")
       .color(accent(0.95))
       .hover((style) => style.underline());
-    if (segments.length === 0) rootButton.disabled().color(fg(0.95)).cursor("default");
+    if (segments.length === 0) rootButton.enabled(false).color(fg(0.95)).cursor("default");
     else rootButton.onClick(() => onNavigate("/"));
     scroll.child(rootButton);
     crumbWidgets.push(rootButton);
@@ -422,7 +422,7 @@ function initializePathBar(
         .color(accent(0.95))
         .hover((style) => style.underline());
       if (index === segments.length - 1) {
-        button.disabled().color(fg(0.95)).cursor("default");
+        button.enabled(false).color(fg(0.95)).cursor("default");
       } else {
         const target = accumulated;
         button.onClick(() => onNavigate(target));

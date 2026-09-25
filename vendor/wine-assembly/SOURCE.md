@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `5c6017f93bcf15dfcfedb4a74a7aa2bce7f7c78c` (2026-09-25).
+- **Vendored snapshot:** fork commit `7c302696770928075b10d57c0e4b8e31e7a65bfe` (2026-09-25).
 - **Upstream base:** the fork's `main` merges upstream at `00a89bcf`
   (2026-09-21, "feat(vlan): the page address is the room's invite link").
 
@@ -134,6 +134,9 @@ and each verified with the fork's runner:
 - MDI activation leaves focus alone when it is already inside the child.
   Taking it back from mIRC's input box made its EN_KILLFOCUS handler
   re-activate the child, and mIRC died of stack overflow after its About box.
+- DialogBoxParam follows CreateWindow's parent/owner rules: a WS_CHILD
+  template is a child of hWndParent. mIRC builds its Options pages that way,
+  and without it the Options dialog showed only its tree and buttons.
 
 ## Known gaps
 

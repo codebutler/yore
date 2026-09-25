@@ -1,0 +1,171 @@
+.claude/rules/ci-workflows.md
+  s_1e639fb36e2314::t_f5145ef803ce4e 153,185,237,247,291,332
+.claude/rules/disc-packages.md
+  s_1e639fb36e2314::t_022d47e06cd591 65,74,103,105,115,118,128,135-136,138-139,152,155,195,200,310
+.claude/rules/document-windows.md
+  s_1e639fb36e2314::t_1c4bd70a0c384a 3-5,17
+.claude/rules/executor.md
+  s_1e639fb36e2314::t_da0b28dd8a4297 5,36,66
+.claude/rules/freeze-diagnosis.md
+  s_1e639fb36e2314::t_3729741db77ea4 21,143
+.claude/rules/gui-apps.md
+  s_1e639fb36e2314::t_7fb974f18eeb50 30,86,146,169,229,248,416,454,493,518-519,562,725,867,885,941-942,1007-1008,1097,1166,1262,1322-1323,1333,1356,1374,1380
+.claude/rules/linux-demo.md
+  s_1e639fb36e2314::t_6828216d995f89 20
+.claude/rules/linux.md
+  s_1e639fb36e2314::t_09e5e6f62a358a 36,46,76-77
+.claude/rules/sdl-emscripten.md
+  s_1e639fb36e2314::t_faaf62ea6c3dbc 4,124,201
+.claude/rules/terminal.md
+  s_1e639fb36e2314::t_9776946f84f423 23
+.claude/rules/vendoring.md
+  s_1e639fb36e2314::t_feea4c776a0d3d 22,103
+.claude/rules/wine.md
+  s_1e639fb36e2314::t_ebc5552614b3a5 4,24,40,80,111
+.claude/rules/workers.md
+  s_1e639fb36e2314::t_7fb3f27498f90c 56,61,63,67,143
+.claude/rules/wren.md
+  s_1e639fb36e2314::t_2a62cd8586681e 46,48,56,107,112,115,117,184,201,222,237,259,261,265,284,307,347,349,353,360,394,422,433,436,441,445,448,463,518,521,546,553,570,579,582,624,629,639,648
+.claude/rules/yorelink.md
+  s_1e639fb36e2314::t_383a36ab55a982 4-5,15-16
+AGENTS.md
+  s_1e639fb36e2314::t_58f6dd5bb5b7f8 11
+CLAUDE.md
+  s_1e639fb36e2314::t_074600af21d0ab 16,52,56-58,77,80,82-83,88,95,100,103,109,112-114,118,121-124,144-147,162,171,178,181-182,194-196,199-201,203,225-226,231
+README.md
+  s_1e639fb36e2314::t_73f5281988f25a 60,67,85,88,96
+apps/burst/SPEC.md
+  s_1e639fb36e2314::t_ec86f215c135d6 53-54,60,232,263
+docs/app-isolation.md
+  s_1e639fb36e2314::t_988cb3420b5ed2 22,49,111,127,154,198,257,266
+docs/boxedwine-integration-report.md
+  s_1e639fb36e2314::t_0f7581c5d77ef6 25,43,77,157,244,307,366,429-430,450,455,504,624-626,628-629
+docs/buzz-scripting.md
+  s_1e639fb36e2314::t_cb06f5aec3121f 133,189,336-340,344-347,441
+docs/classic-mac-vfs-plugin-plan.md
+  s_1e639fb36e2314::t_2a1e24d4071067 52,56-57,80,82,86,89,93,100,143,149,157,161,177,190,247,251,310,316
+docs/cross-app-scripting.md
+  s_1e639fb36e2314::t_fb3a3ecb996c81 82-83,87,89,143,500,582,588,627,894,966,1016,1018-1019,1021,1032,1038-1039,1042,1058,1060-1063,1065-1066,1068,1094,1148,1161,1234-1235,1252,1257,1275,1316
+docs/dosbox-fs.md
+  s_1e639fb36e2314::t_d32de641747237 15,85,87
+docs/executor-per-instance-plan.md
+  s_1e639fb36e2314::t_8e47ebb8eb6a40 39,44,121,127,147,156,158,161
+docs/executor-platinum-am-port.md
+  s_1e639fb36e2314::t_293c5d7b76f71d 53
+docs/headless-calculator-renderer-plan.md
+  s_1e639fb36e2314::t_aa3a9c72621918 48,50,53
+docs/linux.md
+  s_1e639fb36e2314::t_95ffc9bec9a031 134,190,192,198,237,363,510,561,582-587,590,602,727,769,806,952
+docs/machines-device-activity-plan.md
+  s_1e639fb36e2314::t_32b503fbf9ae18 325
+docs/renderer-correction-plan.md
+  s_1e639fb36e2314::t_78cdf737101774 49
+docs/renderer-grid-conformance.md
+  s_1e639fb36e2314::t_cbb71f2f36227b 5,12-17,19-23
+docs/renderer-implementation-progress.md
+  s_1e639fb36e2314::t_34a2aa4b8498ef 698-699,1842
+docs/renderer-independence-audit.md
+  s_1e639fb36e2314::t_6f8f756c192d1a 35,96,121,123,152,160-161,165,193-194,214,219-222,237,242-243,259,263,290,326,330,333
+docs/renderer-step5-remaining-audit.md
+  s_1e639fb36e2314::t_b9c86cb6719226 58
+docs/run-dialog-special-cases-audit.md
+  s_1e639fb36e2314::t_fc1f69ddf446bb 3-4,11,23,34,43
+docs/superpowers/plans/2026-09-23-wren-bindings-generation.md
+  s_1e639fb36e2314::t_b59c71fe4d430b 55,83,90,93,102,105,119-120,131,133-135,137-139,141-143,158,232,241,255,362,379,430,446,476-478,503,583,594,622-626,628,631,741,769,796,875
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_1e639fb36e2314::t_ee3a858010a223 96,149,153,156-159,162-164,166,180-184,189,229,232,267,285-287,304,343,376,378-379,454,504-505,519,524,534,536,541,547,556-557,570,580,599,602,654,739
+docs/superpowers/specs/2026-06-18-linux-runtime-extraction-design.md
+  s_1e639fb36e2314::t_d6dd22debea30b 58,64
+docs/superpowers/specs/2026-06-18-node-kernel-harness-design.md
+  s_1e639fb36e2314::t_4e4ded1a16ad47 28,80
+docs/superpowers/specs/2026-06-18-wayland-phase2-greenfield-design.md
+  s_1e639fb36e2314::t_5586d7c9b1728e 73
+docs/superpowers/specs/2026-06-21-chirp-design.md
+  s_1e639fb36e2314::t_02629bd6c3604a 11,33,88,130,151,201
+docs/superpowers/specs/2026-06-21-guest-networking-design.md
+  s_1e639fb36e2314::t_35ba75429d621a 103,158,170,177,183,195,211,213,222
+docs/superpowers/specs/2026-06-21-machines-minivmac-backend-design.md
+  s_1e639fb36e2314::t_db9e09f2dab42c 92,218
+docs/superpowers/specs/2026-06-21-machines-vm-app-design.md
+  s_1e639fb36e2314::t_2e67b2ee6d8056 42,58,150
+docs/superpowers/specs/2026-06-23-disc-package-system-design.md
+  s_1e639fb36e2314::t_21a5cbd4c4e641 54,69,74,81,90,97,101,103,108
+docs/superpowers/specs/2026-06-24-linux-disc-boot-cc-e2e-design.md
+  s_1e639fb36e2314::t_4b51c77a784f73 14,150-151
+docs/superpowers/specs/2026-07-22-627-phase3-capability-hosts.md
+  s_1e639fb36e2314::t_54575fe729b5ba 81
+docs/superpowers/specs/2026-07-24-chirp-nostr-ndk-design.md
+  s_1e639fb36e2314::t_1dc25dffdd11c6 104,117,164,325-326,603,655,657-658,695
+docs/superpowers/specs/2026-07-24-surf-ipv6-p2p-bridge-design.md
+  s_1e639fb36e2314::t_cb9524a5a48844 7,23-24,61,196,200,237,360,436,480,569
+docs/superpowers/specs/2026-07-25-folder-sync-design.md
+  s_1e639fb36e2314::t_35511aa41e72e0 30,35,74,146,200,214,242,344
+docs/superpowers/specs/2026-07-26-buzz-irc-oscar-proxy-design.md
+  s_1e639fb36e2314::t_56ea3cb1bd8e60 7,18,92,95,98,103,112,128
+docs/superpowers/specs/2026-07-27-linux-nixos-persistence-design.md
+  s_1e639fb36e2314::t_aa4095cf86b382 32
+docs/superpowers/specs/2026-07-27-machines-basiliskii-backend-design.md
+  s_1e639fb36e2314::t_7316a7c54a06e4 79,99
+docs/superpowers/specs/2026-08-11-627-phase4-card-engine.md
+  s_1e639fb36e2314::t_ff9807fc1c1339 18,114,120,200,204-205,207
+docs/superpowers/specs/2026-08-12-627-phase5-text-input.md
+  s_1e639fb36e2314::t_abeaec439e3631 55,73,85-86,89,91-92,101-102,109-110,116,133,137,205,207-208,278-279,505,552,590,600,611,625-626,640,663,678-679,684-687,693,738,981-982,985,994,1041
+docs/superpowers/specs/2026-08-12-627-window-mechanics-policy-split.md
+  s_1e639fb36e2314::t_dad7d909adfbaf 94,96-100,102,112,116-118,131,251-253,410,413,425,464,522,550-558,586-592,595,599-600,633,639,680,687,689,691,724-725,759,761,844-845,940-941,1091,1104,1162
+docs/superpowers/specs/2026-08-14-627-delete-the-coercion-seams.md
+  s_1e639fb36e2314::t_ba27e6c52ff8a1 162,173
+docs/superpowers/specs/2026-09-16-app-hmr-view-rebuild-design.md
+  s_1e639fb36e2314::t_d0ca3e25ba6264 43,50-51
+docs/superpowers/specs/2026-09-20-design-surface-on-slide-design.md
+  s_1e639fb36e2314::t_fdf085969ffc69 23,27,103,112,123,375,378
+docs/superpowers/specs/2026-09-22-cyber-fx-design.md
+  s_1e639fb36e2314::t_2ac311d1a93bbb 43,63,99,106,117,126,131,158,173,213,223,228,233,244-245,247
+docs/superpowers/verification/2026-09-20-design-surface-s3a.md
+  s_1e639fb36e2314::t_df9984ba48a3f0 171,182
+docs/terminal-sh-finish-plan.md
+  s_1e639fb36e2314::t_3548cfc8dc081e 11
+docs/terminal-sh-m2-plan.md
+  s_1e639fb36e2314::t_f9e33a5b0210e9 56,180,218,267
+docs/terminal-sh-m2b-plan.md
+  s_1e639fb36e2314::t_5984da89cf09e2 14-15
+docs/terminal.md
+  s_1e639fb36e2314::t_22758d2cde5d1a 16,25,115,124,132,137,211,273,315,388,530,933,957,990,1085,1317,1432,1434,1437,1440,1442,1444,1482,1486,1499,1822,1837,1855,1879,1926,2025,2159,2174,2280,2353,2365,2371,2416,2429,2433,2438,2443,2479,2481,2495,2499,2512,2521,2528,2542
+docs/vfs-sync-api-plan.md
+  s_1e639fb36e2314::t_7936a5a5bd3d43 12,34-35,91,196,252,267,270,312,347,367,402,446,457,480,546,549-551,553,576
+docs/wren-compile-check.md
+  s_1e639fb36e2314::t_a9b896cfeeb8f1 10,13,103
+docs/wren-debugger.md
+  s_1e639fb36e2314::t_c0be849cadc9f7 15-17,203,299,304
+docs/wren-watchdog.md
+  s_1e639fb36e2314::t_301c713e858a0e 27,86,105
+docs/wren-workers.md
+  s_1e639fb36e2314::t_95835097bc035a 15,79,130
+docs/wren/SOURCE.md
+  s_1e639fb36e2314::t_7b2d2947210531 4,20,55
+docs/yore-rename-plan.md
+  s_1e639fb36e2314::t_9d8d004c754494 38,128
+scripts/eval/README.md
+  s_1e639fb36e2314::t_cd162f6f40164d 9,57,66
+scripts/visual/README.md
+  s_1e639fb36e2314::t_8f9ea849982a4a 107
+sdk/system/vnet/internal/UPSTREAM-ISSUE-tcpip.md
+  s_1e639fb36e2314::t_8a3f05827f5745 13
+sdk/system/vnet/internal/wan/PORT.md
+  s_1e639fb36e2314::t_cf0f35ed44e993 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "63498503569046191ae2621e11903393ba1ce649",
+  "prompts": {},
+  "sessions": {
+    "s_1e639fb36e2314": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6430d129-b616-4a7f-89a5-4b41c8b209a0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

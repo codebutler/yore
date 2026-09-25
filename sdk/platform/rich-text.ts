@@ -71,6 +71,14 @@ import {
   adoptElementWhenRooted,
 } from "./dom.ts";
 import type { CompositionSample, InputSample, TextRange, TextSelection } from "./text-input.ts";
+import type { ThemeColor } from "./renderer/types.ts";
+import { cssColor } from "./renderer/css-color.ts";
+
+/** `foreColor` only takes a literal colour, so a theme colour goes in as this
+ *  one and is rewritten before anyone sees the edit (see `textColor`). */
+const THEME_COLOR_SENTINEL = "#fe01fd";
+
+const LIVE_COLOR = /var\(|light-dark\(/;
 
 export type { TextRange, TextSelection, InputSample, CompositionSample };
 
@@ -456,6 +464,24 @@ export class RichTextSurface {
     return clone.innerHTML;
   }
 
+  /** The markup for a file that leaves the desktop (HTML export): every
+   *  theme colour — a `var()` or `light-dark()` in an inline `color` — is
+   *  written as the colour it paints now, since nothing outside can resolve
+   *  it. The live content keeps the token. */
+  getStandaloneHtml(): string {
+    const live = [...this.editor.querySelectorAll<HTMLElement>("[style]")].filter((el) =>
+      LIVE_COLOR.test(el.style.color),
+    );
+    if (!live.length) return this.getHtml();
+    const saved = live.map((el) => el.style.color);
+    try {
+      for (const el of live) el.style.color = getComputedStyle(el).color;
+      return this.getHtml();
+    } finally {
+      live.forEach((el, index) => (el.style.color = saved[index]));
+    }
+  }
+
   /** Replace the content. Sanitizes with `policy` (or the surface's default),
    *  and re-mints every embed identity. */
   setHtml(html: string, policy?: HtmlPolicy): void {
@@ -539,6 +565,36 @@ export class RichTextSurface {
   format(cmd: string, value?: string): void {
     this.editor.focus();
     document.execCommand(cmd, false, value);
+  }
+
+  /** Colour the selection. A fixed colour is plain `foreColor`. A theme
+   *  colour or a light/dark pair is stored as an inline `color` that stays a
+   *  `var()` / `light-dark()`, so the text follows the accent and mode: the
+   *  command runs with a sentinel literal, and a capture listener rewrites it
+   *  before the editor's own `input` listeners run — the undo snapshot, save
+   *  and collab payload all see the final markup. */
+  textColor(color: ThemeColor): void {
+    if ("rgb" in color && color.opacity >= 1) {
+      const hex = color.rgb.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("");
+      this.format("foreColor", `#${hex}`);
+      return;
+    }
+    const css = cssColor(color);
+    const rewrite = () => {
+      for (const font of this.editor.querySelectorAll<HTMLElement>(
+        `font[color="${THEME_COLOR_SENTINEL}"]`,
+      )) {
+        font.removeAttribute("color");
+        font.style.color = css;
+      }
+    };
+    this.editor.addEventListener("input", rewrite, { capture: true });
+    try {
+      this.format("foreColor", THEME_COLOR_SENTINEL);
+    } finally {
+      this.editor.removeEventListener("input", rewrite, { capture: true });
+      rewrite();
+    }
   }
 
   formatState(cmds: readonly string[]): { active: Set<string>; block: string } {

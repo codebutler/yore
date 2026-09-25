@@ -28,6 +28,7 @@
 // every control the operation did not touch is the SAME object as before, so a
 // store can hand identity-retained rows to `each()` / `DesignSurface`.
 
+import { Color } from "../../std/color.ts";
 import { controlType, CONTROL_TYPES } from "./controls/registry.ts";
 import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
 import { WREN_KEYWORDS, findClass, outline } from "./code-model.ts";
@@ -1106,13 +1107,11 @@ function num(value: unknown, what: string): number {
   return value;
 }
 
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-
-/** A missing or non-hex colour is the theme, so paint never sees a bad string. */
+/** A missing value, or text that is not `Color` text, is the theme, so paint
+ *  never sees a bad string. A theme colour or a pair is kept as written. */
 function formBackColor(value: unknown): string | null {
   if (value == null) return null;
-  const text = str(value, "form.backColor");
-  return HEX_COLOR.test(text) ? text : null;
+  return Color.parse(str(value, "form.backColor"))?.toString() ?? null;
 }
 
 function str(value: unknown, what: string): string {

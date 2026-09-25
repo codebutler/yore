@@ -71,7 +71,6 @@ import { Button } from "./button.ts";
 import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";
 import { ColorPicker } from "./color-picker.ts";
-import { resolveColorHex } from "./color-picker-panel.ts";
 import { Color } from "../../../std/color.ts";
 import { FormRow } from "./form-row.ts";
 import { GhostButton } from "./ghost-button.ts";
@@ -142,7 +141,8 @@ export interface EnumPropertySpec extends PropertySpecBase {
   readonly options: readonly SelectOption[];
 }
 
-/** A color row — a swatch the user opens to pick a `#rrggbb`. With `unset`,
+/** A color row — a swatch the user opens to pick a `Color`, carried as its
+ *  text form (`accent`, `#336699`, `#336699/#88aadd`). With `unset`,
  *  the row also offers that label as a way to clear the value: it commits the
  *  empty string, and an empty (or missing) value shows the label. Wrench's
  *  "theme" colours ride on it — `""` means "follow the theme tokens". */
@@ -1033,15 +1033,9 @@ export class PropertyGrid extends Box {
       }),
     );
     this.#emphasis(text, spec.key);
-    // The row's value is still a hex string: its consumers (Burst, Wrench) store
-    // hex until they carry `Color` values themselves.
-    picker.onChange((change) =>
-      this.#emit(
-        spec.key,
-        resolveColorHex(change.value, picker.requireEnvironment()),
-        change.phase,
-      ),
-    );
+    // The row's value is the colour's text form (`Color.toString()`): a theme
+    // token stays a token and a light/dark pair stays a pair.
+    picker.onChange((change) => this.#emit(spec.key, change.value.toString(), change.phase));
     if (spec.unset === undefined) return [picker, text];
     // The way back to "unset", offered on the row the user is on.
     const clear = new GhostButton(spec.unset)

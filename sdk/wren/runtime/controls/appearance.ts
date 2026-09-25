@@ -3,15 +3,34 @@
 // a Button (and, in F4, the same at run time as at design time).
 
 import {
+  Color,
+  colorPaint,
   foregroundColor,
-  hexColor,
   signal,
   type ThemeColor,
   type Widget,
 } from "../../../gui/toolkit.ts";
 import type { PropValue } from "./types.ts";
 
-export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+/**
+ * A colour property's value, canonicalized: `Color` text — a theme colour
+ * (`accent`), a hex (`#336699`) or a light/dark pair (`#336699/#88aadd`) —
+ * or null when it is not a colour. Stored and written to YAML as is, so a
+ * theme colour stays a token and follows the accent and mode.
+ */
+export function colorText(value: unknown): string | null {
+  return typeof value === "string" ? (Color.parse(value)?.toString() ?? null) : null;
+}
+
+/** The paint for a colour property's value, or null when it is not one. A
+ *  theme colour or a pair stays live (see `colorPaint`). */
+export function colorPaintOf(value: unknown): ThemeColor | null {
+  const color = typeof value === "string" ? Color.parse(value) : null;
+  return color ? colorPaint(color) : null;
+}
+
+/** What a rejected colour is told it should look like. */
+export const COLOR_TEXT_HINT = 'a theme colour ("accent"), "#336699" or "#336699/#88aadd"';
 
 export interface AppearanceDefaults {
   /** The colours a null (theme) value falls back to. */
@@ -20,7 +39,7 @@ export interface AppearanceDefaults {
 }
 
 function colorOf(value: PropValue, fallback: ThemeColor): ThemeColor {
-  return typeof value === "string" && HEX_COLOR.test(value) ? hexColor(value) : fallback;
+  return colorPaintOf(value) ?? fallback;
 }
 
 function applyFamily(widget: Widget, family: PropValue): void {

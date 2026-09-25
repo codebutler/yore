@@ -22,13 +22,12 @@ import {
   Label,
   WindowFramePreview,
   foregroundColor as fg,
-  hexColor,
   signal,
   transparentColor,
   windowColor as bgWindow,
   type Widget,
 } from "../../gui/toolkit.ts";
-import { HEX_COLOR, appearance } from "./controls/appearance.ts";
+import { appearance, colorPaintOf } from "./controls/appearance.ts";
 import { controlType } from "./controls/registry.ts";
 import { formFrameLook } from "./form-chrome.ts";
 import { flowOfControl, parentMap, type FormDoc } from "./form-model.ts";
@@ -48,11 +47,7 @@ function formImage(doc: FormDoc): Widget {
     .w(doc.form.width)
     .h(doc.form.height)
     .clip()
-    .bg(
-      doc.form.backColor && HEX_COLOR.test(doc.form.backColor)
-        ? hexColor(doc.form.backColor)
-        : bgWindow(),
-    )
+    .bg(colorPaintOf(doc.form.backColor) ?? bgWindow())
     .color(fg());
   // Each control in its container's box, in that container's frame.
   const parents = parentMap(doc.controls);

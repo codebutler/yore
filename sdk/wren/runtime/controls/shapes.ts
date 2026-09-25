@@ -6,11 +6,10 @@
 import {
   Canvas,
   foregroundColor,
-  hexColor,
   type CanvasPrimitive,
   type ThemeColor,
 } from "../../../gui/toolkit.ts";
-import { HEX_COLOR } from "./appearance.ts";
+import { colorPaintOf } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
 import { lineScene, shapeScene, type LineLook, type ShapeLook } from "./shape-geom.ts";
 import { defineClass, type ClassDesc } from "../../bindings/define.ts";
@@ -18,7 +17,7 @@ import { Control, colorProp, enumProp, made, numProp } from "../model/control.ts
 import { control, type PropValue } from "./types.ts";
 
 function color(value: PropValue, fallback: ThemeColor): ThemeColor {
-  return typeof value === "string" && HEX_COLOR.test(value) ? hexColor(value) : fallback;
+  return colorPaintOf(value) ?? fallback;
 }
 
 /** A canvas that repaints `scene(size)` at its own size. A Shape or Line

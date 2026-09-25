@@ -1084,7 +1084,7 @@ The desktop the program runs on.
 
 ## Color (service)
 
-Colours for ForeColor, BackColor and friends, as "#rrggbb" strings. Color.theme (null) follows the desktop's light/dark palette.
+Colours for ForeColor, BackColor and friends: "#rrggbb", a theme colour such as Color.accent (it follows the desktop's accent and light/dark mode), or Color.adaptive(light, dark). Color.theme (null) is the control's own default.
 
 - `static black` (Wren) — `black = "#000000"`. #000000
 - `static white` (Wren) — `white = "#ffffff"`. #ffffff
@@ -1102,7 +1102,18 @@ Colours for ForeColor, BackColor and friends, as "#rrggbb" strings. Color.theme 
 - `static magenta` (Wren) — `magenta = "#ff00ff"`. #ff00ff
 - `static purple` (Wren) — `purple = "#800080"`. #800080
 - `static orange` (Wren) — `orange = "#ffa500"`. #ffa500
+- `static accent` (Wren) — `accent = "accent"`. The desktop's accent colour.
+- `static foreground` (Wren) — `foreground = "foreground"`. The desktop's text colour.
+- `static background` (Wren) — `background = "background"`. The desktop's background colour.
+- `static window` (Wren) — `window = "window"`. The desktop's window colour.
+- `static button` (Wren) — `button = "button"`. The desktop's button face colour.
+- `static input` (Wren) — `input = "input"`. The desktop's text-field colour.
+- `static success` (Wren) — `success = "success"`. The desktop's colour for success.
+- `static warning` (Wren) — `warning = "warning"`. The desktop's colour for warnings.
+- `static danger` (Wren) — `danger = "danger"`. The desktop's colour for errors.
+- `static share` (Wren) — `share = "share"`. The desktop's colour for shared things.
 - `static theme` (Wren) — `theme = null`. Follow the desktop's theme colour.
+- `static adaptive(_,_)` (Wren) — `adaptive(light: color, dark: color) → color`. A colour that is light in light mode and dark in dark mode ("#336699/#88aadd").
 - `static rgb(_,_,_)` (Wren) — `rgb(red: num, green: num, blue: num) → color`. A colour from three numbers 0–255, as "#rrggbb".
 
 ## Align (service)

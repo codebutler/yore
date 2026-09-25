@@ -14,7 +14,6 @@ import {
   Box,
   Color,
   ColorPicker,
-  resolveColorHex,
   Label,
   Toolbar,
   ToolButton,
@@ -99,7 +98,7 @@ export interface PageViewOpts {
   onFancyText: () => void;
   onClipart: () => void;
   onFind: () => void;
-  onColor: (value: string) => void;
+  onColor: (color: Color) => void;
   /** Fires as the picker opens, so the driver can save the editor selection
    *  that focus moving into the popover would otherwise collapse. */
   onColorOpen: () => void;
@@ -174,8 +173,7 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .tooltip("Color")
     .onOpen(() => opts.onColorOpen())
     .onChange((change) => {
-      if (change.phase === "commit")
-        opts.onColor(resolveColorHex(change.value, colorInput.requireEnvironment()));
+      if (change.phase === "commit") opts.onColor(change.value);
     });
 
   const toolbar1 = new Toolbar()

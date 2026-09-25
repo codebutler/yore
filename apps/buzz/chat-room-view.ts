@@ -17,7 +17,8 @@ import {
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
-  hexColor as hex,
+  Color,
+  colorPaint,
   windowColor as bgWindow,
   signal,
   type Signal,
@@ -71,14 +72,14 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
   const bold = signal(false);
   const italic = signal(false);
   const underline = signal(false);
-  const color = signal("#000000");
+  const color = signal(Color.hex("#000000"));
 
   function currentStyle(): Body["style"] {
     const s: Body["style"] = {};
     if (bold.get()) s.bold = true;
     if (italic.get()) s.italic = true;
     if (underline.get()) s.underline = true;
-    if (color.get() && color.get() !== "#000000") s.color = color.get();
+    if (!color.get().equals(Color.hex("#000000"))) s.color = color.get().toString();
     return s;
   }
 
@@ -200,7 +201,10 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
         if (st.bold) tx.weight(700);
         if (st.italic) tx.italic();
         if (st.underline) tx.underline();
-        if (st.color) tx.color(hex(st.color));
+        // A peer's colour text: a theme colour paints in this reader's theme;
+        // anything unreadable is ignored rather than trusted.
+        const color = st.color ? Color.parse(st.color) : null;
+        if (color) tx.color(colorPaint(color));
       }
       row.child(tx);
     }
@@ -289,7 +293,9 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .bindWeight(computed(() => (bold.get() ? 700 : 400)))
     .bindItalic(italic)
     .bindUnderline(underline)
-    .bindForeground(computed(() => (color.get() === "#000000" ? fg() : hex(color.get()))));
+    .bindForeground(
+      computed(() => (color.get().equals(Color.hex("#000000")) ? fg() : colorPaint(color.get()))),
+    );
   const sendBtn = new Button().text("Send").onClick(() => void doSend());
   const inputRow = new Box()
     .flexRow()

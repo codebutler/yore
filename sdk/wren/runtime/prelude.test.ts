@@ -314,7 +314,7 @@ System.print(list1.tag["row"])`),
     run.vm.reset();
     expect(await run.vm.interpret(`Forms.Form1.label1.foreColor = "red"`)).toBe(2);
     expect(run.vm.errors().at(0)?.message).toBe(
-      'label1.foreColor must be a colour like "#336699".',
+      'label1.foreColor must be a theme colour ("accent"), "#336699" or "#336699/#88aadd".',
     );
     // Any value is a text property's text; a colour may be the theme's.
     run.vm.reset();
@@ -323,9 +323,14 @@ System.print(list1.tag["row"])`),
 label1.text = 42
 label1.foreColor = "#AABBCC"
 label1.backColor = null
-System.print([label1.text, label1.foreColor, label1.backColor])`),
+System.print([label1.text, label1.foreColor, label1.backColor])
+label1.foreColor = Color.accent
+label1.backColor = Color.adaptive("#336699", "#88AADD")
+System.print([label1.foreColor, label1.backColor])`),
     ).toBe(0);
-    expect(run.vm.output()).toBe("[42, #aabbcc, null]\n");
+    // A theme colour stays its name and a pair its text: both are painted
+    // live, following the desktop's accent and light/dark mode.
+    expect(run.vm.output()).toBe("[42, #aabbcc, null]\n[accent, #336699/#88aadd]\n");
     run.vm.dispose();
   });
 });

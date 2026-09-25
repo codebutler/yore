@@ -186,8 +186,6 @@ function rowOf(type: WrenType, design: PropDesign): DesignRow {
       return "boolean";
     case "enum":
       return "enum";
-    case "color":
-      return "color";
     case "path":
       return "path";
     case "list":

@@ -215,7 +215,6 @@ function checks(name: string, type: WrenType, label = name): string[] {
     switch (type.type) {
       case "string":
       case "path":
-      case "color":
       case "bytes":
         return [`Ensure.string(${name}, ${q})`];
       case "int":

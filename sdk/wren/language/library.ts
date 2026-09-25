@@ -229,7 +229,6 @@ function bindingReturn(type: WrenType | undefined): TypeRef | undefined {
     case "string":
     case "text":
     case "path":
-    case "color":
     case "enum":
       return { className: "String" };
     case "int":

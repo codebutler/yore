@@ -10,7 +10,7 @@ export type TypeIR = {
   readonly nullable?: boolean;
 } & (
   | {
-      readonly k: "string" | "int" | "num" | "bool" | "any" | "void" | "text" | "color" | "path";
+      readonly k: "string" | "int" | "num" | "bool" | "any" | "void" | "text" | "path";
     }
   /** Raw bytes; `native` is the shape the TypeScript API speaks. */
   | { readonly k: "bytes"; readonly native: "Uint8Array" | "Blob" | "ArrayBuffer" }

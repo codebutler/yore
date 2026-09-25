@@ -248,7 +248,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       return inner ? { k: "list", of: inner } : null;
     }
     if (e === "bytes") return { k: "bytes", native: "Uint8Array" };
-    if (/^(string|int|num|bool|any|text|color|path)$/.test(e)) return { k: e as "string" };
+    if (/^(string|int|num|bool|any|text|path)$/.test(e)) return { k: e as "string" };
     problems.push(`${where}: @wren-type "${expr}" is not a t.* type expression.`);
     return null;
   }

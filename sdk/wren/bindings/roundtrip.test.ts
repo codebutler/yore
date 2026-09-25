@@ -262,7 +262,7 @@ const RtWidget = defineClass("RtWidget", {
   props: {
     caption: prop(t.string, "The caption."),
     enabled: prop(t.bool, "Whether it responds."),
-    tint: prop(t.optional(t.color), "A colour; null follows the theme."),
+    tint: prop(t.optional(t.string), "An optional string; null clears it."),
   },
   methods: {
     move: method(

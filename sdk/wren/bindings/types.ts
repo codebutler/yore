@@ -21,7 +21,6 @@ export type WrenKind =
   | "any"
   | "void"
   | "bytes"
-  | "color"
   | "path"
   | "enum"
   | "list"
@@ -91,8 +90,6 @@ export const t = {
    *  what crossed; null is ""), so `label.text = 42` shows 42. It reads
    *  back as a String. */
   text: scalar<string, "text">("text"),
-  /** A `#rrggbb` string. */
-  color: scalar<string, "color">("color"),
   /** An absolute VFS path. */
   path: scalar<string, "path">("path"),
 
@@ -170,7 +167,6 @@ export function wrenClassName(type: WrenType): string | null {
   switch (type.type) {
     case "string":
     case "path":
-    case "color":
     case "bytes":
     case "enum":
       return "String";

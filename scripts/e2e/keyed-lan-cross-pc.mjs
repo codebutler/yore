@@ -10,9 +10,21 @@ import { chromium } from "playwright";
 const port = process.argv[2] || "8902";
 const base = `http://localhost:${port}/?mocknet=1&saver=0&welcome=0`;
 let failures = 0;
+// A trace of the relay and both transports (drops with their reason, and every
+// ICMPv6 echo crossing the relay), printed only when a check fails, so a
+// failure says whether a packet was lost, dropped, or merely late.
+const T0 = Date.now();
+const trace = [];
+const note = (line) => trace.push(`[+${Date.now() - T0}ms] ${line}`);
+function describe(packet) {
+  // IPv6 next header 58 = ICMPv6; its type is the first payload byte (offset 40).
+  if (packet[6] !== 58) return null;
+  return { 128: "echo request", 129: "echo reply" }[packet[40]] ?? `icmp6 type ${packet[40]}`;
+}
 function check(label, ok, detail = "") {
   console.log(`${ok ? "✓" : "✗"} ${label}${detail ? ` — ${detail}` : ""}`);
   if (!ok) failures++;
+  note(`check ${ok ? "passed" : "FAILED"}: ${label}`);
 }
 
 const browser = await chromium.launch({
@@ -23,6 +35,9 @@ async function boot(label, iid) {
   const context = await browser.newContext();
   const page = await context.newPage();
   page.on("pageerror", (error) => console.log(`[${label}]`, error.message));
+  page.on("console", (m) => {
+    if (m.text().startsWith("[mesh-transport]")) note(`${label} ${m.text()}`);
+  });
   await page.goto(`${base}&user=${label}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20_000 });
   await page.waitForFunction(async () => (await import("/js/vnet/index.ts")).isEnabled(), {
@@ -89,11 +104,15 @@ await a.page.exposeFunction("__meshRelay", (packet) => {
     return;
   }
   aToBPackets++;
+  const kind = describe(packet);
+  if (kind) note(`relay a→b ${kind}`);
   return b.page.evaluate((bytes) => window.__meshInbound(bytes), packet);
 });
-await b.page.exposeFunction("__meshRelay", (packet) =>
-  a.page.evaluate((bytes) => window.__meshInbound(bytes), packet),
-);
+await b.page.exposeFunction("__meshRelay", (packet) => {
+  const kind = describe(packet);
+  if (kind) note(`relay b→a ${kind}`);
+  return a.page.evaluate((bytes) => window.__meshInbound(bytes), packet);
+});
 
 async function installTransport(pc, peer) {
   await pc.page.evaluate(
@@ -111,6 +130,8 @@ async function installTransport(pc, peer) {
         inject: tun.injectYoreNetPacket,
         findGuest: (address) => vnet.findGuestPortByIp6(formatIp(address)),
         policy: reach.getReachPolicy,
+        debug: (message, ...details) =>
+          console.log("[mesh-transport]", message, ...details.map((d) => JSON.stringify(d))),
       });
       tun.setYoreNetOutbound(transport.outbound);
       window.__meshInbound = (packet) => transport.inbound(new Uint8Array(packet), "peer");
@@ -320,6 +341,7 @@ const guestPing = await a.page.evaluate(
 check("opted-in guest answers real ICMPv6", !!guestPing, JSON.stringify(guestPing));
 
 await browser.close();
+if (failures) console.log(`\ntrace:\n${trace.join("\n")}`);
 console.log(
   failures ? `\n${failures} mesh check(s) failed` : "\nE2E PASS: raw IPv6 two-context mesh",
 );

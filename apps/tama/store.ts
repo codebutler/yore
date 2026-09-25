@@ -3,15 +3,15 @@
 // persistence under /Home/Library/Tama/, and the buzzer (a square-wave
 // oscillator on the shared audio graph, driven by worker sound messages).
 //
-// The P1 program ROM (tama.b) ships with the app (js/apps/tama/tama.b) and
+// The P1 program ROM (tama.b) ships with the app (apps/tama/tama.b) and
 // boots automatically — no bring-your-own step. A user can still swap in a
 // different dump via "Open With ▸ Tama" on a .b file (installRomFrom), which
 // persists to /Home/Library/Tama/ and takes precedence over the bundled ROM.
 
-import { signal } from "../../../sdk/std/signal.ts";
-import { readBlob, mkdir, write } from "../../../sdk/system/files.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { signal } from "../../sdk/std/signal.ts";
+import { readBlob, mkdir, write } from "../../sdk/system/files.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import { plausibleRomSize } from "./rom.ts";
 
 const LIB_DIR = "/Home/Library/Tama";
@@ -270,7 +270,7 @@ export class TamaStore {
     if (this.#audio || this.#disposed) return;
     void (async () => {
       try {
-        const audio = (await import("../../../sdk/platform/audio.ts")) as unknown as {
+        const audio = (await import("../../sdk/platform/audio.ts")) as unknown as {
           ensureAudio(): void;
           getAudioCtx(): AudioGraph["ctx"];
           getMasterGain(): GainNode;

@@ -30,8 +30,8 @@ import {
   warningColor as warning,
   windowColor as bgWindow,
   type SelectEntry,
-} from "../../../sdk/gui/toolkit.ts";
-import { computed, signal } from "../../../sdk/std/signal.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { computed, signal } from "../../sdk/std/signal.ts";
 import {
   filterEntries,
   categoriesOf,

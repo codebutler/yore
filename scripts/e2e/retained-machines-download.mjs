@@ -26,7 +26,7 @@ try {
   await page.evaluate(async () => {
     const { mountToolkitWindow, onWindowClose } =
       await import("/sdk/system/windows/toolkit-app.ts");
-    const { buildDownloadView } = await import("/js/apps/machines/download-view.ts");
+    const { buildDownloadView } = await import("/apps/machines/download-view.ts");
     const { closeWindow } = await import("/sdk/system/windows.ts");
     window.__machinesDownloadProof = { downloads: 0, cancels: 0, views: [] };
     window.__openMachinesDownloadProof = async () => {

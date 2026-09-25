@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
-import { Window } from "../../../sdk/gui/toolkit.ts";
+import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { Window } from "../../sdk/gui/toolkit.ts";
 import { buildSlideView, type SlideViewOpts } from "./view.ts";
 
 function recordingWindow(renderer: RecordingRenderer): Window {

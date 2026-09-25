@@ -1,7 +1,7 @@
 // @ts-nocheck — vendored Emscripten glue is intentionally untyped. Its worker
 // host compatibility surface lives in sdk/platform/vendors now.
 /* eslint-disable */
-import { installExecutorWorkerHost } from "../../../sdk/platform/vendors/executor-worker-host.ts";
+import { installExecutorWorkerHost } from "../../sdk/platform/vendors/executor-worker-host.ts";
 //
 // executor-worker.ts — hosts the Executor engine module OFF the browser main
 // thread, inside this dedicated Web Worker (the Executor leg of the sync-VFS
@@ -102,11 +102,9 @@ async function boot(msg) {
   // bridge (strong libc-symbol overrides), whose symbol-level interception is
   // exactly what stdio streams slipped under (#711).
   const [futex, vfsfs, factoryMod] = await Promise.all([
-    import(new URL("../../../sdk/system/kernel/futex.ts", self.location.href).href),
-    import(
-      new URL("../../../sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", self.location.href).href
-    ),
-    import(new URL("../../../vendor/executor/executor.mjs", self.location.href).href),
+    import(new URL("../../sdk/system/kernel/futex.ts", self.location.href).href),
+    import(new URL("../../sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", self.location.href).href),
+    import(new URL("../../vendor/executor/executor.mjs", self.location.href).href),
   ]);
   const factory = factoryMod.default;
 

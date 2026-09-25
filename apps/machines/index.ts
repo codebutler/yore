@@ -18,13 +18,13 @@ import {
   mountToolkitWindow,
   mountToolkitInstanceWindow,
   onWindowClose,
-} from "../../../sdk/system/windows/toolkit-app.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { showWindowGroup, closeWindow } from "../../../sdk/system/windows.ts";
-import { on as busOn } from "../../../sdk/system/bus.ts";
-import { confirmDialog, dialogsFor } from "../../../sdk/system/dialog.ts";
-import { acquireResourceLock, type ResourceLock } from "../../../sdk/system/locks.ts";
-import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+} from "../../sdk/system/windows/toolkit-app.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
+import { confirmDialog, dialogsFor } from "../../sdk/system/dialog.ts";
+import { acquireResourceLock, type ResourceLock } from "../../sdk/system/locks.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import {
   listVms,
   deleteVm,
@@ -64,16 +64,16 @@ import {
   type ImageAsset,
   type InstalledImageRow,
 } from "./image-store.ts";
-import { getPortAddrs } from "../../../sdk/system/vnet.ts";
+import { getPortAddrs } from "../../sdk/system/vnet.ts";
 import {
   getReachPolicy,
   setReachPolicy,
   parsePortList,
   TOPIC_REACH_CHANGED,
-} from "../../../sdk/system/vnet/internal/reach-policy.ts";
-import { listProxyDnsZones } from "../../../sdk/system/vnet/internal/proxy/index.ts";
-import { getIdentity } from "../../../sdk/system/neighbors/identity.ts";
-import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
+} from "../../sdk/system/vnet/internal/reach-policy.ts";
+import { listProxyDnsZones } from "../../sdk/system/vnet/internal/proxy/index.ts";
+import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
+import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import { vmGuestUrl, pickGuestIp6, type VmNetInfo } from "./net-info.ts";
 import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
@@ -865,7 +865,7 @@ export function createMachines() {
     const insertCdImage = async (): Promise<void> => {
       if (!handle?.insertCd) return;
       try {
-        const { pickPath } = await import("../../../sdk/system/dialog/internal/file-picker.ts");
+        const { pickPath } = await import("../../sdk/system/dialog/internal/file-picker.ts");
         const path = await pickPath({
           title: "Insert CD Image",
           mode: "file",
@@ -874,7 +874,7 @@ export function createMachines() {
           parent: win,
         });
         if (!path) return;
-        const { readBlob } = await import("../../../sdk/system/files.ts");
+        const { readBlob } = await import("../../sdk/system/files.ts");
         const blob = await readBlob(path);
         const name = path.split("/").pop();
         await insertCdBuffer(
@@ -897,10 +897,10 @@ export function createMachines() {
     const insertToolsDisc = async (pkgId: string): Promise<void> => {
       if (!handle?.insertCd) return;
       try {
-        const { getPackage } = await import("../../../sdk/system/packages/internal/registry.ts");
+        const { getPackage } = await import("../../sdk/system/packages/internal/registry.ts");
         const title = getPackage(pkgId).title;
         vmView.statusText.set(`${vm.name} — fetching ${title}…`);
-        const { ensurePackageBlob } = await import("../../../sdk/system/packages.ts");
+        const { ensurePackageBlob } = await import("../../sdk/system/packages.ts");
         const blob = await ensurePackageBlob(pkgId);
         await insertCdBuffer(await blob.arrayBuffer(), title, "guest: run its installer");
       } catch (err) {

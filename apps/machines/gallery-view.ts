@@ -20,10 +20,10 @@ import {
   buttonColor as bgButton,
   windowColor as bgWindow,
   each,
-} from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, effect, type Signal } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { signal, computed, effect, type Signal } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountView } from "../../sdk/gui/view.ts";
 import type { Profile } from "./view.ts";
 
 // One gallery tile = one operating system. `engines` are the backend ids that

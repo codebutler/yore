@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Box } from "../../../sdk/gui/toolkit.ts";
+import { Box } from "../../sdk/gui/toolkit.ts";
 import { createAmpDriver } from "./amp-window.ts";
 import { createAmpStore } from "./store.ts";
 

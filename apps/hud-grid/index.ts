@@ -4,15 +4,15 @@
 import {
   registerLayer,
   type GridDrawState,
-} from "../../../sdk/system/wallpaper/internal/canvas-grid.ts";
-import { getObstacleRects } from "../../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
-import { cursorPosition } from "../../../sdk/system/appearance/internal/cursor.ts";
-import { workingArea, type WorkingArea } from "../../../sdk/system/windows/internal/index.ts";
-import { on as busOn } from "../../../sdk/system/bus.ts";
-import { TOPIC_EDGE } from "../../../shell/taskbar/edge.ts";
-import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
-import { onViewportResize } from "../../../sdk/platform/viewport.ts";
-import { rgbColor } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { getObstacleRects } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
+import { cursorPosition } from "../../sdk/system/appearance/internal/cursor.ts";
+import { workingArea, type WorkingArea } from "../../sdk/system/windows/internal/index.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
+import { TOPIC_EDGE } from "../../shell/taskbar/edge.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
+import { onViewportResize } from "../../sdk/platform/viewport.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
 import { bracketPaths, edgeTicks, makeDrift, stepDrift, type Drift } from "./layer.ts";
 
 const DRIFT_COUNT = 12;

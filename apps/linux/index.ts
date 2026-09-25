@@ -1,5 +1,5 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
-// js/apps/linux/index.js — the Linux app (ticket #74, V2, docs/linux.md §13.1).
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+// apps/linux/index.js — the Linux app (ticket #74, V2, docs/linux.md §13.1).
 //
 // The app IS the kernel service: launching it (or first use of the Terminal
 // app's "Linux" shell) boots a real linux-wasm kernel ONCE and keeps it
@@ -12,36 +12,30 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // auto-connect): first use boots the kernel on demand, later uses share it.
 // Kernel boot + console multiplexing live in sdk/lib/linux.js.
 
-import {
-  loadAppModule,
-  registerService,
-  quitApp,
-  openApp,
-  APPS,
-} from "../../../sdk/system/apps.ts";
-import { openMenu } from "../../../sdk/gui/menu.ts";
-import { Icon } from "../../../sdk/gui/toolkit.ts";
-import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
-import * as tray from "../../../sdk/system/tray.ts";
-import * as vfs from "../../../sdk/system/files.ts";
-import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
-import { copyText, getClipboardText } from "../../../sdk/system/clipboard.ts";
-import { notify, notifyProgress } from "../../../sdk/system/notify.ts";
-import { createKernelService } from "../../../sdk/lib/linux.ts";
-import { presentLinuxBootProgress } from "../../../sdk/lib/linux/internal/boot-progress.ts";
+import { loadAppModule, registerService, quitApp, openApp, APPS } from "../../sdk/system/apps.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
+import { Icon } from "../../sdk/gui/toolkit.ts";
+import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import * as tray from "../../sdk/system/tray.ts";
+import * as vfs from "../../sdk/system/files.ts";
+import { openEntry } from "../../sdk/system/files/internal/file-opener.ts";
+import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
+import { notify, notifyProgress } from "../../sdk/system/notify.ts";
+import { createKernelService } from "../../sdk/lib/linux.ts";
+import { presentLinuxBootProgress } from "../../sdk/lib/linux/internal/boot-progress.ts";
 import {
   collectApplications,
   groupApplications,
-} from "../../../sdk/lib/linux/internal/desktop-entries.ts";
-import { GUEST_FS_MOUNT } from "../../../sdk/lib/linux/internal/guest-fs.ts";
-import { HVC_CONSOLES } from "../../../vendor/linux-wasm/runtime/index.js";
-import { confirmDialog } from "../../../sdk/system/dialog.ts";
+} from "../../sdk/lib/linux/internal/desktop-entries.ts";
+import { GUEST_FS_MOUNT } from "../../sdk/lib/linux/internal/guest-fs.ts";
+import { HVC_CONSOLES } from "../../vendor/linux-wasm/runtime/index.js";
+import { confirmDialog } from "../../sdk/system/dialog.ts";
 import {
   linuxModeLabel,
   loadLinuxMode,
   saveLinuxMode,
   type LinuxMode,
-} from "../../../sdk/lib/linux/internal/mode.ts";
+} from "../../sdk/lib/linux/internal/mode.ts";
 
 const TRAY_ID = "linux";
 

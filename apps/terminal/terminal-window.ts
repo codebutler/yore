@@ -1,11 +1,11 @@
 // Terminal window policy and session wiring. The app composes ordinary
 // widgets; xterm/Ghostty and all browser objects stay below sdk/platform.
 
-import { signal } from "../../../sdk/std/signal.ts";
-import { loadAppModule } from "../../../sdk/system/apps.ts";
-import { dispatchUrl, isInternalUrl } from "../../../sdk/system/urls.ts";
-import { notify } from "../../../sdk/system/notify.ts";
-import { beep } from "../../../sdk/system/audio.ts";
+import { signal } from "../../sdk/std/signal.ts";
+import { loadAppModule } from "../../sdk/system/apps.ts";
+import { dispatchUrl, isInternalUrl } from "../../sdk/system/urls.ts";
+import { notify } from "../../sdk/system/notify.ts";
+import { beep } from "../../sdk/system/audio.ts";
 import {
   Box,
   Button,
@@ -20,11 +20,11 @@ import {
   type TerminalMark,
   type TerminalSurfaceSize,
   type TerminalViewport,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import { openSession } from "./session.ts";
-import { openShSession } from "../../../sdk/lib/sh/internal/ash/sh-session.ts";
+import { openShSession } from "../../sdk/lib/sh/internal/ash/sh-session.ts";
 import { providerById, rendererLabel, tabGlyph, type RendererKind } from "./terminal-model.ts";
-import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
 
 const enc = new TextEncoder();
@@ -53,7 +53,7 @@ interface OpenerOpts {
 
 async function openRemoteTab(opts: OpenerOpts): Promise<ShellSession> {
   const { openRemoteSession } =
-    await import("../../../sdk/system/shell-server/internal/p2p-client.ts");
+    await import("../../sdk/system/shell-server/internal/p2p-client.ts");
   if (!opts.peer) throw new Error("remote: peer pubkey required");
   return openRemoteSession({ pubkey: opts.peer, winsize: opts.winsize });
 }

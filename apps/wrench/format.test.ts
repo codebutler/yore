@@ -5,7 +5,7 @@ import {
   setDesignFlag,
   setFormProp,
   type FormDoc,
-} from "../../../sdk/wren/runtime/form-model.ts";
+} from "../../sdk/wren/runtime/form-model.ts";
 import {
   FORMAT_COMMANDS,
   applyFormat,

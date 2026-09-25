@@ -13,7 +13,7 @@
 // follow the text as it is edited), the line a stopped program resumes at,
 // and data tips while it is stopped.
 
-import { standardShortcut } from "../../../sdk/gui/shortcuts.ts";
+import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import {
   Box,
   CodeEditor,
@@ -35,9 +35,9 @@ import {
   type CodeEditorDiagnostic,
   type ReadSignal,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
-import { customDialog } from "../../../sdk/system/dialog.ts";
-import type { MenuItem } from "../../../sdk/gui/menu.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { customDialog } from "../../sdk/system/dialog.ts";
+import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
   DECLARATIONS,
   GENERAL,
@@ -50,25 +50,21 @@ import {
   type Caret,
   type EventObject,
   type ProcedureKind,
-} from "../../../sdk/wren/runtime/code-model.ts";
+} from "../../sdk/wren/runtime/code-model.ts";
 import { foldRegions } from "./code-nav.ts";
-import { wireCodeLanguage } from "../../../sdk/wren/language/editor.ts";
-import type { WrenLanguageService } from "../../../sdk/wren/language/service.ts";
+import { wireCodeLanguage } from "../../sdk/wren/language/editor.ts";
+import type { WrenLanguageService } from "../../sdk/wren/language/service.ts";
 import type {
   Definition,
   HelpRef,
   CodeActionCommand,
   ReferencesResult,
   RenamePlan,
-} from "../../../sdk/wren/language/types.ts";
-import type { CodeEditorTextEdit } from "../../../sdk/gui/toolkit.ts";
-import { bookmarkCommands, foldCommands } from "../../../sdk/gui/code-editor-commands.ts";
-import {
-  editorHistory,
-  type HistoryLabel,
-  type HistoryTimeline,
-} from "../../../sdk/lib/history.ts";
-import type { CodeEditorCollaborationId } from "../../../sdk/platform/renderer/types.ts";
+} from "../../sdk/wren/language/types.ts";
+import type { CodeEditorTextEdit } from "../../sdk/gui/toolkit.ts";
+import { bookmarkCommands, foldCommands } from "../../sdk/gui/code-editor-commands.ts";
+import { editorHistory, type HistoryLabel, type HistoryTimeline } from "../../sdk/lib/history.ts";
+import type { CodeEditorCollaborationId } from "../../sdk/platform/renderer/types.ts";
 
 /** A labeled undo history (the History panel's shape — WindowHistory). */
 export interface CodeHistory {

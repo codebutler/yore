@@ -19,7 +19,7 @@ import {
   signal,
   type ReadSignal,
   type Signal,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 
 /** .mon-btn — the classic app button: 14px, 2px/10px padding, accent-.5
  *  border on an accent-.08 face, .22/.34 hover/press wash. */

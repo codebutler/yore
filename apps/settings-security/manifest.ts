@@ -14,6 +14,6 @@ export const manifest = {
     "automation",
     "privacy",
   ],
-  help: "js/apps/settings-security/help.md",
+  help: "apps/settings-security/help.md",
   module: () => import("./index.ts"),
 };

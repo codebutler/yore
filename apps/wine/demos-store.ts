@@ -6,12 +6,12 @@
 // Layout: each demo installs to /Home/Library/Wine/Programs/<label>/ —
 //   exe / dlls / bare data files → <dir>/<basename>   (guest: c:\<basename>)
 //   {url, vfsPath} data files    → <dir>/<relpath>    (guest: c:\<relpath>)
-// which is exactly the mapping js/apps/wine/index.ts gatherSiblings applies.
+// which is exactly the mapping apps/wine/index.ts gatherSiblings applies.
 
-import { stat, mkdir, write, moveToTrash } from "../../../sdk/system/files.ts";
+import { stat, mkdir, write, moveToTrash } from "../../sdk/system/files.ts";
 import type { WineDemo } from "./catalog.ts";
 import { DEMO_COMPANION_REMOTES } from "./companions.ts";
-import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
 
 // The upstream demo site sends neither CORS nor CORP headers, so the page
 // (COEP require-corp) can't fetch it directly — the Yore preview Worker proxies

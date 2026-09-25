@@ -1,6 +1,6 @@
 // Renderer for `kind: 'calendar-invite'` Mail previews. Mail hands us the
 // envelope and the body container element (via
-// sdk/system/mail/previews.js's registry — see js/apps/calendar/index.ts's
+// sdk/system/mail/previews.js's registry — see apps/calendar/index.ts's
 // `registerPreviewRenderer` call); we fill it with an invite card (title,
 // date, organizer, category color, Accept/Decline buttons). Buttons call
 // back into invites.respondToInvite to handle the RSVP + local
@@ -24,11 +24,11 @@ import {
   fr,
   px,
   type Widget,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import {
   requireCurrent as currentMailIdentity,
   loadOrCreate as loadMailIdentity,
-} from "../../../sdk/system/identity.ts";
+} from "../../sdk/system/identity.ts";
 import { respondToInvite } from "./invites.ts";
 import { categoryColor, categoryFor } from "./categories.ts";
 import { formatDateLong, formatTimeRange } from "./util/date.ts";

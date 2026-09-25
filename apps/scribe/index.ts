@@ -25,22 +25,22 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
-} from "../../../sdk/system/files.ts";
-import { followById } from "../../../sdk/system/files/follow.ts";
-import { showWindowGroup, hideWindowGroup } from "../../../sdk/system/windows.ts";
-import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
+} from "../../sdk/system/files.ts";
+import { followById } from "../../sdk/system/files/follow.ts";
+import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
+import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import {
   markDocumentEdited,
   restoreDrafts,
   createDraft,
   type DocumentCfg,
   type DocWin,
-} from "../../../sdk/system/documents.ts";
-import { createWrenChecker } from "../../../sdk/wren/compile-check.ts";
-import { loadStdlibSource } from "../../../sdk/wren/stdlib.ts";
-import { notRespondingSheet } from "../../../sdk/wren/not-responding.ts";
-import { mountToolkitWindow, onWindowClose } from "../../../sdk/system/windows/toolkit-app.ts";
-import { findMenuItems } from "../../../sdk/gui/code-editor-commands.ts";
+} from "../../sdk/system/documents.ts";
+import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
+import { loadStdlibSource } from "../../sdk/wren/stdlib.ts";
+import { notRespondingSheet } from "../../sdk/wren/not-responding.ts";
+import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { findMenuItems } from "../../sdk/gui/code-editor-commands.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import {
   pathLabel,
@@ -62,11 +62,11 @@ import {
   createWindowInstanceKey,
   getWindowInstance,
   setWindowInstance,
-} from "../../../sdk/system/windows/internal/window-instance.ts";
-import { setWindowHistory } from "../../../sdk/system/windows/internal/window-policy-state.ts";
-import { editorHistory } from "../../../sdk/lib/history.ts";
-import { storage } from "../../../sdk/system/prefs/app-state.ts";
-import { signal } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/system/windows/internal/window-instance.ts";
+import { setWindowHistory } from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { editorHistory } from "../../sdk/lib/history.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
+import { signal } from "../../sdk/gui/toolkit.ts";
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -145,7 +145,7 @@ export function create() {
           if (!entry) return;
           flushSave(entry);
           try {
-            const { saveAsDroplet } = await import("../../../sdk/wren/droplets.ts");
+            const { saveAsDroplet } = await import("../../sdk/wren/droplets.ts");
             entry.creator = await saveAsDroplet(entry.id);
           } catch (e) {
             console.error("[scribe] save as droplet failed:", e);

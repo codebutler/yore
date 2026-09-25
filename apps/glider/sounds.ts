@@ -7,7 +7,7 @@
 // is idempotent so it's safe to call repeatedly. No buffers to preload
 // (every sound is procedural), no module-level side effects at import.
 
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../sdk/platform/audio.ts";
 
 // `OscillatorType` itself names a lib-dom identifier absent from this file's
 // webworker lib, so it's redeclared locally (same four values plus "custom")

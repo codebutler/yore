@@ -1,4 +1,4 @@
-// js/apps/flick/asciimation-backend.ts — ASCIImation playback backend. Wraps
+// apps/flick/asciimation-backend.ts — ASCIImation playback backend. Wraps
 // frame parsing + setTimeout-scheduled rendering behind the shared player
 // interface used by view.ts. Constructed once per loaded movie and disposed
 // when the movie changes.
@@ -7,7 +7,7 @@
 // the retained CodeBlock's semantic text directly; the renderer owns its
 // native preformatted element.
 
-import type { CodeBlock } from "../../../sdk/gui/toolkit.ts";
+import type { CodeBlock } from "../../sdk/gui/toolkit.ts";
 import {
   parseAsciimation,
   totalDurationMs,

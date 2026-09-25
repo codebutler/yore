@@ -2,7 +2,7 @@
 // no view code. Kept dependency-light (only sdk/std/signal.ts's signal) so
 // it stays importable headless for bun tests and for scripting.ts.
 
-import { signal } from "../../../sdk/std/signal.ts";
+import { signal } from "../../sdk/std/signal.ts";
 
 export type Op = "+" | "-" | "*" | "/";
 const MAX = 12;

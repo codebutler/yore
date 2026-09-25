@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createGame } from "./game.ts";
 import { createTheme, renderFrame, renderRadar } from "./render.ts";
-import { accentColor, foregroundColor } from "../../../sdk/gui/toolkit.ts";
+import { accentColor, foregroundColor } from "../../sdk/gui/toolkit.ts";
 
 test("Chopper emits a closed battlefield scene", () => {
   const game = createGame({ difficulty: "tutorial" });

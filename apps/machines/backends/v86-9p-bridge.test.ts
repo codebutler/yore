@@ -1,6 +1,6 @@
 // @ts-nocheck
 // Tests for the Machines virtio-9p pc-VFS bridge (#428-B) —
-// js/apps/machines/backends/v86-9p-bridge.js — driven end-to-end through the
+// apps/machines/backends/v86-9p-bridge.js — driven end-to-end through the
 // same interfaces the real deployment uses: the WORKER side is simulated as
 // v86's pluggable `filesystem.handle9p` device shape (an id-keyed pending map,
 // exactly what v86-worker.js builds), the HOST side is the real
@@ -9,16 +9,16 @@
 // T-message → server → R-message round-trip runs headless.
 import { test, expect, describe } from "bun:test";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
-import { createNinePServer } from "../../../../vendor/linux-wasm/runtime/ninep/server.js";
-import { MemVfs } from "../../../../vendor/linux-wasm/runtime/ninep/mem-vfs.js";
-import { createWriter } from "../../../../sdk/system/files/internal/open-write.ts";
+import { createNinePServer } from "../../../vendor/linux-wasm/runtime/ninep/server.js";
+import { MemVfs } from "../../../vendor/linux-wasm/runtime/ninep/mem-vfs.js";
+import { createWriter } from "../../../sdk/system/files/internal/open-write.ts";
 import {
   encode,
   decode,
   P9,
   NOTAG,
   NOFID,
-} from "../../../../vendor/linux-wasm/runtime/ninep/protocol.js";
+} from "../../../vendor/linux-wasm/runtime/ninep/protocol.js";
 
 async function makeServer() {
   const vfs = new MemVfs();

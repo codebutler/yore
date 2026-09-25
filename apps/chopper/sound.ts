@@ -15,8 +15,8 @@
 // the sdk/platform/audio.ts seam's own return types, so the shape is declared
 // in exactly zero places here.
 
-import { ensureAudio, getAudioCtx } from "../../../sdk/platform/audio.ts";
-import { storage } from "../../../sdk/system/prefs/app-state.ts";
+import { ensureAudio, getAudioCtx } from "../../sdk/platform/audio.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 
 const STORAGE_KEY = "yore.chopper.mute";
 

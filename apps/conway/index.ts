@@ -7,10 +7,10 @@
 import {
   registerLayer,
   type GridDrawState,
-} from "../../../sdk/system/wallpaper/internal/canvas-grid.ts";
-import { pushHandler } from "../../../sdk/system/keyboard.ts";
-import { fillObstacleMask } from "../../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
-import { rgbColor } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { pushHandler } from "../../sdk/system/keyboard.ts";
+import { fillObstacleMask } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const STEP_MS = 110; // ~9 generations/sec
 const INIT_DENSITY = 0.32;

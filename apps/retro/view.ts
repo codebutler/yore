@@ -15,9 +15,9 @@ import {
   hexColor as hex,
   windowColor as bgWindow,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import type { MenuItem } from "../../../sdk/gui/menu.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import type { MenuItem } from "../../sdk/gui/menu.ts";
 
 export interface RetroViewOpts {
   fileMenuItems(): MenuItem[];

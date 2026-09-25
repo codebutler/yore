@@ -6,7 +6,7 @@
 // results — see .claude/rules/gui-apps.md "Views are UI-only" (issue #438
 // W4).
 
-import { type TreeNode } from "../../../sdk/gui/toolkit.ts";
+import { type TreeNode } from "../../sdk/gui/toolkit.ts";
 import {
   appsWithHelp,
   appIndexMarkdown,
@@ -15,7 +15,7 @@ import {
   type VerbSpec,
 } from "./content.ts";
 import { moduleApiMarkdown, systemApiIndexMarkdown } from "./api-doc.ts";
-import { buildMemoryIndex, searchMemoryIndex, type MemoryFtsIndex } from "../../../sdk/std/fts.ts";
+import { buildMemoryIndex, searchMemoryIndex, type MemoryFtsIndex } from "../../sdk/std/fts.ts";
 import type { IndexEntry, WrenCatalog } from "./wren-store.ts";
 
 export const TITLE = "Help";
@@ -176,7 +176,7 @@ export interface HelpIndex {
   linkMap(): Map<string, string>;
 }
 
-// Loaded once from the committed SDK catalog (js/apps/help/sdk-index.json),
+// Loaded once from the committed SDK catalog (apps/help/sdk-index.json),
 // which a main-only job regenerates after merge.
 // Derived lookups (per-module title/group, and the token → help-value
 // cross-link map used to auto-linkify inline code in rendered pages) are
@@ -191,7 +191,7 @@ export function createHelpIndex(): HelpIndex {
     async ensureLoaded(): Promise<void> {
       if (sdkIndex) return;
       try {
-        sdkIndex = (await (await fetch("js/apps/help/sdk-index.json")).json()) as SdkIndexShape;
+        sdkIndex = (await (await fetch("apps/help/sdk-index.json")).json()) as SdkIndexShape;
       } catch {
         sdkIndex = { groups: [] };
       }

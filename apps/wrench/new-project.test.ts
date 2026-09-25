@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { ICON_ASSETS } from "../../../sdk/platform/renderer/icon-assets.ts";
+import { ICON_ASSETS } from "../../sdk/platform/renderer/icon-assets.ts";
 import { SAMPLES, TEMPLATES } from "./sample-catalog.ts";
 import { existingStartFolder, existingTiles, parentFolder, recentRows } from "./new-project.ts";
 

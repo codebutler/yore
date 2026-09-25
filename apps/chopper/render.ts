@@ -1,5 +1,5 @@
 // Chopper scene renderer. Every frame is a closed semantic scene value.
-import { rgbColor, type CanvasPrimitive, type ThemeColor } from "../../../sdk/gui/toolkit.ts";
+import { rgbColor, type CanvasPrimitive, type ThemeColor } from "../../sdk/gui/toolkit.ts";
 import {
   WORLD_W,
   GROUND_LINE,

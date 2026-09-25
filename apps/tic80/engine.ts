@@ -34,24 +34,24 @@
 // chrome + boot/reboot driver, also DOM-free) builds that canvas;
 // tic80-worker.ts stays the classic worker that runs the engine + mounts VFSFS.
 
-import { releaseSlot } from "../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
-import { createSab, createServicer } from "../../../sdk/system/kernel/futex.ts";
-import { vfsSyncBacking } from "../../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
-import { routeByTopSegment } from "../../../sdk/lib/wasm-fs/internal/route-backing.ts";
-import * as vfs from "../../../sdk/system/files.ts";
-import { createPcmStream } from "../../../sdk/platform/audio.ts";
-import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
-import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
-import type { Canvas } from "../../../sdk/gui/toolkit.ts";
-import { postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
+import { releaseSlot } from "../../sdk/lib/emscripten/internal/emscripten-slot.ts";
+import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
+import { vfsSyncBacking } from "../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
+import { routeByTopSegment } from "../../sdk/lib/wasm-fs/internal/route-backing.ts";
+import * as vfs from "../../sdk/system/files.ts";
+import { createPcmStream } from "../../sdk/platform/audio.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
+import type { Dispose } from "../../sdk/platform/lifecycle.ts";
+import type { Canvas } from "../../sdk/gui/toolkit.ts";
+import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import {
   BootCancelledError,
   createBootGate,
   type BootAttempt,
-} from "../../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
+} from "../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
 
 const WORKER_URL = new URL("./tic80-worker.ts", import.meta.url);
-const BASE = new URL("../../../", import.meta.url).href;
+const BASE = new URL("../../", import.meta.url).href;
 
 // The VFS folder the guest's carts live in, and the hidden folder its engine
 // config is diverted to (kept out of the user-facing carts folder).

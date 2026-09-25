@@ -8,7 +8,7 @@
 // SplitView) — matching the classic utility window; it's a fixed sprite, not a
 // nav rail, so there's nothing to resize.
 
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   AssistantCharacter,
   Box,
@@ -21,8 +21,8 @@ import {
   inputColor as bgInput,
   windowColor as bgWindow,
   transparentColor as transparent,
-} from "../../../sdk/gui/toolkit.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { ButlerStore } from "./store.ts";
 
 export interface ButlerViewOpts {

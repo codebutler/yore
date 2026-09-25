@@ -14,7 +14,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   percent,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import { vfsMountRows, vfsFooter, type VfsMountRow } from "./catalog.ts";
 import { formatBytes } from "./store.ts";
 import { storageEstimate } from "./sys-driver.ts";

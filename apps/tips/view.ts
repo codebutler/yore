@@ -11,8 +11,8 @@
 // app's own URL scheme, see sdk/system/urls.js) so a boot-time launch lands in
 // openUrl() — same as Stickies. system-defaults.js seeds it on first run.
 
-import { signal, computed } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Label,
@@ -21,9 +21,9 @@ import {
   Icon,
   accentColor as accent,
   foregroundColor as fg,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { now } from "../../../sdk/std/time.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { now } from "../../sdk/std/time.ts";
 import { TIPS, tipIndexForDate } from "./tips.ts";
 import { isStartupEnabled, setStartupEnabled } from "./store.ts";
 

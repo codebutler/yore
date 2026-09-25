@@ -5,9 +5,9 @@
 // retained FlashConsole. Native catalog/player realization stays private to
 // the renderer.
 
-import { signal } from "../../../sdk/std/signal.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import type { MenuItem } from "../../../sdk/gui/menu.ts";
+import { signal } from "../../sdk/std/signal.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
   FlashConsole,
   MenuButton,
@@ -15,8 +15,8 @@ import {
   Toolbar,
   foregroundColor as fg,
   windowColor as bgWindow,
-} from "../../../sdk/gui/toolkit.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 
 export interface FlashViewOpts {
   fileMenuItems(): MenuItem[];

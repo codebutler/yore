@@ -6,8 +6,8 @@ import {
   looksLikeFeedUrl,
   parseRssFeed,
 } from "./rss.ts";
-import type { BlogPostMeta } from "../../../../sdk/lib/blog/posts.ts";
-import { buildBlogFeedXml } from "../../../../sdk/lib/blog/feed.ts";
+import type { BlogPostMeta } from "../../../sdk/lib/blog/posts.ts";
+import { buildBlogFeedXml } from "../../../sdk/lib/blog/feed.ts";
 
 const FEED = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">

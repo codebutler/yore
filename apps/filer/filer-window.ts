@@ -16,26 +16,26 @@
 // Folder View and Path Bar are semantic toolkit trees, so this window needs
 // no component-specific adopted stylesheet.
 
-import { mountToolkitInstanceWindow } from "../../../sdk/system/windows/toolkit-app.ts";
-import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
+import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
+import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import {
   watch as vfsWatch,
   stat as vfsStat,
   moveToTrash as vfsMoveToTrash,
-} from "../../../sdk/system/files.ts";
-import { showWindowGroup, minimizeAllWindows } from "../../../sdk/system/windows.ts";
-import { openEntry as openFileEntry } from "../../../sdk/system/files/internal/file-opener.ts";
-import { followById } from "../../../sdk/system/files/follow.ts";
+} from "../../sdk/system/files.ts";
+import { showWindowGroup, minimizeAllWindows } from "../../sdk/system/windows.ts";
+import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
+import { followById } from "../../sdk/system/files/follow.ts";
 import {
   openQuickLook,
   closeQuickLook,
   isQuickLookOpen,
-} from "../../../shell/file-manager/quick-look.ts";
-import { glyphForPath } from "../../../sdk/system/icons.ts";
-import { createFolderView } from "../../../shell/file-manager/folder-view.ts";
-import type { FolderViewHandle } from "../../../shell/file-manager/folder-view.ts";
-import { PathBar } from "../../../shell/file-manager/path-bar.ts";
-import { effect, type Window } from "../../../sdk/gui/toolkit.ts";
+} from "../../shell/file-manager/quick-look.ts";
+import { glyphForPath } from "../../sdk/system/icons.ts";
+import { createFolderView } from "../../shell/file-manager/folder-view.ts";
+import type { FolderViewHandle } from "../../shell/file-manager/folder-view.ts";
+import { PathBar } from "../../shell/file-manager/path-bar.ts";
+import { effect, type Window } from "../../sdk/gui/toolkit.ts";
 import { buildFilerView, refreshTreeWidget } from "./view.ts";
 import { clearFilerWindowState, filerWindowState, type FilerWindowState } from "./window-state.ts";
 import {

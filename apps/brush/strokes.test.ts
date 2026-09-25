@@ -3,7 +3,7 @@ import type {
   CanvasImage,
   CanvasPixelEditor,
   CanvasPixels,
-} from "../../../sdk/platform/renderer/canvas-values-contract.ts";
+} from "../../sdk/platform/renderer/canvas-values-contract.ts";
 import type { BrushDraft } from "./brush-window.ts";
 import { applyStroke } from "./strokes.ts";
 

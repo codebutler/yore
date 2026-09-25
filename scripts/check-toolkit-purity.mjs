@@ -1,6 +1,6 @@
 // Toolkit-purity gate: app code never constructs a DOM element by tag name.
 // `new Widget("span")`, `new Widget("yore-sidebar-item")`, etc. are banned in
-// js/apps/**/*.ts — every element an app renders must come from a named
+// apps/**/*.ts — every element an app renders must come from a named
 // sdk/gui/toolkit.ts component (Span, Sidebar, Table, ContentFrame, …). If a
 // primitive is missing, ADD IT TO THE TOOLKIT — that's the whole point.
 // Only the toolkit itself (sdk/gui/) and the DOM boundary (sdk/system/windows/toolkit-app.ts)
@@ -9,7 +9,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const APPS_DIR = join(ROOT, "js", "apps");
+const APPS_DIR = join(ROOT, "apps");
 
 /** @param {string} dir @returns {string[]} */
 function tsFiles(dir) {
@@ -60,16 +60,16 @@ for (const name of readdirSync(APPS_DIR)) {
   const appDir = join(APPS_DIR, name);
   if (!statSync(appDir).isDirectory()) continue;
   for (const f of readdirSync(appDir)) {
-    if (f === "dom-host.js") domHosts.push(`js/apps/${name}/${f}`);
+    if (f === "dom-host.js") domHosts.push(`apps/${name}/${f}`);
   }
 }
 if (domHosts.length) {
   console.error(
-    "✗ no-dom-host gate: classic dom-host.js DOM bridges are retired — convert to a typed app-local .ts driver with explicit native ownership (see js/apps/filer/filer-window.ts):",
+    "✗ no-dom-host gate: classic dom-host.js DOM bridges are retired — convert to a typed app-local .ts driver with explicit native ownership (see apps/filer/filer-window.ts):",
   );
   for (const d of domHosts) console.error("  " + d);
   process.exit(1);
 }
 
-console.log("✓ toolkit-purity gate: no raw new Widget(tag) or retired rootCss in js/apps.");
+console.log("✓ toolkit-purity gate: no raw new Widget(tag) or retired rootCss in apps.");
 console.log("✓ no-dom-host gate: no classic dom-host.js DOM bridges remain.");

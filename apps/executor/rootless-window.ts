@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // rootless-window.ts — the Yore-side compositor for Executor's rootless
 // (frameless) window mode. The engine's `yorebridge` patch (see
 // vendor/executor SOURCE.md) gives every Mac window a PRIVATE 32bpp
@@ -24,18 +24,18 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // file never names a DOM type
 // or touches `.raw`.
 
-import { mountToolkitWindow } from "../../../sdk/system/windows/toolkit-app.ts";
-import { closeWindow, showWindowGroup } from "../../../sdk/system/windows.ts";
-import { activeWindowGroup, workingArea } from "../../../sdk/system/windows/internal/index.ts";
-import { toMacKeyCode } from "../../../sdk/lib/emulator/internal/keymap.ts";
+import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
+import { closeWindow, showWindowGroup } from "../../sdk/system/windows.ts";
+import { activeWindowGroup, workingArea } from "../../sdk/system/windows/internal/index.ts";
+import { toMacKeyCode } from "../../sdk/lib/emulator/internal/keymap.ts";
 import { buildExecutorView } from "./view.ts";
-import { onWindowResize } from "../../../sdk/platform/display.ts";
-import type { PointerSample } from "../../../sdk/platform/input.ts";
-import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
-import { dataUrlFromPixels } from "../../../sdk/platform/canvas.ts";
-import { readLocalStorage } from "../../../sdk/platform/storage.ts";
-import { Canvas, Surface, type Window } from "../../../sdk/gui/toolkit.ts";
-import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
+import { onWindowResize } from "../../sdk/platform/display.ts";
+import type { PointerSample } from "../../sdk/platform/input.ts";
+import type { Dispose } from "../../sdk/platform/lifecycle.ts";
+import { dataUrlFromPixels } from "../../sdk/platform/canvas.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { Canvas, Surface, type Window } from "../../sdk/gui/toolkit.ts";
+import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 
 function makeCanvasPixels(width: number, height: number): CanvasPixels {
   return { width, height, data: new Uint8ClampedArray(width * height * 4) };

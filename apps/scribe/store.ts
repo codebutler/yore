@@ -6,12 +6,12 @@ import type {
   WrenDebugAction,
   WrenDebugPause,
   WrenWatchdogOptions,
-} from "../../../sdk/wren/index.ts";
-import { WATCHDOG_MESSAGE } from "../../../sdk/wren/debug-protocol.ts";
-import { needsMore, buildInterpretSource } from "../../../sdk/wren/repl.ts";
-import { USER_MODULE } from "../../../sdk/wren/source-lines.ts";
-import { compileErrorSpan } from "../../../sdk/wren/diagnostics.ts";
-import type { CodeEditorDiagnostic, ConsoleEntryKind } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/wren/index.ts";
+import { WATCHDOG_MESSAGE } from "../../sdk/wren/debug-protocol.ts";
+import { needsMore, buildInterpretSource } from "../../sdk/wren/repl.ts";
+import { USER_MODULE } from "../../sdk/wren/source-lines.ts";
+import { compileErrorSpan } from "../../sdk/wren/diagnostics.ts";
+import type { CodeEditorDiagnostic, ConsoleEntryKind } from "../../sdk/gui/toolkit.ts";
 
 export const SPLIT_MIN = 0.2;
 export const SPLIT_MAX = 0.85;
@@ -399,7 +399,7 @@ async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenV
   entry.vm = dropDeadVM(entry.vm);
   if (entry.vm) return entry.vm;
   entry.view.setVmStatus("VM starting…", "running");
-  const { createVM } = await import("../../../sdk/wren/index.ts");
+  const { createVM } = await import("../../sdk/wren/index.ts");
   const vm = await createVM({
     thread: "worker",
     stdlib: true,

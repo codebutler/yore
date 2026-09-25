@@ -1,10 +1,10 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Slide's app policy.  The stage is a public Slide widget: this module owns
 // the persisted stack, history, links, dialogs, collaboration and saving, but
 // never reaches through the widget for a DOM node.  The renderer turns the
 // value document into the visible card surface and reports semantic events.
 
-import { formatShortcut, standardShortcut } from "../../../sdk/gui/shortcuts.ts";
+import { formatShortcut, standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import {
   Box,
   Button,
@@ -20,25 +20,25 @@ import {
   foregroundColor as fg,
   type DesignChange,
   nudgeDesignItems,
-} from "../../../sdk/gui/toolkit.ts";
-import type { SlideTextEdit, SlideLayer } from "../../../sdk/gui/toolkit.ts";
-import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { createHistory, type HistoryLabel } from "../../../sdk/lib/history.ts";
-import { markDocumentEdited, type DocWin } from "../../../sdk/system/documents.ts";
-import { isWritablePath, readBlob, readById, writeById } from "../../../sdk/system/files.ts";
-import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
-import { openClipartPicker } from "../../../sdk/lib/clipart.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { SlideTextEdit, SlideLayer } from "../../sdk/gui/toolkit.ts";
+import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
+import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
+import { isWritablePath, readBlob, readById, writeById } from "../../sdk/system/files.ts";
+import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
+import { openClipartPicker } from "../../sdk/lib/clipart.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
 import { executeLink } from "./link.ts";
-import { foldRegions, outline, separatorLines } from "../../../sdk/wren/outline.ts";
-import { createWrenLanguageService } from "../../../sdk/wren/language/service.ts";
-import { wireCodeLanguage } from "../../../sdk/wren/language/editor.ts";
-import { referencesPopover } from "../../../sdk/wren/language/refactor-view.ts";
-import { problemsSummary } from "../../../sdk/wren/language/problems-view.ts";
-import { editorEdits } from "../../../sdk/wren/language/edits.ts";
-import { goToDefinition } from "../../../sdk/wren/language/declaration-window.ts";
-import { openWrenHelp, wrenLibrary } from "../../../sdk/wren/language/desktop.ts";
-import type { HelpRef } from "../../../sdk/wren/language/types.ts";
+import { foldRegions, outline, separatorLines } from "../../sdk/wren/outline.ts";
+import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
+import { wireCodeLanguage } from "../../sdk/wren/language/editor.ts";
+import { referencesPopover } from "../../sdk/wren/language/refactor-view.ts";
+import { problemsSummary } from "../../sdk/wren/language/problems-view.ts";
+import { editorEdits } from "../../sdk/wren/language/edits.ts";
+import { goToDefinition } from "../../sdk/wren/language/declaration-window.ts";
+import { openWrenHelp, wrenLibrary } from "../../sdk/wren/language/desktop.ts";
+import type { HelpRef } from "../../sdk/wren/language/types.ts";
 import { SCRIPT_UNIT, slideScriptProvider } from "./script-language.ts";
 import {
   addBackgroundAfter,
@@ -71,8 +71,8 @@ import {
   UNDO_MAX,
 } from "./slide-model.ts";
 import type { SlideViewHandle } from "./view.ts";
-import { decodeImage } from "../../../sdk/platform/canvas.ts";
-import { createWindowInstanceKey } from "../../../sdk/system/windows/internal/window-instance.ts";
+import { decodeImage } from "../../sdk/platform/canvas.ts";
+import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
 
 export interface SlideWin extends DocWin {}
 

@@ -20,8 +20,8 @@
 // reverts this peer's step — with the handler renames it carried — and never
 // another peer's.
 
-import { Y } from "../../../vendor/yjs/yjs.mjs";
-import { createYHistory, type YHistory } from "../../../sdk/net/yorelink/internal/y-history.ts";
+import { Y } from "../../vendor/yjs/yjs.mjs";
+import { createYHistory, type YHistory } from "../../sdk/net/yorelink/internal/y-history.ts";
 import {
   ORIGIN_EDIT,
   ORIGIN_REPAIR,
@@ -33,7 +33,7 @@ import {
   repairMerge,
   writeProject,
 } from "./collab-model.ts";
-import { shareProject, type ProjectDoc } from "../../../sdk/wren/runtime/project-model.ts";
+import { shareProject, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
 import type { ProjectStore } from "./project-store.ts";
 
 export interface ProjectSync {

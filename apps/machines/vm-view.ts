@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // vm-view.ts — the per-running-VM window: a bare icon toolbar (pause/reset/
 // power off), the guest screen host, and a status bar. The guest's actual
 // display is a retained Canvas or TerminalSurface that the backend composes
@@ -21,8 +21,8 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // IO via `onActivity`, the matching glyph flashes (same
 // brightness-pop cadence as the network tray modem).
 
-import { computed, effect, signal, type Signal } from "../../../sdk/std/signal.ts";
-import { mountView } from "../../../sdk/gui/view.ts";
+import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
+import { mountView } from "../../sdk/gui/view.ts";
 import {
   Box,
   Button,
@@ -41,9 +41,9 @@ import {
   rgbColor as rgb,
   windowColor as bgWindow,
   type PressSample,
-} from "../../../sdk/gui/toolkit.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { openMenu } from "../../../sdk/gui/menu.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
 import { TOOLS_DISCS } from "./tools-discs.ts";
 
 /** One piece of the guest's virtual hardware (mirrors backend-types.ts's
@@ -103,7 +103,7 @@ export interface VmViewOpts {
   onReset: () => void;
   onInsertCd: () => void | Promise<void>;
   onEjectCd: () => void | Promise<void>;
-  /** Fetch a mirrored tools disc (js/apps/machines/tools-discs.ts) and
+  /** Fetch a mirrored tools disc (apps/machines/tools-discs.ts) and
    *  hot-insert it — index.ts runs ensurePackageBlob(pkgId) → insertCd. */
   onInsertToolsDisc: (pkgId: string) => void | Promise<void>;
   onPowerOff: () => void;

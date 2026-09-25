@@ -43,7 +43,7 @@ import {
   packFromQemuDirties,
   QEMU_DEFAULT_BLOCK_SIZE,
   unpackToQemuDirties,
-} from "../../../../sdk/lib/emulator/disk-overlay.ts";
+} from "../../../sdk/lib/emulator/disk-overlay.ts";
 
 self.addEventListener("error", (ev) => {
   self.postMessage({

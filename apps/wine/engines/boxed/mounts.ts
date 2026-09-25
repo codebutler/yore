@@ -5,7 +5,7 @@
 // Live SyncVfs wiring: host creates futex SABs (see boxed-driver); guest Wine
 // sees Z: once a FS zip / yorevfs bridge maps `/mnt/yore` → SyncVfs (BUILD notes).
 
-import { readLocalStorage } from "../../../../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../../../sdk/platform/storage.ts";
 
 /** Per-instance overlay root (user-writable). */
 export function boxedOverlayRoot(instanceKey: string): string {
@@ -40,7 +40,7 @@ export function boxedDriveMap(opts: {
  */
 export async function ensureBoxedOverlay(instanceKey: string): Promise<string> {
   const root = boxedOverlayRoot(instanceKey);
-  const vfs = await import("../../../../../sdk/system/files.ts");
+  const vfs = await import("../../../../sdk/system/files.ts");
   const parts = root.split("/").filter(Boolean);
   let cur = "";
   for (const p of parts) {
@@ -80,7 +80,7 @@ export const BOXEDWINE_FS_PKG = "boxedwine-fs";
  * Callers that already have bytes (e2e) pass them via bootOpts instead.
  */
 export async function ensureBoxedwineRootBytes(): Promise<Uint8Array> {
-  const { ensurePackageBlob } = await import("../../../../../sdk/system/packages.ts");
+  const { ensurePackageBlob } = await import("../../../../sdk/system/packages.ts");
   const blob = await ensurePackageBlob(BOXEDWINE_FS_PKG);
   return new Uint8Array(await blob.arrayBuffer());
 }

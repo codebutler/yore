@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Cam — webcam piped through a selectable retro filter. Single-instance
 // window. DOM-free (#627 Phase 3 §4): the view (view.ts) builds the toolkit
 // window, the driver (cam-window.ts) drives the webcam pipeline (canvas /
@@ -8,8 +8,8 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // fires) and released whenever the window hides/quits — keeps the hardware
 // indicator honest.
 
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
-import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
 import { FILTERS } from "./filters.ts";
 import { buildCamView } from "./view.ts";
 import { createCamDriver, type CamDriver } from "./cam-window.ts";

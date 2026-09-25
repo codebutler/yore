@@ -9,14 +9,11 @@
 // vfs.stat/on(TOPIC_BEFORE_CLOSE)), so it belongs directly in this file
 // rather than behind a DOM-boundary module.
 
-import {
-  mountToolkitInstanceWindow,
-  onWindowClose,
-} from "../../../sdk/system/windows/toolkit-app.ts";
-import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
-import { showWindowGroup, hideWindowGroup } from "../../../sdk/system/windows.ts";
-import { activateWindow } from "../../../sdk/system/windows/internal/index.ts";
-import { stat as vfsStat } from "../../../sdk/system/files.ts";
+import { mountToolkitInstanceWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
+import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
+import { activateWindow } from "../../sdk/system/windows/internal/index.ts";
+import { stat as vfsStat } from "../../sdk/system/files.ts";
 import { createArchiverStore } from "./store.ts";
 import { buildArchiverView } from "./view.ts";
 

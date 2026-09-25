@@ -8,7 +8,7 @@ import {
   NIP,
   contactsFromNote,
 } from "./nip.ts";
-import type { NostrNote } from "../../../../sdk/system/nostr/internal/ensure.ts";
+import type { NostrNote } from "../../../sdk/system/nostr/internal/ensure.ts";
 
 function note(over: Partial<NostrNote> & { kind: number }): NostrNote {
   return {

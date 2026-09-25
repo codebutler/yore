@@ -1,11 +1,11 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Tasks view — the to-do UI built on the sdk/gui toolkit (no template.html, no
 // style.css). The model stays in store.ts / dates.ts; this file bridges the
 // store's change callback to signals and renders fluent widgets against them.
 
-import { standardShortcut } from "../../../sdk/gui/shortcuts.ts";
-import { signal, computed } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Button,
@@ -22,10 +22,10 @@ import {
   transparentColor as transparent,
   warningColor as warn,
   type PressSample,
-} from "../../../sdk/gui/toolkit.ts";
-import type { ThemeColor } from "../../../sdk/platform/renderer/types.ts";
-import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
-import { installAuxiliaryTitleMenu } from "../../../sdk/system/documents.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { ThemeColor } from "../../sdk/platform/renderer/types.ts";
+import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
+import { installAuxiliaryTitleMenu } from "../../sdk/system/documents.ts";
 
 import {
   getAllSync,
@@ -40,10 +40,10 @@ import {
 } from "./store.ts";
 import type { Task } from "./store.ts";
 import { toDateStr, addDays, formatDue, dueClass } from "./dates.ts";
-import { openMenu } from "../../../sdk/gui/menu.ts";
-import { promptDate } from "../../../sdk/system/dialog.ts";
-import { now } from "../../../sdk/std/time.ts";
-import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
+import { promptDate } from "../../sdk/system/dialog.ts";
+import { now } from "../../sdk/std/time.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 
 type Filter = "all" | "active" | "done";
 const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [

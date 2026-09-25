@@ -1,7 +1,7 @@
 // sdk/platform/vendors/mediapipe.ts — MediaPipe Selfie Segmentation vendor
 // wrapper (#627 Phase 3 §4/§5). Moved verbatim (same module-level state,
 // lazy-load-on-first-use + background-pump shape) from the retired
-// js/apps/cam/segmenter.ts driver — cam-window.ts is now DOM-free, so the
+// apps/cam/segmenter.ts driver — cam-window.ts is now DOM-free, so the
 // third-party glue (a plain <script> global shipping no types) and its
 // HTMLVideoElement/CanvasImageSource surface live here instead. Cam hands in
 // the retained renderer's closed CameraFrame capability; the platform unwraps

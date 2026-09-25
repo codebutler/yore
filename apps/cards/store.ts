@@ -8,8 +8,8 @@ import {
   load as loadAddressBook,
   save as saveAddressBook,
   TOPIC_ADDRESS_BOOK_CHANGED,
-} from "../../../sdk/system/contacts.ts";
-import { on as busOn } from "../../../sdk/system/bus.ts";
+} from "../../sdk/system/contacts.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
 
 export interface Card {
   id: string;
@@ -92,7 +92,7 @@ export function isOnline(pubkey: string | undefined | null): boolean {
 
 export async function refreshOnlineRoster(): Promise<void> {
   try {
-    const presence = await import("../../../sdk/system/presence.ts");
+    const presence = await import("../../sdk/system/presence.ts");
     const next = new Set<string>();
     for (const p of presence.getRoster()) {
       if (!p.pubkey) continue;

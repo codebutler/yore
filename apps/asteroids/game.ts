@@ -9,10 +9,10 @@ import type {
   ToyHost,
   CreateGameOpts,
   ToyGameHandle,
-} from "../../../sdk/lib/toy-shell/internal/types.ts";
-import { onGlobalKeys, onWindowBlur, type KeySample } from "../../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
-import type { CanvasPathCommand } from "../../../sdk/platform/renderer/types.ts";
+} from "../../sdk/lib/toy-shell/internal/types.ts";
+import { onGlobalKeys, onWindowBlur, type KeySample } from "../../sdk/platform/input.ts";
+import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import type { CanvasPathCommand } from "../../sdk/platform/renderer/types.ts";
 
 const SHIP_RADIUS = 9;
 const SHIP_THRUST = 220; // px/sec² along facing

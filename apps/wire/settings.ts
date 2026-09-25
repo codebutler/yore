@@ -4,7 +4,7 @@
 // webworker lib); the IDB-backed partial-download state lives separately in
 // partials-db.js.
 
-import { storage } from "../../../sdk/system/prefs/app-state.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 
 const KEY_ROOTS = "cb:wire:shareRoots";
 const KEY_HOT = "cb:wire:hotlist";

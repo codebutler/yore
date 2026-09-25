@@ -16,13 +16,13 @@
 // opaque, all DOM lives in executor-window.ts / rootless-window.ts (and the
 // toolkit hub-view.ts).
 
-import { mountToolkitWindow, onWindowClose } from "../../../sdk/system/windows/toolkit-app.ts";
-import { quitApp, maybeQuit, openApp, getProc } from "../../../sdk/system/apps.ts";
-import { showWindowGroup } from "../../../sdk/system/windows.ts";
-import { confirmDialog, dialogsFor } from "../../../sdk/system/dialog.ts";
-import { signal } from "../../../sdk/gui/toolkit.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import type * as VfsModule from "../../../sdk/system/files.ts";
+import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { quitApp, maybeQuit, openApp, getProc } from "../../sdk/system/apps.ts";
+import { showWindowGroup } from "../../sdk/system/windows.ts";
+import { confirmDialog, dialogsFor } from "../../sdk/system/dialog.ts";
+import { signal } from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import type * as VfsModule from "../../sdk/system/files.ts";
 import type { HubApp } from "./hub-view.ts";
 import { buildExecutorView } from "./view.ts";
 import { createExecutorDriver, type ExecutorInstance } from "./executor-window.ts";
@@ -36,7 +36,7 @@ import {
   type ExecutorDecorations,
   type ExecutorPrefs,
 } from "./settings.ts";
-import { readLocalStorageResult, writeLocalStorage } from "../../../sdk/platform/storage.ts";
+import { readLocalStorageResult, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 // ── openFile: bring a classic Mac file to the Mac, then run it ──
 // The classic-mac VFS plugin routes Mac software here (folded records'
@@ -85,7 +85,7 @@ async function foldRawMacBinary(
     const blob = await vfs.readBlob(path);
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const { foldIngest } =
-      await import("../../../sdk/system/files/internal/plugins/classic-mac/index.ts");
+      await import("../../sdk/system/files/internal/plugins/classic-mac/index.ts");
     return foldIngest(path.slice(path.lastIndexOf("/") + 1), bytes);
   } catch {
     return null;
@@ -101,7 +101,7 @@ async function bringFileToMac(entry: {
   const path = entry?.path;
   if (!path) return { placed: true, startupApp: null }; // nothing to place — just boot
 
-  const vfs = await import("../../../sdk/system/files.ts");
+  const vfs = await import("../../sdk/system/files.ts");
   const diskImage = isDiskImage(entry);
   const inside = path === MAC_DIR || path.startsWith(MAC_DIR + "/");
 
@@ -217,8 +217,8 @@ function appNameFromPath(p: string): string {
 async function iconForApp(appVfsPath: string): Promise<string> {
   try {
     const [{ detectEntry }, vfs] = await Promise.all([
-      import("../../../sdk/system/files/internal/type-detect.ts"),
-      import("../../../sdk/system/files.ts"),
+      import("../../sdk/system/files/internal/type-detect.ts"),
+      import("../../sdk/system/files.ts"),
     ]);
     const rec = await vfs.stat(appVfsPath).catch(() => null);
     const det = rec ? await detectEntry(rec) : null;
@@ -406,12 +406,12 @@ function createManager() {
     try {
       const dst = MAC_DIR + "/" + app.name;
       if (!(await vfs.stat(dst).catch(() => null))) {
-        const url = new URL(`../../../vendor/executor/apps/${app.bin}`, import.meta.url);
+        const url = new URL(`../../vendor/executor/apps/${app.bin}`, import.meta.url);
         const res = await fetch(url);
         if (!res.ok) throw new Error(`fetch ${res.status}`);
         const bytes = new Uint8Array(await res.arrayBuffer());
         const { foldIngest } =
-          await import("../../../sdk/system/files/internal/plugins/classic-mac/index.ts");
+          await import("../../sdk/system/files/internal/plugins/classic-mac/index.ts");
         const plan = foldIngest(app.name, bytes);
         if (!plan) throw new Error("not MacBinary");
         for (const dir of ["/Home/Library", MAC_DIR]) await vfs.mkdir(dir).catch(() => {});
@@ -448,7 +448,7 @@ function createManager() {
     const [{ loadCompatDb }, { buildExecutorHubView }, vfs] = await Promise.all([
       import("./compat-store.ts"),
       import("./hub-view.ts"),
-      import("../../../sdk/system/files.ts"),
+      import("../../sdk/system/files.ts"),
     ]);
     const compatEntries = await loadCompatDb();
     await seedDefaultApps(vfs);
@@ -511,7 +511,7 @@ function createManager() {
     const path = e?.path;
     const inside = !path || path === MAC_DIR || path.startsWith(MAC_DIR + "/");
     if (path && !inside) {
-      const vfs = await import("../../../sdk/system/files.ts");
+      const vfs = await import("../../sdk/system/files.ts");
       const rec = await vfs.stat(path).catch(() => null);
       if (rec && (rec as { macType?: string }).macType === "APPL") {
         const appIcon = await iconForApp(path);
@@ -528,7 +528,7 @@ function createManager() {
     } catch (err) {
       console.warn("[executor] openFile move failed:", err);
       // Same as the placement confirm above — no Executor window to sheet onto.
-      const { alertDialog } = await import("../../../sdk/system/dialog.ts");
+      const { alertDialog } = await import("../../sdk/system/dialog.ts");
       await alertDialog("Couldn’t move the file into the Mac.", { title: "Executor" });
       return;
     }

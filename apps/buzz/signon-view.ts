@@ -4,8 +4,8 @@
 // with staged status beats) lives in index.ts, which drives this view's
 // setStatus/setError/setBusy handle.
 
-import { signal, computed } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Button,
@@ -15,8 +15,8 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   percent,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
 export interface SignonOpts {
   onSignOn: (name: string) => void;

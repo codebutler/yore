@@ -34,7 +34,7 @@ function fakeDacToneBus() {
   };
 }
 
-mock.module("../../../../sdk/platform/audio.ts", () => ({
+mock.module("../../../sdk/platform/audio.ts", () => ({
   createDacToneBus: fakeDacToneBus,
 }));
 

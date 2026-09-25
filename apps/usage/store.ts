@@ -2,7 +2,7 @@
 // is dynamic-imported inside scan() (it pulls in app-registry and friends),
 // so this module stays importable headless alongside usage-model.ts.
 
-import { signal } from "../../../sdk/std/signal.ts";
+import { signal } from "../../sdk/std/signal.ts";
 import type { UsageNode } from "./usage-model.ts";
 
 export interface ScanRoot {
@@ -64,7 +64,7 @@ export async function scan(rootPath: string): Promise<void> {
   scannedFolders.set(0);
   scanError.set(null);
   try {
-    const vfs = await import("../../../sdk/system/files.ts");
+    const vfs = await import("../../sdk/system/files.ts");
     let folders = 0;
     let blobResolves = 0;
     const resolveSize = async (e: VfsEntry): Promise<number> => {

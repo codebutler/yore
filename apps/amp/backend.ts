@@ -14,7 +14,7 @@
 // their own files and are dynamically imported by name so the unused one
 // isn't downloaded.
 
-import type { MidiFile } from "../../../sdk/system/midi.ts";
+import type { MidiFile } from "../../sdk/system/midi.ts";
 
 export type AmpMidi = MidiFile;
 
@@ -37,8 +37,8 @@ export interface AmpBackend {
 export async function createBackend(name: string): Promise<AmpBackend> {
   if (name === "fluidsynth") {
     const [{ FluidSynthBackend }, { soundFontUrl }] = await Promise.all([
-      import("../../../sdk/platform/vendors/fluid-synth.ts"),
-      import("../../../sdk/system/audio.ts"),
+      import("../../sdk/platform/vendors/fluid-synth.ts"),
+      import("../../sdk/system/audio.ts"),
     ]);
     return new FluidSynthBackend(soundFontUrl());
   }

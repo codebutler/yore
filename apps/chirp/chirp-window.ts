@@ -8,11 +8,11 @@
 // app. So this file only ever calls typed, DOM-free platform seams and
 // toolkit/gui widgets. Checked with the no-DOM lib by tsconfig.nodom.json.
 
-import { alertDialog, confirmDialog, customDialog } from "../../../sdk/system/dialog.ts";
-import { current, setScreenName } from "../../../sdk/system/identity.ts";
-import { identiconSvg } from "../../../sdk/std/identicon.ts";
-import { pickLocalFile } from "../../../sdk/platform/files.ts";
-import { attachInlineCompletion } from "../../../sdk/gui/inline-completion.ts";
+import { alertDialog, confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
+import { current, setScreenName } from "../../sdk/system/identity.ts";
+import { identiconSvg } from "../../sdk/std/identicon.ts";
+import { pickLocalFile } from "../../sdk/platform/files.ts";
+import { attachInlineCompletion } from "../../sdk/gui/inline-completion.ts";
 import {
   Box,
   Input,
@@ -30,16 +30,16 @@ import {
   foregroundColor as fg,
   inputColor as input,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
-import { listUploads, type UploadAuditRow } from "../../../sdk/system/nostr/internal/audit.ts";
-import { blossomDelete, blossomServers } from "../../../sdk/system/nostr/internal/blossom.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { listUploads, type UploadAuditRow } from "../../sdk/system/nostr/internal/audit.ts";
+import { blossomDelete, blossomServers } from "../../sdk/system/nostr/internal/blossom.ts";
 import {
   userRelays,
   setUserRelays,
   normalizeRelayUrl,
   DEFAULT_RELAYS,
-} from "../../../sdk/system/nostr/internal/relays.ts";
-import { ensureNostr } from "../../../sdk/system/nostr/internal/ensure.ts";
+} from "../../sdk/system/nostr/internal/relays.ts";
+import { ensureNostr } from "../../sdk/system/nostr/internal/ensure.ts";
 import { buildRelayList } from "./service/nip.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "./service/media.ts";
 import { getMedia, hasMedia, putMedia } from "./service/store.ts";

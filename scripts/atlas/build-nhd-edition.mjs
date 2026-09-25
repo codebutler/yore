@@ -10,7 +10,7 @@
 // It attaches as ds.hydroTiled — a SECOND, composable overlay on top of the
 // worldwide NE terrain disc: terrain supplies detailed coastline/land, NHD
 // supplies the fine waterbodies + creeks. The renderer prefers NHD rivers where
-// loaded (js/apps/atlas/index.js draw()).
+// loaded (apps/atlas/index.js draw()).
 //
 //   Sample fixture (DC only — small, committed, for tests + local e2e):
 //     bun scripts/atlas/build-nhd-edition.mjs --sample

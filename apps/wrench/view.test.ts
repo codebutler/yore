@@ -1,16 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
 import { createBreakpointStore } from "./debug-model.ts";
-import type { RunPause } from "../../../sdk/wren/runtime/runtime.ts";
-import type { RecordingRenderer, WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
-import { recordingEnvironment } from "../../../sdk/gui/test-environment.ts";
-import { setPersistentValueStore } from "../../../sdk/platform/renderer/persistent-storage.ts";
-import { Box, ToolButton, Window } from "../../../sdk/gui/toolkit.ts";
-import type { MenuItem } from "../../../sdk/gui/menu.ts";
+import type { RunPause } from "../../sdk/wren/runtime/runtime.ts";
+import type { RecordingRenderer, WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import { setPersistentValueStore } from "../../sdk/platform/renderer/persistent-storage.ts";
+import { Box, ToolButton, Window } from "../../sdk/gui/toolkit.ts";
+import type { MenuItem } from "../../sdk/gui/menu.ts";
 import type { CodeHistory } from "./code-view.ts";
-import { blankProject } from "../../../sdk/wren/runtime/project-model.ts";
+import { blankProject } from "../../sdk/wren/runtime/project-model.ts";
 import { createProjectStore } from "./project-store.ts";
 import { buildWrenchView } from "./view.ts";
-import { signal } from "../../../sdk/std/signal.ts";
+import { signal } from "../../sdk/std/signal.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 
 afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }));
@@ -379,7 +379,7 @@ test("dispose empties the window and leaves the frame mounted", () => {
 
 // ── F2: Properties panel, grid edits → history, type-to-edit, key gating ──
 
-import { Input, MenuButton, Select, StatusBar, TextArea } from "../../../sdk/gui/toolkit.ts";
+import { Input, MenuButton, Select, StatusBar, TextArea } from "../../sdk/gui/toolkit.ts";
 
 function gridEditor(s: ReturnType<typeof setup>, label: string): WidgetNode | undefined {
   const row = descendants(s.view.grid).find(

@@ -7,9 +7,9 @@
 // windows don't steal the keys.
 
 import * as music from "./audio.ts";
-import type { ToyHost, CreateGameOpts } from "../../../sdk/lib/toy-shell/internal/types.ts";
-import type { KeySample } from "../../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
+import type { ToyHost, CreateGameOpts } from "../../sdk/lib/toy-shell/internal/types.ts";
+import type { KeySample } from "../../sdk/platform/input.ts";
+import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 
 const COLS = 10;
 const ROWS = 20;

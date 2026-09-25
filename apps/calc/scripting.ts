@@ -8,9 +8,9 @@
 // never a detached off-screen engine, whose results the user could never see
 // (issue #440).
 
-import { z } from "../../../vendor/zod/zod.mjs";
-import { loadAppModule } from "../../../sdk/system/apps.ts";
-import { YoreError } from "../../../sdk/std/errors.ts";
+import { z } from "../../vendor/zod/zod.mjs";
+import { loadAppModule } from "../../sdk/system/apps.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
 import { Engine, dispatchKey } from "./engine.ts";
 
 interface CalcApp {

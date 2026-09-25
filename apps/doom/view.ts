@@ -5,8 +5,8 @@
 // builds only a retained Window + stage Box, handed to doom-window.ts, which
 // composes the picker and retained EngineSurface.
 
-import { Box, hexColor as hex, type Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { Box, hexColor as hex, type Window } from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
 export interface DoomView {
   root: Window;

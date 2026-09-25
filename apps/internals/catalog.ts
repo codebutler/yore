@@ -5,9 +5,9 @@
 // file is exercised via Playwright, not bun test, while store.ts's pure
 // formatting/tree/filter helpers stay leaf-module-light and unit-tested.
 
-import { APPS, listRunningProcesses, listActiveServices } from "../../../sdk/system/apps.ts";
-import { listSchemes, appForScheme } from "../../../sdk/system/urls.ts";
-import { listMounts as listVfsMounts } from "../../../sdk/system/files.ts";
+import { APPS, listRunningProcesses, listActiveServices } from "../../sdk/system/apps.ts";
+import { listSchemes, appForScheme } from "../../sdk/system/urls.ts";
+import { listMounts as listVfsMounts } from "../../sdk/system/files.ts";
 import { explicitSchemes, schemeIsExplicit, type AppManifest } from "./store.ts";
 
 type AppsCatalog = Record<string, AppManifest>;

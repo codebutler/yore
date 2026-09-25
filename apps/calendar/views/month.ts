@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 // Month view — 7×6 grid of day cells built as toolkit widgets. Each cell
 // shows the day number + up to N event chips, with "+ K more" overflow.
 // Click a chip to edit; click empty space in a cell to create on that day.
@@ -20,7 +20,7 @@ import {
   windowColor as bgWindow,
   fr,
   type Widget,
-} from "../../../../sdk/gui/toolkit.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import {
   monthGridDays,
   sameDay,
@@ -32,8 +32,8 @@ import {
 } from "../util/date.ts";
 import { categoryColor } from "../categories.ts";
 import { expandEvents } from "../recurrence.ts";
-import { openContextMenu } from "../../../../sdk/gui/menu.ts";
-import { now } from "../../../../sdk/std/time.ts";
+import { openContextMenu } from "../../../sdk/gui/menu.ts";
+import { now } from "../../../sdk/std/time.ts";
 import { brighten, type CalEvent } from "./common.ts";
 
 const MAX_CHIPS = 3;

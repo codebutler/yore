@@ -7,12 +7,12 @@ import { join } from "node:path";
 import {
   completionMembersAt,
   completionSymbolsAt,
-} from "../../../sdk/platform/renderer/code-editor-completion.ts";
-import { loadWrenLibrary, type WrenLibrary } from "../../../sdk/wren/language/library.ts";
-import { createWrenLanguageService } from "../../../sdk/wren/language/service.ts";
+} from "../../sdk/platform/renderer/code-editor-completion.ts";
+import { loadWrenLibrary, type WrenLibrary } from "../../sdk/wren/language/library.ts";
+import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
 import { SCRIPT_UNIT, slideScriptProvider } from "./script-language.ts";
 
-const ROOT = join(import.meta.dir, "../../..");
+const ROOT = join(import.meta.dir, "../..");
 let library: WrenLibrary;
 beforeAll(async () => {
   library = await loadWrenLibrary((path) => Bun.file(join(ROOT, path)).text(), {});

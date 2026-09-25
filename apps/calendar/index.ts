@@ -9,11 +9,11 @@ import {
   toolkitApp,
   mountToolkitWindow,
   onWindowClose,
-} from "../../../sdk/system/windows/toolkit-app.ts";
-import { showWindowGroup, closeWindow } from "../../../sdk/system/windows.ts";
-import { toggleAppVisibility } from "../../../sdk/system/apps.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import { now } from "../../../sdk/std/time.ts";
+} from "../../sdk/system/windows/toolkit-app.ts";
+import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
+import { toggleAppVisibility } from "../../sdk/system/apps.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { now } from "../../sdk/std/time.ts";
 
 import {
   loadAll,
@@ -37,7 +37,7 @@ import { buildView } from "./views/index.ts";
 import type { CalEvent } from "./views/common.ts";
 import { buildCalendarEditorView } from "./editor-view.ts";
 import { createEditorDriver } from "./calendar-editor-window.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 
 // Mail-renderer registration — module-level so it survives across Calendar
 // launches (Calendar registering its invite-card renderer with Mail is a
@@ -47,7 +47,7 @@ async function installMailIntegration(): Promise<void> {
   if (mailIntegrationInstalled) return;
   mailIntegrationInstalled = true;
   try {
-    const { registerPreviewRenderer } = await import("../../../sdk/system/mail/previews.ts");
+    const { registerPreviewRenderer } = await import("../../sdk/system/mail/previews.ts");
     registerPreviewRenderer(INVITE_KIND, renderInviteCard);
   } catch (e) {
     console.warn("[calendar] could not register Mail preview renderer:", e);

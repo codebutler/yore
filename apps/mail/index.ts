@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Mail — the mailbox + compose windows on the sdk/gui toolkit. This file is the
 // DOM-free lifecycle (the no-DOM gate): the singleton mailbox window (folder
 // rail + message list + preview) and the per-session compose windows, both built
@@ -13,20 +13,20 @@ import {
   toolkitApp,
   mountToolkitWindow,
   onWindowClose,
-} from "../../../sdk/system/windows/toolkit-app.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import type { AddressBookCard } from "../../../sdk/system/contacts.ts";
-import { showWindowGroup, destroyWindowGroup } from "../../../sdk/system/windows.ts";
-import { toggleAppVisibility, loadAppModule } from "../../../sdk/system/apps.ts";
-import { on as busOn, emit as busEmit } from "../../../sdk/system/bus.ts";
+} from "../../sdk/system/windows/toolkit-app.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { AddressBookCard } from "../../sdk/system/contacts.ts";
+import { showWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
+import { toggleAppVisibility, loadAppModule } from "../../sdk/system/apps.ts";
+import { on as busOn, emit as busEmit } from "../../sdk/system/bus.ts";
 import {
   moveToTrash,
   pathFor,
   removeById,
   move as vfsMove,
   stat as vfsStat,
-} from "../../../sdk/system/files.ts";
-import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
+} from "../../sdk/system/files.ts";
+import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
 import {
   listFolder,
   markRead,
@@ -35,7 +35,7 @@ import {
   writeMessage,
   updateEnvelope,
   readEnvelope,
-} from "../../../sdk/system/mail/internal/store.ts";
+} from "../../sdk/system/mail/internal/store.ts";
 import {
   start as startNet,
   registerKnownPeer,
@@ -45,13 +45,13 @@ import {
   TOPIC_SENT,
   TOPIC_OUTBOX,
   TOPIC_ROSTER,
-} from "../../../sdk/system/mail/internal/net.ts";
+} from "../../sdk/system/mail/internal/net.ts";
 import {
   requireCurrent as currentIdentity,
   loadOrCreate as loadIdentity,
-} from "../../../sdk/system/identity.ts";
-import { signEnvelope, newMsgId } from "../../../sdk/system/mail/internal/protocol.ts";
-import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
+} from "../../sdk/system/identity.ts";
+import { signEnvelope, newMsgId } from "../../sdk/system/mail/internal/protocol.ts";
+import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import { createMailTray } from "./tray.ts";
 import { buildMailView, type MailViewHandle, type MailViewOpts } from "./view.ts";
 import { buildComposeView, type ComposeViewHandle } from "./compose-view.ts";
@@ -65,7 +65,7 @@ import {
   isMailPubkey,
   type MailItem,
   type MailEnvelope,
-} from "../../../sdk/system/mail/internal/mail-model.ts";
+} from "../../sdk/system/mail/internal/mail-model.ts";
 
 const AUTOSAVE_MS = 400;
 
@@ -250,7 +250,7 @@ export function create() {
     const pubkey = selectedEnv?.from || "";
     if (!isMailPubkey(pubkey)) return;
     const fromName = selectedEnv?.fromName || "";
-    const ab = await import("../../../sdk/system/contacts.ts");
+    const ab = await import("../../sdk/system/contacts.ts");
     await ab.load();
     const existing = ab.findByMailPubkey(pubkey);
     const cardsMod = (await loadAppModule("cards")) as {
@@ -413,7 +413,7 @@ export function create() {
     bounds: { left: number; bottom: number },
   ): Promise<void> {
     const me = currentIdentity();
-    const ab = await import("../../../sdk/system/contacts.ts");
+    const ab = await import("../../sdk/system/contacts.ts");
     await ab.load();
     const bookEntries = ab
       .getAll()
@@ -468,7 +468,7 @@ export function create() {
     if (res.saveName) {
       name = res.saveName;
       try {
-        const ab = await import("../../../sdk/system/contacts.ts");
+        const ab = await import("../../sdk/system/contacts.ts");
         await ab.load();
         const existing = ab.findByMailPubkey(hex);
         if (existing) await ab.upsert({ id: existing.id, title: name });

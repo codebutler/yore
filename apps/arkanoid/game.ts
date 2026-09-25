@@ -18,9 +18,9 @@ import type {
   CreateGameOpts,
   ToyGameHandle,
   ObstacleRect,
-} from "../../../sdk/lib/toy-shell/internal/types.ts";
-import type { PointerSample } from "../../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/lib/toy-shell/internal/types.ts";
+import type { PointerSample } from "../../sdk/platform/input.ts";
+import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 
 type Brick = { left: number; top: number; right: number; bottom: number; row: number };
 type Ball = {

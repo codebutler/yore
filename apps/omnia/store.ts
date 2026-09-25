@@ -6,7 +6,7 @@
 // consume these results — see .claude/rules/gui-apps.md "Views are UI-only"
 // (issue #438 W4).
 
-import { now } from "../../../sdk/std/time.ts";
+import { now } from "../../sdk/std/time.ts";
 import { escapeHtml, type Entry, type Section } from "./sections.ts";
 
 // ── Navigation history (Home / section / entry) ─────────────────────────

@@ -25,10 +25,10 @@ import {
   windowColor as bgWindow,
   percent,
   transparentColor as transparent,
-} from "../../../sdk/gui/toolkit.ts";
-import { computed, effect } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { computed, effect } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountView } from "../../sdk/gui/view.ts";
 import type { ArchiverStore, ArcRow } from "./store.ts";
 import { formatSize, entryVisual, formatDate } from "./tree.ts";
 

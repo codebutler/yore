@@ -28,24 +28,20 @@ import { createKeyTranslator } from "./v86-keymap.ts";
 import { mouseDbg } from "./mouse-debug.ts";
 import { v86AbsPayload } from "./v86-abs-pointer.ts";
 import { mountGuestScreen } from "./screen.ts";
-import type { Box } from "../../../../sdk/gui/toolkit.ts";
-import { Canvas } from "../../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
+import { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge, createVirtioSerialBridge } from "./v86-serial-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
 import { createAudioBridge } from "./v86-audio-bridge.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { VsockMux } from "./vsock-mux.ts";
-import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
-import * as vnet from "../../../../sdk/system/vnet.ts";
-import { registerVmName } from "../../../../sdk/system/vnet/internal/vm-names.ts";
+import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
+import * as vnet from "../../../sdk/system/vnet.ts";
+import { registerVmName } from "../../../sdk/system/vnet/internal/vm-names.ts";
 import { createAsyncOperationQueue } from "../media-ops.ts";
-import {
-  onGlobalKeys,
-  type KeySample,
-  type PointerSample,
-} from "../../../../sdk/platform/input.ts";
-import type { Dispose } from "../../../../sdk/platform/lifecycle.ts";
+import { onGlobalKeys, type KeySample, type PointerSample } from "../../../sdk/platform/input.ts";
+import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import type {
   Backend,
   ImageAsset,
@@ -54,8 +50,8 @@ import type {
   SettingsField,
   VmHandle,
 } from "./backend-types.ts";
-import type { CanvasPixels } from "../../../../sdk/platform/renderer/canvas-values-contract.ts";
-import { packFromV86State, unpackToV86State } from "../../../../sdk/lib/emulator/disk-overlay.ts";
+import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
+import { packFromV86State, unpackToV86State } from "../../../sdk/lib/emulator/disk-overlay.ts";
 
 // Distinct tap-port MAC per booted v86 guest, in the project's
 // 52:54:00:cb:00:NN range (the Linux guest owns :02). Incremented per boot so
@@ -125,16 +121,16 @@ function withDefault(choices: number[], def: number): number[] {
 // Vendored asset URLs resolved against THIS module (so they're correct whatever
 // the document base / pr-preview subpath), passed to the worker which fetches
 // them. The worker imports libv86 via importScripts(libv86Url).
-const libv86Url = new URL("../../../../vendor/v86/libv86.js", import.meta.url).href;
+const libv86Url = new URL("../../../vendor/v86/libv86.js", import.meta.url).href;
 // The worker is a Blob worker with no usable base URL; it loads its platform
 // adapter from this absolute URL (see v86-worker.ts `loadHost`).
 const v86WorkerHostUrl = new URL(
-  "../../../../sdk/platform/vendors/v86-worker-host.ts",
+  "../../../sdk/platform/vendors/v86-worker-host.ts",
   import.meta.url,
 ).href;
-const wasmPath = new URL("../../../../vendor/v86/v86.wasm", import.meta.url).href;
-const biosUrl = new URL("../../../../vendor/v86/bios/seabios.bin", import.meta.url).href;
-const vgaBiosUrl = new URL("../../../../vendor/v86/bios/vgabios.bin", import.meta.url).href;
+const wasmPath = new URL("../../../vendor/v86/v86.wasm", import.meta.url).href;
+const biosUrl = new URL("../../../vendor/v86/bios/seabios.bin", import.meta.url).href;
+const vgaBiosUrl = new URL("../../../vendor/v86/bios/vgabios.bin", import.meta.url).href;
 
 // ── The worker↔host postMessage protocol (v86-worker.js stays plain .js;
 // typed here at the usage site per the workers-rule convention) ────────────
@@ -332,8 +328,8 @@ export const v86Backend: Backend = {
       // The catch matters: a failed import here would otherwise silently leave
       // every guest connection answered with RST and nothing in the console.
       void Promise.all([
-        import("../../../../sdk/lib/emulator/internal/guest-ctl/vsock.ts"),
-        import("../../../../sdk/system/vnet/internal/guest-services.ts"),
+        import("../../../sdk/lib/emulator/internal/guest-ctl/vsock.ts"),
+        import("../../../sdk/system/vnet/internal/guest-services.ts"),
       ])
         .then(([{ serveCtlVsock }, { buildGuestCtlSeams }]) => {
           stopCtlVsock = serveCtlVsock(vsockMux, buildGuestCtlSeams());
@@ -465,7 +461,7 @@ export const v86Backend: Backend = {
     // await can't open a gap where early worker messages are dropped.
     if (config.pc_vfs_9p || config.pc_vfs_9p_extra) {
       const { getNinePServer, allocCid } =
-        await import("../../../../sdk/system/vnet/internal/guest-services.ts");
+        await import("../../../sdk/system/vnet/internal/guest-services.ts");
       const server = getNinePServer();
       const makeBridge = (dev: number) =>
         ninepBridges.set(

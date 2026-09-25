@@ -5,7 +5,7 @@
 // which uses this file's WebWorkerMLCEngineHandler to handle the
 // postMessage RPC.
 
-import { WebWorkerMLCEngineHandler } from "../../../vendor/web-llm/web-llm.mjs";
+import { WebWorkerMLCEngineHandler } from "../../vendor/web-llm/web-llm.mjs";
 
 const handler = new WebWorkerMLCEngineHandler();
 self.onmessage = (msg) => handler.onmessage(msg);

@@ -12,8 +12,8 @@
 // until that cutover deletes the mesh path.)
 
 import { ChirpEvent } from "../store.js";
-import { signBytes, verifyBytes } from "../../../../sdk/system/identity.ts";
-import { bytesToHex, hexToBytes } from "../../../../sdk/std/hex.ts";
+import { signBytes, verifyBytes } from "../../../sdk/system/identity.ts";
+import { bytesToHex, hexToBytes } from "../../../sdk/std/hex.ts";
 
 export const ROOM = "yore-feed";
 export const APP_ID = "yore-chirp";

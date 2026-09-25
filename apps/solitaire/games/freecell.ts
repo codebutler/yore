@@ -18,9 +18,9 @@
 // DOM-free rule module (#627 Phase 4) over the CardTable widget — see
 // klondike.ts for the pattern.
 
-import { CARD_H, CARD_W } from "../../../../sdk/gui/card-table.ts";
-import { isRed, makeDeck, shuffle, SUITS } from "../../../../sdk/lib/cards/deck.ts";
-import { play as sfx } from "../../../../sdk/lib/cards/sfx.ts";
+import { CARD_H, CARD_W } from "../../../sdk/gui/card-table.ts";
+import { isRed, makeDeck, shuffle, SUITS } from "../../../sdk/lib/cards/deck.ts";
+import { play as sfx } from "../../../sdk/lib/cards/sfx.ts";
 import type {
   CardId,
   CardSnap,

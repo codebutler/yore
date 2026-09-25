@@ -80,7 +80,7 @@
 // imageAssets(profile) — OPTIONAL, synchronous, side-effect free. Returns the
 //   large part-streamed OS images (ImageAsset[]) this profile boots from —
 //   the ones worth downloading ONCE into the machines image store
-//   (js/apps/machines/image-store.ts, issue #605) instead of re-streaming
+//   (apps/machines/image-store.ts, issue #605) instead of re-streaming
 //   from the network on every boot. The MANAGER consumes this before boot():
 //   for each asset not yet installed it runs the one-time download flow
 //   (progress / cancel / resume / quota guard). The BACKEND then consults the
@@ -114,7 +114,7 @@
 //
 // serial(uart) is OPTIONAL: a byte channel ({ write(bytes), onData(cb) }) to
 // an emulated serial port, or null when that uart isn't bridged. Channel 1 is
-// the qemu-guest-agent transport by contract (#436; js/apps/machines/guest-agent/qga.js):
+// the qemu-guest-agent transport by contract (#436; apps/machines/guest-agent/qga.js):
 // v86 bridges uart 1 (COM2 → guest /dev/ttyS1, COM1 stays free for a guest
 // serial console); qemu maps it to the org.qemu.guest_agent.0 virtio-serial
 // port. Backends without serial hardware (Mini vMac) simply omit the method —
@@ -159,7 +159,7 @@
 // `screen.ts`. `VmHandle` methods remain plain data/functions; no native
 // node crosses this contract.
 
-import type { Box } from "../../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
 
 /** Stable gallery entry for one bootable OS/config. `config` is
  *  backend-private: the manager persists it opaquely and hands it back to

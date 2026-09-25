@@ -7,14 +7,14 @@
 // One session per process, as in every document app: sharing a second
 // project leaves the first.
 
-import { createYoreLink } from "../../../sdk/net/yorelink/internal/yorelink-doc.ts";
-import { createCodeEditorCollaboration } from "../../../sdk/platform/code-editor-collaboration.ts";
-import { Y, type awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
-import { createYHistory } from "../../../sdk/net/yorelink/internal/y-history.ts";
+import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
+import { createCodeEditorCollaboration } from "../../sdk/platform/code-editor-collaboration.ts";
+import { Y, type awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
+import { createYHistory } from "../../sdk/net/yorelink/internal/y-history.ts";
 import { bindProjectSync, type ProjectSync } from "./collab-sync.ts";
 import type { ProjectStore } from "./project-store.ts";
 import type { CodeCollaboration } from "./code-view.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 
 export interface WrenchShareEntry {
   /** The window whose title names the session (yorelink-doc reads label()). */

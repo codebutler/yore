@@ -15,18 +15,8 @@
 // asks first (index.ts). A project keeps at least one form, so the panels
 // always have a form to show; `Main.run()` can still be the startup object.
 
-import {
-  computed,
-  signal,
-  untrack,
-  type ReadSignal,
-  type Signal,
-} from "../../../sdk/std/signal.ts";
-import {
-  ensureMember,
-  type Caret,
-  type ProcedureKind,
-} from "../../../sdk/wren/runtime/code-model.ts";
+import { computed, signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
+import { ensureMember, type Caret, type ProcedureKind } from "../../sdk/wren/runtime/code-model.ts";
 import {
   PROJECT_VERSION,
   addForm as addFormTo,
@@ -44,7 +34,7 @@ import {
   type ModuleDoc,
   type ProjectDoc,
   type ProjectInfo,
-} from "../../../sdk/wren/runtime/project-model.ts";
+} from "../../sdk/wren/runtime/project-model.ts";
 import {
   createWrenchStore,
   type EditInfo,

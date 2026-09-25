@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // index.ts — Buzz's DOM-free orchestrator (toolkit). Owns the app lifecycle:
 // the sign-on flow, the singleton buddy-list window, the per-peer IM windows
 // and per-channel chat-room windows (instance-keyed), the secondary dialogs,
@@ -13,45 +13,45 @@ import {
   mountToolkitInstanceWindow,
   mountToolkitWindow,
   onWindowClose,
-} from "../../../sdk/system/windows/toolkit-app.ts";
-import { installAuxiliaryTitleMenu } from "../../../sdk/system/documents.ts";
+} from "../../sdk/system/windows/toolkit-app.ts";
+import { installAuxiliaryTitleMenu } from "../../sdk/system/documents.ts";
 import {
   closeWindow,
   showWindowGroup,
   hideWindowGroup,
   requestAttention,
-} from "../../../sdk/system/windows.ts";
-import { onBrowserOffline, onVisibilityChange } from "../../../sdk/platform/lifecycle.ts";
-import { toggleAppVisibility, quitApp } from "../../../sdk/system/apps.ts";
-import { on as busOn, emit as busEmit } from "../../../sdk/system/bus.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
+} from "../../sdk/system/windows.ts";
+import { onBrowserOffline, onVisibilityChange } from "../../sdk/platform/lifecycle.ts";
+import { toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
+import { on as busOn, emit as busEmit } from "../../sdk/system/bus.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
 import {
   add as addTray,
   remove as removeTray,
   update as updateTray,
-} from "../../../sdk/system/tray.ts";
-import { openContextMenu } from "../../../sdk/gui/menu.ts";
-import { activityProp } from "../../../sdk/system/awareness/internal/activity.ts";
+} from "../../sdk/system/tray.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
+import { activityProp } from "../../sdk/system/awareness/internal/activity.ts";
 import {
   loadOrCreate as loadIdentity,
   current as currentIdentity,
   setProfile,
   setPref,
   setScreenName,
-} from "../../../sdk/system/identity.ts";
-import { identiconSvg } from "../../../sdk/std/identicon.ts";
-import { ensureOnline, networkState, SELF } from "../../../sdk/system/yorenet.ts";
-import { autogenScreenName } from "../../../sdk/system/identity/internal/screen-names.ts";
-import { screensaverActive } from "../../../sdk/system/screensaver.ts";
+} from "../../sdk/system/identity.ts";
+import { identiconSvg } from "../../sdk/std/identicon.ts";
+import { ensureOnline, networkState, SELF } from "../../sdk/system/yorenet.ts";
+import { autogenScreenName } from "../../sdk/system/identity/internal/screen-names.ts";
+import { screensaverActive } from "../../sdk/system/screensaver.ts";
 import {
   getLobby,
   getLobbyActions,
   rejoinLobby as netRejoinLobby,
   sign,
   newMsgId,
-} from "../../../sdk/net/chat.ts";
-import type { LobbyRoom, PeerTarget } from "../../../sdk/net/chat.ts";
-import { ensureBuzzService, releaseBuzzService } from "../../../sdk/system/chat-proxy.ts";
+} from "../../sdk/net/chat.ts";
+import type { LobbyRoom, PeerTarget } from "../../sdk/net/chat.ts";
+import { ensureBuzzService, releaseBuzzService } from "../../sdk/system/chat-proxy.ts";
 import {
   start as startPresence,
   stop as stopPresence,
@@ -66,12 +66,8 @@ import {
   getStatus as getMyStatus,
   setStatus as setMyStatus,
   TOPIC_PRESENCE_CHANGED,
-} from "../../../sdk/system/presence.ts";
-import {
-  verify,
-  encryptForPeer,
-  decryptFromPeer,
-} from "../../../sdk/net/chat/internal/protocol.ts";
+} from "../../sdk/system/presence.ts";
+import { verify, encryptForPeer, decryptFromPeer } from "../../sdk/net/chat/internal/protocol.ts";
 import type {
   ImEnvelope,
   ImPayload,
@@ -83,17 +79,17 @@ import type {
   TypingPayload,
   InvitePayload,
   InviteInner,
-} from "../../../sdk/net/chat/internal/protocol.ts";
-import { doorOpen, doorSlam, knock } from "../../../sdk/net/chat/internal/sounds.ts";
-import { log, warn, dbg, shortPub } from "../../../sdk/net/chat/internal/debug.ts";
+} from "../../sdk/net/chat/internal/protocol.ts";
+import { doorOpen, doorSlam, knock } from "../../sdk/net/chat/internal/sounds.ts";
+import { log, warn, dbg, shortPub } from "../../sdk/net/chat/internal/debug.ts";
 import { issueWarn, handleIncomingWarn, warnLevel } from "./warnings.ts";
 import { isInRoom } from "./rooms.ts";
 import * as buzzScripts from "./scripts/index.ts";
 import type { ScriptsStorage } from "./scripts/index.ts";
-import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 import { openScriptsMenu } from "./scripts/menu.ts";
 import { STATUS_LABEL } from "./buzz-model.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import { createBuzzStore, type RosterRec } from "./store.ts";
 import { buildBuddyListView, type BuddyListHandle } from "./buddy-list-view.ts";
 import { buildImView } from "./im-window-view.ts";
@@ -352,13 +348,13 @@ export function create() {
   };
 
   async function addToAddressBook(pubkey: string, name: string): Promise<void> {
-    const ab = await import("../../../sdk/system/contacts.ts");
+    const ab = await import("../../sdk/system/contacts.ts");
     await ab.load();
     const existing = ab.findByBuddiesPubkey(pubkey);
     const card =
       existing ||
       (await ab.upsert({ title: name || "(unnamed)", buddiesPubkey: pubkey, body: "" }));
-    const { loadAppModule } = await import("../../../sdk/system/apps.ts");
+    const { loadAppModule } = await import("../../sdk/system/apps.ts");
     // "cards" isn't statically typed on the app-registry seam (loadAppModule
     // resolves any app id), so this stays implicit-any at the dynamic-import
     // boundary — same posture as currentIdentity()'s untyped-JS calls below.
@@ -751,7 +747,7 @@ export function create() {
   const autoRepliedThisSession = new Set<string>();
   async function maybeAutoReplyAway(targetPubkey: string, peerId: PeerTarget): Promise<void> {
     const id = currentIdentity()!;
-    const presence = await import("../../../sdk/system/presence.ts");
+    const presence = await import("../../sdk/system/presence.ts");
     if (presence.getStatus() !== "away") return;
     const awayMsg = presence.getAwayMessage();
     if (!awayMsg) return;

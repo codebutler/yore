@@ -27,12 +27,12 @@
 // DOM-free (SAB + Atomics + the injected NetBackend only): registered in
 // tsconfig.nodom.json.
 
-import { createServicer, I_TURN, TURN_WORKER } from "../../../sdk/system/kernel/futex.ts";
+import { createServicer, I_TURN, TURN_WORKER } from "../../sdk/system/kernel/futex.ts";
 import {
   createNetBridge,
   type NetBackend,
   type NetBridge,
-} from "../../../sdk/system/kernel/internal/wasi/net-bridge.ts";
+} from "../../sdk/system/kernel/internal/wasi/net-bridge.ts";
 
 /** Minimal Atomics.waitAsync typing (lib.dom doesn't declare it everywhere).
  *  Returns a synchronous "not-equal" or an async Promise resolving on notify. */

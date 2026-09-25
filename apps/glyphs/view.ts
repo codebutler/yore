@@ -33,8 +33,8 @@ import {
   type SidebarGroup,
   type Window,
   type Widget,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   ICONS_ROOT,
   ALL_SET_ID,

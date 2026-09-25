@@ -7,7 +7,7 @@
 // broadcasts hello + invalidates /Neighbors exactly like the retired app.
 // Model ops live in ./sharing-store.ts; this file is widgets + signals only.
 
-import { signal, computed, type ReadSignal } from "../../../sdk/std/signal.ts";
+import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
   Box,
   Span,
@@ -23,21 +23,21 @@ import {
   foregroundColor as fg,
   successColor as success,
   transparentColor as transparent,
-} from "../../../sdk/gui/toolkit.ts";
-import { onCleanup } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { onCleanup } from "../../sdk/gui/view.ts";
 import {
   getSharingEnabled,
   getSharingEnabledSync,
   setSharingEnabled,
   sharingEnabledProp,
   getSharedPaths,
-} from "../../../sdk/system/neighbors/identity.ts";
+} from "../../sdk/system/neighbors/identity.ts";
 import {
   getServingEnabledSync as getShellServingSync,
   setServingEnabled as setShellServing,
   servingEnabledProp as shellServingEnabledProp,
-} from "../../../sdk/system/shell-server/config.ts";
-import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
+} from "../../sdk/system/shell-server/config.ts";
+import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { addSharedFolder, removeSharedFolder } from "./sharing-store.ts";
 
 export interface SharingTabsHandle {

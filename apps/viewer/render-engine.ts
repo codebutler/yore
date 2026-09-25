@@ -17,13 +17,13 @@
 // The page and thumbnail widgets expose a capability-specific surface; no
 // native host or generic renderer escape reaches this driver.
 
-import { readBlob, stat } from "../../../sdk/system/files.ts";
-import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
+import { readBlob, stat } from "../../sdk/system/files.ts";
+import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
 import { loadDocument } from "./pdf-engine.ts";
 import { clampScale, nextZoom, parsePageInput, findMatches, snippet, formatZoom } from "./store.ts";
-import { PDF_THUMB_WIDTH } from "../../../sdk/gui/toolkit.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { PDF_THUMB_WIDTH } from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { ViewerViewHandle, SearchMatchItem } from "./view.ts";
 
 const MAX_DPR = 2; // cap canvas backing scale to bound memory

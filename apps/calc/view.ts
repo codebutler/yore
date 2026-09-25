@@ -4,16 +4,16 @@
 // retained). No CSS anywhere; the app talks to its window only through the
 // Window seam.
 
-import { computed } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { computed } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Label,
   Grid,
   Button,
   accentColor as accent,
   foregroundColor as fg,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { Engine, LAYOUT, type Key } from "./engine.ts";
 
 // Shared by the desktop entry and the headless renderer hosts so they can't

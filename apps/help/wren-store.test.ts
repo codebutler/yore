@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { APP_TABLE } from "../../../shell/app-table.ts";
+import { APP_TABLE } from "../../shell/app-table.ts";
 import {
   buildIndexEntries,
   buildOutline,
@@ -16,7 +16,7 @@ import {
 import type { AppsMap, HelpIndex } from "./store.ts";
 import { WREN_GUIDE, createWrenCatalog } from "./wren-store.ts";
 
-const ROOT = join(import.meta.dir, "../../..");
+const ROOT = join(import.meta.dir, "../..");
 const fetchText = async (path: string) => readFileSync(join(ROOT, path), "utf8");
 
 // The SDK catalog is not part of this section; an empty one keeps the outline
@@ -181,7 +181,7 @@ describe("Wren section", () => {
     const sources: [string, string][] = [];
     // SOURCE.md is the authors' notes (link patterns, not links); not a page.
     const pages = walk("docs/wren").filter((p) => !p.endsWith("/SOURCE.md"));
-    for (const path of [...pages, "js/apps/scribe/help.md", "js/apps/wrench/help.md"])
+    for (const path of [...pages, "apps/scribe/help.md", "apps/wrench/help.md"])
       sources.push([path, readFileSync(join(ROOT, path), "utf8")]);
     for (const leaf of wrenLeaves)
       sources.push([leaf.id, await loadMarkdown(leaf.id, apps, emptyIndex, wren)]);

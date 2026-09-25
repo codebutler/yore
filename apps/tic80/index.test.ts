@@ -6,7 +6,7 @@ const calls = {
   show: 0,
 };
 
-mock.module("../../../sdk/system/windows/toolkit-app.ts", () => ({
+mock.module("../../sdk/system/windows/toolkit-app.ts", () => ({
   toolkitApp: (
     _opts: unknown,
     build: (chrome: unknown) => unknown,

@@ -9,6 +9,6 @@ export const manifest = {
   icon: "px-tea",
   description: "The Utah teapot, spinning.",
   keywords: ["teapot", "utah", "opengl", "3d", "demo", "gl", "newell", "bezier"],
-  help: "js/apps/teapot/help.md",
+  help: "apps/teapot/help.md",
   module: () => import("./index.ts"),
 };

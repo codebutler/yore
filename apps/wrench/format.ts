@@ -33,8 +33,8 @@ import {
   sameWidth,
   sizeToGrid,
   type DesignItem,
-} from "../../../sdk/gui/design-surface-geom.ts";
-import { controlType } from "../../../sdk/wren/runtime/controls/registry.ts";
+} from "../../sdk/gui/design-surface-geom.ts";
+import { controlType } from "../../sdk/wren/runtime/controls/registry.ts";
 import {
   applyRects,
   frameSize,
@@ -42,7 +42,7 @@ import {
   parentMap,
   setFormProp,
   type FormDoc,
-} from "../../../sdk/wren/runtime/form-model.ts";
+} from "../../sdk/wren/runtime/form-model.ts";
 
 export type FormatCommandId =
   | "align-left"

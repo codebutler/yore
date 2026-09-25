@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Stickies — desktop-layer floating sticky notes, each a yore-window with
 // `sticky` + `noTaskButton` so a pinned note sits in the band between the
 // wallpaper and normal windows. Those two flags stay paired on pin/unpin
@@ -14,9 +14,9 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // Pure logic (paper palette, path/placement math, VFS migration) lives in
 // store.ts. The body widgets (banner + textarea) live in view.ts.
 
-import { signal } from "../../../sdk/std/signal.ts";
-import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { signal } from "../../sdk/std/signal.ts";
+import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   stat as vfsStat,
   list as vfsList,
@@ -31,14 +31,14 @@ import {
   watch as vfsWatch,
   type VfsWatch,
   isWritablePath,
-} from "../../../sdk/system/files.ts";
-import type { VfsEntry } from "../../../sdk/system/files/internal/entries.ts";
-import { followById } from "../../../sdk/system/files/follow.ts";
-import { showWindowGroup, hideWindowGroup } from "../../../sdk/system/windows.ts";
-import { mountToolkitInstanceWindow } from "../../../sdk/system/windows/toolkit-app.ts";
-import * as tray from "../../../sdk/system/tray.ts";
-import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
+} from "../../sdk/system/files.ts";
+import type { VfsEntry } from "../../sdk/system/files/internal/entries.ts";
+import { followById } from "../../sdk/system/files/follow.ts";
+import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
+import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
+import * as tray from "../../sdk/system/tray.ts";
+import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
 import { buildStickyBody } from "./view.ts";
 import {
   STICKIES_DIR,
@@ -151,7 +151,7 @@ export async function createSticky(
   _parentPath: string | null,
   extras: Record<string, unknown> = {},
 ): Promise<string> {
-  const { openApp } = await import("../../../sdk/system/apps.ts");
+  const { openApp } = await import("../../sdk/system/apps.ts");
   const path = await createStickyRecord(extras || {});
   await openApp("stickies", path);
   return path;
@@ -230,7 +230,7 @@ export function create() {
     );
   }
   async function quitStickies(): Promise<void> {
-    const { quitApp } = await import("../../../sdk/system/apps.ts");
+    const { quitApp } = await import("../../sdk/system/apps.ts");
     quitApp("stickies");
   }
 

@@ -20,7 +20,7 @@ import {
   rgbColor,
   type CanvasPrimitive,
   type ReadSignal,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import { formatBytes, PERF_FRAME_BUF, type PerfSample, type PerfNumbers } from "./store.ts";
 import { startPerfMonitor } from "./sys-driver.ts";
 

@@ -16,7 +16,7 @@ export const manifest = {
     "nostr",
     "npub",
   ],
-  help: "js/apps/chirp/help.md",
+  help: "apps/chirp/help.md",
   schemes: ["nostr"],
   module: () => import("./index.ts"),
 };

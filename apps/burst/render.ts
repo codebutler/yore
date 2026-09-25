@@ -22,7 +22,7 @@ import type {
   VectorCanvasPathPoint,
   VectorCanvasStroke,
   VectorCanvasTransform,
-} from "../../../sdk/platform/renderer/vector-canvas-contract.ts";
+} from "../../sdk/platform/renderer/vector-canvas-contract.ts";
 import type { VectorSurfaceBuilder } from "./vector-surface.ts";
 
 function paint(fill: BurstFill | null | undefined): VectorCanvasPaint | undefined {

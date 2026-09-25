@@ -5,7 +5,7 @@
 // thumbnail surfaces. Both app modules stay DOM-free; pdf.js canvas/text-layer
 // and observer ownership ends at sdk/platform/vendors/pdfjs.ts.
 
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildViewerView, type ViewerViewHandle } from "./view.ts";
 import { mountViewerEngine, type ViewerEngine } from "./render-engine.ts";
 

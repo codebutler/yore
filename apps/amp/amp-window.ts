@@ -5,7 +5,7 @@
 // surface is direct Widget composition; no document/window reads or native
 // node types cross this module.
 
-import { fontsReady } from "../../../sdk/platform/fonts.ts";
+import { fontsReady } from "../../sdk/platform/fonts.ts";
 import {
   Box,
   Canvas,
@@ -15,13 +15,13 @@ import {
   Span,
   rgbColor,
   transparentColor,
-} from "../../../sdk/gui/toolkit.ts";
-import type { CanvasPathCommand, CanvasPrimitive } from "../../../sdk/platform/renderer/types.ts";
-import { scheduleFrame } from "../../../sdk/platform/scheduling.ts";
-import { applyReorder } from "../../../sdk/gui/drag-reorder.ts";
-import { hasAnalysers, readFrequencyData, readWaveData } from "../../../sdk/platform/audio.ts";
-import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
-import { createSeekBar } from "../../../sdk/gui/seek-bar.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { CanvasPathCommand, CanvasPrimitive } from "../../sdk/platform/renderer/types.ts";
+import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
+import { applyReorder } from "../../sdk/gui/drag-reorder.ts";
+import { hasAnalysers, readFrequencyData, readWaveData } from "../../sdk/platform/audio.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { createSeekBar } from "../../sdk/gui/seek-bar.ts";
 import { mountSequencer, type SequencerHandle } from "./sequencer.ts";
 import type { AmpStore, VizMode } from "./store.ts";
 import type { Track } from "./amp-model.ts";

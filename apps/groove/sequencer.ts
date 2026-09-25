@@ -13,7 +13,7 @@
 // audio seams are all injected through createSequencer(deps), and the
 // engine only reaches them inside start/stop/toggleStepAudition.
 
-import { signal, type ReadSignal } from "../../../sdk/std/signal.ts";
+import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import { STEP_COUNT } from "./store.ts";
 
 const LOOKAHEAD_MS = 25; // scheduler tick interval
@@ -27,7 +27,7 @@ export interface SequencerAudioContext {
   resume(): unknown;
 }
 
-/** One drum voice (js/apps/groove/drums.js shape): schedules its hit on the
+/** One drum voice (apps/groove/drums.js shape): schedules its hit on the
  *  shared AudioContext at WebAudio time `when`. `dest` is the master gain
  *  node — opaque here, the engine only passes it through. */
 export interface SequencerVoice {

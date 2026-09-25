@@ -19,10 +19,10 @@ import {
   Progress,
   Select,
   windowColor as bgWindow,
-} from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, effect } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { signal, computed, effect } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountView } from "../../sdk/gui/view.ts";
 import type { WineDemo } from "./catalog.ts";
 import { boxedPackageForDemo } from "./engines/boxed/packages.ts";
 import { WINE_ENGINE_OPTIONS, type WineEngine, wineEngine } from "./settings.ts";

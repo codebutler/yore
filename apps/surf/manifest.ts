@@ -9,7 +9,7 @@ export const manifest = {
   opens: ["webpage"],
   // Browse YoreNet — protocol is yore:// (app id stays "surf").
   schemes: ["yore"],
-  help: "js/apps/surf/help.md",
+  help: "apps/surf/help.md",
   module: () => import("./index.ts"),
 
   // Optional Gecko engine disc — Add/Remove owner after the standalone WebView

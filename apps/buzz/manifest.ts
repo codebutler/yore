@@ -17,7 +17,7 @@ export const manifest = {
     "peers",
     "talk",
   ],
-  help: "js/apps/buzz/help.md",
+  help: "apps/buzz/help.md",
   module: () => import("./index.ts"),
 
   // Guest IRC + classic AIM (OSCAR) bridge — see
@@ -29,7 +29,7 @@ export const manifest = {
       { port: 5190, protocol: "oscar" },
     ],
     dns: { zone: "buzz.internal" },
-    module: () => import("../../../sdk/system/chat-proxy/internal/index.ts"),
+    module: () => import("../../sdk/system/chat-proxy/internal/index.ts"),
   },
 
   // Scriptable surface — see docs/cross-app-scripting.md §7.

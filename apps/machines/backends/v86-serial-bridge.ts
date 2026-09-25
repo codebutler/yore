@@ -6,7 +6,7 @@
 // worker as "serial-out" messages and are fed in via deliver(); host→guest
 // bytes go back as "serial-in" messages the worker forwards to the UART. The
 // exposed channel is the `write`/`onData` byte-channel surface the
-// qemu-guest-agent client (js/apps/machines/guest-agent/qga.js) — or any other serial
+// qemu-guest-agent client (apps/machines/guest-agent/qga.js) — or any other serial
 // consumer — binds to. Pure (no DOM / no Worker type) so it's bun-testable.
 //
 // One bridge per UART; v86 emulates COM1–COM4 (uart 0–3). uart 1 (COM2, guest
@@ -18,7 +18,7 @@
 // the `virtio-console<port>-{output,input}-bytes` bus, and the worker relays
 // them as `vserial-out`/`vserial-in`. A port named `org.qemu.guest_agent.0`
 // lets stock qemu-ga bind its canonical channel with no UART bridging; the
-// exposed byte-channel is identical, so js/apps/machines/guest-agent/qga.js binds either.
+// exposed byte-channel is identical, so apps/machines/guest-agent/qga.js binds either.
 
 /**
  * @param {{ postMessage: (m: unknown, t?: Transferable[]) => void }} worker the v86 worker (or any postMessage target)

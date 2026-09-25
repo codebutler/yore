@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Generates js/apps/help/sdk-index.json — the catalog the Help app's
+// Generates apps/help/sdk-index.json — the catalog the Help app's
 // "System APIs" section reads to build its Contents tree. Walks the shared
 // js/ tree (everything an app can import), excluding app internals
-// (js/apps/**), tests, and vendored code, and records each module's path,
+// (apps/**), tests, and vendored code, and records each module's path,
 // title, one-line blurb, and exported names (used for cross-reference
 // linkifying in the Help app).
 //
@@ -16,7 +16,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { extractExports, extractHeader } from "../js/apps/help/api-doc.ts";
+import { extractExports, extractHeader } from "../apps/help/api-doc.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const JS_DIR = join(ROOT, "js");
@@ -56,7 +56,7 @@ function walk(dir, out = []) {
     const full = join(dir, name);
     const rel = relative(ROOT, full);
     // sdk/wren/runtime is app code (Wrench and its made apps), not SDK surface.
-    if (rel.startsWith("js/apps") || rel.startsWith("sdk/wren/runtime") || rel.includes("vendor"))
+    if (rel.startsWith("apps") || rel.startsWith("sdk/wren/runtime") || rel.includes("vendor"))
       continue;
     if (statSync(full).isDirectory()) walk(full, out);
     else if (/\.(js|ts)$/.test(name) && !/\.test\.(js|ts)$/.test(name) && !name.endsWith(".d.ts"))

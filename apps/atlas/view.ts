@@ -22,8 +22,8 @@ import {
   percent,
   type Window,
   type ReadSignal,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { createAtlasState, type AtlasMode, type CitySuggestion } from "./store.ts";
 import { mountAtlasEngine } from "./map-canvas.ts";
 

@@ -9,13 +9,13 @@
 // and no message handlers — the runtime gives them none, so neither does
 // this provider.
 
-import { memberHead, outline } from "../../../sdk/wren/outline.ts";
+import { memberHead, outline } from "../../sdk/wren/outline.ts";
 import type {
   LangClass,
   LangGlobal,
   LangMember,
   LanguageProvider,
-} from "../../../sdk/wren/language/types.ts";
+} from "../../sdk/wren/language/types.ts";
 import { SLIDE_PRELUDE } from "./script-prelude.ts";
 
 /** The language service's id for the script being edited. */

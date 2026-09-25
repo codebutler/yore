@@ -29,9 +29,9 @@ import {
   type ShareStatusInfo,
   type Window,
   Slide,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import { buildSlideDesignView, type SlideDesignView } from "./slide-design-view.ts";
-import { Box } from "../../../sdk/gui/toolkit.ts";
+import { Box } from "../../sdk/gui/toolkit.ts";
 import { TOOLS, PAINT_TOOLS } from "./slide-model.ts";
 
 export interface SlideViewOpts {

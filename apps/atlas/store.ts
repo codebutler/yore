@@ -12,7 +12,7 @@
 // coords/edition/search-suggestion changes without reaching into the
 // engine's internals.
 
-import { signal, type Signal } from "../../../sdk/gui/toolkit.ts";
+import { signal, type Signal } from "../../sdk/gui/toolkit.ts";
 
 // Equirectangular projection: scale longitude by cos(midlat) so the lower-48
 // keeps roughly true proportions. World units are degrees; y points down.

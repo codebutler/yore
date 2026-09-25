@@ -1,4 +1,4 @@
-// Chopper P2P transport. Mirrors js/apps/doom/net.js. Two phases:
+// Chopper P2P transport. Mirrors apps/doom/net.js. Two phases:
 //   1. Lobby: discover other players and open matches via presence +
 //      match-announce broadcasts.
 //   2. Match: per-match room where the host runs the sim and broadcasts
@@ -13,11 +13,11 @@
 // Listener subscriptions (onState/onInput/onPeerJoined/onPeerLeft) hang
 // off the active match record. If leaveMatch() is called the listener
 // sets are dropped — by design. Callers wire listeners AFTER the match
-// has been established (same contract as js/apps/doom/net.js).
+// has been established (same contract as apps/doom/net.js).
 
-import { ensureOnline, getTrystero } from "../../../sdk/system/yorenet.ts";
-import { installPresenceProtocol } from "../../../sdk/system/presence/internal/protocol.ts";
-import { current as currentIdentity } from "../../../sdk/system/identity.ts";
+import { ensureOnline, getTrystero } from "../../sdk/system/yorenet.ts";
+import { installPresenceProtocol } from "../../sdk/system/presence/internal/protocol.ts";
+import { current as currentIdentity } from "../../sdk/system/identity.ts";
 
 const APP_ID = "yore-chopper";
 const LOBBY_ROOM = "yore-chopper-lobby";
@@ -26,7 +26,7 @@ const MATCH_ROOM_PREFIX = "yore-chopper-match-";
 // Loose structural shape of the Trystero room + its action pairs — this
 // module only ever calls these members, so a narrow local interface (rather
 // than importing Trystero's full types) is the right level of typing here.
-// Same convention as js/apps/beacon/service/net.ts / js/apps/chirp/service/net.ts.
+// Same convention as apps/beacon/service/net.ts / apps/chirp/service/net.ts.
 type ChopperAction<T = unknown> = [
   (data: T, peerId?: string) => void,
   (fn: (data: T, peerId: string) => void) => void,
@@ -38,7 +38,7 @@ type ChopperRoom = {
   leave: () => void;
 };
 // Handle returned by installPresenceProtocol — only .stop() is used here
-// (matches the minimal subset js/apps/doom/net.js's LobbyState relies on).
+// (matches the minimal subset apps/doom/net.js's LobbyState relies on).
 type PresenceHandle = { stop: () => void };
 
 // Host → lobby match-announce broadcast payload. Received over the wire

@@ -17,6 +17,6 @@ export const manifest = {
   // back here), so exe stays reachable via "Open With ▸" only.
   openExts: ["com", "bat"],
   secondaryOpens: [{ type: "file", ext: ["zip", "exe"] }],
-  help: "js/apps/dosbox/help.md",
+  help: "apps/dosbox/help.md",
   module: () => import("./index.ts"),
 };

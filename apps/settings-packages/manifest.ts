@@ -16,6 +16,6 @@ export const manifest = {
     "settings",
     "control panel",
   ],
-  help: "js/apps/settings-packages/help.md",
+  help: "apps/settings-packages/help.md",
   module: () => import("./index.ts"),
 };

@@ -2,8 +2,8 @@
 // values. Native pointer capture, pointer lock, and event objects remain below
 // the retained renderer boundary.
 
-import type { WindowKeyInfo } from "../../../sdk/gui/toolkit.ts";
-import { Canvas } from "../../../sdk/gui/toolkit.ts";
+import type { WindowKeyInfo } from "../../sdk/gui/toolkit.ts";
+import { Canvas } from "../../sdk/gui/toolkit.ts";
 
 export interface ChopperInputHandlers {
   onPauseToggle?: (paused: boolean) => void;

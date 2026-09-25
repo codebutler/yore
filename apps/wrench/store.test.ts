@@ -1,10 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  addControl,
-  blankForm,
-  setCode,
-  type FormDoc,
-} from "../../../sdk/wren/runtime/form-model.ts";
+import { addControl, blankForm, setCode, type FormDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { createWrenchStore, memoryClipboard } from "./store.ts";
 
 function seeded(): FormDoc {

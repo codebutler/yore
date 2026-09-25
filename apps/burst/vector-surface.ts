@@ -6,7 +6,7 @@
 import type {
   VectorCanvasNode,
   VectorCanvasState,
-} from "../../../sdk/platform/renderer/vector-canvas-contract.ts";
+} from "../../sdk/platform/renderer/vector-canvas-contract.ts";
 
 export interface VectorSurfaceRoot {
   readonly nodes: readonly VectorCanvasNode[];

@@ -2,7 +2,7 @@
 // stale) across both package kinds ("files" Cache-API installs and disc/
 // channel .iso installs), plus channel resolution (omnia, linux) to their
 // live version/size from latest.json. Used by the Add/Remove Programs
-// control panel (js/apps/settings-packages/); pure aside from the injected
+// control panel (apps/settings-packages/); pure aside from the injected
 // VFS/registry reads, so it's headless-importable per the bun-test rule.
 
 import { listPackages } from "./registry.ts";

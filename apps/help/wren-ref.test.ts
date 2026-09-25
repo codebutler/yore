@@ -5,10 +5,10 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createTestVM } from "../../../sdk/wren/test-vm.ts";
-import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../sdk/wren/stdlib-files.ts";
-import { GENERATED_MODULES } from "../../../sdk/wren/generated/index.ts";
-import { bindingClass } from "../../../sdk/wren/bindings/model.ts";
+import { createTestVM } from "../../sdk/wren/test-vm.ts";
+import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../sdk/wren/stdlib-files.ts";
+import { GENERATED_MODULES } from "../../sdk/wren/generated/index.ts";
+import { bindingClass } from "../../sdk/wren/bindings/model.ts";
 import {
   CORE_CLASSES,
   DESKTOP_CLASSES,
@@ -24,9 +24,9 @@ import {
   parseClassDoc,
   parseWrenClasses,
   type WrenClass,
-} from "../../../sdk/wren/reference.ts";
+} from "../../sdk/wren/reference.ts";
 
-const ROOT = join(import.meta.dir, "../../..");
+const ROOT = join(import.meta.dir, "../..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
 const CORE = coreClasses({

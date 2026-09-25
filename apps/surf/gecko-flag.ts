@@ -1,7 +1,7 @@
 // gecko-flag.ts — Surf's experimental Gecko engine flag (#875).
 // Leaf: only app-state storage. Safe under bun test (no net-web/keyboard).
 
-import { storage } from "../../../sdk/system/prefs/app-state.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 
 export const GECKO_FLAG_KEY = "yore.surf.gecko";
 

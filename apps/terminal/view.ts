@@ -13,7 +13,7 @@ import {
   foregroundColor,
   windowColor,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
 
 export interface MenuBounds {

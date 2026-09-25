@@ -1,4 +1,4 @@
-// qga.js — a host-side qemu-guest-agent (QGA) client (js/apps/machines/guest-agent).
+// qga.js — a host-side qemu-guest-agent (QGA) client (apps/machines/guest-agent).
 //
 // qemu-ga is the standard in-guest management agent: packaged on every Linux
 // distro (Windows builds exist), it speaks line-delimited JSON (QMP-style,

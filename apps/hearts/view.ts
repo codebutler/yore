@@ -5,9 +5,9 @@
 // button, the score panel, and the match-over card, all positioned absolutely
 // in board coordinates as the widget's children. Zero app CSS.
 
-import { CardTable } from "../../../sdk/gui/card-table.ts";
-import { signal, computed } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { CardTable } from "../../sdk/gui/card-table.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Label,
@@ -20,8 +20,8 @@ import {
   buttonColor as bgButton,
   windowColor as bgWindow,
   rgbColor as rgb,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import type { MatchOverRow } from "./hearts.ts";
 
 export interface HeartsViewOpts {

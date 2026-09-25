@@ -11,10 +11,10 @@ import {
   SectionHeader,
   foregroundColor as fg,
   type Widget,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import { GRID_MAX, GRID_MIN, normalizeSettings, type WrenchSettings } from "./settings.ts";
-import { formatShortcut } from "../../../sdk/gui/shortcuts.ts";
-import { SAVE_CHORD } from "../../../sdk/wren/language/keys.ts";
+import { formatShortcut } from "../../sdk/gui/shortcuts.ts";
+import { SAVE_CHORD } from "../../sdk/wren/language/keys.ts";
 
 export interface OptionsBody {
   readonly body: Widget;

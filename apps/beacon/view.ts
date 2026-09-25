@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Beacon view (sdk/gui toolkit, DOM-free) — a feed reader with two backends.
 // P2P feeds: a "feed" is a peer's pubkey; subscribing means following that
 // pubkey, posts are signed events broadcast to online followers and
@@ -14,7 +14,7 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // render in sandboxed iframes because they come from untrusted peers.
 //
 // The feed filtering/counting/discovery/backfill data model lives in
-// js/apps/beacon/service/feed-store.ts (issue #438 W3 "views are UI-only" cleanup) — this
+// apps/beacon/service/feed-store.ts (issue #438 W3 "views are UI-only" cleanup) — this
 // file keeps only the mutable `knownEvents`/`backfilled` state (tightly
 // wired to the network callbacks + dataTick bump) and thin wrappers that
 // hand that state to the pure feed-store functions.
@@ -51,10 +51,10 @@ import {
   percent,
   transparentColor as transparent,
   type ContextPressSample,
-} from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, effect, untrack } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { signal, computed, effect, untrack } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   start as netStart,
   stop as netStop,
@@ -91,15 +91,15 @@ import {
   isPeerFeedId,
 } from "./service/feed-store.ts";
 import { fetchRssFeed, looksLikeFeedUrl } from "./service/rss.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../../sdk/lib/markdown.ts";
-import { on as busOn } from "../../../sdk/system/bus.ts";
-import { current } from "../../../sdk/system/identity.ts";
-import { now } from "../../../sdk/std/time.ts";
-import { networkState } from "../../../sdk/system/yorenet.ts";
-import { toExternalLink } from "../../../sdk/system/urls.ts";
-import * as tray from "../../../sdk/system/tray.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../sdk/lib/markdown.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
+import { current } from "../../sdk/system/identity.ts";
+import { now } from "../../sdk/std/time.ts";
+import { networkState } from "../../sdk/system/yorenet.ts";
+import { toExternalLink } from "../../sdk/system/urls.ts";
+import * as tray from "../../sdk/system/tray.ts";
 
 const TRAY_ID = "beacon";
 
@@ -130,7 +130,7 @@ export interface BeaconView {
 }
 
 // Re-exported for API compatibility — the implementation moved to
-// js/apps/beacon/service/feed-store.ts.
+// apps/beacon/service/feed-store.ts.
 export function parseFollowTarget(raw: string | null | undefined): string | null {
   return parseFollowTargetPure(raw ?? "");
 }

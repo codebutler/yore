@@ -11,7 +11,7 @@
 //
 // All backend-specific synthesis logic (instrument loading, drum synthesis,
 // GM patch mapping, FluidSynth/SoundFont init) lives in the MIDI backend
-// modules (js/midi-fluidsynth.ts + js/apps/amp/backend-*.ts) — neither this
+// modules (js/midi-fluidsynth.ts + apps/amp/backend-*.ts) — neither this
 // module nor the platform one knows anything about them.
 
 import { storage } from "./prefs/app-state.ts";

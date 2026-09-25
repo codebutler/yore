@@ -14,7 +14,7 @@
 // chrome, not "outside".
 
 import { PICKER_EMOJI } from "./buzz-model.ts";
-import { identiconSvg } from "../../../sdk/std/identicon.ts";
+import { identiconSvg } from "../../sdk/std/identicon.ts";
 import {
   Box,
   Widget,
@@ -31,7 +31,7 @@ import {
   type Bounds,
   type ListboxHandle,
   type PopoverHandle,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 
 interface MentionCandidate {
   pubkey: string;

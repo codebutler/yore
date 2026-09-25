@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // index.ts — Amp's DOM-free orchestrator (toolkit). Owns the group="amp" window
 // cluster: a lead player window (compact skinned titlebar) plus the Viz,
 // Playlist, and Sequencer companion panels, all mounted via mountToolkitWindow
@@ -15,42 +15,42 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // UI lives in view.ts and all imperative surfaces in amp-window.ts. No
 // module-level mutable state — create() builds a fresh instance per launch.
 
-import { mountToolkitWindow, onAppWindowClose } from "../../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitWindow, onAppWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
 import {
   showWindowGroup,
   hideWindowGroup,
   hideSingleWindow,
   showSingleWindow,
   unmaximizeWindow,
-} from "../../../sdk/system/windows.ts";
+} from "../../sdk/system/windows.ts";
 import {
   onLayout,
   setWindowGeom,
   seedWindowSize,
   reflowCluster,
-} from "../../../sdk/system/windows/internal/index.ts";
-import { getMasterVolume, setMasterVolume, isMuted, setMuted } from "../../../sdk/system/audio.ts";
+} from "../../sdk/system/windows/internal/index.ts";
+import { getMasterVolume, setMasterVolume, isMuted, setMuted } from "../../sdk/system/audio.ts";
 import {
   ensureAudio,
   audioState,
   resumeAudio,
   readFrequencyData,
-} from "../../../sdk/platform/audio.ts";
-import { createAudioMedia, type AudioMedia } from "../../../sdk/platform/media.ts";
-import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
-import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
-import { list as vfsList, stat as vfsStat } from "../../../sdk/system/files.ts";
-import type { VfsEntry } from "../../../sdk/system/files/internal/entries.ts";
+} from "../../sdk/platform/audio.ts";
+import { createAudioMedia, type AudioMedia } from "../../sdk/platform/media.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
+import { list as vfsList, stat as vfsStat } from "../../sdk/system/files.ts";
+import type { VfsEntry } from "../../sdk/system/files/internal/entries.ts";
 import {
   add as addTray,
   remove as removeTray,
   update as updateTray,
-} from "../../../sdk/system/tray.ts";
-import { openMenu, openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { Icon, type Window, type WindowKeyInfo } from "../../../sdk/gui/toolkit.ts";
-import { openApp, toggleAppVisibility, quitApp } from "../../../sdk/system/apps.ts";
-import { setMusic, clearMusic } from "../../../sdk/system/awareness/internal/activity.ts";
-import { loadMidiFile, startPlaybackLoop } from "../../../sdk/system/midi.ts";
+} from "../../sdk/system/tray.ts";
+import { openMenu, openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { Icon, type Window, type WindowKeyInfo } from "../../sdk/gui/toolkit.ts";
+import { openApp, toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
+import { setMusic, clearMusic } from "../../sdk/system/awareness/internal/activity.ts";
+import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi.ts";
 import { createBackend, type AmpBackend, type AmpMidi } from "./backend.ts";
 import {
   BACKEND_OPTIONS,
@@ -751,7 +751,7 @@ export function create() {
     leadWin.onKey((e) => onPlayerKey(e));
 
     const { restoreClusterDocks, restoreClusterOpenState } =
-      await import("../../../sdk/system/windows/internal/cluster.ts");
+      await import("../../sdk/system/windows/internal/cluster.ts");
     restoreClusterDocks("amp");
     restoreClusterOpenState("amp");
 
@@ -931,7 +931,7 @@ export function create() {
       audioEl = createAudioElement();
       store.audioMode.set(true);
     }
-    const { readURL } = await import("../../../sdk/system/files.ts");
+    const { readURL } = await import("../../sdk/system/files.ts");
     let url: string;
     try {
       url = await readURL(path);

@@ -16,7 +16,7 @@ import {
   readLocalStorage,
   removeLocalStorage,
   writeLocalStorage,
-} from "../../../sdk/platform/storage.ts";
+} from "../../sdk/platform/storage.ts";
 
 export type WineDecorations = "managed" | "native";
 

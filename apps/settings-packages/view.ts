@@ -8,8 +8,8 @@
 // the browser Cache API instead of an .iso: status comes from filesStatus()
 // and Remove drops the cached files rather than trashing a disc.
 
-import { signal, type ReadSignal } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Label,
@@ -23,14 +23,14 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   inputColor as bgInput,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   loadPackageRows,
   type Pkg,
   type DiscRec,
   type Row,
-} from "../../../sdk/system/packages/internal/status.ts";
+} from "../../sdk/system/packages/internal/status.ts";
 import {
   ownerLabel,
   runningOwner,
@@ -38,7 +38,7 @@ import {
   installPackage,
   performUninstall,
 } from "./store.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
 
 function fmtSize(bytes?: number): string {
   if (!bytes) return "";

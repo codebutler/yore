@@ -26,8 +26,8 @@ import {
   rgbColor as rgb,
   type ShareStatusInfo,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { PALETTE } from "./palette.ts";
 import { TOOLS, SIZES, toolLabel } from "./brush-model.ts";
 

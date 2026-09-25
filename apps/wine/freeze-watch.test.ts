@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("./freeze-watch.ts", import.meta.url), "utf8");
 const platform = readFileSync(
-  new URL("../../../sdk/platform/vendors/wine-freeze-watch-host.ts", import.meta.url),
+  new URL("../../sdk/platform/vendors/wine-freeze-watch-host.ts", import.meta.url),
   "utf8",
 );
 

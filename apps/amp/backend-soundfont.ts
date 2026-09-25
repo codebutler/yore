@@ -11,19 +11,19 @@
 // needed by the UMD `Soundfont.instrument()` call and drum synth remain inside
 // this renderer boundary, so the app module never names a native audio type.
 
-import { loadRuntimeBundle } from "../../../sdk/platform/vendors/runtime-bundle.ts";
+import { loadRuntimeBundle } from "../../sdk/platform/vendors/runtime-bundle.ts";
 import {
   ensureAudio,
   getAudioCtx,
   getMasterGain,
   audioNow,
   audioOutputLatencySec,
-} from "../../../sdk/platform/audio.ts";
-import { playDrumHit } from "../../../sdk/platform/drum-synth.ts";
+} from "../../sdk/platform/audio.ts";
+import { playDrumHit } from "../../sdk/platform/drum-synth.ts";
 import type { AmpMidi } from "./backend.ts";
 
 const SOUNDFONT_PLAYER_URL = new URL(
-  "../../../vendor/soundfont-player/soundfont-player.js",
+  "../../vendor/soundfont-player/soundfont-player.js",
   import.meta.url,
 ).href;
 

@@ -15,11 +15,11 @@ import {
   px,
   autoLength,
   type Widget,
-} from "../../../../sdk/gui/toolkit.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import { startOfDay, addDays, sameDay, formatDateLong, formatTimeRange } from "../util/date.ts";
 import { categoryColor } from "../categories.ts";
 import { expandEvents } from "../recurrence.ts";
-import { now } from "../../../../sdk/std/time.ts";
+import { now } from "../../../sdk/std/time.ts";
 import type { CalEvent } from "./common.ts";
 
 const WINDOW_DAYS = 90;

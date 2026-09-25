@@ -6,10 +6,10 @@
 // motion wins over grid fidelity here because the desktop grid is
 // gone in saver mode anyway.
 
-import { registerLayer } from "../../../sdk/system/wallpaper/internal/canvas-grid.ts";
-import { getIdentity } from "../../../sdk/system/neighbors/identity.ts";
-import type { GridDrawState } from "../../../sdk/system/wallpaper/internal/canvas-grid.ts";
-import { rgbColor } from "../../../sdk/gui/toolkit.ts";
+import { registerLayer } from "../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
+import type { GridDrawState } from "../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const FONT_PX = 64;
 const SPEED = 80; // px/sec on both axes

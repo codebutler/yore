@@ -10,26 +10,26 @@
 // awareness push, and the remote-cursor rendering (was a textarea clone +
 // per-character caret coords math). All gone — y-codemirror owns those.
 
-import { Y, awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { Y, awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   createCodeEditorCollaboration,
   type CodeEditorCollaboration,
-} from "../../../sdk/platform/code-editor-collaboration.ts";
-import type { CodeEditorCollaborationId } from "../../../sdk/platform/renderer/types.ts";
-import { joinSession } from "../../../sdk/net/yorelink.ts";
-import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../../sdk/net/yorelink/invite.ts";
+} from "../../sdk/platform/code-editor-collaboration.ts";
+import type { CodeEditorCollaborationId } from "../../sdk/platform/renderer/types.ts";
+import { joinSession } from "../../sdk/net/yorelink.ts";
+import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import {
   current as currentIdentity,
   loadOrCreate as loadIdentity,
-} from "../../../sdk/system/identity.ts";
-import { networkState } from "../../../sdk/system/yorenet.ts";
-import { cursorColorForPubkey } from "../../../sdk/system/appearance/internal/cursor-colors.ts";
+} from "../../sdk/system/identity.ts";
+import { networkState } from "../../sdk/system/yorenet.ts";
+import { cursorColorForPubkey } from "../../sdk/system/appearance/internal/cursor-colors.ts";
 
 const APP_ID = "yore-text";
 
 // Structural shape share.ts needs off an app's window entry — Text's
-// TextEntry (js/apps/text/index.ts) satisfies this via its `.editor` alias.
+// TextEntry (apps/text/index.ts) satisfies this via its `.editor` alias.
 interface ShareEntry {
   editor: {
     getValue(): string;

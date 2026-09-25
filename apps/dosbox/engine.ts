@@ -1,5 +1,5 @@
 // DOSBox engine host — runs the single-threaded `wdosbox` build OFF the main
-// thread, inside a dedicated Web Worker (js/apps/dosbox/dosbox-worker.ts), the
+// thread, inside a dedicated Web Worker (apps/dosbox/dosbox-worker.ts), the
 // DOSBox leg of the sync-VFS substrate (#660). Same shape as ScummVM's host:
 //   - transfers an OffscreenCanvas to the worker (SDL1 renders into it),
 //   - forwards keyboard/mouse to the worker (DOM events don't fire in a worker),
@@ -21,26 +21,26 @@
 // only global input seam left here is mouse-up, so a drag released outside the
 // canvas cannot leave a guest button stuck.
 
-import { ensureVfsDir } from "../../../sdk/lib/wasm-fs.ts";
-import { createSab, createServicer } from "../../../sdk/system/kernel/futex.ts";
-import { vfsSyncBacking } from "../../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
-import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
-import * as vfs from "../../../sdk/system/files.ts";
-import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
-import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
-import type { Canvas } from "../../../sdk/gui/toolkit.ts";
-import { postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
+import { ensureVfsDir } from "../../sdk/lib/wasm-fs.ts";
+import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
+import { vfsSyncBacking } from "../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
+import { ensureAudio, getAudioCtx, getMasterGain } from "../../sdk/platform/audio.ts";
+import * as vfs from "../../sdk/system/files.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
+import type { Dispose } from "../../sdk/platform/lifecycle.ts";
+import type { Canvas } from "../../sdk/gui/toolkit.ts";
+import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import {
   BootCancelledError,
   createBootGate,
   type BootAttempt,
-} from "../../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
+} from "../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
 
 // The VFS folder that backs the persistent C: drive.
 const DOS_DIR = "/Home/Library/DOS";
 const WORKER_URL = new URL("./dosbox-worker.ts", import.meta.url);
 // Repo-root base the worker fetches vendored assets against (3 dirs deep).
-const BASE = new URL("../../../", import.meta.url).href;
+const BASE = new URL("../../", import.meta.url).href;
 
 /**
  * A program to boot onto a transient C: (no write-through), instead of the
@@ -196,7 +196,7 @@ export async function bootEngine({
           break;
         case "exit":
           setTimeout(async () => {
-            const { quitApp } = await import("../../../sdk/system/apps.ts");
+            const { quitApp } = await import("../../sdk/system/apps.ts");
             quitApp("dosbox");
           }, 0);
           break;

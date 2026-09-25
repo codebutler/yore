@@ -6,7 +6,7 @@
 // engine worker's runtime thread ever parks in `Atomics.wait`.
 //
 // MULTI-MOUNT (#660 "run from anywhere"): the guest client (the worker's
-// per-mount VFSFS wrapper, js/apps/executor/executor-worker.ts) sends FULL
+// per-mount VFSFS wrapper, apps/executor/executor-worker.ts) sends FULL
 // guest paths, and a mount table dispatches each to the right VFS root.
 // "/mac" ↔ /Home/Library/Mac (the writable Mac disk) is mounted at boot;
 // launching a classic app in place from elsewhere adds a READ-ONLY mount of
@@ -31,8 +31,8 @@ import {
   createServicer,
   I_TURN,
   TURN_WORKER,
-} from "../../../sdk/system/kernel/futex.ts";
-import { VfsError } from "../../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
+} from "../../sdk/system/kernel/futex.ts";
+import { VfsError } from "../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
 import { macVolumeBacking, type MacVfsApi } from "./mac-volume-backing.ts";
 
 /** Minimal Atomics.waitAsync typing (lib.dom doesn't yet declare it everywhere).

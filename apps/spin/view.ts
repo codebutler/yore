@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Spin view (sdk/gui toolkit, DOM-free) — the authoring side of the
 // in-world web. Edits the pages of your one site (/Home/Site, served by
 // net-web) as Markdown, with `<?wren ?>` script blocks supported. Surf is
@@ -51,16 +51,16 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   type Widget,
-} from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, effect } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import { openMenu } from "../../../sdk/gui/menu.ts";
-import { openApp } from "../../../sdk/system/apps.ts";
-import { getIdentity } from "../../../sdk/system/neighbors/identity.ts";
-import { SITE_ROOT } from "../../../sdk/system/web/config.ts";
-import { wrapPageDoc, isHtmlPath } from "../../../sdk/lib/markdown.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { signal, computed, effect } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
+import { openApp } from "../../sdk/system/apps.ts";
+import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
+import { SITE_ROOT } from "../../sdk/system/web/config.ts";
+import { wrapPageDoc, isHtmlPath } from "../../sdk/lib/markdown.ts";
 import {
   EventMap,
   ensureSite,

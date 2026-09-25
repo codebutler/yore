@@ -29,29 +29,25 @@
 // tsconfig.nodom.json. Same retained Canvas blit/pointer-lock/keyboard shape
 // as v86.ts; native realization stays renderer-private.
 
-import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
-import * as vnet from "../../../../sdk/system/vnet.ts";
-import { registerVmName } from "../../../../sdk/system/vnet/internal/vm-names.ts";
+import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
+import * as vnet from "../../../sdk/system/vnet.ts";
+import { registerVmName } from "../../../sdk/system/vnet/internal/vm-names.ts";
 import { getInstalledImage } from "../image-store.ts";
 import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.ts";
 import { audioDebugOn, mouseDbg } from "./mouse-debug.ts";
 import { qcodeForKeyEvent } from "./qemu-keymap.ts";
 import { mountGuestScreen } from "./screen.ts";
-import type { Box } from "../../../../sdk/gui/toolkit.ts";
-import { Canvas } from "../../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
+import { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createSerialBridge } from "./v86-serial-bridge.ts";
 import { createAudioBridge, type QemuAudioBridge } from "./qemu-audio-bridge.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { VsockMux } from "./vsock-mux.ts";
 import { createAsyncOperationQueue } from "../media-ops.ts";
-import {
-  onGlobalKeys,
-  type KeySample,
-  type PointerSample,
-} from "../../../../sdk/platform/input.ts";
-import type { Dispose } from "../../../../sdk/platform/lifecycle.ts";
-import { readSystemClipboard, writeSystemClipboardRaw } from "../../../../sdk/system/clipboard.ts";
+import { onGlobalKeys, type KeySample, type PointerSample } from "../../../sdk/platform/input.ts";
+import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
+import { readSystemClipboard, writeSystemClipboardRaw } from "../../../sdk/system/clipboard.ts";
 import type {
   Backend,
   ImageAsset,
@@ -60,7 +56,7 @@ import type {
   SettingsField,
   VmHandle,
 } from "./backend-types.ts";
-import type { CanvasPixels } from "../../../../sdk/platform/renderer/canvas-values-contract.ts";
+import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 
 const MB = 1024 * 1024;
 const MEMORY_CHOICES = [256, 512, 1024].map((n) => n * MB);
@@ -106,8 +102,7 @@ function nextMac(): string {
 // Vendored asset URLs resolved against THIS module (correct whatever the
 // document base / pr-preview subpath) — the v86 pattern. The worker fetches
 // them itself.
-const vendorUrl = (name: string) =>
-  new URL(`../../../../vendor/qemu/${name}`, import.meta.url).href;
+const vendorUrl = (name: string) => new URL(`../../../vendor/qemu/${name}`, import.meta.url).href;
 
 // The qemu-native config knobs this backend reads. Profile.config is
 // backend-private per backend-types.ts's contract — narrowed here at the one
@@ -287,7 +282,7 @@ export const qemuBackend: Backend = {
     // qemu-guest-agent channel (profiles with `guestAgent: true`): chardev
     // slot 0 ↔ the guest's org.qemu.guest_agent.0 virtio-serial port. The
     // worker speaks the v86 serial-bridge message shape with `uart` ≡ slot,
-    // so the shared bridge + js/apps/machines/guest-agent/qga.js client work unchanged.
+    // so the shared bridge + apps/machines/guest-agent/qga.js client work unchanged.
     const gaBridge = config.guestAgent ? createSerialBridge(postToWorker, 0) : null;
 
     // Debug Console: the QEMU human monitor on the top wasm-chardev slot,
@@ -319,8 +314,8 @@ export const qemuBackend: Backend = {
       // guest can't open a vsock connection until it's fully booted, well after
       // this resolves.
       void Promise.all([
-        import("../../../../sdk/lib/emulator/internal/guest-ctl/vsock.ts"),
-        import("../../../../sdk/system/vnet/internal/guest-services.ts"),
+        import("../../../sdk/lib/emulator/internal/guest-ctl/vsock.ts"),
+        import("../../../sdk/system/vnet/internal/guest-services.ts"),
       ]).then(([{ serveCtlVsock }, { buildGuestCtlSeams }]) => {
         stopCtlVsock = serveCtlVsock(vsockMux, buildGuestCtlSeams());
       });

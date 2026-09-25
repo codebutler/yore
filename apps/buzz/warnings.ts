@@ -3,10 +3,10 @@
 // hours. We rate-limit (locally) at one warn per target per hour.
 
 import { recordWarning, warningsFor } from "./storage.ts";
-import { sign, verify } from "../../../sdk/net/chat/internal/protocol.ts";
-import type { WarnEnvelope, WarnPayload } from "../../../sdk/net/chat/internal/protocol.ts";
-import { getLobbyActions } from "../../../sdk/net/chat.ts";
-import { current as currentIdentity } from "../../../sdk/system/identity.ts";
+import { sign, verify } from "../../sdk/net/chat/internal/protocol.ts";
+import type { WarnEnvelope, WarnPayload } from "../../sdk/net/chat/internal/protocol.ts";
+import { getLobbyActions } from "../../sdk/net/chat.ts";
+import { current as currentIdentity } from "../../sdk/system/identity.ts";
 
 const HOUR = 3_600_000;
 const DECAY_HOURS = 10;

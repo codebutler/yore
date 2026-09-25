@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // chat-room-view.ts — a chat-room window (toolkit). Resizable two-pane layout:
 // message log + composer on the left, live member list on the right. Topic in
 // the header; right-click a member (or a name in the log) for IM / Get Info /
@@ -22,16 +22,16 @@ import {
   signal,
   type Signal,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import { current as currentIdentity } from "../../../sdk/system/identity.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { current as currentIdentity } from "../../sdk/system/identity.ts";
 import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.ts";
 import { createComposer } from "./buzz-window.ts";
 import { clockLabel, containsMentionOf, messageTokens } from "./buzz-model.ts";
 import type { BuzzStore, RoomMsg } from "./store.ts";
-import type { Body } from "../../../sdk/net/chat/internal/protocol.ts";
+import type { Body } from "../../sdk/net/chat/internal/protocol.ts";
 
 export interface RoomViewCallbacks {
   onOpenIm: (pubkey: string) => void;

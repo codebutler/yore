@@ -3,8 +3,8 @@
 // boot/error overlay). The view builds one retained Window + host Box, handed
 // to dosbox-window.ts for Canvas/overlay composition and boot/reboot lifecycle.
 
-import { Box, hexColor as hex, type Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { Box, hexColor as hex, type Window } from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
 export interface DosboxView {
   root: Window;

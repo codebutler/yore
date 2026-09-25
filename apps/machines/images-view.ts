@@ -14,10 +14,10 @@ import {
   foregroundColor as fg,
   successColor as success,
   each,
-} from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, type Signal } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { signal, computed, type Signal } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountView } from "../../sdk/gui/view.ts";
 import { fmtMem } from "./store.ts";
 import type { InstalledImageRow } from "./image-store.ts";
 

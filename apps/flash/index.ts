@@ -4,7 +4,7 @@
 // stage is a retained FlashConsole; its same-origin Ruffle iframe and catalog
 // realization stay renderer-private. The app driver owns only VFS and menus.
 
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildFlashView, type FlashView } from "./view.ts";
 import { createFlashDriver, type FlashDriver } from "./flash-window.ts";
 

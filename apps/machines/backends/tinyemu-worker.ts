@@ -21,12 +21,12 @@
 
 "use strict";
 
-import createTinyEmu from "../../../../vendor/tinyemu/tinyemu-riscv64.mjs";
+import createTinyEmu from "../../../vendor/tinyemu/tinyemu-riscv64.mjs";
 import {
   packFromTinyEmuDirties,
   TINYEMU_BLOCK_SIZE,
   unpackDiskOverlay,
-} from "../../../../sdk/lib/emulator/disk-overlay.ts";
+} from "../../../sdk/lib/emulator/disk-overlay.ts";
 
 const scope = self;
 

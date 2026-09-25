@@ -22,17 +22,17 @@
 // into /Home/TIC-80 (Filer deletes then stick). Engine config is diverted to a
 // hidden /Home/Library/TIC-80 by the servicer's path routing.
 
-import { write, readBlob } from "../../../sdk/system/files.ts";
-import { readVfsTree, ensureVfsDir } from "../../../sdk/lib/wasm-fs.ts";
-import { alertDialog } from "../../../sdk/system/dialog.ts";
+import { write, readBlob } from "../../sdk/system/files.ts";
+import { readVfsTree, ensureVfsDir } from "../../sdk/lib/wasm-fs.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
 import {
   acquireSlot,
   releaseSlot,
   EngineBusyError,
-} from "../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
-import { Box, Canvas, Icon, Span, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/lib/emscripten/internal/emscripten-slot.ts";
+import { Box, Canvas, Icon, Span, hexColor as hex } from "../../sdk/gui/toolkit.ts";
 import { bootEngine, shutdownEngine, getInstance, typeCommand } from "./engine.ts";
-import { isBootCancelled } from "../../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
+import { isBootCancelled } from "../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
 
 // The VFS folder that IS TIC-80's filesystem, and the hidden folder its engine
 // config is diverted to (must exist before boot so config writes have a parent).

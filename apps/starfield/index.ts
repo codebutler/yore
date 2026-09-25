@@ -8,8 +8,8 @@
 import {
   registerLayer,
   type GridDrawState,
-} from "../../../sdk/system/wallpaper/internal/canvas-grid.ts";
-import { rgbColor } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const STAR_COUNT = 220;
 const SPEED = 0.45; // depth units / sec (smaller = slower warp)

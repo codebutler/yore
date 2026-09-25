@@ -19,7 +19,7 @@ import {
   signal,
   type ReadSignal,
   type Widget,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 
 /** Icons a made app can wear: app-like glyphs from the system icon set. The
  *  first is Wrench's own, which a project with no icon uses. */

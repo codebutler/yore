@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
-import type { WidgetEvent, WidgetId } from "../../../sdk/platform/renderer/types.ts";
-import { Window } from "../../../sdk/gui/toolkit.ts";
+import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import type { WidgetEvent, WidgetId } from "../../sdk/platform/renderer/types.ts";
+import { Window } from "../../sdk/gui/toolkit.ts";
 import { createButlerStore } from "./store.ts";
 import { buildButlerView } from "./view.ts";
 

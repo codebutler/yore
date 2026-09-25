@@ -3,7 +3,7 @@ import type {
   ScummModuleConfig,
   ScummRuntime,
   ScummInput,
-} from "../../../sdk/platform/vendors/scummvm-worker-host.ts";
+} from "../../sdk/platform/vendors/scummvm-worker-host.ts";
 // scummvm-worker.js — runs the stock single-threaded ASYNCIFY ScummVM build
 // OFF the browser main thread, inside this dedicated Web Worker (issue #280).
 //
@@ -15,7 +15,7 @@ import type {
 // real threads → no deadlock) while still moving it off the main thread.
 //
 // This is a CLASSIC worker (it importScripts() the MODULARIZE glue). The host
-// (js/apps/scummvm/engine.ts) transfers a rendering surface, forwards input as
+// (apps/scummvm/engine.ts) transfers a rendering surface, forwards input as
 // typed messages, and receives the PCM we ship out. The platform adapter owns
 // the compatibility layer required by the vendored Emscripten build.
 //
@@ -32,7 +32,7 @@ import type {
 // Load the ESM platform adapter dynamically so the classic worker parser never
 // sees a runtime import declaration.
 const hostReady = import(
-  new URL("../../../sdk/platform/vendors/scummvm-worker-host.ts", self.location.href).href
+  new URL("../../sdk/platform/vendors/scummvm-worker-host.ts", self.location.href).href
 ).then(({ installScummWorkerHost }) => installScummWorkerHost());
 
 interface GameSpec {
@@ -97,8 +97,8 @@ async function boot(msg: BootMessage): Promise<void> {
   // VFS — no bulk copy of the game folder.
   const here = self.location.href;
   const [{ SyncVfsClient }, { createVfsFs }] = await Promise.all([
-    import(new URL("../../../sdk/system/kernel/futex.ts", here).href),
-    import(new URL("../../../sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", here).href),
+    import(new URL("../../sdk/system/kernel/futex.ts", here).href),
+    import(new URL("../../sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", here).href),
   ]);
   const client = new SyncVfsClient(msg.sab, { onGo: () => self.postMessage({ type: "go" }) });
   // ScummVM is push-driven: it draws when the guest flushes and takes no frame

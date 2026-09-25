@@ -3,10 +3,10 @@
 // pure agent helpers + STANDARD_ANIMATIONS stay in agent.ts; reply/label
 // helpers stay in butler-model.ts.
 
-import { createVoice } from "../../../sdk/system/speech.ts";
+import { createVoice } from "../../sdk/system/speech.ts";
 import { createAgent, STANDARD_ANIMATIONS } from "./agent.ts";
 import { splitStageDirections } from "./butler-model.ts";
-import { effect } from "../../../sdk/std/signal.ts";
+import { effect } from "../../sdk/std/signal.ts";
 import {
   accentColor as accent,
   AssistantCharacter,
@@ -17,8 +17,8 @@ import {
   Span,
   transparentColor as transparent,
   type Widget,
-} from "../../../sdk/gui/toolkit.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { ButlerStore } from "./store.ts";
 
 export interface ButlerDriverOpts {

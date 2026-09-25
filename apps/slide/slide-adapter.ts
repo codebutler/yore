@@ -13,7 +13,7 @@ import type {
   SlideObject as RenderObject,
   SlideState,
   SlideTextRun,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import type {
   SlideBackground as ModelBackground,
   SlideCard as ModelCard,

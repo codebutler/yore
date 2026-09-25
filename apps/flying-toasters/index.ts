@@ -11,8 +11,8 @@
 import {
   registerLayer,
   type GridDrawState,
-} from "../../../sdk/system/wallpaper/internal/canvas-grid.ts";
-import { hexColor, rgbColor } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { hexColor, rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const SPAWN_RATE_HZ = 0.9; // expected items per second
 const MAX_ITEMS = 14;

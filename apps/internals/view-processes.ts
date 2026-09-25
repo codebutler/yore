@@ -18,14 +18,14 @@ import {
   dangerColor as danger,
   foregroundColor as fg,
   type Widget,
-} from "../../../sdk/gui/toolkit.ts";
-import { on } from "../../../sdk/system/bus.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { on } from "../../sdk/system/bus.ts";
 import {
   quitApp,
   killApp,
   TOPIC_PROCESSES_CHANGED,
   TOPIC_SERVICES_CHANGED,
-} from "../../../sdk/system/apps.ts";
+} from "../../sdk/system/apps.ts";
 import { listProcessRows, processSummary, type ProcessRow } from "./catalog.ts";
 
 export function buildProcessesTab(): Box {

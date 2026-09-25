@@ -11,7 +11,7 @@ export const manifest = {
   icon: "px-spin-web", // corner spider web — you Spin the web, others Surf it (px-globe)
   fileIcon: "px-file-text",
   description: "Build your web site.",
-  help: "js/apps/spin/help.md",
+  help: "apps/spin/help.md",
   keywords: [
     "web",
     "site",

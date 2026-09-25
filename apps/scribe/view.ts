@@ -34,11 +34,11 @@ import {
   percent,
   type CodeEditorDiagnostic,
   type Widget,
-} from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, effect, type ReadSignal, type Signal } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import type { ThemeColor } from "../../../sdk/platform/renderer/types.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { signal, computed, effect, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { ThemeColor } from "../../sdk/platform/renderer/types.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   DICT_MIN_PX,
   DICT_DEFAULT_PX,
@@ -51,37 +51,37 @@ import {
   type StackRow,
   type VariableRow,
 } from "./store.ts";
-import type { WrenDebugAction, WrenDebugPause } from "../../../sdk/wren/index.ts";
+import type { WrenDebugAction, WrenDebugPause } from "../../sdk/wren/index.ts";
 import {
   buildDictionaryTree,
   type DictGroup,
   type DictItem,
   type Snippet,
-} from "../../../sdk/system/scripting/internal/dictionary-model.ts";
-import { APPS } from "../../../sdk/system/apps.ts";
-import type { MenuItem } from "../../../sdk/gui/menu.ts";
-import { createWrenLanguageService } from "../../../sdk/wren/language/service.ts";
+} from "../../sdk/system/scripting/internal/dictionary-model.ts";
+import { APPS } from "../../sdk/system/apps.ts";
+import type { MenuItem } from "../../sdk/gui/menu.ts";
+import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
 import {
   FIND_REFERENCES_CHORD,
   NEXT_PROBLEM_CHORD,
   PREVIOUS_PROBLEM_CHORD,
   RENAME_SYMBOL_CHORD,
   wireCodeLanguage,
-} from "../../../sdk/wren/language/editor.ts";
-import { createReferencesView } from "../../../sdk/wren/language/refactor-view.ts";
-import { createProblemsView, problemsSummary } from "../../../sdk/wren/language/problems-view.ts";
-import { editorEdits } from "../../../sdk/wren/language/edits.ts";
-import { formatShortcut } from "../../../sdk/gui/shortcuts.ts";
-import { goToDefinition } from "../../../sdk/wren/language/declaration-window.ts";
-import { openWrenHelp, wrenLibrary } from "../../../sdk/wren/language/desktop.ts";
-import type { HelpRef } from "../../../sdk/wren/language/types.ts";
+} from "../../sdk/wren/language/editor.ts";
+import { createReferencesView } from "../../sdk/wren/language/refactor-view.ts";
+import { createProblemsView, problemsSummary } from "../../sdk/wren/language/problems-view.ts";
+import { editorEdits } from "../../sdk/wren/language/edits.ts";
+import { formatShortcut } from "../../sdk/gui/shortcuts.ts";
+import { goToDefinition } from "../../sdk/wren/language/declaration-window.ts";
+import { openWrenHelp, wrenLibrary } from "../../sdk/wren/language/desktop.ts";
+import type { HelpRef } from "../../sdk/wren/language/types.ts";
 import {
   bookmarkCommands,
   findMenuItems,
   foldCommands,
-} from "../../../sdk/gui/code-editor-commands.ts";
-import { foldRegions, outline, separatorLines } from "../../../sdk/wren/outline.ts";
-import { codeOutlineTree } from "../../../sdk/wren/code-outline-view.ts";
+} from "../../sdk/gui/code-editor-commands.ts";
+import { foldRegions, outline, separatorLines } from "../../sdk/wren/outline.ts";
+import { codeOutlineTree } from "../../sdk/wren/code-outline-view.ts";
 
 export interface ScribeViewOpts {
   onRun(): void;

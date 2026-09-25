@@ -3,15 +3,15 @@
 // checks the editor mark and the transcript's `main:N:` label together.
 
 import { describe, expect, test } from "bun:test";
-import { createTestVM, type TestVM } from "../../../sdk/wren/test-vm.ts";
-import { stub, type ServiceBinding } from "../../../sdk/wren/bindings/define.ts";
-import { bindHost } from "../../../sdk/wren/bindings/dispatch.ts";
-import { VFS } from "../../../sdk/wren/generated/system/files/VFS.ts";
+import { createTestVM, type TestVM } from "../../sdk/wren/test-vm.ts";
+import { stub, type ServiceBinding } from "../../sdk/wren/bindings/define.ts";
+import { bindHost } from "../../sdk/wren/bindings/dispatch.ts";
+import { VFS } from "../../sdk/wren/generated/system/files/VFS.ts";
 import {
   createWrenErrorPrinter,
   wrenErrorsToDiagnostics,
   type WrenErrorRecord,
-} from "../../../sdk/wren/diagnostics.ts";
+} from "../../sdk/wren/diagnostics.ts";
 
 function printed(records: readonly WrenErrorRecord[]): string[] {
   const p = createWrenErrorPrinter();

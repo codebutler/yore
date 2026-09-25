@@ -9,15 +9,15 @@
 // the live model (which recalc mutates in place) and the Y.Map never share
 // references.
 
-import { createYoreLink } from "../../../sdk/net/yorelink/internal/yorelink-doc.ts";
+import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
 import {
   snapshotUnits,
   pushUnits,
   readUnits,
   type UnitMap,
   type ModelUnit,
-} from "../../../sdk/net/yorelink/internal/model-diff.ts";
-import { type Y } from "../../../vendor/yjs/yjs.mjs";
+} from "../../sdk/net/yorelink/internal/model-diff.ts";
+import { type Y } from "../../vendor/yjs/yjs.mjs";
 
 // model-diff.ts's readUnits/pushUnits are typed against a plain array-like
 // (`any[]`) though callers always pass a Y.Map — the yjs `.forEach(value, key)`
@@ -33,7 +33,7 @@ interface SheetMeta {
   images?: unknown[];
 }
 
-// Structural slice of SheetEntry (js/apps/sheet/sheet-window.ts) this binding
+// Structural slice of SheetEntry (apps/sheet/sheet-window.ts) this binding
 // needs. `state`'s fields are kept as the loose model-diff `UnitMap` shape
 // (not the app's real `SheetState` — cells/cols/rows come back off the wire
 // as plain JSON) rather than importing the app's model type here.

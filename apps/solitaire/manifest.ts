@@ -5,6 +5,6 @@ export const manifest = {
   icon: "px-spade",
   description: "Klondike solitaire card game.",
   keywords: ["solitaire", "cards", "klondike", "patience", "card game", "game"],
-  help: "js/apps/solitaire/help.md",
+  help: "apps/solitaire/help.md",
   module: () => import("./index.ts"),
 };

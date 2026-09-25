@@ -24,9 +24,9 @@ import {
   type FileTileSync,
   type KeyStrokeSample,
   type Widget,
-} from "../../../sdk/gui/toolkit.ts";
-import { getSyncStatus, subscribeSyncStatus } from "../../../sdk/system/sync.ts";
-import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../../sdk/system/icons.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { getSyncStatus, subscribeSyncStatus } from "../../sdk/system/sync.ts";
+import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
 import type { SampleEntry, TemplateEntry } from "./sample-catalog.ts";
 import {
   NEW_PROJECT_TABS,

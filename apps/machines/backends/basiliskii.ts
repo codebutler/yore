@@ -9,37 +9,34 @@
 // tsconfig.nodom.json. Canvas owns the mounted element/backing store while the
 // Basilisk host paints through the temporary native boundary below.
 
-import type { Box } from "../../../../sdk/gui/toolkit.ts";
-import { Canvas } from "../../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
+import { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { BASILISKII_PROFILES } from "./basiliskii-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
-import { startBasiliskEngine } from "../../../../sdk/lib/emulator/internal/basilisk-host.ts";
-import { DISK_BLOCK_SIZE } from "../../../../sdk/lib/emulator/internal/basilisk-protocol.ts";
-import { collectExtfsSeed } from "../../../../sdk/lib/emulator/internal/basilisk-extfs-seed.ts";
-import {
-  acquireSlot,
-  releaseSlot,
-} from "../../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
+import { startBasiliskEngine } from "../../../sdk/lib/emulator/internal/basilisk-host.ts";
+import { DISK_BLOCK_SIZE } from "../../../sdk/lib/emulator/internal/basilisk-protocol.ts";
+import { collectExtfsSeed } from "../../../sdk/lib/emulator/internal/basilisk-extfs-seed.ts";
+import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
 import { createActivityEmitter } from "./device-activity.ts";
-import { applyDiskOverlay, packDiskOverlay } from "../../../../sdk/lib/emulator/disk-overlay.ts";
+import { applyDiskOverlay, packDiskOverlay } from "../../../sdk/lib/emulator/disk-overlay.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
-import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
-import * as vnet from "../../../../sdk/system/vnet.ts";
-import { registerVmName } from "../../../../sdk/system/vnet/internal/vm-names.ts";
+import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
+import * as vnet from "../../../sdk/system/vnet.ts";
+import { registerVmName } from "../../../sdk/system/vnet/internal/vm-names.ts";
 import {
   list as vfsList,
   readBlob,
   write as vfsWrite,
   mkdir as vfsMkdir,
-} from "../../../../sdk/system/files.ts";
-import { ensureAudio } from "../../../../sdk/platform/audio.ts";
+} from "../../../sdk/system/files.ts";
+import { ensureAudio } from "../../../sdk/platform/audio.ts";
 import {
   getClipboardText as getPcClipboardText,
   readSystemClipboard,
-} from "../../../../sdk/system/clipboard.ts";
+} from "../../../sdk/system/clipboard.ts";
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
 
-const ENGINE_URL = new URL("../../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url).href;
+const ENGINE_URL = new URL("../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url).href;
 const EXTFS_ROOT = "/Home/Documents";
 
 // Distinct tap-port MAC per booted Basilisk guest (52:54:00:cb:b2:NN).

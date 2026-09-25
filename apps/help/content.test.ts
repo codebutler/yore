@@ -13,7 +13,7 @@ const FIXTURE = {
     kind: "app",
     category: "accessories",
     description: "Calculator.",
-    help: "js/apps/calc/help.md",
+    help: "apps/calc/help.md",
     verbs: {
       press: { description: "Press a key.", args: { key: { type: "string" } } },
       display: { description: "Read the display.", args: {}, returns: { type: "string" } },

@@ -5,7 +5,7 @@
 // not just File Sharing), and this desktop's Nostr identity panel. Model ops
 // live in ./store.ts; this file is widgets + signals only.
 
-import { signal, computed, type ReadSignal } from "../../../sdk/std/signal.ts";
+import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
   Box,
   Span,
@@ -22,17 +22,17 @@ import {
   successColor as success,
   warningColor as warn,
   autoLength,
-} from "../../../sdk/gui/toolkit.ts";
-import { onCleanup } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { onCleanup } from "../../sdk/gui/view.ts";
 import {
   networkState,
   peerStatsProp,
   ensureOnline,
   disconnect,
   getRelayCount,
-} from "../../../sdk/system/yorenet.ts";
-import { getIdentity } from "../../../sdk/system/neighbors/identity.ts";
-import { randomHostname } from "../../../sdk/system/neighbors/hostnames.ts";
+} from "../../sdk/system/yorenet.ts";
+import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
+import { randomHostname } from "../../sdk/system/neighbors/hostnames.ts";
 import { loadIdentity, formatBytes } from "./store.ts";
 import { saveComputerName } from "./sharing-store.ts";
 

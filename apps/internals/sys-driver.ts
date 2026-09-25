@@ -4,7 +4,7 @@
 // lib, so the Performance/Network/File-System reads below stay right here.
 // The two globals that lib genuinely can't type — `localStorage` and
 // `window` itself — are routed through the sdk/platform seam
-// (outside js/apps/, so it's exempt from the no-DOM gate — the same posture
+// (outside apps/, so it's exempt from the no-DOM gate — the same posture
 // sdk/platform/audio.ts's AudioContext/GainNode seam already uses); this file only
 // ever calls its plain, DOM-free-signature functions, never `window`/
 // `localStorage` directly.
@@ -16,14 +16,14 @@ import {
   setItem as lsSetItem,
   removeItem as lsRemoveItem,
   onStorageChange as lsOnStorageChange,
-} from "../../../sdk/platform/local-storage.ts";
+} from "../../sdk/platform/local-storage.ts";
 import {
   heapStats,
   heapPct,
   deviceMemory,
   networkStatus as platformNetworkStatus,
   onNetworkChange as platformOnNetworkChange,
-} from "../../../sdk/platform/system-info.ts";
+} from "../../sdk/platform/system-info.ts";
 
 // ── Registry (localStorage) ────────────────────────────────────────────
 

@@ -19,7 +19,7 @@
 // `sdk/platform/audio.ts`'s `createMixBus()` seam; this file only ever sees
 // plain numbers and typed arrays.
 
-import { createMixBus, type AudioMixBus } from "../../../../sdk/platform/audio.ts";
+import { createMixBus, type AudioMixBus } from "../../../sdk/platform/audio.ts";
 import { audioDbg } from "./mouse-debug.ts";
 
 // localStorage["yore.machines.audioDebug"]="1" narrates the chunks that reach

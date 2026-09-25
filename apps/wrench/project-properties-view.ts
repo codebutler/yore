@@ -12,13 +12,13 @@ import {
   foregroundColor as fg,
   signal,
   type Widget,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import {
   STARTUP_MAIN,
   hasMainRun,
   type ProjectDoc,
   type ProjectInfo,
-} from "../../../sdk/wren/runtime/project-model.ts";
+} from "../../sdk/wren/runtime/project-model.ts";
 
 export interface ProjectPropertiesBody {
   readonly body: Widget;

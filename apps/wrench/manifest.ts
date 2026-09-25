@@ -4,7 +4,7 @@ export const manifest = {
   category: "studio",
   icon: "px-wrench",
   description: "Visual Basic–style form designer.",
-  help: "js/apps/wrench/help.md",
+  help: "apps/wrench/help.md",
   keywords: ["wrench", "visual basic", "vb", "form", "designer", "rad", "gui builder", "ide"],
   opens: ["wrench"],
   openExts: ["wrench"],
@@ -23,7 +23,7 @@ export const manifest = {
   // pages — the same description the prelude, completion and the Object
   // Browser read.
   objectModel: () =>
-    import("../../../sdk/wren/runtime/object-model.ts").then((m) => m.wrenchClasses()),
+    import("../../sdk/wren/runtime/object-model.ts").then((m) => m.wrenchClasses()),
 
   verbs: {
     new: {

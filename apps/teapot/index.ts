@@ -3,8 +3,8 @@
 // transferred canvas (teapot-worker.ts); this file only owns the worker's
 // lifecycle: spawn + transfer on first show, pause on hide, terminate on quit.
 
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
-import { postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import { buildTeapotView, type TeapotViewHandle } from "./view.ts";
 
 const WORKER_URL = new URL("./teapot-worker.ts", import.meta.url);

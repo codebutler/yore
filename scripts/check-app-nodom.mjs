@@ -9,7 +9,7 @@ import { compilerFailure } from "./compiler-result.mjs";
 import ts from "typescript-api";
 import { existsSync, readFileSync } from "node:fs";
 
-const APP_ROOTS = ["js/apps", "sdk/wren/runtime"];
+const APP_ROOTS = ["apps", "sdk/wren/runtime"];
 
 const forbiddenCanvasCasts = spawnSync(
   "rg",

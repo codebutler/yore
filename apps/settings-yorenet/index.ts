@@ -1,6 +1,6 @@
 // settings-yorenet — lifecycle; UI in ./view.ts
 
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildYoreNetSettingsView, type YoreNetSettingsView } from "./view.ts";
 
 export function create() {

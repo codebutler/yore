@@ -10,10 +10,10 @@
 // can choose to materialize a local copy on Accept (organizer's id is
 // preserved so future RSVPs reach the right calendar).
 
-import { sendEnvelope } from "../../../sdk/system/mail.ts";
-import { on as busOn } from "../../../sdk/system/bus.ts";
-import { TOPIC_RECEIVED } from "../../../sdk/system/mail/internal/net.ts";
-import type { SignedMailEnvelope } from "../../../sdk/system/mail/internal/protocol.ts";
+import { sendEnvelope } from "../../sdk/system/mail.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
+import { TOPIC_RECEIVED } from "../../sdk/system/mail/internal/net.ts";
+import type { SignedMailEnvelope } from "../../sdk/system/mail/internal/protocol.ts";
 import {
   getEvent,
   updateEvent,
@@ -24,7 +24,7 @@ import {
 import {
   requireCurrent as currentMailIdentity,
   loadOrCreate as loadMailIdentity,
-} from "../../../sdk/system/identity.ts";
+} from "../../sdk/system/identity.ts";
 
 const INVITE_KIND = "calendar-invite";
 const RSVP_KIND = "calendar-rsvp";

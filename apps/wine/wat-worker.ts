@@ -32,7 +32,7 @@ scope.onmessage = async (e: MessageEvent) => {
   const tailCalls = !!data?.tailCalls;
   try {
     scope.importScripts(
-      new URL("../../../vendor/wine-assembly/lib/compile-wat.js", scope.location.href).href,
+      new URL("../../vendor/wine-assembly/lib/compile-wat.js", scope.location.href).href,
     );
     const loadSource = (f: string) =>
       fetch(new URL("../../../vendor/wine-assembly/src/" + f, scope.location.href)).then((r) => {

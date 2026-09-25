@@ -8,8 +8,8 @@
 // in from the retired Sharing app), and ./server-view.ts (folded in from the
 // retired Server app — the Web Site tab).
 
-import { signal, computed, type ReadSignal } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Dot,
@@ -19,8 +19,8 @@ import {
   successColor as success,
   foregroundColor as fg,
   transparentColor as transparent,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { buildStatusView } from "./status-view.ts";
 import { buildSharingTabs } from "./sharing-view.ts";
 import { buildServerTab } from "./server-view.ts";

@@ -11,14 +11,14 @@
 // `entry.applyCollab()` callback that re-renders the current card after a
 // remote change (it lives in the app closure, next to renderCard).
 
-import { createYoreLink } from "../../../sdk/net/yorelink/internal/yorelink-doc.ts";
+import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
 import {
   snapshotUnits,
   pushUnits,
   readUnits,
   type ModelUnit,
-} from "../../../sdk/net/yorelink/internal/model-diff.ts";
-import { type Y } from "../../../vendor/yjs/yjs.mjs";
+} from "../../sdk/net/yorelink/internal/model-diff.ts";
+import { type Y } from "../../vendor/yjs/yjs.mjs";
 
 const cloneJson = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
@@ -41,7 +41,7 @@ const metaOf = (stack: { width: number; height: number; cards: ShareUnit[] }) =>
   order: stack.cards.map((c) => c.id),
 });
 
-// Structural slice of SlideEntry (js/apps/slide/slide-window.ts) this
+// Structural slice of SlideEntry (apps/slide/slide-window.ts) this
 // binding needs. `stack`'s card/background lists are kept as the minimal
 // `ShareUnit` shape (not the app's real card/background model types) since
 // they round-trip through model-diff's plain-JSON `readUnits`/`pushUnits`.

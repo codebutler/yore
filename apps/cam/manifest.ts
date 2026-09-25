@@ -5,6 +5,6 @@ export const manifest = {
   icon: "px-video",
   description: "Webcam viewer for snapshots and video.",
   keywords: ["webcam", "camera", "photo", "picture", "selfie", "video", "photobooth"],
-  help: "js/apps/cam/help.md",
+  help: "apps/cam/help.md",
   module: () => import("./index.ts"),
 };

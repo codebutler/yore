@@ -4,7 +4,7 @@
 // PROXY_TO_PTHREAD (which promotes its cooperative audio/timer callbacks into
 // real pthreads that deadlock on mutexes the port treats as no-ops), we run the
 // stock single-threaded build inside ONE dedicated Web Worker
-// (js/apps/scummvm/scummvm-worker.ts). The worker is the wasm's only thread, so
+// (apps/scummvm/scummvm-worker.ts). The worker is the wasm's only thread, so
 // it stays single-threaded (no deadlock) while moving off the browser main
 // thread. This host:
 //   - transfers the retained Canvas surface to the worker as an OffscreenCanvas
@@ -35,25 +35,25 @@
 // bundled-game seeding).
 
 import { GAMES } from "./games.ts";
-import { ensureVfsDir } from "../../../sdk/lib/wasm-fs.ts";
-import { releaseSlot } from "../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
-import { createSab, createServicer } from "../../../sdk/system/kernel/futex.ts";
-import { vfsSyncBacking } from "../../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
-import * as vfs from "../../../sdk/system/files.ts";
-import { createPcmStream } from "../../../sdk/platform/audio.ts";
-import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
-import type { Canvas } from "../../../sdk/gui/toolkit.ts";
-import { postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
+import { ensureVfsDir } from "../../sdk/lib/wasm-fs.ts";
+import { releaseSlot } from "../../sdk/lib/emscripten/internal/emscripten-slot.ts";
+import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
+import { vfsSyncBacking } from "../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
+import * as vfs from "../../sdk/system/files.ts";
+import { createPcmStream } from "../../sdk/platform/audio.ts";
+import type { Dispose } from "../../sdk/platform/lifecycle.ts";
+import type { Canvas } from "../../sdk/gui/toolkit.ts";
+import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import {
   BootCancelledError,
   createBootGate,
   type BootAttempt,
-} from "../../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
+} from "../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
 
 const USER_GAMES_DIR = "/Home/Games";
 const WORKER_URL = new URL("./scummvm-worker.ts", import.meta.url);
 // Repo-root base the worker fetches assets against (engine.ts is 3 dirs deep).
-const BASE = new URL("../../../", import.meta.url).href;
+const BASE = new URL("../../", import.meta.url).href;
 
 // Support files ScummVM expects at DATA_PATH (/data): GUI themes + the bundled
 // engines' data. Kept in sync with vendor/scummvm/build.sh.
@@ -209,7 +209,7 @@ export async function bootEngine({
         case "exit":
           // ScummVM quit itself (GMM "Quit") — close the yore-window.
           setTimeout(async () => {
-            const { quitApp } = await import("../../../sdk/system/apps.ts");
+            const { quitApp } = await import("../../sdk/system/apps.ts");
             quitApp("scummvm");
           }, 0);
           break;

@@ -69,7 +69,7 @@ export const WINE_LOCAL_DEMOS: LocalWineDemo[] = [
     // 0.60 — last classic PE32 build that fits our Win32 surface well
     // (newer CRTs probe IsProcessorFeaturePresent; 0.70+ also need more UI).
     exe: "putty.exe",
-    localBase: new URL("../../../vendor/wine-demos/putty/", import.meta.url).href,
+    localBase: new URL("../../vendor/wine-demos/putty/", import.meta.url).href,
   },
   {
     id: "comic-chat",
@@ -89,7 +89,7 @@ export const WINE_LOCAL_DEMOS: LocalWineDemo[] = [
       // Chat reads its art from <exe dir>\ComicArt\Avatars|Backdrop.
       ...COMIC_ART.map((p) => ({ url: p, vfsPath: p })),
     ],
-    localBase: new URL("../../../vendor/wine-demos/comic-chat/", import.meta.url).href,
+    localBase: new URL("../../vendor/wine-demos/comic-chat/", import.meta.url).href,
   },
   {
     id: "mirc",
@@ -107,7 +107,7 @@ export const WINE_LOCAL_DEMOS: LocalWineDemo[] = [
       { url: "scripts/aliases.ini", vfsPath: "scripts/aliases.ini" },
       { url: "scripts/popups.ini", vfsPath: "scripts/popups.ini" },
     ],
-    localBase: new URL("../../../vendor/wine-demos/mirc/", import.meta.url).href,
+    localBase: new URL("../../vendor/wine-demos/mirc/", import.meta.url).href,
   },
 ];
 

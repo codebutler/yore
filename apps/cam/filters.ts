@@ -5,8 +5,8 @@ import {
   type CanvasCameraSurface,
   type CanvasPixels,
   type CanvasPrimitive,
-} from "../../../sdk/gui/toolkit.ts";
-import type { DrawableFrame } from "../../../sdk/platform/renderer/camera-source-contract.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { DrawableFrame } from "../../sdk/platform/renderer/camera-source-contract.ts";
 
 const ASCII_RAMP = " .,:;i1tfLCG08@";
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);

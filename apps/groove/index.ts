@@ -5,7 +5,7 @@
 // shipping the drums first so the foundation (transport, scheduler, grid
 // UI, voice library) is exercised before layering more on.
 
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildGrooveView, type GrooveView } from "./view.ts";
 
 export function create() {

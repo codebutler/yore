@@ -12,9 +12,9 @@
 // the exact original paint sequence without owning any of the decision
 // logic itself.
 
-import { resolveAlias, stat as vfsStat, list as vfsList } from "../../../sdk/system/files.ts";
-import { escapeHtml, isHtmlPath } from "../../../sdk/lib/markdown.ts";
-import { SCROLLBAR_CSS } from "../../../sdk/platform/renderer/base-styles.ts";
+import { resolveAlias, stat as vfsStat, list as vfsList } from "../../sdk/system/files.ts";
+import { escapeHtml, isHtmlPath } from "../../sdk/lib/markdown.ts";
+import { SCROLLBAR_CSS } from "../../sdk/platform/renderer/base-styles.ts";
 import {
   resolveHost,
   hostnameFor,
@@ -23,7 +23,7 @@ import {
   ensureNetworkForBrowse,
   isReady,
   getServers,
-} from "../../../sdk/system/web.ts";
+} from "../../sdk/system/web.ts";
 export {
   GECKO_FLAG_KEY,
   isGeckoEnabled,

@@ -8,12 +8,12 @@ import {
   type SheetImageAction,
   type SheetPosition,
   type SheetSelection,
-} from "../../../sdk/gui/toolkit.ts";
-import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { createHistory } from "../../../sdk/lib/history.ts";
-import { markDocumentEdited, type DocWin } from "../../../sdk/system/documents.ts";
-import { readById, writeById, isWritablePath } from "../../../sdk/system/files.ts";
-import { notify } from "../../../sdk/system/notify.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { createHistory } from "../../sdk/lib/history.ts";
+import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
+import { readById, writeById, isWritablePath } from "../../sdk/system/files.ts";
+import { notify } from "../../sdk/system/notify.ts";
 import { recalc } from "./formula.ts";
 import type { SheetViewHandle } from "./view.ts";
 import {
@@ -46,7 +46,7 @@ import {
   insertFancyText,
   editFancyTextById,
 } from "./sheet-images.ts";
-import { createWindowInstanceKey } from "../../../sdk/system/windows/internal/window-instance.ts";
+import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
 
 export interface SheetWin extends DocWin {}
 

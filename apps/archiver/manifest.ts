@@ -79,7 +79,7 @@ export const manifest = {
       match: { type: "file", ext: ARCHIVE_EXTS },
     },
   ],
-  help: "js/apps/archiver/help.md",
+  help: "apps/archiver/help.md",
   module: () => import("./index.ts"),
 };
 

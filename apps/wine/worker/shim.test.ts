@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 const shim = readFileSync(new URL("./shim.ts", import.meta.url), "utf8");
 const platform = readFileSync(
-  new URL("../../../../sdk/platform/vendors/wine-worker-shim-host.ts", import.meta.url),
+  new URL("../../../sdk/platform/vendors/wine-worker-shim-host.ts", import.meta.url),
   "utf8",
 );
 

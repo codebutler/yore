@@ -1,5 +1,5 @@
 {
-  "//": "No-DOM compile for all program TypeScript: apps (js/apps), the shell, and the sdk areas programs build on (std, system, net, lib, wren; sdk/gui has its own gate). Browser/native realization belongs in sdk/platform.",
+  "//": "No-DOM compile for all program TypeScript: apps (apps), the shell, and the sdk areas programs build on (std, system, net, lib, wren; sdk/gui has its own gate). Browser/native realization belongs in sdk/platform.",
   "compilerOptions": {
     "lib": ["es2022", "webworker"],
     "types": [],

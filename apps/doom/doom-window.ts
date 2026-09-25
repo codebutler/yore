@@ -20,12 +20,12 @@
 // fires when the user clicks Host/Join (or enters the join sub-screen,
 // which begins scanning). Single-player never touches the network.
 
-import { alertDialog } from "../../../sdk/system/dialog.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
 import {
   acquireSlot,
   releaseSlot,
   EngineBusyError,
-} from "../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
+} from "../../sdk/lib/emscripten/internal/emscripten-slot.ts";
 import {
   Box,
   Button,
@@ -35,13 +35,13 @@ import {
   hexColor as hex,
   rgbColor as rgb,
   transparentColor as transparent,
-} from "../../../sdk/gui/toolkit.ts";
-import { setDevHook } from "../../../sdk/platform/dev-hooks.ts";
-import { readVfsTree } from "../../../sdk/lib/wasm-fs.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
+import { readVfsTree } from "../../sdk/lib/wasm-fs.ts";
 import type {
   DoomBootPolicy,
   DoomMode,
-} from "../../../sdk/platform/renderer/engine-surface-contract.ts";
+} from "../../sdk/platform/renderer/engine-surface-contract.ts";
 import * as net from "./net.ts";
 
 // One lobby match row (net.js is checkJs:false — typed at the seam).

@@ -3,12 +3,12 @@
 // correlation, RTT pings. Feature modules (library, transfer, lobby,
 // wishlist) plug in via callbacks passed to start().
 
-import { ensureOnline, getTrystero } from "../../../sdk/system/yorenet.ts";
-import { installPresenceProtocol } from "../../../sdk/system/presence/internal/protocol.ts";
+import { ensureOnline, getTrystero } from "../../sdk/system/yorenet.ts";
+import { installPresenceProtocol } from "../../sdk/system/presence/internal/protocol.ts";
 import {
   loadOrCreate as loadIdentity,
   current as currentIdentity,
-} from "../../../sdk/system/identity.ts";
+} from "../../sdk/system/identity.ts";
 
 import * as peerState from "./peer-state.ts";
 import * as library from "./library.ts";
@@ -153,7 +153,7 @@ interface PingPongPayload {
 
 // A Trystero action pair — [sender, registerReceiver]. Loose structural
 // shape of the Trystero room + its action pairs, same reasoning as
-// js/apps/beacon/service/net.ts's BeaconRoom / js/apps/chirp/service/net.ts's ChirpAction: this
+// apps/beacon/service/net.ts's BeaconRoom / apps/chirp/service/net.ts's ChirpAction: this
 // module only ever calls these members, so a narrow local interface
 // (rather than importing Trystero's full generic Room type) is the
 // right level of typing here.

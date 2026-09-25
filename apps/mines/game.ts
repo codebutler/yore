@@ -6,10 +6,10 @@
 // Windowed-app host: no obstacles, so the playfield is one solid grid
 // filling the window.
 
-import { CELL } from "../../../sdk/system/windows/internal/state.ts";
-import type { ObstacleRect, ToyHost } from "../../../sdk/lib/toy-shell/internal/types.ts";
-import type { KeySample, PointerSample } from "../../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
+import { CELL } from "../../sdk/system/windows/internal/state.ts";
+import type { ObstacleRect, ToyHost } from "../../sdk/lib/toy-shell/internal/types.ts";
+import type { KeySample, PointerSample } from "../../sdk/platform/input.ts";
+import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 
 const GCELL = CELL * 4;
 const MINE_DENSITY = 0.12;

@@ -7,9 +7,9 @@
 // Zero app CSS: fluent styles + token colors only; the felt fill is the
 // Window bg and the card styling is the widget's own sheet.
 
-import { CardTable } from "../../../sdk/gui/card-table.ts";
-import { signal, computed } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { CardTable } from "../../sdk/gui/card-table.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Button,
@@ -22,8 +22,8 @@ import {
   buttonColor as bgButton,
   windowColor as bgWindow,
   rgbColor as rgb,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { GAME_ORDER, GAME_LABELS, difficultyLabel } from "./store.ts";
 
 export interface SolitaireViewOpts {

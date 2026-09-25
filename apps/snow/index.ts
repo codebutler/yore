@@ -18,10 +18,10 @@
 import {
   registerLayer,
   type GridDrawState,
-} from "../../../sdk/system/wallpaper/internal/canvas-grid.ts";
-import { rgbColor } from "../../../sdk/gui/toolkit.ts";
-import { pushHandler } from "../../../sdk/system/keyboard.ts";
-import { getObstacleRects } from "../../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
+} from "../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import { pushHandler } from "../../sdk/system/keyboard.ts";
+import { getObstacleRects } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
 
 interface MatterVector {
   x: number;

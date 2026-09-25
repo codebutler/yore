@@ -29,8 +29,8 @@ import {
   rgbColor as rgb,
   type SelectListItem,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 
 import {
   type Card,
@@ -49,7 +49,7 @@ import {
   jumpToLetter,
   navigateId,
 } from "./store.ts";
-import { loadAppModule } from "../../../sdk/system/apps.ts";
+import { loadAppModule } from "../../sdk/system/apps.ts";
 
 export interface CardsView {
   focusTitle(): void;

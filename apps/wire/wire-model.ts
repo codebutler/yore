@@ -2,7 +2,7 @@
 // app. No DOM / storage / network imports so it stays bun-testable
 // (wire-model.test.ts) and loads cleanly headless. The reactive store
 // (store.ts) and the toolkit view (view.ts) consume these; all the P2P /
-// catalog / transfer logic lives in the sibling `js/apps/wire/*.js` services.
+// catalog / transfer logic lives in the sibling `apps/wire/*.js` services.
 
 /** Human-readable byte size ("0 B" / "1.5 KB" / "16 MB"). Mirrors the classic
  *  app's fmtBytes exactly (0-decimal at >=10, else 1-decimal). */

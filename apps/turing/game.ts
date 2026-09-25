@@ -23,9 +23,9 @@ const PRESETS = [
   { name: "worms", F: 0.039, k: 0.058 },
 ];
 
-import type { ToyHost } from "../../../sdk/lib/toy-shell/internal/types.ts";
-import type { KeySample, PointerSample } from "../../../sdk/platform/input.ts";
-import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
+import type { ToyHost } from "../../sdk/lib/toy-shell/internal/types.ts";
+import type { KeySample, PointerSample } from "../../sdk/platform/input.ts";
+import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 
 export function createGame(host: ToyHost) {
   let paused = false;

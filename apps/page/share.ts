@@ -9,10 +9,10 @@
 // editor from an HTML string), so this module never imports the editor's
 // sanitizer directly.
 
-import { createYoreLink } from "../../../sdk/net/yorelink/internal/yorelink-doc.ts";
-import { applyTextDiff } from "../../../sdk/net/yorelink/internal/text-diff.ts";
+import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
+import { applyTextDiff } from "../../sdk/net/yorelink/internal/text-diff.ts";
 
-// Structural slice of PageEntry (js/apps/page/driver.ts) this binding
+// Structural slice of PageEntry (apps/page/driver.ts) this binding
 // needs — kept local (not imported) so this module doesn't reach into the
 // app's DOM-adjacent types.
 interface PageShareEntry {

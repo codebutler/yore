@@ -1,18 +1,18 @@
-import { CORE_FONT_ASSETS, WINDOW_TYPOGRAPHY } from "../../../sdk/platform/font-assets.ts";
+import { CORE_FONT_ASSETS, WINDOW_TYPOGRAPHY } from "../../sdk/platform/font-assets.ts";
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Box, Label, Window } from "../../../sdk/gui/toolkit.ts";
-import { WindowBody } from "../../../sdk/gui/internal/widgets/window-body.ts";
-import type { WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
+import init from "../../vendor/canvaskit/canvaskit.cjs";
+import { Box, Label, Window } from "../../sdk/gui/toolkit.ts";
+import { WindowBody } from "../../sdk/gui/internal/widgets/window-body.ts";
+import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { Engine } from "./engine.ts";
 import { CALC_FRAME_OPTIONS, mountCalc } from "./view.ts";
-import { YogaLayoutBox } from "../../../sdk/platform/renderer/yoga-layout.ts";
-import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
-import { SkiaWidgetRenderer } from "../../../sdk/platform/renderer/skia-renderer.ts";
-import type { ThemePalette } from "../../../sdk/platform/renderer/skia-painter.ts";
-import { windowFrameNode as frameOf } from "../../../sdk/gui/internal/window-frame/frame-node.ts";
+import { YogaLayoutBox } from "../../sdk/platform/renderer/yoga-layout.ts";
+import { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
+import { SkiaWidgetRenderer } from "../../sdk/platform/renderer/skia-renderer.ts";
+import type { ThemePalette } from "../../sdk/platform/renderer/skia-painter.ts";
+import { windowFrameNode as frameOf } from "../../sdk/gui/internal/window-frame/frame-node.ts";
 
 // Real CanvasKit software rendering, one shared kit per file. Measured on a
 // loaded laptop (load avg ~35) at up to 4.3s for the heaviest case; the
@@ -22,14 +22,13 @@ import { windowFrameNode as frameOf } from "../../../sdk/gui/internal/window-fra
 setDefaultTimeout(30_000);
 
 const kit = await init({
-  locateFile: (name) =>
-    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+  locateFile: (name) => fileURLToPath(new URL(`../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 const font = new Uint8Array(
-  readFileSync(new URL(`../../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
+  readFileSync(new URL(`../../${CORE_FONT_ASSETS.ui[0].path}`, import.meta.url)),
 ).buffer;
 const displayFont = new Uint8Array(
-  readFileSync(new URL(`../../../${CORE_FONT_ASSETS.display[0].path}`, import.meta.url)),
+  readFileSync(new URL(`../../${CORE_FONT_ASSETS.display[0].path}`, import.meta.url)),
 ).buffer;
 const foreground = { rgb: [40, 60, 120], opacity: 1 } as const;
 const background = { rgb: [242, 246, 250], opacity: 1 } as const;

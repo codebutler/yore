@@ -26,7 +26,7 @@ const trusted = (name, dependency = {}) =>
 const result = inspectImportGraph({
   root: process.cwd(),
   entries: [
-    "js/apps/calc/view.ts",
+    "apps/calc/view.ts",
     "sdk/platform/renderer/skia-renderer.ts",
     "scripts/renderer/single-window-policy.ts",
   ],

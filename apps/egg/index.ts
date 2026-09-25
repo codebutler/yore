@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Egg — a virtual pet you raise from an egg, on the sdk/gui toolkit. DOM-free
 // lifecycle (the no-DOM gate): windowing goes through toolkitApp; the whole
 // skeuomorphic shell is a retained LcdDevice whose screen accepts closed scene
@@ -7,10 +7,10 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // window is open. Tray-resident singleton (noTaskButton + trayId + hideOnClose),
 // the exact shape of Butler's toolkit port.
 
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
-import { toggleAppVisibility, quitApp } from "../../../sdk/system/apps.ts";
-import { openContextMenu } from "../../../sdk/gui/menu.ts";
-import * as tray from "../../../sdk/system/tray.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import { toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
+import * as tray from "../../sdk/system/tray.ts";
 import { hasState, newEggState, setState } from "./state.ts";
 import { ensureSimRunning, runTickNow, stopSim } from "./sim.ts";
 import { startAlerts, stopAlerts } from "./alerts.ts";

@@ -7,13 +7,13 @@
 // topics rooms.js emits, and the bridge delivers each payload directly to
 // the handler closure inside the VM.
 
-import { createVM } from "../../../../sdk/wren/index.ts";
-import { current as currentIdentity } from "../../../../sdk/system/identity.ts";
-import { beep } from "../../../../sdk/system/audio.ts";
-import { now } from "../../../../sdk/std/time.ts";
+import { createVM } from "../../../sdk/wren/index.ts";
+import { current as currentIdentity } from "../../../sdk/system/identity.ts";
+import { beep } from "../../../sdk/system/audio.ts";
+import { now } from "../../../sdk/std/time.ts";
 import { sendChatMessage, localEcho, roomTopic, setTopic } from "../rooms.ts";
-import { getRoster } from "../../../../sdk/system/presence.ts";
-import { readLocalStorage, writeLocalStorage } from "../../../../sdk/platform/storage.ts";
+import { getRoster } from "../../../sdk/system/presence.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 import { PRELUDE } from "./prelude.ts";
 import { append as consoleAppend } from "./console.ts";
 
@@ -221,7 +221,7 @@ export async function loadScript(
       // Route through the running app instance's openIm verb (the registry
       // seam) rather than reaching into a view module — the toolkit views own
       // no cross-module entry points.
-      const { loadAppModule } = await import("../../../../sdk/system/apps.ts");
+      const { loadAppModule } = await import("../../../sdk/system/apps.ts");
       const buzz = await loadAppModule("buzz");
       buzz.openIm?.(match.pubkey);
       return "null";

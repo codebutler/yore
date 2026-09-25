@@ -13,26 +13,26 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
-} from "../../../sdk/system/files.ts";
-import { followById } from "../../../sdk/system/files/follow.ts";
-import { showWindowGroup, hideWindowGroup } from "../../../sdk/system/windows.ts";
-import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
+} from "../../sdk/system/files.ts";
+import { followById } from "../../sdk/system/files/follow.ts";
+import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
+import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import {
   mountToolkitInstanceWindow,
   mountToolkitWindow,
   onAppWindowClose,
-} from "../../../sdk/system/windows/toolkit-app.ts";
-import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
+} from "../../sdk/system/windows/toolkit-app.ts";
+import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import {
   getWindowInstance,
   setWindowInstance,
-} from "../../../sdk/system/windows/internal/window-instance.ts";
+} from "../../sdk/system/windows/internal/window-instance.ts";
 import {
   setWindowHistory,
   setWindowRevert,
-} from "../../../sdk/system/windows/internal/window-policy-state.ts";
-import { makeShareInfo } from "../../../sdk/net/yorelink/share.ts";
-import { buildJoinUrl } from "../../../sdk/net/yorelink/invite.ts";
+} from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
+import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { buildSheetView, type SheetViewHandle, type SheetViewOpts } from "./view.ts";
 import {
   createSheetDriver,
@@ -42,7 +42,7 @@ import {
 } from "./sheet-window.ts";
 import { pathLabel, emptyBody, emptyBodyJson, toCsv } from "./sheet-model.ts";
 import type * as ShareModule from "./share.ts";
-import { type DocumentCfg } from "../../../sdk/system/documents.ts";
+import { type DocumentCfg } from "../../sdk/system/documents.ts";
 
 // The yore-window handle this DOM-free lifecycle drives is sheet-window.ts's
 // `SheetWin` (itself the shared `DocWin` shape plus Sheet's own members) — no
@@ -131,7 +131,7 @@ export function create() {
         const entry = getWindowInstance(win, sheetWindowInstanceKey);
         if (!entry?.driver) return null;
         if (format === "csv") return toCsv(entry.state);
-        const { pdfFromSheet } = await import("../../../sdk/platform/vendors/pdf-export.ts");
+        const { pdfFromSheet } = await import("../../sdk/platform/vendors/pdf-export.ts");
         return pdfFromSheet(entry.state, { background: "#ffffff" });
       },
     },
@@ -288,8 +288,7 @@ export function create() {
       if (typeof url === "string") show();
       return;
     }
-    const { parseJoinParams, roomIdForSecret } =
-      await import("../../../sdk/net/yorelink/invite.ts");
+    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
     const params = parseJoinParams(u);
     if (!params) {
       show();
@@ -326,7 +325,7 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
-      const { restoreDrafts, createDraft } = await import("../../../sdk/system/documents.ts");
+      const { restoreDrafts, createDraft } = await import("../../sdk/system/documents.ts");
       if (liveSheets().length === 0) {
         // document-window.ts's inferred param types don't (yet) express the
         // draftBody-as-function / extraMenuItems item shapes sheetDocumentCfg

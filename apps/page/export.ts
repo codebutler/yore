@@ -5,7 +5,7 @@
 // Markdown writer is a small walker that knows the tag set the Write
 // toolbar produces.
 
-import type { HtmlNode } from "../../../sdk/platform/rich-text.ts";
+import type { HtmlNode } from "../../sdk/platform/rich-text.ts";
 
 // Standalone, self-styled HTML document (Times body, sans headings) —
 // readable on its own, independent of the desktop's app CSS.

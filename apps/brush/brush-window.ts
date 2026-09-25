@@ -6,7 +6,7 @@
 // Save/snapshot uses a renderer-owned image value; native bitmap realization
 // never crosses this driver.
 
-import type { KeySample, PointerSample } from "../../../sdk/platform/input.ts";
+import type { KeySample, PointerSample } from "../../sdk/platform/input.ts";
 import {
   Artboard,
   Box,
@@ -14,17 +14,17 @@ import {
   signal,
   type ArtboardResize,
   type CanvasPixelEditor,
-} from "../../../sdk/gui/toolkit.ts";
-import { decodeImage } from "../../../sdk/platform/canvas.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { decodeImage } from "../../sdk/platform/canvas.ts";
 import type {
   CanvasImage,
   CanvasPixels,
-} from "../../../sdk/platform/renderer/canvas-values-contract.ts";
-import { createHistory, historyKeydown, type HistoryLabel } from "../../../sdk/lib/history.ts";
-import { markDocumentEdited, type DocWin } from "../../../sdk/system/documents.ts";
-import { readById, writeById, isWritablePath } from "../../../sdk/system/files.ts";
-import { activateWindow } from "../../../sdk/system/windows/internal/index.ts";
-import { createWindowInstanceKey } from "../../../sdk/system/windows/internal/window-instance.ts";
+} from "../../sdk/platform/renderer/canvas-values-contract.ts";
+import { createHistory, historyKeydown, type HistoryLabel } from "../../sdk/lib/history.ts";
+import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
+import { readById, writeById, isWritablePath } from "../../sdk/system/files.ts";
+import { activateWindow } from "../../sdk/system/windows/internal/index.ts";
+import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
 import { newStrokeId } from "./strokes.ts";
 import type { BrushViewHandle } from "./view.ts";
 import type { BrushShareState } from "./share.ts";
@@ -487,7 +487,7 @@ export function createBrushDriver(wrap: Artboard, entry: BrushEntry): BrushDrive
       try {
         entry.win.setVisibility(false);
       } catch {}
-      import("../../../sdk/system/windows.ts").then(({ hideWindowGroup }) =>
+      import("../../sdk/system/windows.ts").then(({ hideWindowGroup }) =>
         hideWindowGroup(entry.win),
       );
     } else {

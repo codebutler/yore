@@ -1,4 +1,4 @@
-// js/apps/flick/backend-types.ts — the shared playback-backend contract both
+// apps/flick/backend-types.ts — the shared playback-backend contract both
 // asciimation-backend.ts and video-backend.ts implement, and view.ts consumes.
 // DOM-free (no HTMLElement/etc in the return contract), so it's safe to import
 // from view.ts (a no-DOM-gate app file) as well as from the two DOM-typed

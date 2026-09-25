@@ -12,7 +12,7 @@
 // callbacks carry `KeySample`/`PointerSample` (never `KeyboardEvent`/
 // `PointerEvent`), and an obstacle is a plain `Rect` (no `.el` — the survey
 // backing the design doc found no consumer that needs the element itself).
-// `js/apps/snake/{app,game}.ts` is the reference consumer (nodom); the other
+// `apps/snake/{app,game}.ts` is the reference consumer (nodom); the other
 // 7 toy games port against this same contract in the next stage.
 //
 // Each game's own `./game.ts` stays pure nodom logic, so `createGame`'s

@@ -14,17 +14,17 @@ import {
   each,
   accentColor as accent,
   foregroundColor as fg,
-} from "../../../sdk/gui/toolkit.ts";
-import { StatTile } from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, type ReadSignal, type Signal } from "../../../sdk/std/signal.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { StatTile } from "../../sdk/gui/toolkit.ts";
+import { signal, computed, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import {
   peerStatsProp,
   getConnections,
   getMessageLog,
   clearMessageLog,
   TOPIC_NETWORK_MESSAGE,
-} from "../../../sdk/system/yorenet.ts";
-import { on } from "../../../sdk/system/bus.ts";
+} from "../../sdk/system/yorenet.ts";
+import { on } from "../../sdk/system/bus.ts";
 import {
   formatBytes,
   formatAgo,

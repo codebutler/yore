@@ -9,22 +9,22 @@
 // TOPIC_BEFORE_MINIMIZE so a minimizing window stops being the framed
 // target before its FLIP morph kicks off.
 
-import { CELL, getResizingWindow } from "../../../sdk/system/windows/internal/state.ts";
+import { CELL, getResizingWindow } from "../../sdk/system/windows/internal/state.ts";
 import {
   registerLayer,
   type GridDrawState,
-} from "../../../sdk/system/wallpaper/internal/canvas-grid.ts";
-import { getObstacleRects } from "../../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
-import { workingArea } from "../../../sdk/system/windows/internal/index.ts";
-import { on as busOn } from "../../../sdk/system/bus.ts";
-import { TOPIC_BEFORE_MINIMIZE } from "../../../sdk/system/windows.ts";
+} from "../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { getObstacleRects } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
+import { workingArea } from "../../sdk/system/windows/internal/index.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
+import { TOPIC_BEFORE_MINIMIZE } from "../../sdk/system/windows.ts";
 import {
   onGlobalKeys,
   onGlobalPointerStream,
   type PointerSample,
-} from "../../../sdk/platform/input.ts";
-import { viewport } from "../../../sdk/platform/viewport.ts";
-import { rgbColor } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/platform/input.ts";
+import { viewport } from "../../sdk/platform/viewport.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const CHAR_ANIM_MS = 200;
 const SCALE_ANIM_MS = 180;

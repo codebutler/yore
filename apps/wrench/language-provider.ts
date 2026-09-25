@@ -19,20 +19,16 @@ import {
   type SourceUnit,
   type SymbolInfo,
   type TypeRef,
-} from "../../../sdk/wren/language/types.ts";
-import { FORM_OBJECT, handlerName } from "../../../sdk/wren/runtime/code-model.ts";
-import { controlClass, menuClass, wrenchClasses } from "../../../sdk/wren/runtime/object-model.ts";
-import { WRENCH_DESCRIPTORS } from "../../../sdk/wren/runtime/model/index.ts";
-import { bindingLangClass } from "../../../sdk/wren/language/library.ts";
-import {
-  eventObjects,
-  menuObjects,
-  unreachableHandlers,
-} from "../../../sdk/wren/runtime/prelude.ts";
-import { CONTROL_TYPES, controlType } from "../../../sdk/wren/runtime/controls/registry.ts";
-import { closestNames } from "../../../sdk/wren/language/diagnostics.ts";
-import { validateClassName, validateControlName } from "../../../sdk/wren/runtime/form-model.ts";
-import { projectNames, type ProjectDoc } from "../../../sdk/wren/runtime/project-model.ts";
+} from "../../sdk/wren/language/types.ts";
+import { FORM_OBJECT, handlerName } from "../../sdk/wren/runtime/code-model.ts";
+import { controlClass, menuClass, wrenchClasses } from "../../sdk/wren/runtime/object-model.ts";
+import { WRENCH_DESCRIPTORS } from "../../sdk/wren/runtime/model/index.ts";
+import { bindingLangClass } from "../../sdk/wren/language/library.ts";
+import { eventObjects, menuObjects, unreachableHandlers } from "../../sdk/wren/runtime/prelude.ts";
+import { CONTROL_TYPES, controlType } from "../../sdk/wren/runtime/controls/registry.ts";
+import { closestNames } from "../../sdk/wren/language/diagnostics.ts";
+import { validateClassName, validateControlName } from "../../sdk/wren/runtime/form-model.ts";
+import { projectNames, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
 
 /** The code action command that adds a control to a form (view.ts runs
  *  it): args `unit` (the form), `type`, `name`. */

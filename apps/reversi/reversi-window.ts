@@ -9,7 +9,7 @@ import {
   accentColor as accent,
   backgroundColor as background,
   foregroundColor as fg,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import {
   EMPTY,
   BLACK,

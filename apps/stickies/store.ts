@@ -12,8 +12,8 @@ import {
   patchById,
   type VfsIcon,
   type VfsRecord,
-} from "../../../sdk/system/files.ts";
-import { CELL } from "../../../sdk/system/windows/internal/state.ts";
+} from "../../sdk/system/files.ts";
+import { CELL } from "../../sdk/system/windows/internal/state.ts";
 
 /** A sticky note's record: a note plus how its window looks. */
 export interface StickyRecord extends VfsRecord {

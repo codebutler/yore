@@ -6,8 +6,8 @@
 // redesign: header band with an icon tile + live summary line, full-bleed
 // panel rows.
 
-import { signal, computed } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Label,
@@ -20,9 +20,9 @@ import {
   each,
   accentColor as accent,
   foregroundColor as fg,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { APPS } from "../../../sdk/system/apps.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { APPS } from "../../sdk/system/apps.ts";
 import { loadPermissions, setPermission as storeSetPermission, type PermValue } from "./store.ts";
 
 // Registry entries are inferred-typed .js modules keyed by dynamic ids —

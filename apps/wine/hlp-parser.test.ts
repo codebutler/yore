@@ -12,7 +12,7 @@ function loadHlpParser(): new (data: Uint8Array) => {
   topics: Array<{ title: string; text: string }>;
 } {
   const code = readFileSync(
-    resolve(import.meta.dir, "../../../vendor/wine-assembly/lib/hlp-parser.js"),
+    resolve(import.meta.dir, "../../vendor/wine-assembly/lib/hlp-parser.js"),
     "utf8",
   );
   const sandbox: {
@@ -40,7 +40,7 @@ describe("HlpParser (winhlp32.hlp)", () => {
   test("extracts title + topics from a vendored WinHelp file", () => {
     const HlpParser = loadHlpParser();
     const data = new Uint8Array(
-      readFileSync(resolve(import.meta.dir, "../../../vendor/wine-demos/winhlp32/winhlp32.hlp")),
+      readFileSync(resolve(import.meta.dir, "../../vendor/wine-demos/winhlp32/winhlp32.hlp")),
     );
     const parser = new HlpParser(data);
     expect(parser.parse()).toBe(true);

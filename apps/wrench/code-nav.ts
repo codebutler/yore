@@ -5,9 +5,9 @@
 // service's (sdk/wren/language/, with Wrench's provider in
 // language-provider.ts).
 
-import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
 
-export { foldRegions, memberHead } from "../../../sdk/wren/outline.ts";
+export { foldRegions, memberHead } from "../../sdk/wren/outline.ts";
 
 /** `localStorage["yore.wrench.navDebug"]="1"` traces Wrench's side of code
  *  navigation — what each hover and Go to Definition asked the language

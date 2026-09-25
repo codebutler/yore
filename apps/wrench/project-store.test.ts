@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { addControl } from "../../../sdk/wren/runtime/form-model.ts";
+import { addControl } from "../../sdk/wren/runtime/form-model.ts";
 import {
   blankProject,
   parseProject,
   serializeProject,
   STARTUP_MAIN,
-} from "../../../sdk/wren/runtime/project-model.ts";
+} from "../../sdk/wren/runtime/project-model.ts";
 import { createProjectStore, designTabId, codeTabId } from "./project-store.ts";
 
 describe("project store", () => {

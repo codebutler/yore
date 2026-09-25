@@ -1,6 +1,6 @@
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildSyncView, type SyncView } from "./view.ts";
-import { joinFromUrl } from "../../../sdk/system/sync.ts";
+import { joinFromUrl } from "../../sdk/system/sync.ts";
 
 export function create() {
   const app = toolkitApp<SyncView>(

@@ -5,7 +5,7 @@ export const manifest = {
   icon: "px-presentation",
   fileIcon: "px-card",
   description: "HyperCard-style stack of cards.",
-  help: "js/apps/slide/help.md",
+  help: "apps/slide/help.md",
   keywords: [
     "slide",
     "slides",
@@ -34,7 +34,7 @@ export const manifest = {
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. Verbs act on
   // the frontmost open stack window. Names mirror the in-stack button-script
-  // API (js/apps/slide/script.js) so authors learn one vocabulary; the two
+  // API (apps/slide/script.js) so authors learn one vocabulary; the two
   // run in separate VMs (button scripts in the stack's own VM, these in
   // Scribe's), so the identical class name doesn't collide.
   verbs: {

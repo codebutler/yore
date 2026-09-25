@@ -3,27 +3,27 @@
 // presence within the room), the latest topic, room-meta (founder + ops),
 // password (for private rooms), and an event bus for the view layer.
 
-import { joinChatRoom, leaveChatRoom, sign, verify, newMsgId } from "../../../sdk/net/chat.ts";
-import type { Signed } from "../../../sdk/net/chat/internal/protocol.ts";
-import { current as currentIdentity } from "../../../sdk/system/identity.ts";
+import { joinChatRoom, leaveChatRoom, sign, verify, newMsgId } from "../../sdk/net/chat.ts";
+import type { Signed } from "../../sdk/net/chat/internal/protocol.ts";
+import { current as currentIdentity } from "../../sdk/system/identity.ts";
 import { addMessage, messagesFor, getRoomMeta, setRoomMeta } from "./storage.ts";
 import {
   passwordKey,
   encryptWithKey,
   decryptWithKey,
-} from "../../../sdk/net/chat/internal/protocol.ts";
-import type { InvitePayload } from "../../../sdk/net/chat/internal/protocol.ts";
+} from "../../sdk/net/chat/internal/protocol.ts";
+import type { InvitePayload } from "../../sdk/net/chat/internal/protocol.ts";
 import { isCurated, curatedOwner } from "./curated-rooms.ts";
-import { setRoomList } from "../../../sdk/system/presence.ts";
-import { messageDing } from "../../../sdk/net/chat/internal/sounds.ts";
-import { installPresenceProtocol } from "../../../sdk/system/presence/internal/protocol.ts";
-import { emit as busEmit, on as busOn } from "../../../sdk/system/bus.ts";
-import { proxyPeerIdFor } from "../../../sdk/system/presence.ts";
+import { setRoomList } from "../../sdk/system/presence.ts";
+import { messageDing } from "../../sdk/net/chat/internal/sounds.ts";
+import { installPresenceProtocol } from "../../sdk/system/presence/internal/protocol.ts";
+import { emit as busEmit, on as busOn } from "../../sdk/system/bus.ts";
+import { proxyPeerIdFor } from "../../sdk/system/presence.ts";
 import {
   TOPIC_PROXY_ROOM_CHAT,
   TOPIC_PROXY_ROOM_PRESENCE,
   listGuestIdentitiesInRoom,
-} from "../../../sdk/system/chat-proxy/internal/chat-bridge.ts";
+} from "../../sdk/system/chat-proxy/internal/chat-bridge.ts";
 import { slugifyRoomName } from "./room-name.ts";
 
 type RoomMeta = {

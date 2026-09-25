@@ -2,8 +2,8 @@
 // Spawns one module worker per rootless-host instance; transfers canvas surfaces
 // handles and BGRA frames so the main thread never runs putImageData (#859).
 
-import { postCanvasToWorker, type CanvasWorkerTarget } from "../../../sdk/platform/canvas.ts";
-import type { CanvasWorkerTransfer } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
+import { postCanvasToWorker, type CanvasWorkerTarget } from "../../sdk/platform/canvas.ts";
+import type { CanvasWorkerTransfer } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 
 export interface RootlessPaintClient {
   /** `canvas.displayPaced` travels with the adopt, so the worker reports

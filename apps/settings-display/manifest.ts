@@ -32,6 +32,6 @@ export const manifest = {
     "scanlines",
     "sounds",
   ],
-  help: "js/apps/settings-display/help.md",
+  help: "apps/settings-display/help.md",
   module: () => import("./index.ts"),
 };

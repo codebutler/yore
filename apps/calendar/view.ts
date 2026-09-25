@@ -22,8 +22,8 @@ import {
   windowColor as bgWindow,
   type Window,
   type Widget,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView } from "../../sdk/gui/view.ts";
 import { CATEGORIES } from "./categories.ts";
 import { VIEW_NAMES, VIEW_LABELS, type ViewName } from "./calendar-model.ts";
 

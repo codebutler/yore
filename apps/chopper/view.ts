@@ -2,8 +2,8 @@
 // state and drawing; this view owns every visible control and exposes only
 // semantic values/actions. No native host or mixed retained/DOM subtree exists.
 
-import { mountView } from "../../../sdk/gui/view.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { mountView } from "../../sdk/gui/view.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Canvas,
@@ -21,7 +21,7 @@ import {
   foregroundColor as fg,
   transparentColor as transparent,
   windowColor as bgWindow,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import type { LobbyHost } from "./lobby.ts";
 
 const ORDER_ROWS = [

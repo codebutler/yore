@@ -4,7 +4,7 @@
 // widget tree and owns the thin service calls (identity / presence / warnings /
 // sounds) each dialog needs.
 
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Button,
@@ -15,9 +15,9 @@ import {
   TextArea,
   accentColor as accent,
   foregroundColor as fg,
-} from "../../../sdk/gui/toolkit.ts";
-import { signal } from "../../../sdk/std/signal.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { signal } from "../../sdk/std/signal.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { slugifyRoomName } from "./room-name.ts";
 
 const dialogTitle = (t: string) =>

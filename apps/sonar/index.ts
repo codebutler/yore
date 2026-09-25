@@ -10,11 +10,11 @@
 import {
   registerLayer,
   type GridDrawState,
-} from "../../../sdk/system/wallpaper/internal/canvas-grid.ts";
-import { pushHandler } from "../../../sdk/system/keyboard.ts";
-import { getObstacleRects } from "../../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
-import { rgbColor } from "../../../sdk/gui/toolkit.ts";
-import type { CanvasConicGradientValue } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { pushHandler } from "../../sdk/system/keyboard.ts";
+import { getObstacleRects } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
+import type { CanvasConicGradientValue } from "../../sdk/gui/toolkit.ts";
 
 const SWEEP_PERIOD_S = 4; // seconds per full rotation
 const WAKE_ARC_RAD = Math.PI / 3; // 60° of glowing wake behind the ray

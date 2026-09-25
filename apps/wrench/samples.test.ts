@@ -10,10 +10,10 @@ import {
   parseProject,
   serializeProject,
   type ProjectDoc,
-} from "../../../sdk/wren/runtime/project-model.ts";
-import { startTestRun, type TestRunOptions } from "../../../sdk/wren/runtime/test-run.ts";
-import type { FormDoc } from "../../../sdk/wren/runtime/form-model.ts";
-import { controlArg, formArg } from "../../../sdk/wren/runtime/prelude.ts";
+} from "../../sdk/wren/runtime/project-model.ts";
+import { startTestRun, type TestRunOptions } from "../../sdk/wren/runtime/test-run.ts";
+import type { FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import { controlArg, formArg } from "../../sdk/wren/runtime/prelude.ts";
 
 const DIR = new URL("./samples/", import.meta.url);
 

@@ -5,11 +5,11 @@ export const manifest = {
   icon: "px-robot",
   description: "AI assistant that can open apps and answer questions.",
   keywords: ["ai", "assistant", "chat", "chatbot", "llm", "agent", "helper", "gpt", "claude"],
-  help: "js/apps/butler/help.md",
+  help: "apps/butler/help.md",
   module: () => import("./index.ts"),
 
   // The LLM model weights, as "files"-kind packages (one per picker entry —
-  // see js/apps/butler/models.js + sdk/system/packages/internal/registry.js). All optional:
+  // see apps/butler/models.js + sdk/system/packages/internal/registry.js). All optional:
   // Butler installs the ONE model the user picks via ensurePackage(pkgId)
   // at load time, so nothing calls ensureApp("butler") — this field exists
   // so Add/Remove Programs attributes the packages to Butler.

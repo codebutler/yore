@@ -21,10 +21,10 @@
 // klondike.ts for the pattern. The tall columns ride PileSpec.maxHeight
 // (the widget compresses the fan to fit the board).
 
-import { CARD_H, CARD_W } from "../../../../sdk/gui/card-table.ts";
-import { makeDecks, shuffle, SUITS } from "../../../../sdk/lib/cards/deck.ts";
-import { getMeta, setMeta } from "../../../../sdk/lib/cards/persist.ts";
-import { play as sfx } from "../../../../sdk/lib/cards/sfx.ts";
+import { CARD_H, CARD_W } from "../../../sdk/gui/card-table.ts";
+import { makeDecks, shuffle, SUITS } from "../../../sdk/lib/cards/deck.ts";
+import { getMeta, setMeta } from "../../../sdk/lib/cards/persist.ts";
+import { play as sfx } from "../../../sdk/lib/cards/sfx.ts";
 import type {
   CardId,
   CardSnap,

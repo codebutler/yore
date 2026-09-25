@@ -11,37 +11,37 @@
 // shared `entry`. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
-import { standardShortcut } from "../../../sdk/gui/shortcuts.ts";
+import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import {
   stat as vfsStat,
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
-} from "../../../sdk/system/files.ts";
-import { followById } from "../../../sdk/system/files/follow.ts";
-import { showWindowGroup, hideWindowGroup } from "../../../sdk/system/windows.ts";
-import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
+} from "../../sdk/system/files.ts";
+import { followById } from "../../sdk/system/files/follow.ts";
+import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
+import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import {
   mountToolkitInstanceWindow,
   mountToolkitWindow,
   onAppWindowClose,
-} from "../../../sdk/system/windows/toolkit-app.ts";
-import { makeShareInfo } from "../../../sdk/net/yorelink/share.ts";
-import { buildJoinUrl } from "../../../sdk/net/yorelink/invite.ts";
+} from "../../sdk/system/windows/toolkit-app.ts";
+import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
+import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { buildPageView, type PageViewHandle, type PageViewOpts } from "./view.ts";
 import { createPageDriver, pageWindowInstanceKey, type PageEntry, type PageWin } from "./driver.ts";
-import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
+import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import {
   getWindowInstance,
   setWindowInstance,
-} from "../../../sdk/system/windows/internal/window-instance.ts";
+} from "../../sdk/system/windows/internal/window-instance.ts";
 import {
   setWindowHistory,
   setWindowRevert,
-} from "../../../sdk/system/windows/internal/window-policy-state.ts";
+} from "../../sdk/system/windows/internal/window-policy-state.ts";
 import { pathLabel } from "./page-model.ts";
-import { clearDocumentContext } from "../../../sdk/system/awareness/internal/awareness-state.ts";
-import { type DocumentCfg } from "../../../sdk/system/documents.ts";
+import { clearDocumentContext } from "../../sdk/system/awareness/internal/awareness-state.ts";
+import { type DocumentCfg } from "../../sdk/system/documents.ts";
 import type * as ShareModule from "./share.ts";
 
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
@@ -297,8 +297,7 @@ export function create() {
       if (typeof url === "string") show();
       return;
     }
-    const { parseJoinParams, roomIdForSecret } =
-      await import("../../../sdk/net/yorelink/invite.ts");
+    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
     const params = parseJoinParams(u);
     if (!params) {
       show();
@@ -335,7 +334,7 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
-      const { restoreDrafts, createDraft } = await import("../../../sdk/system/documents.ts");
+      const { restoreDrafts, createDraft } = await import("../../sdk/system/documents.ts");
       if (livePages().length === 0) {
         const opened = await restoreDrafts(pageDocumentCfg);
         if (opened > 0) return;

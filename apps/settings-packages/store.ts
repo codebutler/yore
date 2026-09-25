@@ -5,19 +5,19 @@
 // the #401 remove-while-running policy. The view owns the confirm dialog and
 // the busy/status signals; this owns everything model-shaped in between.
 
-import { ensurePackage, CancelError } from "../../../sdk/system/packages.ts";
-import { removeFiles } from "../../../sdk/system/packages/internal/files-install.ts";
-import { cacheFileStore } from "../../../sdk/system/packages/internal/file-store.ts";
-import type { Pkg, PkgEntry, DiscRec } from "../../../sdk/system/packages/internal/status.ts";
+import { ensurePackage, CancelError } from "../../sdk/system/packages.ts";
+import { removeFiles } from "../../sdk/system/packages/internal/files-install.ts";
+import { cacheFileStore } from "../../sdk/system/packages/internal/file-store.ts";
+import type { Pkg, PkgEntry, DiscRec } from "../../sdk/system/packages/internal/status.ts";
 import {
   ownerOfPackage,
   APPS,
   listRunningProcesses,
   listActiveServices,
   quitApp,
-} from "../../../sdk/system/apps.ts";
-import { moveToTrash, stat } from "../../../sdk/system/files.ts";
-import { ejectBySourceId } from "../../../sdk/system/files/internal/iso-mount.ts";
+} from "../../sdk/system/apps.ts";
+import { moveToTrash, stat } from "../../sdk/system/files.ts";
+import { ejectBySourceId } from "../../sdk/system/files/internal/iso-mount.ts";
 
 const DISCS_DIR = "/Home/Library/Discs";
 const APP_LABELS = APPS as Record<string, { label?: string } | undefined>;

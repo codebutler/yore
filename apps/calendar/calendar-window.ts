@@ -9,7 +9,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   transparentColor as transparent,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import {
   addMonths,
   monthGridDays,
@@ -20,7 +20,7 @@ import {
   WEEKDAY_LABELS,
   MONTH_LABELS,
 } from "./util/date.ts";
-import { now } from "../../../sdk/std/time.ts";
+import { now } from "../../sdk/std/time.ts";
 
 export interface CalendarDriverOpts {
   onPickDay: (d: Date) => void;

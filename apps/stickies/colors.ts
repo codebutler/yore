@@ -8,8 +8,8 @@
 // paper, ink, line, and thumb colors as inherited custom properties.
 // Headless-importable per the bun-test rule: pure data + lookups.
 
-import { hexColor, rgbColor } from "../../../sdk/gui/toolkit.ts";
-import type { WindowFramePaperPalette } from "../../../sdk/platform/renderer/types.ts";
+import { hexColor, rgbColor } from "../../sdk/gui/toolkit.ts";
+import type { WindowFramePaperPalette } from "../../sdk/platform/renderer/types.ts";
 
 export type PaperPalette = Omit<WindowFramePaperPalette, "lineColor">;
 

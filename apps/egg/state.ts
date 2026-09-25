@@ -11,7 +11,7 @@
 // Storage key kept as the historical `yore-tama-state` so existing pets
 // survive the rename.
 
-import { storage } from "../../../sdk/system/prefs/app-state.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 
 export const STATE_KEY = "yore-tama-state";
 

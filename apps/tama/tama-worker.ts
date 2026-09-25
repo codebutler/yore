@@ -88,7 +88,7 @@ function tick(): void {
 }
 
 async function init(rom: ArrayBuffer, state: ArrayBuffer | null): Promise<void> {
-  const factory = (await import("../../../vendor/tamalib/tamalib.mjs")) as unknown as {
+  const factory = (await import("../../vendor/tamalib/tamalib.mjs")) as unknown as {
     default: () => Promise<TamaModule>;
   };
   const m = await factory.default();

@@ -7,9 +7,9 @@ import {
   windowColor as bgWindow,
   foregroundColor as fg,
   type LcdDeviceAction,
-} from "../../../sdk/gui/toolkit.ts";
-import type { Window, WindowKeyInfo } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { Window, WindowKeyInfo } from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { handleButton } from "./menu.ts";
 import { drawLCD } from "./render.ts";
 import { getState } from "./state.ts";

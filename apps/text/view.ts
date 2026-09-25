@@ -25,10 +25,10 @@ import {
   type CodeEditorLanguage,
   type CodeEditorSelection,
   type ShareStatusInfo,
-} from "../../../sdk/gui/toolkit.ts";
-import { signal, computed } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountView } from "../../sdk/gui/view.ts";
 import {
   SPLIT_KEY,
   SPLIT_MIN,

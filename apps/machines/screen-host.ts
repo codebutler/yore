@@ -10,13 +10,13 @@
 // (`host.query`); the yore-window is a semantic Window
 // resized through `setGeometry(...)` — neither side of this file names a DOM type.
 
-import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
-import { viewport } from "../../../sdk/platform/viewport.ts";
-import { effect } from "../../../sdk/std/signal.ts";
-import type { Box, Window } from "../../../sdk/gui/toolkit.ts";
+import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
+import { viewport } from "../../sdk/platform/viewport.ts";
+import { effect } from "../../sdk/std/signal.ts";
+import type { Box, Window } from "../../sdk/gui/toolkit.ts";
 import type { BootProgress, GuestDisplay, VmHandle } from "./backends/backend-types.ts";
 
-// The VM backend seam (js/apps/machines/backends/*.js — checkJs:false, so the
+// The VM backend seam (apps/machines/backends/*.js — checkJs:false, so the
 // inferred surface is loose). Typed structurally to what this file calls.
 interface VmBackend {
   boot(

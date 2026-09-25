@@ -12,4 +12,4 @@ export {
   type CatalogGame,
   type IaFile,
   type SearchPage,
-} from "../../../sdk/platform/vendors/flash-catalog.ts";
+} from "../../sdk/platform/vendors/flash-catalog.ts";

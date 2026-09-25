@@ -28,10 +28,10 @@
 // dispose()) gets a declared, DOM-name-free structural type instead —
 // mirrors groove/drums.ts's DrumDest pattern.
 
-import { resumeAudio } from "../../../sdk/platform/audio.ts";
-import { FluidSynthBackend } from "../../../sdk/platform/vendors/fluid-synth.ts";
-import { soundFontUrl } from "../../../sdk/system/audio.ts";
-import { loadMidiFile, startPlaybackLoop } from "../../../sdk/system/midi.ts";
+import { resumeAudio } from "../../sdk/platform/audio.ts";
+import { FluidSynthBackend } from "../../sdk/platform/vendors/fluid-synth.ts";
+import { soundFontUrl } from "../../sdk/system/audio.ts";
+import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi.ts";
 
 // Document-relative (no leading slash) so it resolves under a subpath host,
 // not just at the origin root — matches the seeded-media path convention.

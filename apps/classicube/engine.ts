@@ -2,8 +2,8 @@
 // sdk/platform/vendors/classicube.ts owns the native canvas, Emscripten host,
 // resize wiring, and vendored engine lifecycle.
 
-import { Box, EngineSurface, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
-import { releaseSlot } from "../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
+import { Box, EngineSurface, hexColor as hex } from "../../sdk/gui/toolkit.ts";
+import { releaseSlot } from "../../sdk/lib/emscripten/internal/emscripten-slot.ts";
 
 export interface ClassicubeDriverCallbacks {
   onStatus(text: string): void;

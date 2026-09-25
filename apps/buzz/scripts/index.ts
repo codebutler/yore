@@ -16,7 +16,7 @@
 // time, decoupling this module from localStorage/window handles so it can
 // live in tsconfig.nodom.json.
 
-import * as vfs from "../../../../sdk/system/files.ts";
+import * as vfs from "../../../sdk/system/files.ts";
 import { loadScript } from "./runtime.ts";
 import {
   append as consoleAppend,
@@ -35,7 +35,7 @@ export const SCRIPTS_DIR = "/Home/Library/Buzz/Scripts";
 
 // The disabled-script-list persistence contract this module needs — backed
 // by localStorage in practice, but injected at init() so this module never
-// names localStorage itself (js/apps/buzz/index.ts builds the real
+// names localStorage itself (apps/buzz/index.ts builds the real
 // implementation over sdk/platform/storage.ts's capability).
 export interface ScriptsStorage {
   getDisabled(): Set<unknown>;

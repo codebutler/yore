@@ -23,12 +23,12 @@ import {
   remove as vfsRemove,
   appFolderIcon,
   type VfsIcon,
-} from "../../../sdk/system/files.ts";
-import { getIdentity } from "../../../sdk/system/neighbors/identity.ts";
-import { SITE_ROOT, PUBLIC_ROOT } from "../../../sdk/system/web/config.ts";
-import { renderPage } from "../../../sdk/system/web/render.ts";
-import { kvSnapshot } from "../../../sdk/system/web/storage.ts";
-import { type TreeNode } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/system/files.ts";
+import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
+import { SITE_ROOT, PUBLIC_ROOT } from "../../sdk/system/web/config.ts";
+import { renderPage } from "../../sdk/system/web/render.ts";
+import { kvSnapshot } from "../../sdk/system/web/storage.ts";
+import { type TreeNode } from "../../sdk/gui/toolkit.ts";
 
 export function starterIndex(hostname: string): string {
   return `# Welcome to ${hostname}

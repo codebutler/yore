@@ -3,8 +3,8 @@
 // handed to executor-window.ts/rootless-window.ts, which own the retained
 // Canvas surfaces and engine lifecycle.
 
-import { Box, Window, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { Box, Window, hexColor as hex } from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
 export interface ExecutorView {
   root: Window;

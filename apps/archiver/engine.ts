@@ -9,12 +9,12 @@
 // libarchive.mjs, so the default Archive.init() (no workerUrl) is correct
 // here and everything stays same-origin under COOP/COEP isolation.
 
-import { Archive } from "../../../vendor/libarchive/libarchive.mjs";
+import { Archive } from "../../vendor/libarchive/libarchive.mjs";
 import {
   openStuffit,
   isStuffit,
   macTimeToMillis,
-} from "../../../sdk/platform/vendors/stuffit/index.js";
+} from "../../sdk/platform/vendors/stuffit/index.js";
 import { isRealOsType, type ArchiveEntry as TreeEntry } from "./tree.ts";
 
 let inited = false;

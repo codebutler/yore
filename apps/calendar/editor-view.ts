@@ -11,8 +11,8 @@ import {
   windowColor as bgWindow,
   type Window,
   type Widget,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView } from "../../sdk/gui/view.ts";
 
 export interface CalendarEditorViewOpts {
   form: Widget;

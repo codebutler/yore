@@ -1,11 +1,6 @@
 import { expect, test } from "bun:test";
-import { signal } from "../../../sdk/std/signal.ts";
-import type {
-  ArtboardResize,
-  DesignChange,
-  Slide,
-  SlideTextEdit,
-} from "../../../sdk/gui/toolkit.ts";
+import { signal } from "../../sdk/std/signal.ts";
+import type { ArtboardResize, DesignChange, Slide, SlideTextEdit } from "../../sdk/gui/toolkit.ts";
 import { slideObjectSurfaceId } from "./slide-adapter.ts";
 import {
   createSlideDriver,
@@ -13,7 +8,7 @@ import {
   type SlideEntry,
   type SlideWin,
 } from "./slide-window.ts";
-import type { MenuItem } from "../../../sdk/gui/menu.ts";
+import type { MenuItem } from "../../sdk/gui/menu.ts";
 import type { SlideDesignView } from "./slide-design-view.ts";
 import type { SlideStack } from "./slide-types.ts";
 import type { SlideViewHandle } from "./view.ts";

@@ -2,7 +2,7 @@
 // hydrates its per-cell signals from. DOM-free: headless-importable per the
 // bun-test rule. See .claude/rules/gui-apps.md "Views are UI-only".
 
-import { storage } from "../../../sdk/system/prefs/app-state.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { VOICES } from "./drums.ts";
 
 export const STEP_COUNT = 16;

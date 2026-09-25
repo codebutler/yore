@@ -5,8 +5,8 @@
 // stage), handed to scummvm-window.ts, which composes the canvas + overlays and
 // drives boot + resize.
 
-import { Box, hexColor as hex, type Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { Box, hexColor as hex, type Window } from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
 export interface ScummvmView {
   root: Window;

@@ -1,4 +1,4 @@
-// js/apps/beacon/service/subs.ts
+// apps/beacon/service/subs.ts
 // Beacon's subscription list — the feeds you follow. A feed is identified
 // by its id: a peer's 64-hex pubkey (kind "peer", the P2P backend) or a
 // feed URL (kind "rss", the RSS backend). Stored as a JSON file under
@@ -6,8 +6,8 @@
 // is local/private. Emits TOPIC_SUBS_CHANGED on the bus after a successful
 // write so the reader re-renders its sidebar.
 
-import { stat, readBlob, write, mkdir } from "../../../../sdk/system/files.ts";
-import { emit as busEmit } from "../../../../sdk/system/bus.ts";
+import { stat, readBlob, write, mkdir } from "../../../sdk/system/files.ts";
+import { emit as busEmit } from "../../../sdk/system/bus.ts";
 
 export const SUBS_PATH = "/Home/Library/Beacon/subscriptions.json";
 const DIR = "/Home/Library/Beacon";

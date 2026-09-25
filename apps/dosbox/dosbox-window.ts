@@ -12,14 +12,14 @@
 // Launched from the Start menu it mounts a persistent C: drive that is a LIVE
 // VFSFS view of /Home/Library/DOS: the emulator runs in a worker and its guest
 // FS syscalls are serviced synchronously against YoreFS over a SharedArrayBuffer
-// (js/apps/dosbox/engine.ts), so writes stream straight through — no bulk copy,
+// (apps/dosbox/engine.ts), so writes stream straight through — no bulk copy,
 // no two-way mirror. Opened on a DOS program it instead boots a transient C: with
 // just that file mounted — no write-through. DOSBox's wasm is single-instance, so
 // any (re)boot tears down the live session and spawns a fresh worker + a fresh
 // retained Canvas in the same window (OffscreenCanvas transfer can't be reused,
 // so a reboot always gets a fresh Canvas).
 
-import { readBlob } from "../../../sdk/system/files.ts";
+import { readBlob } from "../../sdk/system/files.ts";
 import {
   Box,
   Canvas,
@@ -28,9 +28,9 @@ import {
   hexColor as hex,
   rgbColor as rgb,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import type { DosProgram as BootProgram } from "./engine.ts";
-import { isBootCancelled } from "../../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
+import { isBootCancelled } from "../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
 
 export interface DosboxDriver {
   /** Start-menu launch / re-show: boot (or focus) the persistent C: drive. */

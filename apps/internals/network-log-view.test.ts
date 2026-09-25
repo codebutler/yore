@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { Box } from "../../../sdk/gui/toolkit.ts";
-import { signal } from "../../../sdk/std/signal.ts";
-import { RetainedScene } from "../../../sdk/platform/renderer/retained-scene.ts";
-import { SceneLayout } from "../../../sdk/platform/renderer/scene-layout.ts";
+import { Box } from "../../sdk/gui/toolkit.ts";
+import { signal } from "../../sdk/std/signal.ts";
+import { RetainedScene } from "../../sdk/platform/renderer/retained-scene.ts";
+import { SceneLayout } from "../../sdk/platform/renderer/scene-layout.ts";
 import { buildNetworkLogList } from "./network-log-view.ts";
 import type { NetLogEvent } from "./store.ts";
 

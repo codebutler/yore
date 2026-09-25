@@ -1,7 +1,7 @@
 // macVolumeBacking — the sidecar-aware SyncVfs backing behind Executor's /mac
 // volume (docs/vfs-sync-api-plan.md § Executor). It is the per-guest half of
 // the servicer's layer ③: the worker-hosted engine's VFSFS mounts (Strategy A
-// — createVfsFs over a futex SyncVfsClient, js/apps/executor/
+// — createVfsFs over a futex SyncVfsClient, apps/executor/
 // executor-worker.ts) issue synchronous FS ops over the futex transport; this
 // object services them against the real desktop VFS, synthesizing the
 // BasiliskII sidecar helper files the classic-Mac local volume reads natively.
@@ -26,16 +26,16 @@
 // headless and is bun-testable over a fake VFS — the same leaf-module discipline
 // as vfsSyncBacking. DOM-free: registered in tsconfig.nodom.json.
 
-import { normPath } from "../../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
+import { normPath } from "../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
 import {
   vfsSyncBacking,
   type VfsSyncBacking,
   type VfsBackingApi,
-} from "../../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
+} from "../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
 import {
   encodeFInfo,
   decodeFInfo,
-} from "../../../sdk/system/files/internal/plugins/classic-mac/basilisk-sidecars.ts";
+} from "../../sdk/system/files/internal/plugins/classic-mac/basilisk-sidecars.ts";
 
 /** Debounce before a guest-written sidecar folds into the owning record — long
  * enough to coalesce a chunked fork write into one `vfs.patch` (one version),

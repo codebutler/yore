@@ -16,13 +16,13 @@
 // its backing-store resolution, and the result displays here scaled to the
 // canvas's CSS box — "external" sizing.
 
-import { alertDialog } from "../../../sdk/system/dialog.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
 import {
   acquireSlot,
   releaseSlot,
   EngineBusyError,
-} from "../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
-import { isBootCancelled } from "../../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
+} from "../../sdk/lib/emscripten/internal/emscripten-slot.ts";
+import { isBootCancelled } from "../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
 import { bootEngine, shutdownEngine } from "./engine.ts";
 import {
   Box,
@@ -33,7 +33,7 @@ import {
   hexColor as hex,
   rgbColor as rgb,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 
 export interface ScummvmDriver {
   /** Start-menu launch / re-show: boot (or focus) the engine. */

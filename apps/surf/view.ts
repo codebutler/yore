@@ -47,17 +47,17 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   percent,
-} from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, effect } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
-import { createGeckoController } from "../../../sdk/lib/gecko/controller.ts";
-import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
-import { escapeHtml, wrapPageDoc } from "../../../sdk/lib/markdown.ts";
-import { getServers, onServersChanged, onReady } from "../../../sdk/system/web.ts";
-import { networkState } from "../../../sdk/system/yorenet.ts";
-import type { ReverseUrl } from "../../../sdk/lib/gecko/url.ts";
-import type { LocationChangeKind } from "../../../sdk/lib/gecko/poller.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { signal, computed, effect } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
+import { createGeckoController } from "../../sdk/lib/gecko/controller.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { escapeHtml, wrapPageDoc } from "../../sdk/lib/markdown.ts";
+import { getServers, onServersChanged, onReady } from "../../sdk/system/web.ts";
+import { networkState } from "../../sdk/system/yorenet.ts";
+import type { ReverseUrl } from "../../sdk/lib/gecko/url.ts";
+import type { LocationChangeKind } from "../../sdk/lib/gecko/poller.ts";
 import {
   buildGetFormUrl,
   fileUrlToVfs,

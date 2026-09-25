@@ -6,25 +6,25 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { APP_TABLE } from "../../../shell/app-table.ts";
-import { loadWrenLibrary, type WrenLibrary } from "../../../sdk/wren/language/library.ts";
-import { createWrenLanguageService } from "../../../sdk/wren/language/service.ts";
-import type { LangDiagnostic } from "../../../sdk/wren/language/types.ts";
-import type { AppsRegistry } from "../../../sdk/system/scripting/internal/dictionary-model.ts";
+import { APP_TABLE } from "../../shell/app-table.ts";
+import { loadWrenLibrary, type WrenLibrary } from "../../sdk/wren/language/library.ts";
+import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
+import type { LangDiagnostic } from "../../sdk/wren/language/types.ts";
+import type { AppsRegistry } from "../../sdk/system/scripting/internal/dictionary-model.ts";
 import {
   addControl,
   renameControl,
   setCode,
   setHandler,
-} from "../../../sdk/wren/runtime/form-model.ts";
+} from "../../sdk/wren/runtime/form-model.ts";
 import {
   blankProject,
   replaceForm,
   type ProjectDoc,
-} from "../../../sdk/wren/runtime/project-model.ts";
+} from "../../sdk/wren/runtime/project-model.ts";
 import { wrenchLanguageProvider } from "./language-provider.ts";
 
-const ROOT = join(import.meta.dir, "../../..");
+const ROOT = join(import.meta.dir, "../..");
 let library: WrenLibrary;
 beforeAll(async () => {
   library = await loadWrenLibrary(

@@ -3,11 +3,8 @@
 // (bun-tested leaf): URL formatting + learned-address picking only; the live
 // wiring (getPortAddrs polling, reach-policy reads/writes) lives in index.ts.
 
-import {
-  formatProxyNodeUrl,
-  sanitizeDnsLabel,
-} from "../../../sdk/system/vnet/internal/proxy/dns.ts";
-import type { AddrLearnEntry } from "../../../sdk/system/vnet/internal/addr-learn.ts";
+import { formatProxyNodeUrl, sanitizeDnsLabel } from "../../sdk/system/vnet/internal/proxy/dns.ts";
+import type { AddrLearnEntry } from "../../sdk/system/vnet/internal/addr-learn.ts";
 
 /** Everything the view renders for one running VM's Network section. */
 export interface VmNetInfo {

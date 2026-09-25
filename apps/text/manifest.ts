@@ -5,7 +5,7 @@ export const manifest = {
   icon: "px-file-text",
   fileIcon: "px-file-text",
   description: "Plain-text editor.",
-  help: "js/apps/text/help.md",
+  help: "apps/text/help.md",
   keywords: ["editor", "text", "txt", "notepad", "plain text", "code", "edit"],
   opens: ["txt"],
   // Default opener for plain-text `file` records. `opens` only matches the

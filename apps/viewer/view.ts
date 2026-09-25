@@ -38,8 +38,8 @@ import {
   type SelectOption,
   Box,
   SplitView,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView } from "../../sdk/gui/view.ts";
 
 export interface SearchMatchItem {
   k: number;

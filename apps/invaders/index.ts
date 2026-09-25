@@ -1,12 +1,12 @@
 // Invaders wallpaper entry. Visible windows form fleet walls + bullet
 // cover; player marches a fleet down toward the dock area.
 
-import * as ToyShellRaw from "../../../sdk/lib/toy-shell.ts";
+import * as ToyShellRaw from "../../sdk/lib/toy-shell.ts";
 import type {
   ToyGameHandle,
   ToyHost,
   ToyShellModule,
-} from "../../../sdk/lib/toy-shell/internal/types.ts";
+} from "../../sdk/lib/toy-shell/internal/types.ts";
 import { createGame } from "./game.ts";
 
 const ToyShell = ToyShellRaw as unknown as ToyShellModule;

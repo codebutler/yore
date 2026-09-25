@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 // Week/day timeline view — a 7- (or 1-) column hourly grid built as toolkit
 // widgets. Timed events are absolutely positioned blocks; all-day events sit
 // in a header strip above the timeline. Clicking empty space in a column
@@ -18,7 +18,7 @@ import {
   fr,
   px,
   type Widget,
-} from "../../../../sdk/gui/toolkit.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import {
   startOfWeek,
   addDays,
@@ -31,8 +31,8 @@ import {
 } from "../util/date.ts";
 import { categoryColor } from "../categories.ts";
 import { expandEvents } from "../recurrence.ts";
-import { openContextMenu } from "../../../../sdk/gui/menu.ts";
-import { now } from "../../../../sdk/std/time.ts";
+import { openContextMenu } from "../../../sdk/gui/menu.ts";
+import { now } from "../../../sdk/std/time.ts";
 import { brighten, type CalEvent } from "./common.ts";
 
 const HOUR_PX = 30;

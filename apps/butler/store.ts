@@ -8,10 +8,10 @@
 // both drive these signals. No module-level mutable state — createButlerStore()
 // builds a fresh instance per launch (the factory-closure rule).
 
-import { computed, signal, type ReadSignal, type Signal } from "../../../sdk/std/signal.ts";
+import { computed, signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { makeFreshChat } from "./storage.ts";
 import { statusLabelText } from "./butler-model.ts";
-import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 export interface ChatMessage {
   role: string;

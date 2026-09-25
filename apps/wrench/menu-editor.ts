@@ -24,15 +24,15 @@ import {
   type PropertySection,
   type PropertyValues,
   type TreeNode,
-} from "../../../sdk/gui/toolkit.ts";
-import { openContextMenu } from "../../../sdk/gui/menu.ts";
-import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
+import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import {
   menuChildren,
   menuTree,
   type MenuNode,
   type MenuPropKey,
-} from "../../../sdk/wren/runtime/menu-model.ts";
+} from "../../sdk/wren/runtime/menu-model.ts";
 import type { WrenchStore } from "./store.ts";
 
 export interface MenuEditorOptions {

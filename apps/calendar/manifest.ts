@@ -5,7 +5,7 @@ export const manifest = {
   icon: "px-calendar-2",
   description: "Calendar with events and reminders.",
   keywords: ["calendar", "schedule", "events", "dates", "agenda", "appointments", "ical"],
-  help: "js/apps/calendar/help.md",
+  help: "apps/calendar/help.md",
   module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. Store-backed:
@@ -49,7 +49,7 @@ export const manifest = {
         id: { type: "string", optional: true },
         event: { type: "record", optional: true },
       },
-      // Existing internal store topic (js/apps/calendar/store.js).
+      // Existing internal store topic (apps/calendar/store.js).
       topic: "yore.calendar.events.changed",
     },
   },

@@ -18,6 +18,6 @@ export const manifest = {
   // The standard P1 dump circulates as "tama.b"; .b is claimed as a
   // secondary opener only (too generic to default-route every .b file).
   secondaryOpens: [{ type: "file", ext: ["b"] }],
-  help: "js/apps/tama/help.md",
+  help: "apps/tama/help.md",
   module: () => import("./index.ts"),
 };

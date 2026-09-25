@@ -8,7 +8,7 @@
 // Guest geometry is published as plain values for window fitting; every
 // backend supplies a retained Canvas and native realization stays private.
 
-import { Box, Canvas } from "../../../../sdk/gui/toolkit.ts";
+import { Box, Canvas } from "../../../sdk/gui/toolkit.ts";
 
 import type { GuestDisplay } from "./backend-types.ts";
 

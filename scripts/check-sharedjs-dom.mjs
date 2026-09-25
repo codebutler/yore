@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Shared-js DOM RATCHET (#627 / #874).
 //
-// This checker covers ONLY shared code under js/** EXCEPT js/apps/** and
+// This checker covers ONLY shared code under js/** EXCEPT apps/** and
 // sdk/wren/runtime/** (both compiled without DOM by check-app-nodom)
 // (services, the window manager, the taskbar/desktop shell, VFS, dialogs, …).
 // App DOM is accounted separately by check-app-nodom.mjs. Shared code had no
@@ -52,7 +52,7 @@ const walk = (p) => {
     const full = join(p, e);
     if (statSync(full).isDirectory()) {
       // Gated by check-app-nodom (a real no-DOM compile), like the apps it serves.
-      if (["js/apps", "apps", "sdk/wren/runtime"].includes(relative(root, full))) continue;
+      if (["apps", "apps", "sdk/wren/runtime"].includes(relative(root, full))) continue;
       walk(full);
     } else if (/\.(js|ts|tsx)$/.test(full) && !/\.test\.(js|ts)$/.test(full)) {
       files.push(full);

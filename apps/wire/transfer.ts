@@ -9,7 +9,7 @@
 // click re-issues xfReq with { offset, length } so the uploader streams
 // only the missing tail.
 
-import { read as vfsRead, write as vfsWrite, uniqueName } from "../../../sdk/system/files.ts";
+import { read as vfsRead, write as vfsWrite, uniqueName } from "../../sdk/system/files.ts";
 import * as peerState from "./peer-state.ts";
 import * as library from "./library.ts";
 import * as partialsDb from "./partials-db.ts";

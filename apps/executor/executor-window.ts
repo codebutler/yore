@@ -4,7 +4,7 @@
 // `sdk/platform/` (dom.ts/canvas.ts) so this file never names a DOM type.
 //
 // Engine model (see vendor/executor/SOURCE.md): MODULARIZE + EXPORT_ES6 +
-// PROXY_TO_PTHREAD, hosted in a DEDICATED WORKER (js/apps/executor/
+// PROXY_TO_PTHREAD, hosted in a DEDICATED WORKER (apps/executor/
 // executor-worker.ts). The worker instantiates the module, so the worker is
 // the engine's "main runtime thread": every proxied FS syscall and SDL canvas
 // op lands there instead of on the desktop's main thread, and — because
@@ -34,8 +34,8 @@
 // layer; the old pc_vfs C bridge (libc-symbol overrides) is retired. Sidecar
 // (.finf/.rsrc) Mac metadata synthesizes from records in the backing.
 
-import { ensureVfsDir } from "../../../sdk/lib/wasm-fs.ts";
-import type * as VfsModuleNamespace from "../../../sdk/system/files.ts";
+import { ensureVfsDir } from "../../sdk/lib/wasm-fs.ts";
+import type * as VfsModuleNamespace from "../../sdk/system/files.ts";
 import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
 import {
   executorBootArgs,
@@ -51,16 +51,16 @@ import {
   type MacMount,
 } from "./mac-volume-servicer.ts";
 import { createMacTcpServicer, type MacTcpServicer } from "./mactcp-servicer.ts";
-import { getSharedNetProvider } from "../../../sdk/system/kernel/internal/wasi/net-backend.ts";
-import { DATA_OFFSET } from "../../../sdk/system/kernel/futex.ts";
-import { copyText, getClipboardText } from "../../../sdk/system/clipboard.ts";
-import { createPcmPlayer } from "../../../sdk/platform/audio.ts";
-import { workingArea } from "../../../sdk/system/windows/internal/index.ts";
-import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
-import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
-import { Box, Canvas, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
-import { postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
-import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+import { getSharedNetProvider } from "../../sdk/system/kernel/internal/wasi/net-backend.ts";
+import { DATA_OFFSET } from "../../sdk/system/kernel/futex.ts";
+import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
+import { createPcmPlayer } from "../../sdk/platform/audio.ts";
+import { workingArea } from "../../sdk/system/windows/internal/index.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
+import type { Dispose } from "../../sdk/platform/lifecycle.ts";
+import { Box, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";
+import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
 
 // The /yore futex ring's data region — the per-round read/write chunk cap for
 // the standalone SAB the worker's VFSFS root mount blocks on (the worker
@@ -262,7 +262,7 @@ export function createExecutorDriver(
   // The BasiliskII sidecar translation — a record's Mac xattrs
   // (macType/macCreator/finderFlags + forks.rsrc) crossing into the guest as
   // `.finf/<Name>` + `.rsrc/<Name>` helper files — lives in the servicer
-  // backing (js/apps/executor/mac-volume-backing.ts), SYNTHESIZED on read and
+  // backing (apps/executor/mac-volume-backing.ts), SYNTHESIZED on read and
   // folded on write.
 
   // ── SAB views for the rootless compositor ────────────────────────────────
@@ -463,7 +463,7 @@ export function createExecutorDriver(
   // already exists (fresh install ran first), children move over
   // individually and the emptied legacy folder is removed.
   async function migrateLegacyMacDir(): Promise<void> {
-    const vfs = await import("../../../sdk/system/files.ts");
+    const vfs = await import("../../sdk/system/files.ts");
     const legacy = await vfs.stat(LEGACY_USER_DIR).catch(() => null);
     if (!legacy || legacy.type !== "folder") return;
     const dest = await vfs.stat(USER_DIR).catch(() => null);
@@ -531,7 +531,7 @@ export function createExecutorDriver(
       // sure the Mac folder + the disk-image drop folder EXIST in the VFS (so
       // the drop folders are discoverable in Filer and the MacVolumes scan
       // finds them through the servicer).
-      const vfsMod: VfsModule = await import("../../../sdk/system/files.ts");
+      const vfsMod: VfsModule = await import("../../sdk/system/files.ts");
       await ensureVfsDir(USER_DIR).catch(() => {});
       await ensureVfsDir(DISKS_DIR).catch(() => {});
 

@@ -2,9 +2,9 @@
 // launcher/player behind a closed renderer capability; this file owns only
 // file-picker and VFS coordination.
 
-import { readBlob } from "../../../sdk/system/files.ts";
-import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
-import type { Wasm4Console } from "../../../sdk/gui/toolkit.ts";
+import { readBlob } from "../../sdk/system/files.ts";
+import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
+import type { Wasm4Console } from "../../sdk/gui/toolkit.ts";
 
 interface CartEntry {
   readonly path: string;

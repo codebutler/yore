@@ -13,11 +13,11 @@ import {
   add as addTray,
   remove as removeTray,
   update as updateTray,
-} from "../../../sdk/system/tray.ts";
+} from "../../sdk/system/tray.ts";
 import { onChange, getAllSync, loadAll } from "./store.ts";
 import { isDue, toDateStr, addDays } from "./dates.ts";
-import { now } from "../../../sdk/std/time.ts";
-import { setTasksDueToday } from "../../../sdk/system/awareness/internal/awareness-state.ts";
+import { now } from "../../sdk/std/time.ts";
+import { setTasksDueToday } from "../../sdk/system/awareness/internal/awareness-state.ts";
 
 export interface TasksTray {
   /** Put the icon in the tray and start counting (once per instance). */

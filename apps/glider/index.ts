@@ -7,7 +7,7 @@
 // Mirrors the Pinball toolkit port. The window is fixed-size (noResize/
 // noMaximize).
 
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildGliderView, type GliderView } from "./view.ts";
 import { createGliderDriver, type GliderDriver } from "./glider-window.ts";
 

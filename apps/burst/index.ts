@@ -17,23 +17,23 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
-} from "../../../sdk/system/files.ts";
-import { followById } from "../../../sdk/system/files/follow.ts";
-import { showWindowGroup, hideWindowGroup } from "../../../sdk/system/windows.ts";
-import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
+} from "../../sdk/system/files.ts";
+import { followById } from "../../sdk/system/files/follow.ts";
+import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
+import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import {
   floatDockPanel,
   mountToolkitInstanceWindow,
   mountToolkitWindow,
   onAppWindowClose,
-} from "../../../sdk/system/windows/toolkit-app.ts";
+} from "../../sdk/system/windows/toolkit-app.ts";
 import {
   buildDocumentHistoryPanel,
   setDocumentHistoryHost,
-} from "../../../sdk/system/documents/internal/document-history.ts";
-import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
-import { makeShareInfo } from "../../../sdk/net/yorelink/share.ts";
-import { buildJoinUrl } from "../../../sdk/net/yorelink/invite.ts";
+} from "../../sdk/system/documents/internal/document-history.ts";
+import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
+import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { buildBurstView, type BurstViewHandle, type BurstViewOpts } from "./view.ts";
 import {
   createBurstDriver,
@@ -48,12 +48,12 @@ import type * as Share from "./share.ts";
 import {
   getWindowInstance,
   setWindowInstance,
-} from "../../../sdk/system/windows/internal/window-instance.ts";
+} from "../../sdk/system/windows/internal/window-instance.ts";
 import {
   setWindowHistory,
   setWindowRevert,
-} from "../../../sdk/system/windows/internal/window-policy-state.ts";
-import { installAuxiliaryTitleMenu, type DocumentCfg } from "../../../sdk/system/documents.ts";
+} from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { installAuxiliaryTitleMenu, type DocumentCfg } from "../../sdk/system/documents.ts";
 import { DOC_MAX_SIZE, DOC_MIN_SIZE } from "./model.ts";
 
 // burst-window.ts's `BurstShareModule`/`BurstEntry` and share.ts's own
@@ -316,8 +316,7 @@ export function create() {
 
   async function openUrl(url: unknown): Promise<void> {
     if (!(url instanceof URL)) return;
-    const { parseJoinParams, roomIdForSecret } =
-      await import("../../../sdk/net/yorelink/invite.ts");
+    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
     const params = parseJoinParams(url);
     if (!params) return;
     const roomId = await roomIdForSecret(params.secret);
@@ -351,7 +350,7 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
-      const { restoreDrafts, createDraft } = await import("../../../sdk/system/documents.ts");
+      const { restoreDrafts, createDraft } = await import("../../sdk/system/documents.ts");
       if (liveBursts().length === 0) {
         const opened = await restoreDrafts(burstDocumentCfg);
         if (opened > 0) return;

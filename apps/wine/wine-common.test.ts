@@ -158,7 +158,7 @@ describe("augmentSiblingsWithRuntimeDlls", () => {
     const path = "/tmp/wine-bins/wordpad.exe";
     if (!existsSync(path)) return;
     const exeBytes = new Uint8Array(readFileSync(path));
-    const runtimeDllBase = new URL("../../../vendor/wine-runtime/", import.meta.url).href;
+    const runtimeDllBase = new URL("../../vendor/wine-runtime/", import.meta.url).href;
     const siblings = await augmentSiblingsWithRuntimeDlls({
       exeBytes,
       siblings: [],

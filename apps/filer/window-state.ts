@@ -2,7 +2,7 @@
 // platform window handle instead of storing private expandos on the renderer's
 // host element.
 
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 
 export interface FilerWindowState {
   currentId: string | null;

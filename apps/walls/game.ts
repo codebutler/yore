@@ -9,9 +9,9 @@
 // Windowed-app host: no obstacles — the playfield is the bare interior
 // of the yore-window, just balls bouncing in a rectangle.
 
-import type { ToyHost, CreateGameOpts } from "../../../sdk/lib/toy-shell/internal/types.ts";
-import type { KeySample, PointerSample } from "../../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
+import type { ToyHost, CreateGameOpts } from "../../sdk/lib/toy-shell/internal/types.ts";
+import type { KeySample, PointerSample } from "../../sdk/platform/input.ts";
+import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 
 const CELL = 10;
 const BALL_R = 6;

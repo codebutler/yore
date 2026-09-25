@@ -19,7 +19,7 @@ export const manifest = {
     "editor",
   ],
   opens: ["image"],
-  help: "js/apps/brush/help.md",
+  help: "apps/brush/help.md",
   creates: [
     {
       label: "Image",

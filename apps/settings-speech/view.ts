@@ -6,8 +6,8 @@
 // this window is a view onto them, so Text's Voice submenu and this panel
 // stay in sync.
 
-import { signal, computed } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Label,
@@ -19,8 +19,8 @@ import {
   Icon,
   FormRow,
   foregroundColor as fg,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   createVoice,
   preferredEngine,
@@ -29,16 +29,13 @@ import {
   setPreferredRate,
   RATE_MIN,
   RATE_MAX,
-} from "../../../sdk/system/speech.ts";
-import {
-  groupedEngines,
-  DEFAULT_ENGINE,
-} from "../../../sdk/system/speech/internal/voices/index.ts";
+} from "../../sdk/system/speech.ts";
+import { groupedEngines, DEFAULT_ENGINE } from "../../sdk/system/speech/internal/voices/index.ts";
 import {
   ALERT_PHRASES,
   alertPrefs,
   setAlertPrefs,
-} from "../../../sdk/system/speech/internal/alerts.ts";
+} from "../../sdk/system/speech/internal/alerts.ts";
 
 const SAMPLE_SENTENCE = "This is the system voice. The quick brown fox jumps over the lazy dog.";
 // The classic panel's discrete delay stops, as slider indexes.

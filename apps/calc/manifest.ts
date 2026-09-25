@@ -11,7 +11,7 @@ export const manifest = {
   icon: "px-calculator",
   description: "Calculator.",
   keywords: ["calculator", "math", "arithmetic", "compute", "numbers", "add", "subtract"],
-  help: "js/apps/calc/help.md",
+  help: "apps/calc/help.md",
   module: () => import("./index.ts"),
 
   // Scriptable surface — verb names/descriptions here; the Zod arg SCHEMAS and

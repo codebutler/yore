@@ -19,7 +19,7 @@
 // SmolLM2 was the awkward middle (too big for phones, too weak vs.
 // the 3B); Phi never produced replies that felt as on-brand as Llama
 // at the same ~2 GB tier.
-import { isMobileUserAgent } from "../../../sdk/platform/system-info.ts";
+import { isMobileUserAgent } from "../../sdk/platform/system-info.ts";
 
 export interface ButlerModel {
   id: string;

@@ -14,14 +14,14 @@
 // settled geometry, and lifecycle. No native frame identity crosses into the
 // app layer.
 
-import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
-import { on as busOn, emit as busEmit } from "../../../sdk/system/bus.ts";
-import { TOPIC_WINDOWS_CHANGED } from "../../../sdk/system/windows/internal/index.ts";
-import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
-import { viewport } from "../../../sdk/platform/viewport.ts";
-import { prefersDarkMode, onColorSchemeChange } from "../../../sdk/platform/preferences.ts";
-import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
-import { type ThemeColor, type Window } from "../../../sdk/gui/toolkit.ts";
+import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
+import { on as busOn, emit as busEmit } from "../../sdk/system/bus.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { viewport } from "../../sdk/platform/viewport.ts";
+import { prefersDarkMode, onColorSchemeChange } from "../../sdk/platform/preferences.ts";
+import type { Dispose } from "../../sdk/platform/lifecycle.ts";
+import { type ThemeColor, type Window } from "../../sdk/gui/toolkit.ts";
 import { TITLEBAR_H, DEFAULT_W, DEFAULT_H } from "./store.ts";
 import { paperPalette, PAPER_LINE } from "./colors.ts";
 import { applyStickyPin } from "./pin-policy.ts";

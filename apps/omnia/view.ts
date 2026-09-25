@@ -36,11 +36,11 @@ import {
   foregroundColor as fg,
   transparentColor as transparent,
   windowColor as bgWindow,
-} from "../../../sdk/gui/toolkit.ts";
-import { computed, signal } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { computed, signal } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import {
   LETTERS,
   buildSections,
@@ -49,7 +49,7 @@ import {
   type Entry,
   type Section,
 } from "./sections.ts";
-import { CancelError } from "../../../sdk/system/packages.ts";
+import { CancelError } from "../../sdk/system/packages.ts";
 import { createReaderHost } from "./reader-host.ts";
 import { createOmniaContent, homeSplashHtml } from "./content.ts";
 import {

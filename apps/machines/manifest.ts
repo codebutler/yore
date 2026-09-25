@@ -20,6 +20,6 @@ export const manifest = {
     "riscv",
     "os",
   ],
-  help: "js/apps/machines/help.md",
+  help: "apps/machines/help.md",
   module: () => import("./index.ts"),
 };

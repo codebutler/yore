@@ -44,8 +44,8 @@ import {
   type WineExports,
 } from "../wine-common.ts";
 import { wrapLiveFs, type LiveGuestFs, type LiveFsHandle } from "../live-fs.ts";
-import { SyncVfsClient } from "../../../../sdk/system/kernel/futex.ts";
-import { watchCanvasCommits } from "../../../../sdk/platform/worker-canvas-commits.ts";
+import { SyncVfsClient } from "../../../sdk/system/kernel/futex.ts";
+import { watchCanvasCommits } from "../../../sdk/platform/worker-canvas-commits.ts";
 import {
   SyncSockClient,
   FIONBIO,

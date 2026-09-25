@@ -42,7 +42,7 @@ export const manifest = {
     "deploy",
     "host",
   ],
-  help: "js/apps/settings-yorenet/help.md",
+  help: "apps/settings-yorenet/help.md",
   module: () => import("./index.ts"),
 
   // Guest IPv6 bridge — data eager, handlers lazy (sdk/system/vnet/internal/proxy/). Moved
@@ -51,6 +51,6 @@ export const manifest = {
     identity: "yore",
     listen: [{ port: 80, protocol: "http" }],
     dns: { zone: "yore.internal" },
-    module: () => import("../../../sdk/system/web/internal/proxy.ts"),
+    module: () => import("../../sdk/system/web/internal/proxy.ts"),
   },
 };

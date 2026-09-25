@@ -4,8 +4,8 @@
 // tic80-window.ts composes the retained Canvas and overlays into that host and
 // drives boot/reboot + the live VFS lifecycle.
 
-import { Box, hexColor as hex, type Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { Box, hexColor as hex, type Window } from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
 export interface Tic80View {
   root: Window;

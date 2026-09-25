@@ -9,7 +9,7 @@ import {
   intersection,
   difference,
   xor,
-} from "../../../vendor/polygon-clipping/polygon-clipping.mjs";
+} from "../../vendor/polygon-clipping/polygon-clipping.mjs";
 import { bbox, allocId, defaultFill, defaultStroke } from "./model.ts";
 import type { BurstObj, BurstDoc } from "./burst-types.ts";
 

@@ -32,7 +32,7 @@ export const manifest = {
     "pinball",
   ],
   openExts: ["exe", "scr", "hlp"],
-  help: "js/apps/wine/help.md",
+  help: "apps/wine/help.md",
   // Wine 11 + wineyore.drv root FS for the BoxedWine engine (ensurePackageBlob).
   // Add/Remove Programs lists it under Wine; boot installs via the Setup wizard.
   packages: ["boxedwine-fs"],

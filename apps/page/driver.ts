@@ -14,20 +14,15 @@
 // find panel and float popover, which used to be styled from here too, are
 // toolkit widgets now (find.ts / float.ts) and carry their own fluent styles.
 
-import { createHistory, type HistoryLabel } from "../../../sdk/lib/history.ts";
-import { markDocumentEdited, type DocWin } from "../../../sdk/system/documents.ts";
-import { setDocumentContext } from "../../../sdk/system/awareness/internal/awareness-state.ts";
-import { readById, writeById, isWritablePath } from "../../../sdk/system/files.ts";
-import {
-  parseSchemeUrl,
-  hasScheme,
-  dispatchUrl,
-  fromExternalLink,
-} from "../../../sdk/system/urls.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import { notify } from "../../../sdk/system/notify.ts";
-import { readSystemClipboard } from "../../../sdk/system/clipboard.ts";
-import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
+import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
+import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
+import { setDocumentContext } from "../../sdk/system/awareness/internal/awareness-state.ts";
+import { readById, writeById, isWritablePath } from "../../sdk/system/files.ts";
+import { parseSchemeUrl, hasScheme, dispatchUrl, fromExternalLink } from "../../sdk/system/urls.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { notify } from "../../sdk/system/notify.ts";
+import { readSystemClipboard } from "../../sdk/system/clipboard.ts";
+import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
 import {
   Box,
   Button,
@@ -37,10 +32,10 @@ import {
   type RichTextEditor,
   type RichTextFormatCommand,
   type RichTextRange,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import type { PageViewHandle } from "./view.ts";
-import { createWindowInstanceKey } from "../../../sdk/system/windows/internal/window-instance.ts";
-import { isWindowDocumentEdited } from "../../../sdk/system/windows/internal/window-policy-state.ts";
+import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
+import { isWindowDocumentEdited } from "../../sdk/system/windows/internal/window-policy-state.ts";
 import {
   SAVE_DEBOUNCE_MS,
   countDoc,
@@ -238,7 +233,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   async function insertFancyText(): Promise<void> {
     const saved = surface.selection();
     const { openFancyTextPicker, renderFancyTextMarkup } =
-      await import("../../../sdk/lib/fancytext.ts");
+      await import("../../sdk/lib/fancytext.ts");
     const result = await openFancyTextPicker({ initialText: "", initialStyle: null }, entry.win);
     if (!result) {
       surface.focus();
@@ -254,7 +249,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
 
   async function insertClipart(): Promise<void> {
     const saved = surface.selection();
-    const { openClipartPicker } = await import("../../../sdk/lib/clipart.ts");
+    const { openClipartPicker } = await import("../../sdk/lib/clipart.ts");
     const result = await openClipartPicker(entry.win);
     if (!result) {
       surface.focus();
@@ -580,7 +575,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     if (e?.double) {
       if (e.kind !== "fancytext") return;
       const { openFancyTextPicker, renderFancyTextMarkup } =
-        await import("../../../sdk/lib/fancytext.ts");
+        await import("../../sdk/lib/fancytext.ts");
       const result = await openFancyTextPicker(
         {
           initialText: surface.embedAttr(e.id, "data-text") || "",

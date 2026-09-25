@@ -11,8 +11,8 @@
 import {
   registerLayer,
   type GridDrawState,
-} from "../../../sdk/system/wallpaper/internal/canvas-grid.ts";
-import { rgbColor } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const STEP_HZ = 14;
 const MAX_PIPES = 5;

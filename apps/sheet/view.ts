@@ -25,7 +25,7 @@ import {
   type ShareStatusInfo,
   type Window,
   Box,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import { STRUCTURE_COMMANDS, type SheetAxis, type SheetStructureKind } from "./structure.ts";
 
 // Style/format buttons: [id, glyph, tooltip]. `id` is both the dispatch command

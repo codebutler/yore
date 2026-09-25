@@ -21,14 +21,14 @@ import {
   rgbColor as rgb,
   viewportWidth,
   type CanvasPrimitive,
-} from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, effect } from "../../../sdk/std/signal.ts";
-import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { signal, computed, effect } from "../../sdk/std/signal.ts";
+import { prefersDark } from "../../sdk/gui/color-scheme.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { buildMonthGrid } from "./month-grid.ts";
-import { now } from "../../../sdk/std/time.ts";
-import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
+import { now } from "../../sdk/std/time.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 
 const MONTHS = [
   "January",

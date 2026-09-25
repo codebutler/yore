@@ -1,11 +1,11 @@
-// Small synth sounds via Tone.js. Loader mirrors js/apps/buzz/sounds.js:
+// Small synth sounds via Tone.js. Loader mirrors apps/buzz/sounds.js:
 // multi-CDN fallback, all sounds silently no-op if the import fails.
 //
 // Respects tab visibility (don't beep at background tabs) and the global
 // audio module's mute/volume so the pet honours the player's mute toggle.
 
-import { isTabHidden } from "../../../sdk/platform/tab.ts";
-import { isMuted, getMasterVolume } from "../../../sdk/system/audio.ts";
+import { isTabHidden } from "../../sdk/platform/tab.ts";
+import { isMuted, getMasterVolume } from "../../sdk/system/audio.ts";
 
 // Minimal structural view of the vendored Tone.js surface this module uses.
 // The vendored bundle is untyped; every synth node here shares one shape.
@@ -28,7 +28,7 @@ let TonePromise: Promise<ToneModule | null> | null = null;
 function getTone() {
   if (TonePromise) return TonePromise;
   // Vendored Tone.js (issue #72) — local bundle, no CDN.
-  const candidates = [new URL("../../../vendor/tone/tone.mjs", import.meta.url).href];
+  const candidates = [new URL("../../vendor/tone/tone.mjs", import.meta.url).href];
   TonePromise = (async () => {
     let lastErr;
     for (const url of candidates) {

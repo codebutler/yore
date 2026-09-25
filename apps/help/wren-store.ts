@@ -9,12 +9,12 @@
 // language guide are authored markdown under docs/wren/ (see SOURCE.md
 // there); sdk/wren/reference.ts joins the two.
 
-import { listDictionaries } from "../../../sdk/system/scripting/dictionary.ts";
-import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../sdk/wren/stdlib-files.ts";
-import { GENERATED_MODULES } from "../../../sdk/wren/generated/index.ts";
-import { bindingClass } from "../../../sdk/wren/bindings/model.ts";
-import type { ClassDesc, ServiceDesc, ValueDesc } from "../../../sdk/wren/bindings/define.ts";
-import type { ObjectModelClass } from "../../../sdk/system/scripting/internal/object-model-doc.ts";
+import { listDictionaries } from "../../sdk/system/scripting/dictionary.ts";
+import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../sdk/wren/stdlib-files.ts";
+import { GENERATED_MODULES } from "../../sdk/wren/generated/index.ts";
+import { bindingClass } from "../../sdk/wren/bindings/model.ts";
+import type { ClassDesc, ServiceDesc, ValueDesc } from "../../sdk/wren/bindings/define.ts";
+import type { ObjectModelClass } from "../../sdk/system/scripting/internal/object-model-doc.ts";
 import {
   CORE_CLASSES,
   DESKTOP_CLASSES,
@@ -27,7 +27,7 @@ import {
   parseClassDoc,
   parseWrenClasses,
   type WrenClass,
-} from "../../../sdk/wren/reference.ts";
+} from "../../sdk/wren/reference.ts";
 
 /** The language guide, in reading order. `keywords` feed the Index, so a
  *  reader who types "interpolation" lands on Strings. */

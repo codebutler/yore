@@ -6,10 +6,10 @@
 // the resume toast. (The old solitaire-window.ts DOM driver is absorbed —
 // the widget owns every element.)
 
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
-import { notify, type Notification } from "../../../sdk/system/notify.ts";
-import { makeHistory } from "../../../sdk/lib/cards/history.ts";
-import { isMuted, setMuted, play as sfx } from "../../../sdk/lib/cards/sfx.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import { notify, type Notification } from "../../sdk/system/notify.ts";
+import { makeHistory } from "../../sdk/lib/cards/history.ts";
+import { isMuted, setMuted, play as sfx } from "../../sdk/lib/cards/sfx.ts";
 import {
   getMeta,
   setMeta,
@@ -17,7 +17,7 @@ import {
   setState,
   recordWin,
   recordLoss,
-} from "../../../sdk/lib/cards/persist.ts";
+} from "../../sdk/lib/cards/persist.ts";
 import { GAME_ORDER, GAME_LABELS, isGameId, cycleDifficulty, formatStatsValue } from "./store.ts";
 import { buildSolitaireView, type SolitaireView, type StatsRow } from "./view.ts";
 import * as klondike from "./games/klondike.ts";

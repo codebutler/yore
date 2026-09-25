@@ -3,8 +3,8 @@
 // widget, VFS, or DOM here (bun-testable leaf per the toolkit rule); the view
 // consumes these, index.ts drives them.
 
-import { mdToHtml, wrapMarkdownHtml } from "../../../sdk/lib/markdown.ts";
-import type { CodeEditorLanguage } from "../../../sdk/platform/renderer/types.ts";
+import { mdToHtml, wrapMarkdownHtml } from "../../sdk/lib/markdown.ts";
+import type { CodeEditorLanguage } from "../../sdk/platform/renderer/types.ts";
 
 // Editor/preview split, stored as the editor's fraction of the row width so it
 // adapts to window resizes. Shared across all preview windows (the SplitView

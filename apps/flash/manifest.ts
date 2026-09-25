@@ -20,6 +20,6 @@ export const manifest = {
   ],
   openExts: ["swf"],
   secondaryOpens: [{ type: "file", ext: ["spl"] }],
-  help: "js/apps/flash/help.md",
+  help: "apps/flash/help.md",
   module: () => import("./index.ts"),
 };

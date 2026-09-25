@@ -17,60 +17,49 @@ import {
   mkdir as vfsMkdir,
   readBlob as vfsReadBlob,
   isWritablePath,
-} from "../../../sdk/system/files.ts";
-import { followById } from "../../../sdk/system/files/follow.ts";
-import { YoreError } from "../../../sdk/std/errors.ts";
-import {
-  showWindowGroup,
-  hideWindowGroup,
-  destroyWindowGroup,
-} from "../../../sdk/system/windows.ts";
-import { on as busOn } from "../../../sdk/system/bus.ts";
-import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
+} from "../../sdk/system/files.ts";
+import { followById } from "../../sdk/system/files/follow.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
+import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
+import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import {
   frontmostAppWindow,
   mountToolkitInstanceWindow,
   mountToolkitWindow,
   onAppWindowClose,
-} from "../../../sdk/system/windows/toolkit-app.ts";
-import type { MenuItem } from "../../../sdk/gui/menu.ts";
-import {
-  markDocumentEdited,
-  type DocWin,
-  type DocumentCfg,
-} from "../../../sdk/system/documents.ts";
+} from "../../sdk/system/windows/toolkit-app.ts";
+import type { MenuItem } from "../../sdk/gui/menu.ts";
+import { markDocumentEdited, type DocWin, type DocumentCfg } from "../../sdk/system/documents.ts";
 import {
   clearDocumentContext,
   setDocumentContext,
-} from "../../../sdk/system/awareness/internal/awareness-state.ts";
-import { TOPIC_WINDOWS_CHANGED } from "../../../sdk/system/windows/internal/index.ts";
+} from "../../sdk/system/awareness/internal/awareness-state.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
 import * as share from "./share.ts";
 import {
   createVoice,
   preferredEngine,
   preferredRate,
   setPreferredEngine,
-} from "../../../sdk/system/speech.ts";
-import {
-  groupedEngines,
-  DEFAULT_ENGINE,
-} from "../../../sdk/system/speech/internal/voices/index.ts";
-import { splitSpeechChunks } from "../../../sdk/system/speech/internal/chunk.ts";
-import { makeShareInfo } from "../../../sdk/net/yorelink/share.ts";
-import { buildJoinUrl } from "../../../sdk/net/yorelink/invite.ts";
-import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
+} from "../../sdk/system/speech.ts";
+import { groupedEngines, DEFAULT_ENGINE } from "../../sdk/system/speech/internal/voices/index.ts";
+import { splitSpeechChunks } from "../../sdk/system/speech/internal/chunk.ts";
+import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
+import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
+import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import {
   createWindowInstanceKey,
   getWindowInstance,
   setWindowInstance,
-} from "../../../sdk/system/windows/internal/window-instance.ts";
+} from "../../sdk/system/windows/internal/window-instance.ts";
 import {
   isWindowDocumentEdited,
   setWindowHistory,
   setWindowRevert,
-} from "../../../sdk/system/windows/internal/window-policy-state.ts";
-import { editorHistory } from "../../../sdk/lib/history.ts";
-import { storage } from "../../../sdk/system/prefs/app-state.ts";
+} from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { editorHistory } from "../../sdk/lib/history.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
 import {
   SAVE_DEBOUNCE_MS,
@@ -169,7 +158,7 @@ export function create() {
       async build(win: WinHandle, format: string) {
         const text = getWindowInstance(win, textWindowInstanceKey)?.view.editor.getValue() ?? "";
         if (format === "md") return text; // already plain text / markdown
-        const { pdfFromText } = await import("../../../sdk/platform/vendors/pdf-export.ts");
+        const { pdfFromText } = await import("../../sdk/platform/vendors/pdf-export.ts");
         return pdfFromText(text);
       },
     },
@@ -293,7 +282,7 @@ export function create() {
     let target = path;
     if (!target) {
       // Cold launch: restore every persisted draft as its own window.
-      const { restoreDrafts, createDraft } = await import("../../../sdk/system/documents.ts");
+      const { restoreDrafts, createDraft } = await import("../../sdk/system/documents.ts");
       if (getAllInstanceWindows("text").length === 0) {
         const opened = await restoreDrafts(textDocumentCfg);
         if (opened > 0) return;
@@ -717,8 +706,7 @@ export function create() {
   async function openUrl(url: unknown): Promise<void> {
     const u = url instanceof URL ? url : null;
     if (!u) return;
-    const { parseJoinParams, roomIdForSecret } =
-      await import("../../../sdk/net/yorelink/invite.ts");
+    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
     const params = parseJoinParams(u);
     if (!params) return;
     const roomId = await roomIdForSecret(params.secret);
@@ -795,7 +783,7 @@ export function create() {
 
   async function newDoc(args: { text?: string } = {}): Promise<string> {
     bindLifecycleListeners();
-    const { createDraft } = await import("../../../sdk/system/documents.ts");
+    const { createDraft } = await import("../../sdk/system/documents.ts");
     const target = await createDraft(textDocumentCfg);
     await show(target);
     const text = typeof args.text === "string" ? args.text : "";

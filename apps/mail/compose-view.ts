@@ -17,9 +17,9 @@ import {
   foregroundColor as fg,
   inputColor as bgInput,
   windowColor as bgWindow,
-} from "../../../sdk/gui/toolkit.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountView } from "../../sdk/gui/view.ts";
 
 export interface ComposeViewOpts {
   onPickRecipient: (bounds: { left: number; bottom: number }) => void;

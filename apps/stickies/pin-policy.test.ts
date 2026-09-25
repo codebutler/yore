@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { Window } from "../../../sdk/gui/toolkit.ts";
-import { RecordingRenderer } from "../../../sdk/gui/widget-kernel.ts";
-import { isTaskbarLead } from "../../../shell/taskbar/window-identity.ts";
+import { Window } from "../../sdk/gui/toolkit.ts";
+import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
+import { isTaskbarLead } from "../../shell/taskbar/window-identity.ts";
 import { applyStickyPin, stickyPinFlags } from "./pin-policy.ts";
 
 test("stickyPinFlags pairs pin state with task-button visibility", () => {

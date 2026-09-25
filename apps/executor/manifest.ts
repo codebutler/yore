@@ -24,7 +24,7 @@ export const manifest = {
     "emulator",
     "apple",
   ],
-  help: "js/apps/executor/help.md",
+  help: "apps/executor/help.md",
   // "Open With ▸" candidates: classic Mac software containers and disk
   // images. Default routing comes from the classic-mac VFS plugin's
   // detection (openWith) / folded records' creator — this list only

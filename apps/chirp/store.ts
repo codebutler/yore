@@ -8,10 +8,10 @@
 // No module-level mutable state: `createChirpStore()` builds a fresh instance
 // per app launch (the factory-closure rule), so a re-launch starts clean.
 
-import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/std/signal.ts";
-import { current } from "../../../sdk/system/identity.ts";
-import { now } from "../../../sdk/std/time.ts";
-import { identiconSvg } from "../../../sdk/std/identicon.ts";
+import { computed, type ReadSignal, signal, type Signal } from "../../sdk/std/signal.ts";
+import { current } from "../../sdk/system/identity.ts";
+import { now } from "../../sdk/std/time.ts";
+import { identiconSvg } from "../../sdk/std/identicon.ts";
 import { likedBy, likesFor, repliesTo, repostsFor, topLevelPosts } from "./service/interactions.ts";
 import { notificationsFor, unreadCount } from "./service/notifications.ts";
 import { matchesQuery, parseHashtags } from "./service/protocol.ts";
@@ -368,7 +368,7 @@ export function createChirpStore(): ChirpStore {
         if (url) return url;
         try {
           const { resolveMediaDisplayUrl } =
-            await import("../../../sdk/system/nostr/internal/media-url.ts");
+            await import("../../sdk/system/nostr/internal/media-url.ts");
           url = await resolveMediaDisplayUrl(picture);
           avatarUrlCache.set(picture, url);
           return url;

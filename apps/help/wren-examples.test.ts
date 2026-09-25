@@ -23,24 +23,24 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { createTestVM, tick } from "../../../sdk/wren/test-vm.ts";
-import { implement, stub } from "../../../sdk/wren/bindings/define.ts";
-import { generatedDocs } from "../../../sdk/wren/reference.ts";
-import { Prefs } from "../../../sdk/wren/generated/system/prefs/Prefs.ts";
-import { Clipboard } from "../../../sdk/wren/generated/system/clipboard/Clipboard.ts";
-import { Dialog } from "../../../sdk/wren/generated/system/dialog/Dialog.ts";
-import { ProgressDialog } from "../../../sdk/wren/generated/system/dialog/ProgressDialog.ts";
-import { Identity } from "../../../sdk/wren/generated/system/identity/Identity.ts";
-import { Notify } from "../../../sdk/wren/generated/system/notify/Notify.ts";
-import { Notification } from "../../../sdk/wren/generated/system/notify/Notification.ts";
-import { ProgressNotification } from "../../../sdk/wren/generated/system/notify/ProgressNotification.ts";
-import { App } from "../../../sdk/wren/generated/system/scripting/apps/App.ts";
-import { Win } from "../../../sdk/wren/generated/system/scripting/apps/Win.ts";
-import { VFS } from "../../../sdk/wren/generated/system/files/VFS.ts";
-import { VfsWriter } from "../../../sdk/wren/generated/system/files/VfsWriter.ts";
-import { VfsWatch } from "../../../sdk/wren/generated/system/files/VfsWatch.ts";
+import { createTestVM, tick } from "../../sdk/wren/test-vm.ts";
+import { implement, stub } from "../../sdk/wren/bindings/define.ts";
+import { generatedDocs } from "../../sdk/wren/reference.ts";
+import { Prefs } from "../../sdk/wren/generated/system/prefs/Prefs.ts";
+import { Clipboard } from "../../sdk/wren/generated/system/clipboard/Clipboard.ts";
+import { Dialog } from "../../sdk/wren/generated/system/dialog/Dialog.ts";
+import { ProgressDialog } from "../../sdk/wren/generated/system/dialog/ProgressDialog.ts";
+import { Identity } from "../../sdk/wren/generated/system/identity/Identity.ts";
+import { Notify } from "../../sdk/wren/generated/system/notify/Notify.ts";
+import { Notification } from "../../sdk/wren/generated/system/notify/Notification.ts";
+import { ProgressNotification } from "../../sdk/wren/generated/system/notify/ProgressNotification.ts";
+import { App } from "../../sdk/wren/generated/system/scripting/apps/App.ts";
+import { Win } from "../../sdk/wren/generated/system/scripting/apps/Win.ts";
+import { VFS } from "../../sdk/wren/generated/system/files/VFS.ts";
+import { VfsWriter } from "../../sdk/wren/generated/system/files/VfsWriter.ts";
+import { VfsWatch } from "../../sdk/wren/generated/system/files/VfsWatch.ts";
 
-const ROOT = join(import.meta.dir, "../../..");
+const ROOT = join(import.meta.dir, "../..");
 const DOCS = join(ROOT, "docs/wren");
 
 interface WrenExample {

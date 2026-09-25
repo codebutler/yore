@@ -11,10 +11,10 @@
 // WebView. The guest document and EmulatorJS glue live under
 // sdk/platform/vendors, wholly below the application boundary.
 
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
-import { readBlob, stat } from "../../../sdk/system/files.ts";
-import { entryFilename } from "../../../sdk/system/files/internal/file-handlers.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
+import { readBlob, stat } from "../../sdk/system/files.ts";
+import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts";
 import { SYSTEMS, systemForFilename } from "./manifest.ts";
 import {
   Box,
@@ -24,9 +24,9 @@ import {
   hexColor as hex,
   rgbColor as rgb,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
-import type { WebViewMessage } from "../../../sdk/platform/renderer/types.ts";
-import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { WebViewMessage } from "../../sdk/platform/renderer/types.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 // One row of manifest.js's SYSTEMS table (checkJs:false — typed at the seam).
 interface SystemDef {

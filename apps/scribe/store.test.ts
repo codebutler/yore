@@ -8,7 +8,7 @@ import {
   WREN_ERROR_COMPILE,
   WREN_ERROR_RUNTIME,
   WREN_ERROR_STACK_TRACE,
-} from "../../../sdk/wren/diagnostics.ts";
+} from "../../sdk/wren/diagnostics.ts";
 import {
   clampSplit,
   pathLabel,
@@ -22,7 +22,7 @@ import {
   debugPause,
   type ScribeRuntimeState,
 } from "./store.ts";
-import type { WrenDebugPause, WrenDebugVariable } from "../../../sdk/wren/index.ts";
+import type { WrenDebugPause, WrenDebugVariable } from "../../sdk/wren/index.ts";
 
 describe("dropDeadVM", () => {
   test("keeps a live handle and drops one whose worker has died", () => {

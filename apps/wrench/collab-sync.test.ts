@@ -2,13 +2,13 @@
 // of a Wrench YoreLink session, driven through the real stores.
 
 import { describe, expect, test } from "bun:test";
-import { Y } from "../../../vendor/yjs/yjs.mjs";
+import { Y } from "../../vendor/yjs/yjs.mjs";
 import { bindProjectSync } from "./collab-sync.ts";
 import { formTypes, readProject, writeProject } from "./collab-model.ts";
-import { addForm, blankProject, type ProjectDoc } from "../../../sdk/wren/runtime/project-model.ts";
+import { addForm, blankProject, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
 import { createProjectStore, type ProjectStore } from "./project-store.ts";
 import type { WrenchStore } from "./store.ts";
-import { readYaml } from "../../../sdk/wren/runtime/project-yaml.ts";
+import { readYaml } from "../../sdk/wren/runtime/project-yaml.ts";
 /** A file's YAML as plain values, loosely typed like JSON.parse's. */
 const readFile = (text: string): ReturnType<typeof JSON.parse> => readYaml(text);
 

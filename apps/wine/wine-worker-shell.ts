@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // wine-worker-shell.ts — the MAIN-THREAD side of Wine's worker runner (issue
 // #594). The whole vendored wine-assembly interpreter stack — wasm run loop,
 // renderer, managed compositor, guest-coordinate input mapping, guest VFS —
@@ -25,45 +25,45 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // Browser realization is isolated to platform capabilities; this app-side
 // shell carries only semantic toolkit values and closed worker messages.
 
-import { Canvas, Surface, type Box, type Window } from "../../../sdk/gui/toolkit.ts";
-import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
-import { onWindowResize } from "../../../sdk/platform/display.ts";
-import { openExternal } from "../../../sdk/platform/external-navigation.ts";
+import { Canvas, Surface, type Box, type Window } from "../../sdk/gui/toolkit.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
+import { onWindowResize } from "../../sdk/platform/display.ts";
+import { openExternal } from "../../sdk/platform/external-navigation.ts";
 import {
   readLocalStorage,
   readLocalStoragePrefix,
   removeLocalStorage,
   writeLocalStorage,
-} from "../../../sdk/platform/storage.ts";
-import { mountToolkitWindow } from "../../../sdk/system/windows/toolkit-app.ts";
+} from "../../sdk/platform/storage.ts";
+import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import {
   closeWindow,
   minimizeWindow,
   restoreWindow,
   showWindowGroup,
-} from "../../../sdk/system/windows.ts";
+} from "../../sdk/system/windows.ts";
 import {
   activeWindowGroup,
   bringToFront,
   workingArea,
-} from "../../../sdk/system/windows/internal/index.ts";
-import { alertDialog, dialogsFor } from "../../../sdk/system/dialog.ts";
-import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
-import { createWineAudioBridge } from "../../../sdk/platform/audio-bridge.ts";
-import { postCanvasBindingsToWorker, postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
-import type { CanvasWorkerTransfer } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
-import { readBlob, write as vfsWrite } from "../../../sdk/system/files.ts";
-import * as vfs from "../../../sdk/system/files.ts";
-import { createSab, createServicer } from "../../../sdk/system/kernel/futex.ts";
-import { vfsSyncBacking } from "../../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
+} from "../../sdk/system/windows/internal/index.ts";
+import { alertDialog, dialogsFor } from "../../sdk/system/dialog.ts";
+import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
+import { createWineAudioBridge } from "../../sdk/platform/audio-bridge.ts";
+import { postCanvasBindingsToWorker, postCanvasToWorker } from "../../sdk/platform/canvas.ts";
+import type { CanvasWorkerTransfer } from "../../sdk/platform/renderer/canvas-values-contract.ts";
+import { readBlob, write as vfsWrite } from "../../sdk/system/files.ts";
+import * as vfs from "../../sdk/system/files.ts";
+import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
+import { vfsSyncBacking } from "../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
 import {
   createSockServicer,
   createSockSab,
   type SockServicer,
   type NetBackend,
 } from "./worker/winsock.ts";
-import { copyText, getClipboardText } from "../../../sdk/system/clipboard.ts";
-import { getIdentitySync } from "../../../sdk/system/neighbors/identity.ts";
+import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
+import { getIdentitySync } from "../../sdk/system/neighbors/identity.ts";
 import { buildGuestFrame } from "./view.ts";
 import { wineCursorDebug, wineFocusDebug, type WineDecorations } from "./settings.ts";
 import {
@@ -77,9 +77,9 @@ import {
   type WineCallbacks,
   type WineDriver,
 } from "./wine-common.ts";
-import { on as busOn } from "../../../sdk/system/bus.ts";
-import type * as SocketModule from "../../../sdk/net/socket.ts";
-import { TOPIC_WINDOWS_CHANGED } from "../../../sdk/system/windows/internal/index.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
+import type * as SocketModule from "../../sdk/net/socket.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
   SHUTDOWN_GRACE_MS,
@@ -1216,8 +1216,8 @@ export function createWineWorkerDriver(
       }
 
       // Absolute URL bases: the worker's fetches resolve against ITS script
-      // URL (js/apps/wine/worker/), not the page, so hand it page-anchored
-      // absolute bases. This module lives at js/apps/wine/ → three levels up
+      // URL (apps/wine/worker/), not the page, so hand it page-anchored
+      // absolute bases. This module lives at apps/wine/ → three levels up
       // to the repo root (mirrors wine-window.ts's runtimeDllBase).
       const msg: Omit<BootMessage, "dropdownCanvas"> = {
         type: "boot",
@@ -1240,8 +1240,8 @@ export function createWineWorkerDriver(
         wasmModule: cachedWasmModule,
         apiTable,
         storageSeed,
-        vendorBase: new URL("../../../vendor/wine-assembly/", import.meta.url).href,
-        runtimeDllBase: new URL("../../../vendor/wine-runtime/", import.meta.url).href,
+        vendorBase: new URL("../../vendor/wine-assembly/", import.meta.url).href,
+        runtimeDllBase: new URL("../../vendor/wine-runtime/", import.meta.url).href,
         // Opt-in guest/host API tracing: localStorage["yore.wine.verbose"]="1"
         verbose: readLocalStorage("yore.wine.verbose") === "1",
         cursorDebug,
@@ -1301,7 +1301,7 @@ export function createWineWorkerDriver(
     let seam: Promise<typeof SocketModule> | null = null;
     return {
       async connect(host, port) {
-        seam ??= import("../../../sdk/net/socket.ts");
+        seam ??= import("../../sdk/net/socket.ts");
         const { hostConnect } = await seam;
         return hostConnect(host, port);
       },

@@ -4,7 +4,7 @@
 // Guest wineyore.drv (Wine 11 FS) emits CREATE/FLUSH on /dev/yorewm; host adopts.
 
 import type { WineBootInput, WineCallbacks, WineDriver } from "../../wine-common.ts";
-import { Canvas, transparentColor, type Box } from "../../../../../sdk/gui/toolkit.ts";
+import { Canvas, transparentColor, type Box } from "../../../../sdk/gui/toolkit.ts";
 import {
   createSockSab,
   createSockReadySab,
@@ -12,7 +12,7 @@ import {
   type NetBackend,
   type SockServicer,
 } from "../../worker/winsock.ts";
-import { onGlobalPointerStream, type PointerSample } from "../../../../../sdk/platform/input.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../../../sdk/platform/input.ts";
 import {
   createWmSab,
   createWmServicer,
@@ -35,16 +35,16 @@ import {
   ensureBoxedOverlay,
   ensureBoxedwineRootBytes,
 } from "./mounts.ts";
-import { createSab, createServicer } from "../../../../../sdk/system/kernel/futex.ts";
-import { vfsSyncBacking } from "../../../../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
-import type * as VnetModule from "../../../../../sdk/system/vnet.ts";
-import type * as SocketModule from "../../../../../sdk/net/socket.ts";
-import { readLocalStorage } from "../../../../../sdk/platform/storage.ts";
-import { createWorkerCanvas, postCanvasToWorker } from "../../../../../sdk/platform/canvas.ts";
+import { createSab, createServicer } from "../../../../sdk/system/kernel/futex.ts";
+import { vfsSyncBacking } from "../../../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
+import type * as VnetModule from "../../../../sdk/system/vnet.ts";
+import type * as SocketModule from "../../../../sdk/net/socket.ts";
+import { readLocalStorage } from "../../../../sdk/platform/storage.ts";
+import { createWorkerCanvas, postCanvasToWorker } from "../../../../sdk/platform/canvas.ts";
 
 type FsServicer = ReturnType<typeof createServicer>;
 
-const VENDOR = new URL("../../../../../vendor/boxedwine/", import.meta.url).href;
+const VENDOR = new URL("../../../../vendor/boxedwine/", import.meta.url).href;
 
 /** Live BoxedWine instances (Phase 3 memory cap). */
 let boxedLiveCount = 0;
@@ -107,8 +107,8 @@ function makeHostBackend(): NetBackend {
   let vnetSeam: Promise<typeof VnetModule> | null = null;
   let socketSeam: Promise<typeof SocketModule> | null = null;
   async function socketsReady() {
-    vnetSeam ??= import("../../../../../sdk/system/vnet.ts");
-    socketSeam ??= import("../../../../../sdk/net/socket.ts");
+    vnetSeam ??= import("../../../../sdk/system/vnet.ts");
+    socketSeam ??= import("../../../../sdk/net/socket.ts");
     const [vnet, sockets] = await Promise.all([vnetSeam, socketSeam]);
     // Ensure the LAN stack is up so hostConnect can hairpin to shell-server
     // (10.0.2.1 / localhost). WAN uplink is optional for LAN destinations.
@@ -604,7 +604,7 @@ export function createBoxedWineDriver(
 
     const audioSab = createAudioSab();
     const { createGuestAudioSink } =
-      await import("../../../../../sdk/lib/linux/internal/guest-audio.ts");
+      await import("../../../../sdk/lib/linux/internal/guest-audio.ts");
     const guestAudio = createGuestAudioSink();
     guestAudioStop = () => guestAudio.stop();
     audioServicer = createAudioServicer(
@@ -615,7 +615,7 @@ export function createBoxedWineDriver(
 
     // Phase 2 SyncVfs SABs — Z: → /Home, overlay → per-instance Library path.
     // Guest Wine maps these once wineyore FS / yorevfs lands; host servicers are live.
-    const vfs = await import("../../../../../sdk/system/files.ts");
+    const vfs = await import("../../../../sdk/system/files.ts");
     const hostSab = createSab();
     hostFsServicer = createServicer(hostSab, vfsSyncBacking(vfs, drives.zDriveHost));
     const overlaySab = createSab();
@@ -758,7 +758,7 @@ export function createBoxedWineDriver(
           // Fallback path only — a fatal with no onFailed handler means the
           // emulator died before any guest window existed, so this is a
           // centered screen modal by necessity.
-          void import("../../../../../sdk/system/dialog.ts").then(({ alertDialog }) =>
+          void import("../../../../sdk/system/dialog.ts").then(({ alertDialog }) =>
             alertDialog(message, { title: "BoxedWine" }),
           );
         }

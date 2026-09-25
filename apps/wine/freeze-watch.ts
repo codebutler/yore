@@ -51,7 +51,7 @@ import {
   installWineFreezeWatchHost,
   type FreezeProfiler,
   type FreezeProfilerTrace,
-} from "../../../sdk/platform/vendors/wine-freeze-watch-host.ts";
+} from "../../sdk/platform/vendors/wine-freeze-watch-host.ts";
 
 export interface FreezeCounters {
   writes: number;

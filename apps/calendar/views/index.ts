@@ -6,7 +6,7 @@
 // bindWidget in sdk/gui/toolkit.ts) — no per-view unmount hook is needed, the
 // previous widget disposes automatically when the slot re-renders.
 
-import type { Widget } from "../../../../sdk/gui/toolkit.ts";
+import type { Widget } from "../../../sdk/gui/toolkit.ts";
 import type { ViewName } from "../calendar-model.ts";
 import type { CalEvent } from "./common.ts";
 import { buildMonthView } from "./month.ts";

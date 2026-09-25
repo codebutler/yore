@@ -11,6 +11,6 @@ export const manifest = {
   icon: "px-classicube",
   description: "ClassiCube — open-source Minecraft Classic. Build in a voxel world.",
   keywords: ["classicube", "minecraft", "classic", "voxel", "blocks", "sandbox", "3d", "game"],
-  help: "js/apps/classicube/help.md",
+  help: "apps/classicube/help.md",
   module: () => import("./index.ts"),
 };

@@ -1,7 +1,7 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Wire — P2P file sharing (Napster/LimeWire-style). DOM-free lifecycle over the
 // sdk/gui toolkit: view.ts builds the widgets, store.ts owns the reactive domain
-// model bridging the sibling `js/apps/wire/*.js` services, browse-window.ts is
+// model bridging the sibling `apps/wire/*.js` services, browse-window.ts is
 // the per-peer "browse remote files" secondary window. This file wires the
 // window lifecycle (singleton, tray-resident), the network/library/transfer
 // bootstrap, the tray icon, and IDB transfer-resume. Every yore-window handle is
@@ -10,9 +10,9 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // Tray-resident: the × hides so the network + library + in-flight transfers
 // persist in the background; only quit() tears them down.
 
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
-import * as tray from "../../../sdk/system/tray.ts";
-import { quitApp } from "../../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import * as tray from "../../sdk/system/tray.ts";
+import { quitApp } from "../../sdk/system/apps.ts";
 import { createWireStore } from "./store.ts";
 import { buildWireView, type WireViewHandle } from "./view.ts";
 import * as net from "./net.ts";
@@ -43,7 +43,7 @@ export function create() {
       icon: "px-lime",
       onClick: show,
       onContextMenu: (e) => {
-        void import("../../../sdk/gui/menu.ts").then(({ openContextMenu }) =>
+        void import("../../sdk/gui/menu.ts").then(({ openContextMenu }) =>
           openContextMenu(
             e.x,
             e.y,

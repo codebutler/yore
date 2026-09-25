@@ -6,9 +6,9 @@
 // Clicking a folder navigates; clicking a file queues a download. DOM-free:
 // the window mount goes through gui-app's mountToolkitInstanceWindow seam.
 
-import { each } from "../../../sdk/gui/each.ts";
-import { computed, signal } from "../../../sdk/std/signal.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { each } from "../../sdk/gui/each.ts";
+import { computed, signal } from "../../sdk/std/signal.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   Box,
   DataTable,
@@ -19,10 +19,10 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
-} from "../../../sdk/gui/toolkit.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { mountToolkitInstanceWindow } from "../../../sdk/system/windows/toolkit-app.ts";
-import { showWindowGroup } from "../../../sdk/system/windows.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
+import { showWindowGroup } from "../../sdk/system/windows.ts";
 import * as net from "./net.ts";
 import * as peerState from "./peer-state.ts";
 import * as transfer from "./transfer.ts";

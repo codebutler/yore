@@ -7,7 +7,7 @@
 // the widget); the pure engine modules (deck/history/persist/sfx) are imported
 // by each game directly.
 
-import type { CardTable } from "../../../../sdk/gui/card-table.ts";
+import type { CardTable } from "../../../sdk/gui/card-table.ts";
 
 export type {
   CardId,
@@ -18,13 +18,13 @@ export type {
   PileSpec,
   PileType,
   Suit,
-} from "../../../../sdk/gui/card-table.ts";
+} from "../../../sdk/gui/card-table.ts";
 export type { CardTable };
 
 // The serialized card shape inside saved games — identical to CardSpec, named
 // for its role in snapshots (`Record<PileId, CardSnap[]>`, the format every
 // saved game has always used and must keep loading).
-export type { CardSpec as CardSnap } from "../../../../sdk/gui/card-table.ts";
+export type { CardSpec as CardSnap } from "../../../sdk/gui/card-table.ts";
 
 // ── The GameModule contract every variant implements ────────────────────
 

@@ -5,7 +5,7 @@ export const manifest = {
   icon: "px-list-box",
   description: "To-do list with due dates and reminders.",
   keywords: ["todo", "to-do", "tasks", "reminders", "checklist", "list", "chores", "errands"],
-  help: "js/apps/tasks/help.md",
+  help: "apps/tasks/help.md",
   module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. Store-backed:
@@ -41,7 +41,7 @@ export const manifest = {
         id: { type: "string", optional: true },
         task: { type: "record", optional: true },
       },
-      // Existing internal store topic (js/apps/tasks/store.js).
+      // Existing internal store topic (apps/tasks/store.js).
       topic: "yore.tasks.changed",
     },
   },

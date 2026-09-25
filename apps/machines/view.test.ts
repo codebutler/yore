@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
-import type { WidgetEvent } from "../../../sdk/platform/renderer/types.ts";
-import { Window } from "../../../sdk/gui/toolkit.ts";
+import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
+import { Window } from "../../sdk/gui/toolkit.ts";
 import { buildMachinesView, type VmRow } from "./view.ts";
 
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {

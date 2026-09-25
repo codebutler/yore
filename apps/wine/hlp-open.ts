@@ -5,7 +5,7 @@
 
 import type { WineBootInput } from "./wine-common.ts";
 
-const WINHLP32_BASE = new URL("../../../vendor/wine-demos/winhlp32/", import.meta.url).href;
+const WINHLP32_BASE = new URL("../../vendor/wine-demos/winhlp32/", import.meta.url).href;
 
 /** Companion files that live next to winhlp32.exe on a real Win98 install. */
 const WINHLP32_COMPANIONS = ["whlp32t.dll", "ftsrch.dll", "winhlp32.hlp", "winhlp32.cnt"] as const;

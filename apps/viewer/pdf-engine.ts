@@ -10,7 +10,7 @@ import {
   TextLayer,
   setLayerDimensions,
   RenderingCancelledException,
-} from "../../../vendor/pdfjs/pdfjs.mjs";
+} from "../../vendor/pdfjs/pdfjs.mjs";
 
 // The TC39 "upsert" proposal method isn't in our configured lib target yet —
 // declare it ambiently so the shim below (and any future caller) type-checks
@@ -43,7 +43,7 @@ if (typeof Map.prototype.getOrInsertComputed !== "function") {
 // The worker + lazily-fetched decoders/fonts/ICC profiles sit alongside
 // the bundle (copied verbatim by vendor/build.sh). Resolve them off this
 // module's URL so it works regardless of where the SPA is served from.
-const VENDOR = new URL("../../../vendor/pdfjs/", import.meta.url);
+const VENDOR = new URL("../../vendor/pdfjs/", import.meta.url);
 
 GlobalWorkerOptions.workerSrc = new URL("pdf.worker.mjs", VENDOR).href;
 

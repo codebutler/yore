@@ -24,9 +24,9 @@
 // button / score panel / match-over overlay are the view's widgets, driven
 // through the HeartsUi hooks.
 
-import type { CardId, CardSpec, CardTable, Suit } from "../../../sdk/gui/card-table.ts";
-import { makeDeck, shuffle } from "../../../sdk/lib/cards/deck.ts";
-import { play as sfx } from "../../../sdk/lib/cards/sfx.ts";
+import type { CardId, CardSpec, CardTable, Suit } from "../../sdk/gui/card-table.ts";
+import { makeDeck, shuffle } from "../../sdk/lib/cards/deck.ts";
+import { play as sfx } from "../../sdk/lib/cards/sfx.ts";
 
 // ── Domain types ──────────────────────────────────────────────────────
 

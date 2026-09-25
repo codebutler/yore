@@ -2,7 +2,7 @@
 // pixels is a w*h Uint8Array, 1 = filled, 0 = transparent. drawSprite
 // expands the small bitmap into semantic scene rectangles.
 //
-import type { CanvasPrimitive, RgbColor } from "../../../sdk/platform/renderer/types.ts";
+import type { CanvasPrimitive, RgbColor } from "../../sdk/platform/renderer/types.ts";
 
 // A hand-pixeled 1-bit sprite: w×h, pixels is a w*h Uint8Array (1 = filled).
 export interface Sprite {

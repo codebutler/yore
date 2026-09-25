@@ -20,16 +20,16 @@
 // sub-stepped 6× per frame so the ball can't tunnel; ball speed is clamped after
 // each sub-step.
 
-import { onGlobalKeys, type KeySample } from "../../../sdk/platform/input.ts";
-import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
+import { onGlobalKeys, type KeySample } from "../../sdk/platform/input.ts";
+import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import {
   Box,
   Canvas,
   Label,
   accentColor as accent,
   foregroundColor as fg,
-} from "../../../sdk/gui/toolkit.ts";
-import type { CanvasPrimitive, ThemeColor } from "../../../sdk/platform/renderer/types.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { CanvasPrimitive, ThemeColor } from "../../sdk/platform/renderer/types.ts";
 
 // ── Geometry / tuning ──────────────────────────────────────────────
 const PF_W = 360;

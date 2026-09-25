@@ -3,7 +3,7 @@
 // one record: t, side, op(args) = result <dt>. Dump with yoreBwStrace.dump().
 // DOM-free leaf; bun-tested.
 
-import { readLocalStorage } from "../../../../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../../../sdk/platform/storage.ts";
 
 export type StraceSide = "main" | "worker" | "wine";
 

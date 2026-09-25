@@ -8,12 +8,12 @@
 // code path that touches a peer-supplied path (xfReq handler, lsReq
 // handler, resume on the uploader side).
 
-import { list as vfsList, read as vfsRead, watch as vfsWatch } from "../../../sdk/system/files.ts";
+import { list as vfsList, read as vfsRead, watch as vfsWatch } from "../../sdk/system/files.ts";
 import * as settings from "./settings.ts";
-import { sniffMagic } from "../../../sdk/system/files/internal/magic.ts";
+import { sniffMagic } from "../../sdk/system/files/internal/magic.ts";
 import { extractMeta } from "./meta.ts";
 import { MAX_FILE_BYTES } from "./protocol.ts";
-import { scheduleIdle } from "../../../sdk/platform/scheduling.ts";
+import { scheduleIdle } from "../../sdk/platform/scheduling.ts";
 
 const MAX_DEPTH = 4;
 const MAX_FILES = 5_000;
@@ -605,4 +605,4 @@ export async function listTree(path: string): Promise<ListEntry[]> {
       };
     });
 }
-import { YoreError } from "../../../sdk/std/errors.ts";
+import { YoreError } from "../../sdk/std/errors.ts";

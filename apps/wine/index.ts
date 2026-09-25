@@ -17,25 +17,18 @@
 // machine" regardless of which app the extension routed to. `.hlp` files boot
 // the vendored Microsoft winhlp32.exe under wine-assembly (not BoxedWine).
 
-import { isAppWindowVisible, loadAppModule } from "../../../sdk/system/apps.ts";
-import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
-import {
-  showWindowGroup,
-  hideWindowGroup,
-  destroyWindowGroup,
-} from "../../../sdk/system/windows.ts";
-import {
-  mountToolkitInstanceWindow,
-  onWindowClose,
-} from "../../../sdk/system/windows/toolkit-app.ts";
-import { alertDialog, dialogsFor } from "../../../sdk/system/dialog.ts";
+import { isAppWindowVisible, loadAppModule } from "../../sdk/system/apps.ts";
+import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
+import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
+import { mountToolkitInstanceWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { alertDialog, dialogsFor } from "../../sdk/system/dialog.ts";
 import {
   stat as vfsStat,
   list as vfsList,
   readBlob,
   isWritablePath,
-} from "../../../sdk/system/files.ts";
-import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
+} from "../../sdk/system/files.ts";
+import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { buildWineView } from "./view.ts";
 import { createWineWorkerDriver } from "./wine-worker-shell.ts";
 import { createBoxedWineDriver } from "./engines/boxed/boxed-driver.ts";
@@ -68,9 +61,9 @@ import {
 import { EXE_COMPANION_REMOTES } from "./companions.ts";
 import { buildDemosView, type DemoRow, type DemosViewHandle } from "./catalog-view.ts";
 import { hlpBootInput, loadWinHlp32 } from "./hlp-open.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 
-const RUNTIME_DLL_BASE = new URL("../../../vendor/wine-runtime/", import.meta.url).href;
+const RUNTIME_DLL_BASE = new URL("../../vendor/wine-runtime/", import.meta.url).href;
 
 /** Upstream demos + Yore-local entries (PuTTY, mIRC, …). Locals first so Internet
  *  shows up near the top of the category rail. */

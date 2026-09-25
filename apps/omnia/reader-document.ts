@@ -1,4 +1,4 @@
-import type { HtmlDocumentResource } from "../../../sdk/gui/toolkit.ts";
+import type { HtmlDocumentResource } from "../../sdk/gui/toolkit.ts";
 
 export interface ReaderAsset {
   readonly key: string;

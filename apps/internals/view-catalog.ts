@@ -16,8 +16,8 @@ import {
   foregroundColor as fg,
   transparentColor as transparent,
   type Widget,
-} from "../../../sdk/gui/toolkit.ts";
-import { openApp } from "../../../sdk/system/apps.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { openApp } from "../../sdk/system/apps.ts";
 import {
   catalogAppRows,
   fileTypeRows,

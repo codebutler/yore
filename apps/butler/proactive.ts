@@ -8,7 +8,7 @@
 import {
   awarenessProp,
   type AwarenessSnapshot,
-} from "../../../sdk/system/awareness/internal/awareness-state.ts";
+} from "../../sdk/system/awareness/internal/awareness-state.ts";
 import {
   buildProactiveSystemPrompt,
   buildProactiveUserContent,

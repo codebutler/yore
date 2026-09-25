@@ -10,8 +10,8 @@ import {
   bindWidget,
   foregroundColor as fg,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { buildProcessesTab } from "./view-processes.ts";
 import { buildPerformanceTab } from "./view-performance.ts";
 import { buildVfsTab } from "./view-vfs.ts";

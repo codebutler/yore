@@ -4,7 +4,7 @@
 import {
   minutesUntilEra,
   type AwarenessSnapshot,
-} from "../../../sdk/system/awareness/internal/awareness-state.ts";
+} from "../../sdk/system/awareness/internal/awareness-state.ts";
 import { MODEL_DOC_MIN_CHARS } from "./proactive-context.ts";
 
 export type ProactiveMode = "off" | "tray" | "tips";

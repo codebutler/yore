@@ -20,9 +20,9 @@
 //     image               → { dataURL }  (full-canvas baseline blit — the
 //                            host's pre-share artwork, seeded once at start)
 
-import { decodeImage } from "../../../sdk/platform/canvas.ts";
+import { decodeImage } from "../../sdk/platform/canvas.ts";
 import type { BrushDraft } from "./brush-window.ts";
-import type { CanvasPixelEditor } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
+import type { CanvasPixelEditor } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 
 const ERASER_COLOR = "#ffffff";
 

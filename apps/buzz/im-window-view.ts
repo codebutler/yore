@@ -4,9 +4,9 @@
 // buzz-window.ts), and the action bar (avatar + warn/block/add-contact/get-info
 // + send). One window per peer pubkey (mounted instance-keyed by index.ts).
 
-import { each } from "../../../sdk/gui/each.ts";
-import { computed, effect, signal, type Signal } from "../../../sdk/std/signal.ts";
-import { mountView } from "../../../sdk/gui/view.ts";
+import { each } from "../../sdk/gui/each.ts";
+import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
+import { mountView } from "../../sdk/gui/view.ts";
 import {
   Box,
   Button,
@@ -19,12 +19,12 @@ import {
   hexColor as hex,
   transparentColor as transparent,
   windowColor as bgWindow,
-} from "../../../sdk/gui/toolkit.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import { createComposer } from "./buzz-window.ts";
 import { receiptGlyph, smileyTokens } from "./buzz-model.ts";
 import type { ImMsg, BuzzStore } from "./store.ts";
-import type { Body } from "../../../sdk/net/chat/internal/protocol.ts";
+import type { Body } from "../../sdk/net/chat/internal/protocol.ts";
 
 export interface ImViewCallbacks {
   onWarn: (pubkey: string) => void;

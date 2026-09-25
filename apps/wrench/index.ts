@@ -16,83 +16,74 @@ import {
   isWritablePath,
   isSharedPath,
   list as vfsList,
-} from "../../../sdk/system/files.ts";
-import { followById } from "../../../sdk/system/files/follow.ts";
-import { YoreError } from "../../../sdk/std/errors.ts";
-import {
-  showWindowGroup,
-  hideWindowGroup,
-  destroyWindowGroup,
-} from "../../../sdk/system/windows.ts";
-import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
+} from "../../sdk/system/files.ts";
+import { followById } from "../../sdk/system/files/follow.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
+import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
+import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import {
   frontmostAppWindow,
   mountToolkitInstanceWindow,
   mountToolkitWindow,
   onAppWindowClose,
-} from "../../../sdk/system/windows/toolkit-app.ts";
-import { makeShareInfo } from "../../../sdk/net/yorelink/share.ts";
-import { buildJoinUrl } from "../../../sdk/net/yorelink/invite.ts";
+} from "../../sdk/system/windows/toolkit-app.ts";
+import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
+import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import type { WrenchShareEntry } from "./share.ts";
 import type * as ShareModule from "./share.ts";
 import {
   buildDocumentHistoryPanel,
   setDocumentHistoryHost,
-} from "../../../sdk/system/documents/internal/document-history.ts";
+} from "../../sdk/system/documents/internal/document-history.ts";
 import {
   peerReadOnlyBanner,
   peerSessionEditable,
-} from "../../../sdk/net/yorelink/internal/collab-gate.ts";
+} from "../../sdk/net/yorelink/internal/collab-gate.ts";
 import {
   isDraftPath,
   markDocumentEdited,
   type DocWin,
   type DocumentCfg,
-} from "../../../sdk/system/documents.ts";
-import {
-  alertDialog,
-  confirmDialog,
-  customDialog,
-  promptDialog,
-} from "../../../sdk/system/dialog.ts";
-import { storage } from "../../../sdk/system/prefs/app-state.ts";
-import { computed, effect, signal, type Signal } from "../../../sdk/std/signal.ts";
-import { Label } from "../../../sdk/gui/toolkit.ts";
-import { APPS } from "../../../sdk/system/apps.ts";
-import { createWrenChecker } from "../../../sdk/wren/compile-check.ts";
-import { createLiveDiagnostics } from "../../../sdk/wren/diagnostics.ts";
-import type { AppsRegistry } from "../../../sdk/system/scripting/internal/dictionary-model.ts";
-import { openWrenHelp, wrenLibrary, wrenLibraryState } from "../../../sdk/wren/language/desktop.ts";
-import type { HelpRef } from "../../../sdk/wren/language/types.ts";
-import { scriptClassFor } from "../../../sdk/system/scripting/dictionary.ts";
-import { preludeForms, preludeSource } from "../../../sdk/wren/runtime/prelude.ts";
+} from "../../sdk/system/documents.ts";
+import { alertDialog, confirmDialog, customDialog, promptDialog } from "../../sdk/system/dialog.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
+import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
+import { Label } from "../../sdk/gui/toolkit.ts";
+import { APPS } from "../../sdk/system/apps.ts";
+import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
+import { createLiveDiagnostics } from "../../sdk/wren/diagnostics.ts";
+import type { AppsRegistry } from "../../sdk/system/scripting/internal/dictionary-model.ts";
+import { openWrenHelp, wrenLibrary, wrenLibraryState } from "../../sdk/wren/language/desktop.ts";
+import type { HelpRef } from "../../sdk/wren/language/types.ts";
+import { scriptClassFor } from "../../sdk/system/scripting/dictionary.ts";
+import { preludeForms, preludeSource } from "../../sdk/wren/runtime/prelude.ts";
 import {
   startRun,
   type RunDiagnostic,
   type RunHandle,
   type RunPause,
   type RunState,
-} from "../../../sdk/wren/runtime/runtime.ts";
+} from "../../sdk/wren/runtime/runtime.ts";
 import { createBreakpointStore, type BreakpointStore } from "./debug-model.ts";
-import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
+import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import {
   createWindowInstanceKey,
   getWindowInstance,
   setWindowInstance,
-} from "../../../sdk/system/windows/internal/window-instance.ts";
+} from "../../sdk/system/windows/internal/window-instance.ts";
 import {
   setWindowHistory,
   setWindowRevert,
-} from "../../../sdk/system/windows/internal/window-policy-state.ts";
+} from "../../sdk/system/windows/internal/window-policy-state.ts";
 import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./view.ts";
 import { memoryClipboard, wrenchShortcut } from "./store.ts";
-import { formatShortcut } from "../../../sdk/gui/view.ts";
+import { formatShortcut } from "../../sdk/gui/view.ts";
 import { createProjectStore, type ProjectStore } from "./project-store.ts";
 import {
   DEFAULT_PRINT_WHAT,
   printsSomething,
   type PrintWhat,
-} from "../../../sdk/wren/runtime/print-model.ts";
+} from "../../sdk/wren/runtime/print-model.ts";
 import {
   blankProject,
   locateLine,
@@ -101,10 +92,10 @@ import {
   serializeProject,
   type ProjectDoc,
   type SourceUnit,
-} from "../../../sdk/wren/runtime/project-model.ts";
-import type { CodeEditorDiagnostic } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/wren/runtime/project-model.ts";
+import type { CodeEditorDiagnostic } from "../../sdk/gui/toolkit.ts";
 import { SETTINGS_KEY, normalizeSettings, type WrenchSettings } from "./settings.ts";
-import { SAVE_DEBOUNCE_MS, pathLabel } from "../../../sdk/wren/runtime/form-model.ts";
+import { SAVE_DEBOUNCE_MS, pathLabel } from "../../sdk/wren/runtime/form-model.ts";
 import { trashedDraftsNotice } from "./draft-recovery.ts";
 import type { NewProjectChoice, NewProjectResult } from "./new-project.ts";
 
@@ -294,9 +285,7 @@ export function create() {
   const library = wrenLibraryState;
   let stdlibSource: Promise<string> | null = null;
   function loadStdlib(): Promise<string> {
-    return (stdlibSource ||= import("../../../sdk/wren/stdlib.ts").then((m) =>
-      m.loadStdlibSource(),
-    ));
+    return (stdlibSource ||= import("../../sdk/wren/stdlib.ts").then((m) => m.loadStdlibSource()));
   }
   // The scripting system's per-app classes (Text, Mail…): a control may not
   // take one's name.
@@ -465,7 +454,7 @@ export function create() {
     let target = path;
     if (!target) {
       // Cold launch: restore every persisted draft as its own window.
-      const { restoreDrafts, createDraft } = await import("../../../sdk/system/documents.ts");
+      const { restoreDrafts, createDraft } = await import("../../sdk/system/documents.ts");
       if (liveWindows().length === 0) {
         unreadableDrafts = [];
         let opened = 0;
@@ -801,7 +790,7 @@ export function create() {
 
   /** Insert File: a text file's contents, or null when cancelled/unreadable. */
   async function pickTextFile(parent: WinHandle | null): Promise<string | null> {
-    const { pickPath } = await import("../../../sdk/system/dialog/internal/file-picker.ts");
+    const { pickPath } = await import("../../sdk/system/dialog/internal/file-picker.ts");
     const path = await pickPath({
       title: "Insert File",
       mode: "file",
@@ -830,7 +819,7 @@ export function create() {
         import("./sample-catalog.ts"),
         import("./new-project-view.ts"),
         import("./new-project.ts"),
-        import("../../../sdk/system/documents.ts"),
+        import("../../sdk/system/documents.ts"),
       ]);
     // Only recents that still exist: opening a moved or deleted path would
     // write a blank project there.
@@ -892,7 +881,7 @@ export function create() {
       if (!response.ok) throw new Error(`${choice.file}: HTTP ${response.status}`);
       body = await response.text();
     }
-    const { createDraft } = await import("../../../sdk/system/documents.ts");
+    const { createDraft } = await import("../../sdk/system/documents.ts");
     const target = await createDraft({
       ...wrenchDocumentCfg,
       draftBody: { ...WRENCH_RECORD, body },
@@ -936,7 +925,7 @@ export function create() {
   }
 
   async function pickPicture(current: string, parent: WinHandle | null): Promise<string | null> {
-    const { pickPath } = await import("../../../sdk/system/dialog/internal/file-picker.ts");
+    const { pickPath } = await import("../../sdk/system/dialog/internal/file-picker.ts");
     const folder = current.includes("/") ? current.slice(0, current.lastIndexOf("/")) : "";
     return pickPath({
       title: "Choose Picture",
@@ -1046,8 +1035,8 @@ export function create() {
     if (isRunning(entry) || entry.isPeer) return;
     const [{ makeAppBody }, droplets, { madeAppNameProblem }] = await Promise.all([
       import("./make-app-view.ts"),
-      import("../../../sdk/wren/droplets.ts"),
-      import("../../../sdk/system/scripting/internal/droplet-manifest.ts"),
+      import("../../sdk/wren/droplets.ts"),
+      import("../../sdk/system/scripting/internal/droplet-manifest.ts"),
     ]);
     const made = await droplets.madeAppFor(entry.id);
     const project = entry.store.snapshot();
@@ -1401,8 +1390,7 @@ export function create() {
   /** `wrench:join?s=…&k=…` — an invite; anything else just opens Wrench. */
   async function openUrl(url: unknown): Promise<void> {
     const u = url instanceof URL ? url : null;
-    const { parseJoinParams, roomIdForSecret } =
-      await import("../../../sdk/net/yorelink/invite.ts");
+    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
     const params = u ? parseJoinParams(u) : null;
     if (!params) {
       await show();
@@ -1677,7 +1665,7 @@ export function create() {
 
   async function newProject(): Promise<string> {
     bindLifecycleListeners();
-    const { createDraft } = await import("../../../sdk/system/documents.ts");
+    const { createDraft } = await import("../../sdk/system/documents.ts");
     const target = await createDraft(wrenchDocumentCfg);
     await show(target);
     return target;

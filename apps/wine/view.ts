@@ -33,7 +33,7 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 
 export interface WineViewHandle {
   root: Window;

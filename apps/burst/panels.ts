@@ -50,7 +50,7 @@ import {
   transparentColor as transparent,
   buttonColor as bgButton,
   type SelectOption,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import {
   clampDocSize,
   DOC_MIN_SIZE,
@@ -62,7 +62,7 @@ import {
   alignObjects,
   distributeObjects,
 } from "./model.ts";
-import type { HistoryLabel } from "../../../sdk/lib/history.ts";
+import type { HistoryLabel } from "../../sdk/lib/history.ts";
 
 import type {
   BurstDoc,

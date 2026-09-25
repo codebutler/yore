@@ -1,4 +1,4 @@
-// js/apps/chirp/service/media.ts
+// apps/chirp/service/media.ts
 // Media preparation for Chirp posts. Images are downscaled + recompressed to a
 // bounded JPEG; video and audio are passed through verbatim (browsers can't
 // transcode in-page) but bounded by MAX_MEDIA_BYTES. Either way the result is
@@ -11,8 +11,8 @@
 // (createImageBitmap + OffscreenCanvas), so the image branch runs in the
 // browser and is exercised there, not in bun.
 
-import { bytesToHex } from "../../../../sdk/std/hex.ts";
-import { scaleImage } from "../../../../sdk/system/images.ts";
+import { bytesToHex } from "../../../sdk/std/hex.ts";
+import { scaleImage } from "../../../sdk/system/images.ts";
 
 // Cap on a single attachment's transferred bytes. Images are downscaled well
 // under this; video/audio are passed through, so this is the real ceiling on

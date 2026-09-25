@@ -25,17 +25,17 @@ import {
   Box as TableCellBox,
   Span as TableCellSpan,
   type SidebarGroup,
-} from "../../../sdk/gui/toolkit.ts";
-import { computed, signal } from "../../../sdk/std/signal.ts";
-import { mountView } from "../../../sdk/gui/view.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { computed, signal } from "../../sdk/std/signal.ts";
+import { mountView } from "../../sdk/gui/view.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   fromText,
   relTime,
   shortPub,
   type MailItem,
   type MailEnvelope,
-} from "../../../sdk/system/mail/internal/mail-model.ts";
+} from "../../sdk/system/mail/internal/mail-model.ts";
 
 export interface MailViewOpts {
   onCompose: () => void;

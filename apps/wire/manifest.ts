@@ -16,6 +16,6 @@ export const manifest = {
     "transfer",
     "music",
   ],
-  help: "js/apps/wire/help.md",
+  help: "apps/wire/help.md",
   module: () => import("./index.ts"),
 };

@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // view.ts — Chirp's toolkit UI. The window window (7-tab strip + statusbar) and
 // the whole multi-view body (composer, feeds, profile, thread, hashtag, lists,
 // search, relay, notifications) are toolkit widgets driven by the reactive
@@ -34,16 +34,16 @@ import {
   autoLength,
   percent,
   type MediaPlayer,
-} from "../../../sdk/gui/toolkit.ts";
-import { computed, effect, signal, type ReadSignal } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
-import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import * as tray from "../../../sdk/system/tray.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import { loadAppModule } from "../../../sdk/system/apps.ts";
-import { networkState } from "../../../sdk/system/yorenet.ts";
-import { now } from "../../../sdk/std/time.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
+import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import * as tray from "../../sdk/system/tray.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { loadAppModule } from "../../sdk/system/apps.ts";
+import { networkState } from "../../sdk/system/yorenet.ts";
+import { now } from "../../sdk/std/time.ts";
 import { setLastReadTs } from "./service/store.ts";
 import { getMedia, hasMedia, putMedia, type MediaRec } from "./service/store.ts";
 import {
@@ -58,8 +58,8 @@ import {
 } from "./service/net.ts";
 import { sendDm, listMockDms } from "./service/dm.ts";
 import { SUGGESTED_FOLLOWS } from "./service/suggested-follows.ts";
-import { decodeNpubOrHex } from "../../../sdk/system/nostr/internal/ensure.ts";
-import { verifyNip05, type Nip05Status } from "../../../sdk/system/nostr/internal/nip05.ts";
+import { decodeNpubOrHex } from "../../sdk/system/nostr/internal/ensure.ts";
+import { verifyNip05, type Nip05Status } from "../../sdk/system/nostr/internal/nip05.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, mediaKind, prepareMedia } from "./service/media.ts";
 import {
   addToList,
@@ -116,7 +116,7 @@ const TOKEN_RE = /(^|[^\w])([@#])([A-Za-z0-9_]{1,32})/g;
 const TRAY_ID = "chirp";
 
 // A queued composer/reply attachment, mirroring prepareMedia's resolved shape
-// (js/apps/chirp/service/media.ts) plus the local object URL used for the preview.
+// (apps/chirp/service/media.ts) plus the local object URL used for the preview.
 interface PendingMedia {
   hash: string;
   mime: string;

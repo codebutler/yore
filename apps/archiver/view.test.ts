@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { computed, signal } from "../../../sdk/std/signal.ts";
-import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
-import type { WidgetEvent } from "../../../sdk/platform/renderer/types.ts";
-import { Window } from "../../../sdk/gui/toolkit.ts";
+import { computed, signal } from "../../sdk/std/signal.ts";
+import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
+import { Window } from "../../sdk/gui/toolkit.ts";
 import { buildArchiverView } from "./view.ts";
 import type { ArchiverStore, ArcRow, PreviewState } from "./store.ts";
 

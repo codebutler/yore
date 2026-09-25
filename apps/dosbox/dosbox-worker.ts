@@ -2,7 +2,7 @@ import type {
   DosboxCanvasTransfer,
   DosboxCommandInterface,
   DosboxFileSystem,
-} from "../../../sdk/platform/vendors/dosbox-worker-host.ts";
+} from "../../sdk/platform/vendors/dosbox-worker-host.ts";
 // dosbox-worker.js — runs the single-threaded `wdosbox` DOSBox build OFF the
 // browser main thread, inside this dedicated Web Worker (#660, the DOSBox leg
 // of the sync-VFS substrate). Same harness as scummvm-worker.ts; the pieces
@@ -30,7 +30,7 @@ import type {
 // Load the ESM platform adapter dynamically so the classic worker parser never
 // sees a runtime import declaration.
 const hostReady = import(
-  new URL("../../../sdk/platform/vendors/dosbox-worker-host.ts", self.location.href).href
+  new URL("../../sdk/platform/vendors/dosbox-worker-host.ts", self.location.href).href
 ).then(({ installDosboxWorkerHost }) => installDosboxWorkerHost());
 
 interface InputMessage {
@@ -96,8 +96,8 @@ async function boot(msg: BootMessage): Promise<void> {
   // Live VFSFS client over the shared SAB (classic worker → dynamic import).
   const here = self.location.href;
   const [{ SyncVfsClient }, { createVfsFs }] = await Promise.all([
-    import(new URL("../../../sdk/system/kernel/futex.ts", here).href),
-    import(new URL("../../../sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", here).href),
+    import(new URL("../../sdk/system/kernel/futex.ts", here).href),
+    import(new URL("../../sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", here).href),
   ]);
   const client = sab
     ? new SyncVfsClient(sab, { onGo: () => self.postMessage({ type: "go" }) })

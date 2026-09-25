@@ -3,7 +3,7 @@
 // header and the complete 8×8 board are semantic retained widgets. The pure
 // reversi-model.ts rules remain independent. Human plays Black; the AI is White.
 
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildReversiView, type ReversiView } from "./view.ts";
 import { createReversiDriver, type ReversiDriver } from "./reversi-window.ts";
 

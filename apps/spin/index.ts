@@ -4,7 +4,7 @@
 // the preview iframe's form/link interception is the focused typed driver
 // the retained WebView navigation capability).
 
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildSpinView, type SpinView } from "./view.ts";
 
 export function create() {

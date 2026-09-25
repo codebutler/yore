@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { recordingEnvironment } from "../../../sdk/gui/test-environment.ts";
-import { ColorPicker } from "../../../sdk/gui/toolkit.ts";
-import { setPersistentValueStore } from "../../../sdk/platform/renderer/persistent-storage.ts";
+import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
+import { ColorPicker } from "../../sdk/gui/toolkit.ts";
+import { setPersistentValueStore } from "../../sdk/platform/renderer/persistent-storage.ts";
 import { createRect, newDoc } from "./model.ts";
 import {
   createPanelsView,

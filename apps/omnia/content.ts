@@ -20,8 +20,8 @@ import {
   computed,
   type HtmlDocumentResource,
   type ReadSignal,
-} from "../../../sdk/gui/toolkit.ts";
-import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { escapeHtml } from "./sections.ts";
 import { homeSplashHtml } from "./store.ts";
 

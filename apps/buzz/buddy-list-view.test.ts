@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { signal } from "../../../sdk/std/signal.ts";
-import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
-import type { WidgetEvent } from "../../../sdk/platform/renderer/types.ts";
-import { Window } from "../../../sdk/gui/toolkit.ts";
+import { signal } from "../../sdk/std/signal.ts";
+import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
+import { Window } from "../../sdk/gui/toolkit.ts";
 import { buildBuddyListView } from "./buddy-list-view.ts";
 import type { BuzzStore } from "./store.ts";
 

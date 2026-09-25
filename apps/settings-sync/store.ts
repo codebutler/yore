@@ -8,7 +8,7 @@ import {
   inviteUrlFor,
   setSharePaused,
   type ShareRecord,
-} from "../../../sdk/system/sync.ts";
+} from "../../sdk/system/sync.ts";
 
 export type { ShareRecord };
 

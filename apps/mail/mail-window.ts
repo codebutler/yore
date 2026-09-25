@@ -3,9 +3,9 @@
 // the dialogs cover paste-pubkey and save-sender flows that need structured
 // content. No native host or DOM handout remains.
 
-import { getPreviewRenderer } from "../../../sdk/system/mail/previews.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import { Box, Input, Checkbox, Span, type Window } from "../../../sdk/gui/toolkit.ts";
+import { getPreviewRenderer } from "../../sdk/system/mail/previews.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { Box, Input, Checkbox, Span, type Window } from "../../sdk/gui/toolkit.ts";
 
 // The slice of a mail envelope this driver reads (the full protocol shape
 // lives in sdk/system/mail/internal/protocol.js; payload typing is a separate burn-down).

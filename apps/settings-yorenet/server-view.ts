@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Settings → YoreNet — Web Site tab (folded in from the retired Server app).
 // A service-header band (globe icon tile, name, one-line description, LED,
 // labeled "Serving" checkbox — the ONE switch, collapsing Sharing's old Web
@@ -9,7 +9,7 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // header LED/checkbox reflect the on/off state. Model ops live in
 // ./server-store.ts; this file is widgets + signals only.
 
-import { signal, computed, type ReadSignal } from "../../../sdk/std/signal.ts";
+import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
   Box,
   Span,
@@ -36,20 +36,20 @@ import {
   dangerColor as danger,
   treeBranchIds,
   type TreeNode,
-} from "../../../sdk/gui/toolkit.ts";
-import { onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
-import { openApp } from "../../../sdk/system/apps.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import { openMenu } from "../../../sdk/gui/menu.ts";
-import { stat as vfsStat } from "../../../sdk/system/files.ts";
-import { on as busOn } from "../../../sdk/system/bus.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
+import { openApp } from "../../sdk/system/apps.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
+import { stat as vfsStat } from "../../sdk/system/files.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
 import {
   PUBLIC_ROOT,
   getWebIdentity,
   getServingEnabledSync,
   setServingEnabled,
   servingEnabledProp,
-} from "../../../sdk/system/web/config.ts";
+} from "../../sdk/system/web/config.ts";
 import {
   kvSet,
   kvDelete,
@@ -57,14 +57,14 @@ import {
   kvVersions,
   kvRestore,
   TOPIC_KV_CHANGED,
-} from "../../../sdk/system/web/storage.ts";
+} from "../../sdk/system/web/storage.ts";
 import {
   getLog,
   getStats,
   clearLog,
   subscribe as subLog,
-} from "../../../sdk/system/web/request-log.ts";
-import { KIND_INFO, KIND_GET, KIND_POST } from "../../../sdk/system/web/protocol.ts";
+} from "../../sdk/system/web/request-log.ts";
+import { KIND_INFO, KIND_GET, KIND_POST } from "../../sdk/system/web/protocol.ts";
 import { buildFileNodes, loadKvRows } from "./server-store.ts";
 import { serviceHeader } from "./sharing-view.ts";
 

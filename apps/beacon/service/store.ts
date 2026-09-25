@@ -1,4 +1,4 @@
-// js/apps/beacon/service/store.ts
+// apps/beacon/service/store.ts
 // Beacon's durable storage. Own IndexedDB DB `yore-beacon` with:
 //   `mine` — posts YOU authored, keyed by event id. Served on feedReq so
 //            followers can backfill your feed when they reconnect.

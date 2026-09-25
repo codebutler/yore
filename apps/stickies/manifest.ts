@@ -4,7 +4,7 @@ export const manifest = {
   category: "personal",
   icon: "px-sticker",
   description: "Sticky notes pinned to the desktop.",
-  help: "js/apps/stickies/help.md",
+  help: "apps/stickies/help.md",
   keywords: ["notes", "sticky", "post-it", "reminder", "memo", "todo"],
   opens: ["note"],
   creates: [

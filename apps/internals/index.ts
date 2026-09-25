@@ -5,7 +5,7 @@
 // focus on boot). This file is lifecycle-only; every tab's UI lives in
 // view*.ts (see view.ts for the tab-switch shell).
 
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildInternalsView, type InternalsView } from "./view.ts";
 
 export function create() {

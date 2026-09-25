@@ -43,7 +43,7 @@
 // only ever sees plain numbers, typed arrays, and its own local `cursor`/`liveSources`-
 // replacement bookkeeping (now owned by the bus).
 
-import { createDacToneBus, type DacToneBus } from "../../../../sdk/platform/audio.ts";
+import { createDacToneBus, type DacToneBus } from "../../../sdk/platform/audio.ts";
 import { audioDbg as machinesAudioDbg } from "./mouse-debug.ts";
 
 // Persistent instrumentation (CLAUDE.md's debugging rule, the mouse-debug.ts

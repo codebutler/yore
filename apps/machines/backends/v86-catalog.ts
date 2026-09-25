@@ -5,7 +5,7 @@
 // index.html, so these load under COEP require-corp. `config` is the v86-native
 // options blob (memory_size, fda/cdrom/hda/state/filesystem/…), consumed only by
 // v86.js, which spreads it into new V86({...}). The remote-content exception
-// (documented; modeled on js/apps/wasm4/). Regenerate, do not hand-edit.
+// (documented; modeled on apps/wasm4/). Regenerate, do not hand-edit.
 import type { Profile } from "./backend-types.ts";
 
 export const V86_PROFILES: Profile[] = [

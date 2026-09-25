@@ -18,12 +18,12 @@ import {
   accentColor,
   foregroundColor as fg,
   type TreeNode,
-} from "../../../sdk/gui/toolkit.ts";
-import { signal, type Signal } from "../../../sdk/std/signal.ts";
-import { mountView } from "../../../sdk/gui/view.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { signal, type Signal } from "../../sdk/std/signal.ts";
+import { mountView } from "../../sdk/gui/view.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { TreeNodeData } from "./store.ts";
-import type { FolderViewMode } from "../../../shell/file-manager/folder-view.ts";
+import type { FolderViewMode } from "../../shell/file-manager/folder-view.ts";
 
 // Type-only: erased at runtime, so view.test.ts stays free of folder-view's
 // VFS imports.

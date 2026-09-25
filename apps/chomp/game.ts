@@ -7,15 +7,15 @@
 // so the entire window is one big open arena; pellets fill every cell
 // and ghosts can roam freely.
 
-import { CELL } from "../../../sdk/system/windows/internal/state.ts";
+import { CELL } from "../../sdk/system/windows/internal/state.ts";
 import type {
   ToyHost,
   CreateGameOpts,
   ToyGameHandle,
   ObstacleRect,
-} from "../../../sdk/lib/toy-shell/internal/types.ts";
-import type { KeySample } from "../../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/lib/toy-shell/internal/types.ts";
+import type { KeySample } from "../../sdk/platform/input.ts";
+import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 
 const GCELL = CELL * 4;
 const CHOMPER_SPEED = 180;

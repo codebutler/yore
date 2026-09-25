@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer, type WidgetNode } from "../../../../sdk/gui/widget-kernel.ts";
-import { Window } from "../../../../sdk/gui/toolkit.ts";
+import { RecordingRenderer, type WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
+import { Window } from "../../../sdk/gui/toolkit.ts";
 import { buildConsoleView } from "./console-view.ts";
 
 function recordingWindow(renderer: RecordingRenderer, target = "test-window"): Window {

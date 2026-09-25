@@ -39,20 +39,16 @@ import {
   standardChord,
   type ShortcutPlatform,
   type StandardCommand,
-} from "../../../sdk/gui/shortcuts.ts";
-import { computed, signal, type ReadSignal, type Signal } from "../../../sdk/std/signal.ts";
+} from "../../sdk/gui/shortcuts.ts";
+import { computed, signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import type {
   DesignChange,
   DesignItem,
   DesignSize,
   DesignTool,
-} from "../../../sdk/gui/design-surface-geom.ts";
-import type { PropertyEdit, PropertySection, PropertyValues } from "../../../sdk/gui/toolkit.ts";
-import {
-  createHistory,
-  type HistoryLabel,
-  type HistoryTimeline,
-} from "../../../sdk/lib/history.ts";
+} from "../../sdk/gui/design-surface-geom.ts";
+import type { PropertyEdit, PropertySection, PropertyValues } from "../../sdk/gui/toolkit.ts";
+import { createHistory, type HistoryLabel, type HistoryTimeline } from "../../sdk/lib/history.ts";
 import { FORMAT_COMMANDS } from "./format.ts";
 import {
   ensureHandler as ensureHandlerIn,
@@ -62,9 +58,9 @@ import {
   type Caret,
   type EventObject,
   type ProcedureKind,
-} from "../../../sdk/wren/runtime/code-model.ts";
-import { eventObjects } from "../../../sdk/wren/runtime/prelude.ts";
-import { controlType, type PropSpec } from "../../../sdk/wren/runtime/controls/registry.ts";
+} from "../../sdk/wren/runtime/code-model.ts";
+import { eventObjects } from "../../sdk/wren/runtime/prelude.ts";
+import { controlType, type PropSpec } from "../../sdk/wren/runtime/controls/registry.ts";
 import {
   copyControls,
   duplicateControls,
@@ -116,7 +112,7 @@ import {
   type MenuItemSpec,
   type OutlineEntry,
   type ProjectNames,
-} from "../../../sdk/wren/runtime/form-model.ts";
+} from "../../sdk/wren/runtime/form-model.ts";
 import {
   addMenuItem,
   deleteMenuItems,
@@ -129,8 +125,8 @@ import {
   stepTarget,
   type MenuPropKey,
   type MenuStep,
-} from "../../../sdk/wren/runtime/menu-model.ts";
-import { SIZING_KEY, axisMode, modesOf, type Axis } from "../../../sdk/wren/runtime/layout.ts";
+} from "../../sdk/wren/runtime/menu-model.ts";
+import { SIZING_KEY, axisMode, modesOf, type Axis } from "../../sdk/wren/runtime/layout.ts";
 import {
   CODE_ACTIONS_CHORD,
   FORMAT_DOCUMENT_CHORD,
@@ -139,7 +135,7 @@ import {
   SAVE_CHORD,
   codeKeyCommand,
   type CodeKeyCommand,
-} from "../../../sdk/wren/language/keys.ts";
+} from "../../sdk/wren/language/keys.ts";
 import {
   applyPropertyEdit,
   defaultsFor,

@@ -8,6 +8,6 @@ export const manifest = {
   keywords: ["pdf", "document", "reader", "preview", "acrobat", "view", "book"],
   openMimes: ["application/pdf"],
   openExts: ["pdf"],
-  help: "js/apps/viewer/help.md",
+  help: "apps/viewer/help.md",
   module: () => import("./index.ts"),
 };

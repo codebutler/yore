@@ -16,26 +16,26 @@ import {
   mkdir as vfsMkdir,
   write as vfsWrite,
   isWritablePath,
-} from "../../../sdk/system/files.ts";
-import { showWindowGroup, hideWindowGroup } from "../../../sdk/system/windows.ts";
-import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
+} from "../../sdk/system/files.ts";
+import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
+import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import {
   mountToolkitInstanceWindow,
   mountToolkitWindow,
   onAppWindowClose,
-} from "../../../sdk/system/windows/toolkit-app.ts";
-import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
+} from "../../sdk/system/windows/toolkit-app.ts";
+import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import {
   getWindowInstance,
   setWindowInstance,
-} from "../../../sdk/system/windows/internal/window-instance.ts";
+} from "../../sdk/system/windows/internal/window-instance.ts";
 import {
   setWindowHistory,
   setWindowRevert,
-} from "../../../sdk/system/windows/internal/window-policy-state.ts";
-import { makeShareInfo } from "../../../sdk/net/yorelink/share.ts";
-import { buildJoinUrl } from "../../../sdk/net/yorelink/invite.ts";
-import { followById } from "../../../sdk/system/files/follow.ts";
+} from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
+import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
+import { followById } from "../../sdk/system/files/follow.ts";
 import { buildBrushView, type BrushViewHandle, type BrushViewOpts } from "./view.ts";
 import {
   createBrushDriver,
@@ -45,7 +45,7 @@ import {
 } from "./brush-window.ts";
 import { pathLabel } from "./brush-model.ts";
 import type * as ShareModule from "./share.ts";
-import type { DocumentCfg } from "../../../sdk/system/documents.ts";
+import type { DocumentCfg } from "../../sdk/system/documents.ts";
 
 // Connection descriptor for a joining peer: yorelink/invite.ts's
 // parseJoinParams() result plus the room id derived from its secret.
@@ -128,7 +128,7 @@ export function create() {
         const driver = getWindowInstance(win, brushWindowInstanceKey)?.driver;
         if (!driver) return null;
         if (format === "png") return driver.snapshot();
-        const { pdfFromImageSources } = await import("../../../sdk/platform/vendors/pdf-export.ts");
+        const { pdfFromImageSources } = await import("../../sdk/platform/vendors/pdf-export.ts");
         const { width, height } = driver.canvasSize();
         return pdfFromImageSources([{ img: await driver.snapshot(), width, height }]);
       },
@@ -274,8 +274,7 @@ export function create() {
 
   async function openUrl(url: unknown): Promise<void> {
     if (!(url instanceof URL)) return;
-    const { parseJoinParams, roomIdForSecret } =
-      await import("../../../sdk/net/yorelink/invite.ts");
+    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
     const params = parseJoinParams(url);
     if (!params) return;
     const roomId = await roomIdForSecret(params.secret);
@@ -308,7 +307,7 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
-      const { restoreDrafts, createDraft } = await import("../../../sdk/system/documents.ts");
+      const { restoreDrafts, createDraft } = await import("../../sdk/system/documents.ts");
       if (getAllInstanceWindows("brush").length === 0) {
         const opened = await restoreDrafts(brushDocumentCfg);
         if (opened > 0) return;

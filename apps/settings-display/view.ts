@@ -4,8 +4,8 @@
 // the checkboxes stay disabled with a short explanation. Snap-to-grid
 // and accent are always available.
 
-import { signal, computed, type Signal } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed, type Signal } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Label,
@@ -18,9 +18,9 @@ import {
   foregroundColor as fg,
   rgbColor as rgb,
   transparentColor as transparent,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { hostsEnabled } from "../../../sdk/platform/compositor.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { hostsEnabled } from "../../sdk/platform/compositor.ts";
 import {
   closeEffect,
   fxEnabled,
@@ -28,18 +28,18 @@ import {
   setFxEnabled,
   type CloseEffect,
   type FxName,
-} from "../../../sdk/system/appearance/internal/window-effects.ts";
-import { applyCyberFx } from "../../../shell/cyber-fx/index.ts";
+} from "../../sdk/system/appearance/internal/window-effects.ts";
+import { applyCyberFx } from "../../shell/cyber-fx/index.ts";
 import {
   snapEnabled,
   setSnapEnabled,
-} from "../../../sdk/system/windows/internal/window-snap-prefs.ts";
+} from "../../sdk/system/windows/internal/window-snap-prefs.ts";
 import {
   ACCENT_SWATCHES,
   accentId,
   setAccent,
   type AccentId,
-} from "../../../sdk/system/appearance/internal/accent-prefs.ts";
+} from "../../sdk/system/appearance/internal/accent-prefs.ts";
 
 const FX_ROWS: ReadonlyArray<{ id: FxName; label: string }> = [
   { id: "wobbly", label: "Wobbly windows" },

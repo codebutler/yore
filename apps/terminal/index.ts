@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // index.ts — the Terminal app lifecycle + orchestration. DOM-free (the no-DOM
 // gate): every yore-window handle it touches is an opaque value. Each Start/dock
 // launch opens a FRESH window (its own tab set) — like Filer's new-folder-per-
@@ -10,16 +10,16 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // in the typed driver (terminal-window.ts) behind the view's tab well; the
 // reactive tab metadata is in store.ts; the window widgets are in view.ts.
 
-import { mountToolkitWindow, onWindowClose } from "../../../sdk/system/windows/toolkit-app.ts";
-import { showWindowGroup, hideWindowGroup, closeWindow } from "../../../sdk/system/windows.ts";
-import { appWindows } from "../../../sdk/system/apps.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import { openMenu } from "../../../sdk/gui/menu.ts";
+import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { showWindowGroup, hideWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
+import { appWindows } from "../../sdk/system/apps.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
 import { PROVIDER_META, type TabDefaults } from "./terminal-model.ts";
 import { createTerminalStore, type TerminalStore } from "./store.ts";
 import { buildTerminalView, type MenuBounds } from "./view.ts";
 import { createTerminalDriver, type TerminalDriver } from "./terminal-window.ts";
-import { setWindowClosePrompt } from "../../../sdk/system/windows/internal/window-policy-state.ts";
+import { setWindowClosePrompt } from "../../sdk/system/windows/internal/window-policy-state.ts";
 
 // `mountToolkitWindow` returns the semantic toolkit Window. Terminal only
 // reads its typed frame state and routes policy operations through gui-app.

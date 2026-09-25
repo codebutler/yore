@@ -5,8 +5,8 @@
 // (Wisp uplink) tabs, enable checkbox, OK / Cancel / Apply row, and a live
 // status bar driven by the vnet bus topic.
 
-import { signal, computed } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Label,
@@ -40,11 +40,11 @@ import {
   warningColor as warn,
   inputColor as bgInput,
   transparentColor as transparent,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
-import { on } from "../../../sdk/system/bus.ts";
-import { TOPIC_VNET_STATE } from "../../../sdk/system/vnet.ts";
-import { GATEWAY_CIDR6_AUTO } from "../../../sdk/system/vnet/internal/config.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
+import { on } from "../../sdk/system/bus.ts";
+import { TOPIC_VNET_STATE } from "../../sdk/system/vnet.ts";
+import { GATEWAY_CIDR6_AUTO } from "../../sdk/system/vnet/internal/config.ts";
 import {
   loadFields,
   saveFields,

@@ -5,10 +5,10 @@
 // app wrapper passes a host whose canvas fits its yore-window and reports
 // no obstacles.
 
-import { CELL } from "../../../sdk/system/windows/internal/state.ts";
-import type { ToyHost } from "../../../sdk/lib/toy-shell/internal/types.ts";
-import type { KeySample } from "../../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
+import { CELL } from "../../sdk/system/windows/internal/state.ts";
+import type { ToyHost } from "../../sdk/lib/toy-shell/internal/types.ts";
+import type { KeySample } from "../../sdk/platform/input.ts";
+import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 
 const TICK_MS = 110;
 

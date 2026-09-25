@@ -1,11 +1,11 @@
-// js/apps/terminal/session.js — the V1 TerminalSession backend (§16): a byte
+// apps/terminal/session.js — the V1 TerminalSession backend (§16): a byte
 // duplex over the JS shell. Wires createShell (parser + expand + exec +
 // readline + intrinsics) to the shared kernel, whose WASI runner runs real
 // coreutils in a worker over the VFS-backed futex bridge. The app is backend-
 // agnostic plumbing over { write, onData, resize, kill } — the seam V2 reuses.
 
-import { createShell } from "../../../sdk/lib/sh.ts";
-import { getKernel } from "../../../sdk/system/kernel/internal/bootstrap.ts";
+import { createShell } from "../../sdk/lib/sh.ts";
+import { getKernel } from "../../sdk/system/kernel/internal/bootstrap.ts";
 import {
   loadCoreutils,
   loadBusybox,
@@ -14,15 +14,15 @@ import {
   loadVim,
   loadCaBundle,
   makeWorkerBinRunner,
-} from "../../../sdk/system/kernel/internal/wasi/coreutils.ts";
-import { getSharedNetProvider } from "../../../sdk/system/kernel/internal/wasi/net-backend.ts";
-import * as vfs from "../../../sdk/system/files.ts";
-import { installHostCommands } from "../../../sdk/system/commands.ts";
-import { runSsh } from "../../../sdk/net/ssh.ts";
-import { runPing } from "../../../sdk/lib/sh/internal/commands/ping-command.ts";
-import { runIfconfig } from "../../../sdk/lib/sh/internal/commands/ifconfig-command.ts";
-import { desktop } from "../../../sdk/lib/sh/internal/ash/desktop.ts";
-import { createVfsAdapter } from "../../../sdk/lib/sh/internal/ash/vfs-adapter.ts";
+} from "../../sdk/system/kernel/internal/wasi/coreutils.ts";
+import { getSharedNetProvider } from "../../sdk/system/kernel/internal/wasi/net-backend.ts";
+import * as vfs from "../../sdk/system/files.ts";
+import { installHostCommands } from "../../sdk/system/commands.ts";
+import { runSsh } from "../../sdk/net/ssh.ts";
+import { runPing } from "../../sdk/lib/sh/internal/commands/ping-command.ts";
+import { runIfconfig } from "../../sdk/lib/sh/internal/commands/ifconfig-command.ts";
+import { desktop } from "../../sdk/lib/sh/internal/ash/desktop.ts";
+import { createVfsAdapter } from "../../sdk/lib/sh/internal/ash/vfs-adapter.ts";
 
 // The shared kernel runs ONE wasiRunner over the desktop VFS, backed by the
 // vendored wasm packages (coreutils for ls/cat/…, busybox for grep/sed/awk/vi,

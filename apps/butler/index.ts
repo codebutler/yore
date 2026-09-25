@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // index.ts — Butler's DOM-free orchestrator (toolkit). Owns the app lifecycle
 // (a tray-resident singleton companion window), the persisted-for-context
 // conversation, the LLM turn orchestration (plain streamText + the grammar/
@@ -16,21 +16,21 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // worker.js are shared DOM-free service modules, imported unchanged. No
 // module-level mutable state — create() builds a fresh instance per launch.
 
-import { toolkitApp, mountToolkitWindow } from "../../../sdk/system/windows/toolkit-app.ts";
-import { showWindowGroup, hideWindowGroup } from "../../../sdk/system/windows.ts";
-import { openMenu } from "../../../sdk/gui/menu.ts";
-import * as tray from "../../../sdk/system/tray.ts";
+import { toolkitApp, mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
+import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
+import * as tray from "../../sdk/system/tray.ts";
 import {
   toggleAppVisibility,
   quitApp,
   openApp,
   appsByKind,
   listRunningProcesses,
-} from "../../../sdk/system/apps.ts";
+} from "../../sdk/system/apps.ts";
 import { installProactive, type ProactiveHandle } from "./proactive.ts";
 import type { ProactiveMode, TipChoice, TipPresentation } from "./proactive-tips.ts";
 import type { ButlerProactiveMode } from "./store.ts";
-import { getAwareness } from "../../../sdk/system/awareness/internal/awareness-state.ts";
+import { getAwareness } from "../../sdk/system/awareness/internal/awareness-state.ts";
 import {
   MODELS,
   DEFAULT_MODEL_ID,
@@ -38,16 +38,13 @@ import {
   modelById,
   modelSupportsNativeTools,
 } from "./models.ts";
-import { streamText, z } from "../../../vendor/web-llm/web-llm.mjs";
+import { streamText, z } from "../../vendor/web-llm/web-llm.mjs";
 import { TOOLS } from "./tools.ts";
 import { runGrammarToolTurn, runNativeToolTurn, type ToolTurnDeps } from "./tool-loop.ts";
 import * as llm from "./llm.ts";
 import { STANDARD_ANIMATIONS } from "./agent.ts";
-import {
-  groupedEngines,
-  DEFAULT_ENGINE,
-} from "../../../sdk/system/speech/internal/voices/index.ts";
-import { now } from "../../../sdk/std/time.ts";
+import { groupedEngines, DEFAULT_ENGINE } from "../../sdk/system/speech/internal/voices/index.ts";
+import { now } from "../../sdk/std/time.ts";
 import { createButlerStore } from "./store.ts";
 import { formatSize } from "./butler-model.ts";
 import { buildButlerView } from "./view.ts";
@@ -57,9 +54,9 @@ import { presentProactiveTip } from "./proactive-present.ts";
 import type { ButlerViewHandle } from "./view.ts";
 import type { ButlerSettingsHandle } from "./settings-view.ts";
 import type { ModelMessage, JSONValue } from "ai";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { onUnhandledRejection } from "../../../sdk/platform/lifecycle.ts";
-import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { onUnhandledRejection } from "../../sdk/platform/lifecycle.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
 const TRAY_ID = "butler";
 
 function proactiveDebug(...args: unknown[]): void {
@@ -257,7 +254,7 @@ export function create() {
         // The Status window's window lives in network/tray.ts, which holds the
         // lazy handle to network/status-window.ts. network/index.ts is the
         // fabric only and exposes no window opener.
-        const net = await import("../../../shell/tray/yorenet.ts");
+        const net = await import("../../shell/tray/yorenet.ts");
         await net.openNetworkStatus();
       } catch (e) {
         console.error("[butler] tip open_network_status failed", e);
@@ -587,7 +584,7 @@ export function create() {
     // wizard; once installed this resolves instantly (100% cache hits).
     if (entry.pkgId) {
       try {
-        const { ensurePackage } = await import("../../../sdk/system/packages.ts");
+        const { ensurePackage } = await import("../../sdk/system/packages.ts");
         await ensurePackage(entry.pkgId);
       } catch (e) {
         const cancelled = e instanceof Error && e.name === "CancelError";
@@ -708,8 +705,8 @@ export function create() {
   // Compact "appId: verb(args), …" catalog inlined into the decision prompt.
   async function appVerbCatalog(): Promise<string> {
     try {
-      const { APPS } = await import("../../../sdk/system/apps.ts");
-      const { listDictionaries } = await import("../../../sdk/system/scripting/dictionary.ts");
+      const { APPS } = await import("../../sdk/system/apps.ts");
+      const { listDictionaries } = await import("../../sdk/system/scripting/dictionary.ts");
       const dicts = listDictionaries(APPS) as unknown as VerbDictEntry[];
       return dicts
         .filter((d) => Object.keys(d.verbs).length)

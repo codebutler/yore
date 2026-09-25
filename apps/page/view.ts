@@ -28,10 +28,10 @@ import {
   type RichTextFormatCommand,
   type ShareStatusInfo,
   type Widget,
-} from "../../../sdk/gui/toolkit.ts";
-import { signal, computed } from "../../../sdk/std/signal.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 
 // execCommand buttons: [command, glyph, tooltip]. Split into the two toolbar
 // rows exactly as the classic template had them.

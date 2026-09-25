@@ -13,14 +13,14 @@
 
 import { subscribe, getState } from "./state.ts";
 import { beep } from "./sounds.ts";
-import { update as updateTray } from "../../../sdk/system/tray.ts";
-import { isAppWindowVisible } from "../../../sdk/system/apps.ts";
+import { update as updateTray } from "../../sdk/system/tray.ts";
+import { isAppWindowVisible } from "../../sdk/system/apps.ts";
 import {
   getTabTitle,
   setTabTitle,
   isTabHidden,
   onTabVisibilityChange,
-} from "../../../sdk/platform/tab.ts";
+} from "../../sdk/platform/tab.ts";
 
 const TITLE_PREFIX = "(!) ";
 const BEEP_INTERVAL_MS = 45_000;

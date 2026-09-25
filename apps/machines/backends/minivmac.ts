@@ -13,15 +13,12 @@
 // tsconfig.nodom.json. Canvas owns the mounted element/backing store while the
 // engine host paints through the temporary native boundary below.
 
-import type { Box } from "../../../../sdk/gui/toolkit.ts";
-import { Canvas } from "../../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
+import { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { MINIVMAC_PROFILES } from "./minivmac-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
-import { startEngine } from "../../../../sdk/lib/emulator.ts";
-import {
-  acquireSlot,
-  releaseSlot,
-} from "../../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
+import { startEngine } from "../../../sdk/lib/emulator.ts";
+import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 
@@ -30,10 +27,10 @@ import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 // root-absolute path both 404 under the /pc/ production base path.
 // Resolve from THIS module's URL so we get a fully-qualified href that
 // works regardless of where the worker lives.
-// Four `../` from js/apps/machines/backends/ reaches the repo root (vendor/ is
+// Four `../` from apps/machines/backends/ reaches the repo root (vendor/ is
 // at root, unlike worker-host.js under js/ which is three). Fully-qualified so
 // the worker's dynamic import(engineUrl) resolves regardless of page base path.
-const ENGINE_URL = new URL("../../../../vendor/minivmac/minivmac.mjs", import.meta.url).href;
+const ENGINE_URL = new URL("../../../vendor/minivmac/minivmac.mjs", import.meta.url).href;
 
 /** Fetch a vendored asset and return its bytes. Relative URLs resolve against
  *  document.baseURI (correct under /pc/). */

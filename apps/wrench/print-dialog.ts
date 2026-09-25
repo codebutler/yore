@@ -13,14 +13,14 @@ import {
   Select,
   foregroundColor as fg,
   type Widget,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import {
   MARGINS,
   isMargin,
   isOrientation,
   type PageSetup,
   type PrintWhat,
-} from "../../../sdk/wren/runtime/print-model.ts";
+} from "../../sdk/wren/runtime/print-model.ts";
 
 export interface DialogBody<T> {
   readonly body: Widget;

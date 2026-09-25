@@ -7,8 +7,8 @@
 // paths just open the tip window; onShow re-syncs the checkbox with the
 // filesystem (the user may have deleted the alias in Filer in the meantime).
 
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
-import { quitApp } from "../../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import { quitApp } from "../../sdk/system/apps.ts";
 import { buildTipsView, type TipsView } from "./view.ts";
 
 export function create() {

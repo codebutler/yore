@@ -11,7 +11,7 @@ import {
   disable,
   isEnabled,
   getStatus,
-} from "../../../sdk/system/vnet.ts";
+} from "../../sdk/system/vnet.ts";
 import {
   validateConfig,
   parseCidr,
@@ -19,10 +19,10 @@ import {
   maskToPrefix,
   parseDnsRecords,
   GATEWAY_CIDR6_AUTO,
-} from "../../../sdk/system/vnet/internal/config.ts";
-import type { VnetConfig } from "../../../sdk/system/vnet/internal/config.ts";
-import { formatProxyNodeUrl } from "../../../sdk/system/vnet/internal/proxy/dns.ts";
-import { loadWanPrefs, saveWanPrefs, type WanPrefs } from "../../../sdk/system/vnet/wan/config.ts";
+} from "../../sdk/system/vnet/internal/config.ts";
+import type { VnetConfig } from "../../sdk/system/vnet/internal/config.ts";
+import { formatProxyNodeUrl } from "../../sdk/system/vnet/internal/proxy/dns.ts";
+import { loadWanPrefs, saveWanPrefs, type WanPrefs } from "../../sdk/system/vnet/wan/config.ts";
 import {
   CUSTOM_PROVIDER_ID,
   WAN_PROVIDERS,
@@ -30,7 +30,7 @@ import {
   udpCapability,
   validateWispUrl,
   type WanProvider,
-} from "../../../sdk/system/vnet/internal/wan/providers.ts";
+} from "../../sdk/system/vnet/internal/wan/providers.ts";
 
 export interface DnsRecord {
   name: string;

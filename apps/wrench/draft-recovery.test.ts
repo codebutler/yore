@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { WRONG_VERSION } from "../../../sdk/wren/runtime/project-model.ts";
+import { WRONG_VERSION } from "../../sdk/wren/runtime/project-model.ts";
 import { trashedDraftsNotice } from "./draft-recovery.ts";
 
 describe("trashedDraftsNotice", () => {

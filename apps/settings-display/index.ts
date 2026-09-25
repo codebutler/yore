@@ -2,7 +2,7 @@
 // ./view.ts (DOM-free, gate-checked). Singleton, fixed-size. onShow re-reads
 // accent + fx + snap prefs so reopening reflects console / other-tab changes.
 
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildDisplayView, type DisplayView } from "./view.ts";
 
 export function create() {

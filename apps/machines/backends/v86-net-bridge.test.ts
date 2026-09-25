@@ -6,7 +6,7 @@
 //   host→guest  stream.writable    → bus.send  → worker "net-recv"
 import { expect, test } from "bun:test";
 import { createNetBridge } from "./v86-net-bridge.ts";
-import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
+import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
 
 // The one message shape createNetBridge ever posts to its worker (see
 // v86-net-bridge.ts's "net-recv" send) — narrow at the read site rather than

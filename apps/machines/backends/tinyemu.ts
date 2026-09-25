@@ -14,15 +14,15 @@
 // tsconfig.nodom.json. App code speaks only TerminalSurface's byte/geometry
 // vocabulary; the vendored DOM-owning terminal stays below the renderer.
 
-import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
-import * as vnet from "../../../../sdk/system/vnet.ts";
-import { registerVmName } from "../../../../sdk/system/vnet/internal/vm-names.ts";
+import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
+import * as vnet from "../../../sdk/system/vnet.ts";
+import { registerVmName } from "../../../sdk/system/vnet/internal/vm-names.ts";
 import { TINYEMU_PROFILES, type TinyEmuConfig } from "./tinyemu-catalog.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
 import { createActivityEmitter } from "./device-activity.ts";
-import type { Box } from "../../../../sdk/gui/toolkit.ts";
-import { TerminalSurface, rgbColor as rgb } from "../../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
+import { TerminalSurface, rgbColor as rgb } from "../../../sdk/gui/toolkit.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 
 // Guest NIC MAC allocation on the shared vnet bridge — a module-level counter
@@ -34,9 +34,9 @@ function nextMac(): string {
 }
 
 // ── Vendor asset URLs (fully-qualified so they resolve under the /pc/ base
-// path AND from inside the worker). Four `../` from js/apps/machines/backends/
+// path AND from inside the worker). Four `../` from apps/machines/backends/
 // reaches the repo root, where vendor/ lives. ─────────────────────────────
-const vend = (name: string) => new URL(`../../../../vendor/tinyemu/${name}`, import.meta.url).href;
+const vend = (name: string) => new URL(`../../../vendor/tinyemu/${name}`, import.meta.url).href;
 const ENGINE_BIOS = vend("bbl64.bin");
 const ENGINE_KERNEL = vend("kernel-riscv64.bin");
 const ENGINE_ROOT = vend("root-riscv64.bin");
@@ -111,7 +111,7 @@ export const tinyemuBackend: Backend = {
       null;
     if (config.pcVfs9p) {
       const { getNinePServer, allocCid } =
-        await import("../../../../sdk/system/vnet/internal/guest-services.ts");
+        await import("../../../sdk/system/vnet/internal/guest-services.ts");
       makeNinepBridge = (postReply) => {
         ninepBridge = createNinePBridge({ server: getNinePServer(), cid: allocCid(), postReply });
       };

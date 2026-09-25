@@ -13,7 +13,7 @@
 // is shared with DOOM/ScummVM, so boot claims the emscripten slot (see
 // sdk/lib/emscripten/internal/emscripten-slot.js) — enforced in the driver's boot().
 
-import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildTic80View } from "./view.ts";
 import { createTic80Driver, type Tic80Driver } from "./tic80-window.ts";
 

@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // view.ts — Wire's toolkit UI. The window window (5-tab strip) and every pane
 // (Search, Hot List, Library, Transfer, Lobby) are toolkit widgets driven by
 // the reactive store (store.ts). Search results, the shared-folder roots table,
@@ -8,9 +8,9 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // no app CSS — fluent styles + token colors only. Peer context menus anchor
 // through the toolkit's value-only right-click coordinates.
 
-import { each } from "../../../sdk/gui/each.ts";
-import { computed, effect, signal } from "../../../sdk/std/signal.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { each } from "../../sdk/gui/each.ts";
+import { computed, effect, signal } from "../../sdk/std/signal.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   Box,
   Button,
@@ -30,12 +30,12 @@ import {
   rgbColor as rgb,
   transparentColor as transparent,
   windowColor as bgWindow,
-} from "../../../sdk/gui/toolkit.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
-import { loadAppModule } from "../../../sdk/system/apps.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
+import { loadAppModule } from "../../sdk/system/apps.ts";
 import { openBrowse } from "./browse-window.ts";
 import { countLabel, fmtBytes, fmtSpeed, fmtTime, statusLabel } from "./wire-model.ts";
 import type { ContactRow, LobbyLine, SearchRow, TransferRow, WireStore } from "./store.ts";

@@ -16,10 +16,10 @@
 // peer that finishes joining a second after the dialog opens appears in the
 // list without a re-open, and one that goes stale drops out of it.
 
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { on as busOn } from "../../../sdk/system/bus.ts";
-import { signal, computed, effect } from "../../../sdk/std/signal.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
+import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import {
   Box,
   Label,
@@ -30,7 +30,7 @@ import {
   foregroundColor as fg,
   inputColor as input,
   type SelectListItem,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 
 /** 64 lowercase hex — the one shape openRemoteSession accepts. */
 const PUBKEY_RE = /^[0-9a-f]{64}$/;
@@ -75,13 +75,13 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
   let rosterTopic = "";
   try {
     const { listRemoteShells } =
-      await import("../../../sdk/system/shell-server/internal/p2p-client.ts");
-    const { ensureOnline } = await import("../../../sdk/system/yorenet.ts");
+      await import("../../sdk/system/shell-server/internal/p2p-client.ts");
+    const { ensureOnline } = await import("../../sdk/system/yorenet.ts");
     const {
       start: startLobby,
       isStarted,
       TOPIC_ROSTER_CHANGED,
-    } = await import("../../../sdk/system/shell-server/internal/lobby.ts");
+    } = await import("../../sdk/system/shell-server/internal/lobby.ts");
     rosterTopic = TOPIC_ROSTER_CHANGED;
     refresh = () => {
       servers.set(

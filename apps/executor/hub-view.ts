@@ -1,5 +1,5 @@
 // hub-view.ts — the "Executor" hub window: the Start-menu launch target,
-// modelled on Wine's catalog (js/apps/wine/catalog-view.ts). ONE window with
+// modelled on Wine's catalog (apps/wine/catalog-view.ts). ONE window with
 // three tabs:
 //   • Installed Apps — the launchable Mac software: the Browser (always) plus
 //     every classic application in /Home/Library/Mac. Clicking a row spawns
@@ -14,8 +14,8 @@
 // Pure toolkit UI (no DOM): the app list is a reactive signal and launching
 // is a callback, both supplied by index.ts (which owns the manager + VFS).
 
-import { signal, type ReadSignal } from "../../../sdk/std/signal.ts";
-import { mountView } from "../../../sdk/gui/view.ts";
+import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
+import { mountView } from "../../sdk/gui/view.ts";
 import {
   Box,
   Checkbox,
@@ -32,8 +32,8 @@ import {
   each,
   foregroundColor as fg,
   windowColor as bgWindow,
-} from "../../../sdk/gui/toolkit.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import { buildCompatView } from "./compat-view.ts";
 import type { CompatEntry } from "./compat-store.ts";
 import {

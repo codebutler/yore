@@ -4,7 +4,7 @@ import type {
   BoxedWineInput,
   BoxedWineModule,
   BoxedWineWorkerHost,
-} from "../../../../../sdk/platform/vendors/boxedwine-worker-host.ts";
+} from "../../../../sdk/platform/vendors/boxedwine-worker-host.ts";
 
 // boxed-worker.ts — runs vendored BoxedWine (vendor/boxedwine/) OFF the main
 // thread. Phase 0: framed single OffscreenCanvas (SkiFree / Wine6 FS).
@@ -24,7 +24,7 @@ import type {
 // Only `import type` may appear above: the transpiler erases it.
 let host!: BoxedWineWorkerHost;
 const hostReady: Promise<void> = import(
-  new URL("../../../../../sdk/platform/vendors/boxedwine-worker-host.ts", self.location.href).href
+  new URL("../../../../sdk/platform/vendors/boxedwine-worker-host.ts", self.location.href).href
 ).then(({ installBoxedWineWorkerHost }) => {
   host = installBoxedWineWorkerHost();
 });

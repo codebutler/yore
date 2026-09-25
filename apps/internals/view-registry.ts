@@ -21,8 +21,8 @@ import {
   autoLength,
   type Widget,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
 import { readAllKeys, getItem, setItem, removeItem, onStorageChange } from "./sys-driver.ts";
 import {
   buildRegTree,

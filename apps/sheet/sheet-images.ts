@@ -7,8 +7,8 @@
 // no surface or host state: callers decide how a returned record is persisted
 // and when the renderer receives the mapped value.
 
-import type { DialogParent } from "../../../sdk/system/dialog.ts";
-import type { SheetImage as RendererSheetImage, SheetPosition } from "../../../sdk/gui/toolkit.ts";
+import type { DialogParent } from "../../sdk/system/dialog.ts";
+import type { SheetImage as RendererSheetImage, SheetPosition } from "../../sdk/gui/toolkit.ts";
 import type { SheetAnchor, SheetImage as PersistedSheetImage } from "./sheet-model.ts";
 
 export type { SheetImage } from "./sheet-model.ts";
@@ -98,7 +98,7 @@ let fancyTextLoading: Promise<FancyTextModule> | null = null;
 
 async function ensureFancyText(): Promise<FancyTextModule> {
   if (fancyTextMod) return fancyTextMod;
-  fancyTextLoading ??= import("../../../sdk/lib/fancytext.ts").then(
+  fancyTextLoading ??= import("../../sdk/lib/fancytext.ts").then(
     (module) => (fancyTextMod = module as unknown as FancyTextModule),
   );
   return fancyTextLoading;
@@ -188,7 +188,7 @@ export async function insertClipart(
   active: () => SheetPosition,
   parent: DialogParent = null,
 ): Promise<PersistedSheetImage | null> {
-  const { openClipartPicker } = await import("../../../sdk/lib/clipart.ts");
+  const { openClipartPicker } = await import("../../sdk/lib/clipart.ts");
   const result = (await openClipartPicker(parent)) as ClipartPickerResult | null;
   return result ? createClipartRecord(active(), result) : null;
 }

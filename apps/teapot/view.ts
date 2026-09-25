@@ -2,9 +2,9 @@
 // worker on show. The view owns the canvas + pointer wiring only; the worker
 // lifecycle (spawn, transfer, resize, teardown) lives in index.ts.
 
-import { Canvas, EmptyState, windowColor, type Window } from "../../../sdk/gui/toolkit.ts";
-import { effect } from "../../../sdk/std/signal.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+import { Canvas, EmptyState, windowColor, type Window } from "../../sdk/gui/toolkit.ts";
+import { effect } from "../../sdk/std/signal.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
 export interface TeapotViewOpts {
   /** A left-button drag moved by (dx, dy) CSS pixels. */

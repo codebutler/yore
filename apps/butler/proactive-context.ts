@@ -3,8 +3,8 @@
 import {
   minutesUntilEra,
   type AwarenessSnapshot,
-} from "../../../sdk/system/awareness/internal/awareness-state.ts";
-import { now } from "../../../sdk/std/time.ts";
+} from "../../sdk/system/awareness/internal/awareness-state.ts";
+import { now } from "../../sdk/std/time.ts";
 
 export function buildProactiveSystemPrompt(): string {
   const date = now().toLocaleDateString(undefined, {

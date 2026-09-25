@@ -6,7 +6,7 @@
 
 import type { GuestFs } from "./mirror.ts";
 import type { WineDecorations } from "./settings.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 
 // ── Shared driver surface (formerly in wine-window.ts) ──────────────────────
 // The runner's public types, kept DOM-free so both the worker driver

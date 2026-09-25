@@ -21,18 +21,18 @@
 // `localStorage["yore.wrench.renameDebug"]="1"` traces each rename as
 // `[wrench-rename]` lines (and `yore.history.linkDebug` its undo).
 
-import { readLocalStorage } from "../../../sdk/platform/storage.ts";
-import type { CodeEditorTextEdit } from "../../../sdk/gui/toolkit.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import type { CodeEditorTextEdit } from "../../sdk/gui/toolkit.ts";
 import {
   lastStepId,
   type LinkedMember,
   type LinkedSteps,
   type LinkableHistory,
-} from "../../../sdk/lib/history/linked.ts";
-import type { WrenLanguageService } from "../../../sdk/wren/language/service.ts";
-import type { Position, RenamePlan, SymbolInfo } from "../../../sdk/wren/language/types.ts";
-import { editorEdits } from "../../../sdk/wren/language/edits.ts";
-import { menuById } from "../../../sdk/wren/runtime/menu-model.ts";
+} from "../../sdk/lib/history/linked.ts";
+import type { WrenLanguageService } from "../../sdk/wren/language/service.ts";
+import type { Position, RenamePlan, SymbolInfo } from "../../sdk/wren/language/types.ts";
+import { editorEdits } from "../../sdk/wren/language/edits.ts";
+import { menuById } from "../../sdk/wren/runtime/menu-model.ts";
 import { controlRef, parseControlRef } from "./language-provider.ts";
 import type { ProjectStore, RenameEngine } from "./project-store.ts";
 import { repointHandlers, type ModelRename } from "./store.ts";

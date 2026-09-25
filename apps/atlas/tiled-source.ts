@@ -17,7 +17,7 @@
 // interfaces (VtTile/VtLayer/VtFeature) describe the vendored VectorTile
 // surface instead of relying on its (untyped, minified) inferred shape.
 
-import { PMTiles, VectorTile, Pbf } from "../../../vendor/atlas-tiles/atlas-tiles.mjs";
+import { PMTiles, VectorTile, Pbf } from "../../vendor/atlas-tiles/atlas-tiles.mjs";
 
 // A PMTiles byte source backed by a Blob — range reads via slice(), no full load.
 class BlobSource {

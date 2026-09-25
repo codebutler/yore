@@ -12,16 +12,16 @@
 // DOM-typed `tsconfig.drivers.json` driver, back when the public Widget API handed out
 // a raw `HTMLElement` and keyup only had `document.addEventListener` to reach
 // for; the capability-host primitives retired that need. Same shape as the
-// Pinball toolkit port, `js/apps/pinball/pinball-window.ts`.)
+// Pinball toolkit port, `apps/pinball/pinball-window.ts`.)
 //
 // The game physics + render live unchanged in ./game.ts (createGame / stepGame
 // / renderGame — which internally drive rooms.ts / entities.ts / sprites.ts) and
 // ./sounds.ts (play); this file only wires them to the canvas + input + HUD.
 
-import { onGlobalKeys, type KeySample } from "../../../sdk/platform/input.ts";
-import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
-import { Box, Canvas, Label, hexColor as hex, rgbColor as rgb } from "../../../sdk/gui/toolkit.ts";
-import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
+import { onGlobalKeys, type KeySample } from "../../sdk/platform/input.ts";
+import type { Dispose } from "../../sdk/platform/lifecycle.ts";
+import { Box, Canvas, Label, hexColor as hex, rgbColor as rgb } from "../../sdk/gui/toolkit.ts";
+import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import { createGame, stepGame, renderGame } from "./game.ts";
 import { play as playFx } from "./sounds.ts";
 

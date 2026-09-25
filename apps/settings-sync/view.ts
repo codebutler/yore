@@ -1,7 +1,7 @@
 // Sync settings — create/join/leave synced folders; copy invite links.
 
-import { signal, computed } from "../../../sdk/std/signal.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Label,
@@ -13,10 +13,10 @@ import {
   accentColor as accent,
   autoLength,
   foregroundColor as fg,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
 import {
   loadShares,
   addShare,
@@ -26,7 +26,7 @@ import {
   linkFor,
   type ShareRecord,
 } from "./store.ts";
-import { parseJoinParams } from "../../../sdk/system/sync/invite.ts";
+import { parseJoinParams } from "../../sdk/system/sync/invite.ts";
 
 export interface SyncView {
   refresh(): Promise<void>;

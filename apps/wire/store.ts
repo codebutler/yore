@@ -1,5 +1,5 @@
 // store.ts — Wire's reactive domain model. DOM-free (no-DOM gate): it bridges
-// the sibling `js/apps/wire/*.js` services (net, transfer, library, lobby,
+// the sibling `apps/wire/*.js` services (net, transfer, library, lobby,
 // wishlist, peer-state, settings) to Solid signals the toolkit view renders,
 // and owns the live search state (grouped hits + multi-selection). The view
 // (view.ts) wraps these selectors in `each()`/`bindData`/`bindText` bindings;
@@ -10,8 +10,8 @@
 // service modules ARE module singletons (they persist across hide()); the store
 // only subscribes to them and disposes those subscriptions on quit.
 
-import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/std/signal.ts";
-import { current as currentIdentity } from "../../../sdk/system/identity.ts";
+import { computed, type ReadSignal, signal, type Signal } from "../../sdk/std/signal.ts";
+import { current as currentIdentity } from "../../sdk/system/identity.ts";
 import * as settings from "./settings.ts";
 import * as library from "./library.ts";
 import * as net from "./net.ts";
@@ -543,10 +543,10 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
   function openSavedFile(path: string): void {
     void (async () => {
       try {
-        const { stat } = await import("../../../sdk/system/files.ts");
+        const { stat } = await import("../../sdk/system/files.ts");
         const entry = await stat(path);
         if (!entry) return;
-        const { openEntry } = await import("../../../sdk/system/files/internal/file-opener.ts");
+        const { openEntry } = await import("../../sdk/system/files/internal/file-opener.ts");
         await openEntry(entry);
       } catch (e) {
         console.warn("[wire] openSavedFile failed", e);

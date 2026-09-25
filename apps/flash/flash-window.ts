@@ -2,13 +2,13 @@
 // native catalog and Ruffle player; this file owns VFS loading, recents,
 // dialogs, and menu actions.
 
-import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { entryFilename } from "../../../sdk/system/files/internal/file-handlers.ts";
-import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
-import { readBlob, stat } from "../../../sdk/system/files.ts";
-import type { FlashConsole, FlashConsoleState } from "../../../sdk/gui/toolkit.ts";
-import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
+import { dialogsFor } from "../../sdk/system/dialog.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts";
+import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
+import { readBlob, stat } from "../../sdk/system/files.ts";
+import type { FlashConsole, FlashConsoleState } from "../../sdk/gui/toolkit.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 const MOVIE_EXTS = ["swf", "spl"];
 const RECENT_KEY = "yore.flash.recent";

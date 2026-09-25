@@ -2,7 +2,7 @@
 // flags the hub Settings tab exposes. Persisted through the platform storage
 // capability so the module stays bun-importable and no-DOM-gate clean.
 //
-// Window mode mirrors Wine's settings seam (js/apps/wine/settings.ts):
+// Window mode mirrors Wine's settings seam (apps/wine/settings.ts):
 //
 //   "frameless" — (default) rootless: every Mac window is a real Yore window
 //                 with its own Platinum frame (CSD), the menubar is a strip
@@ -17,7 +17,7 @@
 // appearance / system / applzone / refresh / sticky / nosound. Applied as
 // boot args by executor-window.ts on the next engine launch.
 
-import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 export type ExecutorDecorations = "frameless" | "framed";
 

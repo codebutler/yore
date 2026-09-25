@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Compile every production program without lib.dom: the apps (js/apps), the
+// Compile every production program without lib.dom: the apps (apps), the
 // shell, and the sdk areas programs build on (std, system, net, lib, wren;
 // sdk/gui has its own gate). Renderer and native realization may live under
 // sdk/platform; program code must consume only semantic value contracts.

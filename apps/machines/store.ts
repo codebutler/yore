@@ -13,7 +13,7 @@
 // The manager flushes that overlay on a timer, on Power Off, and on pagehide.
 
 import { MACHINES_DIR } from "./image-store.ts";
-import type * as VfsModule from "../../../sdk/system/files.ts";
+import type * as VfsModule from "../../sdk/system/files.ts";
 
 export interface VmRecord {
   id: string;
@@ -150,7 +150,7 @@ export function isVmRecord(v: unknown): v is VmRecord {
 // ── VFS-backed store ─────────────────────────────────────────────────
 
 type Vfs = typeof VfsModule;
-const vfs = (): Promise<Vfs> => import("../../../sdk/system/files.ts");
+const vfs = (): Promise<Vfs> => import("../../sdk/system/files.ts");
 
 const LEGACY_DB = "yore-machines";
 let legacyWipe: Promise<void> | null = null;

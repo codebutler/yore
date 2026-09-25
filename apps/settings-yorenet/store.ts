@@ -5,7 +5,7 @@
 // with Chirp — today's sole consumer of public Nostr relays and Blossom —
 // not here.
 
-import { ensureNostr } from "../../../sdk/system/nostr/internal/ensure.ts";
+import { ensureNostr } from "../../sdk/system/nostr/internal/ensure.ts";
 
 export interface IdentityInfo {
   npub: string;

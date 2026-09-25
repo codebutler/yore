@@ -8,8 +8,8 @@
 // cluster-window sheet. Play/pause visibility, toggle-active state, and the
 // time/state readout are all driven by store signals — no imperative UI poking.
 
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { computed } from "../../../sdk/std/signal.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
+import { computed } from "../../sdk/std/signal.ts";
 import {
   Box,
   Label,
@@ -21,7 +21,7 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import type { AmpStore, PanelId } from "./store.ts";
 import type { AmpDriver } from "./amp-window.ts";
 

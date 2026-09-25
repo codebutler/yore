@@ -19,7 +19,7 @@ const emitSignal = busEmit as (topic: string, payload?: unknown) => void;
 
 export const TOPIC_ADDRESS_BOOK_CHANGED = "yore.address-book.changed";
 
-// Canonical card shape — Cards' own `Card` (js/apps/cards/store.ts) mirrors
+// Canonical card shape — Cards' own `Card` (apps/cards/store.ts) mirrors
 // this structurally rather than importing it (apps must not depend on a
 // sibling app's internals, but address-book.ts is the shared service both
 // consume, so this is the source of truth for the shape).

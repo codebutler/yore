@@ -20,7 +20,7 @@ import {
   maximizeWindow,
   showWindowGroup,
   unmaximizeWindow,
-} from "../../../sdk/system/windows.ts";
+} from "../../sdk/system/windows.ts";
 import {
   encodeChrome,
   encodeClipboard,
@@ -31,9 +31,9 @@ import {
 } from "./yorewm-abi.ts";
 import { acceptGuestCreate, isTransientPopup } from "./rootless-create-filter.ts";
 import { createRootlessPaintClient } from "./rootless-paint.ts";
-import { Box, Canvas, type Window } from "../../../sdk/gui/toolkit.ts";
-import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
-import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+import { Box, Canvas, type Window } from "../../sdk/gui/toolkit.ts";
+import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
 
 export type WineRootlessMode = "native" | "managed";
 
@@ -477,7 +477,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     const hwnd = view.hwnd;
     void (async () => {
       const [{ mountToolkitWindow }, { buildGuestFrame }] = await Promise.all([
-        import("../../../sdk/system/windows/toolkit-app.ts"),
+        import("../../sdk/system/windows/toolkit-app.ts"),
         import("./view.ts"),
       ]);
       if (disposed || view.dead || !views.has(hwnd)) return;
@@ -821,7 +821,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
         void msg.png;
         break;
       case "CLIPBOARD_SET":
-        void import("../../../sdk/system/clipboard.ts").then(({ copyText }) => copyText(msg.text));
+        void import("../../sdk/system/clipboard.ts").then(({ copyText }) => copyText(msg.text));
         break;
       case "FULLSCREEN":
         applyFullscreen(msg.hwnd, msg.enter);

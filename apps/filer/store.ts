@@ -4,7 +4,7 @@
 // bits that must touch real elements (the adopted path-bar/folder-view
 // modules, followById, geometry).
 
-import { list as vfsList, stat as vfsStat, pathFor, statById } from "../../../sdk/system/files.ts";
+import { list as vfsList, stat as vfsStat, pathFor, statById } from "../../sdk/system/files.ts";
 
 export function normalizePath(p: string | null | undefined): string {
   if (!p) return "/";
@@ -146,7 +146,7 @@ export {
   isHostSlotId,
   type TreeNodeData,
   type TreeStoreController,
-} from "../../../shell/file-manager/places-tree.ts";
+} from "../../shell/file-manager/places-tree.ts";
 
 // ── Find (recursive name search) ─────────────────────────────────────────
 

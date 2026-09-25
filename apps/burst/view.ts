@@ -36,7 +36,7 @@ import {
   type ToolPaletteTool,
   type Widget,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 
 // Tool ids match the classic data-tool values / setTool names. Icons are bare
 // px- names, the same sprites the classic template used. The shortcuts are

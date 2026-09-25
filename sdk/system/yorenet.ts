@@ -481,7 +481,7 @@ function startPeerStatsPolling() {
   }, 3000);
 }
 
-// ── WebRTC probe (moved from js/apps/buzz/net.js) ────────────────────
+// ── WebRTC probe (moved from apps/buzz/net.js) ────────────────────
 // Hit several public STUN servers so a single slow/rate-limited one
 // doesn't make the probe spuriously fail. Whichever answers first wins.
 const STUN_URLS = [

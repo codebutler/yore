@@ -22,9 +22,9 @@ import {
   foregroundColor as fg,
   rgbColor as rgb,
   transparentColor as transparent,
-} from "../../../sdk/gui/toolkit.ts";
-import { computed, signal, type Signal } from "../../../sdk/std/signal.ts";
-import type { Rect } from "../../../sdk/platform/renderer/types.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { computed, signal, type Signal } from "../../sdk/std/signal.ts";
+import type { Rect } from "../../sdk/platform/renderer/types.ts";
 import type { PageEntry } from "./driver.ts";
 
 const FLOAT_LEFT = "left";

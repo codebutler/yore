@@ -1,4 +1,4 @@
-// js/apps/amp/sequencer.ts — per-track activity sequencer for Amp. Renders
+// apps/amp/sequencer.ts — per-track activity sequencer for Amp. Renders
 // one row per non-empty MIDI track at a real px-per-second scale so timing
 // reads musically, then auto-scrolls horizontally during playback so the
 // playhead stays centered in the scroll viewport (PLAYHEAD_FRAC).
@@ -26,8 +26,8 @@ import {
   foregroundColor as fg,
   rgbColor as rgb,
   transparentColor as transparent,
-} from "../../../sdk/gui/toolkit.ts";
-import type { CanvasPrimitive } from "../../../sdk/platform/renderer/types.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { CanvasPrimitive } from "../../sdk/platform/renderer/types.ts";
 
 const PX_PER_SEC = 60;
 const PLAYHEAD_FRAC = 0.5;

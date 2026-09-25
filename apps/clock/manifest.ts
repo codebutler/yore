@@ -5,7 +5,7 @@ export const manifest = {
   icon: "px-clock",
   description: "Analog and digital clock with a month calendar.",
   keywords: ["clock", "time", "calendar", "date", "month", "watch", "analog", "digital"],
-  help: "js/apps/clock/help.md",
+  help: "apps/clock/help.md",
   module: () => import("./index.ts"),
 
   // Scriptable surface — see docs/cross-app-scripting.md §7. The system

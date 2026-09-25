@@ -1,4 +1,4 @@
-// Butler model eval — runs the scenario suite (js/apps/butler/eval/suite.js)
+// Butler model eval — runs the scenario suite (apps/butler/eval/suite.js)
 // against EVERY model option, tools-off and tools-on, in a REAL browser with
 // WebGPU, and prints a comparison scorecard + writes eval-report.json.
 //
@@ -32,10 +32,10 @@ const OUT = arg("out", "eval-report.json");
 // This runs INSIDE the page (browser context): load one model, run every
 // scenario, return raw per-scenario results. Kept self-contained.
 async function evalModelInPage({ modelId, filter }) {
-  const llm = await import("/js/apps/butler/llm.ts");
-  const { runScenario } = await import("/js/apps/butler/eval/run-scenario.ts");
-  const { SCENARIOS, simulatedTools } = await import("/js/apps/butler/eval/suite.ts");
-  const { TOOLS } = await import("/js/apps/butler/tools.ts");
+  const llm = await import("/apps/butler/llm.ts");
+  const { runScenario } = await import("/apps/butler/eval/run-scenario.ts");
+  const { SCENARIOS, simulatedTools } = await import("/apps/butler/eval/suite.ts");
+  const { TOOLS } = await import("/apps/butler/tools.ts");
   const { z } = await import("/vendor/web-llm/web-llm.mjs");
   const { appsByKind } = await import("/sdk/system/apps.ts");
 
@@ -120,7 +120,7 @@ async function main() {
 
   // Discover the model list from the app itself.
   let models = await page.evaluate(async () => {
-    const { MODELS } = await import("/js/apps/butler/models.ts");
+    const { MODELS } = await import("/apps/butler/models.ts");
     return MODELS.map((m) => ({ id: m.id, label: m.label, sizeMb: m.sizeMb }));
   });
   if (MODEL_FILTER) {

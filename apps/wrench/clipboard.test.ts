@@ -5,7 +5,7 @@ import {
   renameControl,
   setCode,
   type FormDoc,
-} from "../../../sdk/wren/runtime/form-model.ts";
+} from "../../sdk/wren/runtime/form-model.ts";
 import { copyControls, duplicateControls, pasteControls, pasteName } from "./clipboard.ts";
 
 function doc2(): FormDoc {

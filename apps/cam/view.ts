@@ -21,8 +21,8 @@ import {
   px,
   signal,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
-import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
 export interface CamViewOpts {
   /** The filter button was clicked — open the filter menu anchored at these

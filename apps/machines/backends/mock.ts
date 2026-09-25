@@ -6,11 +6,11 @@
 // tsconfig.nodom.json. The backend composes a retained Canvas and draws through
 // its renderer-owned surface; no native node is handed to app code.
 
-import { Canvas, rgbColor } from "../../../../sdk/gui/toolkit.ts";
-import type { Box } from "../../../../sdk/gui/toolkit.ts";
+import { Canvas, rgbColor } from "../../../sdk/gui/toolkit.ts";
+import type { Box } from "../../../sdk/gui/toolkit.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { createActivityEmitter } from "./device-activity.ts";
-import { packDiskOverlay, V86_BLOCK_SIZE } from "../../../../sdk/lib/emulator/disk-overlay.ts";
+import { packDiskOverlay, V86_BLOCK_SIZE } from "../../../sdk/lib/emulator/disk-overlay.ts";
 import type { Backend, MachineDeviceKind, VmHandle } from "./backend-types.ts";
 
 /** Deterministic one-block CBHD so pagehide / Power Off persistence is testable. */

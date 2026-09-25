@@ -1,4 +1,4 @@
-// js/apps/flick/video-backend.ts — HTML5 video playback backend. Wraps a
+// apps/flick/video-backend.ts — HTML5 video playback backend. Wraps a
 // <video> element behind the same interface the asciimation backend exposes
 // — Flick's transport UI doesn't know which kind it's driving. Constructed
 // when an OS-dragged video opens; disposed when the movie changes.
@@ -7,7 +7,7 @@
 // capability. Its renderer-private backend owns the native media element,
 // events, promises, and teardown; Flick sees only values and commands.
 
-import { VideoPlayer, type Box } from "../../../sdk/gui/toolkit.ts";
+import { VideoPlayer, type Box } from "../../sdk/gui/toolkit.ts";
 import type { PlaybackBackend, PlaybackCallbacks } from "./backend-types.ts";
 
 export interface VideoBackendOpts {

@@ -1,4 +1,4 @@
-// js/apps/chirp/service/store.ts
+// apps/chirp/service/store.ts
 // Chirp's durable storage. Own IndexedDB DB `yore-chirp` with these stores:
 //   `mine`  — events YOU authored, keyed by event id. Served on feedReq so
 //             followers can backfill your timeline.

@@ -11,9 +11,9 @@ import {
   Spacer,
   windowColor as bgWindow,
   type SelectEntry,
-} from "../../../sdk/gui/toolkit.ts";
-import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { mountView } from "../../../sdk/gui/view.ts";
+} from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import { mountView } from "../../sdk/gui/view.ts";
 
 export interface ButlerSettingsState {
   model: string;

@@ -3,7 +3,7 @@
 
 import { mountToolkitWindow, onWindowClose } from "../../../gui-app.ts";
 import { showWindowGroup, destroyWindowGroup } from "../../../window-actions.ts";
-import { update as updateTray } from "../../../taskbar/tray.ts";
+import { update as updateTray } from "../../../tray.ts";
 import type { Window } from "../../../../sdk/gui/toolkit.ts";
 import { buildConsoleView, type ConsoleViewHandle } from "./console-view.ts";
 

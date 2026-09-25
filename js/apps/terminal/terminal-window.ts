@@ -1,7 +1,7 @@
 // Terminal window policy and session wiring. The app composes ordinary
 // widgets; xterm/Ghostty and all browser objects stay below sdk/platform.
 
-import { signal } from "../../../sdk/gui/reactive.ts";
+import { signal } from "../../../sdk/std/signal.ts";
 import { loadAppModule } from "../../app-registry.ts";
 import { dispatchUrl, isInternalUrl } from "../../url-schemes.ts";
 import { notify } from "../../notify.ts";

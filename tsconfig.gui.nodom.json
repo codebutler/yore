@@ -1,5 +1,5 @@
 {
-  "//": "No-DOM compile for the complete production GUI package.",
+  "//": "No-DOM compile for the complete production GUI package and the pure std library it builds on.",
   "compilerOptions": {
     "lib": ["es2022", "webworker"],
     "types": [],
@@ -15,6 +15,6 @@
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["sdk/gui/**/*.ts"],
-  "exclude": ["sdk/gui/**/*.test.ts"]
+  "include": ["sdk/std/**/*.ts", "sdk/gui/**/*.ts"],
+  "exclude": ["sdk/std/**/*.test.ts", "sdk/gui/**/*.test.ts"]
 }

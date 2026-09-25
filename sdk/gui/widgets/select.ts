@@ -1,7 +1,7 @@
 // Retained Select widget (#950).
 
 import type { MenuHandle, MenuItem } from "../menu.ts";
-import { effect, signal, untrack, type ReadSignal } from "../reactive.ts";
+import { effect, signal, untrack, type ReadSignal } from "../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Span } from "./span.ts";

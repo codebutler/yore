@@ -18,7 +18,7 @@ import {
   each,
   foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
-import { computed, effect, signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import { computed, effect, signal, type ReadSignal } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { STATUS_LABEL } from "./buzz-model.ts";

@@ -1,6 +1,6 @@
 // Retained Image widget (#950).
 
-import { effect, type ReadSignal } from "../reactive.ts";
+import { effect, type ReadSignal } from "../../std/signal.ts";
 import { Widget } from "./widget.ts";
 
 export class Image extends Widget {

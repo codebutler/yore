@@ -1,6 +1,6 @@
 // Retained artboard policy. The renderer realizes widgets and pointer capture;
 // document geometry belongs to the caller and changes only through proposals.
-import { effect, signal, untrack, root, type ReadSignal, type Signal } from "../reactive.ts";
+import { effect, signal, untrack, root, type ReadSignal, type Signal } from "../../std/signal.ts";
 import {
   absoluteRect,
   applyResize,

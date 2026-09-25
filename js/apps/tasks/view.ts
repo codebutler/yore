@@ -4,7 +4,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // store's change callback to signals and renders fluent widgets against them.
 
 import { standardShortcut } from "../../../sdk/gui/shortcuts.ts";
-import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import { signal, computed } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
   Box,

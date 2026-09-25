@@ -10,7 +10,7 @@ import type { CodeHistory } from "./code-view.ts";
 import { blankProject } from "../../wrench-runtime/project-model.ts";
 import { createProjectStore } from "./project-store.ts";
 import { buildWrenchView } from "./view.ts";
-import { signal } from "../../../sdk/gui/reactive.ts";
+import { signal } from "../../../sdk/std/signal.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 
 afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }));

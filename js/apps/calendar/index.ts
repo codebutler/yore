@@ -24,7 +24,7 @@ import {
 } from "./store.ts";
 import { installRsvpListener, INVITE_KIND, sendInvite } from "./invites.ts";
 import { renderInviteCard } from "./invite-card.ts";
-import { ensureTray } from "./tray.ts";
+import { createCalendarTray } from "./tray.ts";
 import { startOfMonth, startOfDay } from "./util/date.ts";
 import { headerFor, filterByCategories, parseWhen, type ViewName } from "./calendar-model.ts";
 import { buildCalendarView, type CalendarViewHandle } from "./view.ts";
@@ -70,6 +70,7 @@ export function create() {
   let storeUnsub: (() => void) | null = null;
   let storeWired = false;
   let editorCounter = 0;
+  const tray = createCalendarTray({ onClick: () => toggleAppVisibility("calendar") });
 
   const app = toolkitApp(
     {
@@ -122,7 +123,7 @@ export function create() {
 
   async function show(): Promise<void> {
     await app.show();
-    ensureTray({ onClick: () => toggleAppVisibility("calendar") });
+    tray.ensure();
     wireStoreOnce();
     await loadAll();
     renderCurrentView();
@@ -337,6 +338,7 @@ export function create() {
       /* ignore */
     }
     storeUnsub = null;
+    tray.dispose();
     app.onQuit();
   }
 

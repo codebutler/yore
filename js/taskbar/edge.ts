@@ -14,7 +14,7 @@ import { reserveStrut } from "../window-manager/index.ts";
 import { storage } from "../app-state.ts";
 import { emit } from "../bus.ts";
 import { isMobile } from "../mobile.ts";
-import { signal, type ReadSignal } from "../../sdk/gui/reactive.ts";
+import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Dispose } from "../../sdk/platform/display.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 

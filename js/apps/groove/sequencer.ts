@@ -13,7 +13,7 @@
 // audio seams are all injected through createSequencer(deps), and the
 // engine only reaches them inside start/stop/toggleStepAudition.
 
-import { signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import { signal, type ReadSignal } from "../../../sdk/std/signal.ts";
 import { STEP_COUNT } from "./store.ts";
 
 const LOOKAHEAD_MS = 25; // scheduler tick interval

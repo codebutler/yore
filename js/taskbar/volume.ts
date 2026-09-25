@@ -8,8 +8,8 @@ import { desktopEnvironment } from "../ui-environment.ts";
 // can pick up the CRT chrome cleanly — accent track, accent fill from
 // the bottom, a small thumb on the current value line.
 
-import { add as addTray, update as updateTray } from "./tray.ts";
-import type { TrayClickSample } from "./tray.ts";
+import { add as addTray, update as updateTray } from "../tray.ts";
+import type { TrayClickSample } from "../tray.ts";
 import { getMasterVolume, setMasterVolume, isMuted, setMuted, audioProp } from "../audio.ts";
 
 import { getEdge } from "./edge.ts";
@@ -25,7 +25,7 @@ import {
   windowColor,
   prefersReducedMotion,
 } from "../../sdk/gui/toolkit.ts";
-import type { Dispose } from "../../sdk/gui/reactive.ts";
+import type { Dispose } from "../../sdk/std/signal.ts";
 import { viewport } from "../../sdk/platform/dom.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {

@@ -19,7 +19,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 import { toolkitApp, mountToolkitWindow } from "../../gui-app.ts";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
-import * as tray from "../../taskbar/tray.ts";
+import * as tray from "../../tray.ts";
 import {
   toggleAppVisibility,
   quitApp,

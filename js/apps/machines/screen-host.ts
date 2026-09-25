@@ -12,7 +12,7 @@
 
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { viewport } from "../../../sdk/platform/viewport.ts";
-import { effect } from "../../../sdk/gui/reactive.ts";
+import { effect } from "../../../sdk/std/signal.ts";
 import type { Box, Window } from "../../../sdk/gui/toolkit.ts";
 import type { BootProgress, GuestDisplay, VmHandle } from "./backends/backend-types.ts";
 

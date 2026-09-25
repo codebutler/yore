@@ -6,7 +6,7 @@
 // this window is a view onto them, so Text's Voice submenu and this panel
 // stay in sync.
 
-import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import { signal, computed } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
   Box,

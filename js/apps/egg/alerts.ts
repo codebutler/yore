@@ -13,7 +13,7 @@
 
 import { subscribe, getState } from "./state.ts";
 import { beep } from "./sounds.ts";
-import { update as updateTray } from "../../taskbar/tray.ts";
+import { update as updateTray } from "../../tray.ts";
 import { isAppWindowVisible } from "../../app-registry.ts";
 import {
   getTabTitle,

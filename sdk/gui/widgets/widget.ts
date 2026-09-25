@@ -21,7 +21,7 @@ import type {
   PointerSample as StreamPointerSample,
   PointerStreamOpts,
 } from "../../platform/renderer/pointer-stream-contract.ts";
-import { effect, type ReadSignal } from "../reactive.ts";
+import { effect, type ReadSignal } from "../../std/signal.ts";
 import { WidgetNode } from "../widget-kernel.ts";
 import type { ReorderableOpts } from "../drag-reorder.ts";
 import { Sizing, type AxisSizing } from "../sizing.ts";

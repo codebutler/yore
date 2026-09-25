@@ -23,7 +23,7 @@ focus, caret, and scroll survive an update.
 
 ```
 vendor/solid            ← reactive engine (nothing imports this directly)
-sdk/gui/reactive.ts     ← the seam: signal/computed/effect + owner tree
+sdk/std/signal.ts       ← the seam: signal/computed/effect + owner tree
 sdk/gui/toolkit.ts      ← widget classes + reactive bindings (no browser API)
 sdk/platform/renderer/ ← private DOM/native realization
 sdk/gui/view.ts         ← mountView + cx (views are FUNCTIONS)

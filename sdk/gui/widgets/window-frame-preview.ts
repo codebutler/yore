@@ -15,7 +15,7 @@
 // (`onTitlebarPress`) so a designer can select the form, as Visual Studio's
 // does. The client stays fully interactive.
 
-import { effect, signal, type ReadSignal } from "../reactive.ts";
+import { effect, signal, type ReadSignal } from "../../std/signal.ts";
 import type { WidgetNode } from "../widget-kernel.ts";
 import { Widget, type PressSample } from "./widget.ts";
 import { Box } from "./box.ts";

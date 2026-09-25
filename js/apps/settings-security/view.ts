@@ -6,7 +6,7 @@
 // redesign: header band with an icon tile + live summary line, full-bleed
 // panel rows.
 
-import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import { signal, computed } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
   Box,

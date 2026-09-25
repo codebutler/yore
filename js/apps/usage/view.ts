@@ -24,7 +24,7 @@ import {
   rgbColor as rgb,
   type CanvasPrimitive,
 } from "../../../sdk/gui/toolkit.ts";
-import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import { signal, computed } from "../../../sdk/std/signal.ts";
 import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";

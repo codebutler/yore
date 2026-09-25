@@ -2398,7 +2398,7 @@ try {
       import("/sdk/gui/widget-kernel.ts"),
       import("/sdk/platform/renderer/dom-renderer.ts"),
       import("/sdk/gui/toolkit.ts"),
-      import("/sdk/gui/reactive.ts"),
+      import("/sdk/std/signal.ts"),
       import("/js/keyboard.ts"),
     ]);
     const widgets = {

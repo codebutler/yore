@@ -9,7 +9,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // through the toolkit's value-only right-click coordinates.
 
 import { each } from "../../../sdk/gui/each.ts";
-import { computed, effect, signal } from "../../../sdk/gui/reactive.ts";
+import { computed, effect, signal } from "../../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
   Box,

@@ -19,7 +19,7 @@ import {
   windowColor as bgWindow,
   rgbColor as rgb,
 } from "../../../sdk/gui/toolkit.ts";
-import { computed, signal } from "../../../sdk/gui/reactive.ts";
+import { computed, signal } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";

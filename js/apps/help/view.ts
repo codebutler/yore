@@ -45,7 +45,7 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
+import { signal, computed, effect } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { APPS as APPS_RAW, loadAppModule } from "../../app-registry.ts";

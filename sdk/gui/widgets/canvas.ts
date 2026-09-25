@@ -16,7 +16,7 @@ import type {
   CanvasCameraSurface,
   CanvasPixelEditor,
 } from "../../platform/renderer/canvas-values-contract.ts";
-import { effect, type ReadSignal } from "../reactive.ts";
+import { effect, type ReadSignal } from "../../std/signal.ts";
 import type { WidgetId } from "../widget-kernel.ts";
 import { Widget } from "./widget.ts";
 

@@ -4,7 +4,8 @@
 
 import { ensureDisc } from "../packages/install.ts";
 import { readBlob, readURL } from "../vfs/index.ts";
-import { hostConnect, enable, hostResolve, isEnabled } from "../vnet/index.ts";
+import { enable, hostResolve, isEnabled } from "../vnet/index.ts";
+import { hostConnect } from "../socket.ts";
 import { listProxyDnsZones } from "../vnet/proxy/index.ts";
 import { ensureGuestServices } from "../guest-services.ts";
 import { pushHandler } from "../keyboard.ts";

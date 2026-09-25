@@ -8,7 +8,7 @@
 // in from the retired Sharing app), and ./server-view.ts (folded in from the
 // retired Server app — the Web Site tab).
 
-import { signal, computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import { signal, computed, type ReadSignal } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
   Box,

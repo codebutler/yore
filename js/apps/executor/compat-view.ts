@@ -31,7 +31,7 @@ import {
   windowColor as bgWindow,
   type SelectEntry,
 } from "../../../sdk/gui/toolkit.ts";
-import { computed, signal } from "../../../sdk/gui/reactive.ts";
+import { computed, signal } from "../../../sdk/std/signal.ts";
 import {
   filterEntries,
   categoriesOf,

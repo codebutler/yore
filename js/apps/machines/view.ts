@@ -30,7 +30,7 @@ import {
   each,
   bindWidget,
 } from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, type Signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import { signal, computed, type Signal, type ReadSignal } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import { BACKEND_LABELS } from "./backends/registry.ts";

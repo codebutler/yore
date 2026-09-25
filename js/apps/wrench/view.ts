@@ -76,7 +76,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { commandItems } from "../../../sdk/gui/commands.ts";
 import { windowCommands } from "../../command-palette.ts";
-import { onCleanup, root as reactiveRoot } from "../../../sdk/gui/reactive.ts";
+import { onCleanup, root as reactiveRoot } from "../../../sdk/std/signal.ts";
 import { createLinkedSteps, lastStepId } from "../../linked-history.ts";
 import { notify } from "../../notify.ts";
 import { createReferencesView } from "../../wren/language/refactor-view.ts";

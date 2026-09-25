@@ -21,7 +21,7 @@ import { appWindows } from "./app-registry.ts";
 import { activateWindow, frontmostWindow } from "./window-manager/index.ts";
 import { floatOwnerFollow } from "./float-owner-follow.ts";
 import type { DockFloatHost, Window } from "../sdk/gui/toolkit.ts";
-import { effect, untrack } from "../sdk/gui/reactive.ts";
+import { effect, untrack } from "../sdk/std/signal.ts";
 import type { Dispose } from "../sdk/gui/widget-kernel.ts";
 import { windowAt, windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
 import { semanticWindowHandle, semanticWindowForHandle } from "./window-manager/semantic-window.ts";

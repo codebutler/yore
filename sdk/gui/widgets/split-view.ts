@@ -5,7 +5,7 @@ import {
   readPersistentValue,
   writePersistentValue,
 } from "../../platform/renderer/persistent-storage.ts";
-import { effect, type ReadSignal, type Signal } from "../reactive.ts";
+import { effect, type ReadSignal, type Signal } from "../../std/signal.ts";
 import { createSplitDivider, type SplitDivider, type SplitDividerKey } from "../split-divider.ts";
 import { Box } from "./box.ts";
 import { Widget, percent, px, accentColor } from "./widget.ts";

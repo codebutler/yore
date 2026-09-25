@@ -8,7 +8,7 @@
 // the browser Cache API instead of an .iso: status comes from filesStatus()
 // and Remove drops the cached files rather than trashing a disc.
 
-import { signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import { signal, type ReadSignal } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
   Box,

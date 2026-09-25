@@ -1,13 +1,13 @@
 // Unit coverage for the reactive seam's CONTRACT — the semantics the toolkit's
 // DOM bindings and `each()` retention rely on, pinned so an engine swap (or a
 // re-vendored Solid bundle) that changes them fails here instead of visually.
-// Note these tests import the VENDORED browser bundle through reactive.ts's
+// Note these tests import the VENDORED browser bundle through signal.ts's
 // relative path — which also guards the "node export condition resolves to
 // Solid's no-op SSR stub" trap: if that stub ever gets vendored, every
 // propagation assertion below goes dead and fails.
 
 import { test, expect } from "bun:test";
-import { signal, computed, effect, root, onCleanup, untrack, mapArray } from "./reactive.ts";
+import { signal, computed, effect, root, onCleanup, untrack, mapArray } from "./signal.ts";
 
 test("signal: get returns current value; set replaces it", () => {
   const s = signal(1);

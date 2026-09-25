@@ -13,7 +13,7 @@
 // without the immediate-mode redraw that would blow away live DOM state.
 
 import type { WindowFrameKeyInfo } from "../platform/renderer/window-frame-contract.ts";
-import { signal, root as ownerRoot, untrack, type Dispose } from "./reactive.ts";
+import { signal, root as ownerRoot, untrack, type Dispose } from "../std/signal.ts";
 import type { Window } from "./widgets/window.ts";
 import type { Command } from "./commands.ts";
 import { formatShortcut, parseChord, type Chord } from "./shortcuts.ts";
@@ -22,7 +22,7 @@ export { formatShortcut } from "./shortcuts.ts";
 
 // Re-exported for apps building under a View's ownership scope: register a
 // cleanup (a store subscription, a timer) that runs when the View disposes.
-export { onCleanup } from "./reactive.ts";
+export { onCleanup } from "../std/signal.ts";
 
 // ── Entity — GPUI's model (cx.new + entity.update) ──
 // Owned reactive state. `read()` subscribes the surrounding effect/computed;

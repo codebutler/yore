@@ -2,9 +2,10 @@
 // internet end-to-end, in a real browser, through the whole pc network stack.
 //
 // Path exercised (every layer real): the guest's Win32 winsock calls
-// (WSAStartup / gethostbyname / socket / connect / send / recv) → the Wine
-// guest's SyncSockClient → the browser-side winsock servicer (createSockServicer)
-// → makeHostBackend → vnet hostConnect → the lwIP stack + wan0 slirp → the Wisp
+// (WSAStartup / gethostbyname / socket / connect / send / recv) → the engine's
+// own Winsock, which carries the stream as vln/1 frames → the worker's uplink
+// (worker/uplink.ts) → the shell's relay → vnet hostConnect → the lwIP stack +
+// wan0 slirp → the Wisp
 // client → a LOCAL Wisp relay (scripts/wisp-local-relay.mjs) → the agent proxy's
 // CONNECT tunnel → the real internet.
 //
@@ -196,18 +197,13 @@ await page.evaluate(async () => {
   await wine.openExe("/Home/Programs/httpget.exe");
 });
 
-await page.waitForFunction(
-  () => {
-    const win = document.querySelector('.yore-window[app="wine"]');
-    const cv = win?.$root?.querySelector("canvas");
-    if (!cv) return false;
-    const r = cv.getBoundingClientRect();
-    return r.width > 100 && r.height > 80;
-  },
-  null,
-  { timeout: 120000, polling: 300 },
-);
-console.log("[e2e] guest window painted; waiting for the fetch transcript…");
+// The guest fetches before it opens its window, so the transcript is the
+// signal; the window only has to exist (its canvas is renderer-private).
+await page.waitForFunction(() => document.querySelector('.yore-window[app="wine"]'), null, {
+  timeout: 120000,
+  polling: 300,
+});
+console.log("[e2e] guest window up; waiting for the fetch transcript…");
 
 let transcript = "";
 for (let i = 0; i < 60; i++) {

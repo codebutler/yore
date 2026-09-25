@@ -15,13 +15,3 @@ the emulator even though the dialog is never shown.
 The seeded `[update] check=0` disables mIRC 6.35's automatic website update
 check. This frozen catalog build cannot update itself, and the synchronous
 lookup otherwise delays processing an already-connected IRC socket.
-
-Rebuild the browser package with:
-
-```sh
-bash vendor/wine-demos/mirc/build-package.sh
-```
-
-The package intentionally stores `mirc.exe` without compression. BoxedWine's
-PE loader seeks through the executable, and stored ZIP entries use its direct
-read path instead of repeatedly reinflating the file through minizip.

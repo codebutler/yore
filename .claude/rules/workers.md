@@ -42,13 +42,13 @@ A worker spawned without `{ type: "module" }` is parsed as a classic script,
 and the browser rejects a runtime `import … from` in one: "Cannot use import
 statement outside a module". `tsc` accepts the file and `bun test` never loads
 it as a classic script, so nothing but the browser notices. #971 introduced
-exactly this in three engines at once — BoxedWine, Executor and Machines' v86
-— and all three were dead on production for two weeks.
+exactly this in three engines at once — BoxedWine (since removed), Executor and
+Machines' v86 — and all three were dead on production for two weeks.
 
 - `import type` is fine: the transpiler erases it.
 - A worker that must stay classic (it `importScripts()` a vendored glue) loads
   its ESM platform adapter with a dynamic `import(new URL(…, self.location.href))`
-  and holds messages until it resolves (`scummvm-worker.ts`, `boxed-worker.ts`).
+  and holds messages until it resolves (`scummvm-worker.ts`).
 - A BLOB worker has no usable base URL, so even that fails: the page must pass
   the adapter's ABSOLUTE URL in the first message (`v86-worker.ts`).
 - If the engine loads with `import()` and never `importScripts()`, just spawn a
@@ -66,8 +66,6 @@ exactly this in three engines at once — BoxedWine, Executor and Machines' v86
   see `.claude/rules/sdl-emscripten.md` § off-thread.
 - `sdk/system/files/internal/chunk-worker.ts` — VFS version chunking (FastCDC +
   SHA-256 + deflate-raw) for the content-addressed version store.
-- `apps/wine/rootless-paint-worker.ts` — BoxedWine rootless guest surfaces
-  (`transferControlToOffscreen` + BGRA→RGBA + `putImageData`; #859).
 
 ## A worker that draws into a canvas must COMMIT, and be paced by the display
 
@@ -148,7 +146,7 @@ reference.
 **Push-driven engines commit only.** An emulator or guest draws when its guest
 flushes and cannot be paced, so it sends commits and ignores frame callbacks.
 Our own worker posts an explicit message AFTER the pixels are uploaded, never
-when the work is merely queued (BoxedWine's `rootless-paint-worker.ts`). A
+when the work is merely queued. A
 vendored engine that owns its context cannot be asked to, so
 `watchCanvasCommits` (`sdk/platform/worker-canvas-commits.ts`) wraps the
 context's pixel-producing calls and reports one commit per turn (ScummVM, the

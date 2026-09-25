@@ -12,6 +12,7 @@ import { trayIcons, type TrayIcon, type TrayIconSpec } from "../../sdk/system/tr
 import {
   Icon,
   Box,
+  Canvas,
   Glyph,
   accentColor,
   bindWidget,
@@ -22,6 +23,7 @@ import {
   rgbColor,
   signal,
   untrack,
+  type CanvasPixels,
   type ReadSignal,
 } from "../../sdk/gui/toolkit.ts";
 import { prefersReducedMotion } from "../../sdk/gui/internal/motion-preference.ts";
@@ -42,10 +44,22 @@ let trayGeneration = 0;
 
 const snapshot = (icon: TrayIcon): TrayIconSpec => untrack(() => icon.spec.get());
 
-function glyphWidget(source: ReadSignal<string | null | undefined>): Box {
+function glyphWidget(
+  source: ReadSignal<string | null | undefined>,
+  pixels: ReadSignal<CanvasPixels | null | undefined>,
+): Box {
   const size = isMobile() ? 22 : 16;
   const slot = new Box().inlineFlex().items("center").justify("center").w(size).h(size);
   const content = bindWidget(() => {
+    const image = pixels.get();
+    if (image) {
+      // A retained scene, not a blit: this runs before the canvas mounts.
+      return new Canvas()
+        .backing(image.width, image.height)
+        .w(size)
+        .h(size)
+        .scene([{ type: "pixels", pixels: image, origin: [0, 0] }]);
+    }
     const icon = source.get();
     if (typeof icon === "string") return new Icon(icon).w(size).h(size);
     return new Glyph(null, { box: size, icon: size }).w(size).h(size);
@@ -62,7 +76,10 @@ function makeView(icon: TrayIcon): TrayView {
   const size = isMobile() ? 32 : 18;
   const attention = computed(() => !!icon.spec.get().attention);
   const playing = computed(() => !!icon.spec.get().playing);
-  const glyph = glyphWidget(computed(() => icon.spec.get().icon))
+  const glyph = glyphWidget(
+    computed(() => icon.spec.get().icon),
+    computed(() => icon.spec.get().pixels),
+  )
     .motion(["opacity"], 120, "ease-out")
     .bindOpacity(computed(() => (playing.get() ? 0 : 1)));
   const dot = new Box()

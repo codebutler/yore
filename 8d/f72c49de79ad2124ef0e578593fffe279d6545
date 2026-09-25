@@ -1,0 +1,29 @@
+js/wren/debug-protocol.ts
+  s_02f655e49d1cc1::t_5fca7590248915 22
+js/wren/vm-worker.ts
+  s_02f655e49d1cc1::t_5fca7590248915 84
+js/wren/main.ts
+  s_02f655e49d1cc1::t_480b0fc1274e34 172-180
+  s_02f655e49d1cc1::t_5fca7590248915 49-50,124-126,193-199,201-208,210
+js/wren/worker-client.ts
+  s_02f655e49d1cc1::t_5fca7590248915 285-289
+js/wren/types.ts
+  s_02f655e49d1cc1::t_5fca7590248915 36-39
+  s_02f655e49d1cc1::t_9bf1567aa82205 35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8df72c49de79ad2124ef0e578593fffe279d6545",
+  "prompts": {},
+  "sessions": {
+    "s_02f655e49d1cc1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10dcd3e9-8828-412a-bf6f-e7f4ed578e19",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

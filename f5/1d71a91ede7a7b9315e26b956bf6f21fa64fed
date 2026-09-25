@@ -1,0 +1,19 @@
+sdk/wren/language/service.ts
+  s_b198f0b3e41f80::t_c5ff31b7766211 673-686
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f51d71a91ede7a7b9315e26b956bf6f21fa64fed",
+  "prompts": {},
+  "sessions": {
+    "s_b198f0b3e41f80": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4fc5f522-03a8-4760-9f91-fba64d0dbd0a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

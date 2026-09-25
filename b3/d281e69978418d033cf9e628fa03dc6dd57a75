@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-09-25-wrench-world-rebuild.md
+  s_738ec3dbb6312a::t_053e16ae6aba48 1-525
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b3d281e69978418d033cf9e628fa03dc6dd57a75",
+  "prompts": {},
+  "sessions": {
+    "s_738ec3dbb6312a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "71b54d87-54a9-4cd8-945f-65ba9928ba83",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `2324840698d1998d0158c997fcf79bc96fe0a23d` (2026-09-25).
+- **Vendored snapshot:** fork commit `f910f17b55423d899385ad5d051af5513bb9d79a` (2026-09-25).
 - **Upstream base:** the fork's `main` merges upstream at `00a89bcf`
   (2026-09-21, "feat(vlan): the page address is the room's invite link").
 
@@ -99,7 +99,9 @@ and each verified with the fork's runner:
   `WSAHton*`/`WSANtoh*`, `gethostbyaddr`, `getservbyport`,
   `getprotobynumber`, blocking hooks, `WSAIsBlocking`, `getsockopt`
   `SO_TYPE`/`SO_ACCEPTCONN`/`SO_ERROR`/`SO_KEEPALIVE`). The machine name comes
-  from an optional `computer_name` host import.
+  from an optional `computer_name` host import. The wire is drained wherever
+  a thread waits for messages (a parked GetMessage, MsgWait, WaitMessage, the
+  DialogBox pump), not only in GetMessage/PeekMessage's fetch.
 - TreeView expand buttons have a flat shadow-colour frame (they drew as an
   "F").
 - Dialog activation: DefDlgProc passes WM_NCPAINT to the frame paint; a dialog

@@ -1,0 +1,3 @@
+[test]
+# Stays off a Bun 1.4.2 FinalizationRegistry crash; see the file.
+preload = ["./scripts/test-preload.js"]

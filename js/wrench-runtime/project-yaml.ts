@@ -1,8 +1,9 @@
 // Wrench project files are YAML — pure, bun-tested, no DOM at load.
 //
-// Reading goes through the vendored `yaml` package (YAML 1.2, core schema:
-// no `yes`/`no` booleans, no custom tags, duplicate keys refused). Writing is
-// our own canonical emitter, because a project file must come out the same
+// Reading goes through the vendored `yaml` package with YAML_SCHEMA (YAML
+// 1.2, core schema: no `yes`/`no` booleans, no custom tags, duplicate keys
+// refused). Writing is our own canonical emitter, whose quoting rule is
+// written against that same schema, because a project file must come out the same
 // bytes every time and a one-line code edit must be a one-line diff:
 //
 // - block style throughout: a mapping is `key: value` lines, a list is `- `
@@ -13,8 +14,11 @@
 // - a multi-line string (form and module code, a multi-line Text or list)
 //   is a `|` block literal, so its lines are the file's lines — no escaping;
 // - a one-line string is plain only when nothing could read it as anything
-//   but that string, and double-quoted otherwise (`"no"`, `"0012"`, `"~"`,
+//   but that string, and double-quoted otherwise (`"true"`, `"0012"`, `"~"`,
 //   `"2026-09-24"`, `"#336699"`, `""`, a leading or trailing space, …).
+//   YAML 1.1's boolean words (`y`, `n`, `yes`, `no`, `on`, `off`) are plain
+//   strings in 1.2 core, so they are written bare: a control's `y: 30` sits
+//   next to its `x: 70`, and a Label whose Text is `yes` is `text: yes`.
 
 import { parse } from "../../vendor/yaml/yaml.mjs";
 
@@ -25,9 +29,15 @@ export interface YamlRecord {
   readonly [key: string]: YamlValue | undefined;
 }
 
+/** The one schema a project file is read in and written for: YAML 1.2, core.
+ *  Named on the reader rather than left to the parser's defaults, and the
+ *  writer's RESERVED words are this schema's. An explicit `schema` also wins
+ *  over a `%YAML 1.1` directive in the file. */
+export const YAML_SCHEMA = { version: "1.2", schema: "core" } as const;
+
 /** Parse YAML text to plain values. Throws the parser's error. */
 export function readYaml(text: string): unknown {
-  return parse(text, { schema: "core", uniqueKeys: true, maxAliasCount: 0 });
+  return parse(text, { ...YAML_SCHEMA, uniqueKeys: true, maxAliasCount: 0 });
 }
 
 /** One YAML document for `value` (a mapping at the top), ending in a newline. */
@@ -39,9 +49,10 @@ export function writeYaml(value: YamlRecord): string {
 
 // ── Scalars ─────────────────────────────────────────────────────────────────
 
-/** Words some YAML reader takes for a boolean or null (1.1 included, so a
- *  file read by another tool means the same thing). */
-const RESERVED = /^(?:y|yes|n|no|true|false|on|off|null|~)$/i;
+/** Words YAML_SCHEMA reads as a boolean or null (core matches three casings
+ *  of each; any casing is quoted, which costs nothing). YAML 1.1's `yes`/`no`/
+ *  `on`/`off`/`y`/`n` are not here: in 1.2 core they are strings. */
+const RESERVED = /^(?:true|false|null|~)$/i;
 
 /** Characters a plain scalar may hold. It must start with a letter, `_` or
  *  `/`: that rules out every number, timestamp, `.inf`/`.nan`, and each

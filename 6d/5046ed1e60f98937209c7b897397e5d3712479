@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-09-24-ts-tree-map.json
+  s_2b08d4556b0486::t_e7d3aea1bc09df 267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6d5046ed1e60f98937209c7b897397e5d3712479",
+  "prompts": {},
+  "sessions": {
+    "s_2b08d4556b0486": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19cc28f0-8c8b-4cd4-b4f8-2289b80227c0",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

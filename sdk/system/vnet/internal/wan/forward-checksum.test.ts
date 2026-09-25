@@ -16,7 +16,7 @@
 
 import { test, expect, beforeAll } from "bun:test";
 import { enableWan, type WispClientLike, type WanDeps } from "./wan.ts";
-import { macBytes, ipBytes, WAN_ROUTER_MAC, WAN_ROUTER_IP } from "./config.ts";
+import { macBytes, ipBytes, WAN_ROUTER_MAC, WAN_ROUTER_IP } from "../../wan/config.ts";
 import type { WispStream, WispStreamType } from "./wisp-client.ts";
 import {
   createEthEncoderBuf,
@@ -57,7 +57,7 @@ beforeAll(async () => {
   // @ts-expect-error — deleting an optional property for the loader dodge
   delete process.versions.node;
   try {
-    tcpip = await import("../../../vendor/tcpip/tcpip.mjs");
+    tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
   }

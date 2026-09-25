@@ -1,10 +1,10 @@
 // index.ts — Buzz yore6/gateway proxy plugin (IRC + OSCAR).
 // Loaded via apps/buzz manifest `proxy.module` without opening the Buzz UI.
 
-import type { ProxyConn, ProxyModule } from "../../vnet/proxy/types.ts";
+import type { ProxyConn, ProxyModule } from "../../vnet/internal/proxy/types.ts";
 import { handleIrcConnection } from "./irc/session.ts";
 import { handleOscarConnection } from "./oscar/session.ts";
-import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
 export const IRC_PORT = 6667;
 export const OSCAR_PORT = 5190;
 

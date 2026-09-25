@@ -7,17 +7,17 @@
 // Filer — see ensureNetworkForBrowse() below for the lazy-dial helper
 // that the netFS backend can call when /Neighbors is first navigated.
 
-import { getState, ensureOnline, networkState } from "../network/index.ts";
-import { invalidate as vfsInvalidate } from "../../sdk/system/files/internal/changes.ts";
-import { registerService, notifyServicesChanged } from "../../sdk/system/apps.ts";
+import { getState, ensureOnline, networkState } from "../../yorenet.ts";
+import { invalidate as vfsInvalidate } from "../../files/internal/changes.ts";
+import { registerService, notifyServicesChanged } from "../../apps.ts";
 import {
   getIdentity,
   getSharingEnabled,
   getSharingEnabledSync,
   setSharingEnabled,
   sharingEnabledProp,
-} from "./identity.ts";
-import { on as busOn } from "../../sdk/system/bus.ts";
+} from "../identity.ts";
+import { on as busOn } from "../../bus.ts";
 import * as lobby from "./lobby.ts";
 import { TOPIC_ROSTER_CHANGED } from "./lobby.ts";
 import * as host from "./host.ts";

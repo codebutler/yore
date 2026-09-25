@@ -27,7 +27,7 @@ function frameSummary(f: Uint8Array): string | null {
   return null;
 }
 
-// tap-pool.js — persistent tap-slot plumbing for the vnet bridge (js/vnet).
+// tap-pool.js — persistent tap-slot plumbing for the vnet bridge (sdk/system/vnet/internal).
 //
 // Why this exists: the bridge is created once with a fixed pool of taps and a
 // guest LEASES a slot for its time on the LAN, so the guest side swaps in and
@@ -148,4 +148,4 @@ export function makeSlot<T extends FrameStream>(
     },
   };
 }
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";

@@ -85,7 +85,7 @@ await page.waitForTimeout(1500);
 // races the 9P/Ctl registration (seen failing on #839 while its sibling run
 // in the same job passed).
 const status = await page.evaluate(async () => {
-  const vnet = await import("/js/vnet/index.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
   await vnet.enable({ persist: false });
   const listening = (s) => Object.fromEntries((s.services || []).map((x) => [x.port, x.listening]));
   let s = vnet.getStatus();

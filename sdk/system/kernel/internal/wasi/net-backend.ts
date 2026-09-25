@@ -1,6 +1,6 @@
 // net-backend.ts — the main-thread NetBackend for the WASI net bridge. It turns
 // the abstract connect/resolve the net-bridge socket table needs into action on
-// the ONE virtual network: the vnet lwIP stack (js/vnet/). It does NOT open its
+// the ONE virtual network: the vnet lwIP stack (sdk/system/vnet/internal/). It does NOT open its
 // own Wisp client — every socket a terminal net program (curl, later wget) opens
 // is originated via `vnet.hostConnect`, so lwIP routes it (a LAN destination
 // switches across the bridge to a Machines guest; an off-LAN one is forwarded
@@ -42,12 +42,12 @@ export interface NetProvider {
 /** The real vnet, dynamically imported once so load stays DOM-free. */
 let vnetSeam: Promise<VnetSeam> | null = null;
 function loadVnet(): Promise<VnetSeam> {
-  return (vnetSeam ??= import("../../../../../js/vnet/index.ts") as Promise<VnetSeam>);
+  return (vnetSeam ??= import("../../../vnet.ts") as Promise<VnetSeam>);
 }
 
 /**
  * Build a NetProvider that drives the vnet stack. `vnet` is injected in tests;
- * production lazily imports js/vnet/index.ts.
+ * production lazily imports sdk/system/vnet.ts.
  */
 export function createVnetNetProvider(vnet: () => Promise<VnetSeam> = loadVnet): NetProvider {
   /** Ensure the virtual network is up before any socket work. */

@@ -168,7 +168,7 @@ test("guest UDP opens a Wisp UDP stream; the reply reaches the guest", async () 
 
 // queryUdp/queryTcp were removed from WanHandle: the wan terminator no longer
 // exposes host-initiated queries — the DNS forwarder now runs DNS-over-TCP
-// THROUGH the stack (js/vnet/index.ts dnsQueryOverStack → hostConnect → wan0),
+// THROUGH the stack (sdk/system/vnet.ts dnsQueryOverStack → hostConnect → wan0),
 // proven end to end in ./integration.test.ts.
 
 test("disable() is idempotent and reports status down", () => {

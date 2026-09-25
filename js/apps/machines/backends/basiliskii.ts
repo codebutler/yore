@@ -21,8 +21,8 @@ import { createActivityEmitter } from "./device-activity.ts";
 import { applyDiskOverlay, packDiskOverlay } from "../../../wasm-worker/disk-overlay.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
-import * as vnet from "../../../vnet/index.ts";
-import { registerVmName } from "../../../vnet/vm-names.ts";
+import * as vnet from "../../../../sdk/system/vnet.ts";
+import { registerVmName } from "../../../../sdk/system/vnet/internal/vm-names.ts";
 import {
   list as vfsList,
   readBlob,

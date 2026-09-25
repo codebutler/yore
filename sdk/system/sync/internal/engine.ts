@@ -9,8 +9,8 @@ import {
   readBlob,
   openWrite,
   stat,
-} from "../../sdk/system/files.ts";
-import { loadOrCreate, current } from "../../sdk/system/identity.ts";
+} from "../../files.ts";
+import { loadOrCreate, current } from "../../identity.ts";
 import {
   PROTOCOL_VERSION,
   LOCAL_DEBOUNCE_MS,
@@ -37,7 +37,7 @@ import { signPayload } from "./sign.ts";
 import { joinRoot, relFromRoot, isUnderRoot } from "./paths.ts";
 import * as status from "./status.ts";
 import type { TransferRow } from "./status.ts";
-import { getIdentity as getNetFsIdentity } from "../net-fs/identity.ts";
+import { getIdentity as getNetFsIdentity } from "../../neighbors/identity.ts";
 
 interface Session {
   share: ShareRecord;

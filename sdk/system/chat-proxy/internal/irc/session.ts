@@ -1,10 +1,10 @@
 // session.ts — IRC server facade over the Buzz chat bridge.
 // Each TCP connection mints its own ephemeral Buzz identity.
 
-import { connSurface } from "../../../vnet/services.ts";
-import type { TcpConn } from "../../../vnet/services.ts";
-import { current as hostIdentity } from "../../../../sdk/system/identity.ts";
-import { getRoster } from "../../presence.ts";
+import { connSurface } from "../../../vnet/internal/services.ts";
+import type { TcpConn } from "../../../vnet/internal/services.ts";
+import { current as hostIdentity } from "../../../identity.ts";
+import { getRoster } from "../../../presence.ts";
 import {
   acquireBridge,
   sendImToPubkey,
@@ -24,7 +24,7 @@ import {
   type NickEntry,
 } from "../nicks.ts";
 import { parseIrcLine, encodeIrcLine, createLineBuffer } from "./framing.ts";
-import { readLocalStorage } from "../../../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../../../platform/storage.ts";
 
 const SERVER = "buzz.internal";
 

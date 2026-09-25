@@ -49,7 +49,7 @@ import {
   getServingEnabledSync,
   setServingEnabled,
   servingEnabledProp,
-} from "../../net-web/config.ts";
+} from "../../../sdk/system/web/config.ts";
 import {
   kvSet,
   kvDelete,
@@ -57,9 +57,14 @@ import {
   kvVersions,
   kvRestore,
   TOPIC_KV_CHANGED,
-} from "../../net-web/storage.ts";
-import { getLog, getStats, clearLog, subscribe as subLog } from "../../net-web/request-log.ts";
-import { KIND_INFO, KIND_GET, KIND_POST } from "../../net-web/protocol.ts";
+} from "../../../sdk/system/web/storage.ts";
+import {
+  getLog,
+  getStats,
+  clearLog,
+  subscribe as subLog,
+} from "../../../sdk/system/web/request-log.ts";
+import { KIND_INFO, KIND_GET, KIND_POST } from "../../../sdk/system/web/protocol.ts";
 import { buildFileNodes, loadKvRows } from "./server-store.ts";
 import { serviceHeader } from "./sharing-view.ts";
 

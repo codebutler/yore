@@ -2,8 +2,8 @@
 // the IRC/OSCAR guest proxy. Refcounted: the lobby stays up while any holder
 // (app sign-on and/or proxy sessions) still needs it.
 
-import { joinLobby, signOff as netSignOff, getLobby, getLobbyActions } from "./net.ts";
-import type { LobbyRoom } from "./net.ts";
+import { joinLobby, signOff as netSignOff, getLobby, getLobbyActions } from "../../js/buzz/net.ts";
+import type { LobbyRoom } from "../../js/buzz/net.ts";
 import {
   start as startPresence,
   stop as stopPresence,
@@ -11,7 +11,7 @@ import {
   findPeerByPubkey,
   getRoster,
 } from "./presence.ts";
-import { log, warn } from "./debug.ts";
+import { log, warn } from "../../js/buzz/debug.ts";
 
 let refs = 0;
 let starting: Promise<void> | null = null;

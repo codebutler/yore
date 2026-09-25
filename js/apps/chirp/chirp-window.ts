@@ -31,15 +31,15 @@ import {
   inputColor as input,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
-import { listUploads, type UploadAuditRow } from "../../nostr/audit.ts";
-import { blossomDelete, blossomServers } from "../../nostr/blossom.ts";
+import { listUploads, type UploadAuditRow } from "../../../sdk/system/nostr/internal/audit.ts";
+import { blossomDelete, blossomServers } from "../../../sdk/system/nostr/internal/blossom.ts";
 import {
   userRelays,
   setUserRelays,
   normalizeRelayUrl,
   DEFAULT_RELAYS,
-} from "../../nostr/relays.ts";
-import { ensureNostr } from "../../nostr/ensure.ts";
+} from "../../../sdk/system/nostr/internal/relays.ts";
+import { ensureNostr } from "../../../sdk/system/nostr/internal/ensure.ts";
 import { buildRelayList } from "./service/nip.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "./service/media.ts";
 import { getMedia, hasMedia, putMedia } from "./service/store.ts";

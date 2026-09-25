@@ -10,7 +10,7 @@ import {
   sign,
   verify,
   newMsgId,
-} from "../net.ts";
+} from "../../../../js/buzz/net.ts";
 import {
   setRoomList,
   TOPIC_PRESENCE_CHANGED,
@@ -20,15 +20,20 @@ import {
   isProxyPeerId,
   findPeerByPubkey,
   getByPubkey,
-} from "../presence.ts";
-import { on as busOn, emit as busEmit } from "../../../sdk/system/bus.ts";
-import { ensureBuzzService, releaseBuzzService, getLobbyActions, resolvePeer } from "../service.ts";
-import { SELF } from "../../network/index.ts";
-import { current as hostIdentity } from "../../../sdk/system/identity.ts";
-import type { PeerTarget } from "../net.ts";
-import type { PresencePayload } from "../protocol.ts";
+} from "../../presence.ts";
+import { on as busOn, emit as busEmit } from "../../bus.ts";
+import {
+  ensureBuzzService,
+  releaseBuzzService,
+  getLobbyActions,
+  resolvePeer,
+} from "../../chat-proxy.ts";
+import { SELF } from "../../yorenet.ts";
+import { current as hostIdentity } from "../../identity.ts";
+import type { PeerTarget } from "../../../../js/buzz/net.ts";
+import type { PresencePayload } from "../../../../js/buzz/protocol.ts";
 import type { GuestIdentity } from "./guest-identity.ts";
-import { dbg, warn } from "../debug.ts";
+import { dbg, warn } from "../../../../js/buzz/debug.ts";
 
 /** Bus topics consumed by js/apps/buzz/rooms.ts for local UI ingest. */
 export const TOPIC_PROXY_ROOM_CHAT = "yore.buzz.proxy.room-chat";

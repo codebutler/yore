@@ -23,7 +23,7 @@ try {
     timeout: 20_000,
   });
   await page.evaluate(async () => {
-    const store = await import("/js/folder-sync/store.ts");
+    const store = await import("/sdk/system/sync/internal/store.ts");
     await store.saveShare({
       id: "retained-proof",
       name: "Documents Sync",
@@ -65,7 +65,7 @@ try {
   await win.waitFor({ state: "hidden" });
 
   await page.evaluate(async () => {
-    const status = await import("/js/folder-sync/status.ts");
+    const status = await import("/sdk/system/sync/internal/status.ts");
     status.setEnabled(true);
     status.setTransfers([
       {
@@ -99,7 +99,7 @@ try {
       at: 946684800000,
       peerHostname: "Studio",
     });
-    const statusWindow = await import("/js/folder-sync/status-window.ts");
+    const statusWindow = await import("/shell/tray/sync-status.ts");
     await statusWindow.openSyncStatus();
   });
 

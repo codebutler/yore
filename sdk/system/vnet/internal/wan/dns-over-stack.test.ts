@@ -1,12 +1,12 @@
 // dns-over-stack.test.ts — the DNS-over-TCP framing the gateway forwarder uses
-// now that DNS egresses THROUGH the stack (js/vnet/index.ts dnsQueryOverStack →
+// now that DNS egresses THROUGH the stack (sdk/system/vnet.ts dnsQueryOverStack →
 // hostConnect → wan0), replacing the removed WanHandle.queryTcp. Driven with a
 // fake HostSocket so the framing/accumulation is covered headless; the real
 // stack egress is proven in ./integration.test.ts. Ports the coverage the old
 // wan.test.ts "queryTcp frames DNS-over-TCP" case gave.
 
 import { test, expect } from "bun:test";
-import { dnsQueryOverStack } from "../index.ts";
+import { dnsQueryOverStack } from "../../../vnet.ts";
 import type { HostSocket } from "../host-socket.ts";
 
 /** A controllable fake HostSocket + the connect fn that hands it out. */

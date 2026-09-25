@@ -1,6 +1,6 @@
 // netFS — VFS backend that serves remote peers' filesystems under
 // /Neighbors. Routes sub-paths to a peer (resolved by hostname) via
-// js/net-fs/client.js. The peer host only exposes folders it shares,
+// sdk/system/neighbors/internal/client.js. The peer host only exposes folders it shares,
 // so every folder visible under `<peer>/` is a shared folder; files
 // inside those folders are writable.
 //
@@ -18,10 +18,10 @@
 //   'netfs:<pubkey>:/'               → /Neighbors/<hostname>
 //   'netfs:<pubkey>:<remotePath>'    → file/folder inside that peer
 
-import * as client from "./client.ts";
-import { getRoster } from "./lobby.ts";
-import { buildNameIndex, listingPeers, type Peer } from "./peer-names.ts";
-import { getIdentitySync, getSharingEnabledSync } from "./identity.ts";
+import * as client from "./neighbors/internal/client.ts";
+import { getRoster } from "./neighbors/internal/lobby.ts";
+import { buildNameIndex, listingPeers, type Peer } from "./neighbors/internal/peer-names.ts";
+import { getIdentitySync, getSharingEnabledSync } from "./neighbors/identity.ts";
 
 // ── Path helpers ─────────────────────────────────────────────────────
 
@@ -129,7 +129,7 @@ function rootEntry() {
 // roster change → vfsInvalidate('/Neighbors') → relist → this call again
 // can't loop.
 function kickNetworkForBrowse() {
-  import("./bootstrap.ts")
+  import("./neighbors/internal/bootstrap.ts")
     .then((m) => m.ensureNetworkForBrowse())
     .catch((e) => console.warn("[net-fs] ensureNetworkForBrowse failed:", e));
 }
@@ -317,4 +317,4 @@ export const netFS = {
 function throwErofs(sub: string): never {
   throw new YoreError(`Read-only path: ${sub}`, "EROFS");
 }
-import { YoreError } from "../../sdk/std/errors.ts";
+import { YoreError } from "../std/errors.ts";

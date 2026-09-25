@@ -14,9 +14,9 @@
 // key `'me'`) so the share settings survive independently of the keypair.
 
 import { randomHostname } from "./hostnames.ts";
-import { DEFAULT_SHARED } from "./protocol.ts";
-import { property as busProperty } from "../../sdk/system/bus.ts";
-import { loadOrCreate } from "../../sdk/system/identity.ts";
+import { DEFAULT_SHARED } from "./internal/protocol.ts";
+import { property as busProperty } from "../bus.ts";
+import { loadOrCreate } from "../identity.ts";
 
 const DB_NAME = "yore-netfs";
 const DB_VERSION = 1;

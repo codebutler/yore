@@ -37,7 +37,7 @@ import {
 } from "./mounts.ts";
 import { createSab, createServicer } from "../../../../../sdk/system/kernel/futex.ts";
 import { vfsSyncBacking } from "../../../../sync-fs/vfs-backing.ts";
-import type * as VnetModule from "../../../../vnet/index.ts";
+import type * as VnetModule from "../../../../../sdk/system/vnet.ts";
 import type * as SocketModule from "../../../../socket.ts";
 import { readLocalStorage } from "../../../../../sdk/platform/storage.ts";
 import { createWorkerCanvas, postCanvasToWorker } from "../../../../../sdk/platform/canvas.ts";
@@ -107,7 +107,7 @@ function makeHostBackend(): NetBackend {
   let vnetSeam: Promise<typeof VnetModule> | null = null;
   let socketSeam: Promise<typeof SocketModule> | null = null;
   async function socketsReady() {
-    vnetSeam ??= import("../../../../vnet/index.ts");
+    vnetSeam ??= import("../../../../../sdk/system/vnet.ts");
     socketSeam ??= import("../../../../socket.ts");
     const [vnet, sockets] = await Promise.all([vnetSeam, socketSeam]);
     // Ensure the LAN stack is up so hostConnect can hairpin to shell-server

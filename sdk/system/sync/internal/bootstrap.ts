@@ -1,10 +1,10 @@
 // Bootstrap folder-sync with the network state machine.
 
-import { getState, networkState } from "../network/index.ts";
-import { registerService, notifyServicesChanged } from "../../sdk/system/apps.ts";
+import { getState, networkState } from "../../yorenet.ts";
+import { registerService, notifyServicesChanged } from "../../apps.ts";
 import { listShares, inviteUrlFor } from "./store.ts";
 import { startAllSessions, stopAllSessions } from "./engine.ts";
-import { syncTray } from "./tray.ts";
+import { syncTray } from "../../../../shell/tray/sync.ts";
 import * as status from "./status.ts";
 
 let booted = false;

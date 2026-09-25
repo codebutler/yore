@@ -44,4 +44,4 @@ export function tcpSynDetail(ip: Uint8Array): string | null {
     `doff=${(ip[t + 12] >> 4) * 4} | ${hex}`
   );
 }
-import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../../../platform/storage.ts";

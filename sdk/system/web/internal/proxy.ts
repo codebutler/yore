@@ -8,8 +8,8 @@
 // net-web/index is lazy-imported so the unknown-Host directory path stays
 // headless under `bun test` (index → bootstrap → network → keyboard/DOM).
 
-import type { ProxyConn } from "../vnet/proxy/types.ts";
-import { getIdentitySync } from "../net-fs/identity.ts";
+import type { ProxyConn } from "../../vnet/internal/proxy/types.ts";
+import { getIdentitySync } from "../../neighbors/identity.ts";
 import {
   matches,
   IDENTITY_YORE,
@@ -17,9 +17,14 @@ import {
   pubkeyFromSplitDnsRest,
   splitPubkeyDnsLabels,
   isYore6Address,
-} from "../vnet/yore6-addr.ts";
-import { listProxyDnsZones } from "../vnet/proxy/registry.ts";
-import { parseCidr, parseCidr6, resolveGatewayCidr6, DEFAULT_CONFIG } from "../vnet/config.ts";
+} from "../../vnet/internal/yore6-addr.ts";
+import { listProxyDnsZones } from "../../vnet/internal/proxy/registry.ts";
+import {
+  parseCidr,
+  parseCidr6,
+  resolveGatewayCidr6,
+  DEFAULT_CONFIG,
+} from "../../vnet/internal/config.ts";
 import { readHttpRequest, writeHttpResponse } from "./proxy-http.ts";
 import {
   hostLooksLikeAddress,
@@ -125,7 +130,7 @@ export function setNetWebForTests(mod: NetWebFacade | null) {
 }
 
 async function loadNetWeb(): Promise<NetWebFacade> {
-  return netWebOverride ?? import("./index.ts");
+  return netWebOverride ?? import("../../web.ts");
 }
 
 let dnsNamesCache: { name: string; pubkey: string }[] = [];

@@ -1,14 +1,14 @@
 // Live Trystero wiring for the generic YoreNet raw-IPv6 packet transport.
 
-import { SELF } from "../network/index.ts";
-import { findGuestPortByIp6 } from "../vnet/index.ts";
-import { createOverlayTransport } from "../vnet/overlay/transport.ts";
-import { getReachPolicy } from "../vnet/reach-policy.ts";
-import { formatIp } from "../vnet/wan/codecs.ts";
-import { injectYoreNetPacket, setYoreNetOutbound } from "../vnet/yorenet-tun.ts";
-import { getIdentitySync } from "./identity.ts";
+import { SELF } from "../../yorenet.ts";
+import { findGuestPortByIp6 } from "../../vnet.ts";
+import { createOverlayTransport } from "../../vnet/internal/overlay/transport.ts";
+import { getReachPolicy } from "../../vnet/internal/reach-policy.ts";
+import { formatIp } from "../../vnet/internal/wan/codecs.ts";
+import { injectYoreNetPacket, setYoreNetOutbound } from "../../vnet/internal/yorenet-tun.ts";
+import { getIdentitySync } from "../identity.ts";
 import { findPeerByPubkey, getActions, getRoster } from "./lobby.ts";
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
 
 let started = false;
 

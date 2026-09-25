@@ -10,7 +10,7 @@ import {
   setServiceHandler,
   connSurface,
   type TcpConn,
-} from "../../../../js/vnet/services.ts";
+} from "../../vnet/internal/services.ts";
 import { acceptConnection } from "./sessions.ts";
 import { TELNET_PORT, wrapTelnetSurface } from "./telnet.ts";
 import { getServingEnabledSync } from "../config.ts";

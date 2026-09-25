@@ -777,7 +777,7 @@ try {
       await (
         await import("/js/properties-window.ts")
       ).showProperties(await vfs.stat("/Home/Documents"));
-      await (await import("/js/network/tray.ts")).openNetworkStatus();
+      await (await import("/shell/tray/yorenet.ts")).openNetworkStatus();
       await (await import("/sdk/system/apps.ts")).openApp("filer");
     });
     const properties = page.locator('.yore-window[app="properties"]');

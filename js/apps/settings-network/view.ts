@@ -43,8 +43,8 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { on } from "../../../sdk/system/bus.ts";
-import { TOPIC_VNET_STATE } from "../../vnet/index.ts";
-import { GATEWAY_CIDR6_AUTO } from "../../vnet/config.ts";
+import { TOPIC_VNET_STATE } from "../../../sdk/system/vnet.ts";
+import { GATEWAY_CIDR6_AUTO } from "../../../sdk/system/vnet/internal/config.ts";
 import {
   loadFields,
   saveFields,

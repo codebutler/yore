@@ -11,11 +11,11 @@
 // The host/lobby/client wiring is owned by bootstrap.js (an always-on
 // service, like net-fs); this module is the read surface apps use.
 
-import * as client from "./client.ts";
-import { getRoster, getActions, TOPIC_ROSTER_CHANGED, TOPIC_READY } from "./lobby.ts";
-import { on as busOn } from "../../sdk/system/bus.ts";
-import { getIdentitySync } from "../net-fs/identity.ts";
-import { getServingEnabledSync } from "./config.ts";
+import * as client from "./web/internal/client.ts";
+import { getRoster, getActions, TOPIC_ROSTER_CHANGED, TOPIC_READY } from "./web/internal/lobby.ts";
+import { on as busOn } from "./bus.ts";
+import { getIdentitySync } from "./neighbors/identity.ts";
+import { getServingEnabledSync } from "./web/config.ts";
 
 export { TOPIC_ROSTER_CHANGED };
 
@@ -42,7 +42,7 @@ export function onReady(fn: () => void) {
 }
 // Re-exported so apps have a single net-web import surface; the lazy
 // network-dial helper lives in bootstrap.js.
-export { ensureNetworkForBrowse } from "./bootstrap.ts";
+export { ensureNetworkForBrowse } from "./web/internal/bootstrap.ts";
 
 // Our own machine as a server entry (every machine serves its one
 // auto-created site), or null before the identity has loaded.

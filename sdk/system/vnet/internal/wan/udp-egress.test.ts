@@ -17,14 +17,14 @@ import {
   IPV4_PROTO_UDP,
 } from "./codecs.ts";
 import { enableWan } from "./wan.ts";
-import { macBytes, ipBytes, WAN_ROUTER_MAC, WAN_ROUTER_IP } from "./config.ts";
+import { macBytes, ipBytes, WAN_ROUTER_MAC, WAN_ROUTER_IP } from "../../wan/config.ts";
 
 let tcpip;
 beforeAll(async () => {
   const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
   delete process.versions.node;
   try {
-    tcpip = await import("../../../vendor/tcpip/tcpip.mjs");
+    tcpip = await import("../../../../../vendor/tcpip/tcpip.mjs");
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
   }

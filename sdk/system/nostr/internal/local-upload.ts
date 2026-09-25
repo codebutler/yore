@@ -1,11 +1,11 @@
-// js/nostr/local-upload.ts — Escape hatch B: same-origin SW upload when
+// sdk/system/nostr/internal/local-upload.ts — Escape hatch B: same-origin SW upload when
 // public Blossom CORS/auth fails. Stores bytes in the SW Cache API and
 // serves them at /media/<sha256> with CORP. Weaker interop (other clients
 // won't resolve the URL) — prefer Blossom when it works.
 
 import { recordUpload, type UploadAuditRow } from "./audit.ts";
 import { isMockNostrEnabled } from "./mock.ts";
-import { bytesToHex } from "../../sdk/std/hex.ts";
+import { bytesToHex } from "../../../std/hex.ts";
 
 export interface LocalUploadResult {
   sha256: string;

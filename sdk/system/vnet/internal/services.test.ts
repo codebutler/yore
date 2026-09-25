@@ -1,8 +1,8 @@
 // @ts-nocheck
-// Tests for the vnet host-services seam (js/vnet/services.js) — the registry
+// Tests for the vnet host-services seam (sdk/system/vnet/internal/services.js) — the registry
 // mechanics against a fake stack, plus a REAL end-to-end pass over the
 // vendored tcpip.js lwIP stack: the /Ctl protocol (js/guest-ctl/tcp.js) and
-// the 9P-over-TCP export (js/ninep-tcp.js) answered on a loopback connection,
+// the 9P-over-TCP export (sdk/system/vnet/internal/ninep-tcp.js) answered on a loopback connection,
 // exactly the byte flow a Machines guest sees at the gateway.
 import { test, expect, describe, beforeAll, beforeEach } from "bun:test";
 import {
@@ -15,11 +15,11 @@ import {
   connSurface,
   unregisterService,
 } from "./services.ts";
-import { serveCtlTcp } from "../guest-ctl/tcp.ts";
-import { serveNinePTcp, NINEP_TCP_PORT } from "../ninep-tcp.ts";
-import { CTL_PORT } from "../guest-ctl/protocol.ts";
-import { createNinePServer } from "../../vendor/linux-wasm/runtime/ninep/server.js";
-import { MemVfs } from "../../vendor/linux-wasm/runtime/ninep/mem-vfs.js";
+import { serveCtlTcp } from "../../../../js/guest-ctl/tcp.ts";
+import { serveNinePTcp, NINEP_TCP_PORT } from "./ninep-tcp.ts";
+import { CTL_PORT } from "../../../../js/guest-ctl/protocol.ts";
+import { createNinePServer } from "../../../../vendor/linux-wasm/runtime/ninep/server.js";
+import { MemVfs } from "../../../../vendor/linux-wasm/runtime/ninep/mem-vfs.js";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -34,7 +34,7 @@ beforeAll(async () => {
   const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
   delete process.versions.node;
   try {
-    ({ createStack } = await import("../../vendor/tcpip/tcpip.mjs"));
+    ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
   }

@@ -8,13 +8,13 @@
 // Exposes the {sendReq, recvReq, sendResp, recvResp} action handles so
 // host.js and client.js can use them without re-entering Trystero.
 
-import { getTrystero, noteActivity, SELF } from "../network/index.ts";
-import type { Room } from "../../vendor/trystero/trystero.mjs";
-import { installPresenceProtocol } from "../network/presence.ts";
-import { loadOrCreate } from "../../sdk/system/identity.ts";
-import { getIdentity, type NetFsIdentity } from "./identity.ts";
+import { getTrystero, noteActivity, SELF } from "../../yorenet.ts";
+import type { Room } from "../../../../vendor/trystero/trystero.mjs";
+import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
+import { loadOrCreate } from "../../identity.ts";
+import { getIdentity, type NetFsIdentity } from "../identity.ts";
 import { signHello, verifyHello } from "./hello.ts";
-import { emit as busEmit } from "../../sdk/system/bus.ts";
+import { emit as busEmit } from "../../bus.ts";
 import {
   ROOM,
   APP_ID,

@@ -131,20 +131,28 @@ jobs:
               # is the honest form now that the module is split (#843). Do NOT
               # reintroduce `!` negations here without also setting
               # `predicate-quantifier: some-with-excludes` on the filter step.
-              - 'js/network/index.ts'
-              - 'js/network/presence.ts'
-              - 'js/vnet/**'
+              - 'sdk/system/yorenet.ts'
+              - 'sdk/system/presence/internal/protocol.ts'
+              - 'sdk/system/vnet.ts'
+              - 'sdk/system/vnet/wan/config.ts'
+              - 'sdk/system/vnet/internal/**'
               # keyed-lan-cross-pc / keyed-prefix-slaac / machines identity — not
               # the whole Neighbors stack (peer-names, hostnames, …).
-              - 'js/net-fs/identity.ts'
-              - 'js/net-fs/bootstrap.ts'
-              - 'js/net-fs/lobby.ts'
-              - 'js/net-fs/overlay.ts'
-              - 'js/net-fs/protocol.ts'
+              - 'sdk/system/neighbors/identity.ts'
+              - 'sdk/system/neighbors/internal/bootstrap.ts'
+              - 'sdk/system/neighbors/internal/lobby.ts'
+              - 'sdk/system/neighbors/internal/overlay.ts'
+              - 'sdk/system/neighbors/internal/protocol.ts'
               # keyed-prefix-slaac self-divert: ensureOnline → lobby → proxy
               # plugin → host. Keep the glob — host/proxy pull most of the tree
               # (render, config, protocol, proxy-http, directory-page, …).
-              - 'js/net-web/**'
+              - 'sdk/system/web.ts'
+              - 'sdk/system/web/storage.ts'
+              - 'sdk/system/web/config.ts'
+              - 'sdk/system/web/request-log.ts'
+              - 'sdk/system/web/render.ts'
+              - 'sdk/system/web/protocol.ts'
+              - 'sdk/system/web/internal/**'
               - 'vendor/qemu/**'
               - 'vendor/tinyemu/**'
               # Deliberately NOT here:

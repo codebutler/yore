@@ -1,4 +1,4 @@
-// js/nostr/index.ts — system Nostr service entry (NDK + Blossom + media + audit).
+// sdk/system/nostr.ts — system Nostr service entry (NDK + Blossom + media + audit).
 
 export {
   recordUpload,
@@ -7,7 +7,7 @@ export {
   markUploadDeleted,
   removeUploadRow,
   type UploadAuditRow,
-} from "./audit.ts";
+} from "./nostr/internal/audit.ts";
 
 export {
   ensureNostr,
@@ -18,7 +18,7 @@ export {
   type NostrHandle,
   type NostrNote,
   type NostrFilter,
-} from "./ensure.ts";
+} from "./nostr/internal/ensure.ts";
 
 export {
   blossomUpload,
@@ -27,14 +27,34 @@ export {
   setBlossomServers,
   blossomAuthHeader,
   type BlossomUploadResult,
-} from "./blossom.ts";
+} from "./nostr/internal/blossom.ts";
 
-export { localOriginUpload, type LocalUploadResult } from "./local-upload.ts";
+export { localOriginUpload, type LocalUploadResult } from "./nostr/internal/local-upload.ts";
 
-export { mediaProxyUrl, resolveMediaDisplayUrl, MAX_PROXY_BYTES } from "./media-url.ts";
+export {
+  mediaProxyUrl,
+  resolveMediaDisplayUrl,
+  MAX_PROXY_BYTES,
+} from "./nostr/internal/media-url.ts";
 
-export { DEFAULT_RELAYS, DEFAULT_BLOSSOM_SERVERS, userRelays, setUserRelays } from "./relays.ts";
+export {
+  DEFAULT_RELAYS,
+  DEFAULT_BLOSSOM_SERVERS,
+  userRelays,
+  setUserRelays,
+} from "./nostr/internal/relays.ts";
 
-export { verifyNip05, parseNip05, clearNip05Cache, type Nip05Status } from "./nip05.ts";
+export {
+  verifyNip05,
+  parseNip05,
+  clearNip05Cache,
+  type Nip05Status,
+} from "./nostr/internal/nip05.ts";
 
-export { isMockNostrEnabled, mockReset, mockInject, mockAll, type MockNostrEvent } from "./mock.ts";
+export {
+  isMockNostrEnabled,
+  mockReset,
+  mockInject,
+  mockAll,
+  type MockNostrEvent,
+} from "./nostr/internal/mock.ts";

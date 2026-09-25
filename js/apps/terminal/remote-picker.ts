@@ -76,7 +76,7 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
   try {
     const { listRemoteShells } =
       await import("../../../sdk/system/shell-server/internal/p2p-client.ts");
-    const { ensureOnline } = await import("../../network/index.ts");
+    const { ensureOnline } = await import("../../../sdk/system/yorenet.ts");
     const {
       start: startLobby,
       isStarted,

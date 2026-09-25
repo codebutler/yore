@@ -20,7 +20,7 @@ beforeAll(async () => {
   const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
   delete process.versions.node;
   try {
-    vnet = await import("./index.ts");
+    vnet = await import("../../vnet.ts");
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
   }
@@ -33,7 +33,7 @@ afterEach(async () => {
     /* ignore */
   }
   try {
-    const { resetGuestServicesForTests } = await import("../guest-services.ts");
+    const { resetGuestServicesForTests } = await import("./guest-services.ts");
     await resetGuestServicesForTests();
   } catch {
     /* guest-services may be unloadable headless */

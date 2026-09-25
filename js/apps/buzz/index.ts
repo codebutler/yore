@@ -40,7 +40,7 @@ import {
   setScreenName,
 } from "../../../sdk/system/identity.ts";
 import { identiconSvg } from "../../../sdk/std/identicon.ts";
-import { ensureOnline, networkState, SELF } from "../../network/index.ts";
+import { ensureOnline, networkState, SELF } from "../../../sdk/system/yorenet.ts";
 import { autogenScreenName } from "../../../sdk/system/identity/internal/screen-names.ts";
 import { screensaverActive } from "../../../sdk/system/screensaver.ts";
 import {
@@ -51,7 +51,7 @@ import {
   newMsgId,
 } from "../../buzz/net.ts";
 import type { LobbyRoom, PeerTarget } from "../../buzz/net.ts";
-import { ensureBuzzService, releaseBuzzService } from "../../buzz/service.ts";
+import { ensureBuzzService, releaseBuzzService } from "../../../sdk/system/chat-proxy.ts";
 import {
   start as startPresence,
   stop as stopPresence,
@@ -66,7 +66,7 @@ import {
   getStatus as getMyStatus,
   setStatus as setMyStatus,
   TOPIC_PRESENCE_CHANGED,
-} from "../../buzz/presence.ts";
+} from "../../../sdk/system/presence.ts";
 import { verify, encryptForPeer, decryptFromPeer } from "../../buzz/protocol.ts";
 import type {
   ImEnvelope,
@@ -747,7 +747,7 @@ export function create() {
   const autoRepliedThisSession = new Set<string>();
   async function maybeAutoReplyAway(targetPubkey: string, peerId: PeerTarget): Promise<void> {
     const id = currentIdentity()!;
-    const presence = await import("../../buzz/presence.ts");
+    const presence = await import("../../../sdk/system/presence.ts");
     if (presence.getStatus() !== "away") return;
     const awayMsg = presence.getAwayMessage();
     if (!awayMsg) return;

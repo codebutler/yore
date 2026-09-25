@@ -42,7 +42,7 @@ import * as vfsApi from "./files.ts";
 import { YoreError } from "../std/errors.ts";
 import { userFS, type VersionListRow, type VersionRow } from "./files/internal/user-fs.ts";
 import { staticFs } from "./files/internal/static-fs.ts";
-import { netFS } from "../../js/net-fs/index.ts";
+import { netFS } from "./neighbors.ts";
 import {
   appEntries,
   wpEntry,
@@ -51,7 +51,7 @@ import {
   type VfsIcon,
   type VfsRecord,
 } from "./files/internal/entries.ts";
-import { getSharedPathsSync } from "../../js/net-fs/identity.ts";
+import { getSharedPathsSync } from "./neighbors/identity.ts";
 import { addChangeListener, notifyChange } from "./files/internal/changes.ts";
 import { withVfsIcon } from "./files/internal/icons.ts";
 import { isUserReadOnly as userReadOnly } from "./files/internal/user-write-policy.ts";
@@ -237,7 +237,7 @@ const MOUNTS: Mount[] = [
     }),
   },
 
-  // ── /Neighbors — remote peers' filesystems via P2P (js/net-fs/). The
+  // ── /Neighbors — remote peers' filesystems via P2P (sdk/system/neighbors/internal/). The
   //     backend's policy makes every shared folder (per the peer's own
   //     sharedPaths config, default `/Shared`) writable at one segment
   //     deep — i.e. you can drop a file into `/Neighbors/<peer>/Shared/`

@@ -27,7 +27,7 @@ await page.evaluate(async () => {
       await reg.killApp(id);
     } catch {}
   }
-  const vnet = await import("/js/vnet/index.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
   await vnet.enable({ persist: false });
 });
 await page.evaluate(async () => {

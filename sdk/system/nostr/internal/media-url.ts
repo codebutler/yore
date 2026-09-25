@@ -1,4 +1,4 @@
-// js/nostr/media-url.ts — COEP-safe display URLs for remote media/avatars.
+// sdk/system/nostr/internal/media-url.ts — COEP-safe display URLs for remote media/avatars.
 // Primary: same-origin SW `/media-proxy?url=…`. Secondary: blob: when a
 // CORS fetch already succeeds.
 

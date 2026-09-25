@@ -1,9 +1,9 @@
 // Public API for folder-sync. Settings / URL scheme / tray call into here.
 
-import { loadOrCreate } from "../../sdk/system/identity.ts";
-import { ensureOnline } from "../network/index.ts";
-import { DEFAULT_SYNC_ROOT, newShareId } from "./protocol.ts";
-import { mintInvite, parseJoinParams, roomIdForSecret } from "./invite.ts";
+import { loadOrCreate } from "./identity.ts";
+import { ensureOnline } from "./yorenet.ts";
+import { DEFAULT_SYNC_ROOT, newShareId } from "./sync/internal/protocol.ts";
+import { mintInvite, parseJoinParams, roomIdForSecret } from "./sync/invite.ts";
 import {
   listShares,
   loadShare,
@@ -11,10 +11,10 @@ import {
   deleteShare,
   ensureLocalRoot,
   type ShareRecord,
-} from "./store.ts";
-import * as engine from "./engine.ts";
-import * as status from "./status.ts";
-import { syncTray } from "./tray.ts";
+} from "./sync/internal/store.ts";
+import * as engine from "./sync/internal/engine.ts";
+import * as status from "./sync/internal/status.ts";
+import { syncTray } from "../../shell/tray/sync.ts";
 
 export {
   listShares,
@@ -24,7 +24,7 @@ export {
   subscribeSyncStatus,
   getSnapshot,
   statusProp,
-} from "./reexports.ts";
+} from "./sync/internal/reexports.ts";
 
 export type { ShareRecord };
 

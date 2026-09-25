@@ -8,7 +8,7 @@
 // clean shutdown before a snapshot, guest-exec, file injection, guest-info.
 //
 // Transport-agnostic: the channel is anything with `write(bytes)` +
-// `onData(cb)` (the same conn surface js/vnet/services.js adapts TCP streams
+// `onData(cb)` (the same conn surface sdk/system/vnet/internal/services.js adapts TCP streams
 // onto, and what the v86 serial bridge exposes) — so the SAME client works
 // over a future vsock or virtio-serial transport unchanged (#428-B).
 //

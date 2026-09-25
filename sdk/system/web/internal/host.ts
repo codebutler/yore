@@ -14,7 +14,7 @@
 // the same starter, so "never published" isn't a special case here.
 // Responses carry our hostname so the client can label this pubkey.
 
-import { stat as vfsStat, list as vfsList } from "../../sdk/system/files.ts";
+import { stat as vfsStat, list as vfsList } from "../../files.ts";
 import {
   KIND_INFO,
   KIND_GET,
@@ -24,13 +24,13 @@ import {
   type WebReqPayload,
   type WebResp,
   type WebPageEntry,
-} from "./protocol.ts";
+} from "../protocol.ts";
 import { getActions } from "./lobby.ts";
-import { PUBLIC_ROOT, getWebIdentity, getServingEnabledSync } from "./config.ts";
+import { PUBLIC_ROOT, getWebIdentity, getServingEnabledSync } from "../config.ts";
 import { ensurePublicIndex } from "./ensure-public.ts";
-import { renderPage } from "./render.ts";
-import { logRequest } from "./request-log.ts";
-import { SELF } from "../network/index.ts";
+import { renderPage } from "../render.ts";
+import { logRequest } from "../request-log.ts";
+import { SELF } from "../../yorenet.ts";
 
 let started = false;
 /** One-shot heal so Serving-on never answers ENOENT for an empty Public. */

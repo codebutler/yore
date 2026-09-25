@@ -9,7 +9,7 @@ import { on as busOn } from "./bus.ts";
 import { TOPIC_WINDOWS_CHANGED, activeWindowHandle } from "./windows/internal/index.ts";
 import { dialogPolicyState } from "../platform/renderer/dialog-host.ts";
 import { activityProp } from "./awareness/internal/activity.ts";
-import { networkState } from "../../js/network/index.ts";
+import { networkState } from "./yorenet.ts";
 import { screensaverActive } from "../../js/screensaver-runner.ts";
 import { onAwarenessActivity } from "../platform/input.ts";
 import {

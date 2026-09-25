@@ -24,8 +24,8 @@
 // kvClear (that's the recovery path); it's dropped only by
 // kvDeleteVersions.
 
-import { idbGet, idbPut, idbEntries, idbDelete, idbClear } from "./db.ts";
-import { emit as busEmit } from "../../sdk/system/bus.ts";
+import { idbGet, idbPut, idbEntries, idbDelete, idbClear } from "./internal/db.ts";
+import { emit as busEmit } from "../bus.ts";
 
 const STORE = "kv";
 const VERSIONS_STORE = "kv-versions";

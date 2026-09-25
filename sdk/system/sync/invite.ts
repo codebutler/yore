@@ -5,8 +5,8 @@ import {
   parseJoinParams,
   randomSecret,
   roomIdForSecret,
-} from "../yorelink/invite.ts";
-import { SCHEME } from "./protocol.ts";
+} from "../../../js/yorelink/invite.ts";
+import { SCHEME } from "./internal/protocol.ts";
 
 export { randomSecret, roomIdForSecret, parseJoinParams };
 

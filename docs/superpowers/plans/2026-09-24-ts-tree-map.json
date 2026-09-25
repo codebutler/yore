@@ -182,6 +182,7 @@
     {
       "id": "3c",
       "title": "sdk/system: the network services; shell/tray",
+      "applied": true,
       "review": [
         "sdk/system/mail.ts re-exports mail/internal/net.ts (plan § 2.4). e2e.yml's guest filter: js/network/index.ts + presence.ts become sdk/system/yorenet.ts + sdk/system/presence/internal/protocol.ts (the codemod rewrites exact paths; check the result)."
       ],

@@ -9,9 +9,9 @@
 // /Neighbors/<me> exercises the full host path without a special case.
 
 import { getActions, findPeerByPubkey, getRoster } from "./lobby.ts";
-import { getIdentitySync } from "./identity.ts";
-import { SELF } from "../network/index.ts";
-import { YoreError } from "../../sdk/std/errors.ts";
+import { getIdentitySync } from "../identity.ts";
+import { SELF } from "../../yorenet.ts";
+import { YoreError } from "../../../std/errors.ts";
 import {
   KIND_LIST,
   KIND_STAT,
@@ -219,10 +219,10 @@ async function handleEvent(payload: unknown, peerId: string | typeof SELF) {
       : getRoster().find((entry) => entry.peerId === peerId);
   if (!sender) return;
   evictPath(sender.pubkey, event.dir);
-  const { folderNameForPubkey } = await import("./index.ts");
+  const { folderNameForPubkey } = await import("../../neighbors.ts");
   const folderName = folderNameForPubkey(sender.pubkey);
   if (!folderName) return;
-  const { invalidate: vfsInvalidate } = await import("../../sdk/system/files/internal/changes.ts");
+  const { invalidate: vfsInvalidate } = await import("../../files/internal/changes.ts");
   vfsInvalidate("/Neighbors/" + folderName + (event.dir === "/" ? "" : event.dir), {
     kind: "remote-change",
   });

@@ -42,7 +42,7 @@ import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../sdk/system/icons
 // IconGrid owns tile selection, marquee, context projection, and spatial
 // keyboard navigation. Folder View routes finite key values into the current
 // grid and receives selected path ids back.
-import { getSyncStatus, subscribeSyncStatus } from "./folder-sync/status.ts";
+import { getSyncStatus, subscribeSyncStatus } from "../sdk/system/sync/internal/status.ts";
 import { dropOnFolder } from "./drop-action.ts";
 import { importExternalDropFilesInto } from "./external-drop.ts";
 import { prepareFileDragExport } from "../sdk/system/files/internal/file-transfer.ts";

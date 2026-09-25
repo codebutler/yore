@@ -1,4 +1,4 @@
-// config.js — pure config + validation for the virtual network (js/vnet).
+// config.js — pure config + validation for the virtual network (sdk/system/vnet/internal).
 // No DOM / IndexedDB at module load: safe under `bun test`.
 
 import { parseIpv6Text, formatIp } from "./wan/codecs.ts";
@@ -107,7 +107,7 @@ export function resolveGatewayCidr6(
  * equal to the old default (the legacy shared ULA) is treated as "auto" —
  * the user never chose it, it was just the default. An explicit different
  * CIDR is a real override and passes through. Applied where the config is
- * read from localStorage (js/vnet/index.ts loadConfig), keeping this pure.
+ * read from localStorage (sdk/system/vnet.ts loadConfig), keeping this pure.
  */
 export function migrateGatewayCidr6(value: unknown): string {
   const raw = typeof value === "string" ? value.trim() : "";

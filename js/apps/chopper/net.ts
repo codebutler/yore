@@ -15,8 +15,8 @@
 // sets are dropped — by design. Callers wire listeners AFTER the match
 // has been established (same contract as js/apps/doom/net.js).
 
-import { ensureOnline, getTrystero } from "../../network/index.ts";
-import { installPresenceProtocol } from "../../network/presence.ts";
+import { ensureOnline, getTrystero } from "../../../sdk/system/yorenet.ts";
+import { installPresenceProtocol } from "../../../sdk/system/presence/internal/protocol.ts";
 import { current as currentIdentity } from "../../../sdk/system/identity.ts";
 
 const APP_ID = "yore-chopper";

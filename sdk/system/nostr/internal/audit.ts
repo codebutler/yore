@@ -1,4 +1,4 @@
-// js/nostr/audit.ts — local audit log of Blossom (and future) media uploads.
+// sdk/system/nostr/internal/audit.ts — local audit log of Blossom (and future) media uploads.
 // IndexedDB-backed in the browser; in-memory Map under bun test (no IDB).
 // Settings → Nostr lists these rows and can request per-server DELETE;
 // (Settings → YoreNet panel). Chirp/other apps only append via recordUpload()

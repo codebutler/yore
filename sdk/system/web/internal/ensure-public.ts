@@ -9,7 +9,7 @@
 // index when present so authoring and deploy stay in sync until the first
 // Publish. Leaf-safe under bun test (VFS calls only).
 
-import { SITE_ROOT, PUBLIC_ROOT } from "./config.ts";
+import { SITE_ROOT, PUBLIC_ROOT } from "../config.ts";
 
 export interface PublicVfs {
   mkdir(path: string, opts?: { icon?: unknown }): Promise<unknown>;
@@ -22,7 +22,7 @@ async function defaultVfs(): Promise<PublicVfs> {
   // Keep this leaf module safe to import in headless tests. The VFS barrel is
   // browser-owned and eventually reaches keyboard.ts; callers only need it
   // when they actually seed the browser filesystem.
-  return import("../../sdk/system/files.ts");
+  return import("../../files.ts");
 }
 
 const PUBLIC_INDEX = PUBLIC_ROOT + "/index.md";

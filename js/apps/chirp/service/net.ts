@@ -1,4 +1,4 @@
-// js/apps/chirp/service/net.ts — Chirp networking via js/nostr/ (NDK or ?mocknostr=1).
+// js/apps/chirp/service/net.ts — Chirp networking via sdk/system/nostr/internal/ (NDK or ?mocknostr=1).
 // No Trystero. Maps NIP-01 ↔ ChirpEvent for the existing UI store.
 
 import { loadOrCreate, current } from "../../../../sdk/system/identity.ts";
@@ -7,9 +7,9 @@ import {
   type NostrFilter,
   type NostrHandle,
   type NostrNote,
-} from "../../../nostr/ensure.ts";
-import { blossomUpload } from "../../../nostr/blossom.ts";
-import { resolveMediaDisplayUrl } from "../../../nostr/media-url.ts";
+} from "../../../../sdk/system/nostr/internal/ensure.ts";
+import { blossomUpload } from "../../../../sdk/system/nostr/internal/blossom.ts";
+import { resolveMediaDisplayUrl } from "../../../../sdk/system/nostr/internal/media-url.ts";
 import { now } from "../../../../sdk/std/time.ts";
 import {
   putSeen,
@@ -40,7 +40,7 @@ import {
 import { sanitizeProfile } from "./protocol.ts";
 import type { ChirpEvent, ProfileEvent, RosterEntry } from "../store.js";
 import type { MediaRec } from "./store.ts";
-import { setUserRelays } from "../../../nostr/relays.ts";
+import { setUserRelays } from "../../../../sdk/system/nostr/internal/relays.ts";
 
 /** Cap on public Network sample events accepted per session start. */
 const NETWORK_SAMPLE_CAP = 40;

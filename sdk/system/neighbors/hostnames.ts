@@ -22,7 +22,7 @@
 // tens of thousands of distinct outputs in the most generative pattern,
 // so collisions are rare at realistic peer counts. The net-fs layer also
 // disambiguates remaining duplicates via a pubkey suffix in
-// js/net-fs/peer-names.js.
+// sdk/system/neighbors/internal/peer-names.js.
 
 const DESCRIPTORS = [
   "UPSTAIRS",

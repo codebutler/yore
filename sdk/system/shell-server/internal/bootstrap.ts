@@ -3,7 +3,7 @@
 // host accept whenever serving is enabled.
 
 import { registerService, notifyServicesChanged } from "../../apps.ts";
-import { getState, networkState } from "../../../../js/network/index.ts";
+import { getState, networkState } from "../../yorenet.ts";
 import { getServingEnabledSync, setServingEnabled, servingEnabledProp } from "../config.ts";
 import { kickAll, listSessions, sessionCount } from "./sessions.ts";
 import { isTelnetListening, startTelnetTcp, stopTelnetTcp } from "./tcp.ts";

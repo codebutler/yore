@@ -1,4 +1,4 @@
-// js/nostr/audit.test.ts
+// sdk/system/nostr/internal/audit.test.ts
 import { describe, expect, test, beforeEach } from "bun:test";
 import {
   recordUpload,

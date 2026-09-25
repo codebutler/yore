@@ -4,7 +4,14 @@
 // plain strings in and reads plain strings out, so this stays reviewable
 // without knowing a widget exists and headless-testable (store.test.ts).
 
-import { getConfig, setConfig, enable, disable, isEnabled, getStatus } from "../../vnet/index.ts";
+import {
+  getConfig,
+  setConfig,
+  enable,
+  disable,
+  isEnabled,
+  getStatus,
+} from "../../../sdk/system/vnet.ts";
 import {
   validateConfig,
   parseCidr,
@@ -12,10 +19,10 @@ import {
   maskToPrefix,
   parseDnsRecords,
   GATEWAY_CIDR6_AUTO,
-} from "../../vnet/config.ts";
-import type { VnetConfig } from "../../vnet/config.ts";
-import { formatProxyNodeUrl } from "../../vnet/proxy/dns.ts";
-import { loadWanPrefs, saveWanPrefs, type WanPrefs } from "../../vnet/wan/config.ts";
+} from "../../../sdk/system/vnet/internal/config.ts";
+import type { VnetConfig } from "../../../sdk/system/vnet/internal/config.ts";
+import { formatProxyNodeUrl } from "../../../sdk/system/vnet/internal/proxy/dns.ts";
+import { loadWanPrefs, saveWanPrefs, type WanPrefs } from "../../../sdk/system/vnet/wan/config.ts";
 import {
   CUSTOM_PROVIDER_ID,
   WAN_PROVIDERS,
@@ -23,7 +30,7 @@ import {
   udpCapability,
   validateWispUrl,
   type WanProvider,
-} from "../../vnet/wan/providers.ts";
+} from "../../../sdk/system/vnet/internal/wan/providers.ts";
 
 export interface DnsRecord {
   name: string;
@@ -139,7 +146,7 @@ export async function setEnabled(next: boolean): Promise<string | null> {
 
 // ── Internet uplink (wan0 / Wisp bridge) ──────────────────────────────────
 
-// The provider registry (demos + Puter) + resolve() live in js/vnet/wan/
+// The provider registry (demos + Puter) + resolve() live in sdk/system/vnet/internal/wan/
 // providers.ts; the panel selects a provider by id and the endpoint is resolved
 // at enable() time. Re-exported so the view has one import surface.
 export { CUSTOM_PROVIDER_ID, WAN_PROVIDERS, getProvider, udpCapability, type WanProvider };

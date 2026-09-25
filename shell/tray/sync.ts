@@ -8,9 +8,9 @@ import {
   has as hasTray,
 } from "../../sdk/system/tray.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
-import { statusProp, type TransferRow } from "./status.ts";
-import { openSyncStatus } from "./status-window.ts";
-import { listShares } from "./store.ts";
+import { statusProp, type TransferRow } from "../../sdk/system/sync/internal/status.ts";
+import { openSyncStatus } from "./sync-status.ts";
+import { listShares } from "../../sdk/system/sync/internal/store.ts";
 
 const TRAY_ID = "folder-sync";
 

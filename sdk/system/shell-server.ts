@@ -1,5 +1,5 @@
 // sdk/system/shell-server/internal/ — remote access to the pc ash shell over vnet (telnet),
-// P2P (Trystero), and later SSH. Hoisted service (like js/net-web/), not an app.
+// P2P (Trystero), and later SSH. Hoisted service (like sdk/system/web/internal/), not an app.
 
 export {
   start,

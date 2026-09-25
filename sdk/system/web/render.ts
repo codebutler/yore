@@ -13,7 +13,7 @@
 //   • read request info        — Req.path, Req.method, Req.query("k"),
 //                                Req.post("k") (form fields on a POST)
 //   • read/write a sandbox KV  — Store.get("k") / Store.set("k", v),
-//                                backed by js/net-web/storage.js (NOT the
+//                                backed by sdk/system/web/storage.js (NOT the
 //                                VFS — a script physically cannot write an
 //                                arbitrary file)
 //   • print output             — System.print / System.write (becomes the page)
@@ -34,9 +34,9 @@
 // Shared by host.js (serving peers) and Surf (previewing your own pages),
 // so the hit counter ticks identically whether you or a visitor loads it.
 
-import { createVM } from "../wren/index.ts";
+import { createVM } from "../../../js/wren/index.ts";
 import { kvSnapshot, kvSet } from "./storage.ts";
-import { wrenStrExpr, wrenKeysVals } from "./wren-encode.ts";
+import { wrenStrExpr, wrenKeysVals } from "./internal/wren-encode.ts";
 
 // Either tag form. Group 1 is the marker ("=" for short echo, "wren" for a
 // full block); group 2 is the body. The echo form's body is an expression

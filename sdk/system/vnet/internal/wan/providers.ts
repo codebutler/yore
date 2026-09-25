@@ -173,7 +173,7 @@ export function validateWispUrl(
  * migration in ./config.ts is the fossil of when you could).
  *
  * The endpoint lives in prefs, not here, because it's user data: it arrives via
- * ResolveContext.custom, which js/vnet/index.ts reads from WanPrefs.
+ * ResolveContext.custom, which sdk/system/vnet.ts reads from WanPrefs.
  */
 const CUSTOM: WanProvider = {
   id: CUSTOM_PROVIDER_ID,

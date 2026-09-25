@@ -16,10 +16,10 @@ import {
   getByPubkey,
   findPeerByPubkey,
   isProxyPeerId,
-} from "../../buzz/presence.ts";
+} from "../../../sdk/system/presence.ts";
 import { getLobbyActions, sign, newMsgId, type PeerTarget } from "../../buzz/net.ts";
-import { SELF } from "../../network/index.ts";
-import { deliverLocalImToGuest } from "../../buzz/proxy/chat-bridge.ts";
+import { SELF } from "../../../sdk/system/yorenet.ts";
+import { deliverLocalImToGuest } from "../../../sdk/system/chat-proxy/internal/chat-bridge.ts";
 import type { Body } from "../../buzz/protocol.ts";
 import { messageDing } from "../../buzz/sounds.ts";
 import {

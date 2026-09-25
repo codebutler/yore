@@ -3,14 +3,14 @@
 // loopback routes.
 import { test, expect, describe, beforeAll } from "bun:test";
 import { registerService, attachAll, detachAll } from "./services.ts";
-import { WAN_ROUTER_IP } from "./wan/config.ts";
+import { WAN_ROUTER_IP } from "../wan/config.ts";
 
 let createStack;
 beforeAll(async () => {
   const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
   delete process.versions.node;
   try {
-    ({ createStack } = await import("../../vendor/tcpip/tcpip.mjs"));
+    ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
   }

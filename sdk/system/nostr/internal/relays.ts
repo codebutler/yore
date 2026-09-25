@@ -1,7 +1,7 @@
-// js/nostr/relays.ts — bootstrap relay + Blossom defaults (standard Nostr,
+// sdk/system/nostr/internal/relays.ts — bootstrap relay + Blossom defaults (standard Nostr,
 // not a pc-specific pool). Users' kind 10002 / 10063 override when known.
 
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 
 /** Public relays NDK connects to until NIP-65 outbox takes over. */
 export const DEFAULT_RELAYS: readonly string[] = [

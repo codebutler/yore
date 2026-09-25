@@ -97,7 +97,7 @@ import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../markdown.ts";
 import { on as busOn } from "../../../sdk/system/bus.ts";
 import { current } from "../../../sdk/system/identity.ts";
 import { now } from "../../../sdk/std/time.ts";
-import { networkState } from "../../network/index.ts";
+import { networkState } from "../../../sdk/system/yorenet.ts";
 import { toExternalLink } from "../../../sdk/system/urls.ts";
 import * as tray from "../../../sdk/system/tray.ts";
 

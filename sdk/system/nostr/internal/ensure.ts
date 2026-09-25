@@ -1,10 +1,13 @@
-// js/nostr/ensure.ts — NDK singleton (or mock pool). Lazy; not at desktop boot.
+// sdk/system/nostr/internal/ensure.ts — NDK singleton (or mock pool). Lazy; not at desktop boot.
 
-import { loadOrCreate, requireCurrent, signBytes } from "../../sdk/system/identity.ts";
-import { bytesToHex, hexToBytes } from "../../sdk/std/hex.ts";
+import { loadOrCreate, requireCurrent, signBytes } from "../../identity.ts";
+import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 import { userRelays } from "./relays.ts";
 import { createMockPool, isMockNostrEnabled, type MockPool, type MockNostrEvent } from "./mock.ts";
-import { nip19 as nip19Raw, nip21 as nip21Raw } from "../../vendor/nostr-tools/nostr-tools.mjs";
+import {
+  nip19 as nip19Raw,
+  nip21 as nip21Raw,
+} from "../../../../vendor/nostr-tools/nostr-tools.mjs";
 
 const nip19 = nip19Raw as {
   npubEncode: (hex: string) => string;
@@ -126,7 +129,7 @@ async function buildNdk(): Promise<NostrHandle> {
     NDKMessenger,
     NIP17Protocol,
     MessagesMemoryAdapter,
-  } = await import("../../vendor/ndk/ndk.mjs");
+  } = await import("../../../../vendor/ndk/ndk.mjs");
 
   const signer = new NDKPrivateKeySigner(me.nostrPrivKey);
   const cacheAdapter = new NDKCacheAdapterDexie({ dbName: "yore-ndk-cache" });

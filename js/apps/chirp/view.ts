@@ -42,7 +42,7 @@ import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import * as tray from "../../../sdk/system/tray.ts";
 import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { loadAppModule } from "../../../sdk/system/apps.ts";
-import { networkState } from "../../network/index.ts";
+import { networkState } from "../../../sdk/system/yorenet.ts";
 import { now } from "../../../sdk/std/time.ts";
 import { setLastReadTs } from "./service/store.ts";
 import { getMedia, hasMedia, putMedia, type MediaRec } from "./service/store.ts";
@@ -58,8 +58,8 @@ import {
 } from "./service/net.ts";
 import { sendDm, listMockDms } from "./service/dm.ts";
 import { SUGGESTED_FOLLOWS } from "./service/suggested-follows.ts";
-import { decodeNpubOrHex } from "../../nostr/ensure.ts";
-import { verifyNip05, type Nip05Status } from "../../nostr/nip05.ts";
+import { decodeNpubOrHex } from "../../../sdk/system/nostr/internal/ensure.ts";
+import { verifyNip05, type Nip05Status } from "../../../sdk/system/nostr/internal/nip05.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, mediaKind, prepareMedia } from "./service/media.ts";
 import {
   addToList,

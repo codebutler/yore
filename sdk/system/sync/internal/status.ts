@@ -1,6 +1,6 @@
 // Reactive sync status for Filer overlays + tray. No network I/O.
 
-import { property as busProperty } from "../../sdk/system/bus.ts";
+import { property as busProperty } from "../../bus.ts";
 
 export type PathSyncState = "idle" | "syncing-up" | "syncing-down";
 

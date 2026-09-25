@@ -22,7 +22,7 @@
 // registration (`serveNinePTcp`) takes the server via injection so this module
 // stays importable headless.
 
-import { registerService, connSurface, type TcpConn } from "./vnet/services.ts";
+import { registerService, connSurface, type TcpConn } from "./services.ts";
 
 export const NINEP_TCP_PORT = 564; // standard 9pfs port
 
@@ -80,7 +80,7 @@ export function createNinePFramer(
  *   a createNinePServer instance (or anything speaking its handle contract)
  * @param {{ port?: number, allocCid?: () => number }} [opts]
  *   Pass `allocCid` when the server is SHARED with other transports (the
- *   Machines virtio-9p bridge draws from js/guest-services.js's allocator) —
+ *   Machines virtio-9p bridge draws from sdk/system/vnet/internal/guest-services.js's allocator) —
  *   a private counter here would collide cids, silently sharing fid
  *   namespaces across transports. The private fallback is only for a server
  *   instance this listener exclusively owns (tests).

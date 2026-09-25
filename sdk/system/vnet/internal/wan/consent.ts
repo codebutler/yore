@@ -1,11 +1,11 @@
 // consent.ts — the on-demand "Connect to the Internet?" prompt. The vnet DNS
-// handler (js/vnet/index.ts) fires this the FIRST time any guest resolves an
+// handler (sdk/system/vnet.ts) fires this the FIRST time any guest resolves an
 // off-LAN name while the Wisp uplink is off — i.e. the first real internet-access
 // attempt, never local LAN traffic. It lives in the network stack (not any one
 // app), so it covers every guest — Linux, v86, QEMU — uniformly.
 //
 // On Connect it flips the same saved uplink pref the TCP/IP control panel writes
-// (js/vnet/wan/config.ts); index.ts then brings wan0 up. It never touches the
+// (sdk/system/vnet/wan/config.ts); index.ts then brings wan0 up. It never touches the
 // stack itself.
 //
 // UI-only (dialog + provider select) and dynamically imported by index.ts, so
@@ -13,11 +13,11 @@
 // Shown at most once per profile: the decision is remembered (decline sets a
 // flag; consent leaves the pref enabled, which the guard also treats as decided).
 // The panel can still enable/disable/change the relay afterwards.
-import { customDialog } from "../../../sdk/system/dialog.ts";
-import { Box, Para, Select, Span, signal } from "../../../sdk/gui/toolkit.ts";
-import { loadWanPrefs, saveWanPrefs } from "./config.ts";
+import { customDialog } from "../../../dialog.ts";
+import { Box, Para, Select, Span, signal } from "../../../../gui/toolkit.ts";
+import { loadWanPrefs, saveWanPrefs } from "../../wan/config.ts";
 import { WAN_PROVIDERS, DEFAULT_PROVIDER_ID } from "./providers.ts";
-import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../../platform/storage.ts";
 
 const OFFERED_KEY = "yore.vnet.uplinkOffered";
 

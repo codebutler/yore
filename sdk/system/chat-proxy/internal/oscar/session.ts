@@ -2,10 +2,10 @@
 // Single-port multiplex on :5190 (cookie reconnect = BOS). Debug:
 // localStorage["yore.buzz.oscarDebug"]="1"
 
-import { connSurface } from "../../../vnet/services.ts";
-import type { TcpConn } from "../../../vnet/services.ts";
-import { current as hostIdentity } from "../../../../sdk/system/identity.ts";
-import { getRoster } from "../../presence.ts";
+import { connSurface } from "../../../vnet/internal/services.ts";
+import type { TcpConn } from "../../../vnet/internal/services.ts";
+import { current as hostIdentity } from "../../../identity.ts";
+import { getRoster } from "../../../presence.ts";
 import {
   acquireBridge,
   sendImToPubkey,
@@ -47,7 +47,7 @@ import {
   concatBytes,
 } from "./tlv.ts";
 import { mintCookie, takeCookie } from "./auth-store.ts";
-import { readLocalStorage } from "../../../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../../../platform/storage.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

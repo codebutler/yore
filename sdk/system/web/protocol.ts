@@ -8,7 +8,7 @@
 //   webResp — targeted response correlated by reqId.
 //
 // Pages are served PHP-style: a page body may embed `<?wren … ?>` blocks
-// that the HOST executes (js/net-web/render.js) before sending, so the
+// that the HOST executes (sdk/system/web/render.js) before sending, so the
 // requester only ever receives rendered output, never the script source.
 //
 // Action names have to fit Trystero's 12-byte limit.

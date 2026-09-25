@@ -1,6 +1,6 @@
 // @ts-nocheck
-// Unit tests for the 9P/TCP frame splitter (js/ninep-tcp.js). The full
-// listener + server round-trip is covered in js/vnet/services.test.js against
+// Unit tests for the 9P/TCP frame splitter (sdk/system/vnet/internal/ninep-tcp.js). The full
+// listener + server round-trip is covered in sdk/system/vnet/internal/services.test.js against
 // the real tcpip.js stack.
 import { test, expect, describe } from "bun:test";
 import { createNinePFramer } from "./ninep-tcp.ts";

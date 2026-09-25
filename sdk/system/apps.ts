@@ -133,7 +133,7 @@
 //   proxy       — optional yore6 / guest-IPv6 gateway binding: eager
 //                 { identity, listen[], dns? } plus a lazy module thunk
 //                 exporting handleConnection (and optional listDnsNames).
-//                 Discovered by js/vnet/proxy/; must load without create().
+//                 Discovered by sdk/system/vnet/internal/proxy/; must load without create().
 
 // ── Registry types ───────────────────────────────────────────────────
 // The standardized app-instance surface documented above. Every member
@@ -235,7 +235,7 @@ export interface AppManifest {
   scriptClass?: string;
   /**
    * Guest IPv6 / yore6 gateway binding — eager ports/DNS + lazy module thunk
-   * (same seam as scripting:). See js/vnet/proxy/ and the yore6 plan.
+   * (same seam as scripting:). See sdk/system/vnet/internal/proxy/ and the yore6 plan.
    */
   proxy?: ProxyManifest;
   contextItems?: () => readonly AppContextItem[];
@@ -256,7 +256,7 @@ export function appContextItems(id: string | null | undefined): readonly AppCont
 }
 
 import type { FileActionSpec } from "./files/internal/file-handlers.ts";
-import type { ProxyManifest } from "../../js/vnet/proxy/types.ts";
+import type { ProxyManifest } from "./vnet/internal/proxy/types.ts";
 import type { ObjectModelClass } from "./scripting/internal/object-model-doc.ts";
 
 // ── The roster ───────────────────────────────────────────────────────

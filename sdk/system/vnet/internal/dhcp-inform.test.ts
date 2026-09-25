@@ -160,7 +160,7 @@ beforeAll(async () => {
   // @ts-expect-error — deleting an optional property for the loader dodge
   delete process.versions.node;
   try {
-    ({ createDhcp } = await import("../../vendor/tcpip/tcpip.mjs"));
+    ({ createDhcp } = await import("../../../../vendor/tcpip/tcpip.mjs"));
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
   }

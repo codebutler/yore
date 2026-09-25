@@ -18,7 +18,7 @@ interface VsockConn {
 
 // The subset of vendor/linux-wasm/runtime/virtio/vsock-device.js's
 // VsockVirtioDevice this module drives — just enough to register/unregister a
-// host-side port listener (mirrors js/vnet/services.ts's TcpStack comment:
+// host-side port listener (mirrors sdk/system/vnet/internal/services.ts's TcpStack comment:
 // vendor/ is excluded from the project tsconfig, so this is hand-declared
 // from actual usage rather than imported).
 interface VsockDevice {

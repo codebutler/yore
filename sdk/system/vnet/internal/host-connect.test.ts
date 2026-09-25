@@ -4,11 +4,11 @@
 //
 // Live gateway round-trip: enable() → hostConnect("10.0.2.1", port) → a
 // normal lwIP registerService listener. The off-LAN half is covered in
-// js/vnet/wan/integration.test.ts.
+// sdk/system/vnet/internal/wan/integration.test.ts.
 
 import { test, expect, beforeAll, afterEach } from "bun:test";
-import type * as Vnet from "./index.ts";
-import type * as Sockets from "../socket.ts";
+import type * as Vnet from "../../vnet.ts";
+import type * as Sockets from "../../../../js/socket.ts";
 
 // The vendored-bundle node-loader dodge (identical to pool-exhaustion.test.ts /
 // tap-pool.test.ts): index.ts statically imports vendor/tcpip/tcpip.mjs, which
@@ -23,8 +23,8 @@ beforeAll(async () => {
   const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
   delete (process.versions as { node?: string }).node;
   try {
-    vnet = await import("./index.ts");
-    sockets = await import("../socket.ts");
+    vnet = await import("../../vnet.ts");
+    sockets = await import("../../../../js/socket.ts");
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
   }

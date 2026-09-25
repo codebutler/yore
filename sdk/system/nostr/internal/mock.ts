@@ -1,8 +1,8 @@
-// js/nostr/mock.ts — ?mocknostr=1 in-memory NDK stand-in for CI/Playwright.
+// sdk/system/nostr/internal/mock.ts — ?mocknostr=1 in-memory NDK stand-in for CI/Playwright.
 // Publishes land in a shared event list; subscribe filters scan that list
 // and emit matching events. No WebSockets.
 
-import { bytesToHex } from "../../sdk/std/hex.ts";
+import { bytesToHex } from "../../../std/hex.ts";
 
 export interface MockNostrEvent {
   id: string;

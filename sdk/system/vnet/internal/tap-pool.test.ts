@@ -1,5 +1,5 @@
 // @ts-nocheck
-// Regression tests for the tap-pool design (js/vnet/tap-pool.js) against the
+// Regression tests for the tap-pool design (sdk/system/vnet/internal/tap-pool.js) against the
 // REAL tcpip.js lwIP stack — including the lwIP-corruption regression that
 // motivated it: `stack.interfaces.remove(bridge)` exhausts the MEMP_SYS_TIMEOUT
 // pool, after which the FIRST inbound TCP SYN traps the wasm ("sys_timeout:
@@ -30,7 +30,7 @@ beforeAll(async () => {
   const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
   delete process.versions.node;
   try {
-    ({ createStack } = await import("../../vendor/tcpip/tcpip.mjs"));
+    ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
   }

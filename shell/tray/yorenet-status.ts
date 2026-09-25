@@ -1,6 +1,6 @@
 // The YoreNet Status window — the dial-up card the user opens from the tray
 // (Status… / tray click). On-demand chrome: split out of the fabric in issue
-// #843, and loaded lazily by js/network/tray.ts the first time it's needed, so
+// #843, and loaded lazily by shell/tray/yorenet.ts the first time it's needed, so
 // neither this module nor the toolkit sits in main.ts's boot graph.
 //
 // It is a pure view over the fabric's bus signals (networkState,
@@ -31,7 +31,7 @@ import {
   peerStatsProp,
   TOPIC_NETWORK_PROGRESS,
   type NetworkProgress,
-} from "./index.ts";
+} from "../../sdk/system/yorenet.ts";
 
 type ModalWin = Awaited<ReturnType<typeof mountWindow>>;
 // The modal body's controls, as toolkit WIDGETS (not raw elements) — the

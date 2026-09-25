@@ -9,7 +9,7 @@ import {
   renderIfconfig,
   type IfconfigSnapshot,
 } from "./ifconfig-command.ts";
-import { IDENTITY_YORE, toIpv6, hostLanAddress } from "./vnet/yore6-addr.ts";
+import { IDENTITY_YORE, toIpv6, hostLanAddress } from "../sdk/system/vnet/internal/yore6-addr.ts";
 
 const KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 

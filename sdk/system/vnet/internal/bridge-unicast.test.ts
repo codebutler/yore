@@ -10,7 +10,7 @@
 // uplink is an L3 TUN (a /0 catch-all default route); the guest's off-LAN frame
 // goes to the gateway MAC and lwIP FORWARDS it out the TUN — a tap→CPU→L3 path,
 // never tap→tap. The return direction (TUN→bridge→guest tap) is CPU→tap, which
-// works (see js/vnet/wan/integration.test.ts) once the TUN-forward headroom fix
+// works (see sdk/system/vnet/internal/wan/integration.test.ts) once the TUN-forward headroom fix
 // lands (vendor/tcpip/wasm-patches/0003 — a headroom-less PBUF_REF couldn't
 // prepend the Ethernet header on forward). So tap→tap unicast is still broken
 // and this assertion stays `false`; nothing on the egress path depends on it.
@@ -25,7 +25,7 @@ beforeAll(async () => {
   const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
   delete process.versions.node;
   try {
-    ({ createStack } = await import("../../vendor/tcpip/tcpip.mjs"));
+    ({ createStack } = await import("../../../../vendor/tcpip/tcpip.mjs"));
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
   }

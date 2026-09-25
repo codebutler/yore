@@ -1,7 +1,7 @@
 // nicks.ts — map Buzz roster screen names ↔ IRC/OSCAR nicks.
 // Pure helpers + a small mutable registry for a proxy session.
 
-import type { RosterEntry } from "../presence.ts";
+import type { RosterEntry } from "../../presence.ts";
 
 const SUFFIX_RE = /#([0-9a-f]{4})$/i;
 

@@ -4,15 +4,15 @@
 // sanitizeDnsLabel) against the vnet port its guest NIC is attached to; the
 // proxy DNS resolver consults this registry to answer
 // `<vmlabel>.<host>-<key>.<zone>` AAAA queries from the per-port learning
-// table (js/vnet/addr-learn.ts). Pure browser-free leaf (bun-tested): the
-// address lookup is INJECTED (`getAddrs`, backed by js/vnet/index.ts's
+// table (sdk/system/vnet/internal/addr-learn.ts). Pure browser-free leaf (bun-tested): the
+// address lookup is INJECTED (`getAddrs`, backed by sdk/system/vnet.ts's
 // getPortAddrs in production) so this module never imports the stack.
 
 import type { AddrLearnEntry } from "./addr-learn.ts";
 import { sanitizeDnsLabel } from "./proxy/dns.ts";
 
 export interface VmNameTarget {
-  /** vnet port id (js/vnet addPort's `id`) whose learned addresses back the label. */
+  /** vnet port id (sdk/system/vnet/internal addPort's `id`) whose learned addresses back the label. */
   portId?: string;
   /** Optional guest MAC filter — restrict to one NIC behind the port. */
   mac?: string;
@@ -68,7 +68,7 @@ export function resetVmNamesForTests(): void {
 
 /**
  * Resolve a VM label to a learned guest IPv6, or null (→ NXDOMAIN).
- * `getAddrs` is js/vnet/index.ts's getPortAddrs (injected — pure leaf).
+ * `getAddrs` is sdk/system/vnet.ts's getPortAddrs (injected — pure leaf).
  * Prefers a non-link-local (ULA/global) address; falls back to link-local
  * only when nothing else has been learned yet.
  */

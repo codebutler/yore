@@ -1,14 +1,14 @@
-// js/nostr/blossom.ts — BUD-02 upload / delete with kind 24242 Nostr auth.
+// sdk/system/nostr/internal/blossom.ts — BUD-02 upload / delete with kind 24242 Nostr auth.
 // Appends to the local audit log on success. Settings → YoreNet Delete calls
 // blossomDelete().
 
-import { loadOrCreate, requireCurrent, signBytes } from "../../sdk/system/identity.ts";
-import { bytesToHex, hexToBytes } from "../../sdk/std/hex.ts";
+import { loadOrCreate, requireCurrent, signBytes } from "../../identity.ts";
+import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 import { recordUpload, markUploadDeleted, getUpload, type UploadAuditRow } from "./audit.ts";
 import { DEFAULT_BLOSSOM_SERVERS } from "./relays.ts";
 import { isMockNostrEnabled } from "./mock.ts";
 import { localOriginUpload } from "./local-upload.ts";
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 
 const enc = new TextEncoder();
 

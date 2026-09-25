@@ -33,7 +33,7 @@ let serviceHandles: { unregister(): void }[] = [];
  */
 export async function enableProxy(): Promise<void> {
   try {
-    const { APPS } = await import("../../../sdk/system/apps.ts");
+    const { APPS } = await import("../../../apps.ts");
     rebuildProxyTable(APPS as Record<string, { proxy?: ProxyManifest }>);
     for (const handle of serviceHandles) handle.unregister();
     serviceHandles = listProxyBindings().map((binding) =>

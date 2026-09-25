@@ -3,7 +3,7 @@
 // addresses to the gateway itself (10.0.2.1), and must NEVER catch a query a
 // guest sends to a foreign resolver (e.g. `nslookup … 1.1.1.1`) and answer it
 // from 10.0.2.1. That's DNS hijacking; the fix binds the server to the gateway
-// IP (js/vnet/index.ts `dns.serve({ host: gw, … })`). Proven against the REAL
+// IP (sdk/system/vnet.ts `dns.serve({ host: gw, … })`). Proven against the REAL
 // vendored tcpip.js stack: a query to 10.0.2.1 is answered from 10.0.2.1; a
 // query to 1.1.1.1 is not answered by the gateway at all.
 import { test, expect, beforeAll } from "bun:test";
@@ -23,7 +23,7 @@ beforeAll(async () => {
   const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
   delete process.versions.node;
   try {
-    tcpip = await import("../../vendor/tcpip/tcpip.mjs");
+    tcpip = await import("../../../../vendor/tcpip/tcpip.mjs");
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
   }

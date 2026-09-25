@@ -7,7 +7,7 @@
 // missing-store error.
 //
 // Independent of the net-fs DB (`yore-netfs`); only the machine identity
-// (hostname + pubkey) is shared, via js/net-fs/identity.js.
+// (hostname + pubkey) is shared, via sdk/system/neighbors/identity.js.
 
 const DB_NAME = "yore-netweb";
 const DB_VERSION = 2; // v2: kv-versions store

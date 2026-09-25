@@ -1,7 +1,7 @@
 // Per-share Trystero rooms for folder-sync.
 
-import { getTrystero, SELF } from "../network/index.ts";
-import { installPresenceProtocol } from "../network/presence.ts";
+import { getTrystero, SELF } from "../../yorenet.ts";
+import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import {
   APP_ID,
   ACT_HELLO,
@@ -25,7 +25,7 @@ import {
 } from "./protocol.ts";
 import { signPayload, verifyPayload } from "./sign.ts";
 import type { ShareRecord } from "./store.ts";
-import { loadOrCreate } from "../../sdk/system/identity.ts";
+import { loadOrCreate } from "../../identity.ts";
 
 export interface PeerInfo {
   peerId: string;

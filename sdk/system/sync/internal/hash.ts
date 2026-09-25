@@ -1,6 +1,6 @@
 // Content hashing for synced files. Leaf-safe (WebCrypto only).
 
-import { bytesToHex } from "../../sdk/std/hex.ts";
+import { bytesToHex } from "../../../std/hex.ts";
 
 export async function sha256Hex(data: BufferSource): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", data);

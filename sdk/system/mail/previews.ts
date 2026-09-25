@@ -10,7 +10,7 @@
 // registered `kind` — Calendar's invite envelope, for instance) and returns
 // one retained widget subtree. The registry stays envelope-shape-agnostic;
 // each renderer narrows the envelope at its own boundary.
-import type { Widget } from "../../sdk/gui/toolkit.ts";
+import type { Widget } from "../../gui/toolkit.ts";
 
 export type PreviewRenderer = (envelope: unknown) => Widget;
 

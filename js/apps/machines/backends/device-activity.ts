@@ -3,7 +3,7 @@
 // audio PCM, …); the host (index.ts) subscribes once via `onActivity` and the
 // view flashes the matching glyph. Throttled per activity key so a firehose
 // (audio DMA, NIC floods, sector storms) doesn't strobe — same 100ms cadence
-// as the network tray modem flash (js/network/index.ts `noteActivity`).
+// as the network tray modem flash (sdk/system/yorenet.ts `noteActivity`).
 // DOM-free / bun-testable.
 //
 // When `id` is omitted, the throttle key is just `kind` (single-disk backends).

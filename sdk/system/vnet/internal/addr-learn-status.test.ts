@@ -3,7 +3,7 @@
 // on getStatus().ports[].addrs (link-local omitted there, available via
 // getPortAddrs). Drives the REAL vnet service against the real tcpip.js stack.
 import { test, expect, beforeAll, afterEach } from "bun:test";
-import type * as Vnet from "./index.ts";
+import type * as Vnet from "../../vnet.ts";
 import {
   createEthEncoderBuf,
   makePacket,
@@ -22,7 +22,7 @@ beforeAll(async () => {
   const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
   delete (process.versions as { node?: string }).node;
   try {
-    vnet = await import("./index.ts");
+    vnet = await import("../../vnet.ts");
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
   }

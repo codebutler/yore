@@ -11,8 +11,8 @@ import {
   DEFAULT_PROVIDER_ID,
   providerIdForUrl,
   type CustomEndpoint,
-} from "./providers.ts";
-import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
+} from "../internal/wan/providers.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 
 // wan0 is an L3 TUN (a routed interface), NOT a host on the LAN. These two
 // constants are its internal identity, never advertised to guests (the guest's
@@ -20,7 +20,7 @@ import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/stora
 //   • WAN_ROUTER_IP is the TUN's address; index.ts gives it a /0 netmask so it
 //     is lwIP's catch-all default route (every off-LAN packet forwards to it).
 //   • WAN_ROUTER_MAC is the synthetic ethernet source MAC the terminator uses
-//     when wrapping raw IP for the v86 slirp (js/vnet/wan/wan.ts); it never
+//     when wrapping raw IP for the v86 slirp (sdk/system/vnet/internal/wan/wan.ts); it never
 //     reaches any wire.
 // Dual-stack: WAN_ROUTER_IP6 is the TUN's ULA (fdcb:0:0:2::2). The LAN ULA
 // prefix (fdcb:0:0:2::/64) mirrors 10.0.2.0/24 — guests SLAAC under it from
@@ -97,7 +97,7 @@ export function saveWanPrefs(prefs: WanPrefs): void {
 
 // Local suffixes the lwIP resolver owns (or that are never internet names) —
 // used to tell an internet-bound lookup from LAN chatter for the on-demand
-// uplink trigger (js/vnet/index.ts).
+// uplink trigger (sdk/system/vnet.ts).
 const LOCAL_DNS_SUFFIXES = [".cb", ".local", ".lan", ".home", ".internal", ".arpa"];
 
 /**
@@ -123,4 +123,4 @@ export function ipBytes(ip: string): Uint8Array {
 }
 
 /** Parse an IPv6 literal into 16 bytes (thin wrapper for codecs.parseIpv6Text). */
-export { parseIpv6Text as ip6Bytes } from "./codecs.ts";
+export { parseIpv6Text as ip6Bytes } from "../internal/wan/codecs.ts";

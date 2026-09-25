@@ -38,7 +38,7 @@ const vfs: PublicVfs = {
 };
 
 const { ensurePublicIndex, publicHasIndex } = await import("./ensure-public.ts");
-const { PUBLIC_ROOT } = await import("./config.ts");
+const { PUBLIC_ROOT } = await import("../config.ts");
 
 describe("ensurePublicIndex", () => {
   beforeEach(() => {

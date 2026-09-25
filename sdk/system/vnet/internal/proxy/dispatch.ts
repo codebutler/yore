@@ -3,7 +3,7 @@ import { fromIpv6, isYore6Address } from "../yore6-addr.ts";
 import { loadProxy } from "./registry.ts";
 import type { ProxyConn } from "./types.ts";
 import type { TcpConn } from "../services.ts";
-import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../../../platform/storage.ts";
 
 const dbgEnabled = () => readLocalStorage("yore.vnet.yore6Debug") === "1";
 function dbg(...args: unknown[]) {

@@ -2,7 +2,7 @@ import { test, expect } from "bun:test";
 import { encodeNpub, decodeNpubOrHex, _resetNostrForTests } from "./ensure.ts";
 import { mockReset, mockInject, isMockNostrEnabled } from "./mock.ts";
 import { mediaProxyUrl } from "./media-url.ts";
-import { generateKeypair } from "../../sdk/system/identity.ts";
+import { generateKeypair } from "../../identity.ts";
 
 test("nip19 encode/decode round-trip", () => {
   const { nostrPubkey } = generateKeypair();
@@ -22,7 +22,7 @@ test("mediaProxyUrl builds a same-origin query", () => {
 
 test("parseNostrUri handles npub and note bech32", async () => {
   const { parseNostrUri, encodeNpub } = await import("./ensure.ts");
-  const { generateKeypair } = await import("../../sdk/system/identity.ts");
+  const { generateKeypair } = await import("../../identity.ts");
   const { nostrPubkey } = generateKeypair();
   const npub = encodeNpub(nostrPubkey);
   expect(parseNostrUri("nostr:" + npub)?.pubkey).toBe(nostrPubkey);

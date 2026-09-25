@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { hostLooksLikeAddress, renderDirectoryPage, stripHostPort } from "./directory-page.ts";
-import { toIpv6, IDENTITY_YORE, splitPubkeyDnsLabels } from "../vnet/yore6-addr.ts";
+import { toIpv6, IDENTITY_YORE, splitPubkeyDnsLabels } from "../../vnet/internal/yore6-addr.ts";
 
 const KEY_A = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
 const KEY_B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";

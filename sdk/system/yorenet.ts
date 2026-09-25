@@ -5,9 +5,9 @@
 //
 // This module has NO UI. Its chrome lives alongside it and subscribes to the
 // bus signals published here (issue #843):
-//   - js/network/tray.ts          — tray icon + connect/fail toasts (always
+//   - shell/tray/yorenet.ts          — tray icon + connect/fail toasts (always
 //                                   loaded; owns initNetwork()).
-//   - js/network/status-window.ts — the YoreNet Status window (loaded lazily
+//   - shell/tray/yorenet-status.ts — the YoreNet Status window (loaded lazily
 //                                   the first time the user opens it).
 // Keeping the split honest matters beyond tidiness: e2e.yml's `guest` paths
 // filter watches js/network/** because the guest-services suite rides the
@@ -25,9 +25,9 @@
 // Modeled on screensaver-orchestrator.js: singleton service initialized
 // once from main.js, exports a small public API, manages its own state.
 
-import { property as busProperty, emit as busEmit } from "../../sdk/system/bus.ts";
+import { property as busProperty, emit as busEmit } from "./bus.ts";
 import * as trystero from "../../vendor/trystero/trystero.mjs";
-import { probeWebRtcConnectivity } from "../../sdk/platform/network-probe.ts";
+import { probeWebRtcConnectivity } from "../platform/network-probe.ts";
 
 // ── State ───────────────────────────────────────────────────────────────
 
@@ -745,4 +745,4 @@ export function getRelayCount() {
     return 0;
   }
 }
-import { YoreError } from "../../sdk/std/errors.ts";
+import { YoreError } from "../std/errors.ts";

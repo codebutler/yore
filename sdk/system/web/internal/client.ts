@@ -6,9 +6,9 @@
 // real request, so the host's hit counter ticks once per genuine view.
 
 import { getActions, findPeerByPubkey } from "./lobby.ts";
-import { getIdentitySync } from "../net-fs/identity.ts";
-import { YoreError } from "../../sdk/std/errors.ts";
-import { SELF } from "../network/index.ts";
+import { getIdentitySync } from "../../neighbors/identity.ts";
+import { YoreError } from "../../../std/errors.ts";
+import { SELF } from "../../yorenet.ts";
 import {
   KIND_INFO,
   KIND_GET,
@@ -21,7 +21,7 @@ import {
   type WebRespPayload,
   type WebInfoData,
   type WebPageData,
-} from "./protocol.ts";
+} from "../protocol.ts";
 
 const INFO_TTL_MS = 5000;
 

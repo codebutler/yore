@@ -1,7 +1,7 @@
 // Identity: one Nostr secp256k1 keypair (BIP-340 Schnorr), held in
 // IndexedDB across sessions. The x-only pubkey (64-hex) is the stable
 // user identity — same key signs Buzz/Mail/collab envelopes and (via
-// js/nostr/) Nostr events / Blossom auth. ECDH for sealed payloads
+// sdk/system/nostr/internal/) Nostr events / Blossom auth. ECDH for sealed payloads
 // (Buzz invites) uses the same secret.
 //
 // The `screenName` field on the record is a generic display name used

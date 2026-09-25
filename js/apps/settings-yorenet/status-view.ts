@@ -30,9 +30,9 @@ import {
   ensureOnline,
   disconnect,
   getRelayCount,
-} from "../../network/index.ts";
-import { getIdentity } from "../../net-fs/identity.ts";
-import { randomHostname } from "../../net-fs/hostnames.ts";
+} from "../../../sdk/system/yorenet.ts";
+import { getIdentity } from "../../../sdk/system/neighbors/identity.ts";
+import { randomHostname } from "../../../sdk/system/neighbors/hostnames.ts";
 import { loadIdentity, formatBytes } from "./store.ts";
 import { saveComputerName } from "./sharing-store.ts";
 

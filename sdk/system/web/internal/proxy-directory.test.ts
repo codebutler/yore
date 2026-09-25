@@ -1,9 +1,12 @@
 // Integration: unknown / IP Host → directory HTML; known Host still routes.
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { handleConnection } from "./proxy.ts";
-import type { ProxyConn } from "../vnet/proxy/types.ts";
-import { toIpv6, IDENTITY_YORE } from "../vnet/yore6-addr.ts";
-import { rebuildProxyTable, resetProxyRegistryForTests } from "../vnet/proxy/registry.ts";
+import type { ProxyConn } from "../../vnet/internal/proxy/types.ts";
+import { toIpv6, IDENTITY_YORE } from "../../vnet/internal/yore6-addr.ts";
+import {
+  rebuildProxyTable,
+  resetProxyRegistryForTests,
+} from "../../vnet/internal/proxy/registry.ts";
 
 const KEY = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
 

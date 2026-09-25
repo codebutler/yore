@@ -1,4 +1,4 @@
-// services.js — host services on the virtual LAN (js/vnet).
+// services.js — host services on the virtual LAN (sdk/system/vnet/internal).
 //
 // A service is a TCP or UDP listener on the vnet stack that guests reach at the
 // gateway IP (the 9P VFS export on 564, the /Ctl desktop-control bridge on

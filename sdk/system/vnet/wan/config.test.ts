@@ -8,7 +8,7 @@ import {
   WAN_ROUTER_IP,
   WAN_ROUTER_MAC,
 } from "./config.ts";
-import { DEFAULT_PROVIDER_ID } from "./providers.ts";
+import { DEFAULT_PROVIDER_ID } from "../internal/wan/providers.ts";
 
 // Minimal localStorage stub (bun test has no DOM).
 const store = new Map<string, string>();

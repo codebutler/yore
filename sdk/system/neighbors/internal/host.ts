@@ -18,7 +18,7 @@ import {
   isWritablePath,
   watch as vfsWatch,
   type VfsWatch,
-} from "../../sdk/system/files.ts";
+} from "../../files.ts";
 import {
   KIND_LIST,
   KIND_STAT,
@@ -34,8 +34,8 @@ import {
   getSharingEnabled,
   sharingEnabledProp,
   sharedPathsProp,
-} from "./identity.ts";
-import { SELF } from "../network/index.ts";
+} from "../identity.ts";
+import { SELF } from "../../yorenet.ts";
 import { EventCoalescer, WatchTable } from "./watch-table.ts";
 
 const HOME = "/Home";

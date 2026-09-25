@@ -1,4 +1,4 @@
-// index.js — the self-contained virtual network service (js/vnet).
+// index.js — the self-contained virtual network service (sdk/system/vnet/internal).
 // Owns ONE tcpip.js lwIP node: an L2 bridge holding the gateway IP, with a tap
 // port per attached guest. DHCP + DNS run on the bridge; host TCP services
 // (services.js — the 9P VFS export, /Ctl) listen at the gateway. Shared by the
@@ -23,26 +23,30 @@ import {
   migrateGatewayCidr6,
   GATEWAY_CIDR6_AUTO,
   LEGACY_GATEWAY_CIDR6,
-} from "./config.ts";
-import { toIpv6, IDENTITY_YORE } from "./yore6-addr.ts";
-import { getIdentity, getIdentitySync } from "../net-fs/identity.ts";
-import { formatIp, parseIpv6Text } from "./wan/codecs.ts";
-import type { VnetConfig } from "./config.ts";
-import { makeSlot } from "./tap-pool.ts";
-import { createAddrLearner, type AddrLearner, type AddrLearnEntry } from "./addr-learn.ts";
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
-import { resolveVmLabel } from "./vm-names.ts";
-import { adaptByteStream, type HostSocket } from "./host-socket.ts";
-import * as services from "./services.ts";
-import { emit } from "../../sdk/system/bus.ts";
-import { enableWan, type WanHandle } from "./wan/wan.ts";
+} from "./vnet/internal/config.ts";
+import { toIpv6, IDENTITY_YORE } from "./vnet/internal/yore6-addr.ts";
+import { getIdentity, getIdentitySync } from "./neighbors/identity.ts";
+import { formatIp, parseIpv6Text } from "./vnet/internal/wan/codecs.ts";
+import type { VnetConfig } from "./vnet/internal/config.ts";
+import { makeSlot } from "./vnet/internal/tap-pool.ts";
+import {
+  createAddrLearner,
+  type AddrLearner,
+  type AddrLearnEntry,
+} from "./vnet/internal/addr-learn.ts";
+import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
+import { resolveVmLabel } from "./vnet/internal/vm-names.ts";
+import { adaptByteStream, type HostSocket } from "./vnet/internal/host-socket.ts";
+import * as services from "./vnet/internal/services.ts";
+import { emit } from "./bus.ts";
+import { enableWan, type WanHandle } from "./vnet/internal/wan/wan.ts";
 import {
   enableProxy,
   disableProxy,
   answerProxyDns,
   looksLikeProxyZoneName,
   proxyStatus,
-} from "./proxy/index.ts";
+} from "./vnet/internal/proxy/index.ts";
 import {
   loadWanPrefs,
   looksLikeInternetName,
@@ -54,11 +58,17 @@ import {
   WAN_LAN6_PREFIX,
   WAN_LAN6_PREFIX_LEN,
   WAN_DNS_UPSTREAM,
-} from "./wan/config.ts";
-import { getProvider, type ResolvedProvider } from "./wan/providers.ts";
-import { encodeQuery, parseFirstA, parseFirstAAAA, DNS_TYPE_A, DNS_TYPE_AAAA } from "./wan/dns.ts";
-import { dbg } from "./wan/debug.ts";
-import { attachYoreNetTun, type YoreNetTunHandle } from "./yorenet-tun.ts";
+} from "./vnet/wan/config.ts";
+import { getProvider, type ResolvedProvider } from "./vnet/internal/wan/providers.ts";
+import {
+  encodeQuery,
+  parseFirstA,
+  parseFirstAAAA,
+  DNS_TYPE_A,
+  DNS_TYPE_AAAA,
+} from "./vnet/internal/wan/dns.ts";
+import { dbg } from "./vnet/internal/wan/debug.ts";
+import { attachYoreNetTun, type YoreNetTunHandle } from "./vnet/internal/yorenet-tun.ts";
 
 /** A paired readable/writable of ethernet frames (a tap) or bytes (a TCP conn). */
 type StreamPair = { readable: ReadableStream; writable: WritableStream };
@@ -394,7 +404,7 @@ async function enableNow() {
   // slirp terminator re-originates it as a Wisp stream (see ./wan/). Off by
   // default. This replaces the old bridged-slirp-tap design, which could never
   // receive guest frames because the vendored tcpip.js bridge doesn't switch
-  // unicast tap→tap (pc#714, proven by js/vnet/bridge-unicast.test.ts).
+  // unicast tap→tap (pc#714, proven by sdk/system/vnet/internal/bridge-unicast.test.ts).
   //
   // The provider is resolved HERE (not cached in prefs): a Puter relay token is
   // short-lived, so we re-mint it on each enable(). A resolve failure (bad token,
@@ -545,7 +555,7 @@ async function enableNow() {
   // failure still leaves liveStack set for later registerService callers
   // (shell-server, tests).
   try {
-    await (await import("../guest-services.ts")).ensureGuestServices();
+    await (await import("./vnet/internal/guest-services.ts")).ensureGuestServices();
   } catch (err) {
     console.warn("vnet: guest services registration failed:", err);
   }
@@ -586,7 +596,7 @@ async function disableNow() {
   }
   yoreNetTunHandle?.close();
   yoreNetTunHandle = null;
-  void import("../net-fs/overlay.ts").then((overlay) => overlay.clearOverlayFlowState());
+  void import("./neighbors/internal/overlay.ts").then((overlay) => overlay.clearOverlayFlowState());
   for (const route of routeHandles) route.dispose();
   routeHandles = [];
   disableProxy();
@@ -630,7 +640,7 @@ async function maybeOfferDefaultGateway(name: string) {
   if (hasDefaultGateway() || egressConsentBusy || egressPrompted) return;
   egressConsentBusy = true;
   try {
-    const consent = await import("./wan/consent.ts");
+    const consent = await import("./vnet/internal/wan/consent.ts");
     if (consent.uplinkConsentDecided()) {
       egressPrompted = true; // already enabled or previously declined
       return;
@@ -768,7 +778,7 @@ function buildDnsRequestHandler(cfg: typeof DEFAULT_CONFIG, cidr6Text: string): 
   let oscarHijack: ((n: string) => boolean) | null = null;
   const loadOscarHijack = async () => {
     if (!oscarHijack) {
-      const m = await import("../buzz/proxy/oscar-hosts.ts");
+      const m = await import("./chat-proxy/internal/oscar-hosts.ts");
       oscarHijack = m.isOscarHijackName;
     }
     return oscarHijack;
@@ -1128,7 +1138,7 @@ export async function hostResolve(host: string): Promise<string | null> {
 async function resolveYoreNetHost(host: string): Promise<string | null> {
   const name = host.trim();
   const me = getIdentitySync();
-  const lobby = await import("../net-fs/lobby.ts");
+  const lobby = await import("./neighbors/internal/lobby.ts");
   const roster = lobby.isStarted() ? lobby.getRoster() : [];
   const keys = [me?.pubkey, ...roster.map((peer) => peer.pubkey)].filter(
     (key): key is string => typeof key === "string",
@@ -1137,7 +1147,7 @@ async function resolveYoreNetHost(host: string): Promise<string | null> {
     const key = keys.find((candidate) => candidate.toLowerCase() === name.toLowerCase());
     return key ? toIpv6(IDENTITY_YORE, key) : null;
   }
-  const { buildNameIndex, listingPeers } = await import("../net-fs/peer-names.ts");
+  const { buildNameIndex, listingPeers } = await import("./neighbors/internal/peer-names.ts");
   const index = buildNameIndex(
     listingPeers(
       roster.map((peer) => ({ hostname: peer.hostname, pubkey: peer.pubkey })),
@@ -1174,7 +1184,7 @@ export function hostAddress(): string | null {
  * ONE router: every destination is originated via `stack.tcp.connect` and lwIP
  * routes it — a LAN destination switches across the bridge to the target guest;
  * an off-LAN destination is forwarded out the wan0 TUN and re-originated by the
- * slirp terminator as a Wisp stream (js/vnet/wan/). There is no separate Wisp
+ * slirp terminator as a Wisp stream (sdk/system/vnet/internal/wan/). There is no separate Wisp
  * path: names resolve through the gateway resolver (hostResolve), the resulting
  * literal IP is handed to the stack, and the stack decides the route.
  *

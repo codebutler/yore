@@ -8,13 +8,13 @@
 //
 // Policies are keyed by the guest's MAC (the stable per-VM identity the
 // address learner already tracks); resolution from a dest IPv6 to the owning
-// MAC/port is the caller's job (js/vnet/index.ts findGuestPortByIp6).
+// MAC/port is the caller's job (sdk/system/vnet.ts findGuestPortByIp6).
 // Persisted as ONE localStorage key. The pure core (parse / allow decision /
 // (de)serialize) is bun-tested; the storage wrapper degrades to in-memory
 // when localStorage is absent (headless).
 
-import { emit as busEmit } from "../../sdk/system/bus.ts";
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { emit as busEmit } from "../../bus.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 
 export const REACH_STORE_KEY = "yore.vnet.reach";
 export const TOPIC_REACH_CHANGED = "yore.vnet.reach-changed";

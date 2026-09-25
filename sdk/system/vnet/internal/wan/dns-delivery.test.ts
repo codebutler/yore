@@ -42,7 +42,7 @@ beforeAll(async () => {
   const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
   delete process.versions.node;
   try {
-    ({ createStack, createDns } = await import("../../../vendor/tcpip/tcpip.mjs"));
+    ({ createStack, createDns } = await import("../../../../../vendor/tcpip/tcpip.mjs"));
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
   }

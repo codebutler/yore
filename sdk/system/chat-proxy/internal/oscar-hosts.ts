@@ -1,7 +1,7 @@
 // oscar-hosts.ts — classic AIM hostnames that must resolve to the vnet
 // gateway (never wan0). Mac AIM 4.x often cannot set a custom server and
 // hardcodes login.oscar.aol.com.
-// Pure leaf — wired into buildDnsRequestHandler in js/vnet/index.ts.
+// Pure leaf — wired into buildDnsRequestHandler in sdk/system/vnet.ts.
 
 /** Lowercase FQDNs hijacked to the LAN gateway for classic OSCAR clients. */
 export const OSCAR_HIJACK_HOSTS: readonly string[] = [

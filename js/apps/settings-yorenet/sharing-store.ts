@@ -5,7 +5,12 @@
 // sharing-view.ts owns the dialogs, signals, and status copy. (The
 // script-permissions map moved to settings-security/store.ts.)
 
-import { getIdentity, getSharedPaths, setHostname, setSharedPaths } from "../../net-fs/identity.ts";
+import {
+  getIdentity,
+  getSharedPaths,
+  setHostname,
+  setSharedPaths,
+} from "../../../sdk/system/neighbors/identity.ts";
 
 // Post-pick guard: the picker shows everything, so we refuse these
 // system / owner-private slots after the user picks. Keep paths
@@ -35,7 +40,7 @@ export function isReserved(path: string): boolean {
 // under bun.
 async function announceFolderChange(): Promise<void> {
   const [{ broadcastHello, isStarted }, { invalidate }] = await Promise.all([
-    import("../../net-fs/lobby.ts"),
+    import("../../../sdk/system/neighbors/internal/lobby.ts"),
     import("../../../sdk/system/files/internal/changes.ts"),
   ]);
   if (isStarted()) broadcastHello();
@@ -81,7 +86,7 @@ export async function saveComputerName(next: string): Promise<SaveComputerNameRe
   if (trimmed !== id.hostname) {
     await setHostname(trimmed);
     const [{ broadcastHello, isStarted }, { invalidate }] = await Promise.all([
-      import("../../net-fs/lobby.ts"),
+      import("../../../sdk/system/neighbors/internal/lobby.ts"),
       import("../../../sdk/system/files/internal/changes.ts"),
     ]);
     if (isStarted()) broadcastHello();

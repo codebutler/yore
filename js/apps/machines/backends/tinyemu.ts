@@ -15,8 +15,8 @@
 // vocabulary; the vendored DOM-owning terminal stays below the renderer.
 
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
-import * as vnet from "../../../vnet/index.ts";
-import { registerVmName } from "../../../vnet/vm-names.ts";
+import * as vnet from "../../../../sdk/system/vnet.ts";
+import { registerVmName } from "../../../../sdk/system/vnet/internal/vm-names.ts";
 import { TINYEMU_PROFILES, type TinyEmuConfig } from "./tinyemu-catalog.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
@@ -102,7 +102,7 @@ export const tinyemuBackend: Backend = {
     // Native virtio-9p pc-VFS bridge (#658): raw 9P T-messages from the
     // engine's proxy device round-trip to pc's SHARED 9P server — the same
     // cid-isolated instance behind the TCP :564 export and the v86/qemu
-    // virtio-9p mounts (js/guest-services.ts). Resolve the server BEFORE the
+    // virtio-9p mounts (sdk/system/vnet/internal/guest-services.ts). Resolve the server BEFORE the
     // worker exists so the message handler below never races the import.
     // Lazy import: guest-services pulls the VFS, which a non-9p boot never
     // needs (mirrors v86.ts).
@@ -110,7 +110,8 @@ export const tinyemuBackend: Backend = {
     let makeNinepBridge: ((postReply: (id: number, bytes: Uint8Array) => void) => void) | null =
       null;
     if (config.pcVfs9p) {
-      const { getNinePServer, allocCid } = await import("../../../guest-services.ts");
+      const { getNinePServer, allocCid } =
+        await import("../../../../sdk/system/vnet/internal/guest-services.ts");
       makeNinepBridge = (postReply) => {
         ninepBridge = createNinePBridge({ server: getNinePServer(), cid: allocCid(), postReply });
       };

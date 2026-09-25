@@ -2,7 +2,7 @@
 // #434 — tap-pool exhaustion: a port added past POOL_SIZE must queue (waiting)
 // instead of silently getting no network, surface that in getStatus().ports,
 // and attach automatically when a slot frees. Drives the REAL vnet service
-// (js/vnet/index.js) against the real tcpip.js stack; localStorage/DOM are
+// (sdk/system/vnet.js) against the real tcpip.js stack; localStorage/DOM are
 // absent under bun and every touch point is already guarded, and the
 // guest-services attach inside enable() fails soft (console.warn) — the LAN
 // itself must still come up.
@@ -16,7 +16,7 @@ beforeAll(async () => {
   const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
   delete process.versions.node;
   try {
-    vnet = await import("./index.ts");
+    vnet = await import("../../vnet.ts");
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
   }
@@ -29,7 +29,7 @@ afterEach(async () => {
     /* ignore */
   }
   try {
-    const { resetGuestServicesForTests } = await import("../guest-services.ts");
+    const { resetGuestServicesForTests } = await import("./guest-services.ts");
     await resetGuestServicesForTests();
   } catch {
     /* guest-services may be unloadable headless */

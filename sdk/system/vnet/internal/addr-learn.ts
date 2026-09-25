@@ -18,7 +18,7 @@
 // year pin is irrelevant here). Never Date.now() directly — tests control time
 // by injecting `now`.
 
-import { now as systemNow } from "../../sdk/std/time.ts";
+import { now as systemNow } from "../../../std/time.ts";
 import {
   parseEthernet,
   formatIp,

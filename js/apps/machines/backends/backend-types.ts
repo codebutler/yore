@@ -66,7 +66,7 @@
 //   set exclusive:false and may run several instances at once.
 //
 // Networking: a backend with a guest NIC bridges it onto the vnet virtual LAN
-//   (js/vnet addPort) — see v86.js's netBridge wiring. vnet attach must be
+//   (sdk/system/vnet/internal addPort) — see v86.js's netBridge wiring. vnet attach must be
 //   best-effort: a vnet failure degrades to "no network", never a boot
 //   failure. When the tap pool is exhausted the port queues and attaches when
 //   a slot frees (#434) — the backend does nothing special.

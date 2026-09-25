@@ -1,9 +1,9 @@
 // guest-services.js — the desktop's built-in host services on the virtual LAN.
 //
 // Whenever the virtual network is up, the gateway offers more than DHCP/DNS:
-//   • :80   — Surf HTTP (js/net-web/proxy.ts): directory + name-based vhosts
+//   • :80   — Surf HTTP (sdk/system/web/internal/proxy.ts): directory + name-based vhosts
 //             on IPv4/LAN ULA (yore6 :80 stays on the divert path)
-//   • :564  — the 9P VFS export (js/ninep-tcp.js): a guest mounts pc's real
+//   • :564  — the 9P VFS export (sdk/system/vnet/internal/ninep-tcp.js): a guest mounts pc's real
 //             filesystem with the stock tcp transport —
 //             mount -t 9p -o trans=tcp,port=564,version=9p2000.L <gateway> /mnt/yore
 //   • :1024 — the /Ctl desktop-control bridge (js/guest-ctl/tcp.js):
@@ -13,19 +13,19 @@
 // gets the same VFS + desktop seams the wasm Linux guest reaches over
 // virtio-9p/vsock, with no paravirtual device model.
 //
-// Called (dynamically imported) by js/vnet/index.js enable(); registration is
+// Called (dynamically imported) by sdk/system/vnet.js enable(); registration is
 // idempotent. The 9P server + VFS load lazily on the first guest connection so
 // bringing the LAN up doesn't pull them in.
 
-import { serveCtlTcp } from "./guest-ctl/tcp.ts";
-import { CTL_PORT, type CtlSeams } from "./guest-ctl/protocol.ts";
+import { serveCtlTcp } from "../../../../js/guest-ctl/tcp.ts";
+import { CTL_PORT, type CtlSeams } from "../../../../js/guest-ctl/protocol.ts";
 import { serveNinePTcp, NINEP_TCP_PORT } from "./ninep-tcp.ts";
-import { openApp, APPS } from "../sdk/system/apps.ts";
-import { openEntry } from "../sdk/system/files/internal/file-opener.ts";
-import { copyText, getClipboardText } from "../sdk/system/clipboard.ts";
-import { notify } from "../sdk/system/notify.ts";
-import * as vfs from "../sdk/system/files.ts";
-import { unregisterService } from "./vnet/services.ts";
+import { openApp, APPS } from "../../apps.ts";
+import { openEntry } from "../../files/internal/file-opener.ts";
+import { copyText, getClipboardText } from "../../clipboard.ts";
+import { notify } from "../../notify.ts";
+import * as vfs from "../../files.ts";
+import { unregisterService } from "./services.ts";
 
 let registered = false;
 /** In-flight first registration — concurrent callers await the same promise. */
@@ -73,7 +73,7 @@ export function getNinePServer(): { handle: (b: Uint8Array, cid: number) => Prom
 const lazyServer = {
   /** @param {Uint8Array} bytes @param {number} cid */
   async handle(bytes: Uint8Array, cid: number) {
-    serverPromise ||= import("../vendor/linux-wasm/runtime/ninep/server.js").then(
+    serverPromise ||= import("../../../../vendor/linux-wasm/runtime/ninep/server.js").then(
       ({ createNinePServer }) => createNinePServer({ vfs, msize: 512 * 1024 }),
     );
     return (await serverPromise).handle(bytes, cid);

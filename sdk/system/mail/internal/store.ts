@@ -1,5 +1,5 @@
 import { MailEnvelope } from "./mail-model.ts";
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import {
   list as vfsList,
   stat as vfsStat,
@@ -11,7 +11,7 @@ import {
   mkdir as vfsMkdir,
   appFolderIcon,
   pathFor,
-} from "../../sdk/system/files.ts";
+} from "../../files.ts";
 
 const ROOT = "/Home/Library/Mail";
 const ROOT_ICON = appFolderIcon("px-mail");

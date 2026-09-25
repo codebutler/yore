@@ -4,8 +4,8 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // rail + message list + preview) and the per-session compose windows, both built
 // from toolkit widgets (view.ts / compose-view.ts). The only DOM — the preview
 // body's custom-kind renderer and the two rich dialogs — lives in the
-// mail-window.ts driver. Pure logic is in js/mail/mail-model.ts. The transport / store /
-// identity / protocol are the shared js/mail/ service dir (Calendar consumes it
+// mail-window.ts driver. Pure logic is in sdk/system/mail/internal/mail-model.ts. The transport / store /
+// identity / protocol are the shared sdk/system/mail/internal/ service dir (Calendar consumes it
 // too) and stay .js. openCompose is re-exported as the registry-level "compose
 // mail" intent (loadAppModule("mail").openCompose(...)).
 
@@ -35,7 +35,7 @@ import {
   writeMessage,
   updateEnvelope,
   readEnvelope,
-} from "../../mail/store.ts";
+} from "../../../sdk/system/mail/internal/store.ts";
 import {
   start as startNet,
   registerKnownPeer,
@@ -45,12 +45,12 @@ import {
   TOPIC_SENT,
   TOPIC_OUTBOX,
   TOPIC_ROSTER,
-} from "../../mail/net.ts";
+} from "../../../sdk/system/mail/internal/net.ts";
 import {
   requireCurrent as currentIdentity,
   loadOrCreate as loadIdentity,
 } from "../../../sdk/system/identity.ts";
-import { signEnvelope, newMsgId } from "../../mail/protocol.ts";
+import { signEnvelope, newMsgId } from "../../../sdk/system/mail/internal/protocol.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { createMailTray } from "./tray.ts";
 import { buildMailView, type MailViewHandle, type MailViewOpts } from "./view.ts";
@@ -65,7 +65,7 @@ import {
   isMailPubkey,
   type MailItem,
   type MailEnvelope,
-} from "../../mail/mail-model.ts";
+} from "../../../sdk/system/mail/internal/mail-model.ts";
 
 const AUTOSAVE_MS = 400;
 

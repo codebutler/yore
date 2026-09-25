@@ -4,9 +4,9 @@
 // loopback is covered by client.ts / the network layer).
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { handleConnection, setNetWebForTests, setSelfKeyForTests } from "./proxy.ts";
-import type { ProxyConn } from "../vnet/proxy/types.ts";
-import { toIpv6, IDENTITY_YORE, splitPubkeyDnsLabels } from "../vnet/yore6-addr.ts";
-import { formatProxyNodeUrl } from "../vnet/proxy/dns.ts";
+import type { ProxyConn } from "../../vnet/internal/proxy/types.ts";
+import { toIpv6, IDENTITY_YORE, splitPubkeyDnsLabels } from "../../vnet/internal/yore6-addr.ts";
+import { formatProxyNodeUrl } from "../../vnet/internal/proxy/dns.ts";
 
 const MY_KEY = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";
 const OTHER_KEY = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";

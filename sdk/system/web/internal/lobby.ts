@@ -11,10 +11,10 @@
 // Exposes the request/response action handles so host.js and client.js
 // can use them without re-entering Trystero.
 
-import { getTrystero, noteActivity, SELF } from "../network/index.ts";
-import { installPresenceProtocol } from "../network/presence.ts";
-import { getWebIdentity, getServingEnabledSync } from "./config.ts";
-import { emit as busEmit } from "../../sdk/system/bus.ts";
+import { getTrystero, noteActivity, SELF } from "../../yorenet.ts";
+import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
+import { getWebIdentity, getServingEnabledSync } from "../config.ts";
+import { emit as busEmit } from "../../bus.ts";
 import {
   ROOM,
   APP_ID,
@@ -27,7 +27,7 @@ import {
   type HelloPayload,
   type WebReqPayload,
   type WebRespPayload,
-} from "./protocol.ts";
+} from "../protocol.ts";
 
 // Bus topic for roster changes. Subscribers re-query getServers().
 export const TOPIC_ROSTER_CHANGED = "yore.netweb.roster-changed";

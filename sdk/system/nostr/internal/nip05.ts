@@ -1,4 +1,4 @@
-// js/nostr/nip05.ts — NIP-05 verification via SW media-proxy (COEP-safe).
+// sdk/system/nostr/internal/nip05.ts — NIP-05 verification via SW media-proxy (COEP-safe).
 // Public Blossom/well-known hosts rarely stamp CORP; the proxy does.
 
 import { mediaProxyUrl } from "./media-url.ts";

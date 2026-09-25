@@ -20,7 +20,7 @@ const ZONE_SERVICE_LABELS = new Set(["irc", "aim", "oscar", "local"]);
  * Sanitize an arbitrary display name into a DNS label fragment: lowercase,
  * runs of non-[a-z0-9-] collapse to "-", edge dashes trimmed. May return ""
  * (caller decides the fallback). Shared by formatProxyNodeUrl and the VM
- * name registry (js/vnet/vm-names.ts).
+ * name registry (sdk/system/vnet/internal/vm-names.ts).
  */
 export function sanitizeDnsLabel(name: string): string {
   return String(name || "")
@@ -79,7 +79,7 @@ export interface AnswerProxyDnsOpts {
    * This pc's own identity pubkey (hex). When a VM-labelled query's key
    * matches it, the answer comes from `resolveVmLabel` (local learning
    * table. Injected — dns.ts stays a pure leaf
-   * (no net-fs import); the caller (js/vnet/index.ts) passes
+   * (no net-fs import); the caller (sdk/system/vnet.ts) passes
    * getIdentitySync()'s key.
    */
   ownPubkey?: string;

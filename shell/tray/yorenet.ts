@@ -2,7 +2,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // YoreNet's always-on chrome: the tray icon (state glyph, click/context menu)
 // and the toasts that narrate a dial (progress while connecting, a Retry toast
 // when one fails). Split out of the fabric in issue #843 — this file knows
-// about widgets and never about Trystero; js/network/index.ts is the reverse.
+// about widgets and never about Trystero; sdk/system/yorenet.ts is the reverse.
 //
 // It subscribes to the fabric's bus signals (networkState, peerStatsProp,
 // TOPIC_NETWORK_PROGRESS, TOPIC_NETWORK_ACTIVITY) and drives the fabric only
@@ -19,7 +19,7 @@ import {
 import { notify, notifyProgress } from "../../sdk/system/notify.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
-import type * as StatusWindowModule from "./status-window.ts";
+import type * as StatusWindowModule from "./yorenet-status.ts";
 import { accentColor, foregroundColor, successColor, warningColor } from "../../sdk/gui/toolkit.ts";
 import {
   ensureOnline,
@@ -33,7 +33,7 @@ import {
   TOPIC_NETWORK_ACTIVITY,
   TOPIC_NETWORK_PROGRESS,
   type NetworkProgress,
-} from "./index.ts";
+} from "../../sdk/system/yorenet.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
   import("../../sdk/gui/menu.ts").then((m) => m.openContextMenu(x, y, items, desktopEnvironment()));
@@ -95,7 +95,7 @@ type StatusMod = typeof StatusWindowModule;
 let statusMod: StatusMod | null = null;
 
 async function loadStatus(): Promise<StatusMod> {
-  return (statusMod ??= await import("./status-window.ts"));
+  return (statusMod ??= await import("./yorenet-status.ts"));
 }
 
 /** Open the YoreNet Status window (tray Status… / visual harness). */

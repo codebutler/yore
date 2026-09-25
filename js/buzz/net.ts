@@ -4,7 +4,7 @@
 // and then call network.getTrystero() to join rooms.
 
 import { loadOrCreate as loadIdentity } from "../../sdk/system/identity.ts";
-import { ensureOnline, getTrystero, noteActivity, SELF } from "../network/index.ts";
+import { ensureOnline, getTrystero, noteActivity, SELF } from "../../sdk/system/yorenet.ts";
 import { sign, verify, newMsgId } from "./protocol.ts";
 import type {
   PresenceEnvelope,
@@ -27,7 +27,7 @@ const APP_ID = "yore-buzz";
 // than importing Trystero's full generic Room type) is the right level
 // of typing here, same reasoning as js/apps/beacon/service/net.ts's BeaconRoom.
 // A send target is either a real Trystero peerId or the SELF loopback
-// sentinel (js/network/index.js) that routes a send back to our own
+// sentinel (sdk/system/yorenet.js) that routes a send back to our own
 // recv handler — buzz's own-tab IMs/read-receipts use it.
 export type PeerTarget = string | typeof SELF;
 type ActionPair<T> = [

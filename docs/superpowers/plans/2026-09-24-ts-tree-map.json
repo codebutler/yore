@@ -36,6 +36,7 @@
     {
       "id": "2",
       "title": "sdk/gui/internal + the js/ toolkit helpers",
+      "applied": true,
       "moves": {
         "sdk/gui/widgets/": "sdk/gui/internal/widgets/",
         "sdk/gui/fixtures/": "sdk/gui/internal/fixtures/",
@@ -68,8 +69,6 @@
         "sdk/gui/table-grid-model.ts": "sdk/gui/internal/table-grid-model.ts",
         "sdk/gui/window-content-fit.ts": "sdk/gui/internal/window-content-fit.ts",
         "js/code-editor-commands.ts": "sdk/gui/code-editor-commands.ts",
-        "js/command-palette.ts": "sdk/gui/command-palette.ts",
-        "js/long-press.ts": "sdk/gui/internal/long-press.ts",
         "js/components/seek-bar.ts": "sdk/gui/seek-bar.ts"
       }
     },
@@ -104,6 +103,7 @@
         "js/doc-export.ts": "sdk/system/documents/internal/doc-export.ts",
         "js/doc-export-record.ts": "sdk/system/documents/internal/doc-export-record.ts",
         "js/history-float-placement.ts": "sdk/system/documents/internal/history-float-placement.ts",
+        "js/command-palette.ts": "sdk/system/command-palette.ts",
         "js/window-actions.ts": "sdk/system/windows.ts",
         "js/app-mount.ts": "sdk/system/windows/mount.ts",
         "js/gui-app.ts": "sdk/system/windows/toolkit-app.ts",
@@ -294,6 +294,7 @@
         "js/meta-tracker.ts": "shell/meta-tracker.ts",
         "js/dev-hmr.ts": "shell/dev-hmr.ts",
         "js/dev-hmr-client.ts": "shell/dev-hmr-client.ts",
+        "js/long-press.ts": "shell/long-press.ts",
         "js/run-dialog.ts": "shell/run-dialog.ts",
         "js/classic-workers.test.ts": "shell/classic-workers.test.ts",
         "js/window-effects/wobbly-model.test.ts": "sdk/platform/renderer/window-effects-wobbly-model.test.ts",

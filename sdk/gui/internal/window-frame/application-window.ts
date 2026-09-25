@@ -8,7 +8,7 @@ import {
   rgbColor,
   transparentColor,
   type Widget,
-} from "../../widgets/widget.ts";
+} from "../widgets/widget.ts";
 import type { WindowFrameOptions } from "../../../platform/renderer/window-frame-contract.ts";
 import { WinButton } from "./frame-button.ts";
 import {

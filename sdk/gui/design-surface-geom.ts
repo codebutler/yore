@@ -3,7 +3,7 @@
 // hidden items never participate in edits; resizable:false additionally skips sizing.
 // Unchanged items retain identity (including extra caller-owned fields).
 import type { SizingMode } from "./sizing.ts";
-import { snapToCell } from "./drag-math.ts";
+import { snapToCell } from "./internal/drag-math.ts";
 
 export interface DesignSize {
   width: number;

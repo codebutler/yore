@@ -40,7 +40,7 @@ import { createWrenChecker } from "../../wren/compile-check.ts";
 import { loadStdlibSource } from "../../wren/stdlib.ts";
 import { notRespondingSheet } from "../../wren/not-responding.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
-import { findMenuItems } from "../../code-editor-commands.ts";
+import { findMenuItems } from "../../../sdk/gui/code-editor-commands.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import {
   pathLabel,

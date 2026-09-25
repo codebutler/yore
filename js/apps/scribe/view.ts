@@ -75,7 +75,11 @@ import { formatShortcut } from "../../../sdk/gui/shortcuts.ts";
 import { goToDefinition } from "../../wren/language/declaration-window.ts";
 import { openWrenHelp, wrenLibrary } from "../../wren/language/desktop.ts";
 import type { HelpRef } from "../../wren/language/types.ts";
-import { bookmarkCommands, findMenuItems, foldCommands } from "../../code-editor-commands.ts";
+import {
+  bookmarkCommands,
+  findMenuItems,
+  foldCommands,
+} from "../../../sdk/gui/code-editor-commands.ts";
 import { foldRegions, outline, separatorLines } from "../../wren/outline.ts";
 import { codeOutlineTree } from "../../wren/code-outline-view.ts";
 

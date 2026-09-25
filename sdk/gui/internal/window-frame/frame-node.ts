@@ -1,11 +1,11 @@
 import type { WidgetNode } from "../../widget-kernel.ts";
-import type { MountedWindowStateTransition } from "../../mounted-window-state.ts";
+import type { MountedWindowStateTransition } from "../mounted-window-state.ts";
 import type {
   WindowFrameCommand,
   WindowFrameCommandResult,
   WindowFrameProjectionState,
 } from "../../../platform/renderer/window-frame-contract.ts";
-import { Widget } from "../../widgets/widget.ts";
+import { Widget } from "../widgets/widget.ts";
 
 const frameNodes = new WeakMap<WidgetNode, WindowFrameNode>();
 

@@ -1,0 +1,70 @@
+import { expect, test } from "bun:test";
+import { RecordingRenderer } from "../../widget-kernel.ts";
+import { VideoPlayer } from "./video-player.ts";
+
+test("media player exposes playback as value commands and events", async () => {
+  const renderer = new RecordingRenderer();
+  const player = new VideoPlayer().controls(false).pixelated(false);
+  const events: unknown[] = [];
+  player
+    .onLoaded(() => events.push("loaded"))
+    .onTime((currentTime, duration) => events.push(["time", currentTime, duration]))
+    .onPlayingChange((playing) => events.push(["playing", playing]));
+  player.mount(renderer, "flick");
+
+  await player.load("blob:movie");
+  const playing = player.play();
+  expect(renderer.commands).toEqual([
+    {
+      type: "media-player",
+      id: player.id,
+      action: { type: "play", requestId: 1 },
+    },
+  ]);
+
+  renderer.emit({
+    type: "media-play-result",
+    id: player.id,
+    requestId: 1,
+    error: null,
+  });
+  await expect(playing).resolves.toBeUndefined();
+
+  renderer.emit({ type: "media-loaded", id: player.id });
+  renderer.emit({
+    type: "media-time",
+    id: player.id,
+    currentTime: 12.5,
+    duration: 60,
+  });
+  renderer.emit({ type: "media-playing", id: player.id, playing: true });
+  expect(events).toEqual(["loaded", ["time", 12.5, 60], ["playing", true]]);
+  expect(player.currentTime()).toBe(12.5);
+  expect(player.duration()).toBe(60);
+  expect(player.isPlaying()).toBe(true);
+
+  player.seek(30).pause();
+  expect(renderer.commands.slice(1)).toEqual([
+    { type: "media-player", id: player.id, action: { type: "seek", seconds: 30 } },
+    { type: "media-player", id: player.id, action: { type: "pause" } },
+  ]);
+});
+
+test("media player rejects failed and abandoned play requests", async () => {
+  const renderer = new RecordingRenderer();
+  const player = new VideoPlayer();
+  player.mount(renderer, "flick");
+
+  const failed = player.play();
+  renderer.emit({
+    type: "media-play-result",
+    id: player.id,
+    requestId: 1,
+    error: "playback blocked",
+  });
+  await expect(failed).rejects.toThrow("playback blocked");
+
+  const abandoned = player.play();
+  player.dispose();
+  await expect(abandoned).rejects.toThrow("media player disposed");
+});

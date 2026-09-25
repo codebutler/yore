@@ -1,8 +1,8 @@
-import { Button } from "../../gui/widgets/button.ts";
+import { Button } from "../../gui/internal/widgets/button.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Column } from "../../gui/widgets/column.ts";
+import { Column } from "../../gui/internal/widgets/column.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";

@@ -358,6 +358,27 @@ export function specifierSites(fileName, text) {
     ts.forEachChild(n, visit);
   };
   visit(sf);
+  // Relative path strings that are not specifiers: a list of files a test
+  // reads with `new URL(name, import.meta.url)`. Rewritten only when they
+  // name an existing file exactly (planRewrites checks the form).
+  const specStarts = new Set(sites.map((x) => x.start));
+  const strings = (/** @type {ts.Node} */ n) => {
+    if (
+      (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) &&
+      /^\.{1,2}\/[^\s"'`]+$/.test(n.text) &&
+      !specStarts.has(n.getStart(sf) + 1)
+    )
+      sites.push({
+        start: n.getStart(sf) + 1,
+        end: n.getEnd() - 1,
+        spec: n.text,
+        kind: "string",
+        typeOnly: false,
+        line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1,
+      });
+    ts.forEachChild(n, strings);
+  };
+  strings(sf);
   if (kind === ts.ScriptKind.JS) {
     // JSDoc `import("./x.ts").T` lives in comments the AST walk skips.
     const seen = new Set(sites.map((s) => s.start));
@@ -533,6 +554,7 @@ function render(fromNew, targetNew, form, orig, absolute) {
 export function planRewrites(root, tree, map, moves, opts = {}) {
   const mapper = createPathMapper(map);
   const counts = {
+    string: 0,
     import: 0,
     dynamic: 0,
     type: 0,
@@ -608,6 +630,8 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
         taken.push([s.start, s.end]);
         const r = resolveSpecifier(tree, mapper, file, s.spec);
         if (!r) continue;
+        // A plain string counts only when it names a file exactly.
+        if (s.kind === "string" && (r.unresolved || r.form !== "file")) continue;
         if (r.unresolved) {
           if (moves.has(file) && !s.spec.startsWith("/"))
             notes.push(`${file}: unresolved specifier ${s.spec}`);
@@ -938,7 +962,7 @@ function report(result, opts) {
   if (!rw) return;
   const c = rw.counts;
   log(
-    `rewrites: ${rw.edits.size} files — specifiers ${c.import} static, ${c.dynamic} dynamic, ${c.type} type, ${c.jsdoc} jsdoc, ${c.url} new URL, ${c.stale} stale; ${c.mention} path mentions; ${c.wren} Wren imports` +
+    `rewrites: ${rw.edits.size} files — specifiers ${c.import} static, ${c.string} path strings, ${c.dynamic} dynamic, ${c.type} type, ${c.jsdoc} jsdoc, ${c.url} new URL, ${c.stale} stale; ${c.mention} path mentions; ${c.wren} Wren imports` +
       (opts.docs
         ? `; ${c.docMention} doc mentions`
         : c.docMention

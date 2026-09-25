@@ -1,11 +1,11 @@
 import { ManualUiScheduler } from "../ui-scheduler.ts";
-import { Glyph } from "../../gui/widgets/glyph.ts";
+import { Glyph } from "../../gui/internal/widgets/glyph.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Column } from "../../gui/widgets/column.ts";
-import { imageSizingCases } from "../../gui/fixtures/image-sizing.ts";
-import { Image } from "../../gui/widgets/image.ts";
+import { Column } from "../../gui/internal/widgets/column.ts";
+import { imageSizingCases } from "../../gui/internal/fixtures/image-sizing.ts";
+import { Image } from "../../gui/internal/widgets/image.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";

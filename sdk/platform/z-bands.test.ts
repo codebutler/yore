@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { Z_LAYERS } from "./z-bands.ts";
-import { Z_BANDS } from "../gui/floating-layer.ts";
+import { Z_BANDS } from "../gui/internal/floating-layer.ts";
 
 const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
@@ -48,7 +48,7 @@ test("the toolkit's floating bands are a view of the one table", () => {
 test("no z-band number is re-declared outside the table", () => {
   // The three tables this replaced, and the portal/popup literals.
   const files = [
-    "../gui/floating-layer.ts",
+    "../gui/internal/floating-layer.ts",
     "../../js/window-manager/index.ts",
     "./renderer/window-frame-renderer.ts",
     "./renderer/dom-renderer.ts",

@@ -6,7 +6,7 @@
 // (`commandItems`), and `js/command-palette.ts` gathers a window's set.
 
 import type { MenuItem } from "./menu.ts";
-import type { QuickOpenItem } from "./widgets/quick-open.ts";
+import type { QuickOpenItem } from "./internal/widgets/quick-open.ts";
 
 export interface Command {
   /** The row's text ("Step Into"). */

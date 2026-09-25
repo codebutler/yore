@@ -1,4 +1,4 @@
-import { Widget } from "../../widgets/widget.ts";
+import { Widget } from "../widgets/widget.ts";
 
 /** Semantic resize affordance at the lower-right corner of a frame. */
 export class WindowResizeHandle extends Widget {

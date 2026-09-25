@@ -24,7 +24,7 @@ import {
   untrack,
   type ReadSignal,
 } from "../../sdk/gui/toolkit.ts";
-import { prefersReducedMotion } from "../../sdk/gui/motion-preference.ts";
+import { prefersReducedMotion } from "../../sdk/gui/internal/motion-preference.ts";
 
 type TrayView = {
   readonly icon: TrayIcon;

@@ -1,0 +1,529 @@
+docs/superpowers/plans/2026-09-24-ts-tree-map.json
+  s_4870583864100c::t_3db4e9ed9e07f4 39
+js/apps/amp/amp-window.ts
+  s_4870583864100c::t_ba07a17a69be55 24
+js/apps/calc/skia-renderer.test.ts
+  s_4870583864100c::t_ccaa061ea6d9f5 7
+js/apps/flick/view.ts
+  s_4870583864100c::t_5983b7acd02f8e 26
+js/apps/scribe/index.ts
+  s_4870583864100c::t_845d410197dfdb 43
+js/apps/scribe/view.ts
+  s_4870583864100c::t_063936d506311f 78-82
+js/apps/solitaire/games/pyramid.ts
+  s_4870583864100c::t_1e2d887df01a77 69
+js/apps/wrench/code-view.ts
+  s_4870583864100c::t_4be7c783725bdc 65
+js/apps/wrench/view.ts
+  s_4870583864100c::t_7b4540619514a2 78,511
+js/card-engine/deck.ts
+  s_4870583864100c::t_c4e3237978ff7d 13,24
+js/document-window.ts
+  s_4870583864100c::t_4c3b051fc0e3dd 341
+js/keyboard.ts
+  s_4870583864100c::t_ddfa9b3353a670 34
+js/linked-history.ts
+  s_4870583864100c::t_e46441a719bcf8 32
+js/main.ts
+  s_4870583864100c::t_c4cb9596cfc4e9 13
+js/taskbar/tray.ts
+  s_4870583864100c::t_40ae7f969e542d 27
+js/undo-history.ts
+  s_4870583864100c::t_cc024dfec3da54 53,55
+js/window-manager/window-policy-state.ts
+  s_4870583864100c::t_3199ab401720de 7
+js/yorelink/y-history.ts
+  s_4870583864100c::t_e7502632730d53 23
+scripts/build-help-index.mjs
+  s_4870583864100c::t_7c01e2fe3898f6 29
+scripts/check-public-toolkit-api.mjs
+  s_4870583864100c::t_3af9aa89350908 235,337
+scripts/check-retained-boundary.mjs
+  s_4870583864100c::t_a68aab0e53e690 30,243
+scripts/check-retained-widget-layout.mjs
+  s_4870583864100c::t_eb197ad2104452 11,104,111
+scripts/e2e/fixtures/canvas-host.mjs
+  s_4870583864100c::t_4a009a362184a8 1-4,7-10
+scripts/e2e/fixtures/checkbox.mjs
+  s_4870583864100c::t_2c9d4b20e28559 1
+scripts/e2e/fixtures/dom-ui-environment.mjs
+  s_4870583864100c::t_96c401304cf32f 3
+scripts/e2e/fixtures/image-sizing.mjs
+  s_4870583864100c::t_ecce291315d04a 1-2
+scripts/e2e/fixtures/network-log-subgrid.mjs
+  s_4870583864100c::t_8dcba14fb9b688 3
+scripts/e2e/fixtures/progress.mjs
+  s_4870583864100c::t_0c934a1dfe6912 1
+scripts/e2e/fixtures/radio.mjs
+  s_4870583864100c::t_b1af0da0271de8 1-6
+scripts/e2e/fixtures/raster-glyph.mjs
+  s_4870583864100c::t_6a069c2d35e1f5 1
+scripts/e2e/fixtures/retained-dom-renderer.mjs
+  s_4870583864100c::t_acab044e422a4c 1-4,8-9
+scripts/e2e/fixtures/scroll-view.mjs
+  s_4870583864100c::t_28f28ee203b734 11,13-15
+scripts/e2e/fixtures/slider.mjs
+  s_4870583864100c::t_204213a4e3bbe7 1-2,5
+scripts/e2e/retained-canvas.mjs
+  s_4870583864100c::t_6345eb9afe6b72 28-29,31
+scripts/e2e/retained-dom-renderer.mjs
+  s_4870583864100c::t_870949fb29723a 1534,2016,2022,2073,2079,2128-2129
+scripts/migrate-toolkit-class-imports.mjs
+  s_4870583864100c::t_f7a8a1e7b1d4ea 163,1036,2991
+scripts/migrate-toolkit-class-imports.test.js
+  s_4870583864100c::t_2762de65691935 601-602,619,657-658
+scripts/render-calc.mjs
+  s_4870583864100c::t_cc86b984472df6 18
+scripts/renderer/single-window-policy.ts
+  s_4870583864100c::t_1b8e8fe5d6dde0 1
+sdk/gui/card-table.ts
+  s_4870583864100c::t_4108ba04d3fd3f 39,56,67-69
+sdk/gui/code-editor-commands.ts
+  s_4870583864100c::t_2a9dd0dc768e2a 7-8
+sdk/gui/command-palette.ts
+  s_4870583864100c::t_8225b8663278e4 8-11
+sdk/gui/commands.ts
+  s_4870583864100c::t_d6459f0679de36 6,9
+sdk/gui/design-surface-geom.ts
+  s_4870583864100c::t_030c561587cd8e 6
+sdk/gui/each.ts
+  s_4870583864100c::t_d2cf97dec471e6 3-5
+sdk/gui/environment-overlays.test.ts
+  s_4870583864100c::t_13e1f03f72c989 3-7
+sdk/gui/inline-completion.test.ts
+  s_4870583864100c::t_734057bcbcf744 4
+sdk/gui/inline-completion.ts
+  s_4870583864100c::t_f944a835042fb4 6,22-26
+sdk/gui/internal/bind-keyed.ts
+  s_4870583864100c::t_fb7feec1e57ec0 1-2
+sdk/gui/internal/bind-widget.ts
+  s_4870583864100c::t_daa8e63aaa7cda 1-2
+sdk/gui/internal/button-behavior.test.ts
+  s_4870583864100c::t_933f05986d206d 2
+sdk/gui/internal/button-behavior.ts
+  s_4870583864100c::t_9c1dea98bd6c3a 1
+sdk/gui/internal/check-behavior.ts
+  s_4870583864100c::t_5b945a42dfdbef 1,6
+sdk/gui/internal/dither.ts
+  s_4870583864100c::t_efe96dcf1d98e8 4
+sdk/gui/internal/drag-math.test.ts
+  s_4870583864100c::t_3815ecc647dc05 101
+sdk/gui/internal/fixtures/inset-shadow.ts
+  s_4870583864100c::t_45f361ae6b0e51 2
+sdk/gui/internal/floating-layer.ts
+  s_4870583864100c::t_fad9165269be22 17
+sdk/gui/internal/focus-scope.ts
+  s_4870583864100c::t_6786e7eabc287d 1
+sdk/gui/internal/input-routing-scope.test.ts
+  s_4870583864100c::t_ce37c4561fe152 2-3
+sdk/gui/internal/input-routing-scope.ts
+  s_4870583864100c::t_e54aeb9d7610d8 1-2,4
+sdk/gui/internal/list-navigation.ts
+  s_4870583864100c::t_0248a37c08d72b 6
+sdk/gui/internal/long-press.ts
+  s_4870583864100c::t_7a494592edd0d5 11-12
+sdk/gui/internal/motion-preference.test.ts
+  s_4870583864100c::t_0bb8426566f5ea 3
+sdk/gui/internal/motion-preference.ts
+  s_4870583864100c::t_c39a31566b5654 1
+sdk/gui/internal/mounted-check-controller.test.ts
+  s_4870583864100c::t_77c183ac720c07 2
+sdk/gui/internal/mounted-check-controller.ts
+  s_4870583864100c::t_05e8359f6468db 5-6
+sdk/gui/internal/mounted-check-input.ts
+  s_4870583864100c::t_a67036bf937a6d 13-14
+sdk/gui/internal/mounted-slider-controller.test.ts
+  s_4870583864100c::t_0faab4e0280481 6-7
+sdk/gui/internal/mounted-slider-controller.ts
+  s_4870583864100c::t_fcd5f6b556c620 5-6
+sdk/gui/internal/mounted-slider-input.test.ts
+  s_4870583864100c::t_54a3106bd52803 2-3
+sdk/gui/internal/mounted-slider-input.ts
+  s_4870583864100c::t_83df733acfd29c 1-2,6
+sdk/gui/internal/mounted-window-state.test.ts
+  s_4870583864100c::t_e145cb34b0a295 2-3
+sdk/gui/internal/mounted-window-state.ts
+  s_4870583864100c::t_056de8816609f1 5
+sdk/gui/internal/progress-model.ts
+  s_4870583864100c::t_f2bac544eb5d0a 1
+sdk/gui/internal/semantic-group-scope.test.ts
+  s_4870583864100c::t_08bd0917d6ba6e 2
+sdk/gui/internal/semantic-group-scope.ts
+  s_4870583864100c::t_19a232aaac678f 4
+sdk/gui/internal/slider-behavior.ts
+  s_4870583864100c::t_ae1a58f387cd7b 1,5
+sdk/gui/internal/slider-model.ts
+  s_4870583864100c::t_91a6be3f904460 1
+sdk/gui/internal/split-divider.ts
+  s_4870583864100c::t_96c89c7c4d1b91 8-12
+sdk/gui/internal/table-grid-model.ts
+  s_4870583864100c::t_018a0c8c113808 9,14
+sdk/gui/internal/widgets/artboard.test.ts
+  s_4870583864100c::t_2808ae30b54649 2-4
+sdk/gui/internal/widgets/artboard.ts
+  s_4870583864100c::t_73f15013c85398 15,17
+sdk/gui/internal/widgets/assistant-character.test.ts
+  s_4870583864100c::t_e2283b6d7f9aeb 2
+sdk/gui/internal/widgets/assistant-character.ts
+  s_4870583864100c::t_43521a3a9f0852 4
+sdk/gui/internal/widgets/box.ts
+  s_4870583864100c::t_56556823afaf71 3
+sdk/gui/internal/widgets/button.test.ts
+  s_4870583864100c::t_2f2605bb823894 2-3
+sdk/gui/internal/widgets/button.ts
+  s_4870583864100c::t_88ede01c45bd36 3
+sdk/gui/internal/widgets/camera-source.ts
+  s_4870583864100c::t_9a10528312143f 5
+sdk/gui/internal/widgets/canvas.test.ts
+  s_4870583864100c::t_e95ee603f2b46d 2,5
+sdk/gui/internal/widgets/canvas.ts
+  s_4870583864100c::t_100d2679193a9e 11,18-20
+sdk/gui/internal/widgets/check-control.ts
+  s_4870583864100c::t_93101898d2f5ae 1-2,5
+sdk/gui/internal/widgets/code-editor.test.ts
+  s_4870583864100c::t_e8c9ce0b6afbcf 2
+sdk/gui/internal/widgets/code-editor.ts
+  s_4870583864100c::t_fcd72c92627c4d 22-23
+sdk/gui/internal/widgets/color-picker-panel.ts
+  s_4870583864100c::t_a073852a06ea50 38-40,44
+sdk/gui/internal/widgets/color-picker.test.ts
+  s_4870583864100c::t_0dd66a149d6fb5 2-3
+sdk/gui/internal/widgets/color-picker.ts
+  s_4870583864100c::t_e94dbfd6fcaa3e 9
+sdk/gui/internal/widgets/console.test.ts
+  s_4870583864100c::t_296e1f9cde695c 2,5
+sdk/gui/internal/widgets/console.ts
+  s_4870583864100c::t_c928b20400f63c 1-4,173
+sdk/gui/internal/widgets/data-table.test.ts
+  s_4870583864100c::t_978e00d537b4b1 2-3
+sdk/gui/internal/widgets/data-table.ts
+  s_4870583864100c::t_416dde7f1fee2c 3,10-11
+sdk/gui/internal/widgets/design-surface.test.ts
+  s_4870583864100c::t_9c94e7e4c55e55 2-3
+sdk/gui/internal/widgets/design-surface.ts
+  s_4870583864100c::t_47432b7b9e67af 3-10,32-34,47,57
+sdk/gui/internal/widgets/dock-layout.test.ts
+  s_4870583864100c::t_b2b0769cbc1577 2-11,22,32
+sdk/gui/internal/widgets/dock-layout.ts
+  s_4870583864100c::t_21759a119c1377 7-9,54-55,65
+sdk/gui/internal/widgets/dock-panel-frame.ts
+  s_4870583864100c::t_e2e62ddf6811ab 3-4
+sdk/gui/internal/widgets/document-tabs.test.ts
+  s_4870583864100c::t_b07053aba7006f 6-7
+sdk/gui/internal/widgets/document-tabs.ts
+  s_4870583864100c::t_d137d6753bf477 24,26,401
+sdk/gui/internal/widgets/dot.ts
+  s_4870583864100c::t_906676a335ba44 3-4
+sdk/gui/internal/widgets/engine-surface.test.ts
+  s_4870583864100c::t_2ac6e1d578d484 2
+sdk/gui/internal/widgets/engine-surface.ts
+  s_4870583864100c::t_31b03b9b993306 12
+sdk/gui/internal/widgets/flash-console.ts
+  s_4870583864100c::t_c69effe0249115 7,10
+sdk/gui/internal/widgets/form-row.ts
+  s_4870583864100c::t_cc5388942c65dd 3
+sdk/gui/internal/widgets/form.test.ts
+  s_4870583864100c::t_96d0de4f21af85 2
+sdk/gui/internal/widgets/ghost-button.test.ts
+  s_4870583864100c::t_ff8fc082d8400b 2
+sdk/gui/internal/widgets/glyph.ts
+  s_4870583864100c::t_49a7ea79344c24 3,6
+sdk/gui/internal/widgets/history-panel.test.ts
+  s_4870583864100c::t_6516d51c6ca98b 2,4-5
+sdk/gui/internal/widgets/history-panel.ts
+  s_4870583864100c::t_9afff0c9bf0323 23,31
+sdk/gui/internal/widgets/html-view.ts
+  s_4870583864100c::t_24944201494f40 3-6
+sdk/gui/internal/widgets/icon-grid-label.test.ts
+  s_4870583864100c::t_8d455f0270202c 5
+sdk/gui/internal/widgets/icon-grid.test.ts
+  s_4870583864100c::t_9d01a22e005a7c 2-3
+sdk/gui/internal/widgets/icon-grid.ts
+  s_4870583864100c::t_45470db6e18670 3
+sdk/gui/internal/widgets/icon.ts
+  s_4870583864100c::t_672655362ec4e2 3
+sdk/gui/internal/widgets/image.test.ts
+  s_4870583864100c::t_da644d0bdbb157 2
+sdk/gui/internal/widgets/image.ts
+  s_4870583864100c::t_221691df61ca78 3
+sdk/gui/internal/widgets/img.ts
+  s_4870583864100c::t_6d2553a2f3bad9 3
+sdk/gui/internal/widgets/input.test.ts
+  s_4870583864100c::t_c79f04dd3d147f 2
+sdk/gui/internal/widgets/key-stroke.test.ts
+  s_4870583864100c::t_a8d51e1471ca69 2
+sdk/gui/internal/widgets/lcd-device.test.ts
+  s_4870583864100c::t_8c7813f44b2bef 2-3
+sdk/gui/internal/widgets/lcd-device.ts
+  s_4870583864100c::t_c95185316b54d1 4
+sdk/gui/internal/widgets/list-detail.ts
+  s_4870583864100c::t_856881e95c244d 3
+sdk/gui/internal/widgets/list-row.ts
+  s_4870583864100c::t_b959d908fe5404 3-5
+sdk/gui/internal/widgets/list-scheduling.test.ts
+  s_4870583864100c::t_94709fd9b6ebeb 2-3
+sdk/gui/internal/widgets/list.ts
+  s_4870583864100c::t_90da5e64487fbc 3-5
+sdk/gui/internal/widgets/listbox.ts
+  s_4870583864100c::t_a855ad3dd0d14d 3,11
+sdk/gui/internal/widgets/media-player.test.ts
+  s_4870583864100c::t_1138fad3fe1ac8 2
+sdk/gui/internal/widgets/media-player.ts
+  s_4870583864100c::t_088f2675030f1b 3
+sdk/gui/internal/widgets/nav-group.ts
+  s_4870583864100c::t_db8686efc500cc 3
+sdk/gui/internal/widgets/overlay.ts
+  s_4870583864100c::t_3b77b1708994b2 5
+sdk/gui/internal/widgets/panel.ts
+  s_4870583864100c::t_f6ed0342291766 3-4
+sdk/gui/internal/widgets/pdf-pages.ts
+  s_4870583864100c::t_88e4a9d0471970 4-5
+sdk/gui/internal/widgets/popover.ts
+  s_4870583864100c::t_6271b17acb06a9 3,11
+sdk/gui/internal/widgets/print-host.test.ts
+  s_4870583864100c::t_0c1bff0354c5db 2
+sdk/gui/internal/widgets/print-host.ts
+  s_4870583864100c::t_520af99ec19261 17-18
+sdk/gui/internal/widgets/print.test.ts
+  s_4870583864100c::t_e1f1deca416132 2
+sdk/gui/internal/widgets/progress.test.ts
+  s_4870583864100c::t_8ff6217082e1f5 3
+sdk/gui/internal/widgets/progress.ts
+  s_4870583864100c::t_893c076885621b 3,5-6
+sdk/gui/internal/widgets/property-grid.test.ts
+  s_4870583864100c::t_c002bbb48b9bcd 2-6
+sdk/gui/internal/widgets/property-grid.ts
+  s_4870583864100c::t_89f8fdce556d52 50,54,62,69
+sdk/gui/internal/widgets/quick-open.ts
+  s_4870583864100c::t_e4aba80f289c3f 9,18,20-21
+sdk/gui/internal/widgets/radio.test.ts
+  s_4870583864100c::t_eb9127be00f458 3
+sdk/gui/internal/widgets/rich-text-editor.test.ts
+  s_4870583864100c::t_ce718040b0a29f 2
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_4870583864100c::t_9edca58fb90758 20
+sdk/gui/internal/widgets/search-field.ts
+  s_4870583864100c::t_7bdbaa8e4ccb15 3-4
+sdk/gui/internal/widgets/section-header.ts
+  s_4870583864100c::t_78f84f7999818e 3
+sdk/gui/internal/widgets/segmented.ts
+  s_4870583864100c::t_8137f041f9c4b3 3
+sdk/gui/internal/widgets/select-list.test.ts
+  s_4870583864100c::t_3652e1370fcb34 2-4
+sdk/gui/internal/widgets/select-list.ts
+  s_4870583864100c::t_c3086d5d9b3a61 9-16
+sdk/gui/internal/widgets/select.test.ts
+  s_4870583864100c::t_fd7d0d1c51444c 2
+sdk/gui/internal/widgets/select.ts
+  s_4870583864100c::t_3fe99a870ac6cb 3-4,160
+sdk/gui/internal/widgets/selection-model.ts
+  s_4870583864100c::t_2897ccc23749c5 3
+sdk/gui/internal/widgets/sheet.test.ts
+  s_4870583864100c::t_b31629f84a0ddc 2
+sdk/gui/internal/widgets/sheet.ts
+  s_4870583864100c::t_32077c332c8265 20,38
+sdk/gui/internal/widgets/sidebar.ts
+  s_4870583864100c::t_7bad59a494661e 3
+sdk/gui/internal/widgets/slide-content.test.ts
+  s_4870583864100c::t_09e88d80799128 2-3
+sdk/gui/internal/widgets/slide-object-view.ts
+  s_4870583864100c::t_1d148c46023b91 1-2,5
+sdk/gui/internal/widgets/slide-paint-layer.ts
+  s_4870583864100c::t_7cb06de5d3b3ee 1-2,6,11
+sdk/gui/internal/widgets/slide.test.ts
+  s_4870583864100c::t_535a1c0160a92d 2
+sdk/gui/internal/widgets/slide.ts
+  s_4870583864100c::t_20dc206ecae9ae 16,36
+sdk/gui/internal/widgets/slider.test.ts
+  s_4870583864100c::t_d1dc415e27e639 4
+sdk/gui/internal/widgets/slider.ts
+  s_4870583864100c::t_421a5388d5a1cc 3,5
+sdk/gui/internal/widgets/split-view.test.ts
+  s_4870583864100c::t_32ba9b29c972cc 2-5
+sdk/gui/internal/widgets/split-view.ts
+  s_4870583864100c::t_e22f154b5ae76a 3,7-8
+sdk/gui/internal/widgets/stack.ts
+  s_4870583864100c::t_54d5034b14df36 3
+sdk/gui/internal/widgets/stat-tile.ts
+  s_4870583864100c::t_c9318a8f6669ca 3
+sdk/gui/internal/widgets/status-toggle.ts
+  s_4870583864100c::t_18aaad4fbad634 3
+sdk/gui/internal/widgets/surface.test.ts
+  s_4870583864100c::t_c250394672e6f7 2
+sdk/gui/internal/widgets/surface.ts
+  s_4870583864100c::t_4dbf2c8ebd38ad 9
+sdk/gui/internal/widgets/tab.ts
+  s_4870583864100c::t_4c20638cc72dbb 3-4
+sdk/gui/internal/widgets/tabbed-pane.test.ts
+  s_4870583864100c::t_be27e1b67824c7 2-3
+sdk/gui/internal/widgets/tabbed-pane.ts
+  s_4870583864100c::t_08ebd6d92a0815 3
+sdk/gui/internal/widgets/tabs-types.ts
+  s_4870583864100c::t_f433681a8ac306 3
+sdk/gui/internal/widgets/tabs.ts
+  s_4870583864100c::t_72562709bdb2c3 3
+sdk/gui/internal/widgets/terminal-surface.test.ts
+  s_4870583864100c::t_5377ba14206280 2
+sdk/gui/internal/widgets/terminal-surface.ts
+  s_4870583864100c::t_b3a434eafa42ab 13
+sdk/gui/internal/widgets/text-control-mount.test.ts
+  s_4870583864100c::t_6d7c74264fc0a8 2
+sdk/gui/internal/widgets/text-control.ts
+  s_4870583864100c::t_7237ddad89ad9d 3-4
+sdk/gui/internal/widgets/throbber.ts
+  s_4870583864100c::t_e46a30d211daa5 3
+sdk/gui/internal/widgets/tool-button.ts
+  s_4870583864100c::t_46ff7c80b3badb 3-4,7,115
+sdk/gui/internal/widgets/tool-palette.test.ts
+  s_4870583864100c::t_469d8c03f3f4f0 2-5
+sdk/gui/internal/widgets/tool-palette.ts
+  s_4870583864100c::t_358aa91c1c5574 34-35,40
+sdk/gui/internal/widgets/toolbar.test.ts
+  s_4870583864100c::t_79fa1301c4e317 2-4
+sdk/gui/internal/widgets/toolbar.ts
+  s_4870583864100c::t_7c96bdfad4fbe7 21-23
+sdk/gui/internal/widgets/tree.test.ts
+  s_4870583864100c::t_74c88aaf5c3410 2-5
+sdk/gui/internal/widgets/tree.ts
+  s_4870583864100c::t_cda4f8461253d2 3-4,11
+sdk/gui/internal/widgets/vector-canvas.test.ts
+  s_4870583864100c::t_972587ffb11fde 2,4
+sdk/gui/internal/widgets/vector-canvas.ts
+  s_4870583864100c::t_e4dad9c4265797 1,9,29
+sdk/gui/internal/widgets/view-toggle.ts
+  s_4870583864100c::t_2d54624e7842df 3
+sdk/gui/internal/widgets/virtual-list.test.ts
+  s_4870583864100c::t_61700e0b89d825 2-3
+sdk/gui/internal/widgets/virtual-list.ts
+  s_4870583864100c::t_6c7bd2c4d79e13 3-4
+sdk/gui/internal/widgets/web-view.test.ts
+  s_4870583864100c::t_e0fb3350b4dba7 2-3
+sdk/gui/internal/widgets/web-view.ts
+  s_4870583864100c::t_27c3e11d0f6f85 3-4,7
+sdk/gui/internal/widgets/widget-inert.test.ts
+  s_4870583864100c::t_8bb271d85dd057 2-4
+sdk/gui/internal/widgets/widget-interactions.test.ts
+  s_4870583864100c::t_59f68bdedd81e7 1,3-4
+sdk/gui/internal/widgets/widget-reorder.test.ts
+  s_4870583864100c::t_4b13b7e8faef54 2-3
+sdk/gui/internal/widgets/widget.ts
+  s_4870583864100c::t_e165f8896b8798 19,23-27
+sdk/gui/internal/widgets/window-body.ts
+  s_4870583864100c::t_76d6b5ef9e92df 1
+sdk/gui/internal/widgets/window-frame-preview.test.ts
+  s_4870583864100c::t_260a85fbc05ad1 2-4,9-10
+sdk/gui/internal/widgets/window-frame-preview.ts
+  s_4870583864100c::t_e0a4cabdf79a6b 18-19,27-28,33-34
+sdk/gui/internal/widgets/window.test.ts
+  s_4870583864100c::t_d76bb3c332f77c 6-10
+sdk/gui/internal/widgets/window.ts
+  s_4870583864100c::t_619b19d45c12c5 1-12,18,36-37
+sdk/gui/internal/window-frame/application-window.ts
+  s_4870583864100c::t_0778be1755578c 11
+sdk/gui/internal/window-frame/frame-button.ts
+  s_4870583864100c::t_64b1055e4ca60b 8
+sdk/gui/internal/window-frame/frame-node.ts
+  s_4870583864100c::t_a4a2df1fb24adc 2,8
+sdk/gui/internal/window-frame/resize-handle.ts
+  s_4870583864100c::t_5e2d64da49a7aa 1
+sdk/gui/internal/window-frame/title-bar.ts
+  s_4870583864100c::t_f826dfd15f76f3 1
+sdk/gui/internal/window-frame/title-chevron.test.ts
+  s_4870583864100c::t_e2fcf20feabc2c 3
+sdk/gui/internal/window-frame/title-chevron.ts
+  s_4870583864100c::t_c8bc60850da361 1
+sdk/gui/internal/window-frame/title-icon.ts
+  s_4870583864100c::t_752968756ffc85 1
+sdk/gui/internal/window-frame/title-label.ts
+  s_4870583864100c::t_a4ac9375aacb18 1-2
+sdk/gui/internal/window-frame/title.ts
+  s_4870583864100c::t_c9593591f02d5e 1
+sdk/gui/menu.ts
+  s_4870583864100c::t_dc81366ed3059e 17,24-27,29-31,38
+sdk/gui/seek-bar.test.ts
+  s_4870583864100c::t_b7c249bd9ad94b 2-3
+sdk/gui/seek-bar.ts
+  s_4870583864100c::t_cbf479ab6f642c 24
+sdk/gui/sizing.test.ts
+  s_4870583864100c::t_fa617745c8dde6 3-4
+sdk/gui/toolkit.ts
+  s_4870583864100c::t_29958d3a2d2215 16-20,27-47,56-77,79,82-94,101-103,111-132,145,163,180,186,194-197,203-218,223-228,236,242,249,258-268,276,281,294-295,302-304,337,469-470,480,489-490,492-496
+sdk/gui/view.test.ts
+  s_4870583864100c::t_688ef5740e61d9 5-7
+sdk/gui/view.ts
+  s_4870583864100c::t_7e602175424cfe 17
+sdk/gui/widget-kernel.test.ts
+  s_4870583864100c::t_462c6f9972273a 20,22-23
+sdk/gui/widget-kernel.ts
+  s_4870583864100c::t_ad27acb578692a 24,32-33,41,47-49,53,57,61,137
+sdk/platform/renderer/layout-contract.test.ts
+  s_4870583864100c::t_26a434fc3218cf 2
+sdk/platform/renderer/scene-layout.test.ts
+  s_4870583864100c::t_5cb013565367e6 2-9
+sdk/platform/renderer/skia-button-input.test.ts
+  s_4870583864100c::t_00fb8db24cafba 4-5
+sdk/platform/renderer/skia-button-recipes.test.ts
+  s_4870583864100c::t_d98aed73a449b2 5-12
+sdk/platform/renderer/skia-checkbox.test.ts
+  s_4870583864100c::t_36e8635e94f9bc 1,5
+sdk/platform/renderer/skia-composition.test.ts
+  s_4870583864100c::t_818376781eff3a 4
+sdk/platform/renderer/skia-connected-tabs.test.ts
+  s_4870583864100c::t_3bfc4654b15a38 6-8
+sdk/platform/renderer/skia-corner-border.test.ts
+  s_4870583864100c::t_39e640ab66de93 4-5
+sdk/platform/renderer/skia-grid.test.ts
+  s_4870583864100c::t_eb29be7d0418a3 7-11
+sdk/platform/renderer/skia-icons.test.ts
+  s_4870583864100c::t_5abafb8428df87 1,3-6,8-9
+sdk/platform/renderer/skia-image-widget.test.ts
+  s_4870583864100c::t_8a4219593321df 2,6-8
+sdk/platform/renderer/skia-inset-shadow.test.ts
+  s_4870583864100c::t_943191ceadee29 4
+sdk/platform/renderer/skia-painter.test.ts
+  s_4870583864100c::t_17b55357ebd166 6-11,17
+sdk/platform/renderer/skia-paper-appearance.test.ts
+  s_4870583864100c::t_df38a52bf2db02 4-5
+sdk/platform/renderer/skia-pointer.test.ts
+  s_4870583864100c::t_7aa9ab32f181d9 1,5
+sdk/platform/renderer/skia-progress-admission.test.ts
+  s_4870583864100c::t_fde49853437077 4-5
+sdk/platform/renderer/skia-progress-presentation.test.ts
+  s_4870583864100c::t_294cf44957d50f 4-6
+sdk/platform/renderer/skia-progress.test.ts
+  s_4870583864100c::t_96bdc19e83598d 7-10
+sdk/platform/renderer/skia-radial-gradient.test.ts
+  s_4870583864100c::t_7b820a9f8929e9 4-7
+sdk/platform/renderer/skia-radio.test.ts
+  s_4870583864100c::t_933a72df7c56de 4-7,11
+sdk/platform/renderer/skia-scroll.test.ts
+  s_4870583864100c::t_68f50c049dd094 14-17
+sdk/platform/renderer/skia-slider.test.ts
+  s_4870583864100c::t_3be242ec0e1245 6,8-9
+sdk/platform/renderer/skia-text.test.ts
+  s_4870583864100c::t_f1c802987daf16 5
+sdk/platform/renderer/skia-transform.test.ts
+  s_4870583864100c::t_fd036d65da8e01 4
+sdk/platform/renderer/yoga-layout.test.ts
+  s_4870583864100c::t_a49510af5e588f 4-6
+sdk/platform/text-offsets.ts
+  s_4870583864100c::t_4f3e0c59cb3298 10
+sdk/platform/z-bands.test.ts
+  s_4870583864100c::t_e559e7b1a96b54 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "edcc014ecaaa34523e73ab449a3ed88a7be10b27",
+  "prompts": {},
+  "sessions": {
+    "s_4870583864100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f292d62-06bb-4c10-b9b6-56a69ecf1e83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

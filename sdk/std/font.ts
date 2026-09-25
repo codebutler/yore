@@ -20,7 +20,7 @@
  * System.print(f) //> serif 24px bold
  * ```
  *
- * @wren-service Font
+ * @wren-service
  */
 
 import { FONT_FAMILIES } from "./font/families.ts";

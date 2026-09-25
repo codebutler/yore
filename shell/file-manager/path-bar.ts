@@ -3,7 +3,7 @@
 // path validation, and folder-completion interaction.
 
 import { stat as vfsStat, list as vfsList } from "../../sdk/system/files.ts";
-import type { VfsEntry } from "../../sdk/system/files/internal/entries.ts";
+import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
 import {
   Box,
@@ -210,7 +210,7 @@ function initializePathBar(
     const slash = raw.lastIndexOf("/");
     const directory = slash === 0 ? "/" : raw.slice(0, slash);
     const prefix = raw.slice(slash + 1).toLowerCase();
-    let entries: VfsEntry[];
+    let entries: FileEntry[];
     try {
       entries = await vfsList(directory);
     } catch {

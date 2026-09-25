@@ -98,16 +98,16 @@ One moment in local time, read all at once so its parts always agree.
 - `millisecond` — `millisecond: num`. The millisecond, 0 to 999.
 - `epoch` — `epoch: num`. Milliseconds since 1 January 1970 UTC: the moment itself.
 
-## Timer (service, import "std/timers")
+## Timers (service, import "std/timers")
 
 Runs code later, or again and again, while the rest of the program carries on.
 
-- `static every(_,_)` → `std/timers.Timer.every` — `every(ms: num, fn: Fn()) → TimerHandle`. Runs fn every ms milliseconds (more than 0), starting ms from now, until it is cancelled.
-- `static after(_,_)` → `std/timers.Timer.after` — `after(ms: num, fn: Fn()) → TimerHandle`. Runs fn once, ms milliseconds from now (0 or more).
+- `static every(_,_)` → `std/timers.Timers.every` — `every(ms: num, fn: Fn()) → TimerHandle`. Runs fn every ms milliseconds (more than 0), starting ms from now, until it is cancelled.
+- `static after(_,_)` → `std/timers.Timers.after` — `after(ms: num, fn: Fn()) → TimerHandle`. Runs fn once, ms milliseconds from now (0 or more).
 
 ## TimerHandle (class, import "std/timers")
 
-A timer `Timer.every` or `Timer.after` made: pause it, change its pace, or cancel it.
+A timer `Timers.every` or `Timers.after` made: pause it, change its pace, or cancel it.
 
 - `interval` → `std/timers.TimerHandle.interval` — `interval: num`. Its milliseconds. Setting it starts the wait again from now.
 - `interval=(_)` → `std/timers.TimerHandle.interval=` — `interval=(value: num)`. Its milliseconds. Setting it starts the wait again from now.
@@ -161,62 +161,62 @@ A "please wait" window `Dialog.progress` opened: update it, then close it.
 - `setProgress(_)` → `system/dialog.ProgressDialog.setProgress` — `setProgress(fraction: num?)`. Moves the bar to fraction (0 to 1), or null for a bar that just moves.
 - `close()` → `system/dialog.ProgressDialog.close` — `close()`. Takes the window away (the work is done); its cancel is not called.
 
-## VFS (service, import "system/files")
+## Files (service, import "system/files")
 
 Reads and writes files on the desktop's filesystem, the same one Filer shows.
 
 - `static TRASH` (Wren) — `TRASH = "/Home/Trash"`. The Trash folder's path.
-- `static unmount(_)` → `system/files.VFS.unmount` — `unmount(path: string)`. Ejects the removable volume mounted at path (a disc); its files stay stored.
-- `static isEjectable(_)` → `system/files.VFS.isEjectable` — `isEjectable(path: string) → bool`. Whether path is a removable volume Eject would unmount (a mounted disc).
-- `static listMounts()` → `system/files.VFS.listMounts` — `listMounts() → List<MountInfo>`. Every mounted volume: where it is, what stores it, and whether it can be written.
-- `static watch(_,_)` → `system/files.VFS.watch` — `watch(prefix: string, fn: Fn(change)) → VfsWatch`. Calls fn with each change to anything under prefix, until the watch is cancelled.
-- `static list(_)` → `system/files.VFS.list` — `list(path: string) → List<VfsEntry>`. The files and folders in the folder at path, as VfsEntry values.
-- `static stat(_)` → `system/files.VFS.stat` — `stat(path: string) → VfsEntry?`. The entry at path, or null if nothing is there.
-- `static isUserReadOnly(_)` → `system/files.VFS.isUserReadOnly` — `isUserReadOnly(path: string) → bool`. Whether Filer treats path as read-only for the user (system folders under /Home such as the Trash itself).
-- `static exists(_)` → `system/files.VFS.exists` — `exists(path: string) → bool`. Whether a file or folder is at path.
-- `static isWritablePath(_)` → `system/files.VFS.isWritablePath` — `isWritablePath(path: string) → bool`. Whether path can be written: it lies under a mount that accepts changes there.
-- `static isSharedPath(_)` → `system/files.VFS.isSharedPath` — `isSharedPath(path: string) → bool`. Whether path is a folder this desktop shares with its neighbors on YoreNet.
-- `static read(_)` → `system/files.VFS.read` — `read(path: string) → VfsEntry`. The entry at path; aborts with `ENOENT: <path>` if nothing is there.
-- `static write(_,_)` → `system/files.VFS.write` — `write(path: string, record: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → VfsEntry`. Writes an entry to path and returns it as stored.
-- `static openWrite(_)` → `system/files.VFS.openWrite` — `openWrite(path: string) → VfsWriter`. Opens a file for writing piece by piece (created or emptied, or appended to), as a VfsWriter.
-- `static openWrite(_,_)` → `system/files.VFS.openWrite` — `openWrite(path: string, opts: {append: bool?, mime: string?, versioning: bool?, deferPersistence: bool?}?) → VfsWriter`. Opens a file for writing piece by piece (created or emptied, or appended to), as a VfsWriter.
-- `static storageQuotaShortfall(_)` → `system/files.VFS.storageQuotaShortfall` — `storageQuotaShortfall(bytesNeeded: num) → string?`. null when bytesNeeded more bytes fit in the browser's storage, else why they do not.
-- `static mkdir(_)` → `system/files.VFS.mkdir` — `mkdir(path: string) → VfsEntry`. Creates the folder at path (its parent must exist) and returns it; a folder already there is kept.
-- `static mkdir(_,_)` → `system/files.VFS.mkdir` — `mkdir(path: string, opts: {icon: {base: string, inside: string?}?}?) → VfsEntry`. Creates the folder at path (its parent must exist) and returns it; a folder already there is kept.
-- `static patch(_,_)` → `system/files.VFS.patch` — `patch(path: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → VfsEntry`. Changes some of the fields of the entry at path and returns it.
-- `static patch(_,_,_)` → `system/files.VFS.patch` — `patch(path: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}, opts: {bookkeeping: bool?}?) → VfsEntry`. Changes some of the fields of the entry at path and returns it.
-- `static rename(_,_)` → `system/files.VFS.rename` — `rename(srcPath: string, dstPath: string) → VfsEntry`. Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
-- `static copy(_,_)` → `system/files.VFS.copy` — `copy(srcPath: string, dstPath: string) → VfsEntry`. Copies the file at srcPath to dstPath (across volumes too) and returns the copy.
-- `static move(_,_)` → `system/files.VFS.move` — `move(srcPath: string, dstPath: string) → VfsEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
-- `static readBlob(_)` → `system/files.VFS.readBlob` — `readBlob(path: string) → bytes`. The raw bytes of the file at path, as a String of bytes, however the file stores them.
-- `static readText(_)` → `system/files.VFS.readText` — `readText(path: string) → string`. The text of the file at path (a note, a `.txt`, a `.wren` script), decoded as UTF-8.
-- `static writeText(_,_)` → `system/files.VFS.writeText` — `writeText(path: string, text: string) → VfsEntry`. Writes text to path as a text file and returns the file's entry.
-- `static writeBlob(_,_)` → `system/files.VFS.writeBlob` — `writeBlob(path: string, bytes: bytes) → VfsEntry`. Writes raw bytes to path as a file and returns its entry; the kind is guessed from the extension.
-- `static readFork(_,_)` → `system/files.VFS.readFork` — `readFork(path: string, name: string) → bytes?`. The named alternate stream of the file at path (a Mac resource fork is "rsrc"), or null.
-- `static readURL(_)` → `system/files.VFS.readURL` — `readURL(path: string) → string`. A URL for the file at path that a picture or player can load, valid for a few minutes.
-- `static remove(_)` → `system/files.VFS.remove` — `remove(path: string)`. Deletes the item at path for good, with its version history. Moving it to the Trash is kinder: `moveToTrash`.
-- `static statById(_)` → `system/files.VFS.statById` — `statById(id: string) → VfsEntry?`. The entry with id (it survives renames and moves), or null if it is gone.
-- `static readById(_)` → `system/files.VFS.readById` — `readById(id: string) → VfsEntry`. The entry with id; aborts with `ENOENT` if it is gone.
-- `static writeById(_,_)` → `system/files.VFS.writeById` — `writeById(id: string, record: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → VfsEntry`. Replaces the entry with id (wherever it now is) with record; returns it.
-- `static patchById(_,_)` → `system/files.VFS.patchById` — `patchById(id: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → VfsEntry`. Changes some fields of the entry with id; returns it.
-- `static removeById(_)` → `system/files.VFS.removeById` — `removeById(id: string)`. Deletes the entry with id for good. Nothing happens if it is already gone.
-- `static renameById(_)` → `system/files.VFS.renameById` — `renameById(id: string) → VfsEntry`. Renames the entry with id, or moves it into the folder with parentId; returns it.
-- `static renameById(_,_)` → `system/files.VFS.renameById` — `renameById(id: string, options: {name: string?, parentId: string?}?) → VfsEntry`. Renames the entry with id, or moves it into the folder with parentId; returns it.
-- `static listVersionsById(_)` → `system/files.VFS.listVersionsById` — `listVersionsById(id: string) → List<FileVersion>`. The saved versions of the file with id, oldest first (see `listVersions`).
-- `static listVersions(_)` → `system/files.VFS.listVersions` — `listVersions(path: string) → List<FileVersion>`. The saved versions of the file at path, oldest first: each overwrite keeps the old contents.
-- `static readVersionById(_,_)` → `system/files.VFS.readVersionById` — `readVersionById(id: string, vid: num) → FileVersionRecord?`. One saved version of the file with id, with the record as it was; null if there is none.
-- `static restoreVersionById(_,_)` → `system/files.VFS.restoreVersionById` — `restoreVersionById(id: string, vid: num) → VfsEntry`. Puts a saved version back as the file's contents; returns the file.
-- `static deleteVersionById(_,_)` → `system/files.VFS.deleteVersionById` — `deleteVersionById(id: string, vid: num)`. Forgets one saved version of the file with id.
-- `static pathFor(_)` → `system/files.VFS.pathFor` — `pathFor(id: string) → string?`. The path of the entry with id now, or null if it is gone.
-- `static mkAlias(_,_)` → `system/files.VFS.mkAlias` — `mkAlias(path: string, target: string) → VfsEntry`. Creates an alias at path that opens target; returns it.
-- `static mkAlias(_,_,_)` → `system/files.VFS.mkAlias` — `mkAlias(path: string, target: string, extra: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}?) → VfsEntry`. Creates an alias at path that opens target; returns it.
-- `static resolveAlias(_)` → `system/files.VFS.resolveAlias` — `resolveAlias(path: string) → VfsEntry?`. The entry an alias at path finally leads to (path's own entry if it is no alias), or null if a link is missing.
-- `static resolveAlias(_,_)` → `system/files.VFS.resolveAlias` — `resolveAlias(path: string, limit: int?) → VfsEntry?`. The entry an alias at path finally leads to (path's own entry if it is no alias), or null if a link is missing.
-- `static uniqueName(_,_)` → `system/files.VFS.uniqueName` — `uniqueName(parent: string, base: string) → string`. base, or base with " (2)", " (3)"… before its extension: the first name not taken in the folder parent.
-- `static moveToTrash(_)` → `system/files.VFS.moveToTrash` — `moveToTrash(path: string) → string`. Moves the item at path to the Trash and returns its path there.
-- `static restoreFromTrash(_)` → `system/files.VFS.restoreFromTrash` — `restoreFromTrash(trashPath: string) → string`. Moves an item out of the Trash to where it was (beside it, if that name is taken); returns its path.
-- `static emptyTrash()` → `system/files.VFS.emptyTrash` — `emptyTrash()`. Deletes everything in the Trash for good.
-- `static appFolderIcon(_)` → `system/files.VFS.appFolderIcon` — `appFolderIcon(inside: string) → VfsIcon`. A folder icon with glyph inside it: how an app marks the folder it keeps its files in.
+- `static unmount(_)` → `system/files.Files.unmount` — `unmount(path: string)`. Ejects the removable volume mounted at path (a disc); its files stay stored.
+- `static isEjectable(_)` → `system/files.Files.isEjectable` — `isEjectable(path: string) → bool`. Whether path is a removable volume Eject would unmount (a mounted disc).
+- `static listMounts()` → `system/files.Files.listMounts` — `listMounts() → List<MountInfo>`. Every mounted volume: where it is, what stores it, and whether it can be written.
+- `static watch(_,_)` → `system/files.Files.watch` — `watch(prefix: string, fn: Fn(change)) → FileWatch`. Calls fn with each change to anything under prefix, until the watch is cancelled.
+- `static list(_)` → `system/files.Files.list` — `list(path: string) → List<FileEntry>`. The files and folders in the folder at path, as FileEntry values.
+- `static stat(_)` → `system/files.Files.stat` — `stat(path: string) → FileEntry?`. The entry at path, or null if nothing is there.
+- `static isUserReadOnly(_)` → `system/files.Files.isUserReadOnly` — `isUserReadOnly(path: string) → bool`. Whether Filer treats path as read-only for the user (system folders under /Home such as the Trash itself).
+- `static exists(_)` → `system/files.Files.exists` — `exists(path: string) → bool`. Whether a file or folder is at path.
+- `static isWritablePath(_)` → `system/files.Files.isWritablePath` — `isWritablePath(path: string) → bool`. Whether path can be written: it lies under a mount that accepts changes there.
+- `static isSharedPath(_)` → `system/files.Files.isSharedPath` — `isSharedPath(path: string) → bool`. Whether path is a folder this desktop shares with its neighbors on YoreNet.
+- `static read(_)` → `system/files.Files.read` — `read(path: string) → FileEntry`. The entry at path; aborts with `ENOENT: <path>` if nothing is there.
+- `static write(_,_)` → `system/files.Files.write` — `write(path: string, record: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → FileEntry`. Writes an entry to path and returns it as stored.
+- `static openWrite(_)` → `system/files.Files.openWrite` — `openWrite(path: string) → FileWriter`. Opens a file for writing piece by piece (created or emptied, or appended to), as a FileWriter.
+- `static openWrite(_,_)` → `system/files.Files.openWrite` — `openWrite(path: string, opts: {append: bool?, mime: string?, versioning: bool?, deferPersistence: bool?}?) → FileWriter`. Opens a file for writing piece by piece (created or emptied, or appended to), as a FileWriter.
+- `static storageQuotaShortfall(_)` → `system/files.Files.storageQuotaShortfall` — `storageQuotaShortfall(bytesNeeded: num) → string?`. null when bytesNeeded more bytes fit in the browser's storage, else why they do not.
+- `static mkdir(_)` → `system/files.Files.mkdir` — `mkdir(path: string) → FileEntry`. Creates the folder at path (its parent must exist) and returns it; a folder already there is kept.
+- `static mkdir(_,_)` → `system/files.Files.mkdir` — `mkdir(path: string, opts: {icon: {base: string, inside: string?}?}?) → FileEntry`. Creates the folder at path (its parent must exist) and returns it; a folder already there is kept.
+- `static patch(_,_)` → `system/files.Files.patch` — `patch(path: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → FileEntry`. Changes some of the fields of the entry at path and returns it.
+- `static patch(_,_,_)` → `system/files.Files.patch` — `patch(path: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}, opts: {bookkeeping: bool?}?) → FileEntry`. Changes some of the fields of the entry at path and returns it.
+- `static rename(_,_)` → `system/files.Files.rename` — `rename(srcPath: string, dstPath: string) → FileEntry`. Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
+- `static copy(_,_)` → `system/files.Files.copy` — `copy(srcPath: string, dstPath: string) → FileEntry`. Copies the file at srcPath to dstPath (across volumes too) and returns the copy.
+- `static move(_,_)` → `system/files.Files.move` — `move(srcPath: string, dstPath: string) → FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
+- `static readBlob(_)` → `system/files.Files.readBlob` — `readBlob(path: string) → bytes`. The raw bytes of the file at path, as a String of bytes, however the file stores them.
+- `static readText(_)` → `system/files.Files.readText` — `readText(path: string) → string`. The text of the file at path (a note, a `.txt`, a `.wren` script), decoded as UTF-8.
+- `static writeText(_,_)` → `system/files.Files.writeText` — `writeText(path: string, text: string) → FileEntry`. Writes text to path as a text file and returns the file's entry.
+- `static writeBlob(_,_)` → `system/files.Files.writeBlob` — `writeBlob(path: string, bytes: bytes) → FileEntry`. Writes raw bytes to path as a file and returns its entry; the kind is guessed from the extension.
+- `static readFork(_,_)` → `system/files.Files.readFork` — `readFork(path: string, name: string) → bytes?`. The named alternate stream of the file at path (a Mac resource fork is "rsrc"), or null.
+- `static readURL(_)` → `system/files.Files.readURL` — `readURL(path: string) → string`. A URL for the file at path that a picture or player can load, valid for a few minutes.
+- `static remove(_)` → `system/files.Files.remove` — `remove(path: string)`. Deletes the item at path for good, with its version history. Moving it to the Trash is kinder: `moveToTrash`.
+- `static statById(_)` → `system/files.Files.statById` — `statById(id: string) → FileEntry?`. The entry with id (it survives renames and moves), or null if it is gone.
+- `static readById(_)` → `system/files.Files.readById` — `readById(id: string) → FileEntry`. The entry with id; aborts with `ENOENT` if it is gone.
+- `static writeById(_,_)` → `system/files.Files.writeById` — `writeById(id: string, record: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → FileEntry`. Replaces the entry with id (wherever it now is) with record; returns it.
+- `static patchById(_,_)` → `system/files.Files.patchById` — `patchById(id: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → FileEntry`. Changes some fields of the entry with id; returns it.
+- `static removeById(_)` → `system/files.Files.removeById` — `removeById(id: string)`. Deletes the entry with id for good. Nothing happens if it is already gone.
+- `static renameById(_)` → `system/files.Files.renameById` — `renameById(id: string) → FileEntry`. Renames the entry with id, or moves it into the folder with parentId; returns it.
+- `static renameById(_,_)` → `system/files.Files.renameById` — `renameById(id: string, options: {name: string?, parentId: string?}?) → FileEntry`. Renames the entry with id, or moves it into the folder with parentId; returns it.
+- `static listVersionsById(_)` → `system/files.Files.listVersionsById` — `listVersionsById(id: string) → List<FileVersion>`. The saved versions of the file with id, oldest first (see `listVersions`).
+- `static listVersions(_)` → `system/files.Files.listVersions` — `listVersions(path: string) → List<FileVersion>`. The saved versions of the file at path, oldest first: each overwrite keeps the old contents.
+- `static readVersionById(_,_)` → `system/files.Files.readVersionById` — `readVersionById(id: string, vid: num) → FileVersionRecord?`. One saved version of the file with id, with the record as it was; null if there is none.
+- `static restoreVersionById(_,_)` → `system/files.Files.restoreVersionById` — `restoreVersionById(id: string, vid: num) → FileEntry`. Puts a saved version back as the file's contents; returns the file.
+- `static deleteVersionById(_,_)` → `system/files.Files.deleteVersionById` — `deleteVersionById(id: string, vid: num)`. Forgets one saved version of the file with id.
+- `static pathFor(_)` → `system/files.Files.pathFor` — `pathFor(id: string) → string?`. The path of the entry with id now, or null if it is gone.
+- `static mkAlias(_,_)` → `system/files.Files.mkAlias` — `mkAlias(path: string, target: string) → FileEntry`. Creates an alias at path that opens target; returns it.
+- `static mkAlias(_,_,_)` → `system/files.Files.mkAlias` — `mkAlias(path: string, target: string, extra: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}?) → FileEntry`. Creates an alias at path that opens target; returns it.
+- `static resolveAlias(_)` → `system/files.Files.resolveAlias` — `resolveAlias(path: string) → FileEntry?`. The entry an alias at path finally leads to (path's own entry if it is no alias), or null if a link is missing.
+- `static resolveAlias(_,_)` → `system/files.Files.resolveAlias` — `resolveAlias(path: string, limit: int?) → FileEntry?`. The entry an alias at path finally leads to (path's own entry if it is no alias), or null if a link is missing.
+- `static uniqueName(_,_)` → `system/files.Files.uniqueName` — `uniqueName(parent: string, base: string) → string`. base, or base with " (2)", " (3)"… before its extension: the first name not taken in the folder parent.
+- `static moveToTrash(_)` → `system/files.Files.moveToTrash` — `moveToTrash(path: string) → string`. Moves the item at path to the Trash and returns its path there.
+- `static restoreFromTrash(_)` → `system/files.Files.restoreFromTrash` — `restoreFromTrash(trashPath: string) → string`. Moves an item out of the Trash to where it was (beside it, if that name is taken); returns its path.
+- `static emptyTrash()` → `system/files.Files.emptyTrash` — `emptyTrash()`. Deletes everything in the Trash for good.
+- `static appFolderIcon(_)` → `system/files.Files.appFolderIcon` — `appFolderIcon(inside: string) → FileIcon`. A folder icon with glyph inside it: how an app marks the folder it keeps its files in.
 
 ## MountInfo (value, import "system/files")
 
@@ -226,9 +226,9 @@ One mounted volume, as listMounts reports it.
 - `backend` — `backend: string`. Its kind of storage ("user-fs", "static-fs", "net-fs", …).
 - `writable` — `writable: "yes" | "partial" | "no"`. Whether it can be written: every path, some paths, or none.
 
-## VfsChange (value, import "system/files")
+## FileChange (value, import "system/files")
 
-One change under a watched folder, as `VFS.watch` reports it.
+One change under a watched folder, as `Files.watch` reports it.
 
 - `path` — `path: string`. The path that changed.
 - `kind` — `kind: string?`. How: "remove", "move", "mount", "unmount"; absent for a write.
@@ -239,18 +239,18 @@ One change under a watched folder, as `VFS.watch` reports it.
 - `toId` — `toId: string?`. A move's id after it (the same file).
 - `bookkeeping` — `bookkeeping: bool?`. True when the write only stamps bookkeeping (Trash's originalPath), not new content: refresh a view, but the file did not change.
 
-## VfsWatch (class, import "system/files")
+## FileWatch (class, import "system/files")
 
-A watch `VFS.watch` started: cancel it to stop hearing changes.
+A watch `Files.watch` started: cancel it to stop hearing changes.
 
-- `active` → `system/files.VfsWatch.active` — `active: bool (read-only)`. Whether it still reports changes.
-- `cancel()` → `system/files.VfsWatch.cancel` — `cancel()`. Stops it for good.
+- `active` → `system/files.FileWatch.active` — `active: bool (read-only)`. Whether it still reports changes.
+- `cancel()` → `system/files.FileWatch.cancel` — `cancel()`. Stops it for good.
 
-## VfsEntry (value, import "system/files")
+## FileEntry (value, import "system/files")
 
 A file or folder on the desktop's filesystem, as VFS reports it.
 
-- `id` — `id: string?`. Its id: it survives renames and moves (VFS.statById).
+- `id` — `id: string?`. Its id: it survives renames and moves (Files.statById).
 - `parentId` — `parentId: string?`. Its folder's id.
 - `name` — `name: string?`. Its name, with any extension.
 - `type` — `type: string?`. Its kind: "folder", "note", "image", "music", "movie", "file", "alias", "app"…
@@ -259,7 +259,7 @@ A file or folder on the desktop's filesystem, as VFS reports it.
 - `modifiedAt` — `modifiedAt: num?`. When it last changed, in milliseconds since 1970.
 - `writable` — `writable: bool?`. Whether it can be changed.
 - `versioning` — `versioning: bool?`. Whether overwriting it keeps a version (false: no history).
-- `icon` — `icon: VfsIcon?`. Its icon, when it has its own (a folder an app made, a shortcut).
+- `icon` — `icon: FileIcon?`. Its icon, when it has its own (a folder an app made, a shortcut).
 - `target` — `target: string?`. An alias's target path.
 - `body` — `body: string?`. A note's text, or an image inline as a data URL.
 - `file` — `file: string?`. A seeded file's static asset URL.
@@ -273,23 +273,23 @@ A file or folder on the desktop's filesystem, as VFS reports it.
 - `hidden` — `hidden: bool?`. Present on former-label aliases: list() omits them, stat() still finds them.
 - `creator` — `creator: string?`. The app that made it ("script" for a script's).
 
-## VfsWriter (class, import "system/files")
+## FileWriter (class, import "system/files")
 
-A file being written piece by piece: VFS.openWrite made it.
+A file being written piece by piece: Files.openWrite made it.
 
-- `path` → `system/files.VfsWriter.path` — `path: string (read-only)`. The file's path.
-- `size` → `system/files.VfsWriter.size` — `size: num (read-only)`. Current logical byte length, including deferred mutations.
-- `write(_)` → `system/files.VfsWriter.write` — `write(data: bytes)`. Append bytes and persist (or buffer when deferPersistence is enabled).
-- `truncate(_)` → `system/files.VfsWriter.truncate` — `truncate(size: num)`. Shrink the file to `size` bytes (0 ≤ size ≤ current).
-- `flush()` → `system/files.VfsWriter.flush` — `flush()`. Persist buffered mutations, if any.
-- `close()` → `system/files.VfsWriter.close` — `close()`. Finish the writer. Further write/truncate reject.
-- `abort()` → `system/files.VfsWriter.abort` — `abort()`. Abandon the writer without deleting the partial file — resume later with `openWrite(path, { append: true })`. Same as close() for durability.
+- `path` → `system/files.FileWriter.path` — `path: string (read-only)`. The file's path.
+- `size` → `system/files.FileWriter.size` — `size: num (read-only)`. Current logical byte length, including deferred mutations.
+- `write(_)` → `system/files.FileWriter.write` — `write(data: bytes)`. Append bytes and persist (or buffer when deferPersistence is enabled).
+- `truncate(_)` → `system/files.FileWriter.truncate` — `truncate(size: num)`. Shrink the file to `size` bytes (0 ≤ size ≤ current).
+- `flush()` → `system/files.FileWriter.flush` — `flush()`. Persist buffered mutations, if any.
+- `close()` → `system/files.FileWriter.close` — `close()`. Finish the writer. Further write/truncate reject.
+- `abort()` → `system/files.FileWriter.abort` — `abort()`. Abandon the writer without deleting the partial file — resume later with `openWrite(path, { append: true })`. Same as close() for durability.
 
 ## FileVersion (value, import "system/files")
 
 One saved version of a file: its number, when it was saved, and its size.
 
-- `vid` — `vid: num`. The version's number (VFS.restoreVersionById takes it).
+- `vid` — `vid: num`. The version's number (Files.restoreVersionById takes it).
 - `ts` — `ts: num`. When it was saved, in milliseconds since 1970.
 - `size` — `size: num`. Its size in bytes.
 - `type` — `type: string?`. The file's type then.
@@ -298,13 +298,13 @@ One saved version of a file: its number, when it was saved, and its size.
 
 One saved version of a file, with the record as it was.
 
-- `vid` — `vid: num`. The version's number (VFS.restoreVersionById takes it).
+- `vid` — `vid: num`. The version's number (Files.restoreVersionById takes it).
 - `recordId` — `recordId: string`. The id of the file it is a version of.
 - `ts` — `ts: num`. When it was saved, in milliseconds since 1970.
 - `size` — `size: num`. Its size in bytes.
 - `snapshot` — `snapshot: StoredRecord`. The file's record as it was.
 
-## VfsIcon (value, import "system/files")
+## FileIcon (value, import "system/files")
 
 A file's or folder's icon: a glyph, with an optional second glyph inside it.
 
@@ -315,7 +315,7 @@ A file's or folder's icon: a glyph, with an optional second glyph inside it.
 
 A stored file's record as a version saved it: its fields, id and name included.
 
-- `id` — `id: string`. Its id: it survives renames and moves (VFS.statById).
+- `id` — `id: string`. Its id: it survives renames and moves (Files.statById).
 - `parentId` — `parentId: string?`. Its folder's id.
 - `name` — `name: string`. Its name, with any extension.
 - `type` — `type: string`. Its kind: "folder", "note", "image", "music", "movie", "file", "alias", "app"…
@@ -324,7 +324,7 @@ A stored file's record as a version saved it: its fields, id and name included.
 - `modifiedAt` — `modifiedAt: num`. When it last changed, in milliseconds since 1970.
 - `writable` — `writable: bool?`. Whether it can be changed.
 - `versioning` — `versioning: bool?`. Whether overwriting it keeps a version (false: no history).
-- `icon` — `icon: VfsIcon?`. Its icon, when it has its own (a folder an app made, a shortcut).
+- `icon` — `icon: FileIcon?`. Its icon, when it has its own (a folder an app made, a shortcut).
 - `target` — `target: string?`. An alias's target path.
 - `body` — `body: string?`. A note's text, or an image inline as a data URL.
 - `file` — `file: string?`. A seeded file's static asset URL.
@@ -388,29 +388,29 @@ Keeps a script's own values between runs: small settings, a high score, recent f
 - `static remove(_,_)` → `system/prefs.Prefs.remove` — `remove(app: string, key: string)`. Forgets the value stored under key for app.
 - `static keys(_)` → `system/prefs.Prefs.keys` — `keys(app: string) → List<string>`. The keys app has stored values under, sorted.
 
-## App (service, import "system/scripting/apps")
+## Apps (service, import "system/scripting/apps")
 
 Launches, arranges and controls other apps: the Standard Suite every app answers, and each app's own verbs.
 
-- `static list()` → `system/scripting/apps.App.list` — `list() → List<AppInfo>`. Every app on the desktop: id, label, kind, category, icon, and whether it is running.
-- `static exists(_)` → `system/scripting/apps.App.exists` — `exists(id: string) → bool`. Whether an app with this id is installed.
-- `static isRunning(_)` → `system/scripting/apps.App.isRunning` — `isRunning(id: string) → bool`. Whether the app is running now (a window open, a tray icon, a service).
-- `static launch(_)` → `system/scripting/apps.App.launch` — `launch(id: string)`. Starts the app: a windowed app shows its window; a wallpaper, screensaver or game starts.
-- `static activate(_)` → `system/scripting/apps.App.activate` — `activate(id: string)`. Launches the app if it is not running and brings a window of it to the front.
-- `static quit(_)` → `system/scripting/apps.App.quit` — `quit(id: string)`. Asks the app to quit, as its Quit menu would: it may ask to save first.
-- `static kill(_)` → `system/scripting/apps.App.kill` — `kill(id: string)`. Ends the app at once, without asking it to save.
-- `static show(_)` → `system/scripting/apps.App.show` — `show(id: string)`. Shows the app's windows (a windowed app only: others abort with KIND_MISMATCH).
-- `static hide(_)` → `system/scripting/apps.App.hide` — `hide(id: string)`. Hides the app's windows without quitting it (a windowed app only).
-- `static isVisible(_)` → `system/scripting/apps.App.isVisible` — `isVisible(id: string) → bool`. Whether a window of the app shows (a wallpaper, screensaver or game: whether it runs).
-- `static windows(_)` → `system/scripting/apps.App.windows` — `windows(id: string) → List<Win>`. The app's open windows, as Win handles (none for a wallpaper, screensaver or game).
-- `static windowCount(_)` → `system/scripting/apps.App.windowCount` — `windowCount(id: string) → int`. How many windows the app has open.
-- `static tell(_,_)` → `system/scripting/apps.App.tell` — `tell(id: string, verb: string) → any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
-- `static tell(_,_,_)` → `system/scripting/apps.App.tell` — `tell(id: string, verb: string, args: any?) → any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
-- `static tell(_,_,_,_)` → `system/scripting/apps.App.tell` — `tell(id: string, verb: string, args: any?, options: {timeout: num?, window: string?}?) → any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
+- `static list()` → `system/scripting/apps.Apps.list` — `list() → List<AppInfo>`. Every app on the desktop: id, label, kind, category, icon, and whether it is running.
+- `static exists(_)` → `system/scripting/apps.Apps.exists` — `exists(id: string) → bool`. Whether an app with this id is installed.
+- `static isRunning(_)` → `system/scripting/apps.Apps.isRunning` — `isRunning(id: string) → bool`. Whether the app is running now (a window open, a tray icon, a service).
+- `static launch(_)` → `system/scripting/apps.Apps.launch` — `launch(id: string)`. Starts the app: a windowed app shows its window; a wallpaper, screensaver or game starts.
+- `static activate(_)` → `system/scripting/apps.Apps.activate` — `activate(id: string)`. Launches the app if it is not running and brings a window of it to the front.
+- `static quit(_)` → `system/scripting/apps.Apps.quit` — `quit(id: string)`. Asks the app to quit, as its Quit menu would: it may ask to save first.
+- `static kill(_)` → `system/scripting/apps.Apps.kill` — `kill(id: string)`. Ends the app at once, without asking it to save.
+- `static show(_)` → `system/scripting/apps.Apps.show` — `show(id: string)`. Shows the app's windows (a windowed app only: others abort with KIND_MISMATCH).
+- `static hide(_)` → `system/scripting/apps.Apps.hide` — `hide(id: string)`. Hides the app's windows without quitting it (a windowed app only).
+- `static isVisible(_)` → `system/scripting/apps.Apps.isVisible` — `isVisible(id: string) → bool`. Whether a window of the app shows (a wallpaper, screensaver or game: whether it runs).
+- `static windows(_)` → `system/scripting/apps.Apps.windows` — `windows(id: string) → List<AppWindow>`. The app's open windows, as AppWindow handles (none for a wallpaper, screensaver or game).
+- `static windowCount(_)` → `system/scripting/apps.Apps.windowCount` — `windowCount(id: string) → int`. How many windows the app has open.
+- `static tell(_,_)` → `system/scripting/apps.Apps.tell` — `tell(id: string, verb: string) → any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
+- `static tell(_,_,_)` → `system/scripting/apps.Apps.tell` — `tell(id: string, verb: string, args: any?) → any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
+- `static tell(_,_,_,_)` → `system/scripting/apps.Apps.tell` — `tell(id: string, verb: string, args: any?, options: {timeout: num?, window: string?}?) → any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
 
 ## AppInfo (value, import "system/scripting/apps")
 
-One app on the desktop, as `App.list` reports it.
+One app on the desktop, as `Apps.list` reports it.
 
 - `id` — `id: string`. Its id (`calc`).
 - `label` — `label: string`. Its name as the Start menu shows it (`Calculator`).
@@ -419,24 +419,24 @@ One app on the desktop, as `App.list` reports it.
 - `icon` — `icon: string?`. Its icon's `px-*` class, if it has one.
 - `isRunning` — `isRunning: bool`. Whether it is running now.
 
-## Win (class, import "system/scripting/apps")
+## AppWindow (class, import "system/scripting/apps")
 
-One window of an app, as App.windows hands it over: read where it is, move it, close it.
+One window of an app, as Apps.windows hands it over: read where it is, move it, close it.
 
-- `app` → `system/scripting/apps.Win.app` — `app: string (read-only)`. The id of the app it belongs to.
-- `id` → `system/scripting/apps.Win.id` — `id: string (read-only)`. Its id, stable while it is open.
-- `label` → `system/scripting/apps.Win.label` — `label: string (read-only)`. Its title.
-- `group` → `system/scripting/apps.Win.group` — `group: string? (read-only)`. Its group, shared by the windows of one app cluster; null when it has none.
-- `minimized` → `system/scripting/apps.Win.minimized` — `minimized: bool (read-only)`. Whether it is minimized.
-- `focused` → `system/scripting/apps.Win.focused` — `focused: bool (read-only)`. Whether it is the active window.
-- `bounds` → `system/scripting/apps.Win.bounds` — `bounds: List<num> (read-only)`. Where it is: [left, top, width, height] in pixels.
-- `refresh()` → `system/scripting/apps.Win.refresh` — `refresh()`. Reads its properties again, now.
-- `setTitle(_)` → `system/scripting/apps.Win.setTitle` — `setTitle(title: string)`. Changes its title.
-- `setBounds(_)` → `system/scripting/apps.Win.setBounds` — `setBounds(bounds: List<num>)`. Moves and sizes it: [left, top, width, height] in pixels (kept on screen).
-- `close()` → `system/scripting/apps.Win.close` — `close()`. Closes it, as its close box would (the app may ask to save).
-- `focus()` → `system/scripting/apps.Win.focus` — `focus()`. Brings it to the front and makes it the active window.
-- `minimize()` → `system/scripting/apps.Win.minimize` — `minimize()`. Minimizes it.
-- `restore()` → `system/scripting/apps.Win.restore` — `restore()`. Restores it from minimized and raises it.
+- `app` → `system/scripting/apps.AppWindow.app` — `app: string (read-only)`. The id of the app it belongs to.
+- `id` → `system/scripting/apps.AppWindow.id` — `id: string (read-only)`. Its id, stable while it is open.
+- `label` → `system/scripting/apps.AppWindow.label` — `label: string (read-only)`. Its title.
+- `group` → `system/scripting/apps.AppWindow.group` — `group: string? (read-only)`. Its group, shared by the windows of one app cluster; null when it has none.
+- `minimized` → `system/scripting/apps.AppWindow.minimized` — `minimized: bool (read-only)`. Whether it is minimized.
+- `focused` → `system/scripting/apps.AppWindow.focused` — `focused: bool (read-only)`. Whether it is the active window.
+- `bounds` → `system/scripting/apps.AppWindow.bounds` — `bounds: List<num> (read-only)`. Where it is: [left, top, width, height] in pixels.
+- `refresh()` → `system/scripting/apps.AppWindow.refresh` — `refresh()`. Reads its properties again, now.
+- `setTitle(_)` → `system/scripting/apps.AppWindow.setTitle` — `setTitle(title: string)`. Changes its title.
+- `setBounds(_)` → `system/scripting/apps.AppWindow.setBounds` — `setBounds(bounds: List<num>)`. Moves and sizes it: [left, top, width, height] in pixels (kept on screen).
+- `close()` → `system/scripting/apps.AppWindow.close` — `close()`. Closes it, as its close box would (the app may ask to save).
+- `focus()` → `system/scripting/apps.AppWindow.focus` — `focus()`. Brings it to the front and makes it the active window.
+- `minimize()` → `system/scripting/apps.AppWindow.minimize` — `minimize()`. Minimizes it.
+- `restore()` → `system/scripting/apps.AppWindow.restore` — `restore()`. Restores it from minimized and raises it.
 
 ## Bus (service, import "system/scripting/bus")
 

@@ -15,7 +15,7 @@ beforeAll(async () => {
   library = await loadWrenLibrary((path) => Bun.file(join(ROOT, path)).text(), {});
 });
 
-const SOURCE = `import "system/files" for VFS
+const SOURCE = `import "system/files" for Files
 import "std/json" for JSON
 
 class Contact {
@@ -33,7 +33,7 @@ class Contact {
 
 var Contact2 = Contact.new("Ada")
 var contact = Contact.new("Grace")
-var list = VFS.list("/Home")
+var list = Files.list("/Home")
 System.print(contact.fullName)
 System.print(JSON.stringify(Contact.made))
 {
@@ -75,7 +75,7 @@ describe("classification", () => {
   test("an import's module path and the class it brings in", () => {
     expect(onLine(SOURCE, tokens, 'import "system/files"')).toEqual([
       '"system/files" module imported',
-      "VFS class library binding imported",
+      "Files class library binding imported",
     ]);
     // A hand-written library module: imported, not a binding.
     expect(onLine(SOURCE, tokens, 'import "std/json"')).toEqual([
@@ -147,9 +147,9 @@ describe("classification", () => {
       "print method static library",
       "Contact variable",
     ]);
-    expect(onLine(SOURCE, tokens, "VFS.list")).toEqual([
+    expect(onLine(SOURCE, tokens, "Files.list")).toEqual([
       "list variable declaration",
-      "VFS class library binding imported",
+      "Files class library binding imported",
       "list method static library binding",
     ]);
   });

@@ -16,7 +16,7 @@
 // plumbing (`_` names: "main" is every script's module too); Host.callJSON
 // and the bindings use JSON_, programs `import "std/json" for JSON`.
 
-// A generated binding value (a VfsIcon, a Font) descends from Value_ and
+// A generated binding value (a FileIcon, a Font) descends from Value_ and
 // keeps its fields in toMap_; JSON writes it as those fields, so a value
 // can ride inside a Map a script hands the host.
 class Value_ {}
@@ -88,7 +88,7 @@ class JsonStringifier_ {
       return "{" + substrings.join(",") + "}"
 
     } else if (obj is Value_) {
-      // A generated value (a VfsIcon, a Font): its fields.
+      // A generated value (a FileIcon, a Font): its fields.
       return stringify(obj.toMap_)
     }
   }

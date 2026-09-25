@@ -95,7 +95,7 @@ class Ensure {}
 //! Module variable is already defined
 ```
 
-Everything else in the library (`JSON`, `VFS`, `Dialog`, `Time`, `App`…) is
+Everything else in the library (`JSON`, `Files`, `Dialog`, `Time`, `Apps`…) is
 reached with `import`, so its name is only taken in a module that imports
 it, and `import … for Time as Clock` gives it another name there.
 

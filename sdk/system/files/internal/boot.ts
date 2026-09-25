@@ -8,14 +8,14 @@
 // generator (.claude/rules/wren.md § One public API).
 
 import { userFS } from "./user-fs.ts";
-import { appFolderIcon, list, mkdir, move, remove, stat, type VfsIcon } from "../../files.ts";
+import { appFolderIcon, list, mkdir, move, remove, stat, type FileIcon } from "../../files.ts";
 
 // Always go through mkdir (which routes to the backend's idempotent
 // mkdir). Gating on stat() would skip mkdir for synthetic intermediate
 // folders that the dispatcher reports as existing even though the
 // backend has no record for them, leaving subsequent ensureFolder calls
 // on children to ENOENT on the missing parent in the backend.
-async function ensureFolder(path: string, opts?: { icon?: VfsIcon }) {
+async function ensureFolder(path: string, opts?: { icon?: FileIcon }) {
   await mkdir(path, opts);
 }
 

@@ -13,7 +13,7 @@
  * n.done("Finished")
  * ```
  *
- * @wren-service Notify
+ * @wren-service
  */
 import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 // Shared transient desktop notifications. The complete surface is ordinary

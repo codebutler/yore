@@ -7,7 +7,7 @@
 // finishing an interpret, by calling a host method (it is parked until the
 // reply), and by stopping in the debugger. Each of those ends the stretch;
 // the next one starts a fresh budget. So a script parked in `Dialog.prompt`
-// or `Timer.sleep`, an animation loop that sleeps every frame, and a program
+// or `Timers.sleep`, an animation loop that sleeps every frame, and a program
 // stopped at a breakpoint are never flagged, while `while (true) {}` is.
 //
 // The clock lives on the page, not in the VM: the worker cannot run a timer

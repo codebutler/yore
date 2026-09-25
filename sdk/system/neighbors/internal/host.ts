@@ -17,7 +17,7 @@ import {
   write as vfsWrite,
   isWritablePath,
   watch as vfsWatch,
-  type VfsWatch,
+  type FileWatch,
 } from "../../files.ts";
 import {
   KIND_LIST,
@@ -57,7 +57,7 @@ type HostResp = { ok: true; data: unknown } | { ok: false; error: string };
 
 // A userFS record as returned by vfs stat/list (see sdk/system/files/internal/user-fs.js's
 // "Record shape" comment) — only the fields this module reads/forwards.
-interface VfsEntry {
+interface FileEntry {
   name: string;
   type: string;
   path: string;
@@ -83,7 +83,7 @@ const watches = new WatchTable();
 const coalescer = new EventCoalescer(EVT_DEBOUNCE_MS, (peerId, dir, kind) => {
   getActions()?.sendEvt({ v: PROTOCOL_VERSION, t: "chg", dir, kind }, peerTarget(peerId));
 });
-let unsubVfs: VfsWatch | null = null;
+let unsubVfs: FileWatch | null = null;
 let unsubLeave: (() => void) | null = null;
 let unsubEnabled: (() => void) | null = null;
 let unsubShared: (() => void) | null = null;
@@ -231,7 +231,7 @@ function sharedParentOf(remotePath: string, shared: SharedPaths) {
   return null;
 }
 
-function sanitizeEntry(e: VfsEntry, prefixLen: number): SanitizedEntry {
+function sanitizeEntry(e: FileEntry, prefixLen: number): SanitizedEntry {
   // Strip local-only fields; convert local path back to remote-relative.
   // prefixLen is HOME.length so paths under /Home become /...
   const out: SanitizedEntry = {
@@ -251,7 +251,7 @@ async function doList(remotePath: string, shared: SharedPaths): Promise<HostResp
     const out: SanitizedEntry[] = [];
     for (const sp of shared) {
       try {
-        const s = (await vfsStat(toLocal(sp))) as VfsEntry | null;
+        const s = (await vfsStat(toLocal(sp))) as FileEntry | null;
         if (s && s.type === "folder") out.push(sanitizeEntry(s, HOME.length));
       } catch {
         /* skip missing */
@@ -260,9 +260,9 @@ async function doList(remotePath: string, shared: SharedPaths): Promise<HostResp
     return { ok: true, data: out };
   }
   if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
-  let entries: VfsEntry[];
+  let entries: FileEntry[];
   try {
-    entries = (await vfsList(toLocal(remotePath))) as VfsEntry[];
+    entries = (await vfsList(toLocal(remotePath))) as FileEntry[];
   } catch {
     return { ok: false, error: "ENOENT" };
   }
@@ -274,9 +274,9 @@ async function doStat(remotePath: string, shared: SharedPaths): Promise<HostResp
     return { ok: true, data: { name: "", type: "folder", path: "/", modifiedAt: 0 } };
   }
   if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
-  let s: VfsEntry | null;
+  let s: FileEntry | null;
   try {
-    s = (await vfsStat(toLocal(remotePath))) as VfsEntry | null;
+    s = (await vfsStat(toLocal(remotePath))) as FileEntry | null;
   } catch {
     return { ok: false, error: "ENOENT" };
   }
@@ -286,9 +286,9 @@ async function doStat(remotePath: string, shared: SharedPaths): Promise<HostResp
 
 async function doRead(remotePath: string, shared: SharedPaths): Promise<HostResp> {
   if (!isVisible(remotePath, shared)) return { ok: false, error: "ENOENT" };
-  let s: VfsEntry | null;
+  let s: FileEntry | null;
   try {
-    s = (await vfsStat(toLocal(remotePath))) as VfsEntry | null;
+    s = (await vfsStat(toLocal(remotePath))) as FileEntry | null;
   } catch {
     return { ok: false, error: "ENOENT" };
   }

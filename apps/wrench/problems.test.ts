@@ -116,21 +116,21 @@ describe("Wrench problems", () => {
   });
 
   test("a wrong number of arguments to a control's event and a library method", () => {
-    const code = `import "std/timers" for Timer
+    const code = `import "std/timers" for Timers
 class Form1 is Form {
   go() {
     button1.onClick(1, 2)
-    Timer.every(10)
+    Timers.every(10)
   }
 }
 `;
     expect(problems(form(code))).toEqual([
       "4:13 error wrong-arity Button.onClick takes 1 argument, not 2.",
-      "5:11 error wrong-arity Timer.every takes 2 arguments, not 1.",
+      "5:12 error wrong-arity Timers.every takes 2 arguments, not 1.",
     ]);
-    // Without the import, Timer is not in scope: an error with its fix.
+    // Without the import, Timers is not in scope: an error with its fix.
     expect(problems(form(code.slice(code.indexOf("\n") + 1)))).toContain(
-      '4:5 error not-imported Timer is in module "std/timers": add import "std/timers" for Timer.',
+      '4:5 error not-imported Timers is in module "std/timers": add import "std/timers" for Timers.',
     );
   });
 });

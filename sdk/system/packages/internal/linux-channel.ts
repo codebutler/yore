@@ -289,7 +289,7 @@ export async function ensureLinuxImage(
   // resolveLinuxChannel. Without this, production calls (no args) have
   // deps.stat === undefined and offline boot can never recover.
   // The module satisfies LinuxVfs at runtime; the cast bridges the vfs
-  // module's optional-field VfsEntry to the narrower DiscRecord shape.
+  // module's optional-field FileEntry to the narrower DiscRecord shape.
   const vfs: LinuxVfs = deps.vfs || ((await import("../../files.ts")) as unknown as LinuxVfs);
   const resolve = deps._resolve || resolveLinuxChannel;
   const fetchImpl = deps.fetchImpl || fetch;

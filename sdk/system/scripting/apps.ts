@@ -2,10 +2,10 @@
  * Launches, arranges and controls other apps: the Standard Suite every app answers, and each app's own verbs.
  *
  * Apps are named by their id, a short lowercase name such as `calc`,
- * `text` or `mail`; `App.list()` shows every one. The Standard Suite —
+ * `text` or `mail`; `Apps.list()` shows every one. The Standard Suite —
  * `launch`, `activate`, `quit`, `kill`, `show`, `hide`, `isVisible`,
  * `isRunning`, `windows`, `windowCount` — works on every app. An app's own
- * verbs (Calc's `press`, Mail's `compose`) are called with `App.tell`; the
+ * verbs (Calc's `press`, Mail's `compose`) are called with `Apps.tell`; the
  * Scripting Reference lists them. Each call waits for the app.
  *
  * **Permission.** The first time a script tries to control an app (launch
@@ -21,12 +21,12 @@
  *
  * @example
  * ```wren
- * import "system/scripting/apps" for App
- * if (!App.isRunning("calc")) App.launch("calc")
- * System.print(App.windowCount("calc")) //> 1
+ * import "system/scripting/apps" for Apps
+ * if (!Apps.isRunning("calc")) Apps.launch("calc")
+ * System.print(Apps.windowCount("calc")) //> 1
  * ```
  *
- * @wren-service App
+ * @wren-service
  */
 
 import type { JsonValue } from "../../std/json-value.ts";
@@ -50,7 +50,7 @@ export interface TellOptions {
   readonly signal?: AbortSignal;
 }
 
-/** One app on the desktop, as `App.list` reports it. */
+/** One app on the desktop, as `Apps.list` reports it. */
 export interface AppInfo {
   /** Its id (`calc`). */
   readonly id: string;
@@ -122,8 +122,8 @@ const json = (value: unknown): JsonValue => (value ?? null) as JsonValue;
  *
  * @example
  * ```wren
- * import "system/scripting/apps" for App
- * for (a in App.list()) if (a.id == "calc") System.print(a.label) //> Calculator
+ * import "system/scripting/apps" for Apps
+ * for (a in Apps.list()) if (a.id == "calc") System.print(a.label) //> Calculator
  * ```
  */
 export async function list(): Promise<AppInfo[]> {
@@ -176,12 +176,12 @@ export async function isVisible(id: string): Promise<boolean> {
 }
 
 /**
- * The app's open windows, as Win handles (none for a wallpaper, screensaver or game).
+ * The app's open windows, as AppWindow handles (none for a wallpaper, screensaver or game).
  *
  * @example
  * ```wren
- * import "system/scripting/apps" for App
- * for (w in App.windows("calc")) System.print(w.label) //> Calculator
+ * import "system/scripting/apps" for Apps
+ * for (w in Apps.windows("calc")) System.print(w.label) //> Calculator
  * ```
  */
 export async function windows(id: string): Promise<AppWindow[]> {
@@ -207,8 +207,8 @@ export async function windowCount(id: string): Promise<number> {
  *
  * @example
  * ```wren
- * import "system/scripting/apps" for App
- * var fiber = Fiber.new { App.tell("calc", "press", {"key": "7"}) }
+ * import "system/scripting/apps" for Apps
+ * var fiber = Fiber.new { Apps.tell("calc", "press", {"key": "7"}) }
  * fiber.try()
  * if (fiber.error != null) System.print("Couldn't use Calc: %(fiber.error)")
  * ```
@@ -228,7 +228,7 @@ export async function tell(
 
 // ── Windows ──────────────────────────────────────────────────────────────
 
-/** One Win per window a script has been handed, so identity survives. */
+/** One AppWindow per window a script has been handed, so identity survives. */
 const windowObjects = new Map<string, AppWindow>();
 
 /** Makes or refreshes a Win: assigned by AppWindow's static block, the
@@ -236,7 +236,7 @@ const windowObjects = new Map<string, AppWindow>();
 let windowFor: (snapshot: WindowSnapshot) => AppWindow;
 
 /**
- * One window of an app, as App.windows hands it over: read where it is, move it, close it.
+ * One window of an app, as Apps.windows hands it over: read where it is, move it, close it.
  *
  * Its properties are as of when it was handed over (or last refreshed):
  * `refresh()` reads them again. A window closed since aborts the next
@@ -244,13 +244,11 @@ let windowFor: (snapshot: WindowSnapshot) => AppWindow;
  *
  * @example
  * ```wren
- * import "system/scripting/apps" for App
- * var w = App.windows("calc")[0]
+ * import "system/scripting/apps" for Apps
+ * var w = Apps.windows("calc")[0]
  * w.setBounds([40, 40, 300, 400])
  * System.print(w.bounds) //> [40, 40, 300, 400]
  * ```
- *
- * @wren-name Win
  */
 export class AppWindow {
   #snapshot: WindowSnapshot;

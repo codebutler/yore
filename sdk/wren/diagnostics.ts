@@ -19,7 +19,7 @@ import type { CodeEditorDiagnostic } from "../gui/toolkit.ts";
 // (sdk/wren/source-lines.ts): the user's source is "main", the stdlib/host
 // bootstrap is "stdlib". The innermost "main" frame is where the user's code
 // was when it failed — the failing line itself, or the call into the library
-// that raised (`VFS.read` rejecting, `App.launch(42)` failing validation).
+// that raised (`Files.read` rejecting, `Apps.launch(42)` failing validation).
 
 export const WREN_ERROR_COMPILE = 0;
 export const WREN_ERROR_RUNTIME = 1;

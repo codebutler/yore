@@ -5,7 +5,7 @@
 // numbers its lines from 1. So a stack frame at `main:13` is either line 13
 // of the user's script or line 13 of the bootstrap, and a frame's function
 // name can't break the tie either (Wren reports `read(_)` for both
-// `VFS.read` and a user's own `static read(_)`).
+// `Files.read` and a user's own `static read(_)`).
 //
 // The ranges are made disjoint instead. The bootstrap occupies the first
 // `bootstrap` lines. Each caller interpret is then compiled after its own

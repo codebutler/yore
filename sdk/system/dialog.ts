@@ -28,7 +28,7 @@
  * if (name != null) Dialog.alert("Hello, %(name)!", {"title": "Greetings"})
  * ```
  *
- * @wren-service Dialog
+ * @wren-service
  */
 
 import { Color } from "../std/color.ts";

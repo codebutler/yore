@@ -4,9 +4,9 @@
 import { defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
-export const VfsIcon = defineValue("VfsIcon", {
+export const FileIcon = defineValue("FileIcon", {
   module: "system/files",
-  wire: "system/files.VfsIcon",
+  wire: "system/files.FileIcon",
   description: "A file's or folder's icon: a glyph, with an optional second glyph inside it.",
   docs: '`{"base": "px-folder", "inside": "px-mail"}` is a folder with a letter\nin it, the icon Mail\'s folder wears; `{"base": "px-file-text"}` is one\nglyph. Glyph names are the `px-*` icon names.',
   fields: { base: t.string, inside: t.optional(t.string) },

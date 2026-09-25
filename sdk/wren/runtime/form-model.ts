@@ -284,7 +284,8 @@ export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   "String",
   "System",
   // pc's Wren stdlib (every class its bootstrap declares)
-  "App",
+  "AppWindow",
+  "Apps",
   "ArgumentError",
   "Bus",
   "BusDispatch_",
@@ -294,6 +295,7 @@ export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   "Dialog",
   "Ensure",
   "Error",
+  "Files",
   "FolderAction",
   "FolderActionHandle_",
   "Font",
@@ -307,11 +309,9 @@ export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   "Refs_",
   "Runtime",
   "Time",
-  "Timer",
   "TimerHandle",
+  "Timers",
   "Token",
-  "VFS",
-  "Win",
 ]);
 
 /** Names the rest of a project already uses → what uses each ("the form

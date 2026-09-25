@@ -40,13 +40,13 @@ forms:
     menus: []
     code: |
       import "std/color" for Color
-      import "std/timers" for Timer
+      import "std/timers" for Timers
       import "std/time" for Date
 
       class AnalogClock is Form {
         // A timer asks the face to repaint once a second; Paint draws it all.
         Form_Load() {
-          Timer.every(1000) { face.refresh() }
+          Timers.every(1000) { face.refresh() }
         }
 
         face_Paint() {

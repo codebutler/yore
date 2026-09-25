@@ -164,7 +164,7 @@ describe("Bill Splitter", () => {
 });
 
 describe("Stopwatch", () => {
-  test("Start runs a Timer.every, each tick counts a tenth, Reset zeroes", async () => {
+  test("Start runs a Timers.every, each tick counts a tenth, Reset zeroes", async () => {
     const sample = await run(load("stopwatch.wrench"));
     expect(sample.get("startButton", "default")).toBe(true);
     expect(sample.get("resetButton", "cancel")).toBe(true);
@@ -185,7 +185,7 @@ describe("Stopwatch", () => {
 });
 
 describe("Reaction Test", () => {
-  test("a Timer.after turns the light green; mouse and key events carry their values", async () => {
+  test("a Timers.after turns the light green; mouse and key events carry their values", async () => {
     const sample = await run(load("reaction-test.wrench"));
     // Reacting before green is too soon (and cancels the timer).
     await sample.fire("startButton", "Click");
@@ -217,7 +217,7 @@ describe("Reaction Test", () => {
 });
 
 describe("Countdown", () => {
-  test("Dialog.prompt sets the count, Timer.every counts down, Dialog.show's answer goes again", async () => {
+  test("Dialog.prompt sets the count, Timers.every counts down, Dialog.show's answer goes again", async () => {
     const sample = await run(load("countdown.wrench"), {
       answers: ["2", "Again", "abc", null, null],
     });
@@ -349,7 +349,7 @@ describe("Analog Clock", () => {
     expect(second.color).toBe("#ff0000");
     expect(Math.round(second.to[0])).toBe(120);
     expect(second.to[1]).toBeGreaterThan(200);
-    // Form_Load's Timer.every asks the PictureBox to repaint once a second.
+    // Form_Load's Timers.every asks the PictureBox to repaint once a second.
     const [tick] = sample.timers();
     expect(tick).toMatchObject({ kind: "every", ms: 1000, enabled: true, formId: "f_1" });
     expect(await sample.tick(tick!.id)).toBe(0);

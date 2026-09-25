@@ -32,9 +32,9 @@ describe("library", () => {
       "String",
       "Fiber",
       "Sequence",
-      "VFS",
+      "Files",
       "Dialog",
-      "Timer",
+      "Timers",
       "JSON",
       "Calc",
     ])
@@ -47,7 +47,7 @@ describe("library", () => {
       isStatic: true,
     });
     // A binding's return types come from its descriptor.
-    const every = library.classes.get("Timer")!.members.find((m) => m.name === "every");
+    const every = library.classes.get("Timers")!.members.find((m) => m.name === "every");
     expect(every?.returns).toEqual({ className: "TimerHandle" });
   });
   test("helpers", () => {
@@ -70,7 +70,7 @@ var g = Greeter.new("Ada")
 g.greet()
 var words = "a b".split(" ")
 for (w in words) System.print(w.trim())
-Timer.every(1000) {|t| t.cancel() }
+Timers.every(1000) {|t| t.cancel() }
 `;
 
 describe("a plain script (Scribe's shape: files only)", () => {
@@ -109,9 +109,9 @@ describe("a plain script (Scribe's shape: files only)", () => {
       line: 12,
       col: 6,
     });
-    expect(s.definition("main", "Timer.every", { line: 13, col: 7 })).toMatchObject({
+    expect(s.definition("main", "Timers.every", { line: 13, col: 7 })).toMatchObject({
       kind: "declaration",
-      className: "Timer",
+      className: "Timers",
       member: "every",
     });
   });
@@ -144,7 +144,7 @@ describe("a plain script (Scribe's shape: files only)", () => {
     expect(completionSymbolsAt(scope, 10).some((s) => s.name === "w")).toBe(false);
     // Core and desktop classes complete, and so do their statics.
     expect(completionMembersAt(scope, ["List"], 10)?.map((m) => m.name)).toContain("filled");
-    expect(completionMembersAt(scope, ["VFS"], 10)?.map((m) => m.name)).toContain("read");
+    expect(completionMembersAt(scope, ["Files"], 10)?.map((m) => m.name)).toContain("read");
   });
 
   test("declarations: read-only Wren for a library class, none for the user's", () => {

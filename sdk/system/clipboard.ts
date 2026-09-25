@@ -20,7 +20,7 @@
  * System.print(Clipboard.read()) //> "quoted"
  * ```
  *
- * @wren-service Clipboard
+ * @wren-service
  */
 
 import { isInternalUrl, toExternalLink } from "./urls.ts";

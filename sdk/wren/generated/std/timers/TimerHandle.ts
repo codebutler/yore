@@ -8,8 +8,8 @@ export const TimerHandle = defineClass("TimerHandle", {
   module: "std/timers",
   wire: "std/timers.TimerHandle",
   description:
-    "A timer `Timer.every` or `Timer.after` made: pause it, change its pace, or cancel it.",
-  docs: '```wren\nimport "std/timers" for Timer\nvar t = Timer.every(1000) { System.print("tick") }\nt.enabled = false\nt.interval = 250\nSystem.print(t.interval) //> 250\nt.cancel()\nSystem.print(t.enabled) //> false\n```',
+    "A timer `Timers.every` or `Timers.after` made: pause it, change its pace, or cancel it.",
+  docs: '```wren\nimport "std/timers" for Timers\nvar t = Timers.every(1000) { System.print("tick") }\nt.enabled = false\nt.interval = 250\nSystem.print(t.interval) //> 250\nt.cancel()\nSystem.print(t.enabled) //> false\n```',
   props: {
     interval: prop(t.num, "Its milliseconds. Setting it starts the wait again from now."),
     enabled: prop(
@@ -19,7 +19,7 @@ export const TimerHandle = defineClass("TimerHandle", {
   },
   methods: {
     cancel: method({}, t.void, "Stops it for good.", {
-      docs: "A cancelled `Timer.after` never runs; a cancelled `Timer.every` never\nticks again.",
+      docs: "A cancelled `Timers.after` never runs; a cancelled `Timers.every` never\nticks again.",
     }),
   },
 });

@@ -12,7 +12,7 @@
  * if (path != null) System.print(path.startsWith("/")) //> true
  * ```
  *
- * @wren-service FilePicker
+ * @wren-service
  */
 import type { Window } from "../../../gui/toolkit.ts";
 // Reusable file / directory picker dialog. Built on customDialog so it
@@ -154,7 +154,7 @@ export interface SaveFileOptions {
 /**
  * The desktop's Save As picker; returns the path to write to, or null.
  *
- * It only chooses the path: write the file yourself (VFS.write).
+ * It only chooses the path: write the file yourself (Files.write).
  *
  * @example
  * ```wren

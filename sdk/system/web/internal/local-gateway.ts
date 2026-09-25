@@ -25,7 +25,7 @@ export interface LocalFileResponse {
   body: string | Uint8Array;
 }
 
-type VfsEntry = {
+type FileEntry = {
   type?: string;
   path?: string;
   name?: string;
@@ -61,9 +61,9 @@ export async function serveLocalFileRequest(opts: {
   }
 
   const vfsPath = vfsPathFromRequestPath(opts.path);
-  let entry: VfsEntry | null = null;
+  let entry: FileEntry | null = null;
   try {
-    entry = ((await resolveAlias(vfsPath)) ?? (await vfsStat(vfsPath))) as VfsEntry | null;
+    entry = ((await resolveAlias(vfsPath)) ?? (await vfsStat(vfsPath))) as FileEntry | null;
   } catch {
     entry = null;
   }
@@ -106,7 +106,7 @@ export async function serveLocalFileRequest(opts: {
 }
 
 async function servePage(
-  entry: VfsEntry,
+  entry: FileEntry,
   opts: {
     method: string;
     path: string;
@@ -162,10 +162,10 @@ function looksLikeFullHtmlDocument(text: string): boolean {
   return /^\s*<(!doctype\b|html\b)/i.test(String(text || ""));
 }
 
-async function resolveLocalHome(folderPath: string): Promise<VfsEntry | null> {
-  let entries: VfsEntry[] = [];
+async function resolveLocalHome(folderPath: string): Promise<FileEntry | null> {
+  let entries: FileEntry[] = [];
   try {
-    entries = (await vfsList(folderPath)) as VfsEntry[];
+    entries = (await vfsList(folderPath)) as FileEntry[];
   } catch {
     return null;
   }
@@ -174,7 +174,7 @@ async function resolveLocalHome(folderPath: string): Promise<VfsEntry | null> {
   const pick = idx || pages[0];
   if (!pick?.path) return null;
   try {
-    return (await vfsStat(pick.path)) as VfsEntry;
+    return (await vfsStat(pick.path)) as FileEntry;
   } catch {
     return null;
   }

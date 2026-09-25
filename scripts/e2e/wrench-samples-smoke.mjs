@@ -316,7 +316,7 @@ const ticked = evaluate(runText);
 assert.match(ticked, /\b[1-9]\.\d\b|\b0\.[1-9]\b/, `the Timer ticks: ${ticked}`);
 ab("press", "Escape"); // the Cancel button: Reset
 await sleep(400);
-results.push("stopwatch: Enter (Default) starts Timer.every, it ticks, Escape (Cancel) resets");
+results.push("stopwatch: Enter (Default) starts Timers.every, it ticks, Escape (Cancel) resets");
 
 await start("reaction-test.wrench");
 ab("press", "Alt+s"); // the & access key on &Start
@@ -340,7 +340,7 @@ ab("mouse", "move", String(light[0]), String(light[1]));
 ab("mouse", "down");
 ab("mouse", "up");
 await until("a result", () => /ms \(left click at \d+, \d+\)/.test(window.__smokeRunText()));
-results.push("reaction-test: Alt+S starts, Timer.after goes green, MouseDown(e) times the click");
+results.push("reaction-test: Alt+S starts, Timers.after goes green, MouseDown(e) times the click");
 
 await start("countdown.wrench");
 ab("press", "Enter");
@@ -358,7 +358,7 @@ assert.equal(
   "Escape closes it",
 );
 assert.match(evaluate(runText), /Start/, "no second countdown: Escape is not Again");
-results.push("countdown: Dialog.prompt → Timer.every counts down → Dialog.show Again/Done");
+results.push("countdown: Dialog.prompt → Timers.every counts down → Dialog.show Again/Done");
 
 // Address Book: two forms and a module. Add opens the Card modally (a sheet
 // on the Book); OK saves to Documents; a fresh run reads the file back.
@@ -456,9 +456,9 @@ const first = await until(
 );
 await sleep(2200);
 const later = evaluate(runText).match(/\d\d:\d\d:\d\d/)?.[0];
-assert.ok(later && later !== first, `Timer.every repaints the face: ${first} → ${later}`);
+assert.ok(later && later !== first, `Timers.every repaints the face: ${first} → ${later}`);
 results.push(
-  `analog-clock: Paint draws Date.now() (${first}), Timer.every refreshes it (${later})`,
+  `analog-clock: Paint draws Date.now() (${first}), Timers.every refreshes it (${later})`,
 );
 
 await start("tic-tac-toe.wrench");

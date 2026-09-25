@@ -11,8 +11,8 @@ are the two optional ones built into the VM:
 - `"random"`, which provides [Random](help://wren:core:Random)
 - `"meta"`, which provides [Meta](help://wren:core:Meta)
 
-You don't import the [Desktop Library](help://wren) either. `VFS`, `Dialog`,
-`Clipboard`, `Time`, `App`, `Bus`, `JSON` and the rest are already defined in
+You don't import the [Desktop Library](help://wren) either. `Files`, `Dialog`,
+`Clipboard`, `Time`, `Apps`, `Bus`, `JSON` and the rest are already defined in
 every script's main module.
 
 Importing anything else fails when the script runs:

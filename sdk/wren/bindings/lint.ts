@@ -158,7 +158,7 @@ export function lintDescriptor(desc: AnyDesc): string[] {
 
   if (desc.kind === "service") {
     for (const [member, c] of Object.entries(desc.constants)) {
-      // Constants keep their TypeScript spelling: UPPER_SNAKE (`VFS.TRASH`,
+      // Constants keep their TypeScript spelling: UPPER_SNAKE (`Files.TRASH`,
       // like the hand-written `Runtime.NAME`) or lowerCamel.
       if (!CONSTANT.test(member)) memberName(member);
       if (!c.description.trim()) out.push(`${at(member)}: needs a description.`);

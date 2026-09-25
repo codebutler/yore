@@ -86,13 +86,13 @@ r.resize("12")
   });
 
   test("into the library: a generated binding's names, a core page's", () => {
-    const source = `import "system/timer" for Timer
-var t = Timer.every(500) { System.print("tick") }
+    const source = `import "system/timer" for Timers
+var t = Timers.every(500) { System.print("tick") }
 var xs = List.filled(3, 0)
 xs.insert(0, 9)
 `;
     expect(drawn(source, { parameters: true, types: false })).toEqual([
-      'var t = Timer.every(‹ms: ›500) { System.print("tick") }',
+      'var t = Timers.every(‹ms: ›500) { System.print("tick") }',
       "var xs = List.filled(‹size: ›3, ‹element: ›0)",
       "xs.insert(‹index: ›0, ‹item: ›9)",
     ]);

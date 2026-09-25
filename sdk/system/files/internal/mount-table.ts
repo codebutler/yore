@@ -2,7 +2,7 @@
 // (/Home, /System, …, pushed by files.ts at load) and removable (discs,
 // host folders). Mounting takes a backend — a TypeScript object — so it is
 // the system's to do (iso-mount, host-mount, the Linux guest FS), not a
-// program's; programs see mounts through VFS.listMounts / VFS.unmount.
+// program's; programs see mounts through Files.listMounts / Files.unmount.
 
 import { YoreError } from "../../../std/errors.ts";
 import { notifyChange } from "./changes.ts";
@@ -17,7 +17,7 @@ export type Xattrs = Record<string, unknown>;
 // before dispatch (the non-null assertions at those call sites are the
 // type-level restatement of that invariant). Records come back as
 // `object` (each backend keeps its own record type); reshape() is the
-// single place they're widened to VfsEntry.
+// single place they're widened to FileEntry.
 export type BackendFs = {
   name?: string;
   readOnly?: boolean;

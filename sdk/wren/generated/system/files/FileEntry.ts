@@ -3,13 +3,13 @@
 
 import { defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { VfsIcon } from "./VfsIcon.ts";
+import { FileIcon } from "./FileIcon.ts";
 
-export const VfsEntry = defineValue("VfsEntry", {
+export const FileEntry = defineValue("FileEntry", {
   module: "system/files",
-  wire: "system/files.VfsEntry",
+  wire: "system/files.FileEntry",
   description: "A file or folder on the desktop's filesystem, as VFS reports it.",
-  docs: "Every field may be absent (a read-only listing has no id to write back).\nThe bytes are not here: read them with VFS.readBlob or VFS.readText.",
+  docs: "Every field may be absent (a read-only listing has no id to write back).\nThe bytes are not here: read them with Files.readBlob or Files.readText.",
   fields: {
     id: t.optional(t.string),
     parentId: t.optional(t.string),
@@ -20,7 +20,7 @@ export const VfsEntry = defineValue("VfsEntry", {
     modifiedAt: t.optional(t.num),
     writable: t.optional(t.bool),
     versioning: t.optional(t.bool),
-    icon: t.optional(t.value(VfsIcon)),
+    icon: t.optional(t.value(FileIcon)),
     target: t.optional(t.string),
     body: t.optional(t.string),
     file: t.optional(t.string),
@@ -35,7 +35,7 @@ export const VfsEntry = defineValue("VfsEntry", {
     creator: t.optional(t.string),
   },
   fieldDocs: {
-    id: "Its id: it survives renames and moves (VFS.statById).",
+    id: "Its id: it survives renames and moves (Files.statById).",
     parentId: "Its folder's id.",
     name: "Its name, with any extension.",
     type: 'Its kind: "folder", "note", "image", "music", "movie", "file", "alias", "app"…',

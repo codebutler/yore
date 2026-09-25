@@ -15,7 +15,7 @@
  * System.print(me.pubkey.count) //> 64
  * ```
  *
- * @wren-service Identity
+ * @wren-service
  */
 
 import { current, loadOrCreate, saveIdentityFields } from "./identity/internal/keys.ts";

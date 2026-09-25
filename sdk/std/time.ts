@@ -20,7 +20,7 @@
  * System.print(Time.now() - start >= 20) //> true
  * ```
  *
- * @wren-service Time
+ * @wren-service
  */
 
 const PINNED_YEAR = 2003;

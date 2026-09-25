@@ -220,7 +220,7 @@ forms:
         name: editClearHistory
         text: Clear History
     code: |
-      import "system/files" for VFS
+      import "system/files" for Files
       import "system/dialog" for Dialog
 
       class Notes is Form {
@@ -277,13 +277,13 @@ forms:
         fileOpen_Click() {
           var path = Dialog.openFile({"folder": "/Home/Documents", "title": "Open"})
           if (path == null) return
-          body.text = VFS.readText(path)
+          body.text = Files.readText(path)
           countWords_()
           remember_(path)
         }
 
         fileSave_Click() {
-          VFS.writeText(_path, body.text)
+          Files.writeText(_path, body.text)
           remember_(_path)
           history.items.add("Saved")
         }
@@ -326,7 +326,7 @@ forms:
           }
           var item = Menu.new(path) {|e|
             _path = e.sender.tag
-            body.text = VFS.readText(_path)
+            body.text = Files.readText(_path)
             countWords_()
           }
           item.tag = path

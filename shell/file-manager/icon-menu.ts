@@ -15,7 +15,7 @@ import {
   isUserReadOnly,
   isEjectable,
   stat as vfsStat,
-  type VfsIcon,
+  type FileIcon,
 } from "../../sdk/system/files.ts";
 import { isHostEntryId } from "../../sdk/system/files/internal/host-mount.ts";
 import { type DialogParent, confirmDialog } from "../../sdk/system/dialog.ts";
@@ -52,7 +52,7 @@ export type IconEntry = {
   path: string;
   label?: string;
   name?: string;
-  icon?: VfsIcon | null;
+  icon?: FileIcon | null;
   target?: string;
   writable?: boolean;
   /** A registry `.app` entry's app id; a record's creator stamp. */

@@ -42,7 +42,7 @@ import {
   write,
   remove,
   watch as vfsWatch,
-  type VfsWatch,
+  type FileWatch,
 } from "../system/files.ts";
 import {
   toRel,
@@ -411,7 +411,7 @@ export function createVfsMirror({
 
   // Inbound state. selfEcho holds VFS paths we are mutating ourselves
   // so the subscription ignores their notifications.
-  let unsubInbound: VfsWatch | null = null;
+  let unsubInbound: FileWatch | null = null;
   const inboundPending = new Set<string>();
   let inboundTimer: number | null = null;
   const selfEcho = new Set<string>();

@@ -7,7 +7,7 @@ import { t } from "../../../../bindings/types.ts";
 export const AppInfo = defineValue("AppInfo", {
   module: "system/scripting/apps",
   wire: "system/scripting/apps.AppInfo",
-  description: "One app on the desktop, as `App.list` reports it.",
+  description: "One app on the desktop, as `Apps.list` reports it.",
   docs: "",
   fields: {
     id: t.string,

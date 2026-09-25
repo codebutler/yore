@@ -90,7 +90,7 @@ export function isRegistrableDroplet(entry: { type?: string; name?: string; crea
   return kind === "wrench" && typeof entry.creator === "string" && isDropletId(entry.creator);
 }
 
-import type { VfsIcon } from "../../files/internal/entries.ts";
+import type { FileIcon } from "../../files/internal/entries.ts";
 
 /** The fields of a Droplets-folder record registration reads. A made app's
  *  record carries its launcher icon and whether it is a Start-menu app. */
@@ -98,7 +98,7 @@ export interface DropletRecord {
   id?: unknown;
   name?: string;
   type?: string;
-  icon?: VfsIcon | null;
+  icon?: FileIcon | null;
   startMenu?: unknown;
 }
 

@@ -94,7 +94,7 @@ export interface FolderViewHandle {
 }
 
 // The slice of a VFS entry this view reads — structural, since entries
-// arrive both from vfsList (VfsEntry) and from a caller-supplied override
+// arrive both from vfsList (FileEntry) and from a caller-supplied override
 // (Filer's Find results), and only these fields are ever touched here.
 export interface FolderEntry {
   path: string;

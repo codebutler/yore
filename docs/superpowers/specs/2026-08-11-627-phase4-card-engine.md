@@ -15,7 +15,7 @@ storage seam and stays.
 
 Today's structure also has a **backwards type leak**: `deck.ts`, `card-el.ts`,
 `dnd.ts`, and `persist.ts` all import their types from
-`js/apps/solitaire/games/types.ts` (an app file), which itself re-exports from
+`apps/solitaire/games/types.ts` (an app file), which itself re-exports from
 `js/card-engine/types.ts` and layers `DndOpts`/`CardsMeta` on top. The port
 untangles this: all shared vocabulary lives in the engine/widget, apps import
 downward only.
@@ -111,13 +111,13 @@ mutating pile arrays themselves.
 
 **Pure geometry module:** the slot/fan/footprint math (`pileSlotPos`,
 `effectiveFan`, `nextSlotRect`, `pileFootprintRect`, hit-pile selection)
-extracts to `sdk/gui/card-table-geom.ts` — browser-free, bun-tested. It's the
+extracts to `sdk/gui/internal/card-table-geom.ts` — browser-free, bun-tested. It's the
 part of the engine where a regression is subtle (Spider's compressed fan,
 Klondike's face-down fan), so it gets real unit tests for the first time.
 
 ## Decision 4 — games become pure rule modules
 
-The `GameModule` contract v2 (in `js/apps/solitaire/games/types.ts`, now
+The `GameModule` contract v2 (in `apps/solitaire/games/types.ts`, now
 DOM-free):
 
 ```ts
@@ -197,14 +197,14 @@ material, and Solitaire + Hearts share them. Three cleanups ride along:
 | File | Fate |
 |---|---|
 | `sdk/gui/card-table.ts` | **new** — the widget (absorbs card-el/pile/dnd/anim) |
-| `sdk/gui/card-table-geom.ts` (+ `.test.ts`) | **new** — pure slot/fan/hit math, bun-tested |
+| `sdk/gui/internal/card-table-geom.ts` (+ `.test.ts`) | **new** — pure slot/fan/hit math, bun-tested |
 | `js/card-engine/{card-el,pile,dnd,anim}.ts` | **deleted** |
 | `js/card-engine/types.ts` | pure vocabulary only (no `el`, no `HTMLElement`) |
 | `js/card-engine/{deck,history,persist,sfx}.ts` | stay; import-direction + `window.AudioContext` cleanups |
-| `js/apps/solitaire/games/{klondike,freecell,spider,pyramid}.ts` | ported to `CardTable`; → `tsconfig.nodom.json` |
-| `js/apps/solitaire/games/types.ts` | GameModule contract v2, DOM-free; → nodom |
+| `apps/solitaire/games/{klondike,freecell,spider,pyramid}.ts` | ported to `CardTable`; → `tsconfig.nodom.json` |
+| `apps/solitaire/games/types.ts` | GameModule contract v2, DOM-free; → nodom |
 | `js/apps/solitaire/solitaire-window.ts`, `js/apps/hearts/hearts-window.ts` | **deleted** (merged into index/view/store) |
-| `js/apps/hearts/hearts.ts` | rules survive verbatim, rendering → widget calls; → nodom |
+| `apps/hearts/hearts.ts` | rules survive verbatim, rendering → widget calls; → nodom |
 | `tsconfig.drivers.json` | −8 entries, same commit (final-state rule 2) |
 
 Ledger: 34 → 26. Nothing new gets fenced.

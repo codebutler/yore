@@ -198,9 +198,9 @@ await page.evaluate(() => {
 
 log("pre-seed Tools ISO…");
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
-  const { sha256Hex, verifyBytes } = await import("/js/packages/verify.ts");
-  const { installCore } = await import("/js/packages/install.ts");
+  const vfs = await import("/sdk/system/files.ts");
+  const { sha256Hex, verifyBytes } = await import("/sdk/system/packages/internal/verify.ts");
+  const { installCore } = await import("/sdk/system/packages.ts");
   const resp = await fetch("/.cache/vmware-tools.iso");
   if (!resp.ok) throw new Error("iso " + resp.status);
   const blob = await resp.blob();
@@ -249,15 +249,15 @@ await page.evaluate(async () => {
 
 log("create + start XP…");
 const created = await page.evaluate(async () => {
-  const store = await import("/js/apps/machines/store.ts");
-  const { v86Backend } = await import("/js/apps/machines/backends/v86.ts");
+  const store = await import("/apps/machines/store.ts");
+  const { v86Backend } = await import("/apps/machines/backends/v86.ts");
   v86Backend.imageAssets = () => [];
   const vm = await store.createVm({
     name: "E2E XP Tools",
     backendId: "v86",
     profileId: "windowsxp",
   });
-  await (await import("/js/app-registry.ts")).openApp("machines");
+  await (await import("/sdk/system/apps.ts")).openApp("machines");
   return vm.id;
 });
 log("vm", created);

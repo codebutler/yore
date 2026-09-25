@@ -1,4 +1,4 @@
-import { Widget } from "../../widgets/widget.ts";
+import { Widget } from "../widgets/widget.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
 import type { WidgetId, WidgetKind } from "../../../platform/renderer/types.ts";
 

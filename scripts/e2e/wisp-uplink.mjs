@@ -19,8 +19,8 @@
 // can't open the WebSocket — bun's WebSocket connects directly, which is why
 // this runs under bun rather than Playwright.
 
-import { WispClient } from "../../js/vnet/wan/wisp-client.ts";
-import { encodeQuery, parseFirstA } from "../../js/vnet/wan/dns.ts";
+import { WispClient } from "../../sdk/system/vnet/internal/wan/wisp-client.ts";
+import { encodeQuery, parseFirstA } from "../../sdk/system/vnet/internal/wan/dns.ts";
 
 const args = process.argv.slice(2);
 const wantV2 = args.includes("--v2");
@@ -85,7 +85,7 @@ check(
 
 // --- IPv6: CONNECT to a compressed AAAA literal. Public demo relays today
 // refuse with CLOSE 0x42 (unreachable) — our stack formats the host correctly
-// (see js/vnet/wan/integration.test.ts); dual-stack egress is a relay property.
+// (see sdk/system/vnet/internal/wan/integration.test.ts); dual-stack egress is a relay property.
 // Pass --require-ipv6 to make a refused dial fail this script.
 {
   const dest6 = "2606:4700:4700::1111";

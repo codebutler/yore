@@ -17,7 +17,7 @@
 // gateway the browser CAN reach over ws://127.0.0.1; it routes the guest's HTTP
 // by the request's Host header (so a MacTCP app needs no DNR). The ONLY
 // substitution in the whole chain is the relay endpoint — the seam
-// js/vnet/wan/providers.ts abstracts; on a deploy with open egress you point at
+// sdk/system/vnet/internal/wan/providers.ts abstracts; on a deploy with open egress you point at
 // a public relay and delete the override.
 //
 // Run: node scripts/e2e/executor-wan.mjs [--base http://localhost:8822] [--shots dir]
@@ -121,7 +121,7 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
 
 console.log("[e2e] enable vnet (relay uplink) + wait for connection…");
 await page.evaluate(async () => {
-  const vnet = await import("/js/vnet/index.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
   await vnet.enable();
   for (let i = 0; i < 60; i++) {
     if (vnet.getStatus()?.wan?.connected) return;
@@ -134,10 +134,10 @@ await page.evaluate(async () => {
 // yore_mactcp_init() runs the self-test during that boot.
 console.log("[e2e] boot the Executor engine via TeachText (self-test fires in yore_mactcp_init)…");
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const executor = await reg.loadAppModule("executor");
   executor.show(); // opens the hub → seeds /Home/Library/Mac/TeachText
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   for (let i = 0; i < 40; i++) {
     if (await vfs.stat("/Home/Library/Mac/TeachText").catch(() => null)) break;
     await new Promise((r) => setTimeout(r, 250));

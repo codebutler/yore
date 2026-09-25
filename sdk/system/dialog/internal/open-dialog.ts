@@ -1,0 +1,597 @@
+// The system dialog machinery: one window per dialog (a centered screen
+// modal, or a sheet on its parent), buttons, Enter/Escape, the per-target
+// concurrency slots, and withdrawal when the owner's signal aborts. The public
+// dialogs (sdk/system/dialog.ts) and customDialog (re-exported by sdk/system/dialog.ts)
+// are built on it.
+
+import { pushHandler } from "../../keyboard.ts";
+import type { KeySample } from "../../../platform/input.ts";
+import type { WindowHandle } from "../../../platform/window.ts";
+import type { Window } from "../../../gui/toolkit.ts";
+import { frameStateFor, nativeWindowHandle } from "../../windows/internal/semantic-window.ts";
+import { isMobile } from "../../environment/internal/mobile.ts";
+import type { WidgetNode } from "../../../gui/widget-kernel.ts";
+import type { JsonValue } from "../../../std/json-value.ts";
+
+/**
+ * A user-resizable dialog: the frame's resize grip, opening at `width` ×
+ * `height` and floored at the min sizes. The initial size is REQUIRED — a
+ * resizable window that mounts with no width/height gets mountWindow's
+ * 600×420 fallback stamped inline a microtask later, which would override
+ * whatever the dialog's CSS asked for (shrink-to-fit only skips that
+ * fallback for `noResize` windows).
+ */
+/** A resizable dialog's starting size and its floors, in pixels. */
+export type DialogResize = {
+  /** The starting width. */
+  width: number;
+  /** The starting height. */
+  height: number;
+  /** The narrowest the user may make it. */
+  minWidth: number;
+  /** The shortest the user may make it. */
+  minHeight: number;
+};
+
+// Dialogs are now mountWindow windows: a parentless dialog is `modal: true`
+// (hosted in a fixed-position toolkit div by the platform renderer),
+// a parented one is `sheet: parentWin`. The frame/chrome comes from the
+// renderer-owned window-frame rules (`.yore-dialog`/
+// `.yore-run-dialog` selectors, epic #420 dialogs PR4); the teardown (host
+// removal, dim removal, inert restore) is owned by the platform renderer.
+// and lands in the frame handle's modal/sheet policy state. This module only adds
+// button/Esc/Enter resolution.
+//
+// Body construction: the message body, button row, prompt/date fields, and
+// textFieldDialog's layout are all built with the sdk/gui toolkit's widgets
+// (Box/Button/Input/Select — see sdk/gui/toolkit.ts) rather than
+// createElement + hand-written `.yore-dialog-*` styling; every visual property
+// is a fluent call, so this module has no CSS dependency at all for its own
+// body rendering (the deleted css/yore-dialog.css's `.yore-dialog-body`/
+// `.yore-dialog-buttons`/`.yore-dialog-btn` rules were the last thing standing in
+// its way, epic #420 dialogs PR4). Those class names are still stamped on the
+// built elements purely as a compatibility hook — base-sheet.js's
+// global `user-select:none` reset opts `.yore-dialog-body` back into text
+// selection. `customDialog`'s `body` option accepts a toolkit Widget (the file
+// picker's body is one, shell-migration epic #420 picker-family PR-A4). A Widget body
+// that wants to fill a resizable window rather than shrink-to-fit passes
+// `growBody: true` (a fluent flex on this module's OWN bodyBox — see
+// `openDialog` — not a stylesheet rule, since a `.yore-dialog-body:has(...)`
+// selector can't reach a caller's content that lives in a DIFFERENT shadow
+// root than where it'd need to be adopted).
+//
+// The toolkit import is memoized and resolved only when a dialog is opened.
+let toolkitPromise = null;
+export function loadToolkit() {
+  return (toolkitPromise ??= import("../../../gui/toolkit.ts"));
+}
+
+function firstSemanticField(root: WidgetNode): WidgetNode | null {
+  if (root.kind === "text-field" || root.kind === "text-area" || root.kind === "select") {
+    return root;
+  }
+  for (const child of root.childNodes) {
+    const field = firstSemanticField(child);
+    if (field) return field;
+  }
+  return null;
+}
+
+function focusFirstDialogField(semanticBody: WidgetNode | null): boolean {
+  const field = semanticBody ? firstSemanticField(semanticBody) : null;
+  if (field) {
+    field.focus();
+    if (field.kind === "text-field" || field.kind === "text-area") {
+      const value = field.state.control.value ?? "";
+      field.setTextSelection({ start: 0, end: value.length });
+    }
+    return true;
+  }
+  return false;
+}
+
+/**
+ * What a dialog may be parented to. Programs pass the semantic `Window` they
+ * own; system policy modules (document-window, window-actions) hold the
+ * renderer-side `WindowHandle` for the same window and may pass that instead.
+ * `null`/omitted means a centered screen modal.
+ */
+export type DialogParent = Window | WindowHandle | null;
+
+/** A button beside Cancel/OK that resolves the dialog with `value`. */
+export interface DialogExtraButton {
+  /** The button's label. */
+  readonly label: string;
+  /** What the dialog answers when it is pressed. */
+  readonly value: JsonValue;
+  /** Sit at the start of the button row (Help) rather than beside OK. */
+  readonly leading?: boolean;
+}
+
+// Both spellings resolve to the frame handle the sheet mechanism attaches to;
+// an unmounted window resolves to null, which degrades to a screen modal.
+function sheetIsReachableOn(win: WindowHandle): boolean {
+  return (
+    win.isConnected() &&
+    win.flag("visible") &&
+    !win.flag("minimized") &&
+    !win.flag("closed") &&
+    !win.flag("offDesktop")
+  );
+}
+
+function resolveParentHandle(parent: Window | WindowHandle): WindowHandle | null {
+  try {
+    return nativeWindowHandle(parent);
+  } catch {
+    return null;
+  }
+}
+
+// Concurrency: one full-screen modal at a time (this slot); one sheet per
+// parent window. Keep the slot keyed by the semantic handle so dialogs do not
+// stamp renderer-private state onto a native frame.
+let screenDialog: { reject: () => void } | null = null;
+const sheetDialogs = new WeakMap<WindowHandle, { reject: () => void }>();
+
+/**
+ * @param {{ title?: any, message?: any, body?: any, okLabel?: any,
+ *           cancelLabel?: any, extraButtons?: { label: string, value: any }[],
+ *           mode?: any, parent?: any,
+ *           cancel?: boolean, windowClass?: string,
+ *           growBody?: boolean, primaryEnabled?: boolean }} opts
+ */
+export function openDialog({
+  title,
+  message,
+  body: bodyContent,
+  okLabel,
+  cancelLabel,
+  extraButtons,
+  mode,
+  parent,
+  cancel: showCancel = true,
+  windowClass,
+  growBody = false,
+  primaryEnabled = true,
+  resize = null,
+  initialFocus = null,
+  signal = null,
+}: {
+  title?: string;
+  message?: string;
+  body?: WidgetNode;
+  okLabel?: string;
+  cancelLabel?: string;
+  extraButtons?: DialogExtraButton[];
+  mode?: string;
+  parent?: DialogParent;
+  cancel?: boolean;
+  windowClass?: string;
+  growBody?: boolean;
+  primaryEnabled?: boolean;
+  resize?: DialogResize | null;
+  initialFocus?: WidgetNode | null;
+  signal?: AbortSignal | null;
+}) {
+  // The primary-button control handle (Risk #1 fix, shell-migration epic
+  // #420 picker-family PR-A4): a caller that needs to enable/disable the OK
+  // button or programmatically accept — the file picker's OK-enable-on-
+  // selection + double-click-to-confirm behavior — used to reach for
+  // `document.querySelector(".yore-dialog .yore-dialog-btn.primary")`, a GLOBAL
+  // selector that matches nothing (or the WRONG dialog) once the body is a
+  // widget tree mounted asynchronously, and breaks outright when a second
+  // dialog is stacked on top. Instead, `openDialog`/`customDialog` return the
+  // usual `Promise<boolean>` (so every existing `await customDialog(...)`
+  // call site is unaffected) with a `.primary` handle attached to that SAME
+  // promise object — `{ setEnabled(bool), accept() }` — populated
+  // SYNCHRONOUSLY (the Promise executor below runs synchronously during
+  // `new Promise()` construction, before this function returns), so a caller
+  // can wire it up immediately with no RAF/timing dance. `accept()` gates on
+  // the current enabled state, same as a real disabled button swallowing a
+  // click. Stub methods here are overwritten in place once the executor
+  // runs — the object identity (`primaryControl`) never changes, so a
+  // caller holding the handle sees the real implementation transparently.
+  const primaryControl = {
+    setEnabled(_enabled: boolean) {},
+    accept() {},
+  };
+  // Closes the dialog as if cancelled, for a caller whose question has
+  // answered itself (a "not responding" script that finished on its own).
+  let dismiss = () => {};
+  const promise = new Promise((resolve) => {
+    // The owner is already gone: nothing opens and nothing answers.
+    if (signal?.aborted) return;
+    const cancelValue = mode === "confirm" || mode === "custom" ? false : undefined;
+    const okValue = mode === "confirm" || mode === "custom" ? true : undefined;
+
+    // Resolve the parent window. A dialog is a sheet ONLY when the caller
+    // passes an explicit `parent` window — no parent (omitted or null) means
+    // a standalone centered modal. There is deliberately NO fallback to the
+    // most-recently-focused window: attaching a sheet to whatever happens to
+    // be active makes the dialog look like it belongs to an unrelated window.
+    // Programs pass a semantic Window; only this internal host integration
+    // resolves its renderer-owned frame for the existing sheet mechanism.
+    let parentWin = parent ? resolveParentHandle(parent) : null;
+    // Mobile has no window metaphor — always full-screen, never a sheet.
+    const mobile = isMobile();
+    if (mobile) parentWin = null;
+    const resizable = mobile ? null : resize;
+    // A sheet follows its parent and never activates or restores it, so it is
+    // only reachable while that parent is on screen. Prompts raised without a
+    // user gesture on the parent (quitApp/killApp on a minimized window, a
+    // Wine "not responding" watchdog) can target a minimized, hidden, closed,
+    // or other-desktop window, where a sheet would be an invisible prompt the
+    // caller waits on forever; those fall back to the centered screen modal.
+    if (parentWin && !sheetIsReachableOn(parentWin)) {
+      parentWin = null;
+    }
+    // Concurrency: replace any existing dialog on the same target.
+    if (parentWin) {
+      sheetDialogs.get(parentWin)?.reject();
+    } else if (screenDialog) screenDialog.reject();
+
+    // Untitled: the window it is a sheet on names it (a Wrench form's text,
+    // an app's window), as a classic message box takes its program's title;
+    // on the screen, what kind of box it is.
+    const defaultTitle =
+      parentWin?.label() || (mode === "confirm" ? "Confirm" : mode === "custom" ? "" : "Alert");
+
+    // Single settle path: clears the concurrency slot, drops the key handler,
+    // and tears down the host/sheet (via the hooks set by mountWindow), whose
+    // The semantic Window owns and disposes the mounted widget tree.
+    let settled = false;
+    let offKeys: (() => void) | null = null;
+    let win: WindowHandle | null = null;
+    const slot = { reject: () => resolveWith(cancelValue) };
+    // Closes the window and frees the slot and keys. Returns the teardown's
+    // completion (a sheet's genie runs before the promise it resolves).
+    function close(): Promise<unknown> {
+      settled = true;
+      signal?.removeEventListener("abort", withdraw);
+      offKeys?.();
+      if (parentWin) {
+        if (sheetDialogs.get(parentWin) === slot) sheetDialogs.delete(parentWin);
+      } else if (screenDialog === slot) screenDialog = null;
+      // The sheet/modal teardown owns the window widget tree. It must run
+      // before resolution so a sheet's genie animation can capture live content.
+      const sheetTd = win?.takeSheetTeardown();
+      const modalTd = win?.takeModalTeardown();
+      try {
+        return Promise.resolve(sheetTd?.() ?? modalTd?.());
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    }
+    function resolveWith(value: unknown) {
+      if (settled) return;
+      const finish = () => resolve(value);
+      close().then(finish, finish);
+    }
+    // The owner's lifetime ended (its app was killed or quit, a script
+    // finished): the dialog goes WITHOUT answering. An answer would resume the
+    // dead owner's code — a Cancel at Wrench's startup opens a blank project,
+    // which after a kill mounts a window for an app that is no longer running.
+    function withdraw() {
+      if (settled) return;
+      close().catch(() => {});
+    }
+    signal?.addEventListener("abort", withdraw, { once: true });
+    if (parentWin) sheetDialogs.set(parentWin, slot);
+    else screenDialog = slot;
+
+    // Wire the primary-button handle. `primaryEnabled` seeds the state a
+    // caller wants at open (e.g. the file picker opens with nothing
+    // selected → primaryEnabled: false); setEnabled()/accept() are then
+    // live for as long as the dialog is open, no matter when the caller
+    // invokes them relative to the async mount below.
+    let primaryOn = !!primaryEnabled;
+    let okBtnRef: { disabled: (disabled: boolean) => void } | null = null;
+    function applyPrimaryEnabled() {
+      okBtnRef?.disabled(!primaryOn);
+    }
+    primaryControl.setEnabled = (v: boolean) => {
+      primaryOn = !!v;
+      applyPrimaryEnabled();
+    };
+    primaryControl.accept = () => {
+      if (primaryOn) resolveWith(okValue);
+    };
+    dismiss = () => resolveWith(cancelValue);
+
+    // Dynamic imports break the static cycle dialog → app-mount → window-actions
+    // → dialog (mountWindow) and the boot-graph hazard above (toolkit.ts).
+    // Both are only needed at call time.
+    Promise.all([import("../../windows/mount.ts"), loadToolkit()]).then(([{ mountWindow }, tk]) => {
+      const { Box, Button } = tk;
+
+      // Content — body + optional action row. The window wraps these in its
+      // isolated WindowBody; the chrome (titlebar + close) is the window's own.
+      const bodyBox = new Box()
+        .selectable()
+        .padX(16)
+        .padT(16)
+        .padB(18)
+        .size(17)
+        .lineHeight(1.3)
+        .preWrap();
+      if (mobile) bodyBox.flex("1 1 auto").padX(20).padY(20).scrollY();
+      // growBody: the caller's content wants to fill a resizable dialog
+      // window (the file picker) rather than shrink-to-fit its own padding —
+      // flex the body box itself instead of a `.yore-dialog-body:has(...)`
+      // stylesheet rule (which can't reach across shadow boundaries anyway;
+      // this is a plain fluent call on a widget dialog.js already owns).
+      if (growBody) bodyBox.flexCol().grow().minH(0);
+      if (bodyContent) bodyBox.child(bodyContent);
+      else bodyBox.text(message || "");
+
+      // Action row. Every dialog has at least the primary button; Cancel
+      // renders for confirm/custom unless the caller opts out (`cancel:
+      // false`) — e.g. an auto-apply dialog with a single "Done" button (the
+      // changes already committed live, so there's nothing to cancel).
+      const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
+      if (mobile) {
+        btnsBox.padT(12).padX(16).padB("calc(12px + env(safe-area-inset-bottom))").gap(10);
+      }
+      if ((mode === "confirm" || mode === "custom") && showCancel) {
+        const cancelBtn = new Button(cancelLabel || "Cancel").dialog({ mobile });
+        cancelBtn.onClick(() => resolveWith(false));
+        btnsBox.child(cancelBtn);
+      }
+      for (const extra of extraButtons || []) {
+        const btn = new Button(extra.label).dialog({ mobile });
+        btn.onClick(() => resolveWith(extra.value));
+        if (extra.leading) btnsBox.insert(btn, 0);
+        else btnsBox.child(btn);
+      }
+      // Leading buttons (Help) sit at the start of the row, apart from the
+      // decision buttons at the end.
+      const leadingCount = (extraButtons || []).filter((extra) => extra.leading).length;
+      if (leadingCount) btnsBox.insert(new Box().grow(), leadingCount);
+      const okBtn = new Button(okLabel || "OK").dialog({
+        primary: true,
+        mobile,
+      });
+      okBtn.onClick(() => resolveWith(okValue));
+      btnsBox.child(okBtn);
+      okBtnRef = okBtn;
+      applyPrimaryEnabled();
+
+      return mountWindow({
+        app: "dialog",
+        title: title || defaultTitle,
+        // windowClass tags the yore-window itself (light DOM) so app/picker CSS
+        // can size/resize it — :has() on shadow body content can't reach the
+        // window across the shadow boundary.
+        // A resizable dialog is also `yore-dialog-resizable`: its frame drops
+        // the alert-sized width cap and lays its body out as a column.
+        classNames: [
+          "yore-dialog",
+          ...(resizable ? ["yore-dialog-resizable"] : []),
+          ...(windowClass ? [windowClass] : []),
+        ].join(" "),
+        noMinimize: true,
+        noMaximize: true,
+        // Dialogs are fixed-size unless the caller opts into the frame's own
+        // resize grip (the file picker). Never CSS `resize: both`: under
+        // html-in-canvas hosts the browser's native resizer grows the window
+        // ELEMENT but not its host canvas, so the window is clipped at its
+        // original size — the grip goes through setFrame and keeps both in
+        // step, and it is the OS chrome rather than browser-native chrome.
+        // Mobile dialogs are full-screen (html.mobile .yore-dialog), so a
+        // grip is meaningless there and an inline width/height would beat
+        // that rule's `width: auto` — leave the size to the mobile layout.
+        noResize: !resizable,
+        ...(resizable
+          ? {
+              width: resizable.width,
+              height: resizable.height,
+              minWidth: resizable.minWidth,
+              minHeight: resizable.minHeight,
+            }
+          : {}),
+        noTaskButton: true,
+        noActivate: true,
+        // The DOM renderer supplies the universal layered base for this toolkit body.
+        // The default (non-primary) `.dialog()` face is invisible to this —
+        // its values are deliberately identical to base.css's own — but the
+        // PRIMARY face (accent .18/.28) genuinely differs, and previously
+        // rendered correctly only because the deleted css/yore-dialog.css's
+        // `.yore-dialog-btn.primary` rule (also unlayered, but more specific
+        // than base.css's bare `button{}`) coincidentally won that fight.
+        // Deleting that file exposed the gap (epic #420 dialogs PR4).
+        ...(parentWin ? { sheet: parentWin } : { modal: true }),
+        body: [bodyBox, btnsBox],
+      }).then((w) => {
+        win = w;
+        if (settled) {
+          // Open was cancelled before mount finished — tear down chrome, then
+          // drop widgets (same dispose-after-teardown order as resolveWith).
+          const sheetTd = win.takeSheetTeardown();
+          const modalTd = win.takeModalTeardown();
+          void Promise.resolve(sheetTd?.() ?? modalTd?.());
+          return;
+        }
+        // Esc / backdrop-click (modal) and parent-gone (sheet) → cancel.
+        win.setDialogDismissAction(() => resolveWith(cancelValue));
+        // Titlebar × → closeWindow → this action.
+        win.setCloseAction(() => resolveWith(cancelValue));
+        // Enter accepts; Escape cancels. A sheet only responds while its parent
+        // is the active window (so a background sheet doesn't eat the keystroke)
+        // — EXCEPT when the parent is a transient no-activate overlay (e.g. Run),
+        // which is never `.active` but IS the focus while its sheet is open. The
+        // sheet must consume Esc here, or it would fall through to the parent's
+        // own Escape handler and close the parent out from under the sheet.
+        offKeys = pushHandler("yore-dialog", (e: KeySample) => {
+          if (parentWin && !frameStateFor(parentWin).active && parentWin.canActivate())
+            return false;
+          if (e.key === "Escape") {
+            resolveWith(cancelValue);
+            return true;
+          }
+          // A disabled primary button swallows Enter the way it swallows a
+          // click; the key goes on to the focused control instead. So does a
+          // plain Enter in a multi-line field (a textarea, a code editor),
+          // where it types a new line; Ctrl/Cmd+Enter still accepts.
+          if (e.key === "Enter") {
+            if (!primaryOn) return false;
+            if (e.inMultilineText && !e.ctrl && !e.meta) return false;
+            resolveWith(okValue);
+            return true;
+          }
+          return false;
+        });
+        requestAnimationFrame(() => {
+          if (initialFocus) initialFocus.focus();
+          else if (!focusFirstDialogField(bodyContent ?? null)) okBtn.focus();
+        });
+      });
+    });
+  });
+  // Attach the (already-live — see the comment above) primary-button handle
+  // to the promise itself, so `customDialog(...)` stays a drop-in
+  // `Promise<boolean>` for every existing `await customDialog(...)` call
+  // site while a caller that needs it can read `.primary` off the very
+  // value it's about to await: `const dlg = customDialog({...});
+  // dlg.primary.setEnabled(false); const ok = await dlg;`.
+  const dialogPromise = promise as Promise<unknown> & {
+    primary: typeof primaryControl;
+    dismiss(): void;
+  };
+  dialogPromise.primary = primaryControl;
+  dialogPromise.dismiss = () => dismiss();
+  return dialogPromise;
+}
+
+let makeCustomDialog: (opened: ReturnType<typeof openDialog>) => CustomDialog;
+
+/**
+ * An open dialog around a widget tree: wait for its answer, gate or press
+ * its OK button, or close it.
+ *
+ * `customDialog` returns one the moment the dialog opens, so a caller that
+ * gates OK on a choice (the file picker) wires it up straight away.
+ */
+export class CustomDialog {
+  static {
+    makeCustomDialog = (opened) => new CustomDialog(opened);
+  }
+  readonly #opened: ReturnType<typeof openDialog>;
+
+  private constructor(opened: ReturnType<typeof openDialog>) {
+    this.#opened = opened;
+  }
+
+  /** Waits until the user answers: true for OK, false for Cancel (or Escape), or the value of the extra button pressed. */
+  result(): Promise<JsonValue> {
+    return this.#opened as Promise<JsonValue>;
+  }
+
+  /** Enables or disables the OK button (and Enter, which presses it). */
+  setPrimaryEnabled(enabled: boolean): void {
+    this.#opened.primary.setEnabled(enabled);
+  }
+
+  /** Presses OK, as the user would; nothing while it is disabled. */
+  accept(): void {
+    this.#opened.primary.accept();
+  }
+
+  /** Closes the dialog as if cancelled (an answer that came some other way). */
+  dismiss(): void {
+    this.#opened.dismiss();
+  }
+}
+
+/**
+ * Shows a dialog around a widget tree, and returns it open.
+ *
+ * Wait for the answer with `result()`: true on OK, false on Cancel, Escape
+ * or a click outside. `cancel: false` leaves one button (an auto-apply
+ * form's Done); `extraButtons` adds more between Cancel and OK, each
+ * answering with its value (`leading: true` puts one at the start of the
+ * row). `primaryEnabled: false` starts OK disabled until
+ * `setPrimaryEnabled(true)`. `growBody` flexes the body to fill a resizable
+ * dialog (`resize` gives the size floors); `initialFocus` is the widget the
+ * keys drive first. The body's whole tree is disposed when the dialog
+ * settles. `windowClass` names a window class for sizing (the file picker's
+ * 600×460).
+ *
+ * @example
+ * ```wren
+ * import "system/dialog" for Dialog
+ * import "gui/toolkit" for Column, Label, Input
+ * var name = Input.new().value("Ada")
+ * var dialog = Dialog.custom({
+ *   "title": "Hello",
+ *   "body": Column.new().gap(6).children([Label.new("Who are you?"), name])
+ * })
+ * if (dialog.result() == true) System.print("Hello, %(name.value)!") //> Hello, Ada!
+ * ```
+ *
+ * @wren-name custom
+ */
+export function customDialog({
+  title,
+  body,
+  okLabel,
+  cancelLabel,
+  extraButtons,
+  parent = null,
+  cancel,
+  windowClass,
+  growBody,
+  primaryEnabled,
+  resize,
+  initialFocus,
+  signal,
+}: {
+  /** The dialog's title. */
+  title?: string;
+  /** The widget tree inside it. */
+  body?: WidgetNode;
+  /** The OK button's label. */
+  okLabel?: string;
+  /** The Cancel button's label. */
+  cancelLabel?: string;
+  /** More buttons, each answering with its value. */
+  extraButtons?: DialogExtraButton[];
+  /** The window the dialog is a sheet on; none: a centered screen modal. */
+  parent?: DialogParent;
+  /** Whether there is a Cancel button (default true). */
+  cancel?: boolean;
+  /** A window class for sizing (the file picker's). */
+  windowClass?: string;
+  /** Whether the body fills a resizable dialog. */
+  growBody?: boolean;
+  /** Whether OK starts enabled (default true). */
+  primaryEnabled?: boolean;
+  /** Opt into the frame's resize grip with these px floors (default: fixed size). */
+  resize?: DialogResize | null;
+  /** Focus this body widget on open instead of the first text field / OK
+   *  (a grid or list the arrow keys should drive straight away). */
+  initialFocus?: WidgetNode | null;
+  /** The owner's lifetime: when it aborts the dialog closes and the promise
+   *  never settles. A parentless dialog opened by an app passes its
+   *  `getProc(id).signal`, so killing or quitting the app takes the dialog. */
+  signal?: AbortSignal | null;
+} = {}): CustomDialog {
+  return makeCustomDialog(
+    openDialog({
+      title,
+      body,
+      okLabel,
+      cancelLabel,
+      extraButtons,
+      parent,
+      cancel,
+      windowClass,
+      growBody,
+      primaryEnabled,
+      resize,
+      initialFocus,
+      signal,
+      mode: "custom",
+    }),
+  );
+}

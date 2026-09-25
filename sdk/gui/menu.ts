@@ -14,28 +14,28 @@
 // The floater host stamps `yore-context-menu` (+ caller
 // `className`) — the menu engine's own historical name for the `yore-popup`
 // hit-test class retained popovers/listboxes use. The canonical contract is in
-// sdk/gui/floating-layer.ts. Row classes (`cbm-item`, `is-current`,
+// sdk/gui/internal/floating-layer.ts. Row classes (`cbm-item`, `is-current`,
 // `is-highlighted`, `has-submenu`, …) are shadow-sealed engine-internal detail
 // with no external reader — free to change.
 //
 // sdk/gui stays decoupled from js/: keyboard handling is a value-only platform
 // capability. Surface style adoption is renderer-owned.
 
-import { Box } from "./widgets/box.ts";
-import { Icon } from "./widgets/icon.ts";
-import { Span } from "./widgets/span.ts";
-import { accentColor, em, foregroundColor, type Widget } from "./widgets/widget.ts";
+import { Box } from "./internal/widgets/box.ts";
+import { Icon } from "./internal/widgets/icon.ts";
+import { Span } from "./internal/widgets/span.ts";
+import { accentColor, em, foregroundColor, type Widget } from "./internal/widgets/widget.ts";
 import type { ThemeColor, WidgetId } from "../platform/renderer/types.ts";
-import { MenuIndicator } from "./widgets/menu-indicator.ts";
-import { MenuRow } from "./widgets/menu-row.ts";
-import { MenuSurface } from "./widgets/menu-surface.ts";
+import { MenuIndicator } from "./internal/widgets/menu-indicator.ts";
+import { MenuRow } from "./internal/widgets/menu-row.ts";
+import { MenuSurface } from "./internal/widgets/menu-surface.ts";
 import {
   EDGE_MARGIN,
   computePlacement,
   type Bounds,
   type Placement,
   type ZBand,
-} from "./floating-layer.ts";
+} from "./internal/floating-layer.ts";
 import type { UiEnvironment, UiScheduler } from "../platform/ui-environment.ts";
 // ── Public types ──
 
@@ -67,8 +67,15 @@ export interface MenuItem {
   trailingIcon?: Icon;
   /** Semantic icon name for callers that do not already own an Icon. */
   trailingIconName?: string;
+  /** The row's keyboard shortcut as text ("Ctrl+S"), shown dim at the right.
+   *  A hint only: the key itself is bound by whoever owns the command. */
+  shortcut?: string;
   /** Action runs but the menu stays open (settings rows). */
   keepOpen?: boolean;
+  /** Leave this row — or this submenu and everything in it — out of a
+   *  command palette (commands.ts): its rows are data (recent files, saved
+   *  versions), not commands. */
+  noPalette?: boolean;
 }
 
 export interface MenuHandle {
@@ -779,6 +786,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   } else if (it.trailingIconName) {
     row.child(new Icon(it.trailingIconName).opacity(0.55));
   }
+  if (it.shortcut) row.child(new Span(it.shortcut).flexNone().mL(16).opacity(0.55));
   if (hasSub) row.child(new Span("▸").opacity(0.7).size(em(0.9)));
   if (it.indicator) {
     const indicator = new MenuIndicator(it.indicator, !!it.current);
@@ -807,6 +815,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
       );
     });
     row.onPointerPress((event) => {
+      if (event.button !== 0) return;
       event.preventDefault();
       event.consume();
       safeZone.cancelPending();
@@ -839,6 +848,9 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
     };
     const doActivate = activate;
     row.onPointerPress((event) => {
+      // Only the primary button chooses: a right-click on an open menu
+      // leaves it open (and its surface keeps the browser's menu away).
+      if (event.button !== 0) return;
       event.preventDefault();
       event.consume();
       if (!it.keepOpen) closeAllMenus(ctrl.environment);

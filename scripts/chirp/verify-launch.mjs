@@ -8,7 +8,7 @@ page.on("pageerror", (e) => pageErrors.push(e));
 
 await page.goto(`http://localhost:${PORT}/?user=Tester`);
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("chirp");
 });
 await page.waitForSelector('.yore-window[app="chirp"]', { timeout: 5000 });
@@ -39,7 +39,7 @@ if (pageErrors.length) {
   process.exit(1);
 }
 
-// Fail if the desktop BSOD (#bsod, see js/bsod.js) is present.
+// Fail if the desktop BSOD (#bsod, see shell/bsod.js) is present.
 const bsodCount = await page.locator("#bsod").count();
 if (bsodCount !== 0) {
   console.error("launch verify: FAIL — BSOD present");

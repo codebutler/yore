@@ -322,7 +322,7 @@ globally patch `MEMFS.ops_table`.
 ### Verified facts
 
 - Every guest disk op goes through `workerApi.disks.read` / `.write` in
-  `js/wasm-worker/emulator-worker.ts`.
+  `sdk/lib/emulator/internal/emulator-worker.ts`.
 - Worker main loop blocks in `Atomics.wait` and does **not** service
   inbound postMessages after boot — but **outbound** `postMessage` from
   inside `disks.*` works (same as video/audio).

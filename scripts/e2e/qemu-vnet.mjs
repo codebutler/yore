@@ -14,6 +14,10 @@
 // guest running spice-vdagent under a display server (a GUI guest — deferred
 // with the Windows/desktop profile), so it isn't exercised here.
 //
+// (1) and (2) run in the guest through its qemu-guest-agent (guest-exec), and
+// boot counts as done when the agent answers: no keyboard, no screen-change
+// heuristics, so a slow host only makes it slower.
+//
 // Usage: node scripts/e2e/qemu-vnet.mjs [port]
 // (expects dev-server.py already running on the port; default 8931)
 
@@ -35,12 +39,31 @@ let page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 // Boot windows (Tips / welcome sticky) composite above app windows and eat
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
+const T0 = Date.now();
+const stamp = (msg) => console.log(`[+${((Date.now() - T0) / 1000).toFixed(1)}s] ${msg}`);
+// Heartbeat while awaiting page work that has no timeout of its own. The job is
+// killed at run-parallel's bound; these lines are what its log then shows.
+async function watched(what, promise) {
+  const started = Date.now();
+  const beat = setInterval(
+    () => stamp(`still waiting on ${what} (${Math.round((Date.now() - started) / 1000)}s)`),
+    20_000,
+  );
+  try {
+    return await promise;
+  } finally {
+    clearInterval(beat);
+  }
+}
 const onConsole = (m) => {
   const t = m.text();
-  if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t))
+  if (/^\[(machines-teardown|qemu-vnet)\]/.test(t)) stamp(`[page] ${t}`);
+  else if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t))
     console.log(`[page:${m.type()}] ${t}`);
 };
 page.on("console", onConsole);
+// Trace the powered-off VM's flush + teardown stages (apps/machines/index.ts).
+await page.addInitScript(() => localStorage.setItem("yore.machines.teardownDebug", "1"));
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 // Machines is a .ts app — the page must be SW-controlled before openApp fires
 // the manifest's import("./index.ts") thunk (same dance as
@@ -62,7 +85,7 @@ await page.waitForTimeout(1500);
 // races the 9P/Ctl registration (seen failing on #839 while its sibling run
 // in the same job passed).
 const status = await page.evaluate(async () => {
-  const vnet = await import("/js/vnet/index.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
   await vnet.enable({ persist: false });
   const listening = (s) => Object.fromEntries((s.services || []).map((x) => [x.port, x.listening]));
   let s = vnet.getStatus();
@@ -78,10 +101,21 @@ const svc = Object.fromEntries((status.services || []).map((s) => [s.port, s.lis
 if (!svc[564]) fail("9P service not listening on 564");
 
 // ── 2. boot the vendored 64-bit Linux guest via the real qemu backend ───────
+// Keep the handle Machines' Start creates, so the test can talk to the guest
+// through its qemu-guest-agent (below) rather than the keyboard.
 await page.evaluate(async () => {
-  const store = await import("/js/apps/machines/store.ts");
+  const { qemuBackend } = await import("/apps/machines/backends/qemu.ts");
+  const boot = qemuBackend.boot.bind(qemuBackend);
+  qemuBackend.boot = async (...args) => {
+    const handle = await boot(...args);
+    window.__qemuHandle = handle;
+    return handle;
+  };
+});
+await page.evaluate(async () => {
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({ name: "E2E QemuNet", backendId: "qemu", profileId: "qemu-linux-x86_64" });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 });
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
@@ -98,113 +132,92 @@ await page.evaluate(() => {
 });
 console.log("qemu worker constructed; waiting for guest boot…");
 
-// DENSE canvas hash — every pixel's red channel. The old sparse (every-97-
-// bytes) sampling missed single-line changes like a fresh prompt echo, which
-// made both boot-settle and the readiness probe unreliable.
-async function canvasHash() {
-  return page.evaluate(() => {
-    const c = window.__vmCanvas;
-    const ctx = c.getContext("2d");
-    const d = ctx.getImageData(0, 0, c.width, c.height).data;
-    let h = 0;
-    for (let i = 0; i < d.length; i += 4) h = (h * 31 + d[i]) | 0;
-    return h;
-  });
-}
-
-// Readiness = the shell echoes a keystroke. Boot ends with a static console
-// (no cursor blink) and a mid-boot gap while rcS loads qemu-ga's shared libs
-// from the 16 MB rootfs — so a plain "screen stopped changing" settle fires
-// too early, before /bin/sh is reading tty1. Instead, drive focus + press
-// Enter on a cadence and wait for the DENSE hash to change: a live shell
-// echoes a new prompt line, a not-yet-ready console doesn't.
 const canvas = page.locator("canvas").last();
-let interactive = false;
+
+// Readiness = the guest agent answers. A screen that stops changing, or one
+// that changes after Enter, was the old probe; a late kernel message faked
+// it, and commands typed into the rest of boot lost keys (#1132's "/mnt/yore
+// write not visible"). qemu-ga starts at the end of rcS, after udhcpc.
+await page.waitForFunction(() => !!window.__qemuHandle?.serial(1), undefined, {
+  timeout: 60_000,
+});
+await page.evaluate(async () => {
+  const { createQgaClient } = await import("/apps/machines/guest-agent/qga.ts");
+  window.__qga = createQgaClient(window.__qemuHandle.serial(1));
+});
+let ready = false;
 const bootDeadline = Date.now() + 240_000;
-while (Date.now() < bootDeadline) {
-  await page.evaluate(() => {
-    window.__vmWin.classList.add("active");
-    window.__vmCanvas.focus();
-  });
-  const pre = await canvasHash();
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(2500);
-  if (pre !== 0 && (await canvasHash()) !== pre) {
-    interactive = true;
-    break;
-  }
+while (!ready && Date.now() < bootDeadline) {
+  ready = await page.evaluate(() =>
+    window.__qga.sync({ timeoutMs: 3000 }).then(
+      () => true,
+      () => false,
+    ),
+  );
 }
-if (!interactive) fail("guest shell never became interactive (boot timeout)");
+if (!ready) fail("the guest agent never answered (boot timeout)");
 await canvas.screenshot({ path: `${SHOT_DIR}/qemu-net-booted.png` });
-console.log("guest shell interactive; screenshot: qemu-net-booted.png");
-const SHIFTED = {
-  "|": "Backslash",
-  "!": "Digit1",
-  ":": "Semicolon",
-  '"': "Quote",
-  ">": "Period",
-  "<": "Comma",
-  "?": "Slash",
-  _: "Minus",
-  "&": "Digit7",
-  "{": "BracketLeft",
-  "}": "BracketRight",
-};
-async function guestType(s) {
-  for (const ch of s) {
-    if (/[A-Z]/.test(ch)) await page.keyboard.press(`Shift+Key${ch}`);
-    else if (SHIFTED[ch]) await page.keyboard.press(`Shift+${SHIFTED[ch]}`);
-    else await page.keyboard.press(ch === " " ? "Space" : ch);
-    await page.waitForTimeout(30);
-  }
-}
-async function guestRun(cmd, settleMs = 1500) {
-  // Re-assert focus each command — a lost focus mid-sequence silently eats
-  // every remaining keystroke.
-  await page.evaluate(() => {
-    window.__vmWin.classList.add("active");
-    window.__vmCanvas.focus();
-  });
-  await guestType(cmd);
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(settleMs);
-}
+stamp("guest agent answered; screenshot: qemu-net-booted.png");
 
-// DHCP: rcS backgrounds udhcpc at boot; give it a nudge in case the lease
-// hasn't landed yet, then show the address for the screenshot record.
-await guestRun("udhcpc -i eth0 -n -q", 8000);
-await guestRun("ip addr show eth0", 2500);
+/** Run a shell line in the guest via guest-exec: { code, out, err }. */
+const guestSh = (line) =>
+  page.evaluate(async (cmd) => {
+    const qga = window.__qga;
+    const { pid } = await qga.exec("/bin/sh", ["-c", cmd]);
+    const text = (b) => (b ? new TextDecoder().decode(b) : "");
+    for (let i = 0; i < 300; i++) {
+      const st = await qga.execStatus(pid);
+      if (st.exited)
+        return { code: st.exitcode ?? -1, out: text(st.outData), err: text(st.errData) };
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return { code: -1, out: "", err: "still running after 30 s" };
+  }, line);
+
+// DHCP: rcS backgrounds udhcpc at boot. The lease is the proof: eth0 has a
+// 10.0.2.x address.
+let lease = "";
+for (const end = Date.now() + 60_000; Date.now() < end; ) {
+  const r = await guestSh("ip -4 addr show eth0");
+  lease = /inet (10\.0\.2\.\d+)/.exec(r.out)?.[1] ?? "";
+  if (lease) break;
+  await guestSh("udhcpc -i eth0 -n -q");
+}
 await canvas.screenshot({ path: `${SHOT_DIR}/qemu-net-dhcp.png` });
+if (!lease) fail("the guest never got a DHCP lease on eth0");
+stamp(`guest has DHCP lease → eth0 = ${lease}`);
 
-// /mnt/yore auto-mount (#428 Phase 4): rcS mounts pc's 9P export at /mnt/yore once
-// DHCP is up — no manual mount here. Poll for the mount to appear, then write
-// a file through it and confirm the host VFS sees it (proves 9p-over-TCP end
-// to end AND the zero-config auto-mount).
-await guestRun("mount | grep /mnt/yore || echo NOT-YET", 2000);
-await guestRun(
-  `echo ${FILE_TOKEN} > /mnt/yore/Home/from-qemu-net.txt && echo WROTE || echo NO-MOUNT`,
-  4000,
-);
+// /mnt/yore auto-mount (#428 Phase 4): rcS mounts pc's 9P export at /mnt/yore
+// once DHCP is up. Wait for the mount itself, then write a file through it and
+// confirm the host VFS sees it (proves 9p-over-TCP end to end AND the
+// zero-config auto-mount).
+let mounted = false;
+for (const end = Date.now() + 60_000; !mounted && Date.now() < end; ) {
+  mounted = (await guestSh("grep -q ' /mnt/yore ' /proc/mounts")).code === 0;
+  if (!mounted) await page.waitForTimeout(1000);
+}
+if (!mounted) fail("/mnt/yore never auto-mounted");
+const wrote = await guestSh(`echo ${FILE_TOKEN} > /mnt/yore/Home/from-qemu-net.txt`);
+if (wrote.code !== 0) fail(`writing through /mnt/yore failed (exit ${wrote.code}): ${wrote.err}`);
 
 let text = null;
-const deadline = Date.now() + 40_000;
-while (Date.now() < deadline) {
+for (const end = Date.now() + 20_000; Date.now() < end; ) {
   text = await page.evaluate(async () => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const entry = await vfs.stat("/Home/from-qemu-net.txt");
     if (!entry) return null;
     const blob = await vfs.readBlob("/Home/from-qemu-net.txt");
     return (await blob.text()).trim();
   });
-  if (text) break;
-  // Auto-mount may still be settling — retry the write, then re-poll.
-  await guestRun(`echo ${FILE_TOKEN} > /mnt/yore/Home/from-qemu-net.txt 2>/dev/null`, 1500);
-  await page.waitForTimeout(2000);
+  if (text === FILE_TOKEN) break;
+  await page.waitForTimeout(500);
 }
 await canvas.screenshot({ path: `${SHOT_DIR}/qemu-net-9p.png` });
 if (text !== FILE_TOKEN) {
   fail(`/mnt/yore auto-mount write not visible on host (got: ${JSON.stringify(text)})`);
 }
+// Power Off's own agent client takes the channel over from here.
+await page.evaluate(() => window.__qga.dispose());
 console.log(`OK: guest wrote ${JSON.stringify(text)} into pc's VFS via the /mnt/yore auto-mount`);
 
 // ── 4. clean Power Off via qemu-guest-agent (#436) ──────────────────────────
@@ -238,25 +251,31 @@ await page
 console.log("OK: qemu-ga answered — clean shutdown ran before the stop");
 // The window closes BEFORE the VM is gone: Machines then flushes the disk,
 // saves the snapshot and destroys the backend, and only then releases the
-// VM's Web Lock. Wait for the lock, so the teardown finishes before this page
-// goes away. (Polled from here: waitForFunction takes an async predicate's
-// Promise as truthy and returns at once.)
+// VM's Web Lock. Wait for the lock, so the teardown finishes (and is checked)
+// before this page goes away.
+// (Polled from here: waitForFunction takes an async predicate's Promise as
+// truthy and returns at once.)
 const vmLockHeld = () =>
   page.evaluate(async () => {
     const { held = [] } = await navigator.locks.query();
     return held.some((l) => l.name?.startsWith("yore.machines.vm:"));
   });
-for (const end = Date.now() + 60_000; await vmLockHeld(); ) {
+stamp("waiting for the powered-off VM to finish tearing down");
+for (const end = Date.now() + 60_000; await watched("navigator.locks.query", vmLockHeld()); ) {
   if (Date.now() > end)
     fail("the powered-off VM never finished tearing down (its lock is still held)");
   await page.waitForTimeout(250);
 }
+stamp("VM lock released");
 // …and give step 5 a page of its own. The lock is released before the memory:
-// a destroyed QEMU worker holds its ~1.6 GB for another ~2.3 s while Chromium
-// tears it down. Booting straight into that tail put two QEMUs in one
-// renderer — 2.8 GB — which the runner container's 4500 MiB cap OOM-kills
-// (#1098; ported from #1133). Closing the page ends its renderer process,
-// which returns the memory at once.
+// a destroyed QEMU worker holds its ~1.6 GB (512 MB guest, 500 MB TB cache,
+// JIT) for another ~2.3 s while Chromium tears it down (measured: destroy()
+// resolves in <50 ms, the renderer drops at 2.1–2.3 s; terminating the
+// pthreads first does not shorten it, and measureUserAgentSpecificMemory()
+// never resolves headless). Booting straight into that tail put two QEMUs in
+// one renderer — 2.8 GB — which is what lost the browser here under CI (the
+// runner container's 4500 MiB cap, #1098). Closing the page ends its renderer
+// process, which returns the memory at once.
 await page.close();
 page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 await suppressBootWindows(page);
@@ -269,6 +288,7 @@ await page.waitForFunction(
   undefined,
   { timeout: 60_000 },
 );
+stamp("fresh page up; booting a fresh qemu backend for the clipboard probe");
 
 // ── 5. clipboard browser→hub via the qemu clipboard peer (#428 Phase 3) ─────
 // Boot a fresh backend instance directly (the manager VM is gone now), stub
@@ -279,47 +299,55 @@ await page.waitForFunction(
 // guest→browser direction needs a GUI guest running spice-vdagent, so it's not
 // exercised here.
 const CLIP_TOKEN = `clip-${Math.random().toString(36).slice(2, 8)}`;
-const clipOwns = await page.evaluate(async (token) => {
-  const { qemuBackend } = await import("/js/apps/machines/backends/qemu.ts");
-  const { Box, Surface } = await import("/sdk/gui/toolkit.ts");
-  const { desktopEnvironment } = await import("/js/ui-environment.ts");
-  const profile = qemuBackend.catalog().find((p) => p.id === "qemu-linux-x86_64");
-  // Mount through the toolkit: widgets no longer hand out their element
-  // (`__deprecated_el` is gone), so a body-level Surface hosts the container.
-  const containerWidget = new Box().w(720).h(400);
-  const stage = new Surface({ shadow: false })
-    .fixed()
-    .left(0)
-    .top(0)
-    .children([containerWidget])
-    .open(desktopEnvironment());
-  // Deterministic clipboard source (headless readText would otherwise reject).
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: { readText: async () => token, writeText: async () => {} },
-  });
-  const handle = await qemuBackend.boot(containerWidget, profile, null, () => {});
-  const canvas = [...document.querySelectorAll("body > * canvas")].find(
-    (c) => !c.closest(".yore-window") && c.width === 720,
-  );
-  if (!canvas) throw new Error("qemu boot mounted no canvas");
-  canvas.focus();
-  // Retry: re-click (each is a fresh clipboard pull) and re-probe until the
-  // hub reflects ownership — the display-refresh drain can lag a slow boot.
-  let owns = false;
-  for (let i = 0; i < 10 && !owns; i++) {
-    // The backend consumes the platform PointerSample stream (pointerdown) —
-    // a real user click fires pointer events; mirror that here (#807 port).
-    canvas.dispatchEvent(
-      new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1 }),
+const clipOwns = await watched(
+  "the clipboard-probe boot",
+  page.evaluate(async (token) => {
+    const { qemuBackend } = await import("/apps/machines/backends/qemu.ts");
+    const { Box, Surface } = await import("/sdk/gui/toolkit.ts");
+    const { desktopEnvironment } =
+      await import("/sdk/system/environment/internal/ui-environment.ts");
+    const profile = qemuBackend.catalog().find((p) => p.id === "qemu-linux-x86_64");
+    // Mount through the toolkit: widgets no longer hand out their element
+    // (`__deprecated_el` is gone), so a body-level Surface hosts the container.
+    const containerWidget = new Box().w(720).h(400);
+    const stage = new Surface({ shadow: false })
+      .fixed()
+      .left(0)
+      .top(0)
+      .children([containerWidget])
+      .open(desktopEnvironment());
+    // Deterministic clipboard source (headless readText would otherwise reject).
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { readText: async () => token, writeText: async () => {} },
+    });
+    console.log("[qemu-vnet] booting the clipboard-probe qemu");
+    const handle = await qemuBackend.boot(containerWidget, profile, null, () => {});
+    console.log("[qemu-vnet] clipboard-probe qemu booted");
+    const canvas = [...document.querySelectorAll("body > * canvas")].find(
+      (c) => !c.closest(".yore-window") && c.width === 720,
     );
-    await new Promise((r) => setTimeout(r, 700));
-    owns = await handle.clipboardOwnsProbe();
-  }
-  await handle.destroy();
-  stage.dispose();
-  return owns;
-}, CLIP_TOKEN);
+    if (!canvas) throw new Error("qemu boot mounted no canvas");
+    canvas.focus();
+    // Retry: re-click (each is a fresh clipboard pull) and re-probe until the
+    // hub reflects ownership — the display-refresh drain can lag a slow boot.
+    let owns = false;
+    for (let i = 0; i < 10 && !owns; i++) {
+      // The backend consumes the platform PointerSample stream (pointerdown) —
+      // a real user click fires pointer events; mirror that here (#807 port).
+      canvas.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1 }),
+      );
+      await new Promise((r) => setTimeout(r, 700));
+      owns = await handle.clipboardOwnsProbe();
+      console.log("[qemu-vnet] clipboard probe", i, owns);
+    }
+    console.log("[qemu-vnet] clipboard probe owns:", owns, "— destroying");
+    await handle.destroy();
+    stage.dispose();
+    return owns;
+  }, CLIP_TOKEN),
+);
 if (!clipOwns) fail("clipboard browser→hub did not take ownership of the qemu clipboard peer");
 console.log("OK: browser clipboard pushed into the guest clipboard hub (peer owns)");
 

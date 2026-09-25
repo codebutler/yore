@@ -5,6 +5,7 @@
 import type {
   VectorCanvasAction,
   VectorCanvasBounds,
+  VectorCanvasColor,
   VectorCanvasDoubleClick,
   VectorCanvasHit,
   VectorCanvasModifiers,
@@ -15,6 +16,7 @@ import type {
   VectorCanvasState,
   VectorCanvasTextEdit,
 } from "./renderer/types.ts";
+import { cssColor } from "./renderer/css-color.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const XLINK_NS = "http://www.w3.org/1999/xlink";
@@ -49,6 +51,56 @@ function setOn(element: Element, name: string, value: number | string): void {
   if (typeof value === "number" && !Number.isFinite(value)) return;
   if (typeof value === "string" && [...value].some((char) => char.charCodeAt(0) < 0x20)) return;
   element.setAttribute(name, String(value));
+}
+
+/** The colour properties a vector scene sets. A theme colour lives in the
+ *  element's style (presentation attributes cannot hold `var()` or
+ *  `light-dark()`), marked so export can write its current value. */
+const COLOR_PROPERTIES = ["fill", "stroke", "stop-color", "flood-color"] as const;
+const THEME_COLOR_MARK = "data-vector-theme-color";
+
+function setColorOn(
+  element: SVGElement,
+  name: (typeof COLOR_PROPERTIES)[number],
+  value: VectorCanvasColor,
+): void {
+  // A fixed colour must not sit under a theme colour left in the style from
+  // an earlier paint of the same node (inline style beats the attribute).
+  if (typeof value === "string" || "rgb" in value) element.style.removeProperty(name);
+  if (typeof value === "string") return setOn(element, name, value);
+  // A fixed colour stays a plain attribute in the form SVG tools have always
+  // read: `#rrggbb`, or legacy `rgba()` when translucent.
+  if ("rgb" in value) {
+    const [r, g, b] = value.rgb.map((c) => Math.round(c));
+    return setOn(
+      element,
+      name,
+      value.opacity >= 1
+        ? `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`
+        : `rgba(${r}, ${g}, ${b}, ${value.opacity})`,
+    );
+  }
+  element.style.setProperty(name, cssColor(value));
+  element.setAttribute(THEME_COLOR_MARK, "");
+}
+
+/** Replace every theme colour in `clone` (a deep copy of `live`) with the
+ *  colour it paints now, so an exported file stands on its own. */
+function freezeThemeColors(live: Element, clone: Element): void {
+  const originals = [...live.querySelectorAll(`[${THEME_COLOR_MARK}]`)];
+  const copies = [...clone.querySelectorAll(`[${THEME_COLOR_MARK}]`)];
+  originals.forEach((original, index) => {
+    const copy = copies[index];
+    if (!(original instanceof SVGElement) || !(copy instanceof SVGElement)) return;
+    const computed = getComputedStyle(original);
+    for (const name of COLOR_PROPERTIES) {
+      if (!original.style.getPropertyValue(name)) continue;
+      copy.style.removeProperty(name);
+      copy.setAttribute(name, computed.getPropertyValue(name));
+    }
+    if (!copy.getAttribute("style")) copy.removeAttribute("style");
+    copy.removeAttribute(THEME_COLOR_MARK);
+  });
 }
 
 function pathData(node: Extract<VectorCanvasNode, { kind: "path" }>): string {
@@ -103,13 +155,13 @@ export class VectorCanvasSurface {
     this.#state = state;
     this.#style = document.createElement("style");
     this.#style.textContent = `
-      .vector-canvas-scroll { position:relative; flex:1; min-width:0; min-height:0; overflow:auto; display:flex; align-items:center; justify-content:center; padding:16px; background:rgb(var(--c-fg) / .06); }
-      .vector-canvas-scroll[data-appearance="plain"] { overflow:visible; padding:0; background:transparent; align-items:stretch; justify-content:stretch; }
+      .vector-canvas-scroll { position:relative; flex:1; min-width:0; min-height:0; display:flex; align-items:flex-start; justify-content:flex-start; }
+      .vector-canvas-scroll[data-appearance="plain"] { align-items:stretch; justify-content:stretch; }
       .vector-canvas-stage { position:relative; flex:none; background-color:#fff;
         background-image:linear-gradient(45deg,#ddd 25%,transparent 25%),linear-gradient(-45deg,#ddd 25%,transparent 25%),
           linear-gradient(45deg,transparent 75%,#ddd 75%),linear-gradient(-45deg,transparent 75%,#ddd 75%);
-        background-size:16px 16px; background-position:0 0,0 8px,8px -8px,-8px 0; box-shadow:0 1px 6px rgb(0 0 0 / .25); }
-      .vector-canvas-stage[data-appearance="plain"] { background:transparent; box-shadow:none; }
+        background-size:16px 16px; background-position:0 0,0 8px,8px -8px,-8px 0; }
+      .vector-canvas-stage[data-appearance="plain"] { background:transparent; }
       .vector-canvas-stage > svg { display:block; shape-rendering:geometricPrecision; outline:none; }
       .vector-canvas-stage[data-appearance="plain"] > svg { shape-rendering:auto; }
       .vector-canvas-stage > svg + svg { position:absolute; inset:0; touch-action:none; }
@@ -187,6 +239,7 @@ export class VectorCanvasSurface {
 
   #serializeContent(): string {
     const svg = this.#content.cloneNode(true) as SVGSVGElement;
+    freezeThemeColors(this.#content, svg);
     svg.setAttribute("xmlns", SVG_NS);
     svg.setAttribute("xmlns:xlink", XLINK_NS);
     const body = new XMLSerializer().serializeToString(svg);
@@ -332,7 +385,7 @@ export class VectorCanvasSurface {
     }
     if (node.paint) this.#paint(element, node.paint, defs, node.key ?? "node");
     if (node.stroke) {
-      setOn(element, "stroke", node.stroke.color);
+      setColorOn(element, "stroke", node.stroke.color);
       setOn(element, "stroke-width", node.stroke.width);
       if (node.stroke.cap) setOn(element, "stroke-linecap", node.stroke.cap);
       if (node.stroke.join) setOn(element, "stroke-linejoin", node.stroke.join);
@@ -376,7 +429,7 @@ export class VectorCanvasSurface {
 
     const outline = geometry.cloneNode(false) as SVGElement;
     setOn(outline, "fill", "none");
-    setOn(outline, "stroke", stroke.color);
+    setColorOn(outline, "stroke", stroke.color);
     setOn(outline, "stroke-width", stroke.width * 2);
     if (stroke.cap) setOn(outline, "stroke-linecap", stroke.cap);
     if (stroke.join) setOn(outline, "stroke-linejoin", stroke.join);
@@ -444,7 +497,7 @@ export class VectorCanvasSurface {
 
   #paint(element: SVGElement, paint: VectorCanvasPaint, defs: SVGDefsElement, key: string): void {
     if (paint.type === "solid") {
-      setOn(element, "fill", paint.color);
+      setColorOn(element, "fill", paint.color);
       return;
     }
     const id = `vector-paint-${key.replace(/[^A-Za-z0-9_.-]/g, "-")}`;
@@ -465,7 +518,7 @@ export class VectorCanvasSurface {
     for (const stop of paint.stops) {
       const child = document.createElementNS(SVG_NS, "stop");
       setOn(child, "offset", stop.offset);
-      setOn(child, "stop-color", stop.color);
+      setColorOn(child, "stop-color", stop.color);
       gradient.append(child);
     }
     defs.append(gradient);
@@ -493,7 +546,7 @@ export class VectorCanvasSurface {
         setOn(node, "dx", effect.type === "glow" ? 0 : effect.dx);
         setOn(node, "dy", effect.type === "glow" ? 0 : effect.dy);
         setOn(node, "stdDeviation", effect.blur);
-        setOn(node, "flood-color", effect.color);
+        setColorOn(node, "flood-color", effect.color);
         setOn(node, "result", result);
         filter.append(node);
       } else if (effect.type === "blur") {
@@ -645,7 +698,9 @@ export class VectorCanvasSurface {
     if (editor.fontFamily) this.#editor!.style.fontFamily = editor.fontFamily;
     if (editor.fontSize !== undefined) this.#editor!.style.fontSize = `${editor.fontSize}px`;
     if (editor.lineHeight !== undefined) this.#editor!.style.lineHeight = String(editor.lineHeight);
-    if (editor.color) this.#editor!.style.color = editor.color;
+    if (editor.color)
+      this.#editor!.style.color =
+        typeof editor.color === "string" ? editor.color : cssColor(editor.color);
     this.#resizeEditor();
   }
 

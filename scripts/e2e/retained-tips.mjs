@@ -21,14 +21,14 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.openApp("tips")),
+    import("/sdk/system/apps.ts").then((registry) => registry.openApp("tips")),
   );
 
   const win = page.locator('.yore-window[app="tips"]');
   await win.getByText("Did You Know…", { exact: true }).waitFor();
   const next = win.getByRole("button", { name: "Next Tip", exact: true });
   const before = await win.evaluate(async (windowElement) => {
-    const { TIPS } = await import("/js/apps/tips/tips.ts");
+    const { TIPS } = await import("/apps/tips/tips.ts");
     const root = windowElement.$root;
     return TIPS.find((tip) => root.textContent.includes(tip));
   });
@@ -36,7 +36,7 @@ try {
   await next.click();
   await page.waitForFunction(
     async ({ selector, previous }) => {
-      const { TIPS } = await import("/js/apps/tips/tips.ts");
+      const { TIPS } = await import("/apps/tips/tips.ts");
       const root = document.querySelector(selector)?.$root;
       return TIPS.some((tip) => tip !== previous && root?.textContent.includes(tip));
     },
@@ -70,11 +70,11 @@ try {
   const checkbox = win.getByRole("checkbox", { name: "Show Tips on StartUp" });
   await checkbox.check();
   await page.waitForFunction(() =>
-    import("/js/apps/tips/store.ts").then((store) => store.isStartupEnabled()),
+    import("/apps/tips/store.ts").then((store) => store.isStartupEnabled()),
   );
   await checkbox.uncheck();
   await page.waitForFunction(() =>
-    import("/js/apps/tips/store.ts").then((store) => store.isStartupEnabled().then((on) => !on)),
+    import("/apps/tips/store.ts").then((store) => store.isStartupEnabled().then((on) => !on)),
   );
 
   await win.screenshot({ path: `${out}/${shot}` });

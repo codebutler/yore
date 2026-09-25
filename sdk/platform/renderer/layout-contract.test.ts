@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Grid } from "../../gui/widgets/grid.ts";
+import { Grid } from "../../gui/internal/widgets/grid.ts";
 import type { LayoutState, RenderSnapshot } from "./types.ts";
 import {
   validateGridAutoFillLayout,

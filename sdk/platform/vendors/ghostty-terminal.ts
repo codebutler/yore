@@ -20,16 +20,16 @@
 //
 // init() (idempotent, module-cached) compiles the inlined WASM once before any
 // Terminal is constructed; the module is dynamically imported only when a
-// Ghostty tab is opened (via js/apps/terminal/renderer-ghostty.ts's re-export),
+// Ghostty tab is opened (via apps/terminal/renderer-ghostty.ts's re-export),
 // so it is paid for lazily on first launch.
 //
 // PLATFORM VENDOR WRAPPER (#627 Phase 3 §5): relocated from
-// js/apps/terminal/renderer-ghostty.ts — same rationale as xterm-terminal.ts's
+// apps/terminal/renderer-ghostty.ts — same rationale as xterm-terminal.ts's
 // header. `createGhosttyRenderer()` returns the DOM-free `TerminalRenderer`
 // contract (./term/renderer-types.ts): `open()` takes a platform `Host` and
 // `onKey()` delivers `KeySample`s — never a raw `KeyboardEvent` upward. term-protocol.ts/term-colors.ts/
 // term-marks.ts live in ./term/ (pure OSC/color/mark parsing, zero DOM) —
-// hoisted out of js/apps/terminal/ so platform never imports upward into
+// hoisted out of apps/terminal/ so platform never imports upward into
 // js/** (the check-platform-imports gate).
 //
 // Real `dom` lib (part of the strict `tsconfig.json` project like every other
@@ -54,6 +54,7 @@ import {
   mouseTrackingMode,
 } from "./term/term-protocol.ts";
 import { ANSI_KEYS, createDynamicColors } from "./term/term-colors.ts";
+import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "../font-assets.ts";
 import { createPromptMarks, parseOsc133 } from "./term/term-marks.ts";
 import { currentTheme, onThemeChange } from "./terminal-theme.ts";
 import { keySampleFrom, type KeySample } from "../dom.ts";
@@ -248,8 +249,8 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
 
   const initialTheme = currentTheme();
   const term = new Terminal({
-    fontFamily: "'VT323', monospace",
-    fontSize: 17,
+    fontFamily: MONO_FONT_STACK,
+    fontSize: TERMINAL_FONT_SIZE,
     cursorBlink: true,
     theme: initialTheme,
     scrollback: 2000,

@@ -1,12 +1,24 @@
-// Renderer-private Slide objects, shared by author, Play, Present, and PDF.
+// Renderer-private Slide objects, shared by the author view, Play, Present and PDF.
 import type {
   SlideObject,
   SlideLayer,
-  SlideMode,
   SlideTextRun,
   SlideTextEdit,
 } from "./renderer/slide-contract.ts";
 import { attachDomTooltip } from "./renderer/dom-tooltips.ts";
+import { Color } from "../std/color.ts";
+import { colorThemeValue, cssColor } from "./renderer/css-color.ts";
+
+/** Set a shape colour from its `Color` text. A theme colour or a light/dark
+ *  pair goes in the style (a presentation attribute cannot hold `var()` or
+ *  `light-dark()`), so it follows the accent and mode; anything else — a hex,
+ *  `none` — stays the attribute it always was. */
+function setShapeColor(shape: SVGElement, name: "stroke" | "fill", value: string): void {
+  const color = Color.parse(value);
+  if (color && (color.isTheme || color.isAdaptive))
+    shape.style.setProperty(name, cssColor(colorThemeValue(color)));
+  else shape.setAttribute(name, value);
+}
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -24,11 +36,7 @@ ${scope}.slide-obj-shape > svg { display: block; width: 100%; height: 100%; over
 `;
 }
 
-/**
- * In-place text-edit chrome for standalone `SlideObjectView` content. The
- * original author surface carries the same rules in its card sheet; S5
- * deletes that copy.
- */
+/** In-place text-edit chrome for `SlideObjectView` content. */
 export function slideTextEditCss(): string {
   return `
 .slide-text-format {
@@ -45,11 +53,7 @@ export function slideTextEditCss(): string {
 `;
 }
 
-export function objectElement(
-  object: SlideObject,
-  layer: SlideLayer,
-  mode: SlideMode,
-): HTMLElement {
+export function objectElement(object: SlideObject, layer: SlideLayer): HTMLElement {
   const element = document.createElement("div");
   element.className = "slide-obj slide-obj-" + object.kind;
   element.dataset.id = object.id;
@@ -74,11 +78,6 @@ export function objectElement(
     image.style.objectFit = "fill";
     element.append(image);
   } else element.append(shapeSvg(object));
-  if (mode === "author") {
-    const handle = document.createElement("div");
-    handle.className = "slide-resize";
-    element.append(handle);
-  }
   return element;
 }
 
@@ -112,9 +111,9 @@ function shapeSvg(object: Extract<SlideObject, { kind: "shape" }>): SVGElement {
     shape.setAttribute("width", String(Math.max(0, width - strokeWidth)));
     shape.setAttribute("height", String(Math.max(0, height - strokeWidth)));
   }
-  shape.setAttribute("stroke", object.stroke);
+  setShapeColor(shape, "stroke", object.stroke);
   shape.setAttribute("stroke-width", String(strokeWidth));
-  shape.setAttribute("fill", object.shape === "line" ? "none" : object.fill);
+  setShapeColor(shape, "fill", object.shape === "line" ? "none" : object.fill);
   shape.setAttribute("stroke-linecap", "round");
   svg.append(shape);
   return svg;
@@ -149,15 +148,10 @@ export class SlideTextEditor {
   constructor(
     formatBar: HTMLDivElement,
     layer: () => SlideLayer,
-    onTextEdit?: (edit: SlideTextEdit) => void,
-    // Card coordinates by default; standalone content places the bar relative
-    // to its own box while keeping the same above/below flip.
-    place: (object: Extract<SlideObject, { kind: "text" }>) => { left: number; top: number } = (
-      object,
-    ) => ({
-      left: object.x,
-      top: object.y >= 28 ? object.y - 28 : object.y + object.height + 4,
-    }),
+    onTextEdit: ((edit: SlideTextEdit) => void) | undefined,
+    // Bar position relative to the edited element's box, keeping the
+    // above/below flip.
+    place: (object: Extract<SlideObject, { kind: "text" }>) => { left: number; top: number },
   ) {
     this.#formatBar = formatBar;
     this.#layer = layer;

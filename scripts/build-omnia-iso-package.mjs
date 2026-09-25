@@ -3,7 +3,7 @@
 // quotations JSON shards) into a single read-only disc image, "Omnia
 // Reference" — the on-demand package the app installs via ensureDisc("omnia")
 // (issue #288). Deterministic: a clean tree produces a byte-identical .iso.
-// Prints size + sha256 to paste into js/packages/registry.js.
+// Prints size + sha256 to paste into sdk/system/packages/internal/registry.js.
 //
 //   bun scripts/build-omnia-iso-package.mjs
 //
@@ -14,8 +14,8 @@
 //     --content-type application/x-iso9660-image --remote
 // Verify: curl -I https://pc-previews.eric-c6b.workers.dev/packages/omnia/1.iso
 
-import { buildIso } from "../js/vfs/iso-builder.ts";
-import { sha256Hex } from "../js/packages/verify.ts";
+import { buildIso } from "../sdk/system/files/internal/iso-builder.ts";
+import { sha256Hex } from "../sdk/system/packages/internal/verify.ts";
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";

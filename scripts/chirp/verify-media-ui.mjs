@@ -13,16 +13,16 @@ await page.waitForTimeout(800);
 if (await page.$("#bsod")) throw new Error("BSOD on boot");
 
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("chirp");
 });
 await page.waitForSelector('.yore-window[app="chirp"]', { timeout: 5000 });
 await page.waitForTimeout(500);
 
 const ok = await page.evaluate(async () => {
-  const media = await import("/js/chirp/media.ts");
-  const store = await import("/js/chirp/store.ts");
-  const net = await import("/js/chirp/net.ts");
+  const media = await import("/apps/chirp/service/media.ts");
+  const store = await import("/apps/chirp/service/store.ts");
+  const net = await import("/apps/chirp/service/net.ts");
   const cnv = document.createElement("canvas");
   cnv.width = 240;
   cnv.height = 160;

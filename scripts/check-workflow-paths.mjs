@@ -5,7 +5,7 @@
 // workflows (atlas-data / atlas-terrain / atlas-vintage / omnia) auto-republish
 // their disc when the shared ISO builder changes, via
 //
-//     paths: ["js/vfs/iso-builder.js", …]
+//     paths: ["sdk/system/files/internal/iso-builder.js", …]
 //
 // The 389-file mega-convert (#624) renamed that module to `iso-builder.ts`.
 // Nothing failed. The workflows stayed green, the YAML stayed valid, and the

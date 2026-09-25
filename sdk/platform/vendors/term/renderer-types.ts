@@ -1,8 +1,8 @@
 // sdk/platform/vendors/term/renderer-types.ts — the shared byte-duplex
 // terminal renderer contract both vendor wrappers (../xterm-terminal.ts and
-// ../ghostty-terminal.ts) implement, and js/apps/terminal/terminal-window.ts
+// ../ghostty-terminal.ts) implement, and apps/terminal/terminal-window.ts
 // consumes to drive whichever renderer a tab picked. Hoisted out of
-// js/apps/terminal/ so the platform wrappers never import upward into js/**
+// apps/terminal/ so the platform wrappers never import upward into js/**
 // (#627 — layering is about dependency direction; the app importing DOWN
 // from here is fine).
 //

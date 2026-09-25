@@ -1,6 +1,6 @@
 // local-storage.ts — browser-side localStorage access for headless-incompatible code.
 // This module is NOT part of the no-DOM compilation; it lives in sdk/platform
-// (a platform seam, like dom.ts) and exports plain functions that js/apps/
+// (a platform seam, like dom.ts) and exports plain functions that apps/
 // can import.
 
 /** Every localStorage key, sorted. */

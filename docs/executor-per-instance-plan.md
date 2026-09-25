@@ -36,12 +36,12 @@ Goal: change Executor from **one shared Mac** to **one Mac per app**, matching
 how pc runs Windows programs under Wine. Double-clicking a classic Mac
 application boots its *own* Executor engine running just that app; two apps
 means two engines, side by side, each its own pc window(s) and one taskbar
-entry. This is the Wine model (`js/apps/wine/`: one isolated interpreter
+entry. This is the Wine model (`apps/wine/`: one isolated interpreter
 instance per `.exe`, keyed by inode), brought to Executor.
 
 ## Why (and why it isn't what we have)
 
-Executor today is a `singleton` (`js/apps/executor/index.ts`): one engine, one
+Executor today is a `singleton` (`apps/executor/index.ts`): one engine, one
 shared System Folder, one menubar, one Finder/Browser. And upstream Executor is
 **single-application-at-a-time** — `NewLaunch` (`src/launch.cpp`) *replaces* the
 running app in place (`reinitialize_things()` + `ROMlib_InitZones()` wipes the
@@ -118,13 +118,13 @@ everyday file manager; the Browser is opt-in via the Start menu.
 The linchpin (Eric's call). In frameless (rootless) mode each instance's menubar
 strip becomes that app's **primary window**, doing triple duty:
 
-- **Liveness anchor.** `keepsRunning()` (`js/app-registry.js:428`) keeps an app
+- **Liveness anchor.** `keepsRunning()` (`sdk/system/apps.ts:428`) keeps an app
   alive while it has a live window. The strip is a live window, so an app with
   every document window closed stays running — *menubar only* — like a real Mac
   app. This is the answer to the zero-window case: no new taskbar primitive, the
   strip is the handle.
 - **The single taskbar entry.** Task buttons come from group-leads
-  (`js/taskbar/task-buttons.js:69-70`: a window shows a button iff it has no
+  (`shell/taskbar/task-buttons.ts:69-70`: a window shows a button iff it has no
   `group` or is `group-lead`). Make the strip `group-lead` of
   `group="executor-<instanceId>"` and every content window a *subordinate* member
   of that group → exactly one button per app, content windows folded in. Today
@@ -144,7 +144,7 @@ already one window per instance = one task button natively.
 
 ### The registry: one "executor" app, a manager of N engines
 
-`js/app-registry.js` keys processes by app id (one instance per id), so we do
+`sdk/system/apps.ts` keys processes by app id (one instance per id), so we do
 **not** register N app ids. Instead the single `executor` registry process
 becomes a **manager**: `create()` returns an instance that holds a
 `Map<instanceId, EngineInstance>` where each `EngineInstance` = `{ driver,
@@ -153,12 +153,12 @@ map; when the last engine quits, `maybeQuit("executor")` drops the record. All
 windows still mount `app="executor"` (so `appWindows("executor")` sees them all);
 the `group` attribute is what partitions them by instance.
 
-- `js/apps/executor/index.ts` — the manager: instance map, `openFile` →
+- `apps/executor/index.ts` — the manager: instance map, `openFile` →
   spawn-or-focus, tray/menu, lifecycle. Stays DOM-free.
-- `js/apps/executor/executor-window.ts` — the driver, now created **once per
+- `apps/executor/executor-window.ts` — the driver, now created **once per
   instance** (already parameterized; `startupApp()` from #652 is the launch
   hook). Each instance gets its own mirror + IDBFS mount.
-- `js/apps/executor/rootless-window.ts` — the compositor, now **per instance**:
+- `apps/executor/rootless-window.ts` — the compositor, now **per instance**:
   its strip is the instance's primary window (group-lead, task button, app name +
   icon); content windows join `group="executor-<id>"` as subordinates; the focus
   gate keys on *this instance's* windows, not `app="executor"` generically.

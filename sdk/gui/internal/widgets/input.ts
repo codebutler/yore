@@ -1,0 +1,65 @@
+// Retained Input widget infrastructure (#950).
+
+import { TextControl } from "./text-control.ts";
+import { accentColor, foregroundColor, inputColor, windowColor } from "./widget.ts";
+
+/**
+ * A one-line text field.
+ */
+export class Input extends TextControl {
+  /** Makes a text field; `bare` leaves off its border and background. */
+  constructor(opts: { bare?: boolean } = {}) {
+    super("text-field", opts.bare ? "bare-input" : "input");
+    this.minW(0);
+    if (!opts.bare) this.grow().h(26);
+  }
+
+  /** Makes the field take numbers between min and max (in steps of step). */
+  numeric(opts: { min: number; max: number; step?: number }): this {
+    return this.control({
+      inputType: "number",
+      min: opts.min,
+      max: opts.max,
+      step: opts.step ?? 1,
+    });
+  }
+
+  /** Hides what is typed. */
+  password(): this {
+    return this.control({ inputType: "password" });
+  }
+
+  /** `"color"` is deliberately absent — use the toolkit's `ColorPicker`. */
+  type(value: "text" | "search" | "url" | "date" | "time" | "number" | "range" | "password"): this {
+    return this.control({ inputType: value });
+  }
+
+  /** Sets the smallest and largest number the field takes, and its step. */
+  numericBounds(opts: { min?: number; max?: number; step?: number }): this {
+    return this.control({ min: opts.min, max: opts.max, step: opts.step });
+  }
+
+  /** The historical flat-input class lost its transparent resting face to
+   * the more-specific global input rule. Preserve what main actually paints:
+   * standard input chrome at rest, with the class's hover/focus refinements. */
+  flat(): this {
+    return this.uiFont()
+      .size(14)
+      .letterSpacing(0.03)
+      .color(foregroundColor(0.9))
+      .bg(inputColor())
+      .border(accentColor(0.4))
+      .padY(4)
+      .padX(6)
+      .boxBorder()
+      .minW(0)
+      .hover((style) => style.bg(accentColor(0.06)).border(accentColor(0.25)))
+      .focusStyle((style) =>
+        style
+          .bg(windowColor())
+          .border(accentColor(0.55))
+          .color(foregroundColor())
+          .outline(accentColor(0.6), 1, -1),
+      );
+  }
+}

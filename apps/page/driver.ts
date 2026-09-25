@@ -1,0 +1,684 @@
+// Page's editing controller — the DOM-free successor to page-window.ts
+// (#627 Phase 5 stage 2, ticket #862). Everything that used to be a
+// contenteditable, an `execCommand`, a `Range`, a `DOMParser` sanitizer, a
+// `ClipboardEvent` or a `window.print()` now goes through
+// the retained `RichTextEditor` — so this file names no DOM type, reads no
+// `document`/`window`, and is compiled DOM-free by the no-DOM gate.
+//
+// What stayed here is what was always program logic: persistence and the
+// save debounce, the status counts, the link dialog, the FancyText/Clipart
+// pickers, undo/redo wiring, writability, and the Butler awareness push.
+//
+// The content sheet below is the surface's `contentCss` — the rich-text
+// CONTENT styling, adopted into the window's shadow root by the surface. The
+// find panel and float popover, which used to be styled from here too, are
+// toolkit widgets now (find.ts / float.ts) and carry their own fluent styles.
+
+import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
+import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
+import { setDocumentContext } from "../../sdk/system/awareness.ts";
+import { readById, writeById, isWritablePath } from "../../sdk/system/files.ts";
+import { parseSchemeUrl, hasScheme, dispatchUrl, fromExternalLink } from "../../sdk/system/urls.ts";
+import { customDialog } from "../../sdk/system/dialog.ts";
+import { notify } from "../../sdk/system/notify.ts";
+import { readSystemClipboard } from "../../sdk/system/clipboard.ts";
+import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import {
+  Box,
+  Button,
+  colorPaint,
+  type Color,
+  FieldLabel,
+  Input,
+  type RichTextContextMenuRequest,
+  type RichTextEditor,
+  type RichTextFormatCommand,
+  type RichTextRange,
+} from "../../sdk/gui/toolkit.ts";
+import type { PageViewHandle } from "./view.ts";
+import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
+import { isWindowDocumentEdited } from "../../sdk/system/windows/internal/window-policy-state.ts";
+import {
+  SAVE_DEBOUNCE_MS,
+  countDoc,
+  pageFormatLabel,
+  pageInputLabel,
+  pathLabel,
+  readTimeLabel,
+  sanitizeLinkUrl as modelSanitizeLinkUrl,
+} from "./page-model.ts";
+
+/** The yore-window handle as this app uses it. `DocWin` is the document-window
+ *  layer's own typed shape — document history/version policy is installed by
+ *  the owning lifecycle, never re-declared locally. */
+export interface PageWin extends DocWin {}
+
+// Structural slices of the collab seam (share.ts).
+export interface PageShareModule {
+  isSharing(entry: PageEntry): boolean;
+  stopSharing(entry: PageEntry): unknown;
+  pushLocal(entry: PageEntry): void;
+}
+export interface PageShareInfo {
+  open(): void;
+  toggle(): void;
+  update(s: unknown): void;
+  close(): void;
+}
+export type PageHistory = ReturnType<typeof createHistory>;
+
+// The execCommand states the toolbar reflects (must mirror view.ts's cmd sets).
+const STATE_CMDS: readonly RichTextFormatCommand[] = [
+  "bold",
+  "italic",
+  "underline",
+  "strikeThrough",
+  "subscript",
+  "superscript",
+  "justifyLeft",
+  "justifyCenter",
+  "justifyRight",
+  "insertUnorderedList",
+  "insertOrderedList",
+];
+
+export interface PageEntry {
+  win: PageWin;
+  view: PageViewHandle;
+  driver: PageDriver | null;
+  id: string | null;
+  path: string | null;
+  surface: RichTextEditor | null;
+  history: PageHistory | null;
+  saveTimer: ReturnType<typeof setTimeout> | null;
+  writable: boolean;
+  isPeer: boolean;
+  shareMod: PageShareModule | null;
+  shareInfo: PageShareInfo | null;
+  unfollow: (() => void) | null;
+  // Consumed by share.ts / find.ts / float.ts:
+  collabRead: () => string;
+  collabWrite: (html: string) => void;
+  scheduleSaveOnFind?: (label?: string) => void;
+  scheduleSaveOnFloat?: () => void;
+}
+
+export const pageWindowInstanceKey = createWindowInstanceKey<PageEntry>("page");
+
+export interface PageDriver {
+  ready: Promise<void>;
+  exec(cmd: RichTextFormatCommand): void;
+  formatBlock(tag: string): void;
+  fontName(name: string): void;
+  fontSize(size: string): void;
+  /** Capture the editor selection before the color popover steals focus. */
+  beginColor(): void;
+  setColor(color: Color): void;
+  openLink(): void;
+  insertFancyText(): void;
+  insertClipart(): void;
+  openFind(focusReplace?: boolean): void;
+  print(): void;
+  flushSave(): Promise<unknown> | void;
+  scheduleSave(): void;
+  loadInto(): Promise<void>;
+  /** Document-menu "Revert to ▸": reload the record, refresh status + history. */
+  revert(): Promise<void>;
+  focus(): void;
+  applyWritability(): void;
+  syncHistory(): void;
+}
+
+const attrEsc = (s: string): string =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+export function createPageDriver(entry: PageEntry): PageDriver {
+  const view = entry.view;
+  const customLinkAllowed = (raw: string): boolean => {
+    const parsed = parseSchemeUrl(raw);
+    return !!parsed && hasScheme(parsed.scheme);
+  };
+  const sanitizeLinkUrl = (raw: string): string | null =>
+    modelSanitizeLinkUrl(raw, customLinkAllowed);
+  const surface = view.editor.onCustomLinkPolicy(customLinkAllowed);
+  entry.surface = surface;
+
+  // ── persistence + status ────────────────────────────────────────────────
+  function updateStatus(): void {
+    // The RENDERED text, exactly as `editor.innerText` was — NOT the offset
+    // space (which inserts a newline per block boundary).
+    const { words, chars } = countDoc(surface.plainText());
+    view.setStatus({ words, chars, readTime: readTimeLabel(words), path: entry.path || "" });
+  }
+
+  async function loadInto(): Promise<void> {
+    let body = "";
+    try {
+      const rec = await readById(entry.id!);
+      body = rec?.body || "";
+    } catch {
+      body = "";
+    }
+    surface.setHtml(body);
+  }
+
+  function flushSave(): Promise<unknown> | void {
+    if (entry.saveTimer) {
+      clearTimeout(entry.saveTimer);
+      entry.saveTimer = null;
+    }
+    if (!entry.id || entry.writable === false) return;
+    return writeById(
+      entry.id,
+      { type: "page", creator: "page", body: surface.getHtml() },
+      { window: entry.win },
+    ).catch((err: { code?: string } | null) => {
+      console.error("[page] save failed:", err);
+      const msg =
+        err && err.code === "EROFS"
+          ? `"${entry.path}" is read-only — changes not saved.`
+          : `Could not save "${entry.path}".`;
+      notify(msg, { title: "Page", timeout: 5000 });
+    });
+  }
+
+  // `label` names the history step this change records (the History panel).
+  function scheduleSave(label?: HistoryLabel): void {
+    if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
+    entry.history?.commit(label);
+    if (entry.saveTimer) clearTimeout(entry.saveTimer);
+    entry.saveTimer = setTimeout(() => flushSave(), SAVE_DEBOUNCE_MS);
+  }
+
+  // ── formatting ────────────────────────────────────────────────────────────
+  // Formatting reaches the save funnel through the editor's own input event;
+  // name the step here in case that event carries no recognisable type.
+  const nameNext = (command: string) => entry.history?.labelNext(pageFormatLabel(command));
+  function exec(cmd: RichTextFormatCommand): void {
+    if (cmd !== "undo" && cmd !== "redo") nameNext(cmd);
+    surface.format(cmd);
+    refreshActiveState();
+  }
+  const formatBlock = (tag: string) => {
+    nameNext("formatBlock");
+    surface.format("formatBlock", "<" + tag + ">");
+  };
+  const fontName = (name: string) => {
+    nameNext("fontName");
+    surface.format("fontName", name);
+  };
+  const fontSize = (size: string) => {
+    nameNext("fontSize");
+    surface.format("fontSize", size);
+  };
+  // The color popover is a focusable body-mounted panel, so opening it moves
+  // focus out of the contenteditable — which is exactly how a browser drops
+  // the selection `foreColor` needs. Save the range as the popover opens and
+  // put it back before the command, the same save/restore the FancyText,
+  // Clipart and Link inserts below already do.
+  let colorRange: RichTextRange | null = null;
+  const beginColor = () => {
+    colorRange = surface.selection();
+  };
+  // A theme colour or a light/dark pair stays live in the document, so the
+  // text follows the accent and the mode (HTML export resolves it).
+  const setColor = (color: Color) => {
+    surface.focus();
+    if (colorRange) surface.select(colorRange);
+    nameNext("foreColor");
+    surface.textColor(colorPaint(color));
+  };
+
+  function refreshActiveState(): void {
+    const { active, block } = surface.formatState(STATE_CMDS);
+    view.setActiveCmds(active);
+    view.setBlockStyle(!block || block === "DIV" ? "P" : block);
+  }
+
+  // ── inserts (FancyText / Clipart / links) ────────────────────────────────
+  async function insertFancyText(): Promise<void> {
+    const saved = surface.selection();
+    const { openFancyTextPicker, renderFancyTextMarkup } =
+      await import("../../sdk/lib/fancytext.ts");
+    const result = await openFancyTextPicker({ initialText: "", initialStyle: null }, entry.win);
+    if (!result) {
+      surface.focus();
+      return;
+    }
+    const markup = renderFancyTextMarkup(result.text, result.styleId);
+    if (!markup) return;
+    surface.focus();
+    surface.insertInline(markup, saved ?? undefined);
+    scheduleSave("Insert Fancy Text");
+    updateStatus();
+  }
+
+  async function insertClipart(): Promise<void> {
+    const saved = surface.selection();
+    const { openClipartPicker } = await import("../../sdk/lib/clipart.ts");
+    const result = await openClipartPicker(entry.win);
+    if (!result) {
+      surface.focus();
+      return;
+    }
+    const markup =
+      `<img src="${attrEsc(result.dataUrl)}" alt="${attrEsc(result.title)}"` +
+      ` class="clipart" data-clipart-id="${attrEsc(result.id)}">`;
+    surface.focus();
+    surface.insertInline(markup, saved ?? undefined);
+    scheduleSave("Insert Clipart");
+    updateStatus();
+  }
+
+  async function openLink(): Promise<void> {
+    const saved = surface.selection();
+    const anchor = saved ? surface.linkAt(saved.from) : null;
+    const selectionText = surface.selectedText();
+
+    // Toolkit widgets — the classic `.write-link-*` classes were never
+    // actually styled by any stylesheet (dead CSS; the plain <label>/<input>/
+    // <button> markup rendered entirely off the adopted base sheet), so the
+    // bare toolkit widget defaults reproduce exactly what painted.
+    const wrap = new Box();
+    const field = (labelText: string, type: "text" | "url", value: string, ph: string) => {
+      const row = new Box().mB(8);
+      row.child(new FieldLabel(labelText).flexCol().mB(2));
+      const input = new Input({ bare: true }).wFull().type(type);
+      input.value(value);
+      input.placeholder(ph);
+      row.child(input);
+      wrap.child(row);
+      return input;
+    };
+    const textInput = field("Text", "text", anchor ? anchor.text : selectionText, "Link text");
+    const urlInput = field("URL", "url", anchor?.href || "", "https://…");
+
+    // "Remove link" stays a BODY button, exactly where it painted before. It
+    // used to accept the dialog by `document.querySelector`-ing the primary
+    // button and clicking it — a global reach into the dialog's own chrome
+    // that a DOM-free program cannot do and should not want to. `customDialog`
+    // exposes `.primary.accept()` on the promise it returns for precisely this.
+    let removeRequested = false;
+    const pending = customDialog({
+      parent: entry.win,
+      title: anchor ? "Edit Link" : "Insert Link",
+      body: wrap,
+    });
+    if (anchor) {
+      wrap.child(
+        new Button()
+          .text("Remove link")
+          .minW(0)
+          .onClick(() => {
+            removeRequested = true;
+            pending.accept();
+          }),
+      );
+    }
+
+    const ok = await pending.result();
+    if (!ok) {
+      surface.focus();
+      return;
+    }
+    // No selection → END of the document, which is where the classic
+    // `insertNodeAtRange` fallback put it (`selectNodeContents(editor)` +
+    // `collapse(false)`). A `{ from: 0 }` fallback would silently retarget the
+    // link to the START of the document — a behavior change, not a port.
+    const end = surface.length();
+    // When the dialog was opened ON an existing link, address THAT anchor by
+    // its own span rather than by the caret offset: the caret may sit on the
+    // anchor's trailing boundary, an offset the map shares with the next leaf,
+    // and re-deriving the anchor from it would miss (edit/remove would then
+    // silently insert instead). The classic code held a live Range for the
+    // same reason.
+    const range = anchor ? { from: anchor.from, to: anchor.to } : (saved ?? { from: end, to: end });
+    if (anchor && removeRequested) {
+      surface.setLink(range, { href: null });
+      scheduleSave("Remove Link");
+      return;
+    }
+    const url = sanitizeLinkUrl(urlInput.getValue());
+    if (!url) {
+      surface.focus();
+      return;
+    }
+    const text = (textInput.getValue() || url).trim();
+    surface.focus();
+    if (saved) surface.select(saved);
+    surface.setLink(range, { href: url, text });
+    scheduleSave("Link");
+    updateStatus();
+  }
+
+  // ── find / print ─────────────────────────────────────────────────────────
+  async function openFind(focusReplace = false): Promise<void> {
+    const { openFind: open } = await import("./find.ts");
+    open(entry, { focusReplace });
+  }
+
+  function print(): void {
+    surface.print({ margin: "normal" });
+  }
+
+  // ── writability ───────────────────────────────────────────────────────────
+  function applyWritability(): void {
+    const writable = isWritablePath(entry.path!);
+    entry.writable = writable;
+    surface.setEditable(writable);
+    view.setBanner(writable ? null : "Read only — this file lives on another machine.");
+  }
+
+  // Push buffer text onto the awareness bus for Butler (debounced with status).
+  let awarenessTimer: ReturnType<typeof setTimeout> | null = null;
+  function publishAwareness(): void {
+    if (awarenessTimer) clearTimeout(awarenessTimer);
+    awarenessTimer = setTimeout(() => {
+      awarenessTimer = null;
+      setDocumentContext({
+        appId: "page",
+        path: entry.path,
+        title: pathLabel(entry.path) || "Page",
+        dirty: isWindowDocumentEdited(entry.win),
+        text: surface.plainText(),
+        selection: surface.selectedText() || null,
+      });
+    }, 250);
+  }
+
+  // ── surface events ────────────────────────────────────────────────────────
+  surface.onInput((sample) => {
+    markDocumentEdited(entry.win);
+    scheduleSave(pageInputLabel(sample.inputType) ?? undefined);
+    updateStatus();
+    publishAwareness();
+  });
+  surface.onBlur(() => flushSave());
+
+  surface.onKeys((k) => {
+    // Undo/redo first, and NEVER consumed when the history stack is disabled
+    // (a live share) — historyKeydown returns false and the browser's own
+    // contenteditable undo takes over, exactly as before.
+    const key = k.key.toLowerCase();
+    const modified = k.modifiers.ctrl || k.modifiers.meta;
+    if (modified && (key === "z" || key === "y") && entry.history?.isEnabled()) {
+      undoRedo(key === "y" || (key === "z" && k.modifiers.shift) ? "redo" : "undo");
+      return { type: "prevent-default" };
+    }
+    if (k.key === "Backspace" || k.key === "Delete") {
+      const selected = surface.selectedEmbed();
+      if (selected) {
+        surface.removeEmbed(selected.id);
+        scheduleSave(selected.kind === "clipart" ? "Delete Clipart" : "Delete Fancy Text");
+        updateStatus();
+        void import("./float.ts").then((m) => m.hideFloatPopover(entry));
+        return { type: "prevent-default" };
+      }
+    }
+    if (!modified) return;
+    if (k.key === "f" || k.key === "F") {
+      void openFind(false);
+      return { type: "prevent-default" };
+    } else if (k.key === "h" || k.key === "H") {
+      void openFind(true);
+      return { type: "prevent-default" };
+    } else if (k.key === "p" || k.key === "P") {
+      print();
+      return { type: "prevent-default" };
+    }
+  });
+
+  surface.onPaste((sample) => {
+    if (entry.writable === false) return "default";
+    if (sample.shift) {
+      // Plain-text paste. `insertText` goes through execCommand, so it fires
+      // `input` and the handler above does the save/status/dirty work.
+      return { insertText: sample.text };
+    }
+    if (!sample.html) return "default";
+    // Sanitized markup insert is Range surgery — it does NOT fire `input`, so
+    // schedule the save/status the way the old paste handler did explicitly.
+    // (It also did not call markDocumentEdited; that stays as it was.)
+    queueMicrotask(() => {
+      scheduleSave("Paste");
+      updateStatus();
+    });
+    return { insertHtml: sample.html };
+  });
+
+  surface.onSelectionChange(() => refreshActiveState());
+
+  // ── context menu ──────────────────────────────────────────────────────────
+  // The Ctrl/⌘ keys stay the primary route; the menu calls the same paths.
+  // Undo/redo: the document history, or the editor's own stack while a live
+  // share disables ours (the keyboard path's rule).
+  function undoRedo(kind: "undo" | "redo"): void {
+    if (entry.history?.isEnabled()) {
+      if (kind === "undo") entry.history.undo();
+      else entry.history.redo();
+    } else surface.format(kind);
+  }
+
+  // Menu Paste cannot ask the browser to paste (`execCommand("paste")` is
+  // refused to pages), so it reads the system clipboard's TEXT — Ctrl/⌘+V
+  // keeps the rich, sanitized paste. A pasted web link to an internal URL
+  // comes back as the internal URL, as the document paste handler does.
+  async function pasteText(at: RichTextRange): Promise<void> {
+    const raw = await readSystemClipboard();
+    if (!raw) {
+      notify("Nothing to paste, or the clipboard is not available to Page.", {
+        title: "Page",
+        timeout: 4000,
+      });
+      return;
+    }
+    const text = fromExternalLink(raw.trim()) ?? raw;
+    surface.focus();
+    surface.pasteText(at, text);
+    markDocumentEdited(entry.win);
+    scheduleSave("Paste");
+    updateStatus();
+  }
+
+  function contextMenuItems(request: RichTextContextMenuRequest): MenuItem[] {
+    const editable = request.editable && entry.writable !== false;
+    const selection = request.selection;
+    const hasText = !!selection && selection.from !== selection.to;
+    const history = entry.history;
+    const sharing = !history?.isEnabled();
+    // Opening the menu takes focus from the editor, and with it the browser
+    // selection; every command puts the request's selection back first.
+    const run = (fn: () => void) => () => {
+      surface.focus();
+      if (selection) surface.select(selection);
+      fn();
+    };
+    return [
+      {
+        label: "Undo",
+        iconName: "undo",
+        shortcut: "Ctrl+Z",
+        disabled: !editable || (!sharing && !history?.canUndo()),
+        action: run(() => undoRedo("undo")),
+      },
+      {
+        label: "Redo",
+        iconName: "redo",
+        shortcut: "Ctrl+Y",
+        disabled: !editable || (!sharing && !history?.canRedo()),
+        action: run(() => undoRedo("redo")),
+      },
+      { separator: true },
+      {
+        label: "Cut",
+        iconName: "cut",
+        shortcut: "Ctrl+X",
+        disabled: !editable || !hasText,
+        action: run(() => surface.format("cut")),
+      },
+      {
+        label: "Copy",
+        iconName: "copy",
+        shortcut: "Ctrl+C",
+        disabled: !hasText,
+        action: run(() => surface.format("copy")),
+      },
+      {
+        label: "Paste",
+        iconName: "clipboard",
+        shortcut: "Ctrl+V",
+        disabled: !editable || !selection,
+        action: () => {
+          if (selection) void pasteText(selection);
+        },
+      },
+      {
+        label: "Select All",
+        shortcut: "Ctrl+A",
+        action: () => {
+          surface.focus();
+          surface.select({ from: 0, to: surface.length() });
+        },
+      },
+      { separator: true },
+      {
+        label: "Bold",
+        iconName: "bold-solid",
+        shortcut: "Ctrl+B",
+        disabled: !editable,
+        action: run(() => exec("bold")),
+      },
+      {
+        label: "Italic",
+        iconName: "italics-solid",
+        shortcut: "Ctrl+I",
+        disabled: !editable,
+        action: run(() => exec("italic")),
+      },
+      {
+        label: request.link ? "Edit Link…" : "Link…",
+        iconName: "link",
+        disabled: !editable,
+        action: run(() => void openLink()),
+      },
+    ];
+  }
+
+  surface.onContextMenu((request) => {
+    openContextMenu(request.x, request.y, contextMenuItems(request), surface.requireEnvironment());
+  });
+
+  // Registered BEFORE onEmbedClick: a consumed link click stops the embed
+  // handler from also running, reproducing the single click handler's early
+  // `return` after dispatching an internal URL.
+  surface.onLinkClick((href) => {
+    const parsed = parseSchemeUrl(href);
+    if (!parsed || !hasScheme(parsed.scheme)) return false;
+    void dispatchUrl(href);
+    return true;
+  });
+
+  surface.onEmbedClick(async (e) => {
+    if (e?.double) {
+      if (e.kind !== "fancytext") return;
+      const { openFancyTextPicker, renderFancyTextMarkup } =
+        await import("../../sdk/lib/fancytext.ts");
+      const result = await openFancyTextPicker(
+        {
+          initialText: surface.embedAttr(e.id, "data-text") || "",
+          initialStyle: (Number(surface.embedAttr(e.id, "data-style")) || null) as null,
+        },
+        entry.win,
+      );
+      if (!result) {
+        surface.focus();
+        return;
+      }
+      const markup = renderFancyTextMarkup(result.text, result.styleId);
+      if (!markup) return;
+      const replaced = surface.replaceEmbed(e.id, markup);
+      if (replaced) surface.setEmbedSelected(replaced);
+      scheduleSave("Edit Fancy Text");
+      updateStatus();
+      return;
+    }
+    if (e) {
+      surface.setEmbedSelected(e.id);
+      const { showFloatPopover } = await import("./float.ts");
+      showFloatPopover(entry, e.id);
+    } else {
+      surface.setEmbedSelected(null);
+      const { hideFloatPopover } = await import("./float.ts");
+      hideFloatPopover(entry);
+    }
+  });
+
+  // Save hooks the find/float helpers call after their own mutations.
+  entry.scheduleSaveOnFind = (label) => {
+    scheduleSave(label);
+    updateStatus();
+  };
+  entry.scheduleSaveOnFloat = () => {
+    scheduleSave("Wrap");
+    updateStatus();
+  };
+  entry.collabRead = () => surface.getHtml();
+  entry.collabWrite = (html: string) => {
+    surface.setHtml(html);
+    updateStatus();
+  };
+
+  entry.history = createHistory({
+    snapshot: () => surface.getHtml(),
+    restore: (html: string) => {
+      surface.setHtml(html);
+      scheduleSave();
+      updateStatus();
+    },
+    enabled: () => !entry.shareMod?.isSharing(entry),
+    coalesceMs: 500,
+    max: 100,
+  });
+
+  const ready = (async () => {
+    if (!entry.isPeer) {
+      await loadInto();
+    } else {
+      surface.setEditable(false);
+    }
+    applyWritability();
+    updateStatus();
+    refreshActiveState();
+    entry.history!.sync();
+  })();
+
+  const driver: PageDriver = {
+    ready,
+    exec,
+    formatBlock,
+    fontName,
+    fontSize,
+    beginColor,
+    setColor,
+    openLink: () => void openLink(),
+    insertFancyText: () => void insertFancyText(),
+    insertClipart: () => void insertClipart(),
+    openFind: (fr) => void openFind(fr),
+    print,
+    flushSave,
+    scheduleSave,
+    loadInto,
+    revert: async () => {
+      await loadInto();
+      updateStatus();
+      entry.history?.sync();
+    },
+    focus: () => {
+      surface.focus();
+      refreshActiveState();
+    },
+    applyWritability,
+    syncHistory: () => entry.history?.sync(),
+  };
+  return driver;
+}

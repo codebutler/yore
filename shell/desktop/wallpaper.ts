@@ -1,0 +1,84 @@
+// Wallpaper persistence: remember the user's pick across reloads. The
+// chosen wallpaper id lives in localStorage under 'yore.wallpaper'.
+//
+// 'None' / null clears. Picking a new wallpaper auto-stops whatever was
+// running (mutual exclusion in startApp handles that already).
+
+import { storage } from "../../sdk/system/prefs/app-state.ts";
+import { startApp, stopApp, isAppActive, APPS } from "../../sdk/system/apps.ts";
+
+const KEY = "yore.wallpaper";
+
+export function getWallpaper() {
+  return storage.get(KEY, null);
+}
+
+// Anything in the wallpaper category can be set — that includes
+// kind:'wallpaper' (ambient) and kind:'game' with category:'wallpaper'
+// (e.g. Snake/Mines as live backgrounds).
+function isWallpaperEligible(id: string) {
+  const e = (APPS as Record<string, { category?: string; kind?: string } | undefined>)[id];
+  if (!e) return false;
+  return (e.category || e.kind) === "wallpaper";
+}
+
+export async function setWallpaper(id: string | null) {
+  if (id == null) {
+    // Clear.
+    const cur = storage.get(KEY, null);
+    if (cur) stopApp(cur);
+    storage.remove(KEY);
+    stopActiveCheck();
+    return;
+  }
+  if (!isWallpaperEligible(id)) return;
+  storage.set(KEY, id);
+  await startApp(id);
+  startActiveCheck();
+}
+
+// Called at boot from initDesktop(). No-op if no saved wallpaper.
+export async function restoreWallpaper() {
+  const id = getWallpaper();
+  if (!id) return;
+  if (!isWallpaperEligible(id)) {
+    storage.remove(KEY); // stale registry entry
+    return;
+  }
+  try {
+    await startApp(id);
+  } catch (e) {
+    console.error("[wallpaper] restore failed:", e);
+  }
+  startActiveCheck();
+}
+
+// Watch the persisted wallpaper's `isAppActive` state. If it goes
+// inactive by any path the persistence layer can't see — ESC inside
+// the game, menu-toggle off, mutual-exclusion eviction by a non-
+// persisted launchApp() — clear storage so a reload doesn't bring
+// the wallpaper back. Polling at 500ms is below the noise floor of
+// the desktop's other activity; no extra rAF or event plumbing.
+let watcherInterval: ReturnType<typeof setInterval> | null = null;
+
+function startActiveCheck() {
+  if (watcherInterval) return;
+  watcherInterval = setInterval(() => {
+    const id = storage.get(KEY, null);
+    if (!id) {
+      stopActiveCheck();
+      return;
+    }
+    if (!isAppActive(id)) {
+      storage.remove(KEY);
+      stopActiveCheck();
+    }
+  }, 500);
+}
+
+function stopActiveCheck() {
+  if (watcherInterval) {
+    clearInterval(watcherInterval);
+    watcherInterval = null;
+  }
+}

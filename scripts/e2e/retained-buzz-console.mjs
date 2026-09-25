@@ -21,7 +21,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const consoleView = await import("/js/apps/buzz/scripts/console.ts");
+    const consoleView = await import("/apps/buzz/scripts/console.ts");
     consoleView.noteLoaded();
     consoleView.noteLoaded();
     consoleView.append("greeter", "hello from the retained proof");

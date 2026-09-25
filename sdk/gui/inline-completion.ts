@@ -3,12 +3,12 @@
 // App-neutral: the trigger character, the candidate source, and the row
 // renderer are all caller-supplied opts — nothing here names any one app's
 // grammar or CSS classes. Built on the retained `openListbox`
-// (sdk/gui/widgets/listbox.ts), the SAME anchored/update-in-place/
+// (sdk/gui/internal/widgets/listbox.ts), the SAME anchored/update-in-place/
 // caller-owned-highlight primitive run-dialog's suggestion popup and Buzz's
 // `@mention` autocomplete use. The renderer owns its document-level portal.
 //
 // First consumer: Chirp's composer/reply fields
-// (js/apps/chirp/chirp-window.ts), replacing an earlier
+// (apps/chirp/chirp-window.ts), replacing an earlier
 // sdk/platform/text-autocomplete.ts (landed during #627/#807) that hard-coded
 // Chirp's `.chirp-mention-pop*` class names and the `@`-grammar directly into
 // the platform layer — a shared/generic layer must never know about a
@@ -19,12 +19,12 @@
 // Text-control mechanics stay behind Input/TextArea's typed value, selection,
 // key, focus, and geometry APIs; callers never hold a DOM value.
 
-import { Box } from "./widgets/box.ts";
-import type { Input } from "./widgets/input.ts";
-import type { TextArea } from "./widgets/text-area.ts";
-import type { Widget } from "./widgets/widget.ts";
-import { openListbox, type ListboxHandle } from "./widgets/listbox.ts";
-import type { Dispose } from "./reactive.ts";
+import { Box } from "./internal/widgets/box.ts";
+import type { Input } from "./internal/widgets/input.ts";
+import type { TextArea } from "./internal/widgets/text-area.ts";
+import type { Widget } from "./internal/widgets/widget.ts";
+import { openListbox, type ListboxHandle } from "./internal/widgets/listbox.ts";
+import type { Dispose } from "../std/signal.ts";
 
 export interface InlineCompletionOpts<T> {
   /** The single character that starts a completion fragment (e.g. "@"). */

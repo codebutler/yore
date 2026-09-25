@@ -82,7 +82,7 @@ async function setMode(mode) {
 async function beginConsole() {
   await page.evaluate(() => {
     window.__linux177 = { ready: false, error: "", text: "", send: null };
-    import("/js/app-registry.ts")
+    import("/sdk/system/apps.ts")
       .then((registry) => registry.loadAppModule("linux"))
       .then((linux) => linux.openConsole())
       .then((session) => {
@@ -228,7 +228,7 @@ async function proveSecondTabLocked() {
     await contender.waitForSelector("yore-taskbar", { timeout: 30_000 });
     const result = await contender.evaluate(async () => {
       try {
-        const registry = await import("/js/app-registry.ts");
+        const registry = await import("/sdk/system/apps.ts");
         const linux = await registry.loadAppModule("linux");
         await linux.openConsole();
         return "started";
@@ -259,11 +259,11 @@ async function guestGeneration(expected) {
 
 async function state(mode) {
   return page.evaluate(async (selectedMode) => {
-    const store = await import("/js/linux/linux-store.ts");
+    const store = await import("/sdk/lib/linux/internal/linux-store.ts");
     const current = await store.loadBootMirror(undefined, selectedMode);
     const metadata = await store.loadLinuxState(undefined, selectedMode);
     const diskBytes = await store.stateDiskOverlayByteLength(undefined, selectedMode);
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const home = await vfs.stat(`${store.linuxHomeDir()}/persist-${selectedMode}`);
     return {
       metadata,
@@ -276,7 +276,7 @@ async function state(mode) {
 
 async function shutdown() {
   await page.evaluate(async () => {
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     const linux = await registry.loadAppModule("linux");
     await linux.shutDownLinux();
   });
@@ -285,7 +285,7 @@ async function shutdown() {
 async function confirmAction(method, buttonName) {
   await page.evaluate((name) => {
     window.__linux177Action = { done: false, error: "" };
-    import("/js/app-registry.ts")
+    import("/sdk/system/apps.ts")
       .then((registry) => registry.loadAppModule("linux"))
       .then((linux) => linux[name]())
       .then(() => {
@@ -384,7 +384,7 @@ try {
   await loadDesktop();
   const defaultMode = await page.evaluate(async () => {
     localStorage.removeItem("yore.linux.mode");
-    return (await import("/js/linux/mode.ts")).loadLinuxMode();
+    return (await import("/sdk/lib/linux/internal/mode.ts")).loadLinuxMode();
   });
   check(defaultMode === "nommu", "NOMMU is the default memory mode");
 

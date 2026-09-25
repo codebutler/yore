@@ -17,7 +17,7 @@
 // color OSCs to keep xterm's native machinery from double-applying.
 //
 // PLATFORM VENDOR WRAPPER (#627 Phase 3 §5): relocated from
-// js/apps/terminal/renderer-xterm.ts — xterm.js is a vendored, third-party
+// apps/terminal/renderer-xterm.ts — xterm.js is a vendored, third-party
 // DOM surface (it owns its own `.xterm-*` element tree + CSS, mouse/keyboard
 // listeners, and the OSC-driven title/color/mark DOM), so per the epic's
 // import-gate rule ("vendored DOM libs may only be imported from
@@ -28,7 +28,7 @@
 // (never a raw `KeyboardEvent`) — terminal-window.ts (now DOM-free) drives
 // this file purely through that contract. term-protocol.ts/term-colors.ts/
 // term-marks.ts live in ./term/ (pure OSC/color/mark parsing, zero DOM) —
-// hoisted out of js/apps/terminal/ so platform never imports upward into
+// hoisted out of apps/terminal/ so platform never imports upward into
 // js/** (the check-platform-imports gate).
 //
 // Real `dom` lib (part of the strict `tsconfig.json` project like every
@@ -50,6 +50,7 @@ import {
   createKittyNotifications,
 } from "./term/term-protocol.ts";
 import { createDynamicColors } from "./term/term-colors.ts";
+import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "../font-assets.ts";
 import { parseOsc133 } from "./term/term-marks.ts";
 import { currentTheme, onThemeChange } from "./terminal-theme.ts";
 import { keySampleFrom, type KeySample } from "../dom.ts";
@@ -190,7 +191,6 @@ export interface RawXtermTerm {
 }
 
 export interface RawXtermOpts {
-  fontFamily: string;
   fontSize: number;
   cursorBlink: boolean;
   /** Convert bare `\n` to `\r\n` — off when the guest tty already emits CRLF. */
@@ -203,7 +203,7 @@ export interface RawXtermOpts {
  *  as `createXtermRenderer()`. */
 export function createRawXtermTerminal(opts: RawXtermOpts): RawXtermTerm {
   const term = new RawTerminal({
-    fontFamily: opts.fontFamily,
+    fontFamily: MONO_FONT_STACK,
     fontSize: opts.fontSize,
     cursorBlink: opts.cursorBlink,
     convertEol: opts.convertEol,
@@ -253,8 +253,8 @@ export function createRawXtermTerminal(opts: RawXtermOpts): RawXtermTerm {
 export function createXtermRenderer(): TerminalRenderer {
   const linkCbs = new Set<(url: string) => void>();
   const term = new Terminal({
-    fontFamily: "'VT323', monospace",
-    fontSize: 17,
+    fontFamily: MONO_FONT_STACK,
+    fontSize: TERMINAL_FONT_SIZE,
     lineHeight: 1.0,
     cursorBlink: true,
     // coreutils + the shell emit bare \n; convert to \r\n so lines don't

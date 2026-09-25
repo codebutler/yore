@@ -1,0 +1,119 @@
+// @ts-nocheck
+// sdk/system/kernel/internal/wasi/wasi-worker.js — the worker half of route B (§13.2/§15). A
+// wasm32-wasi program (uutils coreutils) runs HERE, where its syscalls block
+// on Atomics.wait via the futex SyncVfsClient — so a stock binary sees a
+// synchronous, live VFS and blocking stdin while the main thread services them
+// asynchronously. stdout/stderr are posted back as they're written; the exit
+// code is posted when _start returns. `^C` is the main thread calling
+// worker.terminate().
+//
+// Protocol (worker → main): { t:"go" } a futex request awaits service;
+// { t:"out"|"err", b } stdout/stderr bytes; { t:"exit", code }.
+// (main → worker): one start message { module, sab, argv, env, cwd }.
+import { runWasi, BlockingStdin } from "./host.ts";
+import { SyncVfsClient } from "../../futex.ts";
+import { MemVfs } from "./sync-vfs.ts";
+
+// Surface uncaught worker faults (a COEP-blocked import that fails to *load*
+// this module can't be caught here — it reaches the main thread's
+// worker.onerror — but these catch runtime errors that would otherwise vanish).
+self.addEventListener("error", (e) => {
+  try {
+    const where = e.filename ? ` (${String(e.filename).split("/").pop()}:${e.lineno})` : "";
+    postMessage({
+      t: "err",
+      b: new TextEncoder().encode(`wasi-worker error: ${e.message || "(no message)"}${where}\n`),
+    });
+  } catch {}
+});
+
+self.onmessage = (e) => {
+  const { module, sab, argv, env, cwd, tty, caBundle } = e.data;
+  const client = new SyncVfsClient(sab, { onGo: () => postMessage({ t: "go" }) });
+  const stdinFd = new BlockingStdin((size) => client.readStdin(size));
+  const enc = new TextEncoder();
+  // curl's CA bundle: a read-only in-memory /etc so curl opens /etc/ssl/cert.pem
+  // (its compiled CURL_CA_BUNDLE) without touching the desktop VFS.
+  const extraPreopens = caBundle
+    ? [{ path: "/etc", syncVfs: MemVfs.from({ ssl: { "cert.pem": caBundle } }) }]
+    : undefined;
+  // Captured after instantiation so the yore.sock_* net imports can read/write
+  // wasm linear memory (host/send/recv buffers pointed at by the C shim).
+  let wasmMemory = null;
+  let code;
+  try {
+    code = runWasi({
+      module,
+      argv,
+      env,
+      cwd,
+      syncVfs: client,
+      stdinFd,
+      extraPreopens,
+      stdoutIsTty: tty !== false,
+      onStdout: (b) => postMessage({ t: "out", b }),
+      onStderr: (b) => postMessage({ t: "err", b }),
+      onInstance: (inst) => {
+        wasmMemory = inst.exports.memory;
+      },
+      // busybox.wasm's vi shims import yore.poll_stdin for the ESC-lookahead
+      // (real buffered-readability, not a timeout guess — #112) and
+      // yore.get_winsize for ioctl(TIOCGWINSZ) (live reflow on resize — #119).
+      // The yore.sock_* net bridge (#91 net utils: curl / wget / nslookup) reads
+      // its buffers out of wasm memory and round-trips to the futex net
+      // servicer. All harmless for binaries that don't import them.
+      extraImports: {
+        yore: {
+          poll_stdin: () => client.pollStdin(),
+          get_winsize: () => client.getWinsize(),
+          // ── net bridge ────────────────────────────────────────────────────
+          sock_connect: (fd, hostPtr, hostLen, port) => {
+            if (!wasmMemory) return -5; // NET_ERR.ENOSYS
+            const host = new TextDecoder().decode(
+              new Uint8Array(wasmMemory.buffer, hostPtr, hostLen).slice(),
+            );
+            return client.sockConnect(fd, host, port);
+          },
+          sock_send: (fd, bufPtr, len) => {
+            if (!wasmMemory) return -5;
+            const bytes = new Uint8Array(wasmMemory.buffer, bufPtr, len).slice();
+            return client.sockSend(fd, bytes);
+          },
+          sock_recv: (fd, bufPtr, maxlen, nonblock) => {
+            if (!wasmMemory) return -5;
+            const { status, bytes } = client.sockRecv(fd, maxlen, nonblock !== 0);
+            if (status > 0) {
+              new Uint8Array(wasmMemory.buffer, bufPtr, status).set(bytes.subarray(0, status));
+            }
+            return status;
+          },
+          sock_close: (fd) => {
+            client.sockClose(fd);
+            return 0;
+          },
+          sock_poll: (fd, timeoutMs) => client.sockPoll(fd, timeoutMs),
+          sock_resolve: (hostPtr, hostLen, outPtr, outSize) => {
+            if (!wasmMemory) return -5;
+            const host = new TextDecoder().decode(
+              new Uint8Array(wasmMemory.buffer, hostPtr, hostLen).slice(),
+            );
+            const ip = client.resolve(host);
+            if (!ip) return -3; // NET_ERR.ECONNREFUSED
+            const ipBytes = enc.encode(ip);
+            const n = Math.min(ipBytes.length, outSize);
+            new Uint8Array(wasmMemory.buffer, outPtr, n).set(ipBytes.subarray(0, n));
+            return n;
+          },
+        },
+      },
+    });
+  } catch (err) {
+    console.error("[wasi-worker] runWasi threw:", err);
+    postMessage({
+      t: "err",
+      b: new TextEncoder().encode(`wasi: ${err?.stack ?? err?.message ?? err}\n`),
+    });
+    code = 1;
+  }
+  postMessage({ t: "exit", code });
+};

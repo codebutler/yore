@@ -16,7 +16,7 @@
 // the same pipeline emotion/styled-components use), gets hashed for a
 // stable, deduped class name, and is inserted into ONE renderer stylesheet
 // shared BY REFERENCE into the page host and every app window's root (see
-// js/gui-app.ts + js/app-styles.ts) —
+// sdk/system/windows/toolkit-app.ts + js/app-styles.ts) —
 // so a class emitted from any window is instantly stylable in every other
 // adopter, and future windows pick up the whole accumulated sheet for free.
 //

@@ -29,7 +29,7 @@ Rejected: durable overlay-upper-on-forever-squashfs, `compatEpoch` ISO rebase, 9
 
 | Piece | Where |
 |---|---|
-| State disk base + incremental CBHD journal | `js/linux/linux-store.ts` under `/Home/Library/Linux/`; state metadata pins the exact immutable channel base, while VFS append writes preserve every later save without rewriting prior Blob parts |
+| State disk base + incremental CBHD journal | `sdk/lib/linux/internal/linux-store.ts` under `/Home/Library/Linux/`; state metadata pins the exact immutable channel base, while VFS append writes preserve every later save without rewriting prior Blob parts |
 | Bootloader mirror I/O | same tree: `boot/current/{vmlinux.wasm,initramfs.cpio.gz,manifest.json}` |
 | Wire `stateDisk` into boot | `kernel-service.ts` → `bootNixSystem` |
 | Flush | dirty debounce + autosave + Shut Down **flush-before-kill** + synchronous `pagehide` capture followed by best-effort durable append |

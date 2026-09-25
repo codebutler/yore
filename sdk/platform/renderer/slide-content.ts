@@ -1,11 +1,10 @@
-// Native realization for standalone Slide content. The original author/player
-// remains untouched; all four consumers share S1's object and paint code.
+// Native realization for Slide's retained author content. The player
+// (`slide-surface.ts`) shares the same object and paint painters.
 import type {
   SlideObjectViewState,
   SlideTextEdit,
   SlidePaintLayerState,
   SlidePaintLayerChange,
-  SlideState,
 } from "./slide-contract.ts";
 import {
   objectElement,
@@ -13,7 +12,8 @@ import {
   slideTextEditCss,
   SlideTextEditor,
 } from "../slide-object-dom.ts";
-import { appendPaint, SlidePaint } from "../slide-paint.ts";
+import { appendPaint, SlidePaint, type SlidePaintState } from "../slide-paint.ts";
+import { computedHex } from "./computed-color.ts";
 
 const slideObjectSheets = new WeakMap<Document | ShadowRoot, CSSStyleSheet>();
 
@@ -79,7 +79,7 @@ export class DomSlideObjectView {
 
   #render(): void {
     ensureSlideObjectCss(this.#host);
-    const object = objectElement(this.#state.object, "card", this.#state.mode);
+    const object = objectElement(this.#state.object, "card");
     Object.assign(object.style, { left: "0", top: "0", width: "100%", height: "100%" });
     this.#element = object;
     this.#rendered = JSON.stringify(this.#state.object);
@@ -148,7 +148,7 @@ export class DomSlidePaintLayer {
     host.append(this.#host);
     this.#paint = new SlidePaint(
       this.#host,
-      () => this.#legacyState(),
+      () => this.#paintState(),
       (change) => {
         // An accepted echo must not replace a canvas mid-stroke.
         this.#state = { ...this.#state, paint: change.paint };
@@ -161,25 +161,15 @@ export class DomSlidePaintLayer {
     this.#host.addEventListener("pointerup", this.#up);
     this.#host.addEventListener("pointercancel", this.#up);
   }
-  #legacyState(): SlideState {
+  #paintState(): SlidePaintState {
     const state = this.#state;
     return {
-      document: {
-        version: 1,
-        width: state.width,
-        height: state.height,
-        backgrounds: [],
-        cards: [],
-      },
-      card: 0,
+      width: state.width,
+      height: state.height,
       layer: "card",
-      mode: "author",
-      tool: "paint",
       paintTool: state.tool,
-      paintColor: state.color,
+      paintColor: computedHex(this.#host, state.color),
       paintSize: state.size,
-      selectedId: null,
-      editable: state.active,
     };
   }
   #load(): void {

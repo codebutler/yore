@@ -30,7 +30,7 @@ async function checkBsod() {
 
 await page.goto(`http://localhost:${PORT}/?user=HashPoster&mocknet=1`);
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("chirp");
 });
 

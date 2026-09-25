@@ -42,8 +42,8 @@
 
 // @ts-nocheck — build-time Node script (GDAL + tippecanoe + xorriso shell-outs; not browser SDK).
 import { VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
-import { buildIso } from "../../js/vfs/iso-builder.ts";
-import { sha256Hex } from "../../js/packages/verify.ts";
+import { buildIso } from "../../sdk/system/files/internal/iso-builder.ts";
+import { sha256Hex } from "../../sdk/system/packages/internal/verify.ts";
 import { execFile } from "node:child_process";
 import {
   mkdtempSync,

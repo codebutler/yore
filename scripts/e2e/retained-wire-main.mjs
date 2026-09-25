@@ -25,7 +25,7 @@ try {
   await page.addStyleTag({
     content: "#grid { visibility: hidden !important; } body { background: #dce8ef !important; }",
   });
-  await page.evaluate(async () => (await import("/js/app-registry.ts")).openApp("wire"));
+  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("wire"));
 
   const win = page.locator('.yore-window[app="wire"]');
   await win.getByRole("tab", { name: "Search", exact: true }).waitFor({ timeout: 30_000 });
@@ -52,7 +52,7 @@ try {
     }
   }
 
-  await page.evaluate(async () => (await import("/js/app-registry.ts")).killApp("wire"));
+  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).killApp("wire"));
   await win.waitFor({ state: "detached", timeout: 10_000 });
   assert.deepEqual(errors, []);
   console.log(`PASS Wire main ${referenceOnly ? "reference render" : "tabs and disposal"}`);

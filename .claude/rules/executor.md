@@ -2,7 +2,7 @@
 
 `vendor/executor/` is Executor 2000 built as wasm — a 68k Mac Toolbox /
 QuickDraw reimplementation (the Wine of classic Mac OS). pc runs classic Mac
-apps on it (`js/apps/executor/`). Same two rules as Wine (#802):
+apps on it (`apps/executor/`). Same two rules as Wine (#802):
 
 1. **The `codebutler/executor` fork is the source of record. Generic fixes
    go UP to the fork.**
@@ -33,7 +33,7 @@ apps on it (`js/apps/executor/`). Same two rules as Wine (#802):
 
 ## NO app-specific hacks — the hard rule
 
-Banned in both the fork and `js/apps/executor/`:
+Banned in both the fork and `apps/executor/`:
 
 - Matching on a window title, creator code, or app name to change engine or
   host behaviour (`macCreator === "WLOP"`, `if (name === "Wallops")`, …).
@@ -63,7 +63,7 @@ emulator. Do not grow that into engine branches.
 - **Emulator (the fork):** Toolbox, QuickDraw, TextEdit, Window/Control/Menu/
   Dialog/Appearance Managers, MacTCP driver, rootless buffer bridge, wasm
   port. Knows nothing about individual pc apps.
-- **pc's app layer (`js/apps/executor/`):** hub, settings, per-instance
+- **pc's app layer (`apps/executor/`):** hub, settings, per-instance
   lifecycle, VFS seeding, MacTCP *servicer* (SAB → host sockets), rootless
   window mounting. May pass CLI flags (`--appearance`, `--bpp`) from prefs;
   must not special-case guests beyond honest launch metadata.

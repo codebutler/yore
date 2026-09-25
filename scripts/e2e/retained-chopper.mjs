@@ -36,7 +36,7 @@ try {
   await page.waitForSelector("#yore-taskbar, yore-taskbar");
   await page.evaluate(async () => {
     await document.fonts.ready;
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     await registry.openApp("chopper");
   });
 

@@ -70,9 +70,9 @@ const results = [];
     // Install + launch via openExe (companions + bundled runtime DLLs).
     const launch = await page.evaluate(
       async ({ demoId }) => {
-        const { loadAppModule } = await import("/js/app-registry.ts");
-        const { installDemo, exePath, demoDlls } = await import("/js/apps/wine/demos-store.ts");
-        const { WINE_DEMOS } = await import("/js/apps/wine/catalog.ts");
+        const { loadAppModule } = await import("/sdk/system/apps.ts");
+        const { installDemo, exePath, demoDlls } = await import("/apps/wine/demos-store.ts");
+        const { WINE_DEMOS } = await import("/apps/wine/catalog.ts");
         const demo = WINE_DEMOS.find((d) => d.id === demoId);
         if (!demo) return { ok: false, err: "demo missing" };
         await installDemo(demo);

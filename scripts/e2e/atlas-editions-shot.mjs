@@ -22,7 +22,7 @@ await page.evaluate(() => {
       : o(u, x);
 });
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("atlas");
 });
 const win = page.locator('.yore-window[app="atlas"]');
@@ -32,10 +32,10 @@ await page.waitForTimeout(900);
 // Pre-install the CT 1992 sample as the atlas-1992 edition so the menu's
 // "1992 Edition" entry mounts it offline (channel fetch fails fast via shim).
 await page.evaluate(async (base) => {
-  const { installCore } = await import("/js/packages/install.ts");
-  const { verifyBytes, sha256Hex } = await import("/js/packages/verify.ts");
-  const vfs = await import("/js/vfs/index.ts");
-  const { mountIso, ejectIso } = await import("/js/vfs/iso-mount.ts");
+  const { installCore } = await import("/sdk/system/packages.ts");
+  const { verifyBytes, sha256Hex } = await import("/sdk/system/packages/internal/verify.ts");
+  const vfs = await import("/sdk/system/files.ts");
+  const { mountIso, ejectIso } = await import("/sdk/system/files/internal/iso-mount.ts");
   const buf = new Uint8Array(
     await (await fetch(base + "/test-fixtures/atlas-1992-ct.iso")).arrayBuffer(),
   );

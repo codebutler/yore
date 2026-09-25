@@ -10,9 +10,21 @@ import { chromium } from "playwright";
 const port = process.argv[2] || "8902";
 const base = `http://localhost:${port}/?mocknet=1&saver=0&welcome=0`;
 let failures = 0;
+// A trace of the relay and both transports (drops with their reason, and every
+// ICMPv6 echo crossing the relay), printed only when a check fails, so a
+// failure says whether a packet was lost, dropped, or merely late.
+const T0 = Date.now();
+const trace = [];
+const note = (line) => trace.push(`[+${Date.now() - T0}ms] ${line}`);
+function describe(packet) {
+  // IPv6 next header 58 = ICMPv6; its type is the first payload byte (offset 40).
+  if (packet[6] !== 58) return null;
+  return { 128: "echo request", 129: "echo reply" }[packet[40]] ?? `icmp6 type ${packet[40]}`;
+}
 function check(label, ok, detail = "") {
   console.log(`${ok ? "✓" : "✗"} ${label}${detail ? ` — ${detail}` : ""}`);
   if (!ok) failures++;
+  note(`check ${ok ? "passed" : "FAILED"}: ${label}`);
 }
 
 const browser = await chromium.launch({
@@ -23,16 +35,19 @@ async function boot(label, iid) {
   const context = await browser.newContext();
   const page = await context.newPage();
   page.on("pageerror", (error) => console.log(`[${label}]`, error.message));
+  page.on("console", (m) => {
+    if (m.text().startsWith("[mesh-transport]")) note(`${label} ${m.text()}`);
+  });
   await page.goto(`${base}&user=${label}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20_000 });
-  await page.waitForFunction(async () => (await import("/js/vnet/index.ts")).isEnabled(), {
+  await page.waitForFunction(async () => (await import("/sdk/system/vnet.ts")).isEnabled(), {
     timeout: 20_000,
   });
   const info = await page.evaluate(
     async ({ label, iid }) => {
-      const vnet = await import("/js/vnet/index.ts");
-      const addr = await import("/js/vnet/yore6-addr.ts");
-      const identity = await import("/js/net-fs/identity.ts");
+      const vnet = await import("/sdk/system/vnet.ts");
+      const addr = await import("/sdk/system/vnet/internal/yore6-addr.ts");
+      const identity = await import("/sdk/system/neighbors/identity.ts");
       const fixture = await import("/scripts/e2e/fixtures/guest-tcp6.mjs");
       const me = await identity.getIdentity();
       const prefix = addr.toLanPrefix(addr.IDENTITY_YORE, me.pubkey).cidr.replace(/\/64$/, "");
@@ -41,9 +56,10 @@ async function boot(label, iid) {
       vnet.addPort(guest.stream, { mac });
       guest.solicitGateway(vnet.getStatus().gateway6);
       await new Promise((resolve) => setTimeout(resolve, 250));
-      const reach = await import("/js/vnet/reach-policy.ts");
+      const reach = await import("/sdk/system/vnet/internal/reach-policy.ts");
       reach.setReachPolicy(mac, null);
-      window.__meshPc = { vnet, addr, guest, reach, pubkey: me.pubkey, mac };
+      const sockets = await import("/sdk/net/socket.ts");
+      window.__meshPc = { vnet, sockets, addr, guest, reach, pubkey: me.pubkey, mac };
       return {
         pubkey: me.pubkey,
         node: addr.toIpv6(addr.IDENTITY_YORE, me.pubkey),
@@ -64,7 +80,11 @@ check("contexts have distinct keyed LANs", a.guest.split("::")[0] !== b.guest.sp
 // A node owns its identity address locally; no overlay transport is needed to
 // reach it. Prove this before replacing the live transport with the relay.
 await Promise.all(
-  [a, b].map((pc) => pc.page.evaluate(async () => (await import("/js/net-fs/overlay.ts")).stop())),
+  [a, b].map((pc) =>
+    pc.page.evaluate(async () =>
+      (await import("/sdk/system/neighbors/internal/overlay.ts")).stop(),
+    ),
+  ),
 );
 const selfPing = await a.page.evaluate(
   (host) => window.__meshPc.vnet.pingEcho(host, { timeoutMs: 1000 }),
@@ -88,19 +108,24 @@ await a.page.exposeFunction("__meshRelay", (packet) => {
     return;
   }
   aToBPackets++;
+  const kind = describe(packet);
+  if (kind) note(`relay a→b ${kind}`);
   return b.page.evaluate((bytes) => window.__meshInbound(bytes), packet);
 });
-await b.page.exposeFunction("__meshRelay", (packet) =>
-  a.page.evaluate((bytes) => window.__meshInbound(bytes), packet),
-);
+await b.page.exposeFunction("__meshRelay", (packet) => {
+  const kind = describe(packet);
+  if (kind) note(`relay b→a ${kind}`);
+  return a.page.evaluate((bytes) => window.__meshInbound(bytes), packet);
+});
 
 async function installTransport(pc, peer) {
   await pc.page.evaluate(
     async (peer) => {
-      const live = await import("/js/net-fs/overlay.ts");
-      const { createOverlayTransport } = await import("/js/vnet/overlay/transport.ts");
-      const tun = await import("/js/vnet/yorenet-tun.ts");
-      const { formatIp } = await import("/js/vnet/wan/codecs.ts");
+      const live = await import("/sdk/system/neighbors/internal/overlay.ts");
+      const { createOverlayTransport } =
+        await import("/sdk/system/vnet/internal/overlay/transport.ts");
+      const tun = await import("/sdk/system/vnet/internal/yorenet-tun.ts");
+      const { formatIp } = await import("/sdk/system/vnet/internal/wan/codecs.ts");
       live.stop();
       const { vnet, reach, pubkey } = window.__meshPc;
       const transport = createOverlayTransport({
@@ -110,6 +135,8 @@ async function installTransport(pc, peer) {
         inject: tun.injectYoreNetPacket,
         findGuest: (address) => vnet.findGuestPortByIp6(formatIp(address)),
         policy: reach.getReachPolicy,
+        debug: (message, ...details) =>
+          console.log("[mesh-transport]", message, ...details.map((d) => JSON.stringify(d))),
       });
       tun.setYoreNetOutbound(transport.outbound);
       window.__meshInbound = (packet) => transport.inbound(new Uint8Array(packet), "peer");
@@ -151,8 +178,8 @@ const gatewayPing = await a.page.evaluate(
 check("host ICMPv6 reaches peer keyed gateway", !!gatewayPing, JSON.stringify(gatewayPing));
 
 await b.page.evaluate(() => {
-  const { vnet } = window.__meshPc;
-  vnet.registerService({
+  const { sockets } = window.__meshPc;
+  sockets.registerService({
     port: 18081,
     label: "mesh echo",
     onConnection(conn) {
@@ -167,7 +194,7 @@ await b.page.evaluate(() => {
       })();
     },
   });
-  vnet.registerUdpService({
+  sockets.registerUdpService({
     port: 18082,
     label: "mesh UDP echo",
     onDatagram(datagram) {
@@ -179,7 +206,7 @@ await b.page.waitForTimeout(100);
 
 dropNextATcpSyn = true;
 const nodeTcp = await a.page.evaluate(async (host) => {
-  const socket = await window.__meshPc.vnet.hostConnect(host, 18081);
+  const socket = await window.__meshPc.sockets.hostConnect(host, 18081);
   const reply = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("timeout")), 5000);
     socket.onData = (bytes) => {
@@ -194,7 +221,7 @@ check("host TCP reaches peer lwIP listener", nodeTcp === "node-tcp", JSON.string
 check("lwIP retransmits after a dropped overlay TCP SYN", droppedATcpSyns === 1);
 
 const gatewayTcp = await a.page.evaluate(async (host) => {
-  const socket = await window.__meshPc.vnet.hostConnect(host, 18081);
+  const socket = await window.__meshPc.sockets.hostConnect(host, 18081);
   const reply = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("timeout")), 3000);
     socket.onData = (bytes) => {
@@ -210,7 +237,7 @@ const gatewayTcp = await a.page.evaluate(async (host) => {
 check("host TCP reaches peer keyed gateway", gatewayTcp === "gateway-tcp", gatewayTcp);
 
 const nodeUdp = await a.page.evaluate(async (host) => {
-  const socket = await window.__meshPc.vnet.hostUdpConnect(host, 18082);
+  const socket = await window.__meshPc.sockets.hostUdpConnect(host, 18082);
   const reply = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("timeout")), 3000);
     socket.onData = (bytes) => {
@@ -226,7 +253,7 @@ const nodeUdp = await a.page.evaluate(async (host) => {
 check("host UDP reaches peer lwIP listener", nodeUdp === "node-udp", JSON.stringify(nodeUdp));
 
 const gatewayUdp = await a.page.evaluate(async (host) => {
-  const socket = await window.__meshPc.vnet.hostUdpConnect(host, 18082);
+  const socket = await window.__meshPc.sockets.hostUdpConnect(host, 18082);
   const reply = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("timeout")), 3000);
     socket.onData = (bytes) => {
@@ -319,6 +346,7 @@ const guestPing = await a.page.evaluate(
 check("opted-in guest answers real ICMPv6", !!guestPing, JSON.stringify(guestPing));
 
 await browser.close();
+if (failures) console.log(`\ntrace:\n${trace.join("\n")}`);
 console.log(
   failures ? `\n${failures} mesh check(s) failed` : "\nE2E PASS: raw IPv6 two-context mesh",
 );

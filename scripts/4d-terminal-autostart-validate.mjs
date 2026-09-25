@@ -33,7 +33,7 @@ await page.waitForTimeout(2000);
 
 console.log("Step 1: Open Linux console via Terminal's Linux shell provider (openConsole)");
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const linux = await reg.loadAppModule("linux");
   console.log("[4d-validate] linux module keys:", Object.keys(linux).join(","));
   // This is EXACTLY what Terminal's "Linux" shell provider does:
@@ -124,7 +124,7 @@ for (let i = 0; i < 30; i++) {
   await page.evaluate(async () => {
     try {
       const wc = await import("/sdk/platform/vendors/wayland/compositor.ts");
-      const host = await import("/js/linux/wayland-window-host.ts");
+      const host = await import("/sdk/lib/linux/internal/wayland-window-host.ts");
       const comp = await wc.getWaylandCompositor(host.waylandWindowHost);
       comp.pointerMove(120 + ((Math.random() * 50) | 0), 90 + ((Math.random() * 30) | 0));
     } catch {}

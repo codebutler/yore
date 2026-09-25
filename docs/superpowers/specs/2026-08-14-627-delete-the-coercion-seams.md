@@ -159,7 +159,7 @@ hostEl(fn: (h: Host) => void): this;   // hands out the Host, not an inert HostE
 | Deleted | Replaced by |
 |---|---|
 | `windowHandle(win: unknown)` | producers mint; nothing to convert |
-| `windowAt(v: unknown)` | its one program caller (`js/dialog.ts:148`) is `windowAt(parent)?.node().raw`; typing `dialog`'s `parent` as `WindowHandle \| null` deletes it. Stays module-private inside platform for hit-testing. |
+| `windowAt(v: unknown)` | its one program caller (`sdk/system/dialog.ts:148`) is `windowAt(parent)?.node().raw`; typing `dialog`'s `parent` as `WindowHandle \| null` deletes it. Stays module-private inside platform for hit-testing. |
 | `wrapUnknown` / `elFromHost` | `Host.node()` |
 | the 18 `host*(hostEl: unknown)` operations | `Host` methods |
 | `adoptHostStyles` / `setHostClass` / `addHostClass` (took `HostEl`, correctly typed — but still free functions on a handle) | `Host` methods |
@@ -170,7 +170,7 @@ hostEl(fn: (h: Host) => void): this;   // hands out the Host, not an inert HostE
 **Zero legitimately-`unknown` seams remain at the program layer.**
 `mountHostNode(hostEl: unknown, node: unknown)` was the last candidate; its body
 is `wrapUnknown(hostEl).append(wrapUnknown(node))` and its sole caller
-(`js/components/seek-bar.ts:111`) passes a root it already holds typed. The
+(`sdk/gui/seek-bar.ts:111`) passes a root it already holds typed. The
 genuine `unknown`s that survive are payload seams unrelated to DOM handles
 (`sendToParent`, `onParentMessage`).
 

@@ -1,0 +1,294 @@
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+// The taskbar's drawing of the system tray. The icons themselves are the
+// tray model's (sdk/system/tray.ts — add/update/remove); this file renders that list,
+// animates icons in and out, and pulses a glyph on activity. Rebuilding the
+// taskbar rebuilds these views from the model.
+//
+// Tree reorganization: this file becomes shell/taskbar/tray.ts (plan § 4.1 (4)).
+
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { isVertical, taskbarEdge } from "./edge.ts";
+import { trayIcons, type TrayIcon, type TrayIconSpec } from "../../sdk/system/tray.ts";
+import {
+  Icon,
+  Box,
+  Canvas,
+  Glyph,
+  accentColor,
+  bindWidget,
+  computed,
+  each,
+  effect,
+  foregroundColor,
+  rgbColor,
+  signal,
+  untrack,
+  type CanvasPixels,
+  type ReadSignal,
+} from "../../sdk/gui/toolkit.ts";
+import { prefersReducedMotion } from "../../sdk/gui/internal/motion-preference.ts";
+
+type TrayView = {
+  readonly icon: TrayIcon;
+  readonly root: Box;
+};
+
+const views = new Map<string, TrayView>();
+/** The icons drawn: the model's list, plus icons that left it and are still
+ * animating out. */
+const rendered = signal<readonly TrayIcon[]>([]);
+const leaving = new Set<TrayIcon>();
+const bootstrapping = signal(true);
+let trayHost: Box | null = null;
+let trayGeneration = 0;
+
+const snapshot = (icon: TrayIcon): TrayIconSpec => untrack(() => icon.spec.get());
+
+function glyphWidget(
+  source: ReadSignal<string | null | undefined>,
+  pixels: ReadSignal<CanvasPixels | null | undefined>,
+): Box {
+  const size = isMobile() ? 22 : 16;
+  const slot = new Box().inlineFlex().items("center").justify("center").w(size).h(size);
+  const content = bindWidget(() => {
+    const image = pixels.get();
+    if (image) {
+      // A retained scene, not a blit: this runs before the canvas mounts.
+      return new Canvas()
+        .backing(image.width, image.height)
+        .w(size)
+        .h(size)
+        .scene([{ type: "pixels", pixels: image, origin: [0, 0] }]);
+    }
+    const icon = source.get();
+    if (typeof icon === "string") return new Icon(icon).w(size).h(size);
+    return new Glyph(null, { box: size, icon: size }).w(size).h(size);
+  })
+    .inlineFlex()
+    .items("center")
+    .justify("center")
+    .w(size)
+    .h(size);
+  return slot.child(content);
+}
+
+function makeView(icon: TrayIcon): TrayView {
+  const size = isMobile() ? 32 : 18;
+  const attention = computed(() => !!icon.spec.get().attention);
+  const playing = computed(() => !!icon.spec.get().playing);
+  const glyph = glyphWidget(
+    computed(() => icon.spec.get().icon),
+    computed(() => icon.spec.get().pixels),
+  )
+    .motion(["opacity"], 120, "ease-out")
+    .bindOpacity(computed(() => (playing.get() ? 0 : 1)));
+  const dot = new Box()
+    .absolute()
+    .top(1)
+    .right(1)
+    .w(6)
+    .h(6)
+    .rounded(3)
+    .bg(rgbColor(255, 68, 68))
+    .shadow(rgbColor(255, 80, 80, 0.7), 0, 0, 4)
+    .pointerEvents("none")
+    .bindVisible(attention)
+    .attentionPulse(1400);
+  const bars = [1, 2, 3].map((i) => {
+    const bar = new Box().w(4).hFull().bg(accentColor(0.95));
+    bar.own(
+      effect(() => {
+        const level = icon.spec.get().equalizer?.[i - 1] ?? 0.2;
+        bar.scale(1, prefersReducedMotion(desktopEnvironment()) ? 0.6 : level * 0.85 + 0.15);
+      }),
+    );
+    return bar;
+  });
+  const eq = new Box()
+    .absolute()
+    .inset(0)
+    .flexRow()
+    .items("end")
+    .justify("center")
+    .gap(2)
+    .padX(1)
+    .padY(2)
+    .boxBorder()
+    .pointerEvents("none")
+    .motion(["opacity"], 120, "ease-out")
+    .bindOpacity(computed(() => (playing.get() ? 1 : 0)))
+    .children(bars);
+  const root = new Box()
+    .controlId(icon.id)
+    .relative()
+    .inlineFlex()
+    .items("center")
+    .justify("center")
+    .flexNone()
+    .w(size)
+    .h(size)
+    .overflow("hidden")
+    .cursor("pointer")
+    .color(foregroundColor(0.85))
+    .bindForeground(computed(() => icon.spec.get().color ?? foregroundColor(0.85)))
+    .motion(["width", "opacity", "marginRight"], 180, "ease-out")
+    .hover((s) => s.color(accentColor(0.95)))
+    .pressed(attention, (s) => s.color(accentColor(0.95)))
+    .bindTooltip(computed(() => snapshot(icon).label || icon.id))
+    .onClick((sample) => {
+      icon.spec.get().onClick?.({ ...sample, source: root.id });
+    })
+    .onRightClick((sample) => {
+      const open = icon.spec.get().onContextMenu;
+      if (!open) return;
+      open(sample);
+      // The taskbar menu listens on the bar and opens after this handler.
+      // A second openMenu() bumps the menu sequence and drops this icon's
+      // menu, so a handled right-click has to stop here.
+      return { type: "consume" };
+    })
+    .children([glyph, dot, eq]);
+  root.own(
+    effect(() => {
+      root.ariaLabel(icon.spec.get().label || icon.id);
+    }),
+  );
+  // flashActivity() in the model bumps `activity`; each bump is one pulse.
+  let flashes = untrack(() => icon.activity.get());
+  root.own(
+    effect(() => {
+      const next = icon.activity.get();
+      if (next === flashes) return;
+      flashes = next;
+      untrack(() => pulse(glyph));
+    }),
+  );
+  return { icon, root };
+}
+
+function pulse(glyph: Box): void {
+  if (prefersReducedMotion(desktopEnvironment())) return;
+  glyph.motion(["brightness"], 220, "ease-out").brightness(1.8).flush();
+  requestAnimationFrame(() => {
+    if (glyph.lifecycle !== "disposed") glyph.brightness(1);
+  });
+}
+
+function mount(icon: TrayIcon): Box {
+  const existing = views.get(icon.id);
+  if (existing?.icon === icon) return existing.root;
+  if (existing) existing.root.dispose();
+  const view = makeView(icon);
+  views.set(icon.id, view);
+  if (!bootstrapping.get()) {
+    view.root.motion(["width", "opacity"], 180, "ease-out").w(0).opacity(0).mR(-4);
+    requestAnimationFrame(() => {
+      if (view.root.lifecycle === "disposed") return;
+      view.root
+        .w(isMobile() ? 32 : 18)
+        .opacity(1)
+        .mR(0);
+    });
+  }
+  view.root.own(() => {
+    if (views.get(icon.id) === view) views.delete(icon.id);
+  });
+  return view.root;
+}
+
+/** Follow the model: new icons appear at once, removed ones animate out
+ * before they leave the drawn list. */
+function reconcile(live: readonly TrayIcon[]): void {
+  const present = new Set(live);
+  const liveIds = new Set(live.map((icon) => icon.id));
+  // An icon re-added while its old self is still fading out replaces it at
+  // once: two rows must never share an id. The pending timer then no-ops.
+  for (const icon of leaving) {
+    if (liveIds.has(icon.id) && !present.has(icon)) leaving.delete(icon);
+  }
+  const drawn = rendered.get();
+  const current = drawn.filter((icon) => present.has(icon) || !liveIds.has(icon.id));
+  for (const icon of current) {
+    if (present.has(icon) || leaving.has(icon)) continue;
+    leaving.add(icon);
+    const view = views.get(icon.id);
+    if (view?.icon === icon) {
+      view.root.motion(["width", "opacity"], 180, "ease-in").w(0).opacity(0).mR(-4);
+    }
+    setTimeout(() => {
+      if (!leaving.delete(icon)) return;
+      rendered.set(rendered.get().filter((item) => item !== icon));
+    }, 180);
+  }
+  const kept = current.filter((icon) => present.has(icon) || leaving.has(icon));
+  const shown = new Set(kept);
+  const next = [...kept, ...live.filter((icon) => !shown.has(icon))];
+  if (next.length !== drawn.length || next.some((icon, i) => icon !== drawn[i])) {
+    rendered.set(next);
+  }
+}
+
+export function createTray(): Box {
+  if (trayHost) return trayHost;
+  bootstrapping.set(true);
+  const generation = ++trayGeneration;
+  const host = new Box()
+    .controlId("yore-tray")
+    .inlineFlex()
+    .flexNone()
+    .items("center")
+    .gap(4)
+    .padX(8)
+    .borderLeft(accentColor(0.35))
+    .borderTop(accentColor(0.35))
+    .overflow("hidden")
+    .motion(["padding", "borderTop", "borderLeft", "opacity"], 180, "ease-out");
+  host.own(
+    effect(() => {
+      const vertical = isVertical(taskbarEdge.get());
+      const present = trayIcons.get().length > 0;
+      host
+        .flexWrap(vertical ? "wrap" : "nowrap")
+        .justify(vertical ? "center" : "start")
+        .padT(vertical ? 6 : 0)
+        .padB(vertical ? 6 : 0)
+        .borderTop(accentColor(0.35), vertical && present ? 1 : 0)
+        .padL(present ? (vertical ? 6 : 8) : 0)
+        .padR(present ? (vertical ? 6 : 8) : 0)
+        .borderLeft(accentColor(0.35), present && !vertical ? 1 : 0)
+        .opacity(present ? 1 : 0);
+    }),
+  );
+  trayHost = host;
+  // A rebuilt tray starts from the model as it is now; icons that were still
+  // animating out of the previous tray are simply gone.
+  leaving.clear();
+  rendered.set(untrack(() => trayIcons.get()));
+  host.own(
+    effect(() => {
+      const live = trayIcons.get();
+      untrack(() => reconcile(live));
+    }),
+  );
+  each(rendered, (icon) => mount(icon), host);
+  host.own(() => {
+    if (trayHost === host && trayGeneration === generation) {
+      trayHost = null;
+      bootstrapping.set(true);
+    }
+  });
+  return host;
+}
+
+export function finishBootstrap(): void {
+  const host = trayHost;
+  const generation = trayGeneration;
+  if (!host) return;
+  requestAnimationFrame(() => {
+    if (trayHost !== host || trayGeneration !== generation) return;
+    requestAnimationFrame(() => {
+      if (trayHost !== host || trayGeneration !== generation) return;
+      bootstrapping.set(false);
+    });
+  });
+}

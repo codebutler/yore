@@ -6,7 +6,7 @@
 #
 # Also sets COOP/COEP so the page is cross-origin isolated — that enables
 # SharedArrayBuffer, which the Terminal's WASI worker+futex bridge (route B,
-# js/kernel/wasi/) needs to run real coreutils. GitHub Pages can't set these
+# sdk/system/kernel/internal/wasi/) needs to run real coreutils. GitHub Pages can't set these
 # headers, so production stamps them in sw.js
 # (registered by boot.js before any module loads); this serves them directly.
 #

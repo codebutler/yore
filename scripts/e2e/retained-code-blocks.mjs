@@ -35,7 +35,7 @@ try {
   );
 
   await page.evaluate(async () => {
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     await registry.openApp("flick");
   });
 

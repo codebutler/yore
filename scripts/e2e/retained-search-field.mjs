@@ -33,8 +33,8 @@ try {
   }
 
   await page.evaluate(async () => {
-    const { mountToolkitWindow } = await import("/js/gui-app.ts");
-    const { showWindowGroup } = await import("/js/window-actions.ts");
+    const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
+    const { showWindowGroup } = await import("/sdk/system/windows.ts");
     const { Window, Box, Label, SearchField, signal } = await import("/sdk/gui/toolkit.ts");
     const query = signal("");
     const keys = [];

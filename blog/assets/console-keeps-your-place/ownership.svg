@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="210" viewBox="0 0 720 210">
+  <rect width="720" height="210" fill="#f5f7fb"/>
+  <g fill="#fff" stroke="#49658a" stroke-width="2">
+    <rect x="30" y="60" width="190" height="95" rx="6"/>
+    <rect x="285" y="60" width="170" height="95" rx="6"/>
+    <rect x="520" y="60" width="170" height="95" rx="6"/>
+  </g>
+  <g font-family="monospace" fill="#243952" text-anchor="middle">
+    <text x="125" y="87" font-size="18">Application store</text>
+    <text x="125" y="115" font-size="13">Wren VM, continuation</text>
+    <text x="125" y="137" font-size="13">and persistence policy</text>
+    <text x="370" y="87" font-size="18">Console</text>
+    <text x="370" y="115" font-size="13">history and draft</text>
+    <text x="370" y="137" font-size="13">batched entries</text>
+    <text x="605" y="87" font-size="18">VirtualList</text>
+    <text x="605" y="115" font-size="13">visible rows only</text>
+    <text x="605" y="137" font-size="13">measured wrapping</text>
+    <text x="252" y="32" font-size="13">submit { line }</text>
+    <text x="252" y="191" font-size="13">append { kind, text }</text>
+  </g>
+  <g fill="none" stroke="#49658a" stroke-width="2">
+    <path d="M370 60V42H125V60 M119 52l6 8 6-8"/>
+    <path d="M125 155v12h245v-12 M364 163l6-8 6 8"/>
+    <path d="M455 107h65 M512 101l8 6-8 6"/>
+  </g>
+</svg>

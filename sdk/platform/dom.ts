@@ -27,7 +27,7 @@ export type {
   PointerStreamOpts,
 } from "./renderer/pointer-stream-contract.ts";
 
-// The window-manager's `.yore-window` selector (js/window-manager/window-el.ts's
+// The window-manager's `.yore-window` selector (sdk/system/windows/internal/window-el.ts's
 // `WINDOW_SEL`) — inlined as a literal (not imported) so `sdk/platform/`
 // doesn't take a dependency on `js/`. Same rationale + duplicate literal as
 // `engine-host.ts`'s private copy; keep both in sync if the window frame's
@@ -162,7 +162,7 @@ const NOOP_STREAM_CTL: PointerStreamCtl = { capture: () => {} };
 // path's first node (`composedPath()[0]`), NOT `e.target`: an app body renders
 // inside a shadow root, so by capture-phase the target has retargeted to the
 // shadow host and an inner input/textarea/contenteditable would look non-text.
-// Mirrors js/keyboard.ts's `isTextInput` (which platform can't import — that's
+// Mirrors sdk/system/keyboard.ts's `isTextInput` (which platform can't import — that's
 // a js/ program module), inlined here so the cast to a DOM node lives at the
 // platform boundary alone.
 export function eventInText(e: Event): boolean {
@@ -682,7 +682,7 @@ export function devicePixelRatio(): number {
 
 /** Mobile Safari (and Android browsers) cap per-tab GPU memory tightly
  *  enough that a multi-GB local LLM usually can't load — Butler's model
- *  picker (js/apps/butler/models.ts) uses this to pick a phone-friendly
+ *  picker (apps/butler/models.ts) uses this to pick a phone-friendly
  *  default instead. iPadOS 13+ reports a Mac UA, so the touch-points check
  *  catches it. */
 export function isMobileUserAgent(): boolean {
@@ -844,7 +844,7 @@ export function installFocusGuard(el: HTMLElement, opts?: { isLive?(): boolean }
 
 /** Fires on the browser's own `offline` event — the raw connectivity signal
  *  (distinct from an app's higher-level reachability/relay state, e.g.
- *  `js/network/index.ts`'s `networkState`) a session needs to react to
+ *  `sdk/system/yorenet.ts`'s `networkState`) a session needs to react to
  *  immediately (Buzz force-signs-off the instant the OS reports no link). */
 export function onBrowserOffline(fn: () => void): Dispose {
   window.addEventListener("offline", fn);

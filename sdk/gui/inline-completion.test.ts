@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { attachInlineCompletion } from "./inline-completion.ts";
 import { recordingEnvironment } from "./test-environment.ts";
-import { Input } from "./widgets/input.ts";
+import { Input } from "./internal/widgets/input.ts";
 
 test("completion blur jobs belong to their environment and cancel on refocus or disposal", () => {
   const a = recordingEnvironment();

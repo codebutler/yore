@@ -36,7 +36,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     await vfs.mkdir("/Home/Library/Tama").catch(() => {});
     const blob = new Blob([new Uint8Array(12_288)], { type: "application/octet-stream" });
     await vfs.write("/Home/Library/Tama/tama.b", {
@@ -49,7 +49,7 @@ try {
     });
   });
   await page.evaluate(async () => {
-    const { TamaStore } = await import("/js/apps/tama/store.ts");
+    const { TamaStore } = await import("/apps/tama/store.ts");
     const button = TamaStore.prototype.button;
     const tap = TamaStore.prototype.tap;
     const dispose = TamaStore.prototype.dispose;
@@ -67,14 +67,14 @@ try {
     };
   });
   const moduleError = await page.evaluate(() =>
-    import("/js/apps/tama/view.ts").then(
+    import("/apps/tama/view.ts").then(
       () => null,
       (error) => String(error?.stack || error?.message || error),
     ),
   );
   assert.equal(moduleError, null, moduleError ?? undefined);
   await page.evaluate(async () => {
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     const app = await registry.loadAppModule("tama");
     await app.show();
     window.__retainedTamaApp = app;

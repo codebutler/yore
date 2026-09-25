@@ -20,6 +20,8 @@ export interface KeyInput {
   readonly meta: boolean;
   readonly inText: boolean;
   readonly inLocalControl?: boolean;
+  /** In a multi-line text control, where Enter types a new line. */
+  readonly inMultilineText?: boolean;
   readonly composing: boolean;
   preventDefault(): void;
   /** Stop delivery to lower broker layers without suppressing the host default. */

@@ -160,7 +160,7 @@ const root = process.cwd();
 
 function widgetExports() {
   const result = new Map();
-  const directory = resolve(root, "sdk/gui/widgets");
+  const directory = resolve(root, "sdk", "gui", "internal", "widgets");
   if (!existsSync(directory)) return result;
   for (const filename of readdirSync(directory).filter((name) => name.endsWith(".ts"))) {
     const file = ts.createSourceFile(
@@ -1033,7 +1033,7 @@ function isSdkGuiPath(path) {
 }
 function isWidgetSourcePath(path) {
   const rel = relative(root, resolve(root, path));
-  return rel.startsWith("sdk/gui/widgets/") && /\.(?:ts|tsx)$/.test(rel);
+  return rel.startsWith("sdk/gui/internal/widgets/") && /\.(?:ts|tsx)$/.test(rel);
 }
 // Only in-memory fixture programs share the registry: a whole-project program
 // would pin ~2800 parsed trees (and their text) for the life of the process.
@@ -2988,7 +2988,7 @@ function usage() {
   return [
     "Usage: bun scripts/migrate-toolkit-class-imports.mjs [--write] [--helpers-only|--typed-colors-only|--rename-widget-exports|--rename-widget-internals|--rename-kernel-terminology|--rename-reactive-helpers|--rename-mount-api|--route-legacy-widgets] [<file.ts|file.tsx|file.js|file.mjs>...]",
     "",
-    "Canonicalizes named imports from sdk/gui/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. --typed-colors-only renames public r* color imports/properties to semantic *Color names while preserving local bindings. --rename-widget-exports renames public toolkit R* imports/properties to natural names, preserving locals; the four legacy class collisions remain unchanged. --rename-widget-internals uses TypeScript symbol renames across the sdk/gui TypeScript tree (pass sdk/gui paths) and preserves the four toolkit compatibility aliases. --rename-kernel-terminology uses compiler-aware exact-symbol renames across tracked .ts/.tsx/.js/.mjs sources; with no paths it plans the full tracked source scope. --rename-reactive-helpers uses compiler-aware exact-symbol renames for bindRetained/retainedEach; with no paths it plans the full tracked source scope. --rename-mount-api uses compiler-aware exact-symbol renames for retained mount APIs and rewrites relative TypeScript module literals. --route-legacy-widgets moves the four DOM-backed compatibility imports from toolkit.ts to private legacy modules without changing local bindings. Default mode prints a stable plan; --write edits files.",
+    "Canonicalizes named imports from sdk/gui/internal/widgets/*.ts to sdk/gui/toolkit.ts, normalizes unaliased R*/r* bindings, and migrates legacy toolkit names. --typed-colors-only renames public r* color imports/properties to semantic *Color names while preserving local bindings. --rename-widget-exports renames public toolkit R* imports/properties to natural names, preserving locals; the four legacy class collisions remain unchanged. --rename-widget-internals uses TypeScript symbol renames across the sdk/gui TypeScript tree (pass sdk/gui paths) and preserves the four toolkit compatibility aliases. --rename-kernel-terminology uses compiler-aware exact-symbol renames across tracked .ts/.tsx/.js/.mjs sources; with no paths it plans the full tracked source scope. --rename-reactive-helpers uses compiler-aware exact-symbol renames for bindRetained/retainedEach; with no paths it plans the full tracked source scope. --rename-mount-api uses compiler-aware exact-symbol renames for retained mount APIs and rewrites relative TypeScript module literals. --route-legacy-widgets moves the four DOM-backed compatibility imports from toolkit.ts to private legacy modules without changing local bindings. Default mode prints a stable plan; --write edits files.",
   ].join("\n");
 }
 function main() {

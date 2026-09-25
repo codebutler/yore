@@ -1,5 +1,5 @@
 import { CHECK_CONTROL_DEFAULTS, checkControlPaint } from "./check-control-defaults.ts";
-import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
+import { SLIDER_DEFAULTS, sliderIntrinsicSize } from "./slider-defaults.ts";
 import { progressDefaults } from "./progress-defaults.ts";
 import { paintTransform, type PaintTransform } from "./paint-transform.ts";
 import {
@@ -16,7 +16,14 @@ import {
   resolveWidgetStyle,
   type WidgetPaintContext,
 } from "./widget-defaults.ts";
-import type { LayoutState, PaintState, Rect, TypographyState, WidgetId } from "./types.ts";
+import type {
+  LayoutState,
+  PaintState,
+  Rect,
+  StyledTextState,
+  TypographyState,
+  WidgetId,
+} from "./types.ts";
 import { windowFramePartPresentation, type WindowFrameOptions } from "./window-frame-contract.ts";
 
 export interface SceneLayoutEnvironment {
@@ -33,6 +40,7 @@ export interface SceneLayoutEnvironment {
     text: string,
     style: TypographyState,
     width?: number,
+    styled?: StyledTextState | null,
   ) => { width: number; height: number };
   readonly scrollOffset?: (id: WidgetId) => { left: number; top: number } | undefined;
   readonly imageSize?: (id: WidgetId) => { width: number; height: number } | undefined;
@@ -60,6 +68,8 @@ export interface LaidOutNode {
   readonly layout: LayoutState;
   readonly paint: PaintState;
   readonly text: string | null;
+  /** Styled ranges over `text`, when the widget's text is styled. */
+  readonly styledText: StyledTextState | null;
   readonly hovered: boolean;
   readonly focusVisible: boolean;
   readonly frameCollapsed: boolean;
@@ -252,16 +262,7 @@ export class SceneLayout {
                 }
               : node.kind === "slider"
                 ? {
-                    layout: {
-                      width: { unit: "px" as const, value: SLIDER_DEFAULTS.width },
-                      height: { unit: "px" as const, value: SLIDER_DEFAULTS.height },
-                      margin: {
-                        left: SLIDER_DEFAULTS.margin,
-                        right: SLIDER_DEFAULTS.margin,
-                        top: 0,
-                        bottom: 0,
-                      },
-                    },
+                    layout: sliderLayout(node.state.control.orientation),
                     paint:
                       node.state.control.enabled === false
                         ? {
@@ -278,14 +279,19 @@ export class SceneLayout {
                       node.state.control.progress == null,
                     )
                   : undefined;
+        // A menu button holds down while its menu is open (the DOM draws the
+        // same from aria-expanded).
+        const held =
+          node.state.semantics.pressed === true ||
+          (node.state.semantics.hasPopup === "menu" && node.state.semantics.expanded === true);
         const resolved = resolveWidgetStyle(
           node.state.layout,
           node.state.paint,
           {
             ...interaction,
             enabled: node.state.control.enabled,
-            selected: node.state.semantics.selected || node.state.semantics.pressed === true,
-            semanticPressed: node.state.semantics.pressed === true,
+            selected: node.state.semantics.selected || held,
+            semanticPressed: held,
             semanticSelected: node.state.semantics.selected === true,
             firstSibling: siblingIndex === 0,
             lastSibling: siblingIndex === siblings.length - 1,
@@ -403,6 +409,7 @@ export class SceneLayout {
           layout: resolved.layout,
           paint,
           text,
+          styledText: text === null ? null : (node.state.content.styledText ?? null),
           hovered: interaction?.hovered ?? false,
           focusVisible: interaction?.focusVisible ?? false,
           frameCollapsed: environment.frameCollapsed ?? false,
@@ -486,11 +493,13 @@ export class SceneLayout {
             node.kind === "checkbox" || node.kind === "radio"
               ? CHECK_CONTROL_DEFAULTS.size + (resolved.layout.gap ?? CHECK_CONTROL_DEFAULTS.gap)
               : 0;
-          measureLeaf(id, box, ["text", text, paint.typography, lead], (width) => {
+          const styled = node.state.content.styledText ?? null;
+          measureLeaf(id, box, ["text", text, paint.typography, lead, styled], (width) => {
             const measured = environment.measureText(
               text,
               paint.typography!,
               width === undefined ? undefined : Math.max(0, width - lead),
+              styled,
             );
             return {
               width: measured.width + lead,
@@ -614,8 +623,14 @@ export class SceneLayout {
             style.text,
             style.paint.typography!,
             contentRect.width,
+            style.styledText,
           );
-          const natural = environment.measureText(style.text, style.paint.typography!);
+          const natural = environment.measureText(
+            style.text,
+            style.paint.typography!,
+            undefined,
+            style.styledText,
+          );
           // Paragraph measurement reports the longest painted line. The
           // anonymous flex item still owns its allocated wrapping width, or a
           // second measure/draw at the longest-line width could rewrap.
@@ -671,6 +686,26 @@ export class SceneLayout {
           // an ink clip. Preserve the existing content-box clip so negative
           // bearings and glyph overhang remain visible inside the widget.
           textClipRect = contentRect;
+        } else if (
+          style.text !== null &&
+          node.children.length === 0 &&
+          style.layout.verticalAlignment !== undefined &&
+          style.layout.verticalAlignment !== "top" &&
+          style.layout.mode !== "grid"
+        ) {
+          // A block box's own text, placed between its top and bottom
+          // (DOM: align-content on the block, or a button's flex row).
+          const { height } = environment.measureText(
+            style.text,
+            style.paint.typography!,
+            contentRect.width,
+            style.styledText,
+          );
+          const offset =
+            (contentRect.height - height) * (style.layout.verticalAlignment === "middle" ? 0.5 : 1);
+          const top = contentRect.top + offset;
+          textRect = { ...contentRect, top, bottom: top + height, height };
+          textClipRect = contentRect;
         }
         next.set(id, {
           ...style,
@@ -707,4 +742,13 @@ export class SceneLayout {
     this.#output.clear();
     this.#disposed = true;
   }
+}
+
+function sliderLayout(orientation: "horizontal" | "vertical" | undefined) {
+  const { width, height, margin } = sliderIntrinsicSize(orientation);
+  return {
+    width: { unit: "px" as const, value: width },
+    height: { unit: "px" as const, value: height },
+    margin,
+  };
 }

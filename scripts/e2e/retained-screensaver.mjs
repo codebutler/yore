@@ -20,9 +20,9 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     const saverIds = registry.eligibleSaverIds();
-    const orchestrator = await import("/js/screensaver-orchestrator.ts");
+    const orchestrator = await import("/sdk/system/screensaver.ts");
     orchestrator.setConfig({
       timeoutSec: 60,
       enabled: Object.fromEntries(saverIds.map((id) => [id, true])),
@@ -43,7 +43,7 @@ try {
     win.getByText(name, { exact: true }).locator("..").locator('input[type="checkbox"]');
   await checkboxFor("Starfield").click();
   await page.waitForFunction(() =>
-    import("/js/screensaver-orchestrator.ts").then(
+    import("/sdk/system/screensaver.ts").then(
       (orchestrator) => orchestrator.getConfig().enabled.starfield === false,
     ),
   );
@@ -82,7 +82,7 @@ try {
     await page.getByRole("menu").getByText("30 seconds", { exact: true }).click();
   }
   await page.waitForFunction(() =>
-    import("/js/screensaver-orchestrator.ts").then(
+    import("/sdk/system/screensaver.ts").then(
       (orchestrator) => orchestrator.getConfig().timeoutSec === 30,
     ),
   );

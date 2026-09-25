@@ -2,7 +2,7 @@ import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
 import { PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
 import { CHECK_CONTROL_DEFAULTS } from "./check-control-defaults.ts";
 import { GLYPH_DEFAULTS, GLYPH_BADGE_ASSETS, GLYPH_SYNC_PERIOD_MS } from "./glyph-layout.ts";
-import { ICON_LAYOUT_DEFAULTS } from "./widget-defaults.ts";
+import { ICON_LAYOUT_DEFAULTS, MENU_CARET, MENU_CARET_TRAILING } from "./widget-defaults.ts";
 import { ICON_ASSETS, LUMINANCE_ICONS } from "./icon-assets.ts";
 // Toolkit-owned base layer — the reset/utility-class library (base.css), the
 // .px-* glyph library (icons.css), and the custom webkit scrollbar look
@@ -23,7 +23,7 @@ import { ICON_ASSETS, LUMINANCE_ICONS } from "./icon-assets.ts";
 //     url()s to absolute (subpath hosting — https://yore.computer/, PR previews).
 //     A constructed/adopted stylesheet has no `.href`, so cursors.css is a
 //     hard requirement to stay a real linked file.
-//   - js/markdown.js's rendered-markdown preview runs in a sandboxed
+//   - sdk/lib/markdown.js's rendered-markdown preview runs in a sandboxed
 //     iframe (a separate document) and links tokens.css by a real
 //     `<link rel="stylesheet" href="css/tokens.css">` — that also requires
 //     tokens.css to exist as a fetchable file at that URL, independent of
@@ -409,6 +409,36 @@ input[type="range"]:disabled {
   opacity: ${SLIDER_DEFAULTS.disabledOpacity};
   cursor: var(--cursor-${SLIDER_DEFAULTS.disabledCursor});
 }
+/* Vertical range — a native vertical control, not a rotated horizontal one:
+   vertical writing mode lays the track out top-to-bottom and direction:rtl
+   puts min at the BOTTOM, so layout, hit testing, keys (Up/Right increase)
+   and the focus ring all follow the real axis. The rules below only
+   transpose the horizontal box, track and thumb above. */
+input[type="range"][data-yore-orientation="vertical"] {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: ${SLIDER_DEFAULTS.height}px;
+  height: ${SLIDER_DEFAULTS.width}px;
+  margin: ${SLIDER_DEFAULTS.margin}px 0;
+}
+input[type="range"][data-yore-orientation="vertical"]::-webkit-slider-runnable-track {
+  width: ${SLIDER_DEFAULTS.trackHeight}px;
+  height: auto;
+}
+input[type="range"][data-yore-orientation="vertical"]::-moz-range-track {
+  width: ${SLIDER_DEFAULTS.trackHeight}px;
+  height: auto;
+}
+input[type="range"][data-yore-orientation="vertical"]::-webkit-slider-thumb {
+  width: ${SLIDER_DEFAULTS.thumbHeight}px;
+  height: ${SLIDER_DEFAULTS.thumbWidth}px;
+  margin-top: 0;
+  margin-left: ${(SLIDER_DEFAULTS.trackHeight - SLIDER_DEFAULTS.thumbHeight) / 2 - 1}px;
+}
+input[type="range"][data-yore-orientation="vertical"]::-moz-range-thumb {
+  width: ${SLIDER_DEFAULTS.thumbHeight}px;
+  height: ${SLIDER_DEFAULTS.thumbWidth}px;
+}
 
 /* Buttons get a sensible default; the yore-window apps that want a
    plain look can use .filter-btn or their own. */
@@ -686,7 +716,7 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
    Quick Launch, and the Start menu. Surfaces tune dimensions via
    CSS vars; the structural rules (position, flex centering, composed
    overlay positioning, alias/shared corner-badge anchor) all live here.
-   Pair with \`createGlyph\` in js/icon-glyph.js for the JS side. */
+   Pair with \`createGlyph\` in sdk/system/icons.js for the JS side. */
 .yore-glyph {
   --yore-glyph-size: ${GLYPH_DEFAULTS.box}px;
   --yore-glyph-icon: ${GLYPH_DEFAULTS.icon}px;
@@ -1053,7 +1083,7 @@ html.mobile button {
   line-height: 1;
 }
 
-/* Windows not on the current virtual desktop (js/virtual-desktops.js). Kept
+/* Windows not on the current virtual desktop (sdk/system/desktops.js). Kept
    separate from .minimized so workspace visibility and minimize state are
    independent. */
 .yore-ws-hidden {
@@ -1119,6 +1149,47 @@ const ICONS_CSS = `
 .px-icon-lg {
   width: 22px;
   height: 22px;
+}
+
+/* Menu caret — an icon-only tool button whose press opens a menu
+   (aria-haspopup, from ToolButton.menu()) draws a small down-arrow in its
+   bottom-right corner (clear of the centred icon), in the button's own
+   colour, so hover/disabled follow the button. The open menu holds the
+   button down. */
+[data-yore-recipe="tool-button"][aria-haspopup="menu"] { position: relative; }
+[data-yore-recipe="tool-button"][aria-haspopup="menu"]:has(> .px-icon)::after {
+  content: "";
+  position: absolute;
+  right: ${MENU_CARET.right}px;
+  bottom: ${MENU_CARET.bottom}px;
+  width: ${MENU_CARET.width}px;
+  height: ${MENU_CARET.height}px;
+  background-color: currentColor;
+  mask: url(../${ICON_ASSETS[MENU_CARET.icon]}) center/contain no-repeat;
+  -webkit-mask: url(../${ICON_ASSETS[MENU_CARET.icon]}) center/contain no-repeat;
+  pointer-events: none;
+}
+/* Trailing caret — a labeled button that picks a value from a menu
+   (paint.menuCaret, ToolButton.dropdown()) draws the caret after its label,
+   vertically centred in the right padding the widget reserves. */
+[data-yore-menu-caret="trailing"] { position: relative; }
+[data-yore-menu-caret="trailing"]::after {
+  content: "";
+  position: absolute;
+  right: ${MENU_CARET_TRAILING.right}px;
+  top: calc(50% - ${MENU_CARET_TRAILING.height / 2}px);
+  width: ${MENU_CARET_TRAILING.width}px;
+  height: ${MENU_CARET_TRAILING.height}px;
+  background-color: currentColor;
+  mask: url(../${ICON_ASSETS[MENU_CARET_TRAILING.icon]}) center/contain no-repeat;
+  -webkit-mask: url(../${ICON_ASSETS[MENU_CARET_TRAILING.icon]}) center/contain no-repeat;
+  pointer-events: none;
+}
+/* !important: the icon face's transparent background/border are authored
+   inline (ToolButton.icon()), as the disabled-icon rule also overrides. */
+[data-yore-recipe="tool-button"][aria-haspopup="menu"][aria-expanded="true"] {
+  background: rgb(var(--c-accent) / 0.22) !important;
+  border-color: rgb(var(--c-accent) / 0.7) !important;
 }
 
 ${Object.entries(ICON_ASSETS)
@@ -1379,7 +1450,7 @@ export function layeredScrollbarSheet(layerName: string) {
 //      (shell-styles.ts, shell-migration epic #420 desktop phase D2) —
 //      its tie against base.css's `.yore-glyph` still resolves the same way
 //      (both sides are adopted sheets now; base.css's
-//      installDocumentBaseSheets() runs first, at js/main.js's very top, so
+//      installDocumentBaseSheets() runs first, at shell/main.js's very top, so
 //      `.yore-desktop-glyph` still lands later in adoptedStyleSheets and
 //      still wins — see shell-styles.ts's cascade-origin note).
 //      `yore-properties` left the list too, when css/yore-properties.css was

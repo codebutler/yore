@@ -1,0 +1,111 @@
+// Wire protocol for the net-web subsystem — the in-world web. Three
+// Trystero actions on the `yore-netweb` room:
+//
+//   hello   — broadcast presence { hostname, pubkey }.
+//             Receivers build the server roster Surf shows in its sidebar;
+//             a `serving: false` hello drops the sender from the roster.
+//   webReq  — targeted page request (info / get / post).
+//   webResp — targeted response correlated by reqId.
+//
+// Pages are served PHP-style: a page body may embed `<?wren … ?>` blocks
+// that the HOST executes (sdk/system/web/render.js) before sending, so the
+// requester only ever receives rendered output, never the script source.
+//
+// Action names have to fit Trystero's 12-byte limit.
+
+export const ROOM = "yore-netweb";
+export const APP_ID = "yore-netweb";
+
+export const ACT_HELLO = "hello";
+export const ACT_REQ = "webReq";
+export const ACT_RESP = "webResp";
+
+export const PROTOCOL_VERSION = 1;
+
+// Request kinds. Host rejects anything else.
+export const KIND_INFO = "info"; // hostname + home path + page list
+export const KIND_GET = "get"; // one rendered page by site-relative path
+export const KIND_POST = "post"; // submit form fields → render (the page mutates state)
+
+// ── Wire payload shapes ──────────────────────────────────────────────
+// One shared shape per side, agreed by lobby.ts (envelope + hello),
+// client.ts (sender) and host.ts (receiver/responder) — nobody invents
+// their own local shape for the same message.
+
+// Presence broadcast (ACT_HELLO). A `serving: false` hello is a "stopped
+// serving" signal — see lobby.ts's handleHello.
+export interface HelloPayload {
+  v: number;
+  hostname: string;
+  pubkey: string;
+  serving: boolean;
+  ts: number;
+}
+
+// A request body, before the envelope (v/reqId) is added by client.ts's
+// sendAndWait. `path`/`query`/`body` are carried as optional-undefined on
+// every arm (rather than just omitted on KIND_INFO) so callers can read
+// payload.path etc. off the union without narrowing on `kind` first — same
+// idiom as WebResp below. Narrowing via a `kind` switch (see host.ts's
+// serve()) still recovers the precise per-kind required fields.
+export type WebReqBody =
+  | { kind: typeof KIND_INFO; path?: undefined; query?: undefined; body?: undefined }
+  | {
+      kind: typeof KIND_GET;
+      path: string;
+      query?: Record<string, string>;
+      body?: undefined;
+    }
+  | {
+      kind: typeof KIND_POST;
+      path: string;
+      body?: Record<string, string>;
+      query?: undefined;
+    };
+export type WebReqPayload = WebReqBody & { v: number; reqId: string };
+
+// KIND_INFO response data.
+export interface WebPageEntry {
+  name: string;
+  path: string;
+}
+export interface WebInfoData {
+  hostname: string;
+  home: string | null;
+  pages: WebPageEntry[];
+}
+
+// KIND_GET / KIND_POST response data — a single rendered page.
+export interface WebPageData {
+  type: "webpage";
+  name: string;
+  path: string;
+  body: string;
+  hostname: string;
+}
+
+export type WebRespData = WebInfoData | WebPageData;
+
+// Both arms carry the other's field as an optional-undefined so the
+// loose jsconfig gate (strict:false, weaker union narrowing) can read
+// resp.error / resp.data without a discriminant narrow (see client.ts's
+// sendAndWait / host.ts's handleRequest).
+export type WebResp =
+  | { ok: true; data: WebRespData; error?: undefined }
+  | { ok: false; error: string; data?: undefined };
+export type WebRespPayload = WebResp & { v: number; reqId: string };
+
+// Host-enforced limits.
+export const MAX_BYTES = 1024 * 1024; // 1 MB per page (post-render)
+export const REQ_TIMEOUT_MS = 8000;
+
+// Heartbeat / staleness — mirror net-fs.
+export const HEARTBEAT_MS = 60 * 1000;
+export const STALE_MS = 5 * 60 * 1000; // drop a roster entry after no hello
+
+// Short correlation ids. 8 hex chars = 4 bytes.
+export function newReqId() {
+  const buf = new Uint8Array(4);
+  crypto.getRandomValues(buf);
+  return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
+}

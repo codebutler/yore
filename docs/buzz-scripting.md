@@ -78,7 +78,7 @@ A **Buzz Console** window shows script `print` output and error tracebacks.
 └──────────┬──────────┘
            ↓
 ┌─────────────────────┐
-│  Wren VM (per file) │  Prelude (Chat/Sys/Win classes) + user source
+│  Wren VM (per file) │  Prelude (Chat/Sys/Storage classes) + user source
 └─────────────────────┘
 ```
 
@@ -103,7 +103,7 @@ If no script claims the alias, the leading-slash message goes out verbatim (pres
 
 ## 4. Scripting API (Wren prelude)
 
-The prelude is a string constant defining `Chat`, `Sys`, `Win` classes — adopted into every script VM before the user source runs. mIRC-identifier style: fields are zero-arg methods that read "current event" state.
+The prelude is a string constant defining `Chat`, `Sys`, `Storage` classes — adopted into every script VM before the user source runs. mIRC-identifier style: fields are zero-arg methods that read "current event" state.
 
 ### `Chat` — chat actions, events, identifiers
 
@@ -130,17 +130,16 @@ The prelude is a string constant defining `Chat`, `Sys`, `Win` classes — adopt
 |---|---|
 | `Sys.random(min, max)` | Inclusive random integer. |
 | `Sys.print(s)` | Append `s` to the Buzz Console (with script-name prefix). |
-| `Sys.now` | Wall-clock ms (uses `js/time.js` so tests can mock). |
+| `Sys.now` | Wall-clock ms (uses `sdk/std/time.ts` so tests can mock). |
 | `Sys.time` | Current time as `hh:mm:ss`. |
 | `Sys.date` | Current date as `YYYY-MM-DD`. |
 | `Sys.beep` | Play the system beep sound. |
 
-### `Win` — window-level UI hints
+### `Chat.flash` — window-level UI hint
 
 | Surface | Description |
 |---|---|
-| `Win.flash(chan)` | Flash the channel window's taskbar entry (or tray icon if window's closed). |
-| `Win.notify(text)` | Tiny toast above the tray (rate-limited). |
+| `Chat.flash(chan)` | Flash the channel window's taskbar entry (or tray icon if window's closed). (It was `Win.flash`; the stdlib's window class is `AppWindow` now.) For a toast, `import "system/notify" for Notify` and call `Notify.show(text)`. |
 
 ### `Storage` — per-script persistence (v2, shipped)
 
@@ -186,7 +185,7 @@ at once; all of a script's timers are cleared when it's disabled/reloaded/quit.
 
 ## 5. Bridge design
 
-The Wren↔JS bridge is the existing one: `Host.call(name, arg) → string` (foreign function in `vendor/wren/wren_host.c`, wrapped by `js/wren/index.js`). No changes to the bridge for v1.
+The Wren↔JS bridge is the existing one: `Host.call(name, arg) → string` (foreign function in `vendor/wren/wren_host.c`, wrapped by `sdk/wren/index.ts`). No changes to the bridge for v1.
 
 **Identifier pattern.** Event payloads never cross the bridge as objects. Before dispatching an event, the host stashes the current event in a JS-side variable. `Chat.nick` / `Chat.chan` / `Chat.text` / `Chat.arg(i)` are individual `Host.call` getters that read from that stash. After dispatch, the stash is cleared. Same pattern mIRC uses with `$nick`/`$chan`/`$1`.
 
@@ -264,7 +263,7 @@ Click the menu item to uncheck:
 
 ### Scripts menu (on buddy-list window titlebar)
 
-Top-level "Scripts" menu, opens via `openMenu` from `js/menu.js`. Built dynamically from the registry on every open.
+Top-level "Scripts" menu, opens via `openMenu` from `sdk/gui/menu.ts`. Built dynamically from the registry on every open.
 
 ```
 Show Console
@@ -333,18 +332,18 @@ Rate limiting: outbound `Chat.msg` is rate-limited to ~1 msg/sec per script (sil
 
 ### New files
 
-- `js/apps/buzz/scripts/index.js` — registry, scan/load/dispatch
-- `js/apps/buzz/scripts/runtime.js` — per-script VM wrapper, host method table
-- `js/apps/buzz/scripts/prelude.js` — exports the Wren prelude as a string
-- `js/apps/buzz/scripts/console.js` — Console yore-window
-- `js/apps/buzz/scripts/menu.js` — Scripts menu builder
+- `apps/buzz/scripts/index.ts` — registry, scan/load/dispatch
+- `apps/buzz/scripts/runtime.ts` — per-script VM wrapper, host method table
+- `apps/buzz/scripts/prelude.ts` — exports the Wren prelude as a string
+- `apps/buzz/scripts/console.ts` — Console yore-window
+- `apps/buzz/scripts/menu.ts` — Scripts menu builder
 
 ### Modified
 
-- `js/apps/buzz/index.js` — call `scripts.init()` on app start, `scripts.dispose()` in onQuit
-- `js/apps/buzz/chat-room-view.js` — composer send hook calls `scripts.maybeRunAlias()` before falling through to `sendChatMessage`; emit `input` event to scripts before sending
-- `js/apps/buzz/rooms.js` — emit text/action/join/part events through scripts module (or scripts module subscribes via the existing bus topic)
-- `js/apps/buzz/buddy-list-view.js` — add Scripts menu to titlebar
+- `apps/buzz/index.ts` — call `scripts.init()` on app start, `scripts.dispose()` in onQuit
+- `apps/buzz/chat-room-view.ts` — composer send hook calls `scripts.maybeRunAlias()` before falling through to `sendChatMessage`; emit `input` event to scripts before sending
+- `apps/buzz/rooms.ts` — emit text/action/join/part events through scripts module (or scripts module subscribes via the existing bus topic)
+- `apps/buzz/buddy-list-view.ts` — add Scripts menu to titlebar
 
 ### Seed data
 
@@ -410,7 +409,7 @@ Chat.on("join") {
 ```wren
 Chat.on("text") {
   if (Chat.text.contains(Chat.me)) {
-    Win.flash(Chat.chan)
+    Chat.flash(Chat.chan)
     Sys.beep()
   }
 }
@@ -438,7 +437,7 @@ Each step is independently testable; commit per step.
 - **Hot reload trigger.** Manual menu button only, or auto-reload when a `.wren` file changes? VFS doesn't currently have a change-event API. Punt to manual for v1; add watcher later if it feels needed.
 - **Disabled state scope.** localStorage keys whether disabled state is per-identity or per-device. Probably per-device is fine; revisit if multi-identity becomes a real thing.
 - **What's "an action"?** `Chat.action` sends a chat message with an `action: true` flag in the body style. Existing rendering already supports this for `/me` from the composer (worth confirming during build).
-- ~~**App naming.**~~ Resolved: the app was renamed to "Buzz" (dir `js/apps/buzz/`, registry id `buzz`) mid-implementation; this doc has been swept to match.
+- ~~**App naming.**~~ Resolved: the app was renamed to "Buzz" (dir `apps/buzz/`, registry id `buzz`) mid-implementation; this doc has been swept to match.
 
 ### v2 ideas
 

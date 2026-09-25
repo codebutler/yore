@@ -20,13 +20,13 @@ page.on("pageerror", (error) => errors.push(String(error?.stack || error?.messag
 
 async function launchMock() {
   await page.evaluate(async () => {
-    const store = await import("/js/apps/machines/store.ts");
+    const store = await import("/apps/machines/store.ts");
     await store.createVm({
       name: "Retained Screen Proof",
       backendId: "mock",
       profileId: "mock-os",
     });
-    await (await import("/js/app-registry.ts")).openApp("machines");
+    await (await import("/sdk/system/apps.ts")).openApp("machines");
   });
   const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
   await manager.getByText("Retained Screen Proof", { exact: true }).first().click();
@@ -73,7 +73,7 @@ try {
 
   if (!referenceOnly) {
     await page.evaluate(() =>
-      import("/js/app-registry.ts").then((registry) => registry.killApp("machines")),
+      import("/sdk/system/apps.ts").then((registry) => registry.killApp("machines")),
     );
     await vm.waitFor({ state: "hidden", timeout: 20_000 });
     vm = await launchMock();

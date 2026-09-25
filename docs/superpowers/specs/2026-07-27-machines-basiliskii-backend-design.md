@@ -76,7 +76,7 @@ js/wasm-worker/                         EXTEND (not replace)
   basilisk-host.ts                      NEW — or startEngine({ flavor:"basilisk" })
   keymap.ts / audio-bridge.ts           REUSE (ADB keycodes + PCM bridge)
 
-js/apps/machines/backends/
+apps/machines/backends/
   basiliskii.ts                         Backend adapter
   basiliskii-catalog.ts                 One profile
   basiliskii-catalog.test.ts
@@ -96,7 +96,7 @@ Machines manager / gallery / store are **unchanged** — they call `catalog()` +
 
 Infinite Mac's `InputBufferAddresses` (from
 `src/emulator/common/common.ts`) is a **different index map** than Mini vMac's
-`OSGLUESC.c` layout that `js/wasm-worker/protocol.ts` encodes today:
+`OSGLUESC.c` layout that `sdk/lib/emulator/internal/protocol.ts` encodes today:
 
 | Concern | Mini vMac (`protocol.ts`) | Basilisk (Infinite Mac) |
 |---|---|---|

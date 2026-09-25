@@ -1,4 +1,4 @@
-import { checkboxFixture } from "/sdk/gui/fixtures/checkbox.ts";
+import { checkboxFixture } from "/sdk/gui/internal/fixtures/checkbox.ts";
 import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
 
 export async function mountCheckboxFixture() {
@@ -9,7 +9,7 @@ export async function mountCheckboxFixture() {
   const environment = createDomUiEnvironment(host);
   const fixture = checkboxFixture();
   environment.mount(fixture.root);
-  await environment.services.fonts.ready(["mono"]);
+  await environment.services.fonts.ready(["ui"]);
   let cancel = false;
   fixture.bare.onClick(() => (cancel ? { type: "prevent-default" } : { type: "ignored" }));
   return {

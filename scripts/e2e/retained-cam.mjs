@@ -41,7 +41,7 @@ try {
     throw error;
   }
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.openApp("cam")),
+    import("/sdk/system/apps.ts").then((registry) => registry.openApp("cam")),
   );
 
   const win = page.locator('.yore-window[app="cam"]');
@@ -53,7 +53,7 @@ try {
     try {
       await page.waitForFunction(
         async () => {
-          const entries = await (await import("/js/vfs/index.ts")).list("/Home/Desktop");
+          const entries = await (await import("/sdk/system/files.ts")).list("/Home/Desktop");
           return entries.some((entry) => entry.name.startsWith("Snap-"));
         },
         { timeout: 20_000 },

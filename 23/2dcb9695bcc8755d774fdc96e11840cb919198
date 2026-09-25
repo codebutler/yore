@@ -1,0 +1,26 @@
+sdk/gui/styled-text.test.ts
+  s_7ce456a9b9bfdf::t_0a21f033452358 3-12,40,58,63,132-137
+  s_7ce456a9b9bfdf::t_12b1068b0a4476 138-139
+sdk/gui/internal/styled-text-state.ts
+  s_7ce456a9b9bfdf::t_0a21f033452358 12,38
+sdk/gui/styled-text.ts
+  s_7ce456a9b9bfdf::t_6df466e65c0fb8 94-124,150-159,162,165-167,170-178,181-183,186-197,274,320,332-333,335,338,340,435-438
+sdk/wren/gen/g1-deferred.ts
+  s_7ce456a9b9bfdf::t_a235275d975860 26-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "232dcb9695bcc8755d774fdc96e11840cb919198",
+  "prompts": {},
+  "sessions": {
+    "s_7ce456a9b9bfdf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b20f76e-8418-4846-a110-0040e1ed15c3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

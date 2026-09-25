@@ -65,3 +65,39 @@ export function parentFolder(path: string): string | null {
   const slash = path.replace(/\/+$/, "").lastIndexOf("/");
   return slash <= 0 ? "/" : path.slice(0, slash);
 }
+
+/** A folder entry the Existing tab shows: what a VFS listing gives, as far
+ *  as the tab reads it. */
+export interface ExistingEntry {
+  readonly path: string;
+  readonly name: string;
+  readonly type: string;
+  readonly label?: string;
+}
+
+/** One tile of the Existing tab: folders open, projects are picked, and
+ *  every other file shows dimmed. */
+export interface ExistingTile<E extends ExistingEntry = ExistingEntry> {
+  readonly entry: E;
+  readonly title: string;
+  readonly selectable: boolean;
+  readonly dimmed: boolean;
+}
+
+/** The Existing tab's tiles for a folder listing: folders first, then by
+ *  name. */
+export function existingTiles<E extends ExistingEntry>(entries: readonly E[]): ExistingTile<E>[] {
+  return entries
+    .map((entry) => ({
+      entry,
+      title: entry.label || entry.name,
+      selectable: entry.type === "wrench",
+      dimmed: entry.type !== "folder" && entry.type !== "wrench",
+    }))
+    .sort((a, b) => {
+      const af = a.entry.type === "folder";
+      const bf = b.entry.type === "folder";
+      if (af !== bf) return af ? -1 : 1;
+      return a.title.localeCompare(b.title);
+    });
+}

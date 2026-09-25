@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { ICON_ASSETS } from "../../../sdk/platform/renderer/icon-assets.ts";
 import { SAMPLES, TEMPLATES } from "./sample-catalog.ts";
-import { existingStartFolder, parentFolder, recentRows } from "./new-project.ts";
+import { existingStartFolder, existingTiles, parentFolder, recentRows } from "./new-project.ts";
 
 test("recentRows keeps paths once, newest first, and splits name from folder", () => {
   expect(
@@ -40,4 +40,21 @@ test("every New Project tile has its own real icon and a one-line description", 
     expect(entry.description).not.toContain("\n");
     expect(entry.description.length).toBeLessThanOrEqual(80);
   }
+});
+
+test("existingTiles puts folders first, picks projects and dims other files", () => {
+  const tiles = existingTiles([
+    { path: "/H/notes.txt", name: "notes.txt", type: "file" },
+    { path: "/H/Bills.wrench", name: "Bills.wrench", type: "wrench" },
+    { path: "/H/Projects", name: "Projects", type: "folder" },
+    { path: "/H/Bills alias", name: "Bills alias", type: "alias" },
+    { path: "/H/Apps", name: "apps", label: "Applications", type: "folder" },
+  ]);
+  expect(tiles.map((t) => [t.title, t.selectable, t.dimmed])).toEqual([
+    ["Applications", false, false],
+    ["Projects", false, false],
+    ["Bills alias", false, true],
+    ["Bills.wrench", true, false],
+    ["notes.txt", false, true],
+  ]);
 });

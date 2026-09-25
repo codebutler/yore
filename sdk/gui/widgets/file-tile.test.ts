@@ -1,0 +1,37 @@
+import { expect, test } from "bun:test";
+import { FileTile } from "./file-tile.ts";
+import { Glyph } from "./glyph.ts";
+import { IconGridLabel } from "./icon-grid-label.ts";
+
+function parts(tile: FileTile) {
+  const [glyph, label] = tile.childNodes;
+  expect(glyph).toBeInstanceOf(Glyph);
+  expect(label).toBeInstanceOf(IconGridLabel);
+  return { glyph: (glyph as Glyph).snapshot().state, label: (label as IconGridLabel).snapshot() };
+}
+
+test("FileTile draws the icon-view glyph over the file's name", () => {
+  const { glyph, label } = parts(
+    new FileTile("px-folder", "Projects", { isShared: true, isAlias: false }),
+  );
+  expect(glyph.content.glyph).toMatchObject({
+    spec: "px-folder",
+    metrics: { box: 28, icon: 24, overlay: 12, overlayOffset: -2, badge: 9 },
+    isAlias: false,
+    isShared: true,
+    isSyncing: false,
+  });
+  expect(label.state.content.text).toBe("Projects");
+});
+
+test("FileTile's syncing badge names its direction and upgrades its glyph", () => {
+  const tile = new FileTile(null, "a.txt", { syncing: "up" });
+  expect(parts(tile).glyph.content).toMatchObject({
+    glyph: { isSyncing: true },
+    tooltip: "Uploading…",
+  });
+  tile.syncing(null).spec("px-file");
+  expect(parts(tile).glyph.content.glyph).toMatchObject({ spec: "px-file", isSyncing: false });
+  tile.syncing("down");
+  expect(parts(tile).glyph.content.tooltip).toBe("Downloading…");
+});

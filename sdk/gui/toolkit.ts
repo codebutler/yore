@@ -102,6 +102,7 @@ export {
   type GlyphOptions,
   type GlyphSpec,
 } from "./widgets/glyph.ts";
+export { FileTile, type FileTileBadges, type FileTileSync } from "./widgets/file-tile.ts";
 export { HtmlDocument } from "./widgets/html-document.ts";
 export { Icon } from "./widgets/icon.ts";
 export { Image } from "./widgets/image.ts";

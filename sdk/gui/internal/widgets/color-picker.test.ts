@@ -1,16 +1,28 @@
 import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../../test-environment.ts";
 import { setPersistentValueStore } from "../../../platform/renderer/persistent-storage.ts";
+import { Color } from "../../../std/color.ts";
+import { themePalette } from "../../../platform/theme-palette.ts";
 import { ColorPicker } from "./color-picker.ts";
 import {
   COLOR_PICKER_PALETTE,
   COLOR_PICKER_THEME_TOKENS,
   ColorPickerPanel,
-  normalizeColorHex,
   recentColors,
-  resolveThemeColors,
+  resolveColorHex,
   type ColorChange,
 } from "./color-picker-panel.ts";
+import { colorPaint } from "./widget.ts";
+
+/** A change as text — `Color.toString()` — so expectations read as colours. */
+interface Seen {
+  readonly value: string;
+  readonly phase: ColorChange["phase"];
+}
+const seen = (change: ColorChange): Seen => ({
+  value: change.value.toString(),
+  phase: change.phase,
+});
 
 /** A throwaway in-memory store so recents never leak between tests. */
 function memoryStore(seed: Record<string, string> = {}) {
@@ -28,33 +40,25 @@ function memoryStore(seed: Record<string, string> = {}) {
 function panel(value = "#112233") {
   memoryStore();
   const { environment } = recordingEnvironment();
-  const changes: ColorChange[] = [];
-  const widget = new ColorPickerPanel({ value, environment }).onChange((change) =>
-    changes.push(change),
+  const changes: Seen[] = [];
+  const widget = new ColorPickerPanel({ value: Color.parse(value)!, environment }).onChange(
+    (change) => changes.push(seen(change)),
   );
   return { widget, changes, environment };
 }
 
-test("normalizeColorHex is the one door into the value contract", () => {
-  expect(normalizeColorHex("#ABCDEF")).toBe("#abcdef");
-  expect(normalizeColorHex("abcdef")).toBe("#abcdef");
-  expect(normalizeColorHex("  #F00 ")).toBe("#ff0000");
-  expect(normalizeColorHex("f00")).toBe("#ff0000");
-  expect(normalizeColorHex("#ff00")).toBeNull();
-  expect(normalizeColorHex("rgb(1,2,3)")).toBeNull();
-  expect(normalizeColorHex("")).toBeNull();
-});
+const text = (color: Color) => color.toString();
 
 test("the panel round-trips its opening value and previews a roving cursor", () => {
   const { widget, changes } = panel("#ff0000");
 
-  expect(widget.initialValue).toBe("#ff0000");
-  expect(widget.currentValue()).toBe("#ff0000");
+  expect(text(widget.initialValue)).toBe("#ff0000");
+  expect(text(widget.currentValue())).toBe("#ff0000");
   expect(widget.settled).toBe(false);
 
   widget.moveFocus("right");
   expect(changes).toEqual([{ value: COLOR_PICKER_PALETTE[0], phase: "preview" }]);
-  expect(widget.currentValue()).toBe(COLOR_PICKER_PALETTE[0]);
+  expect(text(widget.currentValue())).toBe(COLOR_PICKER_PALETTE[0]);
 
   widget.moveFocus("right");
   expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[1], phase: "preview" });
@@ -72,8 +76,7 @@ test("the panel round-trips its opening value and previews a roving cursor", () 
 });
 
 test("grid navigation clamps at the edges and crosses into the theme group", () => {
-  const { widget, changes, environment } = panel();
-  const themeColors = resolveThemeColors(environment);
+  const { widget, changes } = panel();
 
   widget.moveFocus("left"); // first press seeds the cursor at 0
   widget.moveFocus("left"); // already at the first entry
@@ -83,19 +86,15 @@ test("grid navigation clamps at the edges and crosses into the theme group", () 
   for (let row = 0; row < 4; row++) widget.moveFocus("down");
   expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[32], phase: "preview" });
   widget.moveFocus("down");
-  expect(changes.at(-1)).toEqual({ value: themeColors[0], phase: "preview" });
+  expect(changes.at(-1)).toEqual({ value: "accent", phase: "preview" });
 
   // …and back up lands in the last palette row, same column.
   widget.moveFocus("up");
   expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[32], phase: "preview" });
 });
 
-test("a theme swatch commits the hex the live palette resolves", () => {
+test("a theme swatch commits its token, never the hex it paints today", () => {
   const { widget, changes, environment } = panel();
-  const themeColors = resolveThemeColors(environment);
-
-  expect(themeColors).toHaveLength(COLOR_PICKER_THEME_TOKENS.length);
-  for (const hex of themeColors) expect(normalizeColorHex(hex)).toBe(hex);
 
   // Step to the first theme entry and commit it.
   widget.moveFocus("down");
@@ -103,19 +102,115 @@ test("a theme swatch commits the hex the live palette resolves", () => {
   widget.moveFocus("down");
   widget.activateFocus();
 
-  expect(changes.at(-1)).toEqual({ value: themeColors[0], phase: "commit" });
+  expect(changes.at(-1)).toEqual({ value: "accent", phase: "commit" });
+  expect(widget.currentValue().isTheme).toBe(true);
   expect(widget.settled).toBe(true);
+  // Only a format that cannot hold the token resolves it — to the live palette.
+  expect(resolveColorHex(widget.currentValue(), environment)).toMatch(/^#[0-9a-f]{6}$/);
+  // Theme colours are never recents: the Theme row already offers them.
+  expect(recentColors()).toEqual([]);
+});
+
+test("the theme row paints each token, so its swatches follow the theme", () => {
+  expect(COLOR_PICKER_THEME_TOKENS.map((entry) => entry.token)).toEqual([
+    "accent",
+    "foreground",
+    "background",
+    "window",
+    "button",
+    "input",
+    "success",
+    "warning",
+    "danger",
+    "share",
+  ]);
+  expect(COLOR_PICKER_THEME_TOKENS[0].color).toEqual({ token: "accent", opacity: 1 });
+  expect(COLOR_PICKER_THEME_TOKENS[3].color).toEqual({ token: "window" });
+});
+
+test("colorPaint keeps tokens and pairs for the renderer to resolve", () => {
+  expect(colorPaint(Color.accent)).toEqual({ token: "accent", opacity: 1 });
+  expect(colorPaint(Color.foreground, 0.5)).toEqual({ token: "foreground", opacity: 0.5 });
+  expect(colorPaint(Color.window)).toEqual({ token: "window" });
+  expect(colorPaint(Color.hex("#010203"))).toEqual({ rgb: [1, 2, 3], opacity: 1 });
+  expect(colorPaint(Color.adaptive("#010203", "#0a0b0c"), 0.5)).toEqual({
+    light: { rgb: [1, 2, 3], opacity: 0.5 },
+    dark: { rgb: [10, 11, 12], opacity: 0.5 },
+  });
+});
+
+test("resolveColorHex reads the environment's accent and mode", () => {
+  memoryStore();
+  const { environment } = recordingEnvironment();
+  const [r, g, b] = themePalette("light").accent.rgb;
+  const hex = (n: number) => n.toString(16).padStart(2, "0");
+  expect(resolveColorHex(Color.accent, environment)).toBe(`#${hex(r)}${hex(g)}${hex(b)}`);
+  expect(resolveColorHex(Color.adaptive("#111111", "#eeeeee"), environment)).toBe("#111111");
+});
+
+test("splitting edits one half at a time and commits the pair", () => {
+  const { widget, changes } = panel("#112233");
+  widget.setSplit(true);
+  expect(widget.isSplit()).toBe(true);
+  // The recording environment is in light mode, so light is the half edited.
+  expect(widget.activeHalf()).toBe("light");
+  // Equal halves until one is edited.
+  expect(changes.at(-1)).toEqual({ value: "#112233", phase: "preview" });
+
+  // A palette swatch sets the active half and only previews.
+  widget.moveFocus("right");
+  expect(changes.at(-1)).toEqual({ value: `${COLOR_PICKER_PALETTE[0]}/#112233`, phase: "preview" });
+  widget.editHalf("dark");
+  widget.moveFocus("right");
+  expect(changes.at(-1)).toEqual({
+    value: `${COLOR_PICKER_PALETTE[0]}/${COLOR_PICKER_PALETTE[1]}`,
+    phase: "preview",
+  });
+  expect(widget.settled).toBe(false);
+
+  widget.activateFocus();
+  expect(changes.at(-1)).toEqual({
+    value: `${COLOR_PICKER_PALETTE[0]}/${COLOR_PICKER_PALETTE[1]}`,
+    phase: "commit",
+  });
+  expect(widget.currentValue().isAdaptive).toBe(true);
+  expect(recentColors().map(text)).toEqual([
+    `${COLOR_PICKER_PALETTE[0]}/${COLOR_PICKER_PALETTE[1]}`,
+  ]);
+});
+
+test("an adaptive colour opens split; unsplitting keeps the active half", () => {
+  const { widget, changes } = panel("#336699/#88aadd");
+  expect(widget.isSplit()).toBe(true);
+  widget.editHalf("dark");
+  widget.setSplit(false);
+  expect(changes.at(-1)).toEqual({ value: "#88aadd", phase: "preview" });
+  widget.cancel();
+  expect(changes.at(-1)).toEqual({ value: "#336699/#88aadd", phase: "cancel" });
+  expect(widget.isSplit()).toBe(true);
+});
+
+test("splitting a theme colour seeds both halves from what it paints now", () => {
+  const { widget, changes, environment } = panel("accent");
+  widget.setSplit(true);
+  const now = resolveColorHex(Color.accent, environment);
+  expect(changes.at(-1)).toEqual({ value: now, phase: "preview" });
+  // A theme swatch replaces the whole colour and ends the split.
+  widget.moveFocus("down");
+  for (let row = 0; row < 5; row++) widget.moveFocus("down");
+  expect(changes.at(-1)).toEqual({ value: "accent", phase: "preview" });
+  expect(widget.isSplit()).toBe(false);
 });
 
 test("commit settles once and records a recent; cancel restores the opening value", () => {
   const store = memoryStore();
   const { environment } = recordingEnvironment();
-  const committed: ColorChange[] = [];
+  const committed: Seen[] = [];
   const first = new ColorPickerPanel({
-    value: "#000000",
+    value: Color.hex("#000000"),
     environment,
     transaction: "once",
-  }).onChange((change) => committed.push(change));
+  }).onChange((change) => committed.push(seen(change)));
 
   first.moveFocus("right");
   first.moveFocus("right");
@@ -130,17 +225,17 @@ test("commit settles once and records a recent; cancel restores the opening valu
   expect(committed).toHaveLength(after);
 
   // A fresh panel offers that colour under Recent.
-  expect(recentColors()).toEqual([COLOR_PICKER_PALETTE[1]]);
+  expect(recentColors().map(text)).toEqual([COLOR_PICKER_PALETTE[1]]);
 
-  const cancelled: ColorChange[] = [];
-  const second = new ColorPickerPanel({ value: "#abcdef", environment }).onChange((change) =>
-    cancelled.push(change),
+  const cancelled: Seen[] = [];
+  const second = new ColorPickerPanel({ value: Color.hex("#abcdef"), environment }).onChange(
+    (change) => cancelled.push(seen(change)),
   );
   second.moveFocus("right");
-  expect(second.currentValue()).toBe(COLOR_PICKER_PALETTE[0]);
+  expect(text(second.currentValue())).toBe(COLOR_PICKER_PALETTE[0]);
   second.cancel();
   expect(cancelled.at(-1)).toEqual({ value: "#abcdef", phase: "cancel" });
-  expect(second.currentValue()).toBe("#abcdef");
+  expect(text(second.currentValue())).toBe("#abcdef");
   expect(second.settled).toBe(true);
 });
 
@@ -163,9 +258,9 @@ test("cancel restores the hex field so Enter does not recommit it", () => {
 test("a docked panel commits again and keeps keyboard inside the body", () => {
   memoryStore();
   const { environment, renderer } = recordingEnvironment();
-  const changes: ColorChange[] = [];
-  const widget = new ColorPickerPanel({ value: "#112233", environment }).onChange((change) =>
-    changes.push(change),
+  const changes: Seen[] = [];
+  const widget = new ColorPickerPanel({ value: Color.hex("#112233"), environment }).onChange(
+    (change) => changes.push(seen(change)),
   );
   environment.mount(widget);
   environment.services.keyboard.dispatch(keySample("ArrowRight"));
@@ -182,7 +277,7 @@ test("a docked panel commits again and keeps keyboard inside the body", () => {
   environment.services.keyboard.dispatch(keySample("ArrowRight"));
   environment.services.keyboard.dispatch(keySample("Escape"));
   expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[1], phase: "cancel" });
-  expect(widget.currentValue()).toBe(COLOR_PICKER_PALETTE[1]);
+  expect(text(widget.currentValue())).toBe(COLOR_PICKER_PALETTE[1]);
 
   widget.dispose();
   const settled = changes.length;
@@ -193,7 +288,7 @@ test("a docked panel commits again and keeps keyboard inside the body", () => {
 test("disposing an open trigger closes the popover and drops a late mount", async () => {
   memoryStore();
   const { environment, renderer } = recordingEnvironment();
-  const trigger = new ColorPicker("#00ff00");
+  const trigger = new ColorPicker(Color.hex("#00ff00"));
   environment.mount(trigger);
   primeMeasure(renderer);
   await trigger.open({ left: 0, top: 0, right: 30, bottom: 22 });
@@ -207,11 +302,13 @@ test("disposing an open trigger closes the popover and drops a late mount", asyn
 test("the trigger paints its value, opens a panel, and closes on a settled change", async () => {
   memoryStore();
   const { environment, renderer } = recordingEnvironment();
-  const changes: ColorChange[] = [];
-  const trigger = new ColorPicker("#00ff00").onChange((change) => changes.push(change));
+  const changes: Seen[] = [];
+  const trigger = new ColorPicker(Color.hex("#00ff00")).onChange((change) =>
+    changes.push(seen(change)),
+  );
   environment.mount(trigger);
 
-  expect(trigger.getValue()).toBe("#00ff00");
+  expect(text(trigger.getValue())).toBe("#00ff00");
   expect(trigger.snapshot().state.paint.background).toEqual({ rgb: [0, 255, 0], opacity: 1 });
   expect(trigger.isOpen()).toBe(false);
 
@@ -223,11 +320,11 @@ test("the trigger paints its value, opens a panel, and closes on a settled chang
   environment.services.keyboard.dispatch(keySample("ArrowRight"));
   expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[0], phase: "preview" });
   // A preview must not move the trigger's own value — that is what `commit` is.
-  expect(trigger.getValue()).toBe("#00ff00");
+  expect(text(trigger.getValue())).toBe("#00ff00");
 
   environment.services.keyboard.dispatch(keySample("Enter"));
   expect(changes.at(-1)).toEqual({ value: COLOR_PICKER_PALETTE[0], phase: "commit" });
-  expect(trigger.getValue()).toBe(COLOR_PICKER_PALETTE[0]);
+  expect(text(trigger.getValue())).toBe(COLOR_PICKER_PALETTE[0]);
   expect(trigger.isOpen()).toBe(false);
   expect(trigger.snapshot().state.semantics.expanded).toBe(false);
 
@@ -240,7 +337,7 @@ test("the trigger paints its value, opens a panel, and closes on a settled chang
 test("a press on the trigger falls through so the trigger's own click closes it", async () => {
   memoryStore();
   const { environment, renderer } = recordingEnvironment();
-  const trigger = new ColorPicker("#123456");
+  const trigger = new ColorPicker(Color.hex("#123456"));
   environment.mount(trigger);
 
   primeMeasure(renderer);
@@ -277,10 +374,10 @@ function popoverId(renderer: { mounts: Array<{ root: { id: number } }> }) {
 test("closing the swatch cancels a live preview before the panel is torn down", async () => {
   memoryStore();
   const { environment, renderer } = recordingEnvironment();
-  const changes: ColorChange[] = [];
+  const changes: Seen[] = [];
   let openDuringCancel = false;
-  const trigger = new ColorPicker("#123456").onChange((change) => {
-    changes.push(change);
+  const trigger = new ColorPicker(Color.hex("#123456")).onChange((change) => {
+    changes.push(seen(change));
     if (change.phase === "cancel") openDuringCancel = trigger.isOpen();
   });
   environment.mount(trigger);
@@ -294,17 +391,17 @@ test("closing the swatch cancels a live preview before the panel is torn down", 
   // The report has to land while the panel is still the open gesture. Tearing
   // it down first drops the cancel on a disposed body.
   expect(openDuringCancel).toBe(true);
-  expect(trigger.getValue()).toBe("#123456");
+  expect(text(trigger.getValue())).toBe("#123456");
   expect(trigger.isOpen()).toBe(false);
 });
 
 test("disposing an open trigger cancels a live preview", async () => {
   memoryStore();
   const { environment, renderer } = recordingEnvironment();
-  const changes: ColorChange[] = [];
+  const changes: Seen[] = [];
   let openDuringCancel = false;
-  const trigger = new ColorPicker("#123456").onChange((change) => {
-    changes.push(change);
+  const trigger = new ColorPicker(Color.hex("#123456")).onChange((change) => {
+    changes.push(seen(change));
     if (change.phase === "cancel") openDuringCancel = trigger.isOpen();
   });
   environment.mount(trigger);
@@ -322,8 +419,10 @@ test("disposing an open trigger cancels a live preview", async () => {
 test("Escape cancels the trigger's gesture back to the value it opened with", async () => {
   memoryStore();
   const { environment, renderer } = recordingEnvironment();
-  const changes: ColorChange[] = [];
-  const trigger = new ColorPicker("#123456").onChange((change) => changes.push(change));
+  const changes: Seen[] = [];
+  const trigger = new ColorPicker(Color.hex("#123456")).onChange((change) =>
+    changes.push(seen(change)),
+  );
   environment.mount(trigger);
 
   primeMeasure(renderer);
@@ -333,15 +432,17 @@ test("Escape cancels the trigger's gesture back to the value it opened with", as
 
   environment.services.keyboard.dispatch(keySample("Escape"));
   expect(changes.at(-1)).toEqual({ value: "#123456", phase: "cancel" });
-  expect(trigger.getValue()).toBe("#123456");
+  expect(text(trigger.getValue())).toBe("#123456");
   expect(trigger.isOpen()).toBe(false);
 });
 
 test("arrow keys inside the hex field belong to the caret, not the grid", async () => {
   memoryStore();
   const { environment, renderer } = recordingEnvironment();
-  const changes: ColorChange[] = [];
-  const trigger = new ColorPicker("#123456").onChange((change) => changes.push(change));
+  const changes: Seen[] = [];
+  const trigger = new ColorPicker(Color.hex("#123456")).onChange((change) =>
+    changes.push(seen(change)),
+  );
   environment.mount(trigger);
   primeMeasure(renderer);
   await trigger.open({ left: 0, top: 0, right: 30, bottom: 22 });

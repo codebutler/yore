@@ -8,7 +8,9 @@ import { formatShortcut, standardShortcut } from "../../../sdk/gui/shortcuts.ts"
 import {
   Box,
   Button,
+  Color,
   ColorPicker,
+  resolveColorHex,
   FieldLabel,
   Input,
   Select,
@@ -281,12 +283,12 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   // Only a commit changes the brush. Previewing a hovered swatch would make
   // the colour the user backed out of the one a stray stroke used.
-  const paintColorInput = new ColorPicker(paintColor)
+  const paintColorInput = new ColorPicker(Color.parse(paintColor) ?? Color.hex("#000000"))
     .w(28)
     .h(22)
     .onChange((change) => {
       if (change.phase !== "commit") return;
-      paintColor = change.value;
+      paintColor = resolveColorHex(change.value, paintColorInput.requireEnvironment());
       sync();
     });
   entry.view.paintColorHost.child(paintColorInput);
@@ -834,7 +836,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
     const strokeRow = new Box().mB(8);
     strokeRow.child(new FieldLabel("Stroke").flexCol().mB(2));
-    const strokeColor = new ColorPicker(object.stroke || "#000000");
+    const strokeColor = new ColorPicker(Color.parse(object.stroke ?? "") ?? Color.hex("#000000"));
     const strokeWidth = new Input({ bare: true })
       .type("range")
       .value(String(object.strokeWidth ?? 2))
@@ -851,7 +853,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       { value: "none", label: "No fill" },
       { value: "solid", label: "Solid" },
     ]).value(hasFill ? "solid" : "none");
-    const fillColor = new ColorPicker(hasFill ? object.fill! : "#cccccc").mL(8);
+    const fillColor = new ColorPicker(
+      (hasFill && Color.parse(object.fill!)) || Color.hex("#cccccc"),
+    ).mL(8);
     fillRow.child(fillSelect).child(fillColor);
     body.child(fillRow);
 
@@ -867,9 +871,12 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     if (!(await dlg.custom({ title: "Shape", body, okLabel: "OK", cancelLabel: "Cancel" }))) return;
     if (!authorEditable) return;
     object.shape = typeSelect.getValue();
-    object.stroke = strokeColor.getValue();
+    object.stroke = resolveColorHex(strokeColor.getValue(), strokeColor.requireEnvironment());
     object.strokeWidth = Number(strokeWidth.getValue()) || 1;
-    object.fill = fillSelect.getValue() === "solid" ? fillColor.getValue() : "none";
+    object.fill =
+      fillSelect.getValue() === "solid"
+        ? resolveColorHex(fillColor.getValue(), fillColor.requireEnvironment())
+        : "none";
     changed("Edit Shape");
   }
 

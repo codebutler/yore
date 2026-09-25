@@ -20,7 +20,9 @@ import {
   Widget,
   Span,
   Img,
+  Color,
   ColorPicker,
+  resolveColorHex,
   GhostButton,
   TextArea,
   openListbox,
@@ -145,7 +147,10 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
   const textarea = new TextArea().rows(opts.rows ?? 3);
   // The composer's text colour. Committed choices only: a preview would tint
   // the next message with a colour the user was still browsing past.
-  const colorInput = new ColorPicker(opts.format().color || "#000000").noBorder().h(20).w(24);
+  const colorInput = new ColorPicker(Color.parse(opts.format().color ?? "") ?? Color.hex("#000000"))
+    .noBorder()
+    .h(20)
+    .w(24);
 
   // — @mention autocomplete state —
   let mentionCtxStart = 0;
@@ -291,7 +296,8 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
   // and the mention list in the one-at-a-time rule this composer has always had.
   colorInput.onOpen(() => closeActiveFloater());
   colorInput.onChange((change) => {
-    if (change.phase === "commit") opts.onColor?.(change.value);
+    if (change.phase === "commit")
+      opts.onColor?.(resolveColorHex(change.value, colorInput.requireEnvironment()));
   });
 
   function openSmileyPicker(

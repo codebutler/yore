@@ -1,41 +1,45 @@
 // Retained ColorPickerPanel widget (Wrench roadmap I9).
 //
 // The toolkit's answer to `<input type="color">` — the last browser-native
-// control the desktop still borrowed, and the one CLAUDE.md listed under
-// "Known gaps". The native input opened an OS colour panel painted in the
-// host's visual language, not Yore's, and reported only a raw `input` stream:
-// no notion of a provisional value, no cancel, and no way to offer the theme's
-// own colours. Those are one problem, not three — the value contract belonged
-// to the browser, so nothing above it could describe a colour CHOICE.
+// control the desktop still borrowed. The native input opened an OS colour
+// panel painted in the host's visual language, not Yore's, and reported only
+// a raw `input` stream: no provisional value, no cancel, and no way to offer
+// the theme's own colours.
 //
 // The contract here is closed and value-only:
 //
-//   * A colour is a lowercase `#rrggbb` string. That is exactly what all four
-//     original native-input callers stored (Burst's fills/strokes/effects,
-//     Page's `foreColor`, Slide's paint colour, Buzz's composer colour), so no
-//     caller changed how it persists anything. There is no alpha channel
-//     because no caller had one. `normalizeColorHex` is the one door every
-//     string comes through.
+//   * A colour is a `Color` (sdk/std/color.ts): a theme token, a fixed hex, or
+//     an adaptive light/dark pair. A Theme swatch reports the TOKEN — never the
+//     hex it paints today — so the choice follows the user's accent setting
+//     and light/dark mode for as long as it is stored. A custom colour is a
+//     hex; ticking "Different in dark mode" splits it into a pair whose halves
+//     are edited one at a time (the hex field and the palette edit the active
+//     half). Only a format that cannot carry a token resolves one to a hex,
+//     with `resolveColorHex`.
 //
 //   * A choice reports as `{ value, phase }`: `preview` (provisional — paint
 //     it, do not record it), `commit` (this is the value; close the step) or
 //     `cancel` (the gesture is over and the value is the one the picker opened
 //     with). That is the shape `PropertyGrid` already emits, which is why
-//     Burst's live-preview-then-one-undo-step gesture survives the swap.
+//     Burst's live-preview-then-one-undo-step gesture survives.
 //
-//   * Theme entries resolve through the renderer's palette when the panel is
-//     built, so a "theme" swatch stores the concrete hex the theme paints
-//     TODAY, while the swatch itself is PAINTED from the token and so flips
-//     with light/dark mode. Wrench's `null = theme` properties are the later
-//     consumer that keeps the token itself — a property-model decision above
-//     this widget, not something this contract should guess.
+//   * A swatch click commits a whole colour. While the colour is split, a
+//     click sets the active half and previews; Enter or Done commits the pair.
 //
 // Two widgets ship, deliberately split: this module is the BODY (grid + theme
-// row + recents + hex field); `./color-picker.ts` is the swatch button that
-// opens it in an anchored popover. Wrench's Color Palette panel docks the body
-// with no trigger at all — the reason the two are separable.
+// row + recents + hex field + split); `./color-picker.ts` is the swatch button
+// that opens it in an anchored popover. `colorDialog` (sdk/system/dialog.ts)
+// hosts the body in a dialog with no trigger at all — the reason the two are
+// separable.
 
-import { effect, signal } from "../../../std/signal.ts";
+import { computed, effect, signal } from "../../../std/signal.ts";
+import {
+  COLOR_TOKENS,
+  Color,
+  normalizeHex,
+  type ColorMode,
+  type ColorToken,
+} from "../../../std/color.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { ThemeColor } from "../../../platform/renderer/types.ts";
 import {
@@ -44,32 +48,27 @@ import {
 } from "../../../platform/renderer/persistent-storage.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
+import { Checkbox } from "./checkbox.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
 import { SectionHeader } from "./section-header.ts";
 import {
   Widget,
   accentColor,
-  backgroundColor,
-  buttonColor,
-  dangerColor,
+  colorPaint,
   foregroundColor,
   fr,
-  hexColor,
   inputColor,
   px,
-  shareColor,
-  successColor,
-  warningColor,
   windowColor,
 } from "./widget.ts";
 
 /** Provisional, final, or abandoned — see the header. */
 export type ColorPickerPhase = "preview" | "commit" | "cancel";
 
-/** One immutable colour report. `value` is always a normalized `#rrggbb`. */
+/** One immutable colour report. */
 export interface ColorChange {
-  readonly value: string;
+  readonly value: Color;
   readonly phase: ColorPickerPhase;
 }
 
@@ -121,35 +120,29 @@ export const COLOR_PICKER_PALETTE: readonly string[] = [
 
 /** One theme-palette entry offered in the picker's Theme row. */
 export interface ColorPickerThemeEntry {
-  /** The palette token, for both the paint and the runtime resolution. */
-  readonly token:
-    | "accent"
-    | "foreground"
-    | "background"
-    | "window"
-    | "button"
-    | "input"
-    | "success"
-    | "warning"
-    | "danger"
-    | "share";
+  readonly token: ColorToken;
   readonly label: string;
+  /** How the swatch is painted: the token itself, so it follows the theme. */
   readonly color: ThemeColor;
 }
 
+const THEME_LABELS: Readonly<Record<ColorToken, string>> = {
+  accent: "Accent",
+  foreground: "Foreground",
+  background: "Background",
+  window: "Window",
+  button: "Button",
+  input: "Input",
+  success: "Success",
+  warning: "Warning",
+  danger: "Danger",
+  share: "Share",
+};
+
 /** Every palette token a document colour could sensibly mean. */
-export const COLOR_PICKER_THEME_TOKENS: readonly ColorPickerThemeEntry[] = [
-  { token: "accent", label: "Accent", color: accentColor() },
-  { token: "foreground", label: "Foreground", color: foregroundColor() },
-  { token: "background", label: "Background", color: backgroundColor() },
-  { token: "window", label: "Window", color: windowColor() },
-  { token: "button", label: "Button", color: buttonColor() },
-  { token: "input", label: "Input", color: inputColor() },
-  { token: "success", label: "Success", color: successColor() },
-  { token: "warning", label: "Warning", color: warningColor() },
-  { token: "danger", label: "Danger", color: dangerColor() },
-  { token: "share", label: "Share", color: shareColor() },
-];
+export const COLOR_PICKER_THEME_TOKENS: readonly ColorPickerThemeEntry[] = COLOR_TOKENS.map(
+  (token) => ({ token, label: THEME_LABELS[token], color: colorPaint(Color.theme(token)) }),
+);
 
 const PALETTE_COLUMNS = 8;
 const THEME_COLUMNS = 5;
@@ -163,46 +156,45 @@ const GRID_WIDTH = PALETTE_COLUMNS * SWATCH_PITCH - 2;
  *  matching a classic layout) has one place to read it from. */
 export const COLOR_PICKER_TRIGGER = { width: 30, height: 22 } as const;
 
-/** Accepts `#rgb`, `#rrggbb`, and either without the hash; returns the
- *  canonical lowercase `#rrggbb`, or null when the text is not a colour yet.
- *  The lone door into the value contract, so "what counts as a colour" is
- *  decided in exactly one place. */
-export function normalizeColorHex(input: string): string | null {
-  const text = input.trim().toLowerCase();
-  const body = text.startsWith("#") ? text.slice(1) : text;
-  if (!/^(?:[0-9a-f]{3}|[0-9a-f]{6})$/.test(body)) return null;
-  const full = body.length === 3 ? [...body].map((digit) => digit + digit).join("") : body;
-  return `#${full}`;
+const byte = (value: number) =>
+  Math.max(0, Math.min(255, Math.round(value)))
+    .toString(16)
+    .padStart(2, "0");
+
+/**
+ * The hex a colour paints right now, in the environment's current accent and
+ * mode. For formats that cannot carry a token or a pair — an exported image,
+ * an HTML file for another program. Never store the result in place of the
+ * `Color`: it is frozen, and stops following the theme.
+ */
+export function resolveColorHex(color: Color, environment: UiEnvironment): string {
+  const { palette, colorScheme } = environment.services.preferences.read();
+  const hex = color.hexIn(colorScheme);
+  if (hex) return hex;
+  const [red, green, blue] = palette[color.token as ColorToken].rgb;
+  return `#${byte(red)}${byte(green)}${byte(blue)}`;
 }
 
-/** Resolve the live palette to the concrete hex each theme swatch commits. */
-export function resolveThemeColors(environment: UiEnvironment): readonly string[] {
-  const palette = environment.services.preferences.read().palette;
-  const byte = (value: number) =>
-    Math.max(0, Math.min(255, Math.round(value)))
-      .toString(16)
-      .padStart(2, "0");
-  return COLOR_PICKER_THEME_TOKENS.map((entry) => {
-    const [red, green, blue] = palette[entry.token].rgb;
-    return `#${byte(red)}${byte(green)}${byte(blue)}`;
-  });
-}
-
-/** The most recently committed colours, newest first. */
-export function recentColors(): readonly string[] {
+/** The most recently committed custom colours, newest first. Theme colours
+ *  are never recents — the Theme row already offers every one. */
+export function recentColors(): readonly Color[] {
   const raw = readPersistentValue(RECENTS_KEY);
   if (!raw) return [];
-  const out: string[] = [];
+  const out: Color[] = [];
   for (const part of raw.split(",")) {
-    const value = normalizeColorHex(part);
-    if (value && !out.includes(value)) out.push(value);
+    const value = Color.parse(part);
+    if (value && !value.isTheme && !out.some((item) => item.equals(value))) out.push(value);
     if (out.length === RECENTS_LIMIT) break;
   }
   return out;
 }
 
-function rememberColor(value: string): void {
-  const next = [value, ...recentColors().filter((item) => item !== value)].slice(0, RECENTS_LIMIT);
+function rememberColor(value: Color): void {
+  if (value.isTheme) return;
+  const next = [value, ...recentColors().filter((item) => !item.equals(value))].slice(
+    0,
+    RECENTS_LIMIT,
+  );
   writePersistentValue(RECENTS_KEY, next.join(","));
 }
 
@@ -216,16 +208,14 @@ interface SwatchGroup {
 }
 
 interface SwatchEntry {
-  readonly value: string;
+  readonly color: Color;
   readonly label: string;
-  /** Present for a theme entry: paint the token, commit the resolved hex. */
-  readonly paint?: ThemeColor;
 }
 
 export interface ColorPickerPanelOptions {
   /** The colour the panel opens with — what `cancel` restores. */
-  readonly value: string;
-  /** Where the theme row reads its palette. */
+  readonly value: Color;
+  /** Where the panel reads the current mode, to seed a split colour's halves. */
   readonly environment: UiEnvironment;
   /**
    * `once` is the popover transaction: the first commit or cancel settles the
@@ -236,13 +226,6 @@ export interface ColorPickerPanelOptions {
   readonly transaction?: "once" | "repeat";
 }
 
-/**
- * The picker body: palette grid, theme row, recents and a hex field.
- *
- * Mounted inside a popover by `ColorPicker`, or docked directly by a panel
- * that wants the picker always-on (Wrench's Color Palette). It owns the
- * provisional value and reports every change; it never mutates anything.
- */
 const ARROW_MOVES: Record<string, "left" | "right" | "up" | "down" | undefined> = {
   ArrowLeft: "left",
   ArrowRight: "right",
@@ -250,13 +233,30 @@ const ARROW_MOVES: Record<string, "left" | "right" | "up" | "down" | undefined> 
   ArrowDown: "down",
 };
 
+const HALF_WIDTH = 18;
+
+/**
+ * The picker body: palette grid, theme row, recents, a hex field and the
+ * "Different in dark mode" split.
+ *
+ * Mounted inside a popover by `ColorPicker`, or directly by a dialog that
+ * wants the picker always-on (`colorDialog`). It owns the provisional value
+ * and reports every change; it never mutates anything.
+ */
 export class ColorPickerPanel extends Box {
-  #initial: string;
+  #initial: Color;
   readonly #current;
+  /** Whether the custom colour is split into light and dark halves. Kept
+   *  apart from the value: a freshly split colour has equal halves until one
+   *  is edited, and is still being edited as a pair. */
+  readonly #split;
+  /** The half the hex field and the palette edit while split. */
+  readonly #half;
   readonly #focused = signal(-1);
   readonly #entries: SwatchEntry[] = [];
   readonly #groups: SwatchGroup[] = [];
   readonly #hex: Input;
+  readonly #environment: UiEnvironment;
   readonly #transaction: "once" | "repeat";
   #onChange: ((change: ColorChange) => void) | null = null;
   #settled = false;
@@ -265,8 +265,11 @@ export class ColorPickerPanel extends Box {
 
   constructor(options: ColorPickerPanelOptions) {
     super();
-    this.#initial = normalizeColorHex(options.value) ?? "#000000";
+    this.#initial = options.value;
+    this.#environment = options.environment;
     this.#current = signal(this.#initial);
+    this.#split = signal(this.#initial.isAdaptive);
+    this.#half = signal<ColorMode>(this.#mode());
     this.#transaction = options.transaction ?? "repeat";
 
     this.flexCol()
@@ -280,19 +283,17 @@ export class ColorPickerPanel extends Box {
 
     this.child(
       this.#grid(
-        COLOR_PICKER_PALETTE.map((hex) => ({ value: hex, label: hex })),
+        COLOR_PICKER_PALETTE.map((hex) => ({ color: Color.hex(hex), label: hex })),
         PALETTE_COLUMNS,
       ),
     );
 
-    const themeColors = resolveThemeColors(options.environment);
     this.child(this.#caption("Theme"));
     this.child(
       this.#grid(
-        COLOR_PICKER_THEME_TOKENS.map((entry, index) => ({
-          value: themeColors[index],
+        COLOR_PICKER_THEME_TOKENS.map((entry) => ({
+          color: Color.theme(entry.token),
           label: entry.label,
-          paint: entry.color,
         })),
         THEME_COLUMNS,
       ),
@@ -303,18 +304,12 @@ export class ColorPickerPanel extends Box {
       this.child(this.#caption("Recent"));
       this.child(
         this.#grid(
-          recents.map((hex) => ({ value: hex, label: hex })),
+          recents.map((color) => ({ color, label: color.toString() })),
           PALETTE_COLUMNS,
         ),
       );
     }
 
-    const preview = new Box()
-      .w(22)
-      .h(20)
-      .boxBorder()
-      .border(foregroundColor(0.35))
-      .bg(hexColor(this.#initial));
     this.#hex = new Input({ bare: true })
       .mono()
       .size(13)
@@ -327,16 +322,30 @@ export class ColorPickerPanel extends Box {
       .bg(inputColor())
       .border(foregroundColor(0.3))
       .color(foregroundColor(0.9))
-      .value(this.#initial)
+      .value(this.#fieldText(this.#initial))
       .placeholder("#rrggbb")
       .semantics({ label: "Hex color" });
     this.#hex.onInput((raw) => {
-      const hex = normalizeColorHex(raw);
-      if (hex) this.#apply(hex, "preview", { echoToField: false });
+      const typed = this.#typed(raw);
+      if (typed) this.#apply(typed, "preview", { echoToField: false });
     });
-    this.child(new Box().flexRow().items("center").gap(4).child(preview).child(this.#hex));
+    this.child(new Box().flexRow().items("center").gap(4).child(this.#preview()).child(this.#hex));
 
-    this.own(effect(() => preview.bg(hexColor(this.#current.get()))));
+    const split = new Checkbox("Different in dark mode")
+      .size(12)
+      .bindChecked(this.#split)
+      .semantics({ label: "Different in dark mode" });
+    split.onChange((checked) => this.setSplit(checked));
+    const done = new Button("Done")
+      .size(12)
+      .padY(1)
+      .minW(48)
+      .bindVisible(this.#split)
+      .onClick(() => this.activateFocus());
+    this.child(
+      new Box().flexRow().items("center").justify("between").gap(4).child(split).child(done),
+    );
+
     this.onFocusEvent((event) => {
       this.#focusedInside = Math.max(0, this.#focusedInside + (event.focused ? 1 : -1));
     });
@@ -368,13 +377,23 @@ export class ColorPickerPanel extends Box {
   }
 
   /** The value the panel opened with — what `cancel` restores. */
-  get initialValue(): string {
+  get initialValue(): Color {
     return this.#initial;
   }
 
   /** The live provisional value. */
-  currentValue(): string {
+  currentValue(): Color {
     return this.#current.get();
+  }
+
+  /** Whether the colour is split into light and dark halves. */
+  isSplit(): boolean {
+    return this.#split.get();
+  }
+
+  /** The half the hex field and the palette edit while split. */
+  activeHalf(): ColorMode {
+    return this.#half.get();
   }
 
   /** True once this panel has reported a `commit` or a `cancel`; the popover
@@ -386,6 +405,31 @@ export class ColorPickerPanel extends Box {
   onChange(handler: (change: ColorChange) => void): this {
     this.#onChange = handler;
     return this;
+  }
+
+  /** Split the colour into light and dark halves (both starting at the hex it
+   *  paints now), or join it back into the active half's hex. Previews. */
+  setSplit(on: boolean): void {
+    if (on === this.#split.get()) return;
+    const current = this.#current.get();
+    if (on) {
+      this.#split.set(true);
+      this.#half.set(this.#mode());
+      const light = this.#hexIn(current, "light");
+      const dark = this.#hexIn(current, "dark");
+      this.#apply(Color.adaptive(light, dark), "preview");
+      return;
+    }
+    const hex = this.#hexIn(current, this.#half.get());
+    this.#split.set(false);
+    this.#apply(Color.hex(hex), "preview");
+  }
+
+  /** Choose which half the hex field and the palette edit while split. */
+  editHalf(half: ColorMode): void {
+    if (!this.#split.get()) return;
+    this.#half.set(half);
+    this.#hex.value(this.#fieldText(this.#current.get()));
   }
 
   /** Move the roving grid cursor and preview what it lands on. Value-only: no
@@ -425,7 +469,7 @@ export class ColorPickerPanel extends Box {
 
   /** Commit whatever the cursor — or the hex field — currently holds. */
   activateFocus(): void {
-    this.#apply(normalizeColorHex(this.#hex.getValue()) ?? this.#current.get(), "commit");
+    this.#apply(this.#typed(this.#hex.getValue()) ?? this.#current.get(), "commit");
   }
 
   /** Abandon the gesture: report the opening value once, and only once. */
@@ -433,10 +477,47 @@ export class ColorPickerPanel extends Box {
     if (this.#settled) return;
     this.#settled = true;
     this.#current.set(this.#initial);
-    // The field outlives a docked panel. Leave the abandoned hex in it and
+    this.#split.set(this.#initial.isAdaptive);
+    // The field outlives a docked panel. Leave the abandoned text in it and
     // the next Enter commits that colour back.
-    this.#hex.value(this.#initial);
+    this.#hex.value(this.#fieldText(this.#initial));
     this.#onChange?.({ value: this.#initial, phase: "cancel" });
+  }
+
+  /** The desktop's current mode. */
+  #mode(): ColorMode {
+    return this.#environment.services.preferences.read().colorScheme;
+  }
+
+  /** The hex a colour paints in one mode. A theme colour has no fixed hex in
+   *  the other mode, so both halves of a split theme colour start from what it
+   *  paints now. */
+  #hexIn(color: Color, mode: ColorMode): string {
+    return color.hexIn(mode) ?? resolveColorHex(color, this.#environment);
+  }
+
+  /** What the hex field shows for a value: the active half while split, the
+   *  token's name for a theme colour, the hex otherwise. */
+  #fieldText(color: Color): string {
+    if (this.#split.get()) return this.#hexIn(color, this.#half.get());
+    return color.toString();
+  }
+
+  /** The colour the field's text names, or null while it is not one yet.
+   *  While split it edits the active half; otherwise it takes anything
+   *  `Color.parse` reads (a theme name, a hex, a `light/dark` pair). */
+  #typed(raw: string): Color | null {
+    if (this.#split.get()) {
+      const hex = normalizeHex(raw);
+      return hex ? this.#withHalf(this.#current.get(), hex) : null;
+    }
+    return Color.parse(raw);
+  }
+
+  #withHalf(color: Color, hex: string): Color {
+    return this.#half.get() === "dark"
+      ? Color.adaptive(this.#hexIn(color, "light"), hex)
+      : Color.adaptive(hex, this.#hexIn(color, "dark"));
   }
 
   #caption(text: string): SectionHeader {
@@ -446,10 +527,23 @@ export class ColorPickerPanel extends Box {
   #select(index: number): void {
     if (index < 0 || index >= this.#entries.length) return;
     this.#focused.set(index);
-    this.#apply(this.#entries[index].value, "preview");
+    this.#pick(this.#entries[index], "preview");
   }
 
-  #apply(value: string, phase: "preview" | "commit", opts: { echoToField?: boolean } = {}): void {
+  /** A swatch chosen. A fixed hex edits the active half while split, which
+   *  only previews — the pair commits with Enter or Done. Anything else (a
+   *  theme colour, a stored pair) replaces the whole colour. */
+  #pick(entry: SwatchEntry, phase: "preview" | "commit"): void {
+    const { color } = entry;
+    if (this.#split.get() && !color.isTheme && !color.isAdaptive) {
+      this.#apply(this.#withHalf(this.#current.get(), color.light), "preview");
+      return;
+    }
+    this.#split.set(color.isAdaptive);
+    this.#apply(color, phase);
+  }
+
+  #apply(value: Color, phase: "preview" | "commit", opts: { echoToField?: boolean } = {}): void {
     // A docked panel stays mounted, so a commit must not freeze the body.
     // The next gesture starts a new transaction whose cancel target is the
     // colour that last committed. A popover passes `transaction: "once"`.
@@ -457,16 +551,64 @@ export class ColorPickerPanel extends Box {
       this.#settled = false;
       this.#initial = this.#current.get();
     }
+    if (value.isAdaptive) this.#split.set(true);
     this.#current.set(value);
     // Echo into the field for every source BUT the field itself — rewriting
     // the text mid-keystroke would fight the caret.
-    if (opts.echoToField !== false && this.#hex.getValue() !== value) this.#hex.value(value);
+    const text = this.#fieldText(value);
+    if (opts.echoToField !== false && this.#hex.getValue() !== text) this.#hex.value(text);
     if (phase === "commit") {
       if (this.#settled) return;
       this.#settled = true;
       rememberColor(value);
     }
     this.#onChange?.({ value, phase });
+  }
+
+  /** The swatch beside the hex field: the whole colour, or — split — its light
+   *  and dark halves side by side, each a button that makes it the half the
+   *  field edits. */
+  #preview(): Box {
+    const whole = new Box()
+      .w(22)
+      .h(20)
+      .boxBorder()
+      .border(foregroundColor(0.35))
+      .bindVisible(computed(() => !this.#split.get()));
+    whole.own(effect(() => whole.bg(colorPaint(this.#current.get()))));
+    const halves = new Box()
+      .flexRow()
+      .gap(2)
+      .bindVisible(this.#split)
+      .child(this.#halfButton("light", "Light"))
+      .child(this.#halfButton("dark", "Dark"));
+    return new Box().flexRow().flexNone().child(whole).child(halves);
+  }
+
+  #halfButton(half: ColorMode, label: string): Button {
+    const button = new Button("ghost-button")
+      .w(HALF_WIDTH)
+      .h(20)
+      .minW(0)
+      .padX(0)
+      .padY(0)
+      .rounded(0)
+      .boxBorder()
+      .cursor("pointer")
+      .tooltip(`${label} mode`)
+      .semantics({ label: `${label} mode color` })
+      .hover((style) => style.border(accentColor(0.85), 2))
+      .onClick(() => this.editHalf(half));
+    button.own(
+      effect(() => {
+        const color = this.#current.get();
+        if (this.#split.get()) button.bg(colorPaint(Color.hex(this.#hexIn(color, half))));
+        const active = this.#half.get() === half;
+        button.border(active ? accentColor(0.95) : foregroundColor(0.35), active ? 2 : 1);
+        button.semantics({ pressed: active });
+      }),
+    );
+    return button;
   }
 
   #grid(entries: readonly SwatchEntry[], columns: number): Box {
@@ -481,6 +623,15 @@ export class ColorPickerPanel extends Box {
       grid.child(this.#swatch(entry, start + offset));
     });
     return grid;
+  }
+
+  /** Whether a swatch is the one the value (or, split, the active half) holds. */
+  #holds(entry: SwatchEntry): boolean {
+    const current = this.#current.get();
+    const { color } = entry;
+    if (this.#split.get() && !color.isTheme && !color.isAdaptive)
+      return current.hexIn(this.#half.get()) === color.light;
+    return current.equals(color);
   }
 
   #swatch(entry: SwatchEntry, index: number): Widget {
@@ -498,7 +649,9 @@ export class ColorPickerPanel extends Box {
       .items("center")
       .justify("center")
       .boxBorder()
-      .bg(entry.paint ?? hexColor(entry.value))
+      // The swatch is painted from the value itself: a theme swatch follows
+      // the theme, an adaptive recent follows the mode.
+      .bg(colorPaint(entry.color))
       .cursor("pointer")
       .tooltip(entry.label)
       .semantics({ label: entry.label })
@@ -507,7 +660,7 @@ export class ColorPickerPanel extends Box {
       .hover((style) => style.border(accentColor(0.85), 2))
       .onClick(() => {
         this.#focused.set(index);
-        this.#apply(entry.value, "commit");
+        this.#pick(entry, "commit");
       });
     button.own(
       effect(() => {
@@ -515,7 +668,7 @@ export class ColorPickerPanel extends Box {
         // A firm resting border, not a hint: the theme row holds several dark
         // tokens that would otherwise dissolve into the panel in dark mode.
         button.border(focused ? accentColor(0.95) : foregroundColor(0.45), focused ? 2 : 1);
-        check.hidden(this.#current.get() !== entry.value);
+        check.hidden(!this.#holds(entry));
       }),
     );
     return button.child(check);

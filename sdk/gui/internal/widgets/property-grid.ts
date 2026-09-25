@@ -71,6 +71,8 @@ import { Button } from "./button.ts";
 import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";
 import { ColorPicker } from "./color-picker.ts";
+import { resolveColorHex } from "./color-picker-panel.ts";
+import { Color } from "../../../std/color.ts";
 import { FormRow } from "./form-row.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
@@ -1024,13 +1026,22 @@ export class PropertyGrid extends Box {
         const unset = value === undefined || value === "";
         // Only re-seed the swatch while the popover is closed; a values push
         // mid-gesture is this row's own preview coming back around.
-        if (!picker.isOpen()) picker.value(unset ? "#000000" : String(value));
+        if (!picker.isOpen())
+          picker.value((!unset && Color.parse(String(value))) || Color.hex("#000000"));
         picker.opacity(unset && spec.unset !== undefined ? 0.35 : 1);
         text.text(value === undefined ? "" : unset ? (spec.unset ?? "") : String(value));
       }),
     );
     this.#emphasis(text, spec.key);
-    picker.onChange((change) => this.#emit(spec.key, change.value, change.phase));
+    // The row's value is still a hex string: its consumers (Burst, Wrench) store
+    // hex until they carry `Color` values themselves.
+    picker.onChange((change) =>
+      this.#emit(
+        spec.key,
+        resolveColorHex(change.value, picker.requireEnvironment()),
+        change.phase,
+      ),
+    );
     if (spec.unset === undefined) return [picker, text];
     // The way back to "unset", offered on the row the user is on.
     const clear = new GhostButton(spec.unset)

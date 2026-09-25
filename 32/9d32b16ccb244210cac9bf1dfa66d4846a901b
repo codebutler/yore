@@ -1,0 +1,20 @@
+scripts/e2e/v86-clipboard.mjs
+  s_02f655e49d1cc1::t_72fed0dae3e701 180
+  s_02f655e49d1cc1::t_2f6db552731d1a 18-24,96,101-104,198-209,211,213-230,237-240,250-257
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "329d32b16ccb244210cac9bf1dfa66d4846a901b",
+  "prompts": {},
+  "sessions": {
+    "s_02f655e49d1cc1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10dcd3e9-8828-412a-bf6f-e7f4ed578e19",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -36,11 +36,31 @@ export const wrapProgressNotification = handleWrapper(
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Notify, {
     show: (a, _c) => {
-      const r = M.notify(a.text, compact(a.opts));
+      const r = M.notify(
+        a.text,
+        compact(a.opts),
+        ((f) =>
+          f == null
+            ? undefined
+            : (p0) => {
+                f({ label: p0 });
+                f.release();
+              })(a.onAction),
+      );
       return wrapNotification.wrap(r);
     },
     progress: (a, _c) => {
-      const r = M.notifyProgress(a.text, compact(a.opts));
+      const r = M.notifyProgress(
+        a.text,
+        compact(a.opts),
+        ((f) =>
+          f == null
+            ? undefined
+            : (p0) => {
+                f({ label: p0 });
+                f.release();
+              })(a.onAction),
+      );
       return wrapProgressNotification.wrap(r);
     },
   }),

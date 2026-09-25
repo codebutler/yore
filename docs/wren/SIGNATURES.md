@@ -313,9 +313,11 @@ The public half of the identity: what a script may read.
 Shows a small notice in the corner of the desktop that goes away by itself.
 
 - `static show(_)` → `system/notify.Notify.show` — `show(text: string) → Notification`. Shows text as a notification in the corner; it goes by itself after a few seconds.
-- `static show(_,_)` → `system/notify.Notify.show` — `show(text: string, opts: {title: string?, timeout: num?}?) → Notification`. Shows text as a notification in the corner; it goes by itself after a few seconds.
+- `static show(_,_)` → `system/notify.Notify.show` — `show(text: string, opts: {title: string?, timeout: num?, actions: List<string>?}?) → Notification`. Shows text as a notification in the corner; it goes by itself after a few seconds.
+- `static show(_,_,_)` → `system/notify.Notify.show` — `show(text: string, opts: {title: string?, timeout: num?, actions: List<string>?}?, onAction: Fn(label)?) → Notification`. Shows text as a notification in the corner; it goes by itself after a few seconds.
 - `static progress(_)` → `system/notify.Notify.progress` — `progress(text: string) → ProgressNotification`. Shows text with a progress bar that stays until the job says it is done.
-- `static progress(_,_)` → `system/notify.Notify.progress` — `progress(text: string, opts: {title: string?}?) → ProgressNotification`. Shows text with a progress bar that stays until the job says it is done.
+- `static progress(_,_)` → `system/notify.Notify.progress` — `progress(text: string, opts: {title: string?, actions: List<string>?}?) → ProgressNotification`. Shows text with a progress bar that stays until the job says it is done.
+- `static progress(_,_,_)` → `system/notify.Notify.progress` — `progress(text: string, opts: {title: string?, actions: List<string>?}?, onAction: Fn(label)?) → ProgressNotification`. Shows text with a progress bar that stays until the job says it is done.
 
 ## Notification (class, import "system/notify")
 

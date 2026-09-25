@@ -43,12 +43,14 @@ export function contentChanged(prev: UserRecord, next: VfsEntry) {
 export function payloadSize(record: UserRecord) {
   if (!record) return 0;
   let n = 0;
-  if (Array.isArray(record.blobs)) {
-    for (const b of record.blobs) {
+  // The stored byte fields, which the public record type does not declare.
+  const { blob, blobs } = record as { blob?: unknown; blobs?: unknown };
+  if (Array.isArray(blobs)) {
+    for (const b of blobs) {
       if (b && typeof (b as Blob).size === "number") n += (b as Blob).size;
     }
-  } else if (record.blob && typeof record.blob.size === "number") {
-    n += record.blob.size;
+  } else if (blob && typeof (blob as Blob).size === "number") {
+    n += (blob as Blob).size;
   } else if (typeof record.body === "string") {
     n += record.body.length;
   }

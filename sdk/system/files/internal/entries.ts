@@ -68,12 +68,6 @@ export interface VfsRecord {
   target?: string;
   /** A note's text, or an image inline as a data URL. */
   body?: string;
-  /** OS-dragged bytes (single-payload files).
-   *  @wren-hidden bytes: VFS.readBlob */
-  blob?: Blob;
-  /** Append-built multi-part payload from vfs.openWrite — prefer over `blob`.
-   *  @wren-hidden bytes: VFS.readBlob */
-  blobs?: Blob[];
   /** A seeded file's static asset URL. */
   file?: string;
   /** Its media type ("image/png"). */

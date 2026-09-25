@@ -60,20 +60,14 @@ export interface VfsWriter {
 }
 
 /** Blob parts stored on a file record (`blobs` array, or legacy single `blob`). */
-export function recordParts(
-  rec:
-    | {
-        blob?: unknown;
-        blobs?: unknown;
-      }
-    | null
-    | undefined,
-): Blob[] {
+export function recordParts(rec: object | null | undefined): Blob[] {
   if (!rec) return [];
-  if (Array.isArray(rec.blobs)) {
-    return rec.blobs.filter((b): b is Blob => b instanceof Blob);
+  // The stored record's byte fields; the public VfsEntry does not declare them.
+  const { blob, blobs } = rec as { blob?: unknown; blobs?: unknown };
+  if (Array.isArray(blobs)) {
+    return blobs.filter((b): b is Blob => b instanceof Blob);
   }
-  if (rec.blob instanceof Blob) return [rec.blob];
+  if (blob instanceof Blob) return [blob];
   return [];
 }
 

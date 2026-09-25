@@ -59,6 +59,7 @@ import {
   createWriter,
   liveWriteSize,
   recordParts,
+  partsByteLength,
   coalesceBlob,
   storedPartsPayload,
   type OpenWriteOpts,
@@ -501,8 +502,12 @@ function reshape(backend: Mount, records: Array<object | null>) {
     // didn't already declare so a user-customized xattr wins.
     const overlay = r.type === "folder" ? mountXattrs(backend, sub) : null;
     const fill = overlay ? overlayMissing(r, overlay) : null;
+    // A byte-backed record reports its size even when its writer did not
+    // stamp one: the stored bytes are not part of the public entry.
+    const parts = typeof r.size === "number" ? [] : recordParts(r);
     return withVfsIcon({
       ...r,
+      ...(parts.length ? { size: partsByteLength(parts) } : {}),
       path: fullPath,
       parent: r.parent != null ? backend.path + (r.parent === "/" ? "" : r.parent) : undefined,
       writable,

@@ -9,7 +9,7 @@ export const FileSession = defineClass("FileSession", {
   module: "system/files",
   wire: "system/files.FileSession",
   description:
-    "A session a program opened on a file with `VFS.beginSession`: its writes are grouped in the file's history until `end`.",
+    "A session a program opened on a file with `Files.beginSession`: its writes are grouped in the file's history until `end`.",
   docs: "",
   props: {
     id: prop(t.string, "The session's id: pass it as a write's `session` option.", {

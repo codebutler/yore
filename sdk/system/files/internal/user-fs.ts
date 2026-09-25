@@ -110,16 +110,16 @@ import {
 } from "./version-ledger.ts";
 import { contentChanged } from "./versions-policy.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
-import type { VfsEntry } from "./entries.ts";
+import type { FileEntry } from "./entries.ts";
 
-// A stored files-store row: any VfsEntry payload plus the invariants
+// A stored files-store row: any FileEntry payload plus the invariants
 // every persisted record carries (see "Record shape" above).
 /**
  * A stored file's record as a version saved it: its fields, id and name included.
  *
  * @wren-name StoredRecord
  */
-export type UserRecord = VfsEntry & {
+export type UserRecord = FileEntry & {
   id: string;
   parentId: string | null;
   name: string;
@@ -134,7 +134,7 @@ export type UserRecord = VfsEntry & {
  * @wren-name FileVersionRecord
  */
 export type VersionRow = {
-  /** The version's number (VFS.restoreVersionById takes it). */
+  /** The version's number (Files.restoreVersionById takes it). */
   vid: number;
   /** The id of the file it is a version of. */
   recordId: string;
@@ -160,7 +160,7 @@ export type VersionRow = {
  * @wren-name FileVersion
  */
 export type VersionListRow = {
-  /** The version's number (VFS.restoreVersionById takes it). */
+  /** The version's number (Files.restoreVersionById takes it). */
   vid: number;
   /** When it was saved, in milliseconds since 1970. */
   ts: number;
@@ -534,7 +534,7 @@ function ledger(t: IDBTransaction): LedgerStore {
 async function accountWrite(
   t: IDBTransaction,
   prior: UserRecord | null | undefined,
-  next: VfsEntry & { id: string; modifiedAt: number },
+  next: FileEntry & { id: string; modifiedAt: number },
   ctx: WriteCtx | undefined,
 ) {
   if (prior?.type === "folder" || next.type === "folder") return;

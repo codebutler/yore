@@ -37,9 +37,9 @@ const wrenLeaves = outline.leaves.filter((l) => l.id.startsWith("wren"));
 
 describe("Wren section", () => {
   test("classTopic: the page another app asks for by class name", () => {
-    expect(wren.classTopic("VFS")).toBe("wren:desktop:VFS");
+    expect(wren.classTopic("Files")).toBe("wren:desktop:Files");
     expect(wren.classTopic("Clipboard")).toBe("wren:desktop:Clipboard");
-    expect(wren.classTopic("App")).toBe("wren:desktop:App");
+    expect(wren.classTopic("Apps")).toBe("wren:desktop:Apps");
     expect(wren.classTopic("Fiber")).toBe("wren:core:Fiber");
     // A scriptable app's class is on the App Classes page.
     expect(wren.classTopic("Calc")).toBe("wren:desktop-apps");
@@ -65,7 +65,7 @@ describe("Wren section", () => {
     const kids = (id: string) => node.children!.find((c) => c.id === id)!.children!;
     expect(kids("grp:wren:guide").length).toBe(WREN_GUIDE.length);
     expect(kids("grp:wren:core").map((c) => c.label)).toContain("Fiber");
-    expect(kids("grp:wren:desktop").map((c) => c.label)).toContain("VFS");
+    expect(kids("grp:wren:desktop").map((c) => c.label)).toContain("Files");
     const wrench = kids("grp:wren:model:wrench");
     expect(wrench.map((c) => c.label)).toEqual([
       "Overview",
@@ -106,7 +106,7 @@ describe("Wren section", () => {
     expect(guide).toContain("help://wren:license");
     const core = await loadMarkdown("wren:core:Num", apps, emptyIndex, wren);
     expect(core).toContain("help://wren:license");
-    const desk = await loadMarkdown("wren:desktop:VFS", apps, emptyIndex, wren);
+    const desk = await loadMarkdown("wren:desktop:Files", apps, emptyIndex, wren);
     expect(desk).not.toContain("help://wren:license");
     const license = await loadMarkdown("wren:license", apps, emptyIndex, wren);
     expect(license).toContain("MIT License");
@@ -163,9 +163,9 @@ describe("Wren section", () => {
   test("class names cross-link inside the section", () => {
     const links = wren.linkMap();
     expect(links.get("Fiber")).toBe("wren:core:Fiber");
-    expect(links.get("VFS")).toBe("wren:desktop:VFS");
+    expect(links.get("Files")).toBe("wren:desktop:Files");
     expect(links.get("Printer")).toBe("wren:model:wrench:Printer");
-    expect(links.get("Timer")).toBe("wren:desktop:Timer");
+    expect(links.get("Timers")).toBe("wren:desktop:Timers");
   });
 
   test("every help:// link in the section resolves to a page", async () => {

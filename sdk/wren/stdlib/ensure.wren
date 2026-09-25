@@ -1,7 +1,7 @@
 // Argument validation. Adapted (verbatim minus the import) from
 // wren-console's ensure module (MIT, see LICENSE-wren-console.txt).
 // Used by the rest of the stdlib to fail fast on bad inputs from user
-// scripts — e.g. VFS.read(123) aborts the fiber with a clear message
+// scripts — e.g. Files.read(123) aborts the fiber with a clear message
 // instead of confusing the JS bridge with a non-string arg.
 
 class Error {

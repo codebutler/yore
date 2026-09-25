@@ -246,7 +246,7 @@ export function createExecutorDriver(
   type VfsModule = typeof VfsModuleNamespace;
 
   // A VFS entry carrying classic-Mac xattrs. vfs.list/stat return the loose
-  // VfsEntry (mac fields via its index signature, typed `unknown`); this is
+  // FileEntry (mac fields via its index signature, typed `unknown`); this is
   // the concrete slice this driver reads. path/name are always present on a
   // real listing row.
   interface MacEntry {

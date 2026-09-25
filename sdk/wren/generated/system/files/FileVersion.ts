@@ -19,7 +19,7 @@ export const FileVersion = defineValue("FileVersion", {
     label: t.optional(t.string),
   },
   fieldDocs: {
-    vid: "The version's number (VFS.restoreVersionById takes it).",
+    vid: "The version's number (Files.restoreVersionById takes it).",
     ts: "When it was saved, in milliseconds since 1970.",
     size: "Its size in bytes.",
     type: "The file's type then.",

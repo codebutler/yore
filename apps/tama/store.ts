@@ -10,7 +10,7 @@
 
 import { signal } from "../../sdk/std/signal.ts";
 import { readBlob, mkdir, write } from "../../sdk/system/files.ts";
-import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { plausibleRomSize } from "./rom.ts";
 
@@ -57,7 +57,7 @@ interface GainNode {
 export class TamaStore {
   /** The Tama window these dialogs belong to — ROM errors and the reset
    *  confirm are questions about THIS device, so they open as sheets on it. */
-  #dlg: ReturnType<typeof dialogsFor>;
+  readonly #win: Window | null;
 
   readonly status = signal<TamaStatus>("booting");
   readonly error = signal("");
@@ -71,7 +71,7 @@ export class TamaStore {
   #disposed = false;
 
   constructor(win: Window | null) {
-    this.#dlg = dialogsFor(win);
+    this.#win = win;
   }
 
   /** Cold boot: load the ROM (a user-swapped dump if present, else the
@@ -117,13 +117,13 @@ export class TamaStore {
     try {
       bytes = new Uint8Array(await (await readBlob(path)).arrayBuffer());
     } catch {
-      await this.#dlg.alert(`Couldn't read ${path}.`, { title: "Tama" });
+      await alertDialog(`Couldn't read ${path}.`, { parent: this.#win, title: "Tama" });
       return;
     }
     if (!plausibleRomSize(bytes.byteLength)) {
-      await this.#dlg.alert(
+      await alertDialog(
         `That file doesn't look like a Tamagotchi P1 ROM (expected a 12,288-byte tama.b dump; got ${bytes.byteLength} bytes).`,
-        { title: "Tama" },
+        { parent: this.#win, title: "Tama" },
       );
       return;
     }
@@ -143,9 +143,9 @@ export class TamaStore {
   /** Restart the egg from scratch (the device's reset button). */
   async reset(): Promise<void> {
     if (this.status.get() !== "running") return;
-    const ok = await this.#dlg.confirm(
+    const ok = await confirmDialog(
       "Reset the Tamagotchi? The current pet and its progress are lost — a new egg appears.",
-      { title: "Tama", okLabel: "Reset" },
+      { parent: this.#win, title: "Tama", okLabel: "Reset" },
     );
     if (!ok) return;
     const rom = await this.#loadRom();

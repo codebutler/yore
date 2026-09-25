@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { generateKeypair } from "../../identity.ts";
+import { generateKeypair } from "../../identity/internal/keys.ts";
 import { signHello, verifyHello } from "./hello.ts";
 import { PROTOCOL_VERSION } from "./protocol.ts";
 

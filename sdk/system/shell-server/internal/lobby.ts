@@ -4,7 +4,7 @@
 import { getTrystero, noteActivity, SELF } from "../../yorenet.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { emit as busEmit } from "../../bus.ts";
-import { loadOrCreate } from "../../identity.ts";
+import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { getIdentity as getNetFsIdentity } from "../../neighbors/identity.ts";
 import { getServingEnabledSync } from "../config.ts";
 import { dbg, describeKey, PUBKEY_RE } from "./debug.ts";

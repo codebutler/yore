@@ -20,7 +20,7 @@
 //   turns a Trash into itemRemoved plus a spurious itemAdded inside
 //   /Home/Trash, and a Restore into itemAdded plus an extra itemChanged.
 
-export type VfsChange = {
+export type FileChange = {
   path?: string;
   id?: unknown;
   kind?: string;
@@ -43,7 +43,7 @@ function inside(path: string | undefined, folder: string) {
  * @param trashPath the Trash folder (`/Home/Trash`).
  */
 export function vfsScriptEvents(
-  evt: VfsChange | null | undefined,
+  evt: FileChange | null | undefined,
   seenIds: Set<unknown>,
   trashPath: string,
 ): ScriptVfsEvent[] {

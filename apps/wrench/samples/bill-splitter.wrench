@@ -491,7 +491,7 @@ forms:
       // money; this form shows it and turns what the user does into Bill calls.
       // Everything re-splits after every change, so the totals are always the
       // bill as it stands.
-      import "system/files" for VFS
+      import "system/files" for Files
       import "system/dialog" for Dialog
       import "system/clipboard" for Clipboard
 
@@ -629,14 +629,14 @@ forms:
         saveButton_Click() {
           var path = Dialog.saveFile({"folder": "/Home/Documents", "name": "Bill.json", "title": "Save Bill"})
           if (path == null) return
-          VFS.writeText(path, _bill.toJson)
+          Files.writeText(path, _bill.toJson)
           say_("Saved %(path).")
         }
 
         openButton_Click() {
           var path = Dialog.openFile({"folder": "/Home/Documents", "title": "Open Bill"})
           if (path == null) return
-          var read = Fiber.new { Bill.fromJson(VFS.readText(path)) }
+          var read = Fiber.new { Bill.fromJson(Files.readText(path)) }
           var bill = read.try()
           if (read.error != null) {
             Dialog.alert("%(path) could not be opened: %(read.error)", {"title": "Bill Splitter"})

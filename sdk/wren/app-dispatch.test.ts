@@ -546,7 +546,7 @@ test("tell without opts (or without timeout) does not start a timer race", async
   expect(await dispatch.tell("mail", "doStuff", null, {})).toBe("ok");
 });
 
-// ── Win proxy operations ────────────────────────────────────────────────
+// ── AppWindow proxy operations ──────────────────────────────────────────────
 
 test("windows snapshots stamp a scriptId on uncached windows", () => {
   const win = stubWin({ app: "filer", label: "Documents" });

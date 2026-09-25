@@ -8,7 +8,8 @@
 // builds a fresh instance per launch (the factory-closure rule).
 
 import { computed, type ReadSignal, signal, type Signal } from "../../sdk/std/signal.ts";
-import { current } from "../../sdk/system/identity.ts";
+import { currentIdentity as current, type PublicIdentity } from "../../sdk/system/identity.ts";
+import { buzzFlag } from "./prefs.ts";
 import { identiconSvg } from "../../sdk/std/identicon.ts";
 import {
   getStatus,
@@ -17,10 +18,10 @@ import {
   findPeerByPubkey,
   isProxyPeerId,
 } from "../../sdk/system/presence.ts";
-import { getLobbyActions, sign, newMsgId, type PeerTarget } from "../../sdk/net/chat.ts";
+import { getLobbyActions, newMsgId, type PeerTarget } from "../../sdk/net/chat.ts";
 import { SELF } from "../../sdk/system/yorenet.ts";
 import { deliverLocalImToGuest } from "../../sdk/system/chat-proxy/internal/chat-bridge.ts";
-import type { Body } from "../../sdk/net/chat/internal/protocol.ts";
+import { signAsMe, type Body } from "../../sdk/net/chat/internal/protocol.ts";
 import { messageDing } from "../../sdk/net/chat/internal/sounds.ts";
 import {
   addMessage,
@@ -96,24 +97,6 @@ export interface RoomListItem {
   count: number;
 }
 
-// What `../../identity.ts`'s `current()` actually returns once loaded —
-// local, honest interface for that boundary. Only store.me()'s exposed
-// surface; internal store.ts code calls current() directly.
-export interface CurrentIdentity {
-  signingPubkey: string;
-  ecdhPubkey: string;
-  signingPrivateKey: Uint8Array;
-  ecdhPrivateKey: Uint8Array;
-  screenName: string | null;
-  profile: string;
-  prefs: {
-    soundsEnabled: boolean;
-    sendReadReceipts: boolean;
-    shareActivity: boolean;
-    awayMessage: string;
-  };
-}
-
 export interface ImConvo {
   pubkey: string;
   screenName: Signal<string>;
@@ -143,7 +126,9 @@ export interface BuzzStore {
   identityVersion: ReadSignal<number>;
   selfStatus: Signal<string>;
 
-  me(): CurrentIdentity | null;
+  me(): PublicIdentity | null;
+  /** Whether the user shares what they are playing and listening to. */
+  shareActivity(): boolean;
   refreshRoster(): void;
   refreshIdentity(): void;
   refreshBuddies(): Promise<void>;
@@ -206,9 +191,7 @@ export function createBuzzStore(): BuzzStore {
   const identiconCache = new Map<string, Promise<string>>();
 
   const bump = (s: Signal<number>) => s.set(s.get() + 1);
-  // identity.ts's Identity types prefs as a generic Record; CurrentIdentity
-  // narrows it to the pref keys Buzz owns (see the interface note above).
-  const me = () => current() as CurrentIdentity | null;
+  const me = current;
 
   function roster(): RosterRec[] {
     rosterVersion.get();
@@ -216,7 +199,7 @@ export function createBuzzStore(): BuzzStore {
   }
 
   function visibleRoster(): RosterRec[] {
-    const myPub = me()?.signingPubkey;
+    const myPub = me()?.pubkey;
     return roster().filter(
       (r) => r.pubkey !== myPub && r.status !== "invisible" && r.status !== "offline",
     );
@@ -278,7 +261,6 @@ export function createBuzzStore(): BuzzStore {
     ts: number;
     peerId: PeerTarget;
     toPubkey: string;
-    signingPrivateKey: Uint8Array;
   }): Promise<void> {
     const payload = {
       msgId: opts.msgId,
@@ -291,16 +273,10 @@ export function createBuzzStore(): BuzzStore {
       const id = current();
       const text = opts.body?.text || "";
       const action = !!opts.body?.action;
-      deliverLocalImToGuest(
-        opts.toPubkey,
-        id?.signingPubkey || "",
-        id?.screenName || "me",
-        text,
-        action,
-      );
+      deliverLocalImToGuest(opts.toPubkey, id?.pubkey || "", id?.screenName || "me", text, action);
       return;
     }
-    const sig = await sign(payload, opts.signingPrivateKey);
+    const sig = await signAsMe(payload);
     const actions = getLobbyActions();
     if (!actions) return;
     try {
@@ -326,6 +302,7 @@ export function createBuzzStore(): BuzzStore {
     identityVersion,
     selfStatus,
     me,
+    shareActivity: () => buzzFlag("shareActivity"),
 
     refreshRoster() {
       selfStatus.set(getStatus());
@@ -432,7 +409,7 @@ export function createBuzzStore(): BuzzStore {
       const id = current();
       if (!id) return;
       const convo = store.imConvo(pubkey);
-      const isSelf = pubkey === id.signingPubkey;
+      const isSelf = pubkey === id.pubkey;
       const peerId = isSelf ? SELF : findPeerByPubkey(pubkey);
       const msgId = newMsgId();
       const ts = Date.now();
@@ -442,7 +419,7 @@ export function createBuzzStore(): BuzzStore {
       await addMessage(sc, ts, {
         msgId,
         direction: "out",
-        fromPubkey: id.signingPubkey,
+        fromPubkey: id.pubkey,
         body,
         state: initialState,
       });
@@ -465,7 +442,6 @@ export function createBuzzStore(): BuzzStore {
         ts,
         peerId,
         toPubkey: pubkey,
-        signingPrivateKey: id.signingPrivateKey,
       });
     },
 
@@ -542,7 +518,6 @@ export function createBuzzStore(): BuzzStore {
           ts: m.ts,
           peerId,
           toPubkey: pubkey,
-          signingPrivateKey: id.signingPrivateKey,
         });
         if (m.state === "pending") {
           await updateMessage(sc, m.ts, { state: "sending" });
@@ -563,7 +538,7 @@ export function createBuzzStore(): BuzzStore {
       const id = current();
       if (!id) return;
       const payload = { ts: nowTs };
-      const sig = await sign(payload, id.signingPrivateKey);
+      const sig = await signAsMe(payload);
       const actions = getLobbyActions();
       if (!actions) return;
       try {
@@ -583,16 +558,16 @@ export function createBuzzStore(): BuzzStore {
 
     async emitReadReceipts(pubkey) {
       const id = current();
-      if (!id || !id.prefs?.sendReadReceipts) return;
+      if (!id || !buzzFlag("sendReadReceipts")) return;
       const convo = imConvos.get(pubkey);
       if (!convo || convo.pendingRead.size === 0) return;
-      const isSelf = pubkey === id.signingPubkey;
+      const isSelf = pubkey === id.pubkey;
       const peerId = isSelf ? SELF : findPeerByPubkey(pubkey);
       if (!peerId) return;
       const msgIds = [...convo.pendingRead];
       convo.pendingRead.clear();
       const payload = { msgIds, ts: Date.now() };
-      const sig = await sign(payload, id.signingPrivateKey);
+      const sig = await signAsMe(payload);
       const actions = getLobbyActions();
       if (!actions) return;
       try {
@@ -650,7 +625,7 @@ export function createBuzzStore(): BuzzStore {
       const convo = store.roomConvo(slug);
       const loadHistory = async () => {
         const msgs = await messagesFor(roomScope(slug), { limit: 200 });
-        const myPub = current()?.signingPubkey;
+        const myPub = current()?.pubkey;
         convo.messages.set(
           msgs.map((m) => ({
             key: m.ts,
@@ -665,7 +640,7 @@ export function createBuzzStore(): BuzzStore {
       await joinRoom(slug, password);
       convo.unsub = onRoomEvent(slug, (event, data) => {
         if (event === "message") {
-          const myPub = current()?.signingPubkey;
+          const myPub = current()?.pubkey;
           const ts = data.ts ?? Date.now();
           convo.messages.set([
             ...convo.messages.get(),
@@ -719,8 +694,8 @@ export function createBuzzStore(): BuzzStore {
       const byPubkey = new Map<string, { pubkey: string; screenName?: string }>();
       const mine = current();
       if (mine)
-        byPubkey.set(mine.signingPubkey, {
-          pubkey: mine.signingPubkey,
+        byPubkey.set(mine.pubkey, {
+          pubkey: mine.pubkey,
           screenName: mine.screenName ?? undefined,
         });
       for (const m of roomMembers(slug)) byPubkey.set(m.pubkey, m);

@@ -6,7 +6,7 @@
 // yields or finishes on its own, the sheet closes itself; a click that races
 // that is harmless, because End and Wait only act on a script that is still
 // not responding.
-import { dialogsFor, type DialogParent } from "../system/dialog.ts";
+import { confirmDialog, type DialogParent } from "../system/dialog.ts";
 import type { WrenWatchdogOptions } from "./types.ts";
 
 export function notRespondingSheet(opts: {
@@ -27,11 +27,19 @@ export function notRespondingSheet(opts: {
     ...(opts.budgetMs === undefined ? {} : { budgetMs: opts.budgetMs }),
     onNotResponding(control) {
       if (open) return;
-      const sheet = dialogsFor(opts.parent()).confirm(
+      // Aborting withdraws the sheet unanswered (its promise never settles).
+      const withdraw = new AbortController();
+      const sheet = confirmDialog(
         `${opts.name()} is not responding. End it, or wait for it to finish?`,
-        { title: opts.title, okLabel: "End", cancelLabel: "Wait" },
+        {
+          parent: opts.parent(),
+          title: opts.title,
+          okLabel: "End",
+          cancelLabel: "Wait",
+          signal: withdraw.signal,
+        },
       );
-      const current = { dismiss: () => sheet.dismiss(), dismissed: false };
+      const current = { dismiss: () => withdraw.abort(), dismissed: false };
       open = current;
       void sheet.then((end) => {
         if (open === current) open = null;

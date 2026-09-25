@@ -63,7 +63,7 @@ forms:
       // and where on the light you clicked (e.button, e.x, e.y); Form_KeyDown hears
       // every key in the window (e.key is " " for Space).
       import "std/color" for Color
-      import "std/timers" for Timer
+      import "std/timers" for Timers
 
       class Form1 is Form {
         Form_Load() {
@@ -78,7 +78,7 @@ forms:
           light.backColor = Color.red
           light.text = "Wait for green..."
           _seed = (_seed * 7919 + (System.clock * 1000).floor) % 10007
-          _delay = Timer.after(1000 + _seed % 2000) { go() }
+          _delay = Timers.after(1000 + _seed % 2000) { go() }
         }
 
         go() {

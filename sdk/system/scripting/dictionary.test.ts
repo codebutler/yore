@@ -236,13 +236,13 @@ test("synthesizeAppClasses produces one class per app with verbs", () => {
   expect(src).toContain("class Buzz {");
   expect(src).not.toContain("class Calc {");
   // Three overloads per declared verb (no-arg / args / args+opts)
-  expect(src).toContain(`static compose() { App.tell("mail", "compose") }`);
-  expect(src).toContain(`static compose(args) { App.tell("mail", "compose", args) }`);
-  expect(src).toContain(`static compose(args, opts) { App.tell("mail", "compose", args, opts) }`);
-  expect(src).toContain(`static openIm(args) { App.tell("buzz", "openIm", args) }`);
+  expect(src).toContain(`static compose() { Apps.tell("mail", "compose") }`);
+  expect(src).toContain(`static compose(args) { Apps.tell("mail", "compose", args) }`);
+  expect(src).toContain(`static compose(args, opts) { Apps.tell("mail", "compose", args, opts) }`);
+  expect(src).toContain(`static openIm(args) { Apps.tell("buzz", "openIm", args) }`);
   // Standard Suite forwarders are also emitted on every synthesized class
-  expect(src).toContain(`static activate() { App.activate("mail") }`);
-  expect(src).toContain(`static quit() { App.quit("buzz") }`);
+  expect(src).toContain(`static activate() { Apps.activate("mail") }`);
+  expect(src).toContain(`static quit() { Apps.quit("buzz") }`);
 });
 
 test("synthesizeAppClasses skips Standard Suite proxy when an app declares a same-named verb", () => {
@@ -251,10 +251,10 @@ test("synthesizeAppClasses skips Standard Suite proxy when an app declares a sam
   };
   const src = synthesizeAppClasses(apps);
   // Declared overload IS emitted...
-  expect(src).toContain(`static launch() { App.tell("foo", "launch") }`);
-  expect(src).toContain(`static launch(args) { App.tell("foo", "launch", args) }`);
-  // ...and the App.launch forwarder is NOT, so no duplicate-method compile error.
-  expect(src).not.toContain(`static launch() { App.launch("foo") }`);
+  expect(src).toContain(`static launch() { Apps.tell("foo", "launch") }`);
+  expect(src).toContain(`static launch(args) { Apps.tell("foo", "launch", args) }`);
+  // ...and the Apps.launch forwarder is NOT, so no duplicate-method compile error.
+  expect(src).not.toContain(`static launch() { Apps.launch("foo") }`);
 });
 
 test("synthesizeAppClasses honours scriptClass override", () => {

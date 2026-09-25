@@ -24,6 +24,7 @@ import {
 } from "../platform/vendors/wayland/compositor.ts";
 import { waylandWindowHost } from "./linux/internal/wayland-window-host.ts";
 import * as vfs from "../system/files.ts";
+import { mount as mountBackend } from "../system/files/internal/mount-table.ts";
 import * as vnet from "../system/vnet.ts";
 import { wrapNetForDebug } from "./linux/internal/net-debug.ts";
 import { ensureLinuxImage } from "../system/packages/internal/linux-channel.ts";
@@ -326,7 +327,7 @@ export function createKernelService(
     // The guest mounts the real pc VFS over 9P; the /Ctl desktop-control bridge
     // is a SEPARATE channel over vsock (see the vsock hook below), not a synthetic
     // mount on this VFS anymore. So the engine gets the VFS unwrapped.
-    const baseVfs = opts.vfs || vfs;
+    const baseVfs = opts.vfs || { ...vfs, mount: mountBackend };
     // Pre-warm Greenfield so the synchronous wayland bridge (below) has a
     // resolved compositor by the time the guest first speaks Wayland.
     getWaylandCompositor(waylandWindowHost)

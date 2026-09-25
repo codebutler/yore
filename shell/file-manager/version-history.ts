@@ -21,7 +21,8 @@
 //
 // The toolkit is memoized and loaded when Version History is opened.
 
-import { dialogsFor, type DialogParent } from "../../sdk/system/dialog.ts";
+import { type DialogParent } from "../../sdk/system/dialog.ts";
+import { customDialog } from "../../sdk/system/dialog/custom.ts";
 import {
   listVersionsById,
   readVersionById,
@@ -258,7 +259,8 @@ export async function openVersionHistory(
   }
 
   await refresh();
-  await dialogsFor(parent).custom({
+  await customDialog({
+    parent,
     title: "Version History — " + (entry.label || entry.name),
     body,
     okLabel: "Close",

@@ -2,14 +2,14 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import type { AnyDesc } from "../../../../bindings/define.ts";
-import { App } from "./App.ts";
+import { Apps } from "./Apps.ts";
 import { AppInfo } from "./AppInfo.ts";
-import { Win } from "./Win.ts";
-export { App, AppInfo, Win };
+import { AppWindow } from "./AppWindow.ts";
+export { Apps, AppInfo, AppWindow };
 
-/** `import "system/scripting/apps" for App, AppInfo, Win` */
+/** `import "system/scripting/apps" for Apps, AppInfo, AppWindow` */
 export const MODULE = {
   path: "system/scripting/apps",
   file: "sdk/system/scripting/apps.ts",
-  descriptors: [App, AppInfo, Win] as readonly AnyDesc[],
+  descriptors: [Apps, AppInfo, AppWindow] as readonly AnyDesc[],
 } as const;

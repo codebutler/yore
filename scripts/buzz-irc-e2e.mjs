@@ -104,9 +104,10 @@ async function main() {
       };
     }
 
-    const id = await import("/sdk/system/identity.ts");
+    const id = await import("/sdk/system/identity/internal/keys.ts");
+    const pub = await import("/sdk/system/identity.ts");
     await id.loadOrCreate();
-    if (!id.current()?.screenName) await id.setScreenName("XtremeHost");
+    if (!id.current()?.screenName) await pub.setScreenName("XtremeHost");
     const hostPk = id.current().signingPubkey;
     const hostName = id.current().screenName;
 

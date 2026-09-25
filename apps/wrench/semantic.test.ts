@@ -103,7 +103,7 @@ describe("hints on the samples", () => {
       .inlayHints(p.forms[0]!.id, { parameters: true, types: true })
       .map((h) => `${lines[h.line - 1]!.trim()} ← ${h.label}`);
     expect(hints).toContain("cell.font = cell.font.withBold(true) ← bold:");
-    expect(hints).toContain("_clock = Timer.every(1000) { tick() } ← ms:");
+    expect(hints).toContain("_clock = Timers.every(1000) { tick() } ← ms:");
     expect(hints).toContain("var now = Date.now() ← : Date");
     // A counting loop's variable says nothing.
     expect(hints.some((h) => h.startsWith("for (i in 0..."))).toBe(false);

@@ -2,6 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
+import { nul } from "../../../bindings/marshal.ts";
 import * as M from "../../../../system/identity.ts";
 import * as D from "./index.ts";
 
@@ -9,6 +10,10 @@ import * as D from "./index.ts";
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Identity, {
     me: async (_a, _c) => await M.publicIdentity(),
+    current: (_a, _c) => {
+      const r = M.currentIdentity();
+      return nul(r);
+    },
     setScreenName: async (a, _c) => {
       await M.setScreenName(a.name);
     },

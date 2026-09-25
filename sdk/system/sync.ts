@@ -1,6 +1,6 @@
 // Public API for folder-sync. Settings / URL scheme / tray call into here.
 
-import { loadOrCreate } from "./identity.ts";
+import { loadOrCreate } from "./identity/internal/keys.ts";
 import { ensureOnline } from "./yorenet.ts";
 import { DEFAULT_SYNC_ROOT, newShareId } from "./sync/internal/protocol.ts";
 import { mintInvite, parseJoinParams, roomIdForSecret } from "./sync/invite.ts";

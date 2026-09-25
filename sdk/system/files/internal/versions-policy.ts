@@ -22,7 +22,7 @@
 // closing, a rename/move, a restore, and `checkpoint()`.
 
 import type { UserRecord } from "./user-fs.ts";
-import type { VfsEntry } from "./entries.ts";
+import type { FileEntry } from "./entries.ts";
 
 // Fields that constitute a record's *content* (vs metadata like name,
 // parentId, icon, x/y, originalPath — none of which warrant a version).
@@ -39,7 +39,7 @@ const CONTENT_FIELDS = ["body", "blob", "blobs", "file", "target", "mime", "fork
 // blob/forks is the same object, and a fork write must install a NEW
 // forks object to register as a content change.
 // (Exact-compare beats hashing here: no async, no false "unchanged".)
-export function contentChanged(prev: UserRecord, next: VfsEntry) {
+export function contentChanged(prev: UserRecord, next: FileEntry) {
   for (const k of CONTENT_FIELDS) {
     const a = prev ? prev[k] : undefined;
     const b = next ? next[k] : undefined;
@@ -56,12 +56,14 @@ export function contentChanged(prev: UserRecord, next: VfsEntry) {
 export function payloadSize(record: UserRecord) {
   if (!record) return 0;
   let n = 0;
-  if (Array.isArray(record.blobs)) {
-    for (const b of record.blobs) {
+  // The stored byte fields, which the public record type does not declare.
+  const { blob, blobs } = record as { blob?: unknown; blobs?: unknown };
+  if (Array.isArray(blobs)) {
+    for (const b of blobs) {
       if (b && typeof (b as Blob).size === "number") n += (b as Blob).size;
     }
-  } else if (record.blob && typeof record.blob.size === "number") {
-    n += record.blob.size;
+  } else if (blob && typeof (blob as Blob).size === "number") {
+    n += (blob as Blob).size;
   } else if (typeof record.body === "string") {
     n += record.body.length;
   }

@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { createVM } from "../index.ts";
 import { loadStdlibModules, loadStdlibSource } from "../stdlib.ts";
 import { GENERATED_MODULES } from "../generated/index.ts";
-import { VFS } from "../generated/system/files/VFS.ts";
+import { Files } from "../generated/system/files/Files.ts";
 import { Clipboard } from "../generated/system/clipboard/Clipboard.ts";
 import { WRENCH_DESCRIPTORS } from "../runtime/model/index.ts";
 import { lineCount } from "../source-lines.ts";
@@ -79,7 +79,7 @@ describe("compile gate", () => {
       onError: (type, module, line, message) => errors.push(`${type} ${module}:${line} ${message}`),
     });
     expect(
-      await vm.interpret(`${IMPORT_ALL}\nSystem.print([VFS, Clipboard, Refs_, Callbacks_])`),
+      await vm.interpret(`${IMPORT_ALL}\nSystem.print([Files, Clipboard, Refs_, Callbacks_])`),
     ).toBe(0);
     expect(errors).toEqual([]);
     vm.dispose();
@@ -148,8 +148,8 @@ describe("compile gate", () => {
 
 describe("readers", () => {
   test("Help's member list is the descriptor's, keyed by canonical signature", () => {
-    const vfs = bindingClass(VFS);
-    expect(vfs.name).toBe("VFS");
+    const vfs = bindingClass(Files);
+    expect(vfs.name).toBe("Files");
     expect(vfs.members.find((m) => m.signature === "static readText(_)")).toEqual({
       signature: "static readText(_)",
       display: "readText(path)",
@@ -166,7 +166,7 @@ describe("readers", () => {
       methods: bindHost([stub(Clipboard, { read: () => "stubbed" })]).methods,
     });
     await vm.interpret(
-      'import "system/clipboard" for Clipboard\nimport "system/files" for VFS\nSystem.print(Clipboard.read())\nSystem.print(VFS is Class)',
+      'import "system/clipboard" for Clipboard\nimport "system/files" for Files\nSystem.print(Clipboard.read())\nSystem.print(Files is Class)',
     );
     expect(out.join("")).toBe("stubbed\ntrue\n");
     vm.dispose();

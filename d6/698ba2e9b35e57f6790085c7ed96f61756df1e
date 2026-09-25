@@ -1,0 +1,1497 @@
+.github/workflows/e2e.yml
+  s_4870583864100c::t_064bf1c5124f09 91,98,103,125,168
+.github/workflows/linux-persistence-e2e.yml
+  s_4870583864100c::t_3094d8d3db58ff 23
+.github/workflows/rebuild-catalogs.yml
+  s_4870583864100c::t_9c3c9838d58fa9 4,95
+apps/amp/amp-window.test.ts
+  s_4870583864100c::t_57747cd9fbc6d1 2
+apps/amp/amp-window.ts
+  s_4870583864100c::t_d6fdeec719383d 8,18-24
+apps/amp/backend-hybrid.ts
+  s_4870583864100c::t_9d106492bb512e 20,29-30,70,73,75
+apps/amp/backend-soundfont.ts
+  s_4870583864100c::t_7e92a258cd23f2 14,21-22,26
+apps/amp/backend.ts
+  s_4870583864100c::t_a23c139b938c1f 17,40-41
+apps/amp/index.ts
+  s_4870583864100c::t_427493393f23aa 1,18,25,31-32,38-43,48-53,754,934
+apps/amp/manifest.ts
+  s_4870583864100c::t_1a7df66e6f8b3c 23
+apps/amp/sequencer.ts
+  s_4870583864100c::t_45a2047345bf63 1,29-30
+apps/amp/store.ts
+  s_4870583864100c::t_415376834ea9bb 11-12
+apps/amp/view.ts
+  s_4870583864100c::t_2afa8c0a66e9a0 11-12,24
+apps/archiver/engine.ts
+  s_4870583864100c::t_14bb705ba14bfc 12,17
+apps/archiver/extract.ts
+  s_4870583864100c::t_2d30d02abf5b9d 21-24
+apps/archiver/index.ts
+  s_4870583864100c::t_464506d11b5d19 12-16
+apps/archiver/manifest.ts
+  s_4870583864100c::t_b722542e8c9cfd 82
+apps/archiver/store.ts
+  s_4870583864100c::t_0318d413dddacf 12,19-22,226,253
+apps/archiver/view.test.ts
+  s_4870583864100c::t_56ee364a3a47c0 2-5
+apps/archiver/view.ts
+  s_4870583864100c::t_95dc7951fa7677 28-31
+apps/arkanoid/app.ts
+  s_4870583864100c::t_38af1343d843cc 4-5,10-12
+apps/arkanoid/game.ts
+  s_4870583864100c::t_92dbd3429d8498 21-23
+apps/arkanoid/index.ts
+  s_4870583864100c::t_a15fe70f995b62 4,9
+apps/arkanoid/manifest.ts
+  s_4870583864100c::t_2c2c5be412d8b3 21
+apps/asteroids/app.ts
+  s_4870583864100c::t_2f70f64d95afb6 4-5,10-12
+apps/asteroids/game.ts
+  s_4870583864100c::t_3aabfd9fedb383 12-15
+apps/asteroids/manifest.ts
+  s_4870583864100c::t_afe3db7f47dc6b 11
+apps/atlas/data-source.ts
+  s_4870583864100c::t_adb5ee4874a5ef 21-23,25
+apps/atlas/index.ts
+  s_4870583864100c::t_9cef3f0869cc59 13
+apps/atlas/manifest.ts
+  s_4870583864100c::t_300fdb412156c1 20
+apps/atlas/map-canvas.ts
+  s_4870583864100c::t_00af585b6dab33 1,18-21,30,35
+apps/atlas/store.ts
+  s_4870583864100c::t_c21e82cdce2ecc 15
+apps/atlas/tiled-source.ts
+  s_4870583864100c::t_0f47716b121e71 20
+apps/atlas/view.ts
+  s_4870583864100c::t_74f1451532e3de 25-26
+apps/beacon/index.ts
+  s_4870583864100c::t_eae8b88a49a411 4
+apps/beacon/manifest.ts
+  s_4870583864100c::t_6a986e9903e1f5 8
+apps/beacon/service/feed-store.ts
+  s_4870583864100c::t_38ddd6d4170c1c 1,4
+apps/beacon/service/net.ts
+  s_4870583864100c::t_e43c0133451e25 1,15-16,18
+apps/beacon/service/protocol.test.ts
+  s_4870583864100c::t_a469ff8167f5d7 3
+apps/beacon/service/protocol.ts
+  s_4870583864100c::t_e27bb7ac3af3ea 11-12
+apps/beacon/service/rss.test.ts
+  s_4870583864100c::t_e7af4696a71c04 9-10
+apps/beacon/service/rss.ts
+  s_4870583864100c::t_259fc38a30045c 13-14
+apps/beacon/service/store.ts
+  s_4870583864100c::t_607ef0f5e22b81 1
+apps/beacon/service/subs.ts
+  s_4870583864100c::t_a69ebfc9884d9c 1,9-10
+apps/beacon/view.ts
+  s_4870583864100c::t_f8ab3044ad7fcb 1,17,54-57,94-102,133
+apps/bouncing-logo/index.ts
+  s_4870583864100c::t_bd373218575d82 9-12
+apps/brush/brush-window.ts
+  s_4870583864100c::t_235ab6c4f31928 9,17-18,22-27,490
+apps/brush/index.ts
+  s_4870583864100c::t_b9ee7b0d27985b 19-21,26-27,31,35-38,48,131,277,310
+apps/brush/manifest.ts
+  s_4870583864100c::t_46d5a551a2803a 22
+apps/brush/share.ts
+  s_4870583864100c::t_55400649f2e327 20-21,23,25-26
+apps/brush/strokes.test.ts
+  s_4870583864100c::t_e13a0c78a6c96d 6
+apps/brush/strokes.ts
+  s_4870583864100c::t_707f05afc70343 23,25
+apps/brush/view.ts
+  s_4870583864100c::t_f0bf96240c805c 29-30
+apps/burst/boolean.ts
+  s_4870583864100c::t_23d08394471d26 12
+apps/burst/burst-window.ts
+  s_4870583864100c::t_9ffa615425c4b4 63,71-77,79-80,467
+apps/burst/index.ts
+  s_4870583864100c::t_ff3fe2b346c768 20-23,29,33-36,51,55-56,319,353
+apps/burst/panels.test.ts
+  s_4870583864100c::t_e1278b29d62950 2-4
+apps/burst/panels.ts
+  s_4870583864100c::t_1e0cb0060a3720 53,65
+apps/burst/render.ts
+  s_4870583864100c::t_16b90ccdd23c67 25
+apps/burst/share.ts
+  s_4870583864100c::t_356e2c557e1018 9-11,15-16
+apps/burst/vector-surface.ts
+  s_4870583864100c::t_8454d9e0341002 9
+apps/burst/view.ts
+  s_4870583864100c::t_deefc13f5a16c4 39
+apps/butler/butler-window.ts
+  s_4870583864100c::t_ebdd9f54eaa1a6 6,9,20-21
+apps/butler/index.ts
+  s_4870583864100c::t_248705c78a2572 1,19-22,29,33,41,46-47,57-59,257,587,708-709
+apps/butler/llm.ts
+  s_4870583864100c::t_293fcd420a0d80 11-12
+apps/butler/manifest.ts
+  s_4870583864100c::t_cb5f1d576c22ab 8,12
+apps/butler/models.ts
+  s_4870583864100c::t_6c202e626dc4dd 22
+apps/butler/proactive-context.ts
+  s_4870583864100c::t_0fbfc9c07a246d 6-7
+apps/butler/proactive-tips.test.ts
+  s_4870583864100c::t_9354d021c3171f 2-3
+apps/butler/proactive-tips.ts
+  s_4870583864100c::t_ffa51963d01e54 7
+apps/butler/proactive.ts
+  s_4870583864100c::t_2051e4a983ca88 11
+apps/butler/settings-view.test.ts
+  s_4870583864100c::t_f4c0c89e342188 2-4
+apps/butler/settings-view.ts
+  s_4870583864100c::t_c10d70173762b1 14-16
+apps/butler/store.ts
+  s_4870583864100c::t_60e815963a3fe4 11,14
+apps/butler/tools.ts
+  s_4870583864100c::t_86704084c837be 11-12,30,48-49,70,93-94,159-165
+apps/butler/view.test.ts
+  s_4870583864100c::t_c940fad57f4622 2-4
+apps/butler/view.ts
+  s_4870583864100c::t_39a7a8f4e4cee3 11,24-25
+apps/butler/worker.ts
+  s_4870583864100c::t_0019c25fb1e630 8
+apps/buzz/buddy-list-view.test.ts
+  s_4870583864100c::t_55bb7ba3ca361a 2-5
+apps/buzz/buddy-list-view.ts
+  s_4870583864100c::t_c3441ebb9b978e 20-23
+apps/buzz/buzz-window.ts
+  s_4870583864100c::t_03be0a3258d528 17,34
+apps/buzz/chat-room-view.ts
+  s_4870583864100c::t_9f5e9fff19d37a 1,25-29,34
+apps/buzz/dialogs.test.ts
+  s_4870583864100c::t_bddc73300edd4c 2-4
+apps/buzz/dialogs.ts
+  s_4870583864100c::t_d6aa32e7faaaad 7,18-20
+apps/buzz/im-window-view.ts
+  s_4870583864100c::t_399ef6414f7332 7-9,22-23,27
+apps/buzz/index.ts
+  s_4870583864100c::t_c2488dd4c4da16 1,16-17,23-27,32-34,41-45,52-54,69-70,82-84,89,92,351,357,750
+apps/buzz/manifest.ts
+  s_4870583864100c::t_b79a79cf62040b 20,32
+apps/buzz/rooms.ts
+  s_4870583864100c::t_6d995778d170dc 6-8,14-15,17-21,26
+apps/buzz/scripts/console-view.test.ts
+  s_4870583864100c::t_9614e710f125c9 2-3
+apps/buzz/scripts/console-view.ts
+  s_4870583864100c::t_505c50fb27311b 11-13
+apps/buzz/scripts/console.ts
+  s_4870583864100c::t_bef5c1f60155b6 4-7
+apps/buzz/scripts/index.ts
+  s_4870583864100c::t_8c558f3983a140 19,38
+apps/buzz/scripts/menu.ts
+  s_4870583864100c::t_90db9be4fcfb94 1,8-9
+apps/buzz/scripts/runtime.ts
+  s_4870583864100c::t_672d79bd5ff3a4 10-13,15-16,224
+apps/buzz/signon-view.ts
+  s_4870583864100c::t_e477df81230af4 7-8,18-19
+apps/buzz/store.ts
+  s_4870583864100c::t_034240ef414065 5,10-12,19-24
+apps/buzz/warnings.ts
+  s_4870583864100c::t_4eb2624a0bc262 6-9
+apps/calc/engine.ts
+  s_4870583864100c::t_f8ca4e4af989c2 5
+apps/calc/index.ts
+  s_4870583864100c::t_fce35da6692105 6
+apps/calc/manifest.ts
+  s_4870583864100c::t_7a72bf447c4b65 14
+apps/calc/scripting.ts
+  s_4870583864100c::t_857b7ace9e3f49 11-13
+apps/calc/skia-renderer.test.ts
+  s_4870583864100c::t_678174713cd041 1,5-8,11-15,25,28,31
+apps/calc/view.ts
+  s_4870583864100c::t_ed06d60280c9d6 7-8,15-16
+apps/calendar/calendar-editor-window.ts
+  s_4870583864100c::t_42bb1fda59cfea 21,469
+apps/calendar/calendar-model.ts
+  s_4870583864100c::t_10df111690007b 6
+apps/calendar/calendar-window.ts
+  s_4870583864100c::t_79c821e8b042a9 12,23
+apps/calendar/editor-view.ts
+  s_4870583864100c::t_aecb6f65484645 14-15
+apps/calendar/index.ts
+  s_4870583864100c::t_1f102dbb2d1074 12-16,40,50
+apps/calendar/invite-card.ts
+  s_4870583864100c::t_e639742cdc2537 3,27,31
+apps/calendar/invites.ts
+  s_4870583864100c::t_9c1709dbea2653 13-16,27
+apps/calendar/manifest.ts
+  s_4870583864100c::t_abcb0774675bee 8,52
+apps/calendar/store.ts
+  s_4870583864100c::t_413bf3b65d6c5b 22-23
+apps/calendar/tray.ts
+  s_4870583864100c::t_90257f96756945 16,20-21
+apps/calendar/view.ts
+  s_4870583864100c::t_e14324ac33696d 25-26
+apps/calendar/views/agenda.ts
+  s_4870583864100c::t_d610e6960d1f58 18,22
+apps/calendar/views/day.ts
+  s_4870583864100c::t_7ad159bc3326de 4
+apps/calendar/views/index.ts
+  s_4870583864100c::t_3ed89d4f2b5375 9
+apps/calendar/views/month.ts
+  s_4870583864100c::t_417c24be4fc21c 1,23,35-36
+apps/calendar/views/week.ts
+  s_4870583864100c::t_a1817efb681555 1,21,34-35
+apps/cam/cam-window.ts
+  s_4870583864100c::t_9ed12c5541659d 9,11-12
+apps/cam/filters.ts
+  s_4870583864100c::t_662ccca02e9e10 8-9
+apps/cam/index.ts
+  s_4870583864100c::t_fcd8054dea0b43 1,11-12
+apps/cam/manifest.ts
+  s_4870583864100c::t_d70184d6758b8c 8
+apps/cam/view.ts
+  s_4870583864100c::t_d009571e0b18ee 24-25
+apps/cards/index.ts
+  s_4870583864100c::t_2b39ea09b52b49 7-8
+apps/cards/manifest.ts
+  s_4870583864100c::t_d7e101102e636b 9
+apps/cards/store.ts
+  s_4870583864100c::t_7f359fd607e357 11-12,95
+apps/cards/view.ts
+  s_4870583864100c::t_760ff3d9cecb0c 32-33,52
+apps/chirp/chirp-window.ts
+  s_4870583864100c::t_d18bc99dbba771 11-15,33-35,41-42
+apps/chirp/index.ts
+  s_4870583864100c::t_73b4bc85cac069 6-8,17
+apps/chirp/manifest.ts
+  s_4870583864100c::t_2f087d4642074e 19
+apps/chirp/service/dm.ts
+  s_4870583864100c::t_a754000685e70a 1,4-7
+apps/chirp/service/lists.ts
+  s_4870583864100c::t_4a79a107429a37 1,12-13
+apps/chirp/service/media.ts
+  s_4870583864100c::t_65944339548029 1,14-15
+apps/chirp/service/net.ts
+  s_4870583864100c::t_bae90ab4b2cd77 1,4,10-13,23,43
+apps/chirp/service/nip.test.ts
+  s_4870583864100c::t_c5402c507a9034 11
+apps/chirp/service/nip.ts
+  s_4870583864100c::t_d9c191e0bdffda 1,4
+apps/chirp/service/protocol.test.ts
+  s_4870583864100c::t_53898545a90f37 15
+apps/chirp/service/protocol.ts
+  s_4870583864100c::t_3f8ec1f841b5f2 15-16
+apps/chirp/service/store.ts
+  s_4870583864100c::t_ed2d169ed1ab67 1
+apps/chirp/service/suggested-follows.ts
+  s_4870583864100c::t_1b3112e051192b 1
+apps/chirp/store.ts
+  s_4870583864100c::t_42a080a7e07a5e 11-14,371
+apps/chirp/view.ts
+  s_4870583864100c::t_1bbfbec18784ea 1,37-46,61-62,119
+apps/chomp/app.ts
+  s_4870583864100c::t_a8fd76c13a3616 4-5,10-12
+apps/chomp/game.ts
+  s_4870583864100c::t_fee5ffa946ed4a 10,16-18
+apps/chomp/index.ts
+  s_4870583864100c::t_a16d30b2b87c9a 4,9
+apps/chomp/manifest.ts
+  s_4870583864100c::t_def76c1211bb3d 21
+apps/chopper/chopper-window.ts
+  s_4870583864100c::t_420ffb9f69423a 5,26
+apps/chopper/index.ts
+  s_4870583864100c::t_5bb5e6d2aba088 11
+apps/chopper/input.ts
+  s_4870583864100c::t_414543f0c44d4b 5-6
+apps/chopper/manifest.ts
+  s_4870583864100c::t_118e64bd68518b 9
+apps/chopper/net.ts
+  s_4870583864100c::t_7bf646ef5b91f2 1,16,18-20,29,41
+apps/chopper/render.test.ts
+  s_4870583864100c::t_611bdfbc3bb404 4
+apps/chopper/render.ts
+  s_4870583864100c::t_ad8016e1b05795 2
+apps/chopper/sound.ts
+  s_4870583864100c::t_b6a1b5272bb08e 18-19
+apps/chopper/sprites.ts
+  s_4870583864100c::t_bc597bcbf61459 5
+apps/chopper/view.ts
+  s_4870583864100c::t_0670c29f187de2 5-6,24
+apps/classicube/engine.ts
+  s_4870583864100c::t_9a8bebd9d3a003 5-6
+apps/classicube/index.ts
+  s_4870583864100c::t_a860c102a6f705 17-19
+apps/classicube/manifest.ts
+  s_4870583864100c::t_c3d36b93652f55 14
+apps/classicube/view.ts
+  s_4870583864100c::t_182651135def6e 12-15
+apps/clock/index.ts
+  s_4870583864100c::t_a1bcb5cc4ac5d6 4,6
+apps/clock/manifest.ts
+  s_4870583864100c::t_cf2fc0f3ac9073 8
+apps/clock/view.ts
+  s_4870583864100c::t_edf480fdc4efe9 24-28,30-31
+apps/conway/index.ts
+  s_4870583864100c::t_184d2c3a0922a2 10-13
+apps/crosshair/index.ts
+  s_4870583864100c::t_5b31c95b1f8e77 12,16-20,25-27
+apps/doom/buzz-bridge.ts
+  s_4870583864100c::t_e43e5f9804957b 21-22
+apps/doom/doom-window.ts
+  s_4870583864100c::t_1566fbcc961984 23,28,38-40,44
+apps/doom/index.ts
+  s_4870583864100c::t_a43670ad94599a 14
+apps/doom/manifest.ts
+  s_4870583864100c::t_7f5065f8bee703 5,13
+apps/doom/net.ts
+  s_4870583864100c::t_15c3ccd55c58c9 31-33,52
+apps/doom/view.ts
+  s_4870583864100c::t_1435b5946a7268 8-9
+apps/dosbox/dosbox-window.ts
+  s_4870583864100c::t_25d809e3e65544 15,22,31,33
+apps/dosbox/dosbox-worker.ts
+  s_4870583864100c::t_39ea4d40987533 5,33,99-100
+apps/dosbox/engine.ts
+  s_4870583864100c::t_bc34154c02f677 2,24-32,37,43,199
+apps/dosbox/index.ts
+  s_4870583864100c::t_ed6f1baed2d5f9 12
+apps/dosbox/manifest.ts
+  s_4870583864100c::t_16c10e4a49ba39 20
+apps/dosbox/view.ts
+  s_4870583864100c::t_6405f7f4180b9c 6-7
+apps/egg/alerts.ts
+  s_4870583864100c::t_e6af6c6caac7da 16-17,23
+apps/egg/graveyard.ts
+  s_4870583864100c::t_cd57346e911d1b 5
+apps/egg/index.ts
+  s_4870583864100c::t_6464c8a9d4105e 1,10-13
+apps/egg/manifest.ts
+  s_4870583864100c::t_18771c9014a304 10
+apps/egg/render.ts
+  s_4870583864100c::t_c5aa116c68bd8a 5
+apps/egg/sounds.ts
+  s_4870583864100c::t_4bef9e379e4fdf 1,7-8,31
+apps/egg/state.ts
+  s_4870583864100c::t_6dcc6f1afc74ca 14
+apps/egg/view.ts
+  s_4870583864100c::t_de01a5691e1605 10-12
+apps/executor/compat-view.ts
+  s_4870583864100c::t_78c222f380ab4b 33-34
+apps/executor/executor-window.ts
+  s_4870583864100c::t_a08f92ec1ee6d5 7,37-38,54-63,265,466,534
+apps/executor/executor-worker.test.ts
+  s_4870583864100c::t_465951c18d8eae 6
+apps/executor/executor-worker.ts
+  s_4870583864100c::t_8c2f5998b84b77 4,105-107
+apps/executor/hub-view.ts
+  s_4870583864100c::t_c83d25376bdfd4 2,17-18,35-36
+apps/executor/index.ts
+  s_4870583864100c::t_b620cbf1c74820 19-25,39,88,104,220-221,409,414,451,514,531
+apps/executor/mac-volume-backing.test.ts
+  s_4870583864100c::t_41d17313351e0b 18,22
+apps/executor/mac-volume-backing.ts
+  s_4870583864100c::t_14af69adf371e5 4,29,34,38
+apps/executor/mac-volume-servicer.ts
+  s_4870583864100c::t_5419268396df7f 9,34-35
+apps/executor/mactcp-servicer.test.ts
+  s_4870583864100c::t_455f9850d7b55c 12
+apps/executor/mactcp-servicer.ts
+  s_4870583864100c::t_d7922a3ebaa41f 30,35
+apps/executor/manifest.ts
+  s_4870583864100c::t_2163e914080815 27
+apps/executor/rootless-window.ts
+  s_4870583864100c::t_280427e01e9aea 1,27-30,32-38
+apps/executor/settings.ts
+  s_4870583864100c::t_88449b2871b0c8 5,20
+apps/executor/view.ts
+  s_4870583864100c::t_6eaa1a03234e46 6-7
+apps/filer/filer-window.ts
+  s_4870583864100c::t_dea12225bc1e54 19-20,25-28,33-38
+apps/filer/index.ts
+  s_4870583864100c::t_0af0d9bc05aa38 16
+apps/filer/store.ts
+  s_4870583864100c::t_c2ee307242a8c1 7,149
+apps/filer/view.test.ts
+  s_4870583864100c::t_ffc101f3254014 2-4
+apps/filer/view.ts
+  s_4870583864100c::t_b49748a3b81f91 21-24,26
+apps/filer/window-state.ts
+  s_4870583864100c::t_01c3e1abfc7120 5
+apps/flash/flash-window.ts
+  s_4870583864100c::t_a32f11da40469a 5-11
+apps/flash/index.ts
+  s_4870583864100c::t_020aba54cbb1e6 7
+apps/flash/manifest.ts
+  s_4870583864100c::t_0553b22ff91023 23
+apps/flash/store.ts
+  s_4870583864100c::t_dc0bf06432efc6 15
+apps/flash/view.ts
+  s_4870583864100c::t_502126945172a7 8-10,18-19
+apps/flick/asciimation-backend.ts
+  s_4870583864100c::t_3766b7d3b5066c 1,10
+apps/flick/backend-types.ts
+  s_4870583864100c::t_7eb394f5fe7aba 1
+apps/flick/index.ts
+  s_4870583864100c::t_3fc2396c58ec19 7
+apps/flick/manifest.ts
+  s_4870583864100c::t_e0fd59c098069f 10
+apps/flick/video-backend.ts
+  s_4870583864100c::t_e233d46810f7bc 1,10
+apps/flick/view.ts
+  s_4870583864100c::t_6e89b1266c3051 21-29
+apps/flying-toasters/index.ts
+  s_4870583864100c::t_eed6eeed7e6a33 14-15
+apps/glider/game.ts
+  s_4870583864100c::t_121c874996939c 41
+apps/glider/glider-window.ts
+  s_4870583864100c::t_7485557838059c 15,21-24
+apps/glider/index.ts
+  s_4870583864100c::t_165fb88292742f 10
+apps/glider/manifest.ts
+  s_4870583864100c::t_8ba52ca39c1478 8
+apps/glider/sounds.ts
+  s_4870583864100c::t_83256f46ec06af 10
+apps/glider/view.ts
+  s_4870583864100c::t_77deee3a0f6db5 20-21
+apps/glyphs/index.ts
+  s_4870583864100c::t_95db3c427e787b 8
+apps/glyphs/manifest.ts
+  s_4870583864100c::t_91f19299bb46fd 11
+apps/glyphs/view.ts
+  s_4870583864100c::t_c158b375b2c3a4 36-37
+apps/groove/index.ts
+  s_4870583864100c::t_294b3cf74eb2c4 8
+apps/groove/manifest.ts
+  s_4870583864100c::t_9d72ac2eeb1561 8
+apps/groove/sequencer.ts
+  s_4870583864100c::t_b0b5bab01653d8 16,30
+apps/groove/store.ts
+  s_4870583864100c::t_1bfd43129ac3f5 5
+apps/groove/view.ts
+  s_4870583864100c::t_bc8b9d3e91556f 22-28
+apps/hearts/hearts.ts
+  s_4870583864100c::t_6d347c3dcde551 27-29
+apps/hearts/index.ts
+  s_4870583864100c::t_a7f713faf71b5b 6-9
+apps/hearts/manifest.ts
+  s_4870583864100c::t_f2ed8f1288404b 8
+apps/hearts/store.ts
+  s_4870583864100c::t_910f3f37189683 12
+apps/hearts/view.test.ts
+  s_4870583864100c::t_576eee3cbcdd0f 2-3
+apps/hearts/view.ts
+  s_4870583864100c::t_0b3dfb7a6689b7 8-10,23-24
+apps/help/content.test.ts
+  s_4870583864100c::t_add7a701432acf 16
+apps/help/index.ts
+  s_4870583864100c::t_065a92c076ff1b 9-10
+apps/help/store.ts
+  s_4870583864100c::t_bfc694202c0d16 9,18,179,194
+apps/help/view.ts
+  s_4870583864100c::t_aac28ce20f0a8e 47-52
+apps/help/wren-examples.test.ts
+  s_4870583864100c::t_5c9d5bd698fecf 26-41
+apps/help/wren-ref.test.ts
+  s_4870583864100c::t_6bf26c2d03039e 8-11,27
+apps/help/wren-store.test.ts
+  s_4870583864100c::t_3e718678f35c6a 8,184
+apps/help/wren-store.ts
+  s_4870583864100c::t_4458ab1ac215db 12-17,30
+apps/hud-grid/index.ts
+  s_4870583864100c::t_d0dbf983444bbb 7-15
+apps/hud-grid/manifest.ts
+  s_4870583864100c::t_21c59bb09a099d 5
+apps/installer/index.ts
+  s_4870583864100c::t_3222dbf8cfec77 12
+apps/installer/view.ts
+  s_4870583864100c::t_1c6487c2c56c75 8-9,24-26
+apps/internals/catalog.ts
+  s_4870583864100c::t_6ca05f68ddf717 8-10
+apps/internals/chrome.ts
+  s_4870583864100c::t_346272bf06c064 22
+apps/internals/index.ts
+  s_4870583864100c::t_d8e09ecec992d9 8
+apps/internals/manifest.ts
+  s_4870583864100c::t_df3c2c90e82f29 21
+apps/internals/network-log-view.test.ts
+  s_4870583864100c::t_829f02c4817fda 2-5
+apps/internals/network-log-view.ts
+  s_4870583864100c::t_34e12dfde3aa1d 11-12
+apps/internals/sys-driver.ts
+  s_4870583864100c::t_ab089d15ad327c 7,19,26
+apps/internals/view-bus.ts
+  s_4870583864100c::t_e8f31d7af34c03 26-27
+apps/internals/view-catalog.ts
+  s_4870583864100c::t_417400408bf7a0 19-20
+apps/internals/view-network.ts
+  s_4870583864100c::t_a5d842b182c010 17-19,26-27
+apps/internals/view-performance.ts
+  s_4870583864100c::t_d3ad019cae3646 23
+apps/internals/view-processes.ts
+  s_4870583864100c::t_f76b5539e96204 21-22,28
+apps/internals/view-registry.ts
+  s_4870583864100c::t_1f6cb5f16ce519 24-25
+apps/internals/view-vfs.ts
+  s_4870583864100c::t_f677b1c4f60bcd 17
+apps/internals/view.ts
+  s_4870583864100c::t_566f6605bbbaeb 13-14
+apps/invaders/app.ts
+  s_4870583864100c::t_5fb3bdd9f1c56c 4-5,10-12
+apps/invaders/game.ts
+  s_4870583864100c::t_dfb68429f1fb94 15-17
+apps/invaders/index.ts
+  s_4870583864100c::t_91523210e7224d 4,9
+apps/invaders/manifest.ts
+  s_4870583864100c::t_3461c638696ebf 21
+apps/linux/index.ts
+  s_4870583864100c::t_09fc2706bc979a 1-2,15-25,29-32,38
+apps/linux/manifest.ts
+  s_4870583864100c::t_60402cc73aeaa8 8
+apps/machines/backends/backend-types.ts
+  s_4870583864100c::t_e99eb7de5f10c7 83,117,162
+apps/machines/backends/basiliskii.ts
+  s_4870583864100c::t_c83195ed04c00f 12-13,16-19,21,23-25,31-32,36,39
+apps/machines/backends/minivmac.ts
+  s_4870583864100c::t_bc9a7f32799dac 16-17,20-21,30,33
+apps/machines/backends/mock.ts
+  s_4870583864100c::t_12c47daba92984 9-10,13
+apps/machines/backends/mouse-debug.ts
+  s_4870583864100c::t_57e2c443c83f15 13
+apps/machines/backends/qemu-audio-bridge.ts
+  s_4870583864100c::t_c2185048b8e22f 22
+apps/machines/backends/qemu-worker.ts
+  s_4870583864100c::t_ced9b5d7fe881e 46
+apps/machines/backends/qemu.ts
+  s_4870583864100c::t_75d780d8443bf4 32-34,40-41,48-50,59,105,285,317-318
+apps/machines/backends/screen.ts
+  s_4870583864100c::t_611349949f357a 11
+apps/machines/backends/tinyemu-worker.ts
+  s_4870583864100c::t_2fe9898346e20c 24,29
+apps/machines/backends/tinyemu.ts
+  s_4870583864100c::t_b80b345b9a75b7 17-19,24-25,37,39,114
+apps/machines/backends/v86-9p-bridge.test.ts
+  s_4870583864100c::t_d6a522788b5c88 3,12-14,21
+apps/machines/backends/v86-audio-bridge.test.ts
+  s_4870583864100c::t_db0bfe2c81ab99 37
+apps/machines/backends/v86-audio-bridge.ts
+  s_4870583864100c::t_b547a4038f29ad 46
+apps/machines/backends/v86-catalog.ts
+  s_4870583864100c::t_49a8977b6cf563 8
+apps/machines/backends/v86-net-bridge.test.ts
+  s_4870583864100c::t_366cb6e68ef072 9
+apps/machines/backends/v86-serial-bridge.ts
+  s_4870583864100c::t_6c3345cdc71262 9,21
+apps/machines/backends/v86-worker.test.ts
+  s_4870583864100c::t_ce4a632929cdad 6
+apps/machines/backends/v86-worker.ts
+  s_4870583864100c::t_23146b3da681f2 10
+apps/machines/backends/v86.ts
+  s_4870583864100c::t_eee807d688657c 31-32,39-41,43-44,53-54,124,128,131-133,331-332,464
+apps/machines/backends/vsock-mux.test.ts
+  s_4870583864100c::t_c73dabaa19f2df 22-23
+apps/machines/download-view.test.ts
+  s_4870583864100c::t_d432e3af20bda2 2-4
+apps/machines/download-view.ts
+  s_4870583864100c::t_609449b245363d 18-21
+apps/machines/gallery-view.ts
+  s_4870583864100c::t_c3a081489032e6 23-26
+apps/machines/guest-agent/qga.test.ts
+  s_4870583864100c::t_59e3f191d38bbd 2
+apps/machines/guest-agent/qga.ts
+  s_4870583864100c::t_19b1da8871422f 1
+apps/machines/image-store.ts
+  s_4870583864100c::t_da9319710ddd64 28,177
+apps/machines/images-view.ts
+  s_4870583864100c::t_bd12c0af69cdfd 17-20
+apps/machines/index.ts
+  s_4870583864100c::t_2e0bd99144a2a3 21-27,67,73-76,868,877,900,903
+apps/machines/manifest.ts
+  s_4870583864100c::t_e8f9e6d984fd23 23
+apps/machines/net-info.ts
+  s_4870583864100c::t_97d56d6311eac0 6-7
+apps/machines/screen-host.ts
+  s_4870583864100c::t_f6cbc00ab04df4 13-16,19
+apps/machines/settings-view.test.ts
+  s_4870583864100c::t_4f869f8258bade 2-4
+apps/machines/settings-view.ts
+  s_4870583864100c::t_21fec900335a4e 22-25
+apps/machines/store.ts
+  s_4870583864100c::t_ec1c12ce23b26d 16,153
+apps/machines/tools-discs.test.ts
+  s_4870583864100c::t_74334d55ceb5aa 3
+apps/machines/view.test.ts
+  s_4870583864100c::t_21ef60956033dd 2-4
+apps/machines/view.ts
+  s_4870583864100c::t_007b4e96ddcdf0 32-35
+apps/machines/vm-view.ts
+  s_4870583864100c::t_83d1f043dc4951 1,24-25,44-46,106
+apps/mail/compose-view.ts
+  s_4870583864100c::t_084448604d4bd0 20-22
+apps/mail/index.ts
+  s_4870583864100c::t_dcc9af15dfe308 1,16-21,28-29,38,48,52-54,68,253,416,471
+apps/mail/mail-window.ts
+  s_4870583864100c::t_c8e77dd5b2400b 6-8
+apps/mail/manifest.ts
+  s_4870583864100c::t_c58af1dc5cf3a3 10
+apps/mail/tray.ts
+  s_4870583864100c::t_cd4cd4f043681d 9-10
+apps/mail/view.ts
+  s_4870583864100c::t_9a4b9840f34af9 28-31,38
+apps/mandelbrot/index.ts
+  s_4870583864100c::t_a32dfc69453324 1,24-32
+apps/matrix/index.ts
+  s_4870583864100c::t_39ffd1ed9d49d2 11-13
+apps/mines/app.ts
+  s_4870583864100c::t_fa7f538d5926a1 4-5,10-12
+apps/mines/game.ts
+  s_4870583864100c::t_5a3e91c1d29c42 9-12
+apps/mines/index.ts
+  s_4870583864100c::t_e8e2db6f46f9d7 5,10
+apps/mines/manifest.ts
+  s_4870583864100c::t_c222b6bbb112d6 21
+apps/omnia/content.ts
+  s_4870583864100c::t_6f9f681d98b150 23-24
+apps/omnia/index.ts
+  s_4870583864100c::t_b9f04ce9950a03 5
+apps/omnia/manifest.ts
+  s_4870583864100c::t_7074efa521b4cf 21
+apps/omnia/reader-document.ts
+  s_4870583864100c::t_1e529aacce455e 1
+apps/omnia/reader-host.ts
+  s_4870583864100c::t_2d627c842c0365 6-8
+apps/omnia/sections.ts
+  s_4870583864100c::t_5d182c6b8b2c30 7-10
+apps/omnia/store.ts
+  s_4870583864100c::t_4deebebc3e8a84 9
+apps/omnia/view.ts
+  s_4870583864100c::t_5a855d910c2e95 39-43,52
+apps/page/driver.ts
+  s_4870583864100c::t_c4a9d054113e64 17-25,35,37-38,236,252,578
+apps/page/export.ts
+  s_4870583864100c::t_5d696980eb81bc 8
+apps/page/find.ts
+  s_4870583864100c::t_28efef74dc5484 27-28
+apps/page/float.ts
+  s_4870583864100c::t_6485cc2afa0992 25-27
+apps/page/index.ts
+  s_4870583864100c::t_b7f1f15de22cb4 14,20-23,28-30,33,37,41,43-44,300,337
+apps/page/manifest.ts
+  s_4870583864100c::t_b6b201a245e3a2 8
+apps/page/share.ts
+  s_4870583864100c::t_5d946730fbf21e 12-13,15
+apps/page/view.ts
+  s_4870583864100c::t_be4eb4815b74fb 31-34
+apps/pinball/index.ts
+  s_4870583864100c::t_7ae69bff45ecdb 8
+apps/pinball/manifest.ts
+  s_4870583864100c::t_c06aa454426151 8
+apps/pinball/pinball-window.ts
+  s_4870583864100c::t_46ee8f4b69d99a 23-24,31-32
+apps/pinball/view.ts
+  s_4870583864100c::t_070b307dbdd3e1 20-21
+apps/pipes/index.ts
+  s_4870583864100c::t_7dc8676c633854 14-15
+apps/retro/index.ts
+  s_4870583864100c::t_ec7f013a785f20 9
+apps/retro/manifest.ts
+  s_4870583864100c::t_d7044e4a517b51 54
+apps/retro/retro-window.ts
+  s_4870583864100c::t_5d3ab85cd5ee22 14-17,27-29
+apps/retro/view.ts
+  s_4870583864100c::t_40f13dbbfd30b0 18-20
+apps/reversi/index.ts
+  s_4870583864100c::t_1883bc08f09688 6
+apps/reversi/manifest.ts
+  s_4870583864100c::t_f0ee24eb238a51 8
+apps/reversi/reversi-window.ts
+  s_4870583864100c::t_a19cfefe23472c 12
+apps/reversi/view.ts
+  s_4870583864100c::t_beec6517d06ecf 7-8,18-19
+apps/scribe/errors-vm.test.ts
+  s_4870583864100c::t_0edbf225a15708 6-9,14
+apps/scribe/index.ts
+  s_4870583864100c::t_3eaa07aee6b1e8 28-31,38-43,65-69,148
+apps/scribe/manifest.ts
+  s_4870583864100c::t_af9e913ea42155 8
+apps/scribe/store.test.ts
+  s_4870583864100c::t_d487283d837142 11,25
+apps/scribe/store.ts
+  s_4870583864100c::t_47c56e2e55894b 9-14,402
+apps/scribe/view.ts
+  s_4870583864100c::t_059f3e59e87c55 37-41,54,60-63,70-77,82-84
+apps/scummvm/engine.ts
+  s_4870583864100c::t_830d52a503c586 7,38-46,51,56,212
+apps/scummvm/index.ts
+  s_4870583864100c::t_944c09212f7643 13
+apps/scummvm/manifest.ts
+  s_4870583864100c::t_6446c215c4a282 21
+apps/scummvm/scummvm-window.ts
+  s_4870583864100c::t_6889ec00b21b0f 19,24-25,36
+apps/scummvm/scummvm-worker.test.ts
+  s_4870583864100c::t_fbff7fdcc2d51d 6
+apps/scummvm/scummvm-worker.ts
+  s_4870583864100c::t_d4b7168cdf7a37 6,18,35,100-101
+apps/scummvm/view.ts
+  s_4870583864100c::t_b9bb20196dc817 8-9
+apps/settings-display/index.ts
+  s_4870583864100c::t_35aea2a69a4975 5
+apps/settings-display/manifest.ts
+  s_4870583864100c::t_38ff612e22d72e 35
+apps/settings-display/view.ts
+  s_4870583864100c::t_ac8474d81b9341 7-8,21-23,31-32,36,42
+apps/settings-network/index.ts
+  s_4870583864100c::t_a8fe9c6a071e13 7
+apps/settings-network/manifest.ts
+  s_4870583864100c::t_ebe4b41572f33f 8
+apps/settings-network/store.ts
+  s_4870583864100c::t_87ba9d7a7abdf5 14,22-25,33
+apps/settings-network/view.ts
+  s_4870583864100c::t_852604904d0759 8-9,43-47
+apps/settings-packages/index.ts
+  s_4870583864100c::t_09c82a43008018 5
+apps/settings-packages/manifest.ts
+  s_4870583864100c::t_59dbd06fd94f22 19
+apps/settings-packages/store.ts
+  s_4870583864100c::t_752fc5a8f0cd66 8-11,18-20
+apps/settings-packages/view.ts
+  s_4870583864100c::t_572716d7930f0f 11-12,26-27,33,41
+apps/settings-screensaver/index.ts
+  s_4870583864100c::t_f4240e7273cc55 5
+apps/settings-screensaver/manifest.ts
+  s_4870583864100c::t_98a472496730b1 8
+apps/settings-screensaver/view.ts
+  s_4870583864100c::t_f1e0ba07db8965 8-9,22-27
+apps/settings-security/index.ts
+  s_4870583864100c::t_21aeeb9ea5c2c4 5
+apps/settings-security/manifest.ts
+  s_4870583864100c::t_e9abf8f3e2f75d 17
+apps/settings-security/store.ts
+  s_4870583864100c::t_81780e375a55ba 6-7
+apps/settings-security/view.ts
+  s_4870583864100c::t_a55f7f16dbc25a 9-10,23-25
+apps/settings-speech/index.ts
+  s_4870583864100c::t_037616796d2d58 6
+apps/settings-speech/manifest.ts
+  s_4870583864100c::t_963501797b22d3 8
+apps/settings-speech/view.ts
+  s_4870583864100c::t_cb8791fec32056 9-10,22-23,32-33,38
+apps/settings-sync/index.ts
+  s_4870583864100c::t_2d6687e9c7723c 1,3
+apps/settings-sync/manifest.ts
+  s_4870583864100c::t_204b4cf48c697b 9
+apps/settings-sync/store.ts
+  s_4870583864100c::t_eff3195593602a 11
+apps/settings-sync/view.ts
+  s_4870583864100c::t_0e2e7e1fe10781 3-4,16-19,29
+apps/settings-yorenet/index.ts
+  s_4870583864100c::t_8137b12cf0caef 3
+apps/settings-yorenet/manifest.ts
+  s_4870583864100c::t_82cfd50ec7458c 45,54
+apps/settings-yorenet/server-store.ts
+  s_4870583864100c::t_70513b0b15406a 6-7
+apps/settings-yorenet/server-view.ts
+  s_4870583864100c::t_c2507ee6aec306 1,12,39-45,52,60,66-67
+apps/settings-yorenet/sharing-store.ts
+  s_4870583864100c::t_e1ab0f3f8a4f63 13,43-44,89-90
+apps/settings-yorenet/sharing-view.ts
+  s_4870583864100c::t_225582b57a40e2 10,26-27,34,39-40
+apps/settings-yorenet/status-view.ts
+  s_4870583864100c::t_8f5b221be9c279 8,25-26,33-35
+apps/settings-yorenet/store.ts
+  s_4870583864100c::t_4c2d1d9b20852b 8
+apps/settings-yorenet/view.ts
+  s_4870583864100c::t_a0ab12872974d0 11-12,22-23
+apps/sheet/index.ts
+  s_4870583864100c::t_a8423234eb75a1 16-19,24-25,29,33-35,45,134,291,328
+apps/sheet/manifest.ts
+  s_4870583864100c::t_19bd5db0855916 8
+apps/sheet/share.ts
+  s_4870583864100c::t_4a6ed765cf9dc0 12,19-20,36
+apps/sheet/sheet-images.ts
+  s_4870583864100c::t_343ae3ce025f26 10-11,101,191
+apps/sheet/sheet-window.ts
+  s_4870583864100c::t_30f993484c6df3 11-16,49
+apps/sheet/view.test.ts
+  s_4870583864100c::t_815c623c0409ae 2-4
+apps/sheet/view.ts
+  s_4870583864100c::t_8811a796564afa 28
+apps/slide/index.ts
+  s_4870583864100c::t_e2cc06bc24db8c 17-20,25-27,31,35-37,51,54,335,373,432
+apps/slide/link.ts
+  s_4870583864100c::t_af08c06120a000 5,42,47-48
+apps/slide/manifest.ts
+  s_4870583864100c::t_7110150cf912a9 8,37
+apps/slide/script-language.test.ts
+  s_4870583864100c::t_54f1cf7b49e978 10-12
+apps/slide/script-language.ts
+  s_4870583864100c::t_7b9d9b7ea019ae 12,18
+apps/slide/script.ts
+  s_4870583864100c::t_bb0886aeb462a6 35-36,78,82,86-87
+apps/slide/share.ts
+  s_4870583864100c::t_03ed092eca8721 14,20-21,44
+apps/slide/slide-adapter.ts
+  s_4870583864100c::t_84cdb05239cd1c 16
+apps/slide/slide-design-view.ts
+  s_4870583864100c::t_16288ea158ddfb 21,25
+apps/slide/slide-window.test.ts
+  s_4870583864100c::t_1032a84a7a2647 2-3,11
+apps/slide/slide-window.ts
+  s_4870583864100c::t_15b4d025a8f526 1,7,23-31,33-41,74-75
+apps/slide/view.test.ts
+  s_4870583864100c::t_853aa5349473bf 2-3
+apps/slide/view.ts
+  s_4870583864100c::t_0a3b210aac2066 32,34
+apps/snake/app.ts
+  s_4870583864100c::t_4b10f7f523446d 4-5,10-12
+apps/snake/game.ts
+  s_4870583864100c::t_5a21dffa8ba0a9 8-11
+apps/snake/index.ts
+  s_4870583864100c::t_9e5950bcda97a9 6,11
+apps/snake/manifest.ts
+  s_4870583864100c::t_9e59ba758355ae 21
+apps/snow/index.ts
+  s_4870583864100c::t_bbf0b19f0f75a5 21-24
+apps/solitaire/games/freecell.ts
+  s_4870583864100c::t_0251672d052efa 21-23
+apps/solitaire/games/klondike.ts
+  s_4870583864100c::t_7204522113c896 20-22
+apps/solitaire/games/pyramid.ts
+  s_4870583864100c::t_e587d081af37cc 22-24
+apps/solitaire/games/spider.ts
+  s_4870583864100c::t_200f2b2067db39 24-27
+apps/solitaire/games/types.ts
+  s_4870583864100c::t_4be724e3f719ec 10,21,27
+apps/solitaire/index.ts
+  s_4870583864100c::t_227687229f6b70 9-12,20
+apps/solitaire/manifest.ts
+  s_4870583864100c::t_ac5cff4b814ef5 8
+apps/solitaire/view.test.ts
+  s_4870583864100c::t_f243cdd7bf55f8 2-3
+apps/solitaire/view.ts
+  s_4870583864100c::t_80277116fb0e96 10-12,25-26
+apps/sonar/index.ts
+  s_4870583864100c::t_d26506103357e2 13-17
+apps/spin/index.ts
+  s_4870583864100c::t_e235c02fa8cc6d 7
+apps/spin/manifest.ts
+  s_4870583864100c::t_e6f9dc5e085195 14
+apps/spin/store.ts
+  s_4870583864100c::t_407ff317b658ab 26-31
+apps/spin/view.ts
+  s_4870583864100c::t_b09b0cce0b80ec 1,54-63
+apps/starfield/index.ts
+  s_4870583864100c::t_7e1df54c8b938e 11-12
+apps/stickies/colors.ts
+  s_4870583864100c::t_55c4d1834d02c8 11-12
+apps/stickies/index.ts
+  s_4870583864100c::t_1be286b541d4ac 1,17-19,34-41,154,233
+apps/stickies/manifest.ts
+  s_4870583864100c::t_d1a95922c77d57 7
+apps/stickies/pin-policy.test.ts
+  s_4870583864100c::t_0d383a38927f3c 2-4
+apps/stickies/stickies-window.ts
+  s_4870583864100c::t_5e49f90913ca0f 17-24
+apps/stickies/store.ts
+  s_4870583864100c::t_37c2425faccdfa 15-16
+apps/stickies/view.ts
+  s_4870583864100c::t_3de0e78c70a195 17-20
+apps/surf/gecko-flag.ts
+  s_4870583864100c::t_39668eb080dad0 4
+apps/surf/index.ts
+  s_4870583864100c::t_76171085043562 7-9
+apps/surf/manifest.ts
+  s_4870583864100c::t_6df39e0df90f43 12
+apps/surf/store.ts
+  s_4870583864100c::t_fc0c82b79ac12d 15-17,26
+apps/surf/view.ts
+  s_4870583864100c::t_a73ae90270962b 50-60
+apps/tama/index.ts
+  s_4870583864100c::t_ccf7897be36893 5
+apps/tama/manifest.ts
+  s_4870583864100c::t_ce808717f9728a 21
+apps/tama/store.ts
+  s_4870583864100c::t_081cb128ee5014 6,11-14,273
+apps/tama/tama-worker.ts
+  s_4870583864100c::t_5f92eaf3f6905e 91
+apps/tama/view.ts
+  s_4870583864100c::t_4c8f32677b1b87 21-24
+apps/tasks/index.ts
+  s_4870583864100c::t_00704827e2743e 8-9,13
+apps/tasks/manifest.ts
+  s_4870583864100c::t_ddf07438fc27c1 8,44
+apps/tasks/store.ts
+  s_4870583864100c::t_361f50c200e064 25-26
+apps/tasks/tray.ts
+  s_4870583864100c::t_70043c207aedc1 16,19-20
+apps/tasks/view.ts
+  s_4870583864100c::t_577460ed38468b 1,6-8,25-28,43-46
+apps/teapot/index.ts
+  s_4870583864100c::t_3b106dd090e018 6-7
+apps/teapot/manifest.ts
+  s_4870583864100c::t_7af2c27cc066c8 12
+apps/teapot/view.ts
+  s_4870583864100c::t_16d92d69edc84d 5-7
+apps/terminal/index.ts
+  s_4870583864100c::t_6e6d415cac73f8 1,13-17,22
+apps/terminal/remote-picker.ts
+  s_4870583864100c::t_c5fc3b8b5e974d 19-22,33,78-79,84
+apps/terminal/session.ts
+  s_4870583864100c::t_d79681a17475c1 1,7-8,17-25
+apps/terminal/store.test.ts
+  s_4870583864100c::t_5743c2ff9d744d 2
+apps/terminal/store.ts
+  s_4870583864100c::t_938bc5825a098b 8-9,11
+apps/terminal/terminal-window.ts
+  s_4870583864100c::t_f57c87573e4dae 4-8,23,25,27,56
+apps/terminal/view.ts
+  s_4870583864100c::t_28345ab01f006f 16
+apps/tetris/app.ts
+  s_4870583864100c::t_eb8eeeb8d6e8d5 4-5,10-12
+apps/tetris/audio.ts
+  s_4870583864100c::t_162e91f79d1d39 31-34
+apps/tetris/game.ts
+  s_4870583864100c::t_08d859a5572eb5 10-12
+apps/tetris/manifest.ts
+  s_4870583864100c::t_e73ea732c74ac2 10
+apps/text/index.ts
+  s_4870583864100c::t_cd0a63460c59d1 20-25,31-33,37-38,45-50,55,60-62,161,285,709,786
+apps/text/manifest.ts
+  s_4870583864100c::t_5e663bf563ddf6 8
+apps/text/share.ts
+  s_4870583864100c::t_300922ca1ea14d 13-14,18-21,25-27,32
+apps/text/text-model.ts
+  s_4870583864100c::t_a233584abccadf 6-7
+apps/text/view.test.ts
+  s_4870583864100c::t_d8eb3118bfefcc 2-4
+apps/text/view.ts
+  s_4870583864100c::t_0e4362b1a6aa01 28-31
+apps/tic80/engine.ts
+  s_4870583864100c::t_de41010ee3ef25 37-46,51,54
+apps/tic80/index.test.ts
+  s_4870583864100c::t_e4a4651efdf8e6 9
+apps/tic80/index.ts
+  s_4870583864100c::t_1f8472d4e7dd7a 16
+apps/tic80/manifest.ts
+  s_4870583864100c::t_098876a4e40611 16
+apps/tic80/tic80-window.ts
+  s_4870583864100c::t_ee05678d5a8b4f 25-27,32-33,35
+apps/tic80/tic80-worker.ts
+  s_4870583864100c::t_c44228efad43bc 6,27,91-92
+apps/tic80/view.ts
+  s_4870583864100c::t_b7d2d94d5db0fc 7-8
+apps/tips/index.ts
+  s_4870583864100c::t_9acaf3b4ba6355 10-11
+apps/tips/manifest.ts
+  s_4870583864100c::t_96e6e28b34b6ae 7
+apps/tips/store.ts
+  s_4870583864100c::t_4363ab3e50a726 5
+apps/tips/view.ts
+  s_4870583864100c::t_3430fb21c2333e 14-15,24-26
+apps/turing/game.ts
+  s_4870583864100c::t_b58dbb4a519a93 26-28
+apps/turing/index.ts
+  s_4870583864100c::t_e6b0f77f0b6bd4 4,6
+apps/tuxracer/index.ts
+  s_4870583864100c::t_6586301408e644 10
+apps/tuxracer/manifest.ts
+  s_4870583864100c::t_d6d75fd95da36f 13
+apps/tuxracer/tuxracer-window.ts
+  s_4870583864100c::t_9329790675561a 5
+apps/tuxracer/view.ts
+  s_4870583864100c::t_68926e5d6b188c 5-6
+apps/usage/index.ts
+  s_4870583864100c::t_9605b9ce839f4e 4
+apps/usage/manifest.ts
+  s_4870583864100c::t_e80efe39d293d9 8
+apps/usage/store.ts
+  s_4870583864100c::t_46e931930fb236 5,67
+apps/usage/view.ts
+  s_4870583864100c::t_9752228312558b 26-30,53
+apps/viewer/index.ts
+  s_4870583864100c::t_4411f025ec374c 8
+apps/viewer/manifest.ts
+  s_4870583864100c::t_b45dbb90d08d83 11
+apps/viewer/pdf-engine.ts
+  s_4870583864100c::t_84a9c6ef2e5d0c 13,46
+apps/viewer/render-engine.ts
+  s_4870583864100c::t_fb76c3bd0bb690 20-22,25-26
+apps/viewer/view.ts
+  s_4870583864100c::t_5b8ed5f2a742f4 41-42
+apps/walls/app.ts
+  s_4870583864100c::t_4635f21c4441af 4-5,10-12
+apps/walls/game.ts
+  s_4870583864100c::t_5d9a1e51979798 12-14
+apps/walls/index.ts
+  s_4870583864100c::t_41c8214c1cb2a6 5-6
+apps/walls/manifest.ts
+  s_4870583864100c::t_edf6a1da35e0f4 21
+apps/wasm4/index.ts
+  s_4870583864100c::t_adaa516449826d 11
+apps/wasm4/manifest.ts
+  s_4870583864100c::t_60c1cd65f1940e 13
+apps/wasm4/view.ts
+  s_4870583864100c::t_53732820ce512e 4-5
+apps/wasm4/wasm4-window.ts
+  s_4870583864100c::t_4c7ca03c186ce4 5-7
+apps/wine/catalog-local.ts
+  s_4870583864100c::t_742e748a5a75d7 72,92,110
+apps/wine/catalog-view.ts
+  s_4870583864100c::t_0a1339544768e1 22-25
+apps/wine/demos-store.ts
+  s_4870583864100c::t_31a3dae9485607 9,11,14
+apps/wine/engines/boxed/boxed-driver.ts
+  s_4870583864100c::t_acf6b46cc14ee7 7,15,38-43,47,110-111,607,618,761
+apps/wine/engines/boxed/boxed-worker.ts
+  s_4870583864100c::t_795ad48992ea6a 7,27
+apps/wine/engines/boxed/bw-strace.ts
+  s_4870583864100c::t_b99ee41d5b8a15 6
+apps/wine/engines/boxed/mounts.ts
+  s_4870583864100c::t_60966cbd75f63f 8,43,83
+apps/wine/freeze-watch.test.ts
+  s_4870583864100c::t_dfd9811253819e 6
+apps/wine/freeze-watch.ts
+  s_4870583864100c::t_fbcc5789523792 54
+apps/wine/hlp-open.ts
+  s_4870583864100c::t_9e716481a7377c 8
+apps/wine/hlp-parser.test.ts
+  s_4870583864100c::t_e49a0b2e50a6cf 15,43
+apps/wine/index.ts
+  s_4870583864100c::t_da790a9f77224b 20-24,30-31,64,66
+apps/wine/manifest.ts
+  s_4870583864100c::t_9b8220e5c959a1 35
+apps/wine/rootless-host.ts
+  s_4870583864100c::t_4092c1dafbdf02 23,34-36,480,824
+apps/wine/rootless-paint.ts
+  s_4870583864100c::t_561d43066ad974 5-6
+apps/wine/settings.ts
+  s_4870583864100c::t_210e9d256c724a 19
+apps/wine/view.ts
+  s_4870583864100c::t_f94d7874a31985 36
+apps/wine/wat-worker.ts
+  s_4870583864100c::t_357e2edd85050b 35
+apps/wine/wine-common.test.ts
+  s_4870583864100c::t_a2d7559869fc02 161
+apps/wine/wine-common.ts
+  s_4870583864100c::t_b3d2544dc52175 9
+apps/wine/wine-worker-shell.ts
+  s_4870583864100c::t_ddf24dc50f0b05 1,28-31,37-38,44,49-58,65-66,80-82,1219-1220,1243-1244,1304
+apps/wine/worker/guest-main.ts
+  s_4870583864100c::t_0f24fe4a0a13b3 47-48
+apps/wine/worker/shim.test.ts
+  s_4870583864100c::t_ac0d3893b69a1d 6
+apps/wine/worker/shim.ts
+  s_4870583864100c::t_b51705e0e2afff 4
+apps/wire/browse-window.ts
+  s_4870583864100c::t_870b2a8ff90736 9-11,22-25
+apps/wire/index.ts
+  s_4870583864100c::t_a8ee301a756ab6 1,4,13-15,46
+apps/wire/library.ts
+  s_4870583864100c::t_29f6a2f5b3ec02 11,13,16,608
+apps/wire/manifest.ts
+  s_4870583864100c::t_3ec1f2d647687f 19
+apps/wire/net.ts
+  s_4870583864100c::t_b6f2d0a306eb56 6-7,11,156
+apps/wire/settings.ts
+  s_4870583864100c::t_41cfc693a81454 7
+apps/wire/store.ts
+  s_4870583864100c::t_5d60fda0e38603 2,13-14,546,549
+apps/wire/transfer.ts
+  s_4870583864100c::t_ba1243700d8162 12
+apps/wire/view.ts
+  s_4870583864100c::t_0a87645ef61dc4 1,11-13,33-38
+apps/wire/wire-model.ts
+  s_4870583864100c::t_75a539e1fecd7d 5
+apps/wrench/bill-splitter.test.ts
+  s_4870583864100c::t_212fc0f769ae9b 8-10
+apps/wrench/clipboard.test.ts
+  s_4870583864100c::t_5d9153b90da4fc 8
+apps/wrench/clipboard.ts
+  s_4870583864100c::t_9b4a25cd30518f 10,21
+apps/wrench/code-nav.test.ts
+  s_4870583864100c::t_7e07e930168012 2
+apps/wrench/code-nav.ts
+  s_4870583864100c::t_8432ead68bb045 8,10
+apps/wrench/code-view.ts
+  s_4870583864100c::t_1ab41d4cfb268d 16,38-40,53,55-56,63-67
+apps/wrench/collab-model.ts
+  s_4870583864100c::t_adb27e19ca09f2 41,47-50,61,69
+apps/wrench/collab-sync.test.ts
+  s_4870583864100c::t_67bd1d5245e256 5,8,11
+apps/wrench/collab-sync.ts
+  s_4870583864100c::t_423c13b7a09098 23-24,36
+apps/wrench/debug-model.test.ts
+  s_4870583864100c::t_e44d904fea1e2b 12
+apps/wrench/debug-model.ts
+  s_4870583864100c::t_67ba4766c5ae81 12-15
+apps/wrench/debug-view.ts
+  s_4870583864100c::t_899b38ef3ba8ac 23-26,28
+apps/wrench/draft-recovery.test.ts
+  s_4870583864100c::t_99a6585a741294 2
+apps/wrench/draft-recovery.ts
+  s_4870583864100c::t_33a8a552c5e5a1 4
+apps/wrench/format.test.ts
+  s_4870583864100c::t_dbdeb45a53a728 8
+apps/wrench/format.ts
+  s_4870583864100c::t_15802d85d8e300 36-37,45
+apps/wrench/index.ts
+  s_4870583864100c::t_51d0bab3182124 19-23,29-31,37,41,47-59,66,68,73,77,80,86,95-96,98,288,457,793,822,884,928,1038-1039,1393,1668
+apps/wrench/language-provider.test.ts
+  s_4870583864100c::t_0eeaa088aab6f1 9-11,15-17
+apps/wrench/language-provider.ts
+  s_4870583864100c::t_822578d1698c2c 22-31
+apps/wrench/make-app-view.ts
+  s_4870583864100c::t_39bee58fe7da90 22
+apps/wrench/manifest.ts
+  s_4870583864100c::t_e24a0366f33d03 7,26
+apps/wrench/menu-editor.ts
+  s_4870583864100c::t_7557d356fce6a8 27-29,35
+apps/wrench/new-project-view.ts
+  s_4870583864100c::t_d5aad6e9da08dd 27-29
+apps/wrench/new-project.test.ts
+  s_4870583864100c::t_3cbdbf804779fa 2
+apps/wrench/options-view.ts
+  s_4870583864100c::t_db205bc57769aa 14,16-17
+apps/wrench/print-dialog.ts
+  s_4870583864100c::t_27498291e7f4ff 16,23
+apps/wrench/problems.test.ts
+  s_4870583864100c::t_87f114d5b3e700 9-13,19,24
+apps/wrench/project-properties-view.ts
+  s_4870583864100c::t_d378de090ebb3e 15,21
+apps/wrench/project-store.test.ts
+  s_4870583864100c::t_81d3ea5e7f1693 2,8
+apps/wrench/project-store.ts
+  s_4870583864100c::t_fe4cb9e82a70a3 18-19,37
+apps/wrench/props.test.ts
+  s_4870583864100c::t_02b2c06d9b661c 9-10
+apps/wrench/props.ts
+  s_4870583864100c::t_8792c987ac84b5 17-20,25-27,44,53-54
+apps/wrench/refactor.test.ts
+  s_4870583864100c::t_b2d6b02a249118 8-15,20
+apps/wrench/refactor.ts
+  s_4870583864100c::t_28b32e58eab344 24-25,31-35
+apps/wrench/references.test.ts
+  s_4870583864100c::t_fae86235e5746e 9-10,14-17
+apps/wrench/samples.test.ts
+  s_4870583864100c::t_b314ecc80fd5a7 13-16
+apps/wrench/settings.ts
+  s_4870583864100c::t_e2fa932e6b980b 13
+apps/wrench/share.ts
+  s_4870583864100c::t_4f7a1e92e67ff8 10-13,17
+apps/wrench/store.test.ts
+  s_4870583864100c::t_3b8b19227dd666 2
+apps/wrench/store.ts
+  s_4870583864100c::t_4a207515a8963d 42-43,49-51,61-63,115,128-129,138
+apps/wrench/view.test.ts
+  s_4870583864100c::t_90f3114aaa4bf2 3-8,10,13,382
+apps/wrench/view.ts
+  s_4870583864100c::t_f3bc62db7c0042 76-82,88,90-91,94-95,101-103,118-119,124-127,133,135,137,143,147-151
+docs/superpowers/plans/2026-09-24-ts-tree-map.json
+  s_4870583864100c::t_83e3ba6f429aca 329
+package.json
+  s_4870583864100c::t_c2015115be251b 13
+scripts/atlas/build-nhd-edition.mjs
+  s_4870583864100c::t_c7de23df5188c0 13
+scripts/atlas/build-worldbase.mjs
+  s_4870583864100c::t_b046d4a3f12b95 2,16,28
+scripts/build-atlas-data-iso.mjs
+  s_4870583864100c::t_37d38f4cf59bf3 4,138
+scripts/build-butler-model-manifests.mjs
+  s_4870583864100c::t_67f3598cede233 25,39
+scripts/build-help-index.mjs
+  s_4870583864100c::t_9bd82c4b8d2ca9 2,5,19,59
+scripts/build-mapdata.mjs
+  s_4870583864100c::t_b787501e5560a0 1,157
+scripts/build-wine-catalog.mjs
+  s_4870583864100c::t_6d58f9d8380752 1,14
+scripts/buzz-irc-e2e.mjs
+  s_4870583864100c::t_0280d8c8c658f5 117,157,177
+scripts/buzz-smoke/composer-smoke.mjs
+  s_4870583864100c::t_f9e83d6984ed76 30,32,56,71,76
+scripts/check-app-canvas-facade.mjs
+  s_4870583864100c::t_bab436549eab27 21
+scripts/check-app-nodom.mjs
+  s_4870583864100c::t_9313950be1f833 12
+scripts/check-app-platform-dom.mjs
+  s_4870583864100c::t_d422ab4c7f7312 13,86
+scripts/check-app-structural-dom.mjs
+  s_4870583864100c::t_8ae986ae3610df 45
+scripts/check-calculator-imports.mjs
+  s_4870583864100c::t_65917c5f76b7a9 29
+scripts/check-classic-path.mjs
+  s_4870583864100c::t_4a9eb9ab7d6204 12,82
+scripts/check-platform-imports.mjs
+  s_4870583864100c::t_bc5981dd8e25ef 14
+scripts/check-programs-nodom.mjs
+  s_4870583864100c::t_a7c8dc42f0fe2e 2
+scripts/check-public-toolkit-api-allowlist.mjs
+  s_4870583864100c::t_608a072686ae77 38
+scripts/check-retained-boundary.mjs
+  s_4870583864100c::t_f8dfcaf6b73369 15
+scripts/check-sharedjs-dom.mjs
+  s_4870583864100c::t_0fe49e003f6fd9 4,55
+scripts/check-toolkit-purity.mjs
+  s_4870583864100c::t_db1fc84614bd93 3,12,63,68,74
+scripts/chirp-smoke.mjs
+  s_4870583864100c::t_a7564782e487c6 38,49,61,77
+scripts/chirp/verify-blocking.mjs
+  s_4870583864100c::t_add039deac6d10 24-25,54,63,74
+scripts/chirp/verify-following.mjs
+  s_4870583864100c::t_8d0568b2589778 44-45
+scripts/chirp/verify-interactions.mjs
+  s_4870583864100c::t_ce434a76abae0b 12-13
+scripts/chirp/verify-media-ui.mjs
+  s_4870583864100c::t_b3be239fa75e89 23-25
+scripts/chirp/verify-media.mjs
+  s_4870583864100c::t_8f845031a69656 19-20
+scripts/chirp/verify-mentions.mjs
+  s_4870583864100c::t_b61686e3987af6 113,118
+scripts/chirp/verify-net.mjs
+  s_4870583864100c::t_b4d502526d3ebf 10
+scripts/chirp/verify-notifications.mjs
+  s_4870583864100c::t_9a3e7c6f49c1fc 28-30,46
+scripts/chirp/verify-store.mjs
+  s_4870583864100c::t_48f4c762cf53ab 18,36
+scripts/e2e/atlas-detail-shot.mjs
+  s_4870583864100c::t_4b68010abd7523 97,104
+scripts/e2e/atlas-vintage-shot.mjs
+  s_4870583864100c::t_4c7b9e6d55117b 10
+scripts/e2e/basiliskii-boot.mjs
+  s_4870583864100c::t_6b9cd9f83e3bea 49
+scripts/e2e/boxedwine-audio.mjs
+  s_4870583864100c::t_ad6c7bc999856e 26,28,30
+scripts/e2e/boxedwine-rootless-abi.mjs
+  s_4870583864100c::t_26002d85fb114f 16-17
+scripts/e2e/check-guest-filter.mjs
+  s_4870583864100c::t_21779dcc45d570 61,80
+scripts/e2e/check-guest-filter.test.js
+  s_4870583864100c::t_262c6786eea3e5 46
+scripts/e2e/fixtures/canvas-host.mjs
+  s_4870583864100c::t_ec22f8c5454bc0 13-14
+scripts/e2e/fixtures/network-log-subgrid.mjs
+  s_4870583864100c::t_a3ea62956531c7 1
+scripts/e2e/machines-disk-pagehide.mjs
+  s_4870583864100c::t_7b06e61f14882a 31,52,65,85
+scripts/e2e/machines-guest-services.mjs
+  s_4870583864100c::t_49bf41f2c9ccca 64,124,136
+scripts/e2e/mirc-nag-repro.mjs
+  s_4870583864100c::t_6b0509e5a86d84 27,114,597,615,636,655
+scripts/e2e/qemu-audio.mjs
+  s_4870583864100c::t_24028a07ca329f 102,105
+scripts/e2e/qemu-clipboard.mjs
+  s_4870583864100c::t_4d6aa39b96edfe 55
+scripts/e2e/qemu-ipv6-slaac.mjs
+  s_4870583864100c::t_e81da89d3668ad 34
+scripts/e2e/qemu-vnet.mjs
+  s_4870583864100c::t_c5eac5b098a5f1 65,107,116,145,305
+scripts/e2e/retained-archiver.mjs
+  s_4870583864100c::t_86938ddfd1994f 29
+scripts/e2e/retained-butler-settings.mjs
+  s_4870583864100c::t_c5d13ce8f6f142 32-33
+scripts/e2e/retained-buzz-buddy-list.mjs
+  s_4870583864100c::t_763fd010cd6e00 28
+scripts/e2e/retained-buzz-console.mjs
+  s_4870583864100c::t_861bdf24ad64d8 24
+scripts/e2e/retained-buzz-dialogs.mjs
+  s_4870583864100c::t_b3d6024a17862c 31
+scripts/e2e/retained-buzz-im.mjs
+  s_4870583864100c::t_48b68a9672fa8f 31
+scripts/e2e/retained-calendar.mjs
+  s_4870583864100c::t_27885cdc8f6502 34-37,134-135
+scripts/e2e/retained-composition.mjs
+  s_4870583864100c::t_be3ecef704eec7 96-98
+scripts/e2e/retained-data-tables.mjs
+  s_4870583864100c::t_be004d1808b86d 31
+scripts/e2e/retained-executor-surfaces.mjs
+  s_4870583864100c::t_aeb88a34edf972 48
+scripts/e2e/retained-machines-download.mjs
+  s_4870583864100c::t_ee95d0269093a3 29
+scripts/e2e/retained-machines-manager.mjs
+  s_4870583864100c::t_cf4e0f5cac0b06 23
+scripts/e2e/retained-machines-screen.mjs
+  s_4870583864100c::t_c933af9c61dac6 23
+scripts/e2e/retained-machines-settings.mjs
+  s_4870583864100c::t_95b031d198eecb 30,95
+scripts/e2e/retained-mail-split-view.mjs
+  s_4870583864100c::t_0d2ab12838ddb4 34-35
+scripts/e2e/retained-section-headers.mjs
+  s_4870583864100c::t_2534e05875f958 55-56
+scripts/e2e/retained-security.mjs
+  s_4870583864100c::t_a293e305ab21fd 23,50
+scripts/e2e/retained-select-list.mjs
+  s_4870583864100c::t_8aa114d06c8bd0 76
+scripts/e2e/retained-split-view-callers.mjs
+  s_4870583864100c::t_4c25306e78433d 32-33
+scripts/e2e/retained-stickies.mjs
+  s_4870583864100c::t_84c98639685eed 23
+scripts/e2e/retained-tama.mjs
+  s_4870583864100c::t_2e0976fbc93294 52,70
+scripts/e2e/retained-tasks.mjs
+  s_4870583864100c::t_1bb714b6a3b320 39,105,124
+scripts/e2e/retained-tips.mjs
+  s_4870583864100c::t_579a66d29900b5 31,39,73,77
+scripts/e2e/retained-wire-browse.mjs
+  s_4870583864100c::t_946e056ec6795c 29-30
+scripts/e2e/tinyemu-9p.mjs
+  s_4870583864100c::t_20cc52e5248cfc 71
+scripts/e2e/tinyemu-ctl.mjs
+  s_4870583864100c::t_78a30d536af4bd 64
+scripts/e2e/v86-audio.mjs
+  s_4870583864100c::t_5e836691a20011 77,83
+scripts/e2e/v86-clipboard.mjs
+  s_4870583864100c::t_ccd10dd6cb4f23 113,121
+scripts/e2e/v86-mouse-abs.mjs
+  s_4870583864100c::t_55aafb13d76e0b 133,141
+scripts/e2e/v86-vsock.mjs
+  s_4870583864100c::t_8753034f7994e5 109,117
+scripts/e2e/wine-freeze-probe.mjs
+  s_4870583864100c::t_f5d83f26ac252d 9
+scripts/e2e/wine-wordpad.mjs
+  s_4870583864100c::t_cabb25e2728743 79-81
+scripts/e2e/wine-worker.mjs
+  s_4870583864100c::t_214ed3fc455c16 145
+scripts/e2e/wrench-samples-smoke.mjs
+  s_4870583864100c::t_35c1c4519898ea 2,72
+scripts/e2e/xp-tools-repro.mjs
+  s_4870583864100c::t_e61f96775a9f5d 252-253
+scripts/e2e/yoreui-dom-public-api-removal.mjs
+  s_4870583864100c::t_f73a04c434a90b 958
+scripts/eval/butler-model-eval.mjs
+  s_4870583864100c::t_030506e24d2c54 1,35-38,123
+scripts/render-calc.mjs
+  s_4870583864100c::t_495246eae3a3e2 19-20
+scripts/visual/baseline-index.mjs
+  s_4870583864100c::t_4d62e87ff9b529 32,35-37
+scripts/visual/capture-shell.mjs
+  s_4870583864100c::t_9c46b8b7b6793b 969
+scripts/visual/shoot-windows.mjs
+  s_4870583864100c::t_24c1b916181844 190,1129-1130,1199,1228,1264,1291
+sdk/gui/inline-completion.ts
+  s_4870583864100c::t_d2c24c996883d8 11
+sdk/lib/emscripten/internal/emscripten-types.ts
+  s_4870583864100c::t_25aa0b5822b8da 3
+sdk/lib/emulator/internal/guest-ctl/protocol.ts
+  s_4870583864100c::t_8fb427c646997c 70
+sdk/lib/linux/internal/desktop-entries.ts
+  s_4870583864100c::t_a02e1015c4b195 12
+sdk/lib/sh/internal/ash/index.ts
+  s_4870583864100c::t_adac0404803f20 3
+sdk/lib/toy-shell.ts
+  s_4870583864100c::t_343c455626f9cb 23
+sdk/lib/toy-shell/internal/types.ts
+  s_4870583864100c::t_45b068dc4b25a1 15
+sdk/net/chat.ts
+  s_4870583864100c::t_536094c864f34c 28
+sdk/net/chat/internal/sounds.ts
+  s_4870583864100c::t_21602866c872cd 11
+sdk/net/yorelink/internal/yorelink-doc.ts
+  s_4870583864100c::t_854b546b1b918d 6-7
+sdk/platform/audio.ts
+  s_4870583864100c::t_7604cd066c21bd 278
+sdk/platform/dom.ts
+  s_4870583864100c::t_24df058ec498a7 685
+sdk/platform/drum-synth.ts
+  s_4870583864100c::t_7c2c67c2146c06 5,10,13,19
+sdk/platform/local-storage.ts
+  s_4870583864100c::t_c8080b57b2ca93 3
+sdk/platform/rich-text.ts
+  s_4870583864100c::t_f144c857118e2e 14,53
+sdk/platform/storage.ts
+  s_4870583864100c::t_af5a47cd8e88ca 4
+sdk/platform/tab.ts
+  s_4870583864100c::t_777a9701e7ebe5 6
+sdk/platform/text-offsets.ts
+  s_4870583864100c::t_286a92ada21f0a 9
+sdk/platform/vendors/ghostty-terminal.ts
+  s_4870583864100c::t_e16243936133f6 23,27,32
+sdk/platform/vendors/mediapipe.ts
+  s_4870583864100c::t_1be7705649a93c 4
+sdk/platform/vendors/pdfjs.ts
+  s_4870583864100c::t_b1ee4eed3a867a 20
+sdk/platform/vendors/term/renderer-types.ts
+  s_4870583864100c::t_2f9d9a8b95f326 3,5
+sdk/platform/vendors/terminal-theme.ts
+  s_4870583864100c::t_4af2582ac0f5fb 14
+sdk/platform/vendors/tuxracer.ts
+  s_4870583864100c::t_1c46139eccc73a 6
+sdk/platform/vendors/xterm-terminal.ts
+  s_4870583864100c::t_43641e3b83d669 20,31
+sdk/system/apps.ts
+  s_4870583864100c::t_1e6c1e6e49bdf3 7,99
+sdk/system/audio.ts
+  s_4870583864100c::t_391a70934c3d61 14
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_4870583864100c::t_a12f8fb8683397 2,38
+sdk/system/clipboard.ts
+  s_4870583864100c::t_45a41edf9a9f1a 50
+sdk/system/commands.ts
+  s_4870583864100c::t_a90acd52e36cef 15
+sdk/system/contacts.ts
+  s_4870583864100c::t_2f329fcb95dcd4 22
+sdk/system/identity/internal/screen-names.ts
+  s_4870583864100c::t_989d23538d2c7a 6
+sdk/system/kernel/internal/wasi/net-bridge.ts
+  s_4870583864100c::t_f2c52cfca60b59 10
+sdk/system/packages.ts
+  s_4870583864100c::t_5f42ff6b18c2cf 113
+sdk/system/packages/internal/files-install.ts
+  s_4870583864100c::t_9934ebde240c1a 53
+sdk/system/packages/internal/registry.ts
+  s_4870583864100c::t_8f95cb03de6a4f 166,278
+sdk/system/packages/internal/status.ts
+  s_4870583864100c::t_9e8dfa453af275 5
+sdk/system/speech.ts
+  s_4870583864100c::t_dc952e01899c97 13
+sdk/system/speech/internal/voices/macintalk-worker.ts
+  s_4870583864100c::t_76c7d1c3579da3 105
+sdk/system/vnet/internal/guest-services.ts
+  s_4870583864100c::t_f6cf3cf715fa13 46
+sdk/system/wallpaper/internal/canvas-grid.ts
+  s_4870583864100c::t_4a053f2c61a178 6
+sdk/system/web/render.ts
+  s_4870583864100c::t_5ca00ba50efc20 104
+sdk/system/yorenet.ts
+  s_4870583864100c::t_04d62cb7f041e0 484
+sdk/wren/corpus.test.ts
+  s_4870583864100c::t_57cef1b8ba89e4 9,32,60
+sdk/wren/language/actions.test.ts
+  s_4870583864100c::t_5081b040c8bb50 5
+sdk/wren/language/diagnostics.test.ts
+  s_4870583864100c::t_53dadcdb5b8959 6,11,15
+sdk/wren/language/service.test.ts
+  s_4870583864100c::t_bce14c4af74b4b 4
+sdk/wren/language/signature-highlight.test.ts
+  s_4870583864100c::t_7e2c7aa7aa18a8 4
+sdk/wren/language/symbols.test.ts
+  s_4870583864100c::t_5a7ee86b276522 4
+sdk/wren/reference.ts
+  s_4870583864100c::t_9f603605c00917 17,499
+sdk/wren/runtime/prelude-boot.test.ts
+  s_4870583864100c::t_28f119efb691bd 27
+sdk/wren/runtime/print-model.test.ts
+  s_4870583864100c::t_f27e0d0c9a2169 7
+sdk/wren/runtime/step-into.test.ts
+  s_4870583864100c::t_66d49db4b634fb 44
+shell/app-table.ts
+  s_4870583864100c::t_54f5e63afa5f6d 3,18-84,90,94,98,102,106,110-113,116-123,126-129
+shell/file-manager/places-tree.ts
+  s_4870583864100c::t_d9fa9d8c27c57d 3
+tsconfig.calc.nodom.json
+  s_4870583864100c::t_f8b5567a0bd5be 4
+tsconfig.nodom.json
+  s_4870583864100c::t_cc93215182e311 2,17-18,23-24
+tsconfig.programs-nodom.json
+  s_4870583864100c::t_c1e11003fd4368 2
+vite.config.mts
+  s_4870583864100c::t_bb6e73298e52ed 13,18,49,59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d6698ba2e9b35e57f6790085c7ed96f61756df1e",
+  "prompts": {},
+  "sessions": {
+    "s_4870583864100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f292d62-06bb-4c10-b9b6-56a69ecf1e83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -21,17 +21,17 @@
 // construction, signal wiring, and the render calls that consume store
 // results — see .claude/rules/gui-apps.md "Views are UI-only" (issue #438 W4).
 //
-// The article pane is a retained HtmlDocument inside an ordinary scrollY()
-// Box, not a browsing context — Help renders trusted in-app content (repo docs
-// + registry-generated pages, no scripts). The renderer owns the nested
-// content boundary and opaque markdown recipe; links return as href values.
+// The article pane is a MarkdownView inside an ordinary scrollY() Box: the
+// page's markdown becomes a StyledDocument of styled runs rendered as toolkit
+// widgets — no HTML, no stylesheet. Links return as href values.
 
 import {
   Box,
   Label,
   Icon,
   TabbedPane,
-  HtmlDocument,
+  MarkdownView,
+  markdownDocument,
   Toolbar,
   NavGroup,
   Tree,
@@ -49,7 +49,6 @@ import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS as APPS_RAW, loadAppModule } from "../../sdk/system/apps.ts";
-import { mdToHtml } from "../../sdk/lib/markdown.ts";
 import { linkifyInlineCode } from "./api-doc.ts";
 import {
   TITLE,
@@ -129,9 +128,9 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
   }
 
   // help:// links inside the rendered page route back into the tree; http(s)
-  // links open in the browser. HtmlDocument.onLink hands back href values and
-  // always consumes the click so in-process content never navigates the shell.
-  const article = new HtmlDocument("markdown").onLink((href) => {
+  // links open in Surf. onLink consumes every link, so a page's links never
+  // reach the desktop's default opener.
+  const article = new MarkdownView().onLink((href) => {
     if (href.startsWith("help://")) {
       select(href.slice("help://".length));
     } else if (/^https?:\/\//.test(href)) {
@@ -152,8 +151,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     // Wren pages cross-link class names within the section; everything else
     // links JS module exports to their System API pages.
     const links = value.startsWith("wren") ? wren.linkMap() : helpIndex.linkMap();
-    const html = mdToHtml(linkifyInlineCode(md, links));
-    article.loadHtml(`<div class="md-doc">${html}</div>`);
+    article.document(markdownDocument(linkifyInlineCode(md, links)));
     articlePane.scrollTo(0, 0);
   }
 

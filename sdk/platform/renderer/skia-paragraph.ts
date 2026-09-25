@@ -480,6 +480,9 @@ export class SkiaParagraphText {
       decoration,
       decorationColor: color,
       decorationThickness: 1,
+      ...(range.underlineStyle === "dotted"
+        ? { decorationStyle: this.kit.DecorationStyle.Dotted }
+        : {}),
       ...(range.background && paint ? { backgroundColor: paint.color(range.background) } : {}),
     };
   }

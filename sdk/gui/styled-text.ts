@@ -35,7 +35,8 @@ export type RunFont =
   | "workbench"
   | "technical"
   | "chat"
-  | "handwriting";
+  | "handwriting"
+  | "prose";
 
 /** A run's own type settings. An absent field inherits from the run around
  *  it, and finally from the widget showing the text. */
@@ -43,7 +44,11 @@ export interface RunFormat {
   readonly weight?: "normal" | "bold";
   readonly italic?: boolean;
   readonly underline?: boolean;
+  /** How an underline is drawn (solid unless set). */
+  readonly underlineStyle?: "solid" | "dotted";
   readonly strike?: boolean;
+  /** Inline code: a faint rounded chip behind the text. */
+  readonly code?: boolean;
   readonly color?: Color;
   readonly colorOpacity?: number;
   readonly background?: Color;
@@ -163,9 +168,9 @@ export class Run {
   italic(): Run {
     return this.#with({ italic: true });
   }
-  /** A line under the text. */
-  underline(): Run {
-    return this.#with({ underline: true });
+  /** A line under the text, solid or dotted. */
+  underline(style: "solid" | "dotted" = "solid"): Run {
+    return this.#with({ underline: true, underlineStyle: style === "dotted" ? style : undefined });
   }
   /** A line through the text. */
   strike(): Run {
@@ -184,6 +189,17 @@ export class Run {
     if (!Number.isFinite(relative) || relative <= 0)
       throw new Error(`Run: size ${relative} must be a positive number.`);
     return this.#with({ size: relative });
+  }
+  /** Inline code: the program-text face, a little smaller, on a faint
+   *  accent chip. */
+  code(): Run {
+    return this.#with({
+      code: true,
+      font: "code",
+      size: 0.92,
+      background: Color.accent,
+      backgroundOpacity: 0.08,
+    });
   }
   /** The system monospace face. */
   mono(): Run {
@@ -347,7 +363,12 @@ export function inlineRuns(tokens: readonly InlineToken[]): Run[] {
     const children = () => inlineRuns(token.tokens ?? []);
     switch (token.type) {
       case "strong":
-        out.push(run(...children()).bold());
+        // Strong text stands out of dimmed text around it (a quote).
+        out.push(
+          run(...children())
+            .bold()
+            .color(Color.foreground),
+        );
         break;
       case "em":
         out.push(run(...children()).italic());
@@ -356,16 +377,15 @@ export function inlineRuns(tokens: readonly InlineToken[]): Run[] {
         out.push(run(...children()).strike());
         break;
       case "codespan":
-        out.push(run(unescape(token.text ?? "")).font("code"));
+        out.push(run(unescape(token.text ?? "")).code());
         break;
       case "link":
-        // Markdown links read as links: the accent colour, underlined under
-        // the pointer.
+        // Markdown links read as links: the accent colour, underlined.
         out.push(
           run(...children())
             .color(Color.accent)
-            .link(token.href ?? "")
-            .hover((style) => style.underline()),
+            .underline()
+            .link(token.href ?? ""),
         );
         break;
       case "br":

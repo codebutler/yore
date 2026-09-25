@@ -87,7 +87,6 @@ import type {
   GlyphSpec,
   WebViewMessage,
 } from "./types.ts";
-import { MARKDOWN_DOCUMENT_CSS } from "./document-recipes.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "../rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
 import { pdfBytesFromTallElement } from "../pdf-raster.ts";
@@ -181,7 +180,6 @@ interface Attachment {
   windowContent: HTMLElement | null;
   surfaceBackdropRestore: string | undefined;
   readonly documentRoot: ShadowRoot | null;
-  documentProfile: "markdown" | null;
   documentStyles: string | null;
   documentResources: readonly HtmlDocumentResource[];
   documentPopover: HtmlDocumentPopover | null;
@@ -2761,13 +2759,9 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
       setAttribute(element, "referrerpolicy", changes.webReferrerPolicy);
   }
   if (attachment.documentRoot) {
-    if ("htmlProfile" in changes) attachment.documentProfile = changes.htmlProfile ?? null;
     if ("htmlStyles" in changes) attachment.documentStyles = changes.htmlStyles ?? null;
-    if ("htmlProfile" in changes || "htmlStyles" in changes) {
-      const styles = [
-        attachment.documentProfile === "markdown" ? MARKDOWN_DOCUMENT_CSS : null,
-        attachment.documentStyles,
-      ].filter((css): css is string => css !== null);
+    if ("htmlStyles" in changes) {
+      const styles = [attachment.documentStyles].filter((css): css is string => css !== null);
       attachment.documentRoot.adoptedStyleSheets = styles.map((css) => {
         const sheet = new CSSStyleSheet();
         sheet.replaceSync(css);
@@ -3265,7 +3259,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     windowContent: null,
     surfaceBackdropRestore: undefined,
     documentRoot,
-    documentProfile: null,
     documentStyles: null,
     documentResources: [],
     documentPopover: null,

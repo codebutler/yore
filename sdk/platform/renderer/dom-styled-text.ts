@@ -33,6 +33,10 @@ export function rangeCss(format: TextRangeFormat): [string, string][] {
   const lines = [format.underline && "underline", format.strike && "line-through"].filter(Boolean);
   if (format.underline !== undefined || format.strike !== undefined)
     out.push(["text-decoration-line", lines.length ? lines.join(" ") : "none"]);
+  if (format.underlineStyle) out.push(["text-decoration-style", format.underlineStyle]);
+  if (format.chip) {
+    out.push(["padding", "1px 6px"], ["border-radius", "2px"]);
+  }
   if (format.foreground) out.push(["color", cssColor(format.foreground)]);
   if (format.background) out.push(["background-color", cssColor(format.background)]);
   if (format.scale !== undefined) out.push(["font-size", `${format.scale}em`]);

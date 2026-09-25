@@ -16,6 +16,8 @@ export function rangeFormat(format: RunFormat): TextRangeFormat {
   if (format.weight) out.weight = format.weight;
   if (format.italic !== undefined) out.italic = format.italic;
   if (format.underline !== undefined) out.underline = format.underline;
+  if (format.underline && format.underlineStyle === "dotted") out.underlineStyle = "dotted";
+  if (format.code) out.chip = true;
   if (format.strike !== undefined) out.strike = format.strike;
   if (format.color) out.foreground = colorThemeValue(format.color, format.colorOpacity ?? 1);
   if (format.background)

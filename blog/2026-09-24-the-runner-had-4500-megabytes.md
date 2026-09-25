@@ -257,3 +257,25 @@ The rules file (`.claude/rules/ci-workflows.md`) now says what the e2e
 runner really is: a 4500 MiB container, six of them sharing a 14 GiB VM.
 Whether six-by-4500 on 14 GiB is the right sizing is an infrastructure
 question for Eric. The measurements are there for when he decides.
+
+## Postscript: GOT:GOT:GOT:GOT:
+
+The last round fixed the emulator scenarios that kept failing on a slow
+host. One failure looked like data corruption. v86-clipboard's guest read
+back `GOT:GOT:GOT:GOT:clip-out-k29i5x` when it should have read
+`GOT:clip-in-…`. Nothing was corrupted. The test re-typed each phase's
+command whenever the guest was slow to answer, and the extra copies ran
+later. A phase-1 `clipset clip-out-…` ran after the host had set
+`clip-in-…`, so the phase-2 read got the stale value. Each phase-2 retry
+then wrapped the previous answer in another `GOT:`. Four attempts, four
+prefixes.
+
+Every flaky scenario had the same root: the test decided the guest was
+ready from the screen. Readiness meant a canvas that stopped changing, or
+changed after Enter, and a late `random: crng init done` fakes both. Now the
+QEMU scenarios wait for qemu-guest-agent to answer and send their commands
+through guest-exec. The v86 console scenarios, whose guest has no agent,
+retry one idempotent command until its result shows up in `/Home` over 9p.
+Every other command is typed once, and the test waits for the file it
+writes back. The whole suite then passed first time in the 4500 MiB replica,
+in 86 s instead of 105–111.

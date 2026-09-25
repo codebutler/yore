@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-09-25-wrench-retrofuture-ideas-2.md
+  s_414a626f4ea526::t_9ff2a63ae7bcc2 1-822
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c57feb4b49d8482df39e8aeaca4174c6537aa95d",
+  "prompts": {},
+  "sessions": {
+    "s_414a626f4ea526": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "65963c56-bdca-4298-9638-d41cd6cbb290",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

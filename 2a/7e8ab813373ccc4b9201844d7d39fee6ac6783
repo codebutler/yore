@@ -1,0 +1,293 @@
+.claude/rules/wren.md
+  s_4870583864100c::t_403abcd6436597 433
+docs/superpowers/plans/2026-09-24-ts-tree-map.json
+  s_4870583864100c::t_9505b665f476d7 16
+docs/wren/SIGNATURES.md
+  s_4870583864100c::t_fd41fa3d4261a1 177-199,203-205,207,211-212,223,227-228,230,234-238
+docs/wren/guide/fibers.md
+  s_4870583864100c::t_18b0377a23ed77 23
+js/apps/beacon/service/net.ts
+  s_4870583864100c::t_5b1c0523312ce5 18
+js/apps/beacon/service/protocol.ts
+  s_4870583864100c::t_1893c232deed23 12
+js/apps/beacon/view.ts
+  s_4870583864100c::t_3502b3b157fe9b 99
+js/apps/butler/index.ts
+  s_4870583864100c::t_996d5841ca6c29 47
+js/apps/butler/proactive-context.ts
+  s_4870583864100c::t_c9eefd0977e532 4
+js/apps/butler/proactive-tips.test.ts
+  s_4870583864100c::t_d92da2eaee8569 3
+js/apps/butler/tools.ts
+  s_4870583864100c::t_3597fb08914c73 12
+js/apps/buzz/buzz-window.ts
+  s_4870583864100c::t_45ed2a4f026119 17
+js/apps/buzz/index.ts
+  s_4870583864100c::t_dba614049aaaac 34
+js/apps/buzz/scripts/runtime.ts
+  s_4870583864100c::t_9cc4580df139db 13
+js/apps/buzz/store.ts
+  s_4870583864100c::t_a6ad20e37fe7d5 12
+js/apps/calc/scripting.ts
+  s_4870583864100c::t_1fb3c4bc270ce9 13
+js/apps/calendar/calendar-model.ts
+  s_4870583864100c::t_2cd95bd4d08ba9 6
+js/apps/calendar/calendar-window.ts
+  s_4870583864100c::t_8ed82b84556a52 23
+js/apps/calendar/index.ts
+  s_4870583864100c::t_4ff26782a60c83 12
+js/apps/calendar/tray.ts
+  s_4870583864100c::t_f0f6ee257788d2 16
+js/apps/calendar/views/agenda.ts
+  s_4870583864100c::t_98cf76b724da9f 22
+js/apps/calendar/views/month.ts
+  s_4870583864100c::t_3eaf7fc72484ac 36
+js/apps/calendar/views/week.ts
+  s_4870583864100c::t_38ac6945365755 35
+js/apps/cards/index.ts
+  s_4870583864100c::t_2d2cb246b31d4b 8
+js/apps/chirp/chirp-window.ts
+  s_4870583864100c::t_a78edbfc248421 13
+js/apps/chirp/service/dm.ts
+  s_4870583864100c::t_14fb3a2fb233b7 7
+js/apps/chirp/service/media.ts
+  s_4870583864100c::t_91d9174ac558ca 14
+js/apps/chirp/service/net.ts
+  s_4870583864100c::t_3b37b05bef21ae 13
+js/apps/chirp/service/protocol.ts
+  s_4870583864100c::t_ebcf6fdb7afdc4 16
+js/apps/chirp/store.ts
+  s_4870583864100c::t_2ed8710d775008 13-14
+js/apps/chirp/view.ts
+  s_4870583864100c::t_dd7c8595111f27 46
+js/apps/clock/index.ts
+  s_4870583864100c::t_a722858cb56fa8 6
+js/apps/clock/manifest.ts
+  s_4870583864100c::t_1b0a8c4b0d564e 12
+js/apps/clock/view.ts
+  s_4870583864100c::t_a06b9668b4488e 2,30
+js/apps/help/store.ts
+  s_4870583864100c::t_4ee3abb02fdf1e 18
+js/apps/omnia/sections.ts
+  s_4870583864100c::t_37d80f7296bb6b 10
+js/apps/omnia/store.ts
+  s_4870583864100c::t_99619aa9c6b0ba 9
+js/apps/slide/index.ts
+  s_4870583864100c::t_c8ddda4f157fca 19
+js/apps/surf/index.ts
+  s_4870583864100c::t_d6a4b685573cc9 8
+js/apps/tasks/dates.ts
+  s_4870583864100c::t_b6912900237a82 6
+js/apps/tasks/index.ts
+  s_4870583864100c::t_d6e73490d0b86d 13
+js/apps/tasks/tray.ts
+  s_4870583864100c::t_e814674338fd96 15
+js/apps/tasks/view.ts
+  s_4870583864100c::t_9cd028e5e33030 45
+js/apps/text/index.ts
+  s_4870583864100c::t_aec7c7a45e950d 22
+js/apps/tips/view.ts
+  s_4870583864100c::t_3ca149352b45f8 26
+js/apps/usage/view.ts
+  s_4870583864100c::t_67523e053388fb 53
+js/apps/wire/library.ts
+  s_4870583864100c::t_11ce361b840a93 608
+js/apps/wrench/help.md
+  s_4870583864100c::t_4818ccdcbfd77e 545,547,1008
+js/apps/wrench/index.ts
+  s_4870583864100c::t_d885dd3b5a0ce3 19
+js/apps/wrench/problems.test.ts
+  s_4870583864100c::t_1daebd0c674651 110,124
+js/apps/wrench/props.ts
+  s_4870583864100c::t_4259afc18006d8 20
+js/apps/wrench/samples/analog-clock.wrench
+  s_4870583864100c::t_e90158fad9f480 42-43
+js/apps/wrench/samples/countdown.wrench
+  s_4870583864100c::t_6a0e61a133af69 46
+js/apps/wrench/samples/minesweeper.wrench
+  s_4870583864100c::t_16fa4d19188550 101-102
+js/apps/wrench/samples/print-demo.wrench
+  s_4870583864100c::t_6a6fc723b67624 71
+js/apps/wrench/samples/reaction-test.wrench
+  s_4870583864100c::t_5628c5e8063c2b 65
+js/apps/wrench/samples/stopwatch.wrench
+  s_4870583864100c::t_3f1b2a4d3d1bcb 56
+js/ash/vfs-adapter.ts
+  s_4870583864100c::t_127cc5b555c4ef 14
+js/awareness-state.ts
+  s_4870583864100c::t_acaa659953ab33 5
+js/buzz/net.ts
+  s_4870583864100c::t_dd895c929f6783 423
+js/buzz/protocol.ts
+  s_4870583864100c::t_7b981efbbddf2e 18
+js/buzz/proxy/guest-identity.test.ts
+  s_4870583864100c::t_e53357a6fefa66 8-9
+js/buzz/proxy/guest-identity.ts
+  s_4870583864100c::t_e219ef921a9544 6
+js/dialog.ts
+  s_4870583864100c::t_d4e148a8a66d3b 41,634,647
+js/file-opener.ts
+  s_4870583864100c::t_d31e8c5b690796 37
+js/folder-sync/hash.ts
+  s_4870583864100c::t_6ad95934fe50d5 3
+js/folder-sync/sign.ts
+  s_4870583864100c::t_978d8b880147e6 4
+js/identity.test.ts
+  s_4870583864100c::t_891a495d385236 3
+js/identity.ts
+  s_4870583864100c::t_74c33514726804 30
+js/kernel/wasi/sync-vfs.ts
+  s_4870583864100c::t_40bb2fd2102aca 20
+js/mail/protocol.ts
+  s_4870583864100c::t_d42b2c6da946d1 3
+js/net-fs/client.ts
+  s_4870583864100c::t_6634d96f73ee7d 14
+js/net-fs/hello.ts
+  s_4870583864100c::t_fa0e77698f389f 7
+js/net-fs/index.ts
+  s_4870583864100c::t_71c8983aa0c58f 320
+js/net-web/client.ts
+  s_4870583864100c::t_04c267d085e148 10
+js/network/index.ts
+  s_4870583864100c::t_5aa18e57de0314 748
+js/nostr/blossom.ts
+  s_4870583864100c::t_03cc4931b995ad 6
+js/nostr/ensure.ts
+  s_4870583864100c::t_1dcce9f4306c24 4
+js/nostr/local-upload.ts
+  s_4870583864100c::t_421524e3f53c55 8
+js/nostr/mock.ts
+  s_4870583864100c::t_0e7944b695f07e 5
+js/prefs.ts
+  s_4870583864100c::t_7677f286fd9c66 26
+js/scripting/apps.ts
+  s_4870583864100c::t_9aa9ec72143af0 32
+js/scripting/bus.ts
+  s_4870583864100c::t_ecb2957755403e 27-28
+js/scripting/dictionary.ts
+  s_4870583864100c::t_457a6df92f7469 512
+js/scripting/permissions.ts
+  s_4870583864100c::t_64cdac44bb4d5d 20
+js/sync-fs/vfs-backing.test.ts
+  s_4870583864100c::t_505a47e7580912 8
+js/taskbar/clock.ts
+  s_4870583864100c::t_83998559ec536e 2,8
+js/version-history.ts
+  s_4870583864100c::t_739ecc2875ee1c 32
+js/vfs/backends/guest-9p.ts
+  s_4870583864100c::t_25010afe232da2 560
+js/vfs/backends/host-fs.test.ts
+  s_4870583864100c::t_a211113445d5ca 9
+js/vfs/backends/host-fs.ts
+  s_4870583864100c::t_c877531cd1b2da 8
+js/vfs/backends/iso-fs.ts
+  s_4870583864100c::t_e3ea874880463f 153
+js/vfs/index.ts
+  s_4870583864100c::t_92f915bd77d89d 42
+js/vfs/iso9660.ts
+  s_4870583864100c::t_1e6649f972a4ba 267
+js/vnet/addr-learn.ts
+  s_4870583864100c::t_749d119354808a 16,21
+js/wren/app-dispatch.test.ts
+  s_4870583864100c::t_6bb7269fb441f6 4
+js/wren/app-dispatch.ts
+  s_4870583864100c::t_86c3643c2faeb5 674
+js/wren/bindings/types.ts
+  s_4870583864100c::t_3d5e362855f1dc 12
+js/wren/gen/program.ts
+  s_4870583864100c::t_59a51b223bf94a 215,219,273-277
+js/wren/gen/tags.ts
+  s_4870583864100c::t_ef4a98b0a8a01b 105
+js/wren/generated/dialog/Dialog.ts
+  s_4870583864100c::t_89f7be0375bb27 6,83
+js/wren/generated/dialog/host.ts
+  s_4870583864100c::t_a15349c75cf7a3 8
+js/wren/generated/host.ts
+  s_4870583864100c::t_a000209de38e3a 15-17,30-32
+js/wren/generated/index.ts
+  s_4870583864100c::t_8bb548569270d2 13-15,30-32
+js/wren/generated/std/font/Font.ts
+  s_4870583864100c::t_76f083c5f81df6 1,4-5,8-9,14-15,17,32,48
+js/wren/generated/std/font/host.ts
+  s_4870583864100c::t_913d909957a703 1,4-6
+js/wren/generated/std/font/index.ts
+  s_4870583864100c::t_2e6ca2adf8369f 1,4,8,10-11
+js/wren/generated/std/time/Date.ts
+  s_4870583864100c::t_6411c1b665a64f 1,4-5,8-9,24-25,27,52,59
+js/wren/generated/std/time/Time.ts
+  s_4870583864100c::t_eab2dfa2d4dd90 1,4-5,8-9,11,15,18,21
+js/wren/generated/std/time/host.ts
+  s_4870583864100c::t_7bc72f574dcec9 1,4-5
+js/wren/generated/std/time/index.ts
+  s_4870583864100c::t_c3fbef8f552590 1,4,9,11-12
+js/wren/generated/std/timers/Timer.ts
+  s_4870583864100c::t_19f7fa88fda21a 1,4-5,9-10,12,20,28
+js/wren/generated/std/timers/TimerHandle.ts
+  s_4870583864100c::t_5294eb63f0a498 1,4-5,8-9,12
+js/wren/generated/std/timers/host.ts
+  s_4870583864100c::t_e249114c91736b 1,4-6
+js/wren/generated/std/timers/index.ts
+  s_4870583864100c::t_6c78bba1f4b90e 1,4,9,11-12
+js/wren/language/diagnostics.test.ts
+  s_4870583864100c::t_3cb1db2b9eef6a 113,188
+js/wrench-runtime/controls/descriptors.test.ts
+  s_4870583864100c::t_5a958834bc7672 54
+js/wrench-runtime/controls/list-ops.ts
+  s_4870583864100c::t_7d4b3f6f5571aa 7
+js/wrench-runtime/model/control.ts
+  s_4870583864100c::t_d35634a39a6e85 30
+js/wrench-runtime/model/printer.ts
+  s_4870583864100c::t_7fdd3b1a7df4ca 12
+js/wrench-runtime/prelude.test.ts
+  s_4870583864100c::t_c683bab5e294fe 383,415
+js/wrench-runtime/print-model.ts
+  s_4870583864100c::t_b31eb62360ceba 15
+js/wrench-runtime/test-run.ts
+  s_4870583864100c::t_9531b5ddfc575b 28-30,231
+scripts/omnia/build-fts-index.mjs
+  s_4870583864100c::t_a324995149f0b4 5,30
+scripts/omnia/build-fts-index.test.js
+  s_4870583864100c::t_963823f0baa5db 3
+scripts/poc/wren-gen.poc.ts
+  s_4870583864100c::t_e1158d7e67f5c7 17,55
+scripts/visual/shoot-windows.mjs
+  s_4870583864100c::t_0267aeabc5a57d 1192
+sdk/gui/toolkit.ts
+  s_4870583864100c::t_2808cd83455b44 227
+sdk/gui/widgets/quick-open.ts
+  s_4870583864100c::t_51e02c59f88e4d 20
+sdk/std/diff.test.ts
+  s_4870583864100c::t_f9226e7e65aa4e 3
+sdk/std/font.ts
+  s_4870583864100c::t_5592c12e7fa954 4,17,26,53,96
+sdk/std/time.ts
+  s_4870583864100c::t_5a0fb812c18ea1 17,43,58,78,96,140,157
+sdk/std/timers.ts
+  s_4870583864100c::t_e9bc781410ead9 4,19,42,130,154
+js/wren/stdlib.test.ts
+  s_4aff64a491974d::t_35111915cdee3f 11,153,172,186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2a7e8ab813373ccc4b9201844d7d39fee6ac6783",
+  "prompts": {},
+  "sessions": {
+    "s_4870583864100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f292d62-06bb-4c10-b9b6-56a69ecf1e83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_4aff64a491974d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0409c80f-2616-4675-9dfc-de2b6f121bc8",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+blog/2026-09-25-the-crash-charged-to-the-wrong-file.md
+  s_63874edd977317::t_20688cd5816e54 6,133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7cb10db593090fcd7e3bf955e8ecbde4c3ebe854",
+  "prompts": {},
+  "sessions": {
+    "s_63874edd977317": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fa3f5e44-ad4c-4d6f-ae92-63856f7c4b57",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

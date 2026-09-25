@@ -382,6 +382,11 @@ export function createWineWorkerDriver(
       group,
       independentStack: true,
       groupLead: primary,
+      // Guest windows are free-floating: the guest owns their position. Left
+      // attached, the window manager docks every group member under the lead
+      // (the Amp cluster layout), so mIRC's About box painted below the main
+      // window while the guest hit-tested it where it really was.
+      detached: !primary,
     });
   }
 
@@ -676,9 +681,11 @@ export function createWineWorkerDriver(
 
     // Window-level stream during a button-down drag, exactly like the legacy
     // driver — coords may go negative outside the canvas; the worker copes.
+    // Pointer events, not mouse: once any pointerdown handler on the page
+    // cancels the default, the browser fires no compatibility mouseup, and a
+    // guest button (which acts on WM_LBUTTONUP) never clicked.
     let dragging = false;
     const disposeGlobalPointer = onGlobalPointerStream({
-      family: "mouse",
       onMove: (e) => {
         if (!dragging) return;
         e.preventDefault();

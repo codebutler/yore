@@ -364,8 +364,9 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       mouse("up", p);
     };
 
+    // Pointer events, not mouse: a cancelled pointerdown suppresses the
+    // compatibility mouseup, so the guest never saw the button go up.
     const release = onGlobalPointerStream({
-      family: "mouse",
       onMove: dragMove,
       onUp: endDrag,
     });

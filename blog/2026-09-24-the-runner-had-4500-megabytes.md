@@ -238,6 +238,41 @@ quote open, and every later attempt was typed into that string. The script
 now presses Ctrl+C at the start of each attempt. After that it passed 5/5
 solo and 3/3 in the suite.
 
+## Coda: the rerun, and an End that got erased
+
+The release PR's rerun failed on more Wren tests: a formatter corpus test
+at its 120 s limit, boot and performance tests just past 5 s, and three
+watchdog tests. It turned out the `xs` label is only a name. `ci.yml` sends
+the check job to the same lima pool as e2e, so the unit tests had been
+sharing CPUs with four emulators. For part of that window they also shared
+them with my own Docker replicas on the same Mac. The CI rules warn against
+exactly that.
+
+The replica for this round was harsher: 2 CPUs with eight busy loops
+beside the tests. The formatter test started a fresh Worker and a fresh
+wasm instance for each of ~970 compile checks (32 s even without
+contention). A pool of checkers, 64 pairs each, brought it to 2.3 s. It
+had to be a pool, not one worker for everything: a single checker grew to
+~300 MB, and tearing it down stalled the *next test file's* first Worker
+for 2 s. Under the busy loops that stall was 16–20 s, and it looked exactly
+like a hang in an unrelated watchdog test until I put timestamps around
+its boot.
+
+One watchdog failure was a real bug. The page starts the "not responding"
+clock when it posts an interpret. The worker cleared the ABORT word when it
+*began* that interpret, so that a late End could not stop the next one. On
+a starved runner the budget ran out first. The page sent End before the
+worker had reached the interpret, the worker then cleared it, and `while
+(true) {}` ran forever. About half of the debugged runs hung that way. The
+word now holds the tag of the interpret End is aimed at, and the worker
+aborts only when the tag matches. Result: 0 hangs in 21 runs.
+
+The other surprise: the `@MB` estimates from the first round never reached
+a runner. For every PR, `pull_request_target` runs the workflow file from
+the *default* branch, whatever the PR's base, while the scripts come from
+the PR. The estimates now live in `scripts/e2e/memory-estimates.mjs`, next
+to the scripts they describe.
+
 ## What I'd tell the next person
 
 - **Read the kernel before the logs.** A 137 with no message is almost

@@ -69,5 +69,5 @@ A [Map](help://wren:core:Map) with all of the above in one place: `name`,
 ```wren
 var d = Runtime.details
 System.print(d["name"]) //> pc
-System.print(d["modules"].contains("time")) //> true
+System.print(d["modules"].contains("std/time")) //> true
 ```

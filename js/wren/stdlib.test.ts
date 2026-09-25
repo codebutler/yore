@@ -195,14 +195,14 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       message: "Expected 'Num' argument for 'ms'",
     });
     // Ensure's frames are the bootstrap's ("stdlib"), the generated method's
-    // its module's ("time"); the user's call site stays main:2.
+    // its module's ("std/time"); the user's call site stays main:2.
     const frames = errs.slice(1).map((e) => `${e.module} ${e.message}`);
     expect(frames).toEqual([
       "stdlib raise()",
       "stdlib argumentError(_)",
       "stdlib type(_,_,_)",
       "stdlib num(_,_)",
-      "time sleep(_)",
+      "std/time sleep(_)",
       "main (script)",
     ]);
     expect(errs.at(-1)!.line).toBe(2);

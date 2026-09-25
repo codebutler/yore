@@ -1,0 +1,20 @@
+blog/2026-09-25-the-quit-that-came-back.md
+  s_9e8533b66eed5b::t_a4d24059f21d05 1-50,52-97
+  s_9e8533b66eed5b::t_975506eb9dd942 51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8fb47a819a13933dba5acac64b533007ff765757",
+  "prompts": {},
+  "sessions": {
+    "s_9e8533b66eed5b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "297e8b8c-3613-4c09-8449-b0a8929edfdc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

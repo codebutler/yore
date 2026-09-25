@@ -1,38 +1,64 @@
-// Omnia's semantic reader controller. Raw article strings are rewritten to
-// keyed HtmlView resources; the retained renderer privately realizes those
-// resources and owns word hit-testing/popover placement. No native node or
-// selector crosses into the application.
+// Omnia's semantic reader controller: turns a disc entry into a styled
+// document (article-document.ts), resolves its figures and Factbook media
+// from the discs on demand, runs the Images-disc install, and opens the
+// dictionary popover on a double-clicked word. Values only — the toolkit
+// renders the document and owns word hit-testing and popover placement.
 
-import type { HtmlDocumentResource, HtmlView } from "../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Label,
+  MarkdownView,
+  openPopover,
+  accentColor,
+  foregroundColor,
+  windowColor,
+  type PopoverHandle,
+} from "../../sdk/gui/toolkit.ts";
 import { CancelError } from "../../sdk/system/packages.ts";
 import { readURL } from "../../sdk/system/files.ts";
-import { corpusBase, escapeHtml, imagesBase, imagesInstalled } from "./sections.ts";
-import { prepareReaderDocument, type ReaderDocumentState } from "./reader-document.ts";
+import { corpusBase, imagesBase, imagesInstalled } from "./sections.ts";
+import { articleDocument, type OmniaArticle, type ReaderResource } from "./article-document.ts";
 
 export function createReaderHost(
-  webview: HtmlView,
+  view: {
+    readonly article: MarkdownView;
+    setResources(state: ReadonlyMap<string, ReaderResource>): void;
+  },
   hooks: {
-    lookup: (word: string) => Promise<{ html: string } | null>;
+    lookup: (word: string) => Promise<{ title: string; html: string } | null>;
     isCurrent: (token: number) => boolean;
     activeKey: () => string;
     isHome: () => boolean;
   },
 ) {
-  let active: ReaderDocumentState | null = null;
+  let active: OmniaArticle | null = null;
+  let popover: PopoverHandle | null = null;
 
-  const publish = (document: ReaderDocumentState): void => {
-    if (active === document) webview.resources([...document.state.values()]);
+  const publish = (document: OmniaArticle): void => {
+    if (active === document) view.setResources(new Map(document.state));
   };
 
-  const setResource = (document: ReaderDocumentState, resource: HtmlDocumentResource): void => {
-    document.state.set(resource.key, resource);
+  const setResource = (document: OmniaArticle, key: string, resource: ReaderResource): void => {
+    document.state.set(key, resource);
     publish(document);
   };
 
-  const current = (token: number, document: ReaderDocumentState): boolean =>
+  const current = (token: number, document: OmniaArticle): boolean =>
     active === document && hooks.isCurrent(token);
 
-  async function hydrateNationMedia(token: number, document: ReaderDocumentState): Promise<void> {
+  const load = (token: number, document: OmniaArticle, key: string, path: string): void => {
+    void readURL(path).then(
+      (source) => {
+        if (!current(token, document)) return;
+        setResource(document, key, source ? { state: "ready", source } : { state: "missing" });
+      },
+      () => {
+        if (current(token, document)) setResource(document, key, { state: "missing" });
+      },
+    );
+  };
+
+  async function hydrateNationMedia(token: number, document: OmniaArticle): Promise<void> {
     if (!document.nations.length) return;
     let base: string;
     try {
@@ -41,69 +67,30 @@ export function createReaderHost(
       return;
     }
     if (!current(token, document)) return;
-    for (const asset of document.nations) {
-      void readURL(`${base}/nations-media/${asset.path}`).then(
-        (source) => {
-          if (!current(token, document)) return;
-          setResource(
-            document,
-            source
-              ? { key: asset.key, state: "ready", source }
-              : { key: asset.key, state: "missing" },
-          );
-        },
-        () => {
-          if (current(token, document)) {
-            setResource(document, { key: asset.key, state: "missing" });
-          }
-        },
-      );
-    }
+    for (const asset of document.nations)
+      load(token, document, asset.key, `${base}/nations-media/${asset.path}`);
   }
 
   async function hydrateFiguresFromBase(
     token: number,
-    document: ReaderDocumentState,
+    document: OmniaArticle,
     base: string,
   ): Promise<void> {
     if (!current(token, document)) return;
-    if (document.figureNoticeKey) {
-      setResource(document, { key: document.figureNoticeKey, state: "hidden" });
-    }
+    if (document.figureNoticeKey)
+      setResource(document, document.figureNoticeKey, { state: "hidden" });
     const directory = hooks.activeKey();
-    for (const asset of document.figures) {
-      void readURL(`${base}/${directory}/${asset.path}`).then(
-        (source) => {
-          if (!current(token, document)) return;
-          setResource(
-            document,
-            source
-              ? { key: asset.key, state: "ready", source }
-              : { key: asset.key, state: "missing" },
-          );
-        },
-        () => {
-          if (current(token, document)) {
-            setResource(document, { key: asset.key, state: "missing" });
-          }
-        },
-      );
-    }
+    for (const asset of document.figures)
+      load(token, document, asset.key, `${base}/${directory}/${asset.path}`);
   }
 
-  async function hydrateFigures(token: number, document: ReaderDocumentState): Promise<void> {
+  async function hydrateFigures(token: number, document: OmniaArticle): Promise<void> {
     if (!document.figures.length) return;
     if (!(await imagesInstalled())) {
       if (!current(token, document)) return;
-      for (const asset of document.figures) {
-        document.state.set(asset.key, { key: asset.key, state: "hidden" });
-      }
-      if (document.figureNoticeKey) {
-        document.state.set(document.figureNoticeKey, {
-          key: document.figureNoticeKey,
-          state: "ready",
-        });
-      }
+      for (const asset of document.figures) document.state.set(asset.key, { state: "hidden" });
+      if (document.figureNoticeKey)
+        document.state.set(document.figureNoticeKey, { state: "ready" });
       publish(document);
       return;
     }
@@ -119,43 +106,82 @@ export function createReaderHost(
   async function installFigures(token: number): Promise<void> {
     const document = active;
     if (!document?.figureNoticeKey || !current(token, document)) return;
-    setResource(document, {
-      key: document.figureNoticeKey,
-      state: "loading",
-    });
+    setResource(document, document.figureNoticeKey, { state: "loading" });
     let base: string;
     try {
       base = await imagesBase();
     } catch (error) {
       if (!current(token, document)) return;
-      setResource(document, {
-        key: document.figureNoticeKey,
-        state: error instanceof CancelError ? "ready" : "missing",
-      });
+      setResource(
+        document,
+        document.figureNoticeKey,
+        error instanceof CancelError ? { state: "ready" } : { state: "missing" },
+      );
       return;
     }
     await hydrateFiguresFromBase(token, document, base);
   }
 
-  webview.onWordDoubleClick(async ({ word, x, y }) => {
+  function closePopover(): void {
+    popover?.close();
+    popover = null;
+  }
+
+  view.article.onWordDoubleClick(async ({ word, x, y }) => {
     if (hooks.isHome() || !/^[A-Za-z][A-Za-z'-]{1,30}$/.test(word)) return;
     const document = active;
     if (!document) return;
     const result = await hooks.lookup(word);
-    if (active !== document || hooks.isHome()) return;
-    webview.openPopover(
-      `<div class="omnia-defn-pop-content"><div class="omnia-defn-pop-word">${escapeHtml(word)}</div>${
-        result ? result.html : `<p class="omnia-defn">Not in Webster's 1913.</p>`
-      }</div>`,
-      { x, y, width: 280 },
+    const environment = view.article.environment;
+    if (active !== document || hooks.isHome() || !environment) return;
+    closePopover();
+    // Webster's definitions, set tight at 14px like the reader's own.
+    const definition = new MarkdownView({
+      blocks: articleDocument("", result?.html ?? "<p>Not in Webster's 1913.</p>")
+        .document.blocks.slice(1)
+        .map((block) => (block.kind === "paragraph" ? { ...block, spacing: { after: 0 } } : block)),
+    }).look({
+      font: null,
+      size: 14,
+      color: null,
+      tracking: null,
+      lineHeight: 1.5,
+      maxWidth: null,
+      measure: null,
+      padX: 0,
+      padY: 0,
+    });
+    const content = new Box()
+      .flexCol()
+      .items("stretch")
+      .w(280)
+      .maxH(260)
+      .scrollY()
+      .padY(10)
+      .padX(12)
+      .bg(windowColor())
+      .border(foregroundColor(0.4))
+      .shadow(foregroundColor(0.25), 2, 2, 0)
+      .selectable()
+      .child(new Label(word).weight("bold").size(16).mB(4).color(accentColor()))
+      .child(definition);
+    popover = openPopover(
+      {
+        anchor: { left: x, top: y, right: x, bottom: y + 14 },
+        content,
+        onDismiss: () => {
+          popover = null;
+        },
+      },
+      environment,
     );
   });
 
   return {
-    prepareEntry(source: string): ReaderDocumentState {
-      return prepareReaderDocument(source);
+    prepareEntry(title: string, source: string): OmniaArticle {
+      return articleDocument(title, source);
     },
-    hydrateEntry(token: number, document: ReaderDocumentState): void {
+    hydrateEntry(token: number, document: OmniaArticle): void {
       active = document;
       void hydrateFigures(token, active);
       void hydrateNationMedia(token, active);
@@ -163,13 +189,11 @@ export function createReaderHost(
     installFigures,
     clearEntry(): void {
       active = null;
-      webview.closePopover();
+      closePopover();
     },
-    closePopover(): void {
-      webview.closePopover();
-    },
+    closePopover,
     hasPopover(): boolean {
-      return webview.hasPopover();
+      return popover !== null;
     },
   };
 }

@@ -1498,7 +1498,8 @@ export interface InteractionState {
   readonly imageLoad?: boolean;
   readonly imageError?: boolean;
   readonly htmlIntent?: boolean;
-  readonly htmlWord?: boolean;
+  /** Report the word under a double-click (any text widget). */
+  readonly word?: boolean;
   readonly htmlPopoverDismiss?: boolean;
   readonly richTextInput?: boolean;
   readonly richTextPaste?: boolean;
@@ -1920,7 +1921,7 @@ export type WidgetEvent =
       readonly intent: { readonly name: string; readonly value: string };
     }
   | {
-      readonly type: "html-word";
+      readonly type: "word";
       readonly id: WidgetId;
       readonly word: string;
       readonly x: number;

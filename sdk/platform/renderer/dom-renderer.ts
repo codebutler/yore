@@ -5,6 +5,7 @@ import { cssCursor } from "./css-cursor.ts";
 import { WINDOW_BODY_LAYOUT } from "./frame-defaults.ts";
 import { domFontFamily } from "./dom-fonts.ts";
 import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
+import { documentHtml, readDocument } from "./rich-text-document.ts";
 import { MONO_FONT_STACK } from "../font-assets.ts";
 import { themeChannelVar } from "./theme-channel.ts";
 import { cssColor as color } from "./css-color.ts";
@@ -4091,6 +4092,13 @@ function richTextCommand(
     case "set-html":
       surface.setHtml(action.html);
       return { type: "none" };
+    case "set-document":
+      surface.setHtml(documentHtml(action.blocks));
+      return { type: "none" };
+    case "read-document": {
+      const body = new DOMParser().parseFromString(surface.getHtml(), "text/html").body;
+      return { type: "rich-text", result: { type: "document", value: readDocument(body) } };
+    }
     case "read-offset-text":
       return {
         type: "rich-text",
@@ -4672,9 +4680,12 @@ function installEventRouting(
   });
   listen(tree, root, "dblclick", (nativeEvent) => {
     const event = nativeEvent as MouseEvent;
-    const target = interactionAttachment(tree, event, "htmlWord");
-    if (!target?.documentRoot) return;
-    const rootSelection = target.documentRoot as ShadowRoot & {
+    const target = interactionAttachment(tree, event, "word");
+    if (!target) return;
+    // The browser has selected the word by now; read it from the shadow
+    // root that holds the text when the point lookup cannot see into it.
+    const holder = event.composedPath().find((value) => value instanceof Node) as Node | undefined;
+    const rootSelection = (target.documentRoot ?? holder?.getRootNode()) as ShadowRoot & {
       getSelection?: () => Selection | null;
     };
     const word =
@@ -4685,7 +4696,7 @@ function installEventRouting(
     respond(
       event,
       tree.events({
-        type: "html-word",
+        type: "word",
         id: target.id,
         word,
         x: event.clientX,

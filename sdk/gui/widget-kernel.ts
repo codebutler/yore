@@ -384,7 +384,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "file-drag-prepare" || type === "file-drag-start" || type === "file-drag-end")
     return "fileDragSource";
   if (type === "html-intent") return "htmlIntent";
-  if (type === "html-word") return "htmlWord";
+  if (type === "word") return "word";
   if (type === "html-popover-dismiss") return "htmlPopoverDismiss";
   if (type === "engine-surface-status") return "engineSurfaceStatus";
   if (type === "engine-surface-location") return "engineSurfaceLocation";
@@ -660,11 +660,11 @@ export class WidgetNode {
     return this.#on("html-intent", handler, phase);
   }
 
-  onHtmlWordEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "html-word" }>>,
+  onWordEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "word" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
-    return this.#on("html-word", handler, phase);
+    return this.#on("word", handler, phase);
   }
 
   onHtmlPopoverDismissEvent(

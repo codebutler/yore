@@ -238,6 +238,7 @@ export {
   type Block,
   type ListItem,
   type ColumnAlign,
+  type BlockSpacing,
   type StyledDocument,
 } from "./styled-document.ts";
 export {
@@ -321,7 +322,6 @@ export {
   type HtmlDocumentPopover,
   type HtmlDocumentResource,
   type HtmlIntent,
-  type HtmlWord,
 } from "./internal/widgets/html-view.ts";
 export { Bold } from "./internal/widgets/bold.ts";
 export { Sidebar, type SidebarGroup, type SidebarItemSpec } from "./internal/widgets/sidebar.ts";
@@ -353,6 +353,7 @@ export {
   warningColor,
   windowColor,
   type ContextPressSample,
+  type WordSample,
   type DragSample,
   type HoverSample,
   type KeyStrokeSample,

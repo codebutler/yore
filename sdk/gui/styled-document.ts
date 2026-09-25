@@ -21,10 +21,22 @@ export interface ListItem {
   readonly checked?: boolean;
 }
 
+/** Space around a paragraph or heading, in pixels, when it differs from the
+ *  document look's (a word processor's "space before/after"). */
+export interface BlockSpacing {
+  readonly before?: number;
+  readonly after?: number;
+}
+
 /** One block of a styled document. */
 export type Block =
-  | { readonly kind: "paragraph"; readonly text: Run }
-  | { readonly kind: "heading"; readonly level: 1 | 2 | 3 | 4 | 5 | 6; readonly text: Run }
+  | { readonly kind: "paragraph"; readonly text: Run; readonly spacing?: BlockSpacing }
+  | {
+      readonly kind: "heading";
+      readonly level: 1 | 2 | 3 | 4 | 5 | 6;
+      readonly text: Run;
+      readonly spacing?: BlockSpacing;
+    }
   | {
       readonly kind: "list";
       readonly ordered: boolean;

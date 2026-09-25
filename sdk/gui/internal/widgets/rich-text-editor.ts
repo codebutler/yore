@@ -1,5 +1,7 @@
 // Renderer-owned rich-text capability widget (#950).
 
+import type { StyledDocument } from "../../styled-document.ts";
+import { fromRichTextBlocks, toRichTextBlocks } from "../document-blocks.ts";
 import type {
   Rect,
   WidgetEvent,
@@ -78,6 +80,19 @@ export class RichTextEditor extends Widget {
 
   setHtml(html: string): this {
     return this.#write({ type: "set-html", html });
+  }
+
+  /** The content as a styled document (runs, headings, lists, quotes, code,
+   *  tables). Images and embeds have no styled-document form yet. */
+  getDocument(): StyledDocument {
+    const result = this.#result({ type: "read-document" });
+    if (result.type !== "document") throw new Error("renderer returned no rich-text document");
+    return fromRichTextBlocks(result.value);
+  }
+
+  /** Replace the content with a styled document (markdownDocument(src)…). */
+  setDocument(document: StyledDocument): this {
+    return this.#write({ type: "set-document", blocks: toRichTextBlocks(document.blocks) });
   }
 
   getText(): string {

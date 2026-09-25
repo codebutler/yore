@@ -38,9 +38,16 @@ import { accentColor, foregroundColor, type Widget } from "./widget.ts";
 
 /** How a document looks. Every length is CSS pixels. */
 export interface DocumentLook {
-  readonly font: RunFont;
-  readonly size: number;
+  /** The body face; null keeps the host's. */
+  readonly font: RunFont | null;
+  /** The body size; null keeps the host's (headings and code then scale
+   *  from `size` fallbacks of 16). */
+  readonly size: number | null;
   readonly lineHeight: number;
+  /** The text colour; null keeps the host's. */
+  readonly color: ThemeColor | null;
+  /** Letter spacing in em; null keeps the host's. */
+  readonly tracking: number | null;
   /** The widest the whole document gets, padding included; null for the
    *  full width. */
   readonly maxWidth: number | null;
@@ -52,7 +59,8 @@ export interface DocumentLook {
   readonly headingColor: ThemeColor | null;
   /** h1…h6 sizes. */
   readonly headingSizes: readonly [number, number, number, number, number, number];
-  readonly headingTracking: number;
+  /** Heading letter spacing in em; null keeps the body's. */
+  readonly headingTracking: number | null;
   /** Space under h1–h3 and under h4–h6. */
   readonly headingGap: readonly [number, number];
   /** A rule under h1 (a reader's title). */
@@ -63,6 +71,13 @@ export interface DocumentLook {
   readonly itemGap: number;
   /** A list's indent (the marker sits inside it). */
   readonly listIndent: number;
+  /** Space between list items. */
+  readonly itemSpacing: number;
+  /** A list item's line height; null keeps the body's. */
+  readonly itemLineHeight: number | null;
+  /** A callout's padding: top, right, bottom, left (the left includes a
+   *  list's marker indent). */
+  readonly calloutPad: readonly [number, number, number, number];
 }
 
 /** The desktop's document look: Help's articles. */
@@ -70,6 +85,8 @@ export const DOCUMENT_LOOK: DocumentLook = {
   font: "prose",
   size: 16,
   lineHeight: 1.55,
+  color: { token: "foreground", opacity: 1 },
+  tracking: 0,
   // 680px of text inside 40px of padding each side.
   maxWidth: 760,
   measure: null,
@@ -84,6 +101,9 @@ export const DOCUMENT_LOOK: DocumentLook = {
   blockGap: 14,
   itemGap: 4,
   listIndent: 28,
+  itemSpacing: 4,
+  itemLineHeight: null,
+  calloutPad: [10, 14, 10, 42],
 };
 
 /** The state of a resource-keyed image (`MarkdownView.resources`). */
@@ -108,6 +128,7 @@ export class MarkdownView extends Box {
   #document: StyledDocument = { blocks: [] };
   #resources: ReadonlyMap<string, DocumentResource> = new Map();
   #embed: ((key: string) => Widget | null) | null = null;
+  #embedded = new Set<Widget>();
   /** Rebuilt images, by resource key, so a resource change patches in place. */
   #images = new Map<string, { image: Image; frame: Box; missing: Label | null }[]>();
 
@@ -155,21 +176,52 @@ export class MarkdownView extends Box {
 
   #applyLook(): void {
     const look = this.#look;
-    typeface(this, look.font)
-      .size(look.size)
-      .lineHeight(look.lineHeight)
-      .letterSpacing(0)
-      .color(foregroundColor())
-      .padX(look.padX)
-      .padY(look.padY);
+    if (look.font) typeface(this, look.font);
+    if (look.tracking !== null) this.letterSpacing(look.tracking);
+    if (look.size !== null) this.size(look.size);
+    if (look.color) this.color(look.color);
+    this.lineHeight(look.lineHeight).padX(look.padX).padY(look.padY);
     if (look.maxWidth !== null) this.maxW(look.maxWidth);
   }
 
   #rebuild(): void {
+    // Embeds are the host's widgets: take them out before the old blocks
+    // are disposed, so a rebuild moves them rather than destroying them.
+    for (const widget of this.#embedded) widget.parent?.remove(widget);
+    this.#embedded.clear();
     const old = this.childNodes.slice();
     this.#images.clear();
-    this.replaceChildren(this.#blocks(this.#document.blocks, "body"));
+    this.replaceChildren(this.#body(this.#document.blocks));
     for (const child of old) child.dispose();
+  }
+
+  /** The top level: floating images take a column on the right, beside the
+   *  blocks that follow them. (Text does not flow back under a float once
+   *  it ends — the one way this differs from a browser's float.) */
+  #body(blocks: readonly Block[]): Widget[] {
+    const first = blocks.findIndex((block) => block.kind === "image" && block.float);
+    if (first < 0) return this.#blocks(blocks, "body");
+    let end = first;
+    while (end < blocks.length) {
+      const block = blocks[end];
+      if (block.kind !== "image" || !block.float) break;
+      end++;
+    }
+    const side = new Box().flexCol().items("stretch").gap(8).flexNone().mL(16).mB(12);
+    for (const block of blocks.slice(first, end)) {
+      if (block.kind !== "image") continue;
+      side.child(this.#image(block));
+    }
+    const main = new Box()
+      .flexCol()
+      .items("stretch")
+      .grow()
+      .minW(0)
+      .children(this.#blocks(blocks.slice(end), "body"));
+    return [
+      ...this.#blocks(blocks.slice(0, first), "body"),
+      new Box().flexRow().items("start").minW(0).child(main).child(side),
+    ];
   }
 
   /** Widgets for blocks, with block spacing. `context` says where they sit:
@@ -185,11 +237,19 @@ export class MarkdownView extends Box {
       const built = this.#block(block, context);
       if (!built) return;
       let { widget, below } = built;
-      if (block.kind === "rule") {
-        // A rule's 20px above collapses with the space the previous block left.
-        const before = out.at(-1)?.below ?? 0;
-        widget.mT(Math.max(0, 20 - before));
-      }
+      // Space above collapses with the space the previous block left.
+      const above =
+        block.kind === "rule"
+          ? 20
+          : block.kind === "paragraph" || block.kind === "heading"
+            ? (block.spacing?.before ?? 0)
+            : 0;
+      if (above) widget.mT(Math.max(0, above - (out.at(-1)?.below ?? 0)));
+      if (
+        (block.kind === "paragraph" || block.kind === "heading") &&
+        block.spacing?.after !== undefined
+      )
+        below = block.spacing.after;
       if (context === "tight" && block.kind === "paragraph") below = 0;
       // A list item's last block: its space collapses into the item's (a
       // loose item keeps its paragraph space, except the list's last item,
@@ -220,8 +280,8 @@ export class MarkdownView extends Box {
         const index = block.level - 1;
         const heading = this.#text(new Heading(block.level), block.text)
           .size(look.headingSizes[index])
-          .weight("bold")
-          .letterSpacing(look.headingTracking);
+          .weight("bold");
+        if (look.headingTracking !== null) heading.letterSpacing(look.headingTracking);
         if (look.headingFont) typeface(heading, look.headingFont);
         if (look.headingColor) heading.color(look.headingColor);
         if (block.level === 6) heading.opacity(0.8);
@@ -239,10 +299,10 @@ export class MarkdownView extends Box {
         return {
           widget: typeface(new CodeBlock(block.text), "code")
             .pre()
-            .size(look.size * 0.88)
+            .size((look.size ?? 16) * 0.88)
             // The block's own body-text line box sets the spacing (the code
             // is smaller than the line it sits on).
-            .lineHeight({ unit: "px", value: look.size * look.lineHeight })
+            .lineHeight({ unit: "px", value: (look.size ?? 16) * look.lineHeight })
             .bg(accentColor(0.08))
             .rounded(4)
             .padY(12)
@@ -253,9 +313,16 @@ export class MarkdownView extends Box {
         };
       case "quote": {
         const box = new Box().flexCol().items("stretch").minW(0);
-        if (block.callout)
-          box.bg(accentColor(0.07)).borderLeft(accentColor(0.5), 3).padY(10).padX(14);
-        else box.borderLeft(accentColor(0.5), 3).padY(2).padX(16).color(foregroundColor(0.8));
+        if (block.callout) {
+          const [top, right, bottom, left] = look.calloutPad;
+          box
+            .bg(accentColor(0.07))
+            .borderLeft(accentColor(0.5), 3)
+            .padT(top)
+            .padR(right)
+            .padB(bottom)
+            .padL(Math.max(0, left - look.listIndent));
+        } else box.borderLeft(accentColor(0.5), 3).padY(2).padX(16).color(foregroundColor(0.8));
         if (look.measure !== null) box.maxW(look.measure);
         for (const widget of this.#blocks(block.blocks, "quote")) box.child(widget);
         return { widget: box, below: look.blockGap };
@@ -271,6 +338,7 @@ export class MarkdownView extends Box {
         return { widget: this.#image(block), below: look.blockGap };
       case "embed": {
         const widget = this.#embed?.(block.key) ?? null;
+        if (widget) this.#embedded.add(widget);
         return widget ? { widget, below: 0 } : null;
       }
     }
@@ -284,15 +352,21 @@ export class MarkdownView extends Box {
       // The marker sits in the indent, its right edge a space short of the
       // text, like a list's outside marker. Discs and squares are shapes,
       // centred on the first line.
-      const line = look.size * look.lineHeight;
-      const dot = Math.round(look.size * 0.36);
+      const line = (look.size ?? 16) * look.lineHeight;
+      const dot = Math.round((look.size ?? 16) * 0.36);
       const marker = new Box()
         .flexNone()
         .w(look.listIndent)
         .flexRow()
         .items("start")
         .justify("end")
-        .padR(item.checked !== undefined ? 4 : block.ordered ? 5 : Math.round(look.size * 0.9));
+        .padR(
+          item.checked !== undefined
+            ? 4
+            : block.ordered
+              ? 5
+              : Math.min(Math.round((look.size ?? 16) * 0.9), look.listIndent - dot),
+        );
       if (item.checked !== undefined) {
         marker.child(new Checkbox(undefined, item.checked).disabled());
       } else if (block.ordered) {
@@ -311,9 +385,9 @@ export class MarkdownView extends Box {
       const context = block.loose ? "loose" : "tight";
       for (const widget of this.#blocks(item.blocks, context, index === last)) body.child(widget);
       const row = new Box().flexRow().items("start").minW(0).child(marker).child(body);
-      // Each item's 4px; a loose item's paragraph space absorbs it, and the
-      // list's own space absorbs the last item's.
-      if (index < last && !block.loose) row.mB(look.itemGap);
+      // Space between items; a loose item's paragraph space absorbs it.
+      if (index < last && !block.loose) row.mB(look.itemSpacing);
+      if (look.itemLineHeight !== null) row.lineHeight(look.itemLineHeight);
       list.child(row);
     });
     return list;
@@ -344,7 +418,7 @@ export class MarkdownView extends Box {
     }
     return new Table()
       .borderCollapse()
-      .size(this.#look.size * 0.95)
+      .size((this.#look.size ?? 16) * 0.95)
       .alignSelf("start")
       .child(new TableHead().child(head))
       .child(body);

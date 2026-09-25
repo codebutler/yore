@@ -870,7 +870,12 @@ export function create() {
       parent,
       signal: proc.signal,
     });
+    // Killed or quit with the dialog up: it closes unanswered, so nothing
+    // after the await runs — the view goes with the process instead.
+    const disposeView = () => view.dispose();
+    proc.signal.addEventListener("abort", disposeView, { once: true });
     const answer = await dialog;
+    proc.signal.removeEventListener("abort", disposeView);
     const choice = view.choice();
     view.dispose();
     saveSettings({ ...settings.get(), showNewProjectDialog: view.showAtStartup() });

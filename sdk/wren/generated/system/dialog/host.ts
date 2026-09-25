@@ -54,9 +54,9 @@ export const bindings: readonly ServiceBinding[] = [
       });
       return nul(r);
     },
-    progress: (a, _c) => {
+    progress: (a, c) => {
       const r = M.progressDialog(
-        compact(a.options),
+        { ...compact(a.options), signal: c.signal },
         ((f) =>
           f == null
             ? undefined
@@ -80,11 +80,11 @@ export const bindings: readonly ServiceBinding[] = [
       return nul(r);
     },
     openFile: async (a, c) => {
-      const r = await M.openFileDialog({ ...compact(a.opts), parent: c.window });
+      const r = await M.openFileDialog({ ...compact(a.opts), parent: c.window, signal: c.signal });
       return nul(r);
     },
     saveFile: async (a, c) => {
-      const r = await M.saveFileDialog({ ...compact(a.opts), parent: c.window });
+      const r = await M.saveFileDialog({ ...compact(a.opts), parent: c.window, signal: c.signal });
       return nul(r);
     },
   }),

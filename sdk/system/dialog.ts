@@ -520,7 +520,9 @@ export function alertDialog(message: string, opts: MessageDialogOptions = {}): P
   // system voice. The module reads its own prefs and no-ops when disabled;
   // dynamic import keeps the tts service out of the dialog path until an
   // alert actually fires. Passing `p` cancels the announcement on dismiss.
-  import("./speech/internal/alerts.ts").then((m) => m.announceAlert(message, p)).catch(() => {});
+  import("./speech/internal/alerts.ts")
+    .then((m) => m.announceAlert(message, p, opts.signal))
+    .catch(() => {});
   return p.then(() => undefined);
 }
 
@@ -879,6 +881,9 @@ export interface ProgressDialogOptions {
   message?: string;
   /** The cancel button's label (default "Cancel"). */
   cancelLabel?: string;
+  /** The owner's lifetime: when it aborts the window closes without calling
+   *  onCancel (the work it tracked went with its owner). */
+  signal?: AbortSignal;
 }
 
 /**
@@ -900,7 +905,7 @@ export interface ProgressDialogOptions {
  * @wren-callback onCancel once
  */
 export function progressDialog(
-  { title, message = "", cancelLabel }: ProgressDialogOptions = {},
+  { title, message = "", cancelLabel, signal }: ProgressDialogOptions = {},
   onCancel?: () => void,
 ): ProgressDialog {
   let settled = false;
@@ -925,6 +930,8 @@ export function progressDialog(
     teardown();
     onCancel?.();
   }
+  if (signal?.aborted) teardown();
+  else signal?.addEventListener("abort", teardown, { once: true });
 
   Promise.all([import("./windows/mount.ts"), import("./windows.ts"), loadToolkit()]).then(
     ([{ mountWindow }, { destroyWindowGroup }, tk]) => {

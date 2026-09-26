@@ -3,9 +3,8 @@
 // the same ones the prelude emits and the runtime dispatches. Pure,
 // bun-tested, no DOM/VFS at load.
 //
-// One page per class a program names: the Form, every control type, Menu,
-// and the library (the Event family, Program, Printer, PrintDocument,
-// Screen). A page lists every member — inherited ones too,
+// One page per class a program names: every control type, Menu, and the
+// Event family (Printer, Program and Screen are the API Reference's now). A page lists every member — inherited ones too,
 // since a page is the whole class a program uses — and, for a form, a
 // control or a menu item, its events as the handlers they are written as
 // (`button1_Click(e)`).
@@ -20,9 +19,7 @@ import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { eventSpecs } from "./controls/types.ts";
 import { nameStem } from "./form-model.ts";
 import { DragEvent, Event } from "./model/events.ts";
-import { Program, Screen } from "./model/library.ts";
 import { Menu } from "./model/menu.ts";
-import { PrintDocument, Printer } from "./model/printer.ts";
 
 export type ModelClass = ObjectModelClass;
 export type ModelMember = ObjectModelMember;
@@ -67,7 +64,7 @@ export function menuClass(): ModelClass {
 }
 
 /** The library classes, in Help's order. */
-const LIBRARY = [Event, Program, Printer, PrintDocument, Screen, DragEvent];
+const LIBRARY = [Event, DragEvent];
 
 export function libraryClasses(): ModelClass[] {
   return LIBRARY.map((desc) => bindingObjectModel(desc, { group: "library" }));

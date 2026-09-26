@@ -7,9 +7,6 @@
 //                  controls, without grid, handles or overlays), the code and
 //                  the form as text (monospace listings that wrap at the page
 //                  edge).
-//   printerPages   the run-time Printer's document: one block per page, one
-//                  line per `Printer.print`, each in the font it was printed
-//                  with (the controls' own Font mapping, controls/appearance).
 //
 // A page break is a fragmentation hint on a child in BLOCK flow, so every
 // section and page is a plain (block) Box; only the form image's own row is
@@ -19,7 +16,6 @@ import {
   Box,
   CodeBlock,
   Heading,
-  Label,
   WindowFramePreview,
   foregroundColor as fg,
   signal,
@@ -27,14 +23,13 @@ import {
   type Widget,
 } from "../../gui/toolkit.ts";
 import { colorPaintOf } from "./controls/appearance.ts";
-import { Font } from "../../std/font.ts";
 import { controlType, type AnyControlInstance } from "./controls/registry.ts";
 import { pointLabels } from "./label-targets.ts";
 import { formFrameLook } from "./form-chrome.ts";
 import { flowOfControl, parentMap, type ControlSpec, type FormDoc } from "./form-model.ts";
 import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
 import { modesOf, realizedModes } from "./layout.ts";
-import { formAsText, type PrintWhat, type PrinterDoc } from "./print-model.ts";
+import { formAsText, type PrintWhat } from "./print-model.ts";
 
 function heading(text: string): Heading {
   return new Heading(2, text).size(16).weight(700).m(0).mB(8);
@@ -128,20 +123,4 @@ function formSections(doc: FormDoc, what: PrintWhat, projectName: string): Widge
       new Box().children([heading(`${projectName} — ${name} (Text)`), listing(formAsText(doc))]),
     );
   return sections;
-}
-
-/** The Printer's document, page by page. An empty line keeps its height. */
-export function printerPages(doc: PrinterDoc): Widget {
-  const pages = doc.pages.map((lines, index) => {
-    const page = new Box();
-    if (index) page.pageBreakBefore();
-    for (const line of lines) {
-      const row = new Label(line.text === "" ? " " : line.text).preWrap();
-      const { fontName, fontSize, fontBold, fontItalic, fontUnderline } = line.font;
-      row.font(new Font(fontName, fontSize, fontBold, fontItalic, fontUnderline));
-      page.child(row);
-    }
-    return page;
-  });
-  return new Box().color(fg()).children(pages);
 }

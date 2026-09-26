@@ -534,7 +534,7 @@ export const Widget = defineClass("Widget", {
       { fluent: true },
     ),
     weight: method(
-      { value: t.oneOf(t.enum(["bold", "normal", "medium"]), t.num) },
+      { value: t.oneOf(t.enum(["normal", "bold", "medium"]), t.num) },
       t.void,
       'Sets the text weight: "normal", "medium", "bold" or a number (100 to 900).',
       { fluent: true },

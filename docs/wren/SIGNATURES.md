@@ -34,6 +34,36 @@ What a Form's Load event carries.
 What a Form's Unload event carries.
 
 
+## Printer (service, import "gui/printer")
+
+Prints documents built in code, line by line and page by page, from the program's window.
+
+- `static print(_)` → `gui/printer.Printer.print` — `print(doc: PrintDocument)`. Prints `doc` from the program's window, on that window's page setup unless `options` says otherwise. A document with nothing on it prints nothing.
+- `static print(_,_)` → `gui/printer.Printer.print` — `print(doc: PrintDocument, options: {orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}?)`. Prints `doc` from the program's window, on that window's page setup unless `options` says otherwise. A document with nothing on it prints nothing.
+
+## PrintDocument (class, import "gui/printer")
+
+A document to print, built in code with no printing in between: lines on pages, each line in the Font set when it was added.
+
+- `static new()` (Wren) — `new()`. An empty document: one page, the default 14-pixel Font.
+- `toString` → `gui/printer.PrintDocument.toString` — `toString: string (read-only)`. The document, as text: how many pages it has.
+- `font` (Wren) — `font: Font`. Sets the Font the next lines are added in.
+- `font=(_)` (Wren) — `font=(value: Font)`. Sets the Font the next lines are added in.
+- `pageCount` → `gui/printer.PrintDocument.pageCount` — `pageCount: int (read-only)`. How many pages the document has so far.
+- `font(_)` → `gui/printer.PrintDocument.font` — `font(value: Font)`. Sets the Font the next lines are added in.
+- `getFont()` → `gui/printer.PrintDocument.getFont` — `getFont() → Font`. The Font the next lines are added in.
+- `line()` → `gui/printer.PrintDocument.line` — `line()`. Adds one line: any value, as text. A "\n" inside starts another line; `line()` adds a blank one.
+- `line(_)` → `gui/printer.PrintDocument.line` — `line(text: text?)`. Adds one line: any value, as text. A "\n" inside starts another line; `line()` adds a blank one.
+- `pageBreak()` → `gui/printer.PrintDocument.pageBreak` — `pageBreak()`. Starts the next page.
+- `pages()` → `gui/printer.PrintDocument.pages` — `pages() → List<List<PrintLine>>`. The document so far: each page's lines.
+
+## PrintLine (value, import "gui/printer")
+
+One line of a PrintDocument: its text and the Font it prints in.
+
+- `text` — `text: string`. The line's text.
+- `font` — `font: Font`. The Font it prints in.
+
 ## AxisSizing (value, import "gui/sizing")
 
 How one axis of a widget is sized: fixed (a size), hug (its content's size) or fill (its container's space), with optional min and max.
@@ -300,7 +330,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `bindBackground(_)` (Wren) — `bindBackground(signal: any)`. Follows a signal with the background colour.
 - `bindForeground(_)` (Wren) — `bindForeground(signal: any)`. Follows a signal with the text colour.
 - `size(_)` → `gui/toolkit.Widget.size` — `size(value: string | num | Length)`. Sets the text size: pixels, a Length, or "inherit".
-- `weight(_)` → `gui/toolkit.Widget.weight` — `weight(value: "bold" | "normal" | "medium" | num)`. Sets the text weight: "normal", "medium", "bold" or a number (100 to 900).
+- `weight(_)` → `gui/toolkit.Widget.weight` — `weight(value: "normal" | "bold" | "medium" | num)`. Sets the text weight: "normal", "medium", "bold" or a number (100 to 900).
 - `bindWeight(_)` (Wren) — `bindWeight(signal: any)`. Follows a signal with the text weight.
 - `mono()` → `gui/toolkit.Widget.mono` — `mono()`. The system monospace face, untracked: the desktop's inherited letter-spacing would break column alignment and makes the browser drop the font's contextual alternates (Monaspace's texture healing). A `.letterSpacing()` after this still applies.
 - `codeFont()` → `gui/toolkit.Widget.codeFont` — `codeFont()`. `mono()` for program text; the same face and tracking.
@@ -696,17 +726,17 @@ A line across the widget's box: horizontal, vertical, or diagonal down (top left
 A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or square — with a fill and an outline. The square kinds are centred in the widget's box; the outline is drawn inside it.
 
 - `static new()` (Wren) — `new()`. Makes a shape of that figure (a rectangle by default).
-- `static new(_)` (Wren) — `new(figure: ("rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")?)`. Makes a shape of that figure (a rectangle by default).
-- `figure` (Wren) — `figure: "rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare"`. Sets the figure drawn.
-- `figure=(_)` (Wren) — `figure=(value: "rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")`. Sets the figure drawn.
+- `static new(_)` (Wren) — `new(figure: ("square" | "rectangle" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")?)`. Makes a shape of that figure (a rectangle by default).
+- `figure` (Wren) — `figure: "square" | "rectangle" | "oval" | "circle" | "roundedRectangle" | "roundedSquare"`. Sets the figure drawn.
+- `figure=(_)` (Wren) — `figure=(value: "square" | "rectangle" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")`. Sets the figure drawn.
 - `fillColor` (Wren) — `fillColor: Color?`. Fills the inside with a colour (null: the inside stays transparent).
 - `fillColor=(_)` (Wren) — `fillColor=(value: Color?)`. Fills the inside with a colour (null: the inside stays transparent).
 - `strokeColor` (Wren) — `strokeColor: Color?`. Sets the outline's colour (null: no outline).
 - `strokeColor=(_)` (Wren) — `strokeColor=(value: Color?)`. Sets the outline's colour (null: no outline).
 - `strokeWidth` (Wren) — `strokeWidth: num`. Sets the outline's width, in pixels (at least 1).
 - `strokeWidth=(_)` (Wren) — `strokeWidth=(value: num)`. Sets the outline's width, in pixels (at least 1).
-- `figure(_)` → `gui/toolkit.Shape.figure` — `figure(value: "rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")`. Sets the figure drawn.
-- `getFigure()` → `gui/toolkit.Shape.getFigure` — `getFigure() → "rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare"`. The figure drawn.
+- `figure(_)` → `gui/toolkit.Shape.figure` — `figure(value: "square" | "rectangle" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")`. Sets the figure drawn.
+- `getFigure()` → `gui/toolkit.Shape.getFigure` — `getFigure() → "square" | "rectangle" | "oval" | "circle" | "roundedRectangle" | "roundedSquare"`. The figure drawn.
 - `fillColor()` → `gui/toolkit.Shape.fillColor` — `fillColor()`. Fills the inside with a colour (null: the inside stays transparent).
 - `fillColor(_)` → `gui/toolkit.Shape.fillColor` — `fillColor(value: Color?)`. Fills the inside with a colour (null: the inside stays transparent).
 - `getFillColor()` → `gui/toolkit.Shape.getFillColor` — `getFillColor() → Color?`. The inside's colour, or null when it is transparent.
@@ -776,7 +806,7 @@ A text field for several lines.
 - `rows(_)` → `gui/toolkit.TextArea.rows` — `rows(value: num)`. Sets how many lines tall the area is.
 - `autoGrow()` → `gui/toolkit.TextArea.autoGrow` — `autoGrow()`. Grows the area with its text, up to maxRows lines.
 - `autoGrow(_)` → `gui/toolkit.TextArea.autoGrow` — `autoGrow(maxRows: num?)`. Grows the area with its text, up to maxRows lines.
-- `resizable(_)` → `gui/toolkit.TextArea.resizable` — `resizable(mode: "horizontal" | "vertical" | "none" | "both")`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
+- `resizable(_)` → `gui/toolkit.TextArea.resizable` — `resizable(mode: "none" | "horizontal" | "vertical" | "both")`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
 
 ## Window (class is Widget, import "gui/toolkit")
 
@@ -786,9 +816,15 @@ The semantic application window: the program-facing content root, plus the typed
 - `static new(_)` (Wren) — `new(options: {frame: {name: string, label: string?, labelSuffix: string?, group: string?, groupLead: bool?, independentClose: bool?, mobileClusterSeparator: ("subtle" | "strong")?, minId: string?, dockTo: string?, dockSide: ("top" | "bottom" | "left" | "right")?, dockAlign: ("start" | "center" | "end")?, dockFitHeight: (string | bool)?, dockFitWidth: bool?, noResize: bool?, resizeY: bool?, noClose: bool?, noMinimize: bool?, noMaximize: bool?, noCollapse: bool?, noTitlebar: bool?, dragAnywhere: bool?, noActivate: bool?, noTaskButton: bool?, utility: bool?, compact: bool?, sticky: bool?, alwaysOnTop: bool?, minWidth: (string | num)?, minHeight: (string | num)?, aspectBody: string?, document: bool?, documentIcon: string?, titleMenu: bool?, paper: bool?, mobile: bool?, minimized: bool?, width: num?, height: num?, left: num?, top: num?}}?)`. Makes a window. With no options it is a window built in code: give it a title and content, then `show()` it.
 - `title` (Wren) — `title: string?`. Sets the title in the window's titlebar (null: its name).
 - `title=(_)` (Wren) — `title=(value: string?)`. Sets the title in the window's titlebar (null: its name).
+- `pageSetup` (Wren) — `pageSetup: {orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
+- `pageSetup=(_)` (Wren) — `pageSetup=(value: {orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?})`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
 - `title()` → `gui/toolkit.Window.title` — `title()`. Sets the title in the window's titlebar (null: its name).
 - `title(_)` → `gui/toolkit.Window.title` — `title(value: string?)`. Sets the title in the window's titlebar (null: its name).
 - `getTitle()` → `gui/toolkit.Window.getTitle` — `getTitle() → string`. The title in the window's titlebar.
+- `pageSetup(_)` → `gui/toolkit.Window.pageSetup` — `pageSetup(setup: {orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?})`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
+- `getPageSetup()` → `gui/toolkit.Window.getPageSetup` — `getPageSetup() → PageSetup`. The page prints from this window start from (pageSetup's).
+- `printContent(_)` → `gui/toolkit.Window.printContent` — `printContent(content: WidgetNode)`. Prints `content` without ever showing it — a report, a listing, pages composed only for paper — on this window's page setup. The window must be showing. It keeps the content until the next print.
+- `printContent(_,_)` → `gui/toolkit.Window.printContent` — `printContent(content: WidgetNode, options: {title: string?, orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}?)`. Prints `content` without ever showing it — a report, a listing, pages composed only for paper — on this window's page setup. The window must be showing. It keeps the content until the next print.
 - `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was.
 - `isActive()` → `gui/toolkit.Window.isActive` — `isActive() → bool`. Whether this is the window the user is working in.
 - `isMinimized()` → `gui/toolkit.Window.isMinimized` — `isMinimized() → bool`. Whether the window is minimized to the taskbar.
@@ -1006,6 +1042,13 @@ One entry of a drop-down list: an option (a value and its label) or a header.
 - `trailingIcon` — `trailingIcon: string?`. An icon shown after the label.
 - `header` — `header: string?`. A header's text (a row that cannot be picked).
 
+## PageSetup (value, import "gui/toolkit")
+
+The page a window's prints start from (`Window.pageSetup`).
+
+- `orientation` — `orientation: ("portrait" | "landscape")?`. Portrait (the default) or landscape.
+- `margin` — `margin: ("normal" | "narrow" | "none")?`. The page margin: the browser's normal one, narrow, or none.
+
 ## SliderInputEvent (value, import "gui/toolkit")
 
 What a Slider's Input event carries.
@@ -1202,6 +1245,8 @@ The root of every widget: a node of the retained tree the renderer draws. Its ow
 - `measure()` → `gui/widget-kernel.WidgetNode.measure` — `measure() → Rect`. Where the widget is on the screen and how big, in pixels (it must be on screen).
 - `scrollIntoView()` → `gui/widget-kernel.WidgetNode.scrollIntoView` — `scrollIntoView()`. Scrolls the widget's containers until it shows: "nearest" (the least scrolling), "start", "center" or "end".
 - `scrollIntoView(_)` → `gui/widget-kernel.WidgetNode.scrollIntoView` — `scrollIntoView(block: ("start" | "center" | "end" | "nearest")?)`. Scrolls the widget's containers until it shows: "nearest" (the least scrolling), "start", "center" or "end".
+- `print()` → `gui/widget-kernel.WidgetNode.print` — `print()`. Print this widget and everything under it (roadmap I15).
+- `print(_)` → `gui/widget-kernel.WidgetNode.print` — `print(options: {title: string?, orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}?)`. Print this widget and everything under it (roadmap I15).
 - `dispose()` → `gui/widget-kernel.WidgetNode.dispose` — `dispose()`. Takes the widget off the screen for good and releases what it holds; a disposed widget cannot come back.
 
 ## Color (value, import "std/color")
@@ -1313,6 +1358,18 @@ A timer `Timers.every` or `Timers.after` made: pause it, change its pace, or can
 - `enabled` → `std/timers.TimerHandle.enabled` — `enabled: bool`. false pauses it; true starts it again from now. A cancelled or finished timer reads false.
 - `enabled=(_)` → `std/timers.TimerHandle.enabled=` — `enabled=(value: bool)`. false pauses it; true starts it again from now. A cancelled or finished timer reads false.
 - `cancel()` → `std/timers.TimerHandle.cancel` — `cancel()`. Stops it for good.
+
+## Audio (service, import "system/audio")
+
+The desktop's sound: the master volume every program plays at, mute, and the system beep.
+
+- `static masterVolume()` → `system/audio.Audio.masterVolume` — `masterVolume() → num`. The master volume, from 0 (silent) to 1, whether or not sound is muted.
+- `static isMuted()` → `system/audio.Audio.isMuted` — `isMuted() → bool`. Whether the desktop's sound is muted.
+- `static setMasterVolume(_)` → `system/audio.Audio.setMasterVolume` — `setMasterVolume(v: num)`. Sets the master volume, from 0 (silent) to 1; a value outside is clamped.
+- `static setMuted(_)` → `system/audio.Audio.setMuted` — `setMuted(m: bool)`. Mutes the desktop's sound, or turns it back on.
+- `static beep()` → `system/audio.Audio.beep` — `beep()`. Plays the system beep: a short tone at the master volume (silent when muted).
+- `static beep(_)` → `system/audio.Audio.beep` — `beep(options: {freq: num?, duration: num?, volume: num?, type: ("sine" | "square" | "sawtooth" | "triangle")?, decay: num?}?)`. Plays the system beep: a short tone at the master volume (silent when muted).
+- `static soundFontUrl()` → `system/audio.Audio.soundFontUrl` — `soundFontUrl() → string`. The address of the SoundFont MIDI playback uses (Settings chooses it).
 
 ## Clipboard (service, import "system/clipboard")
 
@@ -1663,6 +1720,21 @@ Keeps a script's own values between runs: small settings, a high score, recent f
 - `static remove(_,_)` → `system/prefs.Prefs.remove` — `remove(app: string, key: string)`. Forgets the value stored under key for app.
 - `static keys(_)` → `system/prefs.Prefs.keys` — `keys(app: string) → List<string>`. The keys app has stored values under, sorted.
 
+## Program (value, import "system/program")
+
+The running program: the one making the call — a Wrench project, a Scribe script, a droplet, a page's server code.
+
+- `static title()` → `system/program.Program.title` — `title() → string`. The program's name: a project's, a script's, a droplet's.
+- `static path()` → `system/program.Program.path` — `path() → string`. The folder the program lives in ("" when it has none).
+- `static end()` → `system/program.Program.end` — `end()`. Ends the program at once. A Wrench program's forms close without their Unload handlers (VB's End); a script stops where it is.
+
+## Screen (service, import "system/screen")
+
+The desktop a program runs on: how big it is.
+
+- `static width()` → `system/screen.Screen.width` — `width() → num`. The desktop's width, in pixels.
+- `static height()` → `system/screen.Screen.height` — `height() → num`. The desktop's height, in pixels.
+
 ## Apps (service, import "system/scripting/apps")
 
 Launches, arranges and controls other apps: the Standard Suite every app answers, and each app's own verbs.
@@ -1780,39 +1852,3 @@ A menu item: one from the Menu Editor (a variable by its name, like a control), 
 - `remove(_)` → `menu.remove` — `remove(item: Menu)`. Takes a Menu out of this item's submenu.
 - `clear()` → `menu.clear` — `clear()`. Empties this item's submenu.
 - `onClick(_)` (Wren) — `onClick(fn: Fn(e))`. The user picked the item (or pressed its shortcut). e.sender is the item, so one handler can serve several. Item.onClick {|e| … } runs after the item's named handler, if it has one; null takes it off.
-
-## Program (service)
-
-The running program. (App is the scripting system's class for other apps, so Wrench's is Program.)
-
-- `static title` → `program.title` — `title: string (read-only)`. The project's name (its file name without .wrench).
-- `static path` → `program.path` — `path: string (read-only)`. The folder the project is saved in.
-- `static end()` → `program.end` — `end()`. Ends the program at once, without Form_Unload (VB6's End).
-- `static beep()` → `program.beep` — `beep()`. Plays the system beep.
-
-## Screen (service)
-
-The desktop the program runs on.
-
-- `static width` → `screen.width` — `width: num (read-only)`. The desktop's width, in pixels.
-- `static height` → `screen.height` — `height: num (read-only)`. The desktop's height, in pixels.
-
-## PrintDocument (value)
-
-A document to print, built in code with no printing in between: var doc = PrintDocument.new(), doc.font = Font.new("serif", 18), doc.line("Invoice"), doc.pageBreak(), then Printer.print(doc). Each line keeps the Font set when it was added.
-
-- `static new()` (Wren) — `new()`. An empty document: one page, the default 14-pixel Font.
-- `font` (Wren) — `font: Font`. The Font the next lines are added in.
-- `font=(_)` (Wren) — `font=(value: Font)`. The Font the next lines are added in.
-- `pageCount` (Wren) — `pageCount: int (read-only)`. How many pages the document has so far.
-- `toString` (Wren) — `toString: string (read-only)`. The document, as text: how many pages it has.
-- `line()` (Wren) — `line()`. Adds one line (any value, as text; a "\n" inside starts another line). line() adds a blank line.
-- `line(_)` (Wren) — `line(text: any? = "")`. Adds one line (any value, as text; a "\n" inside starts another line). line() adds a blank line.
-- `pageBreak()` (Wren) — `pageBreak()`. Starts the next page.
-
-## Printer (service)
-
-Prints a PrintDocument on the page Print Setup chose, unless the options say otherwise.
-
-- `static print(_)` → `printer.print` — `print(doc: PrintDocument)`. Prints doc; options may set orientation and margin. A document with nothing on it prints nothing.
-- `static print(_,_)` → `printer.print` — `print(doc: PrintDocument, options: {orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}?)`. Prints doc; options may set orientation and margin. A document with nothing on it prints nothing.

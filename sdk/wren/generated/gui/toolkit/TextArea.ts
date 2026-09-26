@@ -26,7 +26,7 @@ export const TextArea = defineClass("TextArea", {
       { fluent: true },
     ),
     resizable: method(
-      { mode: t.enum(["horizontal", "vertical", "none", "both"]) },
+      { mode: t.enum(["none", "horizontal", "vertical", "both"]) },
       t.void,
       'Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".',
       { fluent: true },

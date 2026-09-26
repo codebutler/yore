@@ -597,9 +597,10 @@ class Form1 is Form {
 - `Date.now()` is the local date and time (`now.hour`, `now.minute`,
   `now.second`, `year`, `month`, `day`, `weekday`); read it once so the parts
   agree.
-- `Program.title` and `Program.path` name the project; `Program.end()` ends
-  the program at once; `Program.beep()` beeps. `Screen.width` and
-  `Screen.height` are the desktop's size.
+- `Program.title()` and `Program.path()` name the project and
+  `Program.end()` ends the program at once (`import "system/program" for
+  Program`); `Audio.beep()` beeps (`system/audio`); `Screen.width()` and
+  `Screen.height()` are the desktop's size (`system/screen`).
 - **Colours** are `Color` values: `import "std/color" for Color`, then
   `Color.accent` (a theme colour — it follows the desktop's accent and light
   or dark mode), `Color.red`, `Color.rgb(255, 128, 0)`, `Color.hex("#336699")`
@@ -712,7 +713,7 @@ values in bold.
   have a `button1`.
 - **Removing** a form or module asks first, and can't be undone. A project
   keeps at least one form.
-- **Project Properties…** sets the project's **Name** (what `Program.title`
+- **Project Properties…** sets the project's **Name** (what `Program.title()`
   says; blank means the file's name), a **Description**, and the **Startup
   Object**: the form that opens first (the play mark in the Project panel,
   and the toolbar's **Run▾**), or `Main.run()` — a module that declares
@@ -1046,12 +1047,15 @@ note to drag around the form, and a list of dropped files.
   everything Wrench prints, in every window. Paper size is chosen in the
   browser's print dialog.
 - Printouts are always dark on white, whatever the desktop's theme.
-- From code, `this.printForm()` prints the running form's client area as it
-  looks at that moment — typed text and all.
+- From code, `this.print()` prints the running form's client area as it
+  looks at that moment — typed text and all — on Print Setup's page (each
+  form window's page setup; `this.print({"orientation": "landscape"})`
+  overrides it).
 - A **PrintDocument** is built in code, then **`Printer.print(doc)`** sends
-  it in one go:
+  it in one go (both are `import "gui/printer" for Printer, PrintDocument`):
 
   ```wren
+  import "gui/printer" for Printer, PrintDocument
   import "std/font" for Font
 
   var doc = PrintDocument.new()
@@ -1179,7 +1183,7 @@ and shared items, tax and tip, split to the cent; saved and opened with
 `Dialog.saveFile`/`openFile`), **Stopwatch** (`Timers.every`; Enter and
 Escape are its Default and Cancel buttons), **Reaction Test** (key and mouse
 events), **Countdown** (`Dialog.prompt`, `Timers.every`, and `Dialog.show`
-with buttons of its own), **Print Demo** (`this.printForm()` and a two-page
+with buttons of its own), **Print Demo** (`this.print()` and a two-page
 `PrintDocument`) and **Address Book** (two forms and a module: a list, a
 card shown with `showDialog` to add or edit a contact, and the contacts
 saved in Documents so they are there next run), **Analog Clock** (a

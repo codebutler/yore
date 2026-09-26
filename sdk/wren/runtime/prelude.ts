@@ -743,7 +743,7 @@ export const FORM_EVENTS: readonly (EventSpec & { readonly sample: string | null
 /** What every form's run class adds to the toolkit Form it adopts: its
  *  designer id, Wrench's lifecycle (WrenchForm_), and the form-level members
  *  that are Wrench's until they are toolkit API — the controls and Groups
- *  (the designer's), popup (Menu) and printForm (Print Setup's page). */
+ *  (the designer's) and popup (Menu). */
 const FORM_RUN_MEMBERS = [
   "bind_(fid) {",
   "    _fid = fid",
@@ -769,7 +769,6 @@ const FORM_RUN_MEMBERS = [
   "add(control) { WrenchHost_.place_(control, _fid, null) }",
   "add(control, container) { WrenchHost_.place_(control, _fid, container) }",
   "remove(control) { WrenchHost_.place_(control, null, null) }",
-  'printForm() { Host.callJSON("wrench.printForm", _fid) }',
   "popup(menu) { WrenchForm_.popup_(_fid, menu, null, null) }",
   "popup(menu, x) { WrenchForm_.popup_(_fid, menu, x, null) }",
   "popup(menu, x, y) { WrenchForm_.popup_(_fid, menu, x, y) }",

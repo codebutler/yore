@@ -1416,6 +1416,13 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
         o.title(nul(a.value));
       },
       getTitle: (_a, _c) => o.getTitle(),
+      pageSetup: (a, _c) => {
+        o.pageSetup(((r) => ({ ...compact(r) }))(a.setup));
+      },
+      getPageSetup: (_a, _c) => o.getPageSetup(),
+      printContent: (a, _c) => {
+        o.printContent(wrapWidgetNode.unwrap(a.content), ((r) => ({ ...compact(r) }))(a.options));
+      },
       show: (_a, c) => {
         o.show(c.window);
       },

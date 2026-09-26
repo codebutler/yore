@@ -17,7 +17,7 @@ export const Shape = defineClass("Shape", {
     new: ctor(
       {
         figure: t.optional(
-          t.enum(["rectangle", "square", "oval", "circle", "roundedRectangle", "roundedSquare"]),
+          t.enum(["square", "rectangle", "oval", "circle", "roundedRectangle", "roundedSquare"]),
         ),
       },
       "Makes a shape of that figure (a rectangle by default).",
@@ -26,7 +26,7 @@ export const Shape = defineClass("Shape", {
   },
   props: {
     figure: prop(
-      t.enum(["rectangle", "square", "oval", "circle", "roundedRectangle", "roundedSquare"]),
+      t.enum(["square", "rectangle", "oval", "circle", "roundedRectangle", "roundedSquare"]),
       "Sets the figure drawn.",
       { wren: { get: "return this.getFigure()", set: "this.figure(value)" } },
     ),
@@ -46,8 +46,8 @@ export const Shape = defineClass("Shape", {
     figure: method(
       {
         value: t.enum([
-          "rectangle",
           "square",
+          "rectangle",
           "oval",
           "circle",
           "roundedRectangle",
@@ -60,7 +60,7 @@ export const Shape = defineClass("Shape", {
     ),
     getFigure: method(
       {},
-      t.enum(["rectangle", "square", "oval", "circle", "roundedRectangle", "roundedSquare"]),
+      t.enum(["square", "rectangle", "oval", "circle", "roundedRectangle", "roundedSquare"]),
       "The figure drawn.",
     ),
     fillColor: method(

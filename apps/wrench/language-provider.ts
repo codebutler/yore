@@ -287,13 +287,6 @@ export function formRunMembers(): LangMember[] {
       "Takes a control off the form. It keeps its properties and blocks and can be added again.",
     ),
     member(
-      "printForm",
-      "method",
-      [],
-      "printForm()",
-      "Prints the form's client area as it looks now, using Print Setup's page.",
-    ),
-    member(
       "popup",
       "method",
       ["menu"],

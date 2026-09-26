@@ -34,11 +34,21 @@ import type {
   WindowFrameProjectionState,
   WindowFrameTitleEdit,
 } from "../../../platform/renderer/window-frame-contract.ts";
-import type { Rect } from "../../../platform/renderer/types.ts";
+import type { PrintOptions, Rect } from "../../../platform/renderer/types.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
+import { PrintHost } from "./print-host.ts";
 import { WindowBody } from "./window-body.ts";
 import { windowColor, type LengthValue, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
 import { windowPresenter } from "../window-presenter.ts";
+
+/** The page a window's prints start from (`Window.pageSetup`). */
+export interface PageSetup {
+  /** Portrait (the default) or landscape. */
+  readonly orientation?: "portrait" | "landscape";
+  /** The page margin: the browser's normal one, narrow, or none. */
+  readonly margin?: "normal" | "narrow" | "none";
+}
 
 /** Frame names for windows built in code: unique within the page. */
 let codeWindows = 0;
@@ -103,6 +113,8 @@ export class Window extends WindowBody {
   #lifecyclePublication = 0;
   #disposingFrame = false;
   #deferredReveal: { active: boolean } | null = null;
+  #pageSetup: PageSetup = {};
+  #printHost: PrintHost | null = null;
 
   /**
    * Makes a window. With no options it is a window built in code: give it a
@@ -191,6 +203,53 @@ export class Window extends WindowBody {
   /** The title in the window's titlebar. */
   getTitle(): string {
     return this.#label;
+  }
+
+  /**
+   * Sets the page every print from this window starts from: its content's
+   * `print()`, `printContent()` and `Printer.print`. Options a print gives
+   * win over it.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window
+   * var win = Window.new().pageSetup({"orientation": "landscape"})
+   * System.print(win.getPageSetup().orientation) //> landscape
+   * ```
+   */
+  pageSetup(setup: PageSetup): this {
+    this.#pageSetup = { ...setup };
+    return this;
+  }
+
+  /** The page prints from this window start from (pageSetup's). */
+  getPageSetup(): PageSetup {
+    return { ...this.#pageSetup };
+  }
+
+  /**
+   * Prints `content` without ever showing it — a report, a listing, pages
+   * composed only for paper — on this window's page setup. The window must be
+   * showing. It keeps the content until the next print.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Label, Window
+   * var win = Window.new()
+   * if (false) win.printContent(Label.new("Only on paper"))
+   * ```
+   */
+  printContent(content: WidgetNode, options: PrintOptions = {}): this {
+    if (!this.#printHost || this.#printHost.parent !== this) {
+      this.#printHost = new PrintHost();
+      this.child(this.#printHost);
+    }
+    this.#printHost.printContent(content, { ...this.printDefaults(), ...options });
+    return this;
+  }
+
+  protected override printDefaults(): PrintOptions {
+    return { title: this.#label, ...this.#pageSetup };
   }
 
   /**

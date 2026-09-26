@@ -12,7 +12,7 @@
 import type { MenuItem } from "../../gui/menu.ts";
 import { createTestVM, type TestVM } from "../test-vm.ts";
 import type { WrenDebugPause, WrenDebugger } from "../types.ts";
-import { implement, instanceOf, stub, type ClassDesc, type Instance } from "../bindings/define.ts";
+import { instanceOf, stub, type ClassDesc, type Instance } from "../bindings/define.ts";
 import type { WrenCallback } from "../bindings/types.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
 import { Files } from "../generated/system/files/Files.ts";
@@ -21,9 +21,11 @@ import { Dialog } from "../generated/system/dialog/Dialog.ts";
 import { Date as DateDesc } from "../generated/std/time/Date.ts";
 import { Timers } from "../generated/std/timers/Timers.ts";
 import { TimerHandle } from "../generated/std/timers/TimerHandle.ts";
-import { Printer } from "./model/printer.ts";
+import { Printer } from "../generated/gui/printer/Printer.ts";
+import type { PrintLine } from "../../gui/printer.ts";
+import { wrapPrintDocument } from "../generated/gui/printer/host.ts";
+import type { PrintOptions } from "../../gui/toolkit.ts";
 import { Form } from "../../gui/form.ts";
-import { Program, Screen } from "./model/library.ts";
 import { WRENCH_DESCRIPTORS } from "./model/index.ts";
 import { controlType, type AnyControlInstance, type PropValue } from "./controls/registry.ts";
 import { findClass, handlerName, outline } from "./code-model.ts";
@@ -43,7 +45,6 @@ import {
   type ObjectRef,
 } from "./prelude.ts";
 import { STARTUP_MAIN, projectSource, type ProjectDoc } from "./project-model.ts";
-import { printerDocument, type PrinterDoc } from "./print-model.ts";
 import type { ControlSpec } from "./form-model.ts";
 import type { CanvasPrimitive } from "../../gui/toolkit.ts";
 import { Box, PictureBox, type Widget } from "../../gui/toolkit.ts";
@@ -87,6 +88,13 @@ export interface TestRunOptions {
 /** A dialog loop entry (runtime.ts's ModalEvent). */
 type ModalEvent = [formId: string, kind: string, ...rest: unknown[]];
 
+/** A document Printer.print sent: its pages and the options it gave. */
+export interface PrintedDocument {
+  readonly pages: readonly (readonly PrintLine[])[];
+  readonly orientation?: "portrait" | "landscape";
+  readonly margin?: "normal" | "narrow" | "none";
+}
+
 export interface TestRun {
   readonly vm: TestVM;
   /** Every Dialog's message ("? message" for a prompt), in order. */
@@ -95,8 +103,10 @@ export interface TestRun {
   readonly clipboard: { text: string };
   /** Form method calls that reached the host ([form id, name, args]). */
   readonly calls: unknown[][];
-  /** Documents Printer.print sent. */
-  readonly printed: PrinterDoc[];
+  /** Documents Printer.print sent (one with nothing on it prints nothing). */
+  readonly printed: PrintedDocument[];
+  /** What `this.print()` printed: [form id, the options the print used]. */
+  printedForms(): [string, PrintOptions][];
   /** The live Timers.every/after timers, in the order made (formId: the form
    *  whose code made it). Nothing ticks by itself: see `tick`. */
   timers(): {
@@ -275,7 +285,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const pending: (ModalEvent | (() => void))[] = [];
   const calls: unknown[][] = [];
   const drags: unknown[][] = [];
-  const printed: PrinterDoc[] = [];
+  const printed: PrintedDocument[] = [];
   const prevented: number[] = [];
   /** The form whose code runs now (runtime.ts's `current`): a timer made
    *  now belongs to it. */
@@ -335,11 +345,28 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   /** Each form's toolkit Form (runtime.ts's hostForm): a fresh one after
    *  every unload. */
   const formHosts = new Map<string, Form>();
+  // A form's window never shows here: its print() records what it would
+  // print — the window's title and page setup under the print's options.
+  const formPrints: [string, PrintOptions][] = [];
+  class PrintedForm extends Form {
+    constructor(readonly formId: string) {
+      super();
+    }
+    override print(options: PrintOptions = {}): this {
+      formPrints.push([
+        this.formId,
+        { title: this.getTitle(), ...this.getPageSetup(), ...options },
+      ]);
+      return this;
+    }
+  }
   function hostForm(formId: string): Form {
     const had = formHosts.get(formId);
     if (had && !had.isClosed()) return had;
     const f = forms.get(formId)!;
-    const host = new Form().title(f.doc.form.text).setBodySize(f.doc.form.width, f.doc.form.height);
+    const host = new PrintedForm(formId)
+      .title(f.doc.form.text)
+      .setBodySize(f.doc.form.width, f.doc.form.height);
     formHosts.set(formId, host);
     return host;
   }
@@ -371,6 +398,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         }
       : {}),
     stdlib: true,
+    program: { title: () => p.forms[0]?.doc.form.name ?? "" },
     library: preludeSource(preludeForms(p.forms)),
     methods: {
       // runtime.ts's control / placeControl / listen, over the maps.
@@ -392,10 +420,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       "wrench.group": json((id: string, name: string | null) =>
         controlsOn(id, name).map((c) => bindings!.ref(widgetOf(c))),
       ),
-      "wrench.printForm": json((id: string) => {
-        calls.push([id, "printForm", []]);
-        return null;
-      }),
       "wrench.popup": json((id: string, menu: unknown, x: unknown, y: unknown) => {
         const idOfRef = (ref: unknown) => (ref as { __ref: readonly [string, string] }).__ref[1];
         popups.push([
@@ -523,17 +547,14 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         }),
         stub(Printer, {
           print: ({ doc, options }) => {
-            const printedDoc = printerDocument(doc, options ?? null);
-            if (printedDoc) printed.push(printedDoc);
+            const pages = wrapPrintDocument.unwrap(doc).pages();
+            if (!pages.some((page) => page.length)) return;
+            printed.push({
+              pages,
+              ...(options?.orientation ? { orientation: options.orientation } : {}),
+              ...(options?.margin ? { margin: options.margin } : {}),
+            });
           },
-        }),
-        implement(Program, {
-          props: { title: { get: () => p.forms[0]?.doc.form.name ?? "" }, path: { get: () => "" } },
-          end: () => {},
-          beep: () => {},
-        }),
-        implement(Screen, {
-          props: { width: { get: () => 1280 }, height: { get: () => 800 } },
         }),
       ],
       classes: WRENCH_DESCRIPTORS.filter((d) => d.kind === "class"),
@@ -785,6 +806,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     calls,
     drags,
     printed,
+    printedForms: () => formPrints.slice(),
     async scene(name) {
       const widget = all.get(idOf(name))!.instance.widget;
       if (!(widget instanceof PictureBox)) throw new Error(`${name} is not a PictureBox`);

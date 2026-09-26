@@ -67,9 +67,11 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   const vmRef: {
     interpretLibrary: ((source: string) => Promise<number>) | null;
     disposers: Array<() => void>;
+    end: (() => void) | null;
   } = {
     interpretLibrary: null,
     disposers: [],
+    end: null,
   };
   // Keep both the wasm and the DOM/VFS graph lazy. Neither is needed merely
   // to import createVM, and the worker never imports stdlib.ts at all.
@@ -77,6 +79,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   const generated = await stdlib?.stdlibBindings({
     vmRef,
     ...(opts.hosts ? { hosts: opts.hosts } : {}),
+    ...(opts.program ? { program: opts.program } : {}),
   });
   const methods: NonNullable<VMOptions["methods"]> = {
     ...generated?.methods,
@@ -245,6 +248,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     // its frames stay in the bootstrap and are never blamed on the user's
     // source. It runs after Run/REPL have flushed, so settle releases a
     // library-only error now instead of on the next Run.
+    vmRef.end = () => vm.dispose();
     vmRef.interpretLibrary = (source) =>
       interpretLibrarySource(
         (text) => track(engine.interpret(text)),

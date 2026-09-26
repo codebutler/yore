@@ -3,6 +3,7 @@
 
 // The generated Wren modules, one per tagged TypeScript module. Pure.
 import { MODULE as m_gui_form } from "./gui/form/index.ts";
+import { MODULE as m_gui_printer } from "./gui/printer/index.ts";
 import { MODULE as m_gui_sizing } from "./gui/sizing/index.ts";
 import { MODULE as m_gui_styled_text } from "./gui/styled-text/index.ts";
 import { MODULE as m_gui_toolkit } from "./gui/toolkit/index.ts";
@@ -11,17 +12,21 @@ import { MODULE as m_std_color } from "./std/color/index.ts";
 import { MODULE as m_std_font } from "./std/font/index.ts";
 import { MODULE as m_std_time } from "./std/time/index.ts";
 import { MODULE as m_std_timers } from "./std/timers/index.ts";
+import { MODULE as m_system_audio } from "./system/audio/index.ts";
 import { MODULE as m_system_clipboard } from "./system/clipboard/index.ts";
 import { MODULE as m_system_dialog } from "./system/dialog/index.ts";
 import { MODULE as m_system_files } from "./system/files/index.ts";
 import { MODULE as m_system_identity } from "./system/identity/index.ts";
 import { MODULE as m_system_notify } from "./system/notify/index.ts";
 import { MODULE as m_system_prefs } from "./system/prefs/index.ts";
+import { MODULE as m_system_program } from "./system/program/index.ts";
+import { MODULE as m_system_screen } from "./system/screen/index.ts";
 import { MODULE as m_system_scripting_apps } from "./system/scripting/apps/index.ts";
 import { MODULE as m_system_scripting_bus } from "./system/scripting/bus/index.ts";
 
 export const GENERATED_MODULES = [
   m_gui_form,
+  m_gui_printer,
   m_gui_sizing,
   m_gui_styled_text,
   m_gui_toolkit,
@@ -30,12 +35,15 @@ export const GENERATED_MODULES = [
   m_std_font,
   m_std_time,
   m_std_timers,
+  m_system_audio,
   m_system_clipboard,
   m_system_dialog,
   m_system_files,
   m_system_identity,
   m_system_notify,
   m_system_prefs,
+  m_system_program,
+  m_system_screen,
   m_system_scripting_apps,
   m_system_scripting_bus,
 ] as const;

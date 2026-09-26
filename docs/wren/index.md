@@ -73,10 +73,9 @@ script imports what it uses, `import "system/files" for Files`: files
 ([JSON](help://ref:std/json:JSON), [Ensure](help://ref:wren/builtin:Ensure),
 [Runtime](help://ref:wren/builtin:Runtime)).
 
-**[Wrench Object Model](help://wren:model:wrench)** — the forms, controls and
-library classes (`Event`, `Printer`, `PrintDocument`, `Program`, `Color`, …) a
-Wrench program is written against. They exist only inside a running Wrench
-project.
+**[Wrench Object Model](help://wren:model:wrench)** — the controls, menus and
+event classes (`Event`, `DragEvent`) a Wrench program is written against. They
+exist only inside a running Wrench project.
 
 ## How this desktop runs Wren
 

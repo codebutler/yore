@@ -3,7 +3,9 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { PageSetup } from "./PageSetup.ts";
 import { Widget } from "./Widget.ts";
+import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 import { WindowCloseRequestEvent } from "./WindowCloseRequestEvent.ts";
 
 export const Window = defineClass("Window", {
@@ -71,6 +73,17 @@ export const Window = defineClass("Window", {
     title: prop(t.optional(t.string), "Sets the title in the window's titlebar (null: its name).", {
       wren: { get: "return this.getTitle()", set: "this.title(value)" },
     }),
+    pageSetup: prop(
+      t.record({
+        orientation: t.optional(t.enum(["portrait", "landscape"])),
+        margin: t.optional(t.enum(["normal", "narrow", "none"])),
+      }),
+      "Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.",
+      {
+        wren: { get: "return this.getPageSetup()", set: "this.pageSetup(value)" },
+        docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().pageSetup({"orientation": "landscape"})\nSystem.print(win.getPageSetup().orientation) //> landscape\n```',
+      },
+    ),
   },
   methods: {
     title: method(
@@ -80,6 +93,43 @@ export const Window = defineClass("Window", {
       { fluent: true },
     ),
     getTitle: method({}, t.string, "The title in the window's titlebar."),
+    pageSetup: method(
+      {
+        setup: t.record({
+          orientation: t.optional(t.enum(["portrait", "landscape"])),
+          margin: t.optional(t.enum(["normal", "narrow", "none"])),
+        }),
+      },
+      t.void,
+      "Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().pageSetup({"orientation": "landscape"})\nSystem.print(win.getPageSetup().orientation) //> landscape\n```',
+      },
+    ),
+    getPageSetup: method(
+      {},
+      t.value(PageSetup),
+      "The page prints from this window start from (pageSetup's).",
+    ),
+    printContent: method(
+      {
+        content: t.handle(WidgetNode),
+        options: t.optional(
+          t.record({
+            title: t.optional(t.string),
+            orientation: t.optional(t.enum(["portrait", "landscape"])),
+            margin: t.optional(t.enum(["normal", "narrow", "none"])),
+          }),
+        ),
+      },
+      t.void,
+      "Prints `content` without ever showing it — a report, a listing, pages composed only for paper — on this window's page setup. The window must be showing. It keeps the content until the next print.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Label, Window\nvar win = Window.new()\nif (false) win.printContent(Label.new("Only on paper"))\n```',
+      },
+    ),
     show: method(
       {},
       t.void,

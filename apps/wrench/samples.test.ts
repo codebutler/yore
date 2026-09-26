@@ -309,10 +309,10 @@ describe("Address Book", () => {
 });
 
 describe("Print Demo", () => {
-  test("Print Form calls printForm; Print List sends a two-page Printer document", async () => {
+  test("Print Form prints the form; Print List sends a two-page Printer document", async () => {
     const sample = await run(load("print-demo.wrench"));
     await sample.fire("printFormButton", "Click");
-    expect(sample.calls).toEqual([["f_1", "printForm", []]]);
+    expect(sample.printedForms().map(([form]) => form)).toEqual(["f_1"]);
     expect(sample.get("status", "text")).toBe("Sent the form to the printer.");
 
     sample.type("notesText", "value", "Milk\n  Eggs \n\nTea");
@@ -323,8 +323,8 @@ describe("Print Demo", () => {
       ["Shopping List", "3 items", "", "1. Milk", "2. Eggs", "3. Tea"],
       ["Page 2: the list as typed", "Milk", "  Eggs ", "", "Tea"],
     ]);
-    expect(doc!.pages[0]![0]!.font).toMatchObject({ fontSize: 28, fontBold: true });
-    expect(doc!.pages[1]![0]!.font).toMatchObject({ fontName: "code", fontItalic: true });
+    expect(doc!.pages[0]![0]!.font).toMatchObject({ size: 28, bold: true });
+    expect(doc!.pages[1]![0]!.font).toMatchObject({ name: "code", italic: true });
     expect(sample.get("status", "text")).toBe("Printed 3 items on 2 pages.");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();

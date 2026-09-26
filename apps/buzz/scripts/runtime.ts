@@ -294,6 +294,7 @@ export async function loadScript(
 
   vm = await createVM({
     stdlib: true,
+    program: { title: () => name },
     methods,
     write: (s) => {
       const trimmed = s.replace(/\n$/, "");

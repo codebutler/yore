@@ -65,6 +65,23 @@ export const WidgetNode = defineClass("WidgetNode", {
       'Scrolls the widget\'s containers until it shows: "nearest" (the least scrolling), "start", "center" or "end".',
       { fluent: true },
     ),
+    print: method(
+      {
+        options: t.optional(
+          t.record({
+            title: t.optional(t.string),
+            orientation: t.optional(t.enum(["portrait", "landscape"])),
+            margin: t.optional(t.enum(["normal", "narrow", "none"])),
+          }),
+        ),
+      },
+      t.void,
+      "Print this widget and everything under it (roadmap I15).",
+      {
+        fluent: true,
+        docs: 'The renderer masks the rest of the desktop and paginates this subtree\nwhere it already stands, so what prints is what the widget shows —\nincluding a field\'s current value and a list that scrolled past its\nwindow. The live UI is untouched: the masking rules exist only inside\n`@media print`. What `options` leaves out comes from the widget\'s\nwindow: its page setup, and its title for the page header.\n\n```wren\nimport "gui/toolkit" for Label\nvar sheet = Label.new("Invoice")\nif (false) sheet.print({"orientation": "landscape", "margin": "narrow"})\n```',
+      },
+    ),
     dispose: method(
       {},
       t.void,

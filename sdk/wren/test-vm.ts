@@ -52,6 +52,8 @@ export async function createTestVM(
     methods?: Record<string, (arg: string) => unknown>;
     binMethods?: Record<string, (arg: Uint8Array) => unknown>;
     hosts?: VMHosts;
+    /** The program `Program` answers for (createVM's). */
+    program?: VMOptions["program"];
     /** A debugger (needs `thread: "worker"`). */
     debug?: VMOptions["debug"];
   } = {},
@@ -65,6 +67,7 @@ export async function createTestVM(
     ...(opts.methods ? { methods: opts.methods } : {}),
     ...(opts.binMethods ? { binMethods: opts.binMethods } : {}),
     ...(opts.hosts ? { hosts: opts.hosts } : {}),
+    ...(opts.program ? { program: opts.program } : {}),
     ...(opts.debug ? { debug: opts.debug } : {}),
     write: (text) => chunks.push(text),
     onError: (type, module, line, message) => errors.push({ type, module, line, message }),

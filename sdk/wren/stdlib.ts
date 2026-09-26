@@ -24,8 +24,9 @@ import { synthesizeAppClasses } from "../system/scripting/dictionary.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "./stdlib-files.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { bindHost, type HostBindings } from "./bindings/dispatch.ts";
+import { makeProgram } from "../system/program/internal/program.ts";
 import type { ServiceBinding } from "./bindings/define.ts";
-import type { VMHosts } from "./types.ts";
+import type { VMHosts, VMProgram } from "./types.ts";
 import { bindingRuntimeSource, debugDump, emitWrenModule, PLUMBING } from "./bindings/emit-wren.ts";
 import { GENERATED_MODULES } from "./generated/index.ts";
 
@@ -96,6 +97,8 @@ type VmRefLike = {
   /** Interpret stdlib glue as library code (no user-line offset). */
   interpretLibrary: ((src: string) => Promise<number>) | null;
   disposers: Array<() => void>;
+  /** Disposes the VM (set once it is made): Program.end(). */
+  end?: (() => void) | null;
 };
 
 /** The generated classes' host methods for one VM (JSON and binary): every
@@ -104,7 +107,11 @@ type VmRefLike = {
  *  Disposed with the VM, which ends everything its calls started (timers,
  *  subscriptions: the caller's signal aborts). */
 export async function stdlibBindings(
-  opts: { vmRef?: VmRefLike; hosts?: VMHosts } = {},
+  opts: {
+    vmRef?: VmRefLike;
+    hosts?: VMHosts;
+    program?: VMProgram;
+  } = {},
 ): Promise<HostBindings> {
   const vmRef = opts.vmRef;
   const own = opts.hosts?.bindings ?? [];
@@ -119,6 +126,16 @@ export async function stdlibBindings(
     ...(opts.hosts?.classes ? { classes: opts.hosts.classes } : {}),
     ...(opts.hosts?.instances ? { instances: opts.hosts.instances } : {}),
     ...(opts.hosts?.caller ? { caller: opts.hosts.caller } : {}),
+    program: makeProgram({
+      get title() {
+        return opts.program?.title() ?? "";
+      },
+      get path() {
+        return opts.program?.path?.() ?? "";
+      },
+      // After the host call that asked returns: ending disposes its VM.
+      end: () => void setTimeout(() => vmRef?.end?.(), 0),
+    }),
     onWarn: (e) => console.warn("[wren-bindings] callback failed:", e),
   });
   vmRef?.disposers.push(() => bindings.dispose());

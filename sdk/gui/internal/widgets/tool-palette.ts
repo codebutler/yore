@@ -19,14 +19,16 @@
 // changes the tool.
 //
 // Views (opt-in, for dock-panel palettes — Wrench's Toolbox, Burst's Tools):
-// with `views`, a list/icons `ViewToggle` sits at the top and the choice is
-// stored per palette. Icon view keeps the 32×32 tiles but lets the palette
-// fill its slot, laying the tiles out in as many columns as the width holds
-// (an auto-fill grid; arrows follow the live column count). List view is one
-// full-width row per tool — icon plus name, ListRow's shape at toolbox density
-// — and Up/Down step through it. Each tool is ONE widget in both views,
-// restyled on a switch, so focus, the tab stop and a held hover survive it.
-// Without `views` the palette is the fixed N-up grid it always was.
+// with `views`, the palette IS the panel's body — no frame of its own inside
+// the panel's — and the list/icons choice is stored per palette and offered
+// as two radio rows (`viewMenuItems()`) for the panel's ⋯ menu. Icon view
+// keeps the 32×32 tiles but lets the palette fill its slot, laying the tiles
+// out in as many columns as the width holds (an auto-fill grid; arrows follow
+// the live column count). List view is one full-width row per tool — icon
+// plus name, ListRow's shape at toolbox density — and Up/Down step through
+// it. Each tool is ONE widget in both views, restyled on a switch, so focus,
+// the tab stop and a held hover survive it. Without `views` the palette is
+// the fixed, framed N-up grid it always was.
 
 import {
   readPersistentValue,
@@ -36,7 +38,7 @@ import { computed, effect, signal, type ReadSignal, type Signal } from "../../..
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";
-import { ViewToggle } from "./view-toggle.ts";
+import type { MenuItem } from "../../menu.ts";
 import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import {
   type Widget,
@@ -95,8 +97,7 @@ export interface ToolPaletteGroup {
 /** How a palette with `views` shows its tools. */
 export type ToolPaletteView = "icons" | "list";
 
-/** The toggle's two buttons use the `bulletlist` and `grid-2x2` glyphs, so the
- *  palette's own items must not. */
+/** Opts a palette into list/icons views; `viewMenuItems()` offers the choice. */
 export interface ToolPaletteViews {
   /** The choice is stored under `yore-tool-palette.<persistKey>.view`. */
   readonly persistKey: string;
@@ -116,8 +117,9 @@ export interface ToolPaletteOptions<T extends string> {
   /** Buttons per row. Default 2. Ignored with `views`, whose icon view fits
    *  as many columns as the width holds. */
   readonly columns?: number;
-  /** Adds the list/icons toggle and lets the palette fill its slot. For a
-   *  palette in a dock panel; a fixed palette leaves it out. */
+  /** Adds the list/icons views (see `viewMenuItems()`), drops the palette's
+   *  own frame and lets it fill its slot. For a palette in a dock panel; a
+   *  fixed palette leaves it out. */
   readonly views?: ToolPaletteViews;
   /** Accessible name of the palette. Default "Tools". */
   readonly label?: string;
@@ -139,8 +141,8 @@ const ROW = 24;
 const ROW_GAP = 1;
 
 const VIEW_OPTIONS = [
-  { value: "list", icon: "bulletlist", label: "List view" },
-  { value: "icons", icon: "grid-2x2", label: "Icon view" },
+  { value: "icons", icon: "grid-2x2", label: "Icons" },
+  { value: "list", icon: "bulletlist", label: "List" },
 ] as const;
 
 function storedView(key: string, initial: ToolPaletteView): ToolPaletteView {
@@ -175,6 +177,7 @@ export class ToolPalette<T extends string = string> extends Box {
   readonly #columns: ReadSignal<number>;
   /** The current view, or null for a fixed palette. */
   readonly #view: Signal<ToolPaletteView> | null;
+  readonly #viewKey: string;
   readonly #cells: Cell[] = [];
   readonly #runs: Run[] = [];
   readonly #mainValue: ReadSignal<string | null>;
@@ -195,6 +198,7 @@ export class ToolPalette<T extends string = string> extends Box {
     const viewKey = views ? `yore-tool-palette.${views.persistKey}.view` : "";
     const view = views ? signal(storedView(viewKey, views.initial ?? "icons")) : null;
     this.#view = view;
+    this.#viewKey = viewKey;
     // The icon view's column count, from the width its grids report.
     const fitted = signal(fixedColumns);
     this.#columns = view
@@ -208,29 +212,20 @@ export class ToolPalette<T extends string = string> extends Box {
     this.#onLock = (options.onLock as ((tool: string) => void) | undefined) ?? null;
     this.#locked = (options.locked as ReadSignal<string | null> | undefined) ?? null;
 
-    this.flexNone().flexCol().gap(6);
-    // A fixed palette is exactly as wide as its columns; one with views fills
-    // the slot and may shrink to a single column.
+    this.flexNone().flexCol().gap(6).boxBorder().p(PAD);
+    // A fixed palette is its own framed box, exactly as wide as its columns.
+    // One with views is a dock panel's body: the panel is its frame, so it
+    // draws none, fills the slot and may shrink to a single column.
     if (view) this.minW(0);
-    else this.w(fixedColumns * CELL + (fixedColumns - 1) * GAP + 2 * PAD + 2);
-    this.boxBorder()
-      .border(accentColor(0.4))
-      .bg(buttonColor())
-      .p(PAD)
-      .semantics({
-        role: "toolbar",
-        orientation: "vertical",
-        label: options.label ?? "Tools",
-      });
-
-    if (view) {
-      const toggle = new ViewToggle<ToolPaletteView>(VIEW_OPTIONS, view, {
-        onChange: (next) => writePersistentValue(viewKey, next),
-      });
-      this.child(
-        new Box().flexRow().justify("end").padB(4).borderBottom(accentColor(0.18)).child(toggle),
-      );
-    }
+    else
+      this.w(fixedColumns * CELL + (fixedColumns - 1) * GAP + 2 * PAD + 2)
+        .border(accentColor(0.4))
+        .bg(buttonColor());
+    this.semantics({
+      role: "toolbar",
+      orientation: "vertical",
+      label: options.label ?? "Tools",
+    });
 
     options.groups.forEach((spec, index) => {
       const group = "items" in spec ? spec : { ...main, items: spec as readonly ToolPaletteItem[] };
@@ -285,6 +280,26 @@ export class ToolPalette<T extends string = string> extends Box {
         this.#cells.forEach((cell, index) => cell.widget.tabIndex(index === at ? 0 : -1));
       }),
     );
+  }
+
+  /** The Icons / List choice as radio rows, for the ⋯ menu of the dock
+   *  panel the palette fills (`DockPanelSpec.menuItems`). Empty without
+   *  `views`. Read it on every open: the marks follow the current view. */
+  viewMenuItems(): MenuItem[] {
+    const view = this.#view;
+    if (!view) return [];
+    const group = `yore-tool-palette.${this.id}.view`;
+    return VIEW_OPTIONS.map((option) => ({
+      label: option.label,
+      iconName: option.icon,
+      indicator: "radio" as const,
+      radioGroup: group,
+      current: view.get() === option.value,
+      action: () => {
+        view.set(option.value);
+        writePersistentValue(this.#viewKey, option.value);
+      },
+    }));
   }
 
   /** The area under the tools — size pips, fill modes, a colour and a slider.

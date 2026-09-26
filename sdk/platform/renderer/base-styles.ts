@@ -1155,9 +1155,10 @@ const ICONS_CSS = `
    (aria-haspopup, from ToolButton.menu()) draws a small down-arrow in its
    bottom-right corner (clear of the centred icon), in the button's own
    colour, so hover/disabled follow the button. The open menu holds the
-   button down. */
+   button down. data-yore-menu-caret="none" (a ⋯ glyph, which already says
+   "menu") withholds it. */
 [data-yore-recipe="tool-button"][aria-haspopup="menu"] { position: relative; }
-[data-yore-recipe="tool-button"][aria-haspopup="menu"]:has(> .px-icon)::after {
+[data-yore-recipe="tool-button"][aria-haspopup="menu"]:not([data-yore-menu-caret="none"]):has(> .px-icon)::after {
   content: "";
   position: absolute;
   right: ${MENU_CARET.right}px;
@@ -1312,17 +1313,30 @@ export const SCROLLBAR_CSS = `
 
 /* Semantic small-scrollbar variant. The renderer stamps this finite marker
    for Widget.thinScrollbar(), preserving the custom WebKit face while using
-   the same compact 10px gutter and buttons as the classic implementation. */
-[data-yore-scrollbar="thin"]::-webkit-scrollbar {
+   the same compact 10px gutter and buttons as the classic implementation.
+   Widget.thinScrollbarScope() stamps data-yore-scrollbars on a box, and the
+   same variant then applies to it and to every scroller inside it (a dock
+   panel's content). */
+[data-yore-scrollbar="thin"]::-webkit-scrollbar,
+[data-yore-scrollbars="thin"]::-webkit-scrollbar,
+[data-yore-scrollbars="thin"] ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
 }
 [data-yore-scrollbar="thin"]::-webkit-scrollbar-button:vertical:start:decrement,
-[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:vertical:end:increment {
+[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:vertical:end:increment,
+[data-yore-scrollbars="thin"]::-webkit-scrollbar-button:vertical:start:decrement,
+[data-yore-scrollbars="thin"]::-webkit-scrollbar-button:vertical:end:increment,
+[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:vertical:start:decrement,
+[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:vertical:end:increment {
     height: 10px;
 }
 [data-yore-scrollbar="thin"]::-webkit-scrollbar-button:horizontal:start:decrement,
-[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:horizontal:end:increment {
+[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:horizontal:end:increment,
+[data-yore-scrollbars="thin"]::-webkit-scrollbar-button:horizontal:start:decrement,
+[data-yore-scrollbars="thin"]::-webkit-scrollbar-button:horizontal:end:increment,
+[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:horizontal:start:decrement,
+[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:horizontal:end:increment {
     width: 10px;
 }
 [data-yore-scrollbar="none"]::-webkit-scrollbar {

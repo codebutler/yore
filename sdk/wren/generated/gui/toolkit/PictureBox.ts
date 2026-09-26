@@ -16,9 +16,11 @@ export const PictureBox = defineClass("PictureBox", {
   extends: Widget,
   constructors: { new: ctor({}, "Makes an empty picture box with a border.", { host: true }) },
   props: {
-    picture: prop(t.optional(t.string), "Shows a picture behind the drawing (a URL; null: none).", {
-      wren: { get: "return this.getPicture()", set: "this.picture(value)" },
-    }),
+    picture: prop(
+      t.optional(t.string),
+      "Shows a picture file behind the drawing (a `/Home/…` path; null: none).",
+      { wren: { get: "return this.getPicture()", set: "this.picture(value)" } },
+    ),
     bordered: prop(t.bool, "Draws a border around the box (or, given false, none).", {
       wren: { get: "return this.isBordered()", set: "this.bordered(value)" },
     }),
@@ -42,12 +44,12 @@ export const PictureBox = defineClass("PictureBox", {
   },
   methods: {
     picture: method(
-      { source: t.optional(t.string) },
+      { path: t.optional(t.string) },
       t.void,
-      "Shows a picture behind the drawing (a URL; null: none).",
+      "Shows a picture file behind the drawing (a `/Home/…` path; null: none).",
       { fluent: true },
     ),
-    getPicture: method({}, t.optional(t.string), "The picture's URL, or null."),
+    getPicture: method({}, t.optional(t.string), "The picture file shown, or null."),
     stretch: method(
       { value: t.optional(t.bool) },
       t.void,

@@ -33,6 +33,11 @@ export const Slider = defineClass("Slider", {
       "How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.",
       { wren: { get: "return this.getPageStep()", set: "this.pageStep(value)" } },
     ),
+    orientation: prop(
+      t.enum(["horizontal", "vertical"]),
+      'Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).',
+      { wren: { get: "return this.getOrientation()", set: "this.orientation(value)" } },
+    ),
     min: prop(t.num, "Sets the smallest value.", {
       wren: { get: "return this.getMin()", set: "this.min(value)" },
     }),
@@ -68,6 +73,7 @@ export const Slider = defineClass("Slider", {
       'Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).',
       { fluent: true },
     ),
+    getOrientation: method({}, t.enum(["horizontal", "vertical"]), "Which way the track runs."),
     min: method({ value: t.num }, t.void, "Sets the smallest value.", { fluent: true }),
     getMin: method({}, t.num, "The smallest value."),
     max: method({ value: t.num }, t.void, "Sets the largest value.", { fluent: true }),

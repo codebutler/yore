@@ -1,0 +1,79 @@
+// The designer metadata the generator wrote (sdk/wren/generated/designer/)
+// against the widgets and the generated Wren classes: every @wren-control
+// widget builds; each Properties row's setter takes its default and its
+// reader gives it back; and every row is a property of the generated class,
+// so a Properties row can never edit something the Wren class lacks.
+
+import { describe, expect, test } from "bun:test";
+import { lineage, type ClassDesc } from "../bindings/define.ts";
+import type { DesignValue } from "../bindings/designer.ts";
+import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
+import * as TK from "../generated/gui/toolkit/index.ts";
+import * as Toolkit from "../../gui/toolkit.ts";
+import { Color } from "../../std/color.ts";
+import { Font } from "../../std/font.ts";
+import { storedValue } from "./designer.ts";
+
+type AnyWidget = Record<string, (value?: unknown) => unknown> & { dispose(): void };
+
+/** A stored value as its setter takes it. */
+function live(kind: string, value: DesignValue): unknown {
+  if (value === null) return null;
+  if (kind === "color") return Color.parse(String(value));
+  if (kind === "font") return Font.parse(String(value));
+  if (kind === "list") return String(value) === "" ? [] : String(value).split("\n");
+  return value;
+}
+
+describe("designer metadata", () => {
+  test("covers every control Wrench's Toolbox offers", () => {
+    expect(DESIGNER_CONTROLS.map((c) => c.widget)).toEqual([
+      "Button",
+      "Checkbox",
+      "Column",
+      "ComboBox",
+      "FileList",
+      "FolderList",
+      "GroupBox",
+      "Image",
+      "Input",
+      "Label",
+      "Line",
+      "ListBox",
+      "PictureBox",
+      "Progress",
+      "Radio",
+      "Row",
+      "Shape",
+      "Slider",
+      "TextArea",
+    ]);
+  });
+
+  for (const control of DESIGNER_CONTROLS)
+    test(`${control.widget}: builds, and every row round-trips its default`, () => {
+      const Widget = (Toolkit as unknown as Record<string, new () => AnyWidget>)[control.widget]!;
+      const widget = new Widget();
+      for (const row of control.rows) {
+        expect(typeof widget[row.setter]).toBe("function");
+        expect(typeof widget[row.reader]).toBe("function");
+        // A NAME default (`{ name: true }`) is the control's name.
+        const stored =
+          row.default !== null && typeof row.default === "object" ? "name1" : row.default;
+        widget[row.setter]!.call(widget, live(row.kind, stored as DesignValue));
+        expect([row.key, storedValue(widget[row.reader]!.call(widget))]).toEqual([row.key, stored]);
+      }
+      widget.dispose();
+    });
+
+  for (const control of DESIGNER_CONTROLS)
+    test(`${control.widget}: every row and event is a member of the generated class`, () => {
+      const desc = (TK as unknown as Record<string, ClassDesc>)[control.widget]!;
+      const props = new Set(lineage(desc).flatMap((c) => Object.keys(c.props)));
+      const events = new Set(lineage(desc).flatMap((c) => Object.keys(c.events ?? {})));
+      for (const row of control.rows)
+        expect([row.key, props.has(row.key)]).toEqual([row.key, true]);
+      for (const event of control.events)
+        expect([event.name, events.has(event.name)]).toEqual([event.name, true]);
+    });
+});

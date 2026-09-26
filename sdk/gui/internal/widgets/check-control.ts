@@ -27,7 +27,11 @@ export class CheckControl extends Widget {
     return this.items(value === "top" ? "start" : value === "bottom" ? "end" : "center");
   }
 
-  /** Turns it on (true) or off (false). */
+  /**
+   * Turns it on (true) or off (false).
+   *
+   * @wren-design
+   */
   checked(value: boolean): this {
     return this.control({ checked: value }).semantics({ checked: value });
   }
@@ -47,7 +51,11 @@ export class CheckControl extends Widget {
     return super.enabled(value).cursor(value ? "pointer" : "default");
   }
 
-  /** The user turned it on or off. */
+  /**
+   * The user turned it on or off.
+   *
+   * @wren-design
+   */
   onChange(handler: (checked: boolean) => void): this {
     return this.onChangeEvent((event) => {
       const checked = event.checked ?? false;

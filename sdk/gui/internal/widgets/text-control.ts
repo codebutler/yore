@@ -62,7 +62,12 @@ export class TextControl extends Widget {
     });
   }
 
-  /** Sets the text in the field. */
+  /**
+   * Sets the text in the field.
+   *
+   * @wren-design
+   * @wren-default NAME
+   */
   value(value: string): this {
     return this.control({ value });
   }
@@ -77,12 +82,24 @@ export class TextControl extends Widget {
     return this.state.control.value ?? "";
   }
 
-  /** Sets the grey text shown while the field is empty. */
+  /**
+   * Sets the grey text shown while the field is empty.
+   *
+   * @wren-design
+   */
   placeholder(value: string): this {
     return this.control({ placeholder: value });
   }
+  /** The hint shown while the field is empty. */
+  getPlaceholder(): string {
+    return this.state.control.placeholder ?? "";
+  }
 
-  /** Sets the most characters the field takes (0: no limit). */
+  /**
+   * Sets the most characters the field takes (0: no limit).
+   *
+   * @wren-design label=MaxLength
+   */
   maxLen(value: number): this {
     return this.control({ maxLength: value > 0 ? value : undefined });
   }
@@ -109,7 +126,11 @@ export class TextControl extends Widget {
     return this.control({ spellcheck: value });
   }
 
-  /** Makes the text read-only (or, given false, editable again). */
+  /**
+   * Makes the text read-only (or, given false, editable again).
+   *
+   * @wren-design
+   */
   readOnly(value = true): this {
     return this.control({ readOnly: value });
   }
@@ -139,7 +160,11 @@ export class TextControl extends Widget {
     return this.onInput(handler);
   }
 
-  /** The user typed or deleted something: the new text. */
+  /**
+   * The user typed or deleted something: the new text.
+   *
+   * @wren-design
+   */
   onInput(handler: (value: string) => void): this {
     this.#inputHandlers.push(handler);
     return this;

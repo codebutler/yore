@@ -5,6 +5,9 @@ import { accentColor, foregroundColor, inputColor, windowColor } from "./widget.
 
 /**
  * A one-line text field.
+ *
+ * @wren-control icon=text-box size=120x26 min=20x18 rows=textAlign:Alignment
+ * @wren-category Common
  */
 export class Input extends TextControl {
   /** Makes a text field; `bare` leaves off its border and background. */
@@ -24,9 +27,18 @@ export class Input extends TextControl {
     });
   }
 
-  /** Hides what is typed. */
-  password(): this {
-    return this.control({ inputType: "password" });
+  /**
+   * Hides what is typed (or, given false, shows it again).
+   *
+   * @wren-design
+   */
+  password(value = true): this {
+    return this.control({ inputType: value ? "password" : "text" });
+  }
+
+  /** Whether what is typed is hidden. */
+  isPassword(): boolean {
+    return this.state.control.inputType === "password";
   }
 
   /** `"color"` is deliberately absent — use the toolkit's `ColorPicker`. */

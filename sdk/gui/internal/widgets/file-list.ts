@@ -20,6 +20,9 @@ import { Widget, foregroundColor } from "./widget.ts";
  * files.onChange {|e| System.print("picked %(e.value)") }
  * System.print(files.pattern) //> *.txt
  * ```
+ *
+ * @wren-control icon=wrench-filelist size=160x120 min=30x30
+ * @wren-category Lists
  */
 export class FileList extends Widget {
   #list = new SelectList<number>()
@@ -60,7 +63,11 @@ export class FileList extends Widget {
     this.reload();
   }
 
-  /** Lists the files in that folder. */
+  /**
+   * Lists the files in that folder.
+   *
+   * @wren-design row=path
+   */
   folder(path: string): this {
     const next = normalizePath(path);
     if (next === this.#folder) return this;
@@ -73,7 +80,11 @@ export class FileList extends Widget {
     return this.#folder;
   }
 
-  /** Lists only the files that match (`*.txt;*.md`; `*.*` lists all). */
+  /**
+   * Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
+   *
+   * @wren-design
+   */
   pattern(value: string): this {
     if (value === this.#pattern) return this;
     this.#pattern = value;
@@ -122,13 +133,21 @@ export class FileList extends Widget {
     return this;
   }
 
-  /** The user picked a file: its name (null when the pick cleared it). */
+  /**
+   * The user picked a file: its name (null when the pick cleared it).
+   *
+   * @wren-design
+   */
   onChange(handler: (value: string | null) => void): this {
     this.#change.push(handler);
     return this;
   }
 
-  /** The user double-clicked a file: its name. */
+  /**
+   * The user double-clicked a file: its name.
+   *
+   * @wren-design
+   */
   onItemDoubleClick(handler: (value: string) => void): this {
     this.#doubleClick.push(handler);
     return this;

@@ -20,6 +20,9 @@ export type LineDirection = LineLook["direction"];
  * var rule = Line.new("horizontal").strokeWidth(2)
  * System.print(rule.direction) //> horizontal
  * ```
+ *
+ * @wren-control icon=wrench-line size=100x10 min=2x2 omit=enabled,background,foreground,font,tooltip,Click,DoubleClick,MouseDown,MouseUp,MouseMove,KeyDown,KeyUp,Focus,Blur
+ * @wren-category Pictures
  */
 export class Line extends Drawn {
   #direction: LineDirection;
@@ -33,7 +36,11 @@ export class Line extends Drawn {
     this.repaint();
   }
 
-  /** Sets which way the line crosses its box. */
+  /**
+   * Sets which way the line crosses its box.
+   *
+   * @wren-design
+   */
   direction(value: LineDirection): this {
     this.#direction = value;
     return this.repaint();
@@ -44,7 +51,11 @@ export class Line extends Drawn {
     return this.#direction;
   }
 
-  /** Sets the line's colour. */
+  /**
+   * Sets the line's colour.
+   *
+   * @wren-design
+   */
   strokeColor(value: Color): this {
     this.#stroke = value;
     return this.repaint();
@@ -55,7 +66,11 @@ export class Line extends Drawn {
     return this.#stroke;
   }
 
-  /** Sets the line's width, in pixels (at least 1). */
+  /**
+   * Sets the line's width, in pixels (at least 1).
+   *
+   * @wren-design
+   */
   strokeWidth(value: number): this {
     this.#strokeWidth = Math.max(1, value);
     return this.repaint();

@@ -104,6 +104,15 @@ export interface PropIR extends DocIR {
    *  one-parameter fluent method `set` (`text(value)`). Nothing extra
    *  crosses the wire. `live` names the event that reports the value
    *  changing (a slider's Input): a computed that reads it follows it. */
+  /** `@wren-design` / `@wren-default` on the setter: a designer's
+   *  Properties row (the tag's text refines it), and the value a new control
+   *  starts with when the probe cannot read one (`NAME`: the control's name). */
+  readonly design?: {
+    /** `@wren-design` is present: a row wherever the property is inherited. */
+    readonly row: boolean;
+    readonly tag: string;
+    readonly default?: string;
+  };
   readonly sugar?: {
     readonly get: string;
     readonly set: string | null;
@@ -124,6 +133,8 @@ export interface EventIR extends DocIR {
    *  is the sample itself (`spread: false`), scalars are its fields. */
   readonly params: readonly { readonly name: string; readonly type: TypeIR }[];
   readonly spread: boolean;
+  /** `@wren-design` on the hook: a designer's Events row. */
+  readonly design?: boolean;
 }
 
 export interface ConstantIR extends DocIR {
@@ -146,6 +157,15 @@ export interface ClassIR extends DocIR {
   readonly module: string;
   /** A value's fields, or a handle's read-only data. */
   readonly fields: readonly FieldIR[];
+  /** `@wren-control`: a widget a designer places (Wrench's Toolbox). */
+  readonly control?: {
+    /** The tag's text: `icon=<glyph> size=WxH min=WxH`. */
+    readonly spec: string;
+    /** `@wren-category`: the Toolbox group. */
+    readonly category: string;
+    /** `@wren-container`: other controls are placed in it; `flow` lays them out. */
+    readonly container?: "place" | "flow";
+  };
   /** A value's `@wren-local` methods (`preventDefault()`): calling one
    *  records it in the VM, and the embedder reads `<name>Called_` after
    *  the handler ran (a worker VM cannot answer an event synchronously). */

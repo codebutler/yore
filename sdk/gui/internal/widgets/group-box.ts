@@ -22,6 +22,10 @@ import { foregroundColor } from "./widget.ts";
  * var options = GroupBox.new("Options").children([Checkbox.new("Wrap lines")])
  * System.print(options.title) //> Options
  * ```
+ *
+ * @wren-control icon=wrench-groupbox size=160x100 min=30x30 omit=KeyDown,KeyUp,Focus,Blur
+ * @wren-category Layout
+ * @wren-container
  */
 export class GroupBox extends Framed {
   #legend: Legend;
@@ -48,7 +52,12 @@ export class GroupBox extends Framed {
     this.title(title);
   }
 
-  /** Sets the title shown in the frame. */
+  /**
+   * Sets the title shown in the frame.
+   *
+   * @wren-design
+   * @wren-default NAME
+   */
   title(value: string): this {
     this.#title = value;
     this.#legend.text(value).hidden(value === "");

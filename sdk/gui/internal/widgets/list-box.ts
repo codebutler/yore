@@ -22,6 +22,9 @@ import { foregroundColor } from "./widget.ts";
  * System.print(fruit.options) //> [apple, fig, pear]
  * System.print(fruit.selectedIndex) //> 1
  * ```
+ *
+ * @wren-control icon=list-box size=120x90 min=30x24
+ * @wren-category Lists
  */
 export class ListBox extends StringListWidget {
   protected readonly owner = "ListBox";
@@ -51,7 +54,11 @@ export class ListBox extends StringListWidget {
     this.options(options);
   }
 
-  /** The user double-clicked an option: its index. */
+  /**
+   * The user double-clicked an option: its index.
+   *
+   * @wren-design
+   */
   onItemDoubleClick(handler: (index: number) => void): this {
     this.#doubleClick.push(handler);
     return this;

@@ -117,6 +117,8 @@ A slider: the user drags its thumb (or uses the arrow keys) to pick a number in 
 - `static new(_,_,_,_)` (Wren) — `new(valueOrOpts: (num | {min: num, max: num, step: num?})?, min: num?, max: num?, step: num?)`. Makes a slider at a value, between min and max, moving in steps of step.
 - `pageStep` (Wren) — `pageStep: num`. How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.
 - `pageStep=(_)` (Wren) — `pageStep=(value: num)`. How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.
+- `orientation` (Wren) — `orientation: "horizontal" | "vertical"`. Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).
+- `orientation=(_)` (Wren) — `orientation=(value: "horizontal" | "vertical")`. Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).
 - `min` (Wren) — `min: num`. Sets the smallest value.
 - `min=(_)` (Wren) — `min=(value: num)`. Sets the smallest value.
 - `max` (Wren) — `max: num`. Sets the largest value.
@@ -129,6 +131,7 @@ A slider: the user drags its thumb (or uses the arrow keys) to pick a number in 
 - `vertical(_)` → `gui/toolkit.Slider.vertical` — `vertical(on: bool?)`. Stand the slider up: the track runs bottom (min) to top (max). The declared axis is shared state — renderers realize genuinely vertical geometry, hit testing and focus from it — and it is announced as `aria-orientation`. Keys mean the same in both axes (Up/Right increase, Down/Left decrease, PageUp/PageDown, Home/End).
 - `pageStep(_)` → `gui/toolkit.Slider.pageStep` — `pageStep(step: num)`. How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.
 - `orientation(_)` → `gui/toolkit.Slider.orientation` — `orientation(orientation: "horizontal" | "vertical")`. Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).
+- `getOrientation()` → `gui/toolkit.Slider.getOrientation` — `getOrientation() → "horizontal" | "vertical"`. Which way the track runs.
 - `min(_)` → `gui/toolkit.Slider.min` — `min(value: num)`. Sets the smallest value.
 - `getMin()` → `gui/toolkit.Slider.getMin` — `getMin() → num`. The smallest value.
 - `max(_)` → `gui/toolkit.Slider.max` — `max(value: num)`. Sets the largest value.
@@ -149,6 +152,10 @@ The base of every widget: its text, children, layout, colours and input events.
 - `text=(_)` (Wren) — `text=(value: string | Run | List<string | Run>)`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
 - `tooltip` (Wren) — `tooltip: string`. Sets the text shown when the pointer rests on the widget.
 - `tooltip=(_)` (Wren) — `tooltip=(value: string)`. Sets the text shown when the pointer rests on the widget.
+- `items` (Wren) — `items: "start" | "center" | "end" | "stretch" | "baseline"`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
+- `items=(_)` (Wren) — `items=(value: "start" | "center" | "end" | "stretch" | "baseline")`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
+- `justify` (Wren) — `justify: "start" | "center" | "end" | "between" | "around"`. Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".
+- `justify=(_)` (Wren) — `justify=(value: "start" | "center" | "end" | "between" | "around")`. Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".
 - `top` (Wren) — `top: string | num | Length`. Sets the top offset (which places a positioned widget): pixels, or a Length.
 - `top=(_)` (Wren) — `top=(value: string | num | Length)`. Sets the top offset (which places a positioned widget): pixels, or a Length.
 - `left` (Wren) — `left: string | num | Length`. Sets the left offset (which places a positioned widget): pixels, or a Length.
@@ -159,6 +166,10 @@ The base of every widget: its text, children, layout, colours and input events.
 - `height=(_)` (Wren) — `height=(value: num)`. Makes the height Fixed at this many pixels (keeping its min and max).
 - `gap` (Wren) — `gap: num`. Sets the space between the children, in pixels.
 - `gap=(_)` (Wren) — `gap=(value: num)`. Sets the space between the children, in pixels.
+- `padding` (Wren) — `padding: num`. Sets the padding on all four sides, in pixels (the same as p).
+- `padding=(_)` (Wren) — `padding=(value: num)`. Sets the padding on all four sides, in pixels (the same as p).
+- `verticalAlignment` (Wren) — `verticalAlignment: "top" | "middle" | "bottom"`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
+- `verticalAlignment=(_)` (Wren) — `verticalAlignment=(value: "top" | "middle" | "bottom")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
 - `font` (Wren) — `font: string | Font`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `font=(_)` (Wren) — `font=(value: string | Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `textAlign` (Wren) — `textAlign: "center" | "left" | "right" | "justify"`. Sets how the text lines up: "left", "center", "right" or "justify".
@@ -192,8 +203,10 @@ The base of every widget: its text, children, layout, colours and input events.
 - `flexRow()` → `gui/toolkit.Widget.flexRow` — `flexRow()`. Lays the widget's children out left to right, centred vertically.
 - `flexCol()` → `gui/toolkit.Widget.flexCol` — `flexCol()`. Lays the widget's children out top to bottom.
 - `items(_)` → `gui/toolkit.Widget.items` — `items(value: "start" | "center" | "end" | "stretch" | "baseline")`. Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
+- `getItems()` → `gui/toolkit.Widget.getItems` — `getItems() → "start" | "center" | "end" | "stretch" | "baseline"`. How the children line up across the row or column ("stretch" where none was set).
 - `alignSelf(_)` → `gui/toolkit.Widget.alignSelf` — `alignSelf(value: "start" | "center" | "end" | "stretch" | "baseline" | "auto")`. Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.
 - `justify(_)` → `gui/toolkit.Widget.justify` — `justify(value: "start" | "center" | "end" | "between" | "around")`. Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".
+- `getJustify()` → `gui/toolkit.Widget.getJustify` — `getJustify() → "start" | "center" | "end" | "between" | "around"`. How the children share the space along the row or column ("start" where none was set).
 - `fill()` → `gui/toolkit.Widget.fill` — `fill()`. Makes the widget fill its parent's width and height.
 - `widthSizing(_)` → `gui/toolkit.Widget.widthSizing` — `widthSizing(value: "fill" | "hug" | AxisSizing)`. How wide this widget is, Figma-style: `Sizing.fixed(120)`, `"hug"` (its content's width) or `"fill"` (its container's space — a share of the free space along a row, stretched across a column, between its left/right offsets when positioned). The value is resolved against the container again whenever either changes (sdk/gui/sizing.ts).
 - `heightSizing(_)` → `gui/toolkit.Widget.heightSizing` — `heightSizing(value: "fill" | "hug" | AxisSizing)`. How tall this widget is — see `widthSizing`.
@@ -229,6 +242,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `getGap()` → `gui/toolkit.Widget.getGap` — `getGap() → num`. The space between the children, in pixels.
 - `p(_)` → `gui/toolkit.Widget.p` — `p(value: num)`. Sets the padding on all four sides, in pixels.
 - `padding(_)` → `gui/toolkit.Widget.padding` — `padding(value: num)`. Sets the padding on all four sides, in pixels (the same as p).
+- `getPadding()` → `gui/toolkit.Widget.getPadding` — `getPadding() → num`. The padding, in pixels (the top side's, where the sides differ).
 - `padX(_)` → `gui/toolkit.Widget.padX` — `padX(value: num)`. Sets the padding on the left and right, in pixels.
 - `padY(_)` → `gui/toolkit.Widget.padY` — `padY(value: num)`. Sets the padding on the top and bottom, in pixels.
 - `m(_)` → `gui/toolkit.Widget.m` — `m(value: num)`. Sets the margin on all four sides, in pixels.
@@ -243,6 +257,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `pageBreakBefore(_)` → `gui/toolkit.Widget.pageBreakBefore` — `pageBreakBefore(on: bool?)`. When this widget is printed as part of a larger subtree, start it on a new page. Fragmentation only — nothing changes on screen.
 - `lineAlign(_)` → `gui/toolkit.Widget.lineAlign` — `lineAlign(value: "top" | "middle" | "bottom" | num)`. Where this inline box sits on its line, or a table cell's content in its row (an em number shifts a baseline-tuned glyph). To place a box's own text between its top and bottom, use `verticalAlignment`.
 - `verticalAlignment(_)` → `gui/toolkit.Widget.verticalAlignment` — `verticalAlignment(value: "top" | "middle" | "bottom")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
+- `getVerticalAlignment()` → `gui/toolkit.Widget.getVerticalAlignment` — `getVerticalAlignment() → "top" | "middle" | "bottom"`. Where the content sits between the top and bottom edges ("top" where none was set).
 - `rounded(_)` → `gui/toolkit.Widget.rounded` — `rounded(value: num)`. Rounds the widget's corners, by a radius in pixels.
 - `border(_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
 - `border(_,_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor, width: num?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
@@ -332,12 +347,22 @@ A plain container for other widgets.
 A container that lays its children out top to bottom.
 
 - `static new()` (Wren) — `new()`. Makes an empty column.
+- `bordered` (Wren) — `bordered: bool`. Draws a thin border around the column (or, given false, none).
+- `bordered=(_)` (Wren) — `bordered=(value: bool)`. Draws a thin border around the column (or, given false, none).
+- `bordered()` → `gui/toolkit.Column.bordered` — `bordered()`. Draws a thin border around the column (or, given false, none).
+- `bordered(_)` → `gui/toolkit.Column.bordered` — `bordered(value: bool?)`. Draws a thin border around the column (or, given false, none).
+- `isBordered()` → `gui/toolkit.Column.isBordered` — `isBordered() → bool`. Whether the column has a border.
 
 ## Row (class is Widget, import "gui/toolkit")
 
 A container that lays its children out left to right.
 
 - `static new()` (Wren) — `new()`. Makes an empty row.
+- `bordered` (Wren) — `bordered: bool`. Draws a thin border around the row (or, given false, none).
+- `bordered=(_)` (Wren) — `bordered=(value: bool)`. Draws a thin border around the row (or, given false, none).
+- `bordered()` → `gui/toolkit.Row.bordered` — `bordered()`. Draws a thin border around the row (or, given false, none).
+- `bordered(_)` → `gui/toolkit.Row.bordered` — `bordered(value: bool?)`. Draws a thin border around the row (or, given false, none).
+- `isBordered()` → `gui/toolkit.Row.isBordered` — `isBordered() → bool`. Whether the row has a border.
 
 ## Button (class is Widget, import "gui/toolkit")
 
@@ -377,6 +402,8 @@ The base of Input and TextArea: an editable text value, with its editing events.
 
 - `value` (Wren) — `value: string`. Sets the text in the field.
 - `value=(_)` (Wren) — `value=(value: string)`. Sets the text in the field.
+- `placeholder` (Wren) — `placeholder: string`. Sets the grey text shown while the field is empty.
+- `placeholder=(_)` (Wren) — `placeholder=(value: string)`. Sets the grey text shown while the field is empty.
 - `maxLen` (Wren) — `maxLen: num`. Sets the most characters the field takes (0: no limit).
 - `maxLen=(_)` (Wren) — `maxLen=(value: num)`. Sets the most characters the field takes (0: no limit).
 - `readOnly` (Wren) — `readOnly: bool`. Makes the text read-only (or, given false, editable again).
@@ -385,6 +412,7 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `setValue(_)` → `gui/toolkit.TextControl.setValue` — `setValue(value: string)`. Sets the text in the field (the same as value).
 - `getValue()` → `gui/toolkit.TextControl.getValue` — `getValue() → string`. The text in the field.
 - `placeholder(_)` → `gui/toolkit.TextControl.placeholder` — `placeholder(value: string)`. Sets the grey text shown while the field is empty.
+- `getPlaceholder()` → `gui/toolkit.TextControl.getPlaceholder` — `getPlaceholder() → string`. The hint shown while the field is empty.
 - `maxLen(_)` → `gui/toolkit.TextControl.maxLen` — `maxLen(value: num)`. Sets the most characters the field takes (0: no limit).
 - `getMaxLen()` → `gui/toolkit.TextControl.getMaxLen` — `getMaxLen() → num`. The most characters the field takes (0: no limit).
 - `autocomplete(_)` → `gui/toolkit.TextControl.autocomplete` — `autocomplete(value: "on" | "off")`. Sets whether the browser may offer earlier entries: "on" or "off".
@@ -421,11 +449,16 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL).
 - `static new(_,_)` (Wren) — `new(source: string?, alt: string?)`. Makes an image from an address, with the text that describes it.
 - `source` (Wren) — `source: string?`. Sets the picture's address (null: none).
 - `source=(_)` (Wren) — `source=(value: string?)`. Sets the picture's address (null: none).
+- `file` (Wren) — `file: string?`. Shows a picture file (a `/Home/…` path; null: none).
+- `file=(_)` (Wren) — `file=(value: string?)`. Shows a picture file (a `/Home/…` path; null: none).
 - `fit` (Wren) — `fit: "fill" | "contain" | "cover"`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
 - `fit=(_)` (Wren) — `fit=(value: "fill" | "contain" | "cover")`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
 - `source()` → `gui/toolkit.Image.source` — `source()`. Sets the picture's address (null: none).
 - `source(_)` → `gui/toolkit.Image.source` — `source(value: string?)`. Sets the picture's address (null: none).
 - `getSource()` → `gui/toolkit.Image.getSource` — `getSource() → string?`. The picture's address (null: none).
+- `file()` → `gui/toolkit.Image.file` — `file()`. Shows a picture file (a `/Home/…` path; null: none).
+- `file(_)` → `gui/toolkit.Image.file` — `file(path: string?)`. Shows a picture file (a `/Home/…` path; null: none).
+- `getFile()` → `gui/toolkit.Image.getFile` — `getFile() → string?`. The picture file shown, or null.
 - `alt(_)` → `gui/toolkit.Image.alt` — `alt(value: string)`. Sets the text that describes the picture.
 - `fit(_)` → `gui/toolkit.Image.fit` — `fit(value: "fill" | "contain" | "cover")`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
 - `getFit()` → `gui/toolkit.Image.getFit` — `getFit() → "fill" | "contain" | "cover"`. How the picture fills the widget ("contain" where none was set).
@@ -560,8 +593,8 @@ A list of one-line texts the user picks one of. Options are changed by index (`a
 A picture, a surface to draw on and a container for other widgets. The drawing calls use the pen (`penColor`, `penWidth`, `textSize`) unless given a colour; `drawText` writes at the pen's position and moves it a line down. `onPaint` asks for the drawing when the box is first laid out, whenever it changes size, and on `refresh()`.
 
 - `static new()` (Wren) — `new()`. Makes an empty picture box with a border.
-- `picture` (Wren) — `picture: string?`. Shows a picture behind the drawing (a URL; null: none).
-- `picture=(_)` (Wren) — `picture=(value: string?)`. Shows a picture behind the drawing (a URL; null: none).
+- `picture` (Wren) — `picture: string?`. Shows a picture file behind the drawing (a `/Home/…` path; null: none).
+- `picture=(_)` (Wren) — `picture=(value: string?)`. Shows a picture file behind the drawing (a `/Home/…` path; null: none).
 - `bordered` (Wren) — `bordered: bool`. Draws a border around the box (or, given false, none).
 - `bordered=(_)` (Wren) — `bordered=(value: bool)`. Draws a border around the box (or, given false, none).
 - `penColor` (Wren) — `penColor: Color?`. Sets the pen's colour (null: the theme's foreground).
@@ -574,9 +607,9 @@ A picture, a surface to draw on and a container for other widgets. The drawing c
 - `penX=(_)` (Wren) — `penX=(value: num)`. Sets where the next text goes, from the left, in pixels.
 - `penY` (Wren) — `penY: num`. Sets where the next text goes, from the top, in pixels.
 - `penY=(_)` (Wren) — `penY=(value: num)`. Sets where the next text goes, from the top, in pixels.
-- `picture()` → `gui/toolkit.PictureBox.picture` — `picture()`. Shows a picture behind the drawing (a URL; null: none).
-- `picture(_)` → `gui/toolkit.PictureBox.picture` — `picture(source: string?)`. Shows a picture behind the drawing (a URL; null: none).
-- `getPicture()` → `gui/toolkit.PictureBox.getPicture` — `getPicture() → string?`. The picture's URL, or null.
+- `picture()` → `gui/toolkit.PictureBox.picture` — `picture()`. Shows a picture file behind the drawing (a `/Home/…` path; null: none).
+- `picture(_)` → `gui/toolkit.PictureBox.picture` — `picture(path: string?)`. Shows a picture file behind the drawing (a `/Home/…` path; null: none).
+- `getPicture()` → `gui/toolkit.PictureBox.getPicture` — `getPicture() → string?`. The picture file shown, or null.
 - `stretch()` → `gui/toolkit.PictureBox.stretch` — `stretch()`. Stretches the picture to fill the box (or, given false, fits it inside).
 - `stretch(_)` → `gui/toolkit.PictureBox.stretch` — `stretch(value: bool?)`. Stretches the picture to fill the box (or, given false, fits it inside).
 - `isStretched()` → `gui/toolkit.PictureBox.isStretched` — `isStretched() → bool`. Whether the picture is stretched to fill the box.
@@ -754,8 +787,12 @@ A one-line text field.
 
 - `static new()` (Wren) — `new()`. Makes a text field; `bare` leaves off its border and background.
 - `static new(_)` (Wren) — `new(opts: {bare: bool?}?)`. Makes a text field; `bare` leaves off its border and background.
+- `password` (Wren) — `password: bool`. Hides what is typed (or, given false, shows it again).
+- `password=(_)` (Wren) — `password=(value: bool)`. Hides what is typed (or, given false, shows it again).
 - `numeric(_)` → `gui/toolkit.Input.numeric` — `numeric(opts: {min: num, max: num, step: num?})`. Makes the field take numbers between min and max (in steps of step).
-- `password()` → `gui/toolkit.Input.password` — `password()`. Hides what is typed.
+- `password()` → `gui/toolkit.Input.password` — `password()`. Hides what is typed (or, given false, shows it again).
+- `password(_)` → `gui/toolkit.Input.password` — `password(value: bool?)`. Hides what is typed (or, given false, shows it again).
+- `isPassword()` → `gui/toolkit.Input.isPassword` — `isPassword() → bool`. Whether what is typed is hidden.
 - `type(_)` → `gui/toolkit.Input.type` — `type(value: "number" | "text" | "search" | "url" | "date" | "time" | "range" | "password")`. `"color"` is deliberately absent — use the toolkit's `ColorPicker`.
 - `numericBounds(_)` → `gui/toolkit.Input.numericBounds` — `numericBounds(opts: {min: num?, max: num?, step: num?})`. Sets the smallest and largest number the field takes, and its step.
 - `flat()` → `gui/toolkit.Input.flat` — `flat()`. The historical flat-input class lost its transparent resting face to the more-specific global input rule. Preserve what main actually paints: standard input chrome at rest, with the class's hover/focus refinements.
@@ -1186,6 +1223,7 @@ A font as one immutable value: face, size in pixels, and three styles.
 - `static new(_,_,_,_)` (Wren) — `new(name: string, size: num, bold: bool?, italic: bool?)`. A Font in face name at size pixels, with the styles given (none by default).
 - `static new(_,_,_,_,_)` (Wren) — `new(name: string, size: num, bold: bool?, italic: bool?, underline: bool?)`. A Font in face name at size pixels, with the styles given (none by default).
 - `static default()` → `std/font.Font.default` — `default() → Font`. The desktop's default font: the window's face at 14 pixels.
+- `static parse(_)` → `std/font.Font.parse` — `parse(text: string) → Font?`. The font a `toString()` text names ("serif 18px bold"; "default" is the default face), or null when the text is not one.
 - `name` — `name: string`. The face: "" for the default, or one of the desktop's faces.
 - `size` — `size: num`. The size in pixels, 6 to 96.
 - `bold` — `bold: bool`. true when the text is bold.

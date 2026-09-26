@@ -97,6 +97,7 @@ export const membersSlider = (o: M.Slider): ClassImpl<typeof D.Slider> => {
       orientation: (a, _c) => {
         o.orientation(a.orientation);
       },
+      getOrientation: (_a, _c) => o.getOrientation(),
       min: (a, _c) => {
         o.min(a.value);
       },
@@ -177,12 +178,14 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       items: (a, _c) => {
         o.items(a.value);
       },
+      getItems: (_a, _c) => o.getItems(),
       alignSelf: (a, _c) => {
         o.alignSelf(a.value);
       },
       justify: (a, _c) => {
         o.justify(a.value);
       },
+      getJustify: (_a, _c) => o.getJustify(),
       fill: (_a, _c) => {
         o.fill();
       },
@@ -297,6 +300,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       padding: (a, _c) => {
         o.padding(a.value);
       },
+      getPadding: (_a, _c) => o.getPadding(),
       padX: (a, _c) => {
         o.padX(a.value);
       },
@@ -336,6 +340,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       verticalAlignment: (a, _c) => {
         o.verticalAlignment(a.value);
       },
+      getVerticalAlignment: (_a, _c) => o.getVerticalAlignment(),
       rounded: (a, _c) => {
         o.rounded(a.value);
       },
@@ -697,12 +702,32 @@ export const membersBox = (o: M.Box): ClassImpl<typeof D.Box> => {
 export const wrapBox = handleClass(D.Box, M.Box, membersBox);
 export const membersColumn = (o: M.Column): ClassImpl<typeof D.Column> => {
   const base = membersWidget(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      bordered: (a, _c) => {
+        o.bordered(opt(a.value));
+      },
+      isBordered: (_a, _c) => o.isBordered(),
+    },
+    events: { ...base.events },
+  };
 };
 export const wrapColumn = handleClass(D.Column, M.Column, membersColumn);
 export const membersRow = (o: M.Row): ClassImpl<typeof D.Row> => {
   const base = membersWidget(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      bordered: (a, _c) => {
+        o.bordered(opt(a.value));
+      },
+      isBordered: (_a, _c) => o.isBordered(),
+    },
+    events: { ...base.events },
+  };
 };
 export const wrapRow = handleClass(D.Row, M.Row, membersRow);
 export const membersButton = (o: M.Button): ClassImpl<typeof D.Button> => {
@@ -771,6 +796,7 @@ export const membersTextControl = (o: M.TextControl): ClassImpl<typeof D.TextCon
       placeholder: (a, _c) => {
         o.placeholder(a.value);
       },
+      getPlaceholder: (_a, _c) => o.getPlaceholder(),
       maxLen: (a, _c) => {
         o.maxLen(a.value);
       },
@@ -884,6 +910,13 @@ export const membersImage = (o: M.Image): ClassImpl<typeof D.Image> => {
       },
       getSource: (_a, _c) => {
         const r = o.getSource();
+        return nul(r);
+      },
+      file: (a, _c) => {
+        o.file(nul(a.path));
+      },
+      getFile: (_a, _c) => {
+        const r = o.getFile();
         return nul(r);
       },
       alt: (a, _c) => {
@@ -1125,7 +1158,7 @@ export const membersPictureBox = (o: M.PictureBox): ClassImpl<typeof D.PictureBo
     methods: {
       ...base.methods,
       picture: (a, _c) => {
-        o.picture(nul(a.source));
+        o.picture(nul(a.path));
       },
       getPicture: (_a, _c) => {
         const r = o.getPicture();
@@ -1418,9 +1451,10 @@ export const membersInput = (o: M.Input): ClassImpl<typeof D.Input> => {
       numeric: (a, _c) => {
         o.numeric(((r) => ({ ...compact(r) }))(a.opts));
       },
-      password: (_a, _c) => {
-        o.password();
+      password: (a, _c) => {
+        o.password(opt(a.value));
       },
+      isPassword: (_a, _c) => o.isPassword(),
       type: (a, _c) => {
         o.type(a.value);
       },

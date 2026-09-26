@@ -1,0 +1,41 @@
+sdk/gui/internal/tab-overflow.test.ts
+  s_7b65abe516d0c5::t_793ec99e79f0a1 1-106
+sdk/gui/internal/widgets/tab-strip-overflow.ts
+  s_7b65abe516d0c5::t_3391f7fab0106a 36,38-41,52,63-67,85,105-106,110-111,129,133-146
+  s_7b65abe516d0c5::t_b14aef380bb56a 1-35,37,42-51,53-62,68-84,86-104,107-109,112-128,130-132,147-165
+sdk/gui/internal/widgets/document-tabs.ts
+  s_7b65abe516d0c5::t_85401a414f74cc 306-310,315-316
+  s_7b65abe516d0c5::t_9e7be53d97e67d 96-97
+  s_7b65abe516d0c5::t_36e57c5256fb4b 65-68
+  s_7b65abe516d0c5::t_5286cdfb78758d 90
+  s_7b65abe516d0c5::t_03bfe1083839ab 92-95,98-114
+  s_7b65abe516d0c5::t_5ec4da98e953ad 23-25
+  s_7b65abe516d0c5::t_6c558db42a22f5 34
+  s_7b65abe516d0c5::t_7bfd9b80a3c5c2 146,161-162
+  s_7b65abe516d0c5::t_36031510f6c642 91
+sdk/gui/internal/tab-overflow.ts
+  s_7b65abe516d0c5::t_d4d7de6533bf4f 1-77
+sdk/gui/internal/widgets/tab-strip-overflow.test.ts
+  s_7b65abe516d0c5::t_a728feda381829 1-193
+sdk/gui/internal/widgets/tab.ts
+  s_7b65abe516d0c5::t_3354c77869c44e 7
+  s_7b65abe516d0c5::t_a8d883ecd7fb50 106-108
+  s_7b65abe516d0c5::t_c2168164ae38fc 104-105,109-120
+  s_7b65abe516d0c5::t_0ac450f230f6cd 53-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "596666374187550968ba1e6a759a82433bc87288",
+  "prompts": {},
+  "sessions": {
+    "s_7b65abe516d0c5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "497f1303-6f02-4b37-a600-1020efe82cfb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

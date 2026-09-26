@@ -1,0 +1,371 @@
+apps/tama/view.ts
+  s_1b081864709a96::t_8183955def5464 107
+  s_1b081864709a96::t_23d23df6a89c5d 75
+  s_1b081864709a96::t_0ce09b18996754 8
+  s_1b081864709a96::t_81f835f1c7d6f0 84
+sdk/gui/internal/window-frame/application-window.ts
+  s_1b081864709a96::t_128e3e41c9ebc6 5-6,125-129
+apps/cam/filters.ts
+  s_1b081864709a96::t_0ce09b18996754 4
+  s_1b081864709a96::t_8183955def5464 63,82,148-149
+apps/snake/game.ts
+  s_1b081864709a96::t_dca6782c66b2ca 159-164
+  s_1b081864709a96::t_8183955def5464 172,183-184,190,202,208,217,226,236,242,251
+  s_1b081864709a96::t_0ce09b18996754 11
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1b081864709a96::t_b7534f1b63fca3 347,353,356,438,1392,1395,1404,1407,1410,1414,1422
+apps/bouncing-logo/index.ts
+  s_1b081864709a96::t_0ce09b18996754 11
+  s_1b081864709a96::t_8183955def5464 121,125,135
+sdk/platform/renderer/skia-corner-border.test.ts
+  s_1b081864709a96::t_4d91b8e776e9fb 18
+  s_1b081864709a96::t_298f1bde762815 80,96,109,127,147,163
+  s_1b081864709a96::t_52906a5e287d3d 1
+sdk/platform/renderer/skia-pointer.test.ts
+  s_1b081864709a96::t_52906a5e287d3d 1
+  s_1b081864709a96::t_02ca1ff84ad6f6 262
+  s_1b081864709a96::t_298f1bde762815 167,171,224,254,258
+apps/wrench/view.ts
+  s_1b081864709a96::t_83a1bb9d603a5d 95,1174
+sdk/platform/renderer/skia-button-recipes.test.ts
+  s_1b081864709a96::t_52906a5e287d3d 1
+  s_1b081864709a96::t_298f1bde762815 131,205
+  s_1b081864709a96::t_b34f5900421ae9 174,190,195,200,207
+apps/brush/share.ts
+  s_1b081864709a96::t_3c26dc179b2e82 183
+  s_1b081864709a96::t_0ce09b18996754 21
+  s_1b081864709a96::t_8183955def5464 167,177
+sdk/gui/internal/widgets/design-surface.ts
+  s_1b081864709a96::t_071094add5fa28 43
+  s_1b081864709a96::t_83a1bb9d603a5d 762
+sdk/platform/renderer/skia-icons.test.ts
+  s_1b081864709a96::t_298f1bde762815 244
+  s_1b081864709a96::t_52906a5e287d3d 1
+apps/chopper/render.ts
+  s_1b081864709a96::t_8183955def5464 64-65
+  s_1b081864709a96::t_dca6782c66b2ca 2-7
+apps/pinball/pinball-window.ts
+  s_1b081864709a96::t_8183955def5464 465-470,524
+  s_1b081864709a96::t_0ce09b18996754 26
+sdk/gui/internal/widgets/list-detail.test.ts
+  s_1b081864709a96::t_02ca1ff84ad6f6 1
+  s_1b081864709a96::t_b34f5900421ae9 17
+apps/buzz/buzz-window.ts
+  s_1b081864709a96::t_3c26dc179b2e82 113
+sdk/gui/internal/widgets/lcd-device.test.ts
+  s_1b081864709a96::t_52906a5e287d3d 1
+  s_1b081864709a96::t_298f1bde762815 21
+apps/machines/backends/mock.ts
+  s_1b081864709a96::t_0ce09b18996754 9
+  s_1b081864709a96::t_dca6782c66b2ca 61-66
+  s_1b081864709a96::t_0ff98ea8bcab77 56
+sdk/platform/renderer/skia-scroll.test.ts
+  s_1b081864709a96::t_298f1bde762815 34,88-90
+  s_1b081864709a96::t_52906a5e287d3d 1
+apps/stickies/stickies-window.ts
+  s_1b081864709a96::t_b7534f1b63fca3 24,64-66
+sdk/gui/internal/widgets/markdown-view.ts
+  s_1b081864709a96::t_c9487df29338e8 27,58,69
+  s_1b081864709a96::t_c15b9d53450d76 25
+  s_1b081864709a96::t_43b0c297682a80 99,107
+sdk/gui/internal/fixtures/float-flow.ts
+  s_1b081864709a96::t_43b0c297682a80 19-20,31-32,42,50
+sdk/platform/renderer/css-color.ts
+  s_1b081864709a96::t_2e44e1b3c9ea49 22-23,25-26
+apps/burst/panels.ts
+  s_1b081864709a96::t_3c26dc179b2e82 693
+sdk/gui/internal/widgets/split-view.ts
+  s_1b081864709a96::t_c9487df29338e8 3,30-31
+sdk/wren/runtime/controls/appearance.ts
+  s_1b081864709a96::t_83a1bb9d603a5d 39-41
+  s_1b081864709a96::t_071094add5fa28 6
+sdk/gui/internal/shape-geom.test.ts
+  s_1b081864709a96::t_b34f5900421ae9 11,33
+  s_1b081864709a96::t_02ca1ff84ad6f6 20-25,34-36,40-42
+  s_1b081864709a96::t_52906a5e287d3d 1
+sdk/gui/menu.ts
+  s_1b081864709a96::t_83a1bb9d603a5d 29,56
+  s_1b081864709a96::t_c15b9d53450d76 24
+  s_1b081864709a96::t_43b0c297682a80 615
+sdk/gui/internal/fixtures/radial-gradient.ts
+  s_1b081864709a96::t_43b0c297682a80 47-48,53
+  s_1b081864709a96::t_dca6782c66b2ca 54
+  s_1b081864709a96::t_c15b9d53450d76 1
+apps/conway/index.ts
+  s_1b081864709a96::t_df6acc69303194 9
+  s_1b081864709a96::t_0ff98ea8bcab77 150
+apps/starfield/index.ts
+  s_1b081864709a96::t_0ce09b18996754 9
+  s_1b081864709a96::t_8183955def5464 92
+apps/calc/skia-renderer.test.ts
+  s_1b081864709a96::t_52906a5e287d3d 1
+  s_1b081864709a96::t_298f1bde762815 179
+apps/chopper/render.test.ts
+  s_1b081864709a96::t_52906a5e287d3d 4
+  s_1b081864709a96::t_298f1bde762815 8,42
+sdk/gui/internal/widgets/list-detail.ts
+  s_1b081864709a96::t_c9487df29338e8 3,14
+sdk/gui/internal/widgets/document-tabs.ts
+  s_1b081864709a96::t_128e3e41c9ebc6 36,333
+sdk/system/wallpaper/internal/canvas-grid.ts
+  s_1b081864709a96::t_83a1bb9d603a5d 81
+  s_1b081864709a96::t_071094add5fa28 11
+apps/chomp/game.ts
+  s_1b081864709a96::t_0ce09b18996754 18
+  s_1b081864709a96::t_8183955def5464 461,469,488-489,495,508,514,523,532,542,548,557
+  s_1b081864709a96::t_dca6782c66b2ca 474-479
+apps/matrix/index.ts
+  s_1b081864709a96::t_0ce09b18996754 10
+  s_1b081864709a96::t_dca6782c66b2ca 172-174,180-182
+sdk/gui/internal/style.ts
+  s_1b081864709a96::t_85da0b98084d39 7-10,13,36-37,42-43,60-61,67,73,78,83-87,92-97,134-138,142-145
+  s_1b081864709a96::t_2bb083ccea09eb 24-25
+  s_1b081864709a96::t_dca6782c66b2ca 66
+  s_1b081864709a96::t_e273a4c2c07f41 146-147
+sdk/gui/internal/fixtures/transforms.ts
+  s_1b081864709a96::t_c15b9d53450d76 1
+  s_1b081864709a96::t_43b0c297682a80 13,21
+sdk/gui/internal/split-divider.ts
+  s_1b081864709a96::t_c9487df29338e8 8,19-20
+  s_1b081864709a96::t_dca6782c66b2ca 10
+sdk/gui/internal/fixtures/radio.ts
+  s_1b081864709a96::t_c15b9d53450d76 1
+  s_1b081864709a96::t_43b0c297682a80 11
+apps/atlas/map-canvas.ts
+  s_1b081864709a96::t_0ce09b18996754 23
+  s_1b081864709a96::t_3c26dc179b2e82 259
+  s_1b081864709a96::t_8183955def5464 262,268-269,271,275,280,287-288,291,302,321,339-340,421,455,463,484,498-499,506
+  s_1b081864709a96::t_23d23df6a89c5d 369
+apps/egg/render.ts
+  s_1b081864709a96::t_dca6782c66b2ca 5-10
+  s_1b081864709a96::t_8183955def5464 38
+apps/buzz/chat-room-view.ts
+  s_1b081864709a96::t_3c26dc179b2e82 275
+apps/snow/index.ts
+  s_1b081864709a96::t_dca6782c66b2ca 265-267
+  s_1b081864709a96::t_0ce09b18996754 19
+sdk/std/color.ts
+  s_1b081864709a96::t_dca6782c66b2ca 413-414
+  s_1b081864709a96::t_1940a9f2741e53 118-124,142-143,146,149,155,204-207,353-363,368,371-392,403-408,411,415
+  s_1b081864709a96::t_2e44e1b3c9ea49 22-24,335-336,401
+  s_1b081864709a96::t_54eccfc7505bd4 208
+apps/chopper/chopper-window.ts
+  s_1b081864709a96::t_0ce09b18996754 26
+  s_1b081864709a96::t_3c26dc179b2e82 496
+sdk/gui/internal/widgets/widget.ts
+  s_1b081864709a96::t_83a1bb9d603a5d 2848
+  s_1b081864709a96::t_dca6782c66b2ca 1255,1274,1295
+  s_1b081864709a96::t_9aa27c991786ce 24,292-310,316,320-345,1234-1235,1251-1252,1256,1260,1267-1269,1275,1278-1279,1283,1288,1297,1301-1302,1305-1306,1360-1361,1364-1369,1373,1380-1381,1385-1386,1399,1401,1406,1408,1414,1416,1555,1560,1674,1678,1849,1854
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_b7534f1b63fca3 336-338,340-341,380,448,478,801-802,805-819,821,1527,1540,1562-1564,1566
+sdk/wren/generated/gui/toolkit/Box.ts
+  s_1b081864709a96::t_b7534f1b63fca3 22,25
+apps/internals/view-performance.ts
+  s_1b081864709a96::t_e47dfc1fb3a75c 218,265
+  s_1b081864709a96::t_dca6782c66b2ca 207-212
+  s_1b081864709a96::t_8183955def5464 227,258
+  s_1b081864709a96::t_0ce09b18996754 9
+sdk/gui/internal/widgets/color-picker.ts
+  s_1b081864709a96::t_aa426385fd1f29 14
+  s_1b081864709a96::t_770c3eee1d6624 56
+apps/flying-toasters/index.ts
+  s_1b081864709a96::t_e47dfc1fb3a75c 26,80,104,119,195
+  s_1b081864709a96::t_df6acc69303194 74,89,98,113,128,148,164,181,189,210
+  s_1b081864709a96::t_0ce09b18996754 12
+sdk/gui/internal/widgets/window-frame-preview.ts
+  s_1b081864709a96::t_2764033f18f275 156
+sdk/gui/internal/fixtures/scroll-view.ts
+  s_1b081864709a96::t_c15b9d53450d76 1
+  s_1b081864709a96::t_43b0c297682a80 59,73
+apps/hud-grid/index.ts
+  s_1b081864709a96::t_0ce09b18996754 11
+  s_1b081864709a96::t_8183955def5464 16
+apps/glider/game.ts
+  s_1b081864709a96::t_8183955def5464 459,464-470,505,528,561,575
+  s_1b081864709a96::t_0ce09b18996754 41
+  s_1b081864709a96::t_dca6782c66b2ca 471-475,483-488,582-590
+apps/scribe/view.ts
+  s_1b081864709a96::t_23d23df6a89c5d 878
+  s_1b081864709a96::t_b464a7e0a5a2c9 41
+sdk/gui/internal/fixtures/slider.ts
+  s_1b081864709a96::t_c15b9d53450d76 1
+  s_1b081864709a96::t_43b0c297682a80 12,29
+sdk/gui/internal/widgets/color-picker.test.ts
+  s_1b081864709a96::t_2bb083ccea09eb 511-531
+  s_1b081864709a96::t_13ac51baea9912 138
+  s_1b081864709a96::t_dca6782c66b2ca 15-26
+  s_1b081864709a96::t_a083113e2004c2 139
+apps/asteroids/game.ts
+  s_1b081864709a96::t_9a3f869e515c64 14,566,568,571,645,723,743-744,791
+  s_1b081864709a96::t_dca6782c66b2ca 828
+apps/crosshair/index.ts
+  s_1b081864709a96::t_0ce09b18996754 23
+  s_1b081864709a96::t_8183955def5464 35
+apps/tasks/view.ts
+  s_1b081864709a96::t_b464a7e0a5a2c9 365
+  s_1b081864709a96::t_5447d40c6445d2 26
+apps/sonar/index.ts
+  s_1b081864709a96::t_dca6782c66b2ca 156-158,162-164,168-170,174-176,187-189,199-201,207-209
+  s_1b081864709a96::t_0ce09b18996754 12
+  s_1b081864709a96::t_8183955def5464 229
+sdk/wren/runtime/print-view.ts
+  s_1b081864709a96::t_83a1bb9d603a5d 25,46
+sdk/gui/internal/widgets/panel.ts
+  s_1b081864709a96::t_c9487df29338e8 3
+  s_1b081864709a96::t_dca6782c66b2ca 34
+apps/arkanoid/game.ts
+  s_1b081864709a96::t_0ce09b18996754 23
+  s_1b081864709a96::t_8183955def5464 57,358,364,373-374,380,393,399,408,417,427
+sdk/gui/internal/widgets/color-picker-panel.ts
+  s_1b081864709a96::t_c9487df29338e8 111
+  s_1b081864709a96::t_770c3eee1d6624 130,564,591,640
+  s_1b081864709a96::t_dca6782c66b2ca 153-154
+  s_1b081864709a96::t_aa426385fd1f29 49
+sdk/gui/internal/widgets/tree.ts
+  s_1b081864709a96::t_128e3e41c9ebc6 24,240
+  s_1b081864709a96::t_a6479b2099742a 23
+  s_1b081864709a96::t_be405f53506a5a 291,293,300
+  s_1b081864709a96::t_dca6782c66b2ca 1228-1231
+sdk/gui/internal/window-frame/frame-button.ts
+  s_1b081864709a96::t_d4152771c53a07 1
+  s_1b081864709a96::t_128e3e41c9ebc6 6,35,41
+apps/invaders/game.ts
+  s_1b081864709a96::t_23d23df6a89c5d 345
+  s_1b081864709a96::t_8183955def5464 445
+  s_1b081864709a96::t_0ce09b18996754 17
+  s_1b081864709a96::t_81f835f1c7d6f0 386,393,410,422-423,429,451,460,469
+apps/usage/view.ts
+  s_1b081864709a96::t_8183955def5464 306-308,321-322
+  s_1b081864709a96::t_b464a7e0a5a2c9 329,338
+  s_1b081864709a96::t_0ce09b18996754 8
+sdk/gui/internal/fixtures/styled-text.ts
+  s_1b081864709a96::t_43b0c297682a80 17-18
+sdk/gui/toolkit.ts
+  s_1b081864709a96::t_9a3f869e515c64 530-532,534
+sdk/gui/internal/widgets/canvas.test.ts
+  s_1b081864709a96::t_52906a5e287d3d 1
+  s_1b081864709a96::t_298f1bde762815 22-24,32-33,40,200
+  s_1b081864709a96::t_02ca1ff84ad6f6 84-86
+apps/amp/amp-window.ts
+  s_1b081864709a96::t_0ce09b18996754 10
+  s_1b081864709a96::t_8183955def5464 372-373,391,415,436
+sdk/platform/renderer/skia-composition.test.ts
+  s_1b081864709a96::t_52906a5e287d3d 1
+  s_1b081864709a96::t_298f1bde762815 41,45
+sdk/gui/internal/widgets/menu-row.test.ts
+  s_1b081864709a96::t_4d91b8e776e9fb 1,15
+  s_1b081864709a96::t_b34f5900421ae9 10,13
+sdk/std/color.test.ts
+  s_1b081864709a96::t_6f84c567d43729 58-92
+shell/file-manager/quick-look.ts
+  s_1b081864709a96::t_43b0c297682a80 604-605
+  s_1b081864709a96::t_c15b9d53450d76 1
+sdk/wren/runtime/run-view.ts
+  s_1b081864709a96::t_83a1bb9d603a5d 34,166
+apps/amp/sequencer.ts
+  s_1b081864709a96::t_8183955def5464 235,246
+  s_1b081864709a96::t_0ce09b18996754 21
+  s_1b081864709a96::t_b464a7e0a5a2c9 262
+sdk/platform/renderer/skia-paper-appearance.test.ts
+  s_1b081864709a96::t_298f1bde762815 38-39
+  s_1b081864709a96::t_52906a5e287d3d 1
+sdk/gui/internal/widgets/icon-grid.test.ts
+  s_1b081864709a96::t_4d91b8e776e9fb 1,102
+  s_1b081864709a96::t_02ca1ff84ad6f6 103-108
+sdk/wren/generated/gui/toolkit/Button.ts
+  s_1b081864709a96::t_b7534f1b63fca3 21
+sdk/gui/internal/widgets/widget-interactions.test.ts
+  s_1b081864709a96::t_4d91b8e776e9fb 1,60-61
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_1b081864709a96::t_b7534f1b63fca3 524,533,536,711
+apps/mines/game.ts
+  s_1b081864709a96::t_0ce09b18996754 12
+  s_1b081864709a96::t_8183955def5464 19,22,24,387,406,412-413,435-436,458
+  s_1b081864709a96::t_b464a7e0a5a2c9 280
+  s_1b081864709a96::t_dca6782c66b2ca 376-379
+sdk/gui/internal/fixtures/checkbox.ts
+  s_1b081864709a96::t_c15b9d53450d76 1
+  s_1b081864709a96::t_43b0c297682a80 11
+sdk/gui/internal/widgets/dot.ts
+  s_1b081864709a96::t_c9487df29338e8 3,16,20,24,39
+sdk/gui/internal/widgets/section-header.ts
+  s_1b081864709a96::t_c9487df29338e8 3,13
+sdk/gui/internal/fixtures/image-sizing.ts
+  s_1b081864709a96::t_43b0c297682a80 18
+  s_1b081864709a96::t_c15b9d53450d76 1
+sdk/gui/internal/widgets/data-table.ts
+  s_1b081864709a96::t_770c3eee1d6624 506-509
+  s_1b081864709a96::t_a6479b2099742a 29
+  s_1b081864709a96::t_dca6782c66b2ca 504-505,510-511,580-583
+sdk/platform/renderer/skia-connected-tabs.test.ts
+  s_1b081864709a96::t_52906a5e287d3d 1
+  s_1b081864709a96::t_298f1bde762815 39
+apps/clock/view.ts
+  s_1b081864709a96::t_8183955def5464 68,79,97,107,117,122
+  s_1b081864709a96::t_0ce09b18996754 12
+apps/stickies/colors.ts
+  s_1b081864709a96::t_b464a7e0a5a2c9 11,14-20,29-32
+  s_1b081864709a96::t_5447d40c6445d2 68-71
+sdk/gui/internal/fixtures/inset-shadow.ts
+  s_1b081864709a96::t_6b6e17f2bb4b65 2
+  s_1b081864709a96::t_43b0c297682a80 81-82
+  s_1b081864709a96::t_c15b9d53450d76 1
+  s_1b081864709a96::t_770c3eee1d6624 59,65,75
+apps/walls/game.ts
+  s_1b081864709a96::t_dca6782c66b2ca 512-517
+  s_1b081864709a96::t_0ce09b18996754 14
+  s_1b081864709a96::t_8183955def5464 429,443,453,468,478,488,495,506,526,534,551-552,558,571,577,586,595,605,611,620,629
+sdk/gui/internal/widgets/picture-box.ts
+  s_1b081864709a96::t_83a1bb9d603a5d 282
+apps/tetris/game.ts
+  s_1b081864709a96::t_0ce09b18996754 12
+  s_1b081864709a96::t_23d23df6a89c5d 587
+  s_1b081864709a96::t_dca6782c66b2ca 529-534,572-577
+  s_1b081864709a96::t_8183955def5464 540,546,552,558,633
+apps/pipes/index.ts
+  s_1b081864709a96::t_0ff98ea8bcab77 221,224
+  s_1b081864709a96::t_df6acc69303194 12
+sdk/system/tray.ts
+  s_1b081864709a96::t_41b6bac1885a15 14,67
+sdk/platform/renderer/skia-image-widget.test.ts
+  s_1b081864709a96::t_298f1bde762815 39,217
+  s_1b081864709a96::t_52906a5e287d3d 1
+sdk/gui/internal/widgets/ghost-button.test.ts
+  s_1b081864709a96::t_128e3e41c9ebc6 4
+  s_1b081864709a96::t_dca6782c66b2ca 10-13
+sdk/gui/internal/widgets/icon-grid-label.ts
+  s_1b081864709a96::t_128e3e41c9ebc6 4,23
+sdk/wren/generated/std/color/host.ts
+  s_1b081864709a96::t_b7534f1b63fca3 38,57
+sdk/wren/generated/std/color/Color.ts
+  s_1b081864709a96::t_b7534f1b63fca3 19-27,35,67,99,120,125-132,141
+sdk/gui/internal/fixtures/progress.ts
+  s_1b081864709a96::t_c15b9d53450d76 1
+  s_1b081864709a96::t_43b0c297682a80 11
+apps/buzz/im-window-view.ts
+  s_1b081864709a96::t_3c26dc179b2e82 232
+sdk/platform/renderer/scene-layout.test.ts
+  s_1b081864709a96::t_298f1bde762815 494,513
+  s_1b081864709a96::t_52906a5e287d3d 1
+sdk/wren/generated/gui/toolkit/index.ts
+  s_1b081864709a96::t_b7534f1b63fca3 170
+sdk/wren/generated/gui/toolkit/Style.ts
+  s_1b081864709a96::t_13ac51baea9912 13
+  s_1b081864709a96::t_b7534f1b63fca3 6,20-21,36,46,56,67,78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b4a1e02d3ea66d3454c584dfbb3dcbf0e558b8d7",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -498,7 +498,9 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
     name: text("name"),
     description: text("description"),
     startup:
-      startup === STARTUP_MAIN || forms.some((f) => f.id === startup) ? startup : forms[0]!.id,
+      startup === STARTUP_MAIN || forms.some((f) => f.id === startup)
+        ? startup
+        : (forms[0]?.id ?? STARTUP_MAIN),
     icon: text("icon"),
   };
   return { version: PROJECT_VERSION, project, forms, modules };

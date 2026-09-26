@@ -96,6 +96,7 @@ import {
 } from "../../sdk/wren/runtime/print-model.ts";
 import {
   blankProject,
+  codeOnlyProject,
   locateLine,
   projectFromRead,
   projectSource,
@@ -899,6 +900,8 @@ export function create() {
     bindLifecycleListeners();
     if (choice.kind === "file") return openProject(choice.path);
     let body = "";
+    if (choice.kind === "template" && choice.id === "code")
+      body = serializeProject(codeOnlyProject());
     if (choice.kind === "sample") {
       const response = await fetch(new URL(`./samples/${choice.file}`, import.meta.url));
       if (!response.ok) throw new Error(`${choice.file}: HTTP ${response.status}`);
@@ -1139,13 +1142,6 @@ export function create() {
     const form = project.forms.find((f) => f.id === unit);
     const mod = project.modules.find((m) => m.id === unit);
     if (!form && !mod) return;
-    if (form && project.forms.length <= 1) {
-      await alertDialog("A project keeps at least one form.", {
-        title: "Wrench",
-        parent: entry.win,
-      });
-      return;
-    }
     const name = form ? form.doc.form.name : mod!.name;
     const ok = await confirmDialog(
       form

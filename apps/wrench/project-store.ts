@@ -12,11 +12,19 @@
 //
 // Project-level changes (add / remove a form or module, rename a module,
 // Project Properties) are not undo steps — VB6's are not either; removing
-// asks first (index.ts). A project keeps at least one form, so the panels
-// always have a form to show; `Main.run()` can still be the startup object.
+// asks first (index.ts). A project may have no forms at all — modules only,
+// its startup `Main.run()`, its windows built in code: then the panels
+// follow a VACANT store (a blank form no one edits, read only) and show
+// their empty states, which read `hasForms`.
 
 import { computed, signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
-import { ensureMember, type Caret, type ProcedureKind } from "../../sdk/wren/runtime/code-model.ts";
+import {
+  ensureMember,
+  findClass,
+  outline,
+  type Caret,
+  type ProcedureKind,
+} from "../../sdk/wren/runtime/code-model.ts";
 import {
   PROJECT_VERSION,
   addForm as addFormTo,
@@ -35,6 +43,7 @@ import {
   type ProjectDoc,
   type ProjectInfo,
 } from "../../sdk/wren/runtime/project-model.ts";
+import { blankForm } from "../../sdk/wren/runtime/form-model.ts";
 import {
   createWrenchStore,
   type EditInfo,
@@ -90,8 +99,11 @@ export interface ProjectStore {
   storeOf(formId: string): WrenchStore | undefined;
   /** The form the panels show: the last form whose tab was active. */
   readonly activeForm: ReadSignal<string>;
-  /** The active form's store, and a store that always forwards to it. */
+  /** The active form's store, and a store that always forwards to it. With
+   *  no forms, a vacant read-only store no document keeps. */
   readonly active: ReadSignal<WrenchStore>;
+  /** Whether the project has a form (a modules-only project has none). */
+  readonly hasForms: ReadSignal<boolean>;
   readonly follow: WrenchStore;
 
   // ── Document well ────────────────────────────────────────────────────
@@ -109,7 +121,7 @@ export interface ProjectStore {
   // ── Project edits ────────────────────────────────────────────────────
   addForm(): string;
   addModule(): string;
-  /** Refused (a message) when it is the project's last form. */
+  /** Refused (a message) while the program runs or the copy is read only. */
   removeForm(formId: string): string | null;
   removeModule(moduleId: string): void;
   /** The message to show when the name is refused. Through the rename
@@ -233,12 +245,21 @@ export function createProjectStore(
 
   entries.set(initial.forms.map((f) => makeStore(f.id, f.doc)));
 
-  /** Start with the startup form's designer open (or the first form's). */
+  // What the panels follow when there is no form: a blank form in no
+  // project, read only, so nothing done to it lands anywhere.
+  const vacant = createWrenchStore(blankForm(), options);
+  vacant.readOnly.set(true);
+  const hasForms = computed(() => entries.get().length > 0);
+
+  /** Start with the startup form's designer open (or the first form's); a
+   *  project with no forms starts on the code of the module that declares
+   *  Main (or the first module). */
   function openInitialTabs(p: ProjectDoc): void {
     const first = formById(p, p.project.startup) ?? p.forms[0];
     if (!first) {
-      tabs.set([]);
-      activeTab.set(null);
+      const main = p.modules.find((m) => findClass(outline(m.code), "Main")) ?? p.modules[0];
+      tabs.set(main ? [{ id: codeTabId(main.id), kind: "code", unit: main.id }] : []);
+      activeTab.set(main ? codeTabId(main.id) : null);
       return;
     }
     tabs.set([{ id: designTabId(first.id), kind: "design", unit: first.id }]);
@@ -257,7 +278,7 @@ export function createProjectStore(
     const last = lastForm.get();
     return ids.includes(last) ? last : (ids[0] ?? "");
   });
-  const active = computed(() => storeOf(activeForm.get()) ?? entries.get()[0]!.store);
+  const active = computed(() => storeOf(activeForm.get()) ?? entries.get()[0]?.store ?? vacant);
 
   function open(tab: ProjectTab): void {
     if (!tabs.get().some((t) => t.id === tab.id)) tabs.set([...tabs.get(), tab]);
@@ -298,7 +319,8 @@ export function createProjectStore(
       for (const m of untrack(() => modules.get()))
         if (!next.modules.some((n) => n.id === m.id)) closeTabsOf(m.id);
       entries.set(kept);
-      if (!kept.some((e) => e.id === untrack(() => lastForm.get()))) lastForm.set(kept[0]!.id);
+      if (!kept.some((e) => e.id === untrack(() => lastForm.get())))
+        lastForm.set(kept[0]?.id ?? "");
       modules.set(next.modules);
       info.set(next.project);
       if (!untrack(() => tabs.get()).length) openInitialTabs(next);
@@ -333,6 +355,7 @@ export function createProjectStore(
     storeOf,
     activeForm,
     active,
+    hasForms,
     follow: followStore,
 
     tabs,
@@ -373,12 +396,11 @@ export function createProjectStore(
     removeForm(formId) {
       if (readOnlyFlag.get()) return READ_ONLY;
       if (runningFlag.get()) return "The program is running. End it to change the project.";
-      if (entries.get().length <= 1) return "A project keeps at least one form.";
       const next = removeFormFrom(untrack(assemble), formId);
       closeTabsOf(formId);
       dropStore(formId);
       entries.set(entries.get().filter((e) => e.id !== formId));
-      if (lastForm.get() === formId) lastForm.set(entries.get()[0]!.id);
+      if (lastForm.get() === formId) lastForm.set(entries.get()[0]?.id ?? "");
       editProject(next);
       return null;
     },
@@ -423,6 +445,7 @@ export function createProjectStore(
       get: () => runningFlag.get(),
       set(on) {
         runningFlag.set(on);
+        vacant.running.set(on);
         for (const e of untrack(() => entries.get())) e.store.running.set(on);
       },
     },

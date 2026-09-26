@@ -7,6 +7,7 @@ import {
   addForm,
   addModule,
   blankProject,
+  codeOnlyProject,
   hasMainRun,
   locateLine,
   parseProject,
@@ -210,4 +211,13 @@ describe("shared handlers in the file", () => {
     expect(parseProject(text)).toEqual(q);
     expect(serializeProject(p)).not.toContain('"handlers"');
   });
+});
+
+test("a code-only project: no forms, Main.run() the startup, round-trips and compiles", () => {
+  const p = codeOnlyProject();
+  expect(p.forms).toEqual([]);
+  expect(p.project.startup).toBe(STARTUP_MAIN);
+  expect(hasMainRun(p)).toBe(true);
+  expect(parseProject(serializeProject(p))).toEqual(p);
+  expect(projectSource(p).source).toContain("class Main {");
 });

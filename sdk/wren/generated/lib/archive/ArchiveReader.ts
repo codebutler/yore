@@ -15,7 +15,9 @@ export const ArchiveReader = defineClass("ArchiveReader", {
       {},
       t.list(t.value(ArchiveEntry)),
       "Every file in the archive, folders implied by their paths.",
-      { docs: "An encrypted archive whose listing is locked throws until `unlock`." },
+      {
+        docs: "Some zip and tar archives also list their folders as empty entries (size\n0, nothing to read). An encrypted archive whose listing is locked throws\nuntil `unlock`.",
+      },
     ),
     read: method(
       { path: t.string },

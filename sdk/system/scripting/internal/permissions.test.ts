@@ -124,5 +124,5 @@ test("a gate's refusal can say what was refused (signing as the user)", async ()
 test("a program's signing key names its folder and title", () => {
   expect(signingKey({ title: "Chat", path: "/Home/Scripts" })).toBe("sign:/Home/Scripts/Chat");
   expect(signingKey({ title: "Chat", path: "" })).toBe("sign:Chat");
-  expect(signingKey({ title: "", path: "" })).toBe("sign:Untitled program");
+  expect(signingKey({ title: "", path: "/Home/Sites/web" })).toBe("sign:/Home/Sites/web");
 });

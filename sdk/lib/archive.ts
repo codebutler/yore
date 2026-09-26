@@ -86,7 +86,9 @@ export class ArchiveReader {
   /**
    * Every file in the archive, folders implied by their paths.
    *
-   * An encrypted archive whose listing is locked throws until `unlock`.
+   * Some zip and tar archives also list their folders as empty entries (size
+   * 0, nothing to read). An encrypted archive whose listing is locked throws
+   * until `unlock`.
    */
   async entries(): Promise<ArchiveEntry[]> {
     return [...(await this.#entries()).values()].map((e) => ({

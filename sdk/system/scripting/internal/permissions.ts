@@ -158,8 +158,7 @@ export function createScriptPermissionGate() {
 
 /** The saved-decision key of signing as the user for one program. */
 export function signingKey(program: { title: string; path: string }): string {
-  const name = program.title || "Untitled program";
-  return `sign:${program.path ? `${program.path}/${name}` : name}`;
+  return `sign:${program.path && program.title ? `${program.path}/${program.title}` : program.path || program.title}`;
 }
 
 /**

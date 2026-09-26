@@ -30,7 +30,11 @@ import {
   verifyBytes,
 } from "./identity/internal/keys.ts";
 import { programSpec, type Program } from "./program/internal/program.ts";
-import { createSigningPermissionGate, signingKey } from "./scripting/internal/permissions.ts";
+import {
+  createSigningPermissionGate,
+  PermissionError,
+  signingKey,
+} from "./scripting/internal/permissions.ts";
 
 /** The public half of the identity: what a script may read.
  *  @wren-name IdentityCard */
@@ -110,7 +114,8 @@ const signingGates = new WeakMap<Program, ReturnType<typeof createSigningPermiss
  * Anyone with the user's public key can check it with `verify`. The key
  * itself never leaves the desktop. The first time a program signs, the user
  * is asked whether it may (Always, Once or Never; Security settings keeps
- * the answer). A refusal is a `PERMISSION_DENIED` error.
+ * the answer, by the program's name and folder). A refusal is a
+ * `PERMISSION_DENIED` error, and so is a program with no name at all.
  *
  * @example
  * ```wren
@@ -128,7 +133,11 @@ export async function sign(message: Uint8Array, options: SignOptions = {}): Prom
     let gate = signingGates.get(program);
     if (!gate) signingGates.set(program, (gate = createSigningPermissionGate()));
     const spec = programSpec(program);
-    await gate.check(signingKey(spec), "sign", spec.title || "This program");
+    // A grant is remembered by the program's name: one with none would
+    // share it with every other nameless program, so it is refused.
+    if (!spec.title && !spec.path)
+      throw new PermissionError("a program with no name cannot be allowed to sign as you");
+    await gate.check(signingKey(spec), "sign", spec.title || spec.path);
   }
   return bytesToHex(await signBytes(id.nostrPrivKey, message));
 }

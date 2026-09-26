@@ -32,7 +32,7 @@ const MAX_LATENCY_MS = 100;
  * System.print(board.penY) //> 57
  * ```
  *
- * @wren-control icon=wrench-picturebox size=160x120 min=10x10 omit=KeyDown,KeyUp,Focus,Blur
+ * @wren-control icon=wrench-picturebox size=160x120 min=10x10 omit=KeyDown,KeyUp,Focus,Blur event=Click
  * @wren-category Pictures
  * @wren-container
  */

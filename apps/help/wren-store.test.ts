@@ -78,7 +78,6 @@ describe("Wren section", () => {
       "Event",
       "KeyEvent",
       "MouseEvent",
-      "Align",
       "DragEvent",
     ])
       expect(library).toContain(cls);

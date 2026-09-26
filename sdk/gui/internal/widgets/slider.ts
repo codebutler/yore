@@ -8,7 +8,7 @@ import { sliderState } from "../slider-model.ts";
 /**
  * A slider: the user drags its thumb (or uses the arrow keys) to pick a number in a range.
  *
- * @wren-control icon=wrench-hslider size=120x20 min=14x14
+ * @wren-control icon=wrench-hslider size=120x20 min=14x14 event=Input
  * @wren-category Values
  */
 export class Slider extends Widget {

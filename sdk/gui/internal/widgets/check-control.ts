@@ -50,6 +50,12 @@ export class CheckControl extends Widget {
     return this.items(value === "top" ? "start" : value === "bottom" ? "end" : "center");
   }
 
+  /** Where the box and its caption sit between the top and bottom. */
+  override getVerticalAlignment(): "top" | "middle" | "bottom" {
+    const items = this.getItems();
+    return items === "start" ? "top" : items === "end" ? "bottom" : "middle";
+  }
+
   /**
    * Turns it on (true) or off (false).
    *

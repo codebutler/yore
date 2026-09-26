@@ -1,4 +1,4 @@
-version: 7
+version: 8
 project:
   name: ""
   description: ""
@@ -14,7 +14,7 @@ forms:
       maximizable: false
     controls:
       - id: c_display
-        type: label
+        type: Label
         name: display
         x: 20
         y: 16
@@ -23,11 +23,10 @@ forms:
         tabIndex: 0
         props:
           text: "0.0"
-          fontName: display
-          fontSize: 40
-          alignment: center
+          font: display 40px
+          textAlign: center
       - id: c_startbutton
-        type: button
+        type: Button
         name: startButton
         x: 20
         y: 90
@@ -38,7 +37,7 @@ forms:
           text: "&Start"
           default: true
       - id: c_resetbutton
-        type: button
+        type: Button
         name: resetButton
         x: 140
         y: 90

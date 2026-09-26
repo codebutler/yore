@@ -29,7 +29,7 @@ function isButtonRecipe(value: string): value is ButtonRecipe {
 /**
  * A push button: the user clicks it (or presses Enter or Space on it) to act.
  *
- * @wren-control icon=wrench-button size=100x30 min=20x20 rows=text,verticalAlignment
+ * @wren-control icon=wrench-button size=100x30 min=20x20 rows=text,verticalAlignment event=Click
  * @wren-category Common
  */
 export class Button extends Widget {
@@ -67,6 +67,12 @@ export class Button extends Widget {
   /** The caption as it was set, its `&` included. */
   override getText(): string {
     return this.#caption ?? super.getText();
+  }
+
+  /** Where the caption sits between the top and bottom ("middle" where none
+   *  was set: a push button centres its caption). */
+  override getVerticalAlignment(): "top" | "middle" | "bottom" {
+    return this.state.layout.verticalAlignment ?? "middle";
   }
 
   /** Sets what the button does in a form: "button" (nothing more), "submit" or "reset". */

@@ -23,11 +23,11 @@ import {
   WindowFramePreview,
   foregroundColor as fg,
   signal,
-  transparentColor,
   windowColor as bgWindow,
   type Widget,
 } from "../../gui/toolkit.ts";
-import { appearance, colorPaintOf } from "./controls/appearance.ts";
+import { colorPaintOf } from "./controls/appearance.ts";
+import { Font } from "../../std/font.ts";
 import { controlType, type AnyControlInstance } from "./controls/registry.ts";
 import { pointLabels } from "./label-targets.ts";
 import { formFrameLook } from "./form-chrome.ts";
@@ -68,8 +68,7 @@ function formImage(doc: FormDoc): Widget {
     else placedHost(box, control, modes);
     if (kind.container) box.overflow("hidden");
     const own = flowOfControl(control);
-    if (own) layers.set(control.id, applyFlow(instance.content ?? box, own));
-    else if (instance.content) layers.set(control.id, instance.content);
+    if (own) layers.set(control.id, applyFlow(box, own));
     boxes.set(control.id, box);
   });
   // A Label's access key shows underlined, as on the running form.
@@ -138,7 +137,8 @@ export function printerPages(doc: PrinterDoc): Widget {
     if (index) page.pageBreakBefore();
     for (const line of lines) {
       const row = new Label(line.text === "" ? " " : line.text).preWrap();
-      appearance(row, { foreground: fg(), background: transparentColor() })({ ...line.font });
+      const { fontName, fontSize, fontBold, fontItalic, fontUnderline } = line.font;
+      row.font(new Font(fontName, fontSize, fontBold, fontItalic, fontUnderline));
       page.child(row);
     }
     return page;

@@ -166,6 +166,13 @@ export interface ClassIR extends DocIR {
     /** `@wren-container`: other controls are placed in it; `flow` lays them out. */
     readonly container?: "place" | "flow";
   };
+  /** An override the superclass generates (`Radio.checked`) whose own
+   *  `@wren-design`/`@wren-default` refine that row for this class, by
+   *  member name. */
+  readonly designOverrides?: ReadonlyMap<
+    string,
+    { readonly tag: string; readonly default?: string; readonly description: string }
+  >;
   /** A value's `@wren-local` methods (`preventDefault()`): calling one
    *  records it in the VM, and the embedder reads `<name>Called_` after
    *  the handler ran (a worker VM cannot answer an event synchronously). */

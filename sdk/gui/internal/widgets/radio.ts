@@ -5,7 +5,7 @@ import { CheckControl } from "./check-control.ts";
 /**
  * One of a set of options, only one of which is on: the radios with the same group name are a set.
  *
- * @wren-control icon=wrench-radio size=120x24 min=16x16 rows=text,verticalAlignment
+ * @wren-control icon=wrench-radio size=120x24 min=16x16 rows=text,verticalAlignment event=Click
  * @wren-category Common
  */
 export class Radio extends CheckControl {

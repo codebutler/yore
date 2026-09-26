@@ -3,7 +3,7 @@ import { addControl, blankForm, setCode, type FormDoc } from "../../sdk/wren/run
 import { createWrenchStore, memoryClipboard } from "./store.ts";
 
 function seeded(): FormDoc {
-  return addControl(blankForm(), "button", { rect: { x: 40, y: 60 }, id: "c_a" }).doc;
+  return addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" }).doc;
 }
 
 describe("createWrenchStore", () => {
@@ -11,11 +11,11 @@ describe("createWrenchStore", () => {
     const store = createWrenchStore(blankForm());
     const edits: FormDoc[] = [];
     store.onEdit((doc) => edits.push(doc));
-    store.armCreate("label");
-    expect(store.tool.get()).toEqual({ kind: "create", token: "label" });
+    store.armCreate("Label");
+    expect(store.tool.get()).toEqual({ kind: "create", token: "Label" });
     store.applyChange({
       type: "create",
-      token: "label",
+      token: "Label",
       x: 30,
       y: 40,
       width: 0,
@@ -34,7 +34,7 @@ describe("createWrenchStore", () => {
     const store = createWrenchStore(blankForm());
     store.applyChange({
       type: "create",
-      token: "button",
+      token: "Button",
       x: 10,
       y: 20,
       width: 150,
@@ -89,7 +89,7 @@ describe("createWrenchStore", () => {
     expect(store.items.get()).toEqual([]);
     store.applyChange({
       type: "create",
-      token: "label",
+      token: "Label",
       x: 0,
       y: 0,
       width: 0,
@@ -98,7 +98,7 @@ describe("createWrenchStore", () => {
     });
     store.applyChange({
       type: "create",
-      token: "label",
+      token: "Label",
       x: 0,
       y: 50,
       width: 0,
@@ -118,7 +118,7 @@ describe("createWrenchStore", () => {
     let edits = 0;
     store.onEdit(() => edits++);
     store.selection.set(["x"]);
-    store.armCreate("button");
+    store.armCreate("Button");
     store.load(seeded());
     expect(store.doc.get().controls).toHaveLength(1);
     expect(store.items.get()).toHaveLength(1);
@@ -142,7 +142,7 @@ describe("history", () => {
     expect(store.history.canUndo()).toBe(false);
     store.applyChange({
       type: "create",
-      token: "button",
+      token: "Button",
       x: 40,
       y: 60,
       width: 0,
@@ -191,10 +191,10 @@ describe("history", () => {
     store.history.redo();
     expect(store.doc.get().controls[0]?.x).toBe(45);
 
-    store.editProperty({ key: "backColor", value: "#ff0000", phase: "preview" });
-    expect(store.doc.get().controls[0]?.props.backColor).toBe("#ff0000");
-    store.editProperty({ key: "backColor", value: "", phase: "cancel" });
-    expect(store.doc.get().controls[0]?.props.backColor).toBeNull();
+    store.editProperty({ key: "background", value: "#ff0000", phase: "preview" });
+    expect(store.doc.get().controls[0]?.props.background).toBe("#ff0000");
+    store.editProperty({ key: "background", value: "", phase: "cancel" });
+    expect(store.doc.get().controls[0]?.props.background).toBeNull();
     expect(store.history.canRedo()).toBe(false); // redo stack untouched: no step recorded
     expect(store.history.canUndo()).toBe(true);
     // A commit without a preview is also one step.
@@ -244,7 +244,7 @@ describe("history", () => {
     const store = createWrenchStore(blankForm());
     store.applyChange({
       type: "create",
-      token: "label",
+      token: "Label",
       x: 0,
       y: 0,
       width: 0,
@@ -261,7 +261,7 @@ describe("Properties window signals", () => {
     const store = createWrenchStore(seeded());
     store.applyChange({
       type: "create",
-      token: "button",
+      token: "Button",
       x: 200,
       y: 200,
       width: 0,
@@ -302,9 +302,9 @@ describe("Properties window signals", () => {
   test("the sticky key resolves to its spec and to the type-to-edit row", () => {
     const store = createWrenchStore(seeded());
     store.selection.set(["c_a"]);
-    store.propertyKey.set("toolTip");
-    expect(store.propertySpec.get()?.label).toBe("ToolTipText");
-    expect(store.typeToEditKey()).toBe("toolTip");
+    store.propertyKey.set("tooltip");
+    expect(store.propertySpec.get()?.label).toBe("Tooltip");
+    expect(store.typeToEditKey()).toBe("tooltip");
     store.propertyKey.set("enabled");
     expect(store.typeToEditKey()).toBe("text");
     store.selection.set([]);
@@ -321,7 +321,7 @@ describe("edit and format commands", () => {
       ["b", 150],
       ["c", 300],
     ] as const)
-      doc = addControl(doc, "button", { rect: { x, y: 10 + x / 10 }, id }).doc;
+      doc = addControl(doc, "Button", { rect: { x, y: 10 + x / 10 }, id }).doc;
     return doc;
   }
 
@@ -391,11 +391,11 @@ describe("edit and format commands", () => {
 
   test("a sticky tool stays armed after placing; the pointer tool clears it", () => {
     const store = createWrenchStore(blankForm());
-    store.armCreate("label", true);
+    store.armCreate("Label", true);
     const place = (x: number) =>
       store.applyChange({
         type: "create",
-        token: "label",
+        token: "Label",
         x,
         y: 0,
         width: 0,
@@ -405,11 +405,11 @@ describe("edit and format commands", () => {
     place(0);
     place(120);
     expect(store.doc.get().controls.map((c) => c.name)).toEqual(["label1", "label2"]);
-    expect(store.tool.get()).toEqual({ kind: "create", token: "label" });
+    expect(store.tool.get()).toEqual({ kind: "create", token: "Label" });
     expect(store.sticky.get()).toBe(true);
     store.pointerTool();
     expect(store.sticky.get()).toBe(false);
-    store.armCreate("label");
+    store.armCreate("Label");
     place(240);
     expect(store.tool.get()).toEqual({ kind: "pointer" });
   });
@@ -534,7 +534,7 @@ describe("wrenchKeyCommand", () => {
 describe("code (F4)", () => {
   function withButton() {
     const store = createWrenchStore(
-      addControl(blankForm(), "button", { rect: { x: 10, y: 10 }, id: "c_b" }).doc,
+      addControl(blankForm(), "Button", { rect: { x: 10, y: 10 }, id: "c_b" }).doc,
     );
     store.selection.set(["c_b"]);
     return store;
@@ -594,8 +594,8 @@ describe("code (F4)", () => {
 describe("Outline panel", () => {
   function three() {
     let doc = seeded();
-    doc = addControl(doc, "label", { rect: { x: 200, y: 60 }, id: "c_b" }).doc;
-    doc = addControl(doc, "button", { rect: { x: 40, y: 160 }, id: "c_c" }).doc;
+    doc = addControl(doc, "Label", { rect: { x: 200, y: 60 }, id: "c_b" }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 40, y: 160 }, id: "c_c" }).doc;
     return createWrenchStore(doc);
   }
 
@@ -706,7 +706,7 @@ describe("Outline panel", () => {
 
 describe("containers (F8)", () => {
   function framed(): FormDoc {
-    return addControl(blankForm(), "groupbox", {
+    return addControl(blankForm(), "GroupBox", {
       rect: { x: 100, y: 50, width: 200, height: 150 },
       id: "g",
     }).doc;
@@ -717,7 +717,7 @@ describe("containers (F8)", () => {
     expect(store.items.get()[0]).toMatchObject({ id: "g", container: true });
     store.applyChange({
       type: "create",
-      token: "radio",
+      token: "Radio",
       x: 10,
       y: 20,
       width: 100,
@@ -738,7 +738,7 @@ describe("containers (F8)", () => {
 
   test("paste lands in the one selected container; the Outline nests and reparents", () => {
     const store = createWrenchStore(
-      addControl(framed(), "button", { rect: { x: 350, y: 10 }, id: "b" }).doc,
+      addControl(framed(), "Button", { rect: { x: 350, y: 10 }, id: "b" }).doc,
     );
     store.selection.set(["b"]);
     store.copy();
@@ -761,8 +761,8 @@ describe("named history steps", () => {
     const store = createWrenchStore(blankForm());
     const place = (type: string, x: number) =>
       store.applyChange({ type: "create", token: type, x, y: 10, dragged: false });
-    place("button", 10);
-    place("label", 100);
+    place("Button", 10);
+    place("Label", 100);
     const [button, label] = store.doc.get().controls;
     store.applyChange({ type: "move", ids: [button!.id], dx: 10, dy: 0 });
     store.selection.set([button!.id]);
@@ -789,14 +789,14 @@ describe("named history steps", () => {
 
   test("drag and drop settings are named steps (F17)", () => {
     const store = createWrenchStore(blankForm());
-    store.applyChange({ type: "create", token: "listbox", x: 10, y: 10, dragged: false });
+    store.applyChange({ type: "create", token: "ListBox", x: 10, y: 10, dragged: false });
     store.selection.set([store.doc.get().controls[0]!.id]);
     store.editProperty({ key: "draggable", value: true, phase: "commit" });
     store.editProperty({ key: "allowDrop", value: true, phase: "commit" });
     store.selection.set([]);
     store.editProperty({ key: "allowDrop", value: true, phase: "commit" });
     expect(store.history.timeline().steps.map((s) => s.label)).toEqual([
-      "Add list1",
+      "Add listBox1",
       "Draggable → True",
       "AllowDrop → True",
       "AllowDrop → True",
@@ -806,7 +806,7 @@ describe("named history steps", () => {
 
   test("restore takes a document as the recorded step, without clearing", () => {
     const store = createWrenchStore(blankForm());
-    store.applyChange({ type: "create", token: "button", x: 10, y: 10, dragged: false });
+    store.applyChange({ type: "create", token: "Button", x: 10, y: 10, dragged: false });
     store.history.record("Restore 10:00");
     store.restore(blankForm());
     expect(store.doc.get().controls).toEqual([]);
@@ -861,7 +861,7 @@ describe("named history steps", () => {
     store.setMenuProp(id, "name", "item");
     store.setMenuProp(id, "name", "quit");
     expect(store.doc.get().code).toContain("quit_Click(event)");
-    store.applyChange({ type: "create", token: "button", x: 10, y: 10, dragged: false });
+    store.applyChange({ type: "create", token: "Button", x: 10, y: 10, dragged: false });
     const button = store.doc.get().controls[0]!.id;
     expect(store.renameObject(button, "quit")).toMatch(/menu item/);
     // Its handler is found or created with the event parameter.
@@ -873,8 +873,8 @@ describe("named history steps", () => {
 describe("shared handlers in the designer (F11)", () => {
   function two() {
     let doc = blankForm();
-    doc = addControl(doc, "button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
-    return addControl(doc, "label", { rect: { x: 0, y: 40 }, id: "l1" }).doc;
+    doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
+    return addControl(doc, "Label", { rect: { x: 0, y: 40 }, id: "l1" }).doc;
   }
 
   test("New handler… hands every selected control's event to a new method(e), one step", () => {
@@ -898,13 +898,13 @@ describe("shared handlers in the designer (F11)", () => {
 
   test("Add Control (a code action) names the control, below the others; one step", () => {
     const store = createWrenchStore(two());
-    expect(store.addNamedControl("button", "quitNow")).toBeNull();
+    expect(store.addNamedControl("Button", "quitNow")).toBeNull();
     const added = store.doc.get().controls.find((c) => c.name === "quitNow")!;
-    expect(added.type).toBe("button");
+    expect(added.type).toBe("Button");
     expect(added.y).toBeGreaterThan(40);
     // The form grew to hold it.
     expect(store.doc.get().form.height).toBeGreaterThanOrEqual(added.y + added.height);
-    expect(store.addNamedControl("button", "quitNow")).toBe(
+    expect(store.addNamedControl("Button", "quitNow")).toBe(
       "There is already a control named quitNow on Form1.",
     );
     store.history.undo();
@@ -962,7 +962,7 @@ describe("WRENCH_SHORTCUTS", () => {
 
 describe("sizing (Fixed / Hug / Fill)", () => {
   test("a handle drag makes its axis Fixed; a handle double-click makes it Hug; each one step", () => {
-    const base = addControl(blankForm(), "label", {
+    const base = addControl(blankForm(), "Label", {
       rect: { x: 10, y: 10, width: 80, height: 20 },
       id: "l",
     }).doc;
@@ -994,11 +994,11 @@ describe("sizing (Fixed / Hug / Fill)", () => {
   });
 
   test("a hugging GroupBox is as big as what is placed in it", () => {
-    let d = addControl(blankForm(), "groupbox", {
+    let d = addControl(blankForm(), "GroupBox", {
       rect: { x: 10, y: 10, width: 300, height: 200 },
       id: "g",
     }).doc;
-    d = addControl(d, "button", {
+    d = addControl(d, "Button", {
       rect: { x: 12, y: 24, width: 90, height: 30 },
       id: "b",
       parent: "g",

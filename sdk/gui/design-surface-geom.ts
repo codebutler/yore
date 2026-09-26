@@ -47,8 +47,8 @@ export interface DesignFlow {
   direction: "row" | "column";
   gap: number;
   padding: number;
-  justify: "start" | "center" | "end" | "between";
-  align: "start" | "center" | "end" | "stretch";
+  justify: "start" | "center" | "end" | "between" | "around";
+  align: "start" | "center" | "end" | "stretch" | "baseline";
 }
 
 export interface DesignSizing {

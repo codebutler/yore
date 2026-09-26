@@ -6,7 +6,7 @@ import { accentColor, foregroundColor, inputColor, windowColor } from "./widget.
 /**
  * A one-line text field.
  *
- * @wren-control icon=text-box size=120x26 min=20x18 rows=textAlign:Alignment
+ * @wren-control icon=text-box size=120x26 min=20x18 rows=textAlign:Alignment event=Input
  * @wren-category Common
  */
 export class Input extends TextControl {

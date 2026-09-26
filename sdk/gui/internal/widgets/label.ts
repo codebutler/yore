@@ -8,7 +8,7 @@ import { captionContent } from "../mnemonic.ts";
 /** Text in a block: a string, or runs composed like widgets —
  *  `new Label("Saved ", run("report.txt").bold(), " — ", run("3 warnings").color(Color.warning))`.
  *
- * @wren-control icon=wrench-label size=100x20 min=10x10 rows=text::multiline,textAlign:Alignment,verticalAlignment omit=KeyDown,KeyUp,Focus,Blur
+ * @wren-control icon=wrench-label size=100x20 min=10x10 rows=text::multiline,textAlign:Alignment,verticalAlignment omit=KeyDown,KeyUp,Focus,Blur event=Click
  * @wren-category Common
  */
 export class Label extends Widget {

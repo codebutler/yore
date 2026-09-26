@@ -149,8 +149,8 @@ function fakeDesktop() {
     put(f, { type: "folder" });
   put("/Home/Documents/hello.txt", { type: "note", body: "Hello from the VFS" });
   put("/Home/Documents/todo.txt", { type: "note", body: "water the plants\nfeed the cat" });
-  put("/Home/Pictures/cat.png", { type: "image", bytes: png() });
-  put("/Home/Pictures/dot.png", { type: "image", bytes: png() });
+  put("/Home/Pictures/cat.png", { type: "Image", bytes: png() });
+  put("/Home/Pictures/dot.png", { type: "Image", bytes: png() });
 
   const enoent = (path: string) => Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
   const writable = (path: string) => path.startsWith("/Home/");

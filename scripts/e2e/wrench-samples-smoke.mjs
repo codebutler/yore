@@ -168,10 +168,10 @@ async function writeKeysProject() {
   const vfs = await import("/sdk/system/files.ts");
   let doc = fm.blankForm();
   for (const [type, id, y] of [
-    ["textbox", "t1", 20],
-    ["button", "b1", 60],
-    ["label", "l1", 100],
-    ["label", "l2", 130],
+    ["Input", "t1", 20],
+    ["Button", "b1", 60],
+    ["Label", "l1", 100],
+    ["Label", "l2", 130],
   ])
     doc = fm.addControl(doc, type, { rect: { x: 20, y, width: 260, height: 26 }, id }).doc;
   doc = fm.setProp(doc, "b1", "default", true);
@@ -182,17 +182,17 @@ async function writeKeysProject() {
     `class Form1 is Form {
   Form_Load() {
     _clicks = 0
-    text1.text = "from code"
+    input1.value = "from code"
   }
-  // Code set the text above: this runs only for the user's typing.
-  text1_Change() { label2.text = "changed: " + text1.text }
-  text1_KeyDown(e) {
+  // Code set the value above: this runs only for the user's typing.
+  input1_Input(e) { label2.text = "changed: " + e.value }
+  input1_KeyDown(e) {
     if (e.key == "x") e.preventDefault()
   }
   Form_KeyDown(e) {
     if (e.ctrl && e.key == "s") {
       e.preventDefault()
-      label1.text = "saved " + text1.text
+      label1.text = "saved " + input1.value
     }
   }
   button1_Click() {

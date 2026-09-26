@@ -179,7 +179,7 @@ describe("scripted objects (Slide's shape: a receiver, handlers, a model)", () =
     library: "Slide object model",
   };
   const provider: LanguageProvider = {
-    units: () => [{ id: "button", source: 'title.trim()\nthis.go(2)\nG["n"] = 1\n' }],
+    units: () => [{ id: "Button", source: 'title.trim()\nthis.go(2)\nG["n"] = 1\n' }],
     classes: () => [CARD],
     receiver: () => "Card",
     globals: () => [{ name: "G", type: { className: "Map" }, description: "The deck's globals." }],
@@ -189,17 +189,17 @@ describe("scripted objects (Slide's shape: a receiver, handlers, a model)", () =
 
   test("top-level code has the receiver: this and bare members", () => {
     const s = svc();
-    expect(s.hover("button", "this", { line: 2, col: 1 })?.text).toBe("this: Card");
-    expect(s.definition("button", "this.go", { line: 2, col: 6 })).toEqual({
+    expect(s.hover("Button", "this", { line: 2, col: 1 })?.text).toBe("this: Card");
+    expect(s.definition("Button", "this.go", { line: 2, col: 6 })).toEqual({
       kind: "declaration",
       className: "Card",
       member: "go",
     });
-    expect(s.definition("button", "title.trim", { line: 1, col: 7 })).toMatchObject({
+    expect(s.definition("Button", "title.trim", { line: 1, col: 7 })).toMatchObject({
       className: "String",
       member: "trim",
     });
-    expect(s.hover("button", "title", { line: 1, col: 1 })?.help).toEqual({
+    expect(s.hover("Button", "title", { line: 1, col: 1 })?.help).toEqual({
       wrenClass: "Card",
       objectModel: "slide",
     });
@@ -207,9 +207,9 @@ describe("scripted objects (Slide's shape: a receiver, handlers, a model)", () =
 
   test("globals, handler names and the model class declaration", () => {
     const s = svc();
-    expect(s.hover("button", "G", { line: 3, col: 1 })?.detail).toBe("The deck's globals.");
-    expect(s.hover("button", "mouseUp", { line: 1, col: 1 })?.text).toBe("mouseUp()");
-    const scope = s.completionScope("button");
+    expect(s.hover("Button", "G", { line: 3, col: 1 })?.detail).toBe("The deck's globals.");
+    expect(s.hover("Button", "mouseUp", { line: 1, col: 1 })?.text).toBe("mouseUp()");
+    const scope = s.completionScope("Button");
     expect(completionMembersAt(scope, ["this"], 1)?.map((m) => m.name)).toEqual(
       ["title", "go"].concat(
         completionMembersAt(scope, ["this"], 1)!

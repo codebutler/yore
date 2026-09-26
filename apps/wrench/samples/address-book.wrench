@@ -1,4 +1,4 @@
-version: 7
+version: 8
 project:
   name: Address Book
   description: A list form and a detail form; contacts saved in Documents.
@@ -14,16 +14,17 @@ forms:
       maximizable: false
     controls:
       - id: c_names
-        type: listbox
+        type: ListBox
         name: names
         x: 10
         y: 10
         width: 240
         height: 240
         tabIndex: 0
-        props: {}
+        props:
+          font: default 14px
       - id: c_add
-        type: button
+        type: Button
         name: addButton
         x: 270
         y: 10
@@ -34,7 +35,7 @@ forms:
           text: "&Add…"
           default: true
       - id: c_edit
-        type: button
+        type: Button
         name: editButton
         x: 270
         y: 50
@@ -44,7 +45,7 @@ forms:
         props:
           text: "&Edit…"
       - id: c_delete
-        type: button
+        type: Button
         name: deleteButton
         x: 270
         y: 90
@@ -54,7 +55,7 @@ forms:
         props:
           text: "&Delete"
       - id: c_status
-        type: label
+        type: Label
         name: status
         x: 10
         y: 260
@@ -75,7 +76,7 @@ forms:
 
         // The list shows every contact's name, in the module's order.
         refresh_() {
-          names.items = Contacts.all.map {|contact| contact["name"] }
+          names.options = Contacts.all.map {|contact| contact["name"] }.toList
           var count = Contacts.all.count
           status.text = count == 1 ? "1 contact" : "%(count) contacts"
         }
@@ -102,7 +103,7 @@ forms:
           refresh_()
         }
 
-        names_DblClick() { this.editButton_Click() }
+        names_ItemDoubleClick() { this.editButton_Click() }
 
         deleteButton_Click() {
           var index = names.selectedIndex
@@ -129,7 +130,7 @@ forms:
       maximizable: false
     controls:
       - id: c_nl
-        type: label
+        type: Label
         name: nameLabel
         x: 10
         y: 14
@@ -139,7 +140,7 @@ forms:
         props:
           text: "&Name:"
       - id: c_name
-        type: textbox
+        type: Input
         name: nameText
         x: 90
         y: 10
@@ -147,9 +148,9 @@ forms:
         height: 30
         tabIndex: 1
         props:
-          text: ""
+          value: ""
       - id: c_pl
-        type: label
+        type: Label
         name: phoneLabel
         x: 10
         y: 54
@@ -159,7 +160,7 @@ forms:
         props:
           text: "&Phone:"
       - id: c_phone
-        type: textbox
+        type: Input
         name: phoneText
         x: 90
         y: 50
@@ -167,9 +168,9 @@ forms:
         height: 30
         tabIndex: 3
         props:
-          text: ""
+          value: ""
       - id: c_el
-        type: label
+        type: Label
         name: emailLabel
         x: 10
         y: 94
@@ -179,7 +180,7 @@ forms:
         props:
           text: "E&mail:"
       - id: c_email
-        type: textbox
+        type: Input
         name: emailText
         x: 90
         y: 90
@@ -187,9 +188,9 @@ forms:
         height: 30
         tabIndex: 5
         props:
-          text: ""
+          value: ""
       - id: c_ok
-        type: button
+        type: Button
         name: okButton
         x: 120
         y: 145
@@ -200,7 +201,7 @@ forms:
           text: OK
           default: true
       - id: c_cancel
-        type: button
+        type: Button
         name: cancelButton
         x: 225
         y: 145
@@ -219,21 +220,21 @@ forms:
         // edited contact back (close() alone is Cancel: null).
         Form_Load(arg) {
           this.text = arg["title"]
-          nameText.text = arg["contact"]["name"]
-          phoneText.text = arg["contact"]["phone"]
-          emailText.text = arg["contact"]["email"]
+          nameText.value = arg["contact"]["name"]
+          phoneText.value = arg["contact"]["phone"]
+          emailText.value = arg["contact"]["email"]
         }
 
         okButton_Click() {
-          if (nameText.text.trim() == "") {
+          if (nameText.value.trim() == "") {
             Dialog.show("A contact needs a name.", {"title": "Address Book", "icon": "warning"})
-            nameText.setFocus()
+            nameText.focus()
             return
           }
           close({
-            "name": nameText.text.trim(),
-            "phone": phoneText.text.trim(),
-            "email": emailText.text.trim()
+            "name": nameText.value.trim(),
+            "phone": phoneText.value.trim(),
+            "email": emailText.value.trim()
           })
         }
 

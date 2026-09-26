@@ -15,7 +15,7 @@ import {
 import { startTestRun } from "./test-run.ts";
 
 function withButton(doc: FormDoc, id: string): FormDoc {
-  return addControl(doc, "button", { rect: { x: 10, y: 10 }, id }).doc;
+  return addControl(doc, "Button", { rect: { x: 10, y: 10 }, id }).doc;
 }
 
 /** Form1 and Form2, each with a control named button1 (names belong to
@@ -24,7 +24,7 @@ function project(code1: string, code2: string, module = ""): ProjectDoc {
   let p = blankProject();
   p = addForm(p, "f_2").project;
   p = replaceForm(p, "f_1", setCode(withButton(p.forms[0]!.doc, "c_1"), code1));
-  const two = addControl(p.forms[1]!.doc, "button", { rect: { x: 10, y: 10 }, id: "c_2" });
+  const two = addControl(p.forms[1]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_2" });
   p = replaceForm(p, "f_2", setCode(two.doc, code2));
   if (module) p = setModuleCode(addModule(p, "m_1").project, "m_1", module);
   return p;
@@ -203,17 +203,17 @@ describe("forms in one run", () => {
     let p = project(
       `class Form1 is Form {
   button1_Click() {
-    Forms.Form2.text1.text = "x"
+    Forms.Form2.input1.value = "x"
     System.print("back in " + name)
   }
 }
 `,
       `class Form2 is Form {
-  text1_Change() { System.print("change on " + name) }
+  input1_Input() { System.print("change on " + name) }
 }
 `,
     );
-    const two = addControl(p.forms[1]!.doc, "textbox", { rect: { x: 10, y: 50 }, id: "c_t" });
+    const two = addControl(p.forms[1]!.doc, "Input", { rect: { x: 10, y: 50 }, id: "c_t" });
     p = replaceForm(p, "f_2", two.doc);
     const run = await startTestRun(p);
     await run.fire("button1", "Click");

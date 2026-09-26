@@ -108,14 +108,14 @@ export const ListBoxDesign: DesignerControl = {
   ],
   events: [
     {
-      name: "ItemDoubleClick",
-      description: "The user double-clicked an option: its index.",
-      sample: "ListBoxItemDoubleClickEvent",
-    },
-    {
       name: "Change",
       description: "The user picked an option: its index (null when the pick cleared it).",
       sample: "ListBoxChangeEvent",
+    },
+    {
+      name: "ItemDoubleClick",
+      description: "The user double-clicked an option: its index.",
+      sample: "ListBoxItemDoubleClickEvent",
     },
     {
       name: "Click",

@@ -27,7 +27,6 @@ import { Form } from "./model/form.ts";
 import { Program, Screen } from "./model/library.ts";
 import { WRENCH_DESCRIPTORS } from "./model/index.ts";
 import { controlType, type AnyControlInstance, type PropValue } from "./controls/registry.ts";
-import { controlHost } from "./control-host.ts";
 import { findClass, handlerName, outline } from "./code-model.ts";
 import {
   bootSource,
@@ -41,12 +40,17 @@ import {
   type BootForm,
   type EventData,
   type EventRoute,
+  type ObjectRef,
 } from "./prelude.ts";
 import { STARTUP_MAIN, projectSource, type ProjectDoc } from "./project-model.ts";
 import { printerDocument, type PrinterDoc } from "./print-model.ts";
 import type { ControlSpec } from "./form-model.ts";
-import { DRAWING_METHODS, drawCallOf, penOf } from "./controls/drawing.ts";
-import { EMPTY_DRAWING, draw, type Drawing } from "../../gui/internal/drawing.ts";
+import type { CanvasPrimitive } from "../../gui/toolkit.ts";
+import { Box, PictureBox, type Widget } from "../../gui/toolkit.ts";
+import { RecordingRenderer } from "../../gui/widget-kernel.ts";
+import type { HostBindings } from "../bindings/dispatch.ts";
+import { wrapWidget } from "../generated/gui/toolkit/host.ts";
+import { designTypeOf } from "./controls/widget-control.ts";
 import { createRunMenus, menuHosts, menuMethod } from "./run-menus.ts";
 
 /** One moment's local date and time, as the Date value's fields. */
@@ -106,8 +110,10 @@ export interface TestRun {
   /** What the Wren side told the host about drags (F17): ["cancel", serial]
    *  from DragStart's e.cancel(), ["accept", serial, accepted] after DragOver. */
   readonly drags: unknown[][];
-  /** Each PictureBox's drawing, by control name. */
-  readonly drawings: ReadonlyMap<string, Drawing>;
+  /** A PictureBox's picture as it last painted (its canvas scene), by
+   *  control name: its drawing is committed a moment after the last draw
+   *  call, so this waits for it. */
+  scene(name: string): Promise<readonly CanvasPrimitive[]>;
   /** Run one event (on the form a control belongs to, or `Form` of a form
    *  named `form` — the first form when none is named) the way runtime.ts
    *  does: the form's method for it (the designer's pick, else the
@@ -129,6 +135,9 @@ export interface TestRun {
   modalDo(action: () => void): void;
   /** A control's current value (by name, or by id for one code made). */
   get(name: string, key: string): PropValue;
+  /** A control's widget as the Wren side names it (a drag's source or
+   *  target), by name or id. */
+  ref(name: string): ObjectRef;
   /** What the user typing / picking writes back. */
   type(name: string, key: string, value: PropValue): void;
   /** Pick a menu item (by name) on its form, the way a titlebar click or
@@ -145,12 +154,10 @@ export interface TestRun {
 }
 
 /** One control of the test run: its instance, built as runtime.ts builds
- *  it, and where it is. */
+ *  it (its widget holds where it is), and the form it is on. */
 interface TestControl {
   readonly spec: ControlSpec;
   readonly instance: AnyControlInstance;
-  rect: { left: number; top: number; width: number; height: number };
-  visible: boolean;
   /** The form it is on (null: made with new() and not added, or removed). */
   formId: string | null;
 }
@@ -158,22 +165,37 @@ interface TestControl {
 /** Compile the project, boot every form, run the startup object. */
 export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Promise<TestRun> {
   const all = new Map<string, TestControl>();
+  const byWidget = new WeakMap<Widget, TestControl>();
   const byName = new Map<string, ControlSpec>();
-  for (const f of p.forms)
+  const keep = (c: TestControl) => {
+    all.set(c.spec.id, c);
+    byWidget.set(c.instance.widget, c);
+  };
+  // Each form's controls live on a recording renderer (a window with no
+  // screen), placed in their containers, so focus and the rest work.
+  const renderer = new RecordingRenderer<string>();
+  const trees = new Map<string, (typeof renderer.mounts)[number]>();
+  const formRoots = new Map<string, Box>();
+  for (const f of p.forms) {
+    const root = new Box().relative().w(f.doc.form.width).h(f.doc.form.height);
+    formRoots.set(f.id, root);
+    const built = new Map<string, Widget>();
     for (const c of f.doc.controls) {
       const kind = controlType(c.type);
-      all.set(c.id, {
-        spec: c,
-        instance: kind.build("run", c.props, { name: c.name, group: c.parent ?? "form" }),
-        rect: { left: c.x, top: c.y, width: c.width, height: c.height },
-        visible: c.props.visible !== false,
-        formId: f.id,
-      });
+      const instance = kind.build("run", c.props, { group: c.parent ?? "form" });
+      instance.widget.absolute().move(c.x, c.y, c.width, c.height);
+      built.set(c.id, instance.widget);
+      keep({ spec: c, instance, formId: f.id });
       // Names belong to their form (M2): `Form2.button1` names that form's;
       // a bare name, the first form's that has one.
       byName.set(`${f.doc.form.name}.${c.name}`, c);
       if (!byName.has(c.name)) byName.set(c.name, c);
     }
+    for (const c of f.doc.controls)
+      (c.parent ? built.get(c.parent)! : root).child(built.get(c.id)!);
+    root.mount(renderer, `form:${f.id}`);
+    trees.set(f.id, renderer.mounts.at(-1)!);
+  }
   const forms = new Map(p.forms.map((f) => [f.id, f]));
   // Every instance method of each form's class (runtime.ts's handlerTable).
   const handlers = new Map(
@@ -190,7 +212,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   function routeOf(formId: string, controlId: string | null, event: string): EventRoute | null {
     const table = handlers.get(formId)!;
     const spec = controlId === null ? null : all.get(controlId)!.spec;
-    const listen = listeners.get(controlId ?? formId)?.has(event) === true;
+    // A control's blocks are its widget's (the bindings deliver them).
+    const listen = controlId === null && listeners.get(formId)?.has(event) === true;
     const picked = spec?.handlers?.[event];
     let method: string | null = null;
     if (picked !== undefined) method = table.has(picked) ? picked : null;
@@ -199,7 +222,45 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       if (table.has(named)) method = named;
     }
     if (method === null && !listen) return null;
-    return { method, listen, sender: controlId };
+    return {
+      method,
+      arity: method === null ? 0 : (table.get(method) ?? 0),
+      listen,
+      sender: controlId === null ? null : widgetRef(all.get(controlId)!),
+    };
+  }
+  let bindings: HostBindings | null = null;
+  function widgetRef(c: TestControl): ObjectRef {
+    return bindings!.ref(wrapWidget.wrap(c.instance.widget)) as ObjectRef;
+  }
+  /** The control a ref Wren sent back names (runtime.ts's controlOfRef). */
+  function controlOfRef(ref: unknown): TestControl {
+    const instance = bindings!.resolve(ref);
+    if (!instance) throw new Error("That control no longer exists.");
+    const widget = wrapWidget.unwrap(instance);
+    const known = byWidget.get(widget);
+    if (known) return known;
+    const type = designTypeOf(widget);
+    if (!type) throw new Error("Only the Toolbox's controls can be put on a form.");
+    const kind = controlType(type);
+    const id = `rt_${++madeSerial}`;
+    const c: TestControl = {
+      spec: {
+        id,
+        type,
+        name: "",
+        x: widget.getLeft(),
+        y: widget.getTop(),
+        width: widget.getWidth() || kind.defaultSize.width,
+        height: widget.getHeight() || kind.defaultSize.height,
+        tabIndex: 100000 + madeSerial,
+        props: {},
+      },
+      instance: kind.adopt(widget),
+      formId: null,
+    };
+    keep(c);
+    return c;
   }
   const idOf = (nameOrId: string) => byName.get(nameOrId)?.id ?? nameOrId;
   const runMenus = createRunMenus(p.forms);
@@ -216,7 +277,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const calls: unknown[][] = [];
   const drags: unknown[][] = [];
   const printed: PrinterDoc[] = [];
-  const drawings = new Map<string, Drawing>();
   const prevented: number[] = [];
   /** The form whose code runs now (runtime.ts's `current`): a timer made
    *  now belongs to it. */
@@ -274,62 +334,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const hostIds = new WeakMap<object, string>();
   const hosts = new Map<string, Instance<ClassDesc>>();
 
-  /** The same host runtime.ts builds for a control, over this run's maps
-   *  (no window: focus and stacking are the run window's business). */
-  function controlHostOf(c: TestControl): Instance<ClassDesc> {
-    const kind = controlType(c.spec.type);
-    const host = controlHost(kind.desc, c.instance, {
-      name: () => c.spec.name || kind.label,
-      rect: () => ({ x: c.rect.left, y: c.rect.top, width: c.rect.width, height: c.rect.height }),
-      setRect: (r) => void (c.rect = { left: r.x, top: r.y, width: r.width, height: r.height }),
-      visible: () => c.visible,
-      setVisible: (on) => void (c.visible = on),
-      setEnabled: () => {},
-      setFileDrop: () => {},
-      tabIndex: () => c.spec.tabIndex,
-      focus: () => {},
-      setZ: () => {},
-      clearOthers: (key, scope) => {
-        for (const other of all.values())
-          if (
-            other !== c &&
-            other.spec.type === c.spec.type &&
-            other.formId === c.formId &&
-            (scope !== "container" || other.spec.parent === c.spec.parent)
-          )
-            other.instance.set(key, false);
-      },
-      changed: () => {},
-      sizingChanged: () => {},
-    });
-    // What a test reads back: a PictureBox's drawing (the reducer the
-    // control draws with), every drawing call.
-    for (const [name, m] of Object.entries(DRAWING_METHODS)) {
-      const fn = (host.methods as Record<string, (a: Record<string, unknown>) => unknown>)[name];
-      if (!fn) continue;
-      (host.methods as Record<string, unknown>)[name] = (a: Record<string, unknown>) => {
-        const args = Object.keys(m.params).map((k) => a[k] ?? null);
-        while (args.length && args.at(-1) === null) args.pop();
-        calls.push([c.spec.id, name, args]);
-        const key = c.spec.name;
-        drawings.set(
-          key,
-          draw(
-            drawings.get(key) ?? EMPTY_DRAWING,
-            drawCallOf(name, args),
-            penOf({
-              foreColor: c.instance.get("foreColor"),
-              drawWidth: c.instance.get("drawWidth") ?? 1,
-              fontSize: c.instance.get("fontSize") ?? 14,
-            }),
-          ),
-        );
-        return fn(a);
-      };
-    }
-    return host;
-  }
-
   function formHostOf(formId: string): Instance<ClassDesc> {
     const f = forms.get(formId)!;
     return implement(Form, {
@@ -340,10 +344,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         height: { get: () => f.doc.form.height, set: () => {} },
         backColor: { get: () => colorFields(f.doc.form.backColor), set: () => {} },
         allowDrop: { get: () => f.doc.form.allowDrop, set: () => {} },
-        controls: { get: () => controlsOn(formId, null).map(hostOf) },
+        controls: { get: () => controlsOn(formId, null).map(widgetOf) },
       },
       methods: {
-        group: ({ name }) => controlsOn(formId, name).map(hostOf),
+        group: ({ name }) => controlsOn(formId, name).map(widgetOf),
         printForm: () => void calls.push([formId, "printForm", []]),
         popup: ({ menu, x, y }) =>
           void popups.push([
@@ -356,16 +360,14 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     }) as unknown as Instance<ClassDesc>;
   }
 
-  function hostOf(id: string): Instance<ClassDesc> {
+  const widgetOf = (id: string) => wrapWidget.wrap(all.get(id)!.instance.widget);
+
+  function hostOf(id: string): Instance<ClassDesc> | undefined {
     if (runMenus.item(id)) return menuHost.host(id) as unknown as Instance<ClassDesc>;
     let host = hosts.get(id);
     if (host) return host;
-    if (forms.has(id)) host = formHostOf(id);
-    else {
-      const c = all.get(id);
-      if (!c) throw new Error("That control is not on a loaded form.");
-      host = controlHostOf(c);
-    }
+    if (!forms.has(id)) return undefined;
+    host = formHostOf(id);
     hosts.set(id, host);
     hostIds.set(host, id);
     return host;
@@ -393,32 +395,19 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     stdlib: true,
     library: preludeSource(preludeForms(p.forms)),
     methods: {
-      // runtime.ts's create / placeControl / listen, over the maps.
-      "wrench.create": json((type: string) => {
-        const kind = controlType(type);
-        const id = `rt_${++madeSerial}`;
-        const spec: ControlSpec = {
-          id,
-          type,
-          name: "",
-          x: 0,
-          y: 0,
-          width: kind.defaultSize.width,
-          height: kind.defaultSize.height,
-          tabIndex: 100000 + madeSerial,
-          props: kind.defaultProps(""),
-        };
-        all.set(id, {
-          spec,
-          instance: kind.build("run", spec.props, { name: kind.label }),
-          rect: { left: 0, top: 0, width: spec.width, height: spec.height },
-          visible: true,
-          formId: null,
-        });
-        return id;
-      }),
-      "wrench.place": json((id: string, formId: string | null) => {
-        all.get(id)!.formId = formId;
+      // runtime.ts's control / placeControl / listen, over the maps.
+      "wrench.control": json((id: string) => widgetRef(all.get(id)!)),
+      "wrench.place": json((ref: unknown, formId: string | null, parent: unknown) => {
+        const c = controlOfRef(ref);
+        c.formId = formId;
+        const widget = c.instance.widget;
+        widget.parent?.remove(widget);
+        if (formId !== null) {
+          const into =
+            parent === null ? formRoots.get(formId)! : controlOfRef(parent).instance.widget;
+          into.child(widget.absolute());
+          wireControl(c);
+        }
         return null;
       }),
       "wrench.listen": json((id: string, event: string, on: unknown) => {
@@ -551,6 +540,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           }
         },
       },
+      onBindings: (made) => {
+        bindings = made;
+      },
       callbacks: {
         fire: (id, json) => {
           const fid = blockForm ?? currentForm;
@@ -558,6 +550,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             `WrenchHost_.block_(${fid === null ? "null" : wrenLiteral(fid)}, "fire", ${id}, ${wrenLiteral(json)})`,
             { library: true },
           );
+          runs.push(blockRun);
         },
         release: (id) => void vm.interpret(`Callbacks_.release(${id})`, { library: true }),
       },
@@ -570,6 +563,161 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       .filter((c) => group === null || c.instance.get("group") === group)
       .sort((a, b) => a.spec.tabIndex - b.spec.tabIndex)
       .map((c) => c.spec.id);
+  }
+
+  // ── Control events, as runtime.ts routes them ─────────────────────────────
+  // Each control's own events (and, headless, its key/mouse/focus hooks)
+  // route to its form's handler with its widget's sample; its on<Event>
+  // blocks are the bindings' own subscriptions. `fire` sends real toolkit
+  // input into the widget, so both run as they would in a window.
+  const runs: Promise<number>[] = [];
+  let nextSerial: number | undefined;
+  let nextPress: number | undefined;
+  const wired = new WeakSet<TestControl>();
+  function route(c: TestControl, event: string, args: Record<string, unknown>): void {
+    if (c.formId === null) return;
+    const formId = c.formId;
+    const rt = routeOf(formId, c.spec.id, event);
+    if (!rt) return;
+    const sample = controlType(c.spec.type).sampleOf(event);
+    const [fields] = bindings!.eventWire(wrapWidget.wrap(c.instance.widget), event, args);
+    const extra =
+      event === "Click" || event === "DoubleClick"
+        ? nextPress === undefined
+          ? {}
+          : { press: nextPress }
+        : (event === "KeyDown" || event === "MouseDown") && nextSerial !== undefined
+          ? { serial: nextSerial }
+          : {};
+    currentForm = formId;
+    runs.push(
+      vm.interpret(
+        eventSource(formId, rt, {
+          type: event,
+          sample_: sample ?? "Event",
+          fields_: fields ?? null,
+          ...extra,
+        } as EventData),
+        { library: true },
+      ),
+    );
+  }
+  function wireControl(c: TestControl): void {
+    if (wired.has(c)) return;
+    wired.add(c);
+    const kind = controlType(c.spec.type);
+    const w = c.instance.widget;
+    for (const { name } of kind.events) {
+      if (!kind.sampleOf(name)) continue;
+      const hear = (e: unknown) => route(c, name, { e });
+      if (name === "KeyDown") w.onKeyDown(hear);
+      else if (name === "KeyUp") w.onKeyUp(hear);
+      else if (name === "MouseDown") w.onMouseDown(hear);
+      else if (name === "MouseUp") w.onMouseUp(hear);
+      else if (name === "MouseMove") w.onMouseMove(hear);
+      else if (name === "Focus") w.onFocus(() => hear({}));
+      else if (name === "Blur") w.onBlur(() => hear({}));
+      else c.instance.on(name, (args) => route(c, name, args));
+    }
+  }
+  for (const c of all.values()) wireControl(c);
+
+  const BUTTONS: Record<string, number> = { left: 0, middle: 1, right: 2 };
+  const BOUNDS = { left: 0, top: 0, right: 100, bottom: 30, width: 100, height: 30 };
+  /** Send what the user would do into a control's widget; false when the
+   *  event has no input (a Change the test raises directly). */
+  function synthesize(c: TestControl, event: string, data: Record<string, unknown>): boolean {
+    const tree = c.formId === null ? undefined : trees.get(c.formId);
+    if (!tree) return false;
+    const w = c.instance.widget;
+    const modifiers = {
+      shift: data.shift === true,
+      ctrl: data.ctrl === true,
+      alt: data.alt === true,
+      meta: data.meta === true,
+    };
+    switch (event) {
+      case "Click":
+      case "DoubleClick":
+        renderer.emit(
+          {
+            type: "press",
+            id: w.id,
+            button: 0,
+            clientX: Number(data.x ?? 0),
+            clientY: Number(data.y ?? 0),
+            clickCount: event === "Click" ? 1 : 2,
+            bounds: BOUNDS,
+            modifiers,
+          },
+          tree,
+        );
+        return true;
+      case "MouseDown":
+      case "MouseUp":
+      case "MouseMove": {
+        const button = BUTTONS[String(data.button ?? "left")] ?? 0;
+        renderer.emit(
+          {
+            type: "pointer",
+            id: w.id,
+            phase: event === "MouseDown" ? "down" : event === "MouseUp" ? "up" : "move",
+            pointerId: 1,
+            pointerType: "mouse",
+            primary: true,
+            button,
+            // The DOM's bits: left 1, right 2, middle 4.
+            buttons: event === "MouseUp" ? 0 : ([1, 4, 2][button] ?? 1),
+            clientX: Number(data.x ?? 0),
+            clientY: Number(data.y ?? 0),
+            movementX: 0,
+            movementY: 0,
+            pressure: 0.5,
+            bounds: BOUNDS,
+            modifiers,
+          },
+          tree,
+        );
+        return true;
+      }
+      case "KeyDown":
+      case "KeyUp":
+        tree.inputs.observeFocus({ id: w.id, focused: true });
+        tree.inputs.key({
+          kind: event === "KeyDown" ? "down" : "up",
+          key: String(data.key ?? ""),
+          code: String(data.code ?? ""),
+          keyCode: Number(data.keyCode ?? 0),
+          location: 0,
+          repeat: data.repeat === true,
+          ...modifiers,
+          inText: false,
+          composing: false,
+          preventDefault() {},
+          consume() {},
+        });
+        return true;
+      case "Focus":
+      case "Blur":
+        tree.inputs.observeFocus({ id: w.id, focused: event === "Focus" });
+        return true;
+      case "Paint":
+        if (w instanceof PictureBox) {
+          w.refresh();
+          return true;
+        }
+        return false;
+      default:
+        return false;
+    }
+  }
+  async function settled(): Promise<number> {
+    let rc = 0;
+    while (runs.length) {
+      const done = await Promise.all(runs.splice(0));
+      rc ||= done.find((r) => r !== 0) ?? 0;
+    }
+    return rc;
   }
 
   debug = vm.debugger;
@@ -603,6 +751,21 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         ? p.forms[0]!.id
         : all.get(idOf(object))!.formId!;
   const senderOf = (object: string) => (object === "Form" ? null : idOf(object));
+  /** What an event carries as the Wren side makes its value: a control's is
+   *  its widget's sample (the test's fields as given, plus `serial`/`press`),
+   *  the form's an Event. */
+  const eventData = (sender: string | null, event: string, data: object): EventData => {
+    const sample = sender === null ? null : controlType(all.get(sender)!.spec.type).sampleOf(event);
+    if (!sample) return { ...data, type: event } as EventData;
+    const { serial, press, ...fields } = data as { serial?: number; press?: number };
+    return {
+      type: event,
+      sample_: sample,
+      fields_: fields,
+      ...(serial !== undefined ? { serial } : {}),
+      ...(press !== undefined ? { press } : {}),
+    };
+  };
   return {
     vm,
     messages,
@@ -610,7 +773,32 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     calls,
     drags,
     printed,
-    drawings,
+    async scene(name) {
+      const widget = all.get(idOf(name))!.instance.widget;
+      if (!(widget instanceof PictureBox)) throw new Error(`${name} is not a PictureBox`);
+      type Node = {
+        state: { content: { canvasScene?: { primitives: readonly CanvasPrimitive[] } } };
+        childNodes: readonly unknown[];
+      };
+      const find = (node: Node): readonly CanvasPrimitive[] | null => {
+        if (node.state.content.canvasScene) return node.state.content.canvasScene.primitives;
+        for (const child of node.childNodes) {
+          const found = find(child as Node);
+          if (found) return found;
+        }
+        return null;
+      };
+      // The box commits its drawing a moment after the last draw call (and
+      // within 100 ms of the first): wait until what it shows stops changing.
+      let last: readonly CanvasPrimitive[] | null = null;
+      for (let waited = 0; waited < 3000; waited += 25) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        const now = find(widget);
+        if (now !== null && now === last) return now;
+        last = now;
+      }
+      return last ?? [];
+    },
     prevented,
     // Live views: enabled and ms follow the program's changes.
     timers: () =>
@@ -640,9 +828,19 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     async fire(object, event, data = {}, form) {
       const formId = target(object, form);
       currentForm = formId;
-      const route = routeOf(formId, senderOf(object), event);
+      const sender = senderOf(object);
+      const control = sender === null ? undefined : all.get(sender);
+      if (control && !("drag_" in data)) {
+        const given = data as Record<string, unknown>;
+        nextSerial = typeof given.serial === "number" ? given.serial : undefined;
+        nextPress = typeof given.press === "number" ? given.press : undefined;
+        const sent = synthesize(control, event, given);
+        nextSerial = nextPress = undefined;
+        if (sent) return settled();
+      }
+      const route = routeOf(formId, sender, event);
       if (!route) return 0;
-      return vm.interpret(eventSource(formId, route, { ...data, type: event } as EventData), {
+      return vm.interpret(eventSource(formId, route, eventData(sender, event, data)), {
         library: true,
       });
     },
@@ -650,7 +848,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     modal(object, event, data = {}, form) {
       const formId = target(object, form);
       const route = routeOf(formId, senderOf(object), event);
-      if (route) pending.push(eventTuple(formId, route, { ...data, type: event } as EventData));
+      if (route) pending.push(eventTuple(formId, route, eventData(senderOf(object), event, data)));
     },
     modalClose(form) {
       pending.push([formOf(form), "close"]);
@@ -660,10 +858,14 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     },
     get(name, key) {
       const c = all.get(idOf(name))!;
-      if (key === "left" || key === "top" || key === "width" || key === "height")
-        return c.rect[key];
+      const w = c.instance.widget;
+      if (key === "left") return w.getLeft();
+      if (key === "top") return w.getTop();
+      if (key === "width") return w.getWidth();
+      if (key === "height") return w.getHeight();
       return c.instance.get(key);
     },
+    ref: (name) => widgetRef(all.get(idOf(name))!),
     type(name, key, value) {
       all.get(idOf(name))!.instance.set(key, value);
     },

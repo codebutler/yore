@@ -1590,10 +1590,10 @@ export function createCodeEditor({
     const line = context.state.doc.lineAt(context.pos);
     if (inLiteralOrComment(line.text.slice(0, context.pos - line.from))) return null;
 
-    // A dotted chain: `Contacts.`, `Forms.Card.`, `this.name.`, and through
-    // subscripts: `controls[0].`.
+    // A dotted chain: `Contacts.`, `Forms.Card.`, `this.name.`, through
+    // subscripts (`controls[0].`) and calls (`b.text("OK").`).
     const member = context.matchBefore(
-      /[A-Za-z_]\w*(?:\[[^[\]]*\])*(?:\.[A-Za-z_]\w*(?:\[[^[\]]*\])*)*\.\w*$/,
+      /[A-Za-z_]\w*(?:\[[^[\]]*\])*(?:\.[A-Za-z_]\w*(?:\([^()]*\))?(?:\[[^[\]]*\])*)*\.\w*$/,
     );
     if (member) {
       const dot = member.text.lastIndexOf(".");

@@ -13,8 +13,8 @@
 import { classRef, defineClass, method, prop } from "../../bindings/define.ts";
 import { t } from "../../bindings/types.ts";
 import { OPTIONAL_COLOR } from "./color.ts";
-import { dragEvents, wrenchEvent } from "./control.ts";
-import { Event, KeyEvent, MouseEvent } from "./events.ts";
+import { Widget } from "../../generated/gui/toolkit/Widget.ts";
+import { Event, KeyEvent, MouseEvent, dragEvents, wrenchEvent } from "./events.ts";
 
 const MENU_OR_LIST = t.oneOf(t.handle(classRef("Menu")), t.list(t.handle(classRef("Menu"))));
 
@@ -135,7 +135,7 @@ export const Form = defineClass("Form", {
       },
     ),
     controls: prop(
-      t.list(t.handle(classRef("Control"))),
+      t.list(t.handle(Widget)),
       "Every control on the form, in Tab order (run-time ones included), as a List.",
       { readOnly: true },
     ),
@@ -208,14 +208,20 @@ export const Form = defineClass("Form", {
       },
     ),
     add: method(
-      { control: t.handle(classRef("Control")) },
-      t.handle(classRef("Control")),
-      "Puts a control made at run time (Button.new()) on the form, at its Left/Top. A GroupBox, PictureBox, Row or Column has add(control) too.",
-      { wren: "return WrenchHost_.place_(control, _fid, null)" },
+      { control: t.handle(Widget), container: t.optional(t.handle(Widget)) },
+      t.handle(Widget),
+      "Puts a control made at run time (Button.new()) on the form at its left and top — or, given a container (a GroupBox, PictureBox, Row or Column on the form), inside it. A control on another form moves here.",
+      { wren: "return WrenchHost_.place_(control, _fid, container)" },
+    ),
+    remove: method(
+      { control: t.handle(Widget) },
+      t.void,
+      "Takes a control off the form. It keeps its properties and blocks and can be added again.",
+      { wren: "WrenchHost_.place_(control, null, null)" },
     ),
     group: method(
       { name: t.text },
-      t.list(t.handle(classRef("Control"))),
+      t.list(t.handle(Widget)),
       'Every control on the form whose Group is name, in Tab order, as a List: for (key in this.group("digits")) …',
     ),
     printForm: method(

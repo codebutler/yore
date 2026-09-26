@@ -33,8 +33,9 @@ export const RadioDesign: DesignerControl = {
     {
       key: "checked",
       label: "Checked",
-      description: "Turns it on (true) or off (false).",
+      description: "Turns the radio on or off. Only one radio of a set is on at a time.",
       kind: "boolean",
+      exclusive: "container",
       setter: "checked",
       reader: "isChecked",
       default: false,
@@ -82,7 +83,7 @@ export const RadioDesign: DesignerControl = {
       key: "text",
       label: "Text",
       description:
-        'The widget\'s text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.',
+        "Sets the caption beside the box. An `&` before a letter or digit makes it the access key: Alt+that letter turns the box on or off. `&&` is an ampersand.",
       kind: "text",
       setter: "text",
       reader: "getText",
@@ -121,7 +122,7 @@ export const RadioDesign: DesignerControl = {
       ],
       setter: "verticalAlignment",
       reader: "getVerticalAlignment",
-      default: "top",
+      default: "middle",
     },
     {
       key: "visible",
@@ -135,14 +136,14 @@ export const RadioDesign: DesignerControl = {
   ],
   events: [
     {
-      name: "Change",
-      description: "The user turned it on or off.",
-      sample: "CheckControlChangeEvent",
-    },
-    {
       name: "Click",
       description: "The user clicked the widget (or pressed Enter or Space on it).",
       sample: "PressSample",
+    },
+    {
+      name: "Change",
+      description: "The user turned it on or off.",
+      sample: "CheckControlChangeEvent",
     },
     {
       name: "DoubleClick",

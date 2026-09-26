@@ -64,9 +64,9 @@ export interface RunControl {
    *  name. */
   readonly spec: ControlSpec;
   readonly instance: AnyControlInstance;
-  /** Live geometry (Left/Top/Width/Height set from code move the host). */
+  /** Live geometry: where the run view last placed it. Code that moves the
+   *  widget itself is seen when the form next re-anchors. */
   rect: Rect;
-  visible: boolean;
 }
 
 /** One input on a control or the form, as values. `x`/`y` are relative to
@@ -126,7 +126,6 @@ export interface RunView {
   syncFlow(id?: string): void;
   /** WidthSizing or HeightSizing changed: the control's host follows. */
   setSizing(id: string): void;
-  setVisible(id: string, visible: boolean): void;
   /** Enabled changed: a container's contents follow it (inert when off). */
   setEnabled(id: string, enabled: boolean): void;
   /** The container a control sits in (null = the form). */
@@ -198,8 +197,7 @@ function liveAnchors(control: RunControl) {
 /** A Row's or Column's flow props as the running control has them now. */
 function liveFlowProps(control: RunControl): Record<string, PropValue> {
   const out: Record<string, PropValue> = {};
-  for (const key of ["spacing", "padding", "justify", "align"])
-    out[key] = control.instance.get(key);
+  for (const key of ["gap", "padding", "justify", "items"]) out[key] = control.instance.get(key);
   return out;
 }
 
@@ -354,13 +352,10 @@ export function buildRunView(doc: FormDoc): RunView {
     else placedHost(host, control.rect, liveModes(control));
     const own = flows.get(spec.id);
     if (own) {
-      // The Row's face stays behind; its controls flow in a box that fills
-      // it, or sizes it when the Row Hugs.
-      const layer = instance.content ?? host;
-      applyFlow(layer, own);
-      layers.set(spec.id, layer);
+      // A Row or Column is the flow box its controls go in.
+      applyFlow(host, own);
+      layers.set(spec.id, host);
     }
-    host.hidden(!control.visible);
     route(host, {
       key: (sample) => {
         if (claim(`k:${sample.kind}:${sample.code}`)) emit(spec.id, { type: "key", sample });
@@ -380,22 +375,18 @@ export function buildRunView(doc: FormDoc): RunView {
   /** The widget a control goes in: its Row's/Column's flow box, its
    *  container, or the form. */
   const frameOf = (parent: string | null): Widget =>
-    parent
-      ? (layers.get(parent) ?? controls.get(parent)!.instance.content ?? hosts.get(parent)!)
-      : form;
+    parent ? (layers.get(parent) ?? hosts.get(parent)!) : form;
 
   for (const { spec, z } of byTab) {
     const kind = controlType(spec.type);
     const parent = parents.get(spec.id) ?? null;
     const instance = kind.build("run", spec.props, {
       group: `wrench-${doc.form.name}-${parent ?? "form"}`,
-      name: spec.name || kind.label,
     });
     const control: RunControl = {
       spec,
       instance,
       rect: { x: spec.x, y: spec.y, width: spec.width, height: spec.height },
-      visible: spec.props.visible !== false,
     };
     controls.set(spec.id, control);
     placed.push([hostFor(control, z, parent), parent]);
@@ -555,10 +546,10 @@ export function buildRunView(doc: FormDoc): RunView {
       const direction = control ? controlType(control.spec.type).flow : undefined;
       if (!control || !layer || !direction) return;
       const flow = flowOf(direction, {
-        spacing: control.instance.get("spacing"),
+        gap: control.instance.get("gap"),
         padding: control.instance.get("padding"),
         justify: control.instance.get("justify"),
-        align: control.instance.get("align"),
+        items: control.instance.get("items"),
       });
       flows.set(id, flow);
       applyFlow(layer, flow);
@@ -587,12 +578,6 @@ export function buildRunView(doc: FormDoc): RunView {
     syncFlow(id) {
       adoptFlow(id);
     },
-    setVisible(id, visible) {
-      const control = controls.get(id);
-      if (!control) return;
-      control.visible = visible;
-      hosts.get(id)?.hidden(!visible);
-    },
     setEnabled(id, enabled) {
       for (const host of childHosts(id)) host.inert(!enabled);
     },
@@ -602,7 +587,7 @@ export function buildRunView(doc: FormDoc): RunView {
     reachable(id) {
       for (let up = parents.get(id) ?? null; up !== null; up = parents.get(up) ?? null) {
         const c = controls.get(up);
-        if (!c || !c.visible || c.instance.get("enabled") === false) return false;
+        if (!c || !c.instance.widget.isVisible() || !c.instance.widget.isEnabled()) return false;
       }
       return true;
     },
@@ -658,7 +643,7 @@ export function buildRunView(doc: FormDoc): RunView {
         let best: string | null = null;
         for (const id of controls.keys()) {
           if ((parents.get(id) ?? null) !== within || !hosts.has(id)) continue;
-          if (!controls.get(id)!.visible) continue;
+          if (!controls.get(id)!.instance.widget.isVisible()) continue;
           if (!inside(measured(hosts.get(id)!), clientX, clientY)) continue;
           if (best === null || zs.get(id)! > zs.get(best)!) best = id;
         }

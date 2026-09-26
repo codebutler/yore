@@ -1,10 +1,8 @@
-// Program, Screen, Color and Align — the Wrench library classes that are not
-// the stdlib's, as binding descriptors. Pure. Program and Screen are the
-// running program and the desktop it runs on (runtime.ts answers them);
-// Color and Align are values for colour and Alignment properties, answered
-// in the VM.
+// Program and Screen — the Wrench library classes that are not the
+// stdlib's, as binding descriptors. Pure. They are the running program and
+// the desktop it runs on (runtime.ts answers them).
 
-import { constant, defineService, method, prop } from "../../bindings/define.ts";
+import { defineService, method, prop } from "../../bindings/define.ts";
 import { t } from "../../bindings/types.ts";
 
 export const Program = defineService("Program", {
@@ -27,14 +25,5 @@ export const Screen = defineService("Screen", {
   props: {
     width: prop(t.num, "The desktop's width, in pixels.", { readOnly: true }),
     height: prop(t.num, "The desktop's height, in pixels.", { readOnly: true }),
-  },
-});
-
-export const Align = defineService("Align", {
-  description: "Values for Alignment.",
-  constants: {
-    left: constant("left", "Left-justified."),
-    right: constant("right", "Right-justified."),
-    center: constant("center", "Centred."),
   },
 });

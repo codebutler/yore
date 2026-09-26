@@ -21,7 +21,7 @@ import { Widget, foregroundColor } from "./widget.ts";
  * System.print(files.pattern) //> *.txt
  * ```
  *
- * @wren-control icon=wrench-filelist size=160x120 min=30x30
+ * @wren-control icon=wrench-filelist size=160x120 min=30x30 event=Change
  * @wren-category Lists
  */
 export class FileList extends Widget {

@@ -60,6 +60,10 @@ export interface LangMember {
   /** What a read or call returns, when known (`Date.now()` → Date). A
    *  constructor always returns an instance of its class. */
   readonly returns?: TypeRef;
+  /** What `name(…)` gives back when it differs from reading `name`: a
+   *  property whose fluent setter shares its name (`b.text` is a String,
+   *  `b.text("OK")` the Button again). */
+  readonly callReturns?: TypeRef;
   /** Its parameters, for a method, constructor or setter (this arity). */
   readonly params?: readonly LangParam[];
   /** Where it is written; a library member's is its declaration. */

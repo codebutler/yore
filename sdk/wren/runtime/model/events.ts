@@ -8,12 +8,21 @@
 // crosses back: preventDefault() and a drag's answers reach the host through
 // the prelude's WrenchHost_ glue, which these VM members call.
 
-import { classRef, defineValue, method, prop } from "../../bindings/define.ts";
-import { t } from "../../bindings/types.ts";
+import {
+  classRef,
+  defineValue,
+  event,
+  method,
+  prop,
+  type EventDesc,
+} from "../../bindings/define.ts";
+import { t, type Params } from "../../bindings/types.ts";
+import { Widget } from "../../generated/gui/toolkit/Widget.ts";
 
-/** What an event can happen to: a control, a form or a menu item. */
+/** What an event can happen to: a control (a toolkit widget), a form or a
+ *  menu item. */
 export const SENDER = t.oneOf(
-  t.handle(classRef("Control")),
+  t.handle(Widget),
   t.handle(classRef("Form")),
   t.handle(classRef("Menu")),
 );
@@ -171,6 +180,32 @@ export const DragEvent = defineValue("DragEvent", {
     target_=(value) { _target = value }
   `,
 });
+
+type EventClass = typeof Event | typeof KeyEvent | typeof MouseEvent | typeof DragEvent;
+
+/** A form's or menu item's event: its handler (and on<Event> block) gets one
+ *  `e` of `cls`. */
+export function wrenchEvent(
+  cls: EventClass,
+  description: string,
+  options?: { readonly subscribable?: boolean },
+): EventDesc<Params> {
+  return event({ e: t.value(cls) }, description, options);
+}
+
+/** The drag and drop events of the form (F17). */
+export function dragEvents(what: "control" | "form") {
+  return {
+    DragOver: wrenchEvent(
+      DragEvent,
+      `A drag is over the ${what} (AllowDrop). e.state is "enter", "over" or "leave"; call e.accept() to take the drop here.`,
+    ),
+    Drop: wrenchEvent(
+      DragEvent,
+      `Something was dropped on the ${what} (AllowDrop): e.data is what the drag carried (the dragged control, unless its DragStart set other data), or e.paths the files from Filer; e.x and e.y say where.`,
+    ),
+  };
+}
 
 /** The Event family, parents first. */
 export const EVENT_VALUES = [Event, KeyEvent, MouseEvent, DragEvent] as const;

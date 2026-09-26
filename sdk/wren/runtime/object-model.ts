@@ -5,7 +5,7 @@
 //
 // One page per class a program names: the Form, every control type, Menu,
 // and the library (the Event family, Program, Printer, PrintDocument,
-// Screen, Color, Align). A page lists every member — inherited ones too,
+// Screen). A page lists every member — inherited ones too,
 // since a page is the whole class a program uses — and, for a form, a
 // control or a menu item, its events as the handlers they are written as
 // (`button1_Click(e)`).
@@ -22,7 +22,7 @@ import { eventSpecs } from "./controls/types.ts";
 import { nameStem } from "./form-model.ts";
 import { DragEvent, Event, KeyEvent, MouseEvent } from "./model/events.ts";
 import { Form } from "./model/form.ts";
-import { Align, Program, Screen } from "./model/library.ts";
+import { Program, Screen } from "./model/library.ts";
 import { Menu } from "./model/menu.ts";
 import { PrintDocument, Printer } from "./model/printer.ts";
 
@@ -50,7 +50,7 @@ export function formClass(): ModelClass {
 }
 
 /** A control type's page, for a control named `name` (its type's first
- *  name, `text1`, when none). */
+ *  name, `input1`, when none). */
 export function controlClass(type: string, name?: string): ModelClass {
   const kind = controlType(type);
   const owner = name ?? nameStem(type) + "1";
@@ -73,17 +73,7 @@ export function menuClass(): ModelClass {
 }
 
 /** The library classes, in Help's order. */
-const LIBRARY = [
-  Event,
-  KeyEvent,
-  MouseEvent,
-  Program,
-  Printer,
-  PrintDocument,
-  Screen,
-  Align,
-  DragEvent,
-];
+const LIBRARY = [Event, KeyEvent, MouseEvent, Program, Printer, PrintDocument, Screen, DragEvent];
 
 export function libraryClasses(): ModelClass[] {
   return LIBRARY.map((desc) => bindingObjectModel(desc, { group: "library" }));

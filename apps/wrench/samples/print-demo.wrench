@@ -1,4 +1,4 @@
-version: 7
+version: 8
 project:
   name: ""
   description: ""
@@ -12,7 +12,7 @@ forms:
       height: 260
     controls:
       - id: c_head
-        type: label
+        type: Label
         name: heading
         x: 20
         y: 16
@@ -22,7 +22,7 @@ forms:
         props:
           text: "Shopping list (one item per line):"
       - id: c_notes
-        type: textbox
+        type: TextArea
         name: notesText
         x: 20
         y: 42
@@ -30,14 +30,13 @@ forms:
         height: 110
         tabIndex: 1
         props:
-          text: |-
+          value: |-
             Milk
             Eggs
             Bread
             Coffee
-          multiline: true
       - id: c_printform
-        type: button
+        type: Button
         name: printFormButton
         x: 20
         y: 166
@@ -47,7 +46,7 @@ forms:
         props:
           text: Print &Form
       - id: c_printlist
-        type: button
+        type: Button
         name: printListButton
         x: 190
         y: 166
@@ -57,7 +56,7 @@ forms:
         props:
           text: Print &List
       - id: c_status
-        type: label
+        type: Label
         name: status
         x: 20
         y: 214
@@ -80,7 +79,7 @@ forms:
         // A PrintDocument is built line by line (each line keeps the font set when
         // it was added); Printer.print sends it in one go.
         printListButton_Click() {
-          var items = notesText.text.split("\n").map {|line| line.trim() }.where {|line| line != "" }.toList
+          var items = notesText.value.split("\n").map {|line| line.trim() }.where {|line| line != "" }.toList
           var doc = PrintDocument.new()
           doc.font = Font.new("", 28).withBold(true)
           doc.line("Shopping List")
@@ -96,7 +95,7 @@ forms:
           doc.font = Font.new("code", 14).withItalic(true)
           doc.line("Page %(doc.pageCount): the list as typed")
           doc.font = Font.new("code", 14)
-          doc.line(notesText.text)
+          doc.line(notesText.value)
           Printer.print(doc)
           status.text = "Printed %(items.count) items on %(doc.pageCount) pages."
         }

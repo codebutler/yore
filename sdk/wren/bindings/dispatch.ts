@@ -78,12 +78,15 @@ export interface HostBindings {
   /** Intern a host instance and return the wire ref Wren's `Refs_.get`
    *  turns into its proxy — for an embedder handing the VM an object it did
    *  not ask for (a form's controls), and for tests. */
-  ref(instance: Instance<ClassDesc>): WireRef;
+  ref(instance: object): WireRef;
   /** One event of an instance's class as a block receives it: the host
    *  args its hook fired with (`{ e: sample }`), as the positional wire
    *  list — so an embedder that routes the event itself (Wrench's form
    *  handlers) hands Wren exactly what an `on<Event>` block gets. */
-  eventWire(instance: Instance<ClassDesc>, event: string, args: Record<string, unknown>): unknown[];
+  eventWire(instance: object, event: string, args: Record<string, unknown>): unknown[];
+  /** The host instance a wire ref names (one the VM sent back: a control
+   *  code made with `Button.new()` and hands to `this.add`), or undefined. */
+  resolve(ref: unknown): Instance<ClassDesc> | undefined;
   dispose(): void;
 }
 
@@ -97,6 +100,21 @@ type ErasedInstance = {
     ((fire: (args: Record<string, unknown>) => void) => void) | undefined
   >;
 };
+
+/** Subscribe the host side of one event of a handle instance — its
+ *  generated adapter's lazy hook, the one an `on<Event>` block subscribes —
+ *  for an embedder that routes the event itself (Wrench's form handlers).
+ *  False when the instance's class has no such event. */
+export function subscribeHostEvent(
+  instance: object,
+  event: string,
+  fire: (args: Record<string, unknown>) => void,
+): boolean {
+  const hook = (instance as unknown as ErasedInstance).events?.[event];
+  if (!hook) return false;
+  hook(fire);
+  return true;
+}
 
 /** Whether a value passes a type's wire check. */
 function validates(ty: WrenType, value: unknown): boolean {
@@ -562,6 +580,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     methods,
     binMethods,
     ref: (instance) => intern(instance),
+    resolve(ref) {
+      if (typeof ref !== "object" || ref === null || !("__ref" in ref)) return undefined;
+      const id = (ref as WireRef).__ref[1];
+      return (live.get(id) ?? owned(id))?.instance as Instance<ClassDesc> | undefined;
+    },
     eventWire(instance, event, args) {
       const cls = instanceClass(instance);
       const e = cls ? allEvents(cls).get(event) : undefined;

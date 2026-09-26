@@ -1,4 +1,4 @@
-version: 7
+version: 8
 project:
   name: ""
   description: ""
@@ -14,7 +14,7 @@ forms:
       maximizable: false
     controls:
       - id: c_board
-        type: picturebox
+        type: PictureBox
         name: board
         x: 30
         y: 20
@@ -22,9 +22,9 @@ forms:
         height: 240
         tabIndex: 0
         props:
-          borderStyle: none
+          bordered: false
       - id: c_v1
-        type: line
+        type: Line
         name: gridV1
         x: 75
         y: 0
@@ -33,10 +33,10 @@ forms:
         tabIndex: 1
         parent: c_board
         props:
-          borderWidth: 3
           direction: vertical
+          strokeWidth: 3
       - id: c_v2
-        type: line
+        type: Line
         name: gridV2
         x: 155
         y: 0
@@ -45,10 +45,10 @@ forms:
         tabIndex: 2
         parent: c_board
         props:
-          borderWidth: 3
           direction: vertical
+          strokeWidth: 3
       - id: c_h1
-        type: line
+        type: Line
         name: gridH1
         x: 0
         y: 75
@@ -57,9 +57,9 @@ forms:
         tabIndex: 3
         parent: c_board
         props:
-          borderWidth: 3
+          strokeWidth: 3
       - id: c_h2
-        type: line
+        type: Line
         name: gridH2
         x: 0
         y: 155
@@ -68,9 +68,9 @@ forms:
         tabIndex: 4
         parent: c_board
         props:
-          borderWidth: 3
+          strokeWidth: 3
       - id: c_cell0
-        type: label
+        type: Label
         name: cell0
         x: 5
         y: 5
@@ -80,11 +80,10 @@ forms:
         parent: c_board
         props:
           text: ""
-          fontName: display
-          fontSize: 48
-          alignment: center
+          font: display 48px
+          textAlign: center
       - id: c_cell1
-        type: label
+        type: Label
         name: cell1
         x: 85
         y: 5
@@ -94,11 +93,10 @@ forms:
         parent: c_board
         props:
           text: ""
-          fontName: display
-          fontSize: 48
-          alignment: center
+          font: display 48px
+          textAlign: center
       - id: c_cell2
-        type: label
+        type: Label
         name: cell2
         x: 165
         y: 5
@@ -108,11 +106,10 @@ forms:
         parent: c_board
         props:
           text: ""
-          fontName: display
-          fontSize: 48
-          alignment: center
+          font: display 48px
+          textAlign: center
       - id: c_cell3
-        type: label
+        type: Label
         name: cell3
         x: 5
         y: 85
@@ -122,11 +119,10 @@ forms:
         parent: c_board
         props:
           text: ""
-          fontName: display
-          fontSize: 48
-          alignment: center
+          font: display 48px
+          textAlign: center
       - id: c_cell4
-        type: label
+        type: Label
         name: cell4
         x: 85
         y: 85
@@ -136,11 +132,10 @@ forms:
         parent: c_board
         props:
           text: ""
-          fontName: display
-          fontSize: 48
-          alignment: center
+          font: display 48px
+          textAlign: center
       - id: c_cell5
-        type: label
+        type: Label
         name: cell5
         x: 165
         y: 85
@@ -150,11 +145,10 @@ forms:
         parent: c_board
         props:
           text: ""
-          fontName: display
-          fontSize: 48
-          alignment: center
+          font: display 48px
+          textAlign: center
       - id: c_cell6
-        type: label
+        type: Label
         name: cell6
         x: 5
         y: 165
@@ -164,11 +158,10 @@ forms:
         parent: c_board
         props:
           text: ""
-          fontName: display
-          fontSize: 48
-          alignment: center
+          font: display 48px
+          textAlign: center
       - id: c_cell7
-        type: label
+        type: Label
         name: cell7
         x: 85
         y: 165
@@ -178,11 +171,10 @@ forms:
         parent: c_board
         props:
           text: ""
-          fontName: display
-          fontSize: 48
-          alignment: center
+          font: display 48px
+          textAlign: center
       - id: c_cell8
-        type: label
+        type: Label
         name: cell8
         x: 165
         y: 165
@@ -192,11 +184,10 @@ forms:
         parent: c_board
         props:
           text: ""
-          fontName: display
-          fontSize: 48
-          alignment: center
+          font: display 48px
+          textAlign: center
       - id: c_banner
-        type: shape
+        type: Shape
         name: banner
         x: 30
         y: 276
@@ -204,10 +195,9 @@ forms:
         height: 40
         tabIndex: 14
         props:
-          borderWidth: 2
-          shape: roundedRectangle
+          strokeWidth: 2
       - id: c_status
-        type: label
+        type: Label
         name: status
         x: 40
         y: 284
@@ -216,10 +206,10 @@ forms:
         tabIndex: 15
         props:
           text: X to move
-          fontSize: 18
-          alignment: center
+          font: default 18px
+          textAlign: center
       - id: c_new
-        type: button
+        type: Button
         name: newButton
         x: 100
         y: 330
@@ -257,7 +247,7 @@ forms:
           _over = false
           for (cell in cells_) cell.text = ""
           status.text = "X to move"
-          banner.borderColor = null
+          banner.strokeColor = null
         }
 
         cells_ { [cell0, cell1, cell2, cell3, cell4, cell5, cell6, cell7, cell8] }
@@ -269,7 +259,7 @@ forms:
           var won = winner_
           if (won != null) {
             status.text = "%(won) wins!"
-            banner.borderColor = Color.red
+            banner.strokeColor = Color.red
             _over = true
           } else if (!_board.contains("")) {
             status.text = "A draw."

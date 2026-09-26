@@ -6,8 +6,7 @@
 
 import { classRef, ctor, defineClass, method, prop } from "../../bindings/define.ts";
 import { t } from "../../bindings/types.ts";
-import { wrenchEvent } from "./control.ts";
-import { Event } from "./events.ts";
+import { Event, wrenchEvent } from "./events.ts";
 
 const MENU = t.handle(classRef("Menu"));
 

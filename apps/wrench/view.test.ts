@@ -266,7 +266,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
 
 test("click-to-place and draw-to-size land in the model as real retained control widgets", () => {
   const s = setup();
-  s.store.armCreate("button");
+  s.store.armCreate("Button");
   expect(texts(s.view.root)).toContain("Click or drag on the form to place a Button");
   s.pointer("down", 43, 61);
   s.pointer("up", 43, 61);
@@ -281,7 +281,7 @@ test("click-to-place and draw-to-size land in the model as real retained control
   expect(buttonNode?.state.content.text).toBe("button1");
   expect(s.wrappers()[0]!.state.semantics.inert).toBe(true);
 
-  s.store.armCreate("label");
+  s.store.armCreate("Label");
   s.pointer("down", 200, 100);
   s.pointer("move", 290, 150);
   s.pointer("up", 290, 150);
@@ -293,7 +293,7 @@ test("click-to-place and draw-to-size land in the model as real retained control
 
 test("move, resize, and the form's Artboard handle commit one change each and keep the widget alive", () => {
   const s = setup();
-  s.store.armCreate("button");
+  s.store.armCreate("Button");
   s.pointer("down", 40, 60);
   s.pointer("up", 40, 60);
   const wrapper = s.wrappers()[0]!;
@@ -351,10 +351,10 @@ test("move, resize, and the form's Artboard handle commit one change each and ke
 
 test("keymap: Delete removes the selection, mod+A selects all, Escape returns to the pointer, typing wins", () => {
   const s = setup();
-  s.store.armCreate("label");
+  s.store.armCreate("Label");
   s.pointer("down", 20, 20);
   s.pointer("up", 20, 20);
-  s.store.armCreate("label");
+  s.store.armCreate("Label");
   s.pointer("down", 20, 80);
   s.pointer("up", 20, 80);
   expect(s.store.doc.get().controls).toHaveLength(2);
@@ -366,7 +366,7 @@ test("keymap: Delete removes the selection, mod+A selects all, Escape returns to
   expect(s.key("Delete").handled).toBe(true);
   expect(s.store.doc.get().controls).toHaveLength(0);
   expect(s.wrappers()).toHaveLength(0);
-  s.store.armCreate("button");
+  s.store.armCreate("Button");
   expect(s.key("Escape").handled).toBe(true);
   expect(s.store.tool.get()).toEqual({ kind: "pointer" });
   s.view.dispose();
@@ -418,20 +418,11 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   ).toBe(true);
   expect((gridEditor(s, "Width") as Input).getValue()).toBe("480");
 
-  s.store.armCreate("button");
+  s.store.armCreate("Button");
   s.pointer("down", 40, 60);
   s.pointer("up", 40, 60);
   const after = texts(s.view.root);
-  for (const label of [
-    "(Name)",
-    "Text",
-    "Enabled",
-    "Left",
-    "Top",
-    "ForeColor",
-    "Font",
-    "ToolTipText",
-  ])
+  for (const label of ["(Name)", "Text", "Enabled", "Left", "Top", "Foreground", "Font", "Tooltip"])
     expect(after).toContain(label);
   expect((gridEditor(s, "(Name)") as Input).getValue()).toBe("button1");
   expect((gridEditor(s, "Left") as Input).getValue()).toBe("40");
@@ -440,7 +431,7 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   // Selecting a row shows its description; the key sticks across objects.
   s.store.propertyKey.set("text");
   expect(texts(s.view.root)).toContain(
-    "The text displayed on the button. An & before a letter makes it the access key.",
+    "Sets the button's caption. An `&` before a letter or digit makes it the access key: `&Save` shows Save with the S underlined, and Alt+S presses the button. `&&` is an ampersand.",
   );
   s.store.selection.set([]);
   expect(s.store.propertyKey.get()).toBe("text");
@@ -450,7 +441,7 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
 
 test("a grid edit previews live, commits one undo step, and a bad name is rejected", () => {
   const s = setup();
-  s.store.armCreate("button");
+  s.store.armCreate("Button");
   s.pointer("down", 40, 60);
   s.pointer("up", 40, 60);
   const caption = gridEditor(s, "Text")!;
@@ -483,7 +474,7 @@ test("a grid edit previews live, commits one undo step, and a bad name is reject
 
 test("type-to-edit lands the typed key in Caption; keys in a field never reach the designer", () => {
   const s = setup();
-  s.store.armCreate("button");
+  s.store.armCreate("Button");
   s.pointer("down", 40, 60);
   s.pointer("up", 40, 60);
   expect(s.key("G").handled).toBe(true);
@@ -539,7 +530,7 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
   const s = setup();
   const { button, press } = pressOf(s);
   for (const x of [20, 150]) {
-    s.store.armCreate("button");
+    s.store.armCreate("Button");
     s.pointer("down", x, 20 + x / 10);
     s.pointer("up", x, 20 + x / 10);
   }
@@ -591,7 +582,7 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
 
 test("document undo follows the Code tab instead of the form history", () => {
   const s = setup();
-  s.store.armCreate("button");
+  s.store.armCreate("Button");
   s.pointer("down", 20, 30);
   s.pointer("up", 20, 30);
   expect(s.store.doc.get().controls).toHaveLength(1);

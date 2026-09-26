@@ -438,6 +438,15 @@ describe("F3 controls", () => {
       "line1",
       "row1",
       "column1",
+      "box1",
+      "fieldset1",
+      "spacer1",
+      "select1",
+      "selectList1",
+      "heading1",
+      "legend1",
+      "paragraph1",
+      "span1",
     ]);
     for (const c of doc.controls) {
       const kind = controlType(c.type);
@@ -502,6 +511,16 @@ describe("presentation", () => {
       "Line",
       "Row",
       "Column",
+      // Every other public widget (G1.5), by Toolbox group and name.
+      "Box",
+      "Fieldset",
+      "Spacer",
+      "Select",
+      "SelectList",
+      "Heading",
+      "Legend",
+      "Paragraph",
+      "Span",
     ]);
     // The default (double-click) event is VB6's for each control.
     const defaults: Record<string, string | undefined> = {
@@ -512,9 +531,12 @@ describe("presentation", () => {
       ComboBox: "Change",
       FileList: "Change",
       FolderList: "Change",
-      // A Shape or Line only drags (every widget can).
+      Select: "Change",
+      SelectList: "Change",
+      // A Shape, Line or Spacer only drags (every widget can).
       Shape: "DragStart",
       Line: "DragStart",
+      Spacer: "DragStart",
     };
     for (const kind of CONTROL_TYPES) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";

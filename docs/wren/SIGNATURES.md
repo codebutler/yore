@@ -118,8 +118,9 @@ A piece of styled text: immutable, composed like a widget.
 
 A heading, level 1 (largest) to 6.
 
-- `static new(_)` (Wren) — `new(level: int)`. Makes a heading of a level (1 to 6), with its text.
-- `static new(_,_)` (Wren) — `new(level: int, text: string?)`. Makes a heading of a level (1 to 6), with its text.
+- `static new()` (Wren) — `new()`. Makes a heading of a level (1 to 6), with its text.
+- `static new(_)` (Wren) — `new(level: int?)`. Makes a heading of a level (1 to 6), with its text.
+- `static new(_,_)` (Wren) — `new(level: int?, text: string?)`. Makes a heading of a level (1 to 6), with its text.
 
 ## Fieldset (class is Widget, import "gui/toolkit")
 

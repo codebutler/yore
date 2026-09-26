@@ -1701,7 +1701,12 @@ export const wrapInput = handleClass(D.Input, M.Input, membersInput);
 export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Heading, {
     new: (a, _c) =>
-      wrapHeading.wrap(new M.Heading(literal(a.level, [1, 2, 3, 4, 5, 6] as const), opt(a.text))),
+      wrapHeading.wrap(
+        new M.Heading(
+          a.level == null ? undefined : literal(a.level, [1, 2, 3, 4, 5, 6] as const),
+          opt(a.text),
+        ),
+      ),
   }),
   constructorsOf(D.Fieldset, { new: (_a, _c) => wrapFieldset.wrap(new M.Fieldset()) }),
   constructorsOf(D.Legend, { new: (a, _c) => wrapLegend.wrap(new M.Legend(opt(a.text))) }),

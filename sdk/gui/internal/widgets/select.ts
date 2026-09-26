@@ -11,6 +11,9 @@ import { percent, accentColor, foregroundColor } from "./widget.ts";
 
 /**
  * A drop-down list: the user picks one of its options.
+ *
+ * @wren-control icon=chevron-down size=120x26 min=40x20 event=Change
+ * @wren-category Lists
  */
 export class Select extends Box {
   readonly #entries = signal<readonly SelectEntry[]>([]);
@@ -124,7 +127,11 @@ export class Select extends Box {
     return this.own(effect(() => this.value(value.get())));
   }
 
-  /** The user picked an option: its value. */
+  /**
+   * The user picked an option: its value.
+   *
+   * @wren-design
+   */
   onChange(handler: (value: string) => void): this {
     this.#changeHandlers.push(handler);
     return this;

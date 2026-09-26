@@ -279,11 +279,6 @@ const evidence = {
     calcFrameQueueSourceSha256,
     ...(desktopEntrySource
       ? {
-          interactiveHelperSources: Object.freeze({
-            "helper-sdl-main.cc": build.sources["helper-sdl-main.cc"],
-            "phase2-pattern-helper.cc": build.sources["phase2-pattern-helper.cc"],
-            "phase2-surface-session.h": build.sources["phase2-surface-session.h"],
-          }),
           desktopEntrySourceSha256: sha256(desktopEntrySource),
           desktopEntryOwnershipSourceSha256: sha256(
             await readFile(resolve(repository, "scripts/native/native-desktop-entry-ownership.ts")),

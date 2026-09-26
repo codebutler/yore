@@ -10,12 +10,11 @@ export function parseNativeDesktopManualArguments(args, homeDirectory) {
   const testRoot = nativeDesktopTestProfileRoot(homeDirectory);
   let appId = "brush";
   let profile;
-  let packageRecord = "/private/tmp/yore-native-helper-phase2-sdl/package-catalog.json";
+  let sdlBuild;
   for (let index = 0; index < args.length; index++) {
     if (args[index] === "--app" && args[index + 1]) appId = args[++index];
     else if (args[index] === "--profile" && args[index + 1]) profile = resolve(args[++index]);
-    else if (args[index] === "--package-record" && args[index + 1])
-      packageRecord = resolve(args[++index]);
+    else if (args[index] === "--sdl-build" && args[index + 1]) sdlBuild = resolve(args[++index]);
     else throw new Error(`Unknown or incomplete option: ${args[index]}`);
   }
   assert.match(appId, /^[a-z0-9][a-z0-9-]*$/, "App id is invalid");
@@ -28,8 +27,18 @@ export function parseNativeDesktopManualArguments(args, homeDirectory) {
       !isAbsolute(fromTestRoot),
     `Profile must be a named child of ${testRoot}`,
   );
-  assert.ok(isAbsolute(packageRecord), "Package record must be absolute");
-  return Object.freeze({ appId, profile, packageRecord, testRoot });
+  return Object.freeze({ appId, profile, sdlBuild, testRoot });
+}
+
+/** Rebuild every launch: a partial source-hash list cannot establish freshness. */
+export async function buildNativeDesktopForLaunch({ sdlBuild, bundle, run }) {
+  await run(["scripts/native/build-macos-helper-phase2-sdl.mjs", "--sdl-build", sdlBuild]);
+  await run([
+    "scripts/native/package-macos-helper-phase2-sdl.mjs",
+    "--catalog-desktop",
+    "--bundle",
+    bundle,
+  ]);
 }
 
 export function nativeDesktopManualFixture(appId, profile) {

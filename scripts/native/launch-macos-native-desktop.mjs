@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
@@ -9,6 +9,7 @@ import { APP_TABLE as APPS } from "../../shell/app-table.ts";
 import {
   nativeDesktopManualFixture,
   parseNativeDesktopManualArguments,
+  buildNativeDesktopForLaunch,
 } from "./native-desktop-manual-launch.mjs";
 import { selectVerifiedNativeDesktopPackage } from "./native-desktop-package-record.mjs";
 
@@ -16,38 +17,39 @@ assert.equal(process.platform, "darwin", "The native desktop launcher currently 
 const launch = parseNativeDesktopManualArguments(process.argv.slice(2), homedir());
 assert.ok(Object.hasOwn(APPS, launch.appId), `Unknown catalog app: ${launch.appId}`);
 
-const selected = await selectVerifiedNativeDesktopPackage({
-  packageEvidencePath: launch.packageRecord,
-});
 const repository = resolve(import.meta.dir, "../..");
-const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
-const inputs = selected.packaged.inputs;
-assert.equal(
-  sha256(await readFile(resolve(repository, "scripts/native/helper-phase2-desktop-child.ts"))),
-  inputs.desktopEntrySourceSha256,
-  "The verified package predates the current desktop child; rebuild the native SDL package",
-);
-assert.equal(
-  sha256(await readFile(resolve(repository, "shell", "app-table.ts"))),
-  inputs.appCatalogSourceSha256,
-  "The verified package predates the current app catalog; rebuild the native SDL package",
-);
-for (const [name, expected] of Object.entries(inputs.interactiveHelperSources ?? {}))
-  assert.equal(
-    sha256(await readFile(resolve(repository, "sdk/platform/native/macos-helper", name))),
-    expected,
-    `The verified package predates ${name}; rebuild the native SDL package`,
-  );
-assert.equal(
-  Object.keys(inputs.interactiveHelperSources ?? {}).length,
-  3,
-  "The package record does not carry interactive helper provenance; rebuild it",
-);
+const outputDirectory = "/private/tmp/yore-native-helper-phase2-sdl";
+const launchId = `${Date.now()}-${randomUUID()}`;
+const bundle = resolve(outputDirectory, `YoreNativeManual-${launchId}.app`);
+let sdlBuild = launch.sdlBuild;
+if (!sdlBuild) {
+  const previousBuild = JSON.parse(await readFile(resolve(outputDirectory, "build.json"), "utf8"));
+  assert.equal(previousBuild.sdl.classification, "pinned-sdl3-source-build");
+  // Reuse only the pinned SDL dependency; all project native and Bun code is rebuilt.
+  sdlBuild = resolve(previousBuild.sdl.library.path, "../../..");
+}
+console.log("Building the native helper and app bundle from this checkout…");
+await buildNativeDesktopForLaunch({
+  sdlBuild,
+  bundle,
+  run: async (args) => {
+    const child = Bun.spawn([process.execPath, ...args], {
+      cwd: repository,
+      stdin: "inherit",
+      stdout: "inherit",
+      stderr: "inherit",
+    });
+    assert.equal(await child.exited, 0, `Native build failed: ${args[0]}`);
+  },
+});
+const selected = await selectVerifiedNativeDesktopPackage({
+  packageEvidencePath: resolve(outputDirectory, "package-catalog.json"),
+  bundleOverride: bundle,
+});
 
 await mkdir(launch.profile, { recursive: true });
 const evidenceDirectory = resolve("/private/tmp/yore-native-manual-launch");
 await mkdir(evidenceDirectory, { recursive: true });
-const launchId = `${Date.now()}-${process.pid}`;
 const childEvidence = resolve(evidenceDirectory, `${launchId}-desktop-child.json`);
 await writeFile(
   `${childEvidence}.fixture.json`,

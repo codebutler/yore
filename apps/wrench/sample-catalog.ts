@@ -106,4 +106,10 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "Drag fruit between lists, a note across the form, files in from Filer.",
     icon: "square-dashed-cursor",
   },
+  {
+    file: "beat-box.wrench",
+    title: "Beat Box",
+    description: "A drum machine: Audio.tone on the audio clock, a spectrum scope.",
+    icon: "music",
+  },
 ];

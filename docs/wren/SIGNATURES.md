@@ -1461,7 +1461,64 @@ The desktop's sound: the master volume every program plays at, mute, and the sys
 - `static setMuted(_)` → `system/audio.Audio.setMuted` — `setMuted(m: bool)`. Mutes the desktop's sound, or turns it back on.
 - `static beep()` → `system/audio.Audio.beep` — `beep()`. Plays the system beep: a short tone at the master volume (silent when muted).
 - `static beep(_)` → `system/audio.Audio.beep` — `beep(options: {freq: num?, duration: num?, volume: num?, type: ("sine" | "square" | "sawtooth" | "triangle")?, decay: num?}?)`. Plays the system beep: a short tone at the master volume (silent when muted).
+- `static now()` → `system/audio.Audio.now` — `now() → num`. The audio clock, in seconds: the time `tone`'s `at` and `play`'s `at` are given in.
+- `static tone()` → `system/audio.Audio.tone` — `tone()`. Plays one synthesized note on the desktop's sound, now or at a time on the `now()` clock.
+- `static tone(_)` → `system/audio.Audio.tone` — `tone(options: {freq: num?, endFreq: num?, duration: num?, volume: num?, type: ("sine" | "square" | "sawtooth" | "triangle" | "noise")?, decay: num?, at: num?}?)`. Plays one synthesized note on the desktop's sound, now or at a time on the `now()` clock.
+- `static spectrum()` → `system/audio.Audio.spectrum` — `spectrum() → List<num>`. A frequency snapshot of everything the desktop is playing: 64 levels from 0 to 255, bass first.
+- `static waveform()` → `system/audio.Audio.waveform` — `waveform() → List<num>`. A snapshot of the sound's shape (the waveform): 2048 samples from 0 to 255, silence at 128.
+- `static play(_)` → `system/audio.Audio.play` — `play(bytes: bytes) → Sound`. Plays a sound file's bytes (WAV, MP3, OGG, FLAC, AAC) on the desktop's sound.
+- `static play(_,_)` → `system/audio.Audio.play` — `play(bytes: bytes, options: {volume: num?, loop: bool?, rate: num?, at: num?}?) → Sound`. Plays a sound file's bytes (WAV, MP3, OGG, FLAC, AAC) on the desktop's sound.
+- `static stream(_,_)` → `system/audio.Audio.stream` — `stream(sampleRate: num, channels: num) → SoundStream`. Opens a stream of samples at `sampleRate` (per second) with 1 or 2 channels; it closes when the program ends.
+- `static synth()` → `system/audio.Audio.synth` — `synth() → Synth`. Starts a General MIDI synthesizer; loading its SoundFont takes a moment the first time.
 - `static soundFontUrl()` → `system/audio.Audio.soundFontUrl` — `soundFontUrl() → string`. The address of the SoundFont MIDI playback uses (Settings chooses it).
+
+## Sound (class, import "system/audio")
+
+A sound file `Audio.play` is playing: stop it, or hear when it ends.
+
+- `duration` → `system/audio.Sound.duration` — `duration: num (read-only)`. Its length in seconds, one pass.
+- `playing` → `system/audio.Sound.playing` — `playing: bool (read-only)`. Whether it is still playing (or waiting for its `at`).
+- `stop()` → `system/audio.Sound.stop` — `stop()`. Stops it now.
+- `onEnded(_)` → `system/audio.Sound.onEnded` — `onEnded(fn: Fn(e))`. It finished, or was stopped.
+
+## SoundStream (class, import "system/audio")
+
+Samples a program makes itself, played one block after another with no gaps: a synthesizer, an emulator's sound.
+
+- `sampleRate` → `system/audio.SoundStream.sampleRate` — `sampleRate: num (read-only)`. Samples per second.
+- `channels` → `system/audio.SoundStream.channels` — `channels: num (read-only)`. 1 for mono, 2 for stereo.
+- `write(_)` → `system/audio.SoundStream.write` — `write(samples: List<num>)`. Queues a block of samples, each from -1 to 1, after what is already queued.
+- `close()` → `system/audio.SoundStream.close` — `close()`. Stops taking samples (what is queued still plays out).
+
+## Synth (class, import "system/audio")
+
+A General MIDI synthesizer (the SoundFont Settings chose): play notes on it, or a whole MIDI song.
+
+- `playing` → `system/audio.Synth.playing` — `playing: bool (read-only)`. Whether a song is playing.
+- `position` → `system/audio.Synth.position` — `position: num (read-only)`. How far into the song it is, in seconds.
+- `duration` → `system/audio.Synth.duration` — `duration: num (read-only)`. The song's length in seconds (0 with none).
+- `noteOn(_,_)` → `system/audio.Synth.noteOn` — `noteOn(channel: num, note: num)`. Starts `note` (0 to 127; 60 is middle C) on `channel` (0 to 15) at `velocity` (1 to 127).
+- `noteOn(_,_,_)` → `system/audio.Synth.noteOn` — `noteOn(channel: num, note: num, velocity: num?)`. Starts `note` (0 to 127; 60 is middle C) on `channel` (0 to 15) at `velocity` (1 to 127).
+- `noteOff(_,_)` → `system/audio.Synth.noteOff` — `noteOff(channel: num, note: num)`. Releases `note` on `channel`.
+- `program(_,_)` → `system/audio.Synth.program` — `program(channel: num, program: num)`. Gives `channel` the General MIDI instrument `program` (0 to 127: 0 piano, 24 guitar, 40 violin…).
+- `allNotesOff()` → `system/audio.Synth.allNotesOff` — `allNotesOff()`. Releases every note on every channel.
+- `playSong(_)` → `system/audio.Synth.playSong` — `playSong(song: bytes)`. Plays a MIDI song from its bytes (a `.mid` file), from its first note.
+- `playSong(_,_)` → `system/audio.Synth.playSong` — `playSong(song: bytes, options: {loop: bool?}?)`. Plays a MIDI song from its bytes (a `.mid` file), from its first note.
+- `stopSong()` → `system/audio.Synth.stopSong` — `stopSong()`. Stops the song (notes played with noteOn go on).
+- `close()` → `system/audio.Synth.close` — `close()`. Stops everything and lets the synthesizer go; it cannot play after.
+- `onSongEnded(_)` → `system/audio.Synth.onSongEnded` — `onSongEnded(fn: Fn(e))`. A song played to its end (not a looping one, and not one stopped).
+
+## SoundEndedEvent (value, import "system/audio")
+
+What a Sound's Ended event carries.
+
+- `source` — `source: Sound?`. The object the event happened to: the one whose handler or block it is.
+
+## SynthSongEndedEvent (value, import "system/audio")
+
+What a Synth's SongEnded event carries.
+
+- `source` — `source: Synth?`. The object the event happened to: the one whose handler or block it is.
 
 ## Clipboard (service, import "system/clipboard")
 
@@ -1893,6 +1950,81 @@ A subscription `Bus.on` or `Bus.onAny` made: cancel it to stop listening.
 
 - `active` → `system/scripting/bus.Subscription.active` — `active: bool (read-only)`. Whether it still delivers events.
 - `cancel()` → `system/scripting/bus.Subscription.cancel` — `cancel()`. Stops it for good.
+
+## Speech (service, import "system/speech")
+
+Speaks text aloud in one of the desktop's voices: SAM, eSpeak, DECtalk, SVOX Pico, Flite, MacinTalk.
+
+- `static DEFAULT_VOICE` (Wren) — `DEFAULT_VOICE = "espeak"`. The voice a new program speaks in unless Settings says otherwise.
+- `static RATE_MIN` (Wren) — `RATE_MIN = 0.5`. The slowest speaking rate: half speed.
+- `static RATE_MAX` (Wren) — `RATE_MAX = 2`. The fastest speaking rate: twice as fast.
+- `static voiceGroups()` → `system/speech.Speech.voiceGroups` — `voiceGroups() → List<VoiceGroup>`. Every voice, grouped by family in the desktop's order.
+- `static voices()` → `system/speech.Speech.voices` — `voices() → List<VoiceInfo>`. Every voice the desktop can speak in.
+- `static preferredVoice()` → `system/speech.Speech.preferredVoice` — `preferredVoice() → string`. The voice Settings ▸ Speech chose for the desktop.
+- `static setPreferredVoice(_)` → `system/speech.Speech.setPreferredVoice` — `setPreferredVoice(id: string)`. Chooses the desktop's voice (an id from `voices`; an unknown one picks the first).
+- `static clampRate(_)` → `system/speech.Speech.clampRate` — `clampRate(rate: num) → num`. `rate` kept between `RATE_MIN` and `RATE_MAX` (1 when it is not a number).
+- `static preferredRate()` → `system/speech.Speech.preferredRate` — `preferredRate() → num`. The speaking rate Settings ▸ Speech chose: 1 is a voice's natural pace.
+- `static setPreferredRate(_)` → `system/speech.Speech.setPreferredRate` — `setPreferredRate(rate: num)`. Chooses the desktop's speaking rate (kept between `RATE_MIN` and `RATE_MAX`).
+- `static createVoice()` → `system/speech.Speech.createVoice` — `createVoice() → Voice`. Makes a Voice in the desktop's voice and rate; it goes when the program ends.
+- `static say(_)` → `system/speech.Speech.say` — `say(text: string) → bool`. Says `text` once, and returns when it has been said: true, or false when there was nothing to say.
+- `static say(_,_)` → `system/speech.Speech.say` — `say(text: string, options: {voice: string?, rate: num?}?) → bool`. Says `text` once, and returns when it has been said: true, or false when there was nothing to say.
+- `static splitIntoChunks(_)` → `system/speech.Speech.splitIntoChunks` — `splitIntoChunks(text: string) → List<string>`. `text` in pieces a voice can say one at a time: whole paragraphs, sentences packed up to `maxLen` characters.
+- `static splitIntoChunks(_,_)` → `system/speech.Speech.splitIntoChunks` — `splitIntoChunks(text: string, maxLen: num?) → List<string>`. `text` in pieces a voice can say one at a time: whole paragraphs, sentences packed up to `maxLen` characters.
+
+## VoiceGroup (value, import "system/speech")
+
+A family of voices, for a menu with one heading per family.
+
+- `group` — `group: string`. The family's name ("SAM").
+- `voices` — `voices: List<VoiceInfo>`. Its voices, in the desktop's order.
+
+## VoiceInfo (value, import "system/speech")
+
+One voice the desktop can speak in.
+
+- `id` — `id: string`. Its id: what `Voice.voice` and `setPreferredVoice` take.
+- `label` — `label: string`. Its name in a menu ("eSpeak — whisper").
+- `group` — `group: string`. Its family ("eSpeak").
+- `short` — `short: string`. Its name under a heading that already names the family ("whisper").
+- `demo` — `demo: string?`. The phrase it was demonstrated with, when it has one (MacinTalk's).
+
+## Voice (class, import "system/speech")
+
+A voice a program keeps: speak with it, pick its voice and rate, hear when it starts and ends.
+
+- `voice` → `system/speech.Voice.voice` — `voice: string`. The voice it speaks in (an id from `Speech.voices`). Changing it loads the new one on the next `speak`.
+- `voice=(_)` → `system/speech.Voice.voice=` — `voice=(value: string)`. The voice it speaks in (an id from `Speech.voices`). Changing it loads the new one on the next `speak`.
+- `rate` → `system/speech.Voice.rate` — `rate: num`. How fast it speaks, from `Speech.RATE_MIN` to `RATE_MAX` (1: the voice's own pace).
+- `rate=(_)` → `system/speech.Voice.rate=` — `rate=(value: num)`. How fast it speaks, from `Speech.RATE_MIN` to `RATE_MAX` (1: the voice's own pace).
+- `speaking` → `system/speech.Voice.speaking` — `speaking: bool (read-only)`. Whether it is speaking.
+- `speak(_)` → `system/speech.Voice.speak` — `speak(text: string) → bool`. Speaks `text`, and returns once it has been said (true), or at once when there was nothing to say (false).
+- `unlock()` → `system/speech.Voice.unlock` — `unlock()`. Readies the sound from a click, so the first words are not held back.
+- `stop()` → `system/speech.Voice.stop` — `stop()`. Stops speaking now (`speak` returns).
+- `progress()` → `system/speech.Voice.progress` — `progress() → num`. How much of what it is saying has been said, from 0 to 1 (1 when quiet).
+- `waveform()` → `system/speech.Voice.waveform` — `waveform() → List<num>`. The voice's sound right now: samples from 0 to 255, silence at 128 (empty before it first speaks).
+- `dispose()` → `system/speech.Voice.dispose` — `dispose()`. Stops it and lets its sound go; it cannot speak after.
+- `onPrepare(_)` → `system/speech.Voice.onPrepare` — `onPrepare(fn: Fn(e))`. Fires when it starts working out how to say something (the voice may load first).
+- `onStart(_)` → `system/speech.Voice.onStart` — `onStart(fn: Fn(e))`. Fires when the words start, with how long they last in seconds.
+- `onEnd(_)` → `system/speech.Voice.onEnd` — `onEnd(fn: Fn(e))`. Fires when it has finished saying something, or was stopped.
+
+## VoicePrepareEvent (value, import "system/speech")
+
+What a Voice's Prepare event carries.
+
+- `source` — `source: Voice?`. The object the event happened to: the one whose handler or block it is.
+
+## VoiceStartEvent (value, import "system/speech")
+
+What a Voice's Start event carries.
+
+- `duration` — `duration: num`. Fires when the words start, with how long they last in seconds.
+- `source` — `source: Voice?`. The object the event happened to: the one whose handler or block it is.
+
+## VoiceEndEvent (value, import "system/speech")
+
+What a Voice's End event carries.
+
+- `source` — `source: Voice?`. The object the event happened to: the one whose handler or block it is.
 
 ## Event (value)
 

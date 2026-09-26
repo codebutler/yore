@@ -555,16 +555,29 @@ config, relay URLs (read-only through `Nostr.relays`). Reference: Wire
 (§ 4.1), verified on a PR preview deploy. **Size: M** (two PRs: the room
 API with a TypeScript consumer; the tags + sample).
 
-**G6c — audio, MIDI, speech.** Gap S4. `@wren-service` on `sdk/system/audio.ts`
-(`Audio`: volume/mute, `beep`) and on **new thin TypeScript homes for the
-platform buses** (`js/audio-play.ts`: `tone`, `play(path|bytes)` → `Sound`
-handle, `stream(rate, channels)` → `PcmStream` handle, `analyser()`
-snapshots — over `sdk/platform/audio.ts`'s `createDacToneBus`/
-`createPcmPlayer`/`createPcmStream`/`readFrequencyData`), `js/midi-fluidsynth.js`
-(→ `.ts`, `Midi`: `play`, `noteOn`/`noteOff`, `program`), `sdk/system/speech.ts`
-(`Speech`: `say` → handle, `voices`, `voice=`, `rate=`). Handles are swept
-when the run ends (audio must stop in `onQuit`). Reference: Groove.
-**Size: S–M.**
+**G6c — audio, MIDI, speech.** Gap S4. *As built:* no new module — the
+program-facing sound is `sdk/system/audio.ts` itself (`Audio`, beside the
+volume/mute/beep it already had): `now()` (the audio clock), `tone(options)`
+(a synthesized note or `"noise"` hit with a pitch glide and decay, scheduled
+`at` a time on that clock — what a step sequencer needs), `play(bytes)` → a
+`Sound` handle (`stop`, `playing`, `duration`, `onEnded`), `stream(rate,
+channels)` → a `SoundStream` (`write(samples)`), `spectrum()` /
+`waveform()` snapshots of the master analysers, and `synth()` → a General
+MIDI `Synth` over the FluidSynth backend (`noteOn`/`noteOff`/`program`/
+`allNotesOff`, `playSong(bytes, { loop })`, `stopSong`, `position`,
+`onSongEnded`). The Web Audio nodes stay in `sdk/platform/audio.ts`
+(`playSystemTone` grew `at` and noise; `playEncodedSound` is new) and
+`fluid-synth.ts` (note/program calls). `sdk/system/speech.ts` became
+generable: a `Voice` class (`voice`/`rate` properties, `speak`, `stop`,
+`progress`, `waveform`, `onPrepare`/`onStart`/`onEnd` events) from
+`createVoice()`, `say(text, { voice, rate })`, `voices()`/`voiceGroups()`,
+`DEFAULT_VOICE`, the preferred voice and rate, `splitIntoChunks`; Butler,
+Text, Settings ▸ Speech and the alert announcer moved to it and four
+`internal/` ledger edges are gone. Every handle stops when its program ends
+(the caller's signal). Reference sample: `beat-box.wrench` — a 4 × 8 drum
+machine on `Audio.tone` scheduled ahead on `Audio.now`, pads made with
+`Button.new()`, a `PictureBox` spectrum scope. Tetris could move off its
+ledgered FluidSynth import onto `Audio.synth` next. **Size: S–M** (one PR).
 
 **G6d — system preferences.** Gap S6. Where a settings panel's write API is
 a closure inside its `store.ts`, hoist it to `js/settings/<name>.ts` first

@@ -628,5 +628,19 @@ results.push(
   `bill-splitter: add a person (Enter), a shared item, 20% tip; ${shares.length} shares sum to the total; Save / New / Open round trip; Copy Summary (${/Copied/.test(evaluate(runText)) ? "copied" : "clipboard refused by the browser"})`,
 );
 
+// ── G6c: Audio.tone on the audio clock, Audio.spectrum ──────────────────
+await start("beat-box.wrench");
+ab("press", "Enter"); // the Default button: Play
+await until("playing", () => /Stop/.test(window.__smokeRunText()));
+await sleep(1500);
+const audioState = evaluate(async () => {
+  const audio = await import("/sdk/platform/audio.ts");
+  return audio.audioState();
+});
+assert.doesNotMatch(evaluate(runText), /A problem has been detected/);
+ab("press", "Enter");
+await until("stopped", () => /Play/.test(window.__smokeRunText()));
+results.push(`beat-box: Play schedules the drums (audio context ${audioState}), Stop stops`);
+
 evaluate(killWrench);
 for (const line of results) console.log(`PASS ${line}`);

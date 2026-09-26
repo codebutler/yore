@@ -3,11 +3,23 @@
 
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Audio } from "./Audio.ts";
-export { Audio };
+import { Sound } from "./Sound.ts";
+import { SoundStream } from "./SoundStream.ts";
+import { Synth } from "./Synth.ts";
+import { SoundEndedEvent } from "./SoundEndedEvent.ts";
+import { SynthSongEndedEvent } from "./SynthSongEndedEvent.ts";
+export { Audio, Sound, SoundStream, Synth, SoundEndedEvent, SynthSongEndedEvent };
 
-/** `import "system/audio" for Audio` */
+/** `import "system/audio" for Audio, Sound, SoundStream, Synth, SoundEndedEvent, SynthSongEndedEvent` */
 export const MODULE = {
   path: "system/audio",
   file: "sdk/system/audio.ts",
-  descriptors: [Audio] as readonly AnyDesc[],
+  descriptors: [
+    Audio,
+    Sound,
+    SoundStream,
+    Synth,
+    SoundEndedEvent,
+    SynthSongEndedEvent,
+  ] as readonly AnyDesc[],
 } as const;

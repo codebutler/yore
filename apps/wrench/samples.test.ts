@@ -38,6 +38,7 @@ test("every sample parses, and its prelude and code compile", async () => {
   expect(files.sort()).toEqual([
     "address-book.wrench",
     "analog-clock.wrench",
+    "beat-box.wrench",
     "bill-splitter.wrench",
     "countdown.wrench",
     "drag-and-drop.wrench",
@@ -158,6 +159,40 @@ describe("Bill Splitter", () => {
     expect(sample.messages).toContain(
       "Start a new bill? This one is not kept unless you saved it.",
     );
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+});
+
+describe("Beat Box", () => {
+  test("pads made with Button.new(); Play schedules Audio.tone on the audio clock", async () => {
+    const sample = await run(loadProject("beat-box.wrench"));
+    expect(sample.get("status", "text")).toBe("110 BPM");
+    // Four rows of eight pads, made at run time, plus the row labels.
+    expect(sample.controls("BeatBox").length).toBe(5 + 4 * 8 + 4);
+    await sample.fire("playButton", "Click");
+    expect(sample.get("playButton", "text")).toBe("&Stop");
+    const [clock] = sample.timers().filter((t) => t.ms === 25);
+    expect(clock).toBeTruthy();
+    // Half a second of ticks: 110 BPM eighths are 30/110 s apart.
+    for (let i = 0; i < 20; i++) {
+      sample.audio.now += 0.025;
+      await sample.tick(clock!.id);
+    }
+    const at = sample.tones.map((t) => Number(t.at));
+    expect(at.every((t) => t > 0)).toBe(true);
+    // Step 0 plays a kick (the only sine) and a hat; step 1 a hat alone.
+    const kicks = sample.tones.filter((t) => t.type === "sine");
+    expect(kicks.length).toBeGreaterThan(0);
+    expect(kicks[0]).toMatchObject({ freq: 140, endFreq: 45 });
+    const hats = sample.tones.filter((t) => t.freq === 7000).map((t) => Number(t.at));
+    expect(hats[1]! - hats[0]!).toBeCloseTo(30 / 110, 5);
+    // Faster, then stop.
+    await sample.fire("fasterButton", "Click");
+    expect(sample.get("status", "text")).toBe("120 BPM");
+    await sample.fire("playButton", "Click");
+    expect(sample.get("playButton", "text")).toBe("&Play");
+    expect(sample.timers().filter((t) => t.ms === 25)).toHaveLength(0);
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });

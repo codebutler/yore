@@ -48,10 +48,14 @@ export interface SystemToneOptions {
   readonly frequency: number;
   readonly duration: number;
   readonly volume: number;
-  readonly waveform: "sine" | "square" | "sawtooth" | "triangle";
+  /** An oscillator shape, or "noise": white noise high-passed at `frequency`. */
+  readonly waveform: "sine" | "square" | "sawtooth" | "triangle" | "noise";
   readonly decay: number;
   /** Seconds from now before the tone starts. */
   readonly delay?: number;
+  /** When to start, on the audio clock (`audioNow()`); wins over `delay`. A
+   *  time already past starts it now. */
+  readonly at?: number;
   /** Glide exponentially to this frequency over the tone's length. */
   readonly endFrequency?: number;
 }
@@ -63,15 +67,33 @@ export function playSystemTone(options: SystemToneOptions): void {
     const ctx = audioCtx;
     const master = masterGain;
     if (!ctx || !master) return;
-    const oscillator = ctx.createOscillator();
     const gain = ctx.createGain();
-    oscillator.type = options.waveform;
-    oscillator.connect(gain).connect(master);
-    const t0 = ctx.currentTime + Math.max(0, options.delay ?? 0);
-    oscillator.frequency.setValueAtTime(options.frequency, t0);
+    const t0 = Math.max(
+      ctx.currentTime,
+      options.at ?? ctx.currentTime + Math.max(0, options.delay ?? 0),
+    );
+    let oscillator: OscillatorNode | AudioBufferSourceNode;
+    let pitch: AudioParam;
+    if (options.waveform === "noise") {
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuffer(ctx);
+      noise.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "highpass";
+      noise.connect(filter).connect(gain).connect(master);
+      oscillator = noise;
+      pitch = filter.frequency;
+    } else {
+      const osc = ctx.createOscillator();
+      osc.type = options.waveform;
+      osc.connect(gain).connect(master);
+      oscillator = osc;
+      pitch = osc.frequency;
+    }
+    pitch.setValueAtTime(options.frequency, t0);
     const glide = (length: number) => {
       const end = options.endFrequency ?? 0;
-      if (end > 0) oscillator.frequency.exponentialRampToValueAtTime(end, t0 + length);
+      if (end > 0) pitch.exponentialRampToValueAtTime(end, t0 + length);
     };
     if (options.decay > 0) {
       const attack = 0.004;
@@ -90,6 +112,68 @@ export function playSystemTone(options: SystemToneOptions): void {
   } catch {
     // Audio may be unavailable or blocked until a future user gesture.
   }
+}
+
+// One second of white noise per context, looped by every noise tone.
+const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
+function noiseBuffer(ctx: BaseAudioContext): AudioBuffer {
+  let buf = noiseBuffers.get(ctx);
+  if (buf) return buf;
+  buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+  noiseBuffers.set(ctx, buf);
+  return buf;
+}
+
+/** An encoded sound (a WAV, MP3, OGG file's bytes) playing on the master gain. */
+export interface SoundPlayback {
+  /** Its length in seconds (one pass, at the rate it plays). */
+  readonly duration: number;
+  /** Stops it now; `ended` still fires. */
+  stop(): void;
+  /** Resolves once, when it finishes or is stopped. */
+  readonly ended: Promise<void>;
+}
+
+/** Decode `bytes` and play them on the shared graph at `volume` (0..1),
+ *  looping when asked, from `at` on the audio clock (now when absent). Rejects
+ *  when the bytes are not a sound the browser decodes. */
+export async function playEncodedSound(
+  bytes: Uint8Array,
+  options: { volume?: number; loop?: boolean; at?: number; rate?: number } = {},
+): Promise<SoundPlayback> {
+  ensureAudio();
+  const ctx = audioCtx;
+  const master = masterGain;
+  if (!ctx || !master) throw new Error("audio is not available");
+  if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+  const buffer = await ctx.decodeAudioData(new Uint8Array(bytes).buffer);
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  src.loop = !!options.loop;
+  src.playbackRate.value = options.rate ?? 1;
+  const gain = ctx.createGain();
+  gain.gain.value = Math.max(0, Math.min(1, options.volume ?? 1));
+  src.connect(gain).connect(master);
+  let done!: () => void;
+  const ended = new Promise<void>((resolve) => (done = resolve));
+  src.addEventListener("ended", () => {
+    gain.disconnect();
+    done();
+  });
+  src.start(Math.max(ctx.currentTime, options.at ?? ctx.currentTime));
+  return {
+    duration: buffer.duration / (options.rate ?? 1),
+    stop() {
+      try {
+        src.stop();
+      } catch {
+        /* never started, or already stopped */
+      }
+    },
+    ended,
+  };
 }
 
 /** Set the master gain (0..1). The policy layer (sdk/system/audio.ts) calls this — it

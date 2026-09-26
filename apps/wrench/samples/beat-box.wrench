@@ -38,27 +38,27 @@ forms:
         name: slowerButton
         x: 110
         y: 220
-        width: 40
+        width: 70
         height: 30
         tabIndex: 2
         props:
-          text: "&-"
+          text: S&lower
       - id: c_faster
         type: Button
         name: fasterButton
-        x: 155
+        x: 185
         y: 220
-        width: 40
+        width: 70
         height: 30
         tabIndex: 3
         props:
-          text: "&+"
+          text: "&Faster"
       - id: c_status
         type: Label
         name: status
-        x: 205
+        x: 265
         y: 224
-        width: 145
+        width: 85
         height: 26
         tabIndex: 4
         props:

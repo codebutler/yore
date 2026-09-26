@@ -248,8 +248,9 @@ let makeVoice: (signal?: AbortSignal) => Voice;
  * var v = Speech.createVoice()
  * v.voice = "sam"
  * v.rate = 1.2
- * v.onStart {|e| System.print("speaking for %(e.duration) s") }
+ * v.onStart {|e| System.print("%(e.source == v): %(e.duration > 0)") }
  * v.speak("I am the Yore computer.")
+ * //> true: true
  * v.dispose()
  * ```
  */

@@ -107,6 +107,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "square-dashed-cursor",
   },
   {
+    file: "glyph-finder.wrench",
+    title: "Glyph Finder",
+    description: "Http.fetch the icon catalogue, search it, copy a glyph's name.",
+    icon: "search",
+  },
+  {
     file: "beat-box.wrench",
     title: "Beat Box",
     description: "A drum machine: Audio.tone on the audio clock, a spectrum scope.",

@@ -12,7 +12,7 @@
 import type { MenuItem } from "../../gui/menu.ts";
 import { createTestVM, type TestVM } from "../test-vm.ts";
 import type { WrenDebugPause, WrenDebugger } from "../types.ts";
-import { instanceOf, stub, type Instance } from "../bindings/define.ts";
+import { implement, instanceOf, stub, type Instance } from "../bindings/define.ts";
 import type { WrenCallback } from "../bindings/types.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
 import { Files } from "../generated/system/files/Files.ts";
@@ -23,6 +23,8 @@ import { Timers } from "../generated/std/timers/Timers.ts";
 import { TimerHandle } from "../generated/std/timers/TimerHandle.ts";
 import { Printer } from "../generated/gui/printer/Printer.ts";
 import { Audio } from "../generated/system/audio/Audio.ts";
+import { Http } from "../generated/net/http/Http.ts";
+import { HttpResponse } from "../generated/net/http/HttpResponse.ts";
 import type { PrintLine } from "../../gui/printer.ts";
 import { wrapPrintDocument } from "../generated/gui/printer/host.ts";
 import type { PrintOptions } from "../../gui/toolkit.ts";
@@ -79,6 +81,8 @@ export interface TestRunOptions {
   readonly answers?: unknown[];
   /** The files Files.read/exists/write see, by path. Mutated by Files.write. */
   readonly files?: Map<string, string>;
+  /** What Http.fetch finds, by URL (any other URL is a 404). */
+  readonly web?: ReadonlyMap<string, string>;
   /** Start as Step Into from design does (runtime.ts's breakAtFirstLine):
    *  a worker VM with a debugger, the startup interpret armed as a step.
    *  Each stop calls this; it must resume, or the start never returns. */
@@ -122,9 +126,6 @@ export interface TestRun {
   }[];
   /** One tick of timer `id` (as its timeout firing would): runs its block. */
   tick(id: number): Promise<number>;
-  /** What the Wren side told the host about drags (F17): ["cancel", serial]
-   *  from DragStart's e.cancel(), ["accept", serial, accepted] after DragOver. */
-  readonly drags: unknown[][];
   /** A PictureBox's picture as it last painted (its canvas scene), by
    *  control name: its drawing is committed a moment after the last draw
    *  call, so this waits for it. */
@@ -292,9 +293,30 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const files = opts.files ?? new Map<string, string>();
   const tones: Record<string, unknown>[] = [];
   const audio = { now: 0 };
+  const web = opts.web ?? new Map<string, string>();
+  // A reply from `web`: 200 with its body, or a 404.
+  const webReply = (url: string) => {
+    const body = web.get(url);
+    const text = body ?? "Not found";
+    return implement(HttpResponse, {
+      props: {
+        status: { get: () => (body === undefined ? 404 : 200) },
+        statusText: { get: () => (body === undefined ? "Not Found" : "OK") },
+        ok: { get: () => body !== undefined },
+        url: { get: () => url },
+        redirected: { get: () => false },
+      },
+      methods: {
+        header: () => null,
+        headerNames: () => [],
+        text: () => text,
+        json: () => JSON.parse(text),
+        bytes: () => new TextEncoder().encode(text),
+      },
+    });
+  };
   const pending: (ModalEvent | (() => void))[] = [];
   const calls: unknown[][] = [];
-  const drags: unknown[][] = [];
   const printed: PrintedDocument[] = [];
   const prevented: number[] = [];
   /** The form whose code runs now (runtime.ts's `current`): a timer made
@@ -471,14 +493,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             throw new Error(`form has no ${what}`);
         }
       }),
-      "wrench.dragCancel": json((serial: unknown) => {
-        drags.push(["cancel", serial]);
-        return null;
-      }),
-      "wrench.dragAccept": json((serial: unknown, accepted: unknown) => {
-        drags.push(["accept", serial, accepted]);
-        return null;
-      }),
       // A dialog's parked wait (runtime.ts's modalWait): each time it waits
       // it takes the next queued entry through the dispatcher block; it
       // settles once the form is gone, or when nothing is queued (a test
@@ -571,6 +585,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             throw new Error("Audio.synth: no synthesizer in a test run");
           },
           soundFontUrl: () => "soundfonts/GeneralUser-GS.sf3",
+        }),
+        stub(Http, {
+          fetch: ({ url }) => webReply(url),
+          upload: ({ url }) => webReply(url),
         }),
         stub(Printer, {
           print: ({ doc, options }) => {
@@ -828,7 +846,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     messages,
     clipboard,
     calls,
-    drags,
     printed,
     tones,
     audio,
@@ -890,7 +907,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       currentForm = formId;
       const sender = senderOf(object);
       const control = sender === null ? undefined : all.get(sender);
-      if (control && !("drag_" in data)) {
+      if (control) {
         const given = data as Record<string, unknown>;
         nextSerial = typeof given.serial === "number" ? given.serial : undefined;
         nextPress = typeof given.press === "number" ? given.press : undefined;

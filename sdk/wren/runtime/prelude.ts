@@ -24,7 +24,6 @@
 //                              and the designer's controls and menu items
 //   class WrenchForm_          Wrench's lifecycle around each form's toolkit
 //                              Form (Form_Load / Form_Unload in the VM)
-//   class WrenchDrag_          one drag's state (F17)
 //   class Forms                one static getter per form: `Forms.Detail`
 //   WrenchForms_.control_("c_9f2", "f_1")   (a menu item's id too)
 //
@@ -73,7 +72,6 @@
 import type { FormDoc, MenuItemSpec } from "./form-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import type { EventSpec } from "./controls/types.ts";
-import { dragEvents } from "./model/events.ts";
 import { Form as FormDesc } from "../generated/gui/form/Form.ts";
 import {
   FORM_OBJECT,
@@ -81,9 +79,7 @@ import {
   type EventObject,
   type HandlerWarning,
 } from "./code-model.ts";
-import { emitWrenModule } from "../bindings/emit-wren.ts";
 import { completionMembers, inheritedSignatures } from "../bindings/model.ts";
-import { WRENCH_DESCRIPTORS } from "./model/index.ts";
 
 /** A control as the prelude needs it. */
 export interface PreludeControl {
@@ -148,22 +144,6 @@ export function formArg(id: string): ObjectRef {
   return { __ref: ["Form", id] };
 }
 
-/** One drag and drop event (F17), as the host sends it: the Wren side turns
- *  it into the handler's DragEvent, whose sender is the source (DragStart,
- *  DragEnd) or the target (DragOver, Drop). `serial` is one per drag — the
- *  data DragStart set and what DragOver accepted belong to it. */
-export interface DragArg {
-  readonly drag_: "start" | "over" | "drop" | "end";
-  readonly serial: number;
-  readonly source: ObjectRef | null;
-  readonly target: ObjectRef | null;
-  readonly x: number;
-  readonly y: number;
-  readonly state?: "enter" | "over" | "leave";
-  /** Files from Filer: their paths (also the drop's data). */
-  readonly paths?: readonly string[];
-}
-
 /** A JSON-ish value as Wren source: event arguments. Lists and plain
  *  objects become Wren lists and maps; a number that is not finite, and
  *  anything else, is null. */
@@ -208,19 +188,17 @@ const HOST_SOURCE = `class WrenchHost_ {
   // default Name_Event), with ONE argument, e. A control's, the form's or a
   // menu item's event is its object's sample value (what an on<Event> block
   // on it gets — the bindings deliver those blocks); e.source is the
-  // object, so one handler serves several. A drag's is Wrench's DragEvent.
+  // object, so one handler serves several.
   // preventDefault() on a sample is recorded in the VM (@wren-local) and
   // reported here, after the handler.
   static run_(fid, method, arity, data) {
     var form = WrenchForms_.byId_(fid)
     if (data["press"] != null && pressPrevented_(data["press"])) return
     var sample = data["sample_"]
-    var e = data.containsKey("drag_") ? WrenchDrag_.event_(data) : (sample != null && data["fields_"] != null ? Refs_.value(sample, data["fields_"]) : null)
-    if (e is DragEvent && !WrenchDrag_.before_(e)) return
+    var e = sample != null && data["fields_"] != null ? Refs_.value(sample, data["fields_"]) : null
     var outer = enter_(fid)
     form.raise_(method, [e])
     leave_(outer)
-    if (e is DragEvent) WrenchDrag_.after_(e)
     if (sample != null && data["serial"] != null && e != null && e.preventDefaultCalled_) {
       prevent_(data["serial"], data["type"])
     }
@@ -376,46 +354,6 @@ class WrenchForm_ {
     WrenchForms_.ensure_(fid)
     return Host.callJSON("wrench.group", [fid, name]).map {|r| Refs_.get(r) }.toList
   }
-}
-// One drag's state, by its serial: what it carries (the dragged control,
-// unless DragStart set other data), the targets whose DragOver did not
-// accept it, and where it was dropped. A Drop on such a target never runs;
-// DragEnd reads whether (and where) a Drop ran.
-class WrenchDrag_ {
-  static types_ { {"start": "DragStart", "over": "DragOver", "drop": "Drop", "end": "DragEnd"} }
-  static event_(m) {
-    if (m["serial"] != __serial) {
-      __serial = m["serial"]
-      __data = Refs_.maybe(m["source"])
-      __refused = {}
-      __dropped = false
-      __target = null
-    }
-    var kind = m["drag_"]
-    var on = kind == "start" || kind == "end" ? m["source"] : m["target"]
-    var e = DragEvent.fromMap_({"type": types_[kind], "sender": on, "x": m["x"], "y": m["y"], "state": m["state"], "paths": m["paths"]}).bind_()
-    e.data = m["paths"] != null ? m["paths"] : __data
-    if (kind == "end") {
-      e.dropped_ = __dropped
-      e.target_ = __target
-    }
-    if (kind == "drop") e.target_ = e.sender
-    return e
-  }
-  static key_(e) { e.sender is Refs_.cls("Form") ? "form " + e.sender.fid_ : e.sender.id_ }
-  static before_(e) { e.type != "Drop" || __refused[key_(e)] != true }
-  static after_(e) {
-    if (e.type == "DragStart") {
-      __data = e.data
-      if (e.defaultPrevented) Host.callJSON("wrench.dragCancel", [__serial])
-    } else if (e.type == "DragOver" && e.state != "leave") {
-      __refused[key_(e)] = !e.accepted_
-      Host.callJSON("wrench.dragAccept", [__serial, e.accepted_])
-    } else if (e.type == "Drop") {
-      __dropped = true
-      __target = e.sender
-    }
-  }
 }`;
 
 /** `Forms.<Name>` — each form of the project, by its class name. */
@@ -427,19 +365,10 @@ function formsClass(forms: readonly PreludeForm[]): string {
   ].join("\n");
 }
 
-/** The Wren the descriptors emit: the same for every project. */
-let descriptorSource: string | null = null;
-
 /** The whole prelude for a project's forms. Every registry type gets its
  *  class, used or not, so `is TextBox` checks work whatever is on a form. */
 export function preludeSource(forms: readonly PreludeForm[]): string {
-  // The program's own module ("main"): the Wren classes of other modules
-  // its descriptors name (Font) are loaded by a plain `import`, never bound
-  // into the program's scope.
-  descriptorSource ??= emitWrenModule(WRENCH_DESCRIPTORS, "main");
   const parts = [
-    "// Wrench run-time object model (generated).",
-    descriptorSource,
     HOST_SOURCE,
     formsClass(forms),
     ...forms.flatMap((f) =>
@@ -456,11 +385,9 @@ export function preludeSource(forms: readonly PreludeForm[]): string {
 
 /** Every class the prelude declares: reserved, so no control is named one. */
 export const PRELUDE_CLASS_NAMES: readonly string[] = [
-  ...WRENCH_DESCRIPTORS.map((d) => d.name),
   "WrenchHost_",
   "WrenchForms_",
   "WrenchForm_",
-  "WrenchDrag_",
   "Forms",
 ];
 
@@ -593,7 +520,7 @@ export interface PlainEventData {
 }
 
 /** One event as the host hands it to the Wren side. */
-export type EventData = PlainEventData | SampleEventData | DragArg;
+export type EventData = PlainEventData | SampleEventData;
 
 /** A waiting dialog's entry for one event: [form, "event", method, arity,
  *  data] (the prelude's dispatch_). */
@@ -685,12 +612,20 @@ export const FORM_EVENTS: readonly (EventSpec & { readonly sample: string | null
     sample: "MouseSample",
     description: "The pointer moved over the form: e.x, e.y, e.buttons.",
   },
-  ...Object.entries(dragEvents("form")).map(([name, e]) => ({
-    name,
-    params: Object.keys(e.args),
-    description: e.description,
-    sample: null,
-  })),
+  {
+    name: "DragOver",
+    params: ["e"],
+    sample: "DragOverSample",
+    description:
+      'A dragged control is over the form (AllowDrop): e.state is "enter", "over" or "leave".',
+  },
+  {
+    name: "Drop",
+    params: ["e"],
+    sample: "DropSample",
+    description:
+      "Something was dropped on the form (AllowDrop): e.data is what a dragged control carried (e.dragSource is the control), or e.paths the files from Filer; e.x and e.y say where.",
+  },
 ];
 
 /** What every form's run class adds to the toolkit Form it adopts: its

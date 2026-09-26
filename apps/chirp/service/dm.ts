@@ -4,7 +4,7 @@
 import { ensureNostr } from "../../../sdk/system/nostr/internal/ensure.ts";
 import { isMockNostrEnabled, mockInject } from "../../../sdk/system/nostr/internal/mock.ts";
 import { currentIdentity, publicIdentity } from "../../../sdk/system/identity.ts";
-import { signAsUser } from "../../../sdk/system/identity/internal/user-signature.ts";
+import { sign } from "../../../sdk/system/identity.ts";
 import { bytesToHex, hexToBytes } from "../../../sdk/std/hex.ts";
 
 export interface DmMessage {
@@ -62,7 +62,7 @@ export async function sendDm(toPubkey: string, text: string): Promise<DmMessage>
     ]);
     const idBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(idPayload));
     const id = bytesToHex(new Uint8Array(idBytes));
-    const sig = bytesToHex(await signAsUser(hexToBytes(id)));
+    const sig = await sign(hexToBytes(id));
     mockInject({ ...base, id, sig });
     return msg;
   }

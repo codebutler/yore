@@ -29,12 +29,19 @@ import {
   px,
   accentColor as accent,
   colorPaint,
+  resolveColorHex,
   windowColor as bgWindow,
   type Bounds,
   type ListboxHandle,
   type PopoverHandle,
 } from "../../sdk/gui/toolkit.ts";
-import { sanitizeMessageStyle, type MessageFormat } from "../../sdk/net/chat/message.ts";
+import {
+  messageColorOf,
+  messageStyleOf,
+  sanitizeMessageStyle,
+  type MessageFormat,
+  type MessageStyle,
+} from "../../sdk/net/chat/message.ts";
 
 interface MentionCandidate {
   pubkey: string;
@@ -93,8 +100,8 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
  * Paint a message's text style onto its text run — one rule for the IM
  * thread and the room log. The style is sanitized again here, so a line
  * stored before its ingress validated (or by an older build) cannot paint
- * anything the validator would have refused. A theme colour paints in this
- * reader's theme.
+ * anything the validator would have refused. A theme colour (`themeColor`,
+ * preferred over the `color` hex fallback) paints in this reader's theme.
  */
 export function applyMessageStyle(span: Span, raw: unknown): Span {
   const style = sanitizeMessageStyle(raw);
@@ -102,7 +109,7 @@ export function applyMessageStyle(span: Span, raw: unknown): Span {
   if (style.bold) span.weight(700);
   if (style.italic) span.italic();
   if (style.underline) span.underline();
-  const color = style.color ? Color.parse(style.color) : null;
+  const color = messageColorOf(style);
   if (color) span.color(colorPaint(color));
   return span;
 }
@@ -128,6 +135,9 @@ export interface ComposerHandle {
   clear(): void;
   focus(): void;
   insert(str: string): void;
+  /** The style to send for the composer's format (`messageStyleOf`): a theme
+   *  colour carries the hex it paints here now, for builds that read only hex. */
+  messageStyle(): MessageStyle | undefined;
   openSmileyPicker(anchor: { left: number; top: number; bottom: number }, anchorEl?: unknown): void;
   dispose(): void;
 }
@@ -360,6 +370,10 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
       textarea.focus();
     },
     insert,
+    messageStyle: () =>
+      messageStyleOf(opts.format(), (color) =>
+        resolveColorHex(color, colorInput.requireEnvironment()),
+      ),
     openSmileyPicker,
     dispose() {
       // Only this composer's own mention popup — never an unrelated smiley

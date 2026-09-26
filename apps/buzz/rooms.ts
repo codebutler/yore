@@ -6,8 +6,8 @@
 import { joinChatRoom, leaveChatRoom, verify, newMsgId } from "../../sdk/net/chat.ts";
 import type { Signed } from "../../sdk/net/chat/internal/protocol.ts";
 import {
+  outgoingMessageStyle,
   sanitizeMessageBody,
-  sanitizeMessageStyle,
   type MessageBody,
   type MessageStyle,
 } from "../../sdk/net/chat/message.ts";
@@ -601,7 +601,14 @@ async function handleBackfillReq(state: RoomState, payload: unknown, peerId: str
       ts: m.ts,
       fromPubkey: m.fromPubkey,
       screenName: m.screenName || "",
-      body: { text: m.body.text || "", action: m.body.action, style: m.body.style },
+      // A stored line may hold a token in `color` (a build between the Color
+      // value and the hex fallback sent one); the backfill goes to peers that
+      // may paint `color` with a hex-only parser, so it leaves as a send does.
+      body: {
+        text: m.body.text || "",
+        action: m.body.action,
+        style: outgoingMessageStyle(m.body.style),
+      },
     })),
     roomMeta: state.meta.founderPubkey
       ? {
@@ -738,7 +745,7 @@ export async function sendChatMessage(slug: string, text: string, opts: ChatSend
   const id = currentIdentity()!;
   const body: MessageBody = { text };
   if (opts.action) body.action = true;
-  const style = sanitizeMessageStyle(opts.style);
+  const style = outgoingMessageStyle(opts.style);
   if (style) body.style = style;
   const msgId = newMsgId();
   const ts = Date.now();

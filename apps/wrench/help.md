@@ -633,9 +633,8 @@ digitClick(e) {
 }
 ```
 
-- Drag and drop events give a **DragEvent**, whose `e.source` is the
-  control too: a shared `anyDrop(e)` works like a `list2_Drop(e)` handler.
-  (Drag events have no `on<Event>` block on a control yet — only handlers.)
+- Drag and drop events are the same: their `e.source` is the control, so a
+  shared `anyDrop(e)` works like a `list2_Drop(e)` handler.
 - Controls without a pick keep their default `Name_Event` handler.
 - **Group** (a property) collects controls into a list:
   `this.group("digits")` is every control on the form whose Group is
@@ -973,20 +972,21 @@ right-click.
 
 ## Drag and drop
 
-Two properties turn it on: **Draggable** — the user can drag the control —
-and **AllowDrop** — things can be dropped on it (the form has AllowDrop
-too). A drag carries **data**: the dragged control itself, unless its
-`DragStart` puts something else in `e.data`.
+Three properties turn it on: **Draggable** — the user can drag the control
+— **Allow Drop** — things can be dropped on it (the form has AllowDrop
+too) — and **Drop Filter**, what it takes: **Any**, **Widgets** (a dragged
+control) or **Files** (from Filer). A drag carries the dragged control's
+**dragData** (null unless code sets it); the target sees the control itself
+as `e.dragSource`.
 
 ```wren
 fruit_DragStart(e) {
   if (fruit.selectedOption == null) return e.preventDefault()
-  e.data = fruit.selectedOption
+  fruit.dragData = fruit.selectedOption
 }
-basket_DragOver(e) {
-  if (e.data is String) e.accept()
+basket_Drop(e) {
+  if (e.data is String) basket.addOption(e.data)
 }
-basket_Drop(e) { basket.addOption(e.data) }
 fruit_DragEnd(e) {
   if (e.dropped) fruit.removeOptionAt(fruit.selectedIndex)
 }
@@ -997,39 +997,43 @@ fruit_DragEnd(e) {
   pointer: accent while it is over something that takes it, dim otherwise.
   Mouse events stop while it drags. (A ListBox picks the row you press, so
   the row a drag starts on is `selectedIndex` in DragStart.)
-- Every handler gets one **DragEvent** `e`: `e.source` (the control or form
-  the event is on — so one helper can serve several controls), `e.data`,
-  `e.x`/`e.y` (pixels from the source's top-left).
-- **DragStart(e)** on the dragged control: set `e.data`;
+- The **target** is the innermost control under the pointer whose Allow
+  Drop is on and whose Drop Filter takes the drag, else the form if its own
+  AllowDrop is on. The properties decide it at once — no code is asked — so
+  the outline is right from the first pixel.
+- Every handler gets its event's value `e` (**DragStartSample**,
+  **DragOverSample**, **DropSample**, **DragEndSample**), and `e.source`
+  is the control or form the event is on — so one helper can serve several
+  controls. `e.x`/`e.y` are pixels from its top-left.
+- **DragStart(e)** on the dragged control: set its `dragData`;
   `e.preventDefault()` does not drag after all.
-- **DragOver(e)** on the target — the innermost control under the pointer
-  whose AllowDrop is on, else the form if its own is. `e.state` is
-  `"enter"`, `"over"` or `"leave"`. Call `e.accept()` (or
-  `e.preventDefault()`, as in a browser) to take the drop; a target with a
-  DragOver handler takes nothing it does not accept, and one with no
-  DragOver takes whatever AllowDrop lets in.
-- **Drop(e)** on the target when the button comes up over it.
+- **DragOver(e)** on the target, for feedback: `e.state` is `"enter"`,
+  `"over"` or `"leave"`, with `e.dragSource` and `e.data`. Highlight the
+  target here; it cannot refuse the drag.
+- **Drop(e)** on the target when the button comes up over it: `e.data`,
+  `e.dragSource`, `e.paths`. **Drop decides** what a drop means — take it,
+  or ignore what it does not want.
 - **DragEnd(e)** on the dragged control, always last: `e.dropped` says
-  whether a Drop took it and `e.target` where — the place to remove what
-  moved.
+  whether it landed on a target and `e.target` which — the place to remove
+  what moved (if the Drop took it).
 - A drag stays on its own form: a control on another form is not a target.
+- The same events are `on<Event>` blocks on any widget made in code
+  (`list.onDrop {|e| … }`).
 
-**Files from Filer.** Drag files from Filer onto an AllowDrop control or
-form while the program runs and it gets **Drop(e)** with `e.paths`, the
-list of their full paths (also `e.data`); `e.paths` is null for a
-control's drag.
+**Files from Filer.** Drag files from Filer onto a control or form that
+takes files while the program runs and it gets **Drop(e)** with `e.paths`,
+the list of their full paths (empty for a control's drag, and `e.dragSource`
+null for files).
 
 ```wren
 Form_Drop(e) {
-  if (e.paths != null) {
-    for (path in e.paths) dropped.addOption(path)
-  }
+  for (path in e.paths) dropped.addOption(path)
 }
 ```
 
 A file drag has no DragOver (the browser asks at once whether a place takes
-files, before any code could run): AllowDrop alone decides. Files dragged
-in from outside the browser are not taken (they have no path here yet).
+files): Allow Drop and Drop Filter alone decide. Files dragged in from
+outside the browser are not taken (they have no path here yet).
 
 The **Drag and Drop** sample shows all of it: two lists that trade fruit, a
 note to drag around the form, and a list of dropped files.

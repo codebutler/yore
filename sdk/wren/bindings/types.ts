@@ -114,6 +114,14 @@ export const t = {
     return fields ? { type: "record", fields } : { type: "record" };
   },
 
+  /** A Map whose keys are Strings and whose values are all `of` (a scalar):
+   *  request headers. A record with no declared fields and a value type. */
+  map<T extends WrenType>(
+    of: T,
+  ): WrenType<Record<string, HostOf<T>>> & { readonly type: "record"; readonly of: T } {
+    return { type: "record", of };
+  },
+
   /** An instance proxy (`defineClass`). Crosses as an opaque id; the VM keeps
    *  one proxy per id, so identity survives the round trip. */
   handle<C extends ClassDesc>(cls: C): WrenType<Instance<C>> & { readonly type: "handle" } {
@@ -204,7 +212,9 @@ export function typeLabel(type: WrenType): string {
           ? `{${Object.entries(type.fields)
               .map(([k, f]) => `${k}: ${typeLabel(f)}`)
               .join(", ")}}`
-          : "Map";
+          : type.of
+            ? `Map<${typeLabel(type.of)}>`
+            : "Map";
       case "handle":
       case "value":
         return type.cls!.name;

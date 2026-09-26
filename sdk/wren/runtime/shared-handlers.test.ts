@@ -270,14 +270,11 @@ class Form1 is Form {
   });
 });
 
-describe("the form's Event class (F17 drags); a menu item's event", () => {
-  test("the prelude declares Event once; DragEvent is an Event; a menu Click gets its sample", async () => {
+describe("a menu item's event", () => {
+  test("the prelude declares no event classes; a menu Click gets its sample", async () => {
     let doc = keypad(`import "gui/form" for Form
 class Form1 is Form {
-  Form_Load() {
-    System.print([DragEvent.supertype == Event])
-  }
-  fileOpen_Click(e) { System.print(["menu", e is Event, e.source.text, e.source == fileOpen]) }
+  fileOpen_Click(e) { System.print(["menu", e.source.text, e.source == fileOpen]) }
   Shared_Click(e) { System.print(["shared", e.source.text]) }
 }
 `);
@@ -286,13 +283,12 @@ class Form1 is Form {
     doc = addMenuItem(doc, { parent: "m_file", index: 1, text: "Close", id: "m_close" }).doc;
     doc = setMenuProp(doc, "m_close", "handler", "Shared_Click");
     const source = preludeSource(preludeForms(replaceForm(blankProject(), "f_1", doc).forms));
-    expect(source.match(/^class Event\b/gm)).toHaveLength(1);
-    expect(source.match(/^class DragEvent is Event\b/gm)).toHaveLength(1);
+    expect(source).not.toMatch(/^class (Event|DragEvent)\b/m);
     const sample = await run(doc);
     await sample.menu("fileOpen");
     await sample.menu("fileClose");
     expect(sample.vm.errors()).toEqual([]);
-    expect(sample.vm.output()).toBe("[true]\n[menu, false, Open, true]\n[shared, Close]\n");
+    expect(sample.vm.output()).toBe("[menu, Open, true]\n[shared, Close]\n");
     sample.vm.dispose();
   });
 });

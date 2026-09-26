@@ -12,7 +12,7 @@ export const Voice = defineClass("Voice", {
   wire: "system/speech.Voice",
   description:
     "A voice a program keeps: speak with it, pick its voice and rate, hear when it starts and ends.",
-  docs: '```wren\nimport "system/speech" for Speech\nvar v = Speech.createVoice()\nv.voice = "sam"\nv.rate = 1.2\nv.onStart {|e| System.print("speaking for %(e.duration) s") }\nv.speak("I am the Yore computer.")\nv.dispose()\n```',
+  docs: '```wren\nimport "system/speech" for Speech\nvar v = Speech.createVoice()\nv.voice = "sam"\nv.rate = 1.2\nv.onStart {|e| System.print("%(e.source == v): %(e.duration > 0)") }\nv.speak("I am the Yore computer.")\n//> true: true\nv.dispose()\n```',
   props: {
     voice: prop(
       t.string,

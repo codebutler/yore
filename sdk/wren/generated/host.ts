@@ -9,6 +9,9 @@ import { bindings as m_gui_printer } from "./gui/printer/host.ts";
 import { bindings as m_gui_styled_text } from "./gui/styled-text/host.ts";
 import { bindings as m_gui_toolkit } from "./gui/toolkit/host.ts";
 import { bindings as m_gui_widget_kernel } from "./gui/widget-kernel/host.ts";
+import { bindings as m_lib_archive } from "./lib/archive/host.ts";
+import { bindings as m_lib_markdown } from "./lib/markdown/host.ts";
+import { bindings as m_net_http } from "./net/http/host.ts";
 import { bindings as m_std_color } from "./std/color/host.ts";
 import { bindings as m_std_font } from "./std/font/host.ts";
 import { bindings as m_std_time } from "./std/time/host.ts";
@@ -32,6 +35,9 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_styled_text,
   ...m_gui_toolkit,
   ...m_gui_widget_kernel,
+  ...m_lib_archive,
+  ...m_lib_markdown,
+  ...m_net_http,
   ...m_std_color,
   ...m_std_font,
   ...m_std_time,

@@ -1,21 +1,55 @@
-// Archiver engine — a thin wrapper over the vendored libarchive.js WASM
-// port (vendor/libarchive/). Turns a Blob/File into a navigable, lazily
-// extractable archive handle. App-only (depends on a Worker + WASM + Blob,
-// so it can't run under `bun test`); the pure tree-grouping logic lives in
-// `tree.js` next door, which IS headless-testable.
+// The two archive backends behind sdk/lib/archive.ts: the vendored
+// libarchive.js WASM port (vendor/libarchive/: zip, tar, 7z, rar, …) and the
+// StuffIt decoder (sdk/platform/vendors/stuffit/). Each turns a Blob into a
+// flat list of leaf entries whose bytes are pulled on demand. Browser-only
+// (a Worker + WASM + Blob), so it can't run under `bun test`.
 //
 // libarchive.js spawns a module worker (worker-bundle.js) that loads
 // libarchive.wasm — both resolve sibling-relative to the vendored
 // libarchive.mjs, so the default Archive.init() (no workerUrl) is correct
 // here and everything stays same-origin under COOP/COEP isolation.
 
-import { Archive } from "../../vendor/libarchive/libarchive.mjs";
+import { Archive } from "../../../../vendor/libarchive/libarchive.mjs";
 import {
   openStuffit,
   isStuffit,
   macTimeToMillis,
-} from "../../sdk/platform/vendors/stuffit/index.js";
-import { isRealOsType, type ArchiveEntry as TreeEntry } from "./tree.ts";
+} from "../../../platform/vendors/stuffit/index.js";
+
+/** Classic Mac metadata a StuffIt entry carries. */
+export interface MacInfo {
+  type: string;
+  creator: string;
+  finderFlags: number;
+  rsrcLen: number;
+}
+
+/** One listed leaf entry, with the backend's own extractable ref. */
+export interface BackendEntry {
+  name: string;
+  size: number;
+  mtime: number;
+  dir: string;
+  path: string;
+  ref: unknown;
+  mac?: MacInfo;
+}
+
+/** What both backends expose. */
+export interface Backend {
+  list(): Promise<BackendEntry[]>;
+  extract(entry: BackendEntry): Promise<Uint8Array<ArrayBuffer>>;
+  resourceFork(entry: BackendEntry): Promise<Uint8Array<ArrayBuffer> | null>;
+  hasEncryptedData(): Promise<boolean>;
+  usePassword(password: string): Promise<void>;
+  close(): void;
+}
+
+// A four-character OSType that is really set (not blank or "????"); the
+// same test as Archiver's tree.ts.
+function isRealOsType(code: string | undefined): boolean {
+  return !!code && code !== "????" && code.trim() !== "";
+}
 
 let inited = false;
 function ensureInit() {
@@ -44,7 +78,7 @@ function toMillis(raw: number) {
 // StuffIt (.sit) is sniffed by magic and routed to the vendored wasm decoder
 // (sdk/platform/vendors/stuffit/) — libarchive has no StuffIt support — so classic Mac forks
 // survive extraction. Everything else goes through libarchive.
-export async function openArchive(blob: Blob) {
+export async function openBackend(blob: Blob): Promise<Backend> {
   if (await isStuffit(blob)) {
     return makeStuffitHandle(await openStuffit(blob));
   }
@@ -59,12 +93,12 @@ type SitHandle = Awaited<ReturnType<typeof openStuffit>>;
 // libarchive handle (list / extractFile / hasEncryptedData / usePassword /
 // close), plus extractResourceFork for the Mac fork. `ref` carries the
 // entry's index into the wasm archive; `mac` carries Finder info + fork size.
-function makeStuffitHandle(sit: SitHandle) {
-  let entries: TreeEntry[] | null = null;
+function makeStuffitHandle(sit: SitHandle): Backend {
+  let entries: BackendEntry[] | null = null;
 
-  function list(): Promise<TreeEntry[]> {
+  function list(): Promise<BackendEntry[]> {
     if (entries) return Promise.resolve(entries);
-    const out: TreeEntry[] = [];
+    const out: BackendEntry[] = [];
     sit.entries.forEach((meta, index) => {
       // Folder marker entries are implied by child paths (childrenOf derives
       // the tree), so skip them — an empty folder is simply not recreated.
@@ -98,15 +132,14 @@ function makeStuffitHandle(sit: SitHandle) {
     return Promise.resolve(entries);
   }
 
-  async function extractFile(entry: TreeEntry): Promise<File> {
+  async function extract(entry: BackendEntry): Promise<Uint8Array<ArrayBuffer>> {
     const ref = entry?.ref as { index: number } | undefined;
     if (!ref) throw new Error("Nothing to extract");
-    const bytes = await sit.fork(ref.index, 0);
-    return new File([bytes], entry.name || "file");
+    return sit.fork(ref.index, 0);
   }
 
   // The resource fork's raw bytes, or null when the entry has none.
-  async function extractResourceFork(entry: TreeEntry): Promise<Uint8Array<ArrayBuffer> | null> {
+  async function resourceFork(entry: BackendEntry): Promise<Uint8Array<ArrayBuffer> | null> {
     const ref = entry?.ref as { index: number } | undefined;
     if (!ref || !entry.mac || !entry.mac.rsrcLen) return null;
     return sit.fork(ref.index, 1);
@@ -114,8 +147,8 @@ function makeStuffitHandle(sit: SitHandle) {
 
   return {
     list,
-    extractFile,
-    extractResourceFork,
+    extract,
+    resourceFork,
     hasEncryptedData: async () => false,
     async usePassword() {
       throw new Error("Encrypted StuffIt archives aren’t supported");
@@ -142,29 +175,19 @@ type ArchiveRawEntry = {
   path?: string;
 };
 
-// One flattened, listable entry list() hands back.
-interface ArchiveEntry {
-  name: string;
-  size: number;
-  mtime: number;
-  dir: string;
-  path: string;
-  ref: ArchiveFileRef | null;
-}
-
 function makeHandle(archive: {
   getFilesArray: () => Promise<ArchiveRawEntry[]>;
   hasEncryptedData: () => Promise<boolean>;
   usePassword: (password: string) => Promise<void>;
   close: () => void;
-}) {
-  let entries: ArchiveEntry[] | null = null;
+}): Backend {
+  let entries: BackendEntry[] | null = null;
 
   // Flat leaf list: one row per file in the archive. `dir` is the
   // folder path within the archive (no leading slash, trailing slash
   // dropped); `path` is the full archive-relative path; `ref` is the
   // libarchive CompressedFile whose .extract() yields a real File.
-  async function list(): Promise<ArchiveEntry[]> {
+  async function list(): Promise<BackendEntry[]> {
     if (entries) return entries;
     const raw = await archive.getFilesArray();
     entries = raw.map(({ file, path }) => {
@@ -191,10 +214,11 @@ function makeHandle(archive: {
     return entries;
   }
 
-  // Extract one listed entry to a real File (bytes pulled on demand).
-  async function extractFile(entry: { ref: ArchiveFileRef | null }): Promise<File> {
-    if (!entry || !entry.ref) throw new Error("Nothing to extract");
-    return entry.ref.extract();
+  // Extract one listed entry's bytes (pulled on demand).
+  async function extract(entry: BackendEntry): Promise<Uint8Array<ArrayBuffer>> {
+    const ref = entry?.ref as ArchiveFileRef | null;
+    if (!ref) throw new Error("Nothing to extract");
+    return new Uint8Array(await (await ref.extract()).arrayBuffer());
   }
 
   async function hasEncryptedData(): Promise<boolean> {
@@ -218,5 +242,5 @@ function makeHandle(archive: {
     }
   }
 
-  return { list, extractFile, hasEncryptedData, usePassword, close };
+  return { list, extract, resourceFork: async () => null, hasEncryptedData, usePassword, close };
 }

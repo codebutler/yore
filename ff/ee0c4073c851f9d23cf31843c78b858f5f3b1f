@@ -1,0 +1,45 @@
+apps/omnia/view.ts
+  s_7b65abe516d0c5::t_49432306ee2119 266
+  s_7b65abe516d0c5::t_68e37686086d0c 470
+  s_7b65abe516d0c5::t_a14639bcee7094 9,11-14
+  s_7b65abe516d0c5::t_35eb2ab21c8afa 52,55
+apps/omnia/store.ts
+  s_7b65abe516d0c5::t_309bd6e7cdd413 4-6,10
+  s_7b65abe516d0c5::t_be4ebfb0a87771 130-171
+img/icons/yore/omnia-engraving.svg
+  s_7b65abe516d0c5::t_080d0e19f1d7c4 1-10
+img/icons/manifest.json
+  s_7b65abe516d0c5::t_b9d02487fe5e0c 1989
+sdk/platform/renderer/icon-vectors.ts
+  s_7b65abe516d0c5::t_b9d02487fe5e0c 5930-6030
+sdk/platform/renderer/icon-assets.ts
+  s_7b65abe516d0c5::t_b9d02487fe5e0c 13
+apps/omnia/content.ts
+  s_7b65abe516d0c5::t_9be8633ec9228f 142-143
+  s_7b65abe516d0c5::t_ff36d1ca041b24 280
+  s_7b65abe516d0c5::t_70f6a3f47ff60b 92-141,144-177,181-205,210-215
+  s_7b65abe516d0c5::t_1c2a87cf510af1 20,23
+  s_7b65abe516d0c5::t_1af553ff1673b9 78-79
+  s_7b65abe516d0c5::t_2ac4ce98ed12b7 178-180
+  s_7b65abe516d0c5::t_12ec4678a1f9d4 3-5,14,17,22,31
+  s_7b65abe516d0c5::t_a88d0c18eadc8a 297-298
+apps/omnia/store.test.ts
+  s_7b65abe516d0c5::t_c9718e9231f0d3 20
+  s_7b65abe516d0c5::t_9e6a2589bc26ac 1-19,21-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ffee0c4073c851f9d23cf31843c78b858f5f3b1f",
+  "prompts": {},
+  "sessions": {
+    "s_7b65abe516d0c5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "497f1303-6f02-4b37-a600-1020efe82cfb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

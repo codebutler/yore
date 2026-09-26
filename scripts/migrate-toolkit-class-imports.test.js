@@ -340,9 +340,9 @@ describe("migrate-toolkit-class-imports", () => {
   });
 
   test("does not infer public renames from noncanonical aliases", () => {
-    const source = 'import { RSegmentedOptions, RHtmlIntent } from "../sdk/gui/toolkit.ts";';
+    const source = 'import { RSegmentedOptions, RSidebarGroup } from "../sdk/gui/toolkit.ts";';
     expect(migrateSource("fixture.ts", source, { renameWidgetExports: true }).text).toBe(
-      'import { RSegmentedOptions, HtmlIntent as RHtmlIntent } from "../sdk/gui/toolkit.ts";',
+      'import { RSegmentedOptions, SidebarGroup as RSidebarGroup } from "../sdk/gui/toolkit.ts";',
     );
   });
 

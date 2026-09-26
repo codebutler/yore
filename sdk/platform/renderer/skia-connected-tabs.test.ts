@@ -33,6 +33,7 @@ for (const scheme of ["light", "dark"] as const) {
         { value: "b", label: "Second" },
       ],
       current,
+      { variant: "connected" },
     ).pane("a", new Box().h(40));
     const root = new Column().w(W).h(H).p(8).bg({ token: "window" }).children([tabs, tabs.panes]);
     const surface = kit.MakeSurface(W, H)!;

@@ -27,7 +27,7 @@ while (true) {
 
 **Waiting in pc.** Don't use fibers to wait for time to pass or for the user:
 the desktop library's calls block for you — `Time.sleep` (see
-[Time](help://wren:desktop:Time)) and the [Dialog](help://wren:desktop:Dialog)
+[Time](help://ref:std/time)) and the [Dialog](help://ref:system/dialog)
 methods pause your script and resume it when they finish.
 
 ### Fiber.new(function)

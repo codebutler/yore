@@ -343,12 +343,6 @@ export {
   type DockTree,
 } from "./internal/dock-layout-model.ts";
 export { VirtualList, type VirtualListOptions } from "./internal/widgets/virtual-list.ts";
-export {
-  HtmlView,
-  type HtmlDocumentPopover,
-  type HtmlDocumentResource,
-  type HtmlIntent,
-} from "./internal/widgets/html-view.ts";
 export { Bold } from "./internal/widgets/bold.ts";
 export { Sidebar, type SidebarGroup, type SidebarItemSpec } from "./internal/widgets/sidebar.ts";
 export {

@@ -16,14 +16,20 @@ import type { Widget } from "./widget.ts";
  * column shape is not what this surface wants (Spin's dev panes lay out in a
  * row, Help's rail scrolls).
  *
- * By default the two are the classic CONNECTED tab control: the strip draws
- * the frame's top rule, `panes` draws the other three sides on the window
- * colour, and the selected tab shares that colour and breaks the rule under
- * it. So place `panes` directly under the strip — no `gap` between them, or
- * the join opens — and pad inside `panes`, not around the strip. When the
- * control fills a window or rail edge to edge, inset the pair from that edge
- * so the frame does not double the window's own border. `variant: "subtle"`
- * (sub-panels) and `variant: "strip"` (a flat bar) leave `panes` unframed. */
+ * By default the strip is the flat tinted bar (`variant: "strip"`) and
+ * `panes` is unframed: the look of a fixed option strip over a body (Help's
+ * Contents/Index/Search rail). `variant: "subtle"` is the lighter strip for
+ * sub-panels.
+ *
+ * `variant: "connected"` opts into the classic CONNECTED tab control, for
+ * property sheets and dialogs (Wrench's New Project, the settings panels):
+ * the strip draws the frame's top rule, `panes` draws the other three sides
+ * on the window colour, and the selected tab shares that colour and breaks
+ * the rule under it. So place `panes` directly under the strip — no `gap`
+ * between them, or the join opens — and pad inside `panes`, not around the
+ * strip. When the control fills a window or rail edge to edge, inset the
+ * pair from that edge so the frame does not double the window's own
+ * border. */
 export class TabbedPane<T extends string = string> extends Box {
   /** The pane host. Defaults to the shape every caller had built by hand: a
    *  column that claims the remaining space and may shrink below its content;
@@ -34,7 +40,7 @@ export class TabbedPane<T extends string = string> extends Box {
   readonly #changeCallbacks: Array<(value: T) => void> = [];
 
   constructor(options: readonly TabOption<T>[], current: Signal<T>, opts: TabsOptions = {}) {
-    const variant: TabsVariant = opts.subtle === true ? "subtle" : (opts.variant ?? "connected");
+    const variant: TabsVariant = opts.subtle === true ? "subtle" : (opts.variant ?? "strip");
     super(tabStripRecipe(variant));
     this.panes = new Box(variant === "connected" ? "tab-panel" : "plain").flexCol().grow().minH(0);
     this.#current = current;

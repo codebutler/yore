@@ -6,7 +6,7 @@ import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript-api";
-import { parseWrenClasses } from "./reference.ts";
+import { HAND_WRITTEN_TWINS, parseWrenClasses } from "./reference.ts";
 import { createTestVM, type TestVM } from "./test-vm.ts";
 
 let vm: TestVM | null = null;
@@ -98,25 +98,21 @@ test("parity: every export of sdk/std/signal.ts has its Wren spelling", () => {
     if (ts.isInterfaceDeclaration(st))
       for (const m of st.members) if (m.name) exported.push(`${st.name.text}.${m.name.getText()}`);
   }
-  // TypeScript → Wren. A new TS export fails here until its Wren spelling
-  // exists and is listed.
-  const WREN: Record<string, string> = {
-    signal: "static new(_)",
-    computed: "static computed(_)",
-    effect: "static effect(_)",
-    root: "static root(_)",
-    onCleanup: "static onCleanup(_)",
-    untrack: "static untrack(_)",
-    mapArray: "static mapArray(_,_)",
-    "ReadSignal.get": "get",
-    "Signal.set": "set(_)",
-  };
-  expect(exported.filter((e) => !(e in WREN))).toEqual([]);
+  // TypeScript → Wren (HAND_WRITTEN_TWINS, which Help's reference joins
+  // by). A new TS export fails here until its Wren spelling exists and is
+  // listed.
+  const twin = HAND_WRITTEN_TWINS.find((t) => t.file === "sdk/std/signal.ts")!;
+  const listed = new Set(twin.members.map((m) => m.ts));
+  expect(exported.filter((e) => !listed.has(e))).toEqual([]);
   const classes = parseWrenClasses(readFileSync(join(root, "sdk/std/signal.wren"), "utf8"));
-  const signal = classes.find((c) => c.name === "Signal")!;
+  const missing = twin.members.filter(
+    (m) =>
+      !classes
+        .find((c) => c.name === m.wrenClass)
+        ?.members.some((x) => x.signature === m.signature),
+  );
+  expect(missing).toEqual([]);
   const computed = classes.find((c) => c.name === "Computed")!;
-  const have = new Set(signal.members.map((m) => m.signature));
-  expect(Object.values(WREN).filter((sig) => !have.has(sig))).toEqual([]);
   // A computed reads like a signal.
   expect(computed.members.map((m) => m.signature)).toContain("get");
 });

@@ -897,6 +897,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
       { value: "internet", label: "Internet" },
     ],
     tab,
+    { variant: "connected" },
   )
     .pane("general", generalPanel)
     .pane("lan", lanPanel)

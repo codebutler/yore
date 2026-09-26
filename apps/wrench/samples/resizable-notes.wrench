@@ -224,6 +224,7 @@ forms:
         text: Clear History
     code: |
       import "gui/form" for Form
+      import "gui/toolkit" for Menu
       import "system/files" for Files
       import "system/dialog" for Dialog
 
@@ -296,16 +297,16 @@ forms:
           this.close()
         }
 
-        // A checked item: e.sender is the item that was picked.
-        viewWordCount_Click(e) {
-          e.sender.checked = !e.sender.checked
-          count.visible = e.sender.checked
+        // A checked item.
+        viewWordCount_Click() {
+          viewWordCount.checked = !viewWordCount.checked
+          count.visible = viewWordCount.checked
         }
 
-        // UPPERCASE and lowercase share this handler (their Handler property);
-        // each item's Tag says which it is.
-        Convert_Click(e) {
-          if (e.sender.tag == "upper") {
+        // UPPERCASE and lowercase share this handler (their Handler property):
+        // two parameters get (sender, e), and each item's Tag says which it is.
+        Convert_Click(sender, e) {
+          if (sender.tag == "upper") {
             this.upperButton_Click()
           } else {
             this.lowerButton_Click()
@@ -318,22 +319,21 @@ forms:
 
         // Edit is a hidden top-level item: it pops up here, not in the title's menu.
         Form_MouseUp(e) {
-          if (e.button == "right") this.popup(edit)
+          if (e.button == "right") this.popupMenu(edit)
         }
 
         // Each file opened or saved goes to the top of File > Recent, as an item
         // made in code whose function opens it again.
         remember_(path) {
           _path = path
-          for (item in fileRecent.items) {
+          for (item in fileRecent.items()) {
             if (item.tag == path) fileRecent.remove(item)
           }
-          var item = Menu.new(path) {|e|
-            _path = e.sender.tag
+          var item = Menu.new(path).tag(path).onClick {|e|
+            _path = path
             body.value = Files.readText(_path)
             countWords_()
           }
-          item.tag = path
           fileRecent.add(item, 0)
           fileRecent.enabled = true
         }

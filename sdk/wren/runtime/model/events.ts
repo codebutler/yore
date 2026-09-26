@@ -8,13 +8,7 @@
 // crosses back: preventDefault() and a drag's answers reach the host through
 // the prelude's WrenchHost_ glue, which these VM members call.
 
-import {
-  defineValue,
-  event,
-  method,
-  prop,
-  type EventDesc,
-} from "../../bindings/define.ts";
+import { defineValue, event, method, prop, type EventDesc } from "../../bindings/define.ts";
 import { t, type Params } from "../../bindings/types.ts";
 import { Widget } from "../../generated/gui/toolkit/Widget.ts";
 import { Form as FormDesc } from "../../generated/gui/form/Form.ts";

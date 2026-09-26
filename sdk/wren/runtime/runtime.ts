@@ -1058,7 +1058,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const method = menuMethod(spec, f.handlers);
     dbg("menu", f.form.name, spec.name, method ?? "(no handler)");
     if (!method || !f.view || !bindings) return;
-    const [fields] = bindings.eventWire(wrapMenu.wrap(item), "Click", {});
+    const [fields] = bindings.eventWire(wrapMenu.wrap(item), "Click", { e: {} });
     const route: EventRoute = {
       method,
       arity: f.handlers.get(method) ?? 0,

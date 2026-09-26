@@ -11,7 +11,7 @@ export const Menu = defineClass("Menu", {
   wire: "gui/toolkit.Menu",
   description:
     "A menu item — and, through its items, a menu: text, a check mark, a shortcut, a submenu. Click handlers run when the user picks it (or presses its shortcut). Build one in code and pop it up with a window's `popupMenu(menu)`.",
-  docs: '```wren\nimport "gui/toolkit" for Menu\nvar edit = Menu.new("Edit")\nvar copy = Menu.new("Copy").shortcut("Ctrl+C").onClick {|e| System.print("copied") }\nedit.add(copy).add(Menu.new().separator()).add(Menu.new("Select All"))\ncopy.click() //> copied\nSystem.print(edit.items().count) //> 3\n```',
+  docs: '```wren\nimport "gui/toolkit" for Menu\nvar edit = Menu.new("Edit")\nvar copy = Menu.new("Copy").shortcut("Ctrl+C").onClick {|e| System.print("copied") }\nedit.add(copy).add(Menu.new().separator()).add(Menu.new("Select All"))\nSystem.print(edit.items().count) //> 3\nSystem.print(copy.shortcut) //> Ctrl+C\n```',
   constructors: {
     new: ctor(
       { text: t.optional(t.string) },

@@ -816,18 +816,21 @@ title to see the menu; click an item to open its handler in the code.
 
 ### Menus in code
 
-An item's Click handler is `<Name>_Click(e)`; `e.sender` is the item:
+Each item is a [Menu](help://ref:gui/toolkit:Menu) (the toolkit's), named
+like a control: `viewWordCount` in the form's code. Its Click handler is
+`<Name>_Click(e)`:
 
 ```wren
-viewWordCount_Click(e) {
-  e.sender.checked = !e.sender.checked
-  count.visible = e.sender.checked
+viewWordCount_Click() {
+  viewWordCount.checked = !viewWordCount.checked
+  count.visible = viewWordCount.checked
 }
 ```
 
 Give several items the same **Handler** (a method name) and one method
-serves them all — `e.sender.tag` tells them apart. An item can also take a
-function, which runs after its handler:
+serves them all: declare two parameters, `(sender, e)`, and `sender.tag`
+tells them apart. An item can also take a block, which runs after its
+handler:
 
 ```wren
 fileExit.onClick {|e| this.close() }
@@ -835,18 +838,17 @@ fileExit.onClick {|e| this.close() }
 
 Code can set `text`, `checked`, `enabled`, `visible`, `shortcut` and `tag`;
 the menu shows the change the next time it opens. `Menu.new(text)` makes an
-item in code (`Menu.new(text) {|event| … }` with its handler), and
-`add(item)`, `add(item, index)`, `remove(item)`, `clear()` and `items` edit
-an item's submenu — a File ▸ Recent list, say.
+item in code (`import "gui/toolkit" for Menu`; `.onClick {|e| … }` gives it
+its block), and `add(item)`, `add(item, index)`, `remove(item)`, `clear()`
+and `items()` edit an item's submenu — a File ▸ Recent list, say.
 
-`this.popup(menu)` pops a menu up at the mouse — a Menu shows its items, or
-pass a List of Menus. `this.popup(menu, x, y)` puts it at a point in the
-form. Any menu works: a hidden top-level item makes a handy right-click
-menu.
+`this.popupMenu(menu)` pops a menu's items up at the mouse;
+`this.popupMenu(menu, x, y)` puts it at a point in the form. Any menu
+works: a hidden top-level item makes a handy right-click menu.
 
 ```wren
 Form_MouseUp(e) {
-  if (e.button == "right") this.popup(Edit)
+  if (e.button == "right") this.popupMenu(edit)
 }
 ```
 

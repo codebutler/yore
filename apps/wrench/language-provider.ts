@@ -1,7 +1,7 @@
 // Wrench's side of the Wren language service (sdk/wren/language/) — pure,
 // bun-tested. What a Wrench project adds to the language: its forms' and
-// modules' code, the run-time object model (Form, every control type, Menu,
-// the library: Event, Program, Color…), every control and menu item as the
+// modules' code, the run-time object model (every control type, the Event
+// family), every control and menu item as the
 // member of its form it is at run time (M2: a getter on the form's run
 // class — `names` inside Book's code, `Forms.Book.names` anywhere else),
 // `Forms.<Name>` for each form, and a form's handler names before they are
@@ -130,8 +130,8 @@ export function wrenchRenameRule(
 
 /** Wrench's run-time classes, from the binding descriptors the prelude
  *  emits and the runtime dispatches (model/*.ts, each control's class):
- *  Form, Control and every control type, Menu, the Event family and the
- *  library. Inheritance, typed properties and constructors come with them.
+ *  the Event family. Inheritance, typed properties and constructors come
+ *  with them.
  *  Help documents the ones a program names (not Control's bases). */
 export function wrenchLangClasses(): LangClass[] {
   const documented = new Set(wrenchClasses().map((c) => c.name));
@@ -180,9 +180,10 @@ function formDefinition(project: ProjectDoc, formId: string): Definition {
 }
 
 /** What a handler's `e` is: a control's event is its widget's sample (a
- *  PressSample, a KeySample …) and the form's its window's; a drag is
- *  Wrench's DragEvent; a menu item's Click an Event. Form_Load(arg) gets
- *  showDialog's argument and Form_Unload nothing, so neither is typed. */
+ *  PressSample, a KeySample …), the form's its window's and a menu item's
+ *  Click its Menu's MenuClickEvent; a drag is Wrench's DragEvent.
+ *  Form_Load(arg) gets showDialog's argument and Form_Unload nothing, so
+ *  neither is typed. */
 export function eventClass(
   object: "control" | "form" | "menu",
   event: string,
@@ -190,7 +191,7 @@ export function eventClass(
 ): string | null {
   if (sample) return sample;
   if (event.startsWith("Drag") || event === "Drop") return "DragEvent";
-  return object === "menu" ? "Event" : null;
+  return object === "menu" ? "MenuClickEvent" : null;
 }
 
 function handlerParamType(
@@ -211,7 +212,7 @@ function handlerParamType(
 
 /** What every form's run class adds to the toolkit Form (prelude.ts's
  *  FORM_RUN_MEMBERS): Wrench's designer-bound members, until the control
- *  list is toolkit API and Menu and Printer are TypeScript. */
+ *  list is toolkit API. */
 export function formRunMembers(): LangMember[] {
   const widgets: TypeRef = { className: "List", element: { className: "Widget" } };
   const member = (
@@ -285,20 +286,6 @@ export function formRunMembers(): LangMember[] {
       ["control"],
       "remove(control: Widget)",
       "Takes a control off the form. It keeps its properties and blocks and can be added again.",
-    ),
-    member(
-      "popup",
-      "method",
-      ["menu"],
-      "popup(menu: Menu | List<Menu>)",
-      "Pops up a menu — a Menu (its items) or a List of Menus — at the mouse. A click runs the item's Click as the next event.",
-    ),
-    member(
-      "popup",
-      "method",
-      ["menu", "x", "y"],
-      "popup(menu: Menu | List<Menu>, x: num, y: num)",
-      "Pops up a menu at x, y in the form's client area (pixels).",
     ),
   ];
 }

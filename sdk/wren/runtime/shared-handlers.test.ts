@@ -10,7 +10,7 @@
 import { describe, expect, test } from "bun:test";
 import { addControl, blankForm, setCode, setHandler, setProp, type FormDoc } from "./form-model.ts";
 import { blankProject, replaceForm } from "./project-model.ts";
-import { addMenuItem } from "./menu-model.ts";
+import { addMenuItem, setMenuProp } from "./menu-model.ts";
 import { preludeForms, preludeSource } from "./prelude.ts";
 import { startTestRun } from "./test-run.ts";
 
@@ -270,25 +270,29 @@ class Form1 is Form {
   });
 });
 
-describe("the form's Event class (F6 menus, F17 drags)", () => {
-  test("the prelude declares Event once; DragEvent is an Event; a menu Click gets one", async () => {
+describe("the form's Event class (F17 drags); a menu item's event", () => {
+  test("the prelude declares Event once; DragEvent is an Event; a menu Click gets its sample", async () => {
     let doc = keypad(`import "gui/form" for Form
 class Form1 is Form {
   Form_Load() {
     System.print([DragEvent.supertype == Event])
   }
-  fileOpen_Click(e) { System.print(["menu", e is Event, e.type, e.sender.toString]) }
+  fileOpen_Click(e) { System.print(["menu", e is Event, e.toString]) }
+  Shared_Click(sender, e) { System.print(["shared", sender.text]) }
 }
 `);
     doc = addMenuItem(doc, { parent: null, index: 0, text: "File", id: "m_file" }).doc;
     doc = addMenuItem(doc, { parent: "m_file", index: 0, text: "Open", id: "m_open" }).doc;
+    doc = addMenuItem(doc, { parent: "m_file", index: 1, text: "Close", id: "m_close" }).doc;
+    doc = setMenuProp(doc, "m_close", "handler", "Shared_Click");
     const source = preludeSource(preludeForms(replaceForm(blankProject(), "f_1", doc).forms));
     expect(source.match(/^class Event\b/gm)).toHaveLength(1);
     expect(source.match(/^class DragEvent is Event\b/gm)).toHaveLength(1);
     const sample = await run(doc);
     await sample.menu("fileOpen");
+    await sample.menu("fileClose");
     expect(sample.vm.errors()).toEqual([]);
-    expect(sample.vm.output()).toBe("[true]\n[menu, true, Click, fileOpen]\n");
+    expect(sample.vm.output()).toBe("[true]\n[menu, false, MenuClickEvent{}]\n[shared, Close]\n");
     sample.vm.dispose();
   });
 });

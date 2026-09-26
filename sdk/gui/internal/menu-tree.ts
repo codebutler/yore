@@ -27,8 +27,8 @@ let shortcutIn: (menu: Menu, pressed: string) => Menu | null;
  * var edit = Menu.new("Edit")
  * var copy = Menu.new("Copy").shortcut("Ctrl+C").onClick {|e| System.print("copied") }
  * edit.add(copy).add(Menu.new().separator()).add(Menu.new("Select All"))
- * copy.click() //> copied
  * System.print(edit.items().count) //> 3
+ * System.print(copy.shortcut) //> Ctrl+C
  * ```
  */
 export class Menu {

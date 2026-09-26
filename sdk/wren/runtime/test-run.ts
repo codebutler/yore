@@ -891,8 +891,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     },
     popups,
     async menu(name) {
-      // A designed item by its name; a code-made one by its text in the
-      // last popup.
+      // A designed item by its name; a code-made one by its text, in the
+      // last popup or a loaded form's menus.
       const found = p.forms.flatMap((f) => f.doc.menus.map((m) => ({ f, m })));
       const hit = found.find(({ m }) => m.name === name);
       const last = popups.at(-1);
@@ -910,6 +910,11 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             .map(search)
             .find((m) => m);
         item = last ? search(last[1]) : undefined;
+        for (const [id, menus] of formMenus) {
+          if (item) break;
+          item = search(menus.root);
+          if (item) formId = id;
+        }
       }
       if (!item) throw new Error(`no menu item ${name}`);
       currentForm = formId;
@@ -918,7 +923,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       let rc = 0;
       const method = hit ? menuMethod(hit.m, handlers.get(formId)!) : null;
       if (method && hit) {
-        const [fields] = bindings!.eventWire(wrapMenu.wrap(item), "Click", {});
+        const [fields] = bindings!.eventWire(wrapMenu.wrap(item), "Click", { e: {} });
         const route: EventRoute = {
           method,
           arity: handlers.get(formId)!.get(method) ?? 0,

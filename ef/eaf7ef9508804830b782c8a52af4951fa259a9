@@ -1,0 +1,21 @@
+blog/2026-09-26-the-test-that-never-failed.md
+  s_ca4c37ec6c8d7e::t_959936f262d01c 1-136
+.claude/rules/ci-workflows.md
+  s_ca4c37ec6c8d7e::t_e86c6cf0376936 75-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "efeaf7ef9508804830b782c8a52af4951fa259a9",
+  "prompts": {},
+  "sessions": {
+    "s_ca4c37ec6c8d7e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9659f4a7-3611-4d7d-81b1-e37e0bd1cf87",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

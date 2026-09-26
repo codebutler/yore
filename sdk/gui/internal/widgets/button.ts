@@ -1,6 +1,8 @@
 // Retained Button widget (#950).
 
 import { effect, type ReadSignal } from "../../../std/signal.ts";
+import type { StyledContent } from "../../styled-text.ts";
+import { captionContent } from "../mnemonic.ts";
 import { Icon } from "./icon.ts";
 import { Span } from "./span.ts";
 import { Widget, accentColor, buttonColor, foregroundColor } from "./widget.ts";
@@ -31,12 +33,40 @@ function isButtonRecipe(value: string): value is ButtonRecipe {
  * @wren-category Common
  */
 export class Button extends Widget {
+  #caption: string | null = null;
+
   /** Makes a button with a label. */
   constructor(labelOrRecipe?: string) {
     const recipe = labelOrRecipe && isButtonRecipe(labelOrRecipe) ? labelOrRecipe : "button";
     super("button", recipe);
     this.control({ enabled: true, buttonType: "button" }).semantics({ role: "button" });
     if (labelOrRecipe !== undefined && !isButtonRecipe(labelOrRecipe)) this.text(labelOrRecipe);
+  }
+
+  /**
+   * Sets the button's caption. An `&` before a letter or digit makes it the
+   * access key: `&Save` shows Save with the S underlined, and Alt+S presses
+   * the button. `&&` is an ampersand.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Button
+   * var save = Button.new("&Save")
+   * System.print(save.text) //> &Save
+   * ```
+   *
+   * @wren-default NAME
+   */
+  override text(value: StyledContent): this {
+    const { content, key } = captionContent(value);
+    this.#caption = typeof value === "string" ? value : null;
+    super.text(content);
+    return this.semantics({ accessKey: key ?? undefined });
+  }
+
+  /** The caption as it was set, its `&` included. */
+  override getText(): string {
+    return this.#caption ?? super.getText();
   }
 
   /** Sets what the button does in a form: "button" (nothing more), "submit" or "reset". */

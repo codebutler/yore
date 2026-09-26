@@ -4,6 +4,7 @@
 
 import { alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
+import { literalCaption } from "../../sdk/gui/menu.ts";
 import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts";
 import { readBlob, stat } from "../../sdk/system/files.ts";
 import type { FlashConsole, FlashConsoleState } from "../../sdk/gui/toolkit.ts";
@@ -134,7 +135,10 @@ export function createFlashDriver(
     if (recents.length) {
       items.push({ separator: true });
       for (const path of recents) {
-        items.push({ label: path.split("/").pop(), action: () => void openRecent(path) });
+        items.push({
+          label: literalCaption(path.split("/").pop() ?? path),
+          action: () => void openRecent(path),
+        });
       }
       items.push({ separator: true });
       items.push({ label: "Clear Recent Movies", action: () => saveRecents([]) });

@@ -1478,6 +1478,11 @@ export interface SemanticsState {
   readonly hidden?: boolean;
   readonly capturesInput?: boolean;
   readonly live?: "off" | "polite" | "assertive";
+  /** The letter or digit (lowercase) whose Alt chord is this control's
+   *  access key — the `&x` in its caption (`aria-keyshortcuts`). */
+  readonly accessKey?: string;
+  /** A label's control: its access key moves the focus there. */
+  readonly accessTarget?: WidgetId;
 }
 
 export interface InteractionState {

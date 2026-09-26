@@ -127,7 +127,7 @@ import { WATCHDOG_MESSAGE } from "../debug-protocol.ts";
 import { notRespondingSheet } from "../not-responding.ts";
 import type { WrenErrorRecord } from "../diagnostics.ts";
 import { controlType, type PropValue } from "./controls/registry.ts";
-import { parseMnemonic } from "./controls/mnemonic.ts";
+import { pointLabels } from "./label-targets.ts";
 import { FORM_OBJECT, findClass, handlerName, outline } from "./code-model.ts";
 import {
   FORM_EVENTS,
@@ -403,8 +403,6 @@ interface RunForm {
   /** Which control's host a key stroke came up through (set by the control's
    *  own report, read by the window's handler for the same stroke). */
   keyFrom: RunControl | null;
-  /** Access keys: each control's `&` letter (first one wins, in Tab order). */
-  readonly accessKeys: Map<string, RunControl>;
   /** Where the pointer last was over the form, in form coordinates
    *  (`popup` with no position opens there). */
   pointer: { x: number; y: number } | null;
@@ -490,7 +488,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       modal: false,
       focusedId: null,
       keyFrom: null,
-      accessKeys: new Map(),
       pointer: null,
     };
     forms.set(id, f);
@@ -713,7 +710,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.view = null;
     f.focusedId = null;
     f.keyFrom = null;
-    f.accessKeys.clear();
     // A form loaded again starts where the designer put it, menus included.
     f.lastFrame = null;
     f.pointer = null;
@@ -871,7 +867,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       moveFocusFrom(from, c);
       from.view.removeControl(id);
       formOfControl.delete(id);
-      refreshAccessKeys(from);
+      refreshLabels(from);
     }
     if (formId === null) {
       loose.set(id, c);
@@ -890,7 +886,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.view!.addControl(c, parent);
     formOfControl.set(id, f);
     wireControl(f, c);
-    refreshAccessKeys(f);
+    refreshLabels(f);
     dbg("add", f.form.name, id, parent);
     return null;
   }
@@ -918,9 +914,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return null;
   }
 
-  function refreshAccessKeys(f: RunForm): void {
-    f.accessKeys.clear();
-    collectAccessKeys(f);
+  /** Code added or took off a control: each Label's access key follows the
+   *  Tab order it now labels. */
+  function refreshLabels(f: RunForm): void {
+    if (f.view) pointLabels(f.view.controls.values());
   }
   /** One control of a type may hold an exclusive boolean — per form
    *  (Button Default/Cancel) or per container (RadioButton Value): the
@@ -1791,17 +1788,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     else f.view?.focusForm();
   }
 
-  function collectAccessKeys(f: RunForm): void {
-    for (const c of f.view?.controls.values() ?? []) {
-      if (!controlType(c.spec.type).mnemonic) continue;
-      const text = c.instance.get("text");
-      if (typeof text !== "string") continue;
-      if (c.instance.get("useMnemonic") === false) continue;
-      const key = parseMnemonic(text).key;
-      if (key && !f.accessKeys.has(key)) f.accessKeys.set(key, c);
-    }
-  }
-
   /** The next control after `from` in Tab order that can take the focus. */
   function nextFocusable(f: RunForm, from: RunControl): RunControl | null {
     const order = [...(f.view?.controls.values() ?? [])];
@@ -1876,15 +1862,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return true;
       }
     }
+    // An access key (the toolkit's: a caption's &x): the key was held
+    // while the handlers ran, so it is pressed here, not by the window.
     const letter = accessKeyOf(sample);
-    if (letter) {
-      const target = f.accessKeys.get(letter);
-      if (!target || !activatable(target)) return false;
-      if (controlType(target.spec.type).accessKeyFocusesNext)
-        nextFocusable(f, target)?.instance.focus();
-      else target.instance.activate();
-      return true;
-    }
+    if (letter) return f.win?.pressAccessKey(letter) ?? false;
     if (sample.kind !== "down" || sample.ctrl || sample.meta || sample.alt) return false;
     if (sample.key === "Enter") {
       // Enter on a focused Button clicks THAT button; in a multi-line box it
@@ -1945,7 +1926,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       fire(f, null, "Resize");
     });
     view.onWindowKey((sample) => onWindowKey(f, sample));
-    collectAccessKeys(f);
   }
 
   /** A form window's ×. In a modal loop: the loop unloads it. Idle:

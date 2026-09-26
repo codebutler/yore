@@ -14,7 +14,7 @@ import {
 import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, dimmed } from "./instance.ts";
-import { paintCaption } from "./mnemonic.ts";
+import { literalCaption } from "../../../gui/internal/mnemonic.ts";
 import { LABEL_ALIGNMENT, VERTICAL_ALIGNMENT, control, verticalAlignmentOf } from "./types.ts";
 
 export const Label = defineClass("Label", {
@@ -58,8 +58,6 @@ export const label = control(Label, {
   namePrefix: "Label",
   defaultSize: { width: 100, height: 20 },
   minSize: { width: 10, height: 10 },
-  mnemonic: true,
-  accessKeyFocusesNext: true,
   build: (mode, props) => {
     const widget = new LabelWidget().fill().overflow("hidden").preWrap().lineHeight(1.2);
     const look = appearance(widget, {
@@ -78,7 +76,8 @@ export const label = control(Label, {
         const key = `${use ? 1 : 0}${caption}`;
         if (key !== shown) {
           shown = key;
-          paintCaption(widget, caption, use);
+          // Its access key needs labelFor (run-view points it at the next control).
+          widget.text(use ? caption : literalCaption(caption));
         }
         widget
           .textAlign(

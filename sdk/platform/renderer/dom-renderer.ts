@@ -2953,6 +2953,12 @@ function applySemantics(
   if ("current" in changes) setAttribute(element, "aria-current", changes.current?.toString());
   if ("hidden" in changes) setAttribute(element, "aria-hidden", changes.hidden?.toString());
   if ("live" in changes) setAttribute(element, "aria-live", changes.live);
+  if ("accessKey" in changes)
+    setAttribute(
+      element,
+      "aria-keyshortcuts",
+      changes.accessKey ? `Alt+${changes.accessKey.toUpperCase()}` : undefined,
+    );
 }
 
 function applyInteractions(

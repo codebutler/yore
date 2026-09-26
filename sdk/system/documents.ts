@@ -49,7 +49,7 @@ import {
   type FileSession,
   type SessionParticipant,
 } from "./files.ts";
-import { closeAllMenus, openMenu, type MenuItem } from "../gui/menu.ts";
+import { closeAllMenus, literalCaption, openMenu, type MenuItem } from "../gui/menu.ts";
 import { windowHandle, type WindowHandle, type WindowTitleRect } from "../platform/window.ts";
 import type { Window as SemanticWindow } from "../gui/toolkit.ts";
 import {
@@ -258,7 +258,7 @@ export async function documentMenuItems(
       disabled: recents.length === 0,
       noPalette: true,
       items: recents.map((p) => ({
-        label: basename(p),
+        label: literalCaption(basename(p)),
         action: () => documentCfg.open(p),
       })),
     },

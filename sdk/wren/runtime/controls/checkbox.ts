@@ -14,7 +14,6 @@ import {
 import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, pressKey } from "./instance.ts";
-import { captionText } from "./mnemonic.ts";
 import { VERTICAL_ALIGNMENT, control, verticalAlignmentOf } from "./types.ts";
 
 export const CheckBox = defineClass("CheckBox", {
@@ -47,7 +46,6 @@ export const checkbox = control(CheckBox, {
   namePrefix: "Check",
   defaultSize: { width: 120, height: 24 },
   minSize: { width: 16, height: 16 },
-  mnemonic: true,
   build: (_mode, props) => {
     const widget = new Checkbox("").fill().items("center").overflow("hidden").nowrap();
     const look = appearance(widget, {
@@ -60,7 +58,7 @@ export const checkbox = control(CheckBox, {
       props,
       (values) => {
         widget
-          .text(captionText(String(values.text ?? "")))
+          .text(String(values.text ?? ""))
           .checked(values.value === true)
           .enabled(values.enabled !== false)
           .verticalAlignment(verticalAlignmentOf(values.verticalAlignment, "middle"));

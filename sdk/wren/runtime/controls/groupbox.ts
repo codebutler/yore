@@ -19,7 +19,7 @@ import {
 import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
-import { captionText } from "./mnemonic.ts";
+import { captionText } from "../../../gui/internal/mnemonic.ts";
 import { control } from "./types.ts";
 
 export const GroupBox = defineClass("GroupBox", {
@@ -41,7 +41,6 @@ export const groupbox = control(GroupBox, {
   namePrefix: "Group",
   defaultSize: { width: 160, height: 100 },
   minSize: { width: 30, height: 30 },
-  mnemonic: true,
   container: true,
   build: (_mode, props) => {
     // The toolkit's GroupBox: its frame is a face, and the controls it holds

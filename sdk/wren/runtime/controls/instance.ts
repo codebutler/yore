@@ -75,6 +75,7 @@ export function controlInstance<D extends ClassDesc>(
     focus: () => {
       (hooks.focusTarget?.() ?? widget).focus();
     },
+    focusTarget: () => hooks.focusTarget?.() ?? widget,
     activate: () => hooks.activate?.(),
     press: () => (hooks.press ?? hooks.activate)?.(),
     ...(hooks.keyDefault ? { keyDefault: hooks.keyDefault } : {}),

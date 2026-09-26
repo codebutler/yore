@@ -5,7 +5,7 @@ import { desktopEnvironment } from "../../../sdk/system/environment.ts";
 // are the standard top entries; "Open Scripts Folder…" launches Filer
 // at the seed dir so the user can drop in / rename / delete files.
 
-import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
+import { literalCaption, openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { loadAppModule } from "../../../sdk/system/apps.ts";
 import { showConsole, reload, listScripts, setEnabled, SCRIPTS_DIR } from "./index.ts";
 
@@ -26,7 +26,7 @@ export async function openScriptsMenu(anchor: { left: number; bottom: number }) 
     items.push({ separator: true });
     for (const s of list) {
       items.push({
-        label: s.name,
+        label: literalCaption(s.name),
         current: s.enabled,
         action: () => void setEnabled(s.name, !s.enabled),
       });

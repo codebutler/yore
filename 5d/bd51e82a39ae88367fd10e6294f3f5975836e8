@@ -1,0 +1,26 @@
+.claude/rules/ci-workflows.md
+  s_5d0351421f92d6::t_13335433901ec3 154-155,162-165
+apps/help/reference.test.ts
+  s_5d0351421f92d6::t_f82bc98692f79e 38-40,64-172,174-177,181-230,237
+  s_5d0351421f92d6::t_f9e54ee74cd828 231-236,238-282,284-296
+.github/workflows/rebuild-catalogs.yml
+  s_5d0351421f92d6::t_13335433901ec3 3-5,101-107,110
+blog/2026-09-26-one-reference-two-languages.md
+  s_5d0351421f92d6::t_13335433901ec3 100-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5dbd51e82a39ae88367fd10e6294f3f5975836e8",
+  "prompts": {},
+  "sessions": {
+    "s_5d0351421f92d6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97599108-d695-4d12-93c6-862fe4987d0f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

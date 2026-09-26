@@ -7,6 +7,7 @@ import type {
   TextStyle,
 } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { NativeFontCollection } from "./native-font-collection.ts";
+import { fauxBold, isBoldWeight } from "../font-assets.ts";
 import { wrapSegments, type WrapBand, type WrapLine, type WrapSegment } from "./float-wrap.ts";
 import type {
   StyledTextState,
@@ -253,6 +254,7 @@ export class SkiaParagraphText {
       color,
       fontStyle,
       fontVariations,
+      ...this.#fauxBold(family, style.weight, color as InputColor),
       heightMultiplier: lineHeight,
       halfLeading: true,
       letterSpacing: (typeof style.letterSpacing === "number" ? style.letterSpacing : 0) * size,
@@ -783,6 +785,7 @@ export class SkiaParagraphText {
         weight: bold ? this.kit.FontWeight.Bold : this.kit.FontWeight.Normal,
       },
       fontVariations: [{ axis: "wght", value: bold ? 700 : numericWeight(weight) }],
+      shadows: this.#fauxBold(range.family ?? style.family, weight, color).shadows ?? [],
       letterSpacing: mono ? 0 : base.letterSpacing,
       decoration,
       decorationColor: color,
@@ -792,6 +795,18 @@ export class SkiaParagraphText {
         : {}),
       ...(range.background && paint ? { backgroundColor: paint.color(range.background) } : {}),
     };
+  }
+
+  /** Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold in a face with no
+   *  bold cut is the glyph drawn again one pixel to the right, in its own
+   *  colour — what the DOM renderer's `[data-yore-bold]` rule draws. */
+  #fauxBold(
+    family: TypographyState["family"],
+    weight: TypographyState["weight"],
+    color: InputColor,
+  ): Pick<TextStyle, "shadows"> {
+    if (!isBoldWeight(weight) || !fauxBold(family)) return {};
+    return { shadows: [{ color, offset: [1, 0], blurRadius: 0 }] };
   }
 
   /** "code" is the program-text spelling of the one monospace face

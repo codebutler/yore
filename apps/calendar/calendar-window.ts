@@ -9,6 +9,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   transparentColor as transparent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import {
   addMonths,
@@ -98,7 +99,7 @@ export function createCalendarDriver(opts: CalendarDriverOpts): CalendarDriver {
         .color(outside ? fg(0.35) : fg())
         .border(isToday ? accent(0.6) : transparent())
         .bg(isToday ? accent(0.18) : transparent())
-        .hover((button) => button.bg(accent(0.18)))
+        .hover(new Style().bg(accent(0.18)))
         .onClick(() => {
           browsing = startOfMonth(day);
           opts.onPickDay(new Date(day));

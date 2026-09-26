@@ -19,6 +19,7 @@ import {
   foregroundColor as foreground,
   windowColor as bgWindow,
   transparentColor as transparent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -214,7 +215,7 @@ function grooveView(cx: ViewCx): { root: Window; stopTransport(): void; cleanup(
         w.bg(isOn ? (cur ? accent(1) : accent(0.7)) : s % 4 === 0 ? accent(0.06) : bgWindow());
         w.border(isOn ? accent(0.85) : chrome40);
         w.outline(cur ? accent() : transparent(), cur ? 1 : 0, -1);
-        w.hover((style) => style.bg(isOn ? (cur ? accent(1) : accent(0.85)) : accent(0.12)));
+        w.hover(new Style().bg(isOn ? (cur ? accent(1) : accent(0.85)) : accent(0.12)));
       }),
     );
     return w;

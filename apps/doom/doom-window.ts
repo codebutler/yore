@@ -32,6 +32,7 @@ import {
   hexColor as hex,
   rgbColor as rgb,
   transparentColor as transparent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
 import { readVfsTree } from "../../sdk/lib/wasm-fs.ts";
@@ -123,12 +124,12 @@ export function createDoomDriver(container: Box): DoomDriver {
       .align("center")
       .when(variant === "primary", (b) => b.weight(600))
       .when(variant === "secondary", (b) => b.opacity(0.75));
-    return button.hover((b) =>
+    return button.hover(
       variant === "primary"
-        ? b.bg(rgb(216, 59, 44, 0.55))
+        ? new Style().bg(rgb(216, 59, 44, 0.55))
         : variant === "secondary"
-          ? b.bg(rgb(255, 255, 255, 0.08)).opacity(1)
-          : b.bg(rgb(216, 59, 44, 0.32)),
+          ? new Style().bg(rgb(255, 255, 255, 0.08)).opacity(1)
+          : new Style().bg(rgb(216, 59, 44, 0.32)),
     );
   };
 
@@ -348,7 +349,7 @@ export function createDoomDriver(container: Box): DoomDriver {
         .padX(8)
         .cursor("pointer")
         .align("left")
-        .hover((r) => r.bg(rgb(216, 59, 44, 0.25)))
+        .hover(new Style().bg(rgb(216, 59, 44, 0.25)))
         .onClick(() => void onJoinPick(m.matchId, m.hostPubkey ?? null));
       matchRows.push(row);
       matches.child(row);

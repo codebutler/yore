@@ -9,7 +9,7 @@
 
 import type { StyledTextState, TextRangeFormat } from "./types.ts";
 import { cssColor } from "./css-color.ts";
-import { domFontFamily } from "./dom-fonts.ts";
+import { domFontFamily, fauxBoldFaceCss } from "./dom-fonts.ts";
 
 /** Static rules for run links, installed with the renderer's document sheet. */
 export const STYLED_TEXT_CSS = `
@@ -42,7 +42,7 @@ export function rangeCss(format: TextRangeFormat): [string, string][] {
   if (format.scale !== undefined) out.push(["font-size", `${format.scale}em`]);
   if (format.family) {
     const family = domFontFamily(format.family);
-    if (family) out.push(["font-family", family]);
+    if (family) out.push(["font-family", family], ...fauxBoldFaceCss(format.family));
     if (format.family === "mono" || format.family === "code") out.push(["letter-spacing", "0"]);
   }
   if (format.opacity !== undefined) out.push(["opacity", String(format.opacity)]);
@@ -52,6 +52,8 @@ export function rangeCss(format: TextRangeFormat): [string, string][] {
 
 function styled(element: HTMLElement, format: TextRangeFormat): HTMLElement {
   for (const [property, value] of rangeCss(format)) element.style.setProperty(property, value);
+  // Bold in a face with no bold cut is faux bold (the retained sheet).
+  if (format.weight === "bold") element.setAttribute("data-yore-bold", "");
   return element;
 }
 

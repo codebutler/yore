@@ -1,5 +1,6 @@
 // Retained SelectList widget (#950).
 
+import { Style } from "../style.ts";
 import {
   listNavigationIndex,
   listNavigationKey,
@@ -77,8 +78,9 @@ class SelectListRow<T extends string | number> extends Box {
       .cursor("pointer")
       .color(foregroundColor(0.85))
       .ellipsis()
-      .hover((style) => style.bg(accentColor(0.1)))
-      .selected(selected, (style) => style.bg(accentColor(0.28)).color(foregroundColor()))
+      .hover(new Style().bg(accentColor(0.1)))
+      .bindSelected(selected)
+      .selectedStyle(new Style().bg(accentColor(0.28)).color(foregroundColor()))
       .semantics({ role: "option", selected: selected.get() })
       .child(this.#label)
       .onClick((sample) => {
@@ -180,6 +182,9 @@ const EMPTY_ROW = Symbol("select-list-empty");
  * list.value = "b"
  * System.print(list.value) //> b
  * ```
+ *
+ * @wren-control icon=list-box-sharp size=140x100 min=30x24 event=Change
+ * @wren-category Lists
  */
 export class SelectList<T extends string | number = string | number> extends Widget {
   readonly #items = signal<readonly SelectListItem<T>[]>([]);
@@ -209,7 +214,7 @@ export class SelectList<T extends string | number = string | number> extends Wid
       .size(16)
       .semantics({ role: "listbox", focusable: true })
       .focusStop()
-      .focusStyle((style) => style.outline(accentColor(0.55), 1, -1, "dashed"))
+      .focusStyle(new Style().outline(accentColor(0.55), 1, -1, "dashed"))
       .onKeyEvent((event) => {
         if (event.kind !== "down" || event.composing) return;
         const key = listNavigationKey(event);
@@ -328,7 +333,11 @@ export class SelectList<T extends string | number = string | number> extends Wid
     return this;
   }
 
-  /** The user picked a row (a click, or a navigation key): its id. */
+  /**
+   * The user picked a row (a click, or a navigation key): its id.
+   *
+   * @wren-design
+   */
   onChange(handler: (id: T) => void): this {
     this.#change.push(handler);
     return this;

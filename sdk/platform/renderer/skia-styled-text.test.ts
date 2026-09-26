@@ -134,3 +134,60 @@ test("the word under a point, and nothing past the line", () => {
     fonts.dispose();
   }
 });
+
+/** Lit pixels (and the rightmost lit column) of text drawn white on black. */
+function ink(draw: (canvas: ReturnType<ReturnType<typeof kit.MakeSurface>["getCanvas"]>) => void) {
+  const surface = kit.MakeSurface(120, 40)!;
+  try {
+    const canvas = surface.getCanvas();
+    canvas.clear(kit.BLACK);
+    draw(canvas);
+    const image = surface.makeImageSnapshot();
+    const pixels = image.readPixels(0, 0, {
+      width: 120,
+      height: 40,
+      colorType: kit.ColorType.RGBA_8888,
+      alphaType: kit.AlphaType.Unpremul,
+      colorSpace: kit.ColorSpace.SRGB,
+    }) as Uint8Array;
+    image.delete();
+    let lit = 0;
+    let right = -1;
+    for (let i = 0; i < pixels.length; i += 4)
+      if (pixels[i]! > 128) {
+        lit++;
+        right = Math.max(right, (i / 4) % 120);
+      }
+    return { lit, right };
+  } finally {
+    surface.delete();
+  }
+}
+
+test("bold in a face with no bold cut is faux bold: the glyph doubled one pixel right", () => {
+  const { fonts, text } = makeText();
+  try {
+    const plain = ink((c) => text.draw(c, "Hi", style, 0, 0, 120, kit.WHITE));
+    const bold = ink((c) => text.draw(c, "Hi", { ...style, weight: "bold" }, 0, 0, 120, kit.WHITE));
+    expect(bold.lit).toBeGreaterThan(plain.lit * 1.3);
+    expect(bold.right).toBe(plain.right + 1);
+    // A bold run draws the same way.
+    const run = ink((c) =>
+      text.draw(
+        c,
+        "Hi",
+        style,
+        0,
+        0,
+        120,
+        kit.WHITE,
+        state("Hi", [{ start: 0, end: 2, format: { weight: "bold" } }]),
+        { color: () => kit.WHITE, icon: () => {} },
+      ),
+    );
+    expect(run).toEqual(bold);
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});

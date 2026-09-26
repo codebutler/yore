@@ -712,7 +712,7 @@ sees. An error with a string `.code` reads `CODE: message`.
 | `@wren-instance`, `@wren-static` | member | Pair a function with its first parameter's class, or keep it static. |
 | `@wren-reads`, `@wren-event`, `@wren-nowait` | member | Widget/service refinements (plan § 5.4). |
 | `@wren-local` | a value's no-argument method (an event sample's `preventDefault()`/`consume()`) | Answered in the VM: the call is recorded, and the embedder that ran the handler reads the internal `<name>Called_` after it returns (a worker VM cannot reply to an event synchronously). It leaves an interface a value. |
-| `@wren-control`, `@wren-category`, `@wren-container`, `@wren-slot`, `@wren-design`, `@wren-default` | widget class / member | Designer metadata on `sdk/gui` classes (G1, plan § 5.5); `@wren-category` is the control's Toolbox group. |
+| `@wren-control`, `@wren-category`, `@wren-container`, `@wren-slot`, `@wren-design`, `@wren-default` | widget class / member | Designer metadata on `sdk/gui` classes (G1, plan § 5.5). Every placeable public widget is a control whether tagged or not (G1.5); `@wren-control` carries its glyph and size, `@wren-category` its Toolbox group. |
 | `@wren-tray` | class | A non-visual class Wrench shows in its **component tray**: dropped on a form, its public properties edited in Properties, its events handled as `name_Event` like a control's (F15/F16 build it; reverses M1's "no invisible form controls" for the tray only). |
 
 **Hand-written Wren that stays:** the bootstrap (`sdk/wren/stdlib/{json-parser,
@@ -775,13 +775,20 @@ name). `designRows`/`designProps` (`sdk/wren/bindings/model.ts`) read it;
 Wrench's `control()` derives a control type's rows, defaults and Events rows
 from it, so a Properties row cannot disagree with the setter's checks.
 
-**Add a Wrench control:** tag the toolkit widget `@wren-control` (with
-`@wren-category`, and `@wren-design`/`@wren-default` on its designable
-properties and events), regenerate, and add it to `TOOLBOX_ORDER` in
-`sdk/wren/runtime/controls/registry.ts`. The generic `widgetControlType`
-(`controls/widget-control.ts`) builds it from the generated
-`generated/designer/<Widget>.ts`; its Wren class, Properties and Events
-rows, completions, the API Reference page and SIGNATURES.md follow.
+**Every public widget is a Wrench control (G1.5, opt-out).** A public
+(non-`internal/`) `Widget` subclass with a public constructor that is not a
+window is a Toolbox control with no step: its `@wren-control` tag gives its
+Toolbox facts — `icon=<a px- glyph, unique in the Toolbox> size=WxH` (both
+required: the generator fails the build without them), `min=`, `rows=`,
+`omit=`, `event=` — `@wren-category` its group (else "General"),
+`@wren-container` whether it holds others, and `@wren-design`/
+`@wren-default` its Properties and Events rows. The generic
+`widgetControlType` builds it from `generated/designer/<Widget>.ts`, found
+in the toolkit by name; `TOOLBOX_ORDER` (registry.ts) only orders the
+classic controls first, the rest follow by group and name. A widget that
+must not be a control (system-owned) moves under `internal/`.
+`widget-control.test.ts` is the gate: every placeable generated widget is
+in the Toolbox, each glyph unique.
 
 **Rules the lint enforces** (`sdk/wren/bindings/lint.ts`, run by
 `bindings.test.ts`): classes and events PascalCase, members and params

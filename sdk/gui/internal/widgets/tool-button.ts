@@ -1,5 +1,6 @@
 // Retained ToolButton widget (#950).
 
+import { Style } from "../style.ts";
 import type { MenuHandle, MenuItem } from "../../menu.ts";
 import type { ReadSignal } from "../../../std/signal.ts";
 import type { Bounds } from "../floating-layer.ts";
@@ -39,7 +40,7 @@ export class ToolButton extends Button {
       .p(0)
       .border(transparentColor())
       .bg(transparentColor())
-      .hover((style) => style.bg(accentColor(0.12)).border(accentColor(0.55)).color(accentColor()))
+      .hover(new Style().bg(accentColor(0.12)).border(accentColor(0.55)).color(accentColor()))
       .child(new Icon(name).w(14).h(14));
   }
 

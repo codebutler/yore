@@ -1,5 +1,6 @@
 // Retained StatusToggle widget (#950).
 
+import { Style } from "../style.ts";
 import { effect, type Signal } from "../../../std/signal.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
@@ -22,8 +23,9 @@ export class StatusToggle extends GhostButton {
       .noBorder()
       .bg(transparentColor())
       .color(foregroundColor(0.5))
-      .hover((style) => style.color(foregroundColor(0.85)))
-      .pressed(pressed, (style) => style.color(accentColor()))
+      .hover(new Style().color(foregroundColor(0.85)))
+      .bindPressed(pressed)
+      .selectedStyle(new Style().color(accentColor()))
       .onClick(() => pressed.set(!pressed.get()))
       .child(icon);
     this.own(

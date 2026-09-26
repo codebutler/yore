@@ -13,7 +13,7 @@ export const Heading = defineClass("Heading", {
   extends: Widget,
   constructors: {
     new: ctor(
-      { level: t.int, text: t.optional(t.string) },
+      { level: t.optional(t.int), text: t.optional(t.string) },
       "Makes a heading of a level (1 to 6), with its text.",
       { host: true },
     ),

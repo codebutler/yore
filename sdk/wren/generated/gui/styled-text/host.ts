@@ -72,6 +72,10 @@ export const membersRun = (o: M.Run): ClassImpl<typeof D.Run> => {
         const r = o.link(a.href);
         return wrapRun.wrap(r);
       },
+      hover: (a, _c) => {
+        const r = o.hover(wrapRun.unwrap(a.style));
+        return wrapRun.wrap(r);
+      },
     },
     events: {},
   };

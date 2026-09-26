@@ -22,6 +22,7 @@ import {
   inputColor as bgInput,
   foregroundColor as fg,
   viewportWidth,
+  Style,
 } from "../gui/toolkit.ts";
 import { computed, signal } from "../std/signal.ts";
 
@@ -156,11 +157,9 @@ export async function openClipartPicker(parent: DialogParent = null) {
       .clip()
       .tooltip(item.title)
       .child(img)
-      .hover((button) => button.bg(accent(0.08)).border(accent(0.6)))
-      .selected(
-        computed(() => selectedId.get() === item.id),
-        (button) => button.bg(accent(0.18)).border(accent()),
-      )
+      .hover(new Style().bg(accent(0.08)).border(accent(0.6)))
+      .bindSelected(computed(() => selectedId.get() === item.id))
+      .selectedStyle(new Style().bg(accent(0.18)).border(accent()))
       .onClick(() => selectTile(item.id))
       .onDoubleClick(() => {
         selectTile(item.id);

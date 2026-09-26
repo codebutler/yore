@@ -38,6 +38,7 @@ import {
   type SelectOption,
   Box,
   SplitView,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 
@@ -220,11 +221,9 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
         .padY(6)
         .color(fg())
         .cursor("pointer")
-        .hover((b) => b.bg(fg(0.06)))
-        .selected(
-          computed(() => searchCurrent.get() === item.k),
-          (b) => b.bg(accent(0.18)),
-        )
+        .hover(new Style().bg(fg(0.06)))
+        .bindSelected(computed(() => searchCurrent.get() === item.k))
+        .selectedStyle(new Style().bg(accent(0.18)))
         .child(pageTag)
         .child(new Box().grow().flexRow().child(textEl).child(markEl).child(afterEl))
         .onClick(() => h.onMatchClick(item.k));

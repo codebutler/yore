@@ -25,6 +25,7 @@ import {
   untrack,
   type CanvasPixels,
   type ReadSignal,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { prefersReducedMotion } from "../../sdk/gui/internal/motion-preference.ts";
 
@@ -132,8 +133,9 @@ function makeView(icon: TrayIcon): TrayView {
     .color(foregroundColor(0.85))
     .bindForeground(computed(() => icon.spec.get().color ?? foregroundColor(0.85)))
     .motion(["width", "opacity", "marginRight"], 180, "ease-out")
-    .hover((s) => s.color(accentColor(0.95)))
-    .pressed(attention, (s) => s.color(accentColor(0.95)))
+    .hover(new Style().color(accentColor(0.95)))
+    .bindPressed(attention)
+    .selectedStyle(new Style().color(accentColor(0.95)))
     .bindTooltip(computed(() => snapshot(icon).label || icon.id))
     .onClick((sample) => {
       icon.spec.get().onClick?.({ ...sample, source: root.id });

@@ -1,5 +1,6 @@
 // Retained ViewToggle widget (#950).
 
+import { Style } from "../style.ts";
 import type { ReadSignal, Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
@@ -39,10 +40,11 @@ export class ViewToggle<T> extends Box {
         .noBorder()
         .lineHeight(1)
         .color(foregroundColor())
-        .hover((style) => style.bg(accentColor(0.12)))
+        .hover(new Style().bg(accentColor(0.12)))
         .tooltip(option.label)
         .ariaLabel(option.label)
-        .pressed(selected, (style) => style.bg(accentColor(0.22)).color(accentColor()))
+        .bindPressed(selected)
+        .selectedStyle(new Style().bg(accentColor(0.22)).color(accentColor()))
         .child(new Icon(option.icon).w(16).h(16))
         .onClick(() => {
           if (current.get() === option.value) return;

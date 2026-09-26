@@ -19,6 +19,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   windowColor as bgWindow,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
@@ -146,7 +147,7 @@ function browseView(cx: ViewCx, pubkey: string) {
               new Span(c.label)
                 .color(accent())
                 .cursor("pointer")
-                .hover((s) => s.underline())
+                .hover(new Style().underline())
                 .onClick(() => void navigate(c.target)),
             ),
         new Box().flexRow().items("center").gap(0),

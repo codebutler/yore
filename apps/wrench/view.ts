@@ -73,6 +73,7 @@ import {
   type PrintOptions,
   type PopoverHandle,
   type Window,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { commandItems } from "../../sdk/gui/commands.ts";
 import { windowCommands } from "../../sdk/system/command-palette.ts";
@@ -2263,7 +2264,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .size(13)
     .minW(0)
     .padX(4)
-    .hover((style) => style.color(fg()))
+    .hover(new Style().color(fg()))
     .bindVisible(computed(() => runStateText.get() !== ""))
     .onClick(() => {
       const pause = opts.pause.get();

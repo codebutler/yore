@@ -26,6 +26,7 @@ import {
   type DocumentLook,
   type DocumentResource,
   type ReadSignal,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import type { HomeAction, HomeLink } from "./store.ts";
@@ -112,14 +113,14 @@ function homeLink(link: HomeLink, onAction: (action: HomeAction) => void): Box {
           .bottom(0)
           .w(3)
           .bg(foregroundColor(0.35))
-          .parentHover((s) => s.bg(accentColor())),
+          .parentHover(new Style().bg(accentColor())),
       )
       .child(
         new Label(link.title)
           .size(19)
           .weight("bold")
           .color(foregroundColor(0.92))
-          .parentHover((s) => s.color(accentColor())),
+          .parentHover(new Style().color(accentColor())),
       )
       .child(new Label(link.detail).size(15).italic().color(foregroundColor(0.65)))
   );

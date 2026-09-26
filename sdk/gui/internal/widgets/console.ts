@@ -1,3 +1,4 @@
+import { Style } from "../style.ts";
 import type { MenuHandle } from "../../menu.ts";
 import type { RenderCommand } from "../../../platform/renderer/types.ts";
 import { signal } from "../../../std/signal.ts";
@@ -118,7 +119,7 @@ export class Console extends Box {
         .h(this.#promptHeight(1))
         // The text field's face it replaced: a thin accent border.
         .border(accentColor(0.4))
-        .focusStyle((s) => s.outline(accentColor(0.6), 1, -1))
+        .focusStyle(new Style().outline(accentColor(0.6), 1, -1))
         .onSubmit((line) => this.#submit(line))
         .onHistoryStep((direction) => this.#recall(direction))
         .onChange((text) => this.#setPromptText(text, false));
@@ -382,7 +383,7 @@ export class Console extends Box {
     if (entry.link !== undefined) {
       line
         .cursor("pointer")
-        .hover((s) => s.underline())
+        .hover(new Style().underline())
         .onClick(() => {
           for (const fn of this.#linkSubscribers) fn(entry);
         });

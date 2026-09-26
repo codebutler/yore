@@ -26,6 +26,7 @@ import { ListBox } from "./ListBox.ts";
 import { PictureBox } from "./PictureBox.ts";
 import { Line } from "./Line.ts";
 import { Shape } from "./Shape.ts";
+import { Style } from "./Style.ts";
 import { Paragraph } from "./Paragraph.ts";
 import { SelectList } from "./SelectList.ts";
 import { Select } from "./Select.ts";
@@ -111,6 +112,7 @@ export {
   PictureBox,
   Line,
   Shape,
+  Style,
   Paragraph,
   SelectList,
   Select,
@@ -173,7 +175,7 @@ export {
   MenuClickEvent,
 };
 
-/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Canvas, Checkbox, CheckControl, TextControl, Image, ComboBox, FileList, FolderList, GroupBox, ListBox, PictureBox, Line, Shape, Paragraph, SelectList, Select, Spacer, TextArea, Window, Menu, Label, Span, Input, Rect, WordSample, Length, ThemeColor, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, EventModifiers, CanvasPaintEvent, CanvasUpdateEvent, TextControlKeySample, SelectEntry, PageSetup, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, PictureBoxPaintEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, WindowCloseRequestEvent, MenuClickEvent` */
+/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Canvas, Checkbox, CheckControl, TextControl, Image, ComboBox, FileList, FolderList, GroupBox, ListBox, PictureBox, Line, Shape, Style, Paragraph, SelectList, Select, Spacer, TextArea, Window, Menu, Label, Span, Input, Rect, WordSample, Length, ThemeColor, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, EventModifiers, CanvasPaintEvent, CanvasUpdateEvent, TextControlKeySample, SelectEntry, PageSetup, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, PictureBoxPaintEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, WindowCloseRequestEvent, MenuClickEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -202,6 +204,7 @@ export const MODULE = {
     PictureBox,
     Line,
     Shape,
+    Style,
     Paragraph,
     SelectList,
     Select,

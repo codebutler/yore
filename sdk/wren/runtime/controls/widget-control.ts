@@ -10,32 +10,24 @@
 
 import {
   Button,
-  Canvas,
   Checkbox,
   Color,
   Column,
   ComboBox,
-  FileList,
-  FolderList,
-  GroupBox,
   Image,
   Input,
   Label,
-  Line,
-  ListBox,
-  PictureBox,
-  Progress,
   Radio,
   Row,
-  Shape,
-  Slider,
   TextArea,
   foregroundColor,
   type KeyStrokeSample,
   type Widget,
   markdown,
 } from "../../../gui/toolkit.ts";
+import * as Toolkit from "../../../gui/toolkit.ts";
 import { literalCaption } from "../../../gui/internal/mnemonic.ts";
+import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { Font } from "../../../std/font.ts";
 import { subscribeHostEvent } from "../../bindings/dispatch.ts";
 import type { ClassDesc } from "../../bindings/define.ts";
@@ -53,29 +45,14 @@ import type {
   PropValue,
 } from "./types.ts";
 
-/** The widget classes the designer places, by name. */
-const WIDGETS: Readonly<Record<string, new () => Widget>> = {
-  Button,
-  Checkbox,
-  Column,
-  ComboBox,
-  FileList,
-  FolderList,
-  GroupBox,
-  Image,
-  Input,
-  Label,
-  Line,
-  ListBox,
-  PictureBox,
-  Canvas,
-  Progress,
-  Radio,
-  Row,
-  Shape,
-  Slider,
-  TextArea,
-};
+/** Every control's widget class, found in the toolkit by the name the
+ *  generator gave it (every public widget is a control, G1.5). */
+const WIDGETS: Readonly<Record<string, new () => Widget>> = Object.fromEntries(
+  DESIGNER_CONTROLS.flatMap((design) => {
+    const cls = (Toolkit as Record<string, unknown>)[design.widget];
+    return typeof cls === "function" ? [[design.widget, cls as new () => Widget]] : [];
+  }),
+);
 
 /** The design type of a widget a program made (`Button.new()`): the most
  *  specific designer class it is an instance of, or null. */
@@ -320,7 +297,17 @@ function designOutline(widget: Widget): void {
   let invisible: boolean;
   if (widget instanceof Row || widget instanceof Column) invisible = !widget.isBordered();
   else if (widget instanceof Image) invisible = !widget.getFile();
-  else return;
+  else {
+    // Any other control that draws nothing of its own (an empty Box, a
+    // Spacer): no recipe face, border, background, text or children.
+    const paint = widget.state.paint;
+    invisible =
+      (paint.recipe ?? "plain") === "plain" &&
+      !paint.border &&
+      !paint.background &&
+      widget.getText() === "" &&
+      widget.childNodes.length === 0;
+  }
   if (invisible) widget.outline(foregroundColor(0.35), 1, -1, "dashed");
   else widget.noOutline();
 }

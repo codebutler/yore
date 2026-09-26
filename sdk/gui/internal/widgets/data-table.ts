@@ -1,5 +1,6 @@
 // Semantic DataTable widget.
 
+import { Style } from "../style.ts";
 import type { WidgetEventResponse, WidgetId } from "../../../platform/renderer/types.ts";
 import {
   listNavigationIndex,
@@ -113,7 +114,7 @@ export class DataTable<T = unknown> extends Box {
       .focusStop()
       // The desktop's dashed accent ring (Tree's), inset so the scrolling edge
       // does not clip it, instead of the browser's own outline.
-      .focusStyle((style) => style.outline(accentColor(0.55), 1, -1, "dashed"))
+      .focusStyle(new Style().outline(accentColor(0.55), 1, -1, "dashed"))
       .onKeyEvent((event) => {
         if (event.kind !== "down") return;
         let prevented = false;
@@ -270,7 +271,7 @@ export class DataTable<T = unknown> extends Box {
           .touchAction("none")
           .semantics({ role: "separator", label: `Resize ${header.label || header.id}` })
           .bg(transparentColor())
-          .hover((style) => style.bg(accentColor(0.5)))
+          .hover(new Style().bg(accentColor(0.5)))
           .onClick(() => ({ type: "consume" }))
           .onDrag((event) => this.#resizeHeader(header.id, event)),
       );
@@ -309,7 +310,7 @@ export class DataTable<T = unknown> extends Box {
       const row = new TableRow()
         .borderBottom(accentColor(0.12))
         .when(index % 2 === 0, (widget) => widget.bg(accentColor(0.04)))
-        .hover((style) => style.bg(accentColor(0.1)))
+        .hover(new Style().bg(accentColor(0.1)))
         // One handler for both: a row-click callback that refreshes (Filer's
         // selection) rebuilds every row, disposing this one before a separate
         // double-click listener on it could see the same press.

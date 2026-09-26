@@ -23,8 +23,9 @@ export type {
 /** What a menu item is (a form's menus are toolkit Menus): its hover text. */
 export const MENU_DESCRIPTION = Menu.description;
 
-/** Toolbox order: pictures and text first, then the buttons, the lists, the
- *  ranges, the files, the shapes and the layout boxes. */
+/** Toolbox order for the classic controls: pictures and text first, then
+ *  the buttons, the lists, the ranges, the files, the shapes and the layout
+ *  boxes. */
 const TOOLBOX_ORDER = [
   "PictureBox",
   "Canvas",
@@ -48,11 +49,19 @@ const TOOLBOX_ORDER = [
   "Column",
 ];
 
-export const CONTROL_TYPES: readonly ControlType[] = TOOLBOX_ORDER.map((name) => {
-  const design = DESIGNER_CONTROLS.find((c) => c.widget === name);
-  if (!design) throw new Error(`Wrench: ${name} has no designer metadata (@wren-control).`);
-  return widgetControlType(design);
-});
+/** Every public widget is a control (G1.5): the ones TOOLBOX_ORDER places
+ *  first, then every other one the generator made, by Toolbox group and
+ *  name — so a new SDK widget reaches the Toolbox with no step here. */
+export const CONTROL_TYPES: readonly ControlType[] = [
+  ...TOOLBOX_ORDER.map((name) => {
+    const design = DESIGNER_CONTROLS.find((c) => c.widget === name);
+    if (!design) throw new Error(`Wrench: ${name} has no designer metadata (@wren-control).`);
+    return design;
+  }),
+  ...DESIGNER_CONTROLS.filter((c) => !TOOLBOX_ORDER.includes(c.widget)).sort(
+    (a, b) => a.category.localeCompare(b.category) || a.widget.localeCompare(b.widget),
+  ),
+].map(widgetControlType);
 
 export function controlType(type: string): ControlType {
   const found = CONTROL_TYPES.find((k) => k.type === type);

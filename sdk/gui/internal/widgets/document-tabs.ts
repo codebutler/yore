@@ -24,6 +24,7 @@
 //     and the active tab always shows — the same overflow every tab strip
 //     has (tab-strip-overflow.ts).
 
+import { Style } from "../style.ts";
 import { computed, effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { bindKeyed } from "../bind-keyed.ts";
 import { Box } from "./box.ts";
@@ -288,8 +289,9 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
     );
     if (closable) row.child(this.#closeButton(tab.id));
     row
-      .hover((style) => style.color(foregroundColor(0.85)).bg(foregroundColor(0.05)))
-      .selected(active, (style) => style.color(foregroundColor(1)).bg(inputColor()))
+      .hover(new Style().color(foregroundColor(0.85)).bg(foregroundColor(0.05)))
+      .bindSelected(active)
+      .selectedStyle(new Style().color(foregroundColor(1)).bg(inputColor()))
       .onClick(() => this.#activate(tab.id))
       .onKeyEvent((event) => {
         if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;
@@ -330,7 +332,7 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
         .justify("center")
         .color(inheritColor())
         .opacity(0.55)
-        .hover((style) => style.opacity(1).bg(foregroundColor(0.15)))
+        .hover(new Style().opacity(1).bg(foregroundColor(0.15)))
         .tabIndex(-1)
         .ariaLabel("Close tab")
         // Opt out of the tab's drag so a press on close never lifts it.

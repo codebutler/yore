@@ -1,3 +1,4 @@
+import { Style } from "../style.ts";
 import { Widget } from "../widgets/widget.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
 import type { WidgetId, WidgetKind } from "../../../platform/renderer/types.ts";
@@ -15,7 +16,7 @@ export class WindowTitleBar extends Widget {
     super("window-titlebar");
     this.touchAction("none");
     if (options.drag === false) this.cursor("default");
-    else this.cursor("grab").active((style) => style.cursor("grabbing"));
+    else this.cursor("grab").active(new Style().cursor("grabbing"));
   }
 
   onCollapseDoubleClick(fn: () => void): this {

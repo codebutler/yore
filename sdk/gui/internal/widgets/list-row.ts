@@ -1,5 +1,6 @@
 // ListRow widget infrastructure (#950).
 
+import { Style } from "../style.ts";
 import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import type { ReadSignal } from "../../../std/signal.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
@@ -25,10 +26,11 @@ export class ListRow extends Box {
       .padY(6)
       .padX(10)
       .cursor("pointer")
-      .hover((style) => style.bg(accentColor(0.1)));
+      .hover(new Style().bg(accentColor(0.1)));
     if (opts.borderBottom) this.borderBottom(accentColor(0.15));
     if (opts.leading) super.append(opts.leading);
-    if (opts.selected) this.selected(opts.selected, (style) => style.bg(accentColor(0.2)));
+    if (opts.selected)
+      this.bindSelected(opts.selected).selectedStyle(new Style().bg(accentColor(0.2)));
     if (opts.onClick) this.onClick(opts.onClick);
     if (opts.trailing) {
       this.#trailing = opts.trailing;

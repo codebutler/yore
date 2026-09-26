@@ -1,3 +1,4 @@
+import { Style } from "../style.ts";
 import {
   accentColor,
   buttonColor,
@@ -31,7 +32,7 @@ export class WinButton extends Widget {
       .flexNone()
       .cursor("pointer")
       .noDrag()
-      .active((style) => style.bg(mixColor(foregroundColor(), 0.1, buttonColor())));
+      .active(new Style().bg(mixColor(foregroundColor(), 0.1, buttonColor())));
     this.border(foregroundColor(0.7));
     this.bg(buttonColor());
     this.color(foregroundColor(0.7));

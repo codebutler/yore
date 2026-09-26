@@ -15,6 +15,7 @@ import {
   foregroundColor as fg,
   buttonColor as bgButton,
   windowColor as bgWindow,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
@@ -53,8 +54,8 @@ function newButton(): Button {
     .border(accent(0.4))
     .bg(bgButton())
     .color(fg(0.9))
-    .hover((s) => s.bg(accent(0.16)))
-    .active((s) => s.bg(accent(0.28)));
+    .hover(new Style().bg(accent(0.16)))
+    .active(new Style().bg(accent(0.28)));
 }
 
 type ReversiViewBody = Omit<ReversiView, "dispose">;

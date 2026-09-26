@@ -153,13 +153,15 @@ A piece of styled text: immutable, composed like a widget.
 - `opacity(_)` → `gui/styled-text.Run.opacity` — `opacity(value: num) → Run`. How opaque the text is, 0 to 1.
 - `baseline(_)` → `gui/styled-text.Run.baseline` — `baseline(position: "super" | "sub") → Run`. Raise the text above the baseline ("super") or lower it below ("sub").
 - `link(_)` → `gui/styled-text.Run.link` — `link(href: string) → Run`. Make the run a link. Clicking it opens href through the desktop's URL handler, unless the widget showing it has an `onLink` handler.
+- `hover(_)` → `gui/styled-text.Run.hover` — `hover(style: Run) → Run`. How the run's link looks while the pointer is over it: the style of another run, `.link(url).hover(run().underline())` (its text, if any, is not used).
 
 ## Heading (class is Widget, import "gui/toolkit")
 
 A heading, level 1 (largest) to 6.
 
-- `static new(_)` (Wren) — `new(level: int)`. Makes a heading of a level (1 to 6), with its text.
-- `static new(_,_)` (Wren) — `new(level: int, text: string?)`. Makes a heading of a level (1 to 6), with its text.
+- `static new()` (Wren) — `new()`. Makes a heading of a level (1 to 6), with its text.
+- `static new(_)` (Wren) — `new(level: int?)`. Makes a heading of a level (1 to 6), with its text.
+- `static new(_,_)` (Wren) — `new(level: int?, text: string?)`. Makes a heading of a level (1 to 6), with its text.
 
 ## Fieldset (class is Widget, import "gui/toolkit")
 
@@ -275,6 +277,10 @@ The base of every widget: its text, children, layout, colours and input events.
 - `font=(_)` (Wren) — `font=(value: string | Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `textAlign` (Wren) — `textAlign: "left" | "right" | "center" | "justify"`. Sets how the text lines up: "left", "center", "right" or "justify".
 - `textAlign=(_)` (Wren) — `textAlign=(value: "left" | "right" | "center" | "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
+- `selected` (Wren) — `selected: bool`. Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.
+- `selected=(_)` (Wren) — `selected=(value: bool)`. Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.
+- `pressed` (Wren) — `pressed: bool`. Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.
+- `pressed=(_)` (Wren) — `pressed=(value: bool)`. Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.
 - `hidden` (Wren) — `hidden: bool`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `hidden=(_)` (Wren) — `hidden=(value: bool)`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `visible` (Wren) — `visible: bool`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
@@ -391,6 +397,22 @@ The base of every widget: its text, children, layout, colours and input events.
 - `getTextAlign()` → `gui/toolkit.Widget.getTextAlign` — `getTextAlign() → "left" | "right" | "center" | "justify"`. How the text lines up ("left" where none was set).
 - `align(_)` → `gui/toolkit.Widget.align` — `align(value: "left" | "right" | "center" | "justify")`. Sets how the text lines up (the same as textAlign).
 - `ellipsis()` → `gui/toolkit.Widget.ellipsis` — `ellipsis()`. Ends text that does not fit with an ellipsis (…) instead of wrapping it.
+- `hover(_)` → `gui/toolkit.Widget.hover` — `hover(style: Style)`. Sets how the widget looks while the pointer is over it (what `style` sets; the rest stays).
+- `parentHover(_)` → `gui/toolkit.Widget.parentHover` — `parentHover(style: Style)`. Sets how the widget looks while the pointer is over its parent (a row's buttons showing on the row's hover).
+- `active(_)` → `gui/toolkit.Widget.active` — `active(style: Style)`. Sets how the widget looks while it is pressed (the button held down on it).
+- `selectedStyle(_)` → `gui/toolkit.Widget.selectedStyle` — `selectedStyle(style: Style)`. Sets how the widget looks while it is selected (`selected`) or pressed in (`pressed`, a toggle).
+- `selectedSolid()` → `gui/toolkit.Widget.selectedSolid` — `selectedSolid()`. Gives the widget a solid selected look: the accent filled, the text in the window's colour (then what `style` sets).
+- `selectedSolid(_)` → `gui/toolkit.Widget.selectedSolid` — `selectedSolid(style: Style?)`. Gives the widget a solid selected look: the accent filled, the text in the window's colour (then what `style` sets).
+- `selected()` → `gui/toolkit.Widget.selected` — `selected()`. Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.
+- `selected(_)` → `gui/toolkit.Widget.selected` — `selected(on: bool?)`. Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.
+- `isSelected()` → `gui/toolkit.Widget.isSelected` — `isSelected() → bool`. Whether the widget is marked selected.
+- `bindSelected(_)` (Wren) — `bindSelected(signal: any)`. `selected()` that follows a signal.
+- `pressed()` → `gui/toolkit.Widget.pressed` — `pressed()`. Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.
+- `pressed(_)` → `gui/toolkit.Widget.pressed` — `pressed(on: bool?)`. Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.
+- `isPressed()` → `gui/toolkit.Widget.isPressed` — `isPressed() → bool`. Whether the widget is marked pressed in.
+- `bindPressed(_)` (Wren) — `bindPressed(signal: any)`. `pressed()` that follows a signal.
+- `focusStyle(_)` → `gui/toolkit.Widget.focusStyle` — `focusStyle(style: Style)`. Sets how the widget looks while it has the keyboard focus.
+- `focusWithin(_)` → `gui/toolkit.Widget.focusWithin` — `focusWithin(style: Style)`. Sets how the widget looks while it or anything inside it has the keyboard focus.
 - `nowrap()` → `gui/toolkit.Widget.nowrap` — `nowrap()`. Keeps the widget's text on one line.
 - `normalWhitespace()` → `gui/toolkit.Widget.normalWhitespace` — `normalWhitespace()`. Explicitly use ordinary whitespace, overriding an inherited pre mode.
 - `verticalText()` → `gui/toolkit.Widget.verticalText` — `verticalText()`. Set text top to bottom — a sideways label on a vertical tab strip.
@@ -825,6 +847,34 @@ A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or sq
 - `getStrokeColor()` → `gui/toolkit.Shape.getStrokeColor` — `getStrokeColor() → Color?`. The outline's colour, or null when there is none.
 - `strokeWidth(_)` → `gui/toolkit.Shape.strokeWidth` — `strokeWidth(value: num)`. Sets the outline's width, in pixels (at least 1).
 - `getStrokeWidth()` → `gui/toolkit.Shape.getStrokeWidth` — `getStrokeWidth() → num`. The outline's width, in pixels.
+
+## Style (class, import "gui/toolkit")
+
+How a widget looks in one of its states: a background, a colour, a border, an outline, a weight… Build one and give it to the state: `hover(style)`, `active(style)`, `selectedStyle(style)`, `focusStyle(style)`. Only what it sets changes; the rest stays the widget's own.
+
+- `static new()` (Wren) — `new()`. Makes an empty style: it changes nothing until you set something.
+- `bg(_)` → `gui/toolkit.Style.bg` — `bg(value: ThemeColor)`. Sets the background colour.
+- `color(_)` → `gui/toolkit.Style.color` — `color(value: ThemeColor)`. Sets the text colour.
+- `opacity(_)` → `gui/toolkit.Style.opacity` — `opacity(value: num)`. Sets how opaque the widget is, from 0 (invisible) to 1.
+- `weight(_)` → `gui/toolkit.Style.weight` — `weight(value: "normal" | "bold" | "medium" | num)`. Sets the text's weight: "normal", "medium", "bold", or a number (400, 700).
+- `border(_)` → `gui/toolkit.Style.border` — `border(color: ThemeColor)`. Sets a border all round: its colour, width in pixels and pattern.
+- `border(_,_)` → `gui/toolkit.Style.border` — `border(color: ThemeColor, width: num?)`. Sets a border all round: its colour, width in pixels and pattern.
+- `border(_,_,_)` → `gui/toolkit.Style.border` — `border(color: ThemeColor, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets a border all round: its colour, width in pixels and pattern.
+- `borderBottom(_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: ThemeColor)`. Sets a border along the bottom edge only.
+- `borderBottom(_,_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: ThemeColor, width: num?)`. Sets a border along the bottom edge only.
+- `borderBottom(_,_,_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: ThemeColor, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets a border along the bottom edge only.
+- `outline(_)` → `gui/toolkit.Style.outline` — `outline(color: ThemeColor)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
+- `outline(_,_)` → `gui/toolkit.Style.outline` — `outline(color: ThemeColor, width: num?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
+- `outline(_,_,_)` → `gui/toolkit.Style.outline` — `outline(color: ThemeColor, width: num?, offset: num?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
+- `outline(_,_,_,_)` → `gui/toolkit.Style.outline` — `outline(color: ThemeColor, width: num?, offset: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
+- `shadow(_)` → `gui/toolkit.Style.shadow` — `shadow(color: ThemeColor)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
+- `shadow(_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: ThemeColor, offsetX: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
+- `shadow(_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: ThemeColor, offsetX: num?, offsetY: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
+- `shadow(_,_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: ThemeColor, offsetX: num?, offsetY: num?, blur: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
+- `shadow(_,_,_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: ThemeColor, offsetX: num?, offsetY: num?, blur: num?, spread: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
+- `underline()` → `gui/toolkit.Style.underline` — `underline()`. Underlines the text (in `color`, or the text's own).
+- `underline(_)` → `gui/toolkit.Style.underline` — `underline(color: ThemeColor?)`. Underlines the text (in `color`, or the text's own).
+- `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value: "none" | "pointer" | "default" | "text" | "grab" | "grabbing" | "move" | "cell" | "copy" | "crosshair" | "not-allowed" | "zoom-in" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nesw-resize" | "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
 
 ## Paragraph (class is Widget, import "gui/toolkit")
 

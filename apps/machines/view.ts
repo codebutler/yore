@@ -29,6 +29,7 @@ import {
   fr,
   each,
   bindWidget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, type Signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -213,8 +214,9 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
       .padY(7)
       .cursor("pointer")
       .borderBottom(fg(0.06), 1)
-      .hover((s) => s.bg(fg(0.05)))
-      .selectedSolid(isSelected)
+      .hover(new Style().bg(fg(0.05)))
+      .bindSelected(isSelected)
+      .selectedSolid()
       .child(
         new Box()
           .w(28)

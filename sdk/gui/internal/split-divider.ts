@@ -5,6 +5,7 @@
 // size means. The owner supplies that through callbacks, so SplitView keeps its
 // px/ratio arithmetic and DockLayout its N-way one without forking this.
 
+import { Style } from "./style.ts";
 import type {
   ThemeColor,
   WidgetEvent,
@@ -44,11 +45,7 @@ export interface SplitDivider {
 export function createSplitDivider(options: SplitDividerOptions): SplitDivider {
   const { axis, color, hoverColor } = options;
   const dividerPx = Math.max(1, options.dividerPx ?? 1);
-  const line = new Box()
-    .absolute()
-    .noPointer()
-    .bg(color)
-    .parentHover((style) => style.bg(hoverColor));
+  const line = new Box().absolute().noPointer().bg(color).parentHover(new Style().bg(hoverColor));
 
   const onDrag = (event: DragSample): WidgetEventResponse => {
     if (event.phase === "start") {

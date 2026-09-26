@@ -1,5 +1,6 @@
 // Retained SearchField widget (#950).
 
+import { Style } from "../style.ts";
 import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import type { Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
@@ -50,7 +51,7 @@ export class SearchField extends Box {
       .border(transparentColor())
       .color(foregroundColor())
       .size(14)
-      .focusStyle((style) => style.outline(transparentColor(), 0))
+      .focusStyle(new Style().outline(transparentColor(), 0))
       .placeholder(placeholder)
       .ariaLabel(placeholder)
       .bindValue(value)

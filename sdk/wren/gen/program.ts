@@ -820,16 +820,14 @@ export function readProgram(
         : dataOnly && !derived
           ? "value"
           : "handle";
-    if (tags.category !== undefined && tags.control === undefined)
-      problems.push(`${where}: @wren-category is for a @wren-control class.`);
-    if (tags.container !== undefined && tags.control === undefined)
-      problems.push(`${where}: @wren-container is for a @wren-control class.`);
+    // Every placeable widget is a control (G1.5), tagged or not: its
+    // category and container stand on their own.
     if (tags.container !== undefined && !["", "flow"].includes(tags.container.trim()))
       problems.push(`${where}: @wren-container takes nothing, or "flow".`);
     const control =
-      tags.control !== undefined
+      tags.control !== undefined || tags.category !== undefined || tags.container !== undefined
         ? {
-            spec: tags.control.trim(),
+            spec: (tags.control ?? "").trim(),
             category: (tags.category ?? "").trim() || "General",
             ...(tags.container !== undefined
               ? {
@@ -1760,6 +1758,35 @@ export function readProgram(
         description: "The object the event happened to: the one whose handler or block it is.",
       });
     }
+  }
+
+  // Every public widget a program can make and place is a designer control
+  // (G1.5: opt-out, not opt-in) — a Widget subclass with a public
+  // constructor that is not a window. A widget that must not be one lives
+  // under internal/; its Toolbox facts (icon, size) are its @wren-control
+  // tag's, and the probe fails the build for one that lacks them.
+  const byName = new Map([...classes.values()].map((c) => [c.name, c]));
+  const isA = (c: ClassBuilder, name: string): boolean => {
+    for (
+      let at: ClassBuilder | undefined = c;
+      at;
+      at = at.extends ? byName.get(at.extends) : undefined
+    )
+      if (at.name === name) return true;
+    return false;
+  };
+  for (const c of classes.values()) {
+    const placeable =
+      c.kind === "handle" &&
+      c.name !== "Widget" &&
+      c.constructor !== null &&
+      isA(c, "Widget") &&
+      !isA(c, "Window");
+    if (placeable && !c.control) c.control = { spec: "", category: "General" };
+    else if (!placeable && c.control)
+      problems.push(
+        `${c.file}: ${c.name} is not a widget a program can make and place; @wren-control, @wren-category and @wren-container are for one.`,
+      );
   }
 
   // A service whose name is one of its module's classes merges into it.

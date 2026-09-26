@@ -29,6 +29,7 @@ import {
   type ShareStatusInfo,
   type Window,
   Slide,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { buildSlideDesignView, type SlideDesignView } from "./slide-design-view.ts";
 import { Box } from "../../sdk/gui/toolkit.ts";
@@ -163,7 +164,8 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   const bgToggleBtn = new ToolButton()
     .icon("section-copy")
     .tooltip("Edit Background")
-    .selected(bgActive, (s) => s.bg(accentColor(0.25)))
+    .bindSelected(bgActive)
+    .selectedStyle(new Style().bg(accentColor(0.25)))
     .onClick(() => opts.onBgToggle());
 
   // Visibility is driven via `display` (not `bindHidden`): the `hidden`

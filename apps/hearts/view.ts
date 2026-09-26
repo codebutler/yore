@@ -19,6 +19,7 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   rgbColor as rgb,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import type { MatchOverRow } from "./hearts.ts";
@@ -177,7 +178,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
             .border(accent(0.6))
             .bg(accent(0.18))
             .color(fg())
-            .hover((s) => s.bg(accent(0.28)))
+            .hover(new Style().bg(accent(0.28)))
             .onClick(() => opts.onNewMatch()),
         ),
     );

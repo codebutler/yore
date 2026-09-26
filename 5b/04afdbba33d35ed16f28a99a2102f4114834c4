@@ -1,0 +1,35 @@
+apps/machines/view.ts
+  s_1b081864709a96::t_f620fca6200b65 132
+apps/machines/settings-view.ts
+  s_1b081864709a96::t_f620fca6200b65 119-120,140
+apps/hearts/view.ts
+  s_1b081864709a96::t_7b5effec87c836 8,65,68,74
+sdk/gui/internal/widgets/panel.ts
+  s_1b081864709a96::t_fc3c8ecde6e439 6,8-9,51-63
+  s_1b081864709a96::t_acd4776834b4dc 64
+.claude/rules/gui-apps.md
+  s_1b081864709a96::t_1e16c3d36cbd8c 981-983,1133-1135
+apps/solitaire/view.ts
+  s_1b081864709a96::t_7b5effec87c836 10,93,101,107,113,119,123,129
+apps/executor/hub-view.ts
+  s_1b081864709a96::t_f620fca6200b65 184-185
+sdk/gui/card-table.ts
+  s_1b081864709a96::t_738b44ee8ee59b 38-47,94-128
+  s_1b081864709a96::t_b2d6f7da7de6ee 129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5b04afdbba33d35ed16f28a99a2102f4114834c4",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

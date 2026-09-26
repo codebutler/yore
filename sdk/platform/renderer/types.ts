@@ -364,7 +364,6 @@ export type WidgetKind =
   | "code-editor"
   | "media-player"
   | "web-view"
-  | "html-document"
   | "engine-surface"
   | "terminal-surface"
   | "flash-console"
@@ -1213,24 +1212,6 @@ export interface PaintState {
   readonly recipe?: PaintRecipe;
 }
 
-export type HtmlDocumentResource =
-  | {
-      readonly key: string;
-      readonly state: "ready";
-      readonly source?: string;
-    }
-  | {
-      readonly key: string;
-      readonly state: "loading" | "missing" | "hidden";
-    };
-
-export interface HtmlDocumentPopover {
-  readonly html: string;
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-}
-
 /** How one range of a widget's styled text differs from the widget's own
  *  typography. Every field is optional: an absent field inherits the
  *  widget's. `scale` multiplies the widget's font size; mixed sizes on one
@@ -1312,11 +1293,6 @@ export interface ContentState {
   readonly webDocument?: string;
   readonly webSandbox?: string;
   readonly webReferrerPolicy?: "no-referrer";
-  readonly htmlDocument?: string;
-  readonly htmlStyles?: string;
-  readonly htmlMobile?: boolean;
-  readonly htmlResources?: readonly HtmlDocumentResource[];
-  readonly htmlPopover?: HtmlDocumentPopover;
   readonly richTextProfile?: RichTextProfile;
   readonly codeEditor?: CodeEditorState;
   readonly engineSurface?: EngineSurfaceState;
@@ -1528,10 +1504,8 @@ export interface InteractionState {
   readonly link?: boolean;
   readonly imageLoad?: boolean;
   readonly imageError?: boolean;
-  readonly htmlIntent?: boolean;
   /** Report the word under a double-click (any text widget). */
   readonly word?: boolean;
-  readonly htmlPopoverDismiss?: boolean;
   readonly richTextInput?: boolean;
   readonly richTextPaste?: boolean;
   readonly richTextSelection?: boolean;
@@ -1979,18 +1953,12 @@ export type WidgetEvent =
           };
     }
   | {
-      readonly type: "html-intent";
-      readonly id: WidgetId;
-      readonly intent: { readonly name: string; readonly value: string };
-    }
-  | {
       readonly type: "word";
       readonly id: WidgetId;
       readonly word: string;
       readonly x: number;
       readonly y: number;
     }
-  | { readonly type: "html-popover-dismiss"; readonly id: WidgetId }
   | {
       readonly type: "rich-text-input";
       readonly id: WidgetId;

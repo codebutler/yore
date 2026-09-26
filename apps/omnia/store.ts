@@ -1,13 +1,13 @@
 // Omnia store — the DOM-free data model that surrounds the section/corpus
 // logic already in sections.ts: the Home/section/entry navigation history
 // stack, the deterministic "Article of the Day" picker, the list status/hint
-// text formatting, and the Home splash HTML template. The view (view.ts)
-// owns ONLY widget construction, signal wiring, and the render calls that
-// consume these results — see .claude/rules/gui-apps.md "Views are UI-only"
+// text formatting, and the Home splash's links. The view (view.ts) owns ONLY
+// widget construction, signal wiring, and the render calls that consume
+// these results — see .claude/rules/gui-apps.md "Views are UI-only"
 // (issue #438 W4).
 
 import { now } from "../../sdk/std/time.ts";
-import { escapeHtml, type Entry, type Section } from "./sections.ts";
+import type { Entry, Section } from "./sections.ts";
 
 // ── Navigation history (Home / section / entry) ─────────────────────────
 
@@ -127,55 +127,46 @@ export function listHint(opts: {
 
 // ── Home splash ───────────────────────────────────────────────────────────
 
-// Faint engraving-style backdrop for the Contents splash — a ringed planet
-// and a few line flourishes, à la the Encarta woodcut collage. Stroke-only
-// so it inherits the foreground token (adapts to light/dark) at low opacity.
-const SPLASH_ART = `
-  <svg class="omnia-splash-art" viewBox="0 0 400 400" aria-hidden="true" fill="none"
-       stroke="currentColor" stroke-width="2">
-    <circle cx="150" cy="220" r="92"/>
-    <ellipse cx="150" cy="220" rx="150" ry="34" transform="rotate(-20 150 220)"/>
-    <circle cx="150" cy="220" r="60" stroke-dasharray="3 7"/>
-    <path d="M120 150 q30 -40 60 0"/>
-    <path d="M40 330 h220" stroke-dasharray="2 10"/>
-    <circle cx="300" cy="90" r="5"/>
-    <circle cx="340" cy="150" r="3"/>
-    <circle cx="70" cy="110" r="3"/>
-  </svg>`;
+/** What a Contents-splash link does when clicked. */
+export type HomeAction =
+  | { readonly type: "section"; readonly key: string }
+  | { readonly type: "xref"; readonly title: string }
+  | { readonly type: "random" };
 
-// Encarta-style "Contents" splash: serif wordmark + edition mark, a faint
-// engraving-style backdrop, and a column of bold-label / italic-descriptor
-// links. The art is line-only and inherits the fg token so it adapts to
-// light/dark instead of hard-coding the sepia parchment palette.
-export function homeSplashHtml(articleCount: number, aotd: Entry | null): string {
-  return `
-      <div class="omnia-splash">
-        ${SPLASH_ART}
-        <header class="omnia-splash-head">
-          <div class="omnia-wordmark">OMNIA<span class="omnia-edition">1911</span></div>
-          <div class="omnia-subtitle">encyclopedia</div>
-        </header>
-        <nav class="omnia-contents">
-          <a class="omnia-link" data-section="encyclopedia">
-            <strong>encyclopedia articles</strong>
-            <em>find and view ${articleCount.toLocaleString()} articles</em>
-          </a>
-          <a class="omnia-link" data-section="dictionary">
-            <strong>dictionary</strong>
-            <em>look up word definitions</em>
-          </a>
-          ${
-            aotd
-              ? `<a class="omnia-link" data-xref="${escapeHtml(aotd.title)}">
-                  <strong>article of the day</strong>
-                  <em>${escapeHtml(aotd.title)}</em>
-                </a>`
-              : ""
-          }
-          <a class="omnia-link" data-random>
-            <strong>surprise me</strong>
-            <em>jump to a random article</em>
-          </a>
-        </nav>
-      </div>`;
+/** One Contents-splash link: a bold label over an italic descriptor. */
+export interface HomeLink {
+  readonly title: string;
+  readonly detail: string;
+  readonly action: HomeAction;
+}
+
+// Encarta-style "Contents" splash: the view draws a serif wordmark + edition
+// mark over a faint engraving (the `omnia-engraving` glyph) and this column
+// of links. The Article of the Day row appears only when the corpus disc is
+// already installed (the caller passes null otherwise).
+export function homeSplashLinks(articleCount: number, aotd: Entry | null): HomeLink[] {
+  const links: HomeLink[] = [
+    {
+      title: "encyclopedia articles",
+      detail: `find and view ${articleCount.toLocaleString()} articles`,
+      action: { type: "section", key: "encyclopedia" },
+    },
+    {
+      title: "dictionary",
+      detail: "look up word definitions",
+      action: { type: "section", key: "dictionary" },
+    },
+  ];
+  if (aotd)
+    links.push({
+      title: "article of the day",
+      detail: aotd.title,
+      action: { type: "xref", title: aotd.title },
+    });
+  links.push({
+    title: "surprise me",
+    detail: "jump to a random article",
+    action: { type: "random" },
+  });
+  return links;
 }

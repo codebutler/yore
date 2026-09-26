@@ -396,8 +396,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   by hand almost certainly exists: a data grid (`DataTable`), a tree
   (`Tree`), a resizable split (`SplitView`), a tabbed pane (`TabbedPane`), a
   search field (`SearchField`), a select-list (`SelectList`), a sidebar rail
-  (`Sidebar`), a sandboxed browser/document surface (`WebView`) or in-process HTML host
-  (`HtmlView`). Hand-rolling one that exists is a defect (internals' first port
+  (`Sidebar`), or a sandboxed browser/document surface (`WebView`).
+  Hand-rolling one that exists is a defect (internals' first port
   hand-rolled a `TreeView` + a bespoke table that both already existed — it was
   rejected and redone). If it genuinely doesn't exist, ADD it to the toolkit
   with your caller — never work around the gate with a raw `Box`/`.cls()`.
@@ -928,11 +928,10 @@ platform at boot. The document menu's Undo/Redo rows use them.
   toolkit widgets; `.document(doc)`/`.bindDocument`, `.look(partial)` over the
   closed `DocumentLook` (default `DOCUMENT_LOOK` is Help's look), `.onLink`,
   `.resources(map)` for resource-keyed images, `.embed(key => widget)` for
-  host widgets; Help's articles and Omnia's reader), `HtmlView` (an in-process
-  own-content HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
-  `.onIntent(fn)`/`.onLink(fn)`; only for trusted ART that is not a document
-  (Omnia's Home splash). Anything that is text — an article, a help page — is
-  a `StyledDocument` in a `MarkdownView`, never HTML),
+  host widgets; Help's articles and Omnia's reader. Anything that is text — an
+  article, a help page — is a `StyledDocument` here, never HTML: there is no
+  in-process HTML host, and art such as Omnia's Home splash is composed from
+  widgets and glyphs),
   `WebView` (a real browser-engine surface — injected `createGeckoEngine`
   factory, canvas + boot overlay, `.load({url,pubkey?})`/`.reload()`/
   `.park()`/`.unpark()`/`.disposeEngine()`; sdk must not import apps/, so the

@@ -18,6 +18,7 @@ import {
   inputColor as input,
   transparentColor as transparent,
   type Widget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 
 const MAX_COMPLETIONS = 8;
@@ -121,8 +122,8 @@ function initializePathBar(
       .padY(0)
       .color(fg(0.9))
       .noBorder()
-      .hover((style) => style.bg(accent(0.12)))
-      .active((style) => style.bg(accent(0.12)))
+      .hover(new Style().bg(accent(0.12)))
+      .active(new Style().bg(accent(0.12)))
       .ariaLabel(label)
       .tooltip(label)
       .child(new Icon(icon).w(16).h(16));
@@ -307,14 +308,14 @@ function initializePathBar(
       .noBorder()
       .color(editMode ? accent() : accent(0.6))
       .opacity(editMode ? 1 : 0)
-      .hover((style) => style.bg(accent(0.15)))
-      .active((style) => style.bg(accent(0.15)))
+      .hover(new Style().bg(accent(0.15)))
+      .active(new Style().bg(accent(0.15)))
       .ariaLabel(label)
       .tooltip(label)
       .onPointer((event) => (event.phase === "down" ? { type: "prevent-default" } : undefined))
       .onClick(() => (editMode ? exitEdit() : enterEdit()))
       .child(new Icon("text-box").w(15).h(15));
-    if (!editMode) button.parentHover((style) => style.opacity(1));
+    if (!editMode) button.parentHover(new Style().opacity(1));
     return button;
   }
 
@@ -361,7 +362,7 @@ function initializePathBar(
         .padY(0)
         .bg(transparent())
         .color(fg(0.95))
-        .focusStyle((style) => style.outline(transparent(), 0))
+        .focusStyle(new Style().outline(transparent(), 0))
         .spellcheck(false)
         .autocapitalize("none")
         .autocomplete("off")
@@ -397,7 +398,7 @@ function initializePathBar(
       .padY(1)
       .lineHeight("normal")
       .color(accent(0.95))
-      .hover((style) => style.underline());
+      .hover(new Style().underline());
     if (segments.length === 0) rootButton.enabled(false).color(fg(0.95)).cursor("default");
     else rootButton.onClick(() => onNavigate("/"));
     scroll.child(rootButton);
@@ -420,7 +421,7 @@ function initializePathBar(
         .padY(1)
         .lineHeight("normal")
         .color(accent(0.95))
-        .hover((style) => style.underline());
+        .hover(new Style().underline());
       if (index === segments.length - 1) {
         button.enabled(false).color(fg(0.95)).cursor("default");
       } else {

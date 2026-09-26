@@ -18,6 +18,7 @@ import {
   buttonColor as bgButton,
   windowColor as bgWindow,
   rgbColor as rgb,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -205,7 +206,8 @@ function flickView(
         .lineHeight(1)
         .bindName(computed(() => (playing.get() ? "pause" : "play"))),
     )
-    .selected(playing, (s) => s.bg(accent(0.22)).border(accent(0.7)))
+    .bindSelected(playing)
+    .selectedStyle(new Style().bg(accent(0.22)).border(accent(0.7)))
     .onClick(() => {
       cx.dispatch("toggle-play");
     });

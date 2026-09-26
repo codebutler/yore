@@ -1,7 +1,13 @@
 // Show Desktop button — float visible windows toward their nearest edge and
 // restore them to the exact authored frame on the next click.
 
-import { Box, Icon, accentColor as accent, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Icon,
+  accentColor as accent,
+  foregroundColor as fg,
+  Style,
+} from "../../sdk/gui/toolkit.ts";
 import { workingArea, listSemanticWindows } from "../../sdk/system/windows/internal/index.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
@@ -106,8 +112,8 @@ export function createShowDesktop(): Box {
     .borderLeft(accent(0.35))
     .color(fg(0.85))
     .cursor("pointer")
-    .hover((style) => style.bg(accent(0.08)))
-    .active((style) => style.bg(accent(0.18)))
+    .hover(new Style().bg(accent(0.08)))
+    .active(new Style().bg(accent(0.18)))
     .semantics({ role: "button", focusable: true, tabIndex: 0 })
     .ariaLabel("Show desktop")
     .tooltip("Show desktop")

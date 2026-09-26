@@ -123,7 +123,7 @@ export function initTaskbar(): Widget {
     .noDrag()
     .ariaLabel("Start menu")
     .tooltip("Start menu")
-    .pressed(startMenuOpen, () => {})
+    .bindPressed(startMenuOpen)
     .child(new Icon("command").w(mobile ? 22 : 16).h(mobile ? 22 : 16))
     .onClick(() => void toggleStartMenu());
   start.own(

@@ -20,6 +20,7 @@ import {
   each,
   accentColor as accent,
   foregroundColor as fg,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS } from "../../sdk/system/apps.ts";
@@ -106,7 +107,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
             .gap(8)
             .padY(3)
             .padX(10)
-            .hover((s) => s.bg(accent(0.08)))
+            .hover(new Style().bg(accent(0.08)))
             .child(
               new Icon((APP_META[perm.appId]?.icon || "px-script").replace(/^px-/, ""))
                 .w(16)

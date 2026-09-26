@@ -1,5 +1,6 @@
 // Retained Input widget infrastructure (#950).
 
+import { Style } from "../style.ts";
 import { TextControl } from "./text-control.ts";
 import { accentColor, foregroundColor, inputColor, windowColor } from "./widget.ts";
 
@@ -65,9 +66,9 @@ export class Input extends TextControl {
       .padX(6)
       .boxBorder()
       .minW(0)
-      .hover((style) => style.bg(accentColor(0.06)).border(accentColor(0.25)))
-      .focusStyle((style) =>
-        style
+      .hover(new Style().bg(accentColor(0.06)).border(accentColor(0.25)))
+      .focusStyle(
+        new Style()
           .bg(windowColor())
           .border(accentColor(0.55))
           .color(foregroundColor())

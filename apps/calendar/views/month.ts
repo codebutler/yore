@@ -20,6 +20,7 @@ import {
   windowColor as bgWindow,
   fr,
   type Widget,
+  Style,
 } from "../../../sdk/gui/toolkit.ts";
 import {
   monthGridDays,
@@ -144,7 +145,7 @@ function makeChip(event: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     .rounded(2)
     .cursor("pointer")
     .ellipsis()
-    .hover((s) => s.bg(hex(brighten(color))))
+    .hover(new Style().bg(hex(brighten(color))))
     .tooltip(tip)
     .text(label)
     .onClick((click) => {
@@ -161,7 +162,7 @@ function makeMoreChip(count: number, extra: CalEvent, onEdit: (e: CalEvent) => v
     .color(fg(0.6))
     .cursor("pointer")
     .padL(2)
-    .hover((s) => s.color(fg()))
+    .hover(new Style().color(fg()))
     .text("+ " + count + " more")
     .onClick((event) => {
       event.consume();

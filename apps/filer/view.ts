@@ -18,6 +18,7 @@ import {
   accentColor,
   foregroundColor as fg,
   type TreeNode,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
@@ -116,7 +117,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     .border(accentColor(0.3))
     .bg(bgButton())
     .color(fg())
-    .hover((style) => style.color(fg(0.85)))
+    .hover(new Style().color(fg(0.85)))
     .tooltip("Find (Ctrl/⌘+F)")
     .ariaLabel("Find")
     .child(new Icon("search").w(15).h(15))

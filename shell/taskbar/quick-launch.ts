@@ -36,6 +36,7 @@ import {
   signal,
   bindWidget,
   type Signal,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {
@@ -229,8 +230,9 @@ export function createQuickLaunch(onLaunch: () => void): Box {
       .cursor("pointer")
       .color(fg(0.85))
       .motion(["width", "opacity", "marginRight"], 180, "ease-out")
-      .hover((s) => s.color(accentColor(0.95)).bg(accentColor(0.08)))
-      .selected(broken, (s) => s.opacity(0.5))
+      .hover(new Style().color(accentColor(0.95)).bg(accentColor(0.08)))
+      .bindSelected(broken)
+      .selectedStyle(new Style().opacity(0.5))
       .reorderItem(model.path)
       .bindTooltip(computed(() => tooltipFor(model.pin.get())))
       .ariaLabel(tooltipFor(model.pin.get()));

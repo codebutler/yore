@@ -9,6 +9,7 @@ import {
   accentColor as accent,
   backgroundColor as background,
   foregroundColor as fg,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import {
   EMPTY,
@@ -72,7 +73,7 @@ export function createReversiDriver(container: Box, callbacks: ReversiCallbacks)
       .rounded(999)
       .bg(fg(0.18))
       .opacity(0)
-      .parentHover((style) => style.opacity(1));
+      .parentHover(new Style().opacity(1));
     const cell = new Box()
       .w(40)
       .h(40)

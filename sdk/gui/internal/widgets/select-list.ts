@@ -1,5 +1,6 @@
 // Retained SelectList widget (#950).
 
+import { Style } from "../style.ts";
 import {
   listNavigationIndex,
   listNavigationKey,
@@ -77,8 +78,9 @@ class SelectListRow<T extends string | number> extends Box {
       .cursor("pointer")
       .color(foregroundColor(0.85))
       .ellipsis()
-      .hover((style) => style.bg(accentColor(0.1)))
-      .selected(selected, (style) => style.bg(accentColor(0.28)).color(foregroundColor()))
+      .hover(new Style().bg(accentColor(0.1)))
+      .bindSelected(selected)
+      .selectedStyle(new Style().bg(accentColor(0.28)).color(foregroundColor()))
       .semantics({ role: "option", selected: selected.get() })
       .child(this.#label)
       .onClick((sample) => {
@@ -209,7 +211,7 @@ export class SelectList<T extends string | number = string | number> extends Wid
       .size(16)
       .semantics({ role: "listbox", focusable: true })
       .focusStop()
-      .focusStyle((style) => style.outline(accentColor(0.55), 1, -1, "dashed"))
+      .focusStyle(new Style().outline(accentColor(0.55), 1, -1, "dashed"))
       .onKeyEvent((event) => {
         if (event.kind !== "down" || event.composing) return;
         const key = listNavigationKey(event);

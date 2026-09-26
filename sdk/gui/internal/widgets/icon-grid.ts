@@ -1,5 +1,6 @@
 // Semantic IconGrid widget (#950).
 
+import { Style } from "../style.ts";
 import type { PaintState, WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import {
@@ -233,7 +234,7 @@ export class IconGrid extends Widget {
     if (own === this.#ownRing) return;
     this.#ownRing = own;
     const ring = own ? accentColor(0.55) : transparentColor();
-    this.focusStyle((style) => style.outline(ring, 1, -1, "dashed"));
+    this.focusStyle(new Style().outline(ring, 1, -1, "dashed"));
   }
 
   #nearest(

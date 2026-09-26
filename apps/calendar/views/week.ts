@@ -18,6 +18,7 @@ import {
   fr,
   px,
   type Widget,
+  Style,
 } from "../../../sdk/gui/toolkit.ts";
 import {
   startOfWeek,
@@ -228,7 +229,7 @@ function makeAllDayChip(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     .rounded(2)
     .cursor("pointer")
     .ellipsis()
-    .hover((s) => s.bg(hex(brighten(color))))
+    .hover(new Style().bg(hex(brighten(color))))
     .tooltip(label)
     .text(label)
     .onClick((event) => {
@@ -274,7 +275,7 @@ function makeTimedBlock(ev: CalEvent, day: Date, onEdit: (e: CalEvent) => void):
     .items("stretch")
     .gap(1)
     .clip()
-    .hover((s) => s.bg(hex(brighten(color))))
+    .hover(new Style().bg(hex(brighten(color))))
     .tooltip(tip)
     .children([timeLbl, titleLbl])
     .onClick((event) => {

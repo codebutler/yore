@@ -18,6 +18,7 @@ import {
   foregroundColor as fg,
   rgbColor as rgb,
   transparentColor as transparent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { hostsEnabled } from "../../sdk/platform/compositor.ts";
@@ -73,7 +74,7 @@ function accentPicker(current: Signal<AccentId>): Box {
     const swatchColor = rgb(...opt.rgb);
     // Outer GhostButton is the hit target + selected color ring (padding
     // around the fill). Inner Box is the color circle; selected paints a
-    // thin white inset via border — StyleRefinement has no box-shadow.
+    // thin white inset via border — Style has no inset shadow.
     const swatch = new GhostButton()
       .w(28)
       .h(28)
@@ -90,8 +91,9 @@ function accentPicker(current: Signal<AccentId>): Box {
       .ariaLabel(opt.label)
       .radioControl()
       .bindCheckedState(on)
-      .focusStyle((style) => style.outline(swatchColor, 2, 1))
-      .selected(on, (style) => style.bg(swatchColor))
+      .focusStyle(new Style().outline(swatchColor, 2, 1))
+      .bindSelected(on)
+      .selectedStyle(new Style().bg(swatchColor))
       .onClick(() => {
         setAccent(opt.id);
         current.set(opt.id);
@@ -104,7 +106,8 @@ function accentPicker(current: Signal<AccentId>): Box {
           .rounded(999)
           .bg(swatchColor)
           .border(transparent())
-          .selected(on, (style) => style.border(rgb(255, 255, 255))),
+          .bindSelected(on)
+          .selectedStyle(new Style().border(rgb(255, 255, 255))),
       );
 
     row.child(

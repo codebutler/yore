@@ -36,6 +36,7 @@ import {
   dangerColor as danger,
   treeBranchIds,
   type TreeNode,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { openApp } from "../../sdk/system/apps.ts";
@@ -347,7 +348,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
       } else {
         tdVal
           .cursor("text")
-          .hover((s) => s.bg(accent(0.08)))
+          .hover(new Style().bg(accent(0.08)))
           .text(row.val)
           .tooltip("Click to edit")
           .onClick(async () => {

@@ -17,6 +17,7 @@ import {
   foregroundColor as fg,
   inputColor as bgInput,
   windowColor as bgWindow,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
@@ -66,7 +67,7 @@ function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHan
     .letterSpacing(0.03)
     .color(fg())
     .cursor("pointer")
-    .hover((s) => s.bg(accent(0.06)))
+    .hover(new Style().bg(accent(0.06)))
     .ariaLabel("Choose recipient")
     .children([toLabel, new Icon("chevron-down").w(14).h(14).opacity(0.7)])
     .onClick((event) => opts.onPickRecipient(event.bounds));

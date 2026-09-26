@@ -24,6 +24,7 @@ import {
   buttonColor as bgButton,
   foregroundColor as fg,
   type RichTextRange,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, type Signal } from "../../sdk/std/signal.ts";
 import type { PageEntry } from "./driver.ts";
@@ -86,7 +87,7 @@ const panelButton = (label?: string) =>
     .bg(bgButton())
     .color(fg(0.85))
     .cursor("pointer")
-    .hover((s) => s.bg(accent(0.1)));
+    .hover(new Style().bg(accent(0.1)));
 
 function mountPanel(entry: PageEntry): FindState {
   const hidden = signal(true);

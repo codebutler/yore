@@ -51,6 +51,7 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   type Widget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -241,7 +242,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
             .preWrap()
             .wordBreak("break-word")
             .cursor("text")
-            .hover((s) => s.bg(accent(0.08)))
+            .hover(new Style().bg(accent(0.08)))
             .text(String(snap[k]))
             .tooltip("Click to edit")
             .onClick(async () => {

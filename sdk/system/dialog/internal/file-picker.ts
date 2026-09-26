@@ -14,6 +14,7 @@
  *
  * @wren-service
  */
+import { Style } from "../../../gui/internal/style.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 // Reusable file / directory picker dialog. Built on customDialog so it
 // inherits the standard chrome (backdrop, Esc cancels, Enter accepts,
@@ -311,7 +312,7 @@ export async function pickPath({
       .color(foregroundColor())
       .bg(inputColor())
       .border(accentColor(0.45))
-      .focusStyle((i) => i.outline(transparentColor(), 0).border(accentColor(0.8)));
+      .focusStyle(new Style().outline(transparentColor(), 0).border(accentColor(0.8)));
     if (defaultName) nameInput.value(defaultName);
     nameInput.onInput(() => updatePrimary());
     savebar = new Box().flexRow().items("center").flexNone().gap(8).child(label).child(nameInput);

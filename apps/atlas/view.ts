@@ -22,6 +22,7 @@ import {
   percent,
   type Window,
   type ReadSignal,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { createAtlasState, type AtlasMode, type CitySuggestion } from "./store.ts";
@@ -84,7 +85,7 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
       .padY(3)
       .nowrap()
       .cursor("pointer")
-      .hover((s) => s.bg(accent(0.25)))
+      .hover(new Style().bg(accent(0.25)))
       .onClick(() => {
         state.query.set(c.name);
         engine.goToCity(c);

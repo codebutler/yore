@@ -34,6 +34,7 @@ import {
   foregroundColor as fg,
   transparentColor as transparent,
   windowColor as bgWindow,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -210,8 +211,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
         .bg(transparent())
         .color(fg(0.7))
         .cursor("pointer")
-        .hover((s) => s.bg(fg(0.1)))
-        .selectedSolid(computed(() => selectedLetter.get() === L))
+        .hover(new Style().bg(fg(0.1)))
+        .bindSelected(computed(() => selectedLetter.get() === L))
+        .selectedSolid()
         .onClick(() => {
           setQuery("");
           activeLetter.set(L);

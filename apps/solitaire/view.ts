@@ -20,6 +20,7 @@ import {
   foregroundColor as fg,
   windowColor as bgWindow,
   rgbColor as rgb,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { GAME_ORDER, GAME_LABELS, difficultyLabel } from "./store.ts";
@@ -91,10 +92,8 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
 
   const gameButtons = GAME_ORDER.map((id) =>
     new CardTableButton(GAME_LABELS[id])
-      .selected(
-        computed(() => activeGame.get() === id),
-        (s) => s.bg(accent(0.22)).color(fg()).weight(600),
-      )
+      .bindSelected(computed(() => activeGame.get() === id))
+      .selectedStyle(new Style().bg(accent(0.22)).color(fg()).weight(600))
       .onClick(() => void cx.dispatch(`game-${GAME_ORDER.indexOf(id)}`)),
   );
 

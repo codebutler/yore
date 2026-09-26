@@ -23,6 +23,7 @@ import {
   foregroundColor as fg,
   successColor as success,
   transparentColor as transparent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
 import {
@@ -222,7 +223,7 @@ export function buildSharingTabs(): SharingTabsHandle {
             .padY(4)
             .padL(14)
             .padR(10)
-            .hover((s) => s.bg(accent(0.08)))
+            .hover(new Style().bg(accent(0.08)))
             .child(new Icon("folder").w(16).h(16).color(accent(0.8)).flexNone())
             .child(new Span().grow().color(fg(0.95)).ellipsis().text(path))
             .child(
@@ -233,7 +234,7 @@ export function buildSharingTabs(): SharingTabsHandle {
                 .padY(0)
                 .padX(5)
                 .color(fg(0.6))
-                .hover((s) => s.color(accent(1)).border(accent(0.5)).bg(accent(0.1)))
+                .hover(new Style().color(accent(1)).border(accent(0.5)).bg(accent(0.1)))
                 .tooltip("Stop sharing")
                 .onClick(() => void removeFolder(path))
                 .child(new Icon("cancel")),

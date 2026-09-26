@@ -1,5 +1,6 @@
 // Retained IconButton widget (#950).
 
+import { Style } from "../style.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
 import { accentColor, foregroundColor, transparentColor } from "./widget.ts";
@@ -19,8 +20,8 @@ export class IconButton extends GhostButton {
       .border(transparentColor())
       .rounded(3)
       .color(foregroundColor(0.9))
-      .hover((style) => style.bg(foregroundColor(0.08)))
-      .active((style) => style.bg(accentColor(0.18)))
+      .hover(new Style().bg(foregroundColor(0.08)))
+      .active(new Style().bg(accentColor(0.18)))
       .child(this.#iconWidget);
     if (label !== undefined) this.tooltip(label).ariaLabel(label);
   }

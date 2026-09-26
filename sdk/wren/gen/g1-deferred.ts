@@ -144,17 +144,6 @@ export const G1_DEFERRED: readonly string[] = [
   // G1.3: an event's synchronous reply (Wrench's KeyDown/MouseDown
   // preventDefault already replays; the toolkit's needs a value shape).
   "TextControl.onKey",
-  // G1.5: style refinements take a builder callback; they become values.
-  // A run's link hover (styled-text.ts) is the same shape.
-  "Run.hover",
-  "Widget.hover",
-  "Widget.parentHover",
-  "Widget.active",
-  "Widget.selected",
-  "Widget.selectedSolid",
-  "Widget.pressed",
-  "Widget.focusStyle",
-  "Widget.focusWithin",
   // G1.6: the rest of Widget's layout, paint and input members.
   "Widget.controlId",
   "Widget.capturesInput",
@@ -293,7 +282,6 @@ export const G1_DEFERRED: readonly string[] = [
   "Widget.bindPointerEnabled",
   "Widget.bindOutsidePress",
   "Widget.bindInert",
-  "Button.bindPressed",
   "Select.bindCaretVisible",
   // G1.6: the rest of Window's frame API (G1.2 generated what a window
   // built in code needs: new, title, show, setBodySize, activate, the

@@ -18,6 +18,7 @@ import { PressSample } from "./PressSample.ts";
 import { Rect } from "./Rect.ts";
 import { RightClickSample } from "./RightClickSample.ts";
 import { Run } from "../styled-text/Run.ts";
+import { Style } from "./Style.ts";
 import { ThemeColor } from "./ThemeColor.ts";
 import { WidgetBlurEvent } from "./WidgetBlurEvent.ts";
 import { WidgetFocusChangeEvent } from "./WidgetFocusChangeEvent.ts";
@@ -102,6 +103,16 @@ export const Widget = defineClass("Widget", {
       t.enum(["left", "right", "center", "justify"]),
       'Sets how the text lines up: "left", "center", "right" or "justify".',
       { wren: { get: "return this.getTextAlign()", set: "this.textAlign(value)" } },
+    ),
+    selected: prop(
+      t.bool,
+      "Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.",
+      { wren: { get: "return this.isSelected()", set: "this.selected(value)" } },
+    ),
+    pressed: prop(
+      t.bool,
+      "Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.",
+      { wren: { get: "return this.isPressed()", set: "this.pressed(value)" } },
     ),
     hidden: prop(
       t.bool,
@@ -614,6 +625,73 @@ export const Widget = defineClass("Widget", {
       {},
       t.void,
       "Ends text that does not fit with an ellipsis (…) instead of wrapping it.",
+      { fluent: true },
+    ),
+    hover: method(
+      { style: t.handle(Style) },
+      t.void,
+      "Sets how the widget looks while the pointer is over it (what `style` sets; the rest stays).",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Button, Style\nvar b = Button.new("Hover me").hover(Style.new().underline().opacity(0.8))\n```',
+      },
+    ),
+    parentHover: method(
+      { style: t.handle(Style) },
+      t.void,
+      "Sets how the widget looks while the pointer is over its parent (a row's buttons showing on the row's hover).",
+      { fluent: true },
+    ),
+    active: method(
+      { style: t.handle(Style) },
+      t.void,
+      "Sets how the widget looks while it is pressed (the button held down on it).",
+      { fluent: true },
+    ),
+    selectedStyle: method(
+      { style: t.handle(Style) },
+      t.void,
+      "Sets how the widget looks while it is selected (`selected`) or pressed in (`pressed`, a toggle).",
+      { fluent: true },
+    ),
+    selectedSolid: method(
+      { style: t.optional(t.handle(Style)) },
+      t.void,
+      "Gives the widget a solid selected look: the accent filled, the text in the window's colour (then what `style` sets).",
+      { fluent: true },
+    ),
+    selected: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      "Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle.",
+      { fluent: true },
+    ),
+    isSelected: method({}, t.bool, "Whether the widget is marked selected."),
+    bindSelected: method({ signal: t.any }, t.void, "`selected()` that follows a signal.", {
+      wren: "Signal.bind_(this, signal) {|v| this.selected(v) }\nreturn this",
+      fluent: true,
+    }),
+    pressed: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      "Marks the widget pressed in (a toggle that is on): it takes its selectedStyle.",
+      { fluent: true },
+    ),
+    isPressed: method({}, t.bool, "Whether the widget is marked pressed in."),
+    bindPressed: method({ signal: t.any }, t.void, "`pressed()` that follows a signal.", {
+      wren: "Signal.bind_(this, signal) {|v| this.pressed(v) }\nreturn this",
+      fluent: true,
+    }),
+    focusStyle: method(
+      { style: t.handle(Style) },
+      t.void,
+      "Sets how the widget looks while it has the keyboard focus.",
+      { fluent: true },
+    ),
+    focusWithin: method(
+      { style: t.handle(Style) },
+      t.void,
+      "Sets how the widget looks while it or anything inside it has the keyboard focus.",
       { fluent: true },
     ),
     nowrap: method({}, t.void, "Keeps the widget's text on one line.", { fluent: true }),

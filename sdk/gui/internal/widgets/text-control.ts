@@ -1,0 +1,271 @@
+// Retained TextControl widget infrastructure (#950).
+
+import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
+import { effect, type ReadSignal } from "../../../std/signal.ts";
+import { Widget } from "./widget.ts";
+
+type TextKeyEvent = Extract<WidgetEvent, { type: "key" }>;
+
+/** A key stroke in a text field: the key, its code, and the modifier keys held. */
+export type TextControlKeySample = TextKeyEvent & {
+  /** The key's number (65 for A), 0 when the platform has none. */
+  readonly keyCode: number;
+  /** Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2 right, 3 keypad. */
+  readonly location: number;
+  /** Whether Shift was held. */
+  readonly shift: boolean;
+  /** Whether Alt (Option) was held. */
+  readonly alt: boolean;
+  /** Whether Control was held. */
+  readonly ctrl: boolean;
+  /** Whether Meta (Command) was held. */
+  readonly meta: boolean;
+  /** Whether the focus is in a text field. */
+  readonly inText: boolean;
+  preventDefault(): void;
+  consume(): void;
+};
+
+/**
+ * The base of Input and TextArea: an editable text value, with its editing events.
+ */
+export class TextControl extends Widget {
+  readonly #inputHandlers: Array<(value: string) => void> = [];
+
+  protected constructor(
+    kind: "text-field" | "text-area",
+    recipe: "input" | "bare-input" = "input",
+  ) {
+    super(kind, recipe);
+    this.control({ enabled: true });
+    this.onInputEvent((event) => {
+      // Keep the retained model authoritative after native edits. Callers may
+      // synchronously read getValue() from their input callback (Butler,
+      // dialogs, formula bars), so update before notifying observers.
+      this.control({ value: event.value });
+      for (const handler of this.#inputHandlers) handler(event.value);
+    });
+    this.onChangeEvent((event) => {
+      this.control({ value: event.value });
+    });
+  }
+
+  /** Sets the text in the field. */
+  value(value: string): this {
+    return this.control({ value });
+  }
+
+  /** Sets the text in the field (the same as value). */
+  setValue(value: string): this {
+    return this.value(value);
+  }
+
+  /** The text in the field. */
+  getValue(): string {
+    return this.state.control.value ?? "";
+  }
+
+  /** Sets the grey text shown while the field is empty. */
+  placeholder(value: string): this {
+    return this.control({ placeholder: value });
+  }
+
+  /** Sets the most characters the field takes. */
+  maxLen(value: number): this {
+    return this.control({ maxLength: value });
+  }
+
+  /** Sets whether the browser may offer earlier entries: "on" or "off". */
+  autocomplete(value: "on" | "off"): this {
+    return this.control({ autocomplete: value });
+  }
+
+  /**
+   * Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters".
+   */
+  autocapitalize(value: "none" | "sentences" | "words" | "characters"): this {
+    return this.control({ autocapitalize: value });
+  }
+
+  /** Sets whether misspelled words are underlined. */
+  spellcheck(value: boolean): this {
+    return this.control({ spellcheck: value });
+  }
+
+  /** Makes the text read-only (or, given false, editable again). */
+  readOnly(value = true): this {
+    return this.control({ readOnly: value });
+  }
+
+  /** Sets the on-screen keyboard to use ("numeric"). */
+  inputMode(value: "numeric"): this {
+    return this.control({ inputMode: value });
+  }
+
+  /** Follows a signal with the text in the field. */
+  bindValue(value: ReadSignal<string>): this {
+    return this.own(effect(() => this.value(value.get())));
+  }
+
+  /** Follows a signal with whether the field is greyed out. */
+  bindDisabled(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.disabled(value.get())));
+  }
+
+  /** Greys the field out so the user cannot use it (or, given false, enables it again). */
+  disabled(value = true): this {
+    return this.control({ enabled: !value });
+  }
+
+  /** Follows a signal with whether the text is read-only. */
+  bindReadOnly(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.readOnly(value.get())));
+  }
+
+  /** The text changed (as the user types): the new text. */
+  onValue(handler: (value: string) => void): this {
+    return this.onInput(handler);
+  }
+
+  /** The user typed or deleted something: the new text. */
+  onInput(handler: (value: string) => void): this {
+    this.#inputHandlers.push(handler);
+    return this;
+  }
+
+  /** The selected characters, from and to (null when the field has no focus). */
+  getSelection(): { from: number; to: number } | null {
+    const selection = this.textSelection();
+    return selection ? { from: selection.start, to: selection.end } : null;
+  }
+
+  /** Selects the characters from start up to end. */
+  setSelectionRange(start: number, end: number): this {
+    return this.setTextSelection({ start, end });
+  }
+
+  /** Replaces the characters from start up to end with value, as an edit the user can undo. */
+  editValue(value: string, start: number, end = start): this {
+    this.value(value).setSelectionRange(start, end);
+    for (const handler of this.#inputHandlers) handler(value);
+    return this;
+  }
+
+  onKeyDown(
+    handler: (info: { key: string; shift: boolean; preventDefault: () => void }) => void,
+  ): this {
+    return this.onKeyEvent((event) => {
+      if (event.kind !== "down") return;
+      let prevented = false;
+      handler({
+        key: event.key,
+        shift: event.modifiers.shift,
+        preventDefault: () => {
+          prevented = true;
+        },
+      });
+      if (prevented) return { type: "prevent-default" };
+    });
+  }
+
+  /** The user pressed Enter: the text. */
+  onEnter(handler: (value: string) => void): this {
+    return this.onKeyEvent((event) => {
+      if (event.kind !== "down" || event.key !== "Enter" || event.composing) return;
+      handler(this.state.control.value ?? "");
+      return { type: "consume" };
+    });
+  }
+
+  /** The user pressed Escape. */
+  onEscape(handler: () => void): this {
+    return this.onKeyEvent((event) => {
+      if (event.kind !== "down" || event.key !== "Escape" || event.composing) return;
+      handler();
+      return { type: "consume" };
+    });
+  }
+
+  onKey(
+    handler: (event: Extract<WidgetEvent, { type: "key" }>) => WidgetEventResponse | void,
+  ): this {
+    return this.onKeyEvent(handler);
+  }
+
+  /** Compatibility key sample for fields that need imperative consume /
+   * preventDefault hooks. New code can use onKey() and return a retained
+   * event response directly. */
+  onKeys(handler: (event: TextControlKeySample) => void): this {
+    return this.onKeyEvent((event) => {
+      let requested: WidgetEventResponse | undefined;
+      handler({
+        ...event,
+        keyCode: event.keyCode ?? 0,
+        location: event.location ?? 0,
+        shift: event.modifiers.shift,
+        alt: event.modifiers.alt,
+        ctrl: event.modifiers.ctrl,
+        meta: event.modifiers.meta,
+        inText: event.inText ?? true,
+        preventDefault: () => void (requested = { type: "prevent-default" }),
+        consume: () => void (requested = { type: "consume" }),
+      });
+      return requested;
+    });
+  }
+
+  /** Commit a native editing gesture (`change`), distinct from live input. */
+  onCommit(handler: (value: string) => void): this {
+    return this.onChangeEvent((event) => {
+      this.control({ value: event.value });
+      handler(event.value);
+    });
+  }
+
+  /** The field lost the focus: its text. */
+  onBlurValue(handler: (value: string) => void): this {
+    return this.onBlur(handler);
+  }
+
+  /** The field lost the focus: its text. */
+  onBlur(handler: (value: string) => void): this {
+    return this.onFocusEvent((event) => {
+      if (!event.focused) handler(this.state.control.value ?? "");
+    });
+  }
+
+  /** The field got the focus. */
+  onFocus(handler: () => void): this {
+    return this.onFocusEvent((event) => {
+      if (event.focused) handler();
+    });
+  }
+
+  /** Empties the field. */
+  clearValue(): this {
+    return this.control({ value: "" });
+  }
+
+  /** Empties the field (the same as clearValue). */
+  clear(): this {
+    return this.clearValue();
+  }
+
+  /** Gives the field the focus when it is shown. */
+  autofocus(): this {
+    this.afterMount(() => {
+      const value = this.state.control.value ?? "";
+      this.focus().setTextSelection({ start: value.length, end: value.length });
+    });
+    return this;
+  }
+
+  /** Selects all of the text. */
+  selectAll(): this {
+    this.afterMount(() => {
+      const value = this.state.control.value ?? "";
+      this.focus().setTextSelection({ start: 0, end: value.length });
+    });
+    return this;
+  }
+}

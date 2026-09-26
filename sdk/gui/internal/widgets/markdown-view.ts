@@ -1,0 +1,514 @@
+// MarkdownView: renders a StyledDocument (sdk/gui/styled-document.ts) as
+// retained toolkit widgets — paragraphs and headings are styled-text widgets,
+// lists are rows, code a CodeBlock, tables the Table family — so it needs no
+// HTML, no stylesheet and no renderer of its own: every renderer that draws
+// the widgets draws the document.
+//
+// The look is a closed value (`DocumentLook`). The default is the desktop's
+// document look (Help): Cairo prose, Workbench headings in the accent,
+// a comfortable measure. A reader passes its own metrics.
+//
+// Links inside the text bubble to `onLink`; without a handler a link opens
+// through the desktop's URL handler. Images name a source or a resource key
+// the host resolves (`resources`); an `embed` block is a place the host fills
+// with its own widget (`embed`).
+//
+// Vertical rhythm follows block layout: each block carries its own space
+// below it, and a rule's larger space above it absorbs the space the block
+// before it left (margin collapsing), so both renderers space it the same.
+
+import { effect, type ReadSignal } from "../../../std/signal.ts";
+import type { Length, ThemeColor } from "../../../platform/renderer/types.ts";
+import type { Block, ListItem, StyledDocument } from "../../styled-document.ts";
+import { run, type Run, type RunFont } from "../../styled-text.ts";
+import { Box } from "./box.ts";
+import { Checkbox } from "./checkbox.ts";
+import { CodeBlock } from "./code-block.ts";
+import { Heading } from "./heading.ts";
+import { Image } from "./image.ts";
+import { Label } from "./label.ts";
+import { Paragraph } from "./paragraph.ts";
+import { Table } from "./table.ts";
+import { TableBody } from "./table-body.ts";
+import { TableCell } from "./table-cell.ts";
+import { TableHead } from "./table-head.ts";
+import { TableHeaderCell } from "./table-header-cell.ts";
+import { TableRow } from "./table-row.ts";
+import { accentColor, foregroundColor, type Widget } from "./widget.ts";
+
+/** How a document looks. Every length is CSS pixels. */
+export interface DocumentLook {
+  /** The body face; null keeps the host's. */
+  readonly font: RunFont | null;
+  /** The body size; null keeps the host's (headings and code then scale
+   *  from `size` fallbacks of 16). */
+  readonly size: number | null;
+  /** The document's line height (headings, captions and anything else
+   *  without its own). */
+  readonly lineHeight: number | "normal";
+  /** Paragraphs' line height; null keeps the document's. */
+  readonly textLineHeight: number | null;
+  /** The text colour; null keeps the host's. */
+  readonly color: ThemeColor | null;
+  /** Letter spacing in em; null keeps the host's. */
+  readonly tracking: number | null;
+  /** The widest the whole document gets, padding included; null for the
+   *  full width. */
+  readonly maxWidth: number | null;
+  /** The widest a line of body text runs; null for the document's width. */
+  readonly measure: number | Length | null;
+  readonly padX: number;
+  readonly padY: number;
+  readonly headingFont: RunFont | null;
+  readonly headingColor: ThemeColor | null;
+  /** h1…h6 sizes. */
+  readonly headingSizes: readonly [number, number, number, number, number, number];
+  /** Heading letter spacing in em; null keeps the body's. */
+  readonly headingTracking: number | null;
+  /** Space under h1–h3 and under h4–h6. */
+  readonly headingGap: readonly [number, number];
+  /** A rule under h1 (a reader's title). */
+  readonly titleRule: boolean;
+  /** Space under a paragraph, list, table, code block or quote. */
+  readonly blockGap: number;
+  /** Space under a list item. */
+  readonly itemGap: number;
+  /** A list's indent (the marker sits inside it). */
+  readonly listIndent: number;
+  /** Space between list items. */
+  readonly itemSpacing: number;
+  /** A list item's line height; null keeps the body's. */
+  readonly itemLineHeight: number | null;
+  /** A callout's padding: top, right, bottom, left (the left includes a
+   *  list's marker indent). */
+  readonly calloutPad: readonly [number, number, number, number];
+}
+
+/** The desktop's document look: Help's articles. */
+export const DOCUMENT_LOOK: DocumentLook = {
+  font: "prose",
+  size: 16,
+  lineHeight: 1.55,
+  textLineHeight: null,
+  color: { token: "foreground", opacity: 1 },
+  tracking: 0,
+  // 680px of text inside 40px of padding each side.
+  maxWidth: 760,
+  measure: null,
+  padX: 40,
+  padY: 32,
+  headingFont: "workbench",
+  headingColor: { token: "accent", opacity: 1 },
+  headingSizes: [28, 22, 18, 16, 14, 13],
+  headingTracking: 0.04,
+  headingGap: [16, 12],
+  titleRule: false,
+  blockGap: 14,
+  itemGap: 4,
+  listIndent: 28,
+  itemSpacing: 4,
+  itemLineHeight: null,
+  calloutPad: [10, 14, 10, 42],
+};
+
+/** The state of a resource-keyed image (`MarkdownView.resources`). */
+export type DocumentResource =
+  | { readonly state: "ready"; readonly source: string }
+  | { readonly state: "loading" | "missing" | "hidden" };
+
+function typeface<W extends Widget>(widget: W, family: RunFont): W {
+  widget.paint({
+    typography: {
+      ...widget.state.paint.typography,
+      family,
+      ...(family === "mono" || family === "code" ? { letterSpacing: 0 } : {}),
+    },
+  });
+  return widget;
+}
+
+/** A styled document, rendered. */
+export class MarkdownView extends Box {
+  #look: DocumentLook = DOCUMENT_LOOK;
+  #document: StyledDocument = { blocks: [] };
+  #resources: ReadonlyMap<string, DocumentResource> = new Map();
+  #embed: ((key: string) => Widget | null) | null = null;
+  #embedded = new Set<Widget>();
+  /** Rebuilt images, by resource key, so a resource change patches in place. */
+  #images = new Map<string, { image: Image; frame: Box; missing: Label | null }[]>();
+
+  constructor(document?: StyledDocument) {
+    super();
+    this.flexCol().items("stretch").minW(0);
+    this.#applyLook();
+    if (document) this.document(document);
+  }
+
+  /** The document to show. */
+  document(document: StyledDocument): this {
+    this.#document = document;
+    this.#rebuild();
+    return this;
+  }
+
+  /** `document()` that follows a signal. */
+  bindDocument(document: ReadSignal<StyledDocument>): this {
+    return this.own(effect(() => this.document(document.get())));
+  }
+
+  /** Change the look; unspecified fields keep the default document look. */
+  look(look: Partial<DocumentLook>): this {
+    this.#look = { ...DOCUMENT_LOOK, ...look };
+    this.#applyLook();
+    this.#rebuild();
+    return this;
+  }
+
+  /** Resolve resource-keyed images: a ready source shows, loading and hidden
+   *  images take no space, a missing one says so. */
+  resources(resources: ReadonlyMap<string, DocumentResource>): this {
+    this.#resources = resources;
+    for (const [key, placed] of this.#images) for (const one of placed) this.#showImage(key, one);
+    return this;
+  }
+
+  /** Fill `embed` blocks: the host's widget for a key (null leaves it empty). */
+  embed(build: (key: string) => Widget | null): this {
+    this.#embed = build;
+    this.#rebuild();
+    return this;
+  }
+
+  #applyLook(): void {
+    const look = this.#look;
+    // A null field inherits the host's: clear whatever an earlier look set.
+    if (look.font) typeface(this, look.font);
+    else this.paint({ typography: { ...this.state.paint.typography, family: undefined } });
+    this.letterSpacing(look.tracking ?? "inherit");
+    this.size(look.size ?? "inherit");
+    if (look.color) this.color(look.color);
+    else this.paint({ foreground: undefined });
+    this.lineHeight(look.lineHeight).padX(look.padX).padY(look.padY);
+    if (look.maxWidth !== null) this.maxW(look.maxWidth);
+  }
+
+  #rebuild(): void {
+    // Embeds are the host's widgets: take them out before the old blocks
+    // are disposed, so a rebuild moves them rather than destroying them.
+    for (const widget of this.#embedded) widget.parent?.remove(widget);
+    this.#embedded.clear();
+    const old = this.childNodes.slice();
+    this.#images.clear();
+    this.replaceChildren(this.#body(this.#document.blocks));
+    for (const child of old) child.dispose();
+  }
+
+  /** The top level: floating images take a column on the right, beside the
+   *  blocks that follow them. (Text does not flow back under a float once
+   *  it ends — the one way this differs from a browser's float.) */
+  #body(blocks: readonly Block[]): Widget[] {
+    const first = blocks.findIndex((block) => block.kind === "image" && block.float);
+    if (first < 0) return this.#blocks(blocks, "body");
+    let end = first;
+    while (end < blocks.length) {
+      const block = blocks[end];
+      if (block.kind !== "image" || !block.float) break;
+      end++;
+    }
+    const side = new Box().flexCol().items("stretch").gap(8).flexNone().mL(16).mB(12);
+    for (const block of blocks.slice(first, end)) {
+      if (block.kind !== "image") continue;
+      side.child(this.#image(block));
+    }
+    const before = this.#blocks(blocks.slice(0, first), "body");
+    // The column's first block collapses its space with the block above.
+    const above = before.at(-1)?.state.layout.margin?.bottom ?? 0;
+    const main = new Box()
+      .flexCol()
+      .items("stretch")
+      .grow()
+      .minW(0)
+      .children(this.#blocks(blocks.slice(end), "body", false, above));
+    return [...before, new Box().flexRow().items("start").minW(0).child(main).child(side)];
+  }
+
+  /** Widgets for blocks, with block spacing. `context` says where they sit:
+   *  a tight list item's text has no space of its own. */
+  #blocks(
+    blocks: readonly Block[],
+    context: "body" | "tight" | "loose" | "quote",
+    lastItem = false,
+    spaceAbove = 0,
+  ): Widget[] {
+    const out: { widget: Widget; below: number }[] = [];
+    blocks.forEach((block, index) => {
+      const last = index === blocks.length - 1;
+      const built = this.#block(block, context);
+      if (!built) return;
+      let { widget, below } = built;
+      // Space above collapses with the space the previous block left.
+      const above =
+        block.kind === "rule"
+          ? 20
+          : block.kind === "paragraph" || block.kind === "heading"
+            ? (block.spacing?.before ?? 0)
+            : 0;
+      if (above) widget.mT(Math.max(0, above - (out.at(-1)?.below ?? spaceAbove)));
+      if (
+        (block.kind === "paragraph" || block.kind === "heading") &&
+        block.spacing?.after !== undefined
+      )
+        below = block.spacing.after;
+      if (context === "tight" && block.kind === "paragraph") below = 0;
+      // A list item's last block: its space collapses into the item's (a
+      // loose item keeps its paragraph space, except the list's last item,
+      // whose space the list itself carries). A quote's padding stops the
+      // collapse, so its last block keeps its space.
+      if (last && (context === "tight" || (context === "loose" && lastItem))) below = 0;
+      out.push({ widget, below });
+    });
+    for (const { widget, below } of out) if (below) widget.mB(below);
+    return out.map(({ widget }) => widget);
+  }
+
+  #text<W extends Widget>(widget: W, text: Run): W {
+    // A document is read and copied: its text selects (and a double-click
+    // finds the word under it).
+    widget.text(text).minW(0).wordBreak("break-word").selectable();
+    // The measure is body text's; headings run the document's width.
+    if (this.#look.measure !== null && widget.kind === "paragraph") widget.maxW(this.#look.measure);
+    return widget;
+  }
+
+  #block(block: Block, context: string): { widget: Widget; below: number } | null {
+    const look = this.#look;
+    switch (block.kind) {
+      case "paragraph": {
+        const paragraph = this.#text(new Paragraph(), block.text);
+        // A tight list item's text is the item's, at the item's line height.
+        if (look.textLineHeight !== null && context !== "tight")
+          paragraph.lineHeight(look.textLineHeight);
+        return {
+          widget: paragraph,
+          below: context === "tight" ? 0 : look.blockGap,
+        };
+      }
+      case "heading": {
+        const index = block.level - 1;
+        const heading = this.#text(new Heading(block.level), block.text)
+          .size(look.headingSizes[index])
+          .weight("bold");
+        if (look.headingTracking !== null) heading.letterSpacing(look.headingTracking);
+        if (look.headingFont) typeface(heading, look.headingFont);
+        if (look.headingColor) heading.color(look.headingColor);
+        if (block.level === 6) heading.opacity(0.8);
+        if (block.level === 1 && look.titleRule) heading.borderBottom(foregroundColor(0.2)).padB(6);
+        return { widget: heading, below: look.headingGap[block.level <= 3 ? 0 : 1] };
+      }
+      case "list": {
+        // A nested list sits 4px under its item's text and adds nothing below.
+        const nested = context === "tight" || context === "loose";
+        const list = this.#list(block);
+        if (nested) list.mT(look.itemGap);
+        return { widget: list, below: nested ? 0 : look.blockGap };
+      }
+      case "code":
+        return {
+          widget: typeface(new CodeBlock(block.text), "code")
+            .selectable()
+            .pre()
+            .size((look.size ?? 16) * 0.88)
+            // The block's own body-text line box sets the spacing (the code
+            // is smaller than the line it sits on).
+            .lineHeight({
+              unit: "px",
+              value:
+                (look.size ?? 16) * (typeof look.lineHeight === "number" ? look.lineHeight : 1.2),
+            })
+            .bg(accentColor(0.08))
+            .rounded(4)
+            .padY(12)
+            .padX(14)
+            .scrollX()
+            .minW(0),
+          below: look.blockGap,
+        };
+      case "quote": {
+        const box = new Box().flexCol().items("stretch").minW(0);
+        const children = this.#blocks(block.blocks, "quote");
+        if (block.callout) {
+          // A panel: its padding holds its content, so the last block adds
+          // no space, and a list's outer item margins sit inside it.
+          const [top, right, bottom, left] = look.calloutPad;
+          const listEdge = (index: number) =>
+            block.blocks.at(index)?.kind === "list" ? look.itemSpacing : 0;
+          box
+            .bg(accentColor(0.07))
+            .borderLeft(accentColor(0.5), 3)
+            .padT(top + listEdge(0))
+            .padR(right)
+            .padB(bottom + listEdge(-1))
+            .padL(left);
+          children.at(-1)?.mB(0);
+          // A list's markers hang in the left padding, as a list's outside
+          // markers do, so its text starts at the panel's content edge.
+          block.blocks.forEach((child, index) => {
+            if (child.kind === "list") children[index]?.mL(-look.listIndent);
+          });
+          // The measure is the panel's text width; padding sits outside it.
+          if (look.measure !== null) box.boxContent().maxW(look.measure);
+        } else {
+          box.borderLeft(accentColor(0.5), 3).padY(2).padX(16).color(foregroundColor(0.8));
+          if (look.measure !== null) box.maxW(look.measure);
+        }
+        for (const widget of children) box.child(widget);
+        return { widget: box, below: look.blockGap };
+      }
+      case "table":
+        return { widget: this.#table(block), below: look.blockGap };
+      case "rule":
+        return {
+          widget: new Box().h(0).borderTop(foregroundColor(0.2)).flexNone(),
+          below: 20,
+        };
+      case "image":
+        return { widget: this.#image(block), below: look.blockGap };
+      case "embed": {
+        const widget = this.#embed?.(block.key) ?? null;
+        if (widget) this.#embedded.add(widget);
+        return widget ? { widget, below: 0 } : null;
+      }
+    }
+  }
+
+  #list(block: Extract<Block, { kind: "list" }>): Widget {
+    const look = this.#look;
+    const list = new Box().flexCol().items("stretch").minW(0);
+    const last = block.items.length - 1;
+    block.items.forEach((item: ListItem, index) => {
+      // The marker sits in the indent, its right edge a space short of the
+      // text, like a list's outside marker. Discs and squares are shapes,
+      // centred on the first line.
+      const line =
+        (look.size ?? 16) * (typeof look.lineHeight === "number" ? look.lineHeight : 1.2);
+      // A disc is a little larger than a square at the same size.
+      const dot = Math.round((look.size ?? 16) * (block.marker === "square" ? 0.3 : 0.36));
+      const marker = new Box()
+        .flexNone()
+        .w(look.listIndent)
+        .flexRow()
+        .items("start")
+        .justify("end")
+        .padR(
+          item.checked !== undefined
+            ? 4
+            : block.ordered
+              ? 5
+              : Math.min(Math.round((look.size ?? 16) * 0.9), look.listIndent - dot),
+        );
+      if (item.checked !== undefined) {
+        marker.child(new Checkbox(undefined, item.checked).disabled());
+      } else if (block.ordered) {
+        marker.child(new Label(`${(block.start ?? 1) + index}.`).flexNone());
+      } else {
+        const shape = new Box()
+          .flexNone()
+          .w(dot)
+          .h(dot)
+          .mT(Math.round((line - dot) / 2))
+          .bg(foregroundColor());
+        if (block.marker !== "square") shape.rounded(dot);
+        marker.child(shape);
+      }
+      const body = new Box().flexCol().items("stretch").grow().minW(0);
+      const context = block.loose ? "loose" : "tight";
+      for (const widget of this.#blocks(item.blocks, context, index === last)) body.child(widget);
+      const row = new Box().flexRow().items("start").minW(0).child(marker).child(body);
+      // Space between items; a loose item's paragraph space absorbs it.
+      if (index < last && !block.loose) row.mB(look.itemSpacing);
+      if (look.itemLineHeight !== null) row.lineHeight(look.itemLineHeight);
+      list.child(row);
+    });
+    return list;
+  }
+
+  #table(block: Extract<Block, { kind: "table" }>): Widget {
+    const border = foregroundColor(0.2);
+    const cell = <W extends Widget>(widget: W, column: number): W => {
+      widget
+        .selectable()
+        .border(border)
+        .padY(5)
+        .padX(10)
+        .textAlign(block.align[column] ?? "left")
+        .lineAlign("middle");
+      return widget;
+    };
+    const head = new TableRow();
+    block.header.forEach((text, column) =>
+      head.child(
+        cell(new TableHeaderCell(), column).text(text).bg(accentColor(0.1)).weight("bold"),
+      ),
+    );
+    const body = new TableBody();
+    for (const row of block.rows) {
+      const tr = new TableRow();
+      row.forEach((text, column) => tr.child(cell(new TableCell(), column).text(text)));
+      body.child(tr);
+    }
+    return new Table()
+      .borderCollapse()
+      .size((this.#look.size ?? 16) * 0.95)
+      .alignSelf("start")
+      .child(new TableHead().child(head))
+      .child(body);
+  }
+
+  #image(block: Extract<Block, { kind: "image" }>): Widget {
+    const frame = new Box().flexCol().items("center").minW(0);
+    if (this.#look.measure !== null) frame.maxW(this.#look.measure);
+    // Sized like a document image: the border sits outside the picture.
+    const image = new Image(undefined, block.alt)
+      .boxContent()
+      .maxW("100%")
+      .border(foregroundColor(0.25))
+      .bg(foregroundColor(0.04));
+    frame.child(image);
+    if (block.caption)
+      frame.child(
+        new Label(block.caption)
+          .selectable()
+          .mT(4)
+          .size(13)
+          .italic()
+          .color(foregroundColor(0.7))
+          .textAlign("center"),
+      );
+    const missing = new Label(run("Figure not available on this disc."))
+      .mT(4)
+      .size(12)
+      .italic()
+      .color(foregroundColor(0.5))
+      .hidden();
+    frame.child(missing);
+    const placed = { image, frame, missing };
+    const list = this.#images.get(block.source) ?? [];
+    list.push(placed);
+    this.#images.set(block.source, list);
+    this.#showImage(block.source, placed);
+    if (block.float) {
+      frame.w(block.float.width).flexNone();
+      image.w("100%");
+      if (block.float.maxHeight !== undefined) image.maxH(block.float.maxHeight).fit("contain");
+    }
+    return frame;
+  }
+
+  #showImage(key: string, placed: { image: Image; frame: Box; missing: Label | null }): void {
+    const resource = this.#resources.get(key);
+    // No resource entry: the key is itself the address.
+    const source = resource ? (resource.state === "ready" ? resource.source : null) : key;
+    placed.image.source(source).hidden(source === null);
+    placed.missing?.hidden(resource?.state !== "missing");
+  }
+}

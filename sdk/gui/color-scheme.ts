@@ -1,6 +1,6 @@
 // Concrete-pixel consumers track their selected environment; widget paint uses tokens.
 import type { UiEnvironment } from "../platform/ui-environment.ts";
-import { signal, type Signal } from "./reactive.ts";
+import { signal, type Signal } from "../std/signal.ts";
 
 const schemes = new WeakMap<UiEnvironment, Signal<boolean>>();
 

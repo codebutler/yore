@@ -1,0 +1,99 @@
+name: Regenerate Wren bindings
+
+# Regenerates the committed Wren bindings (sdk/wren/generated/ and
+# docs/wren/SIGNATURES.md) from the TypeScript source after a merge, and
+# pushes a `chore:` commit back to the same branch only when the output
+# changed. `bun run typecheck` already fails a PR whose generated tree is
+# stale (build-wren-bindings --check); this job repairs the case where two
+# PRs that each passed regenerate the same file differently once both land
+# (bindings plan § 5.9, Option C).
+#
+# Branches: main, and wrench-integration while the Wrench work lands there.
+#
+# Concurrency: one job per branch. A burst of merges cancels the in-flight
+# run and starts over from the branch's latest commit.
+#
+# SECURITY: this workflow pushes to protected branches (via the write deploy
+# key below — its GITHUB_TOKEN is contents: read). It MUST stay
+# `on: push` (+ manual dispatch). Do NOT add pull_request or
+# pull_request_target — that would be a pwn-request that can push. It only
+# ever runs already-merged code. The push needs the same deploy-keys ruleset
+# bypass as rebuild-catalogs.yml; see .claude/rules/ci-workflows.md
+# § Catalog rebuild.
+#
+# No Node pin: every step is bun (the generator formats through the
+# repository's native oxfmt binary).
+
+on:
+  push:
+    branches:
+      - main
+      - wrench-integration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regenerate-wren-bindings-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  regenerate:
+    # Skip the bot's own commit so we don't spend a runner on a no-op.
+    # Folded scalar: an unquoted `chore:` in `if:` is invalid YAML.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.head_commit.message != 'chore: regenerate wren bindings'
+    runs-on: [self-hosted, linux, ARM64, lima]
+    steps:
+      # Fail fast if the deploy-key secret is missing: checkout treats an
+      # empty ssh-key as absent and silently falls back to token auth.
+      - name: Check CATALOG_DEPLOY_KEY is configured
+        env:
+          CATALOG_DEPLOY_KEY: ${{ secrets.CATALOG_DEPLOY_KEY }}
+        run: |
+          if [ -z "$CATALOG_DEPLOY_KEY" ]; then
+            echo "::error::Actions secret CATALOG_DEPLOY_KEY is not set — see .claude/rules/ci-workflows.md § Catalog rebuild."
+            exit 1
+          fi
+      - uses: actions/checkout@v4.2.2
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 1
+          ssh-key: ${{ secrets.CATALOG_DEPLOY_KEY }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: Regenerate and push if changed
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          for attempt in 1 2 3; do
+            git fetch origin "$BRANCH"
+            git reset --hard "origin/$BRANCH"
+
+            bun run build:wren-bindings
+
+            # A path add stages new classes and the removal of ones whose
+            # TypeScript went away.
+            git add sdk/wren/generated docs/wren/SIGNATURES.md
+            if git diff --cached --quiet; then
+              echo "Wren bindings already up to date."
+              exit 0
+            fi
+
+            git commit -m "chore: regenerate wren bindings"
+
+            if git push origin "HEAD:$BRANCH"; then
+              exit 0
+            fi
+            echo "Push failed (attempt ${attempt}); retrying against latest $BRANCH."
+          done
+          echo "Failed to push regenerated bindings after 3 attempts."
+          exit 1

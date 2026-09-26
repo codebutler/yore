@@ -41,7 +41,8 @@ const WORD_PROCESSOR_CSS = `
   padding: 8px 10px;
   background: rgb(var(--c-accent) / 0.06);
   border: 1px solid rgb(var(--c-accent) / 0.3);
-  font-family: 'Geist Mono', Menlo, monospace;
+  font-family: var(--font-mono);
+  letter-spacing: 0;
   font-size: 13px;
   white-space: pre-wrap;
 }

@@ -9,6 +9,7 @@
     "@codemirror/lint",
     "@codemirror/lang-markdown",
     "@codemirror/lang-html",
+    "@codemirror/lang-json",
     "@lezer/highlight",
     "@lezer/common"
   ],
@@ -46,8 +47,12 @@
     "markdownLanguage",
     "html",
     "htmlLanguage",
+    "json",
+    "jsonLanguage",
     "lineNumbers",
     "highlightActiveLineGutter",
+    "gutter",
+    "GutterMarker",
     "search",
     "searchKeymap",
     "openSearchPanel",
@@ -59,7 +64,19 @@
     "completionKeymap",
     "linter",
     "lintGutter",
-    "setDiagnostics"
+    "setDiagnostics",
+    "foldService",
+    "foldGutter",
+    "codeFolding",
+    "foldKeymap",
+    "foldAll",
+    "unfoldAll",
+    "foldedRanges",
+    "foldEffect",
+    "tooltips",
+    "StateField",
+    "StateEffect",
+    "showTooltip"
   ],
   "tsNoCheck": true
 }

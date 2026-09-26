@@ -19,7 +19,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   const open = () =>
-    page.evaluate(() => import("/js/app-registry.ts").then((registry) => registry.openApp("wine")));
+    page.evaluate(() => import("/sdk/system/apps.ts").then((registry) => registry.openApp("wine")));
   await open();
 
   let win = page.locator('.yore-window[app="wine"]');

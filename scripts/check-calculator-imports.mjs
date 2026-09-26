@@ -17,16 +17,20 @@ const vendorRoots = [
   "vendor/canvaskit/",
   "vendor/solid/",
   "vendor/tanstack-table/",
+  // Markdown → styled runs (sdk/gui/styled-text.ts): a pure string parser
+  // with no DOM or browser API, headless under bun test.
+  "vendor/marked/",
 ];
 const trusted = (name, dependency = {}) =>
   vendorRoots.some((prefix) => name.startsWith(prefix)) ||
   (dependency.typeOnly &&
-    name.startsWith("node_modules/@tanstack/table-core/") &&
-    name.endsWith(".d.ts"));
+    (name.startsWith("node_modules/@tanstack/table-core/") ||
+      name.startsWith("node_modules/marked/")) &&
+    /\.d\.(m|c)?ts$/.test(name));
 const result = inspectImportGraph({
   root: process.cwd(),
   entries: [
-    "js/apps/calc/view.ts",
+    "apps/calc/view.ts",
     "sdk/platform/renderer/skia-renderer.ts",
     "scripts/renderer/single-window-policy.ts",
   ],

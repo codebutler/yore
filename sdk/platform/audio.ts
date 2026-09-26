@@ -9,12 +9,12 @@ import type { LegacyAudioWindow } from "./types/browser.ts";
 // lib-dom types, and that layers below `js/` never import upward out of it.
 // `sdk/platform/drum-synth.ts` broke the second half of that rule the moment it
 // landed: every drum voice needs a live `AudioContext`, the only `AudioContext`
-// in the system lived in `js/audio.ts`, so the relocated file had to reach back
+// in the system lived in `sdk/system/audio.ts`, so the relocated file had to reach back
 // up (`import { getAudioCtx } from "../../js/audio.ts"`). The fix is not to move
 // drum-synth back — it is to move the audio seam DOWN so the import points
 // downward, which is what this module is.
 //
-// The split with `js/audio.ts` is **mechanism vs. policy**:
+// The split with `sdk/system/audio.ts` is **mechanism vs. policy**:
 //
 //   HERE (mechanism)  Web Audio plumbing with no product decision in it — the
 //                     context/graph lifecycle, the DOM-free readers over it
@@ -23,12 +23,12 @@ import type { LegacyAudioWindow } from "./types/browser.ts";
 //                     `createMixBus`, `createDacToneBus`, `createPcmStream`).
 //                     Nothing here reads a user preference, the bus, or storage.
 //
-//   js/audio.ts       The product decisions on top: the persisted master
+//   sdk/system/audio.ts       The product decisions on top: the persisted master
 //   (policy)          volume/mute state and its `yore.audio` bus property, the
 //                     system `beep`'s tone/envelope defaults.
 //
 // The one wire between them is `setMasterGainValue`: this module owns the gain
-// NODE, `js/audio.ts` owns the gain VALUE. It pushes the current
+// NODE, `sdk/system/audio.ts` owns the gain VALUE. It pushes the current
 // volume/mute-derived value in at module load and on every change; we hold the
 // last value pushed and apply it whenever the graph is (re)built, so a
 // `ensureAudio()` reached from a platform-only caller still comes up at the
@@ -40,7 +40,7 @@ let masterGain: GainNode | null = null;
 let analyserFFT: AnalyserNode | null = null;
 let analyserWave: AnalyserNode | null = null;
 
-// The master-gain VALUE is policy (js/audio.ts's volume × mute); we only hold
+// The master-gain VALUE is policy (sdk/system/audio.ts's volume × mute); we only hold
 // the last value it pushed so a lazily-created graph starts at the right level.
 let masterGainValue = 1;
 
@@ -92,7 +92,7 @@ export function playSystemTone(options: SystemToneOptions): void {
   }
 }
 
-/** Set the master gain (0..1). The policy layer (js/audio.ts) calls this — it
+/** Set the master gain (0..1). The policy layer (sdk/system/audio.ts) calls this — it
  *  applies immediately if the graph exists, and is remembered for whenever
  *  `ensureAudio()` next builds it. */
 export function setMasterGainValue(v: number) {
@@ -275,7 +275,7 @@ export function loadSharedWorkletModule(url: string): Promise<void> {
 
 // ── Opaque node-graph seams for DOM-free callers (#627 Phase 3) ────────────
 // AudioContext/GainNode/AudioBufferSourceNode/OscillatorNode only exist under
-// lib.dom.d.ts, not the no-DOM gate's webworker lib — so js/apps/** code
+// lib.dom.d.ts, not the no-DOM gate's webworker lib — so apps/** code
 // (Machines' qemu/v86 audio bridges) can't name them directly. These two
 // factories hold the real Web Audio node graph in here and hand back a
 // narrow, plain-data surface instead.

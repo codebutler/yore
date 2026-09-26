@@ -1,0 +1,63 @@
+// sdk/lib/sh/internal/ash/desktop.js — the terminal's desktop handoff: the `desktop`
+// dependency injected into the shared host-command registry
+// (sdk/system/commands.js). `open` / `quit` go through the app registry (never a
+// cross-app import); the `mount` / `umount` verbs go through the mounter
+// catalog (sdk/system/files/internal/mounters.js) — the same dispatch the icon menu's Eject
+// uses, so the shell discovers volume types instead of hard-coding them.
+// v1 `open` handles app ids; path-opening is a follow-up.
+
+import { openApp, quitApp, APPS } from "../../../../system/apps.ts";
+import { listMounts, isEjectable, stat } from "../../../../system/files.ts";
+import {
+  listMounters,
+  mountByType,
+  mountEntry,
+  ejectVolume,
+  type VfsFileLike,
+} from "../../../../system/files/internal/mounters.ts";
+
+export const desktop = {
+  async open(target: string | number) {
+    if ((APPS as Record<string | number, unknown>)[target]) return openApp(target as string);
+    throw new Error(`${target}: not an app`);
+  },
+  async quit(target: string | number) {
+    if ((APPS as Record<string | number, unknown>)[target]) return quitApp(target as string);
+    throw new Error(`${target}: not running`);
+  },
+
+  // ── `mount` / `umount` handoffs ────────────────────────────────────
+  // Thin passthroughs to the mounter catalog; the individual mount
+  // services still load lazily (the catalog holds import thunks).
+
+  async listMounts() {
+    return listMounts().map((m) => ({ ...m, removable: isEjectable(m.path) }));
+  },
+
+  // Available volume types (usage metadata for the mount command).
+  async listMounters() {
+    return listMounters();
+  },
+
+  // Picker-style mount by type name (`mount host`). Volume path, null
+  // on cancel, undefined when `type` isn't a device-style mounter.
+  async mountType(type: string) {
+    return mountByType(type);
+  },
+
+  // Mount a file entry by absolute VFS path with whichever mounter
+  // claims it → the volume's mount path.
+  async mountPath(absPath: string) {
+    const entry = await stat(absPath);
+    if (!entry) throw new Error(`${absPath}: no such file`);
+    if (entry.type === "folder") throw new Error(`${absPath}: is a folder`);
+    // stat(absPath) resolved a concrete file, so `path` is present — the loose
+    // FileEntry types it optional; narrow to the mounter's VfsFileLike.
+    return mountEntry(entry as VfsFileLike);
+  },
+
+  // Eject a removable volume by mount path, whatever its type.
+  async unmount(path: string) {
+    return ejectVolume(path);
+  },
+};

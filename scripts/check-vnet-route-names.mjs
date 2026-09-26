@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const repoRoot = new URL("..", import.meta.url).pathname;
-const roots = ["js/net-fs/overlay.ts", "js/vnet"];
+const roots = ["sdk/system/neighbors/internal/overlay.ts", "sdk/system/vnet/internal"];
 
 function collect(path, out) {
   const stat = statSync(path);

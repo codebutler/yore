@@ -20,10 +20,18 @@
 //   gcc -m32 -static -Os -o scripts/e2e/.cache/pcctl vendor/qemu/guest/pcctl.c
 //   gcc -m32 -static -Os -o scripts/e2e/.cache/vmmouse-enable scripts/e2e/vmmouse-enable.c
 //
+// Every wait is on a real signal, not a fixed window: a retried idempotent
+// handshake proves the shell is live, staging and the run each report
+// completion through a done-file over 9p, and the pointer is moved until the
+// host has actually gone seamless and the guest has finished reading. (The
+// old fixed 9 s wiggle started when the command was typed; on a slow host the
+// guest was still copying its binaries over 9p when it ended — #1132.)
+//
 // Usage: node scripts/e2e/v86-mouse-abs.mjs [port]   (dev-server.py already up)
 
 import { chromium } from "playwright";
 import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
+import { guestConsole } from "./lib/guest-console.mjs";
 import { existsSync, readFileSync } from "fs";
 
 const PORT = process.argv[2] || "8938";
@@ -95,20 +103,26 @@ await nukeTips();
 // clipboard (the NIC-free channel proven in #708) so the host can assert it.
 await page.evaluate(
   async ({ pcctl, vmmouse }) => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
     await vfs.write("/Home/pcctl", { blob: new Blob([bytes(pcctl)]) });
     await vfs.write("/Home/vmmouse-enable", { blob: new Blob([bytes(vmmouse)]) });
-    const script = [
-      "cp /mnt/Home/pcctl /tmp/pcctl && chmod +x /tmp/pcctl",
-      "cp /mnt/Home/vmmouse-enable /tmp/vm && chmod +x /tmp/vm",
-      // vm enables vmmouse (→ host goes seamless) then polls ~8s for a packet,
-      // writing the latest "x y buttons" it reads to /tmp/absxy.txt.
-      "/tmp/vm /tmp/absxy.txt",
-      '/tmp/pcctl clipset "MOUSEABS $(cat /tmp/absxy.txt 2>/dev/null)"',
-      "echo MOUSEABS-DONE",
-    ].join("\n");
-    await vfs.write("/Home/mabs.sh", { body: script });
+    await vfs.write("/Home/mabs-stage.sh", {
+      body: [
+        "cp /mnt/Home/pcctl /tmp/pcctl && chmod +x /tmp/pcctl",
+        "cp /mnt/Home/vmmouse-enable /tmp/vm && chmod +x /tmp/vm",
+        "echo $? > /mnt/Home/mabs.staged",
+      ].join("\n"),
+    });
+    await vfs.write("/Home/mabs.sh", {
+      body: [
+        // vm enables vmmouse (→ host goes seamless) then polls ~8s for a
+        // packet, writing the latest "x y buttons" it reads to /tmp/absxy.txt.
+        "/tmp/vm /tmp/absxy.txt",
+        '/tmp/pcctl clipset "MOUSEABS $(cat /tmp/absxy.txt 2>/dev/null)"',
+        "echo $? > /mnt/Home/mabs.done",
+      ].join("\n"),
+    });
   },
   { pcctl: pcctlB64, vmmouse: vmmouseB64 },
 );
@@ -116,7 +130,7 @@ console.log("pcctl + vmmouse-enable + run script staged in /Home");
 
 // Boot buildroot6 (ctlVsock: true) via the real backend.
 await page.evaluate(async (imageUrl) => {
-  const { v86Backend } = await import("/js/apps/machines/backends/v86.ts");
+  const { v86Backend } = await import("/apps/machines/backends/v86.ts");
   const orig = v86Backend.catalog.bind(v86Backend);
   v86Backend.catalog = () =>
     orig().map((p) =>
@@ -124,9 +138,9 @@ await page.evaluate(async (imageUrl) => {
         ? { ...p, config: { ...p.config, bzimage: { url: imageUrl, async: false } } }
         : p,
     );
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({ name: "E2E MouseAbs", backendId: "v86", profileId: "buildroot6" });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 }, localImage);
 await nukeTips();
@@ -175,28 +189,7 @@ await page.evaluate(() => {
   window.__vmCanvas.focus();
 });
 
-// Type the run script (the #708 keyboard-char-drop trap: keep the typed surface
-// to one short, idempotent line — the assertion-critical bytes ride 9p + vsock).
-const SHIFTED = {
-  "|": "Backslash",
-  '"': "Quote",
-  $: "Digit4",
-  "&": "Digit7",
-  "(": "Digit9",
-  ")": "Digit0",
-};
-async function guestType(s) {
-  for (const ch of s) {
-    if (/[A-Z]/.test(ch)) await page.keyboard.press(`Shift+Key${ch}`);
-    else if (SHIFTED[ch]) await page.keyboard.press(`Shift+${SHIFTED[ch]}`);
-    else if (ch === "/") await page.keyboard.press("Slash");
-    else if (ch === ".") await page.keyboard.press("Period");
-    else await page.keyboard.press(ch === " " ? "Space" : ch);
-    await page.waitForTimeout(30);
-  }
-}
-await page.keyboard.press("Enter"); // wake the prompt
-await page.waitForTimeout(500);
+const guest = guestConsole(page);
 
 // Where is the VM canvas on screen? (Recomputed fresh inside the loop — the
 // console canvas can resize/reposition as the guest settles.)
@@ -206,46 +199,39 @@ const canvasCentre = () =>
     return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
   });
 
+// Readiness: an idempotent command whose result reaches the host over 9p, the
+// only thing typed more than once (lib/guest-console.mjs).
+if (!(await guest.waitForShell("mabs-ready.txt")))
+  fail("the guest shell never wrote /Home/mabs-ready.txt (not ready)");
+await guest.line("sh /mnt/Home/mabs-stage.sh");
+const staged = await guest.waitForHostFile("/Home/mabs.staged", 120_000);
+if (staged !== "0") fail(`staging the guest clients failed (mabs.staged = ${staged})`);
+console.log("guest shell ready; clients staged");
+
+// Run it, and move the pointer over the canvas centre until the host has gone
+// seamless AND the guest has finished its read (vm polls ~8 s after enabling).
 let cursorNone = false;
-let clip = "";
-for (let attempt = 0; attempt < 3 && !(cursorNone && /MOUSEABS \d/.test(clip)); attempt++) {
-  await page.evaluate(() => {
-    window.__vmWin.classList.add("active");
-    window.__vmCanvas.focus();
-  });
-  await guestType("sh /mnt/Home/mabs.sh");
-  await page.keyboard.press("Enter");
-
-  // While vmmouse-enable polls (~8s), the guest's REQUEST_ABSOLUTE flips the
-  // host into seamless mode; jiggle the host pointer over the canvas centre so
-  // an absolute packet reaches the guest-readable queue.
-  const moveDeadline = Date.now() + 9000;
-  let step = 0;
-  while (Date.now() < moveDeadline) {
-    // Recompute the centre each move (the canvas may have resized) and add a
-    // small oscillation so successive moves are distinct positions (the device
-    // coalesces identical ones).
-    const c = await canvasCentre();
-    const dx = (step % 2 === 0 ? 1 : -1) * 6;
-    await page.mouse.move(c.cx + dx, c.cy + dx, { steps: 2 });
-    if (!cursorNone)
-      cursorNone = await page.evaluate(
-        // Computed, not inline: the toolkit applies cursors through its own
-        // style pipeline, so `style.cursor` is empty even when the cursor is hidden.
-        () => getComputedStyle(window.__vmCanvas).cursor === "none",
-      );
-    step++;
-    await page.waitForTimeout(250);
-  }
-  // The script's final clipset lands the read-back coordinate on the host.
-  const clipDeadline = Date.now() + 8000;
-  while (Date.now() < clipDeadline) {
-    clip = await page.evaluate(async () => (await import("/js/clipboard.ts")).getClipboardText());
-    if (/MOUSEABS \d/.test(clip)) break;
-    await page.waitForTimeout(1000);
-  }
+let done = null;
+await guest.line("sh /mnt/Home/mabs.sh");
+for (let step = 0, end = Date.now() + 120_000; Date.now() < end; step++) {
+  // Recompute the centre each move (the canvas may have resized) and
+  // oscillate, since the device coalesces identical positions.
+  const c = await canvasCentre();
+  const dx = (step % 2 === 0 ? 1 : -1) * 6;
+  await page.mouse.move(c.cx + dx, c.cy + dx, { steps: 2 });
+  if (!cursorNone)
+    cursorNone = await page.evaluate(
+      // Computed, not inline: the toolkit applies cursors through its own
+      // style pipeline, so `style.cursor` is empty even when the cursor is hidden.
+      () => getComputedStyle(window.__vmCanvas).cursor === "none",
+    );
+  if (step % 4 === 0 && (done = await guest.hostFile("/Home/mabs.done")) !== null) break;
+  await page.waitForTimeout(250);
 }
-
+if (done === null) fail("mabs.sh never finished (no /Home/mabs.done)");
+const clip = await page.evaluate(async () =>
+  (await import("/sdk/system/clipboard.ts")).getClipboardText(),
+);
 const canvas = page.locator('.yore-window[app="machines"] canvas').last();
 await canvas.screenshot({ path: `${SHOT_DIR}/v86-mouse-abs-verified.png` });
 console.log(`mouseDebug tail: ${JSON.stringify(mouseLogs.slice(-4))}`);
@@ -273,8 +259,16 @@ console.log(`OK: host pointer → guest-readable absolute queue → (${x}, ${y})
 
 // Clean up staged files.
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
-  for (const f of ["/Home/pcctl", "/Home/vmmouse-enable", "/Home/mabs.sh"])
+  const vfs = await import("/sdk/system/files.ts");
+  for (const f of [
+    "/Home/pcctl",
+    "/Home/vmmouse-enable",
+    "/Home/mabs-stage.sh",
+    "/Home/mabs.sh",
+    "/Home/mabs-ready.txt",
+    "/Home/mabs.staged",
+    "/Home/mabs.done",
+  ])
     await vfs.remove(f).catch(() => {});
 });
 console.log(

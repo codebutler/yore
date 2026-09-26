@@ -1,5 +1,11 @@
 export const CORE_FONT_FACES = {
   vt323: { id: "core-vt323", family: "VT323", path: "fonts/gf-22.woff2", probe: "gyp" },
+  krypton: {
+    id: "core-monaspace-krypton",
+    family: "Monaspace Krypton",
+    path: "fonts/MonaspaceKryptonVar.woff2",
+    probe: "{}=>",
+  },
   bitcount: {
     id: "core-bitcount",
     family: "Bitcount Single Ink",
@@ -17,7 +23,7 @@ export const CORE_FONT_FACES = {
 /** Core stacks mirrored by css/fonts.css; hosts load each unique face once. */
 export const CORE_FONT_ASSETS = {
   ui: [CORE_FONT_FACES.vt323, CORE_FONT_FACES.symbols],
-  mono: [CORE_FONT_FACES.vt323, CORE_FONT_FACES.symbols],
+  mono: [CORE_FONT_FACES.krypton, CORE_FONT_FACES.symbols],
   display: [CORE_FONT_FACES.bitcount, CORE_FONT_FACES.vt323, CORE_FONT_FACES.symbols],
 } as const;
 
@@ -31,6 +37,15 @@ export type LoadedCoreFonts = NativeFontAssets<CoreFontRole>;
 export function coreFontStackNames(role: CoreFontRole): string {
   return CORE_FONT_ASSETS[role].map(({ family }) => `'${family}'`).join(",");
 }
+
+/** The system monospace stack: code editors, terminals, consoles, tables.
+ * css/tokens.css mirrors it as `--font-mono` for stylesheet text; this
+ * constant is for the places a CSS variable cannot reach (canvas `font`,
+ * xterm/Ghostty options, `document.fonts.load`). */
+export const MONO_FONT_STACK = `${coreFontStackNames("mono")},ui-monospace,monospace`;
+
+/** Terminal cell size in CSS px (xterm.js and Ghostty). */
+export const TERMINAL_FONT_SIZE = 14;
 
 /** Test/embedding adapter for hosts that intentionally provide one face per role. */
 export function singleFaceFontAssets<Family extends string>(

@@ -1,0 +1,34 @@
+// The seam a window built in code goes through to reach the desktop.
+// `Window.show()` lives in sdk/gui, which cannot mount a window (the window
+// system is sdk/system's); the system installs the presenter at load
+// (sdk/system/windows/mount.ts), the way a DockLayout's float host is
+// supplied by the shell. One per desktop, like the window system itself.
+
+import type { Window } from "./widgets/window.ts";
+
+/** What a window asks for when it is shown the first time. */
+export interface WindowShowRequest {
+  /** The window of the program it belongs to (a script's own); null: none. */
+  readonly owner: Window | null;
+  /** Its title, as set before it was shown. */
+  readonly title: string;
+  /** Its body's size, as set before it was shown; null: the default. */
+  readonly bodySize: { readonly width: number; readonly height: number } | null;
+}
+
+export interface WindowPresenter {
+  /** Put `win` on the desktop (asynchronously) and show it. */
+  present(win: Window, request: WindowShowRequest): void;
+}
+
+let presenter: WindowPresenter | null = null;
+
+/** Install the desktop's presenter (the window system does, once). */
+export function setWindowPresenter(value: WindowPresenter): void {
+  presenter = value;
+}
+
+/** The desktop's presenter, or null where there is no desktop (a test). */
+export function windowPresenter(): WindowPresenter | null {
+  return presenter;
+}

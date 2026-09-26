@@ -1,0 +1,664 @@
+// Sheet application policy. The grid itself is provided by the public Sheet
+// widget; this module owns formulas, persistence, history, collaboration, and
+// application-shaped image records. No app DOM or renderer internals leak here.
+
+import {
+  Sheet,
+  type Input,
+  type SheetImageAction,
+  type SheetPosition,
+  type SheetSelection,
+} from "../../sdk/gui/toolkit.ts";
+import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
+import { createHistory } from "../../sdk/lib/history.ts";
+import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
+import { readById, writeById, isWritablePath } from "../../sdk/system/files.ts";
+import { notify } from "../../sdk/system/notify.ts";
+import { recalc } from "./formula.ts";
+import type { SheetViewHandle } from "./view.ts";
+import {
+  applyStructureEdit,
+  structureEditLabel,
+  structureShortcut,
+  STRUCTURE_COMMANDS,
+  type SheetAxis,
+  type SheetStructureKind,
+} from "./structure.ts";
+import {
+  cellRef,
+  colLetter,
+  normalizeState,
+  emptyBody,
+  emptyBodyJson,
+  summarize,
+  DEFAULT_COL_WIDTH,
+  DEFAULT_ROW_HEIGHT,
+  MIN_COL_WIDTH,
+  MIN_ROW_HEIGHT,
+  SAVE_DEBOUNCE_MS,
+  UNDO_MAX,
+  type SheetState,
+  type SheetCell,
+} from "./sheet-model.ts";
+import {
+  mapSheetImages,
+  insertClipart,
+  insertFancyText,
+  editFancyTextById,
+} from "./sheet-images.ts";
+import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
+
+export interface SheetWin extends DocWin {}
+
+export interface SheetShareModule {
+  isSharing(entry: SheetEntry): boolean;
+  pushLocal(entry: SheetEntry): void;
+  stopSharing(entry: SheetEntry): unknown;
+}
+
+export interface SheetShareInfo {
+  open(): void;
+  toggle(): void;
+  update(s: unknown): void;
+  close(): void;
+}
+
+export interface SheetEntry {
+  win: SheetWin;
+  view: SheetViewHandle;
+  driver: SheetDriver | null;
+  id: string | null;
+  path: string | null;
+  history: ReturnType<typeof createHistory> | null;
+  saveTimer: ReturnType<typeof setTimeout> | null;
+  writable: boolean;
+  isPeer: boolean;
+  shareMod: SheetShareModule | null;
+  shareInfo: SheetShareInfo | null;
+  unfollow: (() => void) | null;
+  state: SheetState;
+  active: { col: number; row: number };
+  selection: { startCol: number; startRow: number; endCol: number; endRow: number } | null;
+  selectedImageId: string | null;
+  scheduleSave: () => void;
+  recordHistory: () => void;
+  applyCollab: () => void;
+}
+
+export const sheetWindowInstanceKey = createWindowInstanceKey<SheetEntry>("sheet");
+
+export interface SheetDriver {
+  ready: Promise<void>;
+  applyStyle(cmd: string): void;
+  applyFmt(fmt: string): void;
+  /** Insert/delete as many rows or columns as the selection spans, at it. */
+  editStructure(axis: SheetAxis, kind: SheetStructureKind): void;
+  insertClipart(): void;
+  insertFancyText(): void;
+  flushSave(): Promise<unknown> | void;
+  scheduleSave(): void;
+  applyWritability(): void;
+  setPeerEditable(editable: boolean): void;
+  revert(): Promise<void>;
+  loadInto(): Promise<void>;
+  focus(): void;
+  syncHistory(): void;
+  dispose(): void;
+  applyCollab(): void;
+}
+
+// History panel step names for the toolbar's style toggles and image edits.
+const STYLE_LABELS: Record<string, string> = {
+  bold: "Bold",
+  italic: "Italic",
+  alignLeft: "Align Left",
+  alignCenter: "Align Center",
+  alignRight: "Align Right",
+};
+const IMAGE_ACTION_LABELS: Record<"move" | "resize" | "delete", string> = {
+  move: "Move image",
+  resize: "Resize image",
+  delete: "Delete image",
+};
+
+function selectionFor(entry: SheetEntry): SheetSelection | null {
+  const s = entry.selection;
+  return s
+    ? { start: { col: s.startCol, row: s.startRow }, end: { col: s.endCol, row: s.endRow } }
+    : null;
+}
+
+function positionOf(entry: SheetEntry): SheetPosition {
+  return { col: entry.active.col, row: entry.active.row };
+}
+
+function documentFor(state: SheetState, images: Awaited<ReturnType<typeof mapSheetImages>>) {
+  return {
+    version: state.version,
+    cells: state.cells,
+    cols: state.cols,
+    rows: state.rows,
+    images,
+  };
+}
+
+export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntry): SheetDriver {
+  let syncSerial = 0;
+  let disposed = false;
+
+  async function syncSurface(): Promise<void> {
+    const serial = ++syncSerial;
+    const images = await mapSheetImages(entry.state.images);
+    if (disposed || serial !== syncSerial) return;
+    sheet.document(documentFor(entry.state, images));
+    sheet.activeCell(positionOf(entry));
+    sheet.selection(selectionFor(entry));
+    sheet.selectedImage(entry.selectedImageId);
+    sheet.editable(entry.writable);
+  }
+
+  function syncToolbar(): void {
+    const cell = entry.state.cells[cellRef(entry.active.col, entry.active.row)] || {};
+    const ids = new Set<string>();
+    if (cell.bold) ids.add("bold");
+    if (cell.italic) ids.add("italic");
+    if (cell.align) ids.add("align" + cell.align[0].toUpperCase() + cell.align.slice(1));
+    if (cell.fmt) ids.add("fmt:" + cell.fmt);
+    entry.view.setCellRef(cellRef(entry.active.col, entry.active.row));
+    entry.view.setActiveButtons(ids);
+    formula.setValue(cell.f != null ? cell.f : cell.v == null ? "" : String(cell.v));
+  }
+
+  function updateStatus(): void {
+    entry.view.setStatus(summarize(entry.state), entry.path || "");
+    syncToolbar();
+  }
+
+  function activeRange() {
+    const s = entry.selection;
+    if (!s)
+      return {
+        c0: entry.active.col,
+        c1: entry.active.col,
+        r0: entry.active.row,
+        r1: entry.active.row,
+      };
+    return {
+      c0: Math.min(s.startCol, s.endCol),
+      c1: Math.max(s.startCol, s.endCol),
+      r0: Math.min(s.startRow, s.endRow),
+      r1: Math.max(s.startRow, s.endRow),
+    };
+  }
+
+  function eachSelected(run: (col: number, row: number) => void): void {
+    const range = activeRange();
+    for (let row = range.r0; row <= range.r1; row++) {
+      for (let col = range.c0; col <= range.c1; col++) run(col, row);
+    }
+  }
+
+  // "B3", or "B3:C5" for a range — the History panel's step names.
+  function rangeRef(c0: number, r0: number, c1: number, r1: number): string {
+    const a = cellRef(c0, r0);
+    return c0 === c1 && r0 === r1 ? a : `${a}:${cellRef(c1, r1)}`;
+  }
+  function selectedRef(): string {
+    const r = activeRange();
+    return rangeRef(r.c0, r.r0, r.c1, r.r1);
+  }
+
+  function setCellValue(col: number, row: number, rawText: string): void {
+    if (!entry.writable) return;
+    const ref = cellRef(col, row);
+    const trimmed = String(rawText ?? "").trim();
+    const existing = entry.state.cells[ref];
+    const same =
+      (trimmed === "" && !existing) ||
+      (!!existing &&
+        (existing.f === trimmed || (existing.f == null && String(existing.v ?? "") === trimmed)));
+    if (!same) entry.history?.record(`${trimmed ? "Edit" : "Clear"} ${ref}`);
+    if (!trimmed) delete entry.state.cells[ref];
+    else if (trimmed.startsWith("=")) entry.state.cells[ref] = { ...existing, f: trimmed, v: 0 };
+    else {
+      const numeric = /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(trimmed);
+      const next: SheetCell = { ...existing, v: numeric ? Number(trimmed) : trimmed };
+      delete next.f;
+      entry.state.cells[ref] = next;
+    }
+    try {
+      recalc(entry.state);
+    } catch (err) {
+      console.error("[sheet] recalc failed:", err);
+    }
+    void syncSurface();
+    scheduleSave();
+    updateStatus();
+  }
+
+  function clearCells(): void {
+    if (!entry.writable) return;
+    let changed = false;
+    const refs: string[] = [];
+    eachSelected((col, row) => {
+      const ref = cellRef(col, row);
+      if (entry.state.cells[ref]) {
+        refs.push(ref);
+        changed = true;
+      }
+    });
+    if (!changed) return;
+    entry.history?.record(`Clear ${selectedRef()}`);
+    for (const ref of refs) delete entry.state.cells[ref];
+    try {
+      recalc(entry.state);
+    } catch {
+      // Preserve malformed formula display.
+    }
+    void syncSurface();
+    scheduleSave();
+    updateStatus();
+  }
+
+  function fillCells(source: SheetPosition, selection: SheetSelection): void {
+    if (!entry.writable) return;
+    const c0 = Math.min(selection.start.col, selection.end.col);
+    const c1 = Math.max(selection.start.col, selection.end.col);
+    const r0 = Math.min(selection.start.row, selection.end.row);
+    const r1 = Math.max(selection.start.row, selection.end.row);
+    const sourceCell = entry.state.cells[cellRef(source.col, source.row)];
+    entry.history?.record(`Fill ${rangeRef(c0, r0, c1, r1)}`);
+    for (let row = r0; row <= r1; row++) {
+      for (let col = c0; col <= c1; col++) {
+        if (col === source.col && row === source.row) continue;
+        const ref = cellRef(col, row);
+        if (sourceCell == null) delete entry.state.cells[ref];
+        else entry.state.cells[ref] = { ...sourceCell };
+      }
+    }
+    try {
+      recalc(entry.state);
+    } catch {
+      // Preserve malformed formula display.
+    }
+    void syncSurface();
+    scheduleSave();
+    updateStatus();
+  }
+
+  function applyCellMutation(label: string, fn: (cell: SheetCell) => void): void {
+    if (!entry.writable) return;
+    entry.history?.record(label);
+    eachSelected((col, row) => {
+      const ref = cellRef(col, row);
+      const cell = { ...entry.state.cells[ref] };
+      fn(cell);
+      const record = cell as Record<string, unknown>;
+      for (const key of Object.keys(record)) if (record[key] === undefined) delete record[key];
+      if (Object.keys(cell).length) entry.state.cells[ref] = cell;
+      else delete entry.state.cells[ref];
+    });
+    void syncSurface();
+    scheduleSave();
+    syncToolbar();
+  }
+
+  function applyStyle(cmd: string): void {
+    const mutators: Record<string, (cell: SheetCell) => void> = {
+      bold: (cell) => {
+        cell.bold = !cell.bold;
+      },
+      italic: (cell) => {
+        cell.italic = !cell.italic;
+      },
+      alignLeft: (cell) => {
+        cell.align = cell.align === "left" ? undefined : "left";
+      },
+      alignCenter: (cell) => {
+        cell.align = cell.align === "center" ? undefined : "center";
+      },
+      alignRight: (cell) => {
+        cell.align = cell.align === "right" ? undefined : "right";
+      },
+    };
+    if (mutators[cmd]) applyCellMutation(STYLE_LABELS[cmd] ?? cmd, mutators[cmd]);
+  }
+
+  function applyFmt(fmt: string): void {
+    applyCellMutation(`Format ${fmt}`, (cell) => {
+      cell.fmt = cell.fmt === fmt ? undefined : (fmt as SheetCell["fmt"]);
+    });
+  }
+
+  // Insert above/left of the selection, or delete the rows/columns it spans —
+  // as many as it covers. One history step; a refused insert changes nothing.
+  function editStructure(axis: SheetAxis, kind: SheetStructureKind): void {
+    if (!entry.writable) return;
+    const range = activeRange();
+    const edit = {
+      axis,
+      kind,
+      at: axis === "row" ? range.r0 : range.c0,
+      count: axis === "row" ? range.r1 - range.r0 + 1 : range.c1 - range.c0 + 1,
+    };
+    const result = applyStructureEdit(entry.state, edit);
+    if (!result.ok) {
+      notify(
+        `There is no room to insert ${axis === "row" ? "rows" : "columns"}: it would push data off the sheet.`,
+        { title: "Sheet", timeout: 5000 },
+      );
+      return;
+    }
+    entry.history?.record(structureEditLabel(edit));
+    entry.state = result.state;
+    if (!entry.state.images.some((image) => image.id === entry.selectedImageId)) {
+      entry.selectedImageId = null;
+    }
+    try {
+      recalc(entry.state);
+    } catch {
+      // Preserve malformed formula display.
+    }
+    void syncSurface();
+    scheduleSave();
+    updateStatus();
+  }
+
+  function contextMenuItems(): MenuItem[] {
+    const range = activeRange();
+    const rows = range.r1 - range.r0 + 1;
+    const cols = range.c1 - range.c0 + 1;
+    const locked = !entry.writable;
+    const history = entry.history;
+    const plural = (n: number, one: string) => (n === 1 ? one : `${n} ${one}s`);
+    return [
+      {
+        label: "Undo",
+        iconName: "undo",
+        shortcut: "Ctrl+Z",
+        disabled: locked || !history?.isEnabled() || !history.canUndo(),
+        action: () => history?.undo(),
+      },
+      {
+        label: "Redo",
+        iconName: "redo",
+        shortcut: "Ctrl+Y",
+        disabled: locked || !history?.isEnabled() || !history.canRedo(),
+        action: () => history?.redo(),
+      },
+      { separator: true },
+      ...STRUCTURE_COMMANDS.map(({ axis, kind, icon: iconName, shortcut }) => ({
+        label:
+          kind === "insert"
+            ? axis === "row"
+              ? `Insert ${plural(rows, "row")} above`
+              : `Insert ${plural(cols, "column")} left`
+            : `Delete ${plural(axis === "row" ? rows : cols, axis === "row" ? "row" : "column")}`,
+        iconName,
+        shortcut,
+        disabled: locked,
+        action: () => editStructure(axis, kind),
+      })),
+      { separator: true },
+      {
+        label: "Clear contents",
+        iconName: "close",
+        shortcut: "Del",
+        disabled: locked,
+        action: () => clearCells(),
+      },
+    ];
+  }
+
+  function applyImageAction(action: SheetImageAction): void {
+    if (action.type === "select") {
+      entry.selectedImageId = action.imageId;
+      return;
+    }
+    if (!entry.writable) return;
+    if (action.type === "edit-request") {
+      void editFancyTextById(entry.state.images, action.imageId, entry.win).then((images) => {
+        if (!images || disposed) return;
+        entry.history?.record("Edit Fancy Text");
+        entry.state.images = images;
+        void syncSurface();
+        scheduleSave();
+      });
+      return;
+    }
+    const index = entry.state.images.findIndex((image) => image.id === action.imageId);
+    if (index < 0) return;
+    entry.history?.record(IMAGE_ACTION_LABELS[action.type]);
+    const image = entry.state.images[index];
+    if (action.type === "delete") {
+      entry.state.images.splice(index, 1);
+      entry.selectedImageId = null;
+    } else if (action.type === "move") image.anchor = { ...image.anchor, ...action.anchor };
+    else if (action.type === "resize") {
+      image.anchor = { ...image.anchor, ...action.anchor };
+      image.w = action.w;
+      image.h = action.h;
+    }
+    void syncSurface();
+    scheduleSave();
+  }
+
+  function serializeBody(): string {
+    return JSON.stringify(entry.state);
+  }
+
+  function restore(snapshot: string): void {
+    try {
+      entry.state = normalizeState(JSON.parse(snapshot));
+      recalc(entry.state);
+    } catch (err) {
+      console.error("[sheet] restore failed:", err);
+      return;
+    }
+    entry.selectedImageId = null;
+    void syncSurface();
+    updateStatus();
+    scheduleSave();
+  }
+
+  async function loadInto(): Promise<void> {
+    try {
+      const rec = await readById(entry.id!);
+      entry.state = normalizeState(JSON.parse(rec?.body || emptyBodyJson()));
+    } catch (err) {
+      console.error("[sheet] body parse failed:", err);
+      entry.state = emptyBody();
+    }
+    try {
+      recalc(entry.state);
+    } catch (err) {
+      console.error("[sheet] recalc on load failed:", err);
+    }
+  }
+
+  function flushSave(): Promise<unknown> | void {
+    if (entry.saveTimer) {
+      clearTimeout(entry.saveTimer);
+      entry.saveTimer = null;
+    }
+    if (!entry.id || !entry.writable) return;
+    return writeById(
+      entry.id,
+      { type: "sheet", creator: "sheet", body: serializeBody() },
+      { window: entry.win },
+    ).catch((err: { code?: string } | null) => {
+      const label = entry.path ? entry.path.slice(entry.path.lastIndexOf("/") + 1) : "Sheet";
+      notify(
+        err?.code === "EROFS"
+          ? `"${label}" is read-only — changes not saved.`
+          : `Could not save "${label}".`,
+        { title: "Sheet", timeout: 5000 },
+      );
+    });
+  }
+
+  function scheduleSave(): void {
+    if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
+    if (!entry.isPeer) markDocumentEdited(entry.win);
+    if (entry.saveTimer) clearTimeout(entry.saveTimer);
+    entry.saveTimer = setTimeout(() => flushSave(), SAVE_DEBOUNCE_MS);
+  }
+
+  function applyWritability(): void {
+    entry.writable = entry.path ? isWritablePath(entry.path) : false;
+    entry.view.setBanner(entry.writable ? null : "Read only — this file lives on another machine.");
+    entry.view.setEnabled(entry.writable);
+    formula.readOnly(!entry.writable);
+    sheet.editable(entry.writable);
+  }
+
+  function setPeerEditable(editable: boolean): void {
+    entry.writable = editable;
+    entry.view.setEnabled(editable);
+    formula.readOnly(!editable);
+    sheet.editable(editable);
+  }
+
+  sheet.onSelectionChange((change) => {
+    entry.active = { col: change.active.col, row: change.active.row };
+    entry.selection = change.selection
+      ? {
+          startCol: change.selection.start.col,
+          startRow: change.selection.start.row,
+          endCol: change.selection.end.col,
+          endRow: change.selection.end.row,
+        }
+      : null;
+    // The classic surface refreshed only the cell reference, formula value,
+    // and toolbar state when selection moved. Keep the status text on its
+    // existing mutation-driven cadence as well.
+    syncToolbar();
+  });
+  sheet.onHistory((action) => {
+    if (!entry.history?.isEnabled()) return false;
+    if (action.type === "undo") entry.history.undo();
+    else entry.history.redo();
+    return true;
+  });
+  sheet.onCellCommit((commit) =>
+    setCellValue(commit.position.col, commit.position.row, commit.text),
+  );
+  sheet.onCellResize((resize) => {
+    if (!entry.writable) return;
+    entry.history?.record(
+      resize.axis === "column"
+        ? `Resize column ${colLetter(resize.index)}`
+        : `Resize row ${resize.index + 1}`,
+    );
+    if (resize.axis === "column") {
+      const letter = colLetter(resize.index);
+      if (resize.size === DEFAULT_COL_WIDTH) delete entry.state.cols[letter];
+      else entry.state.cols[letter] = Math.max(MIN_COL_WIDTH, resize.size);
+    } else {
+      const key = String(resize.index);
+      if (resize.size === DEFAULT_ROW_HEIGHT) delete entry.state.rows[key];
+      else entry.state.rows[key] = Math.max(MIN_ROW_HEIGHT, resize.size);
+    }
+    void syncSurface();
+    scheduleSave();
+  });
+  sheet.onRightClick((sample) => {
+    openContextMenu(sample.x, sample.y, contextMenuItems(), sheet.requireEnvironment());
+  });
+  sheet.onKeyStroke((key) => {
+    if (key.kind !== "down" || key.inText) return;
+    const command = structureShortcut(key);
+    if (!command) return;
+    editStructure(command[0], command[1]);
+    return { type: "consume" };
+  });
+  sheet.onImageAction(applyImageAction);
+  sheet.onClear(clearCells);
+  sheet.onFill((fill) => fillCells(fill.source, fill.selection));
+  formula.onKeys((key) => {
+    if (key.kind !== "down") return;
+    if (key.key === "Enter") {
+      key.preventDefault();
+      setCellValue(entry.active.col, entry.active.row, formula.getValue());
+      sheet.focus();
+    } else if (key.key === "Escape") {
+      key.preventDefault();
+      syncToolbar();
+      sheet.focus();
+    }
+  });
+
+  entry.scheduleSave = scheduleSave;
+  entry.recordHistory = () => entry.history?.record();
+  entry.applyCollab = () => {
+    try {
+      recalc(entry.state);
+    } catch {
+      /* preserve malformed formula display */
+    }
+    void syncSurface();
+    updateStatus();
+  };
+  entry.history = createHistory({
+    snapshot: () => serializeBody(),
+    restore,
+    enabled: () => !entry.shareMod?.isSharing(entry),
+    max: UNDO_MAX,
+  });
+
+  const ready = (async () => {
+    if (!entry.isPeer) await loadInto();
+    applyWritability();
+    await syncSurface();
+    updateStatus();
+    if (entry.isPeer) setPeerEditable(false);
+    entry.history!.sync();
+  })();
+
+  const addImage = (label: string, promise: Promise<SheetState["images"][number] | null>) =>
+    void promise.then((image) => {
+      if (!image || !entry.writable || disposed) return;
+      entry.history?.record(label);
+      entry.state.images.push(image);
+      entry.selectedImageId = image.id;
+      void syncSurface();
+      scheduleSave();
+    });
+
+  const driver: SheetDriver = {
+    ready,
+    applyStyle,
+    applyFmt,
+    editStructure,
+    insertClipart: () =>
+      addImage(
+        "Insert Clipart",
+        insertClipart(() => positionOf(entry), entry.win),
+      ),
+    insertFancyText: () =>
+      addImage(
+        "Insert Fancy Text",
+        insertFancyText(() => positionOf(entry), entry.win),
+      ),
+    flushSave,
+    scheduleSave,
+    applyWritability,
+    setPeerEditable,
+    revert: async () => {
+      await loadInto();
+      entry.selectedImageId = null;
+      await syncSurface();
+      updateStatus();
+      entry.history!.sync();
+    },
+    loadInto,
+    focus: () => sheet.focus(),
+    syncHistory: () => entry.history?.sync(),
+    dispose: () => {
+      disposed = true;
+      syncSerial++;
+    },
+    applyCollab: entry.applyCollab,
+  };
+  return driver;
+}

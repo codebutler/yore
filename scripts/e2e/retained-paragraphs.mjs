@@ -36,7 +36,7 @@ try {
   );
 
   await page.evaluate(() => {
-    window.__retainedParagraphModuleReady = import("/js/boot-session.ts").then((module) => {
+    window.__retainedParagraphModuleReady = import("/shell/boot-session.ts").then((module) => {
       window.__retainedParagraphDialogResult = module.showLogOffDialog().then(() => true);
     });
   });

@@ -1,20 +1,20 @@
 ---
 paths:
-  - "js/document-window.ts"
-  - "js/app-mount.ts"
-  - "js/follow-by-id.ts"
-  - "js/apps/text/**"
-  - "js/apps/page/**"
-  - "js/apps/sheet/**"
-  - "js/apps/slide/**"
-  - "js/apps/brush/**"
-  - "js/apps/burst/**"
+  - "sdk/system/documents.ts"
+  - "sdk/system/windows/mount.ts"
+  - "sdk/system/files/follow.ts"
+  - "apps/text/**"
+  - "apps/page/**"
+  - "apps/sheet/**"
+  - "apps/slide/**"
+  - "apps/brush/**"
+  - "apps/burst/**"
 ---
 
 # Document windows — the shared file-backed-editor contract
 
 Text, Page, Sheet, Slide, Brush, and Burst share the semantic document-window
-chrome and lifecycle in `js/document-window.ts`. Do not build another titlebar
+chrome and lifecycle in `sdk/system/documents.ts`. Do not build another titlebar
 menu, draft store, dirty flag, close prompt, or recents list in an app.
 
 ## Mounting
@@ -50,6 +50,44 @@ realization remains renderer-owned.
 - Register typed close/page-lifecycle hooks once to flush saves, collaboration,
   timers, and resources. Do not subscribe to native events or inspect the
   frame.
+- Every document window is a **file session** (`beginSession` in
+  `sdk/system/files.ts`, opened by `installDocumentWindow`, ended when the
+  window goes away). The app's save funnel passes `{ window: entry.win }` to
+  `writeById`/`patchById` so its autosaves join that session — the VFS then
+  keeps one version per burst of edits, not one per save. A collaboration
+  host reports who joined with `noteDocumentParticipants(win, people)`.
+
+## History panel
+
+Every document window with a labeled history gets the shared History panel,
+in two tiers. **Now** is this editing session's undo history: the start, then
+the steps (click or arrow to jump; undone steps dimmed until a new edit
+truncates them). **Saved** is the file's VFS history grouped for people
+(`sdk/system/documents/internal/version-groups.ts`, shared with Filer's
+Version History dialog): named versions pinned on top, then one group per
+file session — app icon + name, "Tue 2:10–3:05 PM · 14 saves" — newest
+first, collapsed to its start, named versions and end until Show All; a
+picked version previews (diff / image) with Revert and Name…, a picked
+session offers Revert to Start (the file as that session found it —
+well-defined when sessions overlap). "Name This Version…" (panel footer and
+titlebar menu) keeps the document as it is now as a named version. The app's
+whole job is to install a history whose steps carry names:
+`createHistory()`'s `record(label)` / `commit(label)` / `labelNext(label)`, or
+`editorHistory()` over an editor's own stack, via `setWindowHistory`.
+
+- The titlebar menu's **History** item appears for any history with
+  `timeline()`. Apps with a toolbar add one `clock` button calling
+  `showDocumentHistory(win)`; apps with dock panels host it as a dock panel and
+  register `setDocumentHistoryHost`. Never build a second history UI.
+- The floating panel is a D2 tool window owned by the document window: above
+  it, hidden while it is minimized/hidden, destroyed with it, moved with it.
+- Restore (panel) and Revert to ▸ (menu) are the same path and record ONE
+  undoable "Restore <time>" step before `_revert.apply()` — so `apply` must not
+  record a step or `clear()` the history.
+- History is read-only while collaboration disables it (`enabled()` false):
+  steps stay visible, inert, with a notice; Restore follows `_revert.enabled`.
+- Full contract and the Wrench adoption steps: `.claude/rules/gui-apps.md`
+  § "Document history".
 
 ## Editor bodies
 
@@ -58,7 +96,8 @@ Choose the domain widget matching the document:
 - Text: `CodeEditor`;
 - Page: `RichTextEditor`;
 - Sheet: `Sheet`;
-- Slide: `Slide`;
+- Slide: `DesignSurface` over `SlideObjectView` + `SlidePaintLayer` on an `Artboard` for authoring;
+  `Slide` for Play / Present / PDF;
 - Brush: closed `Canvas` pixel/scene operations;
 - Burst: `VectorCanvas`.
 

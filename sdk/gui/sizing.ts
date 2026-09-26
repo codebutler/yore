@@ -1,0 +1,148 @@
+// Per-axis sizing — Figma auto layout's resizing modes as a closed value.
+//
+// Each axis of a widget is Fixed (a stored length), Hug (its content's size)
+// or Fill (its container's space), each with an optional min and max. The
+// value says WHAT the widget wants; `resolveSizing` turns it into the flex /
+// box primitives every renderer already realizes, given the container it
+// sits in — which is why a widget holding a sizing re-resolves when it is
+// re-parented or its container changes direction (widget-kernel.ts).
+//
+// Pure and DOM-free; bun-tested (sizing.test.ts).
+
+import type { Length, LayoutState } from "../platform/renderer/types.ts";
+
+export type SizingMode = "fixed" | "hug" | "fill";
+
+/** Limits the resolved size never crosses, in pixels. */
+export interface AxisBounds {
+  /** The smallest size, in pixels. */
+  readonly min?: number;
+  /** The largest size, in pixels. */
+  readonly max?: number;
+}
+
+/** How one axis of a widget is sized: fixed (a size), hug (its content's size) or fill (its container's space), with optional min and max. */
+export type AxisSizing =
+  | ({
+      /** "fixed", "hug" or "fill". */
+      readonly mode: "fixed";
+      /** A fixed size, in pixels. */
+      readonly size: number;
+    } & AxisBounds)
+  | ({ readonly mode: "hug" } & AxisBounds)
+  /** `share` splits a row's (or column's) free space among its Fill
+   *  children along the flow: 2 takes twice what 1 takes. Default 1. */
+  | ({
+      readonly mode: "fill";
+      /** A Fill child's share of the free space (2 takes twice what 1 takes). */
+      readonly share?: number;
+    } & AxisBounds);
+
+export interface WidgetSizing {
+  readonly width?: AxisSizing;
+  readonly height?: AxisSizing;
+}
+
+function bounded<T extends AxisSizing>(value: T, bounds: AxisBounds | undefined): T {
+  if (!bounds) return value;
+  return {
+    ...value,
+    ...(bounds.min !== undefined ? { min: bounds.min } : {}),
+    ...(bounds.max !== undefined ? { max: bounds.max } : {}),
+  };
+}
+
+/** The three modes, as values: `widget.widthSizing(Sizing.fill())`. */
+export const Sizing = {
+  fixed: (size: number, bounds?: AxisBounds): AxisSizing =>
+    bounded({ mode: "fixed", size }, bounds),
+  hug: (bounds?: AxisBounds): AxisSizing => bounded({ mode: "hug" }, bounds),
+  fill: (bounds?: AxisBounds & { readonly share?: number }): AxisSizing =>
+    bounded(
+      { mode: "fill", ...(bounds?.share !== undefined ? { share: bounds.share } : {}) },
+      bounds,
+    ),
+} as const;
+
+/** What the widget sits in, as far as sizing is concerned. */
+export interface SizingContext {
+  /** `row`/`column`: a flow container (flex); `absolute`: the widget is
+   *  positioned (Fill stretches between its left/right or top/bottom
+   *  offsets); `block`: anything else (Fill is the container's full size). */
+  readonly container: "row" | "column" | "absolute" | "block";
+  /** The flow container's cross-axis alignment (its `items`); a Hug child
+   *  must not be stretched by `stretch`, the flex default. */
+  readonly align?: "start" | "center" | "end" | "stretch" | "baseline";
+  /** The container's own sizing: a Fill child of a container that Hugs the
+   *  same axis has no space to fill, so it Hugs too (Figma's rule). */
+  readonly containerSizing?: WidgetSizing;
+}
+
+const px = (value: number): Length => ({ unit: "px", value });
+const AUTO: Length = { unit: "auto" };
+const FILL: Length = { unit: "fill" };
+const CONTENT: Length = { unit: "content" };
+const NONE: Length = { unit: "none" };
+
+/** The effective mode on one axis: Fill inside a Hug container Hugs. */
+export function effectiveMode(
+  sizing: AxisSizing,
+  axis: "width" | "height",
+  context: SizingContext,
+): SizingMode {
+  if (sizing.mode === "fill" && context.containerSizing?.[axis]?.mode === "hug") return "hug";
+  return sizing.mode;
+}
+
+/** The layout primitives `sizing` means in `context`. Only the fields the
+ *  given axes own are written; an axis left undefined is untouched. */
+export function resolveSizing(sizing: WidgetSizing, context: SizingContext): Partial<LayoutState> {
+  const out: {
+    -readonly [K in keyof LayoutState]?: LayoutState[K];
+  } = {};
+  const flow = context.container === "row" || context.container === "column";
+  const mainAxis = context.container === "row" ? "width" : "height";
+  for (const axis of ["width", "height"] as const) {
+    const value = sizing[axis];
+    if (!value) continue;
+    const mode = effectiveMode(value, axis, context);
+    const min = axis === "width" ? "minWidth" : "minHeight";
+    const max = axis === "width" ? "maxWidth" : "maxHeight";
+    out[max] = value.max !== undefined ? px(value.max) : NONE;
+    if (flow && axis === mainAxis) {
+      // Along the flow: Fill shares the free space; Hug and Fixed keep their
+      // own size and never shrink below it.
+      if (mode === "fill") {
+        out.grow = value.mode === "fill" ? (value.share ?? 1) : 1;
+        out.shrink = 1;
+        out.basis = px(0);
+        out[axis] = AUTO;
+        out[min] = px(value.min ?? 0);
+      } else {
+        out.grow = 0;
+        out.shrink = 0;
+        out.basis = AUTO;
+        out[axis] = mode === "fixed" && value.mode === "fixed" ? px(value.size) : AUTO;
+        out[min] = value.min !== undefined ? px(value.min) : AUTO;
+      }
+      continue;
+    }
+    if (flow) {
+      // Across the flow: Fill stretches; Hug takes its content's size even
+      // when the container stretches its children.
+      const stretches = context.align === undefined || context.align === "stretch";
+      out.alignSelf = mode === "fill" ? "stretch" : mode === "hug" && stretches ? "start" : "auto";
+      out[axis] = mode === "fixed" && value.mode === "fixed" ? px(value.size) : AUTO;
+      out[min] = value.min !== undefined ? px(value.min) : mode === "fill" ? px(0) : AUTO;
+      continue;
+    }
+    out[min] = value.min !== undefined ? px(value.min) : AUTO;
+    if (mode === "fixed" && value.mode === "fixed") out[axis] = px(value.size);
+    else if (context.container === "absolute")
+      // Positioned: Fill is "stretch between my offsets" (the caller sets
+      // both), Hug is shrink-to-fit.
+      out[axis] = mode === "fill" ? AUTO : CONTENT;
+    else out[axis] = mode === "fill" ? FILL : axis === "width" ? CONTENT : AUTO;
+  }
+  return out;
+}

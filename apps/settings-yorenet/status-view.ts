@@ -1,0 +1,347 @@
+// Settings → YoreNet — Status tab: the fabric hero (state LED, state line,
+// Connect/Disconnect — NO stat tiles; the live peers/rooms/traffic figures
+// live ONLY in the shared StatusBar, per Eric 2026-08-05), the Computer Name
+// card (folded in from the retired Sharing app — it fronts every service,
+// not just File Sharing), and this desktop's Nostr identity panel. Model ops
+// live in ./store.ts; this file is widgets + signals only.
+
+import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
+import {
+  Box,
+  Span,
+  Bold,
+  Button,
+  Badge,
+  Dot,
+  Icon,
+  Input,
+  Panel,
+  Spacer,
+  accentColor as accent,
+  foregroundColor as fg,
+  successColor as success,
+  warningColor as warn,
+  autoLength,
+} from "../../sdk/gui/toolkit.ts";
+import { onCleanup } from "../../sdk/gui/view.ts";
+import {
+  networkState,
+  peerStatsProp,
+  ensureOnline,
+  disconnect,
+  getRelayCount,
+} from "../../sdk/system/yorenet.ts";
+import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
+import { randomHostname } from "../../sdk/system/neighbors/hostnames.ts";
+import { loadIdentity, formatBytes } from "./store.ts";
+import { saveComputerName } from "./sharing-store.ts";
+
+export interface StatusViewHandle {
+  widget: Box;
+  /** Fed to the shared StatusBar in view.ts — the ONLY place the live
+   *  peers/rooms/sent/received figures render. */
+  statusBarText: ReadSignal<string>;
+  /** Register the ONE listener for transient status messages (Saved. …) —
+   *  view.ts surfaces them in the shared StatusBar. */
+  onNotice(fn: (text: string) => void): void;
+  refresh(): Promise<void>;
+}
+
+export function buildStatusView(): StatusViewHandle {
+  // ── fabric state (live, bus-fed) ──
+  const fabricState = signal(networkState.get());
+  const stats = signal(peerStatsProp.get());
+  const relayCount = signal(getRelayCount());
+  onCleanup(
+    networkState.on((next) => {
+      fabricState.set(next);
+      relayCount.set(getRelayCount());
+    }),
+  );
+  onCleanup(
+    peerStatsProp.on((next) => {
+      stats.set(next);
+      relayCount.set(getRelayCount());
+    }),
+  );
+
+  const online = computed(() => fabricState.get() === "online");
+  const stateLabel = computed(() => {
+    switch (fabricState.get()) {
+      case "online": {
+        const r = relayCount.get();
+        return r ? `Online — ${r} signaling relay${r === 1 ? "" : "s"}` : "Online";
+      }
+      case "connecting":
+        return "Connecting…";
+      default:
+        return "Offline — connects on demand";
+    }
+  });
+  const dotColor = computed(() => {
+    switch (fabricState.get()) {
+      case "online":
+        return success(1);
+      case "connecting":
+        return warn(1);
+      default:
+        return fg(0.25);
+    }
+  });
+  const connectLabel = computed(() => {
+    switch (fabricState.get()) {
+      case "online":
+        return "Disconnect";
+      case "connecting":
+        return "Cancel";
+      default:
+        return "Connect";
+    }
+  });
+
+  function onConnectToggle(): void {
+    if (fabricState.get() === "offline") {
+      ensureOnline().catch(() => {
+        /* narrated on the bus (tray toast) */
+      });
+    } else {
+      void disconnect();
+    }
+  }
+
+  // ── identity state ──
+  const npub = signal("");
+  const npubMock = signal(false);
+
+  // ── transient status (Saved. / …) ──
+  let noticeListener: ((text: string) => void) | null = null;
+  function notify(text: string): void {
+    noticeListener?.(text);
+  }
+
+  // Declared here (above refresh(), which reads it) rather than down with
+  // the rest of the Computer Name card widgets — refresh() would otherwise
+  // read `hostInput` before its `const` initializer runs were the call order
+  // ever to change (a TDZ footgun, since function declarations hoist but
+  // `const` bindings don't).
+  // NOTE the classic sheet's `.yore-sharing-hostname` face rules (13px
+  // inherit font, 5px 8px padding, accent-.06 bg) were DEAD — base.css's
+  // `input[type="text"]` (0-1-1) outranked the class (0-1-0) — so the real
+  // rendering was the base control face: 14px VT323, 4px 6px padding,
+  // --bg-input. Mirror what actually painted, not the dead declarations.
+  const hostInput = new Input()
+    .size(16)
+    .h(autoLength())
+    .padY(4)
+    .padX(6)
+    .color(fg(0.9))
+    .maxLen(64)
+    .spellcheck(false)
+    .autocomplete("off")
+    // base.css `input:focus` also paints an inset outline (accent .6, offset
+    // -1) that the classic sheet's `outline: none` (lower specificity) never
+    // suppressed — restore it over the Input default's `outline: none`.
+    .focusStyle((s) => s.border(accent(0.7)).bg(accent(0.12)).outline(accent(0.6), 1, -1))
+    .onEnter(() => void saveHostname());
+
+  async function saveHostname(): Promise<void> {
+    const result = await saveComputerName(hostInput.getValue());
+    if (result === "empty") {
+      notify("Name cannot be empty.");
+      hostInput.focus();
+      return;
+    }
+    notify("Saved.");
+  }
+
+  async function refresh(): Promise<void> {
+    try {
+      const id = await loadIdentity();
+      npub.set(id.npub);
+      npubMock.set(id.mock);
+    } catch (e) {
+      npub.set("(identity unavailable)");
+      console.warn("[settings-yorenet]", e);
+    }
+    const netFsId = await getIdentity();
+    hostInput.value(netFsId.hostname);
+  }
+
+  function copyText(text: string, btn: Button): void {
+    if (!text) return;
+    btn.writeClipboard(text);
+    btn.text("Copied!").disabled(true);
+    setTimeout(() => btn.text("Copy").disabled(false), 1200);
+  }
+
+  // ── shared little builders ──
+
+  const hint = (text: string) => new Span().size(14).color(fg(0.55)).lineHeight(1.35).text(text);
+
+  // ── hero: fabric status (no stat tiles — the StatusBar carries those) ──
+
+  const connectBtn = new Button()
+    .text("Connect")
+    .tint()
+    .nowrap()
+    .bindText(connectLabel)
+    .onClick(() => onConnectToggle());
+
+  const hero = new Box()
+    .flexNone()
+    .flexRow()
+    .gap(10)
+    .items("center")
+    .padX(14)
+    .padY(12)
+    .bg(accent(0.08))
+    .borderBottom(accent(0.25))
+    .child(
+      new Dot(11).bindColor(dotColor).bindShadows(
+        computed(() =>
+          online.get()
+            ? [
+                { offsetX: 0, offsetY: 0, blur: 8, spread: 0, color: success(0.6) },
+                { offsetX: 0, offsetY: 0, blur: 0, spread: 2, color: success(0.25) },
+              ]
+            : [{ offsetX: 0, offsetY: 0, blur: 0, spread: 1, color: fg(0.2), inset: true }],
+        ),
+      ),
+    )
+    .child(
+      new Box()
+        .flexCol()
+        .gap(1)
+        .child(new Bold().size(18).letterSpacing(0.04).text("YoreNet Fabric"))
+        .child(new Span().size(14).color(fg(0.6)).bindText(stateLabel)),
+    )
+    .child(new Spacer())
+    .child(connectBtn);
+
+  // ── computer name (folded in from the retired Sharing app) ──
+  // hostInput + saveHostname are declared above, near refresh().
+
+  function shuffleHostname(): void {
+    hostInput.value(randomHostname()).selectAll();
+  }
+
+  const shuffleBtn = new Button()
+    .tint()
+    .flexRow()
+    .justify("center")
+    .w(28)
+    .p(0)
+    .aspectRatio(1)
+    .tooltip("Generate a new name")
+    .onClick(() => shuffleHostname())
+    .child(new Icon("reload").w(16).h(16));
+
+  const namePanel = new Panel("Computer Name")
+    .gap(6)
+    .child(
+      new Box()
+        .flexRow()
+        .items("stretch")
+        .gap(6)
+        .child(hostInput)
+        .child(shuffleBtn)
+        .child(
+          new Button()
+            .text("Save")
+            .tint()
+            .onClick(() => void saveHostname()),
+        ),
+    )
+    .child(
+      hint(
+        "How this computer appears to peers — under /Neighbors, on your web " + "site, everywhere.",
+      ),
+    );
+
+  // ── identity panel ──
+
+  const copyNpubBtn = new Button()
+    .text("Copy")
+    .tint()
+    .nowrap()
+    .bindDisabled(computed(() => !npub.get().startsWith("npub")))
+    .onClick(() => void copyText(npub.get(), copyNpubBtn));
+
+  const identityPanel = new Panel("This desktop's identity")
+    .gap(8)
+    .child(
+      new Box()
+        .flexRow()
+        .gap(8)
+        .items("start")
+        .child(
+          new Span()
+            .grow()
+            .minW(0)
+            .codeFont()
+            .size(14)
+            .lineHeight(1.4)
+            .wordBreak("break-all")
+            .color(fg(0.9))
+            .bindText(computed(() => npub.get() || "loading…")),
+        )
+        .child(new Badge().text("mock").bg(warn(0.3)).mT(2).bindVisible(npubMock))
+        .child(copyNpubBtn.flexNone()),
+    )
+    .child(
+      hint(
+        "The system identity key, created at Log On. Everything this desktop " +
+          "publishes — presence, mail, posts — is signed by it; on Nostr it " +
+          "appears as this npub.",
+      ),
+    )
+    .child(
+      hint(
+        "It is also the machine's address: file sharing, your web site and " +
+          "Remote Shell all identify this computer by this one key. The hex " +
+          "form is what appears in YoreNet URLs and yore6 addresses.",
+      ),
+    )
+    .child(
+      hint(
+        "App-level Nostr settings (relays, Blossom media servers, uploads) " +
+          "live in Chirp: Profile → Settings…",
+      ),
+    );
+
+  // ── status bar text (the ONLY place peers/rooms/traffic figures render) ──
+
+  const statusBarText = computed(() => {
+    const s = stats.get();
+    if (fabricState.get() !== "online") {
+      return fabricState.get() === "connecting" ? "Connecting to YoreNet…" : "Fabric offline";
+    }
+    return `Online — ${s.peerCount} peer${s.peerCount === 1 ? "" : "s"} · ${s.roomCount} room${s.roomCount === 1 ? "" : "s"} · sent ${formatBytes(s.txBytes)} · received ${formatBytes(s.rxBytes)}`;
+  });
+
+  const widget = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .child(hero)
+    .child(
+      new Box()
+        .flexCol()
+        .gap(10)
+        .grow()
+        .scrollY()
+        .padX(12)
+        .padY(10)
+        .child(namePanel)
+        .child(identityPanel),
+    );
+
+  return {
+    widget,
+    statusBarText,
+    onNotice: (fn) => {
+      noticeListener = fn;
+    },
+    refresh,
+  };
+}

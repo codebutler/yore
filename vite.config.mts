@@ -10,43 +10,43 @@ const root = import.meta.dirname;
 const moduleRevisions = new Map<string, number>();
 let lastRevision = 0;
 
-/** `js/apps/<dir>` root when `file` lives under an app directory, else null. */
+/** `apps/<dir>` root when `file` lives under an app directory, else null. */
 function appDirOf(file: string): { dir: string; appRoot: string } | null {
   const relative = path.relative(root, file).split(path.sep).join("/");
-  const match = relative.match(/^js\/apps\/([^/]+)\/(.+)$/);
+  const match = relative.match(/^apps\/([^/]+)\/(.+)$/);
   if (!match) return null;
-  return { dir: match[1], appRoot: path.join(root, "js", "apps", match[1]) };
+  return { dir: match[1], appRoot: path.join(root, "apps", match[1]) };
 }
 
 /**
  * App entry modules, keyed by absolute file → registry app id. Read from the
- * registry's own source, not guessed from the directory: a directory can hold
- * two apps (`mines` is the wallpaper at index.ts, `mines-app` the window at
- * app.ts), and the registry is where an id meets its manifest's `module`
+ * shell's app table source, not guessed from the directory: a directory can
+ * hold two apps (`mines` is the wallpaper at index.ts, `mines-app` the window
+ * at app.ts), and the table is where an id meets its manifest's `module`
  * thunk. Re-read on every update so an added app is picked up without a
  * server restart.
  */
 function appEntries(): Map<string, string> {
-  const registry = fs.readFileSync(path.join(root, "js", "app-registry.ts"), "utf8");
+  const table = fs.readFileSync(path.join(root, "shell", "app-table.ts"), "utf8");
   // import { a as b, c } from "./apps/<dir>/manifest.ts"
   const bindings = new Map<string, { dir: string; exportName: string }>();
-  for (const m of registry.matchAll(
-    /import\s*\{([^}]*)\}\s*from\s*["']\.\/apps\/([^/"']+)\/manifest\.(?:ts|js)["']/g,
+  for (const m of table.matchAll(
+    /import\s*\{([^}]*)\}\s*from\s*["']\.\.\/apps\/([^/"']+)\/manifest\.(?:ts|js)["']/g,
   )) {
     for (const spec of m[1].split(",")) {
       const [exportName, local = exportName] = spec.trim().split(/\s+as\s+/);
       if (exportName) bindings.set(local.trim(), { dir: m[2], exportName: exportName.trim() });
     }
   }
-  // APPS = { <id>: <binding>, "<id>": <binding>, … }
-  const apps = registry.match(/export const APPS[^=]*=\s*\{([\s\S]*?)\n\};/);
+  // APP_TABLE = { <id>: <binding>, "<id>": <binding>, … }
+  const apps = table.match(/export const APP_TABLE[^=]*=\s*\{([\s\S]*?)\n\};/);
   const entries = new Map<string, string>();
   if (!apps) return entries;
   for (const m of apps[1].matchAll(/^\s*(?:"([^"]+)"|([\w-]+))\s*:\s*([\w$]+)\s*,/gm)) {
     const id = m[1] ?? m[2];
     const binding = bindings.get(m[3]);
     if (!binding) continue;
-    const manifestPath = path.join(root, "js", "apps", binding.dir, "manifest.ts");
+    const manifestPath = path.join(root, "apps", binding.dir, "manifest.ts");
     if (!fs.existsSync(manifestPath)) continue;
     const manifest = fs.readFileSync(manifestPath, "utf8");
     // The `module:` thunk inside `export const <exportName> = { … }`.
@@ -56,7 +56,7 @@ function appEntries(): Map<string, string> {
       ),
     );
     if (!block) continue;
-    entries.set(path.join(root, "js", "apps", binding.dir, block[1]), id);
+    entries.set(path.join(root, "apps", binding.dir, block[1]), id);
   }
   return entries;
 }
@@ -218,7 +218,7 @@ function yoreHmr(): Plugin {
           },
           {
             tag: "script",
-            attrs: { type: "module", src: "/js/dev-hmr-client.ts" },
+            attrs: { type: "module", src: "/shell/dev-hmr-client.ts" },
             injectTo: "head",
           },
         ],
@@ -230,12 +230,10 @@ function yoreHmr(): Plugin {
 export default defineConfig({
   root,
   appType: "mpa",
-  assetsInclude: ["**/*.pem"],
+  // Files an app fetches by `new URL(…, import.meta.url)` rather than imports:
+  // Wrench's sample projects are YAML, which import analysis cannot lex.
+  assetsInclude: ["**/*.pem", "**/*.wrench"],
   plugins: [yoreHmr()],
-  esbuild: {
-    jsx: "automatic",
-    jsxImportSource: "/js/ui",
-  },
   server: {
     host: "127.0.0.1",
     port: 8000,

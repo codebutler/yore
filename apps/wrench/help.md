@@ -1,0 +1,1211 @@
+# Wrench
+
+A Visual Basic–style form designer. Draw forms, drop controls on them, write
+modules of code, and save the whole project as one `.wrench` file.
+
+## The designer
+
+- The **Toolbox** (left) is a grid of icons: the pointer and every control
+  you can place (hover one for its name). Pick a control, then **click** on
+  the form to drop it at its default size, or **drag** to draw it the size
+  you want. **Double-click** a control's icon to keep it picked, so you can
+  place several in a row; `Escape` returns to the pointer.
+- Click a control to select it; **shift-click** to add to the selection, or
+  drag a marquee across the form to select several at once.
+- Drag a selection to move it. A single selected control shows eight handles;
+  drag one to resize. Everything snaps to the grid (10 pixels unless you
+  change it in **Options**) — hold `Alt` to place freely.
+- The **arrow keys** move the selection by one grid step; `Ctrl/⌘`+arrow
+  moves it one pixel, and `Shift`+arrow makes it wider, narrower, taller or
+  shorter. Arrows never move controls while you are typing in a property.
+- Point at the form's right edge, bottom edge or corner and drag the handle
+  that appears to resize the form itself.
+- `Delete` (or `Backspace`) removes the selection; `Ctrl/⌘-A` selects every
+  control.
+- **Cut**, **Copy**, **Paste** and **Duplicate** (`Ctrl/⌘-X`, `C`, `V`, `D`)
+  work on the selection. Paste works across projects: copy in one Wrench
+  window, paste in another. A pasted control keeps its name when that name
+  is free, and takes the next number otherwise (`button1` → `button2`); a
+  paste that would land exactly on its original is nudged down and right.
+- **Bring to Front** (`Ctrl/⌘-J`) and **Send to Back** (`Ctrl/⌘-K`) change
+  which controls draw on top.
+- **Right-click** a control (or the form) for Cut, Copy, Paste, Duplicate,
+  Delete, Bring to Front, Send to Back, the Format commands and Properties.
+- The status bar reads out the selection's name and geometry
+  (`button1 — 40, 60 × 100 × 30`) or the form's size.
+
+### Containers
+
+A **GroupBox** or **PictureBox** holds the controls drawn inside it, as a
+Frame did in VB6. Containers can hold other containers.
+
+- **Draw into** a container: pick a control and draw (or click) inside it.
+- **Drag into or out of** one: drop a control over a container to put it
+  inside (the container is outlined while you hover), or drag it out onto
+  the form. It keeps its place on screen.
+- A control inside a container is positioned from the container's top-left
+  corner: its **Left** and **Top** count from there, as in VB6. It moves,
+  hides and is clipped with the container, and at run time a disabled
+  container makes everything inside it unusable.
+- The RadioButtons in one container are one set; each container (and the
+  form itself) has its own.
+- **Copy**, **Cut**, **Duplicate** and **Delete** take a container's
+  contents with it. **Paste** with a container selected puts the copies
+  inside it; with nothing selected they land on the form.
+- **Bring to Front** and **Send to Back** restack a control among the
+  others in its own container. The Format commands work on controls that
+  share a container, and **Center in Form** centres them in it.
+- A marquee drawn on the form selects the form's own controls; click to
+  select one inside a container.
+
+### Rows and columns
+
+A **Row** lays the controls inside it out from left to right, a **Column**
+from top to bottom — you do not place them, the box does. Rows and columns
+can hold other rows, columns and containers.
+
+- Draw a control into a Row or Column, or drag one in: a line shows where
+  it will go among the others. Drag within the box to change the order;
+  drag out to place it on the form again.
+- The box's **Spacing** is the gap between its controls, **Padding** the
+  space inside its edges; **Justify** packs them at the start, centre or end
+  (or spreads them out), and **Align** places them across the box.
+- **Left** and **Top** are read-only there: the box places the control.
+- The box is invisible when the program runs unless **BorderStyle** gives it
+  a border; the designer outlines it with a dashed line.
+
+### Sizing: Fixed, Hug and Fill
+
+Every control's width and height are each sized one of three ways (Figma's
+auto layout resizing). In **Properties**, **Width** and **Height** each show
+a number with the mode beside it:
+
+- **Fixed** — the number you give it.
+- **Hug** — the size of its content: a Label or Button as big as its
+  caption (VB's AutoSize), a Row or Column as big as the controls in it,
+  a GroupBox or PictureBox as big as what is placed in it (plus the margin
+  its first control keeps). The number shows the laid-out size, dimmed.
+- **Fill** — its container's space. In a Row, a control that fills its
+  width shares the Row's free width with the other Fill controls, and one
+  that fills its height stretches across the Row; a Column is the same on
+  the other axis. Placed on the form (or in a GroupBox or PictureBox), Fill
+  stretches it with its container, keeping the margins it was drawn with.
+
+On the canvas:
+
+- Dragging a resize handle makes that axis **Fixed** (an edge handle one
+  axis, a corner both).
+- **Double-clicking** a resize handle makes that axis **Hug** its content.
+- A selected control shows its size under it — a number when Fixed, *Hug*
+  or *Fill* otherwise — and a selected Row or Column shows the modes of the
+  controls inside it.
+
+Every change is one step in History (*Width → Fill*, *Resize text1*,
+*Size → Hug: label1*). From code: `label1.widthSizing = "hug"`,
+`list1.heightSizing = "fill"`.
+
+A Fill control inside a container that Hugs the same axis has no space to
+fill, so it Hugs too.
+
+### Anchors
+
+A control placed on the form, a GroupBox or a PictureBox has an **Anchor**:
+the edge of its container it follows on each axis when that container
+changes size. The default is Top, Left — it stays put.
+
+- Right (or Bottom) keeps it that far from the right (or bottom) edge.
+- None on an axis keeps its place relative to the middle.
+- Anchor never stretches a control — to stretch with the container, set
+  that axis to **Fill** (it then follows both edges). There is one way to
+  stretch, not two.
+- Drag the form's resize handle in the designer to see the anchored
+  controls move with it; letting go keeps the result (one undo step).
+  Resizing a GroupBox or PictureBox does the same for what is inside.
+- At run time, resizing a sizable form's window moves them live, and
+  **Form_Resize** runs (also when the form first shows, and when code sets
+  `this.width` / `this.height`).
+
+### Text alignment
+
+A Label's text has **Alignment** (left, centre, right, or justified to both
+edges) and **VerticalAlignment** (top, middle or bottom of the label). A
+Button, CheckBox, RadioButton and a single-line TextBox have
+VerticalAlignment too (Buttons, CheckBoxes and RadioButtons start in the
+middle; a Label at the top). Properties shows both as icon pickers. A
+multi-line TextBox always starts at the top and scrolls.
+
+## Outline
+
+The **Outline** panel (under the Toolbox) lists the form and every control
+on it, each with its type's icon. Controls are listed in stacking order:
+the **bottom** control first and the **topmost last**, the order the form
+draws them in.
+
+- Click a row to select that control (or the form). The Outline and the
+  form share one selection: select on either and the other follows.
+- `Ctrl/⌘`-click adds or removes a control; `Shift`-click selects every row
+  from the last one you clicked. The form is never selected together with
+  controls — clicking its row selects the form alone, and a `Shift` range
+  that crosses it selects just the controls.
+- The arrow keys, `Home` and `End` walk the rows; hold `Shift` to extend
+  the selection, or `Ctrl/⌘` to move without selecting and then `Space` to
+  add or remove the row you are on. `Delete` deletes the selected controls,
+  and `Ctrl/⌘-Z` still undoes.
+- **Rename** with `F2` or a double-click on a row, then `Enter` (or click
+  away) to keep it or `Escape` to cancel. Renaming goes through the same
+  rules as **(Name)** in Properties: a refused name says why, and every
+  reference in code follows — the control's event handlers, `names.items`
+  in its form, and `Forms.Book.names` in other forms and modules (see
+  **Rename Symbol** under Code).
+- Controls inside a GroupBox or PictureBox are listed under it (open or
+  close it with its arrow).
+- **Drag a row** up or down to restack that control among its container's
+  controls; a line shows where it will land. Dropping it among another
+  container's rows moves it into that container, where it was on screen. Dragging one of several selected rows restacks them all
+  together, keeping their order.
+- Each control's **lock** keeps the designer from moving or resizing just
+  that control; the form row's lock is **Lock Controls** (all of them).
+- Each control's **eye** hides it in the designer only: it is not drawn on
+  the form and cannot be clicked there, but it still runs (that is the
+  **Visible** property's job) and you can still select it in the Outline to
+  change its properties. **Select All** skips hidden controls.
+- Lock, eye, rename and restack are each one undo step, and they are saved
+  with the project. The Outline is read-only while the program runs.
+- **In front of a Code tab** the Outline lists that file's classes and their
+  methods instead. Click one (or walk them with the arrow keys) to put the
+  caret on it; double-click or Enter to go there. The row the caret is in is
+  the highlighted one, and this list works while the program runs too.
+
+## Properties
+
+The **Properties** panel (right) shows everything you can set on the
+selected control — or on the form itself when nothing is selected.
+
+- The dropdown at the top picks the object to inspect: the form, or any
+  control by name.
+- Properties are listed A–Z, with **(Name)** first.
+- Click a property to read what it does in the strip at the bottom; drag the
+  divider above it to make it taller.
+- The property you last picked stays picked when you select another control,
+  so you can walk through controls setting the same thing.
+- With a control selected, just **start typing**: the text goes straight
+  into the picked property (or Caption) — press `Enter` to keep it.
+- Select several controls to edit them together. Properties they disagree on
+  show blank; whatever you enter applies to all of them.
+- **BackColor** and **ForeColor** start as **Theme**, which follows the
+  desktop's light and dark palettes. Pick a colour to fix it; press **Theme**
+  to go back.
+- **Font** sets the face, size, bold, italic and underline together: press
+  the button at the end of the row. **List** (ListBox, ComboBox) opens a box
+  where you type one item per line. **Picture** (Image) takes a file path —
+  type one, or press the button beside it to browse. These pop-ups show your
+  change as you make it; **OK** keeps it and **Cancel** or `Escape` puts it
+  back.
+- Setting a RadioButton's **Value** clears the others in its container (the
+  form, or the GroupBox/PictureBox it sits in).
+- A control's (or menu item's) name starts with a lowercase letter and uses
+  letters, digits and underscores. It belongs to its form: it must be unique
+  on that form, and can't be one of the form's own members (`text`, `show`)
+  or a method your code declares on the form. Another form may use the same
+  name. Wrench says why when it refuses one.
+- **Group** puts the control in a named set that code gets back as a list:
+  `this.group("digits")` (see [Shared handlers and groups](#shared-handlers-and-groups)).
+- Under the properties, **Events** lists the control's events. Each says
+  which method handles it: **(default)** is the control's own
+  `Name_Event` handler, any method of the form can be picked instead, and
+  **New handler…** asks for a name, writes `name(e) { }` and opens it.
+  Select several controls — of any types — and pick once to give them all
+  the same handler.
+
+## Undo
+
+Every change — placing, moving, resizing, deleting, or setting a property —
+is one step. Use **Undo**/**Redo** in the title menu, or `Ctrl/⌘-Z` and
+`Ctrl-Y` / `⌘-Shift-Z`. Keys you type into a property field
+stay in that field: `Delete`, `Ctrl/⌘-A` and undo never reach the form while
+you are editing text. **Revert to ▸** in the title menu goes back to an
+earlier saved version, as one undoable step.
+
+**History** in the title menu opens the
+History panel next to Properties. Every step has a name — "Add button1",
+"Move 3 controls", "Caption → OK", "Rename button1 → OK", "Align Lefts" —
+and clicking one jumps there; saved versions are listed above them. The
+panel follows the tab in front: a Code tab shows its typing steps, a
+designer its form's steps (each form keeps its own history). A rename
+(Rename Symbol, or a control's (Name)) is a step in every file it touched,
+and undoing it in any one of them undoes all of them.
+
+## Format
+
+The Design tab's toolbar groups these behind **Order▾**, **Align▾**, **Make
+Same Size▾**, **Spacing▾** and **Center in Form▾** (a button with a small
+arrow opens a menu), with **Lock Controls** beside them; the right-click menu
+and **Format** in the title menu have them too. They arrange the selection. Alignment and Make Same Size follow the
+**first** control you selected.
+
+- **Align** lefts, centers, rights, tops, middles or bottoms, or snap the
+  selection's corners **to the grid**.
+- **Make Same Size**: width, height or both; **Size to Grid** rounds sizes
+  to the grid.
+- **Horizontal / Vertical Spacing**: make the gaps equal (three or more
+  controls), increase or decrease them by one grid step, or remove them.
+- **Center in Form**, horizontally or vertically, as a group.
+- **Lock Controls** stops the mouse, the arrow keys and Format from moving
+  or resizing anything on the form (the Properties panel still works). It is
+  saved with the project.
+
+## Options
+
+**Options…** (in the title menu) sets the grid size,
+whether its dots are shown, whether controls snap to it, and whether the New
+Project dialog opens at startup; **Reset Layout** puts the panels back.
+Options apply to every Wrench window.
+
+## Controls
+
+- **Label** — static text (`label1`, `label2`, …).
+- **TextBox** — a text field; MultiLine, PasswordChar, Locked, MaxLength
+  and Alignment (`text1`, …).
+- **PictureBox** — a picture, a drawing surface and a container
+  (`picture1`, …). See *Drawing* below.
+- **GroupBox** — a captioned frame that holds related controls (VB's Frame;
+  `group1`, …).
+- **Button** — a push button (`button1`, `button2`, …).
+- **CheckBox** — an on/off option (`check1`, …).
+- **RadioButton** — one of a set of choices (VB's OptionButton; `radio1`, …).
+  The RadioButtons in one container are one set.
+- **ComboBox** — a drop-down list (`combo1`, …).
+- **ListBox** — a list of items (`list1`, …).
+- **HSlider** — a horizontal slider with Min, Max and Value (VB's
+  HScrollBar; `hSlider1`, …).
+- **VSlider** — the same slider standing up (VB's VScrollBar; `vSlider1`,
+  …). Min is at the bottom and Max at the top, like a volume fader; the
+  Up and Right arrow keys raise the value.
+- **Image** — a picture from a file (`image1`, …); **Stretch** fills the
+  control instead of fitting inside it.
+- **ProgressBar** — a bar from Min to Max (`progress1`, …).
+- **DirList** — the folders from `/` down to **Path**, and the folders
+  inside it (VB's DirListBox; `dir1`, …). Double-click a folder to open it:
+  **Path** changes and **Change** runs.
+- **FileList** — the files in **Path** that match **Pattern** (`*.txt;*.md`;
+  `*.*` is everything), by name (VB's FileListBox; `file1`, …). `selected`
+  is the selected file's name (`null` when none) and `items` the list. A
+  classic pair: `dir1_Change() { file1.path = dir1.path }`.
+- **Shape** — a rectangle, square, oval, circle, rounded rectangle or
+  rounded square, with FillStyle (Transparent or Solid), FillColor,
+  BorderColor, BorderStyle and BorderWidth (`shape1`, …).
+- **Line** — a line across its rectangle: horizontal, vertical, or either
+  diagonal (**Direction**), with BorderColor and BorderWidth (`line1`, …).
+- **Row** and **Column** — boxes that lay their controls out in a line (see
+  *Rows and columns*; `row1`, `column1`, …).
+
+Shape and Line only draw: they have no events and never take the focus.
+
+Controls are named automatically, starting with a lowercase letter: a
+control is a member of its form, so the form's code reaches it as
+`button1` and its handler is `button1_Click`.
+
+## Toolbar
+
+Wrench has no menu bar: the title menu (click the window's title) holds every
+command — New…, Undo/Redo/History, Start/End/Restart, Add Form/Module, Make
+App…, **Edit**, **Code**, **Debug**, **Format** and **View** submenus,
+Options…, Print…, YoreLink and **Wrench Help** — with each command's key.
+Hover a toolbar button for its name and key; a button with a small arrow in
+its corner opens a menu.
+
+- **The main toolbar** has only what applies to the whole project:
+  **Start** (F5; **Continue** in break mode), **End** (Restart,
+  Shift+F5, is in the titlebar menu) and **Run: Form1▾**, which picks the
+  startup object — any form, or `Main.run()` once a module declares it
+  (one undo step; in a YoreLink session everyone sees it). Beside them a
+  small line says what the program is doing: nothing in design,
+  **Running**, or **Paused at Form1:12** — click that to go to the line.
+  While a program runs, the debugger's **Break**, **Step Into** (F8),
+  **Step Over** (Shift+F8) and **Step Out** (Ctrl+Shift+F8) follow, and
+  **Apply Code Changes** while code edits have not reached the running
+  program yet. Then **Add Form**, **Add Module** and **Make App** (all
+  three are in the title menu too).
+- **The search field** at the right end of the main toolbar goes anywhere:
+  click it or start typing to search the project's symbols (the same list
+  as `Ctrl+T`). Type **`>`** first to search every command instead — the
+  title menu's, its submenus' and a few that are only keys, each with its
+  key — and `Enter` runs the one you picked. **⌘/Ctrl+Shift+P** opens it
+  straight on the commands.
+- **A Design tab** has its own toolbar: **Tab Order**, **View Code** (F7),
+  **Order▾**, **Align▾**, **Make Same Size▾**, **Spacing▾**, **Center in
+  Form▾** and **Lock Controls**. Cut, Copy, Paste, Duplicate and Delete are on
+  the right-click menu (with Order, the Format menus, Tab Order and View
+  Code) and their keys.
+- **A Code tab** has its own toolbar: the object and procedure lists, **View
+  Object** (Shift+F7), **Toggle Breakpoint** (F9), **Quick Watch**
+  (Shift+F9, in break mode), **Go to Definition** (F12), **Collapse All**,
+  **Expand All**, **Add Procedure…**, **Insert File…** and **Bookmarks▾**.
+  Find is Ctrl/⌘+F (or the right-click menu).
+- A toolbar too narrow for its buttons moves the last ones into a **»**
+  menu. On the main toolbar the search field shrinks first and stays put.
+
+## Code
+
+Each form has one Wren text, shown in the **Form1 [Code]** tab:
+
+```wren
+import "system/dialog" for Dialog
+
+class Form1 is Form {
+  helloButton_Click() {
+    greeting.text = "Hello, " + nameText.text
+    Dialog.alert("Hello!")
+  }
+}
+```
+
+- **Double-click** a control (or the form) to jump to its default event's
+  handler; Wrench writes the empty handler for you when it is missing.
+  A handler is a method named `Control_Event` on the form's class; the form's
+  own events are `Form_Load`, `Form_Unload`, `Form_Resize`, `Form_Click`,
+  `Form_KeyDown` and friends.
+- **Every event is one object.** A handler may take it — `text1_KeyDown(e)`
+  — or leave it out, `button1_Click()`. `e.sender` is the control (or form)
+  it happened to and `e.type` its name (`"Click"`). Key events are a
+  **KeyEvent**: `e.key` (`"Enter"`, `"a"`, `"ArrowUp"`), `e.repeat`, and
+  `e.shift`, `e.ctrl`, `e.alt`, `e.meta` as true/false. Mouse events are a
+  **MouseEvent**: `e.button` (`"left"`, `"right"`, `"middle"`), `e.buttons`
+  (the ones held down), `e.x`/`e.y` in pixels from the control's corner, and
+  the same four modifiers. The form hears every key pressed in its window
+  (`Form_KeyDown`), whichever control has the focus.
+- **`e.preventDefault()`** stops what the event would do next: in a KeyDown,
+  the key's own effect (a TextBox does not get the character, a Button does
+  not click, Enter does not press the Default button) — so `Form_KeyDown(e)`
+  can take Ctrl+S for itself:
+
+  ```wren
+  Form_KeyDown(e) {
+    if (e.ctrl && e.key == "s") {
+      e.preventDefault()
+      save_()
+    }
+  }
+  ```
+
+  In a MouseDown it stops the Click that press would make.
+- Controls also have `GotFocus`/`LostFocus`, `MouseMove`/`MouseUp`/`KeyUp`,
+  and (where it means something) `DblClick`.
+- **Events come from the user.** Setting a property from code raises
+  nothing: `text1.text = "x"` does not run `text1_Change`, and
+  `list1.selectedIndex = 2` does not run `list1_Click`. Code that fills a
+  form never trips its own handlers; if it should do what a handler does,
+  call the handler (`this.text1_Change()`).
+- The two dropdowns above the code are **Object** and **Procedure**. They
+  follow the caret; choosing an event jumps to its handler (creating it). A
+  mark shows which events already have one. **(General)** lists every other
+  method.
+- The code shows with a rule above each procedure. Every class and method
+  **folds**: click the arrow beside its first line (or Ctrl+Shift+[ and
+  Ctrl+Shift+], ⌘+Option+[ and ] on a Mac) to hide its body and show `{…}`. **Collapse All** folds every method,
+  leaving the list of them readable; **Expand All** opens everything again.
+- **Hover** over a name to see what it is: one of your own methods shows how
+  it is called, the `//` comment lines above it and where it is declared;
+  a control, `this`, a Wrench class or a library call shows its description,
+  with **Open in Help**, which opens that class's page — a Wrench class, a
+  Desktop Library class like `Files` or `Clipboard`, or an app's class like
+  `Calc` (the App Classes page). While the program is
+  stopped, a hover shows the value instead (see Debugging).
+- **Go to Definition** (F12, or right-click a name) jumps to one of your own
+  methods or classes — `refresh_()`, `this.total`, `Contacts.load()` in a
+  module, `Forms.Card`. It opens that file's Code tab. The right-click menu
+  also has **Open in Help**, **Toggle Breakpoint** and **Toggle Bookmark**.
+- **Signature help**: typing `(` or `,` in a call shows how it is called
+  above the line — every way it can be called (Wren tells methods apart by
+  how many arguments they take, so `face.line(x1, y1, x2, y2)` and
+  `face.line(x1, y1, x2, y2, color)` are both listed), the one your
+  arguments so far match at full strength, and the argument you are typing
+  underlined. Your own methods show their parameter names; Desktop Library
+  and Wrench calls show their types and what they return
+  (`Timers.every(ms: num, fn: Fn()) → TimerHandle`). It follows the caret,
+  and goes away when you type `)`, leave the call, or press `Escape`.
+- **Highlights**: rest the caret on a name and every other place it is
+  used in the file is tinted — a variable, a field, a method, a control,
+  with its handlers' names. Where it is declared is outlined; where it is
+  assigned is tinted deeper.
+- Wrench works out what a value is from how it was made, so a hover,
+  completion or Go to Definition keeps going along a chain: a `for` loop's
+  variable is the kind of thing in what it loops over (`for (c in
+  controls)` makes `c` a Control), a block's parameter is what the call
+  hands it (`list.map {|x| … }`), a subscript is the list's element
+  (`this.controls[0].` completes a Control's members), a list you add
+  `Card.new(…)` to is a list of Cards, and a method that ends
+  `return Bill.new()` gives a Bill.
+- **Find All References** (`Shift+F12`, or right-click a name) lists every
+  place a method, property, control, class, field or variable is used, in
+  every form and module, in the **References** panel: grouped by file, the
+  declaration flagged, a control's handlers (`names_DblClick`) marked as
+  such. Click a row to show it; `Enter` or a double-click goes there. It
+  finds what the name *means*, not the word: Card's `nameText` and another
+  form's `nameText` are different controls, and a local `count` is not a
+  `count` property.
+- **Rename Symbol** (`F2`, or right-click a name) opens a small prompt under
+  the name. Type the new name: it is checked as you type (a legal Wren name,
+  not taken where it would collide, a control's name unique on its form)
+  and a preview lists every line it will change, in every file. `Enter`
+  renames, `Escape` leaves it. A control renamed here renames in the
+  designer too, with its handlers; a form or module renamed here renames
+  the form or module. Renaming anything is **one** undo step — undo it from
+  any tab and every file, and the designer, goes back. Wren core, Desktop
+  Library and Wrench object-model names (`text`, `count`, `showDialog`)
+  can't be renamed; a handler is renamed through its control. A call on a
+  value whose class Wrench can't tell (`list[0].refresh_()`) is renamed when
+  only one of your classes has that method, and left alone — and listed in
+  the preview — when another class answers it too.
+- The **References** panel keeps up: edit, undo or redo and its rows move
+  with the lines they name; if what it listed is gone (renamed, undone), it
+  says so. In a Wren or Desktop Library class's page (F12 on `Timers`),
+  `Shift+F12` on a member's line lists where your code uses it, and `F2`
+  says why it can't be renamed.
+- If an undo of a rename can't restore a file because you have edited that
+  file since, Wrench leaves your edit and says which file it left.
+- **Add Procedure** (the + button) adds a method, getter, setter or static
+  method to the form's class.
+- **Problems** are marked as you type: a squiggle under the words, a mark in
+  the gutter, and the message when you rest the pointer on either. Errors are
+  what fails when the line runs; warnings are what never runs at all. Wrench
+  marks:
+  - a member a control or class does not have (`button1.txet`,
+    `Dialog.opnFile`), with **Did you mean** the nearest name (`text`);
+  - a name inside the form's code that nothing declares — a misspelt control,
+    or one renamed since (`nameTxt.text`);
+  - a call with the wrong number of arguments (`Timers.every(1000)`), a
+    property called like a method (`"abc".count()`), a method used without
+    its parentheses (`list.clear`), and a read-only property assigned;
+  - a `var` nothing uses;
+  - a method with a handler's name that no control or event matches (a typo,
+    `buton1_Click`, or a control renamed since): it would never run;
+  - a method named like one of the form's controls: the control hides it;
+  - a desktop class used where nothing imports it (fix: **Add import**),
+    and an `import` of a module that does not exist (the project's own
+    modules need no import — their classes are visible everywhere);
+  - and the compiler's own errors, at the word they point to.
+
+  Wrench only reports what it is sure of: when it can't tell what a value is
+  (a variable assigned twice, a list's item, a parameter) it says nothing.
+  The status bar counts the program's problems (`2 errors, 1 warning`);
+  click the count for the **Problems** panel, which lists every file's —
+  click a row to show it, `Enter` or a double-click to go there.
+  `Alt+F8` goes to the next problem in the file and `Alt+Shift+F8` to the
+  previous (the title menu's **Code** submenu has both, and **Problems**).
+- **Quick fixes**: a lightbulb in the gutter marks a problem Wrench can fix.
+  Click it, press `Ctrl+.` (`⌘.` on a Mac), or right-click and choose
+  **Quick Fix / Refactor…**; each fix is one undo step. Wrench can change a
+  misspelt name to the one it meant, take the parentheses off a property
+  (`"abc".count()`) or put them on a method (`list.clear`), add the
+  arguments a call is missing (named after its parameters, for you to fill
+  in), remove a `var` nothing uses (a call's value stays, as a statement),
+  rename a method a control hides, and fix a handler no event reaches:
+  `Form1_Load` becomes `Form_Load`, `buton1_Click` becomes `button1_Click`,
+  or Wrench adds the control it names to the form.
+- **Refactorings** at the caret, from the same menu: **Extract Method**
+  (select whole lines or one expression: they become a new method on the
+  form, what they read from the method becomes its parameters, and the
+  Rename prompt opens on its name — Wrench refuses code with a `return`, a
+  `break` out of it, or one that assigns a variable declared outside it),
+  **Generate Event Handler** on a control's name (every event it has no
+  handler for yet; `Form_…` events on the form's class name), and **Add
+  Import** on `Random` or `Meta`.
+- **Format Document** (`Shift+Alt+F`) re-indents the file two spaces a
+  level and tidies the spaces within lines — it never moves a line break,
+  so it can't change what the code does; **Format Selection** does the
+  selected lines. Tools ▸ **Options** ▸ **Format code on save** formats
+  every open Code tab when you press `Ctrl+S` (Wrench also saves as you
+  go; `Ctrl+S` saves now).
+- **Go to Symbol in Project** (`Ctrl+T`, from anywhere in Wrench) lists every
+  form, module, class, method, field, variable and control; type part of a
+  name (the letters in order: `nhc` finds `nameText_Change`) and `Enter`
+  goes there — a control is selected in its form's designer. **Go to Symbol
+  in File** (`Ctrl+Shift+O`) lists this file's. The browser keeps `Ctrl+T`
+  for a new tab unless Yore runs as an installed app; the title menu's
+  **Code** submenu has both, and the toolbar's search field is the same
+  list.
+- Controls are objects named after them: `text1.text`, `check1.value`,
+  `hSlider1.value`. Every property in the Properties window is readable and
+  writable from code. **`text`** is what a control shows — a Button's face,
+  a Label, a TextBox's contents, a GroupBox's title, the form's title. The
+  Font row is one **`font`**, a [Font](help://wren:desktop:Font) value:
+  `title.font = title.font.withSize(24).withBold(true)`. **`tag`** holds any
+  value you like (a Map, a number, an object). `this` is the running form
+  (`this.text = "Hi"`, `this.close()`).
+- Methods: `text1.setFocus()`, `button1.move(left, top)` (or with width and
+  height), `button1.bringToFront()` and `sendToBack()`.
+- **Lists.** A ListBox or ComboBox's `items` is a live list: `list1.items.add("x")`,
+  `insert(index, text)`, `removeAt(index)`, `clear()`, `count`, `items[i]`,
+  `indexOf(text)`, and `for (item in list1.items)`. Assign a whole list with
+  `list1.items = ["a", "b"]`. `selectedIndex` is the selected row's index
+  and `selected` its text — both **`null`** when nothing is selected.
+- **The desktop library is imported.** Each desktop class comes from the
+  module named after its TypeScript source, and a file that uses one says
+  so at its top: `import "system/dialog" for Dialog`, `import "std/timers" for Timers`,
+  `import "system/files" for Files`,
+  `import "std/time" for Date`, `import "std/font" for Font`. Code that names a
+  class nothing imports is marked, with **Add import** as its fix; picking
+  such a class from the completion list adds the import for you.
+- **Dialogs** are the desktop's [Dialog](help://wren:desktop:Dialog), shown
+  as sheets on the running form: `Dialog.alert(text)`, `Dialog.confirm(text)`
+  (true/false), `Dialog.prompt(text, {"defaultValue": "…"})` (a String, or
+  `null`), `Dialog.show(text, {"buttons": ["Save", "Don't Save", "Cancel"],
+  "icon": "question"})` (the label of the button picked), `Dialog.pickColor()`
+  and `Dialog.pickFont(font)`; `Dialog.openFile()` and
+  `Dialog.saveFile({"name": "Bill.json"})` choose files. The handler waits for the answer.
+- **Timers** are code, not controls: `Timers.every(1000) { tick() }` runs a
+  block every second, `Timers.after(500) { … }` once. Each returns a
+  [TimerHandle](help://wren:desktop:TimerHandle) — keep it to pause
+  (`enabled = false`), change `interval` or `cancel()`. A tick runs like an
+  event, one at a time with the others; a tick that comes while the last one
+  is still waiting is dropped. A timer stops when the form whose code made it
+  closes, and every timer stops when the program ends.
+- `Date.now()` is the local date and time (`now.hour`, `now.minute`,
+  `now.second`, `year`, `month`, `day`, `weekday`); read it once so the parts
+  agree.
+- `Program.title` and `Program.path` name the project; `Program.end()` ends
+  the program at once; `Program.beep()` beeps. `Screen.width` and
+  `Screen.height` are the desktop's size. `Align.center` is a value for
+  Alignment.
+- **Colours** are `Color` values: `import "std/color" for Color`, then
+  `Color.accent` (a theme colour — it follows the desktop's accent and light
+  or dark mode), `Color.red`, `Color.rgb(255, 128, 0)`, `Color.hex("#336699")`
+  or `Color.adaptive("#336699", "#88aadd")` (a different colour in dark
+  mode). `null` is the control's own default.
+- **Calling your own handler** from code is an ordinary call:
+  `startButton_Click()` (or `this.startButton_Click()`). The form's own
+  handlers start with a capital (`Form_Load`), and a capitalised bare name
+  means a variable in Wren, so those need `this.`: `this.Form_Load()`.
+- Typing `text1.` lists that control's properties and methods, with a line
+  of help beside the one highlighted; `this.` lists the form's and your own
+  methods; the start of a handler name (`button1_K`) offers the events.
+  Mistakes are marked as you type.
+- **Bookmarks**: the bookmark buttons above the code toggle one on the
+  caret's line, jump to the next or previous (wrapping around), and clear
+  them all. They follow the text as you edit.
+
+### Shared handlers and groups
+
+One method can handle the events of many controls — a keypad's buttons, a
+board's squares. Pick it in the **Events** rows of Properties (select the
+controls together and pick once). It gets the same Event a `Name_Event`
+handler does, so `e.sender` says which control:
+
+```wren
+digitClick(e) {
+  display.text = display.text + e.sender.text
+}
+```
+
+- Drag and drop events give a **DragEvent**, which is an Event too
+  (`e.data`, `e.accept()`, `e.paths` …): a shared `anyDrop(e)` or
+  `list2.onDrop {|e| … }` works like a `list2_Drop(e)` handler.
+- Controls without a pick keep their default `Name_Event` handler.
+- **Group** (a property) collects controls into a list:
+  `this.group("digits")` is every control on the form whose Group is
+  `digits`, in Tab order — a real Wren List (`for (b in this.group("digits"))
+  b.enabled = false`). `this.controls` lists them all.
+
+### Controls made in code
+
+Every control type makes new controls while the program runs. A new control
+is an ordinary object with its type's default properties, on no form until
+you add it:
+
+```wren
+Form_Load() {
+  for (i in 0...9) {
+    var b = Button.new()
+    b.move(10 + i * 30, 50, 28, 28)
+    b.text = (i + 1).toString
+    b.group = "keys"
+    b.onClick {|e| display.text = display.text + e.sender.text }
+    this.add(b)
+  }
+}
+```
+
+- `this.add(b)` puts it on the form at its Left/Top; a GroupBox, PictureBox,
+  Row or Column has `add` too. `b.remove()` takes it off again (it keeps its
+  properties and handlers, and can be added back).
+- `b.onClick {|e| … }` handles an event with a function that gets the
+  event's Event; every event has one (`onKeyDown`, `onMouseMove` …), the form
+  too (`this.onResize {|e| … }`). It runs **after** the control's own
+  handler (the designer's pick, or `Name_Event`), so both run. `b.onClick(null)`
+  takes it off. These work on the controls you placed in the designer, too.
+- A function remembers the variables around it, so `var at = i` before
+  `b.onClick {|e| open(at) }` gives each square its own number.
+- A control made in code has no name (`b.name` is `null`), so it has no
+  default `Name_Event` handler: give it `on<Event>` functions, and keep it
+  in a variable, a List or a Group.
+- Controls made in code go away when their form is closed (unloaded).
+- **Insert File** (the page button) types a file's text in at the caret.
+- Renaming a control renames its handlers on its form (`button1_Click`
+  becomes `go_Click`); renaming the form renames its class. Other uses of the
+  old name in your code are marked, not rewritten.
+- Undo in the Code tab undoes your typing; in the designer it undoes form
+  edits.
+
+## Projects
+
+A project is its forms and its code-only **modules**, all in one `.wrench`
+file. The file is plain YAML text: each form's and module's code is an
+indented block you can read (and diff) line by line, and a property is only
+written when it differs from its default — the Properties window shows those
+values in bold.
+
+- The **Project** panel (the Project Explorer) lists them. Double-click a
+  form (or press Enter) to open its designer, a module to open its code; the
+  panel's buttons are **View Code**, **View Object**, **Add Form**, **Add
+  Module** and **Remove**, and its right-click menu adds **Rename** (F2),
+  **Set as Startup** and **Project Properties…**. Add Form, Add Module and
+  Project Properties are in the title menu too.
+- Each form has a **Design** tab and a **Code** tab, and each module a Code
+  tab. Close any tab; the Project panel opens it again. F7 shows the code of
+  what is in front, Shift+F7 the active form's designer. The Toolbox,
+  Properties and Outline work on the form you last had in front.
+- **Renaming** a form renames its class line; renaming a module renames its
+  class (`class Module1` becomes `class Store`). A project is compiled as one
+  piece of Wren, so every form and module name is used once in the whole
+  project. Controls and menu items belong to their form: two forms can each
+  have a `button1`.
+- **Removing** a form or module asks first, and can't be undone. A project
+  keeps at least one form.
+- **Project Properties…** sets the project's **Name** (what `Program.title`
+  says; blank means the file's name), a **Description**, and the **Startup
+  Object**: the form that opens first (the play mark in the Project panel,
+  and the toolbar's **Run▾**), or `Main.run()` — a module that declares
+  `class Main` with a `static run()` runs that instead, and shows forms
+  itself.
+- A form's **StartUpPosition** (in Properties) says where its window opens:
+  **Center** (the default) centres it every time; **Remember position**
+  centres it the first time, then opens it wherever the user last left it
+  (and at the size they left it, when it is resizable).
+- A form's window is set by five switches in Properties, each doing what it
+  says: **Titlebar**, **Resizable**, **Closable**, **Minimizable** and
+  **Maximizable**. Without a titlebar the others do nothing (their rows are
+  read-only), and only a resizable form can be maximized. The designer draws
+  the same frame the running window gets.
+
+### Forms and modules in code
+
+```wren
+class Book is Form {
+  addButton_Click() {
+    var blank = {"name": "", "phone": "", "email": ""}
+    // Opens Card as a dialog and waits for its answer.
+    var contact = Forms.Card.showDialog({"contact": blank, "title": "New Contact"})
+    if (contact != null) Contacts.add(contact)
+  }
+}
+
+class Card is Form {
+  Form_Load(arg) { nameText.text = arg["contact"]["name"] }
+  okButton_Click() { close({"name": nameText.text}) }
+  cancelButton_Click() { close() }
+}
+```
+
+- `Forms.<Name>` is one of the project's forms (`Forms.Card`). Your form's
+  class can't answer `Card.show()` itself — Wren doesn't inherit statics —
+  so `Forms` is where the forms live.
+- `show()` loads the form (its `Form_Load` runs, once) and opens its window.
+  `hide()` hides it and keeps its controls as they are; `load()` loads it
+  without showing; `close()` runs `Form_Unload` and unloads it — shown again
+  later, it starts fresh from the designer. `visible` reads (and sets)
+  whether it shows.
+- **Dialogs.** `showDialog(arg)` loads the form fresh, runs its
+  `Form_Load(arg)` with `arg`, and shows it **modally**: its window is a
+  sheet on the form that asked, every other form waits, and `showDialog`
+  returns what the dialog passed to **`close(result)`** — `null` for a plain
+  `close()` or the window's close box. A dialog ends with `close`, not
+  `hide()`; `showDialog()` on a form that is already loaded is an error.
+- Using any control or property of a form that isn't loaded loads it first,
+  `Form_Load` included, as VB does.
+- A control belongs to its form. Inside that form's code it is a member of
+  the form: `nameText.text`, or `this.nameText.text`. Anywhere else — another
+  form, a module, the Immediate window — it is `Forms.<Name>.<control>`:
+  `Forms.Card.nameText.text = "Ada"`. `this` is the form whose code is
+  running.
+
+  ```wren
+  class Main is Form {
+    saveButton_Click() {
+      status.text = "Saved"                    // this form's control
+      Forms.Log.entries.items.add("saved")     // another form's
+    }
+  }
+  ```
+
+- A name no control, menu item or member of the form answers (a typo, or a
+  control renamed since) is marked with a warning as you type; it fails when
+  the line runs.
+- A module's classes (`class Contacts`, with `static` methods) are shared by
+  every form. The whole project compiles together, so any file can use a
+  class declared in another.
+- The program ends when no form is loaded any more — closing the last
+  window, or `close()` on the last form.
+
+## Menus
+
+A form's menu is its **titlebar menu**, like every pc app's: there is no
+menubar inside the form. Build it in the **Menu Editor** panel (its toolbar
+button, or **Menu Editor** in the title's menu):
+
+- **Add Item** puts a new item after the selected one; **Add Separator** a
+  line. **Indent** moves an item into the submenu of the item above it,
+  **Outdent** back out; **Move Up**/**Move Down** reorder. You can also drag
+  rows, and press F2 to retype an item's text.
+- The grid below sets the selected item's **Text**, **(Name)**, **Checked**,
+  **Enabled**, **Visible**, **Shortcut** (`Ctrl+S`, `Ctrl+Shift+Z`, `Alt+X`,
+  `F5` — Ctrl means ⌘ on a Mac), **Handler** and **Tag**.
+- A new item's name follows its text — "Open" under File is `fileOpen` —
+  until you rename it.
+
+Every change is one step in **History**, so Undo takes it back. The Outline
+lists the menu under the form's controls.
+
+The designed form shows a ▾ beside its title when it has a menu. Click the
+title to see the menu; click an item to open its handler in the code.
+
+### Menus in code
+
+An item's Click handler is `<Name>_Click(e)`; `e.sender` is the item:
+
+```wren
+viewWordCount_Click(e) {
+  e.sender.checked = !e.sender.checked
+  count.visible = e.sender.checked
+}
+```
+
+Give several items the same **Handler** (a method name) and one method
+serves them all — `e.sender.tag` tells them apart. An item can also take a
+function, which runs after its handler:
+
+```wren
+fileExit.onClick {|e| this.close() }
+```
+
+Code can set `text`, `checked`, `enabled`, `visible`, `shortcut` and `tag`;
+the menu shows the change the next time it opens. `Menu.new(text)` makes an
+item in code (`Menu.new(text) {|event| … }` with its handler), and
+`add(item)`, `add(item, index)`, `remove(item)`, `clear()` and `items` edit
+an item's submenu — a File ▸ Recent list, say.
+
+`this.popup(menu)` pops a menu up at the mouse — a Menu shows its items, or
+pass a List of Menus. `this.popup(menu, x, y)` puts it at a point in the
+form. Any menu works: a hidden top-level item makes a handy right-click
+menu.
+
+```wren
+Form_MouseUp(e) {
+  if (e.button == "right") this.popup(Edit)
+}
+```
+
+A shortcut clicks its item while the form has the focus, if the item and
+the menus it is in are enabled and visible. The browser keeps a few keys for
+itself (Ctrl+N, Ctrl+T, Ctrl+W).
+
+The **Resizable Notes** sample has a File menu with shortcuts and a Recent
+list made in code, a checked View item, and an Edit menu that pops up on a
+right-click.
+
+## Run
+
+- **Start** (F5) runs the startup object: the startup form opens in its own
+  window, exactly the size you drew it, where its StartUpPosition says; or
+  `Main.run()` runs. A syntax error in any form or module stops Start and puts
+  the caret on the line.
+- Events run one at a time: while a handler waits for a Dialog, or sleeps
+  (`Time.sleep(500)`), later clicks — and timer ticks — wait their turn.
+- Code runs off the desktop's thread, so a runaway loop never freezes the
+  desktop. **End** stops it at once. A handler that runs for about five
+  seconds without returning brings up "… is not responding": **End** stops
+  just that handler (Output says "Ended (not responding)") and the form keeps
+  running; **Wait** gives it more time.
+- `System.print` writes to the **Immediate** window. Its command line runs a
+  line of Wren inside the running program, between events:
+  `Forms.Form1.text1.text = "hi"` changes the live form, and a bare
+  expression (`Forms.Form1.list1.items.count`) prints its value. It runs at
+  the program's top level: `this` means nothing there, so reach a form as
+  `Forms.Form1` and its controls through it. In break mode it runs in the
+  stopped method, where the form's controls are members again. The command
+  line is a Wren editor with completion, hover and signature help: **Enter**
+  runs it, **Shift+Enter** starts another line, and **Up**/**Down** on its
+  first/last line bring back earlier entries. `Ctrl+.` (or right-click ▸
+  **Quick Fix…**) offers the same fixes as a Code tab — a misspelt
+  `Forms.Form1.text1.txet` becomes `text` — and `Ctrl+T` goes to any
+  symbol in the project.
+- The **Output** panel logs each run. A run-time error stops the program on
+  the line that failed and asks **End**, **Debug** or **Continue**: Debug
+  is break mode on that line (see Debugging), Continue lets the error end
+  the handler and keeps the program running, End ends it. The error shows
+  in Output with its line (click it to jump).
+- **Watches**: add a Wren expression (`Forms.Form1.text1.text.count`) and
+  it is re-read after every event while the program runs, and at every stop
+  in break mode (where the stopped form's controls are members: `text1`). A
+  mistake shows `<error>`.
+- **Edit and Continue.** While a program runs, the form and its controls
+  are locked, but the code is not: change a handler and the next event runs
+  the new code. The running form keeps its state — what you typed into it,
+  and its `_fields`. An edit applies when you pause typing, or at once with
+  **Apply Code Changes**; Output says "Applied changes to Form1". If a
+  handler is running (or waiting for a Dialog), the edit waits for it to
+  return. A syntax error marks the line and the old code keeps running.
+  Each form's code swaps on its own: edit `Card` while the program runs and
+  the next `Card` event runs it. Some edits can't reach a running program:
+  adding, removing or reordering a `_field`, removing a method or changing
+  its parameters, changing what the form inherits from, changing code
+  outside the form's class, or changing a module. Typing
+  notes that once in Output; Apply Code Changes asks **Restart** or **Keep
+  Editing**.
+- Closing a form's window runs its `Form_Unload`; **End** closes every
+  window at once; closing the designer ends its run.
+
+## Debugging
+
+- **Breakpoints.** Click in the gutter left of the line numbers, or press
+  **F9** on a line, to set or clear one; **Ctrl+Shift+F9** clears them all.
+  They work in every form and module, before a run or while it runs, and
+  they move with their line as you edit (a line inserted above moves them
+  down; deleting a marked line removes its breakpoint). They last for the
+  session — they are not saved in the project file. A breakpoint on a
+  blank line or a comment never stops.
+- **Break mode.** The program stops before the breakpoint's line: the line
+  is highlighted, the toolbar says **Paused at Form1:12**, and the Locals and Call
+  Stack panels open the first time. **Continue** (F5, the Start button)
+  runs on. **Break** (Ctrl+Break, or the pause button) stops a running
+  program at its next line — the way out of a runaway loop. If nothing is
+  running (the program is waiting for an event), Output says so.
+- **Stepping.** **Step Into** (F8) runs one line and stops, following a
+  call into its procedure — into another form or a module too. From design
+  mode, Step Into and Step Over start the program and stop at the first line
+  of your code that runs: the startup form's `Form_Load`, `Main.run()`, or —
+  when the startup object runs none — the first handler an event runs. A
+  timer's block or an `on<Event>` function stops at its breakpoints like any
+  method. **Step Over** (Shift+F8) runs the line's calls without stopping in
+  them. **Step
+  Out** (Ctrl+Shift+F8) runs to the end of the procedure and stops in its
+  caller. **Run To Cursor** (Ctrl+F8) runs until the line the caret is on.
+  The Visual Studio keys work as well: **F10** Step Over, **F11** Step Into
+  and **Shift+F11** Step Out — unless the desktop or the browser takes them
+  first (F11 is often full screen, and macOS may use F10/F11), so the F8
+  keys are the ones to rely on.
+- **Set Next Statement** (Ctrl+F9) moves the stopped procedure to the
+  caret's line: the next line to run can be earlier (run it again) or later
+  (skip what is between). It stays in the same procedure, and it can't move
+  into a loop or a `{}` block you are not in. After a run-time error it
+  also clears the error: fix the line (below), set it as next, Continue.
+- **Locals** shows the stopped procedure's variables — `this` is the form,
+  and a handler's `e` expands to its fields (`sender`, `key`, `x` …) —
+  then the project's own **Globals** (not the temporary classes an edit
+  while running compiles). Lists, maps and objects expand: an
+  object shows its `_fields`. **Call Stack** lists the calls that led here
+  (the prelude's and Wren's own code show as one `[Library code]` row);
+  pick one to see its line and its variables in Locals.
+- **Looking at values.** Rest the pointer on a name in the code (`title`,
+  `text1.text`, `_count`) to see its value; **Quick Watch** (Shift+F9)
+  shows the expression at the caret with its fields, and **Add Watch**
+  (Enter) keeps it in Watches. The Immediate window runs lines in the
+  stopped procedure: `count = 0` changes its variable.
+- **Evaluating runs code.** A data tip, Quick Watch, a watch or an
+  Immediate line that calls a method or reads a property really calls it —
+  `text1.text` asks the form, and `list.removeAt(0)` removes an item. Code
+  that never returns is stopped after a few million steps.
+- **Editing in break mode.** Edit the code while stopped and it applies the
+  same way it does while running: the stopped procedure goes on with the
+  code it started with, and the next call runs your edit. To run the edit
+  in the stopped procedure too, put the caret on the edited line and Set
+  Next Statement: the procedure switches to the edited code there (its
+  variables kept) and Continue runs it.
+- **End** works in break mode too, and "not responding" never appears while
+  the program is stopped.
+
+## Drag and drop
+
+Two properties turn it on: **Draggable** — the user can drag the control —
+and **AllowDrop** — things can be dropped on it (the form has AllowDrop
+too). A drag carries **data**: the dragged control itself, unless its
+`DragStart` puts something else in `e.data`.
+
+```wren
+fruit_DragStart(e) {
+  if (fruit.selected == null) return e.preventDefault()
+  e.data = fruit.selected
+}
+basket_DragOver(e) {
+  if (e.data is String) e.accept()
+}
+basket_Drop(e) { basket.items.add(e.data) }
+fruit_DragEnd(e) {
+  if (e.dropped) fruit.items.removeAt(fruit.selectedIndex)
+}
+```
+
+- A press on a Draggable control drags once it moves a few pixels, so a
+  plain click stays a click. A dashed outline of the control follows the
+  pointer: accent while it is over something that takes it, dim otherwise.
+  Mouse events stop while it drags. (A ListBox picks the row you press, so
+  the row a drag starts on is `selectedIndex` in DragStart.)
+- Every handler gets one **DragEvent** `e`: `e.sender` (the control or form
+  the event is on — so one helper can serve several controls), `e.data`,
+  `e.x`/`e.y` (pixels from the sender's top-left).
+- **DragStart(e)** on the dragged control: set `e.data`;
+  `e.preventDefault()` does not drag after all.
+- **DragOver(e)** on the target — the innermost control under the pointer
+  whose AllowDrop is on, else the form if its own is. `e.state` is
+  `"enter"`, `"over"` or `"leave"`. Call `e.accept()` (or
+  `e.preventDefault()`, as in a browser) to take the drop; a target with a
+  DragOver handler takes nothing it does not accept, and one with no
+  DragOver takes whatever AllowDrop lets in.
+- **Drop(e)** on the target when the button comes up over it.
+- **DragEnd(e)** on the dragged control, always last: `e.dropped` says
+  whether a Drop took it and `e.target` where — the place to remove what
+  moved.
+- A drag stays on its own form: a control on another form is not a target.
+
+**Files from Filer.** Drag files from Filer onto an AllowDrop control or
+form while the program runs and it gets **Drop(e)** with `e.paths`, the
+list of their full paths (also `e.data`); `e.paths` is null for a
+control's drag.
+
+```wren
+Form_Drop(e) {
+  if (e.paths != null) {
+    for (path in e.paths) Dropped.items.add(path)
+  }
+}
+```
+
+A file drag has no DragOver (the browser asks at once whether a place takes
+files, before any code could run): AllowDrop alone decides. Files dragged
+in from outside the browser are not taken (they have no path here yet).
+
+The **Drag and Drop** sample shows all of it: two lists that trade fruit, a
+note to drag around the form, and a list of dropped files.
+
+## Printing
+
+- **Print…** (Ctrl/⌘+P, or the title menu)
+  prints, for the **Range** **Current Module** (the form in front, or the
+  module whose code is in front) or the whole **Project** (every form, then
+  every module's code), any of **Form Image** (the form in its window frame, as the
+  designer draws it but without the grid or handles), **Code** (the form's
+  code, as typed, in a monospace font that wraps at the page edge) and
+  **Form As Text** (every control's position and the properties you
+  changed). Each part starts on a new page; all of it is one print job.
+- **Print Setup…** in the title menu picks the page: **Portrait** or
+  **Landscape**, and **Normal**, **Narrow** or no margins. It applies to
+  everything Wrench prints, in every window. Paper size is chosen in the
+  browser's print dialog.
+- Printouts are always dark on white, whatever the desktop's theme.
+- From code, `this.printForm()` prints the running form's client area as it
+  looks at that moment — typed text and all.
+- A **PrintDocument** is built in code, then **`Printer.print(doc)`** sends
+  it in one go:
+
+  ```wren
+  import "std/font" for Font
+
+  var doc = PrintDocument.new()
+  doc.font = Font.new("", 24).withBold(true)
+  doc.line("Shopping List")
+  doc.font = Font.new("", 14)
+  doc.line("Milk")
+  doc.pageBreak()
+  doc.line("Page %(doc.pageCount)")
+  Printer.print(doc)
+  ```
+
+  Each `line(text)` is one line (a `\n` inside starts another; `line()` is
+  a blank line) in the [Font](help://wren:desktop:Font) `doc.font` held
+  when it was added (the same faces as the Font property; `"code"` is
+  monospace). `pageBreak()` starts the next page and `pageCount` counts
+  them. `Printer.print(doc, {"orientation": "landscape", "margin":
+  "narrow"})` overrides Print Setup's page. A document with nothing on it
+  prints nothing.
+
+## Keys, focus and Tab order
+
+- A **&** in a control's text makes the next letter an access key: `&Save` shows
+  the S underlined, and Alt+S clicks the button. On a Label it moves the
+  focus to the next control (turn **UseMnemonic** off to show `&` as
+  written). `&&` is a plain `&`.
+- A Button with **Default** is clicked by Enter (unless another button has
+  the focus, or the caret is in a multi-line box); one with **Cancel** is
+  clicked by Escape.
+- **Tab Order** (on the Design tab's toolbar) shows each control's
+  place in the Tab order; click the controls in the order Tab should visit
+  them, then press Escape. Setting **TabIndex** in Properties renumbers the
+  rest, as VB6 does. The running form starts with the focus on the first
+  control that can take it.
+
+## Where to look things up
+
+Typing `text1.` lists what code can use there, with a line of help, and
+hovering a name in the code describes it (see Code). The Outline lists
+your own classes and methods.
+
+Every class is in Help too: the
+[Wrench Object Model](help://wren:model:wrench) has a page for the form,
+each control and each library class, events with their arguments. New to
+Wren itself? Start with the [Wren section](help://wren) — its
+[Language Guide](help://wren:guide:syntax) covers classes, methods, strings
+and the rest of the language your handlers are written in.
+
+## Drawing
+
+A PictureBox draws what code tells it to, VB6-style:
+
+- `cls()` clears it; `line(x1, y1, x2, y2)` and `line(…, color)` draw a
+  line; `box(x, y, width, height)` an outline and `fillBox(x, y, width,
+  height, color)` a filled rectangle; `circle(x, y, radius)`, `circle(…,
+  color)` and `fillCircle(x, y, radius, color)`; `pset(x, y)` sets a pixel;
+  `print(text)` writes at **CurrentX**, **CurrentY** and moves down a line.
+- Coordinates are pixels from the PictureBox's top-left. Colours are
+  `Color` values (`Color.red`, `Color.accent`, `Color.rgb(0, 128, 255)`); without one, the
+  pen is **ForeColor**. **DrawWidth** is the pen's width.
+- What you draw stays until `cls()`. The **Paint** event runs when the box
+  first appears, when it is resized, and when code calls `refresh()` — the
+  place to redraw from scratch. `Timers.every(50) { picture1.refresh() }`
+  animates it.
+- What one handler draws appears together when the handler finishes (or
+  pauses in `Time.sleep`), so a repaint never flickers.
+- **Picture** shows a picture file behind the drawing.
+- `Date.now()` reads the local date and time (`hour`, `minute`, `second`,
+  `year`, `month`, `day`, `weekday`).
+
+## Make App
+
+**Make App…** (the toolbar's box button, or the title menu) turns the project into an app of
+its own: it launches from the Start menu straight into its startup form, with
+no Wrench window, no debugger and its own taskbar button, and quits when its
+last form closes.
+
+- **Name** is the app's name in the Start menu (and its file name). It can't
+  be the name of another app.
+- **Icon** is the app's icon in the Start menu, the taskbar and Filer.
+- **Show in**: **Start menu** puts it at the top level of the Start menu
+  (unchecked, it is only under Start ▸ Droplets); **Desktop shortcut** puts
+  an icon on the desktop.
+- The app is a copy of the project as it is now, saved or not. Change the
+  project and pick **Make App…** again to update the app — the button then
+  says **Update**. **Uninstall** on the same sheet removes the app and its
+  desktop shortcut (they go to the Trash).
+- The app lives in `Library/Scripts/Droplets`, next to Scribe's droplets.
+  Right-click its file, its desktop shortcut or its icon in Filer's Apps
+  folder and pick **Open in Wrench** to edit the project it was made from.
+- In the app, `System.print` goes nowhere, and a run-time error offers
+  **End** or **Continue** (no Debug). A project that doesn't compile says why
+  and doesn't open.
+
+## New Project
+
+The **New Project** dialog opens when Wrench starts with no drafts to bring
+back, and from **New…** in the title menu. Its tabs:
+
+- **New** — **Blank Project**: one empty form.
+- **Examples** — the samples below, each a working program to run, read and
+  change. Opening one makes a new draft that starts as a copy; the sample
+  itself never changes.
+- **Existing** — browse for a saved project. Double-click a folder to go into
+  it (the arrow goes up), a project to open it.
+- **Recent** — projects you opened or saved lately.
+
+Double-click a tile, or pick one and press **Open** or Enter; the arrow keys
+move between tiles. The line under the grid says what the selected tile is.
+**Help** opens this page.
+
+**Show this dialog at startup** (also in **Options**) decides whether a
+plain launch asks at all; off, Wrench opens a blank project straight away.
+Cancel at startup opens a blank project too — Wrench never starts with no
+window.
+
+## Samples
+
+The **Examples** tab opens a sample as a new project:
+**Hello** (a greeting and a Dialog), **Bill Splitter** (people, line items
+and shared items, tax and tip, split to the cent; saved and opened with
+`Dialog.saveFile`/`openFile`), **Stopwatch** (`Timers.every`; Enter and
+Escape are its Default and Cancel buttons), **Reaction Test** (key and mouse
+events), **Countdown** (`Dialog.prompt`, `Timers.every`, and `Dialog.show`
+with buttons of its own), **Print Demo** (`this.printForm()` and a two-page
+`PrintDocument`) and **Address Book** (two forms and a module: a list, a
+card shown with `showDialog` to add or edit a contact, and the contacts
+saved in Documents so they are there next run), **Analog Clock** (a
+PictureBox's Paint draws the face, `Timers.every` refreshes it), **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
+nine Labels are the cells, a Shape frames the result) and **Resizable
+Notes** (resize the window: a Row toolbar stretches, the Fill notes
+grow, a Column keeps to the right edge, and Form_Resize reports the size),
+**Drag and Drop** (drag fruit between two lists, drag a note across the
+form, drop files from Filer to list their paths) and **Minesweeper** (the
+board is Buttons made in code with `Button.new()`, each with its own
+`onClick`; the three level buttons share one handler and are a Group).
+
+## Panels
+
+- **Panels▾** at the right end of the status bar lists every panel — Toolbox, Outline, Project,
+  Properties, Output, Immediate, Watches, Locals, Call Stack, References,
+  Problems, History and the Menu Editor — with a check by each one that is open; choose
+  one to show or hide it (**View** in the title menu has the same list).
+  Locals and Call Stack open by themselves the first time the program stops,
+  and References the first time you Find All References. Drag a panel's
+  header to dock it elsewhere. **Reset Layout** (at the bottom of Panels▾)
+  restores the default arrangement. The arrangement is
+  remembered across sessions.
+
+## Files
+
+- Make a new project from the desktop **New** menu, the **New Project**
+  dialog (**New…** in the title menu, or launching Wrench from
+  the Start menu).
+- New projects start as drafts and keep themselves around across reloads;
+  rename a draft (or pick Save from the title menu) to file it under
+  `Documents/Wrench`.
+- The title menu (click the filename in the title bar) is Wrench's only
+  menu: New…, Open, Save, rename, recent files, Revert, Debug, Format, View,
+  Options, Print… and Print Setup…. Edits save automatically.
+
+## Working together (YoreLink)
+
+Pick **YoreLink…** in the title menu to share the project. Wrench copies
+it into a shared session and shows the invite in a small sheet: **Copy
+link** puts a `wrench:join?…` link on the clipboard for whoever you want
+to work with, and the **YoreLink** chip in the status bar opens the sheet
+again (it lists who is here). **Stop YoreLink** in the title menu, **Stop
+collab** in the sheet, or closing the window ends the session.
+
+Opening an invite gives the other person a Wrench window of their own with
+the whole project in it. It is read only until your copy of Wrench is
+found and checked (the line above the designer says so); if you go away it
+turns read only again. Their window has no file: your copy is the one that
+is saved.
+
+- **Everything is shared:** forms, controls, their properties, z-order and
+  nesting, modules, Project Properties and all the code. A Code tab shows
+  the other person's caret in their colour.
+- **Only finished changes are shared.** A control is sent when you let go
+  of it, a property when you commit it — not while you drag or scrub.
+- **Undo is your own.** Undo, Redo and the History panel take back only
+  your steps and your typing, never the other person's. Revert is off
+  while you share (it would replace their work too).
+- **Each person runs their own copy.** Start (F5) runs the project as it
+  is on your screen, in your window, with your breakpoints. Code the other
+  person changes does not reach your running program until you apply it
+  (Apply Code Changes); your own edits apply as usual.
+- **When two people change the same thing at once:**
+  - *Different properties of one control* both stick.
+  - *The same property* — one value wins, the same one on both screens.
+  - *Two renames of one control* — one name wins, and its handlers
+    (`cancel_Click`) come out clean.
+  - *A container deleted while someone adds to it* — the delete wins; a
+    control the other person put in it lands on the form where it was.
+  - *Two new controls taking the same name on one form* — the host keeps
+    one and renames the other (`button2`). On two different forms, both
+    keep it: names belong to their form.
+  - *Typing in the same procedure* — both people's typing is kept, letter
+    by letter. Check the result: the live compile check marks anything
+    that no longer makes sense.

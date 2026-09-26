@@ -25,7 +25,7 @@ try {
   });
   await page.evaluate(async () => {
     localStorage.removeItem("yore-splitter.glyphs.sidebar.w");
-    await (await import("/js/app-registry.ts")).openApp("glyphs");
+    await (await import("/sdk/system/apps.ts")).openApp("glyphs");
   });
 
   const glyphs = page.locator('.yore-window[app="glyphs"]');

@@ -1,5 +1,5 @@
 // scripts/atlas/build-worldbase.mjs
-// Builds js/apps/atlas/world.json — the simple GLOBAL boundaries layer bundled
+// Builds apps/atlas/world.json — the simple GLOBAL boundaries layer bundled
 // into the Atlas base map. Whole-world land / country borders / lakes / rivers
 // from Natural Earth 1:110m public-domain GeoJSON (the standard "simple" scale),
 // simplified + quantized. ~300KB, always loaded, no disc.
@@ -13,7 +13,7 @@
 // context and rivers (which the base map never had).
 //
 //   Fetch + build:
-//     bun scripts/atlas/build-worldbase.mjs        → js/apps/atlas/world.json
+//     bun scripts/atlas/build-worldbase.mjs        → apps/atlas/world.json
 //     bun scripts/atlas/build-worldbase.mjs --src <dir>   (reuse downloads)
 //
 // Natural Earth is public domain (naturalearthdata.com) — free to vendor.
@@ -25,7 +25,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const OUT = join(HERE, "../../js/apps/atlas/world.json");
+const OUT = join(HERE, "../../apps/atlas/world.json");
 const BASE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson";
 
 const round = (n) => Math.round(n * 1000) / 1000; // ~110m — invisible at 110m scale

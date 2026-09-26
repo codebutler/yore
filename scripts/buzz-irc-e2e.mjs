@@ -104,21 +104,22 @@ async function main() {
       };
     }
 
-    const id = await import("/js/identity.ts");
+    const id = await import("/sdk/system/identity/internal/keys.ts");
+    const pub = await import("/sdk/system/identity.ts");
     await id.loadOrCreate();
-    if (!id.current()?.screenName) await id.setScreenName("XtremeHost");
+    if (!id.current()?.screenName) await pub.setScreenName("XtremeHost");
     const hostPk = id.current().signingPubkey;
     const hostName = id.current().screenName;
 
-    const svc = await import("/js/buzz/service.ts");
+    const svc = await import("/sdk/system/chat-proxy.ts");
     await svc.ensureBuzzService("app");
     await sleep(500);
 
-    const rooms = await import("/js/apps/buzz/rooms.ts");
+    const rooms = await import("/apps/buzz/rooms.ts");
     await rooms.joinRoom("cyberpals");
     await sleep(300);
 
-    const { handleIrcConnection } = await import("/js/buzz/proxy/irc/session.ts");
+    const { handleIrcConnection } = await import("/sdk/system/chat-proxy/internal/irc/session.ts");
     const fake = makeFakeConn();
     const handled = handleIrcConnection(fake.conn);
 
@@ -133,7 +134,7 @@ async function main() {
     const guestPkPrefix = m[1];
 
     await sleep(800);
-    const presence = await import("/js/buzz/presence.ts");
+    const presence = await import("/sdk/system/presence.ts");
     const roster = presence.getRoster();
     const mac = roster.find((r) => r.screenName === "mac");
     if (!mac)
@@ -154,7 +155,7 @@ async function main() {
     await sleep(1200);
 
     const members = rooms.roomMembers("cyberpals").map((m) => m.screenName);
-    const storage = await import("/js/apps/buzz/storage.ts");
+    const storage = await import("/apps/buzz/storage.ts");
     const msgs = await storage.messagesFor("room:cyberpals", { limit: 50 });
     const hello = msgs.find((x) => x.body?.text === "hello-from-mac");
     if (!hello) {
@@ -174,10 +175,10 @@ async function main() {
     }
 
     // Host → guest IM via store deliver path
-    const storeMod = await import("/js/apps/buzz/store.ts");
+    const storeMod = await import("/apps/buzz/store.ts");
     // createBuzzStore isn't the live one — use deliverLocalImToGuest + also
     // the isProxyPeerId path through a minimal deliverNow clone.
-    const bridge = await import("/js/buzz/proxy/chat-bridge.ts");
+    const bridge = await import("/sdk/system/chat-proxy/internal/chat-bridge.ts");
     bridge.deliverLocalImToGuest(mac.pubkey, hostPk, hostName, "hi-from-host", false);
     const imLine = await fake.waitFor((l) => l.includes("hi-from-host"));
     if (!imLine.includes("PRIVMSG mac")) throw new Error("IM not PRIVMSG to mac: " + imLine);

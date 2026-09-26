@@ -1,0 +1,229 @@
+// Net-fs client. Sends `nfsReq` to a peer, awaits `nfsResp` correlated
+// by reqId. Owns the pending-request map and a small list/read cache.
+//
+// Cache TTLs are short (5 s for listings) so the /Neighbors folder feels
+// live without hammering the network on every focus event or keystroke.
+//
+// Requests addressed to our own pubkey route via the network layer's
+// SELF target (same pattern as net-web/client.ts) so browsing
+// /Neighbors/<me> exercises the full host path without a special case.
+
+import { getActions, findPeerByPubkey, getRoster } from "./lobby.ts";
+import { getIdentitySync } from "../identity.ts";
+import { SELF } from "../../yorenet.ts";
+import { YoreError } from "../../../std/errors.ts";
+import {
+  KIND_LIST,
+  KIND_STAT,
+  KIND_READ,
+  KIND_WRITE,
+  PROTOCOL_VERSION,
+  REQ_TIMEOUT_MS,
+  newReqId,
+} from "./protocol.ts";
+
+const LIST_TTL_MS = 5000;
+const STAT_TTL_MS = 5000;
+const READ_CACHE_MAX = 32;
+
+// The correlated response envelope host.js sends back.
+interface NfsResp {
+  ok: boolean;
+  error?: string;
+  data?: unknown;
+  reqId?: unknown;
+}
+
+// reqId → { resolve, timer }
+const pending = new Map<
+  unknown,
+  { resolve: (resp: NfsResp) => void; timer: ReturnType<typeof setTimeout> }
+>();
+// "${pubkey}|${path}" → { data, ts }
+const listCache = new Map<string, { data: unknown[]; ts: number }>();
+const statCache = new Map<string, { data: unknown; ts: number }>();
+// LRU. Map preserves insertion order; we delete-and-set on hit.
+const readCache = new Map<string, { data: unknown; ts: number }>();
+
+let started = false;
+
+export function start() {
+  if (started) return;
+  const actions = getActions();
+  if (!actions) return;
+  actions.recvResp((payload) => {
+    if (!payload || typeof payload !== "object") return;
+    const resp = payload as NfsResp;
+    const entry = pending.get(resp.reqId);
+    if (!entry) return; // late / unmatched
+    clearTimeout(entry.timer);
+    pending.delete(resp.reqId);
+    entry.resolve(resp);
+  });
+  actions.recvEvt(handleEvent);
+  started = true;
+}
+
+export function stop() {
+  for (const entry of pending.values()) {
+    clearTimeout(entry.timer);
+    entry.resolve({ ok: false, error: "ECANCELLED" });
+  }
+  pending.clear();
+  listCache.clear();
+  statCache.clear();
+  readCache.clear();
+  started = false;
+}
+
+export function evictForPubkey(pubkey: string) {
+  const prefix = pubkey + "|";
+  for (const k of Array.from(listCache.keys())) if (k.startsWith(prefix)) listCache.delete(k);
+  for (const k of Array.from(statCache.keys())) if (k.startsWith(prefix)) statCache.delete(k);
+  for (const k of Array.from(readCache.keys())) if (k.startsWith(prefix)) readCache.delete(k);
+}
+
+/**
+ * Map an app pubkey to a Trystero send target.
+ * Returns SELF for our own key, a peerId string when known, or null if offline.
+ */
+export function resolvePeer(pubkey: string): string | typeof SELF | null {
+  const self = getIdentitySync();
+  if (self && pubkey === self.pubkey) return SELF;
+  return findPeerByPubkey(pubkey);
+}
+
+function sendAndWait(
+  pubkey: string,
+  body: { kind: string; path: string; payload?: unknown },
+): Promise<NfsResp> {
+  // Own-pubkey requests loop back through the host handler via SELF —
+  // the same req→serve→resp path a remote peer would take.
+  const target = resolvePeer(pubkey);
+  if (!target) return Promise.resolve({ ok: false, error: "EOFFLINE" });
+  const actions = getActions();
+  if (!actions) return Promise.resolve({ ok: false, error: "EOFFLINE" });
+
+  const reqId = newReqId();
+  const req = { ...body, v: PROTOCOL_VERSION, reqId };
+  return new Promise<NfsResp>((resolve) => {
+    const timer = setTimeout(() => {
+      pending.delete(reqId);
+      resolve({ ok: false, error: "ETIMEDOUT" });
+    }, REQ_TIMEOUT_MS);
+    pending.set(reqId, { resolve, timer });
+    try {
+      actions.sendReq(req, target);
+    } catch {
+      clearTimeout(timer);
+      pending.delete(reqId);
+      resolve({ ok: false, error: "ESEND" });
+    }
+  });
+}
+
+// ── Public API ──────────────────────────────────────────────────────
+
+export async function list(pubkey: string, remotePath: string) {
+  const key = pubkey + "|" + remotePath;
+  const hit = listCache.get(key);
+  if (hit && Date.now() - hit.ts < LIST_TTL_MS) return hit.data;
+  const resp = await sendAndWait(pubkey, { kind: KIND_LIST, path: remotePath });
+  if (!resp.ok) throw new YoreError(`Unable to list ${remotePath}`, resp.error || "EIO");
+  const data = Array.isArray(resp.data) ? resp.data : [];
+  listCache.set(key, { data, ts: Date.now() });
+  return data;
+}
+
+export async function stat(pubkey: string, remotePath: string) {
+  const key = pubkey + "|" + remotePath;
+  const hit = statCache.get(key);
+  if (hit && Date.now() - hit.ts < STAT_TTL_MS) return hit.data;
+  const resp = await sendAndWait(pubkey, { kind: KIND_STAT, path: remotePath });
+  if (!resp.ok) {
+    if (resp.error === "ENOENT") {
+      statCache.set(key, { data: null, ts: Date.now() });
+      return null;
+    }
+    throw new YoreError(`Unable to inspect ${remotePath}`, resp.error || "EIO");
+  }
+  statCache.set(key, { data: resp.data, ts: Date.now() });
+  return resp.data;
+}
+
+export async function read(pubkey: string, remotePath: string) {
+  const key = pubkey + "|" + remotePath;
+  const hit = readCache.get(key);
+  if (hit) {
+    // LRU touch.
+    readCache.delete(key);
+    readCache.set(key, hit);
+    return hit.data;
+  }
+  const resp = await sendAndWait(pubkey, { kind: KIND_READ, path: remotePath });
+  if (!resp.ok) throw new YoreError(`Unable to read ${remotePath}`, resp.error || "EIO");
+  readCache.set(key, { data: resp.data, ts: Date.now() });
+  if (readCache.size > READ_CACHE_MAX) {
+    const oldest = readCache.keys().next().value;
+    if (oldest !== undefined) readCache.delete(oldest);
+  }
+  return resp.data;
+}
+
+export async function write(pubkey: string, remotePath: string, record: Record<string, unknown>) {
+  const resp = await sendAndWait(pubkey, {
+    kind: KIND_WRITE,
+    path: remotePath,
+    payload: record,
+  });
+  if (!resp.ok) throw new YoreError(`Unable to write ${remotePath}`, resp.error || "EIO");
+  // Bust the parent listing so the new file shows up on the next refresh.
+  const parent = remotePath.slice(0, remotePath.lastIndexOf("/")) || "/";
+  invalidate(pubkey, parent);
+  return resp.data;
+}
+
+// Bust local caches so the next call refetches. Used after a successful
+// write so the new file becomes visible on the next list/stat.
+export function invalidate(pubkey: string, remotePath: string) {
+  const key = pubkey + "|" + remotePath;
+  listCache.delete(key);
+  statCache.delete(key);
+  readCache.delete(key);
+}
+
+export function evictPath(pubkey: string, remotePath: string) {
+  const exact = pubkey + "|" + remotePath;
+  const prefix = exact === pubkey + "|/" ? exact : exact + "/";
+  for (const cache of [listCache, statCache, readCache]) {
+    for (const key of Array.from(cache.keys())) {
+      if (key === exact || key.startsWith(prefix)) cache.delete(key);
+    }
+  }
+}
+
+async function handleEvent(payload: unknown, peerId: string | typeof SELF) {
+  if (!payload || typeof payload !== "object") return;
+  const event = payload as { v?: unknown; t?: unknown; dir?: unknown; kind?: unknown };
+  if (
+    event.v !== PROTOCOL_VERSION ||
+    event.t !== "chg" ||
+    typeof event.dir !== "string" ||
+    typeof event.kind !== "string"
+  )
+    return;
+  const identity = getIdentitySync();
+  const sender =
+    peerId === SELF
+      ? identity && { pubkey: identity.pubkey, hostname: identity.hostname }
+      : getRoster().find((entry) => entry.peerId === peerId);
+  if (!sender) return;
+  evictPath(sender.pubkey, event.dir);
+  const { folderNameForPubkey } = await import("../../neighbors.ts");
+  const folderName = folderNameForPubkey(sender.pubkey);
+  if (!folderName) return;
+  const { invalidate: vfsInvalidate } = await import("../../files/internal/changes.ts");
+  vfsInvalidate("/Neighbors/" + folderName + (event.dir === "/" ? "" : event.dir), {
+    kind: "remote-change",
+  });
+}

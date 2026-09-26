@@ -2,21 +2,21 @@
 // API. Each voice takes the shared AudioContext + a destination node + the
 // WebAudio time at which the hit should sound, and schedules whatever
 // oscillators/noise + envelopes it needs. Extracted verbatim from
-// js/apps/amp/backend-soundfont.ts's old `_play*` methods during the #807
+// apps/amp/backend-soundfont.ts's old `_play*` methods during the #807
 // DOM-free port (that backend's GM soundfont set has no drum samples).
 //
 // Lives HERE, under sdk/platform/, because every voice needs a live
 // AudioContext/AudioNode — lib-dom types, which #627's end state confines to
-// this directory. It sat at js/apps/amp/drum-synth.ts on
+// this directory. It sat at apps/amp/drum-synth.ts on
 // old DOM-driver ledger until #877; a `tsconfig.nodom.json`
 // registration was never an option for it (the no-DOM lib, es2022+webworker,
-// declares no Web Audio types at all), so the file had to leave js/apps/ to
+// declares no Web Audio types at all), so the file had to leave apps/ to
 // come off that ledger.
 //
 // The EXPORTED seam stays opaque so a DOM-free caller never names an audio
 // type: the lone export, `playDrumHit(dest, noteNum, when, velocity)`, takes
 // `dest: unknown` and casts it to `AudioNode` ONCE at its entry, then hands
-// the real node to the private voice functions below. js/apps/amp/
+// the real node to the private voice functions below. apps/amp/
 // backend-soundfont.ts (ported, DOM-free) imports it directly — no cast at
 // the call site — and gets back opaque `Stoppable` handles to push onto its
 // own scheduledNodes cleanup list.

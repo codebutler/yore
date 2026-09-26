@@ -23,9 +23,19 @@ export interface ExternalDropFile {
   readonly bytes: Uint8Array;
 }
 
+/** Where a drop landed, in the same client coordinates as pointer events
+ *  (compare with `Widget.measure()`). */
+export interface FileDropPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
 export interface FileDropTarget {
   readonly accepts?: (paths: readonly string[]) => boolean;
   readonly dropEffect?: "copy" | "move" | "link";
-  readonly onDrop: (paths: readonly string[]) => void | Promise<void>;
-  readonly onExternalDrop?: (files: readonly ExternalDropFile[]) => void | Promise<void>;
+  readonly onDrop: (paths: readonly string[], point: FileDropPoint) => void | Promise<void>;
+  readonly onExternalDrop?: (
+    files: readonly ExternalDropFile[],
+    point: FileDropPoint,
+  ) => void | Promise<void>;
 }

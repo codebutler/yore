@@ -38,3 +38,10 @@ export function perfTrace<T>(flag: string, prefix: string, run: () => T, settle:
     dbg(prefix, phases);
   }
 }
+
+/** A timestamped diagnostic line, printed only while the persistent `flag` is
+ *  "1" (`localStorage["<flag>"]="1"` in a browser session). Values only. */
+export function flagLog(flag: string, prefix: string, ...values: unknown[]): void {
+  if (readPersistentValue(flag) !== "1") return;
+  console.log(`[${prefix}]`, performance.now().toFixed(1), ...values);
+}

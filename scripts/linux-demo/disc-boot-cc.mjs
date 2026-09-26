@@ -87,7 +87,7 @@ await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 
 // Verify our route URL matches the live registry entry (catch a registry bump).
 const linuxBaseUrl = await page.evaluate(async () => {
-  const { getPackage } = await import("/js/packages/registry.ts");
+  const { getPackage } = await import("/sdk/system/packages/internal/registry.ts");
   return getPackage("linux-base").url;
 });
 if (linuxBaseUrl !== SQUASHFS_URL) {
@@ -121,7 +121,7 @@ const fail = (cond, label) => {
 // --- Launch Linux WITHOUT awaiting: first launch pops the disc Setup wizard,
 //     which blocks on the user's clicks. Drive Install then Finish. ---
 await page.evaluate(() => {
-  import("/js/app-registry.ts").then((r) => {
+  import("/sdk/system/apps.ts").then((r) => {
     window.__linuxBoot = r.openApp("linux");
   });
 });
@@ -143,7 +143,7 @@ try {
 // it a truthful boot check rather than the tray-icon proxy (tray is added at app
 // launch, before the kernel finishes booting).
 await page.evaluate(() =>
-  import("/js/app-registry.ts").then((r) => {
+  import("/sdk/system/apps.ts").then((r) => {
     window.__reg = r;
   }),
 );
@@ -168,7 +168,7 @@ fail(booted, "Linux kernel booted (kernel service isActive)");
 // --- Install-path assertions ---
 fail(routeHits.n === 1, `squashfs fetched exactly once (got ${routeHits.n})`);
 const persisted = await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   return !!(await vfs.stat("/Home/Library/Discs/linux-base.squashfs"));
 });
 fail(persisted, "squashfs persisted to /Home/Library/Discs");
@@ -178,7 +178,7 @@ console.log(`[disc-boot-cc] install-path checks done (${failed} failures so far)
 // --- In-guest console driver. Accumulate raw bytes into a buffer; send ONE
 //     command per prompt and poll the buffer for its sentinel before the next. ---
 await page.evaluate(async () => {
-  const r = await import("/js/app-registry.ts");
+  const r = await import("/sdk/system/apps.ts");
   const mod = await r.loadAppModule("linux");
   const session = await mod.openConsole();
   const dec = new TextDecoder();
@@ -285,12 +285,12 @@ console.log(`[disc-boot-cc] cc checks done (${failed} failures so far)`);
 //     squashfs is read from the persisted VFS record (route NOT hit again). ---
 const hitsBeforeReboot = routeHits.n;
 await page.evaluate(async () => {
-  const r = await import("/js/app-registry.ts");
+  const r = await import("/sdk/system/apps.ts");
   await r.quitApp("linux"); // onQuit → kernel.shutdown() + tray removed
 });
 await new Promise((r) => setTimeout(r, 2000));
 await page.evaluate(() => {
-  import("/js/app-registry.ts").then((r) => r.openApp("linux"));
+  import("/sdk/system/apps.ts").then((r) => r.openApp("linux"));
 });
 
 let rebooted = false;

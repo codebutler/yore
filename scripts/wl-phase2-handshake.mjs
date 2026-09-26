@@ -36,7 +36,7 @@ const result = await page.evaluate(async () => {
   try {
     const rt = await import("/vendor/linux-wasm/runtime/index.js");
     const wc = await import("/sdk/platform/vendors/wayland/compositor.ts");
-    const host = await import("/js/linux/wayland-window-host.ts");
+    const host = await import("/sdk/lib/linux/internal/wayland-window-host.ts");
     const compositor = await wc.getWaylandCompositor(host.waylandWindowHost);
     log("GLOBALS boot: Greenfield compositor up");
 

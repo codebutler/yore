@@ -3,7 +3,7 @@
 // while native nodes, ranges, selectors, classes, CSS, and events remain
 // renderer-private.
 
-import type { Rect } from "./types.ts";
+import type { Rect, StyledTextState, ThemeColor } from "./types.ts";
 
 export type RichTextProfile = "word-processor";
 
@@ -48,6 +48,28 @@ export interface RichTextLinkInfo {
   readonly text: string;
 }
 
+/** A request for a context menu over the editor (a right-click, or the
+ *  keyboard's context-menu key). The renderer has already moved the caret to
+ *  the pressed place when it fell outside the selection, so `selection` is
+ *  what the menu's commands act on. Positions are client coordinates. */
+export interface RichTextContextMenuSample {
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly modifiers: {
+    readonly shift: boolean;
+    readonly alt: boolean;
+    readonly ctrl: boolean;
+    readonly meta: boolean;
+  };
+  readonly selection: RichTextSelection | null;
+  readonly selectedText: string;
+  /** The link under the pressed place, if any. */
+  readonly link: RichTextLinkInfo | null;
+  /** The embed under the pressed place, if any. */
+  readonly embed: RichTextEmbedInfo | null;
+  readonly editable: boolean;
+}
+
 export interface RichTextHtmlNode {
   readonly nodeType: number;
   readonly nodeValue: string | null;
@@ -75,6 +97,8 @@ export type RichTextFormatCommand =
   | "indent"
   | "undo"
   | "redo"
+  | "cut"
+  | "copy"
   | "formatBlock"
   | "fontName"
   | "fontSize"
@@ -85,8 +109,36 @@ export interface RichTextFormatState {
   readonly block: string;
 }
 
+/** A rich-text document as closed blocks of styled text: what the editor
+ *  imports and exports (sdk/gui/styled-document.ts is the toolkit value). */
+export type RichTextBlock =
+  | { readonly kind: "paragraph"; readonly text: StyledTextState }
+  | {
+      readonly kind: "heading";
+      readonly level: 1 | 2 | 3 | 4 | 5 | 6;
+      readonly text: StyledTextState;
+    }
+  | {
+      readonly kind: "list";
+      readonly ordered: boolean;
+      readonly items: readonly (readonly RichTextBlock[])[];
+    }
+  | { readonly kind: "quote"; readonly blocks: readonly RichTextBlock[] }
+  | { readonly kind: "code"; readonly text: string }
+  | { readonly kind: "rule" }
+  | {
+      readonly kind: "table";
+      readonly header: readonly StyledTextState[];
+      readonly rows: readonly (readonly StyledTextState[])[];
+    };
+
 export type RichTextAction =
   | { readonly type: "read-html" }
+  | { readonly type: "read-document" }
+  | { readonly type: "set-document"; readonly blocks: readonly RichTextBlock[] }
+  /** The markup with every theme colour written as the colour it paints now —
+   *  for a file that leaves the desktop. */
+  | { readonly type: "read-standalone-html" }
   | { readonly type: "set-html"; readonly html: string }
   | { readonly type: "read-offset-text" }
   | { readonly type: "read-plain-text" }
@@ -100,6 +152,8 @@ export type RichTextAction =
       readonly command: RichTextFormatCommand;
       readonly value?: string;
     }
+  /** Colour the selection; a theme colour or a light/dark pair stays live. */
+  | { readonly type: "text-color"; readonly color: ThemeColor }
   | {
       readonly type: "read-format-state";
       readonly commands: readonly RichTextFormatCommand[];
@@ -124,6 +178,7 @@ export type RichTextAction =
   | { readonly type: "clear-highlights" }
   | { readonly type: "reveal-highlight"; readonly index: number }
   | { readonly type: "replace-range"; readonly range: RichTextRange; readonly text: string }
+  | { readonly type: "paste-text"; readonly range: RichTextRange; readonly text: string }
   | { readonly type: "read-selected-embed" }
   | { readonly type: "read-embed-rect"; readonly embedId: string }
   | { readonly type: "read-embed-layout"; readonly embedId: string }
@@ -154,6 +209,7 @@ export type RichTextResult =
   | { readonly type: "nullable-string"; readonly value: string | null }
   | { readonly type: "number"; readonly value: number }
   | { readonly type: "nodes"; readonly value: readonly RichTextHtmlNode[] }
+  | { readonly type: "document"; readonly value: readonly RichTextBlock[] }
   | { readonly type: "selection"; readonly value: RichTextSelection | null }
   | { readonly type: "format-state"; readonly value: RichTextFormatState }
   | { readonly type: "link"; readonly value: RichTextLinkInfo | null }

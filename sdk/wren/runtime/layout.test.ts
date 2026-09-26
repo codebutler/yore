@@ -1,0 +1,117 @@
+import { describe, expect, test } from "bun:test";
+import {
+  ANCHOR_OPTIONS,
+  anchorValue,
+  anchoredRect,
+  effectiveAnchors,
+  flowOf,
+  hostSizing,
+  modesOf,
+  parseAnchor,
+  placedSizing,
+  realizedModes,
+} from "./layout.ts";
+
+describe("anchors", () => {
+  const rect = { x: 10, y: 20, width: 100, height: 30 };
+  const was = { width: 400, height: 300 },
+    now = { width: 500, height: 350 };
+  test("each pinned edge keeps its distance; a Fill axis stretches; none keeps the middle", () => {
+    expect(anchoredRect(rect, parseAnchor("top left"), was, now)).toEqual(rect);
+    expect(anchoredRect(rect, parseAnchor("bottom right"), was, now)).toEqual({
+      x: 110,
+      y: 70,
+      width: 100,
+      height: 30,
+    });
+    const filling = effectiveAnchors({ widthSizing: "fill", heightSizing: "fill" });
+    expect(anchoredRect(rect, filling, was, now)).toEqual({
+      x: 10,
+      y: 20,
+      width: 200,
+      height: 80,
+    });
+    expect(anchoredRect(rect, parseAnchor("none"), was, now)).toEqual({
+      x: 60,
+      y: 45,
+      width: 100,
+      height: 30,
+    });
+    // Stretching never goes below the minimum.
+    expect(
+      anchoredRect(
+        rect,
+        effectiveAnchors({ widthSizing: "fill" }),
+        was,
+        { width: 200, height: 300 },
+        {
+          width: 40,
+          height: 1,
+        },
+      ).width,
+    ).toBe(40);
+  });
+  test("an Anchor pins one edge per axis: stretching is Fill's alone", () => {
+    expect(parseAnchor("top bottom left right")).toEqual({
+      top: true,
+      bottom: false,
+      left: true,
+      right: false,
+    });
+    // A Fill width follows both sides whatever the pin says; height keeps it.
+    expect(effectiveAnchors({ anchor: "bottom right", widthSizing: "fill" })).toEqual({
+      top: false,
+      bottom: true,
+      left: true,
+      right: true,
+    });
+  });
+  test("values round-trip and every pin combination is offered once", () => {
+    expect(anchorValue(parseAnchor("right top"))).toBe("top right");
+    expect(anchorValue(parseAnchor(null))).toBe("top left");
+    expect(anchorValue(parseAnchor("none"))).toBe("none");
+    expect(new Set(ANCHOR_OPTIONS.map((o) => anchorValue(parseAnchor(o.value)))).size).toBe(9);
+  });
+});
+
+describe("sizing", () => {
+  test("Row/Column props, with defaults for anything missing", () => {
+    expect(flowOf("row", { spacing: 4, padding: 2, justify: "end", align: "center" })).toEqual({
+      direction: "row",
+      gap: 4,
+      padding: 2,
+      justify: "end",
+      align: "center",
+    });
+    expect(flowOf("column", { align: "stretch" }).align).toBe("start");
+  });
+  test("each axis is Fixed unless it says Hug or Fill", () => {
+    expect(modesOf({})).toEqual({ width: "fixed", height: "fixed" });
+    expect(modesOf({ widthSizing: "fill", heightSizing: "hug" })).toEqual({
+      width: "fill",
+      height: "hug",
+    });
+    expect(modesOf({ widthSizing: "grow" })).toEqual({ width: "fixed", height: "fixed" });
+  });
+  test("a host's toolkit sizing: Fixed at its size; placed Fill is its stretched rectangle", () => {
+    const size = { width: 120, height: 30 };
+    expect(hostSizing({ width: "fill", height: "fixed" }, size)).toEqual({
+      width: { mode: "fill" },
+      height: { mode: "fixed", size: 30 },
+    });
+    expect(placedSizing({ width: "fill", height: "hug" }, size)).toEqual({
+      width: { mode: "fixed", size: 120 },
+      height: { mode: "hug" },
+    });
+  });
+  test("a GroupBox's Hug is laid out as the size the model gives it", () => {
+    expect(realizedModes({ width: "hug", height: "fill" }, true)).toEqual({
+      width: "fixed",
+      height: "fill",
+    });
+    expect(realizedModes({ width: "hug", height: "fill" }, false)).toEqual({
+      width: "hug",
+      height: "fill",
+    });
+  });
+});

@@ -20,10 +20,10 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const store = await import("/js/apps/settings-security/store.ts");
+    const store = await import("/apps/settings-security/store.ts");
     await store.setPermission("calc", "always");
     await store.setPermission("tasks", "never");
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     await registry.openApp("settings-security");
   });
 
@@ -47,7 +47,7 @@ try {
 
   await choose(0, "Always", "never", "Never");
   await page.waitForFunction(() =>
-    import("/js/apps/settings-security/store.ts").then(async (store) =>
+    import("/apps/settings-security/store.ts").then(async (store) =>
       (await store.loadPermissions()).some((row) => row.appId === "calc" && row.value === "never"),
     ),
   );

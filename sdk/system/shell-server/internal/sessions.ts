@@ -1,0 +1,101 @@
+// Active remote-shell session table. bootstrap / transports call
+// acceptConnection(); control panels and Internals read listSessions().
+
+import { bridgeSession } from "./bridge.ts";
+import { DEFAULT_WINSIZE } from "../config.ts";
+import type { ByteSurface, SessionInfo, ShellSession } from "./types.ts";
+
+export type SessionFactory = (opts: {
+  winsize: { cols: number; rows: number };
+  cwd?: string;
+}) => Promise<ShellSession>;
+
+let nextId = 1;
+const sessions = new Map<
+  string,
+  {
+    info: SessionInfo;
+    bridge: { close(): void };
+    session: ShellSession;
+  }
+>();
+
+/** Lazy so bun tests can inject a fake without loading ash → app-registry → DOM. */
+async function defaultFactory(opts: {
+  winsize: { cols: number; rows: number };
+  cwd?: string;
+}): Promise<ShellSession> {
+  const { openShSession } = await import("../../../lib/sh/internal/ash/sh-session.ts");
+  return openShSession(opts);
+}
+
+/** Injectable for tests — production uses openShSession. */
+let factory: SessionFactory = defaultFactory;
+
+export function setSessionFactoryForTests(fn: SessionFactory | null) {
+  factory = fn ?? defaultFactory;
+}
+
+export function listSessions(): SessionInfo[] {
+  return [...sessions.values()].map((s) => ({ ...s.info }));
+}
+
+export function sessionCount() {
+  return sessions.size;
+}
+
+export function kickSession(id: string): boolean {
+  const row = sessions.get(id);
+  if (!row) return false;
+  row.bridge.close();
+  return true;
+}
+
+export function kickAll() {
+  // Snapshot ids — kickSession mutates the map.
+  for (const id of Array.from(sessions.keys())) kickSession(id);
+}
+
+/**
+ * Accept a remote connection: open a local ash session, bridge duplex,
+ * track until either side hangs up.
+ */
+export async function acceptConnection(opts: {
+  surface: ByteSurface;
+  transport: string;
+  peer?: string;
+  cols?: number;
+  rows?: number;
+  cwd?: string;
+  /** Wrap the surface before bridging (e.g. telnet IAC filter). */
+  wrapSurface?: (surface: ByteSurface, session: ShellSession) => ByteSurface | Promise<ByteSurface>;
+}): Promise<string> {
+  const cols = opts.cols ?? DEFAULT_WINSIZE.cols;
+  const rows = opts.rows ?? DEFAULT_WINSIZE.rows;
+  const session = await factory({
+    winsize: { cols, rows },
+    cwd: opts.cwd,
+  });
+
+  const id = `sh-${nextId++}`;
+  const info: SessionInfo = {
+    id,
+    transport: opts.transport,
+    peer: opts.peer ?? "",
+    cols,
+    rows,
+    startedAt: Date.now(),
+  };
+
+  let surface = opts.surface;
+  if (opts.wrapSurface) surface = await opts.wrapSurface(surface, session);
+
+  const bridge = bridgeSession(session, surface, {
+    onClose: () => {
+      sessions.delete(id);
+    },
+  });
+
+  sessions.set(id, { info, bridge, session });
+  return id;
+}

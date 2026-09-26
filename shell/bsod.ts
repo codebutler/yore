@@ -1,0 +1,124 @@
+import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
+// Blue Screen of Death for uncaught exceptions. First fault wins; ESC reloads.
+
+import { Box, CodeBlock, Paragraph, Surface } from "../sdk/gui/toolkit.ts";
+import { writeClipboardText } from "../sdk/platform/clipboard.ts";
+import { setDevHook } from "../sdk/platform/dev-hooks.ts";
+import { hasSelectedText } from "../sdk/platform/input.ts";
+import {
+  onBrowserFault,
+  onUnhandledError,
+  pageOrigin,
+  reloadPage,
+} from "../sdk/platform/lifecycle.ts";
+
+let shown = false;
+let activeSurface: Surface | null = null;
+
+function fileLine(filename: string, line: number, column: number): string {
+  if (!filename) return "";
+  const short = filename.replace(pageOrigin() + "/", "");
+  const position = line ? `:${line}${column ? ":" + column : ""}` : "";
+  return short + position;
+}
+
+function format(error: Error, source: string) {
+  const name = error.name || "Error";
+  const message = error.message || String(error ?? "Unknown error");
+  const stack = error.stack || "";
+  const cleanStack = stack.startsWith(name) ? stack.split("\n").slice(1).join("\n") : stack;
+  return { name, message, stack: cleanStack, source };
+}
+
+function showBlueScreen({
+  name,
+  message,
+  stack,
+  source,
+}: {
+  name: string;
+  message: string;
+  stack: string;
+  source: string;
+}): void {
+  if (shown) return;
+  shown = true;
+
+  const stopLines = [`*** ${message}`];
+  if (source) stopLines.push(`*** ${source}`);
+  const fullText = [name.toUpperCase(), stopLines.join("\n"), stack].filter(Boolean).join("\n\n");
+  const prompt = new Paragraph("Press ESC to continue _");
+  let promptResetTimer: ReturnType<typeof setTimeout> | null = null;
+  const copy = async (): Promise<void> => {
+    if (hasSelectedText() || !(await writeClipboardText(fullText))) return;
+    prompt.text("Copied to clipboard _");
+    if (promptResetTimer) clearTimeout(promptResetTimer);
+    promptResetTimer = setTimeout(() => prompt.text("Press ESC to continue _"), 1200);
+  };
+
+  const inner = new Box()
+    .child(new Box().text("Yore"))
+    .child(
+      new Paragraph(
+        "A problem has been detected and the desktop has been shut down to " +
+          "prevent damage to your computer.",
+      ),
+    )
+    .child(new Paragraph(name.toUpperCase()).onClick(copy))
+    .child(new Paragraph(stopLines.join("\n")).onClick(copy));
+  if (stack) {
+    inner.child(new CodeBlock(stack).uiFont().onClick(copy));
+  }
+  inner.child(prompt);
+
+  const surface = new Surface({ shadow: false })
+    .controlId("bsod")
+    .tabIndex(-1)
+    .child(inner)
+    .onKeyEvent((event) => {
+      if (event.kind !== "down" || event.key !== "Escape") return;
+      if (promptResetTimer) clearTimeout(promptResetTimer);
+      activeSurface?.close();
+      activeSurface = null;
+      shown = false;
+      reloadPage();
+      return { type: "consume" };
+    })
+    .open(desktopEnvironment());
+  activeSurface = surface;
+  surface.focus();
+}
+
+onBrowserFault((fault) => {
+  if (!fault.error && fault.message.includes("ResizeObserver loop")) return;
+  try {
+    const at = fileLine(fault.filename, fault.line, fault.column);
+    const source = fault.rethrownAt ? `${at} (worker; rethrown at ${fault.rethrownAt})` : at;
+    if (fault.error) {
+      showBlueScreen(format(fault.error, source));
+    } else {
+      // No Error object crossed over (a worker fault, a cross-origin script):
+      // a stack synthesized here would only point at this handler.
+      showBlueScreen({
+        name: "Error",
+        message: fault.message || "Script error",
+        stack: "",
+        source,
+      });
+    }
+  } catch {
+    // Never let the screen-of-death itself trigger another fault.
+  }
+});
+
+onUnhandledError((error) => {
+  try {
+    showBlueScreen(format(error, "unhandled promise rejection"));
+  } catch {
+    // Never let the screen-of-death itself trigger another fault.
+  }
+});
+
+setDevHook("__bsod", (message = "Manually triggered BSOD") => {
+  showBlueScreen(format(new Error(message), "console.__bsod()"));
+});

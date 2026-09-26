@@ -41,7 +41,7 @@ console.log("[cbwin] desktop up");
 // Mount a CSD-style window (noTitlebar + canvas[data-no-drag]) and a control
 // (noTitlebar, canvas WITHOUT data-no-drag).
 const setup = await page.evaluate(async () => {
-  const { mountWindow } = await import("/js/app-mount.ts");
+  const { mountWindow } = await import("/sdk/system/windows/mount.ts");
   async function mk(title, left, top, noDrag) {
     const win = await mountWindow({
       app: "linux",

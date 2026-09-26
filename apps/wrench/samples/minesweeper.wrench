@@ -1,0 +1,294 @@
+version: 7
+project:
+  name: Minesweeper
+  description: A board of Buttons made at run time with Button.new(), each with its own closures; three level buttons share one handler.
+  startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: Minesweeper
+      width: 254
+      height: 344
+      resizable: false
+      maximizable: false
+    controls:
+      - id: c_mines
+        type: label
+        name: mines
+        x: 10
+        y: 14
+        width: 80
+        height: 20
+        tabIndex: 0
+        props:
+          text: "Mines: 10"
+      - id: c_new
+        type: button
+        name: newGameButton
+        x: 82
+        y: 8
+        width: 90
+        height: 28
+        tabIndex: 1
+        props:
+          text: "&New Game"
+      - id: c_time
+        type: label
+        name: elapsed
+        x: 164
+        y: 14
+        width: 80
+        height: 20
+        tabIndex: 2
+        props:
+          text: "Time: 0"
+          alignment: right
+      - id: c_easy
+        type: button
+        name: beginner
+        x: 10
+        y: 44
+        width: 74
+        height: 26
+        tabIndex: 3
+        handlers:
+          Click: levelClick
+        props:
+          text: Beginner
+          tag: "9 10"
+          group: levels
+          fontBold: true
+      - id: c_mid
+        type: button
+        name: intermediate
+        x: 90
+        y: 44
+        width: 74
+        height: 26
+        tabIndex: 4
+        handlers:
+          Click: levelClick
+        props:
+          text: Medium
+          tag: "12 24"
+          group: levels
+      - id: c_hard
+        type: button
+        name: expert
+        x: 170
+        y: 44
+        width: 74
+        height: 26
+        tabIndex: 5
+        handlers:
+          Click: levelClick
+        props:
+          text: Expert
+          tag: "15 40"
+          group: levels
+      - id: c_status
+        type: label
+        name: status
+        x: 10
+        y: 318
+        width: 234
+        height: 20
+        tabIndex: 6
+        props:
+          text: ""
+    menus: []
+    code: |
+      import "std/color" for Color
+      import "std/timers" for Timers
+      import "std/time" for Date
+
+      class Minesweeper is Form {
+        // The board is made at run time: one Button.new() per square, each with
+        // its own closures. The three level buttons share ONE handler, levelClick,
+        // picked for their Click in the designer's Events rows; they are also the
+        // Group "levels".
+        Form_Load() {
+          _cells = []
+          _cols = 9
+          _mines = 10
+          newGame()
+        }
+
+        levelClick(e) {
+          // Each level button's Tag is "columns mines".
+          var parts = e.sender.tag.split(" ")
+          _cols = Num.fromString(parts[0])
+          _mines = Num.fromString(parts[1])
+          for (b in this.group("levels")) b.font = b.font.withBold(b == e.sender)
+          newGame()
+        }
+
+        newGameButton_Click() {
+          newGame()
+        }
+
+        // The game clock: a Timers.every that runs from the first click to the end.
+        tick() {
+          _seconds = _seconds + 1
+          showCounts()
+        }
+
+        stopClock() {
+          if (_clock != null) _clock.cancel()
+          _clock = null
+        }
+
+        newGame() {
+          var count = _cols * _cols
+          // Grow or shrink the board: make the squares that are missing, remove
+          // the ones past the end.
+          while (_cells.count > count) _cells.removeAt(-1).remove()
+          while (_cells.count < count) _cells.add(makeCell(_cells.count))
+          for (i in 0...count) {
+            var cell = _cells[i]
+            cell.move(10 + (i % _cols) * 26, 80 + (i / _cols).floor * 26, 26, 26)
+            cell.text = ""
+            cell.enabled = true
+            cell.backColor = null
+          }
+          this.width = 20 + _cols * 26
+          this.height = 110 + _cols * 26
+          status.top = this.height - 26
+          status.width = this.width - 20
+          newGameButton.left = ((this.width - newGameButton.width) / 2).floor
+          elapsed.left = this.width - 10 - elapsed.width
+          _mine = List.filled(count, false)
+          _open = List.filled(count, false)
+          _flagged = List.filled(count, false)
+          _started = false
+          _over = false
+          _flags = 0
+          _seconds = 0
+          stopClock()
+          showCounts()
+          status.text = "Right-click (or Shift) flags."
+        }
+
+        // One square. Its closures remember which square it is.
+        makeCell(at) {
+          var cell = Button.new()
+          cell.font = cell.font.withBold(true)
+          cell.group = "cells"
+          // A right-click or Shift-click flags; preventDefault() keeps that
+          // press from also clicking (opening) the square.
+          cell.onMouseDown {|e|
+            if (e.button == "right" || e.shift) {
+              e.preventDefault()
+              flag(at)
+            }
+          }
+          cell.onClick {|e| open(at) }
+          this.add(cell)
+          return cell
+        }
+
+        flag(at) {
+          if (_over || _open[at]) return
+          _flagged[at] = !_flagged[at]
+          _cells[at].text = _flagged[at] ? "F" : ""
+          _flags = _flags + (_flagged[at] ? 1 : -1)
+          showCounts()
+        }
+
+        open(at) {
+          if (_over || _flagged[at] || _open[at]) return
+          if (!_started) {
+            placeMines(at)
+            _started = true
+            _clock = Timers.every(1000) { tick() }
+          }
+          if (_mine[at]) {
+            lose(at)
+          } else {
+            reveal(at)
+            checkWin()
+          }
+        }
+
+        // The first click is never a mine: the mines go down after it.
+        placeMines(safe) {
+          var now = Date.now()
+          var seed = now.second * 1000 + now.minute * 60 + safe + 1
+          var placed = 0
+          while (placed < _mines) {
+            seed = (seed * 16807) % 2147483647
+            var at = seed % _mine.count
+            if (at != safe && !_mine[at]) {
+              _mine[at] = true
+              placed = placed + 1
+            }
+          }
+        }
+
+        neighbours(i) {
+          var out = []
+          var row = (i / _cols).floor
+          var col = i % _cols
+          for (dr in -1..1) {
+            for (dc in -1..1) {
+              var r = row + dr
+              var c = col + dc
+              if ((dr != 0 || dc != 0) && r >= 0 && r < _cols && c >= 0 && c < _cols) {
+                out.add(r * _cols + c)
+              }
+            }
+          }
+          return out
+        }
+
+        minesAround(i) { neighbours(i).where {|j| _mine[j] }.count }
+
+        // Open a square; an empty one opens its neighbours too.
+        reveal(start) {
+          var todo = [start]
+          while (todo.count > 0) {
+            var i = todo.removeAt(-1)
+            if (!_open[i] && !_flagged[i]) {
+              _open[i] = true
+              var n = minesAround(i)
+              var cell = _cells[i]
+              cell.enabled = false
+              cell.text = n == 0 ? "" : n.toString
+              if (n == 0) {
+                for (j in neighbours(i)) {
+                  if (!_open[j]) todo.add(j)
+                }
+              }
+            }
+          }
+        }
+
+        lose(at) {
+          _over = true
+          stopClock()
+          for (i in 0..._mine.count) {
+            if (_mine[i]) _cells[i].text = "*"
+          }
+          _cells[at].backColor = Color.red
+          status.text = "Boom! Click New Game to try again."
+        }
+
+        checkWin() {
+          var opened = _open.where {|o| o }.count
+          if (opened != _mine.count - _mines) return
+          _over = true
+          stopClock()
+          for (i in 0..._mine.count) {
+            if (_mine[i]) _cells[i].text = "F"
+          }
+          _flags = _mines
+          showCounts()
+          status.text = "You win, in %(_seconds) seconds!"
+        }
+
+        showCounts() {
+          mines.text = "Mines: %(_mines - _flags)"
+          elapsed.text = "Time: %(_seconds)"
+        }
+      }
+modules: []

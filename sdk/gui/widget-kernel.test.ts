@@ -17,10 +17,10 @@ import {
   resetWidgetIdsForTest,
 } from "./widget-kernel.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
-import { createSemanticGroupScope } from "./semantic-group-scope.ts";
+import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
-import { Grid } from "./widgets/grid.ts";
-import { px } from "./widgets/widget.ts";
+import { Grid } from "./internal/widgets/grid.ts";
+import { px } from "./internal/widgets/widget.ts";
 
 beforeEach(() => resetWidgetIdsForTest());
 const sharedCheckExecutor = {
@@ -29,6 +29,34 @@ const sharedCheckExecutor = {
 } as const;
 
 describe("widget kernel", () => {
+  test("a children patch realizes the children as they are at flush, not when it was queued", () => {
+    // A renderer re-applies every child's state from a children snapshot, so a
+    // snapshot taken before a later state write would undo that write when a
+    // child's earlier-queued state patch is applied first (Tree rows written
+    // from an app effect showed the previous selection).
+    const renderer = new RecordingRenderer();
+    const parent = new WidgetNode("column");
+    const child = new WidgetNode("row");
+    parent.append(child).mount(renderer, "window");
+    renderer.batches.length = 0;
+    child.semantics({ label: "row" });
+    parent.replaceChildren([child]);
+    child.semantics({ selected: true });
+    parent.flush();
+    const realized = new Map<WidgetId, boolean | undefined>();
+    const realize = (snapshot: RenderSnapshot): void => {
+      realized.set(snapshot.id, snapshot.state.semantics.selected);
+      for (const next of snapshot.children) realize(next);
+    };
+    for (const batch of renderer.batches)
+      for (const patch of batch) {
+        if (patch.type === "semantics" && "selected" in patch.changes)
+          realized.set(patch.id, patch.changes.selected);
+        if (patch.type === "children") for (const next of patch.children) realize(next);
+      }
+    expect(realized.get(child.id)).toBe(true);
+  });
+
   test("Grid auto-fill admission is atomic before detached or mounted layout mutation", () => {
     const root = new WidgetNode("column").layout({
       mode: "grid",
@@ -856,6 +884,7 @@ describe("widget kernel", () => {
   test("routes file paths and external bytes through the file transfer contract", async () => {
     const renderer = new RecordingRenderer();
     const drops: string[][] = [];
+    const points: { x: number; y: number }[] = [];
     const external: Uint8Array[] = [];
     const ancestorDrops: string[][] = [];
     let started: readonly string[] = [];
@@ -877,9 +906,16 @@ describe("widget kernel", () => {
     const target = {
       accepts: (paths: readonly string[]) => paths.every((path) => path.startsWith("/Home/")),
       dropEffect: "move" as const,
-      onDrop: (paths: readonly string[]) => drops.push([...paths]),
-      onExternalDrop: (files: readonly { bytes: Uint8Array }[]) => {
+      onDrop: (paths: readonly string[], point: { x: number; y: number }) => {
+        drops.push([...paths]);
+        points.push(point);
+      },
+      onExternalDrop: (
+        files: readonly { bytes: Uint8Array }[],
+        point: { x: number; y: number },
+      ) => {
         external.push(...files.map((file) => file.bytes));
+        points.push(point);
       },
     };
     const widget = new WidgetNode("box")
@@ -936,6 +972,7 @@ describe("widget kernel", () => {
       renderer.emit({
         type: "file-drop",
         id: widget.id,
+        point: { x: 12, y: 34 },
         drop: { type: "internal", paths: ["/Home/readme.txt"] },
       }),
     ).toEqual({ type: "stop-propagation" });
@@ -943,6 +980,7 @@ describe("widget kernel", () => {
       renderer.emit({
         type: "file-drop",
         id: widget.id,
+        point: { x: 56, y: 78 },
         drop: {
           type: "external",
           files: [{ name: "note.txt", mime: "text/plain", bytes: new Uint8Array([7, 8]) }],
@@ -951,6 +989,11 @@ describe("widget kernel", () => {
     ).toEqual({ type: "stop-propagation" });
     await Promise.resolve();
     expect(drops).toEqual([["/Home/readme.txt"]]);
+    // The drop point reaches the target with the paths (client coordinates).
+    expect(points).toEqual([
+      { x: 12, y: 34 },
+      { x: 56, y: 78 },
+    ]);
     expect(external).toHaveLength(1);
     expect([...external[0]]).toEqual([7, 8]);
     expect(ancestorDrops).toEqual([]);

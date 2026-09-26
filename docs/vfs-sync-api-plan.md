@@ -9,10 +9,10 @@ a VFS folder into a private, synchronous filesystem: bulk-copy the whole subtree
 in at boot (`readVfsTree` → `writeTree`), run the guest against that RAM copy,
 then reconcile changes back asynchronously (`createVfsMirror`: debounced outbound
 writes + an inbound `vfs.subscribe`, with echo-suppression, coalescing, self-echo
-sets, and per-app sidecar folding). See `js/wasm-fs/index.ts`.
+sets, and per-app sidecar folding). See `sdk/lib/wasm-fs.ts`.
 
 The mirror exists for exactly one reason: **the guest's FS syscalls are
-synchronous, and `js/vfs` is async-only.** The reconciliation machinery is the
+synchronous, and `sdk/system/files` is async-only.** The reconciliation machinery is the
 tax for keeping *two* copies consistent. That tax buys real pain:
 
 - **Whole-tree copy up front** — cost scales with folder size; memory doubles
@@ -31,8 +31,8 @@ tax for keeping *two* copies consistent. That tax buys real pain:
 Two things are already true and change the shape of the work:
 
 1. **A synchronous-VFS-over-async bridge already ships** — the terminal's
-   `SyncVfs` interface (`js/kernel/wasi/sync-vfs.ts`) + the futex transport
-   (`js/kernel/wasi/futex.ts`: `createSab` / `SyncVfsClient` / `createServicer`).
+   `SyncVfs` interface (`sdk/system/kernel/internal/wasi/sync-vfs.ts`) + the futex transport
+   (`sdk/system/kernel/futex.ts`: `createSab` / `SyncVfsClient` / `createServicer`).
    A worker calls `SyncVfsClient.read(...)`, blocks on `Atomics.wait`; the main
    thread services the request against the async VFS and `Atomics.notify`s the
    worker. To the guest it's a synchronous, **live** read-through — no copy, no
@@ -47,7 +47,7 @@ Two things are already true and change the shape of the work:
    legacy `FS.mount` seam is the rebuild-free path.)
 
 So this is **not** "invent a sync API." It's: **generalize the futex `SyncVfs`
-out of the WASI kernel, back its servicer with `js/vfs`, and mount it into each
+out of the WASI kernel, back its servicer with `sdk/system/files`, and mount it into each
 guest through emscripten's own custom-FS-backend seam** (or, for Wine, behind its
 own VirtualFS). We hand-roll neither the async→sync bridge nor the FS backend
 architecture — both already exist.
@@ -63,7 +63,7 @@ Four layers. The bottom two are shared and generic; the top one is per-guest.
 ```
   guest (in a worker)                      main thread
   ┌──────────────────────────┐            ┌───────────────────────────────┐
-  │ engine FS syscalls        │            │  js/vfs (async: IDB, ISO,     │
+  │ engine FS syscalls        │            │  sdk/system/files (async: IDB, ISO,     │
   │   │                       │            │   /Neighbors, static)         │
   │   ▼                       │            │        ▲                      │
   │ ④ adapter                 │            │        │ vfs.stat/list/       │
@@ -88,7 +88,7 @@ range-capable. Already defined and bun-tested (`sync-vfs.ts`, `MemVfs`). We add
 
 ### ② The futex transport (exists; extract the FS core)
 
-`js/kernel/wasi/futex.ts` already has the SAB layout, codec, `SyncVfsClient`
+`sdk/system/kernel/futex.ts` already has the SAB layout, codec, `SyncVfsClient`
 (worker), and `createServicer` (main). It's currently entangled with WASI-shell
 ops (`SPAWN`, `FORK_*`, `READ_STDIN`, …). **Extract the FS-op subset**
 (`STAT/LIST/READ/WRITE/TRUNCATE/MKDIR/REMOVE` + new `MOVE` + a change-signal)
@@ -105,14 +105,14 @@ and latency is not the headline risk (IDB ops are sub-ms; emscripten guests read
 in coarse chunks, not byte-at-a-time). An engine that profiles hot opts in; we do
 *not* bake caching into the bridge.
 
-### ③ The servicer, backed by `js/vfs`
+### ③ The servicer, backed by `sdk/system/files`
 
 `createServicer(sab, backing, opts)` already exists and already runs each request
 against an async, promise-returning `SyncVfs`-shaped `backing`
 (`futex.ts:895`, wired in `sh-session.ts:1250`). We supply a **new backing
 adapter** `vfsSyncBacking(rootDir)` that maps the seven+one ops onto the real VFS:
 
-| SyncVfs op | js/vfs call | notes |
+| SyncVfs op | sdk/system/files call | notes |
 |---|---|---|
 | `stat` | `vfs.stat` | type + size |
 | `list` | `vfs.list` | name + type |
@@ -193,7 +193,7 @@ three cases, not one:
   **Wine** has no emscripten FS; it uses a vendored Map-based `VirtualFS`
   (`vendor/wine-assembly/lib/filesystem.js`) inside its worker. ✅ **Shipped
   (this branch):** every guest mutation writes straight through to Yore's VFS via
-  the `SyncVfsClient` (`js/apps/wine/live-fs.ts`'s `wrapVfsWriteThrough`) — the
+  the `SyncVfsClient` (`apps/wine/live-fs.ts`'s `wrapVfsWriteThrough`) — the
   debounced two-way `createVfsMirror`/`mirror-ops`/`persistMirrorOps` apparatus
   is gone, saves land live/synchronously, same futex substrate underneath.
   **Reads stay a one-shot boot seed** (`importSiblings`), deliberately: the
@@ -231,7 +231,7 @@ All three share ①–③ verbatim; only the top edge differs.
 
 `Atomics.wait` freezes its thread, and the **main thread must never block**. So
 the rule is: **FS syscalls must execute on a worker/pthread that may block, while
-the `js/vfs` servicer stays on main.** Grounded per-engine status:
+the `sdk/system/files` servicer stays on main.** Grounded per-engine status:
 
 | Engine | FS syscalls run on | Blockable today? | Current mirror | Work to adopt |
 |---|---|---|---|---|
@@ -249,7 +249,7 @@ work for all six. Each gets its own dedicated section below (grounded by spikes)
   wasm rebuild — the single-threaded `wdosbox` factory runs fine inside a worker;
   it's a *harness* port (importScripts the factory in a worker,
   `transferControlToOffscreen`, synthesize input events, bridge audio). **ScummVM
-  already did exactly this port** (`js/apps/scummvm/scummvm-worker.ts`), so it's a
+  already did exactly this port** (`apps/scummvm/scummvm-worker.ts`), so it's a
   known quantity, just real work. See **§ DOSBox: worker-harness port**.
 - **Executor** ran FS on the proxied main runtime thread (page-main
   instantiation), so its VFSFS node_ops would have executed on main and
@@ -264,10 +264,10 @@ Ordered by leverage (shared spine first, then the highest-payoff consumers,
 then the ones needing prerequisite work). This is a *dependency* order, not a
 capability staging — every consumer gets full live read+write.
 
-1. ✅ **Shared substrate** — `js/sync-fs/vfs-backing.ts` (`vfsSyncBacking`),
+1. ✅ **Shared substrate** — `sdk/lib/wasm-fs/internal/vfs-backing.ts` (`vfsSyncBacking`),
    `emscripten-vfs-fs.ts` (`VFSFS`), `route-backing.ts` (`routeByTopSegment`),
    `OP.MOVE` in the futex transport. All bun-tested over `MemVfs`. (The `SyncVfs`
-   core stays in `js/kernel/wasi/` for now — a physical relocation is deferred to
+   core stays in `sdk/system/kernel/internal/wasi/` for now — a physical relocation is deferred to
    avoid churning the terminal; blob cache + inbound invalidation are follow-ups.)
 2. ✅ **TIC-80** (live, this branch) — VFSFS at the persist dir; saves write live
    to `/Home/TIC-80`; config routes to hidden `/Home/Library/TIC-80`; shadow
@@ -309,7 +309,7 @@ capability staging — every consumer gets full live read+write.
 
 ## § DOSBox: worker-harness port (prerequisite, then Strategy A) — DONE
 
-**Shipped.** DOSBox now runs off-thread in `js/apps/dosbox/dosbox-worker.ts`;
+**Shipped.** DOSBox now runs off-thread in `apps/dosbox/dosbox-worker.ts`;
 `engine.ts` transfers an OffscreenCanvas + spawns the worker + runs the sync-VFS
 servicer; C:\ is a **live VFSFS view of `/Home/Library/DOS`** (no bulk copy, no
 `createVfsMirror` two-way mirror). Verified headless: boots to `C:\>` on the VFS
@@ -344,7 +344,7 @@ cost a headless boot to find:
 
 Original gap list (all addressed), each tied to its ScummVM analogue:
 
-- **`js/apps/dosbox/dosbox-worker.ts`** (classic worker; `importScripts`). ⟵
+- **`apps/dosbox/dosbox-worker.ts`** (classic worker; `importScripts`). ⟵
   `scummvm-worker.ts`.
 - **Host handoff**: replace `<script>`+`Dos(canvas,…)` with
   `bootCanvas.transferControlToOffscreen()` + `new Worker(new URL("./dosbox-worker.ts", …))`
@@ -364,7 +364,7 @@ Original gap list (all addressed), each tied to its ScummVM analogue:
   `createScriptProcessor`; **wdosbox uses `createBufferSource`/`createBuffer`/
   `destination`/`currentTime`** (AudioBufferSourceNode scheduling). The worker
   fake-`AudioContext` must polyfill *that* surface and ship filled PCM out;
-  host side **reuse `js/wasm-worker/audio-bridge.ts`** (MessagePort → real
+  host side **reuse `sdk/lib/emulator/internal/audio-bridge.ts`** (MessagePort → real
   `AudioContext` on the shared master gain, so system volume/mute apply) rather
   than ScummVM's inline `playPCM`. Resume the real context on user gesture
   (wdosbox's `fixSounds` unlock).
@@ -399,7 +399,7 @@ Once in the worker, DOSBox is a Strategy-A engine: mount `VFSFS` at C:\ (=FS roo
 ## § Executor: FS on a blockable thread (DONE — worker-hosted runtime + Strategy A)
 
 **Shipped (pc#729): Executor's module is instantiated in a dedicated Worker
-(`js/apps/executor/executor-worker.ts`), which makes that worker the "main
+(`apps/executor/executor-worker.ts`), which makes that worker the "main
 runtime thread" every `PROXY_TO_PTHREAD` FS syscall proxies to. `Atomics.wait`
 is legal there, so `/mac` + `/ext` are plain Strategy-A VFSFS mounts** —
 `createVfsFs` over a futex `SyncVfsClient` on a standalone SAB, serviced on the
@@ -443,7 +443,7 @@ The history, kept because the reasoning is instructive:
 
 The page-side halves, `vfsSyncBacking`/`createServicer`-shaped and bun-tested:
 
-- `js/apps/executor/mac-volume-backing.ts` — the **sidecar-aware backing**. Wraps
+- `apps/executor/mac-volume-backing.ts` — the **sidecar-aware backing**. Wraps
   `vfsSyncBacking(vfs, "/mac")` for ordinary files and SYNTHESIZES the `.finf`
   (16-byte FInfo) / `.rsrc` (resource fork) helper files Executor's local volume
   probes, straight off the owning record's Mac xattrs + `forks.rsrc`. Guest writes
@@ -454,7 +454,7 @@ The page-side halves, `vfsSyncBacking`/`createServicer`-shaped and bun-tested:
   the mirror driver disappears**: a Filer-side xattr edit is simply visible on the
   guest's next read. Bun-tested (synthesis, read-your-write, chunk-coalesced fold,
   remove/truncate, and behind the real `createServicer` transport).
-- `js/apps/executor/mac-volume-servicer.ts` — `createMacVolumeServicer(vfs)`: owns
+- `apps/executor/mac-volume-servicer.ts` — `createMacVolumeServicer(vfs)`: owns
   the SAB, wires the backing + `createServicer`, drains with `Atomics.waitAsync`
   (legal on browser-main — never blocks), and `vfs.subscribe`s the mount for
   read-cache invalidation. `stop()` unsubscribes + wakes any parked waiter
@@ -477,7 +477,7 @@ chunked under the ring capacity.
 
 ## What gets deleted when the last consumer migrates
 
-- `createVfsMirror` (the whole two-way live mirror) — `js/wasm-fs/index.ts`.
+- `createVfsMirror` (the whole two-way live mirror) — `sdk/lib/wasm-fs.ts`.
   **Executor is now its ONLY remaining consumer** (`executor-window.ts` — DOSBox
   migrated to Strategy A, Wine's legacy main-thread runner was retired). The
   Strategy-B servicer that replaces it is built + tested (`mac-volume-*.ts`);
@@ -522,7 +522,7 @@ chunked under the ring capacity.
 - **Cross-origin isolation** — SAB needs COOP/COEP, already in place project-wide
   via `sw.js`. No new requirement.
 - **Read-only sources (#660)** — mounted ISOs and `/Neighbors` peers are read-only
-  in `js/vfs`; the servicer surfaces that as EROFS on write, exactly the semantics
+  in `sdk/system/files`; the servicer surfaces that as EROFS on write, exactly the semantics
   a read-only Mac disc wants. The live read-through means *no* copy of a
   multi-hundred-MB ISO into guest memory (the ISO backend already lazily slices
   its source Blob — the servicer's range reads ride that).
@@ -543,14 +543,14 @@ chunked under the ring capacity.
 
 Landed on `claude/vfs-sync-api-ticket-660` (all unit-tested, four gates green):
 
-- **`js/sync-fs/vfs-backing.ts`** — layer ③, `vfsSyncBacking` over `js/vfs`, now
+- **`sdk/lib/wasm-fs/internal/vfs-backing.ts`** — layer ③, `vfsSyncBacking` over `sdk/system/files`, now
   with the per-file read-cache + `invalidatePath`/`invalidateAll` (inbound
   invalidation wired at every servicer call site via `vfs.subscribe`).
-- **`js/sync-fs/emscripten-vfs-fs.ts`** — the `VFSFS` Strategy-A backend.
-- **`js/sync-fs/route-backing.ts`** — `routeByTopSegment` (TIC-80 config split).
-- **`js/kernel/wasi/futex.ts`** — `OP.MOVE` + `SyncVfsClient.move` + servicer case.
+- **`sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts`** — the `VFSFS` Strategy-A backend.
+- **`sdk/lib/wasm-fs/internal/route-backing.ts`** — `routeByTopSegment` (TIC-80 config split).
+- **`sdk/system/kernel/futex.ts`** — `OP.MOVE` + `SyncVfsClient.move` + servicer case.
 
-**Decision — `sync-vfs.ts` stays in `js/kernel/wasi/`.** An earlier note floated
+**Decision — `sync-vfs.ts` stays in `sdk/system/kernel/internal/wasi/`.** An earlier note floated
 relocating the transport-neutral core (`SyncVfs` interface, `VfsError`/`ERRNO`,
 `normPath`, `MemVfs`) into `js/sync-fs/`. The dependency graph vetoes it: the leaf
 is imported by **8 kernel-side files** (`host.ts` codes against `SyncVfs`;
@@ -573,7 +573,7 @@ appears live in `/Home/TIC-80`, config lands in the hidden Library folder.
 **ScummVM is live on this** too — `/vfs` is a `VFSFS` mount over `/Home/Games`,
 dropping the game-folder bulk copy (boot-verified headless).
 
-**Wine is live on this** (worker runner): `js/apps/wine/live-fs.ts`'s
+**Wine is live on this** (worker runner): `apps/wine/live-fs.ts`'s
 `wrapVfsWriteThrough` wraps the vendored `VirtualFS` so every guest write/delete/
 rename to the exe's folder persists synchronously through a `SyncVfsClient` on a
 shared SAB, serviced by the shell over `vfsSyncBacking(vfs, exeDir)`. The

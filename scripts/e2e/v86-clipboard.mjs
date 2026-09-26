@@ -15,10 +15,18 @@
 // Build the i686 pcctl first (CI does this in its own step):
 //   gcc -m32 -static -Os -o scripts/e2e/.cache/pcctl vendor/qemu/guest/pcctl.c
 //
+// Each phase's script is typed ONCE and awaited through a done-file it
+// writes back over 9p. The old loop re-typed a phase when the guest was slow;
+// the extra copies ran later, so a phase-1 `clipset <t1>` landed after the
+// host had set t2, and each phase-2 retry relayed the previous answer:
+// "GOT:GOT:GOT:GOT:clip-out-…" (#1132). Only the readiness handshake, whose
+// command is idempotent, is retried.
+//
 // Usage: node scripts/e2e/v86-clipboard.mjs [port]   (dev-server.py already up)
 
 import { chromium } from "playwright";
 import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
+import { guestConsole } from "./lib/guest-console.mjs";
 import { existsSync, readFileSync } from "fs";
 
 const PORT = process.argv[2] || "8939";
@@ -78,7 +86,7 @@ await nukeTips();
 // automount — NIC-independent). BINARY payloads use `blob:` (#730).
 await page.evaluate(
   async ({ b64, t1 }) => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     await vfs.write("/Home/pcctl", { blob: new Blob([bytes]) });
     // Phase 1 (guest→browser): set the host clipboard to t1.
@@ -86,12 +94,15 @@ await page.evaluate(
       body: [
         "cp /mnt/Home/pcctl /tmp/pcctl && chmod +x /tmp/pcctl",
         `/tmp/pcctl clipset ${t1}`,
-        "echo CLIP1-DONE",
+        "echo $? > /mnt/Home/clip1.done",
       ].join("\n"),
     });
     // Phase 2 (browser→guest): read the host clipboard back and relay it prefixed.
     await vfs.write("/Home/clip2.sh", {
-      body: ['/tmp/pcctl clipset "GOT:$(/tmp/pcctl clipget)"', "echo CLIP2-DONE"].join("\n"),
+      body: [
+        '/tmp/pcctl clipset "GOT:$(/tmp/pcctl clipget)"',
+        "echo $? > /mnt/Home/clip2.done",
+      ].join("\n"),
     });
   },
   { b64: pcctlB64, t1: T1 },
@@ -99,7 +110,7 @@ await page.evaluate(
 console.log("pcctl + clip scripts staged in /Home");
 
 await page.evaluate(async (imageUrl) => {
-  const { v86Backend } = await import("/js/apps/machines/backends/v86.ts");
+  const { v86Backend } = await import("/apps/machines/backends/v86.ts");
   const orig = v86Backend.catalog.bind(v86Backend);
   v86Backend.catalog = () =>
     orig().map((p) =>
@@ -107,9 +118,9 @@ await page.evaluate(async (imageUrl) => {
         ? { ...p, config: { ...p.config, bzimage: { url: imageUrl, async: false } } }
         : p,
     );
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({ name: "E2E Clipboard", backendId: "v86", profileId: "buildroot6" });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 }, localImage);
 await nukeTips();
@@ -153,68 +164,34 @@ if (!settled) fail("guest console never settled (boot timeout)");
 await page.waitForTimeout(2000);
 console.log("guest console settled");
 
-async function focusGuest() {
-  await page.evaluate(() => {
-    window.__vmWin.classList.add("active");
-    window.__vmCanvas.focus();
-  });
-}
-async function guestType(s) {
-  for (const ch of s) {
-    if (/[A-Z]/.test(ch)) await page.keyboard.press(`Shift+Key${ch}`);
-    else if (ch === "$") await page.keyboard.press("Shift+Digit4");
-    else if (ch === "(") await page.keyboard.press("Shift+Digit9");
-    else if (ch === ")") await page.keyboard.press("Shift+Digit0");
-    else if (ch === '"') await page.keyboard.press("Shift+Quote");
-    else if (ch === ":") await page.keyboard.press("Shift+Semicolon");
-    else if (ch === "/") await page.keyboard.press("Slash");
-    else if (ch === ".") await page.keyboard.press("Period");
-    else await page.keyboard.press(ch === " " ? "Space" : ch);
-    await page.waitForTimeout(30);
-  }
-}
-async function guestRun(cmd, settleMs = 2500) {
-  await focusGuest();
-  await guestType(cmd);
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(settleMs);
-}
+const guest = guestConsole(page);
 const readClip = () =>
-  page.evaluate(async () => (await import("/js/clipboard.ts")).getClipboardText());
+  page.evaluate(async () => (await import("/sdk/system/clipboard.ts")).getClipboardText());
 const setClip = (t) =>
-  page.evaluate(async (v) => (await import("/js/clipboard.ts")).copyText(v), t);
+  page.evaluate(async (v) => (await import("/sdk/system/clipboard.ts")).copyText(v), t);
 
-await page.keyboard.press("Enter"); // wake the prompt
-await page.waitForTimeout(400);
+// Readiness: an idempotent command whose result reaches the host over 9p, the
+// only thing typed more than once (lib/guest-console.mjs).
+if (!(await guest.waitForShell("clip-ready.txt")))
+  fail("the guest shell never wrote /Home/clip-ready.txt (not ready)");
+console.log("guest shell ready");
 
 // ── Phase 1: guest → browser (clipset) ──────────────────────────────────────
-let clip = "";
-for (let attempt = 0; attempt < 4 && clip !== T1; attempt++) {
-  await guestRun("sh /mnt/Home/clip1.sh", 3500);
-  const deadline = Date.now() + 12_000;
-  while (Date.now() < deadline) {
-    clip = await readClip();
-    if (clip === T1) break;
-    await page.waitForTimeout(1000);
-  }
-}
+await guest.line("sh /mnt/Home/clip1.sh");
+const done1 = await guest.waitForHostFile("/Home/clip1.done", 120_000);
+if (done1 === null) fail("clip1.sh never finished (no /Home/clip1.done)");
+if (done1 !== "0") fail(`pcctl clipset exited ${done1}`);
+const clip = await readClip();
 if (clip !== T1) fail(`guest→browser: clipboard is ${JSON.stringify(clip)}, wanted ${T1}`);
 console.log(`OK: guest→browser clipboard over vsock → ${JSON.stringify(clip)}`);
 
 // ── Phase 2: browser → guest (clipget), relayed back prefixed ───────────────
 await setClip(T2);
-await page.waitForTimeout(300);
-let relayed = "";
 const want = `GOT:${T2}`;
-for (let attempt = 0; attempt < 4 && relayed !== want; attempt++) {
-  await guestRun("sh /mnt/Home/clip2.sh", 3500);
-  const deadline = Date.now() + 12_000;
-  while (Date.now() < deadline) {
-    relayed = await readClip();
-    if (relayed === want) break;
-    await page.waitForTimeout(1000);
-  }
-}
+await guest.line("sh /mnt/Home/clip2.sh");
+const done2 = await guest.waitForHostFile("/Home/clip2.done", 120_000);
+if (done2 === null) fail("clip2.sh never finished (no /Home/clip2.done)");
+const relayed = await readClip();
 const canvas = page.locator('.yore-window[app="machines"] canvas').last();
 await canvas.screenshot({ path: `${SHOT_DIR}/v86-clipboard-verified.png` });
 if (relayed !== want) {
@@ -223,8 +200,15 @@ if (relayed !== want) {
 console.log(`OK: browser→guest clipboard over vsock → guest read back ${JSON.stringify(T2)}`);
 
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
-  for (const f of ["/Home/pcctl", "/Home/clip1.sh", "/Home/clip2.sh"])
+  const vfs = await import("/sdk/system/files.ts");
+  for (const f of [
+    "/Home/pcctl",
+    "/Home/clip1.sh",
+    "/Home/clip2.sh",
+    "/Home/clip-ready.txt",
+    "/Home/clip1.done",
+    "/Home/clip2.done",
+  ])
     await vfs.remove(f).catch(() => {});
 });
 console.log("E2E PASS: v86 bidirectional guest↔browser clipboard over vsock (no NIC)");

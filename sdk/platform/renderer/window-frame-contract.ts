@@ -370,6 +370,9 @@ export interface WindowFrameContextSample {
 
 export interface WindowFrameKeyInfo {
   readonly key: string;
+  /** The physical key (`KeyF`), for a chord whose `key` a modifier changes
+   *  (⌥⇧F types "Ï" on a Mac). */
+  readonly code?: string;
   readonly ctrl: boolean;
   readonly meta: boolean;
   readonly alt: boolean;

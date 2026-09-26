@@ -1,9 +1,16 @@
-import { perfPhase } from "../perf-debug.ts";
+import { flagLog, perfPhase } from "../perf-debug.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
 import type { UiEnvironmentServices } from "../ui-environment.ts";
 import { cssCursor } from "./css-cursor.ts";
 import { WINDOW_BODY_LAYOUT } from "./frame-defaults.ts";
 import { domFontFamily } from "./dom-fonts.ts";
+import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
+import { documentHtml, readDocument } from "./rich-text-document.ts";
+import { MONO_FONT_STACK } from "../font-assets.ts";
+import { themeChannelVar } from "./theme-channel.ts";
+import { cssColor as color } from "./css-color.ts";
+import { schemeAt } from "./computed-color.ts";
+import { applyColorScheme } from "./color-scheme-preview.ts";
 import { supportsTextSelection } from "../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
 //
@@ -25,6 +32,9 @@ import {
   TABS_DEFAULTS,
   TABS_SUBTLE_DEFAULTS,
   TAB_SUBTLE_DEFAULTS,
+  TABS_CONNECTED_DEFAULTS,
+  TAB_CONNECTED_DEFAULTS,
+  TAB_PANEL_DEFAULTS,
   TINT_BUTTON_DEFAULTS,
   TOOL_BUTTON_DEFAULTS,
 } from "./widget-defaults.ts";
@@ -78,7 +88,6 @@ import type {
   GlyphSpec,
   WebViewMessage,
 } from "./types.ts";
-import { MARKDOWN_DOCUMENT_CSS } from "./document-recipes.ts";
 import { attachRichText, type EmbedInfo, type RichTextSurface } from "../rich-text.ts";
 import { richTextOptions } from "./rich-text-recipes.ts";
 import { pdfBytesFromTallElement } from "../pdf-raster.ts";
@@ -102,11 +111,12 @@ import { eventInText, wordAtPoint } from "../dom.ts";
 import { tabDbg } from "../tab-routing-debug.ts";
 import { installDomStyles } from "./dom-styles.ts";
 import { layeredBaseSheets } from "./app-styles.ts";
-import { shouldRouteAtRoot } from "./event-routing.ts";
+import { clickRouteIndex, shouldRouteAtRoot } from "./event-routing.ts";
 import {
   applyWindowFrameDetach,
   applyWindowFrameOwner,
   DomWindowFrameAttachment,
+  paintResizeGrip,
 } from "./window-frame-renderer.ts";
 import {
   SURFACE_HOST_CLASS,
@@ -171,7 +181,6 @@ interface Attachment {
   windowContent: HTMLElement | null;
   surfaceBackdropRestore: string | undefined;
   readonly documentRoot: ShadowRoot | null;
-  documentProfile: "markdown" | null;
   documentStyles: string | null;
   documentResources: readonly HtmlDocumentResource[];
   documentPopover: HtmlDocumentPopover | null;
@@ -393,7 +402,29 @@ ${tabsCss("tabs", tabs)}
 ${tabCss("tab", tabPaint, tab.layout, tab.semanticSelected)}
 ${tabsCss("tabs-subtle", subtleTabs)}
 ${tabCss("tab-subtle", subtlePaint, subtleTab.layout, subtleTab.semanticSelected)}
+${connectedTabsCss()}
 `;
+
+  // Connected tabs (see TABS_CONNECTED_DEFAULTS). No overflow declaration:
+  // the selected tab's overhang must paint over the strip's rule, which a
+  // scroll container would clip.
+  function connectedTabsCss() {
+    const strip = TABS_CONNECTED_DEFAULTS;
+    const tab = TAB_CONNECTED_DEFAULTS;
+    const panel = TAB_PANEL_DEFAULTS;
+    const paint = tab.paint;
+    const type = paint.typography;
+    const hover = paint.states.hover;
+    const focus = paint.states.focus.outline;
+    const selected = tab.semanticSelected;
+    const lifted = tab.semanticSelectedLayout;
+    return `[data-yore-recipe="tabs-connected"] { box-sizing:${strip.layout.boxSizing}; display:flex; flex-wrap:nowrap; align-items:flex-end; gap:${strip.layout.gap}px; padding:${pad(strip.layout.padding)}; border-bottom:${rule(strip.paint.borderBottom)}; background:${color(strip.paint.background)}; }
+[data-yore-recipe="tab-connected"] { box-sizing:${tab.layout.boxSizing}; display:inline-flex; align-items:${tab.layout.align}; flex:${tab.layout.grow} ${tab.layout.shrink} ${length(tab.layout.basis)}; min-width:${length(tab.layout.minWidth)}; gap:${tab.layout.gap}px; margin:${pad(tab.layout.margin)}; border:${rule(paint.border)}; border-bottom:${rule(paint.borderBottom)}; border-radius:${borderRadius(paint.radius)}; padding:${pad(tab.layout.padding)}; background:${color(paint.background)}; color:${color(paint.foreground)}; font-family:${domFontFamily(type.family)}; text-align:${type.align}; font-size:${type.size}px; white-space:${type.nowrap ? "nowrap" : "normal"}; outline:${paint.outline}; cursor:var(--cursor-${paint.cursor}, ${paint.cursor}); }
+[data-yore-recipe="tab-connected"]:hover { background:${color(hover.background)}; color:${color(hover.foreground)}; }
+[data-yore-recipe="tab-connected"][aria-selected="true"] { margin:${pad(lifted.margin)}; padding:${pad(lifted.padding)}; border-color:${color(selected.border.color)}; border-bottom:${rule(selected.borderBottom)}; background:${color(selected.background)}; color:${color(selected.foreground)}; }
+[data-yore-recipe="tab-connected"]:focus-visible { outline:${focus.width}px ${focus.pattern} ${color(focus.color)}; outline-offset:${focus.offset}px; }
+[data-yore-recipe="tab-panel"] { box-sizing:${panel.layout.boxSizing}; border-top:${rule(panel.paint.borderTop)}; border-right:${rule(panel.paint.borderRight)}; border-bottom:${rule(panel.paint.borderBottom)}; border-left:${rule(panel.paint.borderLeft)}; background:${color(panel.paint.background)}; }`;
+  }
 
   function tabsCss(recipe: string, value: typeof TABS_DEFAULTS | typeof TABS_SUBTLE_DEFAULTS) {
     return `[data-yore-recipe="${recipe}"] { box-sizing:${value.layout.boxSizing}; display:flex; flex-wrap:${value.layout.wrap ? "wrap" : "nowrap"}; gap:${value.layout.gap}px; padding:${pad(value.layout.padding)}; border-bottom:${rule(value.paint.borderBottom)}; background:${color(value.paint.background)}; overflow-x:${value.layout.overflowX}; overflow-y:${value.layout.overflowY}; scrollbar-width:${value.paint.scrollbar}; }`;
@@ -427,7 +458,9 @@ function statusHeaderRecipeCss(): string {
 `;
 }
 
-const RETAINED_CSS = `
+const RETAINED_CSS =
+  STYLED_TEXT_CSS +
+  `
 [hidden] { display:none !important; }
 [data-yore-file-drop-active] { outline:1px solid rgb(var(--c-accent) / .85); outline-offset:-1px; }
 [data-yore-animation="marquee"] { will-change:transform; }
@@ -444,14 +477,14 @@ const RETAINED_CSS = `
 [data-yore-recipe="window"] { box-sizing:border-box; }
 [data-yore-recipe="toolbar"] { box-sizing:border-box; display:flex; align-items:center; min-width:0; min-height:30px; gap:4px; padding:4px 6px; border-bottom:1px solid rgb(var(--c-accent) / .3); background:rgb(var(--c-accent) / .04); overflow:hidden; }
 ${buttonRecipeCss()}
-[data-yore-recipe="input"] { box-sizing:border-box; min-width:0; height:26px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 8px; background:var(--bg-input); color:rgb(var(--c-fg)); font-family:${domFontFamily("mono")}; font-size:16px; letter-spacing:.03em; outline:none; }
+[data-yore-recipe="input"] { box-sizing:border-box; min-width:0; height:26px; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 8px; background:var(--bg-input); color:rgb(var(--c-fg)); font-family:${domFontFamily("ui")}; font-size:16px; letter-spacing:.03em; outline:none; }
 input[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .8); }
-textarea[data-yore-recipe="input"] { width:100%; height:auto; padding:4px 6px; color:rgb(var(--c-fg) / .9); font-family:${domFontFamily("mono")}; font-size:14px; letter-spacing:.03em; }
+textarea[data-yore-recipe="input"] { width:100%; height:auto; padding:4px 6px; color:rgb(var(--c-fg) / .9); font-family:${domFontFamily("ui")}; font-size:14px; letter-spacing:.03em; }
 textarea[data-yore-recipe="input"]:focus { border-color:rgb(var(--c-accent) / .4); outline:1px solid rgb(var(--c-accent) / .6); outline-offset:-1px; }
-[data-yore-recipe="select"] { box-sizing:border-box; display:inline-block; position:relative; min-width:0; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 22px 4px 6px; background:var(--bg-input); color:rgb(var(--c-fg) / .9); font-family:${domFontFamily("mono")}; font-size:14px; letter-spacing:.03em; line-height:18px; outline:none; cursor:var(--cursor-pointer, pointer); user-select:none; }
+[data-yore-recipe="select"] { box-sizing:border-box; display:inline-block; position:relative; min-width:0; border:1px solid rgb(var(--c-accent) / .4); border-radius:0; padding:4px 22px 4px 6px; background:var(--bg-input); color:rgb(var(--c-fg) / .9); font-family:${domFontFamily("ui")}; font-size:14px; letter-spacing:.03em; line-height:18px; outline:none; cursor:var(--cursor-pointer, pointer); user-select:none; }
 [data-yore-recipe="select"]:hover { background:rgb(var(--c-accent) / .05); }
 [data-yore-recipe="select"]:focus-within { outline:1px solid rgb(var(--c-accent) / .6); outline-offset:-1px; }
-[data-yore-recipe="listbox"] { box-sizing:border-box; display:flex; flex-direction:column; min-width:120px; max-height:360px; overflow-y:auto; border:1px solid rgb(var(--c-accent) / .55); background:var(--bg-window); color:rgb(var(--c-fg)); box-shadow:2px 2px 0 rgb(var(--c-accent) / .2); padding:2px 0; font-family:${domFontFamily("mono")}; font-size:14px; pointer-events:auto; }
+[data-yore-recipe="listbox"] { box-sizing:border-box; display:flex; flex-direction:column; min-width:120px; max-height:360px; overflow-y:auto; border:1px solid rgb(var(--c-accent) / .55); background:var(--bg-window); color:rgb(var(--c-fg)); box-shadow:2px 2px 0 rgb(var(--c-accent) / .2); padding:2px 0; font-family:${domFontFamily("ui")}; font-size:14px; pointer-events:auto; }
 [data-yore-recipe="list-row"] { box-sizing:border-box; }
 [data-yore-recipe="scroll-region"] { position:relative; }
 ${statusHeaderRecipeCss()}
@@ -494,14 +527,14 @@ ${tabsSegmentedRecipeCss()}
 [data-yore-recipe="icon-grid-tile"][aria-disabled="true"] { opacity:.45; cursor:default; }
 [data-yore-recipe="playing-card"] { box-sizing:border-box; border:1px solid light-dark(rgb(20 30 60 / .55), rgb(220 230 245 / .4)); border-radius:4px; }
 [data-yore-recipe="playing-card-back"] { position:absolute; inset:2px; border-radius:3px; background:repeating-linear-gradient(45deg, rgb(var(--c-accent) / .55) 0 4px, rgb(var(--c-accent) / .85) 4px 8px),repeating-linear-gradient(-45deg, transparent 0 6px, rgb(var(--c-accent) / .18) 6px 12px),rgb(var(--c-accent) / .6); }
-[data-yore-recipe="card-status"] { font-family:${domFontFamily("mono")}; }
+[data-yore-recipe="card-status"] { font-family:${domFontFamily("ui")}; }
 [data-yore-recipe="lcd-device-shell"] { box-sizing:border-box;width:220px;padding:22px 18px 16px;border:1px solid rgb(var(--c-accent) / .5);border-radius:50% / 22%;background:radial-gradient(ellipse at 30% 18%,rgb(255 255 255 / .5) 0%,transparent 55%),linear-gradient(180deg,rgb(var(--c-accent) / .12) 0%,rgb(var(--c-accent) / .04) 100%),var(--bg-window);box-shadow:inset 0 1px 0 rgb(255 255 255 / .4),inset 0 -2px 0 rgb(0 0 0 / .05),2px 2px 0 rgb(var(--c-accent) / .18);position:relative;display:flex;flex-direction:column;align-items:center;gap:14px;}
 [data-yore-recipe="lcd-bezel"] { box-sizing:border-box;width:168px;height:112px;border:2px solid rgb(var(--c-accent) / .65);border-radius:4px;background:#6c7860;box-shadow:inset 0 2px 4px rgb(0 0 0 / .35),inset 0 -1px 0 rgb(255 255 255 / .08);position:relative;overflow:hidden;}
 [data-yore-recipe="lcd-glow"] { position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,light-dark(#c8d7a8,#aac28a) 0%,light-dark(#9eb084,#7c9268) 75%,light-dark(#889a72,#647a52) 100%);}
-[data-yore-recipe="lcd-button"] { box-sizing:border-box;width:32px;height:32px;min-width:auto;padding:3px 12px;border:1px solid rgb(var(--c-accent) / .55);border-radius:50%;background:radial-gradient(circle at 35% 30%,rgb(255 255 255 / .45) 0%,transparent 55%),var(--bg-button);box-shadow:0 1px 0 rgb(255 255 255 / .35) inset,0 -1px 0 rgb(0 0 0 / .08) inset,1px 1px 0 rgb(var(--c-accent) / .18);color:rgb(var(--c-fg) / .85);font-family:${domFontFamily("mono")};font-size:14px;cursor:var(--cursor-pointer,pointer);transition:transform 80ms,box-shadow 80ms;}
+[data-yore-recipe="lcd-button"] { box-sizing:border-box;width:32px;height:32px;min-width:auto;padding:3px 12px;border:1px solid rgb(var(--c-accent) / .55);border-radius:50%;background:radial-gradient(circle at 35% 30%,rgb(255 255 255 / .45) 0%,transparent 55%),var(--bg-button);box-shadow:0 1px 0 rgb(255 255 255 / .35) inset,0 -1px 0 rgb(0 0 0 / .08) inset,1px 1px 0 rgb(var(--c-accent) / .18);color:rgb(var(--c-fg) / .85);font-family:${domFontFamily("ui")};font-size:14px;cursor:var(--cursor-pointer,pointer);transition:transform 80ms,box-shadow 80ms;}
 [data-yore-recipe="lcd-button"]:hover:not(:disabled) { background:rgb(var(--c-accent) / .1); }
 [data-yore-recipe="lcd-button"]:active:not(:disabled) { transform:translateY(1px);box-shadow:0 1px 1px rgb(0 0 0 / .15) inset,1px 1px 0 rgb(var(--c-accent) / .18); }
-[data-yore-recipe="lcd-brand"] { margin-top:-2px;color:rgb(var(--c-fg) / .55);font-family:${domFontFamily("mono")};font-size:11px;letter-spacing:.2em;text-transform:uppercase; }
+[data-yore-recipe="lcd-brand"] { margin-top:-2px;color:rgb(var(--c-fg) / .55);font-family:${domFontFamily("ui")};font-size:11px;letter-spacing:.2em;text-transform:uppercase; }
 [data-yore-paint-hover~="background"]:hover:not(:disabled) { background-color:var(--yore-hover-background) !important; }
 [data-yore-paint-hover~="foreground"]:hover:not(:disabled) { color:var(--yore-hover-foreground) !important; }
 [data-yore-paint-hover~="border"]:hover:not(:disabled) { border:var(--yore-hover-border) !important; }
@@ -1298,23 +1331,6 @@ function insets(value: Insets): string {
   return `${value.top}px ${value.right}px ${value.bottom}px ${value.left}px`;
 }
 
-function color(value: ThemeColor): string {
-  if ("mix" in value) {
-    return `color-mix(in srgb, ${color(value.mix[0])} ${value.ratio * 100}%, ${color(value.mix[1])})`;
-  }
-  if ("token" in value && value.token === "inherit") return "inherit";
-  if ("rgb" in value) {
-    const [red, green, blue] = value.rgb;
-    return `rgb(${red} ${green} ${blue} / ${value.opacity})`;
-  }
-  if ("opacity" in value) {
-    const name =
-      value.token === "foreground" ? "fg" : value.token === "background" ? "bg" : value.token;
-    return `rgb(var(--c-${name}) / ${value.opacity})`;
-  }
-  return `var(--bg-${value.token})`;
-}
-
 function rgbColor(value: RgbColor): string {
   const [red, green, blue] = value.rgb;
   return `rgb(${red} ${green} ${blue} / ${value.opacity})`;
@@ -1333,14 +1349,14 @@ function rgbColor(value: RgbColor): string {
  * canvas cannot parse. */
 function resolvedCanvasColor(element: HTMLCanvasElement, value: ThemeColor): string {
   if ("rgb" in value) return rgbColor(value);
+  if ("light" in value)
+    return resolvedCanvasColor(element, schemeAt(element) === "dark" ? value.dark : value.light);
   const styles = getComputedStyle(element);
   const token = (name: string): string =>
     styles.getPropertyValue(name).trim() ||
     getComputedStyle(element.ownerDocument.documentElement).getPropertyValue(name).trim();
   if ("opacity" in value) {
-    const name =
-      value.token === "foreground" ? "fg" : value.token === "background" ? "bg" : value.token;
-    const channels = token(`--c-${name}`);
+    const channels = token(themeChannelVar(value.token));
     return channels ? `rgb(${channels} / ${value.opacity})` : "transparent";
   }
   if ("token" in value) {
@@ -1397,7 +1413,7 @@ function canvasDither(
 }
 
 function canvasFont(family: "ui" | "mono" | "display" | undefined): string {
-  if (family === "mono") return "'Geist Mono', monospace";
+  if (family === "mono") return MONO_FONT_STACK;
   if (family === "display") return "'VT323', monospace";
   return "system-ui, sans-serif";
 }
@@ -2064,6 +2080,8 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   }
   if ("containLayout" in changes)
     setStyle(style, "contain", changes.containLayout ? "layout" : undefined);
+  if ("pageBreakBefore" in changes)
+    setStyle(style, "break-before", changes.pageBreakBefore ? "page" : undefined);
   if ("resize" in changes) setStyle(style, "resize", changes.resize);
   if ("tableLayout" in changes) setStyle(style, "table-layout", changes.tableLayout);
   if ("borderCollapse" in changes)
@@ -2084,15 +2102,53 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
     setStyle(style, "position", changes.stickyTop === undefined ? undefined : "sticky");
     setStyle(style, "top", px(changes.stickyTop));
   }
-  if ("verticalAlign" in changes)
+  if ("lineAlign" in changes)
     setStyle(
       style,
       "vertical-align",
-      typeof changes.verticalAlign === "number"
-        ? `${changes.verticalAlign}em`
-        : changes.verticalAlign,
+      typeof changes.lineAlign === "number" ? `${changes.lineAlign}em` : changes.lineAlign,
     );
+  if ("verticalAlignment" in changes) applyVerticalAlignment(element, changes.verticalAlignment);
   if ("hidden" in changes) element.hidden = changes.hidden ?? false;
+}
+
+const VERTICAL_ALIGNMENT = { top: "start", middle: "center", bottom: "end" } as const;
+const BUTTON_JUSTIFY: Readonly<Record<string, string>> = {
+  left: "flex-start",
+  right: "flex-end",
+  center: "center",
+  justify: "center",
+};
+/** Buttons whose content is vertically aligned (their justify follows the
+ *  text's horizontal alignment, applyPaint). */
+const alignedButtons = new WeakSet<HTMLElement>();
+
+/** A box's content alignment between its top and bottom. A block box uses
+ *  `align-content` (block alignment); a native button ignores that — it
+ *  always centres its content — so it becomes a flex row whose cross axis is
+ *  the alignment and whose main axis follows its text alignment. */
+function applyVerticalAlignment(
+  element: HTMLElement,
+  value: LayoutState["verticalAlignment"],
+): void {
+  const style = element.style;
+  if (element.tagName === "BUTTON") {
+    if (value === undefined) {
+      alignedButtons.delete(element);
+      for (const name of ["display", "align-items", "justify-content", "white-space-collapse"])
+        style.removeProperty(name);
+      return;
+    }
+    alignedButtons.add(element);
+    style.setProperty("display", "flex");
+    // Each inline piece is now a flex item, and an item's edge spaces
+    // collapse away: "Save " + underlined "A" + "s" would read "SaveAs".
+    style.setProperty("white-space-collapse", "preserve");
+    style.setProperty("align-items", VERTICAL_ALIGNMENT[value]);
+    style.setProperty("justify-content", BUTTON_JUSTIFY[style.textAlign] ?? "center");
+    return;
+  }
+  setStyle(style, "align-content", value && VERTICAL_ALIGNMENT[value]);
 }
 
 function layoutRect(element: HTMLElement): Rect {
@@ -2296,6 +2352,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   }
   if ("radius" in changes) setStyle(style, "border-radius", borderRadius(changes.radius));
   if ("opacity" in changes) setStyle(style, "opacity", changes.opacity?.toString());
+  if ("colorScheme" in changes) applyColorScheme(element, changes.colorScheme);
   if ("visibility" in changes) setStyle(style, "visibility", changes.visibility);
   if ("brightness" in changes)
     setStyle(
@@ -2319,6 +2376,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
           ? "linear-gradient(45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 0 / 16px 16px,linear-gradient(-45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 8px / 16px 16px,linear-gradient(45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px -8px / 16px 16px,linear-gradient(-45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px 0 / 16px 16px"
           : undefined,
     );
+  if ("menuCaret" in changes) setAttribute(element, "data-yore-menu-caret", changes.menuCaret);
   if ("cursor" in changes) setStyle(style, "cursor", cssCursor(changes.cursor));
   if ("pointerEvents" in changes) setStyle(style, "pointer-events", changes.pointerEvents);
   if ("touchAction" in changes) setStyle(style, "touch-action", changes.touchAction);
@@ -2365,6 +2423,8 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
           : typography?.lineHeight && length(typography.lineHeight),
     );
     setStyle(style, "text-align", typography?.align);
+    if (alignedButtons.has(element))
+      style.setProperty("justify-content", BUTTON_JUSTIFY[style.textAlign] ?? "center");
     setStyle(
       style,
       "text-transform",
@@ -2455,6 +2515,8 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       setStyle(style, "white-space", typography.ellipsis ? "nowrap" : "normal");
       setStyle(style, "overflow", typography.ellipsis ? "hidden" : "visible");
     }
+    // The white-space shorthand just reset its collapse half.
+    if (alignedButtons.has(element)) style.setProperty("white-space-collapse", "preserve");
   }
   if ("states" in changes) applyNamedPaintStates(element, changes.states);
   if ("recipe" in changes) setAttribute(element, "data-yore-recipe", changes.recipe);
@@ -2601,13 +2663,24 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   }
   if ("text" in changes && kind === "option-group" && element instanceof HTMLOptGroupElement) {
     element.label = changes.text ?? "";
+  } else if (
+    changes.styledText &&
+    (attachment.contentElement || attachment.children.length === 0)
+  ) {
+    renderStyledText(attachment.contentElement ?? element, changes.styledText);
   } else if ("text" in changes && attachment.contentElement) {
     const value = changes.text ?? "";
-    if (attachment.contentElement.textContent !== value)
+    if (
+      attachment.contentElement.textContent !== value ||
+      attachment.contentElement.querySelector("[data-yore-run]")
+    )
       attachment.contentElement.textContent = value;
-  } else if ("text" in changes && attachment.children.length === 0) {
-    const value = changes.text ?? "";
-    if (element.textContent !== value) element.textContent = value;
+  } else if (("text" in changes || "styledText" in changes) && attachment.children.length === 0) {
+    // A styledText-only patch (styled → plain with unchanged text) keeps the
+    // element's text; an explicit text patch replaces it.
+    const value = "text" in changes ? (changes.text ?? "") : (element.textContent ?? "");
+    if (element.textContent !== value || element.querySelector("[data-yore-run]"))
+      element.textContent = value;
   }
   if ("icon" in changes && kind === "icon") {
     if (attachment.iconClass) element.classList.remove(attachment.iconClass);
@@ -2687,13 +2760,9 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
       setAttribute(element, "referrerpolicy", changes.webReferrerPolicy);
   }
   if (attachment.documentRoot) {
-    if ("htmlProfile" in changes) attachment.documentProfile = changes.htmlProfile ?? null;
     if ("htmlStyles" in changes) attachment.documentStyles = changes.htmlStyles ?? null;
-    if ("htmlProfile" in changes || "htmlStyles" in changes) {
-      const styles = [
-        attachment.documentProfile === "markdown" ? MARKDOWN_DOCUMENT_CSS : null,
-        attachment.documentStyles,
-      ].filter((css): css is string => css !== null);
+    if ("htmlStyles" in changes) {
+      const styles = [attachment.documentStyles].filter((css): css is string => css !== null);
       attachment.documentRoot.adoptedStyleSheets = styles.map((css) => {
         const sheet = new CSSStyleSheet();
         sheet.replaceSync(css);
@@ -2845,6 +2914,15 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
     if ("min" in changes) setAttribute(element, "min", changes.min?.toString());
     if ("max" in changes) setAttribute(element, "max", changes.max?.toString());
     if ("step" in changes) setAttribute(element, "step", changes.step?.toString());
+    // A vertical range is laid out natively (vertical writing mode), so
+    // hit testing, keys and the focus ring follow the real axis. The base
+    // sheet keys its transposed track/thumb rules off this private hook.
+    if ("orientation" in changes)
+      setAttribute(
+        element,
+        "data-yore-orientation",
+        changes.orientation === "vertical" ? "vertical" : undefined,
+      );
   }
   if ("value" in changes) {
     const value = changes.value ?? "";
@@ -2865,7 +2943,14 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
   if ("readOnly" in changes && input) input.readOnly = changes.readOnly ?? false;
   if ("required" in changes && input) input.required = changes.required ?? false;
   if ("placeholder" in changes && input) input.placeholder = changes.placeholder ?? "";
-  if ("maxLength" in changes && input) input.maxLength = changes.maxLength ?? -1;
+  // Clearing the limit removes the attribute: assigning -1 (the IDL "no
+  // limit" value) throws IndexSizeError in Chromium.
+  if ("maxLength" in changes && input)
+    setAttribute(
+      input,
+      "maxlength",
+      changes.maxLength === undefined ? undefined : String(changes.maxLength),
+    );
   if ("autocomplete" in changes && input) input.autocomplete = changes.autocomplete ?? "";
   if ("autocapitalize" in changes && input)
     setAttribute(input, "autocapitalize", changes.autocapitalize);
@@ -2916,9 +3001,21 @@ function applySemantics(
   if ("disabled" in changes) setAttribute(element, "aria-disabled", changes.disabled?.toString());
   if ("busy" in changes) setAttribute(element, "aria-busy", changes.busy?.toString());
   if ("expanded" in changes) setAttribute(element, "aria-expanded", changes.expanded?.toString());
+  if ("hasPopup" in changes) setAttribute(element, "aria-haspopup", changes.hasPopup);
   if ("pressed" in changes) setAttribute(element, "aria-pressed", changes.pressed?.toString());
   if ("checked" in changes) setAttribute(element, "aria-checked", changes.checked?.toString());
-  if ("selected" in changes) setAttribute(element, "aria-selected", changes.selected?.toString());
+  if ("selected" in changes) {
+    flagLog(
+      "yore.tree.selectDebug",
+      "tree-select",
+      "write aria-selected",
+      element.getAttribute("aria-label"),
+      changes.selected,
+    );
+    setAttribute(element, "aria-selected", changes.selected?.toString());
+  }
+  if ("multiselectable" in changes)
+    setAttribute(element, "aria-multiselectable", changes.multiselectable?.toString());
   if ("current" in changes) setAttribute(element, "aria-current", changes.current?.toString());
   if ("hidden" in changes) setAttribute(element, "aria-hidden", changes.hidden?.toString());
   if ("live" in changes) setAttribute(element, "aria-live", changes.live);
@@ -3127,6 +3224,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   if (snapshot.kind === "window-body") element.classList.add(WINDOW_BODY_HOST_CLASS);
   if (snapshot.kind in WINDOW_FRAME_HOST_CLASS)
     element.classList.add(windowFrameHostClass(snapshot.kind as WindowFrameHostKind));
+  if (snapshot.kind === "window-resize") paintResizeGrip(element);
   if (snapshot.kind === "surface") element.classList.add(SURFACE_HOST_CLASS);
   if (snapshot.kind === "screensaver-backdrop") element.id = "saver-backdrop";
   if (snapshot.kind === "preview-stamp") element.id = "preview-stamp";
@@ -3162,7 +3260,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     windowContent: null,
     surfaceBackdropRestore: undefined,
     documentRoot,
-    documentProfile: null,
     documentStyles: null,
     documentResources: [],
     documentPopover: null,
@@ -3247,6 +3344,30 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       onFocus: () => {
         tree.events({ type: "code-editor-focus", id: attachment.id });
       },
+      onToggleBreakpoint: (line) => {
+        tree.events({ type: "code-editor-breakpoint", id: attachment.id, line });
+      },
+      onBreakpointsMoved: (lines) => {
+        tree.events({ type: "code-editor-breakpoints-moved", id: attachment.id, lines });
+      },
+      onHover: (hover) => {
+        tree.events({ type: "code-editor-hover", id: attachment.id, hover });
+      },
+      onDataTipLink: (line, col) => {
+        tree.events({ type: "code-editor-data-tip-link", id: attachment.id, line, col });
+      },
+      onCompletionChange: (open) => {
+        tree.events({ type: "code-editor-completion", id: attachment.id, open });
+      },
+      onCodeAction: (line, bounds) => {
+        tree.events({ type: "code-editor-code-action", id: attachment.id, line, bounds });
+      },
+      onSubmit: (document) => {
+        tree.events({ type: "code-editor-submit", id: attachment.id, document });
+      },
+      onHistory: (direction) => {
+        tree.events({ type: "code-editor-history", id: attachment.id, direction });
+      },
     });
     attachment.codeEditor = surface;
     attachment.capabilityFocus = () => void surface.command({ type: "focus" });
@@ -3316,44 +3437,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     const state = snapshot.state.content.slide;
     if (!state) throw new Error("slide requires initial state");
     const surface = new DomSlideSurface(attachment.element, state, {
-      onSelectionChange: (change) => {
-        tree.events({
-          type: "slide-selection-change",
-          id: attachment.id,
-          change,
-        });
-      },
-      onObjectChange: (change) => {
-        tree.events({ type: "slide-object-change", id: attachment.id, change });
-      },
-      onImageRequest: (request) => {
-        tree.events({
-          type: "slide-image-request",
-          id: attachment.id,
-          request,
-        });
-      },
-      onObjectEditRequest: (request) => {
-        tree.events({
-          type: "slide-object-edit-request",
-          id: attachment.id,
-          request,
-        });
-      },
-      onTextEdit: (edit) => {
-        tree.events({ type: "slide-text-edit", id: attachment.id, edit });
-      },
-      onPaintChange: (change) => {
-        tree.events({ type: "slide-paint-change", id: attachment.id, change });
-      },
-      onHistory: (action) => {
-        const response = tree.events({
-          type: "slide-history",
-          id: attachment.id,
-          action,
-        });
-        return response.type === "consume" || response.type === "prevent-default";
-      },
       onPlayLink: (link) => {
         tree.events({ type: "slide-play-link", id: attachment.id, link });
       },
@@ -3691,6 +3774,14 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
         });
         return response.type !== "ignored";
       }),
+      surface.onContextMenu((sample) => {
+        const response = tree.events({
+          type: "rich-text-context-menu",
+          id: attachment.id,
+          sample: { ...sample, embed: sample.embed ? retainedEmbedInfo(sample.embed) : null },
+        });
+        return response.type !== "ignored";
+      }),
       surface.onEmbedClick((embed) => {
         tree.events({
           type: "rich-text-embed",
@@ -3861,19 +3952,17 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   for (const other of mountedTrees) if (other.forwarded.size) other.forwarded.delete(id);
 }
 
-function retainedEmbed(embed: EmbedInfo & { readonly double?: boolean }): RichTextEmbedInfo & {
-  readonly double: boolean;
-} {
+function retainedEmbedInfo(embed: EmbedInfo): RichTextEmbedInfo {
   if (embed.kind !== "fancytext" && embed.kind !== "clipart") {
     throw new Error(`unsupported retained rich-text embed kind: ${embed.kind}`);
   }
-  return {
-    id: embed.id,
-    kind: embed.kind,
-    from: embed.from,
-    rect: embed.rect,
-    double: embed.double === true,
-  };
+  return { id: embed.id, kind: embed.kind, from: embed.from, rect: embed.rect };
+}
+
+function retainedEmbed(embed: EmbedInfo & { readonly double?: boolean }): RichTextEmbedInfo & {
+  readonly double: boolean;
+} {
+  return { ...retainedEmbedInfo(embed), double: embed.double === true };
 }
 
 function codeEditorCommand(attachment: Attachment, action: CodeEditorAction) {
@@ -3992,9 +4081,24 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "string", value: surface.getHtml() },
       };
+    case "read-standalone-html":
+      return {
+        type: "rich-text",
+        result: { type: "string", value: surface.getStandaloneHtml() },
+      };
+    case "text-color":
+      surface.textColor(action.color);
+      return { type: "none" };
     case "set-html":
       surface.setHtml(action.html);
       return { type: "none" };
+    case "set-document":
+      surface.setHtml(documentHtml(action.blocks));
+      return { type: "none" };
+    case "read-document": {
+      const body = new DOMParser().parseFromString(surface.getHtml(), "text/html").body;
+      return { type: "rich-text", result: { type: "document", value: readDocument(body) } };
+    }
     case "read-offset-text":
       return {
         type: "rich-text",
@@ -4066,6 +4170,9 @@ function richTextCommand(
       return { type: "none" };
     case "replace-range":
       surface.replaceRange(action.range, action.text);
+      return { type: "none" };
+    case "paste-text":
+      surface.pasteText(action.text, action.range);
       return { type: "none" };
     case "read-selected-embed": {
       const embed = surface.selectedEmbed();
@@ -4156,11 +4263,58 @@ function scrollOwner(attachment: Attachment): HTMLElement {
   return attachment.windowContent ?? attachment.element;
 }
 
+/** Scroll offsets for this element and its ancestors, before and after a command. */
+function scrollOffsetSnapshot(element: HTMLElement): number[] {
+  const offsets: number[] = [];
+  for (let node: HTMLElement | null = element; node; node = node.parentElement)
+    offsets.push(node.scrollTop, node.scrollLeft);
+  return offsets;
+}
+
+function scrollOffsetsMoved(before: readonly number[], after: readonly number[]): boolean {
+  if (before.length !== after.length) return true;
+  for (let index = 0; index < before.length; index++)
+    if (before[index] !== after[index]) return true;
+  return false;
+}
+
 function eventAttachment(tree: DomTree, event: Event): Attachment | null {
   for (const value of event.composedPath()) {
     if (!(value instanceof Element)) continue;
     const id = tree.elements.get(value);
     if (id !== undefined) return tree.attachments.get(id) ?? null;
+  }
+  return null;
+}
+
+function clickAttachment(tree: DomTree, event: Event): Attachment | null {
+  const nodes: (Attachment | null)[] = [];
+  for (const value of event.composedPath()) {
+    if (!(value instanceof Element)) continue;
+    const id = tree.elements.get(value);
+    if (id !== undefined) nodes.push(tree.attachments.get(id) ?? null);
+  }
+  const index = clickRouteIndex(
+    nodes.map((node) =>
+      node
+        ? {
+            press: Boolean(node.interactions.press),
+            check: node.kind === "checkbox" || node.kind === "radio",
+          }
+        : null,
+    ),
+  );
+  return index >= 0 ? (nodes[index] ?? null) : null;
+}
+
+/** The nearest retained widget on the event's path. */
+function ownerAttachment(tree: DomTree, event: Event): Attachment | null {
+  for (const value of event.composedPath()) {
+    if (!(value instanceof Element)) continue;
+    const id = tree.elements.get(value);
+    if (id === undefined) continue;
+    const candidate = tree.attachments.get(id);
+    if (candidate) return candidate;
   }
   return null;
 }
@@ -4349,6 +4503,21 @@ function installEventRouting(
         }
       }
     }
+    // A link in styled text (dom-styled-text.ts) is never a navigation: it
+    // reports the owning widget's link event, handled or not.
+    const runLink = event
+      .composedPath()
+      .find(
+        (value): value is HTMLAnchorElement =>
+          value instanceof HTMLAnchorElement && value.hasAttribute("data-yore-run-link"),
+      );
+    if (runLink) {
+      event.preventDefault();
+      const owner = ownerAttachment(tree, event);
+      const href = runLink.getAttribute("href");
+      if (owner && href) respond(event, tree.events({ type: "link", id: owner.id, href }));
+      return;
+    }
     const linkTarget = interactionAttachment(tree, event, "link");
     if (linkTarget) {
       const anchor = event
@@ -4365,7 +4534,9 @@ function installEventRouting(
     // compound button is commonly clicked through its text/icon child; using
     // that leaf attachment made the parent handler receive the child's bounds
     // and mis-anchored menus even though retained bubbling found the handler.
-    const target = interactionAttachment(tree, event, "press") ?? eventAttachment(tree, event);
+    // A check control is its own owner: inside a pressable ancestor (a form
+    // hearing its own Click) the ancestor must not take its activation.
+    const target = clickAttachment(tree, event);
     if (!target) return;
     // A Surface owns the backdrop press, but its panel is a normal semantic
     // child. Keep the interaction target (and its bounds) for compatibility,
@@ -4509,9 +4680,12 @@ function installEventRouting(
   });
   listen(tree, root, "dblclick", (nativeEvent) => {
     const event = nativeEvent as MouseEvent;
-    const target = interactionAttachment(tree, event, "htmlWord");
-    if (!target?.documentRoot) return;
-    const rootSelection = target.documentRoot as ShadowRoot & {
+    const target = interactionAttachment(tree, event, "word");
+    if (!target) return;
+    // The browser has selected the word by now; read it from the shadow
+    // root that holds the text when the point lookup cannot see into it.
+    const holder = event.composedPath().find((value) => value instanceof Node) as Node | undefined;
+    const rootSelection = (target.documentRoot ?? holder?.getRootNode()) as ShadowRoot & {
       getSelection?: () => Selection | null;
     };
     const word =
@@ -4522,7 +4696,7 @@ function installEventRouting(
     respond(
       event,
       tree.events({
-        type: "html-word",
+        type: "word",
         id: target.id,
         word,
         x: event.clientX,
@@ -4629,6 +4803,7 @@ function installEventRouting(
         tree.events({
           type: "file-drop",
           id: target.id,
+          point: { x: event.clientX, y: event.clientY },
           drop: { type: "internal", paths },
         }),
       );
@@ -4637,6 +4812,7 @@ function installEventRouting(
     event.preventDefault();
     event.stopPropagation();
     const data = event.dataTransfer;
+    const point = { x: event.clientX, y: event.clientY };
     void (async () => {
       const files: ExternalDropFile[] = [];
       for (const file of Array.from(data?.files ?? [])) {
@@ -4654,6 +4830,7 @@ function installEventRouting(
         tree.events({
           type: "file-drop",
           id: target.id,
+          point,
           drop: { type: "external", files },
         });
       }
@@ -5352,6 +5529,11 @@ export class DomWidgetRenderer
             tree.reducedMotion = this.preferences!.read().reducedMotion;
             projectProgressMotion(attachment.element, tree.reducedMotion);
             if (tree.portalRoot) projectProgressMotion(tree.portalRoot, tree.reducedMotion);
+            // A canvas scene resolves its theme colours when it paints, so a
+            // light/dark or accent flip repaints every scene in the tree.
+            for (const { element } of tree.attachments.values())
+              if (element instanceof HTMLCanvasElement && hostedScenes.get(element))
+                drawCanvas(element, hostedScenes.get(element));
           }),
         );
       }
@@ -6025,21 +6207,32 @@ export class DomWidgetRenderer
       }
       case "measure-layout":
         return { type: "rect", rect: layoutRect(element) };
-      case "scroll-into-view":
+      case "scroll-into-view": {
+        const before = scrollOffsetSnapshot(element);
         element.scrollIntoView({ block: command.block });
-        return { type: "none" };
+        return {
+          type: "scrolled",
+          moved: scrollOffsetsMoved(before, scrollOffsetSnapshot(element)),
+        };
+      }
       case "scroll-to": {
         const owner = scrollOwner(current);
+        const beforeTop = owner.scrollTop;
+        const beforeLeft = owner.scrollLeft;
         owner.scrollTo({ left: command.left, top: command.top });
-        return { type: "none" };
+        return {
+          type: "scrolled",
+          moved: owner.scrollTop !== beforeTop || owner.scrollLeft !== beforeLeft,
+        };
       }
       case "scroll-to-end": {
         const owner = scrollOwner(current);
+        const beforeTop = owner.scrollTop;
         owner.scrollTo({
           left: owner.scrollLeft,
           top: owner.scrollHeight,
         });
-        return { type: "none" };
+        return { type: "scrolled", moved: owner.scrollTop !== beforeTop };
       }
       case "print":
         printSubtree(element, command.options);
@@ -6061,7 +6254,13 @@ export class DomWidgetRenderer
         const text = textControl(control);
         if (!text) throw new Error("text selection requires a text control");
         // Focus remains valid for non-text input types (e.g. a dialog's color field).
-        if (!supportsTextSelection(text.type)) return { type: "none" };
+        // A number field has no ranges, but it can still select ALL of its
+        // text — which is what "go into this field and retype it" asks for.
+        if (!supportsTextSelection(text.type)) {
+          const { start, end } = command.selection;
+          if (start === 0 && end >= text.value.length && text.value.length > 0) text.select();
+          return { type: "none" };
+        }
         text.setSelectionRange(
           command.selection.start,
           command.selection.end,

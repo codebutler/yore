@@ -1,8 +1,8 @@
-import { checkboxFixture } from "../../gui/fixtures/checkbox.ts";
+import { checkboxFixture } from "../../gui/internal/fixtures/checkbox.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Checkbox } from "../../gui/widgets/checkbox.ts";
+import { Checkbox } from "../../gui/internal/widgets/checkbox.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaTree, SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
@@ -284,7 +284,7 @@ test("labeled checkbox reserves chrome and gap before the text", async () => {
   const font = await Bun.file(
     fileURLToPath(new URL("../../../fonts/gf-22.woff2", import.meta.url)),
   ).arrayBuffer();
-  const text = new SkiaText(kit, { mono: font });
+  const text = new SkiaText(kit, { ui: font });
   const renderer = new SkiaWidgetRenderer();
   const mounted = root.mount(renderer, {
     kit,
@@ -293,7 +293,7 @@ test("labeled checkbox reserves chrome and gap before the text", async () => {
     scale: 1,
     palette: themePalette("light"),
     environment: {
-      typography: { family: "mono", size: 14 },
+      typography: { family: "ui", size: 14 },
       metrics: {
         viewportWidth: 120,
         viewportHeight: 48,

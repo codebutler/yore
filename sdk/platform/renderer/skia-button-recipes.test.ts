@@ -2,14 +2,14 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Button } from "../../gui/widgets/button.ts";
-import { Column } from "../../gui/widgets/column.ts";
-import { GhostButton } from "../../gui/widgets/ghost-button.ts";
-import { Icon } from "../../gui/widgets/icon.ts";
-import { Span } from "../../gui/widgets/span.ts";
-import { ToolButton } from "../../gui/widgets/tool-button.ts";
-import { rgbColor } from "../../gui/widgets/widget.ts";
-import type { Widget } from "../../gui/widgets/widget.ts";
+import { Button } from "../../gui/internal/widgets/button.ts";
+import { Column } from "../../gui/internal/widgets/column.ts";
+import { GhostButton } from "../../gui/internal/widgets/ghost-button.ts";
+import { Icon } from "../../gui/internal/widgets/icon.ts";
+import { Span } from "../../gui/internal/widgets/span.ts";
+import { ToolButton } from "../../gui/internal/widgets/tool-button.ts";
+import { rgbColor } from "../../gui/internal/widgets/widget.ts";
+import type { Widget } from "../../gui/internal/widgets/widget.ts";
 import { themePalette } from "../theme-palette.ts";
 import { CORE_FONT_ASSETS } from "../font-assets.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -80,7 +80,7 @@ test("Tool, Tint, and Ghost project their portable measured geometry and paint",
       },
       paint: {
         background: { token: "button" },
-        typography: { family: "mono", size: 14, lineHeight: { unit: "px", value: 14 } },
+        typography: { family: "ui", size: 14, lineHeight: { unit: "px", value: 14 } },
       },
     });
     expect(host.style(tint)).toMatchObject({

@@ -70,7 +70,7 @@ console.log("Injecting", exeName, exeBytes.length, "bytes");
 
 await page.evaluate(
   async ({ b64, name }) => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     for (const d of ["/Home/Programs", "/Home/Programs/PuTTY"]) {
       try {
@@ -91,7 +91,7 @@ await page.evaluate(
 console.log("Launching via wine.openExe…");
 const launchResult = await page.evaluate(
   async ({ name }) => {
-    const reg = await import("/js/app-registry.ts");
+    const reg = await import("/sdk/system/apps.ts");
     const wine = await reg.loadAppModule("wine");
     const p = "/Home/Programs/PuTTY/" + name;
     try {

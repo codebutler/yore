@@ -1,10 +1,56 @@
 # Platform layering — semantic values cross the boundary
 
-Issue #950 supersedes the old #627 handle/driver architecture. The dependency
-and ownership direction is:
+The source tree is layered in tiers. Each tier imports only the tiers
+before it in this list:
 
 ```text
-programs: js/** and js/apps/**
+sdk/std → sdk/platform → sdk/gui → sdk/system → sdk/net, sdk/lib → sdk/wren → apps → shell
+```
+
+`scripts/check-layer-direction.mjs` enforces the ladder inside `sdk/`, with a
+delete-only ledger (`scripts/check-layer-direction.ledger.json`) for the edges
+that still point up. `sdk/platform` may keep `import type` edges to
+`sdk/gui` (below).
+
+- **`sdk/std`** is the pure library: signals, time, diffing, fuzzy matching,
+  JSON. It imports nothing but vendor code, has no effect outside the
+  program that calls it, and must load headless under `bun test`.
+- **`sdk/platform`** is the private browser realization: the renderer,
+  vendor instances, audio/worker/canvas mechanisms. No program imports it.
+- **`sdk/gui`** is the toolkit: retained widgets, shared control/focus policy,
+  typed layout/paint/input, and the domain capabilities.
+- **`sdk/system`** holds the system services. A module belongs here only if
+  there is one per machine and it runs whether or not a program does: files,
+  windows, apps, dialogs, the bus, identity, YoreNet, mail, speech.
+- **`sdk/net`** holds network objects a program creates and disposes: a
+  YoreLink session, a chat room, a socket, an SSH connection.
+- **`sdk/lib`** holds the other objects a program creates and disposes:
+  history stacks, card decks, the toy-game shell, emulator and emscripten
+  engine hosts, the Linux guest, the `sh` interpreter.
+- **`sdk/wren`** is the Wren VM, its language service, the bindings generator
+  and the generated bindings, plus the Wrench runtime. It sits above the
+  services because the generated adapters call every one of them. It is
+  private apart from the tooling modules the gate names.
+- **`apps/<id>/`** are the programs. They import public modules only.
+- **`shell/`** is the desktop session: boot, the desktop, the taskbar and
+  the file-manager chrome. It is the composition root and may import
+  anything, internals included. Nothing imports it, apart from Filer's
+  ledgered use of `shell/file-manager/`.
+
+**Public means no `internal/` segment.** A file under
+`sdk/{std,gui,system,net,lib}` whose path has no `internal/` directory is
+public: programs may import it, and the Wren generator emits a module for
+it. Everything under an `internal/` directory, and all of `sdk/platform/`,
+`sdk/wren/` and `shell/`, is private. A class assembled from several files is
+one public file that re-exports its internals. `scripts/check-public-imports.mjs`
+enforces this for `apps/`, with a delete-only ledger
+(`scripts/check-public-imports.ledger.json`).
+
+Inside that ladder, issue #950 supersedes the old #627 handle/driver
+architecture for UI. The ownership direction is:
+
+```text
+programs: apps/** and the public sdk/{system,net,lib} services
   application state, policy, semantic widget composition
                          ↓
 sdk/gui/
@@ -101,7 +147,7 @@ selectors, style strings, `unknown`, or a host handout, stop: the reusable
 concept has not been identified yet.
 
 Capability implementations may use DOM/native APIs internally. They must not
-import `js/**`, branch on app id/title/content, or return a native value upward.
+import upward (`sdk/system/**` and above, `apps/**`, `shell/**`), branch on app id/title/content, or return a native value upward.
 Application policy is supplied as typed callbacks/services declared by the
 capability contract.
 
@@ -140,14 +186,15 @@ spells a CSS/class/dataset operation differently.
 
 `bun run typecheck` runs the architecture gates. In particular:
 
-- every `js/apps/**/*.ts(x)` file compiles without `lib.dom`; there is no
+- every `apps/**/*.ts(x)` file compiles without `lib.dom`; there is no
   driver allowlist;
 - production `sdk/gui` compiles without `lib.dom`;
 - public toolkit signatures reject native types, `unknown` browser seams,
   `R`/`r` prefixes, and implementation terminology;
 - applications cannot import private widget implementation modules;
 - tag-bearing generic widgets and retired host/mount APIs are rejected;
-- platform implementation cannot import upward into `js/**`;
+- `sdk/` imports follow the tier ladder, and apps import public modules
+  only (both with delete-only ledgers);
 - remaining temporary DOM ledgers are delete-only and must reach zero before
   #950 is complete.
 
@@ -166,5 +213,7 @@ For every boundary change, ask:
 3. Does the renderer retain all native identity and lifecycle?
 4. Are events immutable toolkit/domain values rather than browser events?
 5. Did the slice delete the old path instead of adding a compatibility layer?
+6. Is each new module in the right tier, and public or `internal/` as its
+   callers need?
 
 If any answer is no, the migration is not complete.

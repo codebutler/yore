@@ -7,10 +7,10 @@
 // ws://127.0.0.1:<port> (localhost, unproxied), and the relay does the real
 // internet I/O — the only substitution in the whole guest→winsock/MacTCP→
 // hostConnect→lwIP→Wisp-client→relay→internet chain is the relay ENDPOINT, which
-// is exactly the seam js/vnet/wan/providers.ts abstracts.
+// is exactly the seam sdk/system/vnet/internal/wan/providers.ts abstracts.
 //
 // It speaks Wisp v1 (https://github.com/MercuryWorkshop/wisp-protocol): the same
-// wire format js/vnet/wan/wisp-client.ts encodes. TCP streams are forwarded to a
+// wire format sdk/system/vnet/internal/wan/wisp-client.ts encodes. TCP streams are forwarded to a
 // real node socket; UDP streams to port 53 are answered as DNS (node's resolver
 // synthesizes the A record — raw UDP egress is blocked in the sandbox, so we
 // don't forward the datagram, we answer it).

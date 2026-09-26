@@ -30,7 +30,7 @@ await page.evaluate(() => {
 
 // 1. Base map.
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("atlas");
 });
 const win = page.locator('.yore-window[app="atlas"]');
@@ -43,10 +43,10 @@ await win.screenshot({ path: `${OUT}/atlas-base.png` });
 //    channel resolver falls back to the installed disc when latest.json is
 //    unreachable, which is exactly the sandbox case.
 const installed = await page.evaluate(async (base) => {
-  const { installCore } = await import("/js/packages/install.ts");
-  const { verifyBytes, sha256Hex } = await import("/js/packages/verify.ts");
-  const vfs = await import("/js/vfs/index.ts");
-  const { mountIso } = await import("/js/vfs/iso-mount.ts");
+  const { installCore } = await import("/sdk/system/packages.ts");
+  const { verifyBytes, sha256Hex } = await import("/sdk/system/packages/internal/verify.ts");
+  const vfs = await import("/sdk/system/files.ts");
+  const { mountIso } = await import("/sdk/system/files/internal/iso-mount.ts");
   const buf = new Uint8Array(
     await (await fetch(base + "/test-fixtures/atlas-data.iso")).arrayBuffer(),
   );
@@ -86,7 +86,7 @@ const installed = await page.evaluate(async (base) => {
   const deps = { stat: vfs.stat, mkdirp, write: vfs.write, mountIso, verify: verifyBytes, ui };
   const mountPath = await installCore(entry, deps);
   // Eject the session mount so the app's own ensureDisc re-mounts it (the real path).
-  const { ejectIso } = await import("/js/vfs/iso-mount.ts");
+  const { ejectIso } = await import("/sdk/system/files/internal/iso-mount.ts");
   ejectIso(mountPath);
   return { mountPath };
 }, BASE);
@@ -94,14 +94,14 @@ const installed = await page.evaluate(async (base) => {
 // 3. Pick "Detailed" from the edition menu — the genuine user flow: the
 //    toolbar button opens the edition shelf (body-mounted .yore-context-menu);
 //    selecting an edition mounts the installed disc and reloads the dataset
-//    (js/apps/atlas/index.js selectEdition → "<label> loaded.").
+//    (apps/atlas/index.js selectEdition → "<label> loaded.").
 await win.locator("button:has(.px-database)").click();
 await page.locator(".yore-context-menu").waitFor({ state: "visible", timeout: 5000 });
 await page.locator(".yore-context-menu").getByText("Detailed — Natural Earth").click();
 await win.getByText("Detailed loaded").waitFor({ timeout: 20000 });
 await page.waitForTimeout(400);
 const isDetailed = await page.evaluate(() =>
-  import("/js/apps/atlas/data-source.ts").then((m) => m.editionInstalled("atlas-data")),
+  import("/apps/atlas/data-source.ts").then((m) => m.editionInstalled("atlas-data")),
 );
 await win.screenshot({ path: `${OUT}/atlas-detailed.png` });
 

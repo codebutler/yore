@@ -33,7 +33,7 @@ try {
   }
 
   await page.evaluate(async () => {
-    await (await import("/js/app-registry.ts")).openApp("internals");
+    await (await import("/sdk/system/apps.ts")).openApp("internals");
   });
   const win = page.locator('.yore-window[app="internals"]');
   await win.waitFor({ state: "visible", timeout: 30_000 });

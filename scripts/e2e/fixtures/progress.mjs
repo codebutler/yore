@@ -1,4 +1,4 @@
-import { progressFixture } from "/sdk/gui/fixtures/progress.ts";
+import { progressFixture } from "/sdk/gui/internal/fixtures/progress.ts";
 import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
 
 export function mountProgressFixture() {

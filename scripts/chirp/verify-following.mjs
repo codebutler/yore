@@ -29,7 +29,7 @@ async function checkBsod() {
 }
 
 await page.goto(`http://localhost:${PORT}/?user=Me&mocknet=1`);
-await page.evaluate(async () => (await import("/js/app-registry.ts")).openApp("chirp"));
+await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("chirp"));
 
 const win = page.locator('.yore-window[app="chirp"]');
 await win.waitFor({ timeout: 5000 });
@@ -41,8 +41,8 @@ if (checkErrors() || (await checkBsod())) {
 
 // Inject a foreign post directly via the store + follow that author
 await page.evaluate(async () => {
-  const store = await import("/js/chirp/store.ts");
-  const lists = await import("/js/chirp/lists.ts");
+  const store = await import("/apps/chirp/service/store.ts");
+  const lists = await import("/apps/chirp/service/lists.ts");
   await store.putSeen({
     id: "ext1",
     v: 1,
@@ -55,7 +55,7 @@ await page.evaluate(async () => {
 });
 
 // reopen to hydrate + apply follows
-await page.evaluate(async () => (await import("/js/app-registry.ts")).openApp("chirp"));
+await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("chirp"));
 
 if (checkErrors() || (await checkBsod())) {
   await browser.close();

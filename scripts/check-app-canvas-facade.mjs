@@ -18,7 +18,9 @@ const walk = (directory) => {
     else if (/\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file)) files.push(file);
   }
 };
-walk(join(root, "js/apps"));
+walk(join(root, "apps"));
+// The Wrench runtime is app code shared by Wrench and its made apps.
+walk(join(root, "sdk", "wren", "runtime"));
 
 const counts = new Map();
 const findings = new Map();

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { insetShadowCases, insetShadowFixture } from "../../gui/fixtures/inset-shadow.ts";
+import { insetShadowCases, insetShadowFixture } from "../../gui/internal/fixtures/inset-shadow.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";

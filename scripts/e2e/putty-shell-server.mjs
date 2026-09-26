@@ -39,14 +39,15 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
 await page.waitForTimeout(2000);
 
 const prep = await page.evaluate(async () => {
-  const { setServingEnabled, getStatus } = await import("/js/shell-server/index.ts");
-  const { saveWanPrefs } = await import("/js/vnet/wan/config.ts");
-  const vnet = await import("/js/vnet/index.ts");
+  const { setServingEnabled, getStatus } = await import("/sdk/system/shell-server.ts");
+  const { saveWanPrefs } = await import("/sdk/system/vnet/wan/config.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
+  const sockets = await import("/sdk/net/socket.ts");
   saveWanPrefs({ enabled: true, provider: "wisp-cloudflare" });
   setServingEnabled(true);
   if (!vnet.isEnabled()) await vnet.enable();
   await new Promise((r) => setTimeout(r, 300));
-  const sock = await vnet.hostConnect("10.0.2.1", 23);
+  const sock = await sockets.hostConnect("10.0.2.1", 23);
   const bytes = await new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error("no greeting")), 3000);
     sock.onData = (b) => {
@@ -72,7 +73,7 @@ const exeBytes = await readFile(EXE);
 const b64 = exeBytes.toString("base64");
 await page.evaluate(
   async ({ b64 }) => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     for (const d of ["/Home/Programs", "/Home/Programs/PuTTY"]) {
       try {
@@ -92,7 +93,7 @@ await page.evaluate(
 
 console.log("Launch PuTTY -telnet", HOST);
 await page.evaluate(async (host) => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const wine = await reg.loadAppModule("wine");
   await wine.openExe("/Home/Programs/PuTTY/putty.exe", { args: `-telnet ${host}` });
 }, HOST);
@@ -109,7 +110,7 @@ for (let i = 0; i < 25; i++) {
       w: w.offsetWidth,
       h: w.offsetHeight,
     }));
-    const { getStatus } = await import("/js/shell-server/index.ts");
+    const { getStatus } = await import("/sdk/system/shell-server.ts");
     return { wins, sessions: getStatus().sessions };
   });
   console.log(

@@ -25,6 +25,7 @@ function host(width: number) {
         },
       },
       fonts: { ready: async () => {} },
+      links: { open: () => {} },
     },
     (root, owner, options) => root.mount(renderer, `target-${width}`, owner, options),
     () => {

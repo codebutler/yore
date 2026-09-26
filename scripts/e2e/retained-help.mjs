@@ -21,7 +21,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.openApp("help")),
+    import("/sdk/system/apps.ts").then((registry) => registry.openApp("help")),
   );
 
   const win = page.locator('.yore-window[app="help"]');

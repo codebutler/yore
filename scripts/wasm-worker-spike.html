@@ -6,7 +6,7 @@
 <script type="module">
   // Boots Mini vMac through the REAL js/wasm-worker/ harness (worker-host →
   // emulator-worker over SABs), replacing the throwaway minivmac-spike host.
-  import { startEngine } from "/js/wasm-worker/worker-host.ts";
+  import { startEngine } from "/sdk/lib/emulator.ts";
   const log = (m) => (document.getElementById("log").textContent += m + "\n");
   const canvas = document.getElementById("screen");
 

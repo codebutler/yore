@@ -48,14 +48,14 @@ await page.waitForTimeout(1500);
 
 // ── Phase 1: pinned identity, fake guest attached BEFORE enable, RA burst ──
 const phase1 = await page.evaluate(async (TEST_KEY) => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   for (const id of ["tips", "stickies"]) {
     try {
       await reg.killApp(id);
     } catch {}
   }
-  const vnet = await import("/js/vnet/index.ts");
-  const addr = await import("/js/vnet/yore6-addr.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
+  const addr = await import("/sdk/system/vnet/internal/yore6-addr.ts");
   const g = await import("/scripts/e2e/fixtures/guest-tcp6.mjs");
 
   // Boot-time restore() may still be enabling the stack — let it settle
@@ -164,9 +164,9 @@ const phase2 = await page.evaluate(async (myV6) => {
   // Bring the network state machine online (?mocknet=1 short-circuits the
   // probes) so the net-web lobby starts and the SELF loopback answers —
   // no real peers/relays involved, the request loops back in-process.
-  const net = await import("/js/network/index.ts");
+  const net = await import("/sdk/system/yorenet.ts");
   await net.ensureOnline();
-  const nwLobby = await import("/js/net-web/lobby.ts");
+  const nwLobby = await import("/sdk/system/web/internal/lobby.ts");
   for (const end = Date.now() + 15_000; !nwLobby.getActions() && Date.now() < end; ) {
     await new Promise((r) => setTimeout(r, 200));
   }

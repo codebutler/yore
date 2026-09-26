@@ -18,6 +18,7 @@
 
 import { chromium } from "playwright";
 import { suppressBootWindows } from "./lib/quiet-desktop.mjs";
+import { guestConsole } from "./lib/guest-console.mjs";
 import { existsSync, readFileSync } from "fs";
 
 const PORT = process.argv[2] || "8936";
@@ -65,7 +66,7 @@ await page.waitForTimeout(1500);
 
 // Kill the boot-seeded windows that intercept clicks (Tips + welcome sticky).
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   for (const id of ["tips", "stickies"]) {
     try {
       await reg.killApp(id);
@@ -83,7 +84,7 @@ await page.evaluate(async () => {
 await page.evaluate(
   async ({ b64, token }) => {
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     // BINARY payloads use the `blob:` field — vfs.write's body: only accepts a
     // string (a Blob body is silently stored as empty). Learned the hard way.
     await vfs.write("/Home/pcctl", { blob: new Blob([bytes]) });
@@ -95,7 +96,7 @@ await page.evaluate(
       "chmod +x /tmp/pcctl",
       `/tmp/pcctl clipset ${token}`,
       "/tmp/pcctl open calc",
-      "echo VSOCK-E2E-DONE",
+      "echo $? > /mnt/Home/v.done",
     ].join("\n");
     await vfs.write("/Home/v.sh", { body: script });
   },
@@ -105,7 +106,7 @@ console.log("pcctl + test script staged in /Home");
 
 // Boot buildroot6 via the real backend (ctlVsock: true in the catalog).
 await page.evaluate(async (imageUrl) => {
-  const { v86Backend } = await import("/js/apps/machines/backends/v86.ts");
+  const { v86Backend } = await import("/apps/machines/backends/v86.ts");
   const orig = v86Backend.catalog.bind(v86Backend);
   v86Backend.catalog = () =>
     orig().map((p) =>
@@ -113,9 +114,9 @@ await page.evaluate(async (imageUrl) => {
         ? { ...p, config: { ...p.config, bzimage: { url: imageUrl, async: false } } }
         : p,
     );
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({ name: "E2E Vsock", backendId: "v86", profileId: "buildroot6" });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 }, localImage);
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
@@ -158,55 +159,21 @@ if (!settled) fail("guest console never settled (boot timeout)");
 await page.waitForTimeout(2000);
 console.log("guest console settled");
 
-// ── type commands into the guest (the machines-guest-services apparatus) ────
-await page.evaluate(() => {
-  window.__vmWin.classList.add("active");
-  window.__vmCanvas.focus();
-});
-const SHIFTED = {
-  "|": "Backslash",
-  "!": "Digit1",
-  ":": "Semicolon",
-  '"': "Quote",
-  ">": "Period",
-  "<": "Comma",
-  "?": "Slash",
-  _: "Minus",
-  "&": "Digit7",
-  "{": "BracketLeft",
-  "}": "BracketRight",
-};
-async function guestType(s) {
-  for (const ch of s) {
-    if (/[A-Z]/.test(ch)) await page.keyboard.press(`Shift+Key${ch}`);
-    else if (SHIFTED[ch]) await page.keyboard.press(`Shift+${SHIFTED[ch]}`);
-    else await page.keyboard.press(ch === " " ? "Space" : ch);
-    await page.waitForTimeout(30);
-  }
-}
-async function guestRun(cmd, settleMs = 1500) {
-  await guestType(cmd);
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(settleMs);
-}
-await guestRun(""); // wake the prompt
+// ── type into the guest once its shell is really reading (lib/guest-console) ─
+const guest = guestConsole(page);
+if (!(await guest.waitForShell("v-ready.txt")))
+  fail("the guest shell never wrote /Home/v-ready.txt (not ready)");
+console.log("guest shell ready");
 
-// Run the staged script — NOTE: no ifconfig/DHCP anywhere; the NIC stays
-// unconfigured. The one typed line is short and, if a keystroke drops, simply
-// retried (the script itself is idempotent).
-let clip = "";
-for (let attempt = 0; attempt < 4 && clip !== CLIP_TOKEN; attempt++) {
-  await guestRun("sh /mnt/Home/v.sh", 4000);
-  const clipDeadline = Date.now() + 15_000;
-  while (Date.now() < clipDeadline) {
-    clip = await page.evaluate(async () => {
-      const { getClipboardText } = await import("/js/clipboard.ts");
-      return getClipboardText();
-    });
-    if (clip === CLIP_TOKEN) break;
-    await page.waitForTimeout(1500);
-  }
-}
+// Run the staged script once — NOTE: no ifconfig/DHCP anywhere; the NIC stays
+// unconfigured — and wait for it to report back over 9p.
+await guest.line("sh /mnt/Home/v.sh");
+const done = await guest.waitForHostFile("/Home/v.done", 120_000);
+const clip = await page.evaluate(async () => {
+  const { getClipboardText } = await import("/sdk/system/clipboard.ts");
+  return getClipboardText();
+});
+if (done === null) fail(`v.sh never finished (no /Home/v.done; clipboard ${JSON.stringify(clip)})`);
 const canvas = page.locator('.yore-window[app="machines"] canvas').last();
 if (clip !== CLIP_TOKEN) {
   await canvas.screenshot({ path: `${SHOT_DIR}/v86-vsock-clip-fail.png` });
@@ -232,8 +199,9 @@ console.log("OK: pcctl open calc over vsock → Calculator window opened");
 await page.screenshot({ path: `${SHOT_DIR}/v86-vsock-verified.png` });
 // Clean up the staged files.
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
-  for (const f of ["/Home/pcctl", "/Home/v.sh"]) await vfs.remove(f).catch(() => {});
+  const vfs = await import("/sdk/system/files.ts");
+  for (const f of ["/Home/pcctl", "/Home/v.sh", "/Home/v-ready.txt", "/Home/v.done"])
+    await vfs.remove(f).catch(() => {});
 });
 console.log(
   "E2E PASS: /Ctl over virtio-vsock on v86 — clipset + open calc with no NIC (v86-vsock-verified.png)",

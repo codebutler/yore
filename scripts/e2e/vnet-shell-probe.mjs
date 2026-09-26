@@ -30,12 +30,13 @@ async function probe(label, fn) {
 }
 
 await probe("fresh-service-no-wan", async () => {
-  const vnet = await import("/js/vnet/index.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
+  const sockets = await import("/sdk/net/socket.ts");
   if (vnet.isEnabled()) await vnet.disable({ persist: false });
   await vnet.enable({ persist: false });
   const port = 17924;
   const banner = new TextEncoder().encode("probe-ok");
-  const handle = vnet.registerService({
+  const handle = sockets.registerService({
     port,
     label: "probe",
     onConnection(conn) {
@@ -47,7 +48,7 @@ await probe("fresh-service-no-wan", async () => {
   const t0 = Date.now();
   try {
     const sock = await Promise.race([
-      vnet.hostConnect("10.0.2.1", port),
+      sockets.hostConnect("10.0.2.1", port),
       new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 5000)),
     ]);
     const bytes = await new Promise((resolve, reject) => {
@@ -71,11 +72,11 @@ await probe("fresh-service-no-wan", async () => {
 });
 
 await probe("ctl-1024-no-wan", async () => {
-  const vnet = await import("/js/vnet/index.ts");
+  const sockets = await import("/sdk/net/socket.ts");
   const t0 = Date.now();
   try {
     const sock = await Promise.race([
-      vnet.hostConnect("10.0.2.1", 1024),
+      sockets.hostConnect("10.0.2.1", 1024),
       new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 5000)),
     ]);
     // Send CLIPGET
@@ -99,16 +100,16 @@ await probe("ctl-1024-no-wan", async () => {
 });
 
 await probe("telnet-with-serving", async () => {
-  const shell = await import("/js/shell-server/index.ts");
-  const services = await import("/js/vnet/services.ts");
-  const vnet = await import("/js/vnet/index.ts");
+  const shell = await import("/sdk/system/shell-server.ts");
+  const services = await import("/sdk/system/vnet/internal/services.ts");
+  const sockets = await import("/sdk/net/socket.ts");
   shell.setServingEnabled(true);
   await new Promise((r) => setTimeout(r, 300));
   const list = services.listServices().filter((s) => s.port === 23 || s.port === 22);
   const t0 = Date.now();
   try {
     const sock = await Promise.race([
-      vnet.hostConnect("10.0.2.1", 23),
+      sockets.hostConnect("10.0.2.1", 23),
       new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 5000)),
     ]);
     const bytes = await new Promise((resolve, reject) => {

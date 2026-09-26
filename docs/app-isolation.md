@@ -19,7 +19,7 @@ node, or a function closure; only JSON-able data crosses.
 
 This is the natural conclusion of two threads already in the codebase:
 
-- The **cross-app scripting layer** (`js/wren/app-dispatch.js`) — already a
+- The **cross-app scripting layer** (`sdk/wren/app-dispatch.ts`) — already a
   serializing, validating, gated message bus (`tell(id, verb, args)`), today
   used only by Wren scripts and Butler.
 - The **capability-style toolkit** (`sdk/gui/`, the `WindowChrome` seam) — app
@@ -46,7 +46,7 @@ There are two cross-app mechanisms today; this spec collapses them to one.
 
 | Mechanism | Where | Used by | Gating | Validation | Serialized |
 |---|---|---|---|---|---|
-| `dispatch.tell(id, verb, args)` | `js/wren/app-dispatch.js` | Wren (`App.tell`), Butler | yes (opt-in) | yes | yes |
+| `dispatch.tell(id, verb, args)` | `sdk/wren/app-dispatch.ts` | Wren (`Apps.tell`), Butler | yes (opt-in) | yes | yes |
 | `loadAppModule(id).method(args)` | app code | ~12 sites (see §6) | no | no | no |
 
 The direct path is a parallel API that bypasses everything the bus provides and
@@ -92,13 +92,13 @@ An app's cross-app surface is its **declared verbs** (`docs/cross-app-scripting.
 Reference shape (calc, already shipped):
 
 ```ts
-// js/apps/<id>/scripting.ts
+// apps/<id>/scripting.ts
 export const schemas = { compose: z.object({ to: z.string().optional(), /* … */ }) };
 export async function compose(args: z.infer<typeof schemas.compose>) { /* … */ }
 ```
 
 ```js
-// js/apps/<id>/manifest.js
+// apps/<id>/manifest.js
 scripting: () => import("./scripting.ts"),
 verbs: { compose: { description: "Open a new compose window…" } },  // name + description only
 ```
@@ -108,7 +108,7 @@ verbs: { compose: { description: "Open a new compose window…" } },  // name + 
 ## 4. Validation & types (Zod)
 
 **Decision:** arg validation is **Zod**, declared next to the handler; the
-hand-rolled `validateArgs`/`typeMatches` (`js/scripting/dictionary.js`) is
+hand-rolled `validateArgs`/`typeMatches` (`sdk/system/scripting/dictionary.ts`) is
 retired once every app is migrated.
 
 ### Verb shape: `verb(input, output, run)`
@@ -124,7 +124,7 @@ function verb<I extends z.ZodType, O extends z.ZodType>(
   return { input, output, run };
 }
 
-// js/apps/calc/scripting.ts
+// apps/calc/scripting.ts
 export const verbs = {
   press: verb(z.object({ key: z.string().min(1) }), z.void(), async ({ key }) => { /* … */ }),
   display: verb(z.object({}), z.string(), async () => (await targetEngine()).display.get()),
@@ -151,7 +151,7 @@ self-validating callable.
   key") stay in `run`/app logic, so the schema never duplicates app data (e.g.
   calc's `LAYOUT`).
 - **Returns** are both validated (`output`) and serializable per
-  `js/scripting/safe-jsonable.js` (already the contract).
+  `sdk/system/scripting/internal/safe-jsonable.ts` (already the contract).
 - The verb's **name + description** stay in the manifest (the Wren codegen
   `synthesizeAppClasses` and the Scribe Dictionary read those at boot); the arg
   + return **schemas** live in the `verb()` record. A `zodToArgMeta` adapter
@@ -195,9 +195,9 @@ CLAUDE.md's "No cross-app imports" rule (which today bans all of them).
 
 Static enforcement that an app is DOM-free (and therefore sandbox-ready):
 
-- **Host/toolkit code** (`sdk/gui/toolkit.ts`, `js/gui-app.ts`, window-manager)
+- **Host/toolkit code** (`sdk/gui/toolkit.ts`, `sdk/system/windows/toolkit-app.ts`, window-manager)
   is typechecked **with** `lib: [… "dom" …]` — it legitimately builds DOM.
-- **Sandboxed app code** (`js/apps/<id>/*.ts`) is typechecked with
+- **Sandboxed app code** (`apps/<id>/*.ts`) is typechecked with
   **`lib: ["es2022"]`** (no `dom`/`dom.iterable`). Any `document`, `window`,
   `Element`, `HTMLElement`, `CSSStyleSheet`, `KeyboardEvent`, … becomes a hard
   compile error.
@@ -220,7 +220,7 @@ still consumes the opaque root internally while that implementation is retired.
 ## 6. Audit of the direct cross-app call sites
 
 Every `loadAppModule(id).method()` call is removed or reclassified. Sites today
-(`grep loadAppModule js/apps/*/*.js js/*.js`):
+(`grep loadAppModule apps/*/*.js js/*.js`):
 
 | Caller → target | Method | Class |
 |---|---|---|
@@ -240,7 +240,7 @@ Three buckets:
 - **Intent** → becomes a declared verb (handler+schema in `scripting.ts`); caller
   uses `tellApp`.
 - **Lifecycle** (`show`/`isVisible`) → already Standard Suite verbs (§7); caller
-  uses `tellApp`/`App.<verb>`.
+  uses `tellApp`/`Apps.<verb>`.
 - **Live-object handoff** → the genuine exception. None obviously return live
   objects (all pass strings/records, return ids/void), but each must be
   confirmed during migration. `terminal.openConsole` is the one to verify
@@ -254,7 +254,7 @@ Three buckets:
 
 `launch`/`activate`/`quit`/`kill`/`show`/`hide`/`isVisible`/`isRunning`/
 `windows`/`windowCount` are already dispatcher-implemented Standard Suite verbs
-(`js/wren/app-dispatch.js` `STANDARD_VERBS`, `standardCall`). Direct lifecycle
+(`sdk/wren/app-dispatch.ts` `STANDARD_VERBS`, `standardCall`). Direct lifecycle
 calls (`mod.show()`, `mod.isVisible()`) fold into these — no per-app handler
 needed.
 
@@ -263,7 +263,7 @@ needed.
 ## 8. Gating
 
 `createAppDispatcher` takes an optional `checkPermission(id, verb, label)` hook,
-wired only for Wren today (`js/scripting/permissions.js`); Butler and a JS
+wired only for Wren today (`sdk/system/scripting/internal/permissions.ts`); Butler and a JS
 `tellApp` can omit it. **Open question:** is an app-originated `tell`
 permission-gated like a user script, or is app-origin trusted? Likely a
 distinct policy (apps are first-party; user scripts are not) — define the

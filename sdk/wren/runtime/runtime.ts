@@ -77,8 +77,8 @@
 //           (the chevron the designer drew), read from them each time it
 //           opens. A pick, or an item's shortcut while its form is focused,
 //           clicks the Menu: a designed item's named handler runs on its
-//           form as an event (its MenuClickEvent; two parameters get
-//           (sender, e)), and blocks code gave onClick run through the
+//           form as an event (its MenuClickEvent, e.source the item), and
+//           blocks code gave onClick run through the
 //           bindings, after it. `menu.popup()` is the toolkit's.
 //   end     End / Restart / the designer closing / Program.end(): dispose the
 //           VM immediately (never waiting on a handler that may never
@@ -880,7 +880,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return {
       method,
       arity: f.handlers.get(method) ?? 0,
-      sender: from ? widgetRef(from) : null,
     };
   }
 
@@ -1044,7 +1043,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (f.view) pointLabels(f.view.controls.values());
   }
   // ── Menus ─────────────────────────────────────────────────────────────────
-  /** A menu item, as its generated handle ref (a sender, a getter). */
+  /** A menu item, as its generated handle ref (its form's getter for it). */
   function menuRef(item: Menu): ObjectRef {
     if (!bindings) throw new Error("The run's bindings are not ready.");
     return bindings.ref(wrapMenu.wrap(item)) as ObjectRef;
@@ -1062,7 +1061,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const route: EventRoute = {
       method,
       arity: f.handlers.get(method) ?? 0,
-      sender: menuRef(item),
     };
     send(f, route, method, { type: "Click", sample_: "MenuClickEvent", fields_: fields ?? null });
   }

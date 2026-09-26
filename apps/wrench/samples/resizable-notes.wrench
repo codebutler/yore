@@ -304,9 +304,9 @@ forms:
         }
 
         // UPPERCASE and lowercase share this handler (their Handler property):
-        // two parameters get (sender, e), and each item's Tag says which it is.
-        Convert_Click(sender, e) {
-          if (sender.tag == "upper") {
+        // e.source is the item picked, and its Tag says which it is.
+        Convert_Click(e) {
+          if (e.source.tag == "upper") {
             this.upperButton_Click()
           } else {
             this.lowerButton_Click()

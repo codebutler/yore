@@ -30,7 +30,7 @@
 //
 // Every form is registered with the bindings' `Refs_` under its host id, and
 // a control or menu item is its widget's or Menu's handle, so a ref the host
-// sends back (an event's sender, `this.controls`, a Menu's items) is the
+// sends back (an event's source, `this.controls`, a Menu's items) is the
 // same object code holds.
 //
 // A project is ONE Wren module (the VM's shim has no module loader), but
@@ -46,12 +46,13 @@
 // runs unmodified and keeps its real line numbers. That subclass also carries
 // `raise_`, the one Wren-side dispatcher by method name.
 //
-// Events (M1): every handler gets ONE argument, an Event (`e.sender`, `e.type`,
-// and for key and mouse events `e.key`, `e.button`, `e.x`, the modifiers and
-// `e.preventDefault()`); a handler that declares no parameter just ignores
-// it. An event runs the form's method for it — the one the designer picked
-// in Events, else the default `button1_Click` — and then a closure code gave
-// with `b.onClick {|e| … }`: both, in that order, with the same Event. The
+// Events (M1): every handler gets ONE argument, the event's sample value
+// (`e.source`, the object it happened to, and for key and mouse events
+// `e.key`, `e.button`, `e.x`, the modifiers and `e.preventDefault()`); a
+// handler that declares no parameter just ignores it. An event runs the
+// form's method for it — the one the designer picked in Events, else the
+// default `button1_Click` — and then a block code gave with
+// `b.onClick {|e| … }`: both, in that order. The
 // host decides which exist; the prelude only calls them. Events come from the
 // user only: code setting a property raises nothing.
 //
@@ -204,12 +205,12 @@ const HOST_SOURCE = `class WrenchHost_ {
   }
   static pressPrevented_(serial) { __pressed != null && __pressed.remove(serial) != null }
   // One event on form fid: its method (a handler the designer picked, or the
-  // default Name_Event). A control's or the form's event is its widget's
-  // sample value (what an on<Event> block on the widget gets — the bindings
-  // deliver those blocks), and a handler that takes two parameters gets
-  // (sender, e) — one handler shared by several controls. A drag's is
-  // Wrench's DragEvent. preventDefault() on a sample is recorded in the VM
-  // (@wren-local) and reported here, after the handler.
+  // default Name_Event), with ONE argument, e. A control's, the form's or a
+  // menu item's event is its object's sample value (what an on<Event> block
+  // on it gets — the bindings deliver those blocks); e.source is the
+  // object, so one handler serves several. A drag's is Wrench's DragEvent.
+  // preventDefault() on a sample is recorded in the VM (@wren-local) and
+  // reported here, after the handler.
   static run_(fid, method, arity, data) {
     var form = WrenchForms_.byId_(fid)
     if (data["press"] != null && pressPrevented_(data["press"])) return
@@ -217,9 +218,7 @@ const HOST_SOURCE = `class WrenchHost_ {
     var e = data.containsKey("drag_") ? WrenchDrag_.event_(data) : (sample != null && data["fields_"] != null ? Refs_.value(sample, data["fields_"]) : null)
     if (e is DragEvent && !WrenchDrag_.before_(e)) return
     var outer = enter_(fid)
-    // (sender, e): a drag names its own sender (the target of a Drop).
-    var sender = e is DragEvent ? e.sender : Refs_.get(data["sender"])
-    form.raise_(method, arity >= 2 ? [sender, e] : [e])
+    form.raise_(method, [e])
     leave_(outer)
     if (e is DragEvent) WrenchDrag_.after_(e)
     if (sample != null && data["serial"] != null && e != null && e.preventDefaultCalled_) {
@@ -553,12 +552,8 @@ export interface EventRoute {
   /** The designer's handler (Properties ▸ Events), else the default
    *  `<Name>_<Event>`. */
   readonly method: string;
-  /** How many parameters the method declares: two get (sender, e). */
+  /** How many parameters the method declares (none or one: `e`). */
   readonly arity: number;
-  /** The control it happened to — its widget's handle ref (plain data, so
-   *  it survives the JSON a waiting dialog receives its events through);
-   *  null for the form itself. */
-  readonly sender: ObjectRef | null;
 }
 
 export type MouseButtonName = "left" | "right" | "middle";
@@ -576,7 +571,6 @@ export interface MouseEventData {
   readonly alt: boolean;
   readonly meta: boolean;
   readonly serial?: number;
-  readonly sender?: ObjectRef;
 }
 
 /** A control's event: its widget's sample value class and fields (what an
@@ -589,7 +583,6 @@ export interface SampleEventData {
   readonly fields_: unknown;
   readonly serial?: number;
   readonly press?: number;
-  readonly sender?: ObjectRef;
 }
 
 /** An event that carries nothing but its type (a press may be named, so a
@@ -597,19 +590,10 @@ export interface SampleEventData {
 export interface PlainEventData {
   readonly type: string;
   readonly press?: number;
-  /** Who it happened to (eventSource adds it from the route). */
-  readonly sender?: ObjectRef;
 }
 
 /** One event as the host hands it to the Wren side. */
 export type EventData = PlainEventData | SampleEventData | DragArg;
-
-/** The data the Wren side makes the Event of: what the host measured, and
- *  the sender (a drag names its own). */
-function withSender(formId: string, route: EventRoute, data: EventData): EventData {
-  if ("drag_" in data) return data;
-  return { ...data, sender: route.sender ?? formArg(formId) };
-}
 
 /** A waiting dialog's entry for one event: [form, "event", method, arity,
  *  data] (the prelude's dispatch_). */
@@ -618,12 +602,12 @@ export function eventTuple(
   route: EventRoute,
   data: EventData,
 ): [string, "event", string, number, EventData] {
-  return [formId, "event", route.method, route.arity, withSender(formId, route, data)];
+  return [formId, "event", route.method, route.arity, data];
 }
 
 /** One event through its route, on its own form. */
 export function eventSource(formId: string, route: EventRoute, data: EventData): string {
-  return `WrenchHost_.run_(${wrenString(formId)}, ${wrenString(route.method)}, ${route.arity}, ${wrenLiteral(withSender(formId, route, data))})`;
+  return `WrenchHost_.run_(${wrenString(formId)}, ${wrenString(route.method)}, ${route.arity}, ${wrenLiteral(data)})`;
 }
 
 /** A click on a form window's close button while the program is idle:

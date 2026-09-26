@@ -1679,6 +1679,47 @@ export function readProgram(
   }
   while (pendingClasses.length) pendingClasses.shift()!();
 
+  // Every event's sample carries `source`: the object whose event it is, so
+  // one handler (or block) serves several objects with the one signature
+  // `(e)`. Typed as the nearest class every object firing it shares; the
+  // bindings fill it in as the event fires (dispatch.ts).
+  {
+    const all = [...classes.values(), ...synthetic];
+    const byName = new Map(all.map((c) => [c.name, c]));
+    const chain = (c: ClassBuilder): string[] => {
+      const out: string[] = [];
+      for (
+        let at: ClassBuilder | undefined = c;
+        at;
+        at = at.extends ? byName.get(at.extends) : undefined
+      )
+        out.push(at.name);
+      return out;
+    };
+    const owners = new Map<string, ClassBuilder[]>();
+    for (const c of all)
+      for (const e of c.events) owners.set(e.sample, [...(owners.get(e.sample) ?? []), c]);
+    for (const [sample, list] of owners) {
+      const target = byName.get(sample);
+      if (!target || target.kind !== "value") continue;
+      if (target.fields.some((f) => f.name === "source")) {
+        problems.push(
+          `${target.file}: ${sample} has its own \`source\`, which every event sample carries.`,
+        );
+        continue;
+      }
+      const [first, ...rest] = list.map(chain);
+      const common = first!.find((name) => rest.every((c) => c.includes(name)));
+      if (!common) continue;
+      target.fields.push({
+        name: "source",
+        tsName: "source",
+        type: { k: "handle", cls: common, byName: true, optional: true },
+        description: "The object the event happened to: the one whose handler or block it is.",
+      });
+    }
+  }
+
   // A service whose name is one of its module's classes merges into it.
   const out = new Map<
     string,

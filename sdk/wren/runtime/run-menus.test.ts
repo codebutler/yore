@@ -43,13 +43,13 @@ class Form1 is Form {
   }
   log { _log }
   fileNew_Click(event) {
-    _log.add("new " + event.toString)
+    _log.add("new " + (event.source == fileNew).toString)
   }
   fileOpen_Click() {
     _log.add("open")
   }
-  Recent_Click(sender, event) {
-    _log.add("recent " + sender.tag)
+  Recent_Click(event) {
+    _log.add("recent " + event.source.tag)
   }
   viewStatusBar_Click() {
     viewStatusBar.checked = !viewStatusBar.checked
@@ -100,15 +100,13 @@ describe("run-time dispatch (real VM)", () => {
     return { run, log };
   }
 
-  test("named handlers get the item's event; a shared one gets (sender, e)", async () => {
+  test("named handlers get the item's event; e.source serves a shared one", async () => {
     const { run, log } = await start();
     expect(await run.menu("fileNew")).toBe(0);
     expect(await run.menu("fileOpen")).toBe(0);
     expect(await run.menu("fileRecentOne")).toBe(0);
     expect(await run.menu("fileRecentTwo")).toBe(0);
-    expect(await log()).toBe(
-      "[new MenuClickEvent{}, open, recent /Home/one.txt, recent /Home/two.txt]",
-    );
+    expect(await log()).toBe("[new true, open, recent /Home/one.txt, recent /Home/two.txt]");
   });
 
   test("code changes checked/enabled/text; the menu shows it next time it opens", async () => {

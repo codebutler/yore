@@ -621,7 +621,7 @@ export function modelClassMarkdown(cls: ObjectModelClass, opts: { footer?: strin
     lines.push(`## ${section.title}`, "");
     if (section.kind === "event") {
       lines.push(
-        "Write a handler with this name on the form's class. It gets one event object (`e`: its sender, and for keys and the mouse what happened); declare the parameter when you use it.",
+        "Write a handler with this name on the form's class. It gets one event object (`e`: its source — the object it happened to — and for keys and the mouse what happened); declare the parameter when you use it.",
         "",
       );
     }

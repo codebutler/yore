@@ -117,12 +117,13 @@ forms:
           newGame()
         }
 
-        levelClick(sender, e) {
-          // Each level button's Tag is "columns mines".
-          var parts = sender.tag.split(" ")
+        // The three level buttons share this handler: e.source is the one
+        // that was clicked, and its Tag is "columns mines".
+        levelClick(e) {
+          var parts = e.source.tag.split(" ")
           _cols = Num.fromString(parts[0])
           _mines = Num.fromString(parts[1])
-          for (b in this.group("levels")) b.font = b.font.withBold(b == sender)
+          for (b in this.group("levels")) b.font = b.font.withBold(b == e.source)
           newGame()
         }
 

@@ -78,6 +78,7 @@ function typeCode(t: TypeIR, refs: Refs): string {
       case "value":
       case "handle":
         if (t.cls === refs.self) return `t.${t.k}(self)`;
+        if (t.byName) return `t.${t.k}(classRef(${str(t.cls)}))`;
         refs.used.add(t.cls);
         return `t.${t.k}(${t.cls})`;
       case "fn":
@@ -292,9 +293,10 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
   }
   const body = lines.filter(Boolean).join("\n");
   const usesSelf = body.includes("(self)");
+  if (body.includes('classRef("')) definers.add("classRef");
   const head = imports(file, refs, classes, [
     `import { ${[...definers]
-      .filter((d) => usesSelf || d !== "classRef")
+      .filter((d) => usesSelf || d !== "classRef" || body.includes('classRef("'))
       .sort()
       .join(", ")} } from ${str(spec(file, "sdk/wren/bindings/define.ts"))};`,
     ...(usesT(body + (usesSelf ? selfDecl : ""))
@@ -587,7 +589,10 @@ function eventWire(e: EventIR, cx: HostCx): string {
   const names = e.params.map((_p, i) => `p${i}`);
   const src = (f: FieldIR) =>
     e.spread ? `p${e.params.findIndex((p) => p.name === f.tsName)}` : `p0.${f.tsName}`;
-  const fields = cls.fields.map((f) => `${str(f.name)}: ${toHost(src(f), f.type, cx)}`);
+  // `source` is the bindings' to fill in (the object whose event it is).
+  const fields = cls.fields
+    .filter((f) => !(f.type.k === "handle" && f.type.byName))
+    .map((f) => `${str(f.name)}: ${toHost(src(f), f.type, cx)}`);
   return `o.${e.tsName}((${names.join(", ")}) => { fire({ e: { ${fields.join(", ")} } }); });`;
 }
 

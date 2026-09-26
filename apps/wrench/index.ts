@@ -778,7 +778,7 @@ export function create() {
       onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
       promptHandlerName: (event, suggestion) =>
         promptDialog(
-          `A method of the form that handles ${event}. It gets one Event: e.sender is the control.`,
+          `A method of the form that handles ${event}. It gets the event: e.source is the control.`,
           {
             title: "New Handler",
             defaultValue: suggestion,

@@ -340,9 +340,16 @@ export class Label extends Base {
       ["Click", "BaseClickEvent", false],
       ["Input", "BaseInputEvent", true],
     ]);
-    expect(ui.classes.find((c) => c.name === "BaseInputEvent")!.fields.map((f) => f.name)).toEqual([
-      "value",
-    ]);
+    // Every event sample carries `source`: the object whose event it is,
+    // named (not imported) as the classes that fire it share.
+    const input = ui.classes.find((c) => c.name === "BaseInputEvent")!;
+    expect(input.fields.map((f) => f.name)).toEqual(["value", "source"]);
+    expect(input.fields[1]!.type).toEqual({
+      k: "handle",
+      cls: "Base",
+      byName: true,
+      optional: true,
+    });
   });
 
   test("a deferred member is left out; a stale deferral is an error", () => {

@@ -21,7 +21,13 @@ export type TypeIR = {
   | { readonly k: "list"; readonly of: TypeIR }
   | { readonly k: "record"; readonly fields: readonly FieldIR[] }
   /** A generated class: `value` crosses as its fields, `handle` as an id. */
-  | { readonly k: "value" | "handle"; readonly cls: string }
+  | {
+      readonly k: "value" | "handle";
+      readonly cls: string;
+      /** Named, not imported (`classRef`): a sample's `source`, whose
+       *  class imports the sample. */
+      readonly byName?: true;
+    }
   | { readonly k: "fn"; readonly params: readonly ParamIR[] }
   /** Alternatives of different Wren classes (`number | Length`). */
   | { readonly k: "oneOf"; readonly of: readonly TypeIR[] }

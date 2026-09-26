@@ -1,6 +1,6 @@
-// Wrench's own events, until the toolkit has them: a form's Load and Unload
-// are an Event (`e.sender`, `e.type`), a drag a DragEvent (the toolkit's drag
-// slice replaces both). A control's, a form's other and a menu item's events
+// Wrench's own events, until the toolkit has them: a drag is a DragEvent,
+// an Event (`e.source`, `e.type`) with the drag's own members (the toolkit's
+// drag slice replaces both). A control's, a form's other and a menu item's events
 // are their toolkit object's samples. Pure descriptors.
 //
 // The host sends an event's data as a Map (the runtime's EventData, with the
@@ -18,13 +18,17 @@ export const SENDER = t.oneOf(t.handle(Widget), t.handle(FormDesc));
 
 export const Event = defineValue("Event", {
   description:
-    "What a form's Load and Unload handlers receive (e.sender is the form), and what a DragEvent is. A control's, a form's other and a menu item's events are their toolkit object's samples instead (a PressSample, a KeySample, a MenuClickEvent …).",
+    "What a DragEvent is: e.source (the control or form) and e.type. Every other event is its toolkit object's sample instead (a PressSample, a KeySample, a MenuClickEvent …), whose e.source is that object too.",
   fields: { sender: SENDER, type: t.string },
   fieldDocs: {
     sender: "The control or form the event happened to.",
     type: 'The event\'s name: "Click", "KeyDown", "MouseMove" …',
   },
   props: {
+    source: prop(SENDER, "The control or form the event happened to (every event's e.source).", {
+      readOnly: true,
+      wren: { get: "return sender" },
+    }),
     defaultPrevented: prop(t.bool, "Whether preventDefault() was called.", {
       readOnly: true,
       wren: { get: "return _defaultPrevented == true" },

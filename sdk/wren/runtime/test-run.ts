@@ -231,7 +231,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     return {
       method,
       arity: table.get(method) ?? 0,
-      sender: controlId === null ? null : widgetRef(all.get(controlId)!),
     };
   }
   let bindings: HostBindings | null = null;
@@ -768,19 +767,29 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         : all.get(idOf(object))!.formId!;
   const senderOf = (object: string) => (object === "Form" ? null : idOf(object));
   /** What an event carries as the Wren side makes its value: a control's is
-   *  its widget's sample (the test's fields as given, plus `serial`/`press`),
-   *  the form's an Event. */
-  const eventData = (sender: string | null, event: string, data: object): EventData => {
+   *  its widget's sample, the form's its window's (the test's fields as
+   *  given, `source` the control or form — what the bindings add — plus
+   *  `serial`/`press`). */
+  const eventData = (
+    sender: string | null,
+    event: string,
+    data: object,
+    formId: string,
+  ): EventData => {
     const sample =
       sender === null
         ? (FORM_EVENTS.find((e) => e.name === event)?.sample ?? null)
         : controlType(all.get(sender)!.spec.type).sampleOf(event);
     if (!sample) return { ...data, type: event } as EventData;
     const { serial, press, ...fields } = data as { serial?: number; press?: number };
+    const source =
+      sender === null
+        ? bindings!.ref(wrapForm.wrap(hostForm(formId)))
+        : widgetRef(all.get(sender)!);
     return {
       type: event,
       sample_: sample,
-      fields_: fields,
+      fields_: { ...fields, source },
       ...(serial !== undefined ? { serial } : {}),
       ...(press !== undefined ? { press } : {}),
     };
@@ -860,7 +869,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       }
       const route = routeOf(formId, sender, event);
       if (!route) return 0;
-      return vm.interpret(eventSource(formId, route, eventData(sender, event, data)), {
+      return vm.interpret(eventSource(formId, route, eventData(sender, event, data, formId)), {
         library: true,
       });
     },
@@ -868,7 +877,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     modal(object, event, data = {}, form) {
       const formId = target(object, form);
       const route = routeOf(formId, senderOf(object), event);
-      if (route) pending.push(eventTuple(formId, route, eventData(senderOf(object), event, data)));
+      if (route)
+        pending.push(eventTuple(formId, route, eventData(senderOf(object), event, data, formId)));
     },
     modalClose(form) {
       pending.push([formOf(form), "close"]);
@@ -927,7 +937,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         const route: EventRoute = {
           method,
           arity: handlers.get(formId)!.get(method) ?? 0,
-          sender: bindings!.ref(wrapMenu.wrap(item)) as ObjectRef,
         };
         rc = await vm.interpret(
           eventSource(formId, route, {

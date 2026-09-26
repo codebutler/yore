@@ -2,8 +2,8 @@
 // Wrench's controls as the toolkit widgets they are (G1.3c-2b): a control's
 // handler gets its widget's sample value (a PressSample for Click, a
 // MouseSample, a KeySample) — what an `on<Event>` block on the widget gets —
-// and a handler that takes two parameters gets (sender, e), so several
-// controls can share it. Groups are Lists; controls made at run time are
+// and its `e.source` is the control, so several controls can share one
+// handler — one signature, (e), everywhere. Groups are Lists; controls made at run time are
 // ordinary widgets (Button.new(), this.add, this.remove). Events fire for
 // the user only, never for code setting a property.
 
@@ -30,13 +30,13 @@ function keypad(code: string): FormDoc {
 const run = (doc: FormDoc) => startTestRun(replaceForm(blankProject(), "f_1", doc));
 
 describe("shared handlers", () => {
-  test("controls of different types share one handler; two parameters get the sender first", async () => {
+  test("controls of different types share one handler; e.source is the control", async () => {
     let doc = keypad(`import "gui/form" for Form
 import "gui/toolkit" for Button, PressSample
 class Form1 is Form {
-  digitClick(sender, e) {
-    label1.text = label1.text + sender.text
-    System.print([e is PressSample, sender is Button, sender == button2])
+  digitClick(e) {
+    label1.text = label1.text + e.source.text
+    System.print([e is PressSample, e.source is Button, e.source == button2])
   }
 }
 `);
@@ -57,8 +57,8 @@ class Form1 is Form {
     let doc = keypad(`import "gui/form" for Form
 import "gui/toolkit" for KeySample, MouseSample
 class Form1 is Form {
-  anyDown(sender, e) {
-    System.print([e is MouseSample, sender == label1, e.button, e.buttons, e.x, e.y, e.shift, e.ctrl, e.alt, e.meta])
+  anyDown(e) {
+    System.print([e is MouseSample, e.source == label1, e.button, e.buttons, e.x, e.y, e.shift, e.ctrl, e.alt, e.meta])
   }
   anyKey(e) { System.print([e is KeySample, e.kind, e.key, e.repeat, e.shift, e.ctrl]) }
   button1_KeyUp(e) { System.print([e.kind, e.key]) }
@@ -122,7 +122,7 @@ class Form1 is Form {
     let doc = keypad(`import "gui/form" for Form
 class Form1 is Form {
   button1_Click() { System.print("default") }
-  shared(sender, e) { System.print("shared " + sender.text) }
+  shared(e) { System.print("shared " + e.source.text) }
 }
 `);
     doc = setHandler(doc, ["b2"], "Click", "shared");
@@ -143,7 +143,7 @@ class Form1 is Form {
       doc,
       `import "gui/form" for Form
 class Form1 is Form {
-  edited(sender, e) { System.print("edited " + sender.value) }
+  edited(e) { System.print("edited " + e.source.value) }
   input1_Input() { System.print("input1_Input") }
   button1_Click() {
     input1.value = "a"
@@ -159,7 +159,7 @@ class Form1 is Form {
     // The user typing does reach both.
     await sample.fire("input1", "Input", { value: "ab" });
     await sample.fire("input2", "Input", { value: "bc" });
-    expect(sample.vm.output()).toBe("input1_Input\nedited b\n");
+    expect([sample.vm.output(), sample.vm.errors()]).toEqual(["input1_Input\nedited b\n", []]);
     sample.vm.dispose();
   });
 });
@@ -277,8 +277,8 @@ class Form1 is Form {
   Form_Load() {
     System.print([DragEvent.supertype == Event])
   }
-  fileOpen_Click(e) { System.print(["menu", e is Event, e.toString]) }
-  Shared_Click(sender, e) { System.print(["shared", sender.text]) }
+  fileOpen_Click(e) { System.print(["menu", e is Event, e.source.text, e.source == fileOpen]) }
+  Shared_Click(e) { System.print(["shared", e.source.text]) }
 }
 `);
     doc = addMenuItem(doc, { parent: null, index: 0, text: "File", id: "m_file" }).doc;
@@ -292,7 +292,7 @@ class Form1 is Form {
     await sample.menu("fileOpen");
     await sample.menu("fileClose");
     expect(sample.vm.errors()).toEqual([]);
-    expect(sample.vm.output()).toBe("[true]\n[menu, false, MenuClickEvent{}]\n[shared, Close]\n");
+    expect(sample.vm.output()).toBe("[true]\n[menu, false, Open, true]\n[shared, Close]\n");
     sample.vm.dispose();
   });
 });

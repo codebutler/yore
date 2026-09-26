@@ -147,7 +147,8 @@ export function fileHeader(source: string): string {
       i++;
     }
   }
-  return stripJsDocTags(stripCommentMarkers(block));
+  // An old-style header opens with its file's name: "signal.ts — the …".
+  return stripJsDocTags(stripCommentMarkers(block)).replace(/^[\w./-]+\.(js|ts)\s*[—:-]\s*/, "");
 }
 
 /** Drop `@wren-*` and other generator tags from comment text; keep the
@@ -873,6 +874,8 @@ export function buildReferenceCatalog(root: string, options: BuildOptions = {}):
       summary: firstSentence(moduleDoc),
       doc: moduleDoc,
       service: serviceName,
+      // A hand-written twin's Wren overview is its authored page's intro.
+      ...(twin ? twinIntro(twin.classes, handWritten) : {}),
       members,
       classes: classes.sort((a, b) => a.key.localeCompare(b.key)),
     });
@@ -931,6 +934,16 @@ export function buildReferenceCatalog(root: string, options: BuildOptions = {}):
       .sort((x, y) => x.id.localeCompare(y.id)),
   })).filter((a) => a.modules.length);
   return { version: REFERENCE_VERSION, areas };
+}
+
+function twinIntro(
+  classes: Readonly<Record<string, string>>,
+  handWritten: Map<string, { doc: ClassDoc | null }>,
+): { wrenDoc?: string } {
+  const intro = Object.values(classes)
+    .map((name) => handWritten.get(name)?.doc?.intro)
+    .find(Boolean);
+  return intro ? { wrenDoc: intro } : {};
 }
 
 function wrenOnlyClass(ic: ClassIR, descriptors: Map<string, WrenSig[]>): RefClass {

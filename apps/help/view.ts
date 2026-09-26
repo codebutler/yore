@@ -188,7 +188,9 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     if (helpHistory.current() !== value || language.get() !== lang) return;
     // Wren pages cross-link the core classes first; every page links the
     // reference's modules and classes.
-    const links = value.startsWith("wren") ? new Map([...refLinks, ...wren.linkMap()]) : refLinks;
+    const all = value.startsWith("wren") ? new Map([...refLinks, ...wren.linkMap()]) : refLinks;
+    // A page does not link to itself.
+    const links = new Map([...all].filter(([, target]) => target !== value));
     const built = codeExamples(markdownDocument(linkifyInlineCode(md, links)));
     examples = built.examples;
     article.document(built.document);

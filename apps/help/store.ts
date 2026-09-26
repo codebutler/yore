@@ -202,7 +202,8 @@ export function linkifyInlineCode(md: string, map: Map<string, string>): string 
         inFence = !inFence;
         return line;
       }
-      if (inFence) return line;
+      // A heading names what the page documents; it links nowhere.
+      if (inFence || line.startsWith("#")) return line;
       return line.replace(/(\[)?`([^`]+)`(\]\()?/g, (whole, open, tok, linkLabel) => {
         if (open || linkLabel) return whole; // already a link's label
         const value = map.get(tok);

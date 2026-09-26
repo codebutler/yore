@@ -245,14 +245,19 @@ export class SelectList<T extends string | number = string | number> extends Wid
             (item) => ("empty" in item ? EMPTY_ROW : item.id),
             (item) => {
               if ("empty" in item) {
+                const placeholder = new Box()
+                  .italic()
+                  .color(foregroundColor(0.5))
+                  .padX(10)
+                  .padY(3)
+                  .align("center")
+                  .text(item.label);
                 return {
-                  node: new Box()
-                    .italic()
-                    .color(foregroundColor(0.5))
-                    .padX(10)
-                    .padY(3)
-                    .align("center")
-                    .text(item.label),
+                  node: placeholder,
+                  // Its text follows `empty`, set after the row was built.
+                  update: (next: Row) => {
+                    if ("empty" in next) placeholder.text(next.label);
+                  },
                 };
               }
               let row!: SelectListRow<T>;

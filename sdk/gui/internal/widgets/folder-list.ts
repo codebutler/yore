@@ -24,7 +24,14 @@ import { Widget, foregroundColor } from "./widget.ts";
  * ```
  */
 export class FolderList extends Widget {
-  #list = new SelectList<number>().empty("").grow().minH(0).scrollY();
+  #list = new SelectList<number>()
+    .empty("")
+    .grow()
+    .minH(0)
+    .scrollY()
+    .size("inherit")
+    .boxBorder()
+    .border(foregroundColor(0.35));
   #rows = signal<readonly SelectListItem<number>[]>([]);
   #folder: string;
   #listed: readonly DirRow[] = [];
@@ -35,7 +42,7 @@ export class FolderList extends Widget {
   constructor(folder = "/Home") {
     super("box");
     this.#folder = normalizePath(folder);
-    this.flexCol().boxBorder().border(foregroundColor(0.35)).append(this.#list);
+    this.flexCol().size(16).append(this.#list);
     this.#list
       .bindRows(this.#rows)
       .onChange((index) => this.#list.value(index))
@@ -60,6 +67,12 @@ export class FolderList extends Widget {
   /** The open folder. */
   getFolder(): string {
     return this.#folder;
+  }
+
+  /** Gives the list the keyboard focus. */
+  override focus(preventScroll = false): this {
+    this.#list.focus(preventScroll);
+    return this;
   }
 
   /** Reads the open folder again (folders added or removed since show up). */

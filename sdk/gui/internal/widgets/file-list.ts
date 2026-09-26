@@ -22,7 +22,14 @@ import { Widget, foregroundColor } from "./widget.ts";
  * ```
  */
 export class FileList extends Widget {
-  #list = new SelectList<number>().empty("").grow().minH(0).scrollY();
+  #list = new SelectList<number>()
+    .empty("")
+    .grow()
+    .minH(0)
+    .scrollY()
+    .size("inherit")
+    .boxBorder()
+    .border(foregroundColor(0.35));
   #rows = signal<readonly SelectListItem<number>[]>([]);
   #folder: string;
   #pattern: string;
@@ -39,7 +46,7 @@ export class FileList extends Widget {
     super("box");
     this.#folder = normalizePath(folder);
     this.#pattern = pattern;
-    this.flexCol().boxBorder().border(foregroundColor(0.35)).append(this.#list);
+    this.flexCol().size(16).append(this.#list);
     this.#list
       .bindRows(this.#rows)
       .onChange((index) => {
@@ -91,6 +98,12 @@ export class FileList extends Widget {
   /** The selected file's name, or null. */
   getValue(): string | null {
     return this.#value;
+  }
+
+  /** Gives the list the keyboard focus. */
+  override focus(preventScroll = false): this {
+    this.#list.focus(preventScroll);
+    return this;
   }
 
   /** Reads the folder again (files added or removed since show up). */

@@ -215,7 +215,7 @@ export function showLogin({
         .flexNone()
         .color(rgb(255, 255, 255));
       const brandName = new Box().size(22).lineHeight(1.15).weight(700).text("YoreOS");
-      const brandSub = new Box().size(13).mT(2).opacity(0.85).text("Built on Web Technology");
+      const brandSub = new Box().size(13).mT(2).opacity(0.85).text("SloperatingSystem");
       const brand = new Box()
         .color(rgb(255, 255, 255))
         .textShadow(rgb(0, 0, 0, 0.35), 1, 1)

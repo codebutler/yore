@@ -258,3 +258,33 @@ test("menu outside-press exemptions use surfaces from the same environment", asy
     b.environment.dispose();
   }
 });
+
+test("a menu row's &x chooses it; a letter several rows mark takes turns", async () => {
+  const host = recordingEnvironment(480);
+  const activated: string[] = [];
+  try {
+    host.renderer.commandResults.push({ type: "none" }, rectangle, rectangle);
+    openMenu(
+      {
+        items: [
+          { label: "&Open", action: () => activated.push("open") },
+          { label: "Save && Close", action: () => activated.push("close") },
+          { label: "E&xit", action: () => activated.push("exit") },
+          { label: "&Save", action: () => activated.push("save") },
+          { label: "&Settings", action: () => activated.push("settings") },
+        ],
+      },
+      host.environment,
+    );
+    await settle();
+    // Two rows mark S: the key highlights, Enter chooses.
+    expect(host.keyboard.dispatch(key("s"))).toBe(true);
+    expect(activated).toEqual([]);
+    expect(host.keyboard.dispatch(key("x"))).toBe(true);
+    await settle();
+    expect(activated).toEqual(["exit"]);
+    expect(host.environment.mountedRoots).toBe(0);
+  } finally {
+    host.environment.dispose();
+  }
+});

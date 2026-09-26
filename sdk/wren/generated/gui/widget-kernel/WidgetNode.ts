@@ -49,6 +49,11 @@ export const WidgetNode = defineClass("WidgetNode", {
       { fluent: true },
     ),
     blur: method({}, t.void, "Takes the keyboard focus away from the widget.", { fluent: true }),
+    pressAccessKey: method(
+      { key: t.string },
+      t.bool,
+      "Presses an access key (the letter or digit of an `&x` caption) in the widget's window, as Alt+that key does when nothing handles it — for a host that held the key while its own handler decided. True when a control answered it.",
+    ),
     measure: method(
       {},
       t.value(Rect),

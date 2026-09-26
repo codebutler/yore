@@ -91,7 +91,12 @@ import { formatShortcut, mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { FORMAT_COMMANDS, FORMAT_GROUP_LABELS, type FormatGroup } from "./format.ts";
 import { snapStep, type WrenchSettings } from "./settings.ts";
 import { colorPaintOf } from "../../sdk/wren/runtime/controls/appearance.ts";
-import { CONTROL_TYPES, controlType } from "../../sdk/wren/runtime/controls/registry.ts";
+import {
+  CONTROL_TYPES,
+  controlType,
+  type AnyControlInstance,
+} from "../../sdk/wren/runtime/controls/registry.ts";
+import { pointLabels } from "../../sdk/wren/runtime/label-targets.ts";
 import {
   FORM_MIN,
   GRID,
@@ -1023,6 +1028,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   function buildDesigner(formId: string, form: WrenchStore): Box {
     const resizing = signal<DesignSize | null>(null);
     const formSize = computed(() => resizing.get() ?? form.formSize.get());
+    // Every control built so far, by id: a Label's access key underlines
+    // once it is pointed at the control after it in Tab order.
+    const built = new Map<string, AnyControlInstance>();
     const surface = new DesignSurface()
       .minItemSize(10)
       .bindSize(formSize)
@@ -1031,6 +1039,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .bindItems(form.items, (item: WrenchDesignItem) => {
         const kind = controlType(item.control.type);
         const instance = kind.build("design", item.control.props);
+        built.set(item.id, instance);
         // Push live prop edits (the Properties window) into the retained widget.
         effect(() => {
           const control = controlById(form.doc.get(), item.id);
@@ -1055,6 +1064,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       form.items.get();
       const timer = setTimeout(() => form.layoutChanged(), 30);
       onCleanup(() => clearTimeout(timer));
+    });
+    effect(() => {
+      form.items.get();
+      const doc = form.doc.get();
+      queueMicrotask(() => {
+        const ids = new Set(doc.controls.map((c) => c.id));
+        for (const id of built.keys()) if (!ids.has(id)) built.delete(id);
+        pointLabels(
+          doc.controls.flatMap((spec) => {
+            const instance = built.get(spec.id);
+            return instance ? [{ spec, instance }] : [];
+          }),
+        );
+      });
     });
     // ── Tab Order view: every control wears its place in the Tab order; clicking
     // controls in turn numbers them from 0 (each click is one undo step, and

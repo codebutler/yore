@@ -30,6 +30,7 @@ export const membersWidgetNode = (o: M.WidgetNode): ClassImpl<typeof D.WidgetNod
       blur: (_a, _c) => {
         o.blur();
       },
+      pressAccessKey: (a, _c) => o.pressAccessKey(a.key),
       measure: (_a, _c) => o.measure(),
       scrollIntoView: (a, _c) => {
         o.scrollIntoView(opt(a.block));

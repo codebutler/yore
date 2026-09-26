@@ -45,6 +45,7 @@ const PUBLIC_WREN = new Set(
     "runtime/prelude",
     "runtime/layout",
     "runtime/form-chrome",
+    "runtime/label-targets",
     "runtime/controls/registry",
     "runtime/controls/types",
     "runtime/controls/appearance",

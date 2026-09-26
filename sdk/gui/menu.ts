@@ -27,6 +27,11 @@ import { Span } from "./internal/widgets/span.ts";
 import { accentColor, em, foregroundColor, type Widget } from "./internal/widgets/widget.ts";
 import type { ThemeColor, WidgetId } from "../platform/renderer/types.ts";
 import { MenuIndicator } from "./internal/widgets/menu-indicator.ts";
+import { captionContent, captionText, parseMnemonic } from "./internal/mnemonic.ts";
+
+/** A row label shown as written: its `&`s are not access keys (a file's
+ *  name in a Recents menu). */
+export { literalCaption } from "./internal/mnemonic.ts";
 import { MenuRow } from "./internal/widgets/menu-row.ts";
 import { MenuSurface } from "./internal/widgets/menu-surface.ts";
 import {
@@ -402,7 +407,10 @@ export function isMenuTarget(
 
 interface KbRow {
   row: Widget;
+  /** The label as it reads (its access key's `&` gone). */
   label?: string;
+  /** The `&x` of its label, lowercased: typing it chooses the row. */
+  accessKey?: string | null;
   /** Initial selection used by menu-owned rows. */
   current?: boolean;
   setHighlighted: (highlighted: boolean) => void;
@@ -493,6 +501,24 @@ function wireMenuKeyboard(
       return true;
     }
     if (e.key.length === 1 && !e.meta && !e.ctrl && !e.alt) {
+      // A row whose label marks the key (`&Open`): the only one is chosen;
+      // several take turns being highlighted.
+      const marked = items
+        .map((it, i) => (it.accessKey === e.key.toLowerCase() ? i : -1))
+        .filter((i) => i >= 0);
+      if (marked.length === 1) {
+        const it = items[marked[0]!]!;
+        active = marked[0]!;
+        applyHighlight(items, active);
+        const ret = it.activate();
+        if (ret !== false) (opts.onActivateClose ?? onClose)();
+        return true;
+      }
+      if (marked.length > 1) {
+        active = marked.find((i) => i > active) ?? marked[0]!;
+        applyHighlight(items, active);
+        return true;
+      }
       const labels = items.map((it) => it.label);
       const jump = jumpToLetter(labels, active, e.key);
       if (jump == null) return false;
@@ -779,7 +805,8 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
     chip.bg(it.swatch).border(foregroundColor(0.25));
     row.child(chip);
   }
-  const label = new Span(it.label ?? "").grow();
+  // `&Open` underlines the O; typing O while the menu is open chooses it.
+  const label = new Span().text(captionContent(it.label ?? "").content).grow();
   row.child(label);
   if (it.trailingIcon) {
     row.child(it.trailingIcon.opacity(0.55));
@@ -860,7 +887,8 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
 
   const kb: KbRow = {
     row,
-    label: it.label,
+    label: it.label === undefined ? undefined : captionText(it.label),
+    accessKey: it.label === undefined ? null : parseMnemonic(it.label).key,
     current: !!it.current,
     setHighlighted: (highlighted) => row.setHighlighted(highlighted),
     activate: hasSub

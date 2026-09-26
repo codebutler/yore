@@ -3,12 +3,16 @@ import { CHECK_CONTROL_DEFAULTS } from "../../../platform/renderer/check-control
 // Retained CheckControl widget infrastructure (#950).
 
 import { effect, type ReadSignal } from "../../../std/signal.ts";
+import type { StyledContent } from "../../styled-text.ts";
+import { captionContent } from "../mnemonic.ts";
 import { Widget } from "./widget.ts";
 
 /**
  * The base of Checkbox and Radio: a box the user turns on and off, with a caption.
  */
 export class CheckControl extends Widget {
+  #caption: string | null = null;
+
   protected constructor(kind: "checkbox" | "radio", checked = false, label?: string) {
     super(kind);
     this.control({ checked, enabled: true }).semantics({ role: kind, checked });
@@ -19,6 +23,25 @@ export class CheckControl extends Widget {
   override updateControlFromRenderer(changes: Partial<ControlState>): void {
     super.updateControlFromRenderer(changes);
     if (changes.checked !== undefined) this.semantics({ checked: changes.checked });
+  }
+
+  /**
+   * Sets the caption beside the box. An `&` before a letter or digit makes
+   * it the access key: Alt+that letter turns the box on or off. `&&` is an
+   * ampersand.
+   *
+   * @wren-default NAME
+   */
+  override text(value: StyledContent): this {
+    const { content, key } = captionContent(value);
+    this.#caption = typeof value === "string" ? value : null;
+    super.text(content);
+    return this.semantics({ accessKey: key ?? undefined });
+  }
+
+  /** The caption as it was set, its `&` included. */
+  override getText(): string {
+    return this.#caption ?? super.getText();
   }
 
   /** A check control's content is one row — the box and its caption — so

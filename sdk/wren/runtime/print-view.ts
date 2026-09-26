@@ -28,9 +28,10 @@ import {
   type Widget,
 } from "../../gui/toolkit.ts";
 import { appearance, colorPaintOf } from "./controls/appearance.ts";
-import { controlType } from "./controls/registry.ts";
+import { controlType, type AnyControlInstance } from "./controls/registry.ts";
+import { pointLabels } from "./label-targets.ts";
 import { formFrameLook } from "./form-chrome.ts";
-import { flowOfControl, parentMap, type FormDoc } from "./form-model.ts";
+import { flowOfControl, parentMap, type ControlSpec, type FormDoc } from "./form-model.ts";
 import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
 import { modesOf, realizedModes } from "./layout.ts";
 import { formAsText, type PrintWhat, type PrinterDoc } from "./print-model.ts";
@@ -52,10 +53,12 @@ function formImage(doc: FormDoc): Widget {
   // Each control in its container's box, in that container's frame.
   const parents = parentMap(doc.controls);
   const boxes = new Map<string, Widget>();
+  const built: { spec: ControlSpec; instance: AnyControlInstance }[] = [];
   const layers = new Map<string, Widget>();
   doc.controls.forEach((control, z) => {
     const kind = controlType(control.type);
     const instance = kind.build("design", control.props);
+    built.push({ spec: control, instance });
     form.own(() => instance.dispose());
     const parent = parents.get(control.id) ?? null;
     const flow = parent === null ? null : flowOfControl(doc.controls.find((c) => c.id === parent));
@@ -69,6 +72,8 @@ function formImage(doc: FormDoc): Widget {
     else if (instance.content) layers.set(control.id, instance.content);
     boxes.set(control.id, box);
   });
+  // A Label's access key shows underlined, as on the running form.
+  pointLabels(built);
   for (const control of doc.controls) {
     const parent = parents.get(control.id) ?? null;
     (parent ? (layers.get(parent) ?? boxes.get(parent)!) : form).child(boxes.get(control.id)!);

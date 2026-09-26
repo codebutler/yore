@@ -91,6 +91,8 @@ interface InstanceBase {
   on(event: string, fire: () => void): void;
   /** Give the control the keyboard focus (`setFocus`, access keys). */
   focus(): void;
+  /** The widget that takes the focus (a Label's `labelFor` points at it). */
+  focusTarget(): Widget;
   /** Do what a click does, focus included (an access key). A control with
    *  no click action ignores it. */
   activate(): void;
@@ -149,12 +151,6 @@ export interface ControlType {
   readonly props: readonly PropSpec[];
   /** First entry = default (double-click) event. */
   readonly events: readonly EventSpec[];
-  /** A Label's access key moves the focus to the next control in Tab order
-   *  instead of activating the control itself. */
-  readonly accessKeyFocusesNext?: boolean;
-  /** An `&` in its `text` marks its access key (Button, Label, CheckBox,
-   *  RadioButton, GroupBox; not a TextBox's typed text). */
-  readonly mnemonic?: boolean;
   /** Its items are code's (M1.10): "items" — a list code fills (`items`
    *  is a live sequence; `selectedIndex` / `selected`); "files" — a folder's
    *  files (`items` is a List it reads; the selection likewise). */

@@ -1,7 +1,9 @@
 // Retained Label widget (#950).
 
+import type { WidgetNode } from "../../widget-kernel.ts";
 import { Widget } from "./widget.ts";
-import type { Run } from "../../styled-text.ts";
+import type { Run, StyledContent } from "../../styled-text.ts";
+import { captionContent } from "../mnemonic.ts";
 
 /** Text in a block: a string, or runs composed like widgets —
  *  `new Label("Saved ", run("report.txt").bold(), " — ", run("3 warnings").color(Color.warning))`.
@@ -10,9 +12,58 @@ import type { Run } from "../../styled-text.ts";
  * @wren-category Common
  */
 export class Label extends Widget {
+  #caption: StyledContent = "";
+  #labels = false;
+
   /** Makes a label from its text: strings and runs, in order. */
   constructor(...parts: readonly (string | Run)[]) {
     super("label");
     if (parts.length) this.text(parts.length === 1 ? parts[0] : parts);
+  }
+
+  /**
+   * Sets the label's text: a string, or runs. A label that labels a control
+   * (`labelFor`) reads an `&` before a letter or digit as its access key:
+   * `&Name:` underlines the N, and Alt+N moves the focus to the control.
+   * `&&` is an ampersand; any other label shows its `&` as written.
+   *
+   * @wren-default NAME
+   */
+  override text(value: StyledContent): this {
+    this.#caption = value;
+    return this.#show();
+  }
+
+  /** The text as it was set, a labelling `&` included. */
+  override getText(): string {
+    return typeof this.#caption === "string" ? this.#caption : super.getText();
+  }
+
+  /**
+   * Makes the label name a control: its access key (`&Name:`) moves the focus
+   * to that control.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Input, Label
+   * var name = Input.new()
+   * var caption = Label.new("&Name:").labelFor(name)
+   * System.print(caption.text) //> &Name:
+   * ```
+   */
+  labelFor(control: WidgetNode): this {
+    this.#labels = true;
+    this.semantics({ accessTarget: control.id });
+    return this.#show();
+  }
+
+  #show(): this {
+    if (!this.#labels) {
+      super.text(this.#caption);
+      return this.semantics({ accessKey: undefined });
+    }
+    const { content, key } = captionContent(this.#caption);
+    super.text(content);
+    return this.semantics({ accessKey: key ?? undefined });
   }
 }

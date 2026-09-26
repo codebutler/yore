@@ -1434,7 +1434,16 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
 export const wrapWindow = handleClass(D.Window, M.Window, membersWindow);
 export const membersLabel = (o: M.Label): ClassImpl<typeof D.Label> => {
   const base = membersWidget(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      labelFor: (a, _c) => {
+        o.labelFor(wrapWidgetNode.unwrap(a.control));
+      },
+    },
+    events: { ...base.events },
+  };
 };
 export const wrapLabel = handleClass(D.Label, M.Label, membersLabel);
 export const membersSpan = (o: M.Span): ClassImpl<typeof D.Span> => {

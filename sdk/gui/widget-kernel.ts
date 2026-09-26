@@ -1495,6 +1495,15 @@ export class WidgetNode {
     return this;
   }
 
+  /** Presses an access key (the letter or digit of an `&x` caption) in the
+   *  widget's window, as Alt+that key does when nothing handles it — for a
+   *  host that held the key while its own handler decided. True when a
+   *  control answered it. */
+  pressAccessKey(key: string): boolean {
+    if (!live(this) || !this._root) return false;
+    return this._root.pressAccessKey(key);
+  }
+
   /** Where the widget is on the screen and how big, in pixels (it must be on screen). */
   measure(): Rect {
     if (!live(this)) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
@@ -3345,6 +3354,51 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     return this.#find(id)?.state.control.tabKey === "input";
   }
 
+  /** Do what an access key does in this root (a window): the first control,
+   *  in tree order, whose caption marks `key` and that the user can reach —
+   *  a label's control takes the focus; a button, checkbox or radio takes
+   *  the focus and is pressed; anything else takes the focus. False when
+   *  nothing answers it. */
+  pressAccessKey = (key: string): boolean => {
+    const wanted = key.toLowerCase();
+    const visit = (node: WidgetNode): WidgetNode | null => {
+      if (node.state.semantics.accessKey === wanted && this.#eligible(node)) return node;
+      for (const child of node.childNodes) {
+        const found = visit(child);
+        if (found) return found;
+      }
+      return null;
+    };
+    const target = visit(this.node);
+    if (!target) return false;
+    const labelled = target.state.semantics.accessTarget;
+    if (labelled !== undefined) {
+      const control = this.#find(labelled);
+      if (!control || !this.#eligible(control)) return false;
+      control.focus();
+      return true;
+    }
+    target.focus();
+    if (target.kind === "button" || target.kind === "checkbox" || target.kind === "radio")
+      target.activate();
+    return true;
+  };
+
+  /** Alt+letter (or digit) that nothing handled: the window's access key. */
+  #accessKeyDefault(
+    input: KeyInput,
+    response: WidgetEventResponse,
+    shortcutConsumed: boolean,
+  ): KeyRoutingResult | null {
+    if (input.kind !== "down" || input.composing || !input.alt || input.ctrl || input.meta)
+      return null;
+    if (response.type === "prevent-default" || response.type === "consume" || shortcutConsumed)
+      return null;
+    const m = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(input.code);
+    if (!m) return null;
+    return this.pressAccessKey(m[1] ?? m[2]!) ? this.#keyResult(true, "suppress", response) : null;
+  }
+
   rendererDefault = (
     id: WidgetId,
     input: KeyInput,
@@ -3352,6 +3406,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     shortcutConsumed: boolean,
   ): KeyRoutingResult => {
     if (!this.ownsFocus(id)) return this.#keyResult();
+    const accessKey = this.#accessKeyDefault(input, response, shortcutConsumed);
+    if (accessKey) return accessKey;
     if (input.kind === "down" && input.key !== "Tab" && !TAB_ESCAPE_TRANSPARENT.has(input.key)) {
       const armed = input.key === "Escape" && this.#controlConsumesTab(id, input) ? id : null;
       if (armed !== null || this.#tabEscapeArmed !== null)
@@ -3559,6 +3615,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
 
   noFocusDefault = (input: KeyInput, response: WidgetEventResponse): KeyRoutingResult => {
     if (!this.#windowRootInputAvailable()) return this.#keyResult();
+    const accessKey = this.#accessKeyDefault(input, response, false);
+    if (accessKey) return accessKey;
     if (input.key === "Tab")
       tabDbg("broker-nofocus", { phase: input.kind, shift: input.shift, node: this.node.kind });
     if (input.key !== "Tab" || input.kind !== "down" || input.composing)

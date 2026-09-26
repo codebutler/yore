@@ -773,6 +773,7 @@ Text in a block: a string, or runs composed like widgets — `new Label("Saved "
 
 - `static new()` (Wren) — `new()`. Makes a label from its text: strings and runs, in order.
 - `static new(_)` (Wren) — `new(parts: (string | Run | List<string | Run>)?)`. Makes a label from its text: strings and runs, in order.
+- `labelFor(_)` → `gui/toolkit.Label.labelFor` — `labelFor(control: WidgetNode)`. Makes the label name a control: its access key (`&Name:`) moves the focus to that control.
 
 ## Span (class is Widget, import "gui/toolkit")
 
@@ -1163,6 +1164,7 @@ The root of every widget: a node of the retained tree the renderer draws. Its ow
 - `focus()` → `gui/widget-kernel.WidgetNode.focus` — `focus()`. Gives the widget the keyboard focus (it must be on screen).
 - `focus(_)` → `gui/widget-kernel.WidgetNode.focus` — `focus(preventScroll: bool?)`. Gives the widget the keyboard focus (it must be on screen).
 - `blur()` → `gui/widget-kernel.WidgetNode.blur` — `blur()`. Takes the keyboard focus away from the widget.
+- `pressAccessKey(_)` → `gui/widget-kernel.WidgetNode.pressAccessKey` — `pressAccessKey(key: string) → bool`. Presses an access key (the letter or digit of an `&x` caption) in the widget's window, as Alt+that key does when nothing handles it — for a host that held the key while its own handler decided. True when a control answered it.
 - `measure()` → `gui/widget-kernel.WidgetNode.measure` — `measure() → Rect`. Where the widget is on the screen and how big, in pixels (it must be on screen).
 - `scrollIntoView()` → `gui/widget-kernel.WidgetNode.scrollIntoView` — `scrollIntoView()`. Scrolls the widget's containers until it shows: "nearest" (the least scrolling), "start", "center" or "end".
 - `scrollIntoView(_)` → `gui/widget-kernel.WidgetNode.scrollIntoView` — `scrollIntoView(block: ("start" | "center" | "end" | "nearest")?)`. Scrolls the widget's containers until it shows: "nearest" (the least scrolling), "start", "center" or "end".

@@ -16,7 +16,6 @@ import {
 import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, pressKey } from "./instance.ts";
-import { paintCaption } from "./mnemonic.ts";
 import { VERTICAL_ALIGNMENT, control, verticalAlignmentOf } from "./types.ts";
 
 /** One per form: setting it on one button clears it on the others. */
@@ -57,7 +56,6 @@ export const button = control(Button, {
   namePrefix: "Button",
   defaultSize: { width: 100, height: 30 },
   minSize: { width: 20, height: 20 },
-  mnemonic: true,
   build: (_mode, props) => {
     // A Button's dialog-chrome min-width would fight a 20px-wide control.
     const widget = new ButtonWidget().fill().minW(0).minH(0).overflow("hidden").nowrap();
@@ -71,7 +69,8 @@ export const button = control(Button, {
         // `enabled: false` must still LOOK disabled at design time — the capture
         // layer, not the control state, is what makes design-time children inert.
         const next = String(values.text ?? "");
-        if (next !== caption) paintCaption(widget, (caption = next));
+        // An & marks the access key: the toolkit underlines it and Alt+it presses the button.
+        if (next !== caption) widget.text((caption = next));
         widget.enabled(values.enabled !== false);
         const vertical = verticalAlignmentOf(values.verticalAlignment, "middle");
         // Middle is the native button's own centring; only the others ask.

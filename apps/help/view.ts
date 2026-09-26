@@ -393,17 +393,17 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
   const leftPane = new Box()
     .flexCol()
     .minH(0)
-    .p(6)
     .bg(accent(0.04))
     .child(paneTabs)
     .child(paneTabs.panes);
 
   // ── Assembly ────────────────────────────────────────────────────────
-  // `slotPx` is the classic leftPane's declared 210px border-box width, whose
-  // now-removed 1px borderRight the divider replaces.
+  // `slotPx` is the rail's border-box width including the divider. 224 fits
+  // the Contents/Index/Search strip's natural 220px; the classic 210 clipped
+  // Search and, since tab strips overflow into a » menu, hid it.
   const split = new SplitView(leftPane, articlePane, {
     persistKey: "help.sidebar.w",
-    slotPx: 210,
+    slotPx: 224,
     min: 150,
     max: 420,
   });

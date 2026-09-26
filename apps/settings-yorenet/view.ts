@@ -105,6 +105,7 @@ function yoreNetSettingsView(
       { value: "shell", label: "Remote Shell", trailing: tabLed(sharingTabs.shellOn) },
     ],
     current,
+    { variant: "connected" },
   )
     .flexNone()
     .pane("status", status.widget)

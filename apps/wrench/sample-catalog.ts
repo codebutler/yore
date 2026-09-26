@@ -106,4 +106,10 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "Drag fruit between lists, a note across the form, files in from Filer.",
     icon: "square-dashed-cursor",
   },
+  {
+    file: "glyph-finder.wrench",
+    title: "Glyph Finder",
+    description: "Http.fetch the icon catalogue, search it, copy a glyph's name.",
+    icon: "search",
+  },
 ];

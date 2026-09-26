@@ -41,6 +41,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "bill-splitter.wrench",
     "countdown.wrench",
     "drag-and-drop.wrench",
+    "glyph-finder.wrench",
     "hello.wrench",
     "minesweeper.wrench",
     "print-demo.wrench",
@@ -158,6 +159,33 @@ describe("Bill Splitter", () => {
     expect(sample.messages).toContain(
       "Start a new bill? This one is not kept unless you saved it.",
     );
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+});
+
+describe("Glyph Finder", () => {
+  test("Http.fetch reads the catalogue as JSON; typing filters; a double-click copies", async () => {
+    const catalogue = { pixelarticons: ["search.svg", "home.svg"], yore: ["search-web.svg"] };
+    const web = new Map([["img/icons/manifest.json", JSON.stringify(catalogue)]]);
+    const sample = await run(loadProject("glyph-finder.wrench"), { web });
+    const shown = () => String(sample.get("results", "options")).split("\n").sort();
+    expect(shown()).toEqual(["pixelarticons/home", "pixelarticons/search", "yore/search-web"]);
+    expect(sample.get("status", "text")).toBe("3 glyphs");
+    sample.type("query", "value", "search");
+    await sample.fire("query", "Input");
+    expect(shown()).toEqual(["pixelarticons/search", "yore/search-web"]);
+    const first = String(sample.get("results", "options")).split("\n")[0]!;
+    sample.type("results", "selectedIndex", 0);
+    await sample.fire("results", "ItemDoubleClick");
+    expect(sample.clipboard.text).toBe(first.slice(first.indexOf("/") + 1));
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+
+  test("no catalogue: the status says why", async () => {
+    const sample = await run(loadProject("glyph-finder.wrench"));
+    expect(sample.get("status", "text")).toBe("No catalogue (HTTP 404).");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });

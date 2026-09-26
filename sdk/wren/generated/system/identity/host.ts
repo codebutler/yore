@@ -20,5 +20,7 @@ export const bindings: readonly ServiceBinding[] = [
     setProfile: async (a, _c) => {
       await M.setProfile(a.text);
     },
+    sign: async (a, c) => await M.sign(new Uint8Array(a.message), { program: c.program }),
+    verify: async (a, _c) => await M.verify(a.pubkey, new Uint8Array(a.message), a.signature),
   }),
 ];

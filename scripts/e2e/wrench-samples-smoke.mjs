@@ -673,5 +673,20 @@ results.push(
   `bill-splitter: add a person (Enter), a shared item, 20% tip; ${shares.length} shares sum to the total; Save / New / Open round trip; Copy Summary (${/Copied/.test(evaluate(runText)) ? "copied" : "clipboard refused by the browser"})`,
 );
 
+// ── G6a: Http.fetch of the desktop's own icon catalogue ─────────────────
+await start("glyph-finder.wrench");
+const all = await until("the catalogue", () =>
+  Number(window.__smokeRunText().match(/(\d+) glyphs/)?.[1] ?? 0) > 1000
+    ? window.__smokeRunText().match(/(\d+) glyphs/)[1]
+    : null,
+);
+evaluate(focusField, 0);
+ab("keyboard", "type", "search");
+const found = await until("the search", () => {
+  const n = Number(window.__smokeRunText().match(/(\d+) glyphs?/)?.[1] ?? 0);
+  return n > 0 && n < 1000 ? n : null;
+});
+results.push(`glyph-finder: Http.fetch lists ${all} glyphs; typing "search" leaves ${found}`);
+
 evaluate(killWrench);
 for (const line of results) console.log(`PASS ${line}`);

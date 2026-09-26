@@ -261,6 +261,16 @@ export function readProgram(
     return BYTE_TYPES.has(name);
   }
 
+  /** An object type that is only a string index signature (`Record<string, T>`). */
+  function isStringMap(type: ts.Type): boolean {
+    const index = checker.getIndexInfosOfType(type);
+    return (
+      index.length === 1 &&
+      !!(index[0]!.keyType.flags & ts.TypeFlags.String) &&
+      checker.getPropertiesOfType(type).length === 0
+    );
+  }
+
   /** sdk/std/json-value.ts's JsonValue, when the program includes it. */
   let jsonType: ts.Type | null | undefined;
   function jsonValueType(): ts.Type | null {
@@ -413,6 +423,22 @@ export function readProgram(
       if (ctx.position !== "param")
         return fail("a function is only a parameter type (a block the script passes).");
       return mapFn(calls[0]!, ctx);
+    }
+    // A String-keyed Map of one scalar type (`Record<string, string>`,
+    // request headers): no named properties, one string index signature.
+    if (isStringMap(type)) {
+      const value = checker.getIndexInfosOfType(type)[0]!.type;
+      const of = mapType(
+        value,
+        { ...ctx, position: ctx.position === "return" ? "return" : "field" },
+        depth + 1,
+      );
+      if (!of) return null;
+      if (!["string", "int", "num", "bool"].includes(of.k) || of.optional)
+        return fail(
+          `a Map's values must be one scalar type (String, Num or Bool), not ${checker.typeToString(value)}.`,
+        );
+      return { k: "map", of };
     }
     const file = declFile(sym);
     if (
@@ -1299,6 +1325,7 @@ export function readProgram(
         !nonNull[0]!.getCallSignatures().length &&
         !checker.isArrayType(nonNull[0]!) &&
         !checker.isTupleType(nonNull[0]!) &&
+        !isStringMap(nonNull[0]!) &&
         !(
           nonNull[0]!.getSymbol()?.declarations?.[0] &&
           ts.isClassDeclaration(nonNull[0]!.getSymbol()!.declarations![0]!)

@@ -12,7 +12,7 @@
 import type { MenuItem } from "../../gui/menu.ts";
 import { createTestVM, type TestVM } from "../test-vm.ts";
 import type { WrenDebugPause, WrenDebugger } from "../types.ts";
-import { instanceOf, stub, type Instance } from "../bindings/define.ts";
+import { implement, instanceOf, stub, type Instance } from "../bindings/define.ts";
 import type { WrenCallback } from "../bindings/types.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
 import { Files } from "../generated/system/files/Files.ts";
@@ -22,6 +22,8 @@ import { Date as DateDesc } from "../generated/std/time/Date.ts";
 import { Timers } from "../generated/std/timers/Timers.ts";
 import { TimerHandle } from "../generated/std/timers/TimerHandle.ts";
 import { Printer } from "../generated/gui/printer/Printer.ts";
+import { Http } from "../generated/net/http/Http.ts";
+import { HttpResponse } from "../generated/net/http/HttpResponse.ts";
 import type { PrintLine } from "../../gui/printer.ts";
 import { wrapPrintDocument } from "../generated/gui/printer/host.ts";
 import type { PrintOptions } from "../../gui/toolkit.ts";
@@ -78,6 +80,8 @@ export interface TestRunOptions {
   readonly answers?: unknown[];
   /** The files Files.read/exists/write see, by path. Mutated by Files.write. */
   readonly files?: Map<string, string>;
+  /** What Http.fetch finds, by URL (any other URL is a 404). */
+  readonly web?: ReadonlyMap<string, string>;
   /** Start as Step Into from design does (runtime.ts's breakAtFirstLine):
    *  a worker VM with a debugger, the startup interpret armed as a step.
    *  Each stop calls this; it must resume, or the start never returns. */
@@ -282,6 +286,28 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const answers = [...(opts.answers ?? [])];
   const clipboard = { text: "" };
   const files = opts.files ?? new Map<string, string>();
+  const web = opts.web ?? new Map<string, string>();
+  // A reply from `web`: 200 with its body, or a 404.
+  const webReply = (url: string) => {
+    const body = web.get(url);
+    const text = body ?? "Not found";
+    return implement(HttpResponse, {
+      props: {
+        status: { get: () => (body === undefined ? 404 : 200) },
+        statusText: { get: () => (body === undefined ? "Not Found" : "OK") },
+        ok: { get: () => body !== undefined },
+        url: { get: () => url },
+        redirected: { get: () => false },
+      },
+      methods: {
+        header: () => null,
+        headerNames: () => [],
+        text: () => text,
+        json: () => JSON.parse(text),
+        bytes: () => new TextEncoder().encode(text),
+      },
+    });
+  };
   const pending: (ModalEvent | (() => void))[] = [];
   const calls: unknown[][] = [];
   const printed: PrintedDocument[] = [];
@@ -530,6 +556,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             now: () => localFields(new Date(2003, 8, 23, 10, 8, 30).getTime()),
             fromEpoch: ({ ms }) => localFields(ms),
           },
+        }),
+        stub(Http, {
+          fetch: ({ url }) => webReply(url),
+          upload: ({ url }) => webReply(url),
         }),
         stub(Printer, {
           print: ({ doc, options }) => {

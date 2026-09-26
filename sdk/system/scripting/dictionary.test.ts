@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
+import { t } from "../../wren/bindings/types.ts";
 import {
   normalizeVerb,
   normalizeEvent,
@@ -356,4 +357,13 @@ test("normalizeVerb defaults raises to true and preserves an explicit false", ()
   expect(normalizeVerb({ description: "mutates" }).raises).toBe(true);
   expect(normalizeVerb({ description: "mutates", raises: true }).raises).toBe(true);
   expect(normalizeVerb({ description: "read-only", raises: false }).raises).toBe(false);
+});
+
+test("a record with a value type and no fields is a Map whose values all match it", () => {
+  const decl = { args: { headers: t.map(t.string) } };
+  expect(validateArgs(decl, { headers: { Accept: "text/plain" } })).toEqual({
+    headers: { Accept: "text/plain" },
+  });
+  expect(() => validateArgs(decl, { headers: { Accept: 1 } })).toThrow(/expected record/);
+  expect(() => validateArgs(decl, { headers: ["Accept"] })).toThrow();
 });

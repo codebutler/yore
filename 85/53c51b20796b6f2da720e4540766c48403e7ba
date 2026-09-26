@@ -1,0 +1,91 @@
+apps/terminal/remote-picker.ts
+  s_1b081864709a96::t_d4f4e50f2c4eba 105-109,112
+sdk/wren/generated/gui/toolkit/FileList.ts
+  s_1b081864709a96::t_4697733c7b19c6 1-80
+sdk/gui/internal/widgets/history-panel.ts
+  s_1b081864709a96::t_d4f4e50f2c4eba 169-172,179-180,236-239,250-251
+sdk/gui/internal/file-source.ts
+  s_1b081864709a96::t_d627b4e6f71eba 1-29
+sdk/system/files.ts
+  s_1b081864709a96::t_4697733c7b19c6 2020,2022
+  s_1b081864709a96::t_a91ba161e1b76d 53,2018-2019
+  s_1b081864709a96::t_118f10c124062e 2021
+sdk/wren/generated/gui/toolkit/FileListLoadEvent.ts
+  s_1b081864709a96::t_4697733c7b19c6 1-14
+sdk/gui/toolkit.ts
+  s_1b081864709a96::t_51c00a7e96ccf6 137-138
+  s_1b081864709a96::t_4d5fc895283b4a 228
+sdk/wren/runtime/controls/listbox.ts
+  s_1b081864709a96::t_d4f4e50f2c4eba 52-56,60-61,64
+  s_1b081864709a96::t_118f10c124062e 51
+  s_1b081864709a96::t_c2001dfaf2b6bf 46
+sdk/wren/generated/gui/toolkit/SelectListChangeEvent.ts
+  s_1b081864709a96::t_7b2742eff22a34 1-14
+apps/wrench/new-project-view.ts
+  s_1b081864709a96::t_d4f4e50f2c4eba 310-323
+apps/wrench/debug-view.ts
+  s_1b081864709a96::t_d4f4e50f2c4eba 121-130
+sdk/wren/generated/gui/toolkit/FolderListChangeEvent.ts
+  s_1b081864709a96::t_4697733c7b19c6 1-14
+sdk/gui/internal/widgets/file-list.ts
+  s_1b081864709a96::t_118f10c124062e 35,107,125
+  s_1b081864709a96::t_c00214abdb5abe 32,104,131-132,134
+  s_1b081864709a96::t_274fba8da7ae2b 1-31,33-34,36-103,105-106,108-124,126-130,133,135-138
+apps/cards/view.ts
+  s_1b081864709a96::t_118f10c124062e 183
+  s_1b081864709a96::t_d4f4e50f2c4eba 184-187
+sdk/wren/runtime/controls/filelists.ts
+  s_1b081864709a96::t_9907731b3c86ad 1-2,6-7,72-73,75-76,78,80-82,85-88,97-102,107,109-114,121-122,124,130,138,140-141,145,175,181,186-192
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_c2001dfaf2b6bf 352-390,860-882
+  s_1b081864709a96::t_7b2742eff22a34 511-528,889-899
+  s_1b081864709a96::t_2539463b4422d4 883,900
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1b081864709a96::t_4697733c7b19c6 747-818,1190-1194
+  s_1b081864709a96::t_7b2742eff22a34 986-1027,1195,1201-1215
+sdk/gui/internal/file-rows.test.ts
+  s_1b081864709a96::t_d627b4e6f71eba 1-47
+sdk/gui/internal/widgets/quick-open.ts
+  s_1b081864709a96::t_d4f4e50f2c4eba 127-130
+  s_1b081864709a96::t_a28934af417d50 131
+sdk/wren/generated/gui/toolkit/FileListChangeEvent.ts
+  s_1b081864709a96::t_4697733c7b19c6 1-14
+sdk/gui/internal/widgets/folder-list.ts
+  s_1b081864709a96::t_de4a28e4e45598 1-94
+sdk/wren/generated/gui/toolkit/FileListItemDoubleClickEvent.ts
+  s_1b081864709a96::t_4697733c7b19c6 1-14
+sdk/wren/generated/gui/toolkit/SelectListItemDoubleClickEvent.ts
+  s_1b081864709a96::t_7b2742eff22a34 1-16
+sdk/wren/generated/gui/toolkit/FolderList.ts
+  s_1b081864709a96::t_4697733c7b19c6 1-55
+sdk/wren/generated/gui/toolkit/index.ts
+  s_1b081864709a96::t_4697733c7b19c6 20-21,63-66,87-88,130-133,160-161,203-206
+  s_1b081864709a96::t_7b2742eff22a34 68-69,135-136,208-209
+  s_1b081864709a96::t_c2001dfaf2b6bf 140
+sdk/gui/internal/file-rows.ts
+  s_1b081864709a96::t_d627b4e6f71eba 1-93
+sdk/wren/generated/gui/toolkit/SelectList.ts
+  s_1b081864709a96::t_7b2742eff22a34 4-7,9,14-16,18-108
+sdk/gui/internal/widgets/select-list.ts
+  s_1b081864709a96::t_a28934af417d50 193,195
+  s_1b081864709a96::t_4697733c7b19c6 22,184
+  s_1b081864709a96::t_4d5fc895283b4a 54,66-68,86-87,89-92,168-183,185-190,192,196-203,217,226,235-236,262,277-278,280-284,287-337
+  s_1b081864709a96::t_5f97c396a9b732 279,285-286
+  s_1b081864709a96::t_7b2742eff22a34 21,23,25,27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8553c51b20796b6f2da720e4540766c48403e7ba",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

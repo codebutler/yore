@@ -14,7 +14,7 @@ import type { JsonValue } from "./json-value.ts";
  *
  * @example
  * ```ts
- * import { parse } from "../std/json.ts";
+ * import { parse } from "../../sdk/std/json.ts";
  * const settings = parse('{"size": 14}'); // { size: 14 }
  * ```
  */
@@ -27,7 +27,7 @@ export function parse(text: string): JsonValue {
  *
  * @example
  * ```ts
- * import { stringify } from "../std/json.ts";
+ * import { stringify } from "../../sdk/std/json.ts";
  * stringify({ size: 14 }); // '{"size":14}'
  * ```
  */

@@ -2,45 +2,63 @@
 // change the TypeScript (@wren-control, @wren-design, @wren-default) and regenerate.
 
 import type { DesignerControl } from "../../bindings/designer.ts";
+import { BoxDesign } from "./Box.ts";
 import { ButtonDesign } from "./Button.ts";
 import { CheckboxDesign } from "./Checkbox.ts";
 import { ColumnDesign } from "./Column.ts";
 import { ComboBoxDesign } from "./ComboBox.ts";
+import { FieldsetDesign } from "./Fieldset.ts";
 import { FileListDesign } from "./FileList.ts";
 import { FolderListDesign } from "./FolderList.ts";
 import { GroupBoxDesign } from "./GroupBox.ts";
+import { HeadingDesign } from "./Heading.ts";
 import { ImageDesign } from "./Image.ts";
 import { InputDesign } from "./Input.ts";
 import { LabelDesign } from "./Label.ts";
+import { LegendDesign } from "./Legend.ts";
 import { LineDesign } from "./Line.ts";
 import { ListBoxDesign } from "./ListBox.ts";
+import { ParagraphDesign } from "./Paragraph.ts";
 import { PictureBoxDesign } from "./PictureBox.ts";
 import { ProgressDesign } from "./Progress.ts";
 import { RadioDesign } from "./Radio.ts";
 import { RowDesign } from "./Row.ts";
+import { SelectDesign } from "./Select.ts";
+import { SelectListDesign } from "./SelectList.ts";
 import { ShapeDesign } from "./Shape.ts";
 import { SliderDesign } from "./Slider.ts";
+import { SpacerDesign } from "./Spacer.ts";
+import { SpanDesign } from "./Span.ts";
 import { TextAreaDesign } from "./TextArea.ts";
 
 /** Every control a designer places, by widget name. */
 export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
+  BoxDesign,
   ButtonDesign,
   CheckboxDesign,
   ColumnDesign,
   ComboBoxDesign,
+  FieldsetDesign,
   FileListDesign,
   FolderListDesign,
   GroupBoxDesign,
+  HeadingDesign,
   ImageDesign,
   InputDesign,
   LabelDesign,
+  LegendDesign,
   LineDesign,
   ListBoxDesign,
+  ParagraphDesign,
   PictureBoxDesign,
   ProgressDesign,
   RadioDesign,
   RowDesign,
+  SelectDesign,
+  SelectListDesign,
   ShapeDesign,
   SliderDesign,
+  SpacerDesign,
+  SpanDesign,
   TextAreaDesign,
 ];

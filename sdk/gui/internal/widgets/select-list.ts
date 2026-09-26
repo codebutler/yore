@@ -182,6 +182,9 @@ const EMPTY_ROW = Symbol("select-list-empty");
  * list.value = "b"
  * System.print(list.value) //> b
  * ```
+ *
+ * @wren-control icon=list-box-sharp size=140x100 min=30x24 event=Change
+ * @wren-category Lists
  */
 export class SelectList<T extends string | number = string | number> extends Widget {
   readonly #items = signal<readonly SelectListItem<T>[]>([]);
@@ -330,7 +333,11 @@ export class SelectList<T extends string | number = string | number> extends Wid
     return this;
   }
 
-  /** The user picked a row (a click, or a navigation key): its id. */
+  /**
+   * The user picked a row (a click, or a navigation key): its id.
+   *
+   * @wren-design
+   */
   onChange(handler: (id: T) => void): this {
     this.#change.push(handler);
     return this;

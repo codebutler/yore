@@ -1,0 +1,79 @@
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1b081864709a96::t_fdaed3ab1569b7 561-562,578-581,597-600,613-616,629-632,645-656
+  s_1b081864709a96::t_9eadcdc27e5885 563-577,582-596,601-612,617-628,633-644
+sdk/wren/gen/tags.ts
+  s_1b081864709a96::t_863e4a597eca74 92
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_9eadcdc27e5885 862,866-878,880,884-893
+  s_1b081864709a96::t_fdaed3ab1569b7 311-317,863-865,879,881-883,894,930-931,954-963
+  s_1b081864709a96::t_863e4a597eca74 830-831
+sdk/wren/generated/gui/toolkit/PressSample.ts
+  s_1b081864709a96::t_863e4a597eca74 4,61-86
+sdk/wren/generated/gui/toolkit/MouseSample.ts
+  s_1b081864709a96::t_fdaed3ab1569b7 1-3,5-6,8-11,32,34,37,39,42-48,50-54,56-58
+  s_1b081864709a96::t_9eadcdc27e5885 4,7,12-31,33,35-36,38,40-41,49,55
+sdk/gui/internal/widgets/code-editor.ts
+  s_1b081864709a96::t_76e7c953a02589 438-439
+sdk/gui/internal/widgets/text-control.ts
+  s_1b081864709a96::t_83573688ce34b9 25-30,32-37
+  s_1b081864709a96::t_31402915b6e27c 226
+sdk/wren/gen/ir.ts
+  s_1b081864709a96::t_b66092f8004c5a 149-152
+sdk/gui/toolkit.ts
+  s_1b081864709a96::t_fdaed3ab1569b7 388-390
+sdk/wren/gen/program.ts
+  s_1b081864709a96::t_054e73365037ff 772-774,777
+  s_1b081864709a96::t_bdcaf6eef7e17c 775-776
+  s_1b081864709a96::t_b66092f8004c5a 626-630,633,643-660,689,860-863
+sdk/gui/internal/widgets/widget-properties.test.ts
+  s_1b081864709a96::t_9dd919963feb2f 9,81-140,142-144
+  s_1b081864709a96::t_688e80019f46df 141
+sdk/wren/generated/gui/toolkit/TextControlKeySample.ts
+  s_1b081864709a96::t_863e4a597eca74 4,48-63,65-69,71-73
+  s_1b081864709a96::t_fdaed3ab1569b7 64,70
+docs/superpowers/plans/2026-09-25-wrench-g1.md
+  s_1b081864709a96::t_bdcaf6eef7e17c 289-317
+sdk/wren/generated/gui/toolkit/WidgetFocusEvent.ts
+  s_1b081864709a96::t_fdaed3ab1569b7 1-13
+sdk/wren/gen/emit-ts.ts
+  s_1b081864709a96::t_69074a2854f835 216,218-219,236-253
+sdk/gui/internal/widgets/search-field.ts
+  s_1b081864709a96::t_e74037fe686cda 21-26,28-33
+  s_1b081864709a96::t_76e7c953a02589 98
+sdk/gui/internal/widgets/widget.ts
+  s_1b081864709a96::t_31402915b6e27c 137-203,2223-2263,2266-2280,2290-2304
+  s_1b081864709a96::t_688e80019f46df 2264-2265,2281-2289
+  s_1b081864709a96::t_e74037fe686cda 55-60,62-67,95-100,102-107
+  s_1b081864709a96::t_edf43769f0ffc0 2305
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_1b081864709a96::t_9eadcdc27e5885 9,12,716-717,719,723,727
+  s_1b081864709a96::t_fdaed3ab1569b7 18,20,718,720-722,724-726,728-734
+.claude/rules/wren.md
+  s_1b081864709a96::t_bdcaf6eef7e17c 689-690
+sdk/wren/generated/gui/toolkit/WidgetBlurEvent.ts
+  s_1b081864709a96::t_fdaed3ab1569b7 1-13
+sdk/wren/widgets-vm.test.ts
+  s_1b081864709a96::t_e7f549cc7af502 234-264
+sdk/wren/generated/gui/toolkit/index.ts
+  s_1b081864709a96::t_fdaed3ab1569b7 44-45,52-53,118-119,126-127,198-199,206-207
+  s_1b081864709a96::t_9eadcdc27e5885 154
+sdk/wren/generated/gui/toolkit/KeySample.ts
+  s_1b081864709a96::t_9eadcdc27e5885 4,7,13-50,56,62
+  s_1b081864709a96::t_fdaed3ab1569b7 1-3,5-6,8-12,51-55,57-61,63-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5bda53a59dac36202bc339479d43af5313e492a6",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

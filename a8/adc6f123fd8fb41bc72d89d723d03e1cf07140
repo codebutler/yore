@@ -1,0 +1,169 @@
+sdk/wren/generated/gui/drawing/Paint.ts
+  s_15775b112ea861::t_9be4a9e6cb2022 1-82
+sdk/wren/runtime/controls/widget-control.ts
+  s_15775b112ea861::t_0e77fe97051e9c 525-526
+  s_15775b112ea861::t_c6b8cd8f2424f6 13,71
+sdk/wren/generated/designer/index.ts
+  s_15775b112ea861::t_d4e87e96166b20 6,29
+sdk/wren/bindings/define.ts
+  s_15775b112ea861::t_a122572f1e8ead 33
+  s_15775b112ea861::t_19fa3476eaeb91 359-361,420-422,448,462,490,513,569,592
+  s_15775b112ea861::t_2935071e5b381c 322-324
+  s_15775b112ea861::t_04f673dbdc9979 52-55,740-742,753-756
+sdk/gui/drawing.ts
+  s_15775b112ea861::t_317a0e8f74b72c 34,214-217,234,250,255,271,276,281,286,291,296,301,306
+  s_15775b112ea861::t_9d8773f3a6ae8f 1-22,24-33,35-45,47-84,86-119,121-134,136-165,168-213,218-233,235-249,251-254,256-270,272-275,277-280,282-285,287-290,292-295,297-300,302-305,307-308
+  s_15775b112ea861::t_9be4a9e6cb2022 23,85,166
+  s_15775b112ea861::t_cf2f87be7ff277 46,120,135,167
+sdk/wren/bindings/emit-wren.ts
+  s_15775b112ea861::t_ca0f9fae262d4a 694-697,707
+  s_15775b112ea861::t_9a4cf13a3ebbd1 106-111,324-386,392-394,399-406,455,480,500,510,520-524,573,575,577,588,642-676,680-684,686-693,698-700,705-706,708,721,723,731,733,735,771-780
+  s_15775b112ea861::t_d365f2b15387bf 387-391,485
+sdk/wren/gen/program.ts
+  s_15775b112ea861::t_493e032c7829da 1501-1504,1522,1567
+  s_15775b112ea861::t_45c396599489f6 299
+  s_15775b112ea861::t_1f2ec522d7e784 300,1575-1578,1720,1768-1774,1784-1787
+sdk/platform/drawing/thread.ts
+  s_15775b112ea861::t_30a4e015694916 1-46
+sdk/wren/generated/local.ts
+  s_15775b112ea861::t_9be4a9e6cb2022 1-10
+sdk/wren/main.ts
+  s_15775b112ea861::t_31e2c5b8e8530a 11-17,113-118
+  s_15775b112ea861::t_6e5f81eb00657e 119-123
+sdk/wren/gen/g1-deferred.ts
+  s_15775b112ea861::t_67ae3312c69e1d 371-399
+sdk/wren/generated/gui/toolkit/host.ts
+  s_15775b112ea861::t_d4e87e96166b20 816-831,833-834,836-845,1682
+  s_15775b112ea861::t_a122572f1e8ead 832,835
+sdk/wren/runtime/runtime.ts
+  s_15775b112ea861::t_0e77fe97051e9c 1713-1728
+sdk/wren/bindings/local.ts
+  s_15775b112ea861::t_d365f2b15387bf 155,272-273
+  s_15775b112ea861::t_5f03c34bcda5e1 1-154,156-271,274-292
+sdk/wren/generated/gui/toolkit/index.ts
+  s_15775b112ea861::t_d4e87e96166b20 16,54-55,101,139-140,176,192,230-231
+sdk/gui/internal/widgets/canvas.ts
+  s_15775b112ea861::t_71512c9a2e8823 20,22-26,29-30,54-88,103,105,115-166
+  s_15775b112ea861::t_4d4757c96ebcfb 167
+docs/cross-app-scripting.md
+  s_15775b112ea861::t_28a3697559994a 966-967
+sdk/wren/gen/ir.ts
+  s_15775b112ea861::t_1f2ec522d7e784 40,227-228
+  s_15775b112ea861::t_493e032c7829da 144-147
+sdk/wren/bindings/local.test.ts
+  s_15775b112ea861::t_fa211b441dbe24 1-55
+sdk/wren/gen/emit-ts.ts
+  s_15775b112ea861::t_493e032c7829da 609-610,701-703
+  s_15775b112ea861::t_19fa3476eaeb91 182,235,287,826-827,838-848,852
+sdk/wren/worker-protocol.ts
+  s_15775b112ea861::t_46dda0249bfa77 21-22
+  s_15775b112ea861::t_f1f4ef0d1bf2a1 4,33-46,56-57,62
+sdk/wren/bindings/marshal.ts
+  s_15775b112ea861::t_d18dfef438bb29 77-88,90
+sdk/wren/worker-client.ts
+  s_15775b112ea861::t_bda3f58a9c030e 102-104,108
+  s_15775b112ea861::t_a6dab76bda75d9 2-6,190,319-356,358-359,362
+  s_15775b112ea861::t_672853725715dd 357
+  s_15775b112ea861::t_fa211b441dbe24 400
+sdk/wren/generated/designer/Canvas.ts
+  s_15775b112ea861::t_d4e87e96166b20 1-227
+sdk/gui/internal/painters.ts
+  s_15775b112ea861::t_317a0e8f74b72c 1-31
+sdk/platform/drawing/canvaskit-surface.ts
+  s_15775b112ea861::t_cf2f87be7ff277 215
+  s_15775b112ea861::t_d365f2b15387bf 194-196
+  s_15775b112ea861::t_92544089bf7063 328,330-331
+  s_15775b112ea861::t_a2c399bb9ee33a 1-193,197-214,216-327,329,332-358
+sdk/wren/gen/designer.test.ts
+  s_15775b112ea861::t_183651605563f1 32
+sdk/wren/runtime/form-model.test.ts
+  s_15775b112ea861::t_198661b79de287 518
+  s_15775b112ea861::t_183651605563f1 423,488
+sdk/gui/internal/widgets/canvas-painting.ts
+  s_15775b112ea861::t_d365f2b15387bf 23,180-182
+  s_15775b112ea861::t_c6b8cd8f2424f6 67,139,142-149
+  s_15775b112ea861::t_db80a371ecf25c 48,206,223,229
+  s_15775b112ea861::t_3ce8c58cb01970 1-22,24-47,49-66,68-138,140-141,150-179,183-205,207-222,224-228,230-253
+sdk/wren/gen/tags.ts
+  s_15775b112ea861::t_1f2ec522d7e784 34-38,84,157-162
+sdk/wren/generated/gui/drawing/index.ts
+  s_15775b112ea861::t_9be4a9e6cb2022 1-14
+sdk/wren/bindings/dispatch.ts
+  s_15775b112ea861::t_a122572f1e8ead 117,129,133,635
+sdk/wren/generated/gui/drawing/host.ts
+  s_15775b112ea861::t_9be4a9e6cb2022 1-72
+sdk/wren/generated/index.ts
+  s_15775b112ea861::t_9be4a9e6cb2022 5,33
+sdk/wren/generated/gui/toolkit/CanvasUpdateEvent.ts
+  s_15775b112ea861::t_d4e87e96166b20 1-18
+sdk/wren/vm-worker.ts
+  s_15775b112ea861::t_f1f4ef0d1bf2a1 44-46,48-74,76-79,137,149,153-158
+  s_15775b112ea861::t_36f2cbf9ec5e05 4,47
+  s_15775b112ea861::t_46dda0249bfa77 14-21,104-106,109-114
+sdk/gui/toolkit.ts
+  s_15775b112ea861::t_e50326c469be4e 122-128
+apps/wrench/samples/bouncing-shapes.wrench
+  s_15775b112ea861::t_17c1ff1a4b75fd 1-69,73-79,81-86,89-109
+  s_15775b112ea861::t_522ea1d49d3b87 70-72,80,87-88
+sdk/platform/drawing/surfaces.ts
+  s_15775b112ea861::t_5e0b160598873b 1-15,17-49,52-74
+  s_15775b112ea861::t_cf2f87be7ff277 16
+  s_15775b112ea861::t_9c099a6eeccd8a 50-51
+sdk/wren/runtime/controls/types.ts
+  s_15775b112ea861::t_0e77fe97051e9c 10,75-79
+sdk/wren/generated/gui/toolkit/CanvasPaintEvent.ts
+  s_15775b112ea861::t_d4e87e96166b20 1-18
+sdk/wren/types.ts
+  s_15775b112ea861::t_a6dab76bda75d9 1,89-90,131-133
+  s_15775b112ea861::t_6e5f81eb00657e 309-310
+  s_15775b112ea861::t_31e2c5b8e8530a 305-308,313-315
+  s_15775b112ea861::t_2f5851169fd1c9 316
+sdk/wren/stdlib.ts
+  s_15775b112ea861::t_661e0daf2b0bba 30
+  s_15775b112ea861::t_d8c3c525ef2f17 103-104,131
+sdk/wren/generated/gui/drawing/Painter.ts
+  s_15775b112ea861::t_9be4a9e6cb2022 1-78
+sdk/wren/runtime/controls/registry.ts
+  s_15775b112ea861::t_28a3697559994a 30
+sdk/wren/generated/gui/toolkit/Canvas.ts
+  s_15775b112ea861::t_d4e87e96166b20 1-46
+apps/wrench/sample-catalog.ts
+  s_15775b112ea861::t_522ea1d49d3b87 93-97
+  s_15775b112ea861::t_6697dd3b3a059d 92
+docs/wren/SIGNATURES.md
+  s_15775b112ea861::t_9be4a9e6cb2022 9-49
+  s_15775b112ea861::t_d4e87e96166b20 504-517,1187-1200
+  s_15775b112ea861::t_80759feb29c73c 1201
+sdk/wren/index.ts
+  s_15775b112ea861::t_a6dab76bda75d9 72,77,172
+  s_15775b112ea861::t_d365f2b15387bf 110-112
+  s_15775b112ea861::t_46dda0249bfa77 101-108
+  s_15775b112ea861::t_34bfc7bb8e3469 15,185
+apps/wrench/samples.test.ts
+  s_15775b112ea861::t_0422f6fa7993d6 45
+sdk/wren/host-source.ts
+  s_15775b112ea861::t_31e2c5b8e8530a 32-51,55
+  s_15775b112ea861::t_6e5f81eb00657e 52-54
+vendor/wren/SOURCE.md
+  s_15775b112ea861::t_b03490ddeac53d 6,18-19
+vendor/wren/wren.mjs
+  s_15775b112ea861::t_a36ad059a082b6 2
+vendor/wren/wren_host.c
+  s_15775b112ea861::t_eddf8ff7ccb837 23,26-29,131-275,282-283,325
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a8adc6f123fd8fb41bc72d89d723d03e1cf07140",
+  "prompts": {},
+  "sessions": {
+    "s_15775b112ea861": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07ae071e-d27e-4549-9428-ed00409ef078",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

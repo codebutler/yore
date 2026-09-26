@@ -97,8 +97,9 @@ The join itself kept finding shapes that do not line up one to one:
   Reading every variant's fields once each finally left the Wren-only list at
   five entries, all genuinely Wren sugar (`value`, `toString`, `Widget.each`).
 
-The numbers at the end: 148 modules, 799 classes and types, 399 toolkit
-members marked *not in Wren yet* because they sit on G1's deferral list, and
+The numbers at the end: 148 modules, 799 classes and types, 399 members
+(220 of them in `gui/toolkit`) marked *not in Wren yet* because they sit on
+G1's deferral list, and
 thousands of TypeScript-only members in modules Wren does not import. None of
 them are hidden. A reader in Wren mode on a TypeScript-only module sees a note
 and the TypeScript API, not an empty page.

@@ -151,15 +151,18 @@ No pin needed (no ambient-node step):
 (plus manual dispatch). One job per branch, concurrency group
 `rebuild-catalogs-<branch>` with `cancel-in-progress: true` — a burst of
 merges cancels the in-flight rebuild and starts over from the branch's
-latest commit. It regenerates `blog/feed.xml` and `apps/help/sdk-index.json`
-(Help's API Reference catalog: every public module in TypeScript and Wren,
+latest commit. It regenerates `blog/feed.xml` (on `main` only) and
+`apps/help/sdk-index.json` (Help's API Reference catalog: every public module in TypeScript and Wren,
 built by `scripts/help-reference.ts` from the TypeScript source and the Wren
 bindings IR — compact JSON, ignored by oxfmt) and pushes a `chore:` commit to
 the same branch if either file changed. No-op if they are already current (so
 a bot commit does not loop). `wrench-integration` is covered because the
 reference documents the Wren bindings, which change there first; the Default
 Rules ruleset only protects the default branch, so the deploy key's push to
-`wrench-integration` needs no bypass.
+`wrench-integration` needs no bypass. Both branches commit `sdk-index.json`,
+so a main → wrench-integration sync can conflict on it: take either side —
+the job regenerates it after the merge is pushed. The feed stays `main`-only
+so it never conflicts.
 
 PRs must **not** commit those files, and PR CI must **not** fail when they
 are stale. The old `check:blog-feed` / `check:help-index` matrix gates are

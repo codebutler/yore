@@ -1,8 +1,8 @@
 name: Rebuild catalogs
 
-# Regenerates the two committed generated catalogs — blog/feed.xml (Atom) and
-# apps/help/sdk-index.json (Help's API Reference) — on main and
-# wrench-integration after a merge, then pushes the result straight back to
+# Regenerates the committed generated catalogs — blog/feed.xml (Atom, main
+# only) and apps/help/sdk-index.json (Help's API Reference, main and
+# wrench-integration) — after a merge, then pushes the result straight back to
 # the same branch. PRs no longer commit these files and no longer fail
 # CI when they are stale (the old check:blog-feed / check:help-index gates).
 #
@@ -98,10 +98,16 @@ jobs:
             git fetch origin "$BRANCH"
             git reset --hard "origin/$BRANCH"
 
-            bun run build:blog-feed
+            # The blog feed is main's alone: rebuilt on two branches, every
+            # main → wrench-integration sync would conflict on it.
+            catalogs="apps/help/sdk-index.json"
+            if [ "$BRANCH" = main ]; then
+              bun run build:blog-feed
+              catalogs="blog/feed.xml $catalogs"
+            fi
             bun run build:help-index
 
-            git add blog/feed.xml apps/help/sdk-index.json
+            git add $catalogs
             if git diff --cached --quiet; then
               echo "Catalogs already up to date."
               exit 0

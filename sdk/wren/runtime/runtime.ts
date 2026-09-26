@@ -429,18 +429,24 @@ interface DragSession {
   accepted: boolean;
 }
 
-/** An entry for a dialog's message loop (the prelude's loop_): [form,
- *  kind, …] — "event" (eventTuple), "menu" [item, method], "close" (a
- *  window's close button), "host" [step]. */
+/** An entry for a waiting dialog (the prelude's dispatch_): [form, kind,
+ *  …] — "event" (eventTuple), "menu" [item, method], "close" (a window's
+ *  close button), "block" [op, id, json], "host" [step]. */
 type ModalEvent = [formId: string, kind: string, ...rest: unknown[]];
 
 interface ModalLoop {
   readonly formId: string;
-  /** The form whose handler is waiting in the loop (dialogs sheet onto it
-   *  between the loop's own events). */
+  /** The form whose handler is waiting in showDialog (dialogs sheet onto
+   *  it between the dialog's own events). */
   readonly owner: RunForm | null;
+  /** Entries waiting for the parked call to wait again (a MouseMove
+   *  coalesces here): it takes one at a time. */
   readonly queue: ModalEvent[];
-  waiter: ((event: ModalEvent | null) => void) | null;
+  /** Set while the parked showDialog call waits: hands it one entry. */
+  waiter: ((event: ModalEvent) => void) | null;
+  /** Settles the parked call: the dialog unloaded (or the run ended). */
+  readonly finish: () => void;
+  readonly finished: Promise<string>;
   done: boolean;
 }
 
@@ -551,7 +557,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     for (const life of formLifetimes.values()) life.abort();
     formLifetimes.clear();
     blocks.clear();
-    for (const m of modals.splice(0)) m.waiter?.(null);
+    for (const m of modals.splice(0)) m.finish();
     drag = null;
     vm?.dispose();
     vm = null;
@@ -666,7 +672,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     showWindowGroup(win);
     if (modal) {
       f.modal = true;
-      modals.push({ formId: f.id, owner: owner ?? null, queue: [], waiter: null, done: false });
+      let finish!: () => void;
+      const finished = new Promise<string>((resolve) => (finish = () => resolve("null")));
+      modals.push({
+        formId: f.id,
+        owner: owner ?? null,
+        queue: [],
+        waiter: null,
+        finish,
+        finished,
+        done: false,
+      });
       applyModality();
     }
     // VB6 gives the first control in Tab order the focus when a form shows.
@@ -725,9 +741,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     f.modal = false;
     for (const m of modals)
       if (m.formId === f.id && !m.done) {
+        dbg("modal finished", f.form.name);
         m.done = true;
-        m.waiter?.(null);
         m.waiter = null;
+        m.finish();
       }
     applyModality();
   }
@@ -739,23 +756,31 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     for (const f of forms.values()) f.view?.form.inert(top !== undefined && top.formId !== f.id);
   }
 
-  /** The next entry for a dialog's loop. The form it belongs to is the one
-   *  whose event runs until the loop asks again (a dialog sheets onto it). */
-  function modalWait(formId: string): Promise<ModalEvent | null> {
+  /** The parked showDialog call of the dialog `formId`: each time it waits
+   *  it takes the next entry (the form it belongs to is the one whose event
+   *  runs until it waits again — a dialog sheets onto it); it settles when
+   *  the dialog unloads. */
+  function modalWait(formId: string): Promise<string> {
     const loop = modals.find((m) => m.formId === formId && !m.done);
-    if (!loop) return Promise.resolve(null);
-    current = loop.owner;
-    const handOut = (event: ModalEvent | null) => {
-      if (event) current = forms.get(event[0]) ?? current;
-      return event;
-    };
-    const next = loop.queue.shift();
-    if (next) return Promise.resolve(handOut(next));
-    return new Promise((resolve) => {
-      loop.waiter = (event) => {
+    if (!loop || !bindings || dispatcher === null) {
+      dbg("modal wait: none", formId, { loop: !!loop, dispatcher });
+      return Promise.resolve("null");
+    }
+    const through = dispatcher;
+    return bindings.park(loop.finished, (run) => {
+      // Closed by one of its own entries: the call settles with nothing more.
+      if (loop.done) return;
+      current = loop.owner;
+      dbg("modal waits", formId, { queued: loop.queue.length });
+      const hand = (event: ModalEvent) => {
         loop.waiter = null;
-        resolve(handOut(event));
+        current = forms.get(event[0]) ?? current;
+        dbg("modal hands", formId, event[1], event[2]);
+        run(through, JSON.stringify([event]));
       };
+      const next = loop.queue.shift();
+      if (next) hand(next);
+      else loop.waiter = hand;
     });
   }
 
@@ -770,7 +795,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return modals.filter((m) => !m.done).at(-1);
   }
 
-  /** Hand an entry to a dialog's loop. `coalesce` names entries of which
+  /** Hand an entry to a waiting dialog. `coalesce` names entries of which
    *  only the newest runs (a MouseMove, a timer tick): one still queued with
    *  the same key takes the new one's place. */
   function deliverModal(loop: ModalLoop, event: ModalEvent, coalesce?: string): void {
@@ -839,6 +864,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // A control is its toolkit widget; Wren holds the widget's generated handle,
   // interned in the VM's own bindings (createVM's onBindings).
   let bindings: HostBindings | null = null;
+  /** The prelude's dispatcher block (WrenchHost_.listen_), a Callbacks_ id. */
+  let dispatcher: number | null = null;
   function widgetRef(c: RunControl): ObjectRef {
     if (!bindings) throw new Error("The run's bindings are not ready.");
     return bindings.ref(wrapWidget.wrap(c.instance.widget)) as ObjectRef;
@@ -1256,9 +1283,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     ),
     // Menu.new(text): a new item, placed nowhere.
     "wrench.makeMenu": json((text: string) => runMenus.create(String(text))),
-    // A modal form's message loop asks for its next event.
-    "wrench.modalWait": async (arg: string) =>
-      JSON.stringify(await modalWait(String(JSON.parse(arg)))),
+    // A dialog's showDialog waits, parked, for its events (prelude wait_).
+    "wrench.modalWait": (arg: string) => modalWait(String(JSON.parse(arg))),
+    // The held block a waiting dialog's entries run through (listen_).
+    "wrench.dispatcher": json((id: unknown) => {
+      dispatcher = typeof id === "number" ? id : null;
+      return null;
+    }),
     // Watches read an expression's value through here.
     "wrench.watch": (arg: string) => {
       captured?.push(String(JSON.parse(arg)));

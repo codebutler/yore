@@ -74,6 +74,7 @@ describe("prelude source", () => {
         '  listBox1 { WrenchForms_.own_("c_lst") }',
         "}",
         'WrenchForms_.add_("f_1", Form1__Run_.new())',
+        "WrenchHost_.listen_()",
       ].join("\n"),
     );
     expect(

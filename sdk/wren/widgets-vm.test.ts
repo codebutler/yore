@@ -9,6 +9,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../gui/widget-kernel.ts";
 import { defineService, implement, method } from "./bindings/define.ts";
+import type { HostBindings } from "./bindings/dispatch.ts";
 import { t } from "./bindings/types.ts";
 import { Widget as WidgetDesc } from "./generated/gui/toolkit/index.ts";
 import { wrapWidget } from "./generated/gui/toolkit/host.ts";
@@ -230,6 +231,75 @@ System.print("answer: %(Probe.wait())")
   await done;
   expect(v.errors()).toEqual([]);
   expect(v.output()).toBe("clicked while waiting\nanswer: yes\n");
+});
+
+test("an embedder's parked call answers early with its blocks, one per wait, never into a nested call", async () => {
+  // Wrench's showDialog shape: a raw host method parked with the bindings'
+  // `park`, fed one block per wait from the embedder's own queue.
+  const queue = ["nest", "b"];
+  answer = null;
+  let block = 0;
+  let outerRun: ((id: number, json: string) => void) | null = null;
+  let settle!: (value: string) => void;
+  let bindings: HostBindings | null = null;
+  vm = await createTestVM({
+    stdlib: true,
+    library: "",
+    methods: {
+      "park.register": (arg: string) => {
+        block = JSON.parse(arg) as number;
+        return "null";
+      },
+      "park.wait": () => {
+        const finished = new Promise<string>((resolve) => (settle = resolve));
+        return bindings!.park(finished, (run) => {
+          outerRun = run;
+          const next = queue.shift();
+          if (next) run(block, JSON.stringify([next]));
+        });
+      },
+      // A block settles the call it runs in (a dialog closed by its own OK).
+      "park.finish": () => {
+        settle('"done"');
+        return "null";
+      },
+    },
+    hosts: {
+      bindings: [
+        implement(Probe, {
+          keep: () => {},
+          wait: () => new Promise<string>((resolve) => (answer = resolve)),
+        }),
+      ],
+      classes: [],
+      onBindings: (made) => (bindings = made),
+    },
+  });
+  await vm.interpret(`class Probe {
+  static wait() { Host.callJSON("probe.wait", {}) }
+}`);
+  const v = vm;
+  v.reset();
+  const done = v.interpret(`
+var id = Callbacks_.add(Fn.new {|x|
+  System.print("ran %(x)")
+  if (x == "nest") System.print("inner %(Probe.wait())")
+  if (x == "b") Host.callJSON("park.finish", null)
+}, null)
+Host.callJSON("park.register", id)
+System.print("result %(Callbacks_.resume_(Host.callJSON("park.wait", null)))")
+`);
+  for (let i = 0; i < 40 && !answer; i++) await tick();
+  expect(v.output()).toBe("ran nest\n");
+  // The outer call is not waiting now (a block of it runs, parked in a
+  // nested call): a late block for it waits for it, not the nested call.
+  outerRun!(block, JSON.stringify(["late"]));
+  for (let i = 0; i < 10; i++) await tick();
+  expect(v.output()).toBe("ran nest\n");
+  answer!("x");
+  expect(await done).toBe(0);
+  expect(v.errors()).toEqual([]);
+  expect(v.output()).toBe("ran nest\ninner x\nran late\nran b\nresult done\n");
 });
 
 test("an event's preventDefault() from Wren is recorded on the sample", async () => {

@@ -166,7 +166,7 @@ export const Form = defineClass("Form", {
           // A dialog that closed itself in Form_Load never shows.
           if (WrenchForms_.loaded_(_fid)) {
             WrenchHost_.form_(_fid, "show", [true, WrenchHost_.current_])
-            WrenchHost_.loop_(this)
+            WrenchHost_.wait_(this)
           }
           var result = _result
           _result = null

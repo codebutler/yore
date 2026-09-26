@@ -62,12 +62,14 @@
 // owner — a timer, a dialog's parent window.
 //
 // Dialogs: showDialog(arg) loads the form fresh (Form_Load(arg)), shows it
-// modally and runs a message loop INSIDE the calling handler. Each turn is a
-// host call (wrench.modalWait) that parks until the host hands it the next
-// event, which the loop dispatches in place; the host routes every event
-// there while the loop waits (the event queue is blocked behind the caller).
-// It returns when the dialog unloads — with what it passed to close(result),
-// or null when the user closed its window.
+// modally and waits INSIDE the calling handler on one parked host call
+// (wrench.modalWait, the bindings' park). While it waits the host answers
+// that call early with each event for the dialog, as a run of the one held
+// dispatcher block (WrenchHost_.dispatch_), which Callbacks_.resume_ runs in
+// place before waiting again — the mechanism a script parked in any host
+// call gets its widgets' blocks through. The event queue stays blocked
+// behind the caller. It returns when the dialog unloads — with what it
+// passed to close(result), or null when the user closed its window.
 
 import type { FormDoc, MenuItemSpec } from "./form-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
@@ -261,22 +263,31 @@ const HOST_SOURCE = `class WrenchHost_ {
   // unloads); "block" ["fire", id, json] / ["release", id] (a block the host
   // calls back — a timer's tick — on its own form); "host" [step] (the
   // host's own work, kept in order with the events around it).
-  static loop_(form) {
-    while (true) {
-      var ev = Host.callJSON("wrench.modalWait", form.fid_)
-      if (ev == null) return
-      var kind = ev[1]
-      if (kind == "event") {
-        run_(ev[0], ev[2], ev[3], ev[4], ev[5])
-      } else if (kind == "menu") {
-        menuClick_(ev[0], ev[2], ev[3])
-      } else if (kind == "close") {
-        WrenchForms_.byId_(ev[0]).close()
-      } else if (kind == "block") {
-        block_(ev[0], ev[2], ev[3], ev[4])
-      } else if (kind == "host") {
-        Host.callJSON("wrench.hostStep", ev[2])
-      }
+  // A dialog's wait: one host call (wrench.modalWait) parked until the
+  // dialog unloads. While it waits the host answers it early with its
+  // events — each a run of the dispatcher block below — so they run here,
+  // inside the handler that called showDialog, and it waits again.
+  static wait_(form) {
+    Callbacks_.resume_(Host.callJSON("wrench.modalWait", form.fid_))
+  }
+  // The block the host hands a waiting dialog its entries through: an
+  // event, a menu pick, a window's close, a held block or a host step.
+  static listen_() {
+    var id = Callbacks_.add(Fn.new {|ev| WrenchHost_.dispatch_(ev) }, null)
+    Host.callJSON("wrench.dispatcher", id)
+  }
+  static dispatch_(ev) {
+    var kind = ev[1]
+    if (kind == "event") {
+      run_(ev[0], ev[2], ev[3], ev[4], ev[5])
+    } else if (kind == "menu") {
+      menuClick_(ev[0], ev[2], ev[3])
+    } else if (kind == "close") {
+      WrenchForms_.byId_(ev[0]).close()
+    } else if (kind == "block") {
+      block_(ev[0], ev[2], ev[3], ev[4])
+    } else if (kind == "host") {
+      Host.callJSON("wrench.hostStep", ev[2])
     }
   }
   // Put a control (a widget) on a form, in a container on it or — fid
@@ -514,6 +525,7 @@ export function bootSource(forms: readonly BootForm[]): string {
   return [
     ...forms.map((f) => bootClassSource(f)),
     ...forms.map((f) => `WrenchForms_.add_(${wrenString(f.id)}, ${f.name}__Run_.new())`),
+    "WrenchHost_.listen_()",
   ].join("\n");
 }
 
@@ -605,8 +617,8 @@ function withSender(formId: string, route: EventRoute, data: EventData): EventDa
   return { ...data, sender: route.sender ?? formArg(formId) };
 }
 
-/** A dialog's message-loop entry for one event: [form, "event", method,
- *  arity, listen, data] (the prelude's loop_). */
+/** A waiting dialog's entry for one event: [form, "event", method, arity,
+ *  listen, data] (the prelude's dispatch_). */
 export function eventTuple(
   formId: string,
   route: EventRoute,

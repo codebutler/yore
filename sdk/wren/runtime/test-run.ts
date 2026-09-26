@@ -230,6 +230,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     };
   }
   let bindings: HostBindings | null = null;
+  /** The prelude's dispatcher block (WrenchHost_.listen_). */
+  let dispatcher: number | null = null;
+  /** Each waiting dialog's settle, by form id. */
+  const dialogWaits = new Map<string, (value: string) => void>();
   function widgetRef(c: TestControl): ObjectRef {
     return bindings!.ref(wrapWidget.wrap(c.instance.widget)) as ObjectRef;
   }
@@ -437,6 +441,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           case "unload":
             loaded.delete(id);
             visible.delete(id);
+            // A dialog's parked wait settles when it unloads (runtime.ts's
+            // finishModal) — even from inside one of its own entries.
+            dialogWaits.get(id)?.("null");
+            dialogWaits.delete(id);
             // Controls code added go with the form.
             for (const c of all.values())
               if (c.formId === id && c.spec.id.startsWith("rt_")) c.formId = null;
@@ -455,12 +463,26 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         drags.push(["accept", serial, accepted]);
         return null;
       }),
-      // The modal loop: the next queued event, or null once the form is gone
-      // (or nothing is queued — a test that forgets to close its dialog ends
-      // the loop instead of hanging).
-      "wrench.modalWait": json((id: string) => {
-        while (typeof pending[0] === "function") (pending.shift() as () => void)();
-        return loaded.has(id) ? (pending.shift() ?? null) : null;
+      // A dialog's parked wait (runtime.ts's modalWait): each time it waits
+      // it takes the next queued entry through the dispatcher block; it
+      // settles once the form is gone, or when nothing is queued (a test
+      // that forgets to close its dialog ends the wait instead of hanging).
+      "wrench.modalWait": (arg: string) => {
+        const id = JSON.parse(arg) as string;
+        let settle!: (value: string) => void;
+        const finished = new Promise<string>((resolve) => (settle = resolve));
+        dialogWaits.set(id, settle);
+        return bindings!.park(finished, (run) => {
+          if (!loaded.has(id)) return settle("null");
+          while (typeof pending[0] === "function") (pending.shift() as () => void)();
+          const next = pending.shift() as ModalEvent | undefined;
+          if (next && dispatcher !== null) run(dispatcher, JSON.stringify([next]));
+          else settle("null");
+        });
+      },
+      "wrench.dispatcher": json((id: unknown) => {
+        dispatcher = typeof id === "number" ? id : null;
+        return null;
       }),
     },
     hosts: {

@@ -111,3 +111,31 @@ The useful lesson was to remove unnecessary drawing machinery while taking
 ownership seriously. Calling a mature graphics API simplified the editor.
 Waiting for a real save, in a real filesystem, across a real process restart
 made the native result credible.
+
+## Giving the apps a desktop
+
+The next step was a small shell around the same runtime: a Start menu backed by
+the complete catalog, a taskbar, and retained window switching. The menu and
+applications use the same Skia roots and pointer router. Browser and native
+compositions share the taskbar and menu surface styling.
+
+Two distinctions mattered immediately. The router previously admitted only
+registered application windows, so a taskbar surface had no route. Once that
+was corrected, the menu could still appear behind an application: root sorting
+used assigned window z-order but ignored a surface's authored z-order. Painting
+and hit-testing now use both kinds of root consistently.
+
+Minimization exposed a different ownership mistake. Hiding an application can
+settle its close lifecycle; minimizing it to the taskbar must keep its process
+alive. A shared window-manager minimize operation now preserves the registration
+without emitting that close settlement. The browser's plain minimize path uses
+it too.
+
+The CPU acceptance clicks through the full catalog menu to open Calc, Reversi,
+and Brush, then switches, minimizes, restores, and recreates windows. Unsupported
+launches show an error without taking down the shell. A separate packaged SDL
+check proves the shell's boot, resize, presentation, and clean shutdown. Neither
+check is a claim that every catalog app or physical input path is complete.
+
+`bun run native:desktop` starts this shell with a separate persistent test
+profile. Keyboard/IME and the richer browser shell facilities remain unfinished.

@@ -275,8 +275,10 @@ export async function createSkiaDesktopEnvironment(
       .filter(([, record]) => record.state === "live" && !record.tree.stopped)
       .sort(
         ([left, leftRecord], [right, rightRecord]) =>
-          (left.authoredZIndex ?? 0) - (right.authoredZIndex ?? 0) ||
-          leftRecord.order - rightRecord.order,
+          (left.authoredZIndex ?? left.scene.get(left.scene.rootId).state.layout.zIndex ?? 0) -
+            (right.authoredZIndex ??
+              right.scene.get(right.scene.rootId).state.layout.zIndex ??
+              0) || leftRecord.order - rightRecord.order,
       )
       .map(([tree]) => tree);
 
@@ -349,6 +351,7 @@ export async function createSkiaDesktopEnvironment(
       };
       record.receipt = Object.freeze({
         rootId: tree.scene.rootId,
+        role: tree.scene.get(tree.scene.rootId).kind === "surface" ? "surface" : "window",
         current: () => !disposed && record.state === "live" && !tree.stopped,
         measure: () => {
           if (disposed || record.state !== "live" || tree.stopped)

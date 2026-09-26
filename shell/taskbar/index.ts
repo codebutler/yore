@@ -8,7 +8,6 @@ import { createDesktopBuzz } from "../../sdk/system/desktops.ts";
 import {
   Box,
   Icon,
-  Surface,
   Widget,
   accentColor,
   computed,
@@ -16,8 +15,6 @@ import {
   foregroundColor,
   percent,
   px,
-  transparentColor,
-  windowColor,
 } from "../../sdk/gui/toolkit.ts";
 import { applyEdge, edgeForPoint, getEdge, initEdge, isVertical, taskbarEdge } from "./edge.ts";
 import { createClock } from "./clock.ts";
@@ -37,6 +34,8 @@ import { initVolume } from "./volume.ts";
 import { installDomStyles } from "../../sdk/platform/renderer/dom-styles.ts";
 import { hostsEnabled, setHostedTaskbarDock } from "../../sdk/platform/compositor.ts";
 
+import { createTaskbarSurface } from "./surface.ts";
+
 installDomStyles();
 
 export function initTaskbar(): Widget {
@@ -47,27 +46,11 @@ export function initTaskbar(): Widget {
   const atLeft = computed(() => !mobile && taskbarEdge.get() === "left");
   const atRight = computed(() => !mobile && taskbarEdge.get() === "right");
 
-  const root = new Surface({ shadow: false }).controlId("yore-taskbar");
-  // Hosted: fill the compositor's taskbar canvas (that canvas is placed
-  // on the desktop face). Unhosted: fixed to the viewport as before.
+  const root = createTaskbarSurface();
+  // Hosted surfaces fill their compositor-owned target.
   if (hostsEnabled()) root.absolute();
   else root.fixed();
-  root
-    .z(1000)
-    .flexRow()
-    .items("stretch")
-    .boxBorder()
-    .bg(windowColor())
-    .repeatingLinearGradient(0, [
-      { color: transparentColor(), position: px(0) },
-      { color: transparentColor(), position: px(1) },
-      { color: accentColor(0.05), position: px(1) },
-      { color: accentColor(0.05), position: px(2) },
-    ])
-    .uiFont()
-    .letterSpacing(0.05)
-    .color(foregroundColor(0.85))
-    .size(mobile ? 18 : 15);
+  root.size(mobile ? 18 : 15);
   if (mobile) root.padTSafeArea();
   root.own(
     effect(() => {

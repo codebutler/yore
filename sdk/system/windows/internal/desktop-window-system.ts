@@ -351,6 +351,27 @@ export class DesktopWindowSystem {
     return shown;
   }
 
+  /** Taskbar minimization retains the open process and never emits a close settlement. */
+  minimize(win: Window): void {
+    const lead = this.registration(win);
+    if (!lead?.current() || !win.canMinimize()) return;
+    const members = this.members(win).map((member) => ({
+      member,
+      registration: this.registration(member),
+    }));
+    for (const { member, registration } of members) {
+      if (!lead.current() || !registration?.current() || isWindowUserClosed(member)) continue;
+      this.#cancelHide(member);
+      const transition = member.applyFrameState({ minimized: true, active: false });
+      if (!transition.current() || !registration.current()) continue;
+      this.removeFromActiveStack(member);
+    }
+    if (lead.current()) {
+      this.focusPrevious();
+      lead.changed();
+    }
+  }
+
   /** Shared semantic retained-hide policy. The exact registration generation
    * owns its delay and settlement, so show/unregister/re-register cancels stale
    * completion without affecting a replacement lifetime. */

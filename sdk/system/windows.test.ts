@@ -163,6 +163,7 @@ function semanticFrame(
     }),
     group: () => frame.group(),
     isGroupLead: () => frame.clusterLead(),
+    canMinimize: () => true,
     isAlwaysOnTop: () => frame.alwaysOnTop(),
     usesIndependentStack: () => frame.independentStack(),
     app: () => frame.app(),

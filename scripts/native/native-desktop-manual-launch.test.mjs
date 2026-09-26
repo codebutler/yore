@@ -95,3 +95,14 @@ describe("native desktop manual launcher values", () => {
     );
   });
 });
+
+test("desktop mode opens the shell with its own persistent profile and no startup app", () => {
+  const values = parseNativeDesktopManualArguments(["--desktop"], "/Users/tester");
+  expect(values.desktop).toBe(true);
+  expect(values.profile).toEndWith("/desktop-profile");
+  expect(nativeDesktopManualFixture(values.appId, values.profile, values.desktop)).toEqual({
+    schema: 1,
+    kind: "desktop",
+    vfsRoot: values.profile,
+  });
+});

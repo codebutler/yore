@@ -1,3 +1,4 @@
+import { createDesktopSession } from "../../shell/desktop-session.ts";
 import type { CanvasKit, Surface } from "../../vendor/canvaskit/canvaskit.cjs";
 import type { Dispose } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
@@ -143,6 +144,7 @@ export interface NativeDesktopCatalogChildOptions {
     offer: NativeDesktopSurfaceOffer,
     role: "bootstrap" | "offered",
   ) => NativeDesktopAllocatedSurface | Promise<NativeDesktopAllocatedSurface>;
+  readonly shell?: boolean;
   readonly fixture?: Readonly<{
     appId: string;
     instances: number;
@@ -317,6 +319,7 @@ export class NativeDesktopCatalogChild {
   #windows: DesktopWindowSystem | null = null;
   #mounts: SemanticWindowMounts | null = null;
   #runtime: DesktopRuntime | null = null;
+  #shell: ReturnType<typeof createDesktopSession> | null = null;
   #runtimeScheduler: RuntimeScheduler | null = null;
   #router: DesktopInputRouter | null = null;
   #adapter: NativeDesktopValueAdapter | null = null;
@@ -787,6 +790,7 @@ export class NativeDesktopCatalogChild {
     let runtime: DesktopRuntime | null = null;
     let router: DesktopInputRouter | null = null;
     let adapter: NativeDesktopValueAdapter | null = null;
+    let shell: ReturnType<typeof createDesktopSession> | null = null;
     this.#textTransferred = true;
     this.#servicesTransferred = true;
     try {
@@ -819,7 +823,7 @@ export class NativeDesktopCatalogChild {
           throw new AggregateError(failures, "Native accepted-close callbacks failed");
       };
       windows = new DesktopWindowSystem(this.#options.scheduler, {
-        windowsChanged: () => {},
+        windowsChanged: () => shell?.refresh(),
         windowOpened: () => {},
         windowClosing: publishBeforeClose,
         windowClosed: (settlement) => {
@@ -882,6 +886,8 @@ export class NativeDesktopCatalogChild {
           throw new Error("Native desktop catalog composition has no development host");
         },
       });
+      if (this.#options.shell)
+        shell = createDesktopSession({ environment: host.environment, runtime, windows });
       router = new DesktopInputRouter(
         host.inputRoots,
         windows,
@@ -901,6 +907,7 @@ export class NativeDesktopCatalogChild {
       this.#windows = windows;
       this.#mounts = mounts;
       this.#runtime = runtime;
+      this.#shell = shell;
       this.#router = router;
       this.#adapter = adapter;
     } catch (error) {
@@ -913,6 +920,7 @@ export class NativeDesktopCatalogChild {
           failures.push(cleanupError);
         }
       };
+      await attempt(shell ? () => shell!.dispose() : null);
       await attempt(adapter ? () => adapter!.dispose() : null);
       await attempt(runtime ? () => runtime!.dispose() : null);
       await attempt(mounts ? () => mounts!.dispose() : null);
@@ -1393,6 +1401,8 @@ export class NativeDesktopCatalogChild {
         failures.push(error);
       }
     };
+    const shell = this.#shell;
+    this.#shell = null;
     const adapter = this.#adapter;
     const runtime = this.#runtime;
     const mounts = this.#mounts;
@@ -1410,6 +1420,7 @@ export class NativeDesktopCatalogChild {
     this.#activeIdentity = null;
     this.#closedListeners.clear();
     this.#beforeClose.clear();
+    await attempt(shell ? () => shell.dispose() : null);
     await attempt(adapter ? () => adapter.dispose() : null);
     await attempt(runtime ? () => runtime.dispose() : null);
     await attempt(mounts ? () => mounts.dispose() : null);

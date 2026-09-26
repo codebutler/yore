@@ -53,10 +53,10 @@ await mkdir(evidenceDirectory, { recursive: true });
 const childEvidence = resolve(evidenceDirectory, `${launchId}-desktop-child.json`);
 await writeFile(
   `${childEvidence}.fixture.json`,
-  `${JSON.stringify(nativeDesktopManualFixture(launch.appId, launch.profile), null, 2)}\n`,
+  `${JSON.stringify(nativeDesktopManualFixture(launch.appId, launch.profile, launch.desktop), null, 2)}\n`,
 );
 
-console.log(`Yore native app: ${launch.appId}`);
+console.log(`Yore native: ${launch.desktop ? "desktop" : launch.appId}`);
 console.log(`Persistent test profile: ${launch.profile}`);
 console.log(`Verified package: ${selected.bundle}`);
 console.log("Use the red macOS window close button for an awaited clean shutdown.");
@@ -82,8 +82,8 @@ assert.equal(exitCode, 0, `Native desktop helper exited ${exitCode}`);
 const evidence = JSON.parse(await readFile(childEvidence, "utf8"));
 assert.equal(evidence.classification, "graceful-native-catalog-shutdown");
 assert.equal(evidence.cleanupComplete, true, "Native desktop cleanup was incomplete");
-assert.equal(evidence.catalog.acceptanceFixture.appId, launch.appId);
-assert.equal(evidence.catalog.acceptanceFixture.mode, "manual");
+if (!launch.desktop) assert.equal(evidence.catalog.acceptanceFixture.appId, launch.appId);
+assert.equal(evidence.catalog.acceptanceFixture.mode, launch.desktop ? "desktop" : "manual");
 assert.equal(evidence.catalog.acceptanceFixture.vfsRoot, launch.profile);
 console.log(`Clean shutdown complete. Persistent profile retained at ${launch.profile}`);
 console.log(`Launch evidence: ${childEvidence}`);

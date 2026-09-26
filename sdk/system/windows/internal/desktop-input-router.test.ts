@@ -79,7 +79,7 @@ class FakeInputRoots implements DesktopInputRoots {
   onSessionCancel?: () => void;
   #revision = 0;
 
-  add(rootId: WidgetId, rect: Rect): FakeRoot {
+  add(rootId: WidgetId, rect: Rect, role: "window" | "surface" = "window"): FakeRoot {
     const root: FakeRoot = {
       receipt: null as unknown as DesktopInputRootReceipt,
       pointers: [],
@@ -92,6 +92,7 @@ class FakeInputRoots implements DesktopInputRoots {
     };
     root.receipt = {
       rootId,
+      role,
       current: () => root.state === "live",
       measure: () => {
         if (root.state !== "live") throw new Error("root is retired");
@@ -256,6 +257,23 @@ function fixture(keyboard: DesktopKeyboardIngress = DESKTOP_KEYBOARD_INGRESS_UNA
 }
 
 describe("DesktopInputRouter", () => {
+  test("shell surfaces route above windows without activating them; unregistered windows remain excluded", () => {
+    const host = fixture();
+    const app = host.add(1, "app", rect(0, 0, 100, 100));
+    host.system.bringToFront(app.window);
+    const shell = host.roots.add(2 as WidgetId, rect(0, 0, 100, 30), "surface");
+    const unknown = host.roots.add(3 as WidgetId, rect(0, 0, 100, 100));
+    host.router.pointer({ type: "down", x: 5, y: 5, button: 0, buttons: 1 }, admitted);
+    host.router.pointer({ type: "up", x: 5, y: 60, button: 0, buttons: 0 }, admitted);
+    expect(shell.pointers.map((sample) => sample.type)).toEqual(["down", "up"]);
+    expect(app.root.pointers).toHaveLength(0);
+    expect(unknown.pointers).toHaveLength(0);
+    expect(app.window.frameState().active).toBe(true);
+    host.router.pointer({ type: "down", x: 5, y: 60, button: 0, buttons: 1 }, admitted);
+    expect(app.root.pointers).toHaveLength(1);
+    host.dispose();
+  });
+
   test("key validates admission and delegates exactly once without router sequence state", () => {
     const result = Object.freeze({ nativeDefault: "suppress", propagation: "stop" } as const);
     const samples: DesktopKeySample[] = [];

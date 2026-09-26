@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { APP_TABLE } from "../../shell/app-table.ts";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 
 import { selectVerifiedNativeDesktopPackage } from "./native-desktop-package-record.mjs";
@@ -19,6 +20,15 @@ const packageSelection = await selectVerifiedNativeDesktopPackage({
 });
 const desktopInputAcceptance = process.env.YORE_NATIVE_DESKTOP_INPUT_FIXTURE === "1";
 const brushMode = process.env.YORE_NATIVE_DESKTOP_BRUSH_MODE;
+const desktopShell = process.env.YORE_NATIVE_DESKTOP_SHELL === "1";
+const shellVfsRoot = resolve(
+  homedir(),
+  "Library/Application Support/Yore Native Test/desktop-shell-probe",
+);
+assert.ok(
+  !desktopShell || (!brushMode && !desktopInputAcceptance),
+  "Shell and app fixtures are exclusive",
+);
 assert.ok(
   brushMode === undefined || brushMode === "draw" || brushMode === "reopen",
   "YORE_NATIVE_DESKTOP_BRUSH_MODE must be draw or reopen",
@@ -55,6 +65,14 @@ if (brushMode)
     fixtureSidecarPath,
     `${JSON.stringify({ schema: 1, kind: "brush", mode: brushMode, vfsRoot: brushVfsRoot }, null, 2)}\n`,
   );
+
+if (desktopShell) {
+  await mkdir(shellVfsRoot, { recursive: true });
+  await writeFile(
+    fixtureSidecarPath,
+    JSON.stringify({ schema: 1, kind: "desktop", vfsRoot: shellVfsRoot }),
+  );
+}
 
 function processAlive(pid) {
   try {
@@ -374,20 +392,27 @@ try {
   assert.equal(child.catalog.composition, "APPS/createDesktopAppRuntime semantic multi-root");
   assert.deepEqual(
     child.catalog.acceptanceFixture,
-    brushMode ? { appId: "brush", instances: 1, mode: brushMode } : { appId: "calc", instances: 2 },
+    desktopShell
+      ? { mode: "desktop", vfsRoot: shellVfsRoot }
+      : brushMode
+        ? { appId: "brush", instances: 1, mode: brushMode }
+        : { appId: "calc", instances: 2 },
   );
   assert.equal(child.catalog.directAppImport, false);
   assert.equal(child.catalog.directCalculatorImport, false);
   const live = child.catalog.live;
   const final = child.catalog.final;
   assert.equal(live.catalogSize, Object.keys(APP_TABLE).length);
-  assert.equal(live.windows, brushMode ? 1 : 2);
+  assert.equal(live.windows, desktopShell ? 0 : brushMode ? 1 : 2);
   assert.equal(live.roots, brushMode ? 1 : 2);
-  if (brushMode) assert.equal(live.buttonCounts.length, 1);
+  if (desktopShell) assert.deepEqual(live.buttonCounts, []);
+  else if (brushMode) assert.equal(live.buttonCounts.length, 1);
   else assert.deepEqual(live.buttonCounts, [19, 19]);
-  assert.equal(live.processes.length, 1);
-  assert.equal(live.processes[0].id, brushMode ? "brush" : "calc");
-  assert.equal(live.processes[0].windowCount, brushMode ? 1 : 2);
+  assert.equal(live.processes.length, desktopShell ? 0 : 1);
+  if (!desktopShell) {
+    assert.equal(live.processes[0].id, brushMode ? "brush" : "calc");
+    assert.equal(live.processes[0].windowCount, brushMode ? 1 : 2);
+  }
   assert.equal(live.keyObservationsUnavailable, 0);
   if (desktopInputAcceptance) {
     assert.ok(live.pointerBatches > 0);
@@ -487,9 +512,11 @@ try {
 
   evidence = {
     schema: 1,
-    classification: brushMode
-      ? "partial-native-brush-sdl-pass"
-      : "partial-native-catalog-desktop-sdl-pass",
+    classification: desktopShell
+      ? "native-desktop-shell-boot-pass"
+      : brushMode
+        ? "partial-native-brush-sdl-pass"
+        : "partial-native-catalog-desktop-sdl-pass",
     inputAcceptance: desktopInputAcceptance
       ? "synthetic-sdl"
       : brushMode === "draw"
@@ -512,6 +539,7 @@ try {
       bundledBinaryHashes,
       sourceHashes,
       ...(brushMode ? { fixtureSidecarPath, brushVfsRoot } : {}),
+      ...(desktopShell ? { fixtureSidecarPath, shellVfsRoot } : {}),
     },
     nativeSurfaceBitmap: {
       path: capturePath,
@@ -531,9 +559,11 @@ try {
     exclusions: [
       "No physical pointer, key, live-resize, IME, accessibility, or VoiceOver proof",
       "No window-server screenshot claim",
-      brushMode
-        ? "Brush uses a private synthetic shared-router stroke; it is not physical input proof"
-        : "Two Calculator instances are a real catalog/runtime acceptance fixture, not full application capability coverage",
+      desktopShell
+        ? "Shell probe covers boot, resize, and shutdown; app interaction is covered by the CPU shell/router test"
+        : brushMode
+          ? "Brush uses a private synthetic shared-router stroke; it is not physical input proof"
+          : "Two Calculator instances are a real catalog/runtime acceptance fixture, not full application capability coverage",
     ],
   };
   await bounded(

@@ -77,15 +77,12 @@ function finishTarget(host: WindowEffectsHost, win: WindowHandle): void {
 }
 
 function finishPlainMinimize(win: WindowHandle): void {
-  for (const member of clusterMembers(win)) {
-    if (member.flag("userClosed")) continue;
-    const transition = applyFrameStateFor(member, { minimized: true, active: false });
-    if (!transition.current()) continue;
-    removeFromActiveStack(member);
-    if (!transition.current()) continue;
-    notifyWindowDeactivated(member);
+  const members = clusterMembers(win);
+  desktopWindows.minimize(requiredSemanticWindow(win));
+  for (const member of members) {
+    if (!member.flag("userClosed") && frameStateFor(member).minimized)
+      notifyWindowDeactivated(member);
   }
-  focusPrevious();
 }
 
 export function showWindowGroup(

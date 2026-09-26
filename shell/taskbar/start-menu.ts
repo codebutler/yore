@@ -16,7 +16,6 @@ import {
   foregroundColor,
   transparentColor,
   windowColor,
-  Surface,
   effect,
   signal,
 } from "../../sdk/gui/toolkit.ts";
@@ -86,17 +85,7 @@ interface AppInfo {
 }
 const appsById = APPS as Record<string, AppInfo | undefined>;
 
-class StartMenuSurface extends Surface {
-  constructor() {
-    super({ shadow: false });
-    this.fixed()
-      .z(801)
-      .font('"VT323", monospace')
-      .size(15)
-      .letterSpacing(0.03)
-      .color(foregroundColor(0.9));
-  }
-}
+import { StartMenuSurface } from "./surface.ts";
 
 interface StartMenuKeyboardRow {
   row: Box;

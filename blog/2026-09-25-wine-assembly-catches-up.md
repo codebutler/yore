@@ -637,6 +637,67 @@ maximized. So the frame went on showing the child's title and buttons while
 it was an icon. "Maximized" now means maximized and not iconic, in one
 predicate that every MDI decision asks.
 
+## An icon that closed the window, and the trace that said so
+
+Next: top-level windows had no icon at the left of their title bars. Win98
+draws the window's small icon there. It takes the `WM_SETICON` small icon,
+then the big one, then the class's. It draws nothing for a tool window or one
+without `WS_SYSMENU`. The icon is also a button: `HTSYSMENU`, which opens the
+system menu. Painting it took two lookups nobody had needed before. A Win32
+class keeps its `hIcon` in the class record, not in the per-window table
+Win16 fills. PuTTY sets its dialog's icon with `WM_SETICON`, but the built-in
+dialog procedure kept its own short list of defaults and dropped the message.
+The placement was measured, not guessed: on a Windows 98 capture of PuTTY the
+icon sits at +2,+1 in the caption and the title's first pixels start at +21.
+That makes the text advance 16 while the hit box is 18 wide, two numbers that
+had first been written as one.
+
+Clicking the icon did nothing. The first two causes found were real. The
+dialog-frame input path ignored hit code 3, and the dialog procedure also
+dropped `WM_NCLBUTTONDOWN` and `WM_SYSCOMMAND`. Fixing both did not change the
+click. By then, a third plausible explanation was forming. This time a trace
+got built first instead. The engine gained `set_user_trace(mask)`, and a
+`$utrace` call at each decision point in USER: the non-client press, the
+default handling of `WM_NCLBUTTONDOWN` and `WM_SYSCOMMAND`, system-menu
+tracking, popup open, close and pick. Paired with the renderer's existing
+input-routing trace, one run showed the whole path:
+
+```
+[user-trace] nc press (hwnd, hit) 0x10008 0x3 0x0
+[user-trace] WM_SYSCOMMAND default (hwnd, command, lParam) 0x10008 0xf060 …
+```
+
+`0xf060` is `SC_CLOSE`. The icon click was *closing* PuTTY's dialog, and doing
+it fast enough that it looked like nothing happened. The press was fine. The
+renderer's mouse-up handler closed a dialog on the release of **any** caption
+button it had tracked, and it had only ever tracked the close button. Once the
+icon joined the tracked buttons, every icon click ended as a close. The
+release now closes only when the tracked hit is `HTCLOSE`. After that, the chain
+reads the way Win98's does: `WM_NCLBUTTONDOWN(HTSYSMENU)`, then
+`SC_MOUSEMENU`, then the system menu under the icon. Picking Close from it sends
+`WM_SYSCOMMAND`, which the dialog turns into Cancel. The trace stays in the tree: `--trace-user`
+in the fork's runner, and `localStorage["yore.wine.userTrace"]="1"` in pc,
+which turns on both halves in the guest worker's console.
+
+![PuTTY on main: no caption icon, and the Wine glyph on its taskbar button](assets/wine-assembly-catches-up/putty-icon-before.png)
+
+![PuTTY now: its icon in the caption and on the taskbar button, and the system menu the icon opens](assets/wine-assembly-catches-up/putty-icon-sysmenu.png)
+
+The taskbar button followed. Win98's taskbar shows the same icon, so the engine
+exports `window_shell_icon(hwnd)`. That is the same lookup without the caption's
+style rules. The worker rasterizes the icon with the `icon_rasterize_rgba` the
+tray icon already used and posts it beside the title. The obvious next step
+was blocked, and rightly so. The app code that receives the pixels may not
+touch the DOM, and the helper that turns pixels into a data URL lives in
+private platform code. The only existing route was a ledgered exception, and
+that ledger only shrinks. So the icon crosses as a closed value instead:
+`Window.setIconPixels(pixels)`, and a `pixels` form of the glyph spec. Each
+renderer realizes it its own way. The DOM renderer encodes a cached data URL,
+and the Skia renderer builds the image straight from RGBA with CanvasKit's
+`MakeImage`, because it has no DOM at all. The Window's title and icon getters
+became reactive, so a program that retitles its window or gives it a new
+icon reaches its button at once, not at the next window-list event.
+
 ## What's left
 
 Honest gaps, written into `SOURCE.md`. Notepad's edit loses its initial focus
@@ -645,9 +706,10 @@ Captions draw in regular weight where Win98's are bold. PuTTY's "Basic
 options" header static and the tree's dotted lines are missing. UDP doesn't
 leave the virtual LAN. Created fonts ignore `lfUnderline`.
 `TrackPopupMenu(TPM_RETURNCMD)` still returns no selection, because there is
-no nested menu loop. Captions draw no icon, so a system menu can only be
-opened from a maximized MDI child's icon on the frame's bar, not from a title
-bar or with Alt+Space. HWND lookups still scan the window table (up to the
+no nested menu loop. A window with no icon of its own shows none, because
+stock icons carry no pixels, so there is no default application icon.
+Alt+Space doesn't open the system menu, and double-clicking the caption icon
+doesn't close the window. HWND lookups still scan the window table (up to the
 high-water mark), and a thread's HWND range is a lifetime budget, because
 handles are never reused.
 
@@ -705,6 +767,13 @@ handles are never reused.
   mIRC's recursive walk of its menu bar on every `WM_INITMENUPOPUP` was the
   test that caught the open-popup bug. No unit test had thought to open a
   popup on the same window while asking about its bar.
+- **On the third plausible cause, build the instrument.** Two real bugs were
+  fixed and the click still did nothing. A trace across the renderer and USER
+  named the third in one run: a close, not a dropped press. Leave the trace
+  in the tree so the next "nothing happens" costs one run too.
+- **A gate that blocks the easy route usually knows the right one.** The
+  layering rule refused a data URL in app code. The closed pixels value it
+  forced is also the only form a DOM-free renderer can draw.
 - **Choose seams the upstream design already has.** Rebuilding the old
   socket-import bridge on the new code would have fought the virtual LAN.
   One optional hook in it gave pc real internet access with less code than

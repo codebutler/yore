@@ -25,7 +25,13 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Browser realization is isolated to platform capabilities; this app-side
 // shell carries only semantic toolkit values and closed worker messages.
 
-import { Canvas, Surface, type Box, type Window } from "../../sdk/gui/toolkit.ts";
+import {
+  Canvas,
+  Surface,
+  type Box,
+  type CanvasPixels,
+  type Window,
+} from "../../sdk/gui/toolkit.ts";
 import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";
 import { openExternal } from "../../sdk/platform/external-navigation.ts";
@@ -65,7 +71,12 @@ import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
 import { getIdentitySync } from "../../sdk/system/neighbors/identity.ts";
 import { buildGuestFrame } from "./view.ts";
 import * as tray from "../../sdk/system/tray.ts";
-import { wineCursorDebug, wineFocusDebug, type WineDecorations } from "./settings.ts";
+import {
+  wineCursorDebug,
+  wineFocusDebug,
+  wineUserTrace,
+  type WineDecorations,
+} from "./settings.ts";
 import {
   CURSOR_TOKENS,
   VENDOR_BASE,
@@ -177,6 +188,8 @@ interface ShellView {
   host: Box | null;
   window: Window | null;
   setTitle: (t: string) => void;
+  /** The guest window's own icon, buffered like `title` (null: the app's glyph). */
+  icon: CanvasPixels | null;
   lastW: number;
   lastH: number;
   lastX: number;
@@ -434,6 +447,7 @@ export function createWineWorkerDriver(
     view.unwire = wireViewInput(view);
     cb.onAdopted();
     view.setTitle(view.title || exeName);
+    view.window?.setIconPixels(view.icon);
     // Native: strip Yore's own frame (background/border/shadow) so only the
     // guest's Win98 decoration shows.
     view.window?.appearance({ clientDecorated: native });
@@ -470,6 +484,7 @@ export function createWineWorkerDriver(
         // task button. Managed: it is the visible Yore titlebar too.
         window.title(view.title || exeName);
         view.setTitle = (t) => window.title(t);
+        window.setIconPixels(view.icon);
         const frame = buildGuestFrame(window, native);
         {
           const hostBox = frame.host;
@@ -520,6 +535,7 @@ export function createWineWorkerDriver(
       host: null,
       window: null,
       setTitle: () => {},
+      icon: null,
       lastW: m.w,
       lastH: m.h,
       lastX: m.x,
@@ -1078,6 +1094,17 @@ export function createWineWorkerDriver(
         }
         break;
       }
+      case "view-icon": {
+        // The task button shows the guest window's own icon, as Win98's does.
+        const v = views.get(m.hwnd);
+        if (v) {
+          v.icon = m.rgba
+            ? { width: m.width, height: m.height, data: new Uint8ClampedArray(m.rgba) }
+            : null;
+          v.window?.setIconPixels(v.icon);
+        }
+        break;
+      }
       case "view-position": {
         const v = views.get(m.hwnd);
         if (v) {
@@ -1284,6 +1311,7 @@ export function createWineWorkerDriver(
         // Opt-in guest/host API tracing: localStorage["yore.wine.verbose"]="1"
         verbose: readLocalStorage("yore.wine.verbose") === "1",
         cursorDebug,
+        userTrace: wineUserTrace(),
       };
       // Transfer the exe + sibling payloads instead of cloning (a game folder
       // can be 100+ MB). Dedupe buffers — siblings may share one — and skip

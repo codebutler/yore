@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `f9fa919a4e501a28886481d099697c7c046d3834` (2026-09-26).
+- **Vendored snapshot:** fork commit `565a119651cf9406f15426437bbf208b8040c655` (2026-09-26).
 - **Upstream base:** the fork's `main` merges upstream at `00a89bcf`
   (2026-09-21, "feat(vlan): the page address is the room's invite link").
 
@@ -207,6 +207,23 @@ and each verified with the fork's runner:
   its bar from WM_INITMENUPOPUP with the system menu open. GetMenuState now
   answers for CreatePopupMenu menus.
 - DefWindowProc keeps WM_SETICON's icons and answers WM_GETICON.
+- Captions show the window's small icon (WM_SETICON small, then big, then its
+  class's hIcon; none for a tool window or one without WS_SYSMENU), placed as
+  on a Windows 98 capture of PuTTY. The icon is HTSYSMENU: a press opens the
+  system menu under it (SC_MOUSEMENU), and its picks are WM_SYSCOMMAND.
+- The built-in dialog procedure shares DefWindowProc's defaults for
+  WM_NCLBUTTONDOWN, WM_SYSCOMMAND and WM_SETICON/WM_GETICON, and WM_CLOSE
+  presses Cancel, so PuTTY's system menu Close closes it.
+- The renderer closed a dialog on the release of ANY caption button; it now
+  closes only on the close button's (the icon click closed PuTTY's dialog).
+- `window_shell_icon(hwnd)` gives a host the icon Win98's taskbar would show;
+  pc's worker rasterizes it (`icon_rasterize_rgba`) for the window's taskbar
+  button (`view-icon` → `Window.setIconPixels`).
+- A USER trace: `set_user_trace(mask)` narrates non-client presses and
+  system commands (1) and menus (2) through the `user_trace` host import. In
+  pc, `localStorage["yore.wine.userTrace"]="1"` turns it on together with the
+  renderer's input-routing trace (`[wine-input]`), in the guest worker's
+  console.
 
 ## Known gaps
 
@@ -222,9 +239,11 @@ and each verified with the fork's runner:
   underlined).
 - `TrackPopupMenu(TPM_RETURNCMD)` returns no selection: there is no nested
   menu loop.
-- Captions draw no icon, so a system menu cannot be opened from a title bar
-  or with Alt+Space; a maximized MDI child's, on the frame's menu bar, is the
-  one way to reach one.
+- A window with no icon of its own shows none (in its caption or on its
+  taskbar button, which keeps the Wine glyph): stock icons such as
+  IDI_APPLICATION carry no pixels, so there is no default application icon.
+- Alt+Space does not open the system menu, and double-clicking the caption
+  icon does not close the window.
 - Every HWND lookup still scans the window table, up to the high-water mark;
   Windows encodes the slot in the handle. Doing the same means handing out
   HWNDs from the table rather than from per-thread ranges, which the JS host

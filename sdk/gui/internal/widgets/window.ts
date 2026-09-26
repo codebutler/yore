@@ -35,6 +35,7 @@ import type {
   WindowFrameTitleEdit,
 } from "../../../platform/renderer/window-frame-contract.ts";
 import type { Rect } from "../../../platform/renderer/types.ts";
+import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
 import { WindowBody } from "./window-body.ts";
 import { windowColor, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
@@ -93,7 +94,11 @@ export class Window extends WindowBody {
   #groupLead: boolean;
   #icon: string | null = null;
   #iconImage: string | null = null;
+  #iconPixels: CanvasPixels | null = null;
   #taskLabel: string | null = null;
+  // Bumped when the title or an icon changes, so a reader in an effect (a
+  // taskbar button) follows them.
+  readonly #presentation = signal(0);
   readonly #frameStateTick = signal(0);
   #frameStatePublication = 0;
   #lifecyclePublication = 0;
@@ -178,7 +183,10 @@ export class Window extends WindowBody {
 
   /** Sets the title in the window's titlebar (null: its name). */
   title(value: string | null): this {
-    if (value !== null) this.#label = value;
+    if (value !== null && value !== this.#label) {
+      this.#label = value;
+      this.#presentation.set(this.#presentation.get() + 1);
+    }
     // Before it is shown the title waits for the frame (show() carries it).
     if (this.#frame.lifecycle !== "detached") this.#command({ type: "set-title", title: value });
     return this;
@@ -217,6 +225,7 @@ export class Window extends WindowBody {
   }
 
   label(): string {
+    this.#presentation.get();
     return this.#label;
   }
 
@@ -254,14 +263,23 @@ export class Window extends WindowBody {
   }
 
   icon(): string | null {
+    this.#presentation.get();
     return this.#icon;
   }
 
   iconImage(): string | null {
+    this.#presentation.get();
     return this.#iconImage;
   }
 
+  /** The window's own icon as pixels, when a program supplied one. */
+  iconPixels(): CanvasPixels | null {
+    this.#presentation.get();
+    return this.#iconPixels;
+  }
+
   taskLabel(): string | null {
+    this.#presentation.get();
     return this.#taskLabel;
   }
 
@@ -403,7 +421,15 @@ export class Window extends WindowBody {
     if (appearance.groupLead !== undefined) this.#groupLead = appearance.groupLead;
     if (appearance.icon !== undefined) this.#icon = appearance.icon;
     if (appearance.iconImage !== undefined) this.#iconImage = appearance.iconImage;
+    if (appearance.iconPixels !== undefined) this.#iconPixels = appearance.iconPixels;
     if (appearance.taskLabel !== undefined) this.#taskLabel = appearance.taskLabel;
+    if (
+      appearance.icon !== undefined ||
+      appearance.iconImage !== undefined ||
+      appearance.iconPixels !== undefined ||
+      appearance.taskLabel !== undefined
+    )
+      this.#presentation.set(this.#presentation.get() + 1);
     this.#command({ type: "set-appearance", appearance });
     return this;
   }
@@ -414,6 +440,11 @@ export class Window extends WindowBody {
 
   setIconImage(imageUrl: string | null | undefined): this {
     return this.appearance({ iconImage: imageUrl ?? null });
+  }
+
+  /** Show these pixels as the window's icon (its taskbar button); null restores the app's. */
+  setIconPixels(pixels: CanvasPixels | null): this {
+    return this.appearance({ iconPixels: pixels });
   }
 
   setTaskLabel(label: string | null): this {

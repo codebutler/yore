@@ -34,6 +34,14 @@ else in this area, and both were learned the expensive way (PR #802):
   Rich tracing already exists — `--trace-api`, `--trace-gdi`, `--trace-dc`,
   `--trace-host=`, `--count=`, `--break-api=` — **use it before adding any
   `console.log`**.
+- **In the browser, `localStorage["yore.wine.userTrace"]="1"`** (or a
+  category mask: 1 = non-client presses and system commands, 2 = menus) turns
+  on the same two traces as the runner's `--trace-input` + `--trace-user`:
+  `[wine-input]` lines for the renderer's routing of each press and
+  `[user-trace]` lines for USER's handling of it. They log from the guest
+  worker, so read them in DevTools with the worker's context selected (or
+  attach over CDP with auto-attach to workers; agent-browser's `console`
+  only shows the page). Reach for it on "I clicked it and nothing happened".
 
 ## NO app-specific hacks — the hard rule
 

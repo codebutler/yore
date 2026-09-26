@@ -37,6 +37,20 @@ export function wineCursorDebug(): boolean {
   return readLocalStorage("yore.wine.cursorDebug") === "1";
 }
 
+// localStorage["yore.wine.userTrace"] = "1" (or a category mask) → narrate a
+// press from the renderer's routing decision ([wine-input] lines: which
+// window, which branch, which hit code) through USER inside the engine
+// ([user-trace] lines: non-client presses and system commands = 1, menus = 2).
+// For "I clicked it and nothing happened": the two halves meet where the
+// renderer hands the press to WAT.
+export function wineUserTrace(): number {
+  const raw = readLocalStorage("yore.wine.userTrace");
+  if (!raw || raw === "0") return 0;
+  if (raw === "1") return 0xffffffff;
+  const mask = Number(raw);
+  return Number.isFinite(mask) ? mask >>> 0 : 0xffffffff;
+}
+
 // localStorage["yore.wine.focusDebug"] = "1" → narrate host-focus edges
 // ([wine-focus] lines) when the Wine group loses/gains Yore activation.
 export function wineFocusDebug(): boolean {

@@ -66,7 +66,7 @@ import {
 } from "./layout-contract.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { scrollAlignmentDelta } from "./scroll-alignment.ts";
-import { SkiaImages, type SkiaImageResult } from "./skia-images.ts";
+import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, type ThemePalette } from "./skia-painter.ts";
 
@@ -172,7 +172,7 @@ export class SkiaTree {
   readonly painter: SkiaPainter;
   readonly images: SkiaImages;
   readonly scrollOffsets = new Map<WidgetId, { left: number; top: number }>();
-  readonly imageSources = new Map<WidgetId, string>();
+  readonly imageSources = new Map<WidgetId, SkiaImageSource>();
   readonly imageJobs = new Map<WidgetId, Promise<SkiaImageResult>>();
   readonly progressStarts = new Map<WidgetId, number>();
   progressReducedMotion: boolean | undefined;

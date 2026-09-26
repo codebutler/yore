@@ -86,6 +86,8 @@ function titleFor(win: Window) {
 function glyphForWindow(win: Window): GlyphSpec | null {
   const iconImg = win.iconImage();
   if (iconImg) return { avatarImg: iconImg };
+  const pixels = win.iconPixels();
+  if (pixels) return { pixels };
   const icon = win.icon();
   return (icon && glyphFromName(icon)) || glyphForApp(win.app() ?? "");
 }
@@ -199,6 +201,14 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
   glyph.own(
     effect(() => {
       glyph.spec(model.glyph.get());
+    }),
+  );
+  // A program retitling its window, or giving it a new icon, reaches its
+  // button at once: the Window's title and icon getters are reactive.
+  glyph.own(
+    effect(() => {
+      model.title.set(titleFor(model.win));
+      model.glyph.set(glyphForWindow(model.win));
     }),
   );
   const button = new Box()

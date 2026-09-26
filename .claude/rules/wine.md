@@ -35,7 +35,9 @@ else in this area, and both were learned the expensive way (PR #802):
   `--trace-host=`, `--count=`, `--break-api=` — **use it before adding any
   `console.log`**.
 - **In the browser, `localStorage["yore.wine.userTrace"]="1"`** (or a
-  category mask: 1 = non-client presses and system commands, 2 = menus) turns
+  category mask: 1 = non-client presses, system commands and window icons
+  set, 2 = menus, 4 = every window-icon lookup, 8 = a canary on the class-slot
+  table right after the paint scratch ring) turns
   on the same two traces as the runner's `--trace-input` + `--trace-user`:
   `[wine-input]` lines for the renderer's routing of each press and
   `[user-trace]` lines for USER's handling of it. They log from the guest

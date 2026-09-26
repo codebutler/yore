@@ -234,6 +234,17 @@ and each verified with the fork's runner:
 - `lfUnderline` draws a line under every glyph on the cell's row ascent + 1,
   where a Windows 98 capture of mIRC's About link puts it; `lfUnderline` and
   `lfStrikeOut` reach GetObject's LOGFONT and TEXTMETRIC.
+- A caption double-click maximizes (or restores) a window that has a
+  Maximize box: USER's double-click rule for caption presses
+  (`nc_caption_press`), then `WM_NCLBUTTONDBLCLK(HTCAPTION)`.
+- Two message probes wrote a whole 28-byte `MSG` into 16-byte paint scratch
+  RECTs. `MsgWaitForMultipleObjects` peeked the posted queue that way, and
+  the modal dialog pump read due timers that way, so the ring's last slot
+  spilled into `WND_CLASS_SLOT_TABLE`: mIRC's frame (window 0) came back from
+  its About box with another class, and so another class's icon. The timer
+  probe beside it handed a WASM address to a function that writes through
+  guest addresses, so its `MSG` landed somewhere else entirely. The probes
+  pass no buffer now, and the pump has a 28-byte `MSG` of its own.
 - A USER trace: `set_user_trace(mask)` narrates non-client presses and
   system commands (1) and menus (2) through the `user_trace` host import. In
   pc, `localStorage["yore.wine.userTrace"]="1"` turns it on together with the
@@ -255,7 +266,6 @@ and each verified with the fork's runner:
 - Stock icons (`LoadIcon(NULL, IDI_*)`) carry no pixels: a window with no
   icon of its own shows none (in its caption or on its taskbar button, which
   keeps the Wine glyph), and MessageBox draws no icon at all.
-- A caption double-click does not maximize or restore the window.
 - Every HWND lookup still scans the window table, up to the high-water mark;
   Windows encodes the slot in the handle. Doing the same means handing out
   HWNDs from the table rather than from per-thread ranges, which the JS host

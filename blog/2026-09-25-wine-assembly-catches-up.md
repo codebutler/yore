@@ -710,7 +710,8 @@ engine's open-menu press handler now checks whether the press is on the icon of
 the window whose system menu is open. If it came within the double-click time
 of the press that opened the menu, it posts the double-click. A caption
 double-click became the same kind of message: USER's 500 ms and 4×4 box rule,
-then `SC_MAXIMIZE` or `SC_RESTORE` for a window that has a Maximize box.
+then `SC_MAXIMIZE` or `SC_RESTORE` for a window that has a Maximize box. That
+one led somewhere else entirely, below.
 
 Alt+Space looked finished on the first try and did nothing in the browser.
 The new trace answered it in one run: the renderer saw `key 32` with its own
@@ -742,6 +743,46 @@ the DIB's pixels at the bitmap's guest address, but DIB pixels live in their own
 backing region. Every read came back as nothing, and "bold ink equals the regular
 ink overstruck" is true when both are empty. The test now asserts that the
 regular glyph drew ink before comparing anything, and reads the right memory.
+
+## An icon that changed when a dialog closed
+
+The caption double-click went in last, and the first test of it turned up
+something much older. mIRC's Status window maximized into the frame exactly as
+it should. But the frame's own caption icon was gone, and the taskbar button,
+which now reads that icon, fell back to the Wine glyph. The obvious theory was
+that mIRC hands the frame a new icon when a child maximizes and we can't draw
+it. The trace said otherwise: the only `WM_SETICON`s went to the Status
+window, and there was no `SetClassLong` at all.
+
+So the window-icon lookup got a trace of its own, printing the icon and the
+class slot every time it answered. The frame's class slot was 0, the colored
+mIRC logo, until the About box closed. Then it read 0x0b and a different icon,
+and the dead dialog read slot 0. Nothing in the code moves a window's class.
+Something was writing on the table. The table sits directly after the paint
+scratch ring: sixteen 16-byte RECTs that helpers borrow for a moment, next to
+a comment warning never to pass one to a full `MSG` writer, because a `MSG` is
+28 bytes.
+
+`MsgWaitForMultipleObjects` did exactly that. It checked for a posted message
+by reading it into a scratch slot, and the read writes the time and cursor
+position too. Whenever the ring's last slot was the one taken, twelve bytes
+went into the class slots of windows 0 to 11. mIRC's message loop lives in
+that call, so this happened constantly. Passing no buffer, which the function
+already supports as "is anything there?", fixed the first symptom and not the
+second: the frame still changed class, now to an empty one.
+
+The second writer was found by a canary rather than by reading. Trace
+category 8 compares window 0's class-slot byte at every API entry. The values
+it logged climbed like a clock (0x854, 0xbdb, 0x4a0f): `MSG.time`. The modal
+dialog pump, which runs while the About box is up, read due timers into a
+scratch slot. The timer probe next to the queue probe was a third problem of
+its own. It passed the slot's WASM address to a function that writes through
+guest addresses, so its `MSG` went somewhere unrelated. The probes now pass
+nothing, and the pump reads into a 28-byte buffer of its own. The regression
+test checks the bytes past the ring, and where the misaddressed write used to
+land, not the table that happened to follow the ring. The first version of it
+checked the table, and a new region placed between the two made it pass
+without the fix.
 
 ## What's left
 
@@ -815,6 +856,13 @@ handles are never reused.
   fixed and the click still did nothing. A trace across the renderer and USER
   named the third in one run: a close, not a dropped press. Leave the trace
   in the tree so the next "nothing happens" costs one run too.
+- **A value that changes when nothing should change it is memory
+  corruption until proven otherwise.** Look at what sits next to it in
+  memory before looking at the code that owns it. The warning comment was
+  already there.
+- **Test the invariant, not the victim.** "The class table survives" stopped
+  failing when an unrelated region moved between the ring and the table.
+  "Nothing is written past the ring" doesn't depend on the layout.
 - **Guard a comparison test against empty input.** "Bold is regular
   overstruck" held for two blank bitmaps. Assert that the baseline drew
   something before comparing anything to it.

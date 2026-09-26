@@ -3,15 +3,6 @@
 // Wrench Object Model and the code editor's completions read. Pure.
 
 import { EVENT_VALUES } from "./events.ts";
-import { Program, Screen } from "./library.ts";
 import { Menu } from "./menu.ts";
-import { PrintDocument, Printer } from "./printer.ts";
 
-export const WRENCH_DESCRIPTORS = [
-  ...EVENT_VALUES,
-  Menu,
-  Program,
-  Screen,
-  PrintDocument,
-  Printer,
-] as const;
+export const WRENCH_DESCRIPTORS = [...EVENT_VALUES, Menu] as const;

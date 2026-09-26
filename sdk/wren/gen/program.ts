@@ -35,9 +35,10 @@
 // own file's (module-path.ts), whether or not that file is tagged.
 //
 // Caller context: a parameter, or a field of an options parameter, typed
-// `Window` (the semantic sdk/gui window; a `DialogParent` union counts) or
-// `AbortSignal` never crosses the wire. The binding context supplies it:
-// the calling program's window and its lifetime (bindings/define.ts Caller).
+// `Window` (the semantic sdk/gui window; a `DialogParent` union counts),
+// `AbortSignal` or `Program` (sdk/system/program) never crosses the wire. The
+// binding context supplies it: the calling program's window, its lifetime
+// and the program itself (bindings/define.ts Caller).
 
 import ts from "typescript-api";
 import type {
@@ -279,6 +280,8 @@ export function readProgram(
       if (sym?.name === "Window" && file?.startsWith("sdk/gui/")) return "window";
       if (sym?.name === "AbortSignal" && file && /typescript|lib\./.test(file)) return "signal";
       if (sym?.name === "AbortSignal" && file?.includes("node_modules")) return "signal";
+      if (sym?.name === "Program" && file === "sdk/system/program/internal/program.ts")
+        return "program";
     }
     return null;
   }
@@ -403,7 +406,7 @@ export function readProgram(
     if (isBytes(type)) return { k: "bytes", native: "Uint8Array" };
     if (contextOf(type))
       return fail(
-        "a Window or AbortSignal is supplied by the caller: it can only be a parameter or an options field.",
+        "a Window, AbortSignal or Program is supplied by the caller: it can only be a parameter or an options field.",
       );
     const calls = type.getCallSignatures();
     if (calls.length) {
@@ -442,7 +445,7 @@ export function readProgram(
     if (!rec) return null;
     if (rec.context.length)
       return fail(
-        "caller-supplied fields (Window, AbortSignal) belong in a top-level options parameter.",
+        "caller-supplied fields (Window, AbortSignal, Program) belong in a top-level options parameter.",
       );
     return { k: "record", fields: rec.fields };
   }
@@ -1657,9 +1660,14 @@ export function readProgram(
     let service: ServiceIR | null = null;
     // A module that exports only classes forms no service class, unless one
     // of its classes takes the name (its JSDoc is then that class's overview).
+    // A class the module re-exports from internal/ counts: it is this
+    // module's class (classHome), and its name is claimed where it is declared.
     const namesClass = [...classes.values()].some((c) => c.file === file && c.name === serviceName);
-    if (functions.length || constants.length || namesClass) {
-      claimName(serviceName, file);
+    const homesClass = [...classes.values()].some(
+      (c) => c.file !== file && classHome.get(c) === file && c.name === serviceName,
+    );
+    if (functions.length || constants.length || namesClass || homesClass) {
+      if (!homesClass) claimName(serviceName, file);
       service = {
         name: serviceName,
         functions,

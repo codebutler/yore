@@ -258,6 +258,11 @@ export function create() {
     const created: ScribeEntry = {
       win: mountedWin,
       callerWindow: mountedWin,
+      // The script's name and folder follow a rename (entry.path does).
+      program: {
+        title: () => created.path.slice(created.path.lastIndexOf("/") + 1).replace(/\.wren$/, ""),
+        path: () => created.path.slice(0, created.path.lastIndexOf("/")),
+      },
       view,
       id,
       path: entryStat.path!,

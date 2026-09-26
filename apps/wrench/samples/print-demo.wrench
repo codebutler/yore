@@ -68,12 +68,14 @@ forms:
     menus: []
     code: |
       import "gui/form" for Form
+      import "gui/printer" for Printer, PrintDocument
       import "std/font" for Font
 
       class Form1 is Form {
-        // this.printForm() prints the form as it looks right now.
+        // this.print() prints the form as it looks right now, on the page
+        // Print Setup chose.
         printFormButton_Click() {
-          this.printForm()
+          this.print()
           status.text = "Sent the form to the printer."
         }
 

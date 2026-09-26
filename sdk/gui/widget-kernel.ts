@@ -1571,12 +1571,33 @@ export class WidgetNode {
    *  where it already stands, so what prints is what the widget shows —
    *  including a field's current value and a list that scrolled past its
    *  window. The live UI is untouched: the masking rules exist only inside
-   *  `@media print`. */
+   *  `@media print`. What `options` leaves out comes from the widget's
+   *  window: its page setup, and its title for the page header.
+   *
+   *  @example
+   *  ```wren
+   *  import "gui/toolkit" for Label
+   *  var sheet = Label.new("Invoice")
+   *  if (false) sheet.print({"orientation": "landscape", "margin": "narrow"})
+   *  ```
+   */
   print(options: PrintOptions = {}): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
-    this._root.command({ type: "print", id: this.id, options });
+    // The nearest ancestor's defaults win over farther ones; `options` over all.
+    const merged: PrintOptions = { ...this.inheritedPrintDefaults(), ...options };
+    this._root.command({ type: "print", id: this.id, options: merged });
     return this;
+  }
+
+  private inheritedPrintDefaults(): PrintOptions {
+    return { ...this.parent?.inheritedPrintDefaults(), ...this.printDefaults() };
+  }
+
+  /** What a print of this widget or one inside it starts from, before its
+   *  own options (a Window's page setup and title). */
+  protected printDefaults(): PrintOptions {
+    return {};
   }
 
   protected invokeRenderer(command: RenderCommand): RenderResult {

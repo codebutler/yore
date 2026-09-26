@@ -66,8 +66,7 @@ describe("Wren section", () => {
     const wrench = kids("grp:wren:model:wrench");
     expect(wrench.map((c) => c.label)).toEqual(["Overview", "Controls", "Menus", "Library"]);
     const library = wrench.find((c) => c.label === "Library")!.children!.map((c) => c.label);
-    for (const cls of ["Printer", "PrintDocument", "Program", "Screen", "Event", "DragEvent"])
-      expect(library).toContain(cls);
+    expect(library).toEqual(["Event", "DragEvent"]);
   });
 
   test("every Wren page renders, fully documented", async () => {
@@ -99,8 +98,8 @@ describe("Wren section", () => {
     expect(button).toContain("`button1_MouseDown(e)`");
     expect(button).toContain("| `Button.new()` |");
     expect(button).toContain("| Property | Description |");
-    const printer = await load("wren:model:wrench:Printer");
-    expect(printer).toContain("`Printer.print(doc, options)`");
+    const menu = await load("wren:model:wrench:Menu");
+    expect(menu).toContain("`FileOpen_Click(e)`");
   });
 
   test("App Classes links every scriptable app to the Scripting Reference", async () => {
@@ -114,7 +113,7 @@ describe("Wren section", () => {
     const find = (q: string) => filterIndexEntries(entries, q);
     expect(find("interpolation").map((e) => e.value)).toContain("wren:guide:strings");
     expect(find("Fiber.yield").map((e) => e.value)).toContain("wren:core:Fiber");
-    expect(find("PrintDocument").map((e) => e.value)).toContain("wren:model:wrench:PrintDocument");
+    expect(find("DragEvent").map((e) => e.value)).toContain("wren:model:wrench:DragEvent");
     expect(find("abs (Num)").map((e) => e.value)).toEqual(["wren:core:Num"]);
     // Titles several pages share name their section.
     expect(find("Overview (Wrench Object Model)").map((e) => e.value)).toEqual([
@@ -132,12 +131,12 @@ describe("Wren section", () => {
     const hits = async (q: string) => (await search.search(q)).map((h) => h.value);
     expect(await hits("interpolation")).toContain("wren:guide:strings");
     expect((await hits("Fiber"))[0]).toBe("wren:core:Fiber");
-    expect(await hits("PrintDocument")).toContain("wren:model:wrench:PrintDocument");
+    expect(await hits("DragEvent")).toContain("wren:model:wrench:DragEvent");
   });
 
   test("class names cross-link inside the section", () => {
     const links = wren.linkMap();
     expect(links.get("Fiber")).toBe("wren:core:Fiber");
-    expect(links.get("Printer")).toBe("wren:model:wrench:Printer");
+    expect(links.get("DragEvent")).toBe("wren:model:wrench:DragEvent");
   });
 });

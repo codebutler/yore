@@ -356,14 +356,14 @@ System.print([Color.red, Color.rgb(255, 128.4, -3), Color.accent].join(","))`),
   });
 });
 
-describe("M1.13: PrintDocument, Printer.print and printForm (real VM)", () => {
+describe("M1.13: PrintDocument, Printer.print and this.print() (real VM)", () => {
   test("a document is built line by line, each line keeping its Font", async () => {
     const run = await startTestRun(
       project(`import "gui/form" for Form
 class Form1 is Form {}`),
     );
-    expect(
-      await run.vm.interpret(`import "std/font" for Font
+    const rc = await run.vm.interpret(`import "std/font" for Font
+import "gui/printer" for Printer, PrintDocument
 var doc = PrintDocument.new()
 doc.font = Font.new("", 20).withBold(true)
 doc.line("Invoice")
@@ -375,8 +375,8 @@ doc.pageBreak()
 doc.font = Font.new("code", 14)
 doc.line("page two\nand three")
 System.print([doc.pageCount, doc.font])
-Printer.print(doc, {"orientation": "landscape"})`),
-    ).toBe(0);
+Printer.print(doc, {"orientation": "landscape"})`);
+    expect([rc, run.vm.errors()]).toEqual([0, []]);
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("1\n[2, code 14px]\n");
     const sent = run.printed;
@@ -386,8 +386,8 @@ Printer.print(doc, {"orientation": "landscape"})`),
       ["Invoice", "12", ""],
       ["page two", "and three"],
     ]);
-    expect(sent[0]!.pages[0]![0]!.font).toMatchObject({ fontBold: true, fontSize: 20 });
-    expect(sent[0]!.pages[1]![0]!.font.fontName).toBe("code");
+    expect(sent[0]!.pages[0]![0]!.font).toMatchObject({ bold: true, size: 20 });
+    expect(sent[0]!.pages[1]![0]!.font.name).toBe("code");
     run.vm.dispose();
   });
 
@@ -396,10 +396,11 @@ Printer.print(doc, {"orientation": "landscape"})`),
       project(`import "gui/form" for Form
 class Form1 is Form {}`),
     );
-    expect(await run.vm.interpret(`PrintDocument.new().font = "big"`)).toBe(2);
-    expect(await run.vm.interpret(`Printer.print("not a document")`)).toBe(2);
+    const printer = `import "gui/printer" for Printer, PrintDocument\n`;
+    expect(await run.vm.interpret(`${printer}PrintDocument.new().font = "big"`)).toBe(2);
+    expect(await run.vm.interpret(`${printer}Printer.print("not a document")`)).toBe(2);
     const doc = `import "std/font" for Font
-var d = PrintDocument.new()
+${printer}var d = PrintDocument.new()
 d.font = Font.new("Arial", 12)
 d.line("x")
 Printer.print(d)`;
@@ -411,13 +412,14 @@ Printer.print(d)`;
     run.vm.dispose();
   });
 
-  test("this.printForm() reaches the host as a form method", async () => {
+  test("this.print() prints the form on its window's page setup and title", async () => {
     const run = await startTestRun(
       project(`import "gui/form" for Form
 class Form1 is Form {}`),
     );
-    expect(await run.vm.interpret(`Forms.Form1.printForm()`)).toBe(0);
-    expect(run.calls).toEqual([["f_1", "printForm", []]]);
+    expect(await run.vm.interpret(`Forms.Form1.print({"margin": "narrow"})`)).toBe(0);
+    expect(run.vm.errors()).toEqual([]);
+    expect(run.printedForms()).toEqual([["f_1", { title: "Form1", margin: "narrow" }]]);
     run.vm.dispose();
   });
 });

@@ -236,6 +236,11 @@ export type VMOptions = {
    *  beside the stdlib's own. A module compiles the first time it is
    *  imported; its frames are its own module's, never the caller's. */
   modules?: Readonly<Record<string, string>>;
+  /** With `stdlib`: the program this VM runs, as `Program` answers for it
+   *  (its title and folder, read at each call, so a renamed script answers
+   *  with its new name; `Program.end()` disposes the VM). A `hosts` caller
+   *  that names a program of its own wins. */
+  program?: VMProgram;
   write?: (text: string) => void;
   onError?: (type: number, module: string, line: number, message: string) => void;
   /** Fires after a library interpret (Bus dispatch) settles, success or failure. */
@@ -262,6 +267,12 @@ export type VMOptions = {
    *  the stdlib's, so handle ids never collide. `callbacks` delivers the
    *  blocks they call back (see BindContext). */
   hosts?: VMHosts;
+};
+
+/** What a VM's embedder says about the program it runs. */
+export type VMProgram = {
+  readonly title: () => string;
+  readonly path?: () => string;
 };
 
 export type VMHosts = {

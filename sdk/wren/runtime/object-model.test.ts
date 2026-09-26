@@ -23,12 +23,5 @@ test("a control class is its widget's generated class", () => {
 
 test("the prelude's classes are reserved names", () => {
   for (const name of PRELUDE_CLASS_NAMES) expect(RESERVED_NAMES.has(name)).toBe(true);
-  expect(libraryClasses().map((c) => c.name)).toEqual([
-    "Event",
-    "Program",
-    "Printer",
-    "PrintDocument",
-    "Screen",
-    "DragEvent",
-  ]);
+  expect(libraryClasses().map((c) => c.name)).toEqual(["Event", "DragEvent"]);
 });

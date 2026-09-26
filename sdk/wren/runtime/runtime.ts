@@ -91,22 +91,21 @@
 //
 // Every timer the run uses (Time.sleep, Timers.every/after) goes through
 // getProc(info.app), and the run registers a teardown there, so
-// killApp/maybeQuit sweep it even if End never runs. The stdlib's Dialog,
-// Timer and the Printer are the run's own implementations of their
-// descriptors (createVM `hosts`): a Dialog sheets onto the form whose code
-// asked; a timer belongs to the form that made it, stops when it unloads,
-// and ticks through the dispatch queue (or a dialog's loop) like an event.
+// killApp/maybeQuit sweep it even if End never runs. The generated services
+// get the run as their caller (createVM `hosts.caller`): a Dialog sheets onto
+// the form whose code asked, and Printer.print prints from it on the project's
+// Print Setup; a timer belongs to the form that made it, stops when it
+// unloads, and ticks through the dispatch queue (or a dialog's loop) like an
+// event; Program answers for the project.
 
 import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
 import { Label } from "../../gui/toolkit.ts";
-import { viewport } from "../../platform/viewport.ts";
 import { getProc } from "../../system/apps.ts";
 import { presentToolkitWindow } from "../../system/windows/toolkit-app.ts";
 import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-store.ts";
 import { installAuxiliaryTitleMenu } from "../../system/documents.ts";
 import { openMenu } from "../../gui/menu.ts";
 import { createRunMenus, menuHosts, menuMethod, type RunMenu } from "./run-menus.ts";
-import { beep } from "../../system/audio.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
 import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../../system/windows.ts";
@@ -162,13 +161,12 @@ import {
   windowKey,
   type ErrorReport,
 } from "./run-bridge.ts";
-import { DEFAULT_PAGE_SETUP, printerDocument, type PageSetup } from "./print-model.ts";
-import { implement, type Caller, type ClassDesc, type Instance } from "../bindings/define.ts";
+import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
+import { makeProgram } from "../../system/program/internal/program.ts";
+import type { Caller, ClassDesc, Instance } from "../bindings/define.ts";
 import { Form } from "../../gui/form.ts";
 import { WRENCH_DESCRIPTORS } from "./model/index.ts";
-import { Program, Screen } from "./model/library.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
-import { Printer } from "./model/printer.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
 import {
@@ -529,7 +527,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     ...project.forms.map((f) => [f.id, f.doc.code] as const),
     ...project.modules.map((m) => [m.id, m.code] as const),
   ]);
-  // Print Setup's page: this.printForm and Printer.print start from it.
+  // Print Setup's page: every form window's page setup (this.print() and
+  // Printer.print start from it).
   const page: PageSetup = info.page ?? DEFAULT_PAGE_SETUP;
   let runningHandler: string | null = null;
   let applying: Promise<ApplyResult> | null = null;
@@ -627,7 +626,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         // Mounted hidden, so a placed form never flashes at the cascade.
         minimized: true,
       },
-    }).setBodySize(f.doc.form.width, f.doc.form.height);
+    })
+      .setBodySize(f.doc.form.width, f.doc.form.height)
+      .pageSetup(page);
     f.host = host;
     return host;
   }
@@ -1163,38 +1164,23 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (!life) formLifetimes.set(id, (life = new AbortController()));
     return life.signal;
   }
+  // The program Program answers for: the project (a made app's, too).
+  const program = makeProgram({
+    title: info.title ?? project.forms[0]?.doc.form.name ?? "",
+    path: info.path ?? "",
+    // After the host call that asked returns: ending disposes the VM.
+    end: () => void later(0, () => end()),
+  });
   function caller(): Caller {
     return {
       window: dialogParent(),
       signal: current ? formLifetime(current.id) : runLifetime.signal,
+      program,
     };
   }
   /** The form each block handed to the host belongs to (a timer's tick
    *  runs on it): the form whose code handed it over. */
   const blockOwners = new Map<number, string | null>();
-
-  const programHost = implement(Program, {
-    props: {
-      title: { get: () => info.title ?? project.forms[0]?.doc.form.name ?? "" },
-      path: { get: () => info.path ?? "" },
-    },
-    // After this host call returns: ending disposes the VM that asked.
-    end: () => void later(0, () => end()),
-    beep: () => beep(),
-  });
-  const screenHost = implement(Screen, {
-    props: { width: { get: () => viewport().width }, height: { get: () => viewport().height } },
-  });
-
-  const printerHost = implement(Printer, {
-    print: ({ doc, options }) => {
-      const printed = printerDocument(doc, options ?? null, page);
-      // Printed from a showing form's window (the current one first).
-      const host =
-        current?.win && current.view ? current : [...forms.values()].find((f) => f.win && f.view);
-      if (printed) host?.view?.printDocument(printed, { title: `${titleOf(host)} — Printer` });
-    },
-  });
 
   /** Blocks whose call is queued and not yet run: a tick waits once. */
   const blocks = new Set<number>();
@@ -1284,11 +1270,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (!bindings) throw new Error("The run's bindings are not ready.");
       const b = bindings;
       return groupOf(formById(id), name).map((w) => b.ref(w));
-    }),
-    "wrench.printForm": json((id: string) => {
-      const f = formById(id);
-      f.view?.printForm({ title: titleOf(f), ...page });
-      return null;
     }),
     // popup(menu, x?, y?): a Menu (its items) or a List of Menus.
     "wrench.popup": json((id: string, menu: unknown, x: unknown, y: unknown) => {
@@ -2434,7 +2415,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         library: preludeSource(preludeForms(project.forms)),
         methods,
         hosts: {
-          bindings: [printerHost, programHost, screenHost],
+          bindings: [],
           caller,
           classes: WRENCH_DESCRIPTORS.filter((d) => d.kind === "class"),
           instances: {

@@ -29,6 +29,7 @@
 // Pure and DOM-free. A descriptor module must never import its `.host.ts`.
 
 import type { Window } from "../../gui/toolkit.ts";
+import type { Program } from "../../system/program/internal/program.ts";
 import type { ArgsOf, HostOf, Params, WrenType } from "./types.ts";
 
 type Awaitable<T> = T | Promise<T>;
@@ -45,6 +46,8 @@ export interface Caller {
    *  Wrench form whose code made the call unloads): timers stop, event
    *  subscriptions drop. */
   readonly signal: AbortSignal;
+  /** The calling program itself (its title, its folder, ending it). */
+  readonly program: Program;
 }
 
 /** Where a member is answered: the host, the VM (a `wren` body), or only

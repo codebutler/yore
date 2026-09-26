@@ -135,7 +135,6 @@ export const G1_DEFERRED: readonly string[] = [
   "WidgetNode.capturePointer",
   "WidgetNode.releasePointer",
   "WidgetNode.writeClipboard",
-  "WidgetNode.print",
   "WidgetNode.mount",
   // MarkdownView renders styled documents (styled-document.ts): its look
   // and resources are records the generator cannot map yet (a Map, a

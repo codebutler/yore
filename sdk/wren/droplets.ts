@@ -172,6 +172,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
         vm = await createVM({
           thread: "worker",
           stdlib: true,
+          program: { title: () => stem },
           watchdog: {
             ...sheet,
             onNotResponding(control) {

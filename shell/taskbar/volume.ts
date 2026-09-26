@@ -10,13 +10,8 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 
 import { add as addTray, update as updateTray } from "../../sdk/system/tray.ts";
 import type { TrayClickSample } from "../../sdk/system/tray.ts";
-import {
-  getMasterVolume,
-  setMasterVolume,
-  isMuted,
-  setMuted,
-  audioProp,
-} from "../../sdk/system/audio.ts";
+import { getMasterVolume, setMasterVolume, isMuted, setMuted } from "../../sdk/system/audio.ts";
+import { audioProp } from "../../sdk/system/audio/internal/volume.ts";
 
 import { getEdge } from "./edge.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";

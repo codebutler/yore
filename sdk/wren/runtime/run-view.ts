@@ -23,14 +23,12 @@
 
 import {
   Box,
-  PrintHost,
   type Widget,
   accentColor,
   foregroundColor as fg,
   transparentColor,
   windowColor as bgWindow,
   type KeyStrokeSample,
-  type PrintOptions,
   type Window,
 } from "../../gui/toolkit.ts";
 import { colorPaintOf } from "./controls/appearance.ts";
@@ -54,8 +52,6 @@ import {
   type FlowProps,
 } from "./layout.ts";
 import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
-import type { PrinterDoc } from "./print-model.ts";
-import { printerPages } from "./print-view.ts";
 import { pointLabels } from "./label-targets.ts";
 
 export interface RunControl {
@@ -156,10 +152,6 @@ export interface RunView {
   /** bringToFront (0: in front of every control) / sendToBack (1: behind them all). */
   setZ(id: string, position: 0 | 1): void;
   setFormSize(width: number, height: number): void;
-  /** this.printForm(): the client area as it looks now. */
-  printForm(options: PrintOptions): void;
-  /** Printer.endDoc(): print a finished Printer document. */
-  printDocument(doc: PrinterDoc, options: PrintOptions): void;
   /** The form's client area changed size (its window was resized, or code
    *  set Width/Height): the form's anchored controls have followed. */
   onFormResize(fn: (width: number, height: number) => void): void;
@@ -459,10 +451,8 @@ export function buildRunView(doc: FormDoc): RunView {
   // printed itself it would collapse to nothing. The sheet wraps the
   // fixed-size form, so the page gets the form at its own size.
   const sheet = new Box().flexNone().child(form);
-  // The Printer's pages print from here and never show.
-  const printHost = new PrintHost();
   // What a window holds while the form shows: moved as one between windows.
-  const content = new Box().flexCol().fill().children([sheet, printHost]);
+  const content = new Box().flexCol().fill().children([sheet]);
   // The window's client area is the form's: when the user resizes a sizable
   // form's window, the form box follows and its anchored controls with it.
   content.onResize(({ id, width, height }) => {
@@ -691,16 +681,6 @@ export function buildRunView(doc: FormDoc): RunView {
     setFormSize(width, height) {
       form.w(width).h(height);
       window?.setBodySize(width, height);
-    },
-    printForm(options) {
-      sheet.print(options);
-    },
-    printDocument(doc, options) {
-      printHost.printContent(printerPages(doc), {
-        ...options,
-        orientation: doc.orientation,
-        margin: doc.margin,
-      });
     },
     onFormResize(fn) {
       formResized.push(fn);

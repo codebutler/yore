@@ -529,7 +529,7 @@ describe("F5 names and tab order", () => {
   test("a form cannot take the scripting system's app classes when reserved", () => {
     const doc = blankForm();
     expect(() => renameForm(doc, "Mail", new Set(["Mail"]))).toThrow("scripting class");
-    expect(() => renameForm(doc, "Program")).toThrow("already a name");
+    expect(() => renameForm(doc, "Form")).toThrow("already a name");
     expect(renameForm(doc, "Mailer", new Set(["Mail"])).form.name).toBe("Mailer");
     // A control's lowercase name can never be a class: `mail` is fine.
     const one = addControl(doc, "Button", { rect: { x: 0, y: 0 } }).doc;

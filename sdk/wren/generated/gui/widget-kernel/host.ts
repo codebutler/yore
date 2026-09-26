@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { handleClass, opt } from "../../../bindings/marshal.ts";
+import { compact, handleClass, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/widget-kernel.ts";
 import * as D from "./index.ts";
 
@@ -34,6 +34,9 @@ export const membersWidgetNode = (o: M.WidgetNode): ClassImpl<typeof D.WidgetNod
       measure: (_a, _c) => o.measure(),
       scrollIntoView: (a, _c) => {
         o.scrollIntoView(opt(a.block));
+      },
+      print: (a, _c) => {
+        o.print(((r) => ({ ...compact(r) }))(a.options));
       },
       dispose: (_a, _c) => {
         o.dispose();

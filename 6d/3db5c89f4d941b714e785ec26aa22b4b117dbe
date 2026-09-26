@@ -1,0 +1,25 @@
+sdk/wren/runtime/label-targets.test.ts
+  s_1b081864709a96::t_ea406a0cb207ac 1-43
+scripts/e2e/wrench-samples-smoke.mjs
+  s_1b081864709a96::t_ea8c18de9b328f 182-184
+sdk/wren/runtime/runtime.ts
+  s_1b081864709a96::t_9e934100ccbbed 1123-1128
+sdk/wren/runtime/label-targets.ts
+  s_1b081864709a96::t_f12b22d5d10d87 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6d3db5c89f4d941b714e785ec26aa22b4b117dbe",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -17,7 +17,6 @@ import {
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
-  Color,
   colorPaint,
   windowColor as bgWindow,
   signal,
@@ -29,10 +28,10 @@ import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
 import { alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.ts";
-import { createComposer } from "./buzz-window.ts";
+import { applyMessageStyle, createComposer, type ComposerFormat } from "./buzz-window.ts";
 import { clockLabel, containsMentionOf, messageTokens } from "./buzz-model.ts";
 import type { BuzzStore, RoomMsg } from "./store.ts";
-import type { Body } from "../../sdk/net/chat/internal/protocol.ts";
+import { DEFAULT_MESSAGE_COLOR, messageStyleOf } from "../../sdk/net/chat/message.ts";
 
 export interface RoomViewCallbacks {
   onOpenIm: (pubkey: string) => void;
@@ -71,25 +70,17 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
   const bold = signal(false);
   const italic = signal(false);
   const underline = signal(false);
-  const color = signal(Color.hex("#000000"));
-
-  function currentStyle(): Body["style"] {
-    const s: Body["style"] = {};
-    if (bold.get()) s.bold = true;
-    if (italic.get()) s.italic = true;
-    if (underline.get()) s.underline = true;
-    if (!color.get().equals(Color.hex("#000000"))) s.color = color.get().toString();
-    return s;
-  }
+  const color = signal(DEFAULT_MESSAGE_COLOR);
+  const format = (): ComposerFormat => ({
+    bold: bold.get(),
+    italic: italic.get(),
+    underline: underline.get(),
+    color: color.get(),
+  });
 
   const composer = createComposer({
     onSend: () => doSend(),
-    format: () => ({
-      bold: bold.get(),
-      italic: italic.get(),
-      underline: underline.get(),
-      color: color.get(),
-    }),
+    format,
     onColor: (v) => color.set(v),
     mentionCandidates: (frag) => {
       const q = frag.toLowerCase();
@@ -105,10 +96,9 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     const text = composer.getText().trim();
     if (!text) return;
     composer.clear();
-    // sendChatMessage carries the composer's format; store.roomSend handles the
-    // /me + script transform/alias path. Style is applied by rooms.js on echo.
-    void currentStyle();
-    await store.roomSend(slug, text);
+    // The composer's style rides the signed room line exactly as an IM's does;
+    // store.roomSend handles the /me + script transform/alias path.
+    await store.roomSend(slug, text, messageStyleOf(format()));
   }
 
   function memberMenuItems(pubkey: string, _screenName?: string): MenuItem[] {
@@ -194,18 +184,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
         });
       }
       row.child(who);
-      const tx = bodyRun(m.body.text || "", mySelf);
-      const st = m.body.style;
-      if (st) {
-        if (st.bold) tx.weight(700);
-        if (st.italic) tx.italic();
-        if (st.underline) tx.underline();
-        // A peer's colour text: a theme colour paints in this reader's theme;
-        // anything unreadable is ignored rather than trusted.
-        const color = st.color ? Color.parse(st.color) : null;
-        if (color) tx.color(colorPaint(color));
-      }
-      row.child(tx);
+      row.child(applyMessageStyle(bodyRun(m.body.text || "", mySelf), m.body.style));
     }
     row.child(new Span().size(11).color(fg(0.4)).mL(6).text(clockLabel(m.ts)));
     return row;
@@ -293,7 +272,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .bindItalic(italic)
     .bindUnderline(underline)
     .bindForeground(
-      computed(() => (color.get().equals(Color.hex("#000000")) ? fg() : colorPaint(color.get()))),
+      computed(() => (color.get().equals(DEFAULT_MESSAGE_COLOR) ? fg() : colorPaint(color.get()))),
     );
   const sendBtn = new Button().text("Send").onClick(() => void doSend());
   const inputRow = new Box()

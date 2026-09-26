@@ -16,16 +16,19 @@ import {
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
-  Color,
   colorPaint,
   transparentColor as transparent,
   windowColor as bgWindow,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { createComposer } from "./buzz-window.ts";
+import { applyMessageStyle, createComposer, type ComposerFormat } from "./buzz-window.ts";
 import { receiptGlyph, smileyTokens } from "./buzz-model.ts";
 import type { ImMsg, BuzzStore } from "./store.ts";
-import type { Body } from "../../sdk/net/chat/internal/protocol.ts";
+import {
+  DEFAULT_MESSAGE_COLOR,
+  messageStyleOf,
+  type MessageBody,
+} from "../../sdk/net/chat/message.ts";
 
 export interface ImViewCallbacks {
   onWarn: (pubkey: string) => void;
@@ -54,7 +57,7 @@ export function buildImView(window: Window, opts: ImViewOpts): ImViewHandle {
 const receiptColor = (state: string | undefined) =>
   state === "read" ? accent(1) : state === "delivered" ? accent(0.7) : fg(0.4);
 
-function bodySpan(body: Body): Span {
+function bodySpan(body: MessageBody): Span {
   const span = new Span();
   for (const tok of smileyTokens(body.text || "")) {
     if (tok.kind === "smiley") {
@@ -65,15 +68,7 @@ function bodySpan(body: Body): Span {
       span.child(new Span().text(tok.text));
     }
   }
-  const st = body.style;
-  if (st) {
-    if (st.bold) span.weight(700);
-    if (st.italic) span.italic();
-    if (st.underline) span.underline();
-    const color = st.color ? Color.parse(st.color) : null;
-    if (color) span.color(colorPaint(color));
-  }
-  return span;
+  return applyMessageStyle(span, body.style);
 }
 
 interface Internal {
@@ -89,26 +84,18 @@ function imView(window: Window, opts: ImViewOpts): Internal {
   const bold = signal(false);
   const italic = signal(false);
   const underline = signal(false);
-  const color = signal(Color.hex("#000000"));
-
-  function currentStyle(): Body["style"] {
-    const s: Body["style"] = {};
-    if (bold.get()) s.bold = true;
-    if (italic.get()) s.italic = true;
-    if (underline.get()) s.underline = true;
-    if (!color.get().equals(Color.hex("#000000"))) s.color = color.get().toString();
-    return s;
-  }
+  const color = signal(DEFAULT_MESSAGE_COLOR);
+  const format = (): ComposerFormat => ({
+    bold: bold.get(),
+    italic: italic.get(),
+    underline: underline.get(),
+    color: color.get(),
+  });
 
   const composer = createComposer({
     onSend: () => doSend(),
     onTyping: () => void store.sendTyping(pubkey),
-    format: () => ({
-      bold: bold.get(),
-      italic: italic.get(),
-      underline: underline.get(),
-      color: color.get(),
-    }),
+    format,
     onColor: (v) => color.set(v),
     rows: 3,
   });
@@ -117,7 +104,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     const text = composer.getText().trim();
     if (!text) return;
     composer.clear();
-    await store.sendIm(pubkey, text, currentStyle());
+    await store.sendIm(pubkey, text, messageStyleOf(format()));
   }
 
   // ── message log ────────────────────────────────────────────────────────
@@ -247,7 +234,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .bindItalic(italic)
     .bindUnderline(underline)
     .bindForeground(
-      computed(() => (color.get().equals(Color.hex("#000000")) ? fg() : colorPaint(color.get()))),
+      computed(() => (color.get().equals(DEFAULT_MESSAGE_COLOR) ? fg() : colorPaint(color.get()))),
     );
   const inputRow = new Box()
     .flexRow()

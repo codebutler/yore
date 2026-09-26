@@ -83,6 +83,7 @@ import type {
   InvitePayload,
   InviteInner,
 } from "../../sdk/net/chat/internal/protocol.ts";
+import { sanitizeMessageBody } from "../../sdk/net/chat/message.ts";
 import { doorOpen, doorSlam, knock } from "../../sdk/net/chat/internal/sounds.ts";
 import { log, warn, dbg, shortPub } from "../../sdk/net/chat/internal/debug.ts";
 import { issueWarn, handleIncomingWarn, warnLevel } from "./warnings.ts";
@@ -789,17 +790,20 @@ export function create() {
       const me = currentIdentity()!;
       if (inner.toPubkey && inner.toPubkey !== me.pubkey) return;
       log("im recv:", shortPub(rec.pubkey), "msgId=" + inner.msgId);
+      // Verified above over the bytes the peer sent; only now reduce the body
+      // to the fields Buzz draws (a malformed style drops, the text shows).
+      const body = sanitizeMessageBody(inner.body);
       const { isNew } = await store.receiveIm({
         pubkey: rec.pubkey,
         screenName: rec.screenName,
         msgId: inner.msgId,
-        body: inner.body,
+        body,
         ts: inner.ts,
       });
       busEmit("buzz.private", {
         chan: "",
         nick: rec.screenName ?? "",
-        text: inner.body?.text ?? "",
+        text: body.text ?? "",
         buddy: rec.pubkey,
       });
       // Auto-ack.

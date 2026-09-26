@@ -24,6 +24,7 @@ import {
   type WrenWatchdogOptions,
 } from "./types.ts";
 import { createWatchdog, DEFAULT_BUDGET_MS } from "./watchdog.ts";
+import { wallMs, watchdogDebugEnabled, wdbg } from "./watchdog-debug.ts";
 import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
 
 export type ClientDebug = {
@@ -67,12 +68,15 @@ export async function createWorkerVM(
   // Interprets whose clock runs (not init: the bootstrap is ours, not the
   // caller's). Library dispatch counts: a Bus handler can spin too.
   const timed = new Set<number>();
+  // When each timed interpret was sent (yore.wren.watchdogDebug only).
+  const sent = new Map<number, number>();
   const clock =
     watchdogOpts && words
       ? createWatchdog({
           budgetMs: watchdogOpts.budgetMs ?? DEFAULT_BUDGET_MS,
           onNotResponding: () => watchdogOpts.onNotResponding(watchdogControl!),
           onResponding: () => watchdogOpts.onResponding?.(),
+          ...(watchdogOpts.timers ? { timers: watchdogOpts.timers } : {}),
         })
       : null;
 
@@ -164,6 +168,17 @@ export async function createWorkerVM(
         case "result": {
           const job = pending.get(data.id);
           pending.delete(data.id);
+          if (timed.has(data.id) && watchdogDebugEnabled()) {
+            const now = wallMs();
+            const ran = "ran" in data && data.ran;
+            wdbg(
+              `result #${data.id}`,
+              ran
+                ? `worker ran ${(ran[1] - ran[0]).toFixed(1)} ms, started ${(ran[0] - (sent.get(data.id) ?? ran[0])).toFixed(1)} ms after send, read ${(now - ran[1]).toFixed(1)} ms after it finished`
+                : "",
+            );
+          }
+          sent.delete(data.id);
           if (timed.delete(data.id)) clock?.interpretSettled();
           if ("error" in data) job?.reject(new Error(data.error));
           else job?.resolve({ result: data.result, detail: data.detail });
@@ -308,6 +323,10 @@ export async function createWorkerVM(
       });
       if (clock && worker) {
         timed.add(id);
+        if (watchdogDebugEnabled()) {
+          sent.set(id, wallMs());
+          wdbg(`interpret #${id} sent: ${JSON.stringify(source.trim().slice(0, 40))}`);
+        }
         clock.interpretStarted();
       }
       return done;
@@ -340,6 +359,7 @@ export async function createWorkerVM(
           }
         : {}),
       ...(watchdogOpts ? { watchdog: true } : {}),
+      ...(watchdogOpts && watchdogDebugEnabled() ? { watchdogTrace: true } : {}),
     });
     return vm;
   } catch (error) {

@@ -403,7 +403,9 @@ function printedText() {
   const texts = [];
   const walk = (node) => {
     for (const child of node.children ?? []) {
-      if (child.classList?.contains("yore-print-target")) texts.push(child.textContent);
+      // A window body's content is in its shadow root.
+      if (child.classList?.contains("yore-print-target"))
+        texts.push(child.textContent + (child.shadowRoot?.textContent ?? ""));
       walk(child);
       if (child.shadowRoot) walk(child.shadowRoot);
     }
@@ -425,15 +427,15 @@ await click("Print Form");
 assert.equal(
   evaluate(() => window.yorePrint?.held() === true),
   true,
-  "printForm is held",
+  "this.print() is held",
 );
-assert.match(evaluate(printedText), /Print the form|Sent the form/, "printForm prints the form");
+assert.match(evaluate(printedText), /Print the form|Sent the form/, "this.print() prints the form");
 evaluate(() => {
   window.yorePrint.release();
   delete localStorage["yore.print.hold"];
   return true;
 });
-results.push("print-demo: Printer.print sends two pages, this.printForm prints the form (held)");
+results.push("print-demo: Printer.print sends two pages, this.print() prints the form (held)");
 
 // ── F8: containers and graphics ──────────────────────────────────────────
 // The run window's client area (the form box sits at its top-left).

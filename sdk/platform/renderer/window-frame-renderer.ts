@@ -329,6 +329,12 @@ ${WINDOW_BODY_HOST_SELECTOR}::after {
 .yore-window.wl-csd > ${WINDOW_BODY_HOST_SELECTOR}::after {
   content: none;
 }
+/* The accent is frame chrome: a printed window body is content only. */
+@media print {
+  ${WINDOW_BODY_HOST_SELECTOR}::after {
+    content: none;
+  }
+}
 
 /* ── Mobile (Windows CE), frame half ────────────────────────────────
    Strip chrome from main app windows: no titlebar, no resize handle, no

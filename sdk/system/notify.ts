@@ -13,6 +13,15 @@
  * n.done("Finished")
  * ```
  *
+ * @example
+ * ```ts
+ * import { notify, notifyProgress } from "../../sdk/system/notify.ts";
+ * notify("Copied 12 characters", { title: "Clipboard" });
+ * const job = notifyProgress("Working…");
+ * job.update({ value: 1, max: 2 });
+ * job.done("Finished");
+ * ```
+ *
  * @wren-service
  */
 import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
@@ -232,6 +241,16 @@ function buildToast(opts: { title?: string } = {}): {
  * }
  * ```
  *
+ * @example
+ * ```ts
+ * import { notify } from "../../sdk/system/notify.ts";
+ * const saved = notify("Saved", { timeout: 0 });
+ * saved.dismiss();
+ * notify("Printer jammed", { actions: ["Retry", "Cancel"] }, (label) => {
+ *   if (label === "Retry") console.log("retrying");
+ * });
+ * ```
+ *
  * @wren-name show
  * @wren-callback onAction once
  */
@@ -257,6 +276,14 @@ export function notify(
  * var n = Notify.progress("Copying…", {"title": "Files"})
  * n.update({"text": "Copying 2 of 3", "value": 2, "max": 3})
  * n.done("Copied")
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { notifyProgress } from "../../sdk/system/notify.ts";
+ * const copying = notifyProgress("Copying…", { title: "Files" });
+ * copying.update({ text: "Copying 2 of 3", value: 2, max: 3 });
+ * copying.done("Copied");
  * ```
  *
  * @wren-name progress

@@ -26,6 +26,18 @@
  * System.print(ok.text) //> OK
  * ```
  *
+ * @example
+ * ```ts
+ * import { Button, Column, Label, computed, signal } from "../../sdk/gui/toolkit.ts";
+ * const clicks = signal(0);
+ * window.child(
+ *   new Column().gap(8).children([
+ *     new Button("Click me").onClick(() => clicks.set(clicks.get() + 1)),
+ *     new Label().bindText(computed(() => `${clicks.get()} clicks`)),
+ *   ]),
+ * );
+ * ```
+ *
  * @wren-service
  */
 export { signal, computed, effect, untrack } from "../std/signal.ts";

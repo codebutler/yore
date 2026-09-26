@@ -31,6 +31,15 @@
  * System.print(Color.parse("danger").isTheme) //> true
  * ```
  *
+ * @example
+ * ```ts
+ * import { Color } from "../../sdk/std/color.ts";
+ * const border = Color.accent; // follows the user's accent and dark mode
+ * const brand = Color.adaptive("#336699", "#88aadd");
+ * const saved = brand.toString(); // "#336699/#88aadd": store the text
+ * const restored = Color.parse(saved) ?? border;
+ * ```
+ *
  * @wren-service Color
  */
 
@@ -72,6 +81,13 @@ const TOKENS: readonly ColorToken[] = [
  * import "std/color" for Color
  * System.print(Color.normalizeHex("F00")) //> #ff0000
  * System.print(Color.normalizeHex("red")) //> null
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { normalizeHex } from "../../sdk/std/color.ts";
+ * normalizeHex("F00"); // "#ff0000"
+ * normalizeHex("red"); // null
  * ```
  */
 export function normalizeHex(input: string): string | null {
@@ -257,7 +273,15 @@ export class Color {
     return make(token, "", "");
   }
 
-  /** A fixed colour, the same in light and dark mode, from "#rrggbb" or "#rgb". */
+  /**
+   * A fixed colour, the same in light and dark mode, from "#rrggbb" or "#rgb".
+   *
+   * @example
+   * ```ts
+   * import { Color } from "../../sdk/std/color.ts";
+   * Color.hex("#369").toString(); // "#336699"
+   * ```
+   */
   static hex(value: string): Color {
     const hex = requireHex(value, "hex");
     return make("", hex, hex);
@@ -277,7 +301,16 @@ export class Color {
     return make("", hex, hex);
   }
 
-  /** A colour that is light in light mode and dark in dark mode (each "#rrggbb"). */
+  /**
+   * A colour that is light in light mode and dark in dark mode (each "#rrggbb").
+   *
+   * @example
+   * ```ts
+   * import { Color } from "../../sdk/std/color.ts";
+   * const link = Color.adaptive("#336699", "#88aadd");
+   * link.hexIn("dark"); // "#88aadd"
+   * ```
+   */
   static adaptive(light: string, dark: string): Color {
     return make("", requireHex(light, "light"), requireHex(dark, "dark"));
   }
@@ -291,6 +324,13 @@ export class Color {
    * import "std/color" for Color
    * System.print(Color.parse("#fff/#000").dark) //> #000000
    * System.print(Color.parse("nope")) //> null
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { Color } from "../../sdk/std/color.ts";
+   * const pair = Color.parse("#fff/#000");
+   * if (pair) console.log(pair.dark); // "#000000"
    * ```
    */
   static parse(text: string): Color | null {

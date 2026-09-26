@@ -10,13 +10,14 @@
 // Pure: catalog in, markdown out — no DOM, no fetch — so it imports cleanly
 // under `bun test`.
 
-import type {
-  RefClass,
-  RefMember,
-  RefMemberKind,
-  RefModule,
-  ReferenceCatalog,
-  ReferenceLanguage,
+import {
+  examplesFor,
+  type RefClass,
+  type RefMember,
+  type RefMemberKind,
+  type RefModule,
+  type ReferenceCatalog,
+  type ReferenceLanguage,
 } from "./reference-catalog.ts";
 
 export const REFERENCE_ROOT = "grp:ref";
@@ -233,12 +234,10 @@ const fence = (lang: string, lines: readonly string[]) =>
 
 const escapeCell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
 
-/** A member's doc in `lang`; in TypeScript, a Wren example is labelled so
- *  a reader knows what they are looking at. */
+/** A doc in `lang`: its examples in that language, or the other
+ *  language's, captioned, where it has none (examplesFor). */
 function docIn(doc: string, wrenDoc: string | undefined, lang: ReferenceLanguage): string {
-  const text = lang === "wren" && wrenDoc ? wrenDoc : doc;
-  if (lang !== "ts") return text;
-  return text.replace(/^```wren\s*$/gm, "*In Wren:*\n\n```wren");
+  return examplesFor(lang === "wren" && wrenDoc ? wrenDoc : doc, lang);
 }
 
 function tsImportPath(file: string): string {

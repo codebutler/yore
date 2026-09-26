@@ -16,7 +16,13 @@ import { GENERATED_MODULES } from "../../sdk/wren/generated/index.ts";
 import { bindingSignatures } from "../../sdk/wren/bindings/signatures.ts";
 import { markdownDocument } from "../../sdk/gui/toolkit.ts";
 import { buildReferenceCatalog } from "../../scripts/help-reference.ts";
-import type { RefMember, RefModule, ReferenceCatalog } from "./reference-catalog.ts";
+import {
+  examplesFor,
+  withFallbackExamples,
+  type RefMember,
+  type RefModule,
+  type ReferenceCatalog,
+} from "./reference-catalog.ts";
 import {
   findModule,
   referenceClassTopic,
@@ -200,8 +206,29 @@ describe("pages, Index and links", () => {
       expect(wren).toContain('import "system/files" for Files');
       const ts = referencePage(catalog, "ref:system/files", "ts")!;
       expect(ts).toContain('from "../../sdk/system/files.ts";');
-      // In TypeScript, a Wren example is labelled as one.
+      // In TypeScript, a Wren example stands in (labelled as one) only
+      // where a member has no TypeScript example of its own.
       expect(ts).toContain("*In Wren:*");
+      expect(ts).toContain("```ts\nimport { exists, readText, writeText }");
+    },
+    SLOW,
+  );
+
+  test(
+    "each language shows its own examples, the other's only where it has none",
+    () => {
+      const ts = referencePage(catalog, "ref:system/prefs", "ts")!;
+      expect(ts).toContain("```ts\nimport { getAppValue, setAppValue }");
+      expect(ts).not.toContain("```wren");
+      expect(ts).not.toContain("*In Wren:*");
+      const wren = referencePage(catalog, "ref:system/prefs", "wren")!;
+      expect(wren).toContain('Prefs.set("counter", "runs", runs + 1)');
+      expect(wren).not.toContain("```ts");
+      // Window.title has only a TypeScript example: the Wren page shows it,
+      // captioned.
+      const win = referencePage(catalog, "ref:gui/toolkit:Window", "wren")!;
+      const title = win.slice(win.indexOf("### `title`"), win.indexOf("### `pageSetup`"));
+      expect(title).toContain("*In TypeScript:*\n\n```ts\nwindow.title(");
     },
     SLOW,
   );
@@ -294,4 +321,36 @@ describe("pages, Index and links", () => {
     },
     SLOW,
   );
+});
+
+describe("examples in the reader's language", () => {
+  const WREN = "```wren\nSystem.print(1)\n```";
+  const WREN_ERROR = "```wren error\nnope\n```";
+  const TS = "```ts\nconsole.log(1);\n```";
+  const TEXT = "```text\nf(x: number): void\n```";
+
+  test("both languages: each reader sees only their own", () => {
+    const doc = `Prose.\n\n${TEXT}\n\n${WREN}\n\n${WREN_ERROR}\n\n${TS}`;
+    expect(examplesFor(doc, "ts")).toBe(`Prose.\n\n${TEXT}\n\n${TS}`);
+    expect(examplesFor(doc, "wren")).toBe(`Prose.\n\n${TEXT}\n\n${WREN}\n\n${WREN_ERROR}`);
+  });
+
+  test("one language only: the other reader sees it, captioned", () => {
+    expect(examplesFor(`Prose.\n\n${WREN}`, "ts")).toBe(`Prose.\n\n*In Wren:*\n\n${WREN}`);
+    expect(examplesFor(`Prose.\n\n${WREN}`, "wren")).toBe(`Prose.\n\n${WREN}`);
+    expect(examplesFor(`Prose.\n\n${TS}`, "wren")).toBe(`Prose.\n\n*In TypeScript:*\n\n${TS}`);
+  });
+
+  test("no examples: the doc is unchanged", () => {
+    expect(examplesFor(`Prose.\n\n${TEXT}`, "ts")).toBe(`Prose.\n\n${TEXT}`);
+    expect(examplesFor("", "wren")).toBe("");
+  });
+
+  test("a Wren doc with no example of its own borrows the TypeScript ones", () => {
+    expect(withFallbackExamples("Wren prose.", `TS prose.\n\n${TS}`)).toBe(`Wren prose.\n\n${TS}`);
+    expect(withFallbackExamples(`Wren prose.\n\n${WREN}`, `TS.\n\n${TS}`)).toBe(
+      `Wren prose.\n\n${WREN}`,
+    );
+    expect(withFallbackExamples("Wren prose.", "TS prose.")).toBe("Wren prose.");
+  });
 });

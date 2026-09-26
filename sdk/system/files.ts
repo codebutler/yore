@@ -33,6 +33,19 @@
  * System.print(fiber.error) //> ENOENT: /Home/Documents/missing.txt
  * ```
  *
+ * @example
+ * ```ts
+ * import { exists, readText, writeText } from "../../sdk/system/files.ts";
+ * const path = "/Home/Documents/hello.txt";
+ * if (await exists(path)) console.log(await readText(path));
+ * try {
+ *   await readText("/Home/Documents/missing.txt");
+ * } catch (error) {
+ *   console.log(String(error)); // ENOENT: /Home/Documents/missing.txt
+ * }
+ * await writeText(path, "Hello from the VFS");
+ * ```
+ *
  * @wren-service
  */
 
@@ -371,6 +384,15 @@ export interface WatchOptions {
  * System.print(w.active) //> false
  * ```
  *
+ * @example
+ * ```ts
+ * import { watch } from "../../sdk/system/files.ts";
+ * const lifetime = new AbortController(); // abort it when your app quits
+ * watch("/Home/Documents", (change) => console.log("changed", change.path), {
+ *   signal: lifetime.signal,
+ * });
+ * ```
+ *
  * @wren-callback fn cancel
  */
 export function watch(prefix: string, fn: VfsListener, options: WatchOptions = {}): FileWatch {
@@ -572,6 +594,14 @@ function subPathFor(backend: Mount, path: string) {
  * //> hello.txt
  * //> todo.txt
  * ```
+ *
+ * @example
+ * ```ts
+ * import { list } from "../../sdk/system/files.ts";
+ * for (const entry of await list("/Home/Documents")) {
+ *   console.log(entry.type === "folder" ? `${entry.name}/` : entry.name);
+ * }
+ * ```
  */
 export async function list(path: string): Promise<FileEntry[]> {
   path = normalize(path);
@@ -595,6 +625,13 @@ export async function list(path: string): Promise<FileEntry[]> {
  * var e = Files.stat("/Home/Documents/hello.txt")
  * System.print(e.type) //> note
  * System.print(Files.stat("/Home/nowhere")) //> null
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { stat } from "../../sdk/system/files.ts";
+ * const entry = await stat("/Home/Documents/hello.txt");
+ * console.log(entry?.type ?? "missing"); // "note"
  * ```
  */
 export async function stat(path: string): Promise<FileEntry | null> {
@@ -656,6 +693,13 @@ export function isUserReadOnly(path: string): boolean {
  * ```wren
  * import "system/files" for Files
  * System.print(Files.exists("/Home/Documents")) //> true
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { exists, mkdir } from "../../sdk/system/files.ts";
+ * const letters = "/Home/Documents/Letters";
+ * if (!(await exists(letters))) await mkdir(letters);
  * ```
  */
 export async function exists(path: string): Promise<boolean> {
@@ -925,6 +969,13 @@ export interface PatchOptions extends WriteOptions {
  * var f = Files.mkdir("/Home/Documents/Recipes", {"icon": Files.appFolderIcon("px-book-open")})
  * System.print(f.icon.inside) //> px-book-open
  * ```
+ *
+ * @example
+ * ```ts
+ * import { appFolderIcon, mkdir } from "../../sdk/system/files.ts";
+ * await mkdir("/Home/Documents/Letters");
+ * await mkdir("/Home/Documents/Recipes", { icon: appFolderIcon("px-book-open") });
+ * ```
  */
 export async function mkdir(path: string, opts?: MkdirOptions): Promise<FileEntry> {
   path = normalize(path);
@@ -1172,6 +1223,13 @@ export async function readBlob(path: string): Promise<Blob> {
  * //> - water the plants
  * //> - feed the cat
  * ```
+ *
+ * @example
+ * ```ts
+ * import { readText } from "../../sdk/system/files.ts";
+ * const todo = await readText("/Home/Documents/todo.txt");
+ * for (const line of todo.split("\n")) console.log(`- ${line}`);
+ * ```
  */
 export async function readText(path: string): Promise<string> {
   return (await readBlob(path)).text();
@@ -1188,6 +1246,13 @@ export async function readText(path: string): Promise<string> {
  * import "system/files" for Files
  * var saved = Files.writeText("/Home/Documents/log.txt", "ran")
  * System.print(saved.path) //> /Home/Documents/log.txt
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { writeText } from "../../sdk/system/files.ts";
+ * const saved = await writeText("/Home/Documents/log.txt", "ran");
+ * console.log(saved.path); // "/Home/Documents/log.txt"
  * ```
  */
 export async function writeText(
@@ -1936,6 +2001,13 @@ export async function uniqueName(parent: string, base: string): Promise<string> 
  * import "system/files" for Files
  * var t = Files.moveToTrash("/Home/Documents/todo.txt")
  * System.print(t) //> /Home/Trash/todo.txt
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { moveToTrash, restoreFromTrash } from "../../sdk/system/files.ts";
+ * const inTrash = await moveToTrash("/Home/Documents/todo.txt");
+ * await restoreFromTrash(inTrash); // back where it was
  * ```
  */
 export async function moveToTrash(path: string): Promise<string> {

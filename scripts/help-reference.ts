@@ -41,6 +41,7 @@ import {
   type RefMemberKind,
   type RefModule,
   type ReferenceCatalog,
+  withFallbackExamples,
 } from "../apps/help/reference-catalog.ts";
 
 /** The areas of the tree, in the order Help shows them. */
@@ -648,7 +649,10 @@ function wrenSide(sigs: readonly WrenSig[]): RefMember["wren"] {
 /** One member row from a TS member and the Wren signatures it claims. */
 function joined(t: TsMember | null, w: readonly WrenSig[]): RefMember {
   const doc = t?.doc || w.find((s) => s.doc)?.doc || "";
-  const wrenDoc = w.find((s) => s.doc)?.doc;
+  // The descriptor's doc carries only Wren examples (the generator drops
+  // ```ts ones); where it has none, the TypeScript ones stand in.
+  const described = w.find((s) => s.doc)?.doc;
+  const wrenDoc = described && t ? withFallbackExamples(described, t.doc) : described;
   return {
     ts: t ? { name: t.name, kind: t.kind, isStatic: t.isStatic, signatures: t.signatures } : null,
     wren: w.length ? wrenSide(w) : null,

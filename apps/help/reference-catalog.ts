@@ -124,3 +124,77 @@ export function readCatalog(json: unknown): ReferenceCatalog | null {
     ? (c as ReferenceCatalog)
     : null;
 }
+
+// ── Examples in either language ─────────────────────────────────────────
+// A doc carries its `@example` fences in both languages: ```wren ones (run
+// by apps/help/wren-examples.test.ts) and ```ts ones (compiled by
+// apps/help/ts-examples.test.ts). A reader sees the ones in their language,
+// and the other language's, captioned, only where there are none.
+
+/** The language of a fenced block from its opener line (```` ```ts ````,
+ *  ```` ```wren error ````), or null for other code or a non-fence line. */
+export function fenceLanguage(line: string): ReferenceLanguage | null {
+  const m = /^```(\w*)/.exec(line);
+  if (!m) return null;
+  if (m[1] === "wren") return "wren";
+  return m[1] === "ts" || m[1] === "typescript" ? "ts" : null;
+}
+
+/** A run of markdown: prose (and other code), or one example fence. */
+interface Segment {
+  readonly text: string;
+  readonly lang: ReferenceLanguage | null;
+}
+
+function segments(markdown: string): Segment[] {
+  const out: Segment[] = [];
+  const prose: string[] = [];
+  const lines = markdown.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const lang = fenceLanguage(lines[i]!);
+    if (!lang) {
+      prose.push(lines[i]!);
+      continue;
+    }
+    let j = i + 1;
+    while (j < lines.length && !/^```\s*$/.test(lines[j]!)) j++;
+    out.push({ text: prose.splice(0).join("\n"), lang: null });
+    out.push({ text: lines.slice(i, j + 1).join("\n"), lang });
+    i = j;
+  }
+  out.push({ text: prose.join("\n"), lang: null });
+  return out;
+}
+
+const CAPTION: Record<ReferenceLanguage, string> = {
+  ts: "*In TypeScript:*",
+  wren: "*In Wren:*",
+};
+
+/** `doc` for a reader of `lang`: its examples in `lang` when it has any
+ *  (the other language's dropped), else the other language's, each
+ *  captioned ("*In Wren:*") so the reader knows what they are looking at. */
+export function examplesFor(doc: string, lang: ReferenceLanguage): string {
+  const parts = segments(doc);
+  const own = parts.some((s) => s.lang === lang);
+  return parts
+    .flatMap((s) =>
+      s.lang === null || s.lang === lang
+        ? [s.text]
+        : own
+          ? []
+          : [`${CAPTION[s.lang]}\n\n${s.text}`],
+    )
+    .filter((t) => t.trim())
+    .map((t) => t.replace(/^\n+|\n+$/g, ""))
+    .join("\n\n")
+    .trim();
+}
+
+/** `wrenDoc` with `tsDoc`'s TypeScript examples appended when it has no
+ *  Wren example of its own, so a Wren reader still sees one (captioned). */
+export function withFallbackExamples(wrenDoc: string, tsDoc: string): string {
+  if (segments(wrenDoc).some((s) => s.lang === "wren")) return wrenDoc;
+  const ts = segments(tsDoc).filter((s) => s.lang === "ts");
+  return ts.length ? [wrenDoc, ...ts.map((s) => s.text)].filter(Boolean).join("\n\n") : wrenDoc;
+}

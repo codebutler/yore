@@ -220,10 +220,14 @@ export function readProgram(
     const paragraphs = text.split(/\n\s*\n/);
     const description = (paragraphs[0] ?? "").replace(/\s+/g, " ").trim();
     const rest = paragraphs.slice(1).join("\n\n").trim();
+    // A ```ts example is for TypeScript readers (Help's API Reference shows
+    // it; apps/help/ts-examples.test.ts compiles it): the Wren docs keep
+    // only the Wren ones.
     const examples = docs
       .flatMap((d) => d.tags ?? [])
       .filter((t) => t.tagName.text === "example")
-      .map((t) => commentText(t.comment));
+      .map((t) => commentText(t.comment))
+      .filter((text) => !/^```(ts|typescript)\b/.test(text.trimStart()));
     return { description, docs: [rest, ...examples].filter(Boolean).join("\n\n") };
   }
 

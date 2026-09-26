@@ -574,6 +574,15 @@ function systemWindowHandles(id: string): WindowHandle[] {
 // to every open instance" — broadcast events, flush state, etc. — and
 // for the focus-existing-or-mount-new pattern when they choose not to
 // rely on the cache.
+/**
+ * The app's open windows (none when it is not running).
+ *
+ * @example
+ * ```ts
+ * import { appWindows } from "../../sdk/system/apps.ts";
+ * for (const w of appWindows("text")) console.log(w.getTitle());
+ * ```
+ */
 export function appWindows(id: string): Window[] {
   const out: Window[] = [];
   for (const handle of systemWindowHandles(id)) {
@@ -705,6 +714,17 @@ function teardownRecord(rec: ProcessRecord) {
 // fresh generation — and can never hand the dying instance a show() that
 // the teardown then undoes. The promise resolves after the teardown, so
 // `await quitApp(id)` means the app is fully gone (or the user cancelled).
+/**
+ * Quits the app as its Quit menu would: each window may ask to save first,
+ * and cancelling one keeps the app running. Resolves once the app is gone
+ * (or the user cancelled).
+ *
+ * @example
+ * ```ts
+ * import { quitApp } from "../../sdk/system/apps.ts";
+ * await quitApp("calc");
+ * ```
+ */
 export async function quitApp(id: string) {
   const rec = processes.get(id);
   if (!rec || rec.quitting) return;
@@ -1143,6 +1163,18 @@ export function notifyServicesChanged() {
 // Public alias — file-opener.js shares this cache so opening a file via
 // a creator/type lookup uses the same module instance as launching the
 // app from the Start menu.
+/**
+ * The app's running instance, created (but not shown) if it is not running
+ * yet. It is how one app hands off to another: call a method the other app
+ * publishes on its instance, never import its modules.
+ *
+ * @example
+ * ```ts
+ * import { loadAppModule } from "../../sdk/system/apps.ts";
+ * const help = await loadAppModule("help");
+ * help.show?.({ topic: "ref:system/files" });
+ * ```
+ */
 export const loadAppModule = loadApp;
 
 // Focus-or-launch — show the app's window (or activate a visual) and
@@ -1151,6 +1183,17 @@ export const loadAppModule = loadApp;
 // Quick Launch, file-opener (double-click), taskbar right-click "Open".
 // Tray icons use `toggleAppVisibility` instead (clicking a tray icon
 // for an open app should hide it, since the tray entry persists).
+/**
+ * Opens the app: shows its window, launching it first if it is not running,
+ * or starts a wallpaper, screensaver or game. It never hides what is already
+ * showing.
+ *
+ * @example
+ * ```ts
+ * import { openApp } from "../../sdk/system/apps.ts";
+ * await openApp("calc");
+ * ```
+ */
 export async function openApp(id: string, ...args: unknown[]) {
   const entry = APPS[id];
   if (!entry) throw new Error("Unknown app: " + id);

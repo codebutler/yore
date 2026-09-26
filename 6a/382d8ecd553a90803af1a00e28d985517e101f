@@ -1,0 +1,62 @@
+apps/help/ts-examples.test.ts
+  s_d9215f47182ea9::t_84b0144db92b56 1-154
+  s_d9215f47182ea9::t_60d5a483ed4a57 155-165
+sdk/wren/gen/program.ts
+  s_d9215f47182ea9::t_acb14dc7237ba4 223-225,229-230
+.claude/rules/wren.md
+  s_d9215f47182ea9::t_62dc29092a5bbc 590-606
+apps/help/reference-catalog.ts
+  s_d9215f47182ea9::t_0da19156a5959d 127-200
+apps/help/reference.test.ts
+  s_d9215f47182ea9::t_7ae8dbeec2d526 19-25,209-210,212-231,325-356
+apps/help/reference.ts
+  s_d9215f47182ea9::t_a8fda31800d14b 13-20,237-238,240
+scripts/help-reference.ts
+  s_d9215f47182ea9::t_ecc1c6ffb785ab 44,652-655
+sdk/gui/internal/widgets/button.ts
+  s_d9215f47182ea9::t_78636017b45204 32-40,67-73
+sdk/gui/internal/widgets/label.ts
+  s_d9215f47182ea9::t_4c352a58bdc0fc 11-27,70-77
+sdk/gui/internal/widgets/window.ts
+  s_d9215f47182ea9::t_c89e2269f2a02a 90-98,206-213,491-505,756-763
+sdk/gui/toolkit.ts
+  s_d9215f47182ea9::t_35887130c2c0a2 29-40
+sdk/std/color.ts
+  s_d9215f47182ea9::t_0ea5fdd89bc884 34-42,85-91,276-284,304-313,328-334
+sdk/std/signal.ts
+  s_d9215f47182ea9::t_d5ac20aa362611 38-47,52-62,76-87,97-110,127-139
+sdk/std/timers.ts
+  s_d9215f47182ea9::t_d5d9ce99588c87 25-32,58-66,157-166,189-195
+sdk/system/apps.ts
+  s_d9215f47182ea9::t_450d06d0e15261 577-585,717-727,1166-1177,1186-1196
+sdk/system/clipboard.ts
+  s_d9215f47182ea9::t_4ee24f61715656 23-29,50-56,86-92,126-131
+sdk/system/dialog.ts
+  s_d9215f47182ea9::t_2238e404c7ddc6 31-41,101-106,130-136,177-187,418-428,559-568
+sdk/system/dialog/internal/file-picker.ts
+  s_d9215f47182ea9::t_960710167e98e4 124-131,173-180
+sdk/system/files.ts
+  s_d9215f47182ea9::t_2955a97b0c64ad 36-48,387-395,597-604,629-635,697-703,972-978,1226-1232,1250-1256,2005-2011
+sdk/system/notify.ts
+  s_d9215f47182ea9::t_76f47d29f99895 16-24,244-253,281-288
+sdk/system/prefs.ts
+  s_d9215f47182ea9::t_d63ab6031d44d8 17-23,70-75,98-103,130-135
+sdk/system/scripting/apps.ts
+  s_d9215f47182ea9::t_7c6a0ce9d90336 29-35,135-140,199-204,234-243,281-287
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6a382d8ecd553a90803af1a00e28d985517e101f",
+  "prompts": {},
+  "sessions": {
+    "s_d9215f47182ea9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df642ce6-6f22-4be6-8c8d-611c3d53133a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

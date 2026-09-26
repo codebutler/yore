@@ -83,4 +83,24 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
     expect(controlType("ListBox").events[0]?.name).toBe("Change");
     expect(controlType("Button").events[0]?.name).toBe("Click");
   });
+
+  test("a Label's Format Markdown formats its text; Text reads back as written", () => {
+    const kind = controlType("Label");
+    const label = kind.build("run", {
+      ...kind.defaultProps("label1"),
+      text: "Saved **report.txt** & `3` warnings",
+      format: "markdown",
+    });
+    // The widget shows it formatted (no ** or backticks); no access key.
+    expect(label.widget.getText()).toBe("Saved report.txt & 3 warnings");
+    expect(label.get("text")).toBe("Saved **report.txt** & `3` warnings");
+    // Plain again: shown as written, the & marking an access key as before.
+    label.set("format", "plain");
+    expect(label.widget.getText()).toBe("Saved **report.txt** & `3` warnings");
+    expect(label.get("text")).toBe("Saved **report.txt** & `3` warnings");
+    label.set("format", "markdown");
+    label.set("useMnemonic", false);
+    expect(label.widget.getText()).toBe("Saved report.txt & 3 warnings");
+    label.dispose();
+  });
 });

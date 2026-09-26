@@ -82,10 +82,9 @@ export interface LangMember {
 /** Who defined a class. */
 export type ClassOrigin = "core" | "desktop" | "app" | "model" | "user";
 
-/** What Help calls a class's page: `show({ wrenClass, objectModel })`. */
+/** What Help calls a class's page: `show({ wrenClass })`. */
 export interface HelpRef {
   readonly wrenClass: string;
-  readonly objectModel?: string;
 }
 
 export interface LangClass {

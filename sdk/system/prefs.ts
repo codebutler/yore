@@ -24,6 +24,7 @@ import {
   writeLocalStorage,
 } from "../platform/storage.ts";
 import type { JsonValue } from "../std/json-value.ts";
+import { parse, stringify } from "../std/json.ts";
 
 function safeGet(k: string) {
   try {
@@ -66,7 +67,7 @@ export function getAppValue(app: string, key: string): JsonValue | null {
   const raw = safeGet(appKey(app, key));
   if (raw === null) return null;
   try {
-    return JSON.parse(raw) as JsonValue;
+    return parse(raw);
   } catch {
     return null;
   }
@@ -85,7 +86,7 @@ export function getAppValue(app: string, key: string): JsonValue | null {
  * @wren-name set
  */
 export function setAppValue(app: string, key: string, value: JsonValue): void {
-  safeSet(appKey(app, key), JSON.stringify(value));
+  safeSet(appKey(app, key), stringify(value));
 }
 
 /**

@@ -74,7 +74,10 @@ describe("Hello", () => {
   test("Label + TextBox + Button; a click greets in the label and a Dialog.alert", async () => {
     const doc = load("hello.wrench");
     expect(doc.controls.map((c) => c.type)).toEqual(["Label", "Input", "Button"]);
+    // The greeting's Format is Markdown: its designed text shows formatted.
+    expect(doc.controls[0]!.props.format).toBe("markdown");
     const sample = await run(doc);
+    expect(sample.get("greeting", "text")).toBe("What's your **name**?");
     sample.type("nameText", "value", "Ada");
     await sample.fire("helloButton", "Click");
     expect(sample.get("greeting", "text")).toBe("Hello, Ada!");

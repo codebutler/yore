@@ -6,6 +6,7 @@
 // layer, run mode places it in a plain window and wires events.
 
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
+import { Menu } from "../../generated/gui/toolkit/Menu.ts";
 import type { ControlType } from "./types.ts";
 import { widgetControlType } from "./widget-control.ts";
 
@@ -18,6 +19,9 @@ export type {
   PropSpec,
   PropValue,
 } from "./types.ts";
+
+/** What a menu item is (a form's menus are toolkit Menus): its hover text. */
+export const MENU_DESCRIPTION = Menu.description;
 
 /** Toolbox order: pictures and text first, then the buttons, the lists, the
  *  ranges, the files, the shapes and the layout boxes. */

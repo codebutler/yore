@@ -860,7 +860,26 @@ export function buildReferenceCatalog(root: string, options: BuildOptions = {}):
     // Generated classes with no TypeScript declaration here (an event's
     // sample the generator made, a class reached only through a type).
     for (const ic of genClasses.values()) classes.push(wrenOnlyClass(ic, descriptors));
-    // The twin's Wren classes that no TypeScript type stands for.
+    // The twin's Wren classes that no TypeScript type stands for (std/json's
+    // JSON): their statics the module functions stand for are listed with
+    // them; the rest (JSON.tokenize) are Wren-only module rows, and the
+    // class is not listed again as a module of its own.
+    let twinService: string | null = null;
+    for (const name of new Set((twin?.members ?? []).map((t) => t.wrenClass))) {
+      if (twinned.has(name)) continue;
+      const hw = handWritten.get(name);
+      if (!hw) continue;
+      twinned.add(name);
+      // The module's functions are its statics: it is the module's service.
+      twinService ??= name;
+      const taken = new Set([...moduleUsed].map((x) => x.display));
+      members.push(
+        ...wrenOnly(
+          handWrittenSigs(hw.cls, hw.doc).filter((x) => !taken.has(x.display)),
+          new Set(),
+        ),
+      );
+    }
 
     const serviceDoc = serviceName ? descriptorDoc(serviceName) : null;
     const moduleDoc =
@@ -873,9 +892,14 @@ export function buildReferenceCatalog(root: string, options: BuildOptions = {}):
       wrenModule: gen || twin ? (twin?.wrenModule ?? id) : null,
       summary: firstSentence(moduleDoc),
       doc: moduleDoc,
-      service: serviceName,
+      service: serviceName ?? twinService,
       // A hand-written twin's Wren overview is its authored page's intro.
-      ...(twin ? twinIntro(twin.classes, handWritten) : {}),
+      ...(twin
+        ? twinIntro(
+            [...Object.values(twin.classes), ...twin.members.map((t) => t.wrenClass)],
+            handWritten,
+          )
+        : {}),
       members,
       classes: classes.sort((a, b) => a.key.localeCompare(b.key)),
     });
@@ -937,12 +961,10 @@ export function buildReferenceCatalog(root: string, options: BuildOptions = {}):
 }
 
 function twinIntro(
-  classes: Readonly<Record<string, string>>,
+  classes: readonly string[],
   handWritten: Map<string, { doc: ClassDoc | null }>,
 ): { wrenDoc?: string } {
-  const intro = Object.values(classes)
-    .map((name) => handWritten.get(name)?.doc?.intro)
-    .find(Boolean);
+  const intro = classes.map((name) => handWritten.get(name)?.doc?.intro).find(Boolean);
   return intro ? { wrenDoc: intro } : {};
 }
 

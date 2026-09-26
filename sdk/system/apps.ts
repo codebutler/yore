@@ -117,12 +117,6 @@
 //                 verb's implementation can live out of the instance
 //                 (calc's press/display/clear), while intent methods that
 //                 double as verbs (Mail.openCompose) stay on the instance.
-//   objectModel — optional thunk resolving to the app's scripting object
-//                 model as documentation data (ObjectModelClass[], see
-//                 sdk/system/scripting/internal/object-model-doc.ts): the classes the app's
-//                 own Wren programs are written against. Help renders it
-//                 under Wren ▸ "<Label> Object Model" without importing the
-//                 app (Wrench: forms, controls, events, Printer, …).
 //   contextItems — optional function returning extra right-click verbs
 //                 for the app itself ({ label, icon?, action }[]). Every
 //                 place that shows the app — its Start-menu row, its /Apps
@@ -231,7 +225,6 @@ export interface AppManifest {
   verbs?: Record<string, unknown>;
   events?: Record<string, unknown>;
   scripting?: () => Promise<unknown>;
-  objectModel?: () => Promise<readonly ObjectModelClass[]>;
   scriptClass?: string;
   /**
    * Guest IPv6 / yore6 gateway binding — eager ports/DNS + lazy module thunk
@@ -257,7 +250,6 @@ export function appContextItems(id: string | null | undefined): readonly AppCont
 
 import type { FileActionSpec } from "./files/internal/file-handlers.ts";
 import type { ProxyManifest } from "./vnet/internal/proxy/types.ts";
-import type { ObjectModelClass } from "./scripting/internal/object-model-doc.ts";
 
 // ── The roster ───────────────────────────────────────────────────────
 // Every launchable id → its manifest. Empty until boot calls

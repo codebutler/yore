@@ -10,9 +10,7 @@
 //     wren_core.wren + the optional modules' .wren declarations);
 //   - the desktop library from pc's stdlib sources (sdk/wren/stdlib/*.wren)
 //     and, for the generated classes, their binding descriptors
-//     (sdk/wren/bindings/model.ts `bindingClass`);
-//   - Wrench's object model from its registry data (the manifest's
-//     `objectModel` thunk), rendered by `modelClassMarkdown`.
+//     (sdk/wren/bindings/model.ts `bindingClass`).
 // DESCRIPTIONS are authored markdown under docs/wren/, keyed by signature
 // (`### atan(x)` documents the canonical `atan(_)`). apps/help/
 // wren-ref.test.ts fails when a member has no description, or a description
@@ -21,10 +19,6 @@
 import { GENERATED_MODULES } from "./generated/index.ts";
 import type { ClassDesc, ServiceDesc, ValueDesc } from "./bindings/define.ts";
 import { bindingSignatures } from "./bindings/signatures.ts";
-import type {
-  ObjectModelClass,
-  ObjectModelMember,
-} from "../system/scripting/internal/object-model-doc.ts";
 
 // ── Signatures ───────────────────────────────────────────────────────────
 
@@ -600,54 +594,6 @@ export function classPageMarkdown(
   return lines.join("\n");
 }
 
-// ── Wrench's object model (registry data) ───────────────────────────────
-
-export type { ObjectModelClass, ObjectModelMember };
-
-const MODEL_SECTIONS: readonly { kind: ObjectModelMember["kind"]; title: string }[] = [
-  { kind: "property", title: "Properties" },
-  { kind: "method", title: "Methods" },
-  { kind: "event", title: "Events" },
-  { kind: "constant", title: "Constants" },
-];
-
-/** One Wrench class: its description, then properties / methods / events /
- *  constants as tables. Events show the handler you write (`button1_KeyDown(e)`). */
-export function modelClassMarkdown(cls: ObjectModelClass, opts: { footer?: string } = {}): string {
-  const lines = [`# ${cls.name}`, "", cls.description, ""];
-  for (const section of MODEL_SECTIONS) {
-    const rows = cls.members.filter((m) => m.kind === section.kind);
-    if (!rows.length) continue;
-    lines.push(`## ${section.title}`, "");
-    if (section.kind === "event") {
-      lines.push(
-        "Write a handler with this name on the form's class. It gets one event object (`e`: its source — the object it happened to — and for keys and the mouse what happened); declare the parameter when you use it.",
-        "",
-      );
-    }
-    if (section.kind === "constant") {
-      lines.push("| Name | Value | Meaning |", "| --- | --- | --- |");
-      for (const m of rows)
-        lines.push(
-          `| \`${cls.name}.${m.name}\` | \`${escapeCell(m.value ?? "")}\` | ${escapeCell(m.description)} |`,
-        );
-    } else {
-      const head =
-        section.kind === "event" ? "Handler" : section.kind === "property" ? "Property" : "Method";
-      lines.push(`| ${head} | Description |`, "| --- | --- |");
-      for (const m of rows) {
-        const sig =
-          m.isStatic && section.kind !== "event" ? `${cls.name}.${m.signature}` : m.signature;
-        const note = m.readOnly ? " _(read-only)_" : "";
-        lines.push(`| \`${escapeCell(sig)}\` | ${escapeCell(m.description)}${note} |`);
-      }
-    }
-    lines.push("");
-  }
-  if (opts.footer) lines.push(opts.footer.trim(), "");
-  return lines.join("\n");
-}
-
 // ── The desktop library (pc's stdlib) ───────────────────────────────────
 
 /** One Desktop Library class: where it is declared and how a program
@@ -778,6 +724,17 @@ export const HAND_WRITTEN_TWINS: readonly HandWrittenTwin[] = [
       { ts: "ReadSignal.get", wrenClass: "Computed", signature: "get" },
       { ts: "Signal.get", wrenClass: "Signal", signature: "get" },
       { ts: "Signal.set", wrenClass: "Signal", signature: "set(_)" },
+    ],
+  },
+  {
+    // TypeScript's module functions are the Wren class JSON's statics; no
+    // TypeScript type stands for JSON itself (its `tokenize` is Wren-only).
+    file: "sdk/std/json.ts",
+    wrenModule: "std/json",
+    classes: {},
+    members: [
+      { ts: "parse", wrenClass: "JSON", signature: "static parse(_)" },
+      { ts: "stringify", wrenClass: "JSON", signature: "static stringify(_)" },
     ],
   },
 ];

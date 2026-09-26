@@ -8,7 +8,7 @@
 // each designer control and menu item belongs to (`WrenchForms_.control_`). `emitWren` turns the descriptors into Wren;
 // runtime.ts and test-run.ts answer their host members through the
 // generated dispatcher; completion and Help read the same descriptors
-// (object-model.ts). What is left here is the glue no descriptor describes:
+// (Help's API Reference). What is left here is the glue no descriptor describes:
 // the event loop's Wren side, the modal loop, one drag's state, the
 // project's forms, and every control and menu item the designer drew.
 //

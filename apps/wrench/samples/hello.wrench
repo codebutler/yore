@@ -20,7 +20,8 @@ forms:
         height: 20
         tabIndex: 0
         props:
-          text: What's your name?
+          text: What's your **name**?
+          format: markdown
       - id: c_name
         type: Input
         name: nameText
@@ -45,12 +46,15 @@ forms:
     code: |
       import "gui/form" for Form
       import "system/dialog" for Dialog
+      import "gui/styled-text" for StyledText
 
       class Form1 is Form {
         helloButton_Click() {
           var name = nameText.value
           if (name == "") name = "World"
-          greeting.text = "Hello, %(name)!"
+          // Format Markdown formats what the designer typed; text set from
+          // code is formatted by the code.
+          greeting.text = StyledText.markdown("Hello, **%(name)**!")
           Dialog.alert("Hello, %(name)!")
         }
       }

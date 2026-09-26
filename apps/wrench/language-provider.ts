@@ -21,14 +21,18 @@ import {
   type TypeRef,
 } from "../../sdk/wren/language/types.ts";
 import { FORM_OBJECT, handlerName } from "../../sdk/wren/runtime/code-model.ts";
-import { controlClass, menuClass } from "../../sdk/wren/runtime/object-model.ts";
+import { eventSpecs } from "../../sdk/wren/runtime/controls/types.ts";
 import {
   FORM_EVENTS,
   eventObjects,
   menuObjects,
   unreachableHandlers,
 } from "../../sdk/wren/runtime/prelude.ts";
-import { CONTROL_TYPES, controlType } from "../../sdk/wren/runtime/controls/registry.ts";
+import {
+  CONTROL_TYPES,
+  MENU_DESCRIPTION,
+  controlType,
+} from "../../sdk/wren/runtime/controls/registry.ts";
 import { closestNames } from "../../sdk/wren/language/diagnostics.ts";
 import { validateClassName, validateControlName } from "../../sdk/wren/runtime/form-model.ts";
 import { projectNames, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
@@ -88,9 +92,6 @@ export function unreachableHandlerFixes(
     });
   return out;
 }
-
-/** Help documents Wrench's classes under this object model. */
-export const WRENCH_OBJECT_MODEL = "wrench";
 
 /** A provider definition naming a control in its form's designer. */
 export function controlRef(formId: string, controlId: string): string {
@@ -274,16 +275,25 @@ export function formRunMembers(): LangMember[] {
 /** A Wrench project's LanguageProvider, over its current state (read on
  *  every query). */
 export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvider {
-  // A control's description builds its whole object-model page: once per
-  // control name and type, not once per query.
+  // A control's hover: its class's description, then how its handlers are
+  // named (`button1_Click`, …). Once per control name and type.
   const descriptions = new Map<string, string>();
   const controlDescription = (type: string, name: string) => {
     const id = `${type}:${name}`;
     let text = descriptions.get(id);
-    if (text === undefined) descriptions.set(id, (text = controlClass(type, name).description));
+    if (text === undefined) {
+      const desc = controlType(type).desc;
+      const handlers = eventSpecs(desc)
+        .slice(0, 2)
+        .map((e) => `${name}_${e.name}`);
+      text = handlers.length
+        ? `${desc.description} Its handlers are named for it and the event (${handlers.join(", ")}).`
+        : desc.description;
+      descriptions.set(id, text);
+    }
     return text;
   };
-  const menuDescription = menuClass().description;
+  const menuDescription = MENU_DESCRIPTION;
   return {
     units(): SourceUnit[] {
       const p = project();

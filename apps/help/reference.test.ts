@@ -92,6 +92,27 @@ describe("the catalog joins TypeScript and Wren", () => {
   );
 
   test(
+    "JSON: a Wren class joined to TypeScript's module functions",
+    () => {
+      const json = mod("std/json");
+      expect(allModules().filter((m) => m.id === "std/json")).toHaveLength(1);
+      expect(json.file).toBe("sdk/std/json.ts");
+      expect(json.wrenModule).toBe("std/json");
+      expect(byTs(json.members, "parse")!.wren!.signatures).toEqual(["JSON.parse(string)"]);
+      expect(byTs(json.members, "stringify")!.wren!.signatures).toEqual(["JSON.stringify(object)"]);
+      // Wren's tokenize has no TypeScript side: kept, marked.
+      const tokenize = json.members.find((x) => x.wren?.name === "tokenize")!;
+      expect(tokenize.ts).toBeNull();
+      expect(json.classes.some((c) => c.key === "JSON")).toBe(false);
+      // JSON is the module's service: Open in Help on it lands here.
+      expect(json.service).toBe("JSON");
+      expect(referenceClassTopic(catalog, "JSON")).toBe("ref:std/json");
+      expect(json.wrenDoc).toContain("turns JSON text into Wren values");
+    },
+    SLOW,
+  );
+
+  test(
     "Signal: the hand-written Wren twin, joined by HAND_WRITTEN_TWINS",
     () => {
       const signal = mod("std/signal");
@@ -148,7 +169,7 @@ describe("the catalog joins TypeScript and Wren", () => {
       expect(tsOnly.length).toBeGreaterThan(20);
       expect(mod("lib/history").wrenModule).toBeNull();
       expect(referencePage(catalog, "ref:lib/history", "wren")).toContain("TypeScript only");
-      expect(mod("std/json").file).toBeNull();
+      expect(mod("wren/stdlib/folder-action").file).toBeNull();
       expect(cls("wren/builtin", "Ensure").ts).toBeNull();
       expect(referencePage(catalog, "ref:wren/builtin:Ensure", "ts")).toContain("Wren only");
     },

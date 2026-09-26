@@ -1020,14 +1020,10 @@ export function create() {
     saveSettings({ ...settings.get(), page: dialog.value() });
   }
 
-  /** Wrench's help page, or Help's page for a class, read in Wrench's object
-   *  model first (Help decides which page that is). */
+  /** Wrench's help page, or Help's page for a class (Help decides which
+   *  page that is: a control's is its toolkit class in the API Reference). */
   async function openHelp(page?: HelpRef): Promise<void> {
-    // Wrench's own classes are documented under its object model.
-    await openWrenHelp(
-      page ? { ...page, objectModel: page.objectModel ?? "wrench" } : null,
-      "wrench",
-    );
+    await openWrenHelp(page ?? null, "wrench");
   }
 
   /** Project Properties — a sheet on the IDE window; OK applies it. */

@@ -1,0 +1,188 @@
+sdk/wren/generated/designer/Checkbox.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-188
+sdk/gui/internal/widgets/text-area.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 7-9
+sdk/wren/generated/gui/toolkit/PictureBox.ts
+  s_1b081864709a96::t_700e554eb5b55c 19-23,47,49,52
+sdk/gui/internal/widgets/file-lists.test.ts
+  s_1b081864709a96::t_4a7feb71e75bf6 18-19
+sdk/wren/runtime/controls/picturebox.ts
+  s_1b081864709a96::t_6d925e90705c91 94-96
+scripts/build-wren-bindings.mjs
+  s_1b081864709a96::t_6d925e90705c91 130-133
+  s_1b081864709a96::t_f08460aa39a48d 34,128-129,134-138
+sdk/gui/internal/widgets/image.ts
+  s_1b081864709a96::t_ae900a2521a166 4,31-33,39-52
+  s_1b081864709a96::t_2ae7ffe926fad6 9-11,34-38,61-62
+  s_1b081864709a96::t_dcf4d6d6bce691 53
+sdk/gui/internal/widgets/label.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 7-11
+sdk/wren/generated/designer/Line.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-87
+sdk/platform/renderer/icon-assets.ts
+  s_1b081864709a96::t_89f63779e3ec9b 302
+sdk/wren/generated/designer/Radio.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-188
+sdk/wren/generated/designer/Label.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-181
+sdk/gui/internal/widgets/row.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 7-10,21-25
+  s_1b081864709a96::t_ff5f892108a263 3,13-14,20,26-34
+sdk/gui/internal/widgets/text-control.ts
+  s_1b081864709a96::t_ff5f892108a263 93-96
+  s_1b081864709a96::t_2ae7ffe926fad6 65-70,85-89,98-102,129-133,163-167
+sdk/wren/generated/designer/GroupBox.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-129
+sdk/wren/generated/gui/toolkit/Input.ts
+  s_1b081864709a96::t_7761e3eee4378b 4,21-25,33-39
+sdk/gui/internal/widgets/string-list-widget.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 39-43,94-98,129-133
+sdk/wren/gen/ir.ts
+  s_1b081864709a96::t_64afbffdb510fa 107-109,160-168
+  s_1b081864709a96::t_eea773bc34442d 110-115
+  s_1b081864709a96::t_9a524e30fa4214 136-137
+sdk/wren/generated/designer/TextArea.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-208
+sdk/gui/internal/widgets/list-box.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 25-27,57-61
+sdk/gui/internal/widgets/column.ts
+  s_1b081864709a96::t_ff5f892108a263 3,13-14,20,26-34
+  s_1b081864709a96::t_2ae7ffe926fad6 7-10,21-25
+sdk/wren/generated/designer/PictureBox.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-170
+sdk/wren/gen/designer.test.ts
+  s_1b081864709a96::t_556eafd7a81445 1-8,10-59,63-73,76-79
+  s_1b081864709a96::t_6d925e90705c91 74-75
+  s_1b081864709a96::t_0b869ed322fa29 9,60-62
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_1b081864709a96::t_7761e3eee4378b 46-55,81-88,232-236,249-253,412-416,474-478
+sdk/wren/generated/designer/Slider.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-208
+sdk/gui/internal/widgets/slider.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 10-12,54-56,61-65,75-79,89-93,103-107,122-126,156-160
+  s_1b081864709a96::t_6d925e90705c91 53
+  s_1b081864709a96::t_ff5f892108a263 70-74
+sdk/gui/internal/widgets/combo-box.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 19-21
+sdk/gui/internal/widgets/check-control.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 30-34,54-58
+sdk/wren/generated/designer/ComboBox.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-161
+sdk/wren/generated/designer/FileList.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-166
+sdk/wren/generated/gui/toolkit/TextControl.ts
+  s_1b081864709a96::t_7761e3eee4378b 28-30,53
+sdk/wren/generated/designer/Progress.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-135
+sdk/gui/internal/widgets/radio.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 7-9,17-23
+  s_1b081864709a96::t_00e0a416336b26 24-25
+sdk/wren/gen/program.ts
+  s_1b081864709a96::t_eea773bc34442d 992,1091
+  s_1b081864709a96::t_64afbffdb510fa 788-799,804-806,808,990-991,993
+  s_1b081864709a96::t_9a524e30fa4214 1464-1472,1514
+  s_1b081864709a96::t_a8a4efd4e014bc 1088-1090,1092-1095,1099,1135,1156
+  s_1b081864709a96::t_6d925e90705c91 800-803
+sdk/wren/generated/designer/Image.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-151
+sdk/wren/generated/gui/toolkit/Slider.ts
+  s_1b081864709a96::t_7761e3eee4378b 36-40,76
+sdk/wren/gen/designer.ts
+  s_1b081864709a96::t_0dbcc88e22e7d8 1-8,10-65,68-73,83-102,122,124,126,128-134,136-155,157-193,196-205,209-211,214-233,238-243,245-271,275-277
+  s_1b081864709a96::t_4255c828a88843 77-78,82,125,127,234-237
+  s_1b081864709a96::t_7761e3eee4378b 194-195,212-213
+  s_1b081864709a96::t_c280bf0fa9d89f 109,111,113,115,123,156
+  s_1b081864709a96::t_eea773bc34442d 103
+  s_1b081864709a96::t_700e554eb5b55c 66-67
+  s_1b081864709a96::t_89f63779e3ec9b 9,74-76,79-81,104-106,116,206,244
+  s_1b081864709a96::t_bf551440b82804 107-108,110,112,114,135
+  s_1b081864709a96::t_6d925e90705c91 117-121,207-208,272-274
+sdk/wren/generated/designer/Column.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-175
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1b081864709a96::t_7761e3eee4378b 100,181,188,303,343,705-715,720-730,799,1454-1455,1457
+  s_1b081864709a96::t_700e554eb5b55c 915-921,1161
+sdk/wren/generated/designer/ListBox.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-166
+sdk/wren/generated/designer/Row.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-175
+sdk/wren/generated/std/font/Font.ts
+  s_1b081864709a96::t_7ed30b051df702 35-42
+sdk/gui/internal/widgets/shape.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 26-28,43-47,58-62,73-77,88-92
+sdk/std/font.ts
+  s_1b081864709a96::t_6d925e90705c91 132-138
+  s_1b081864709a96::t_7ed30b051df702 115-131,139-140
+sdk/wren/generated/designer/Input.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-217
+sdk/gui/internal/widgets/group-box.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 25-28,55-60
+sdk/wren/generated/designer/FolderList.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-152
+sdk/wren/generated/gui/toolkit/Column.ts
+  s_1b081864709a96::t_7761e3eee4378b 4-5,15-28
+sdk/wren/generated/gui/toolkit/Row.ts
+  s_1b081864709a96::t_7761e3eee4378b 4-5,15-28
+sdk/gui/internal/widgets/file-list.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 23-25,66-70,83-87,136-140,146-150
+sdk/gui/internal/widgets/input.ts
+  s_1b081864709a96::t_ff5f892108a263 35-41
+  s_1b081864709a96::t_2ae7ffe926fad6 8-10,30-34
+sdk/wren/generated/designer/Shape.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-106
+sdk/gui/internal/widgets/picture-box.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 34-37,80-84,95-99,111-115,127-131,142-146,157-161,240-244
+  s_1b081864709a96::t_ae900a2521a166 85-86,90,92
+sdk/wren/generated/designer/index.ts
+  s_1b081864709a96::t_f08460aa39a48d 1-4,24-25
+  s_1b081864709a96::t_700e554eb5b55c 5-23,26-46
+sdk/wren/generated/designer/Button.ts
+  s_1b081864709a96::t_700e554eb5b55c 1-174
+sdk/gui/internal/widgets/line.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 23-25,39-43,54-58,69-73
+sdk/wren/generated/gui/toolkit/Image.ts
+  s_1b081864709a96::t_700e554eb5b55c 27-29,44-50
+docs/superpowers/plans/2026-09-25-wrench-g1.md
+  s_1b081864709a96::t_6d925e90705c91 318-337
+sdk/gui/internal/widgets/progress.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 11-13,26-30,36-40,53-57
+sdk/gui/internal/widgets/button.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 29-31
+sdk/system/files.ts
+  s_1b081864709a96::t_4255c828a88843 2022
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_7ed30b051df702 1226
+  s_1b081864709a96::t_700e554eb5b55c 452-453,459-461,596-597,610-612
+  s_1b081864709a96::t_7761e3eee4378b 120-121,134,155-158,169-172,206,209,245,260,350-354,361-365,405-406,415,790-791,793-795
+sdk/wren/bindings/designer.ts
+  s_1b081864709a96::t_5fe8dcc81b02fe 1-69
+sdk/wren/generated/std/font/host.ts
+  s_1b081864709a96::t_7ed30b051df702 5,12-18
+sdk/gui/internal/file-source.ts
+  s_1b081864709a96::t_4255c828a88843 12-13,23-30
+  s_1b081864709a96::t_7cb5baafa6c58a 31-32
+sdk/gui/internal/widgets/widget.ts
+  s_1b081864709a96::t_76f1c98e96712d 538-539,574-578,974-976,1632-1633,1706-1708,2021-2025,2059-2060,2076-2080,2126-2127,2145-2149,2165-2169,2198-2202,2279-2283,2288-2292,2310-2314,2319-2323,2328-2332,2368-2372,2379-2383
+  s_1b081864709a96::t_ff5f892108a263 697-701,716-719,1000-1004,1233-1236
+  s_1b081864709a96::t_89865aba92c872 720,1237
+sdk/gui/internal/widgets/checkbox.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 7-9
+sdk/gui/internal/widgets/folder-list.ts
+  s_1b081864709a96::t_2ae7ffe926fad6 25-27,61-65,91-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f66399aa8b31fc2caf4538591448787b7146bc01",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

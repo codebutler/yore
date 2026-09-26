@@ -1629,6 +1629,36 @@ function installInputHandlers(R) {
     }
   };
 
+  // USER's double-click rule. A left press becomes WM_LBUTTONDBLCLK when it
+  // follows the previous one within GetDoubleClickTime (500 ms), inside the
+  // SM_CXDOUBLECLK x SM_CYDOUBLECLK (4x4) box around it, on the same window,
+  // and that window's class has CS_DBLCLKS. Otherwise it stays a
+  // WM_LBUTTONDOWN. A host that knows its own click count still passes
+  // opts.doubleClick; one that does not (a browser's pointerdown carries no
+  // count) gets double-clicks from here -- mIRC's Options tree expands only
+  // on LBN_DBLCLK. A third press after a double-click is a new first press.
+  P._synthesizeDoubleClick = function(inputWin, wasm, x, y, forced) {
+    const now = (typeof performance !== 'undefined' && performance.now)
+      ? performance.now() : Date.now();
+    const we = wasm && wasm.exports;
+    let target = inputWin ? (inputWin.hwnd >>> 0) : 0;
+    if (inputWin && we && we.wnd_child_from_point_deep) {
+      const deep = we.wnd_child_from_point_deep(inputWin.hwnd, x, y) >>> 0;
+      if (deep) target = deep;
+    }
+    if (forced) {
+      this._lastLeftDown = null;
+      return true;
+    }
+    const last = this._lastLeftDown;
+    const dbl = !!(last && target && last.hwnd === target &&
+      now - last.t <= 500 &&
+      Math.abs(x - last.x) <= 2 && Math.abs(y - last.y) <= 2 &&
+      we && we.wnd_class_style && ((we.wnd_class_style(target) >>> 0) & 0x0008));
+    this._lastLeftDown = dbl ? null : { t: now, x, y, hwnd: target };
+    return dbl;
+  };
+
   P.handleMouseDown = function(canvasX, canvasY, button, opts) {
     const mapped = this._mapExclusiveInputPoint(canvasX, canvasY);
     if (mapped.outside) return;
@@ -1637,13 +1667,14 @@ function installInputHandlers(R) {
     const clipped = this._applyCursorClip(canvasX, canvasY);
     canvasX = clipped.x;
     canvasY = clipped.y;
-    const forceDoubleClick = !!(opts && opts.doubleClick);
     const buttonMask = this._mouseMaskForButton(button);
     const ctrlDown = !!((opts && opts.ctrlKey) || this._ctrlDown);
     const shiftDown = !!((opts && opts.shiftKey) || this._shiftDown);
     const mouseWParam = buttonMask | (shiftDown ? 0x0004 : 0) | (ctrlDown ? 0x0008 : 0);
     const inputWin = this._inputWindowAtPoint(canvasX, canvasY);
     const inputWasm = (inputWin && inputWin.wasm) || this.wasm;
+    const forceDoubleClick = button === 0 && this._synthesizeDoubleClick(
+      inputWin, inputWasm, canvasX, canvasY, !!(opts && opts.doubleClick));
     const inputMemory = (inputWin && inputWin.wasmMemory) || this.wasmMemory;
     this._pointerInputWasm = inputWasm;
     this._pointerInputMemory = inputMemory;
@@ -2000,10 +2031,10 @@ function installInputHandlers(R) {
           const lx = canvasX - routeClientX;
           const ly = canvasY - routeClientY;
           const lParam = ((lx & 0xFFFF) | ((ly & 0xFFFF) << 16)) >>> 0;
-          // Auto-detect double-click: a second LBUTTONDOWN within 500ms
-          // and 4px of the same dialog becomes WM_LBUTTONDBLCLK so the
-          // edit's word-select handler fires. Same window matches real
-          // Win32 behavior (no CS_DBLCLKS check — we always fold).
+          // forceDoubleClick is USER's double-click decision
+          // (_synthesizeDoubleClick): a second press within the double-click
+          // time and box, on a CS_DBLCLKS window, is WM_LBUTTONDBLCLK -- so
+          // the edit's word-select handler fires.
           const msg = forceDoubleClick ? 0x0203 : 0x0201; // WM_LBUTTONDBLCLK / WM_LBUTTONDOWN
           // Send the down (or dblclk) now; defer WM_LBUTTONUP to
           // handleMouseUp so the user actually sees the button's pressed
@@ -2183,6 +2214,37 @@ function installInputHandlers(R) {
           this.scheduleRepaint();
           this.repaint();
           return;
+        }
+        // A framed child window -- an MDI document -- has non-client area of
+        // its own. USER hit-tests the child and answers a press on its caption
+        // buttons, caption or sizing border there, never as a client click on
+        // the window underneath. Sysbuttons share the top-level press tracking
+        // (WAT posts WM_NCLBUTTONDOWN on release); a caption or border starts
+        // the move/size loop the child's own thread applies.
+        const ncExports = ownerWasm && ownerWasm.exports;
+        const ncHit = deep && button !== 2 && ncExports && ncExports.hittest_sync
+          ? (ncExports.hittest_sync(deep.hwnd, canvasX, canvasY) | 0)
+          : 1;
+        if (deep && ncHit !== 1 && ncHit !== 0 && ncHit !== -1) {
+          let claimed = false;
+          if (ncExports.nc_sysbutton_down && (ncExports.nc_sysbutton_down(deep.hwnd, canvasX, canvasY) | 0)) {
+            this._sysBtnDrag = { hwnd: deep.hwnd, wasm: ownerWasm };
+            claimed = true;
+          } else if (ncExports.nc_track_begin && (ncExports.nc_track_begin(deep.hwnd, canvasX, canvasY) | 0)) {
+            this._ncTrack = { hwnd: deep.hwnd, wasm: ownerWasm };
+            claimed = true;
+          }
+          if (claimed) {
+            this._raiseWindowGroup(win);
+            this._setKeyboardInputOwner(win);
+            this._lastDeepChild = null;
+            this._traceInput(`down ${canvasX},${canvasY} -> nc hit ${ncHit} on child `
+              + `0x${(deep.hwnd >>> 0).toString(16)} of 0x${(win.hwnd >>> 0).toString(16)}`);
+            this._wakeMessageWait();
+            this.scheduleRepaint();
+            this.repaint();
+            return;
+          }
         }
         // User32 sends WM_NCHITTEST before the button message, even for an
         // already-known top-level window.  hittest_sync above classifies the
@@ -2482,6 +2544,14 @@ function installInputHandlers(R) {
       return;
     }
 
+    if (this._ncTrack && button !== 2) {
+      const track = this._ncTrack;
+      this._ncTrack = null;
+      const we0 = track.wasm && track.wasm.exports;
+      if (we0 && we0.nc_track_end && we0.nc_track_end(canvasX, canvasY)) this._wakeMessageWait();
+      this.repaint();
+      return;
+    }
     // End sysbutton press. WAT owns release/cancel/dispatch.
     if (this._sysBtnDrag && button !== 2) {
       const drag = this._sysBtnDrag;
@@ -2638,6 +2708,13 @@ function installInputHandlers(R) {
     // window whose thread is parked behind the menu, and it would arrive out
     // of order once the menu went away.
     if (this._openMenuContext()) return;
+    // A framed child's move/size loop (see handleMouseDown). The guest
+    // applies the geometry from its own GetMessage; wake it.
+    if (this._ncTrack) {
+      const we0 = this._ncTrack.wasm && this._ncTrack.wasm.exports;
+      if (we0 && we0.nc_track_move && we0.nc_track_move(canvasX, canvasY)) this._wakeMessageWait();
+      return;
+    }
     // Sysbutton press tracking: pressed visual is shown only while the
     // cursor stays over the original button (mirrors real Windows).
     if (this._sysBtnDrag) {

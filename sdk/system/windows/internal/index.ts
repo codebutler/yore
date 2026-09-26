@@ -278,8 +278,16 @@ export function bringToFront(value: WindowIdentity): ReturnType<typeof applyFram
   if (revealHook && frameStateFor(frame).offDesktop) revealHook(frame);
   if (!ownsOperation()) return null;
   const group = members(frame);
+  // An independently stacked group raises the clicked window to its top --
+  // except over windows it owns, which stay above it (a Win32 modal dialog
+  // in the same app group as its owner must not be covered by that owner).
+  const ownedInGroup = new Set(ownedDescendants(frame).filter((owned) => group.includes(owned)));
   const ordered = group.some((member) => member.independentStack())
-    ? [...group.filter((member) => member !== frame), frame]
+    ? [
+        ...group.filter((member) => member !== frame && !ownedInGroup.has(member)),
+        frame,
+        ...group.filter((member) => ownedInGroup.has(member)),
+      ]
     : shadowOrder(
         group
           .slice()

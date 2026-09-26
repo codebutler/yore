@@ -3,10 +3,10 @@ import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "./progress-def
 import type { UiEnvironmentServices } from "../ui-environment.ts";
 import { cssCursor } from "./css-cursor.ts";
 import { WINDOW_BODY_LAYOUT } from "./frame-defaults.ts";
-import { domFontFamily } from "./dom-fonts.ts";
+import { domFontFamily, setFauxBoldFace } from "./dom-fonts.ts";
 import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
 import { documentHtml, readDocument } from "./rich-text-document.ts";
-import { MONO_FONT_STACK } from "../font-assets.ts";
+import { isBoldWeight, MONO_FONT_STACK } from "../font-assets.ts";
 import { themeChannelVar } from "./theme-channel.ts";
 import { cssColor as color } from "./css-color.ts";
 import { schemeAt } from "./computed-color.ts";
@@ -453,6 +453,13 @@ function statusHeaderRecipeCss(): string {
 
 const RETAINED_CSS =
   STYLED_TEXT_CSS +
+  // Faux bold (font-assets.ts FAUX_BOLD_ROLES): bold text in a face with no
+  // bold cut is the glyph doubled one pixel to the right. The face travels
+  // by inheritance as --yore-faux-bold (1 by default: VT323), set wherever a
+  // font role is; an explicit text shadow (inline) still wins.
+  `
+[data-yore-bold] { text-shadow:calc(var(--yore-faux-bold, 1) * 1px) 0 0 currentColor; font-synthesis-weight:var(--yore-font-synthesis, none); }
+` +
   `
 [hidden] { display:none !important; }
 [data-yore-file-drop-active] { outline:1px solid rgb(var(--c-accent) / .85); outline-offset:-1px; }
@@ -2400,6 +2407,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   if ("typography" in changes) {
     const typography = changes.typography;
     setStyle(style, "font-family", domFontFamily(typography?.family));
+    setFauxBoldFace(style, typography?.family);
     setStyle(
       style,
       "font-size",
@@ -2414,6 +2422,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       "font-weight",
       typography?.weight === "medium" ? "500" : typography?.weight?.toString(),
     );
+    element.toggleAttribute("data-yore-bold", isBoldWeight(typography?.weight));
     setStyle(
       style,
       "line-height",

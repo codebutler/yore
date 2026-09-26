@@ -1,0 +1,76 @@
+sdk/system/windows/internal/desktop-input-router.test.ts
+  s_339a566130bf23::t_d56e9eecaa3618 82,95
+  s_339a566130bf23::t_1763615f6b77d6 260-276
+shell/desktop-session.test.ts
+  s_339a566130bf23::t_2ffd92658d6afe 22,101
+  s_339a566130bf23::t_df57532513c29d 1-21,23-32,34-100,102-167,169-186,188,191-204,206-264,267-288,290-301,303-309,311-315,318,330-342,344-347,349-382
+  s_339a566130bf23::t_a8c9f9dfabea0d 33,205
+  s_339a566130bf23::t_f362899d052c7c 168,187,189-190,265-266,289,302,310,316-317,319-329,343,348,383
+sdk/system/windows.ts
+  s_339a566130bf23::t_ce54592e3fd026 80-84
+sdk/system/windows/internal/activation.test.ts
+  s_339a566130bf23::t_ce54592e3fd026 64,486-506
+  s_339a566130bf23::t_924bf716ffba28 507
+shell/taskbar/surface.ts
+  s_339a566130bf23::t_5d176170ac0483 17-24
+  s_339a566130bf23::t_f73276fa94d709 1-16,25-41
+sdk/system/windows/internal/desktop-window-system.ts
+  s_339a566130bf23::t_90ba97e5731a17 358-367
+  s_339a566130bf23::t_c5a5e836894fff 354-357,368-374
+scripts/native/probe-macos-helper-phase2-desktop.mjs
+  s_339a566130bf23::t_225a875fd40835 6,23-31,69-76,395-399,406,408-409,411-415,515-519,542
+  s_339a566130bf23::t_2ea8c09b2059ba 562-566
+scripts/native/native-desktop-manual-launch.test.mjs
+  s_339a566130bf23::t_ce54592e3fd026 98-108
+docs/native-desktop-manual.md
+  s_339a566130bf23::t_225a875fd40835 5,7,29,33,35,48-56
+  s_339a566130bf23::t_d79d23f575bc92 1-4,6,8-28,30-32,34,36-47
+sdk/system/windows/internal/desktop-input-router.ts
+  s_339a566130bf23::t_d56e9eecaa3618 18-19,371,373,494-497,508,521,545-547
+  s_339a566130bf23::t_2844b830533e0d 548
+shell/taskbar/start-menu.ts
+  s_339a566130bf23::t_5d176170ac0483 88
+scripts/native/native-desktop-value-adapter.test.ts
+  s_339a566130bf23::t_d56e9eecaa3618 102
+shell/desktop-session.ts
+  s_339a566130bf23::t_5d176170ac0483 14-130
+  s_339a566130bf23::t_cac674e34d4d31 1-13,131-262
+sdk/platform/desktop-input-routing.ts
+  s_339a566130bf23::t_d56e9eecaa3618 90-91
+blog/2026-09-26-brush-outside-the-browser.md
+  s_339a566130bf23::t_db081e311600c2 114-141
+package.json
+  s_339a566130bf23::t_121d54ba64fded 7
+scripts/native/helper-phase2-desktop-child.ts
+  s_339a566130bf23::t_0e324b9102d1ac 75,181,184-185,197-198,354-356,412,414-416,418-422,424-427,429-499,506-511,601,647-658
+scripts/native/launch-macos-native-desktop.mjs
+  s_339a566130bf23::t_55446b5c16127f 56,59,85-86
+scripts/native/native-desktop-catalog-child.test.ts
+  s_339a566130bf23::t_13e6df576b2fc3 187,219,294-309,344-359
+scripts/native/native-desktop-catalog-child.ts
+  s_339a566130bf23::t_49709f242fa8d0 1,147,322,793,826,889-890,910,923,1404-1405,1423
+scripts/native/native-desktop-manual-launch.mjs
+  s_339a566130bf23::t_6dbae145aea9db 12,17,23,32,46-51
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_339a566130bf23::t_e32d1c1b06899e 278-281,354
+sdk/system/windows.test.ts
+  s_339a566130bf23::t_b7bc3acc85c0bd 166
+shell/taskbar/index.ts
+  s_339a566130bf23::t_05d12e841bb783 37-38,49-50,53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d0d62f823df6e172fdf9da89e0f04906f4662365",
+  "prompts": {},
+  "sessions": {
+    "s_339a566130bf23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a09db6-31c9-7e40-8227-c2bc951dade6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

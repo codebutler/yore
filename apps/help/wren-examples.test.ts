@@ -571,6 +571,8 @@ function fakeDesktop() {
         program: () => {},
         allNotesOff: () => {},
         playSong: () => void (song = 60),
+        pauseSong: () => {},
+        resumeSong: () => {},
         stopSong: () => void (song = 0),
         close: () => {},
       },

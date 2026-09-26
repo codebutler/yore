@@ -62,6 +62,12 @@ export const membersSynth = (o: M.Synth): ClassImpl<typeof D.Synth> => {
       playSong: async (a, _c) => {
         await o.playSong(new Uint8Array(a.song), ((r) => ({ ...compact(r) }))(a.options));
       },
+      pauseSong: (_a, _c) => {
+        o.pauseSong();
+      },
+      resumeSong: async (_a, _c) => {
+        await o.resumeSong();
+      },
       stopSong: (_a, _c) => {
         o.stopSong();
       },

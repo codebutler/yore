@@ -1,0 +1,84 @@
+sdk/platform/renderer/dom-renderer.ts
+  s_7b65abe516d0c5::t_f539b8bfa952f8 1916-1923,1933-1934
+sdk/gui/internal/fixtures/float-flow.ts
+  s_7b65abe516d0c5::t_8aaa95db189c6f 1-56
+sdk/gui/internal/widgets/widget.ts
+  s_7b65abe516d0c5::t_704a7e12ba71f9 584-607
+  s_7b65abe516d0c5::t_73935c5a10f3ef 583
+sdk/platform/renderer/skia-paragraph.ts
+  s_7b65abe516d0c5::t_2538e5f487c002 175
+  s_7b65abe516d0c5::t_852121a25ed07c 356-379,381-393,397-429,435
+  s_7b65abe516d0c5::t_fdb2487bd86d7c 586,599-600,603-617
+  s_7b65abe516d0c5::t_936a2fbd2ed61f 741-742
+  s_7b65abe516d0c5::t_f38bbc2f34d18b 462-509,520-552
+  s_7b65abe516d0c5::t_b952bdea912a76 194-198,201-203
+  s_7b65abe516d0c5::t_a4b024bc993ef8 380,394-396,438-439,601-602,683-684
+  s_7b65abe516d0c5::t_e9547e7c875712 10
+  s_7b65abe516d0c5::t_ff91d115d0bd26 649-650,653-654,665-666
+  s_7b65abe516d0c5::t_f509afb938e390 681-682,685-699
+  s_7b65abe516d0c5::t_2f4507c82bb314 90-118
+sdk/platform/renderer/skia-painter.ts
+  s_7b65abe516d0c5::t_33ef880b763652 1080
+sdk/platform/renderer/scene-layout-flow.test.ts
+  s_7b65abe516d0c5::t_a297f473fecbc5 153-154
+  s_7b65abe516d0c5::t_9308f297a64a90 145-148
+  s_7b65abe516d0c5::t_31354c5414453b 1-49,52,54-62,64-68,70-75,77-144,149-152,155-184
+  s_7b65abe516d0c5::t_1c0e13eb8aac19 50-51,53,63,69,76
+sdk/platform/renderer/scene-layout.ts
+  s_7b65abe516d0c5::t_a42259a5170ea2 426-437,444
+  s_7b65abe516d0c5::t_8471962b15efeb 930
+  s_7b65abe516d0c5::t_25b376f9d98d0f 83-85
+  s_7b65abe516d0c5::t_4986c5430fe62d 232,235-236
+  s_7b65abe516d0c5::t_a505dcc169956b 936-949
+  s_7b65abe516d0c5::t_a2adf1827ce365 773-817,822-863,872-906,909-918
+  s_7b65abe516d0c5::t_7f2a2be8ba24df 558-561
+  s_7b65abe516d0c5::t_c9e8567ff80efc 117-119
+  s_7b65abe516d0c5::t_976c5c7fd91dd8 11
+  s_7b65abe516d0c5::t_716d263ab46b67 551
+  s_7b65abe516d0c5::t_2b23210813797c 907-908
+  s_7b65abe516d0c5::t_b649ec774299fa 51-53
+  s_7b65abe516d0c5::t_bb628491db7144 529-530,536
+  s_7b65abe516d0c5::t_5ba7512a34c120 552-553,818-821,864-871
+  s_7b65abe516d0c5::t_4caaa692a5a0d4 15-20
+  s_7b65abe516d0c5::t_f2998b93118ff9 762,766
+  s_7b65abe516d0c5::t_2fede6a2415989 14
+sdk/platform/renderer/skia-renderer.ts
+  s_7b65abe516d0c5::t_080ab9e002ab33 381-382
+  s_7b65abe516d0c5::t_b925c8906e9c83 1664
+  s_7b65abe516d0c5::t_c7f16714f619e4 1632
+scripts/e2e/fixtures/float-flow.html
+  s_7b65abe516d0c5::t_ca55fb31f763c9 4-6
+  s_7b65abe516d0c5::t_d0944d83db3fd1 1-3,7-21
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_7b65abe516d0c5::t_1b7d99e96a3395 259-314
+sdk/platform/renderer/float-wrap.ts
+  s_7b65abe516d0c5::t_1cf776a2816ffe 1-35,38-161
+  s_7b65abe516d0c5::t_e57e49f4b1343a 36-37
+sdk/platform/renderer/float-wrap.test.ts
+  s_7b65abe516d0c5::t_a00edca82bb3a1 1-141
+sdk/platform/renderer/types.ts
+  s_7b65abe516d0c5::t_43fe7a0eb0e446 423-430,432-437
+sdk/platform/renderer/skia-text.ts
+  s_7b65abe516d0c5::t_9eb190f1669860 10,58,66,81,94,108,111,122,125
+scripts/e2e/fixtures/canvas-host.mjs
+  s_7b65abe516d0c5::t_b629a59b25e423 6
+  s_7b65abe516d0c5::t_de6d26456d7f9f 423-441
+sdk/wren/gen/g1-deferred.ts
+  s_7b65abe516d0c5::t_576db86a83269d 188-190
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "52bd1d7ab466c327e8c26a04460f743fce44f8bb",
+  "prompts": {},
+  "sessions": {
+    "s_7b65abe516d0c5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "497f1303-6f02-4b37-a600-1020efe82cfb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+blog/2026-09-26-brush-outside-the-browser.md
+  s_339a566130bf23::t_e4b8cf6285e7fb 98-109
+docs/native-desktop-progress.md
+  s_339a566130bf23::t_40ef53edc42e5f 3-17,19-30,33-35,37
+  s_339a566130bf23::t_2fa85dd572da77 18
+docs/native-desktop-inventory-review.json
+  s_339a566130bf23::t_aac5b06c51112f 4,6-7,11-12,15-16,18-19,21
+docs/native-desktop-inventory.json
+  s_96ca53f4fbb741::t_f2344d8925f6e4 5,7-8,76,78,81,83,91,95,99,107-2433,2436-3157
+scripts/renderer/native-desktop-inventory-core.mjs
+  s_339a566130bf23::t_8da3a8238b3901 5,398-404,789
+scripts/renderer/native-desktop-inventory.test.ts
+  s_339a566130bf23::t_466fd72cea1196 172,191-197,347,349
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "afb27b3fd065613d34737f7a13e8c5799169273d",
+  "prompts": {},
+  "sessions": {
+    "s_339a566130bf23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a09db6-31c9-7e40-8227-c2bc951dade6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_96ca53f4fbb741": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0def8-27b2-7db0-9c39-82a97eed1154",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -810,14 +810,10 @@ export class PropertyGrid extends Box {
   }
 
   /** A set value is bold at full strength; a default one is regular and a
-   *  step dimmer. The desktop's pixel face has no bold cut and the browser's
-   *  synthesized one is sub-pixel at this size, so the bold is drawn the way
-   *  bitmap UIs drew it: the glyphs doubled one pixel to the right. */
+   *  step dimmer. (The pixel face has no bold cut: both renderers draw its
+   *  bold as the glyph doubled one pixel right — font-assets.ts.) */
   #emphasis<T extends Widget>(widget: T, key: string): T {
     const set = this.#isSet(key);
-    widget.own(
-      effect(() => widget.textShadow(set.get() ? foregroundColor() : transparentColor(), 1, 0, 0)),
-    );
     return widget
       .bindWeight(computed(() => (set.get() ? "bold" : "normal")))
       .bindForeground(

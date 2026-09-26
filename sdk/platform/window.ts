@@ -581,6 +581,105 @@ export class WindowHandle {
     });
   }
 
+  /**
+   * Animate a frame to geometry authored by `apply`, keeping the real window
+   * live throughout. Width and height transition on both the outer host and
+   * its DOM child, so content reflows and canvas surfaces repaint instead of
+   * stretching a frozen snapshot during maximize/restore.
+   */
+  runFrameResizeAnimation(apply: () => void, durationMs: number): Promise<void> {
+    if (durationMs <= 0) {
+      apply();
+      return Promise.resolve();
+    }
+
+    const frame = this.frameEl();
+    const hosted = frame !== this.win;
+    const property = (element: HTMLElement, name: string) => ({
+      value: element.style.getPropertyValue(name),
+      priority: element.style.getPropertyPriority(name),
+    });
+    const restore = (
+      element: HTMLElement,
+      name: string,
+      snapshot: { readonly value: string; readonly priority: string },
+    ) => {
+      if (snapshot.value) element.style.setProperty(name, snapshot.value, snapshot.priority);
+      else element.style.removeProperty(name);
+    };
+    const computedGeometry = (element: HTMLElement) => {
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return {
+        left: style.left === "auto" ? `${rect.left}px` : style.left,
+        top: style.top === "auto" ? `${rect.top}px` : style.top,
+        width: `${rect.width}px`,
+        height: `${rect.height}px`,
+      };
+    };
+
+    const startFrame = computedGeometry(frame);
+    const startWindow = hosted ? computedGeometry(this.win) : null;
+    const oldFrameTransition = property(frame, "transition");
+    const oldWindowTransition = hosted ? property(this.win, "transition") : null;
+
+    apply();
+
+    const targetFrame = computedGeometry(frame);
+    const targetWindow = hosted ? computedGeometry(this.win) : null;
+    const authoredFrame = Object.fromEntries(
+      ["left", "top", "width", "height"].map((name) => [name, property(frame, name)]),
+    ) as Record<string, { readonly value: string; readonly priority: string }>;
+    const authoredWindow = hosted
+      ? (Object.fromEntries(
+          ["width", "height"].map((name) => [name, property(this.win, name)]),
+        ) as Record<string, { readonly value: string; readonly priority: string }>)
+      : null;
+
+    frame.style.transition = "none";
+    for (const name of ["left", "top", "width", "height"] as const)
+      frame.style.setProperty(name, startFrame[name]);
+    if (hosted && startWindow) {
+      this.win.style.transition = "none";
+      this.win.style.width = startWindow.width;
+      this.win.style.height = startWindow.height;
+    }
+    this.forceFrameLayout();
+
+    const easing = "cubic-bezier(0.2, 0.85, 0.3, 1)";
+    frame.style.transition = ["left", "top", "width", "height"]
+      .map((name) => `${name} ${durationMs}ms ${easing}`)
+      .join(", ");
+    if (hosted)
+      this.win.style.transition = ["width", "height"]
+        .map((name) => `${name} ${durationMs}ms ${easing}`)
+        .join(", ");
+    for (const name of ["left", "top", "width", "height"] as const)
+      frame.style.setProperty(name, targetFrame[name]);
+    if (hosted && targetWindow) {
+      this.win.style.width = targetWindow.width;
+      this.win.style.height = targetWindow.height;
+    }
+
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        frame.style.transition = "none";
+        if (hosted) this.win.style.transition = "none";
+        for (const name of ["left", "top", "width", "height"])
+          restore(frame, name, authoredFrame[name]!);
+        if (hosted && authoredWindow) {
+          restore(this.win, "width", authoredWindow.width!);
+          restore(this.win, "height", authoredWindow.height!);
+        }
+        this.forceFrameLayout();
+        restore(frame, "transition", oldFrameTransition);
+        if (hosted && oldWindowTransition) restore(this.win, "transition", oldWindowTransition);
+        if (frame instanceof HTMLCanvasElement) requestHostPaints(frame);
+        resolve();
+      }, durationMs);
+    });
+  }
+
   /** Set the outer frame height used by desktop maximize/snap policy. */
   applyHeight(height: number): void {
     this.setFrame({ height });

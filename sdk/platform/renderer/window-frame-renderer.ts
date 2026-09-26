@@ -234,6 +234,13 @@ export const WINDOW_FRAME_CSS = `
 .yore-window.maximized .yore-resize {
   display: none;
 }
+.yore-window.maximized {
+  border-width: 0 !important;
+  box-shadow: none !important;
+}
+.yore-window.maximized > ${WINDOW_BODY_HOST_SELECTOR}::after {
+  content: none;
+}
 
 /* Accepted frame state derives the generic hidden/muted part presentation
  * shared with retained layout and semantic eligibility. These private markers

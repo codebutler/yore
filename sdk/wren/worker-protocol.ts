@@ -15,6 +15,8 @@ export type Request =
       mailbox?: SharedArrayBuffer;
       debug?: { offset: number; stopOnErrors?: boolean; trace?: boolean };
       watchdog?: boolean;
+      /** Stamp each result with `ran` (yore.wren.watchdogDebug). */
+      watchdogTrace?: boolean;
     }
   | {
       type: "interpret";
@@ -29,7 +31,15 @@ export type Request =
   | { type: "reply"; id: number; error: string };
 
 export type Response =
-  | { type: "result"; id: number; result: number; detail?: string }
+  | {
+      type: "result";
+      id: number;
+      result: number;
+      detail?: string;
+      /** When the worker started and finished the request, on the shared
+       *  wall clock (watchdog-debug.ts); only when init asked for it. */
+      ran?: [number, number];
+    }
   | { type: "result"; id: number; error: string }
   | { type: "write"; text: string }
   | { type: "error"; kind: number; module: string; line: number; message: string }

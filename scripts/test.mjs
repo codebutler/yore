@@ -20,7 +20,13 @@
 // stays visible. Any other failure — an assertion, an error outside a test, a
 // failure this script cannot attribute — fails the run at once, unretried.
 //
-// Usage: bun scripts/test.mjs [bun test flags and paths…]
+// Every `bun test` in the workflows goes through here, so both apply
+// everywhere: `bun run test` (the unit tests, --parallel=4) and
+// `bun run test:renderer` (scripts/renderer/, whose canvas hosts have always
+// run in one process: `--serial` keeps that, and without workers there is no
+// worker to crash, so only the timeout retry applies).
+//
+// Usage: bun scripts/test.mjs [--serial] [bun test flags and paths…]
 
 import { appendFileSync, existsSync } from "node:fs";
 import {
@@ -85,12 +91,14 @@ async function rerun(extra, files) {
   process.exit(1);
 }
 
-const args = process.argv.slice(2);
+// `--serial` is ours, not Bun's: the first pass runs without --parallel.
+const serial = process.argv.includes("--serial");
+const args = process.argv.slice(2).filter((a) => a !== "--serial");
 // The flags stay (write them as --flag=value); the paths of a later pass are
 // exactly the files it reruns.
 const flags = args.filter((a) => a.startsWith("-"));
 
-const first = await bunTest([PARALLEL, ...args]);
+const first = await bunTest(serial ? args : [PARALLEL, ...args]);
 // Bun's own verdict wins when it passed: a test that prints `(fail)`-shaped
 // text must not fail a green run.
 if (first.code === 0) process.exit(0);

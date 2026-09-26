@@ -23,6 +23,7 @@ import { proxyPeerIdFor } from "../../sdk/system/presence.ts";
 import {
   TOPIC_PROXY_ROOM_CHAT,
   TOPIC_PROXY_ROOM_PRESENCE,
+  deliverLocalRoomChatToGuests,
   listGuestIdentitiesInRoom,
 } from "../../sdk/system/chat-proxy/internal/chat-bridge.ts";
 import { slugifyRoomName } from "./room-name.ts";
@@ -772,6 +773,13 @@ export async function sendChatMessage(slug: string, text: string, style: ChatSty
     msgId,
     fromSelf: true,
   });
+  // The local Buzz app and IRC/OSCAR proxies share a Trystero room, whose
+  // broadcasts have no self-echo. Complete that local delivery leg directly
+  // for plaintext rooms only: legacy proxies deliberately do not participate
+  // in password-room encryption and must not see those messages locally.
+  if (!state.password) {
+    deliverLocalRoomChatToGuests(slug, id.pubkey, id.screenName!, text, !!style.action);
+  }
   try {
     await state.entry.actions.sendChat(payload);
   } catch (e) {

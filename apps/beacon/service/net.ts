@@ -18,7 +18,7 @@ import {
   currentIdentity as current,
 } from "../../../sdk/system/identity.ts";
 import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS } from "./protocol.ts";
-import { signAsUser } from "../../../sdk/system/identity/internal/user-signature.ts";
+import { sign } from "../../../sdk/system/identity.ts";
 import { now } from "../../../sdk/std/time.ts";
 import { putSeen, putMyEvent, getMyEventsSince, type BeaconEvent } from "./store.ts";
 
@@ -179,7 +179,7 @@ export async function post(title: string, body: string) {
   const c = requireIdentity();
   const event = await makeEvent(
     { kind: EVENT_KINDS.POST, author: c.pubkey, ts: now(), title, body },
-    signAsUser,
+    (message) => sign(message),
   );
   await putMyEvent(event);
   await putSeen(event);

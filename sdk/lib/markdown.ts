@@ -5,6 +5,23 @@
 // into a sandboxed iframe by both consumers, so raw-HTML passthrough can't
 // execute and no separate sanitizer is needed.
 
+/**
+ * Markdown to HTML: the converter Text's preview, Surf and Beacon use, and the page around it.
+ *
+ * GitHub-flavoured: tables, fenced code, task lists and autolinks. `toHtml`
+ * converts; `page` (or `pageDocument`) wraps the result in the desktop's
+ * document look, for a web view or a page a program serves.
+ *
+ * @example
+ * ```wren
+ * import "lib/markdown" for Markdown
+ * System.print(Markdown.toHtml("# Hi").trim()) //> <h1>Hi</h1>
+ * System.print(Markdown.escapeHtml("a < b")) //> a &lt; b
+ * ```
+ *
+ * @wren-service
+ */
+
 import { marked } from "../../vendor/marked/marked.mjs";
 import { SCROLLBAR_CSS } from "../platform/renderer/base-styles.ts";
 
@@ -16,11 +33,35 @@ const HTML_ESCAPES: Record<string, string> = {
   "'": "&#39;",
 };
 
-export function escapeHtml(s: string) {
+/**
+ * `s` with the characters HTML reads as markup (`& < > " '`) written as entities.
+ *
+ * @example
+ * ```wren
+ * import "lib/markdown" for Markdown
+ * System.print(Markdown.escapeHtml("<b>\"x\"</b>")) //> &lt;b&gt;&quot;x&quot;&lt;/b&gt;
+ * ```
+ */
+export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c: string) => HTML_ESCAPES[c] ?? c);
 }
 
-export function mdToHtml(md: string) {
+/**
+ * Markdown text as HTML.
+ *
+ * Raw HTML in the text passes through, so show the result in a web view
+ * (which cannot run its scripts), not as trusted markup.
+ *
+ * @example
+ * ```wren
+ * import "lib/markdown" for Markdown
+ * System.print(Markdown.toHtml("**bold** and `code`").trim())
+ * //> <p><strong>bold</strong> and <code>code</code></p>
+ * ```
+ *
+ * @wren-name toHtml
+ */
+export function mdToHtml(md: string): string {
   // Synchronous by default (no `async` option); GFM is on by default.
   return marked.parse(md ?? "") as string;
 }
@@ -31,6 +72,7 @@ export function mdToHtml(md: string) {
 // documents (Help) use the toolkit's MarkdownView instead, whose default
 // `DOCUMENT_LOOK` (sdk/gui/internal/widgets/markdown-view.ts) carries these
 // same metrics as typed values — keep the two in step.
+/** The stylesheet of a Markdown page: the `.md-doc` document look `page` applies. */
 export const MARKDOWN_CSS = `
   .md-doc {
     font-family: 'Cairo', sans-serif;
@@ -111,6 +153,7 @@ export const MARKDOWN_CSS = `
 // came from — a P2P markdown post and an RSS item from any feed are styled by
 // the same rules. A feed only has to emit semantic markup (`.blog-meta`,
 // `.blog-tags`/`.blog-tag`); it must not inline its own look.
+/** Extra styles for a whole article (Beacon's posts): real figures, a meta line, tag pills. Pass it to `page`. */
 export const ARTICLE_CSS = `
   .md-doc img {
     height: auto;
@@ -153,7 +196,19 @@ export const ARTICLE_CSS = `
   }
 `;
 
-export function wrapMarkdownHtml(bodyHtml: string | Promise<string>, extraCss = "") {
+/**
+ * A whole HTML document around `bodyHtml`: the desktop's fonts, colours and Markdown look, plus `extraCss`.
+ *
+ * @example
+ * ```wren
+ * import "lib/markdown" for Markdown
+ * var doc = Markdown.page(Markdown.toHtml("# Notes"), Markdown.ARTICLE_CSS)
+ * System.print(doc.startsWith("<!doctype html>")) //> true
+ * ```
+ *
+ * @wren-name page
+ */
+export function wrapMarkdownHtml(bodyHtml: string, extraCss = ""): string {
   return `<!doctype html>
 <html>
 <head>
@@ -173,16 +228,37 @@ ${bodyHtml}
 </html>`;
 }
 
-// True for .html / .htm paths. Pages with these extensions are authored as
-// raw HTML and rendered without the Markdown pass (the chrome wrapper still
-// applies); anything else is treated as Markdown.
-export function isHtmlPath(path: string) {
+/**
+ * Whether `path` names an HTML page (`.html`, `.htm`) rather than a Markdown one.
+ *
+ * Pages with these extensions are authored as raw HTML and shown without
+ * the Markdown pass (the page look still applies).
+ *
+ * @example
+ * ```wren
+ * import "lib/markdown" for Markdown
+ * System.print(Markdown.isHtmlPath("/Home/Site/index.html")) //> true
+ * System.print(Markdown.isHtmlPath("/Home/Site/about.md")) //> false
+ * ```
+ */
+export function isHtmlPath(path: string): boolean {
   return /\.html?$/i.test(String(path || ""));
 }
 
-// Wrap a page body in the standard chrome. Markdown bodies go through the
-// converter; HTML bodies are inserted as-is — their `<?wren ?>` scripts have
-// already run server-side by the time we get here, so this is pure display.
-export function wrapPageDoc(body: string, { html = false } = {}) {
+/**
+ * A web page's body in the page look: Markdown is converted first, HTML (`html` true) goes in as it is.
+ *
+ * A served page's `<?wren ?>` scripts have already run by the time a page
+ * is wrapped, so this is display only.
+ *
+ * @example
+ * ```wren
+ * import "lib/markdown" for Markdown
+ * System.print(Markdown.pageDocument("<p>hi</p>", {"html": true}).contains("<p>hi</p>")) //> true
+ * ```
+ *
+ * @wren-name pageDocument
+ */
+export function wrapPageDoc(body: string, { html = false }: { html?: boolean } = {}): string {
   return wrapMarkdownHtml(html ? body : mdToHtml(body));
 }

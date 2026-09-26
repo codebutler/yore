@@ -75,6 +75,8 @@ function typeCode(t: TypeIR, refs: Refs): string {
         return `t.list(${typeCode(t.of, refs)})`;
       case "record":
         return `t.record({ ${t.fields.map((f) => `${str(f.name)}: ${typeCode(f.type, refs)}`).join(", ")} })`;
+      case "map":
+        return `t.map(${typeCode(t.of, refs)})`;
       case "value":
       case "handle":
         if (t.cls === refs.self) return `t.${t.k}(self)`;
@@ -403,6 +405,8 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
         return coded(t.of, cx)
           ? `${e}.map((x) => ${toTs("x", { ...t.of, optional: false }, cx)})`
           : `[...${e}]`;
+      case "map":
+        return `{ ...${e} }`;
       case "record": {
         cx.helpers.add("compact");
         if (!coded(t, cx)) return `compact(${e})`;
@@ -493,8 +497,10 @@ function toHost(expr: string, t: TypeIR, cx: HostCx): string {
   };
   if (t.k === "void") return expr;
   if (!t.optional) return inner(expr);
-  cx.helpers.add("nul");
-  if (t.k !== "handle" && t.k !== "list" && t.k !== "bytes") return `nul(${expr})`;
+  if (t.k !== "handle" && t.k !== "list" && t.k !== "bytes") {
+    cx.helpers.add("nul");
+    return `nul(${expr})`;
+  }
   return `(${expr} == null ? null : ${inner(expr)})`;
 }
 

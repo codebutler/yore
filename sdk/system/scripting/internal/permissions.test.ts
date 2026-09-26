@@ -1,6 +1,11 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
-import { createPermissionGate, PermissionError, PERMISSIONS_PREF_KEY } from "./permissions.ts";
+import {
+  createPermissionGate,
+  PermissionError,
+  PERMISSIONS_PREF_KEY,
+  signingKey,
+} from "./permissions.ts";
 
 function makeGate({ saved = {}, answer } = {}) {
   let store = { ...saved };
@@ -102,4 +107,22 @@ test("denial carries the PERMISSION_DENIED code", async () => {
   const { gate } = makeGate({ answer: "never" });
   const err = await gate.check("mail", "quit", "Mail").catch((e) => e);
   expect(err.code).toBe("PERMISSION_DENIED");
+});
+
+test("a gate's refusal can say what was refused (signing as the user)", async () => {
+  const gate = createPermissionGate({
+    load: async () => ({ [signingKey({ title: "Chat", path: "/Home/Scripts" })]: "never" }),
+    save: async () => {},
+    ask: () => "always",
+    denied: (key) => `${key} may not sign`,
+  });
+  const err = await gate.check("sign:/Home/Scripts/Chat", "sign", "Chat").catch((e) => e);
+  expect(err).toBeInstanceOf(PermissionError);
+  expect(err.message).toBe("sign:/Home/Scripts/Chat may not sign");
+});
+
+test("a program's signing key names its folder and title", () => {
+  expect(signingKey({ title: "Chat", path: "/Home/Scripts" })).toBe("sign:/Home/Scripts/Chat");
+  expect(signingKey({ title: "Chat", path: "" })).toBe("sign:Chat");
+  expect(signingKey({ title: "", path: "" })).toBe("sign:Untitled program");
 });

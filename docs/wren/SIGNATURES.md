@@ -1341,6 +1341,81 @@ The root of every widget: a node of the retained tree the renderer draws. Its ow
 - `print(_)` → `gui/widget-kernel.WidgetNode.print` — `print(options: {title: string?, orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}?)`. Print this widget and everything under it (roadmap I15).
 - `dispose()` → `gui/widget-kernel.WidgetNode.dispose` — `dispose()`. Takes the widget off the screen for good and releases what it holds; a disposed widget cannot come back.
 
+## Archive (service, import "lib/archive")
+
+Opens archives: their files listed, and each one's bytes read on demand.
+
+- `static open(_)` → `lib/archive.Archive.open` — `open(source: bytes) → ArchiveReader`. Opens an archive from its bytes (read them with `Files.readBlob`).
+
+## ArchiveReader (class, import "lib/archive")
+
+An open archive (`Archive.open` made it): list its files, read them, close it.
+
+- `entries()` → `lib/archive.ArchiveReader.entries` — `entries() → List<ArchiveEntry>`. Every file in the archive, folders implied by their paths.
+- `read(_)` → `lib/archive.ArchiveReader.read` — `read(path: string) → bytes`. The bytes of the file at `path` (its data fork, for a Mac file).
+- `resourceFork(_)` → `lib/archive.ArchiveReader.resourceFork` — `resourceFork(path: string) → bytes?`. The resource fork of the Mac file at `path`, or null when it has none.
+- `isEncrypted()` → `lib/archive.ArchiveReader.isEncrypted` — `isEncrypted() → bool`. Whether any of the archive's contents are encrypted (a password opens them).
+- `unlock(_)` → `lib/archive.ArchiveReader.unlock` — `unlock(password: string)`. Gives the password for an encrypted archive; its files are listed again.
+- `close()` → `lib/archive.ArchiveReader.close` — `close()`. Closes the archive; it cannot be read after.
+
+## ArchiveEntry (value, import "lib/archive")
+
+One file in an archive.
+
+- `name` — `name: string`. Its name, without the folders above it.
+- `size` — `size: num`. Its size in bytes, unpacked (both forks for a Mac file).
+- `mtime` — `mtime: num`. When it was last changed, in milliseconds since 1970 (0: unknown).
+- `dir` — `dir: string`. The folder it is in, inside the archive ("" at the top, "src/lib" below).
+- `path` — `path: string`. Its path inside the archive: `dir` and `name` together.
+- `mac` — `mac: MacFileInfo?`. Mac Finder information, for a StuffIt file that has it.
+
+## MacFileInfo (value, import "lib/archive")
+
+Classic Mac Finder information a StuffIt file carries.
+
+- `type` — `type: string`. The four-character file type ("TEXT", "APPL"; "" when unset).
+- `creator` — `creator: string`. The four-character creator code ("" when unset).
+- `finderFlags` — `finderFlags: num`. The Finder flags.
+- `rsrcLen` — `rsrcLen: num`. The resource fork's size in bytes (0: none).
+
+## Markdown (service, import "lib/markdown")
+
+Markdown to HTML: the converter Text's preview, Surf and Beacon use, and the page around it.
+
+- `static MARKDOWN_CSS` (Wren) — `MARKDOWN_CSS = "\n  .md-doc {\n    font-family: 'Cairo', sans-serif;\n    font-size: 16px;\n    /* Pinned so the look never picks up an inherited chrome tracking. */\n    letter-spacing: normal;\n    line-height: 1.55;\n    padding: 32px 40px;\n    max-width: 680px;\n    color: rgb(var(--c-fg));\n    background: var(--bg-window, #f2f6fa);\n  }\n  h1, h2, h3 {\n    font-family: 'Workbench', monospace;\n    color: rgb(var(--c-accent));\n    margin: 0 0 16px;\n    letter-spacing: 0.04em;\n  }\n  h1 { font-size: 28px; }\n  h2 { font-size: 22px; }\n  h3 { font-size: 18px; }\n  p { margin: 0 0 14px; }\n  ul, ol { margin: 0 0 14px; padding-left: 28px; }\n  li { margin: 0 0 4px; }\n  a { color: rgb(var(--c-accent)); }\n  strong { color: rgb(var(--c-fg)); font-weight: 600; }\n  img { vertical-align: -3px; height: 1.1em; width: auto; margin: 0 2px; }\n  img[src$=\".png\"], img[src$=\".webp\"] { border-radius: 2px; }\n  code {\n    font-family: var(--font-mono);\n    letter-spacing: 0;\n    background: rgb(var(--c-accent) / 0.08);\n    padding: 1px 6px;\n    border-radius: 2px;\n    font-size: 0.92em;\n  }\n  h4, h5, h6 {\n    font-family: 'Workbench', monospace;\n    color: rgb(var(--c-accent));\n    margin: 0 0 12px;\n    letter-spacing: 0.04em;\n  }\n  h4 { font-size: 16px; }\n  h5 { font-size: 14px; }\n  h6 { font-size: 13px; opacity: 0.8; }\n  li > ul, li > ol { margin: 4px 0 0; }\n  blockquote {\n    margin: 0 0 14px;\n    padding: 2px 16px;\n    border-left: 3px solid rgb(var(--c-accent) / 0.5);\n    color: rgb(var(--c-fg) / 0.8);\n  }\n  hr { border: 0; border-top: 1px solid rgb(var(--c-fg) / 0.2); margin: 20px 0; }\n  pre {\n    margin: 0 0 14px;\n    padding: 12px 14px;\n    background: rgb(var(--c-accent) / 0.08);\n    border-radius: 4px;\n    overflow-x: auto;\n  }\n  /* Fenced code blocks: the <pre> owns the block backdrop, so the inner\n     <code> drops the inline pill styling. */\n  pre code { background: none; padding: 0; font-size: 0.88em; line-height: 1.45; }\n  table { border-collapse: collapse; margin: 0 0 14px; font-size: 0.95em; }\n  th, td { border: 1px solid rgb(var(--c-fg) / 0.2); padding: 5px 10px; text-align: left; }\n  th { background: rgb(var(--c-accent) / 0.1); font-weight: 600; }\n  del { opacity: 0.6; }\n  li > input[type=\"checkbox\"] { margin-right: 6px; vertical-align: middle; }\n"`. The stylesheet of a Markdown page: the `.md-doc` document look `page` applies.
+- `static ARTICLE_CSS` (Wren) — `ARTICLE_CSS = "\n  .md-doc img {\n    height: auto;\n    max-width: 100%;\n    width: auto;\n    display: block;\n    margin: 14px 0;\n    vertical-align: middle;\n    border: 1px solid rgb(var(--c-fg) / 0.2);\n    border-radius: 2px;\n    background: rgb(var(--c-fg) / 0.04);\n  }\n  .md-doc audio,\n  .md-doc video {\n    display: block;\n    max-width: 100%;\n    margin: 14px 0;\n  }\n  .md-doc .blog-meta {\n    font-family: 'VT323', monospace;\n    font-size: 14px;\n    letter-spacing: normal;\n    color: rgb(var(--c-fg) / 0.7);\n    margin: -8px 0 18px;\n    padding-bottom: 10px;\n    border-bottom: 1px solid rgb(var(--c-fg) / 0.15);\n  }\n  .md-doc .blog-meta a { color: rgb(var(--c-accent)); }\n  .md-doc .blog-tags { margin: 0 0 14px; }\n  .md-doc .blog-tag {\n    display: inline-block;\n    font-family: 'VT323', monospace;\n    font-size: 13px;\n    letter-spacing: normal;\n    padding: 1px 8px;\n    margin: 0 6px 4px 0;\n    border-radius: 2px;\n    background: rgb(var(--c-accent) / 0.12);\n    color: rgb(var(--c-accent));\n  }\n"`. Extra styles for a whole article (Beacon's posts): real figures, a meta line, tag pills. Pass it to `page`.
+- `static escapeHtml(_)` → `lib/markdown.Markdown.escapeHtml` — `escapeHtml(s: string) → string`. `s` with the characters HTML reads as markup (`& < > " '`) written as entities.
+- `static toHtml(_)` → `lib/markdown.Markdown.toHtml` — `toHtml(md: string) → string`. Markdown text as HTML.
+- `static page(_)` → `lib/markdown.Markdown.page` — `page(bodyHtml: string) → string`. A whole HTML document around `bodyHtml`: the desktop's fonts, colours and Markdown look, plus `extraCss`.
+- `static page(_,_)` → `lib/markdown.Markdown.page` — `page(bodyHtml: string, extraCss: string?) → string`. A whole HTML document around `bodyHtml`: the desktop's fonts, colours and Markdown look, plus `extraCss`.
+- `static isHtmlPath(_)` → `lib/markdown.Markdown.isHtmlPath` — `isHtmlPath(path: string) → bool`. Whether `path` names an HTML page (`.html`, `.htm`) rather than a Markdown one.
+- `static pageDocument(_)` → `lib/markdown.Markdown.pageDocument` — `pageDocument(body: string) → string`. A web page's body in the page look: Markdown is converted first, HTML (`html` true) goes in as it is.
+- `static pageDocument(_,_)` → `lib/markdown.Markdown.pageDocument` — `pageDocument(body: string, options: {html: bool?}?) → string`. A web page's body in the page look: Markdown is converted first, HTML (`html` true) goes in as it is.
+
+## Http (service, import "net/http")
+
+Fetches from the web: files the desktop serves, and any site that allows it.
+
+- `static fetch(_)` → `net/http.Http.fetch` — `fetch(url: string) → HttpResponse`. Requests `url` and returns the reply once its headers arrive.
+- `static fetch(_,_)` → `net/http.Http.fetch` — `fetch(url: string, options: {body: string?, method: string?, headers: Map<string>?}?) → HttpResponse`. Requests `url` and returns the reply once its headers arrive.
+- `static upload(_,_)` → `net/http.Http.upload` — `upload(url: string, body: bytes) → HttpResponse`. Sends `body` (bytes) to `url` and returns the reply: a POST unless `options` names another method.
+- `static upload(_,_,_)` → `net/http.Http.upload` — `upload(url: string, body: bytes, options: {method: string?, headers: Map<string>?}?) → HttpResponse`. Sends `body` (bytes) to `url` and returns the reply: a POST unless `options` names another method.
+
+## HttpResponse (class, import "net/http")
+
+A server's reply: its status and headers, and a body read once as text, JSON or bytes.
+
+- `status` → `net/http.HttpResponse.status` — `status: num (read-only)`. The status code: 200 for success, 404 for not found, and so on.
+- `statusText` → `net/http.HttpResponse.statusText` — `statusText: string (read-only)`. The status code's words ("OK", "Not Found"; "" when the server sent none).
+- `ok` → `net/http.HttpResponse.ok` — `ok: bool (read-only)`. Whether the status is a success (200 to 299).
+- `url` → `net/http.HttpResponse.url` — `url: string (read-only)`. The address the reply came from, after any redirects.
+- `redirected` → `net/http.HttpResponse.redirected` — `redirected: bool (read-only)`. Whether the request was redirected on its way.
+- `header(_)` → `net/http.HttpResponse.header` — `header(name: string) → string?`. A header's value, by name in any case, or null when the reply has none.
+- `headerNames()` → `net/http.HttpResponse.headerNames` — `headerNames() → List<string>`. The names of the headers the reply shows, in lower case and sorted.
+- `text()` → `net/http.HttpResponse.text` — `text() → string`. The body as text (UTF-8).
+- `json()` → `net/http.HttpResponse.json` — `json() → any`. The body parsed as JSON: a Map, List, String, Num, Bool or null.
+- `bytes()` → `net/http.HttpResponse.bytes` — `bytes() → bytes`. The body's raw bytes (an image, an archive).
+
 ## Color (value, import "std/color")
 
 A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair that differs in light and dark mode.
@@ -1767,6 +1842,8 @@ Who this desktop's user is: the public key that signs what they send, their scre
 - `static current()` → `system/identity.Identity.current` — `current() → IdentityCard?`. This user's public key, screen name and profile if the desktop has loaded them, or null.
 - `static setScreenName(_)` → `system/identity.Identity.setScreenName` — `setScreenName(name: string)`. Changes the user's screen name: what Buzz, Mail and the log-on panel show.
 - `static setProfile(_)` → `system/identity.Identity.setProfile` — `setProfile(text: string)`. Changes the user's profile text (Buzz's Get Info shows it).
+- `static sign(_)` → `system/identity.Identity.sign` — `sign(message: bytes) → string`. Signs `message` as the user: the BIP-340 Schnorr signature by the user's key, as 128 hex digits.
+- `static verify(_,_,_)` → `system/identity.Identity.verify` — `verify(pubkey: string, message: bytes, signature: string) → bool`. Whether `signature` (hex, as `sign` makes it) is `pubkey`'s signature of `message`.
 
 ## IdentityCard (value, import "system/identity")
 

@@ -1077,6 +1077,7 @@ export class SkiaPainter {
                       },
                     }
                   : null,
+                item.textWrap ?? null,
               );
             } finally {
               canvas.restore();

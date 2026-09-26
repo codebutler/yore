@@ -3,8 +3,8 @@
 `Error` is the Desktop Library's error object. An error carries a message and
 can stop the current fiber with it. Use it on its own, or as the base class
 of your own kinds of error. The one subclass that ships is
-[ArgumentError](help://wren:desktop:ArgumentError), which
-[Ensure](help://wren:desktop:Ensure) uses. It works everywhere the
+[ArgumentError](help://ref:wren/builtin:ArgumentError), which
+[Ensure](help://ref:wren/builtin:Ensure) uses. It works everywhere the
 Desktop Library is loaded: Scribe, droplets, and Wrench programs.
 
 Wren itself reports errors as strings: `Fiber.abort` stops a fiber with a

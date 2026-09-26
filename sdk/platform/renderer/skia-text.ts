@@ -7,6 +7,7 @@ import {
 import { singleFaceFontAssets, type NativeFontAssets } from "../font-assets.ts";
 import { NativeFontCollection } from "./native-font-collection.ts";
 import type { TypographyState } from "./types.ts";
+import type { WrapBand } from "./float-wrap.ts";
 
 export interface TextMetrics {
   readonly width: number;
@@ -54,6 +55,7 @@ export class SkiaText {
     style: TypographyState,
     availableWidth?: number,
     styled: StyledParagraph | null = null,
+    wrap: readonly WrapBand[] | null = null,
   ): TextMetrics {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     const { width, height, baseline } = this.#paragraph.measure(
@@ -61,6 +63,7 @@ export class SkiaText {
       style,
       availableWidth,
       styled,
+      wrap,
     );
     return { width, height, baseline };
   }
@@ -75,6 +78,7 @@ export class SkiaText {
     paint: Paint,
     styled: StyledParagraph | null = null,
     styledPaint: StyledParagraphPaint | null = null,
+    wrap: readonly WrapBand[] | null = null,
   ): TextMetrics {
     if (this.#disposed) throw new Error("Text renderer is disposed");
     const metrics = this.#paragraph.draw(
@@ -87,6 +91,7 @@ export class SkiaText {
       paint.getColor(),
       styled,
       styledPaint,
+      wrap,
     );
     return { width: metrics.width, height: metrics.height, baseline: metrics.baseline };
   }
@@ -100,9 +105,10 @@ export class SkiaText {
     styled: StyledParagraph,
     x: number,
     y: number,
+    wrap: readonly WrapBand[] | null = null,
   ): number | null {
     if (this.#disposed) throw new Error("Text renderer is disposed");
-    return this.#paragraph.linkAt(text, style, width, styled, x, y);
+    return this.#paragraph.linkAt(text, style, width, styled, x, y, wrap);
   }
 
   /** The word under (x, y), relative to the text box's top-left, or "". */
@@ -113,9 +119,10 @@ export class SkiaText {
     styled: StyledParagraph | null,
     x: number,
     y: number,
+    wrap: readonly WrapBand[] | null = null,
   ): string {
     if (this.#disposed) throw new Error("Text renderer is disposed");
-    return this.#paragraph.wordAt(text, style, width, styled, x, y);
+    return this.#paragraph.wordAt(text, style, width, styled, x, y, wrap);
   }
 
   dispose(): void {

@@ -8,12 +8,12 @@
 //   Developer    — the project's reference docs (README + docs/*.md), plus
 //                  the Application Index and Scripting Reference generated
 //                  from the registry (content.js).
-//   Wren         — the Wren language guide, the core and desktop library
-//                  references and any app's object model (Wrench), built by
-//                  wren-store.ts from source + authored docs/wren/ pages.
-//   System APIs  — every shared module in the js/ tree, grouped by directory
-//                  from the committed sdk-index.json (regenerated on main); each page is generated
-//                  from the module's own source at view time (api-doc.js).
+//   Wren         — the Wren language guide, the core library and any app's
+//                  object model (Wrench), built by wren-store.ts from source
+//                  + authored docs/wren/ pages.
+//   Reference    — every public module of the SDK, in TypeScript and in Wren
+//                  (a toolbar switch picks which, remembered in Prefs), from
+//                  the generated catalog sdk-index.json (reference.ts).
 //
 // The data model — the SDK index loader, the Contents outline build, markdown
 // page resolution, and the back/forward navigation history — lives in
@@ -23,11 +23,15 @@
 //
 // The article pane is a MarkdownView inside an ordinary scrollY() Box: the
 // page's markdown becomes a StyledDocument of styled runs rendered as toolkit
-// widgets — no HTML, no stylesheet. Links return as href values.
+// widgets — no HTML, no stylesheet. Links return as href values. Wren and
+// TypeScript examples are embeds the view fills with read-only CodeEditors.
 
 import {
   Box,
+  CodeEditor,
   Label,
+  Segmented,
+  Spacer,
   Icon,
   TabbedPane,
   MarkdownView,
@@ -49,12 +53,15 @@ import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS as APPS_RAW, loadAppModule } from "../../sdk/system/apps.ts";
-import { linkifyInlineCode } from "./api-doc.ts";
+import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import {
   TITLE,
   ICON_PAGE,
-  createHelpIndex,
+  codeExamples,
+  createHelpReference,
+  linkifyInlineCode,
   loadMarkdown,
+  loadSearchText,
   buildOutline,
   outlineToTreeNodes,
   ancestors,
@@ -65,9 +72,17 @@ import {
   filterIndexEntries,
   fetchText,
   type AppsMap,
+  type CodeExample,
   type Outline,
 } from "./store.ts";
 import { createWrenCatalog, type IndexEntry } from "./wren-store.ts";
+import type { ReferenceLanguage } from "./reference-catalog.ts";
+import {
+  REFERENCE_OVERVIEW,
+  referenceClassTopic,
+  referenceIndexEntries,
+  referenceLinkMap,
+} from "./reference.ts";
 
 // The registry's inferred literal type has no string index — the help pages
 // look apps up dynamically by id.
@@ -83,13 +98,21 @@ export interface HelpView {
 }
 
 function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
-  const helpIndex = createHelpIndex();
+  const reference = createHelpReference();
   const helpHistory = createHelpHistory();
   const wren = createWrenCatalog(APPS_RAW, fetchText);
 
   let outline: Outline = { nodes: [], labelOf: new Map(), parentOf: new Map(), leaves: [] };
 
-  const expanded = new Set<string>(["grp:apps", "grp:wren", "grp:dev", "grp:sysapi"]);
+  const expanded = new Set<string>(["grp:apps", "grp:wren", "grp:ref", "grp:dev"]);
+
+  // The Reference's language, remembered across sessions. A deep link from a
+  // Wren editor shows Wren without changing what the reader chose.
+  const storedLanguage = getAppValue("help", "referenceLanguage");
+  const language = signal<ReferenceLanguage>(storedLanguage === "wren" ? "wren" : "ts");
+  const isReferencePage = (value: string | null) =>
+    value === REFERENCE_OVERVIEW || !!value?.startsWith("ref:");
+  let refLinks = new Map<string, string>();
 
   const currentSig = signal<string | null>(null); // mirrors helpHistory.current() for bindings
   const canBack = signal(false);
@@ -103,7 +126,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
   const searchStatus = signal("Type a word or two to search every page.");
   const search = createHelpSearch(
     () => outline,
-    (value) => loadMarkdown(value, APPS, helpIndex, wren),
+    (value) => loadSearchText(value, APPS, reference.catalog(), wren),
   );
 
   const tree = new Tree()
@@ -137,21 +160,40 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
       void loadAppModule("surf").then((m) => m?.openUrl?.(href) ?? m?.show?.());
     }
   });
+  // The current page's examples, by embed key (store.ts codeExamples).
+  let examples = new Map<string, CodeExample>();
+  article.embed((key) => {
+    const example = examples.get(key);
+    if (!example) return null;
+    return new CodeEditor()
+      .language(example.language)
+      .doc(example.text)
+      .readOnly(true)
+      .fitContent()
+      .mT(4)
+      .mB(14);
+  });
   const articlePane = new Box().grow().minW(0).minH(0).scrollY().bg(bgWindow()).child(article);
 
   async function renderContent(value: string): Promise<void> {
     let md: string;
+    const lang = language.get();
     try {
-      md = await loadMarkdown(value, APPS, helpIndex, wren);
+      md = await loadMarkdown(value, APPS, reference.catalog(), lang, wren);
     } catch (err) {
       md = `# Couldn't load this page\n\n\`\`\`\n${String(err)}\n\`\`\``;
     }
-    // Stale-guard: a faster click may have moved on while we awaited.
-    if (helpHistory.current() !== value) return;
-    // Wren pages cross-link class names within the section; everything else
-    // links JS module exports to their System API pages.
-    const links = value.startsWith("wren") ? wren.linkMap() : helpIndex.linkMap();
-    article.document(markdownDocument(linkifyInlineCode(md, links)));
+    // Stale-guard: a faster click (or a language switch) may have moved on
+    // while we awaited.
+    if (helpHistory.current() !== value || language.get() !== lang) return;
+    // Wren pages cross-link the core classes first; every page links the
+    // reference's modules and classes.
+    const all = value.startsWith("wren") ? new Map([...refLinks, ...wren.linkMap()]) : refLinks;
+    // A page does not link to itself.
+    const links = new Map([...all].filter(([, target]) => target !== value));
+    const built = codeExamples(markdownDocument(linkifyInlineCode(md, links)));
+    examples = built.examples;
+    article.document(built.document);
     articlePane.scrollTo(0, 0);
   }
 
@@ -161,7 +203,10 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     for (const id of ancestors(outline.parentOf, value)) expanded.add(id);
     renderTree();
     currentSig.set(value);
-    const label = outline.labelOf.get(value);
+    // An Overview page is named by its section (a module's is the module).
+    const own = outline.labelOf.get(value);
+    const label =
+      own === "Overview" ? (outline.labelOf.get(outline.parentOf.get(value) ?? "") ?? own) : own;
     cx.window.title(label && value !== "welcome" ? `Help — ${label}` : TITLE);
     locatorText.set(breadcrumb(outline.labelOf, outline.parentOf, value));
   }
@@ -206,12 +251,48 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     forward: { tooltip: "Forward", enabled: canForward, onClick: () => cx.dispatch("forward") },
     home: { tooltip: "Home", onClick: () => cx.dispatch("home") },
   });
+  const languageSwitch = new Segmented<ReferenceLanguage>(
+    [
+      { value: "ts", label: "TypeScript" },
+      { value: "wren", label: "Wren" },
+    ],
+    language,
+    { onChange: (lang) => setAppValue("help", "referenceLanguage", lang) },
+  )
+    .flexNone()
+    .tooltip("The language the API Reference is shown in");
   const toolbar = new Toolbar()
     .gap(2)
     .child(navGroup)
     .child(
-      new Label().mL(10).size(13).color(fg(0.7)).clip().nowrap().ellipsis().bindText(locatorText),
-    );
+      new Label()
+        .mL(10)
+        .size(13)
+        .color(fg(0.7))
+        .clip()
+        .nowrap()
+        .ellipsis()
+        .minW(0)
+        .bindText(locatorText),
+    )
+    .child(new Spacer())
+    .child(languageSwitch);
+
+  // A switch re-labels the Reference's classes (`LocalDate` is Wren's
+  // `Date`) and shows the open page in the new language.
+  let seenLanguage = language.get();
+  effect(() => {
+    const lang = language.get();
+    if (lang === seenLanguage) return;
+    seenLanguage = lang;
+    outline = buildOutline(APPS, reference.catalog(), lang, wren);
+    renderTree();
+    const cur = helpHistory.current();
+    if (cur != null) {
+      syncSelection(cur);
+      if (isReferencePage(cur)) void renderContent(cur);
+    }
+  });
 
   // ── Left pane: Contents tree + Index + Search ──────────────────────
   const indexRows = computed(() => filterIndexEntries(indexEntries.get(), indexQuery.get()));
@@ -312,17 +393,17 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
   const leftPane = new Box()
     .flexCol()
     .minH(0)
-    .p(6)
     .bg(accent(0.04))
     .child(paneTabs)
     .child(paneTabs.panes);
 
   // ── Assembly ────────────────────────────────────────────────────────
-  // `slotPx` is the classic leftPane's declared 210px border-box width, whose
-  // now-removed 1px borderRight the divider replaces.
+  // `slotPx` is the rail's border-box width including the divider. 224 fits
+  // the Contents/Index/Search strip's natural 220px; the classic 210 clipped
+  // Search and, since tab strips overflow into a » menu, hid it.
   const split = new SplitView(leftPane, articlePane, {
     persistKey: "help.sidebar.w",
-    slotPx: 210,
+    slotPx: 224,
     min: 150,
     max: 420,
   });
@@ -330,17 +411,38 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
   cx.window.fill().minH(0);
   const root = cx.window.child(toolbar.flexNone()).child(split);
 
-  async function navigate(value: string | null): Promise<void> {
-    await Promise.all([helpIndex.ensureLoaded(), wren.ensureLoaded()]);
-    outline = buildOutline(APPS, helpIndex, wren);
-    indexEntries.set(buildIndexEntries(outline, wren.indexEntries()));
+  let loaded = false;
+  async function load(): Promise<void> {
+    if (loaded) return;
+    await Promise.all([reference.ensureLoaded(), wren.ensureLoaded()]);
+    loaded = true;
+    const catalog = reference.catalog();
+    refLinks = catalog ? referenceLinkMap(catalog) : new Map();
+    outline = buildOutline(APPS, catalog, language.get(), wren);
+    indexEntries.set(
+      buildIndexEntries(outline, [
+        ...wren.indexEntries(),
+        ...(catalog ? referenceIndexEntries(catalog) : []),
+      ]),
+    );
     renderTree();
+  }
+
+  async function navigate(value: string | null): Promise<void> {
+    await load();
     select(value || helpHistory.current() || "welcome");
   }
 
   async function navigateToClass(name: string, objectModel?: string): Promise<void> {
-    await wren.ensureLoaded();
-    await navigate(wren.classTopic(name, objectModel) ?? "wren");
+    await load();
+    const catalog = reference.catalog();
+    const topic = wren.classTopic(name, objectModel, (n) =>
+      catalog ? referenceClassTopic(catalog, n) : null,
+    );
+    // A Wren editor asked: show the Wren side, without storing it as the
+    // reader's choice.
+    if (topic && isReferencePage(topic)) language.set("wren");
+    await navigate(topic ?? "wren");
   }
 
   return { root, navigate, navigateToClass };

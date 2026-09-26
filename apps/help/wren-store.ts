@@ -3,29 +3,25 @@
 //
 // Nothing here is hand-listed that source already knows. Core-library
 // members are read from the fork's own source (vendor/wren-docs/src/), the
-// Desktop Library from pc's stdlib (sdk/wren/stdlib/), the per-app classes
-// from the registry's scripting dictionary, and an app's object model from
-// its manifest's lazy `objectModel` thunk (Wrench). Descriptions and the
-// language guide are authored markdown under docs/wren/ (see SOURCE.md
-// there); sdk/wren/reference.ts joins the two.
+// per-app classes from the registry's scripting dictionary, and an app's
+// object model from its manifest's lazy `objectModel` thunk (Wrench).
+// Descriptions and the language guide are authored markdown under
+// docs/wren/ (see SOURCE.md there); sdk/wren/reference.ts joins the two.
+//
+// The Desktop Library — every class a script imports — is not here: it is
+// the Reference section (reference.ts), which documents each module in
+// TypeScript and in Wren. `classTopic` asks it through `referenceTopic`.
 
 import { listDictionaries } from "../../sdk/system/scripting/dictionary.ts";
-import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../sdk/wren/stdlib-files.ts";
-import { GENERATED_MODULES } from "../../sdk/wren/generated/index.ts";
-import { bindingClass } from "../../sdk/wren/bindings/model.ts";
-import type { ClassDesc, ServiceDesc, ValueDesc } from "../../sdk/wren/bindings/define.ts";
 import type { ObjectModelClass } from "../../sdk/system/scripting.ts";
 import {
   CORE_CLASSES,
-  DESKTOP_CLASSES,
   OPTIONAL_CLASSES,
   classDocPath,
   classPageMarkdown,
-  descriptorClassDoc,
   coreClasses,
   modelClassMarkdown,
   parseClassDoc,
-  parseWrenClasses,
   type WrenClass,
 } from "../../sdk/wren/reference.ts";
 
@@ -149,10 +145,15 @@ export interface WrenCatalog {
   linkMap(): Map<string, string>;
   /** The page that documents Wren class `name` — what another app asks Help
    *  for by class name. `objectModel` names the app whose object model the
-   *  class is read in (Wrench's `Clipboard` is its own, not the stdlib's);
-   *  its model wins, then the language's classes, a scriptable app's class
-   *  (the App Classes page), any other model. Null when no page covers it. */
-  classTopic(name: string, objectModel?: string): string | null;
+   *  class is read in (Wrench's `Clipboard` is its own, not the library's);
+   *  its model wins, then the core classes, the Reference's (`referenceTopic`),
+   *  a scriptable app's class (the App Classes page), any other model. Null
+   *  when no page covers it. */
+  classTopic(
+    name: string,
+    objectModel?: string,
+    referenceTopic?: (name: string) => string | null,
+  ): string | null;
   /** Markdown for a `wren…` value, or null when the value is not ours. */
   loadMarkdown(value: string): Promise<string | null>;
 }
@@ -182,38 +183,22 @@ export function createWrenCatalog(
 ): WrenCatalog {
   let loading: Promise<void> | null = null;
   let core = new Map<string, WrenClass>();
-  const desktop = new Map<string, WrenClass>();
-  const generated = new Map<string, ServiceDesc | ClassDesc | ValueDesc>();
   const models = new Map<string, { label: string; classes: readonly ObjectModelClass[] }>();
 
   const coreNames = new Set<string>([...CORE_CLASSES, ...OPTIONAL_CLASSES]);
-  const desktopNames = new Set(DESKTOP_CLASSES.map((c) => c.name));
 
   function linkFor(name: string): string | null {
-    if (coreNames.has(name)) return `wren:core:${name}`;
-    if (desktopNames.has(name)) return `wren:desktop:${name}`;
-    return null;
+    return coreNames.has(name) ? `wren:core:${name}` : null;
   }
 
   async function load(): Promise<void> {
-    const [c, wren, random, meta, ...stdlib] = await Promise.all([
+    const [c, wren, random, meta] = await Promise.all([
       fetchText("vendor/wren-docs/src/wren_core.c"),
       fetchText("vendor/wren-docs/src/wren_core.wren"),
       fetchText("vendor/wren-docs/src/wren_opt_random.wren"),
       fetchText("vendor/wren-docs/src/wren_opt_meta.wren"),
-      ...[...STDLIB_FILES, ...Object.values(STDLIB_MODULE_FILES)].map((f) => fetchText(f)),
     ]);
     core = coreClasses({ c: c!, wren: wren!, optional: [random!, meta!] });
-    for (const source of stdlib)
-      for (const cls of parseWrenClasses(source))
-        if (desktopNames.has(cls.name)) desktop.set(cls.name, cls);
-    // Generated classes: members, docs and examples from their descriptors.
-    for (const m of GENERATED_MODULES)
-      for (const d of m.descriptors)
-        if (d.kind !== "topic") {
-          desktop.set(d.name, bindingClass(d));
-          generated.set(d.name, d);
-        }
     for (const [id, app] of Object.entries(apps)) {
       if (!app.objectModel) continue;
       try {
@@ -252,10 +237,10 @@ export function createWrenCatalog(
       "# App Classes",
       "",
       "Every app that declares scriptable verbs gets a Wren class of its own, preloaded like the",
-      'rest of the Desktop Library. `Calc.press("7")` is shorthand for',
+      'rest of the library. `Calc.press("7")` is shorthand for',
       '`Apps.tell("calc", "press", ["7"])` — the same call, checked against the app\'s declared',
       "arguments. The [Scripting Reference](help://scripting-ref) lists every verb with its",
-      "arguments and return type; [Apps](help://wren:desktop:Apps) covers `Apps.tell` itself.",
+      "arguments and return type; [Apps](help://ref:system/scripting/apps) covers `Apps.tell` itself.",
       "",
       "| Class | App | Verbs |",
       "| --- | --- | --- |",
@@ -271,7 +256,7 @@ export function createWrenCatalog(
     }
     lines.push(
       "",
-      "See also: [Scripting Reference](help://scripting-ref), [Bus](help://wren:desktop:Bus) for app events.",
+      "See also: [Scripting Reference](help://scripting-ref), [Bus](help://ref:system/scripting/bus) for app events.",
       "",
     );
     return lines.join("\n");
@@ -324,14 +309,7 @@ export function createWrenCatalog(
             label: n,
           })),
         },
-        {
-          id: "grp:wren:desktop",
-          label: "Desktop Library",
-          children: [
-            ...DESKTOP_CLASSES.map((c) => ({ id: `wren:desktop:${c.name}`, label: c.name })),
-            { id: "wren:desktop-apps", label: "App Classes" },
-          ],
-        },
+        { id: "wren:app-classes", label: "App Classes" },
         ...[...models].map(([id, m]) => modelOutline(id, m.label, m.classes)),
         { id: "wren:license", label: "License" },
       ];
@@ -343,17 +321,17 @@ export function createWrenCatalog(
       for (const [id, model] of models)
         for (const cls of model.classes) map.set(cls.name, `wren:model:${id}:${cls.name}`);
       // The language's own classes win a name clash with an app's model.
-      for (const name of desktop.keys()) map.set(name, `wren:desktop:${name}`);
       for (const name of core.keys()) map.set(name, `wren:core:${name}`);
       return map;
     },
 
-    classTopic(name, objectModel) {
+    classTopic(name, objectModel, referenceTopic) {
       const inModel = (id: string) => models.get(id)?.classes.some((c) => c.name === name);
       if (objectModel && inModel(objectModel)) return `wren:model:${objectModel}:${name}`;
       if (core.has(name)) return `wren:core:${name}`;
-      if (desktop.has(name)) return `wren:desktop:${name}`;
-      if (appClasses().some((d) => d.className === name)) return "wren:desktop-apps";
+      const ref = referenceTopic?.(name);
+      if (ref) return ref;
+      if (appClasses().some((d) => d.className === name)) return "wren:app-classes";
       for (const id of models.keys()) if (inModel(id)) return `wren:model:${id}:${name}`;
       return null;
     },
@@ -377,7 +355,6 @@ export function createWrenCatalog(
         }
       };
       for (const [name, cls] of core) members(cls, `wren:core:${name}`);
-      for (const [name, cls] of desktop) members(cls, `wren:desktop:${name}`);
       for (const [id, model] of models) {
         for (const cls of model.classes) {
           const value = `wren:model:${id}:${cls.name}`;
@@ -411,7 +388,7 @@ export function createWrenCatalog(
           "",
         ].join("\n");
       }
-      if (value === "wren:desktop-apps") return appClassesMarkdown();
+      if (value === "wren:app-classes") return appClassesMarkdown();
       const guide = /^wren:guide:(.+)$/.exec(value);
       if (guide) {
         const md = await fetchText(`docs/wren/guide/${guide[1]}.md`);
@@ -428,21 +405,6 @@ export function createWrenCatalog(
           linkFor,
           importLine,
           footer: ATTRIBUTION,
-        });
-      }
-      const desk = /^wren:desktop:(.+)$/.exec(value);
-      if (desk && desktop.has(desk[1]!)) {
-        const name = desk[1]!;
-        const desc = generated.get(name);
-        const doc = desc
-          ? descriptorClassDoc(desc)
-          : parseClassDoc(await fetchText(classDocPath("desktop", name)));
-        const module = DESKTOP_CLASSES.find((c) => c.name === name)?.module;
-        return classPageMarkdown(desktop.get(name)!, doc, {
-          linkFor,
-          ...(module ? { importLine: `import "${module}" for ${name}` } : {}),
-          footer:
-            "See also: [Desktop Library](help://wren), [App Classes](help://wren:desktop-apps).",
         });
       }
       const model = /^wren:model:([^:]+)(?::(.+))?$/.exec(value);

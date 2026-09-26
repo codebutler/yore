@@ -330,7 +330,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
   // ── Tabs, and the startup checkbox under them ─────────────────────────
   // Connected tabs: the panes' frame is the only border around each tab's
   // content, so the grids and lists inside it carry none of their own.
-  const tabs = new TabbedPane<NewProjectTab>(NEW_PROJECT_TABS, tab)
+  const tabs = new TabbedPane<NewProjectTab>(NEW_PROJECT_TABS, tab, { variant: "connected" })
     .pane("new", newPane)
     .pane("examples", examplesPane)
     .pane("existing", existingPane)

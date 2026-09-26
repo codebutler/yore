@@ -1,0 +1,112 @@
+sdk/wren/generated/system/audio/Synth.ts
+  s_d855e559231b49::t_83ead63c065e2e 1-53
+apps/help/wren-examples.test.ts
+  s_d855e559231b49::t_750117a756edec 43-48,167-174,180-182,517-554,557-597,600-606
+  s_d855e559231b49::t_6c3e574f48c442 28-34,126-132,555-556,598-599
+sdk/system/audio.ts
+  s_d855e559231b49::t_f25396e88efcfc 33-45,140-417,419-443,445-548,550-551,553-556
+  s_d855e559231b49::t_83ead63c065e2e 418,444,549,552
+  s_d855e559231b49::t_39bb18ffd5b42d 557
+sdk/wren/generated/system/audio/SynthSongEndedEvent.ts
+  s_d855e559231b49::t_83ead63c065e2e 1-14
+sdk/wren/generated/system/speech/VoiceGroup.ts
+  s_d855e559231b49::t_7a6578594fa794 1-18
+apps/butler/butler-window.ts
+  s_d855e559231b49::t_87df618ee1c483 86-89,274-289,337-338
+  s_d855e559231b49::t_7a6578594fa794 268-269
+sdk/wren/generated/system/speech/VoiceInfo.ts
+  s_d855e559231b49::t_7a6578594fa794 1-26
+sdk/system/speech/internal/chunk.ts
+  s_d855e559231b49::t_bc80fcd13b302c 33-43,45
+apps/butler/index.ts
+  s_d855e559231b49::t_87df618ee1c483 46,415,417,420,479
+sdk/wren/generated/system/speech/VoiceStartEvent.ts
+  s_d855e559231b49::t_7a6578594fa794 1-17
+sdk/system/speech/internal/alerts.ts
+  s_d855e559231b49::t_48e118b0d4097b 12,89-90
+scripts/e2e/wrench-samples-smoke.mjs
+  s_d855e559231b49::t_697e1a3ad23b1b 631-644
+apps/wrench/samples/beat-box.wrench
+  s_d855e559231b49::t_0453a0e5454d1c 1-23,25-97,99-122,124-199
+  s_d855e559231b49::t_a2f0cdac5bbf09 24
+  s_d855e559231b49::t_8d6ca6e55cce0d 98,123
+docs/wren/SIGNATURES.md
+  s_d855e559231b49::t_83ead63c065e2e 1464-1472,1475-1521
+  s_d855e559231b49::t_7a6578594fa794 1954-2028
+  s_d855e559231b49::t_b28015547485a0 1522
+sdk/platform/audio.ts
+  s_d855e559231b49::t_f5656e9f32557b 51-52,56-58,71-93,96,117-177
+  s_d855e559231b49::t_49ab5146eb761b 178
+sdk/wren/generated/system/speech/Speech.ts
+  s_d855e559231b49::t_7a6578594fa794 1-88
+sdk/wren/generated/system/audio/SoundEndedEvent.ts
+  s_d855e559231b49::t_83ead63c065e2e 1-14
+sdk/wren/generated/system/audio/Audio.ts
+  s_d855e559231b49::t_83ead63c065e2e 6-8,57-128
+sdk/wren/generated/system/speech/index.ts
+  s_d855e559231b49::t_7a6578594fa794 1-27
+sdk/wren/generated/system/speech/host.ts
+  s_d855e559231b49::t_7a6578594fa794 1-86
+sdk/wren/generated/index.ts
+  s_d855e559231b49::t_7a6578594fa794 26,50
+sdk/wren/runtime/test-run.ts
+  s_d855e559231b49::t_447bbd2b7834b7 25,108-111,293-294,553-574,833-834
+sdk/system/speech/internal/chunk.test.ts
+  s_d855e559231b49::t_23c02d1d340ed7 2,4,6-7,11,15,20,27,31,37,42,46
+apps/settings-speech/view.ts
+  s_d855e559231b49::t_7116a0a6df8ac7 26-28,33-34
+  s_d855e559231b49::t_7a6578594fa794 5
+  s_d855e559231b49::t_7c21b53ac15523 46,51-52,68,73,79,82-83,113,115,118,126
+apps/text/index.ts
+  s_d855e559231b49::t_8b9c660d2f1e49 44,46-50,173,175-176,179-181,196,202,205-206
+sdk/wren/generated/system/audio/index.ts
+  s_d855e559231b49::t_83ead63c065e2e 6-11,13,17-24
+apps/wrench/samples.test.ts
+  s_d855e559231b49::t_a2f0cdac5bbf09 172
+  s_d855e559231b49::t_aa5fd6ea502735 41,167-171,173-195
+  s_d855e559231b49::t_99fc7a125968e0 196-200
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_d855e559231b49::t_181c1f901cd0de 558-580
+apps/wrench/sample-catalog.ts
+  s_d855e559231b49::t_aa5fd6ea502735 109-114
+sdk/wren/generated/system/speech/Voice.ts
+  s_d855e559231b49::t_7a6578594fa794 1-72
+sdk/wren/generated/system/audio/host.ts
+  s_d855e559231b49::t_83ead63c065e2e 4-5,9-82,97-117
+sdk/wren/generated/system/audio/SoundStream.ts
+  s_d855e559231b49::t_83ead63c065e2e 1-28
+sdk/platform/vendors/fluid-synth.ts
+  s_d855e559231b49::t_f5656e9f32557b 27-29,191-209
+  s_d855e559231b49::t_9af42f86b0ac42 210
+sdk/wren/generated/system/speech/VoicePrepareEvent.ts
+  s_d855e559231b49::t_7a6578594fa794 1-14
+CLAUDE.md
+  s_d855e559231b49::t_181c1f901cd0de 90
+sdk/wren/generated/system/speech/VoiceEndEvent.ts
+  s_d855e559231b49::t_7a6578594fa794 1-14
+sdk/wren/generated/host.ts
+  s_d855e559231b49::t_7a6578594fa794 27,50
+sdk/system/speech.ts
+  s_d855e559231b49::t_bc80fcd13b302c 41,43,488
+  s_d855e559231b49::t_7c21b53ac15523 55-56,94-100,108
+  s_d855e559231b49::t_34ca25a82c37f1 8-37,42,45-54,57-93,101-107,109-123,126,130-139,145-146,152,154-155,157,160-170,175-180,182,186-188,211-228,231-273,275-278,280-282,284,286,289,296-301,304,306-308,312-314,317-318,322-324,326-328,331,340,344,348,355,359,362,365-366,368,370-372,376-378,383-390,393-395,397,401-403,406-419,422,425-428,431-433,436-487,489-495
+  s_d855e559231b49::t_63b478f1836715 44
+sdk/wren/generated/system/audio/Sound.ts
+  s_d855e559231b49::t_83ead63c065e2e 1-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "66fbd474cb288d0034ba95f88db844c71200ae4b",
+  "prompts": {},
+  "sessions": {
+    "s_d855e559231b49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80cfea47-cbe8-4b86-9fb4-a883140b9e70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

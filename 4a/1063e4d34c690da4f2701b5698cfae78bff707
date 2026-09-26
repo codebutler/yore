@@ -1,0 +1,335 @@
+sdk/platform/renderer/skia-paragraph.ts
+  s_15775b112ea861::t_c68b78d5b32de3 10,257,788,800-809
+  s_15775b112ea861::t_53df5f3eb51196 810-811
+apps/chopper/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 24,154,206,249,530
+sdk/wren/generated/designer/Heading.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1-218
+apps/solitaire/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 23,95-96
+sdk/gui/internal/style.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1-131
+sdk/gui/internal/widgets/labeled-tool-button.ts
+  s_15775b112ea861::t_c68b78d5b32de3 3,23-24
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_15775b112ea861::t_c68b78d5b32de3 21,107-116,630-696
+sdk/gui/internal/widgets/span.ts
+  s_15775b112ea861::t_c68b78d5b32de3 8-10
+apps/machines/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 32,217-219
+sdk/gui/internal/widgets/dock-panel-frame.ts
+  s_15775b112ea861::t_c68b78d5b32de3 301
+docs/superpowers/plans/2026-09-25-wrench-g1.md
+  s_15775b112ea861::t_c68b78d5b32de3 594-607,623-632
+sdk/gui/internal/widgets/console.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1,122,386
+sdk/gui/internal/widgets/icon-grid.ts
+  s_15775b112ea861::t_c68b78d5b32de3 3,237
+shell/file-manager/path-bar.ts
+  s_15775b112ea861::t_c68b78d5b32de3 21,125-126,311-312,318,365,401,424
+scripts/check-retained-widget-layout.mjs
+  s_15775b112ea861::t_c68b78d5b32de3 98
+apps/internals/view-catalog.ts
+  s_15775b112ea861::t_c68b78d5b32de3 19,119-120
+sdk/wren/generated/designer/Spacer.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1-206
+sdk/lib/clipart.ts
+  s_15775b112ea861::t_c68b78d5b32de3 25,160-162
+apps/buzz/buddy-list-view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 20,230-232,271
+apps/calendar/invite-card.ts
+  s_15775b112ea861::t_c68b78d5b32de3 27,175-176,186-187
+sdk/gui/internal/widgets/select.ts
+  s_15775b112ea861::t_c68b78d5b32de3 3,14-16,44-45,130-134
+sdk/platform/font-assets.ts
+  s_15775b112ea861::t_c68b78d5b32de3 64-88
+sdk/wren/generated/gui/toolkit/Heading.ts
+  s_15775b112ea861::t_c68b78d5b32de3 16
+apps/omnia/content.ts
+  s_15775b112ea861::t_c68b78d5b32de3 29,116,123
+apps/page/float.ts
+  s_15775b112ea861::t_c68b78d5b32de3 25,79-81
+apps/page/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 32,151-152
+sdk/gui/internal/window-frame/title-bar.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1,19
+apps/wrench/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 76,2267
+sdk/gui/internal/widgets/list-row.ts
+  s_15775b112ea861::t_c68b78d5b32de3 3,29,32-33
+sdk/wren/generated/designer/Legend.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1-218
+sdk/gui/internal/widgets/heading.ts
+  s_15775b112ea861::t_c68b78d5b32de3 7-9,13
+sdk/gui/internal/widgets/button.ts
+  s_15775b112ea861::t_c68b78d5b32de3 7,117-119,124-126
+sdk/wren/generated/designer/Paragraph.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1-218
+sdk/gui/internal/widgets/data-table.ts
+  s_15775b112ea861::t_c68b78d5b32de3 3,117,274,313
+sdk/wren/gen/designer.ts
+  s_15775b112ea861::t_c68b78d5b32de3 219-220,222-228
+apps/archiver/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 28,58,254
+apps/settings-security/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 23,110
+sdk/gui/internal/window-frame/title.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1,13-14
+sdk/platform/renderer/dom-renderer.ts
+  s_15775b112ea861::t_c68b78d5b32de3 6,9,456-462,2410,2425
+sdk/gui/styled-text.test.ts
+  s_15775b112ea861::t_c68b78d5b32de3 103,110
+sdk/wren/runtime/form-model.test.ts
+  s_15775b112ea861::t_c68b78d5b32de3 442-450,516-525,536-537,539,542
+apps/flick/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 21,209-210
+.claude/rules/wren.md
+  s_15775b112ea861::t_c68b78d5b32de3 715,778-791
+apps/calendar/calendar-window.ts
+  s_15775b112ea861::t_c68b78d5b32de3 12,102
+apps/settings-yorenet/sharing-view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 26,226,237
+sdk/wren/generated/designer/Fieldset.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1-206
+shell/file-manager/open-with-dialog.ts
+  s_15775b112ea861::t_c68b78d5b32de3 28,126-128
+sdk/gui/internal/styled-text-state.ts
+  s_15775b112ea861::t_c68b78d5b32de3 126
+apps/internals/view-processes.ts
+  s_15775b112ea861::t_c68b78d5b32de3 21,145-146,154-155
+apps/reversi/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 18,57-58
+sdk/gui/internal/widgets/color-picker-panel.ts
+  s_15775b112ea861::t_c68b78d5b32de3 35,595,655
+apps/internals/view-registry.ts
+  s_15775b112ea861::t_c68b78d5b32de3 24,166
+sdk/gui/internal/widgets/dock-layout.ts
+  s_15775b112ea861::t_c68b78d5b32de3 4,1149-1151
+sdk/gui/internal/widgets/listbox.ts
+  s_15775b112ea861::t_c68b78d5b32de3 3,100-101
+sdk/gui/internal/window-frame/frame-button.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1,35
+sdk/gui/internal/widgets/document-tabs.ts
+  s_15775b112ea861::t_c68b78d5b32de3 27,292-294,335
+sdk/wren/generated/gui/toolkit/host.ts
+  s_15775b112ea861::t_c68b78d5b32de3 397-425,1418-1467,1734-1739,1785
+apps/glyphs/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 36,173-174,180
+apps/wire/browse-window.ts
+  s_15775b112ea861::t_c68b78d5b32de3 22,150
+sdk/gui/internal/widgets/sidebar.ts
+  s_15775b112ea861::t_c68b78d5b32de3 3,85-88
+sdk/gui/internal/widgets/legend.ts
+  s_15775b112ea861::t_c68b78d5b32de3 7-9
+shell/taskbar/tray.ts
+  s_15775b112ea861::t_c68b78d5b32de3 28,136-138
+apps/spin/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 54,245
+sdk/gui/internal/widgets/box.ts
+  s_15775b112ea861::t_c68b78d5b32de3 8-11
+sdk/gui/card-table.ts
+  s_15775b112ea861::t_c68b78d5b32de3 38,125-126
+shell/taskbar/start-menu.ts
+  s_15775b112ea861::t_c68b78d5b32de3 22,556-557,654-656
+apps/settings-display/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 21,77,94-96,109-110
+sdk/wren/runtime/controls/widget-control.ts
+  s_15775b112ea861::t_c68b78d5b32de3 28,30,48-55,300-310
+sdk/gui/internal/widgets/tool-palette.ts
+  s_15775b112ea861::t_c68b78d5b32de3 33,341-342,383,386-388,391-393
+sdk/platform/renderer/dom-fonts.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1,4-28
+  s_15775b112ea861::t_7759bac8412f35 29
+sdk/wren/generated/gui/styled-text/Run.ts
+  s_15775b112ea861::t_c68b78d5b32de3 92-96
+apps/reversi/reversi-window.ts
+  s_15775b112ea861::t_c68b78d5b32de3 12,76
+sdk/wren/generated/designer/Box.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1-206
+shell/taskbar/task-buttons.ts
+  s_15775b112ea861::t_c68b78d5b32de3 25,230-233,396-397,520,541-543
+shell/run-dialog.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1,293
+apps/calendar/views/agenda.ts
+  s_15775b112ea861::t_c68b78d5b32de3 18,105
+apps/sheet/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 28,91-92
+apps/calendar/views/month.ts
+  s_15775b112ea861::t_c68b78d5b32de3 23,148,165
+apps/settings-yorenet/server-view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 39,351
+sdk/gui/internal/widgets/search-field.ts
+  s_15775b112ea861::t_c68b78d5b32de3 3,54
+apps/calendar/calendar-editor-window.ts
+  s_15775b112ea861::t_c68b78d5b32de3 21,357,500
+sdk/gui/internal/widgets/select-list.ts
+  s_15775b112ea861::t_c68b78d5b32de3 3,81-83,185-187,217,336-340
+sdk/wren/generated/gui/styled-text/host.ts
+  s_15775b112ea861::t_c68b78d5b32de3 75-78
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_15775b112ea861::t_c68b78d5b32de3 10-12,110-149
+  s_15775b112ea861::t_b9514264ff8993 150
+sdk/wren/runtime/controls/registry.ts
+  s_15775b112ea861::t_c68b78d5b32de3 26-28,52-64
+sdk/gui/internal/widgets/tool-button.ts
+  s_15775b112ea861::t_c68b78d5b32de3 3,43
+sdk/gui/internal/widgets/property-grid.ts
+  s_15775b112ea861::t_c68b78d5b32de3 50,528-530,625,813-814,926,954-956,995,1214
+shell/taskbar/index.ts
+  s_15775b112ea861::t_c68b78d5b32de3 126
+apps/settings-sync/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 16,142
+apps/help/sdk-index.json
+  s_15775b112ea861::t_c68b78d5b32de3 1
+sdk/gui/internal/widgets/spacer.ts
+  s_15775b112ea861::t_c68b78d5b32de3 7-9
+sdk/wren/generated/gui/toolkit/Style.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1-115
+sdk/wren/runtime/run-view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 32,212
+apps/machines/vm-view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 44,120-121,202-203,371
+sdk/wren/generated/gui/toolkit/index.ts
+  s_15775b112ea861::t_c68b78d5b32de3 29,115,207
+  s_15775b112ea861::t_4cd93cace92ce4 178
+docs/wren/SIGNATURES.md
+  s_15775b112ea861::t_c68b78d5b32de3 156,162-164,280-283,400-415,851-877
+  s_15775b112ea861::t_90ff6324aba5dc 878
+apps/wire/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 33,435,874
+apps/buzz/chat-room-view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 25,312
+sdk/gui/internal/widgets/input.ts
+  s_15775b112ea861::t_c68b78d5b32de3 3,69-71
+sdk/gui/styled-text.ts
+  s_15775b112ea861::t_c68b78d5b32de3 286-289,291
+apps/butler/butler-window.ts
+  s_15775b112ea861::t_c68b78d5b32de3 20,165
+apps/calc/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 15,47-48,54-57
+apps/scribe/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 37,131-133,177,226-227
+apps/hearts/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 22,181
+sdk/gui/internal/widgets/fieldset.ts
+  s_15775b112ea861::t_c68b78d5b32de3 7-10
+apps/atlas/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 25,88
+sdk/gui/internal/widgets/tree.ts
+  s_15775b112ea861::t_c68b78d5b32de3 3,140-142,161,214,372,473-474
+sdk/gui/internal/split-divider.ts
+  s_15775b112ea861::t_c68b78d5b32de3 8,48
+apps/calendar/views/week.ts
+  s_15775b112ea861::t_c68b78d5b32de3 21,232,278
+.claude/rules/gui-apps.md
+  s_15775b112ea861::t_c68b78d5b32de3 1183-1191
+sdk/wren/gen/program.ts
+  s_15775b112ea861::t_c68b78d5b32de3 823-824,828,830,1763-1789
+  s_15775b112ea861::t_3d756b6dd24cf9 1790-1791
+sdk/wren/generated/designer/index.ts
+  s_15775b112ea861::t_c68b78d5b32de3 5,11,15,19,22,27-28,31-32,37,43,47,51,54,59-60,63-64
+sdk/system/dialog/internal/file-picker.ts
+  s_15775b112ea861::t_c68b78d5b32de3 17,315
+sdk/gui/internal/widgets/icon-button.ts
+  s_15775b112ea861::t_c68b78d5b32de3 3,23-24
+apps/chirp/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 37,260,270,347,439,607,651,864,1170,1236,1268,1430
+apps/cards/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 32,215,237,268,310,329
+sdk/gui/seek-bar.ts
+  s_15775b112ea861::t_c68b78d5b32de3 24,66
+apps/butler/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 24,98
+apps/brush/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 29,81-83
+apps/machines/gallery-view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 23,105-107
+sdk/gui/internal/widgets/paragraph.ts
+  s_15775b112ea861::t_c68b78d5b32de3 7-9
+sdk/platform/renderer/faux-bold.test.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1-35
+apps/doom/doom-window.ts
+  s_15775b112ea861::t_c68b78d5b32de3 35,127,129,131-132,352
+apps/page/find.ts
+  s_15775b112ea861::t_c68b78d5b32de3 27,90
+apps/settings-network/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 43,136,218,230,426
+sdk/gui/internal/widgets/view-toggle.ts
+  s_15775b112ea861::t_c68b78d5b32de3 3,43,46-47
+sdk/wren/generated/designer/Span.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1-218
+sdk/gui/internal/widgets/tab.ts
+  s_15775b112ea861::t_c68b78d5b32de3 41
+apps/internals/chrome.ts
+  s_15775b112ea861::t_c68b78d5b32de3 22,37-38,48-49,73-74,79,107-108,111-112,147-149
+apps/settings-screensaver/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 22,112-113
+apps/viewer/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 41,224-226
+apps/settings-yorenet/status-view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 25,145
+sdk/gui/internal/widgets/status-toggle.ts
+  s_15775b112ea861::t_c68b78d5b32de3 3,26-28
+sdk/gui/toolkit.ts
+  s_15775b112ea861::t_c68b78d5b32de3 179
+sdk/wren/gen/designer.test.ts
+  s_15775b112ea861::t_c68b78d5b32de3 31,37,41,45,48,53-54,57-58
+shell/taskbar/quick-launch.ts
+  s_15775b112ea861::t_c68b78d5b32de3 39,233-235
+apps/slide/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 32,167-168
+sdk/platform/renderer/skia-styled-text.test.ts
+  s_15775b112ea861::t_c68b78d5b32de3 137-193
+apps/groove/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 22,218
+apps/omnia/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 37,214-216
+apps/burst/panels.ts
+  s_15775b112ea861::t_c68b78d5b32de3 54,304,794
+sdk/gui/internal/fixtures/styled-text.ts
+  s_15775b112ea861::t_c68b78d5b32de3 41
+sdk/gui/internal/widgets/color-picker.ts
+  s_15775b112ea861::t_c68b78d5b32de3 9,52-53
+sdk/gui/internal/widgets/share-status.ts
+  s_15775b112ea861::t_c68b78d5b32de3 3,65
+apps/mail/compose-view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 20,70
+sdk/gui/internal/widgets/widget.ts
+  s_15775b112ea861::t_c68b78d5b32de3 34,1710-1721,1724-1726,1729-1731,1734-1736,1739-1767,1770-1772,1775-1777,1780-1782,2887,2893
+sdk/platform/renderer/dom-styled-text.ts
+  s_15775b112ea861::t_c68b78d5b32de3 12,45,55-56
+shell/taskbar/show-desktop.ts
+  s_15775b112ea861::t_c68b78d5b32de3 4-10,115-116
+apps/filer/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 21,120
+sdk/platform/renderer/skia-pointer.test.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1,166-167,170,223,253,257,262
+apps/terminal/view.ts
+  s_15775b112ea861::t_c68b78d5b32de3 16,60
+sdk/wren/generated/designer/Select.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1-211
+shell/file-manager/properties-window.ts
+  s_15775b112ea861::t_c68b78d5b32de3 14,286
+sdk/wren/generated/designer/SelectList.ts
+  s_15775b112ea861::t_c68b78d5b32de3 1-211
+sdk/net/yorelink/share.ts
+  s_15775b112ea861::t_c68b78d5b32de3 34,124,133
+apps/buzz/buzz-window.ts
+  s_15775b112ea861::t_c68b78d5b32de3 37,90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4a1063e4d34c690da4f2701b5698cfae78bff707",
+  "prompts": {},
+  "sessions": {
+    "s_15775b112ea861": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07ae071e-d27e-4549-9428-ed00409ef078",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

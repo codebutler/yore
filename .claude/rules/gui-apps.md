@@ -1144,9 +1144,31 @@ new Label(markdown("**Saved** `x`"))                   // explicit; strings are 
   (source or resource key; optional float), embed (host widget).
   `markdownDocument(src)` builds one; `MarkdownView` renders it;
   `RichTextEditor.getDocument()/setDocument()` import and export it.
+- **Floats are a layout value, not CSS.** `Widget.flow()` makes a document
+  column (`LayoutState.mode: "flow"`); a child given `floatSide("left" |
+  "right")` sits against that side out of the flow, the text of the
+  children after it wraps beside it and runs the full width once it ends,
+  any other child beside it (a list, table, quote, a rule that is a column)
+  is narrowed to the room left, and the box's height includes its floats.
+  `clearFloats(side)` starts a child below the earlier floats on that side —
+  a float that clears its own side stacks under the one before it. DOM:
+  `display: flow-root` + CSS `float`/`clear`. Skia: scene-layout walks the
+  flow in the same pass, positions each float, measures text with the bands
+  it wraps around, and the paragraph is laid out and drawn in segments
+  (`sdk/platform/renderer/float-wrap.ts`, bun-tested). Give each gap between
+  flow children ONE margin: the DOM collapses two, Yoga sums them.
+  `MarkdownView` puts everything from the first floating image on in a flow
+  box (a run of floating images is one right column; a later run clears it).
 - Both renderers realize runs from the closed `ContentState.styledText`.
-  Known gaps: in Skia a code chip has no padding; in both, text does not
-  flow back under a floated image once the float ends.
+  Known gaps: in Skia a code chip has no padding; in Skia a paragraph
+  justified beside a float leaves the last line before each cut ragged, a
+  word wider than the room beside a float overflows into it (a browser
+  moves the line below the float), and a box too wide for the room beside
+  a float is squeezed rather than moved below it.
+  `MarkdownView` itself does not yet render under Skia (its text asks for
+  `wordBreak("break-word")` and code blocks for `pre`, which the Skia
+  paragraph refuses); the flow contract is proven there with
+  `scripts/e2e/fixtures/float-flow.html`.
 
 ## The cx contract (GPUI patterns)
 

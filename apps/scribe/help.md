@@ -109,6 +109,6 @@ script can reach:
   fibers, errors, one topic per page. Every example runs in Scribe.
 - [Core Library](help://wren:core:Num) — `Num`, `String`, `List`, `Map`,
   `Fiber`, `System` and the rest of the built-in classes.
-- [Desktop Library](help://wren:desktop:Files) — files, dialogs, the
+- [Desktop Library](help://ref:system/files) — files, dialogs, the
   clipboard, other apps and system events (`Files`, `Dialog`, `Apps`, `Bus`, …),
   loaded in every script.

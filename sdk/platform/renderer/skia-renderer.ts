@@ -378,8 +378,8 @@ export class SkiaTree {
       frameActive: this.active,
       frameOptions: this.scene.get(this.scene.rootId).state.content.windowFrame,
       frameCollapsed: this.collapsed,
-      measureText: (value, style, width, styled) =>
-        this.target.text.measure(value, style, width, styled ? { state: styled } : null),
+      measureText: (value, style, width, styled, wrap) =>
+        this.target.text.measure(value, style, width, styled ? { state: styled } : null, wrap),
       interaction: (id) => {
         const parent = this.scene.has(id) ? this.scene.get(id).parent : null;
         return {
@@ -1629,6 +1629,7 @@ export class SkiaWidgetRenderer
         { state: styled },
         point.x - box.left,
         point.y - box.top,
+        item.textWrap ?? null,
       );
       return link === null ? null : { id, link, href: styled.links[link].href };
     }
@@ -1660,6 +1661,7 @@ export class SkiaWidgetRenderer
         styled ? { state: styled } : null,
         point.x - box.left,
         point.y - box.top,
+        item.textWrap ?? null,
       );
       if (word) tree.events({ type: "word", id: owner, word, x, y });
       return;

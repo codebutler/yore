@@ -8,6 +8,7 @@ import {
   type PressSample,
   Widget,
   accentColor,
+  transparentColor,
 } from "./widget.ts";
 
 export interface IconGridTileOptions {
@@ -98,6 +99,7 @@ export class IconGrid extends Widget {
   > = [];
   #selection = new Set<string>();
   #marquee: IconGridMarquee | null = null;
+  #ownRing: boolean | null = null;
 
   constructor() {
     super("grid", "icon-grid");
@@ -110,6 +112,8 @@ export class IconGrid extends Widget {
       .thinScrollbar()
       .noSelect()
       .semantics({ role: "grid", focusable: true })
+      // One Tab stop for the whole grid; arrows move the selection inside it.
+      .focusStop()
       .onClick((event) => {
         if (event.id !== this.id) return;
         this.#applySelection(new Set(), true);
@@ -124,6 +128,7 @@ export class IconGrid extends Widget {
       })
       .onDrag((event) => this.#dragMarquee(event));
     this.own(() => void (this.#marquee = null));
+    this.#syncFocusRing();
   }
 
   tile(content: Widget, opts: IconGridTileOptions): this {
@@ -137,6 +142,7 @@ export class IconGrid extends Widget {
     this.#records.set(opts.id, { tile, opts });
     if (selectable && opts.selected) this.#selection.add(opts.id);
     tile.setSelected(this.#selection.has(opts.id));
+    this.#syncFocusRing();
     this.append(tile);
     return this;
   }
@@ -187,6 +193,7 @@ export class IconGrid extends Widget {
     for (const record of this.#records.values()) record.tile.dispose();
     this.#records.clear();
     this.#selection.clear();
+    this.#syncFocusRing();
     return this;
   }
 
@@ -211,8 +218,22 @@ export class IconGrid extends Widget {
       next.size !== this.#selection.size || [...next].some((id) => !this.#selection.has(id));
     this.#selection = next;
     for (const [id, record] of this.#records) record.tile.setSelected(next.has(id));
+    this.#syncFocusRing();
     if (!changed || !emit) return;
     for (const callback of this.#selectionCallbacks) callback(new Set(next));
+  }
+
+  /** ONE focus indication, never the browser's own outline (which drew a
+   *  second frame inside whatever frames the grid). A selected tile already
+   *  wears the desktop's dashed ring, so the grid's own is transparent then
+   *  — Tree's multi-select rule; with nothing selected the grid carries that
+   *  ring itself, inset so the scrolling edge does not clip it. */
+  #syncFocusRing(): void {
+    const own = this.#selection.size === 0;
+    if (own === this.#ownRing) return;
+    this.#ownRing = own;
+    const ring = own ? accentColor(0.55) : transparentColor();
+    this.focusStyle((style) => style.outline(ring, 1, -1, "dashed"));
   }
 
   #nearest(

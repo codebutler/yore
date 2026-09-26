@@ -474,7 +474,15 @@ classes not yet imported and adds the import line when one is accepted
 (`CodeEditorCompletionSymbol.additionalEdits`); a use without an import is
 the `not-imported` diagnostic, whose quick fix adds it; Add Import is on the
 right-click menu. The import helpers are `sdk/wren/language/imports.ts`.
-Help's generated pages open with the import line. `Runtime.modules` lists
+Help's API Reference pages open with the import line, in Wren or
+TypeScript (the reader's choice): every public module is one page that
+documents both languages, built from the TypeScript source and the
+generator's IR by `scripts/help-reference.ts` (see `apps/help/reference.ts`).
+A member only one language has is shown with a note, never dropped;
+`apps/help/reference.test.ts` fails when a generated Wren signature is
+missing from the catalog. A TypeScript module whose Wren face is hand-written
+(`sdk/std/signal.ts` ↔ `signal.wren`) is joined through `HAND_WRITTEN_TWINS`
+in `sdk/wren/reference.ts`. `Runtime.modules` lists
 what a program may import.
 
 ## Wren mirrors the TypeScript tree

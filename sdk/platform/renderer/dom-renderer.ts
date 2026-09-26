@@ -49,8 +49,6 @@ import type {
   ControlState,
   EngineSurfaceAction,
   FlashConsoleAction,
-  HtmlDocumentPopover,
-  HtmlDocumentResource,
   Insets,
   InteractionState,
   LayoutState,
@@ -180,11 +178,6 @@ interface Attachment {
   windowBody: HTMLElement | null;
   windowContent: HTMLElement | null;
   surfaceBackdropRestore: string | undefined;
-  readonly documentRoot: ShadowRoot | null;
-  documentStyles: string | null;
-  documentResources: readonly HtmlDocumentResource[];
-  documentPopover: HtmlDocumentPopover | null;
-  documentPopoverElement: HTMLElement | null;
   richText: RichTextSurface | null;
   richTextProfile: RichTextProfile | null;
   codeEditor: CodeEditorSurface | null;
@@ -1240,8 +1233,6 @@ function elementFor(
       return document.createElement(content.mediaType === "audio" ? "audio" : "video");
     case "web-view":
       return document.createElement("iframe");
-    case "html-document":
-      return document.createElement("div");
     case "rich-text-editor":
     case "code-editor":
       return document.createElement("div");
@@ -1913,9 +1904,14 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
             ? "grid"
             : mode === "contents"
               ? "contents"
-              : changes.inline
-                ? "inline-block"
-                : "block",
+              : mode === "flow"
+                ? // A block formatting context: it contains its floats.
+                  changes.inline
+                  ? "inline-block"
+                  : "flow-root"
+                : changes.inline
+                  ? "inline-block"
+                  : "block",
     );
     setStyle(
       style,
@@ -1925,6 +1921,8 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
     if (mode === "stack") setStyle(style, "position", "relative");
   }
   if ("position" in changes) setStyle(style, "position", changes.position);
+  if ("float" in changes) setStyle(style, "float", changes.float);
+  if ("clear" in changes) setStyle(style, "clear", changes.clear);
   if ("inset" in changes) setStyle(style, "inset", changes.inset && insets(changes.inset));
   const lengths: ReadonlyArray<[keyof LayoutState, string]> = [
     ["top", "top"],
@@ -2759,32 +2757,6 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
     if ("webReferrerPolicy" in changes)
       setAttribute(element, "referrerpolicy", changes.webReferrerPolicy);
   }
-  if (attachment.documentRoot) {
-    if ("htmlStyles" in changes) attachment.documentStyles = changes.htmlStyles ?? null;
-    if ("htmlStyles" in changes) {
-      const styles = [attachment.documentStyles].filter((css): css is string => css !== null);
-      attachment.documentRoot.adoptedStyleSheets = styles.map((css) => {
-        const sheet = new CSSStyleSheet();
-        sheet.replaceSync(css);
-        return sheet;
-      });
-    }
-    if ("htmlResources" in changes) {
-      attachment.documentResources = changes.htmlResources ?? [];
-    }
-    if ("htmlPopover" in changes) {
-      attachment.documentPopover = changes.htmlPopover ?? null;
-    }
-    const documentChanged = "htmlDocument" in changes;
-    if (documentChanged) {
-      attachment.documentRoot.innerHTML = changes.htmlDocument ?? "";
-    }
-    if (documentChanged || "htmlResources" in changes) applyDocumentResources(attachment);
-    if (documentChanged || "htmlPopover" in changes) applyDocumentPopover(attachment);
-  }
-  if ("htmlMobile" in changes && kind === "html-document") {
-    element.toggleAttribute("mobile", changes.htmlMobile ?? false);
-  }
   if ("headingLevel" in changes) {
     if (changes.headingLevel === undefined) element.removeAttribute("aria-level");
     else element.setAttribute("aria-level", String(changes.headingLevel));
@@ -2830,58 +2802,6 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   ) {
     attachment.assistantCharacter.update(changes.assistantCharacter);
   }
-}
-
-function applyDocumentResources(attachment: Attachment): void {
-  const root = attachment.documentRoot;
-  if (!root) return;
-  const resources = new Map(
-    attachment.documentResources.map((resource) => [resource.key, resource] as const),
-  );
-  for (const element of root.querySelectorAll<HTMLElement>("[data-yore-resource]")) {
-    const key = element.getAttribute("data-yore-resource");
-    const resource = key === null ? undefined : resources.get(key);
-    if (!resource) {
-      element.removeAttribute("data-yore-resource-state");
-      if (element instanceof HTMLImageElement) element.removeAttribute("src");
-      continue;
-    }
-    element.setAttribute("data-yore-resource-state", resource.state);
-    if (!(element instanceof HTMLImageElement)) continue;
-    if (resource.state === "ready" && resource.source !== undefined) {
-      element.src = resource.source;
-    } else {
-      element.removeAttribute("src");
-    }
-  }
-}
-
-function applyDocumentPopover(attachment: Attachment): void {
-  attachment.documentPopoverElement?.remove();
-  attachment.documentPopoverElement = null;
-  const root = attachment.documentRoot;
-  const popover = attachment.documentPopover;
-  if (!root || !popover) return;
-
-  const element = document.createElement("div");
-  element.dataset.yoreHtmlPopover = "";
-  element.innerHTML = popover.html;
-  const viewportWidth = window.innerWidth;
-  const rightmost = Math.max(8, viewportWidth - popover.width - 12);
-  const left = Math.max(8, Math.min(popover.x, rightmost));
-  element.style.position = "fixed";
-  element.style.zIndex = "50";
-  element.style.left = `${left}px`;
-  element.style.top = `${popover.y + 14}px`;
-  element.style.width = `${popover.width}px`;
-  element.style.maxHeight = "260px";
-  element.style.overflowY = "auto";
-  element.style.padding = "10px 12px";
-  element.style.background = "var(--bg-window)";
-  element.style.border = "1px solid rgb(var(--c-fg) / 0.4)";
-  element.style.boxShadow = "2px 2px 0 rgb(var(--c-fg) / 0.25)";
-  root.append(element);
-  attachment.documentPopoverElement = element;
 }
 
 function autoGrowTextArea(element: HTMLTextAreaElement, maxRows: number): void {
@@ -3261,8 +3181,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     surface?.shadow || snapshot.kind === "window-body"
       ? element.attachShadow({ mode: "open" })
       : null;
-  const documentRoot =
-    snapshot.kind === "html-document" ? element.attachShadow({ mode: "open" }) : null;
   const attachment: Attachment = {
     id: snapshot.id,
     kind: snapshot.kind,
@@ -3279,11 +3197,6 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     windowBody: null,
     windowContent: null,
     surfaceBackdropRestore: undefined,
-    documentRoot,
-    documentStyles: null,
-    documentResources: [],
-    documentPopover: null,
-    documentPopoverElement: null,
     richText: null,
     richTextProfile: null,
     codeEditor: null,
@@ -4495,34 +4408,6 @@ function installEventRouting(
       event.stopPropagation();
       return;
     }
-    const popoverTarget = interactionAttachment(tree, event, "htmlPopoverDismiss");
-    if (
-      popoverTarget?.documentPopoverElement &&
-      !event.composedPath().includes(popoverTarget.documentPopoverElement)
-    ) {
-      respond(event, tree.events({ type: "html-popover-dismiss", id: popoverTarget.id }));
-    }
-    const intentTarget = interactionAttachment(tree, event, "htmlIntent");
-    if (intentTarget) {
-      for (const value of event.composedPath()) {
-        if (!(value instanceof Element)) continue;
-        if (value === intentTarget.element) break;
-        for (const attribute of value.attributes) {
-          if (!attribute.name.startsWith("data-") || attribute.name.startsWith("data-yore-")) {
-            continue;
-          }
-          respond(
-            event,
-            tree.events({
-              type: "html-intent",
-              id: intentTarget.id,
-              intent: { name: attribute.name.slice(5), value: attribute.value },
-            }),
-          );
-          return;
-        }
-      }
-    }
     // A link in styled text (dom-styled-text.ts) is never a navigation: it
     // reports the owning widget's link event, handled or not.
     const runLink = event
@@ -4705,7 +4590,7 @@ function installEventRouting(
     // The browser has selected the word by now; read it from the shadow
     // root that holds the text when the point lookup cannot see into it.
     const holder = event.composedPath().find((value) => value instanceof Node) as Node | undefined;
-    const rootSelection = (target.documentRoot ?? holder?.getRootNode()) as ShadowRoot & {
+    const rootSelection = holder?.getRootNode() as ShadowRoot & {
       getSelection?: () => Selection | null;
     };
     const word =

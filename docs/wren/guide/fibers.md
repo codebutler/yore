@@ -27,8 +27,8 @@ Time.sleep(500)
 System.print("Hello, %(name)") //> Hello, Ada
 ```
 
-See [Dialog](help://wren:desktop:Dialog) and
-[Time](help://wren:desktop:Time).
+See [Dialog](help://ref:system/dialog) and
+[Time](help://ref:std/time).
 
 ## Creating and calling fibers
 

@@ -364,7 +364,6 @@ export type WidgetKind =
   | "code-editor"
   | "media-player"
   | "web-view"
-  | "html-document"
   | "engine-surface"
   | "terminal-surface"
   | "flash-console"
@@ -420,8 +419,21 @@ export interface Insets {
 
 export interface LayoutState {
   readonly boxSizing?: "border-box" | "content-box";
-  readonly mode?: "block" | "row" | "column" | "grid" | "stack" | "contents";
+  /** How the children are laid out. `flow` is a document column: its
+   *  children stack top to bottom, a child with `float` sits against a side
+   *  out of the flow, the text of the children after it wraps beside it and
+   *  runs the full width below it, any other child beside it is narrowed to
+   *  the room left, and the container's height includes its floats. Its
+   *  children's margins are not collapsed by every renderer: give each gap
+   *  one margin. */
+  readonly mode?: "block" | "flow" | "row" | "column" | "grid" | "stack" | "contents";
   readonly inline?: boolean;
+  /** In a `flow` container: sit against this side, out of the flow, with
+   *  the following text wrapping beside it. */
+  readonly float?: "left" | "right";
+  /** In a `flow` container: start below the earlier floats on these sides
+   *  (a float that clears its own side stacks under the one before it). */
+  readonly clear?: "left" | "right" | "both";
   readonly position?: "relative" | "absolute" | "fixed";
   readonly inset?: Insets;
   readonly top?: Length;
@@ -1200,24 +1212,6 @@ export interface PaintState {
   readonly recipe?: PaintRecipe;
 }
 
-export type HtmlDocumentResource =
-  | {
-      readonly key: string;
-      readonly state: "ready";
-      readonly source?: string;
-    }
-  | {
-      readonly key: string;
-      readonly state: "loading" | "missing" | "hidden";
-    };
-
-export interface HtmlDocumentPopover {
-  readonly html: string;
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-}
-
 /** How one range of a widget's styled text differs from the widget's own
  *  typography. Every field is optional: an absent field inherits the
  *  widget's. `scale` multiplies the widget's font size; mixed sizes on one
@@ -1299,11 +1293,6 @@ export interface ContentState {
   readonly webDocument?: string;
   readonly webSandbox?: string;
   readonly webReferrerPolicy?: "no-referrer";
-  readonly htmlDocument?: string;
-  readonly htmlStyles?: string;
-  readonly htmlMobile?: boolean;
-  readonly htmlResources?: readonly HtmlDocumentResource[];
-  readonly htmlPopover?: HtmlDocumentPopover;
   readonly richTextProfile?: RichTextProfile;
   readonly codeEditor?: CodeEditorState;
   readonly engineSurface?: EngineSurfaceState;
@@ -1520,10 +1509,8 @@ export interface InteractionState {
   readonly link?: boolean;
   readonly imageLoad?: boolean;
   readonly imageError?: boolean;
-  readonly htmlIntent?: boolean;
   /** Report the word under a double-click (any text widget). */
   readonly word?: boolean;
-  readonly htmlPopoverDismiss?: boolean;
   readonly richTextInput?: boolean;
   readonly richTextPaste?: boolean;
   readonly richTextSelection?: boolean;
@@ -1971,18 +1958,12 @@ export type WidgetEvent =
           };
     }
   | {
-      readonly type: "html-intent";
-      readonly id: WidgetId;
-      readonly intent: { readonly name: string; readonly value: string };
-    }
-  | {
       readonly type: "word";
       readonly id: WidgetId;
       readonly word: string;
       readonly x: number;
       readonly y: number;
     }
-  | { readonly type: "html-popover-dismiss"; readonly id: WidgetId }
   | {
       readonly type: "rich-text-input";
       readonly id: WidgetId;

@@ -2,7 +2,7 @@
 // Documents, languages, selections, and editing operations cross this seam;
 // CodeMirror views, extensions, DOM nodes, CSS, and browser events do not.
 
-export type CodeEditorLanguage = "markdown" | "html" | "wren" | "json" | null;
+export type CodeEditorLanguage = "markdown" | "html" | "wren" | "json" | "typescript" | null;
 export type CodeEditorCollaborationId = string & {
   readonly __codeEditorCollaborationId: unique symbol;
 };

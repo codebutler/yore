@@ -6,6 +6,34 @@ when it is stale. Change the TypeScript, then regenerate — never this file. Ea
 line is the canonical Wren signature, the host method it reaches (`(Wren)`:
 answered in the VM), and its types. See `.claude/rules/wren.md` § Bindings.
 
+## Form (class is Window, import "gui/form")
+
+A window that loads once, shows (or shows as a dialog) and closes: build its content in its Load handler, show it with `show()`, or ask something with `showDialog()` — which waits for the answer `close(result)` gives. Its frame switches are the window's (`Form.new({"frame": {"noResize": true}})`). The close box closes it (Unload runs first). A closed form is done: make another to show it again.
+
+- `static new()` (Wren) — `new()`. Makes a form: `Form.new()`, or with frame switches (`{"frame": {"name": "prefs", "noResize": true}}`).
+- `static new(_)` (Wren) — `new(options: {frame: {name: string, label: string?, labelSuffix: string?, group: string?, groupLead: bool?, independentClose: bool?, mobileClusterSeparator: ("subtle" | "strong")?, minId: string?, dockTo: string?, dockSide: ("top" | "bottom" | "left" | "right")?, dockAlign: ("start" | "center" | "end")?, dockFitHeight: (string | bool)?, dockFitWidth: bool?, noResize: bool?, resizeY: bool?, noClose: bool?, noMinimize: bool?, noMaximize: bool?, noCollapse: bool?, noTitlebar: bool?, dragAnywhere: bool?, noActivate: bool?, noTaskButton: bool?, utility: bool?, compact: bool?, sticky: bool?, alwaysOnTop: bool?, minWidth: (string | num)?, minHeight: (string | num)?, aspectBody: string?, document: bool?, documentIcon: string?, titleMenu: bool?, paper: bool?, mobile: bool?, minimized: bool?, width: num?, height: num?, left: num?, top: num?}}?)`. Makes a form: `Form.new()`, or with frame switches (`{"frame": {"name": "prefs", "noResize": true}}`).
+- `load()` → `gui/form.Form.load` — `load()`. Loads the form: its Load handlers run, once. `arg` is what they get (showDialog's argument).
+- `load(_)` → `gui/form.Form.load` — `load(arg: any?)`. Loads the form: its Load handlers run, once. `arg` is what they get (showDialog's argument).
+- `isLoaded()` → `gui/form.Form.isLoaded` — `isLoaded() → bool`. Whether the form is loaded (its Load has run and it is not closed).
+- `showDialog()` → `gui/form.Form.showDialog` — `showDialog() → any`. Loads the form with `arg`, shows it as a dialog on the program's window and waits: the answer is what `close(result)` passed — null when the user closed it.
+- `showDialog(_)` → `gui/form.Form.showDialog` — `showDialog(arg: any?) → any`. Loads the form with `arg`, shows it as a dialog on the program's window and waits: the answer is what `close(result)` passed — null when the user closed it.
+- `hide()` → `gui/form.Form.hide` — `hide()`. Hides the form. It stays loaded: its controls keep their values.
+- `close()` → `gui/form.Form.close` — `close()`. Closes the form: its Unload handlers run, then its window goes. A dialog's showDialog answers `result` (null when none is given).
+- `close(_)` → `gui/form.Form.close` — `close(result: any?)`. Closes the form: its Unload handlers run, then its window goes. A dialog's showDialog answers `result` (null when none is given).
+- `onLoad(_)` → `gui/form.Form.onLoad` — `onLoad(fn: Fn(e))`. The form is loading: set it up here. It gets showDialog's argument.
+- `onUnload(_)` → `gui/form.Form.onUnload` — `onUnload(fn: Fn(e))`. The form is closing (close(), or its close box).
+
+## FormLoadEvent (value, import "gui/form")
+
+What a Form's Load event carries.
+
+- `arg` — `arg: any`. The form is loading: set it up here. It gets showDialog's argument.
+
+## FormUnloadEvent (value, import "gui/form")
+
+What a Form's Unload event carries.
+
+
 ## AxisSizing (value, import "gui/sizing")
 
 How one axis of a widget is sized: fixed (a size), hug (its content's size) or fill (its container's space), with optional min and max.
@@ -168,12 +196,12 @@ The base of every widget: its text, children, layout, colours and input events.
 - `gap=(_)` (Wren) — `gap=(value: num)`. Sets the space between the children, in pixels.
 - `padding` (Wren) — `padding: num`. Sets the padding on all four sides, in pixels (the same as p).
 - `padding=(_)` (Wren) — `padding=(value: num)`. Sets the padding on all four sides, in pixels (the same as p).
-- `verticalAlignment` (Wren) — `verticalAlignment: "top" | "middle" | "bottom"`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
-- `verticalAlignment=(_)` (Wren) — `verticalAlignment=(value: "top" | "middle" | "bottom")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
+- `verticalAlignment` (Wren) — `verticalAlignment: "top" | "bottom" | "middle"`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
+- `verticalAlignment=(_)` (Wren) — `verticalAlignment=(value: "top" | "bottom" | "middle")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
 - `font` (Wren) — `font: string | Font`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `font=(_)` (Wren) — `font=(value: string | Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
-- `textAlign` (Wren) — `textAlign: "center" | "left" | "right" | "justify"`. Sets how the text lines up: "left", "center", "right" or "justify".
-- `textAlign=(_)` (Wren) — `textAlign=(value: "center" | "left" | "right" | "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
+- `textAlign` (Wren) — `textAlign: "left" | "right" | "center" | "justify"`. Sets how the text lines up: "left", "center", "right" or "justify".
+- `textAlign=(_)` (Wren) — `textAlign=(value: "left" | "right" | "center" | "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
 - `hidden` (Wren) — `hidden: bool`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `hidden=(_)` (Wren) — `hidden=(value: bool)`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `visible` (Wren) — `visible: bool`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
@@ -255,9 +283,9 @@ The base of every widget: its text, children, layout, colours and input events.
 - `scroll()` → `gui/toolkit.Widget.scroll` — `scroll()`. Scrolls the widget's content both ways when it does not fit.
 - `pageBreakBefore()` → `gui/toolkit.Widget.pageBreakBefore` — `pageBreakBefore()`. When this widget is printed as part of a larger subtree, start it on a new page. Fragmentation only — nothing changes on screen.
 - `pageBreakBefore(_)` → `gui/toolkit.Widget.pageBreakBefore` — `pageBreakBefore(on: bool?)`. When this widget is printed as part of a larger subtree, start it on a new page. Fragmentation only — nothing changes on screen.
-- `lineAlign(_)` → `gui/toolkit.Widget.lineAlign` — `lineAlign(value: "top" | "middle" | "bottom" | num)`. Where this inline box sits on its line, or a table cell's content in its row (an em number shifts a baseline-tuned glyph). To place a box's own text between its top and bottom, use `verticalAlignment`.
-- `verticalAlignment(_)` → `gui/toolkit.Widget.verticalAlignment` — `verticalAlignment(value: "top" | "middle" | "bottom")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
-- `getVerticalAlignment()` → `gui/toolkit.Widget.getVerticalAlignment` — `getVerticalAlignment() → "top" | "middle" | "bottom"`. Where the content sits between the top and bottom edges ("top" where none was set).
+- `lineAlign(_)` → `gui/toolkit.Widget.lineAlign` — `lineAlign(value: "top" | "bottom" | "middle" | num)`. Where this inline box sits on its line, or a table cell's content in its row (an em number shifts a baseline-tuned glyph). To place a box's own text between its top and bottom, use `verticalAlignment`.
+- `verticalAlignment(_)` → `gui/toolkit.Widget.verticalAlignment` — `verticalAlignment(value: "top" | "bottom" | "middle")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
+- `getVerticalAlignment()` → `gui/toolkit.Widget.getVerticalAlignment` — `getVerticalAlignment() → "top" | "bottom" | "middle"`. Where the content sits between the top and bottom edges ("top" where none was set).
 - `rounded(_)` → `gui/toolkit.Widget.rounded` — `rounded(value: num)`. Rounds the widget's corners, by a radius in pixels.
 - `border(_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
 - `border(_,_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor, width: num?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
@@ -278,9 +306,9 @@ The base of every widget: its text, children, layout, colours and input events.
 - `codeFont()` → `gui/toolkit.Widget.codeFont` — `codeFont()`. `mono()` for program text; the same face and tracking.
 - `font(_)` → `gui/toolkit.Widget.font` — `font(value: string | Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
 - `getFont()` → `gui/toolkit.Widget.getFont` — `getFont() → Font`. The font, as a `Font` value (the default face at 14 pixels where none was set).
-- `textAlign(_)` → `gui/toolkit.Widget.textAlign` — `textAlign(value: "center" | "left" | "right" | "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
-- `getTextAlign()` → `gui/toolkit.Widget.getTextAlign` — `getTextAlign() → "center" | "left" | "right" | "justify"`. How the text lines up ("left" where none was set).
-- `align(_)` → `gui/toolkit.Widget.align` — `align(value: "center" | "left" | "right" | "justify")`. Sets how the text lines up (the same as textAlign).
+- `textAlign(_)` → `gui/toolkit.Widget.textAlign` — `textAlign(value: "left" | "right" | "center" | "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
+- `getTextAlign()` → `gui/toolkit.Widget.getTextAlign` — `getTextAlign() → "left" | "right" | "center" | "justify"`. How the text lines up ("left" where none was set).
+- `align(_)` → `gui/toolkit.Widget.align` — `align(value: "left" | "right" | "center" | "justify")`. Sets how the text lines up (the same as textAlign).
 - `ellipsis()` → `gui/toolkit.Widget.ellipsis` — `ellipsis()`. Ends text that does not fit with an ellipsis (…) instead of wrapping it.
 - `nowrap()` → `gui/toolkit.Widget.nowrap` — `nowrap()`. Keeps the widget's text on one line.
 - `normalWhitespace()` → `gui/toolkit.Widget.normalWhitespace` — `normalWhitespace()`. Explicitly use ordinary whitespace, overriding an inherited pre mode.
@@ -766,6 +794,7 @@ The semantic application window: the program-facing content root, plus the typed
 - `isMinimized()` → `gui/toolkit.Window.isMinimized` — `isMinimized() → bool`. Whether the window is minimized to the taskbar.
 - `setVisibility(_)` → `gui/toolkit.Window.setVisibility` — `setVisibility(visible: bool)`. Shows (true) or hides (false) the window, keeping it.
 - `setBodySize(_,_)` → `gui/toolkit.Window.setBodySize` — `setBodySize(width: num, height: num)`. Sizes the window so its content area is width × height pixels.
+- `onCloseRequest(_)` → `gui/toolkit.Window.onCloseRequest` — `onCloseRequest(fn: Fn(e))`. Takes over the close box: pressing it calls the handler instead of closing the window, which stays until the handler closes it (a form runs its Unload first). The latest handler wins. Set it before the window is shown.
 
 ## Label (class is Widget, import "gui/toolkit")
 
@@ -919,8 +948,8 @@ A key going down or up on a widget (or inside it), and what the handler asks of 
 
 A mouse button going down or up, or the mouse moving, over a widget.
 
-- `button` — `button: ("middle" | "left" | "right")?`. The button that went down or up (null for a move).
-- `buttons` — `buttons: List<"middle" | "left" | "right">`. The buttons held down.
+- `button` — `button: ("left" | "right" | "middle")?`. The button that went down or up (null for a move).
+- `buttons` — `buttons: List<"left" | "right" | "middle">`. The buttons held down.
 - `x` — `x: num`. Where the pointer is, in pixels from the widget's left edge.
 - `y` — `y: num`. Where the pointer is, in pixels from the widget's top edge.
 - `shift` — `shift: bool`. Whether Shift was held.
@@ -1150,6 +1179,11 @@ What a SelectList's ItemDoubleClick event carries.
 What a Select's Change event carries.
 
 - `value` — `value: string`. The user picked an option: its value.
+
+## WindowCloseRequestEvent (value, import "gui/toolkit")
+
+What a Window's CloseRequest event carries.
+
 
 ## WidgetNode (class, import "gui/widget-kernel")
 

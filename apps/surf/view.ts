@@ -36,7 +36,7 @@ import {
   WebView,
   EngineSurface,
   Span,
-  Form,
+  FieldGroup,
   Sidebar,
   Throbber,
   EmptyState,
@@ -701,7 +701,7 @@ function surfView(
   });
   const goBtn = navBtn("enter-key", "Go").onClick(() => submit());
 
-  const urlForm = new Form()
+  const urlForm = new FieldGroup()
     .grow()
     .flexRow()
     .items("stretch")

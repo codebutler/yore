@@ -1002,7 +1002,7 @@ export function setWindowIcon(win: WindowHandle | null | undefined, imageUrl?: s
 // window of the program their owner belongs to, sized by the body size set
 // before `show()` (or the default), titled by what `title()` said.
 setWindowPresenter({
-  present(win, { owner, title, bodySize, position }) {
+  present(win, { owner, title, bodySize, position, sheet, center, closeRequest }) {
     const app = owner?.app() ?? "system";
     void doMountWindow(
       {
@@ -1012,6 +1012,9 @@ setWindowPresenter({
         ...(bodySize
           ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
           : { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT }),
+        ...(sheet && owner ? { sheet: owner } : {}),
+        ...(center ? { center: true } : {}),
+        ...(closeRequest ? { onClose: () => closeRequest() } : {}),
       },
       win,
     ).then(

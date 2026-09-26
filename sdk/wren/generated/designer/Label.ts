@@ -26,16 +26,16 @@ export const LabelDesign: DesignerControl = {
       kind: "enum",
       options: [
         {
-          value: "center",
-          label: "Center",
-        },
-        {
           value: "left",
           label: "Left",
         },
         {
           value: "right",
           label: "Right",
+        },
+        {
+          value: "center",
+          label: "Center",
         },
         {
           value: "justify",
@@ -129,12 +129,12 @@ export const LabelDesign: DesignerControl = {
           label: "Top",
         },
         {
-          value: "middle",
-          label: "Middle",
-        },
-        {
           value: "bottom",
           label: "Bottom",
+        },
+        {
+          value: "middle",
+          label: "Middle",
         },
       ],
       setter: "verticalAlignment",

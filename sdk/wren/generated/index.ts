@@ -2,6 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 // The generated Wren modules, one per tagged TypeScript module. Pure.
+import { MODULE as m_gui_form } from "./gui/form/index.ts";
 import { MODULE as m_gui_sizing } from "./gui/sizing/index.ts";
 import { MODULE as m_gui_styled_text } from "./gui/styled-text/index.ts";
 import { MODULE as m_gui_toolkit } from "./gui/toolkit/index.ts";
@@ -20,6 +21,7 @@ import { MODULE as m_system_scripting_apps } from "./system/scripting/apps/index
 import { MODULE as m_system_scripting_bus } from "./system/scripting/bus/index.ts";
 
 export const GENERATED_MODULES = [
+  m_gui_form,
   m_gui_sizing,
   m_gui_styled_text,
   m_gui_toolkit,

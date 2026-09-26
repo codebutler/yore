@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
-import { Form } from "./form.ts";
+import { FieldGroup } from "./field-group.ts";
 
-test("Form owns semantic submit cancellation", () => {
+test("FieldGroup owns semantic submit cancellation", () => {
   const renderer = new RecordingRenderer();
   let submits = 0;
-  const form = new Form().onSubmit(() => submits++);
+  const form = new FieldGroup().onSubmit(() => submits++);
   form.mount(renderer, "form");
 
   expect(form.snapshot()).toMatchObject({

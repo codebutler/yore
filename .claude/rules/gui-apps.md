@@ -1180,6 +1180,15 @@ run("x").link(url).hover((s) => s.underline())         // link hover state
 new Label(markdown("**Saved** `x`"))                   // explicit; strings are never parsed
 ```
 
+- **Bold in a face with no bold cut is faux bold.** VT323 (the UI face),
+  Bitcount, Workbench, Share Tech Mono and Instrument Serif have no bold
+  face, and the browser's and Skia's synthesized bold is sub-pixel at pixel
+  sizes. Both renderers draw their bold as the bitmap-era doubled glyph (one
+  pixel right, in the text's colour): `FAUX_BOLD_ROLES` in
+  `sdk/platform/font-assets.ts`, the DOM `[data-yore-bold]` rule over an
+  inherited `--yore-faux-bold`, Skia's run shadows. A widget's `weight("bold")`,
+  a `Bold`, a `run(…).bold()` and Markdown `**…**` all get it; never hand-roll
+  a 1px text shadow for emphasis.
 - A run takes the widget type modifiers (`bold`, `italic`, `underline("solid"|"dotted")`,
   `strike`, `color(Color, a?)`, `background(Color, a?)`, relative `size`,
   `mono`/`font`, `code`, `opacity`, `baseline("super"|"sub")`); an inner run's

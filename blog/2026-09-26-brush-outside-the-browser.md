@@ -95,6 +95,18 @@ IME, accessibility, native document menus, and several other capabilities remain
 unfinished. General app quit paths also retain limitations beyond the awaited
 document-close and runtime-disposal paths exercised here.
 
+Before merging, the branch also had to meet a changed repository: the app
+catalog had grown to 94 entries and the source tree had moved into `apps`,
+`sdk`, and `shell`. Brush kept the current Artboard and tool palette. Browser
+storage kept its newer IndexedDB schema and history features; the native
+SQLite backend remains a separately tested implementation of the document
+operations Brush needs, not a claim of complete storage-feature parity.
+
+Repeating the packaged test caught a missing font added on `main`. The native
+package now reads the shared font manifest instead of maintaining a second
+list. Drawing and reopening passed again through the integrated catalog,
+with the same inode and exact saved pixels across processes.
+
 The useful lesson was to remove unnecessary drawing machinery while taking
 ownership seriously. Calling a mature graphics API simplified the editor.
 Waiting for a real save, in a real filesystem, across a real process restart

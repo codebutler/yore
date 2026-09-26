@@ -1,13 +1,40 @@
 # Native desktop implementation evidence
 
-Last reviewed: 2026-09-23. Accepted source checkpoint: `34647eb1d`.
+## Integration update — 2026-09-26
+
+[PR #1219](https://github.com/codebutler/pc/pull/1219) integrates the native
+foundation with the current `apps/`, `sdk/`, and `shell/` tree. The integration
+source revision is `80028e2182f99ca4bee4b6fce7b864b3a45e8869`.
+
+The shipped catalog now contains 94 entries. The inventory is rebaselined at
+that exact revision, retaining source paths in every dependency evidence key.
+Its regular checker is self-contained for shallow CI checkouts;
+`bun scripts/renderer/check-native-desktop-inventory.mjs --verify-baseline`
+additionally reproduces the snapshot from the recorded git revision. The prior
+92-app baseline and review ledger remain in git history. Inventory inclusion
+continues to mean dependency evidence, not native app acceptance.
+
+Packaged SDL Brush drawing and fresh-process reopen passed against the merged
+sources using `YoreNativeHelperPhase2SDLBrushPR1219Final2.app`. Both processes
+preserved the same inode, path, PNG bytes, and pixel hash, retired their surfaces,
+and reached natural EOF without retained mappings or processes. Browser Brush
+was compared with unchanged `main`, then drawn, saved, reloaded, and reopened.
+The package derives its required fonts from the current shared font manifest.
+
+Browser storage retains the current IndexedDB schema 5 and its session/version
+features. The native SQLite backend uses its own schema 1 and the document
+operations tested by Brush; browser packed-history/session parity is not claimed.
+Physical input, outside-window capture, native keyboard/IME, accessibility,
+rename, sharing, export, and destructive-confirmation UI remain unproven or
+unavailable. The [manual instructions](./native-brush-manual.md) describe the
+bounded test session.
 
 The [completion plan](./native-desktop-completion-plan.md) remains authoritative.
-This record distinguishes accepted implementation checkpoints from incomplete
-work. None of the checkpoints below establishes full native desktop completion.
-The implementation PR is not open.
+The historical checkpoints below record their original revision and scope;
+their old catalog counts and API paths do not describe the integrated tree.
+None establishes full native desktop completion.
 
-## Current checkpoint
+## Historical source checkpoints
 
 C2 is accepted in `957bcef76`: the unfiltered catalog and normal runtime can
 open two production Calculator roots on one CPU Skia surface, with shared

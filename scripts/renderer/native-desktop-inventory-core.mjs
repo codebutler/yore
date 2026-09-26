@@ -2,7 +2,7 @@ import ts from "typescript-api";
 import { createHash } from "node:crypto";
 import { extname, posix } from "node:path";
 
-export const BASELINE = "6fe6311af71d3d4efd64d452409b8ba7cf7c9bf2";
+export const BASELINE = "80028e2182f99ca4bee4b6fce7b864b3a45e8869";
 export const REGISTRY_PATH = "shell/app-table.ts";
 export const EXPECTED_STATIC_APPS = 94;
 
@@ -395,7 +395,13 @@ function dependencyEvidence(type, name, source, node, path, extra = {}) {
 }
 
 function evidenceKey(item) {
-  return JSON.stringify([item.type, item.name, item.expression ?? "", item.target ?? ""]);
+  return JSON.stringify([
+    item.type,
+    item.name,
+    item.evidence.path,
+    item.expression ?? "",
+    item.target ?? "",
+  ]);
 }
 
 function compactEvidence(id, item) {
@@ -699,13 +705,6 @@ export function buildInventory({ read: readSource, paths, sourceRevision = BASEL
       evidenceKeys: keys,
       review: { status: "unreviewed", owner: `native-app:${app.id}` },
     });
-    // Preserve exact per-app source paths for in-process drift comparison.
-    // The compact frozen artifact intentionally shares evidence records, so
-    // this metadata is non-enumerable and cannot alter its canonical bytes.
-    Object.defineProperty(apps.at(-1), "normalizedEvidence", {
-      value: graph.normalizedEvidence,
-      enumerable: false,
-    });
   }
   const sortedEvidence = [...allEvidence.entries()].sort(([a], [b]) => a.localeCompare(b));
   const evidenceIds = new Map(sortedEvidence.map(([key], index) => [key, index + 1]));
@@ -787,10 +786,7 @@ export function buildInventory({ read: readSource, paths, sourceRevision = BASEL
 }
 
 function normalizedAppEvidence(app, catalog) {
-  const exact = app.normalizedEvidence;
-  const records = Array.isArray(exact)
-    ? exact
-    : (app.evidence ?? []).map((id) => normalizedCompactEvidence(catalog.get(id), id));
+  const records = (app.evidence ?? []).map((id) => normalizedCompactEvidence(catalog.get(id), id));
   return new Set(records.map(normalizedEvidenceKey));
 }
 

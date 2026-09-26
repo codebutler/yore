@@ -169,7 +169,7 @@ test("TSX scanning separates type-only edges, availability, observed use, and wo
   ).toBe(true);
 });
 
-test("exact scan metadata preserves same-shaped evidence at distinct source paths", () => {
+test("serialized scan evidence preserves same-shaped edges at distinct source paths", () => {
   const files = new Map([
     [
       "apps/example/index.ts",
@@ -188,7 +188,13 @@ test("exact scan metadata preserves same-shaped evidence at distinct source path
   });
   expect(
     graph.evidence.filter((item) => item.target === "sdk/system/windows/toolkit-app.ts"),
-  ).toHaveLength(1);
+  ).toHaveLength(2);
+  expect(
+    JSON.parse(JSON.stringify(graph.evidence))
+      .filter((item: { target: string }) => item.target === "sdk/system/windows/toolkit-app.ts")
+      .map((item: { evidence: { path: string } }) => item.evidence.path)
+      .sort(),
+  ).toEqual(["apps/example/child.ts", "apps/example/index.ts"]);
   expect(
     graph.normalizedEvidence
       .filter((item) => item.target === "sdk/system/windows/toolkit-app.ts")
@@ -338,9 +344,9 @@ test("a reviewed dependency delta can bind every changed source without wildcard
 test("a reviewed migration does not admit an extra shared import", () => {
   const fixture = reviewedDriftFixture();
   const entry = "apps/fixture/index.ts";
-  const target = "js/unreviewed-service.ts";
+  const target = "sdk/system/unreviewed-service.ts";
   const files = new Map([
-    [entry, 'import "../../unreviewed-service.ts";'],
+    [entry, 'import "../../sdk/system/unreviewed-service.ts";'],
     [target, "export {};"],
   ]);
   const discovered = scanAppGraph({

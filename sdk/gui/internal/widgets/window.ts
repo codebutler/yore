@@ -436,16 +436,18 @@ export class Window extends WindowBody {
 
   /** Whether this is the window the user is working in. */
   isActive(): boolean {
-    return this.frameState().active;
+    return this.#frame.lifecycle === "mounted" && this.frameState().active;
   }
 
+  /** Whether the window was closed (a window not yet shown is not). */
   isClosed(): boolean {
-    return this.frameState().closed;
+    if (this.#frame.lifecycle === "disposed") return true;
+    return this.#frame.lifecycle === "mounted" && this.frameState().closed;
   }
 
   /** Whether the window is minimized to the taskbar. */
   isMinimized(): boolean {
-    return this.frameState().minimized;
+    return this.#frame.lifecycle === "mounted" && this.frameState().minimized;
   }
 
   /** Whether the window is showing. */

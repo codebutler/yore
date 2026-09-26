@@ -14,9 +14,12 @@ test("Load runs once, with its argument; close runs Unload and ends the form", (
   const form = new Form()
     .onLoad((arg) => seen.push(`load ${JSON.stringify(arg)}`))
     .onUnload(() => seen.push("unload"));
+  // Not shown yet: nothing to read from a frame, and not closed.
+  expect([form.isClosed(), form.isActive(), form.isMinimized()]).toEqual([false, false, false]);
   form.load(3).load(4);
   expect(form.isLoaded()).toBe(true);
   form.close();
+  expect(form.isClosed()).toBe(true);
   form.close();
   expect(seen).toEqual(["load 3", "unload"]);
   expect(form.isLoaded()).toBe(false);

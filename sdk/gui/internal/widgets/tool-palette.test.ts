@@ -348,27 +348,36 @@ function setupViews() {
   });
   const renderer = new RecordingRenderer();
   palette.mount(renderer, "root");
-  // [toggle row, first grid, rule → second grid]
-  const toggle = palette.childNodes[0].childNodes[0];
-  const grids = [palette.childNodes[1], palette.childNodes[2].childNodes[0]];
+  // [first grid, rule → second grid] — no toggle row: the view is chosen from
+  // the dock panel's ⋯ menu.
+  const grids = [palette.childNodes[0], palette.childNodes[1].childNodes[0]];
   const cells = grids.flatMap((grid) => [...grid.childNodes]);
   const focused = () =>
     renderer.commands.filter((command) => command.type === "focus").map((command) => command.id);
-  const [listButton, iconButton] = toggle.childNodes;
-  return { palette, renderer, toggle, grids, cells, focused, listButton, iconButton };
+  const pick = (label: string) => {
+    const row = palette.viewMenuItems().find((item) => item.label === label);
+    if (!row?.action) throw new Error(`no ${label} row`);
+    row.action();
+  };
+  return { palette, renderer, grids, cells, focused, pick };
 }
 
-test("a fixed palette has no toggle and keeps its N-up grid", () => {
+test("a fixed palette keeps its framed N-up grid and offers no view rows", () => {
   const { palette } = setup();
   expect(palette.childNodes[0].state.layout.columns).toBe(2);
   expect(palette.childNodes[0].state.layout.autoFillColumnWidth).toBeUndefined();
+  expect(palette.state.paint.border).toBeDefined();
+  expect(palette.viewMenuItems()).toEqual([]);
 });
 
-test("with views the palette fills its slot and icon view auto-fills 32px columns", () => {
+test("with views the palette fills its slot, frameless, and icon view auto-fills 32px columns", () => {
   memoryStore();
   const { palette, grids, cells } = setupViews();
   expect(palette.state.layout.width).toBeUndefined();
   expect(palette.state.layout.minWidth).toEqual({ unit: "px", value: 0 });
+  // The dock panel is its frame: no border or fill of its own.
+  expect(palette.state.paint.border).toBeUndefined();
+  expect(palette.state.paint.background).toBeUndefined();
   for (const grid of grids) {
     expect(grid.state.layout.autoFillColumnWidth).toBe(32);
     expect(grid.state.layout.columns).toBeUndefined();
@@ -400,13 +409,27 @@ test("icon view arrows follow the live column count its grid reports", () => {
   expect(focused().at(-1)).toBe(cells[1].id);
 });
 
+test("the view menu rows are a radio pair marking the current view", () => {
+  memoryStore();
+  const { palette, pick } = setupViews();
+  const marks = () =>
+    palette.viewMenuItems().map((item) => [item.label, item.indicator, item.current]);
+  expect(marks()).toEqual([
+    ["Icons", "radio", true],
+    ["List", "radio", false],
+  ]);
+  pick("List");
+  expect(marks()).toEqual([
+    ["Icons", "radio", false],
+    ["List", "radio", true],
+  ]);
+});
+
 test("list view shows full-width rows with names; Up/Down step one row", () => {
   const values = memoryStore();
-  const { renderer, grids, cells, focused, listButton, iconButton } = setupViews();
+  const { renderer, grids, cells, focused, pick } = setupViews();
   renderer.emit({ type: "resize", id: grids[0].id, width: 168, height: 100 });
-  expect(iconButton.state.semantics.pressed).toBe(true);
-  renderer.emit(press(listButton.id));
-  expect(listButton.state.semantics.pressed).toBe(true);
+  pick("List");
   expect(values.get("yore-tool-palette.test.tools.view")).toBe("list");
   for (const grid of grids) expect(grid.state.layout.columns).toBe(1);
   expect(cells[0].state.layout.width).toEqual({ unit: "auto" });
@@ -421,7 +444,7 @@ test("list view shows full-width rows with names; Up/Down step one row", () => {
   // Selection and pressed state are the same widget's in both views.
   renderer.emit(press(cells[2].id));
   expect(cells[2].state.semantics.pressed).toBe(true);
-  renderer.emit(press(iconButton.id));
+  pick("Icons");
   expect(cells[2].state.semantics.pressed).toBe(true);
   expect(cells[0].state.layout.width).toEqual({ unit: "px", value: 32 });
   expect(values.get("yore-tool-palette.test.tools.view")).toBe("icons");

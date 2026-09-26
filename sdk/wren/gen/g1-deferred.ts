@@ -278,6 +278,7 @@ export const G1_DEFERRED: readonly string[] = [
   "Widget.willChange",
   "Widget.mask",
   "Widget.thinScrollbar",
+  "Widget.thinScrollbarScope",
   "Widget.hideScrollbar",
   "Widget.onPointer",
   "Widget.onPointerPress",

@@ -1,11 +1,13 @@
 // Retained DockPanelFrame widget (Wrench roadmap I6).
 
+import type { MenuItem } from "../../menu.ts";
 import { signal, type Signal } from "../../../std/signal.ts";
 import type { WidgetId } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { IconButton } from "./icon-button.ts";
 import { Span } from "./span.ts";
+import { ToolButton } from "./tool-button.ts";
 import { type PointerSample, type Widget, buttonColor, foregroundColor } from "./widget.ts";
 
 export interface DockPanelFrameItem {
@@ -32,8 +34,22 @@ export interface DockPanelGrip {
   readonly fromTab: boolean;
 }
 
+/** A dock panel's ⋯ menu button: the standard icon menu button (the renderer
+ *  draws its caret) at the header's 20px size. `items` is read on every open. */
+export function dockPanelMenuButton(items: () => readonly MenuItem[]): ToolButton {
+  return new ToolButton()
+    .icon("more-horizontal")
+    .w(20)
+    .h(20)
+    .minW(0)
+    .tooltip("Panel Menu")
+    .ariaLabel("Panel Menu")
+    .noDrag()
+    .menu(items);
+}
+
 /** The titled frame around one dock group. Tabs sit on TOP: a lone panel shows
- *  a header band (icon, title, tools, pin, close); with more than one panel the band
+ *  a header band (icon, title, tools, ⋯, pin, close); with more than one panel the band
  *  becomes a `subtle` tab strip — reorderable, so it never reads as the
  *  center's document tabs — and the active panel's tools and close move to the
  *  strip's trailing end. `body` is where the owner hosts the panels' content.
@@ -49,7 +65,8 @@ export interface DockPanelGrip {
  *  and offers "Dock".
  *
  *  A right-click on the grip asks the owner for the panel's menu (`onMenu`)
- *  — where DockLayout offers Float, Auto Hide, and Close. */
+ *  — where DockLayout offers Float, Auto Hide, and Close. The same menu
+ *  hangs off the ⋯ button once the owner supplies it with `menuItems`. */
 export class DockPanelFrame extends Box {
   readonly body: Box;
 
@@ -61,6 +78,7 @@ export class DockPanelFrame extends Box {
   readonly #toolRow: Box | null;
   readonly #close: IconButton;
   readonly #pin: IconButton;
+  readonly #more: ToolButton;
   readonly #gripIds = new Map<WidgetId, string>();
   readonly #fromTab: boolean;
   #onActivate: ((panel: string) => void) | null = null;
@@ -69,6 +87,7 @@ export class DockPanelFrame extends Box {
   #onGrip: ((sample: DockPanelGrip) => void) | null = null;
   #onPin: ((panel: string) => void) | null = null;
   #onMenu: ((panel: string, x: number, y: number) => void) | null = null;
+  #menuItems: ((panel: string) => readonly MenuItem[]) | null = null;
   #gripPointer: number | null = null;
   #gripPanel = "";
 
@@ -107,6 +126,7 @@ export class DockPanelFrame extends Box {
         this.#onPin?.(this.#active.get());
         return { type: "consume" };
       });
+    this.#more = dockPanelMenuButton(() => this.#menuItems?.(this.#active.get()) ?? []).hidden();
     // The 20px tools sit inside the band's padding rather than growing it, so
     // a band with tools is the same height as one without.
     this.#trailing = new Box().inlineFlex().items("center").gap(1).flexNone().marginY(-3).noDrag();
@@ -125,7 +145,7 @@ export class DockPanelFrame extends Box {
           .child(this.#tools)
       : null;
     if (!this.#toolRow) this.#trailing.child(this.#tools);
-    this.#trailing.child(this.#pin).child(this.#close);
+    this.#trailing.child(this.#more).child(this.#pin).child(this.#close);
 
     this.#header = this.#fromTab ? this.#buildStrip() : this.#buildBand(items[0]!);
     this.body = new Box().relative().grow().minW(0).minH(0);
@@ -136,6 +156,7 @@ export class DockPanelFrame extends Box {
     this.own(() => {
       this.#close.dispose();
       this.#pin.dispose();
+      this.#more.dispose();
     });
   }
 
@@ -204,6 +225,13 @@ export class DockPanelFrame extends Box {
     return this;
   }
 
+  /** Show the ⋯ button; pressing it opens `items(activePanel)` under it. */
+  menuItems(items: (panel: string) => readonly MenuItem[]): this {
+    this.#menuItems = items;
+    this.#more.hidden(false);
+    return this;
+  }
+
   /** Mark this frame as an auto-hidden panel's slide-out: the pushpin lies
    *  sideways and offers to dock the panel again. */
   autoHidden(): this {
@@ -220,7 +248,9 @@ export class DockPanelFrame extends Box {
   }
 
   #buildBand(item: DockPanelFrameItem): Box {
-    const title = new Span(item.title);
+    // A narrow rail truncates the title rather than painting it under the
+    // header buttons.
+    const title = new Span(item.title).minW(0).nowrap().ellipsis();
     const lead = new Box().inlineFlex().items("center").gap(6).minW(0).child(title);
     const band = new Box()
       .flexRow()

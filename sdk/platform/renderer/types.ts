@@ -1197,6 +1197,9 @@ export interface PaintState {
   readonly willChange?: "transform";
   readonly maskImage?: string;
   readonly scrollbar?: "auto" | "thin" | "none";
+  /** Every scroller in this subtree (this box included) uses the compact
+   *  scrollbar. A scope, where `scrollbar` is one element's own. */
+  readonly scrollbars?: "thin";
   readonly recipe?: PaintRecipe;
 }
 

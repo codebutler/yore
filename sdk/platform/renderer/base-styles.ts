@@ -1312,17 +1312,30 @@ export const SCROLLBAR_CSS = `
 
 /* Semantic small-scrollbar variant. The renderer stamps this finite marker
    for Widget.thinScrollbar(), preserving the custom WebKit face while using
-   the same compact 10px gutter and buttons as the classic implementation. */
-[data-yore-scrollbar="thin"]::-webkit-scrollbar {
+   the same compact 10px gutter and buttons as the classic implementation.
+   Widget.thinScrollbarScope() stamps data-yore-scrollbars on a box, and the
+   same variant then applies to it and to every scroller inside it (a dock
+   panel's content). */
+[data-yore-scrollbar="thin"]::-webkit-scrollbar,
+[data-yore-scrollbars="thin"]::-webkit-scrollbar,
+[data-yore-scrollbars="thin"] ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
 }
 [data-yore-scrollbar="thin"]::-webkit-scrollbar-button:vertical:start:decrement,
-[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:vertical:end:increment {
+[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:vertical:end:increment,
+[data-yore-scrollbars="thin"]::-webkit-scrollbar-button:vertical:start:decrement,
+[data-yore-scrollbars="thin"]::-webkit-scrollbar-button:vertical:end:increment,
+[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:vertical:start:decrement,
+[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:vertical:end:increment {
     height: 10px;
 }
 [data-yore-scrollbar="thin"]::-webkit-scrollbar-button:horizontal:start:decrement,
-[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:horizontal:end:increment {
+[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:horizontal:end:increment,
+[data-yore-scrollbars="thin"]::-webkit-scrollbar-button:horizontal:start:decrement,
+[data-yore-scrollbars="thin"]::-webkit-scrollbar-button:horizontal:end:increment,
+[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:horizontal:start:decrement,
+[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:horizontal:end:increment {
     width: 10px;
 }
 [data-yore-scrollbar="none"]::-webkit-scrollbar {

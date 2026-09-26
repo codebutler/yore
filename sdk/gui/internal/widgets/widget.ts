@@ -1734,6 +1734,13 @@ export class Widget extends WidgetNode {
     return this.paint({ scrollbar: "thin" });
   }
 
+  /** Every scroller in this subtree, this box included, uses the thin
+   *  scrollbar — for dense chrome whose content the caller does not build
+   *  (a dock panel's body). `thinScrollbar()` is one scroller's own. */
+  thinScrollbarScope(): this {
+    return this.paint({ scrollbars: "thin" });
+  }
+
   hideScrollbar(): this {
     return this.paint({ scrollbar: "none" });
   }

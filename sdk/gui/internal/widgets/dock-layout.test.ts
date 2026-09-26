@@ -1442,6 +1442,57 @@ test("the header menu offers Float only once a float host is set", () => {
   ]);
 });
 
+test("a panel's own menu rows lead its header menu, above the standard ones", () => {
+  let view = "icons";
+  const dock = new DockLayout({ defaultLayout: burstDefault() })
+    .panel({
+      id: "props",
+      title: "Properties",
+      content: () => new Box(),
+      menuItems: () => [
+        { label: "Icons", indicator: "radio", current: view === "icons" },
+        { label: "List", indicator: "radio", current: view === "list" },
+      ],
+    })
+    .panel({ id: "layers", title: "Layers", content: () => new Box() })
+    .center(new Box());
+  const rows = (panel: string) =>
+    dock.panelMenuItems(panel).map((item) => (item.separator ? "—" : item.label));
+  expect(rows("props")).toEqual(["Icons", "List", "—", "Auto Hide", "Close"]);
+  expect(rows("layers")).toEqual(["Auto Hide", "Close"]);
+  // Read on every open: the marks follow the panel's state.
+  view = "list";
+  expect(dock.panelMenuItems("props").map((item) => item.current)).toEqual([
+    false,
+    true,
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});
+
+test("every panel header carries a ⋯ menu button", () => {
+  const { dock } = fixture();
+  dock.mount(new RecordingRenderer(), "root");
+  const buttons = findAll(dock, labelled("Panel Menu"));
+  expect(buttons).toHaveLength(frames(dock).length);
+  for (const button of buttons) {
+    expect(button.state.semantics.hasPopup).toBe("menu");
+    expect(button.state.layout.hidden).not.toBe(true);
+  }
+});
+
+test("panel content sits in a thin-scrollbar scope that travels with it", async () => {
+  const { dock, layers, windows } = floating();
+  const host = layers.parent!;
+  expect(host.state.paint.scrollbars).toBe("thin");
+  dock.float("layers", floatRect);
+  await settle();
+  expect(within(layers, windows[0]!)).toBe(true);
+  expect(layers.parent).toBe(host);
+  expect(host.state.paint.scrollbars).toBe("thin");
+});
+
 test("a kept tab strip keeps following its active tab across renders", () => {
   const dock = new DockLayout({
     defaultLayout: dockLayout(

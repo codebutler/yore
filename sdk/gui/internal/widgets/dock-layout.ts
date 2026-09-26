@@ -65,7 +65,7 @@ import {
 } from "../../../std/signal.ts";
 import { createSplitDivider, type SplitDivider } from "../split-divider.ts";
 import { Box } from "./box.ts";
-import { DockPanelFrame, type DockPanelGrip } from "./dock-panel-frame.ts";
+import { DockPanelFrame, type DockPanelGrip, dockPanelMenuButton } from "./dock-panel-frame.ts";
 import { Icon } from "./icon.ts";
 import { Span } from "./span.ts";
 import { Surface } from "./surface.ts";
@@ -93,6 +93,10 @@ export interface DockPanelSpec {
   readonly minHeight?: number;
   /** Trailing header buttons; built once alongside the content. */
   readonly headerTools?: () => Widget[];
+  /** The panel's own rows in its header's ⋯ menu (and its right-click menu),
+   *  above the standard Float / Auto Hide / Close. Read on every open, so
+   *  checkmarks and radio marks are current. */
+  readonly menuItems?: () => readonly MenuItem[];
 }
 
 export interface DockLayoutOptions {
@@ -201,6 +205,8 @@ interface FloatShell {
   window: Window | null;
   body: Box | null;
   toolRow: Box | null;
+  /** The ⋯ menu button ending the tool row, when the panel has its own rows. */
+  more: Widget | null;
   /** The geometry last applied to or reported by the window. */
   rect: DockFloatRect;
   /** The layout value this open started against. A later value (close, pin,
@@ -458,7 +464,17 @@ export class DockLayout extends Box {
     if (this.#panels.has(spec.id)) throw new Error(`duplicate dock panel "${spec.id}"`);
     this.#panels.set(spec.id, {
       spec,
-      host: new Box().absolute().inset(0).flexCol().items("stretch").minW(0).minH(0),
+      // Panel chrome is dense: whatever scrolls inside a panel — docked,
+      // floating, or slid out, since the host is what moves — uses the thin
+      // scrollbar.
+      host: new Box()
+        .absolute()
+        .inset(0)
+        .flexCol()
+        .items("stretch")
+        .minW(0)
+        .minH(0)
+        .thinScrollbarScope(),
       tools: null,
       built: false,
     });
@@ -877,6 +893,7 @@ export class DockLayout extends Box {
         if (path) this.#apply((value) => reorderTab(value, path, panel, index));
       })
       .onMenu((panel, x, y) => this.#openPanelMenu(panel, x, y))
+      .menuItems((panel) => this.panelMenuItems(panel))
       .onGrip((sample) => this.#onGrip(sample));
     // The panels' content is adopted in the render's second phase.
     return frame;
@@ -1182,6 +1199,7 @@ export class DockLayout extends Box {
       .onPin((id) => this.unpin(id))
       .onClose((id) => this.close(id))
       .onMenu((id, x, y) => this.#openPanelMenu(id, x, y))
+      .menuItems((id) => this.panelMenuItems(id))
       .onGrip((sample) => this.#onGrip(sample));
     const container = new Box()
       .absolute()
@@ -1648,11 +1666,20 @@ export class DockLayout extends Box {
     openContextMenu(x, y, this.panelMenuItems(panel), this.environment);
   }
 
-  /** The header menu for one panel: Float (with a float host), Auto Hide or
-   *  Dock, and Close. */
+  /** The header menu for one panel — its ⋯ button and its right-click menu:
+   *  the panel's own rows (`DockPanelSpec.menuItems`), then Float (with a
+   *  float host), Auto Hide or Dock, and Close. */
   panelMenuItems(panel: string): MenuItem[] {
     const spec = this.#panels.get(panel)?.spec;
     if (!spec) return [];
+    const own = [...(spec.menuItems?.() ?? [])];
+    const standard = this.#standardPanelItems(panel, spec);
+    return own.length && standard.length
+      ? [...own, { separator: true }, ...standard]
+      : [...own, ...standard];
+  }
+
+  #standardPanelItems(panel: string, spec: DockPanelSpec): MenuItem[] {
     const value = this.value();
     const items: MenuItem[] = [];
     if (this.#floatHost && !floatingOf(value, panel)) {
@@ -1793,6 +1820,7 @@ export class DockLayout extends Box {
       window: null,
       body: null,
       toolRow: null,
+      more: null,
       rect: rectOf(rect),
       epoch,
       disposers: [],
@@ -1853,12 +1881,18 @@ export class DockLayout extends Box {
       .bg(foregroundColor(0.03))
       .borderBottom(foregroundColor(0.1))
       .hidden();
+    // A tool window has no header band, so a panel with its own menu rows
+    // keeps their ⋯ at the end of the tool row.
+    const panel = shell.panel;
+    if (this.#panels.get(panel)?.spec.menuItems) {
+      shell.more = dockPanelMenuButton(() => this.panelMenuItems(panel));
+      toolRow.child(shell.more);
+    }
     window.flexCol().items("stretch").bg(buttonColor()).minW(0).minH(0).children([toolRow, body]);
     // The empty frame is live before any content moves in (see #render).
     window.flush();
     shell.body = body;
     shell.toolRow = toolRow;
-    const panel = shell.panel;
     shell.disposers.push(
       window.onFrameEvent((event) => {
         if (event.type === "drag-start") {
@@ -1911,8 +1945,12 @@ export class DockLayout extends Box {
     if (entry.host.parent !== body) body.child(entry.host);
     entry.host.visibility("visible").pointerEvents("auto");
     const tools = entry.tools ?? [];
-    for (const tool of tools) if (tool.parent !== shell.toolRow) shell.toolRow!.child(tool);
-    shell.toolRow!.hidden(!tools.length);
+    const toolRow = shell.toolRow!;
+    for (const tool of tools) {
+      if (tool.parent !== toolRow)
+        toolRow.insert(tool, toolRow.childNodes.length - (shell.more ? 1 : 0));
+    }
+    toolRow.hidden(!tools.length && !shell.more);
     // Adopt now, while the old frame still holds the content live.
     window.flush();
   }

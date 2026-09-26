@@ -21,6 +21,7 @@ import { serveCtlTcp } from "../../../lib/emulator/internal/guest-ctl/tcp.ts";
 import { CTL_PORT, type CtlSeams } from "../../../lib/emulator/internal/guest-ctl/protocol.ts";
 import { serveNinePTcp, NINEP_TCP_PORT } from "./ninep-tcp.ts";
 import { APPS } from "../../apps.ts";
+import { getClipboardText } from "../../clipboard.ts";
 import { unregisterService } from "./services.ts";
 
 let registered = false;
@@ -107,7 +108,9 @@ function buildSeams(): CtlSeams {
         });
     },
     isAppId: (s: string) => Object.hasOwn(APPS, s),
-    getClipboard: async () => (await import("../../clipboard.ts")).getClipboardText(),
+    // This is the already-owned desktop mirror, not a permission-gated OS read.
+    // Keep it synchronous: a module-loading task can outlive a guest's TCP close.
+    getClipboard: getClipboardText,
     setClipboard: async (s: string) => (await import("../../clipboard.ts")).copyText(s),
     notify: async (s: string) => (await import("../../notify.ts")).notify(s, { title: "Guest" }),
   };

@@ -34,8 +34,13 @@
 // a data node, taken literally). A handler that throws → an ERR reply carrying
 // the message; the connection stays open for the next request.
 //
-// Pure + dependency-injected (the desktop seams are passed in, never imported),
-// so this module loads headless under `bun test`.
+// Desktop seams are passed in, never imported; this loads headless under
+// `bun test`. Opt-in tracing: localStorage["yore.guestCtl.debug"] = "1".
+// It records lifecycle/byte counts, never clipboard contents.
+
+import { readLocalStorage } from "../../../../platform/storage.ts";
+
+let nextTraceId = 0;
 
 // The fixed well-known /Ctl port, shared by both transports: the vsock port the
 // wasm Linux guest's agent connects to (VMADDR_CID_HOST = 2; the nix-wasm
@@ -122,15 +127,23 @@ interface CtlConnection {
  * in arrival order. Exported for unit tests (drive it with a fake conn).
  */
 export function handleCtlConnection(conn: CtlConnection, seams: CtlSeams) {
+  const traceId = ++nextTraceId;
+  const trace = (stage: string, facts: object = {}) => {
+    if (readLocalStorage("yore.guestCtl.debug") === "1")
+      console.debug("[guest-ctl]", traceId, stage, JSON.stringify(facts));
+  };
+  trace("connected");
   let buf: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
   let draining = false;
   let closed = false;
 
   conn.onClose?.(() => {
     closed = true;
+    trace("closed", { buffered: buf.length, draining });
   });
 
   conn.onData((chunk) => {
+    trace("received", { bytes: chunk.length });
     buf = concat(buf, chunk);
     drain();
   });
@@ -174,7 +187,15 @@ export function handleCtlConnection(conn: CtlConnection, seams: CtlSeams) {
           closed = true;
           return;
         }
+        const started = performance.now();
+        trace("dispatch", { verb: frame.verb, bytes: frame.text.length });
         const reply = await dispatch(frame.verb, frame.text, seams);
+        trace("reply", {
+          verb: frame.verb,
+          bytes: reply.length,
+          elapsed: performance.now() - started,
+          closed,
+        });
         if (closed) return;
         conn.write(reply);
       }

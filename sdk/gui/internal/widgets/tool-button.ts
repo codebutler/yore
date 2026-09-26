@@ -87,6 +87,12 @@ export class ToolButton extends Button {
     return this.paint({ menuCaret: "trailing" }).padR(MENU_CARET_TRAILING.padRight);
   }
 
+  /** An icon menu button whose glyph already says "menu" (a ⋯) draws no
+   *  corner caret. */
+  noMenuCaret(): this {
+    return this.paint({ menuCaret: "none" });
+  }
+
   #setOpen(open: boolean): void {
     this.#open = open;
     this.semantics({ expanded: open });

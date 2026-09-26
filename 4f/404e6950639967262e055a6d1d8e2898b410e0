@@ -1,0 +1,39 @@
+sdk/gui/internal/widgets/tabs-types.ts
+  s_d15d775646d047::t_e4a9bae4df4212 13-18
+apps/help/view.ts
+  s_d15d775646d047::t_b5aa93143798d7 401-403,406
+apps/settings-yorenet/view.ts
+  s_d15d775646d047::t_e4a9bae4df4212 108
+.claude/rules/gui-apps.md
+  s_d15d775646d047::t_da253ab5f561c0 667-671,680-683
+apps/wrench/new-project-view.ts
+  s_d15d775646d047::t_e4a9bae4df4212 333
+apps/executor/hub-view.ts
+  s_d15d775646d047::t_e4a9bae4df4212 219
+sdk/gui/internal/widgets/tabbed-pane.ts
+  s_d15d775646d047::t_e4a9bae4df4212 19-32,43
+blog/2026-09-26-help-tabs-back.md
+  s_d15d775646d047::t_8bb5eb7c3f36db 1-111
+sdk/gui/internal/widgets/tabbed-pane.test.ts
+  s_d15d775646d047::t_b6b6ee45bec68f 75-82,90
+apps/settings-network/view.ts
+  s_d15d775646d047::t_e4a9bae4df4212 900
+sdk/platform/renderer/skia-connected-tabs.test.ts
+  s_d15d775646d047::t_b6b6ee45bec68f 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4f404e6950639967262e055a6d1d8e2898b410e0",
+  "prompts": {},
+  "sessions": {
+    "s_d15d775646d047": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "283284a6-5a2d-4a76-9aae-c9398c85ced3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

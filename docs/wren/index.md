@@ -72,7 +72,7 @@ script imports what it uses, `import "system/files" for Files`: files
 [App Classes](help://wren:app-classes)), system events
 ([Bus](help://ref:system/scripting/bus),
 [FolderAction](help://ref:wren/stdlib/folder-action:FolderAction)), and helpers
-([JSON](help://ref:std/json:JSON), [Ensure](help://ref:wren/builtin:Ensure),
+([JSON](help://ref:std/json), [Ensure](help://ref:wren/builtin:Ensure),
 [Runtime](help://ref:wren/builtin:Runtime)).
 
 **A Wrench program** is written against the same library: its forms are

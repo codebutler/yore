@@ -726,6 +726,17 @@ export const HAND_WRITTEN_TWINS: readonly HandWrittenTwin[] = [
       { ts: "Signal.set", wrenClass: "Signal", signature: "set(_)" },
     ],
   },
+  {
+    // TypeScript's module functions are the Wren class JSON's statics; no
+    // TypeScript type stands for JSON itself (its `tokenize` is Wren-only).
+    file: "sdk/std/json.ts",
+    wrenModule: "std/json",
+    classes: {},
+    members: [
+      { ts: "parse", wrenClass: "JSON", signature: "static parse(_)" },
+      { ts: "stringify", wrenClass: "JSON", signature: "static stringify(_)" },
+    ],
+  },
 ];
 
 /** Public stdlib classes that are implementation, not API. A NEW stdlib

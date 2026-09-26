@@ -22,7 +22,7 @@
 //
 // Usage: bun scripts/test.mjs [bun test flags and paths…]
 
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import {
   classifyFailures,
   filesOf,
@@ -64,6 +64,27 @@ function report(title, lines) {
   }
 }
 
+/**
+ * Runs `bun test` again over exactly `files`. A file this script cannot find,
+ * or a rerun Bun says matched nothing, is a bug in how the first pass's output
+ * was read, never a flaky test: it stops the run with that said, instead of
+ * reporting a rerun that "failed" without running anything.
+ */
+async function rerun(extra, files) {
+  const missing = files.filter((f) => !existsSync(f));
+  const noMatches = (output) => /Test filter .* had no matches|No tests found/.test(output);
+  if (missing.length === 0) {
+    const result = await bunTest([...extra, ...files.map((f) => `./${f}`)]);
+    if (!noMatches(result.output)) return result;
+  }
+  console.error(
+    `\nscripts/test.mjs misread Bun's output: it tried to rerun ${files.join(", ")}, ` +
+      `but ${missing.length ? `${missing.join(", ")} does not exist` : "Bun matched no test file"}. ` +
+      "This is a bug in scripts/test-crash-report.mjs, not a flaky test; the run fails.",
+  );
+  process.exit(1);
+}
+
 const args = process.argv.slice(2);
 // The flags stay (write them as --flag=value); the paths of a later pass are
 // exactly the files it reruns.
@@ -98,7 +119,7 @@ if (hard.length > 0) {
 let ok = true;
 if (crashed) {
   console.error(`Running the ${crashFiles.length} crashed and aborted file(s) in one worker.`);
-  const second = await bunTest(["--parallel=1", ...flags, ...crashFiles.map((f) => `./${f}`)]);
+  const second = await rerun(["--parallel=1", ...flags], crashFiles);
   const again = parseWorkerCrashes(second.output);
   ok &&= second.code === 0;
   report("bun test worker crash: second pass", [
@@ -112,7 +133,7 @@ const slow = timedOut.filter((f) => !crashFiles.includes(f.file));
 if (slow.length > 0) {
   const files = filesOf(slow);
   console.error(`\nRunning the ${files.length} file(s) with timed-out tests again, serially.`);
-  const retry = await bunTest([...flags, ...files.map((f) => `./${f}`)]);
+  const retry = await rerun(flags, files);
   ok &&= retry.code === 0;
   report("bun test retried after timeout under load", [
     `Retried after timeout under load: ${slow.length} test(s) in ${files.length} file(s).`,

@@ -86,8 +86,8 @@ down, so the budgets stay as they are.
 ## Retrying timeouts, and nothing else
 
 `scripts/test.mjs` now reads each `(fail)` line together with the file header
-it appeared under (`path:` locally, `##[group]path:` on GitHub Actions, and
-under `--parallel` a file's header can repeat). A timeout has an exact
+it appeared under (`path:` locally; under `--parallel` a file's header can
+repeat). A timeout has an exact
 signature in Bun 1.4.2: the line right after the `(fail)` is
 
 ```
@@ -113,6 +113,22 @@ end-to-end check covered the four cases: timeout then pass (exit 0,
 annotated), timeout twice (exit 1), timeout plus an assertion (exit 1, no
 rerun), and an assertion alone (exit 1).
 
+## The retry's own first run
+
+The PR's first CI run hit a timeout (Minesweeper, 8486 ms against 5000), and
+the retry triggered as intended. Then it ran
+`bun test ./::group::apps/wrench/samples.test.ts`, Bun said
+`Test filter … had no matches`, and the run failed. The fixtures had been
+copied from the downloaded job log, which shows each file as
+`##[group]apps/…:`. That is GitHub's rendering. The stream the script
+actually reads carries the workflow command Bun wrote, `::group::apps/…:`.
+The parser now strips any workflow command at the start of a line, the
+fixture from that run is kept in its raw form, and a rerun that names a file
+that doesn't exist, or that Bun says matched nothing, now stops the run with
+a message calling it a parser bug. Before, it was reported as a rerun that
+"failed". The raw form was checked end to end in the `oven/bun:1.4.2`
+container with `GITHUB_ACTIONS=true`, which is where it can be seen.
+
 ## What is still open
 
 The `hotSwap with the watchdog` failure is not a timeout, and the retry
@@ -133,5 +149,8 @@ over.
 - **Only retry what you can name.** A retry that accepts any failure hides
   real bugs. This one retries only the timeout signature, and checks Bun's
   count against its own.
+- **A downloaded log is not the stream.** GitHub rewrites workflow commands
+  when it shows them. Take fixtures from what the process reads, or check
+  them against it.
 - **Record the environment with the number.** Load average and Bun version
   explained both mysteries here, and neither shows up in the test itself.

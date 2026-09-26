@@ -64,6 +64,11 @@ describe("parseWorkerCrashes", () => {
     expect(classifyFailures(r, { crashed: true }).hard).toEqual([]);
   });
 
+  test("a crash line inside a workflow group is still read", () => {
+    const r = parseWorkerCrashes("::group::x.test.ts:\n✗ x.test.ts (worker crashed: SIGSEGV)\n");
+    expect(r.crashed).toEqual([{ file: "x.test.ts", signal: "SIGSEGV" }]);
+  });
+
   test("sees through ANSI colour", () => {
     const r = parseWorkerCrashes("\x1b[31m✗\x1b[0m a.test.ts (worker crashed: SIGBUS)\n");
     expect(r.crashed).toEqual([{ file: "a.test.ts", signal: "SIGBUS" }]);
@@ -90,7 +95,8 @@ test("filesToRerun: the crashed file first, then the aborted, each once", () => 
 
 // Trimmed from CI job 108301226432 (#1180's first attempt, Bun 1.4.2): two
 // tests killed by their 5 s timeout on a loaded lima runner, and the file
-// header repeated for one file, as --parallel prints it.
+// header repeated for one file, as --parallel prints it. This is the job log's
+// RENDERING (`##[group]`); the stream scripts/test.mjs reads is RAW_GROUPS'.
 const TIMED_OUT = `
 ##[group]apps/wrench/semantic.test.ts:
 (pass) every sample > drag-and-drop.wrench: tokens are ordered identifiers; hints name real parameters [120.00ms]
@@ -158,6 +164,38 @@ Received: true
 Ran 5917 tests across 651 files. [51.23s]
 `;
 
+// Trimmed from CI job 108311018780 (#1189's first run, Bun 1.4.2) in the raw
+// form Bun wrote it: the job log shows `##[group]` where the stream had
+// `::group::`, and the rerun that followed, `bun test
+// ./::group::apps/wrench/samples.test.ts`, printed `Test filter … had no
+// matches`, which is how the raw form is known.
+const RAW_GROUPS = `
+::group::scripts/migrate-tree.test.js:
+(pass) modes and safety > --check fails on anything a merged-in branch left at old paths; --new-files fixes it [2197.47ms]
+
+::endgroup::
+
+::group::apps/wrench/samples.test.ts:
+(fail) Minesweeper > the level buttons share levelClick: a bigger board adds squares, a smaller removes them [8486.43ms]
+  ^ this test timed out after 5000ms.
+
+::endgroup::
+
+::group::sdk/wren/vm.test.ts:
+(pass) worker backend > dispose frees the VM id for reuse and detaches its host [890.27ms]
+
+::endgroup::
+
+1 tests failed:
+(fail) Minesweeper > the level buttons share levelClick: a bigger board adds squares, a smaller removes them [8486.43ms]
+  ^ this test timed out after 5000ms.
+
+ 5950 pass
+ 1 fail
+ 84504 expect() calls
+Ran 5951 tests across 655 files. [129.60s]
+`;
+
 const MINESWEEPER =
   "Minesweeper > the level buttons share levelClick: a bigger board adds squares, a smaller removes them";
 
@@ -186,6 +224,31 @@ describe("parseTestFailures + classifyFailures", () => {
     expect(filesOf(c.timedOut)).toEqual([
       "apps/wrench/samples.test.ts",
       "sdk/wren/gen/gen.test.ts",
+    ]);
+  });
+
+  test("a raw ::group:: header names the file itself, not the workflow command", () => {
+    const r = parseTestFailures(RAW_GROUPS);
+    expect(r.failures).toEqual([
+      {
+        file: "apps/wrench/samples.test.ts",
+        title: MINESWEEPER,
+        ms: 8486.43,
+        timeoutMs: 5000,
+        timedOut: true,
+      },
+    ]);
+    expect(classifyFailures(r, { crashed: false }).hard).toEqual([]);
+  });
+
+  test("other workflow commands before a line are stripped too", () => {
+    const r = parseTestFailures(
+      "\x1b[0m::group::a.test.ts:\n" +
+        '::error file=a.test.ts,line=3,title=error: Test "slow" timed out after 5000ms::Test "slow" timed out\n' +
+        "(fail) slow [5001.00ms]\n  ^ this test timed out after 5000ms.\n::endgroup::\n 0 pass\n 1 fail\n",
+    );
+    expect(r.failures).toEqual([
+      { file: "a.test.ts", title: "slow", ms: 5001, timeoutMs: 5000, timedOut: true },
     ]);
   });
 

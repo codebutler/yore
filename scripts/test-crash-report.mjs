@@ -30,7 +30,7 @@ export function parseWorkerCrashes(output) {
   const crashed = [];
   const aborted = [];
   for (const raw of output.split("\n")) {
-    const m = FILE_LINE.exec(raw.replace(ANSI, "").trimEnd());
+    const m = FILE_LINE.exec(plain(raw));
     if (!m) continue;
     if (m[3]) crashed.push({ file: m[1], signal: m[3] });
     else if (!aborted.includes(m[1])) aborted.push(m[1]);
@@ -40,18 +40,30 @@ export function parseWorkerCrashes(output) {
 }
 
 // A failing test is one `(fail) <title> [<ms>]` line under its file's header
-// (`path:`, or `##[group]path:` on GitHub Actions; under --parallel a file's
-// header can repeat). When Bun killed it for running past its timeout, the
-// very next line says so; an assertion failure prints its error BEFORE the
-// `(fail)` line and nothing after it. Bun 1.4.2:
+// (`path:`; under --parallel a file's header can repeat). On GitHub Actions
+// Bun wraps each file in workflow commands, `::group::path:` … `::endgroup::`,
+// which the job log then SHOWS as `##[group]path:`: the raw stream this
+// parser reads is the `::group::` form (#1189's first CI run reran
+// `./::group::apps/wrench/samples.test.ts` before workflowCommand() stripped
+// it). When Bun killed a test for running past its timeout, the very next
+// line says so; an assertion failure prints its error BEFORE the `(fail)`
+// line and nothing after it. Bun 1.4.2:
 //
-//   ##[group]apps/wrench/samples.test.ts:
+//   ::group::apps/wrench/samples.test.ts:
 //   (fail) Minesweeper > the level buttons share levelClick: … [10545.22ms]
 //     ^ this test timed out after 5000ms.
 //
 // The run ends with `N tests failed:` and every `(fail)` line again, with no
 // file headers, then the ` N pass` / ` N fail` / ` N error(s)` counts.
-const FILE_HEADER = /^(?:##\[group\])?(\S+\.[cm]?[jt]sx?):$/;
+const FILE_HEADER = /^(\S+\.[cm]?[jt]sx?):$/;
+// A GitHub workflow command at the start of a line (`::group::`,
+// `::endgroup::`, `::error file=…::`), or the `##[group]` a job log shows it as.
+const WORKFLOW_COMMAND = /^(?:::[a-z-]+(?:\s.*?)?::|##\[[a-z-]+\])/;
+
+/** One output line without colour, surrounding space or a workflow command. */
+function plain(raw) {
+  return raw.replace(ANSI, "").trim().replace(WORKFLOW_COMMAND, "").trim();
+}
 const FAIL_LINE = /^\(fail\) (.*?)(?: \[([\d.]+)ms\])?$/;
 const TEST_TIMED_OUT = /^\^ this test timed out after (\d+)ms\.$/;
 const HOOK_TIMED_OUT = /^\^ a beforeEach\/afterEach hook timed out for this test\.$/;
@@ -72,7 +84,7 @@ const ERROR_COUNT = /^(\d+) errors?$/;
  * outside any test, such as a file that fails to load).
  */
 export function parseTestFailures(output) {
-  const lines = output.split("\n").map((raw) => raw.replace(ANSI, "").trim());
+  const lines = output.split("\n").map(plain);
   const failures = [];
   let file = null;
   let inSummary = false;

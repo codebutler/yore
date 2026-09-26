@@ -11,6 +11,7 @@
 // survives lives as a fluent style call below. The toolkit is memoized and
 // loaded only when a Properties window is opened.
 
+import { Style } from "../../sdk/gui/internal/style.ts";
 import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
 import { restoreFromTrash, isSharedPath, readBlob } from "../../sdk/system/files.ts";
@@ -282,7 +283,7 @@ async function buildBody(
         .padY(4)
         .bg(tk.accentColor(0.08))
         .border(tk.accentColor(0.35))
-        .hover((s) => s.bg(tk.accentColor(0.18)))
+        .hover(new Style().bg(tk.accentColor(0.18)))
         .onClick(() => onRestore?.()),
     );
     root.child(actions);

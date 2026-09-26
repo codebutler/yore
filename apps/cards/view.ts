@@ -29,6 +29,7 @@ import {
   rgbColor as rgb,
   type SelectListItem,
   type Window,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 
@@ -211,7 +212,7 @@ function cardsView(cx: ViewCx): {
     .color(fg(0.9))
     .bg(inputColor())
     .border(accent(0.4))
-    .focusStyle((s) => s.outline(transparent(), 0))
+    .focusStyle(new Style().outline(transparent(), 0))
     .bindForeground(computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))))
     .spellcheck(false)
     .placeholder("Title")
@@ -233,7 +234,7 @@ function cardsView(cx: ViewCx): {
 
   const titleRow = new Box()
     .borderBottom(accent(0.4), 1, "dashed")
-    .focusWithin((s) => s.borderBottom(accent(0.8), 1, "dashed"))
+    .focusWithin(new Style().borderBottom(accent(0.8), 1, "dashed"))
     .flexRow()
     .gap(8)
     .mB(8)
@@ -264,7 +265,7 @@ function cardsView(cx: ViewCx): {
       .bg(inputColor())
       .color(fg(0.9))
       .rounded(3)
-      .focusStyle((s) => s.outline(transparent(), 0).border(accent(0.8)))
+      .focusStyle(new Style().outline(transparent(), 0).border(accent(0.8)))
       .bindForeground(computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))))
       .spellcheck(false)
       .autocomplete("off")
@@ -306,7 +307,7 @@ function cardsView(cx: ViewCx): {
     .size(16)
     .lineHeight(1.35)
     .resize("none")
-    .focusStyle((s) => s.outline(transparent(), 0))
+    .focusStyle(new Style().outline(transparent(), 0))
     .spellcheck(false)
     .placeholder("Notes…")
     .onInput((v) => {
@@ -325,7 +326,7 @@ function cardsView(cx: ViewCx): {
       .bg(bgWindow())
       .color(fg(0.9))
       .rounded(3)
-      .hover((b) => b.bg(accent(0.18)));
+      .hover(new Style().bg(accent(0.18)));
   }
   const mailBtn = actionButton("Send Mail")
     .bindEnabled(computed(() => hasMail.get()))

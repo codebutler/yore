@@ -16,6 +16,7 @@ import {
   foregroundColor as fg,
   transparentColor as transparent,
   type Widget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { openApp } from "../../sdk/system/apps.ts";
 import {
@@ -115,8 +116,8 @@ function launchCell(r: CatalogAppRow): Widget {
     .size(15)
     .color(accent(0.95))
     .underline(accent(0.4))
-    .hover((style) => style.bg(transparent()).underline(accent(0.95)))
-    .active((style) => style.bg(transparent()))
+    .hover(new Style().bg(transparent()).underline(accent(0.95)))
+    .active(new Style().bg(transparent()))
     .tooltip(`Launch ${r.id}`)
     .onClick(() => void openApp(r.id));
 }

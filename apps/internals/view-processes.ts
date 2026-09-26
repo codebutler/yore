@@ -18,6 +18,7 @@ import {
   dangerColor as danger,
   foregroundColor as fg,
   type Widget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { on } from "../../sdk/system/bus.ts";
 import {
@@ -141,8 +142,8 @@ function processButton(label: string): CellButton {
     .border(accent(0.5))
     .bg(accent(0.08))
     .color(fg(0.9))
-    .hover((style) => style.bg(accent(0.22)))
-    .active((style) => style.bg(accent(0.34)));
+    .hover(new Style().bg(accent(0.22)))
+    .active(new Style().bg(accent(0.34)));
 }
 
 function processKillButton(label: string): CellButton {
@@ -150,8 +151,8 @@ function processKillButton(label: string): CellButton {
     .border(danger(0.7))
     .bg(danger(0.12))
     .color(danger(0.95))
-    .hover((style) => style.bg(danger(0.25)))
-    .active((style) => style.bg(danger(0.4)));
+    .hover(new Style().bg(danger(0.25)))
+    .active(new Style().bg(danger(0.4)));
 }
 
 function actionsCell(r: ProcessRow): Widget {

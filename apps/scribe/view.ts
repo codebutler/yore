@@ -34,6 +34,7 @@ import {
   percent,
   type CodeEditorDiagnostic,
   type Widget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -127,9 +128,9 @@ function dictRowView(
     .padB(4)
     .padL(28)
     .cursor("pointer")
-    .hover((s) => s.bg(accent(0.12)))
-    .active((s) => s.bg(accent(0.12)))
-    .focusStyle((s) => s.bg(accent(0.12)).outline(accent(0.7), 1, -1, "dotted"))
+    .hover(new Style().bg(accent(0.12)))
+    .active(new Style().bg(accent(0.12)))
+    .focusStyle(new Style().bg(accent(0.12)).outline(accent(0.7), 1, -1, "dotted"))
     .onClick(() => onInsert(item.snippet))
     .child(new Span(item.sig).codeFont().size(12).color(accent(1)).ellipsis());
   if (item.desc) {
@@ -173,7 +174,7 @@ function dictGroupView(group: DictGroup, onInsert: (s: Snippet) => void): Box {
     .padY(6)
     .cursor("pointer")
     .noSelect()
-    .hover((s) => s.bg(fg(0.04)))
+    .hover(new Style().bg(fg(0.04)))
     .onClick(() => open.set(!open.get()))
     .child(new Icon(group.icon))
     .child(new Span(group.label).weight(700));
@@ -222,7 +223,8 @@ function dictToggleButton(open: Signal<boolean>, onClick: () => void): ToolButto
     .child(new Span("Dictionary"))
     .bg(transparent())
     .tooltip("Toggle the Dictionary panel")
-    .selected(open, (s) => s.bg(accent(0.15)).color(accent(1)))
+    .bindSelected(open)
+    .selectedStyle(new Style().bg(accent(0.15)).color(accent(1)))
     .onClick(() => onClick());
 }
 

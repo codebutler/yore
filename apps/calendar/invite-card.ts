@@ -24,6 +24,7 @@ import {
   fr,
   px,
   type Widget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { publicIdentity } from "../../sdk/system/identity.ts";
 import { respondToInvite } from "./invites.ts";
@@ -171,8 +172,8 @@ export function renderInviteCard(envUnknown: unknown): Widget {
     .rounded(2)
     .bg(acceptColor.bg)
     .border(acceptColor.border)
-    .hover((b) => b.bg(acceptColor.bg))
-    .active((b) => b.bg(acceptColor.bg));
+    .hover(new Style().bg(acceptColor.bg))
+    .active(new Style().bg(acceptColor.bg));
   const declineBtn = new Button("Decline")
     .minW(0)
     .h(22)
@@ -182,8 +183,8 @@ export function renderInviteCard(envUnknown: unknown): Widget {
     .rounded(2)
     .bg(declineColor.bg)
     .border(declineColor.border)
-    .hover((b) => b.bg(declineColor.bg))
-    .active((b) => b.bg(declineColor.bg));
+    .hover(new Style().bg(declineColor.bg))
+    .active(new Style().bg(declineColor.bg));
 
   const respond = async (kind: "accepted" | "declined") => {
     acceptBtn.enabled(false);

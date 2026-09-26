@@ -17,6 +17,7 @@ import {
   buttonColor as bgButton,
   each,
   foregroundColor as fg,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -226,8 +227,9 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .size(14)
       .color(fg(greyed ? 0.6 : 0.85))
       .cursor("pointer")
-      .hover((s) => s.bg(accent(0.1)))
-      .selected(isSel, (s) => s.bg(accent(0.22)).color(fg(1)))
+      .hover(new Style().bg(accent(0.1)))
+      .bindSelected(isSel)
+      .selectedStyle(new Style().bg(accent(0.22)).color(fg(1)))
       .child(avatar(target.pubkey, 16))
       .child(new Dot(7).bg(DOT_BG[dotBucket]))
       .child(textCol);
@@ -266,7 +268,7 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
       .size(14)
       .color(fg(0.85))
       .cursor("pointer")
-      .hover((s) => s.bg(accent(0.1)))
+      .hover(new Style().bg(accent(0.1)))
       .child(new Icon(item.isPrivate ? "lock" : "hash").color(accent(0.8)).w(14))
       .child(new Span().text(item.label))
       .child(

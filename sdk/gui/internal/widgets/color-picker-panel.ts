@@ -32,6 +32,7 @@
 // hosts the body in a dialog with no trigger at all — the reason the two are
 // separable.
 
+import { Style } from "../style.ts";
 import { computed, effect, signal } from "../../../std/signal.ts";
 import { Color, normalizeHex, type ColorMode, type ColorToken } from "../../../std/color.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
@@ -591,7 +592,7 @@ export class ColorPickerPanel extends Box {
       .cursor("pointer")
       .tooltip(`${label} mode`)
       .semantics({ label: `${label} mode color` })
-      .hover((style) => style.border(accentColor(0.85), 2))
+      .hover(new Style().border(accentColor(0.85), 2))
       .onClick(() => this.editHalf(half));
     button.own(
       effect(() => {
@@ -651,7 +652,7 @@ export class ColorPickerPanel extends Box {
       .semantics({ label: entry.label })
       // Border only — the swatch's background IS the colour it offers, so the
       // usual button hover wash would misreport what you are about to pick.
-      .hover((style) => style.border(accentColor(0.85), 2))
+      .hover(new Style().border(accentColor(0.85), 2))
       .onClick(() => {
         this.#focused.set(index);
         this.#pick(entry, "commit");

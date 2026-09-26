@@ -47,6 +47,7 @@
 // `phase: "cancel"` comes from: a caller that applied previews puts them back,
 // and records no undo step for a choice the user never made.
 
+import { Style } from "../style.ts";
 import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import {
   readPersistentValue,
@@ -524,9 +525,9 @@ export class PropertyGrid extends Box {
       .justify("start")
       .noBorder()
       .bg(transparentColor())
-      .hover((s) => s.bg(transparentColor()))
-      .active((s) => s.bg(transparentColor()))
-      .focusStyle((s) => s.outline(accentColor(0.45), 1, -1, "dashed"))
+      .hover(new Style().bg(transparentColor()))
+      .active(new Style().bg(transparentColor()))
+      .focusStyle(new Style().outline(accentColor(0.45), 1, -1, "dashed"))
       .ariaLabel(section.label ?? "")
       .children([chevron, new Span(section.label ?? "").weight(700).ellipsis().minW(0)])
       .onClick(() => {
@@ -621,7 +622,7 @@ export class PropertyGrid extends Box {
       .w(1)
       .noPointer()
       .bg(transparentColor())
-      .parentHover((s) => s.bg(accentColor(0.6)));
+      .parentHover(new Style().bg(accentColor(0.6)));
     return new Box()
       .absolute()
       .top(0)
@@ -926,7 +927,7 @@ export class PropertyGrid extends Box {
       .noBorder()
       .borderLeft(gridline())
       .bg(transparentColor())
-      .hover((s) => s.bg(accentColor(0.05)))
+      .hover(new Style().bg(accentColor(0.05)))
       .noOutline()
       .ariaLabel(`${spec.label} sizing`);
     this.#emphasis(mode, spec.modeKey);
@@ -954,8 +955,9 @@ export class PropertyGrid extends Box {
         .justify("center")
         .tooltip(option.label)
         .ariaLabel(option.label)
-        .hover((s) => s.bg(accentColor(0.08)))
-        .pressed(on, (s) => s.bg(accentColor(0.22)).color(foregroundColor()))
+        .hover(new Style().bg(accentColor(0.08)))
+        .bindPressed(on)
+        .selectedStyle(new Style().bg(accentColor(0.22)).color(foregroundColor()))
         .child(new Icon(option.icon).w(14).h(14))
         .onClick(() => this.#emit(spec.key, option.value, "commit"));
     });
@@ -994,7 +996,7 @@ export class PropertyGrid extends Box {
       .lineHeight(`${ROW_HEIGHT - 1}px`)
       .noBorder()
       .bg(transparentColor())
-      .hover((s) => s.bg(accentColor(0.05)))
+      .hover(new Style().bg(accentColor(0.05)))
       .noOutline();
     this.#emphasis(select, spec.key);
     select.own(
@@ -1213,7 +1215,7 @@ function cellField<T extends TextControl>(field: T): T {
     .rounded(0)
     .bg(transparentColor())
     .noOutline()
-    .focusStyle((s) => s.bg(accentColor(0.04)));
+    .focusStyle(new Style().bg(accentColor(0.04)));
 }
 
 /** A category's extra content, laid in the value area with the gutter beside it. */

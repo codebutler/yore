@@ -1,6 +1,7 @@
 // Retained DockLayout widget (Wrench roadmap I6; auto-hide and named modes,
 // I11 D1; floating tool windows, I11 D2).
 
+import { Style } from "../style.ts";
 import {
   readPersistentValue,
   writePersistentValue,
@@ -1145,11 +1146,9 @@ export class DockLayout extends Box {
       .noSelect()
       .color(foregroundColor(0.75))
       .semantics({ role: "button", label: title, focusable: true, tabIndex: 0 })
-      .hover((style) => style.bg(foregroundColor(0.08)).color(foregroundColor()))
-      .selected(
-        computed(() => this.#openPanel.get() === panel),
-        (style) => style.bg(accentColor(0.15)).color(foregroundColor()),
-      )
+      .hover(new Style().bg(foregroundColor(0.08)).color(foregroundColor()))
+      .bindSelected(computed(() => this.#openPanel.get() === panel))
+      .selectedStyle(new Style().bg(accentColor(0.15)).color(foregroundColor()))
       .onClick(() => {
         const open = this.#flyout;
         if (open?.panel === panel && open.sticky) this.#closeFlyout({ restoreFocus: false });

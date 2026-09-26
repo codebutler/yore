@@ -35,6 +35,7 @@
 // timing/easing constants are the old anim.ts verbatim; all motion respects
 // prefers-reduced-motion through the toolkit's central gate.
 
+import { Style } from "./internal/style.ts";
 import {
   Box,
   Button,
@@ -121,8 +122,8 @@ export class CardTableButton extends Button {
       .border(accentColor(0.4))
       .bg(buttonColor())
       .color(foregroundColor(0.9))
-      .hover((st) => st.bg(accentColor(0.12)))
-      .active((st) => st.bg(accentColor(0.22)));
+      .hover(new Style().bg(accentColor(0.12)))
+      .active(new Style().bg(accentColor(0.22)));
     if (label !== undefined) this.text(label);
   }
 }

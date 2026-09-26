@@ -30,6 +30,7 @@
 // the tab stop and a held hover survive it. Without `views` the palette is
 // the fixed, framed N-up grid it always was.
 
+import { Style } from "../style.ts";
 import {
   readPersistentValue,
   writePersistentValue,
@@ -337,8 +338,8 @@ export class ToolPalette<T extends string = string> extends Box {
       .tooltip(item.shortcut ? `${item.label} (${item.shortcut})` : item.label)
       .semantics({ role: "button", label: item.label, focusable: true, tabIndex: -1 })
       .child(icon)
-      .hover((style) => style.bg(accentColor(0.1)))
-      .focusStyle((style) => style.outline(accentColor(0.85), 1, -3, "dotted"));
+      .hover(new Style().bg(accentColor(0.1)))
+      .focusStyle(new Style().outline(accentColor(0.85), 1, -3, "dotted"));
 
     const view = this.#view;
     if (view) {
@@ -379,19 +380,17 @@ export class ToolPalette<T extends string = string> extends Box {
     }
 
     if (item.kind === "toggle") {
-      face.pressed(item.pressed, (style) => style.bg(accentColor(0.22)));
+      face.bindPressed(item.pressed).selectedStyle(new Style().bg(accentColor(0.22)));
     } else if (item.kind !== "action") {
       const id = item.id;
-      face.pressed(
-        computed(() => run.value.get() === id),
-        (style) => style.bg(accentColor(0.22)),
-      );
+      face
+        .bindPressed(computed(() => run.value.get() === id))
+        .selectedStyle(new Style().bg(accentColor(0.22)));
       const locked = this.#locked;
       if (locked && run.value === this.#mainValue)
-        face.selected(
-          computed(() => locked.get() === id),
-          (style) => style.border(accentColor(0.95)),
-        );
+        face
+          .bindSelected(computed(() => locked.get() === id))
+          .selectedStyle(new Style().border(accentColor(0.95)));
     }
 
     face

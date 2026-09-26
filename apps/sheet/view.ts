@@ -25,6 +25,7 @@ import {
   type ShareStatusInfo,
   type Window,
   Box,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { STRUCTURE_COMMANDS, type SheetAxis, type SheetStructureKind } from "./structure.ts";
 
@@ -87,10 +88,8 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
       .icon(glyph)
       .tooltip(tip)
       // Match the classic `.sheet-btn[data-active]` highlight (base.css accent .12).
-      .selected(
-        computed(() => activeButtons.get().has(id)),
-        (s) => s.bg(accentColor(0.12)),
-      )
+      .bindSelected(computed(() => activeButtons.get().has(id)))
+      .selectedStyle(new Style().bg(accentColor(0.12)))
       .onClick(fire);
     buttons.push(b);
     return b;

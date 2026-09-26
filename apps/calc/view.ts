@@ -12,6 +12,7 @@ import {
   Button,
   accentColor as accent,
   foregroundColor as fg,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { Engine, LAYOUT, type Key } from "./engine.ts";
@@ -43,19 +44,17 @@ function keyView(eng: Engine, k: Key, cx: ViewCx): Button {
       b
         .bg(accent(0.18))
         .weight("bold")
-        .hover((x) => x.bg(accent(0.28)))
-        .active((x) => x.bg(accent(0.28))),
+        .hover(new Style().bg(accent(0.28)))
+        .active(new Style().bg(accent(0.28))),
     )
     .whenSome(k.op, (b, op) =>
       b
         .bg(accent(0.07))
         .weight("bold")
-        .hover((x) => x.bg(accent(0.16)))
-        .active((x) => x.bg(accent(0.16)))
-        .selected(
-          computed(() => eng.pending.get() === op),
-          (x) => x.bg(accent(0.28)).color(fg(1)),
-        ),
+        .hover(new Style().bg(accent(0.16)))
+        .active(new Style().bg(accent(0.16)))
+        .bindSelected(computed(() => eng.pending.get() === op))
+        .selectedStyle(new Style().bg(accent(0.28)).color(fg(1))),
     )
     .whenSome(k.span, (b, span) => b.colSpan(span));
 }

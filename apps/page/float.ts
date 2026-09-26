@@ -22,6 +22,7 @@ import {
   foregroundColor as fg,
   rgbColor as rgb,
   transparentColor as transparent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, signal, type Signal } from "../../sdk/std/signal.ts";
 import type { Rect } from "../../sdk/platform/renderer/types.ts";
@@ -75,11 +76,9 @@ function floatButton(key: string, current: Signal<string>) {
     .lineHeight(1)
     .rounded(3)
     .cursor("pointer")
-    .hover((s) => s.bg(accent(0.15)).color(fg()))
-    .selected(
-      computed(() => current.get() === key),
-      (s) => s.bg(accent(0.3)).color(fg()),
-    );
+    .hover(new Style().bg(accent(0.15)).color(fg()))
+    .bindSelected(computed(() => current.get() === key))
+    .selectedStyle(new Style().bg(accent(0.3)).color(fg()));
 }
 
 function ensurePopover(entry: PageEntry): FloatState {

@@ -170,6 +170,7 @@ export {
 } from "./internal/widgets/list-detail.ts";
 export { MediaPlayer } from "./internal/widgets/media-player.ts";
 export { Panel } from "./internal/widgets/panel.ts";
+export { Style } from "./internal/style.ts";
 export { ColorPicker } from "./internal/widgets/color-picker.ts";
 export { Color, type ColorMode, type ColorToken } from "../std/color.ts";
 export {

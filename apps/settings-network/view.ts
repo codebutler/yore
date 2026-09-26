@@ -40,6 +40,7 @@ import {
   warningColor as warn,
   inputColor as bgInput,
   transparentColor as transparent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { on } from "../../sdk/system/bus.ts";
@@ -132,7 +133,7 @@ class IpInput {
       .bg(bgInput())
       .padY(2)
       .padX(4)
-      .focusWithin((s) => s.outline(accent(0.6), 1, -1));
+      .focusWithin(new Style().outline(accent(0.6), 1, -1));
     this.octets = [0, 1, 2, 3].map((i) =>
       new Input({ bare: true })
         .size(16)
@@ -214,7 +215,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .grow()
     .ariaLabel("IPv6 address")
     .bindValue(computed(() => vstatus.get().gateway6 || ""))
-    .focusStyle((s) => s.outline(accent(0.6), 1, -1));
+    .focusStyle(new Style().outline(accent(0.6), 1, -1));
   const prefix6Input = new Input()
     .readOnly(true)
     .size(16)
@@ -226,7 +227,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .grow()
     .ariaLabel("IPv6 prefix")
     .bindValue(computed(() => vstatus.get().prefix6 || ""))
-    .focusStyle((s) => s.outline(accent(0.6), 1, -1));
+    .focusStyle(new Style().outline(accent(0.6), 1, -1));
 
   // ── helpers ──
 
@@ -422,7 +423,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .minH(52)
     // base.css textarea:focus (0-1-1) also paints its inset accent outline
     // over the classic sheet's lower-specificity outline:none — restore it.
-    .focusStyle((s) => s.border(accent(0.65)).bg(accent(0.1)).outline(accent(0.6), 1, -1));
+    .focusStyle(new Style().border(accent(0.65)).bg(accent(0.1)).outline(accent(0.6), 1, -1));
 
   const PORTS_EMPTY: VnetPort = { id: "\0empty", mac: "" };
   const portsList = each(

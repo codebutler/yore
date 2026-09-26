@@ -30,6 +30,7 @@ import {
   rgbColor as rgb,
   transparentColor as transparent,
   windowColor as bgWindow,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
@@ -431,7 +432,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
             .padX(8)
             .padY(4)
             .borderBottom(fg(0.08))
-            .hover((s) => s.bg(accent(0.1)));
+            .hover(new Style().bg(accent(0.1)));
           row.child(
             new Box()
               .flexNone()
@@ -870,6 +871,6 @@ function smallBtn(label: string, onClick: () => void): Button {
     .minW(0)
     .padX(6)
     .padY(0)
-    .hover((style) => style.bg(accent(0.2)))
+    .hover(new Style().bg(accent(0.2)))
     .onClick(() => onClick());
 }

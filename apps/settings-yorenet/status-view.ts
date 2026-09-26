@@ -22,6 +22,7 @@ import {
   successColor as success,
   warningColor as warn,
   autoLength,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
 import {
@@ -141,7 +142,7 @@ export function buildStatusView(): StatusViewHandle {
     // base.css `input:focus` also paints an inset outline (accent .6, offset
     // -1) that the classic sheet's `outline: none` (lower specificity) never
     // suppressed — restore it over the Input default's `outline: none`.
-    .focusStyle((s) => s.border(accent(0.7)).bg(accent(0.12)).outline(accent(0.6), 1, -1))
+    .focusStyle(new Style().border(accent(0.7)).bg(accent(0.12)).outline(accent(0.6), 1, -1))
     .onEnter(() => void saveHostname());
 
   async function saveHostname(): Promise<void> {

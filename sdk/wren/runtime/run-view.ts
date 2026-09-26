@@ -29,6 +29,7 @@ import {
   windowColor as bgWindow,
   type KeyStrokeSample,
   type Window,
+  Style,
 } from "../../gui/toolkit.ts";
 import { colorPaintOf } from "./controls/appearance.ts";
 import { controlType, type AnyControlInstance, type PropValue } from "./controls/registry.ts";
@@ -208,7 +209,7 @@ export function buildRunView(doc: FormDoc): RunView {
     // which must stay above the form's background.
     .z(0)
     .tabIndex(-1)
-    .focusStyle((style) => style.outline(transparentColor(), 0));
+    .focusStyle(new Style().outline(transparentColor(), 0));
   // The form's BackColor is its window's background (the Form's own, which
   // code sets with `this.background = …`): the form box is transparent.
   /** Each placed control's widget. */

@@ -22,6 +22,7 @@ import {
   bindWidget,
   Box as IconStroke,
   signal,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { Signal, Window } from "../../sdk/gui/toolkit.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
@@ -226,9 +227,10 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
     .when(!canPreview(), (button) => button.bindTooltip(model.title))
     .controlId(taskButtonControlId(model.win))
     .reorderItem(model.identity)
-    .pressed(model.pressed, (s) => s.bg(accentColor(0.18)))
-    .hover((s) => s.bg(accentColor(0.08)))
-    .active((s) => s.bg(accentColor(0.18)))
+    .bindPressed(model.pressed)
+    .selectedStyle(new Style().bg(accentColor(0.18)))
+    .hover(new Style().bg(accentColor(0.08)))
+    .active(new Style().bg(accentColor(0.18)))
     .child(glyph)
     .child(title)
     .motion(["opacity", "border", "background"], 140, "ease-out");
@@ -391,7 +393,8 @@ export function createTaskButtons(): Box {
     .h("100%")
     .padL(12)
     .cursor("pointer")
-    .selected(drawerOpen, (s) => s.bg(accentColor(0.18)))
+    .bindSelected(drawerOpen)
+    .selectedStyle(new Style().bg(accentColor(0.18)))
     .bindVisible(computed(() => mobileState.get() && switcherHasAnyWindow.get()));
   switcher.own(effect(() => switcher.semantics({ pressed: drawerOpen.get() })));
   const switcherIcon = new Glyph(switcherGlyph.get(), {
@@ -514,7 +517,7 @@ export function createTaskButtons(): Box {
       .size(16)
       .borderBottom(accentColor(0.2))
       .cursor("pointer")
-      .hover((s) => s.bg(accentColor(0.12)))
+      .hover(new Style().bg(accentColor(0.12)))
       .child(new Icon("grid-2x2").w(18).h(18).flexNone())
       .child(new Span("Show desktop"))
       .onClick(() => {
@@ -535,8 +538,9 @@ export function createTaskButtons(): Box {
           .borderBottom(accentColor(0.2))
           .overflow("hidden")
           .cursor("pointer")
-          .selected(model.pressed, (s) => s.bg(accentColor(0.12)))
-          .active((s) => s.bg(accentColor(0.18)))
+          .bindSelected(model.pressed)
+          .selectedStyle(new Style().bg(accentColor(0.12)))
+          .active(new Style().bg(accentColor(0.18)))
           .onClick(() => {
             if (win.frameState().minimized) restoreWindow(win);
             else win.activate();

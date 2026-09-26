@@ -1,5 +1,6 @@
 // Retained Select widget (#950).
 
+import { Style } from "../style.ts";
 import type { MenuHandle, MenuItem } from "../../menu.ts";
 import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
@@ -37,7 +38,8 @@ export class Select extends Box {
       .noPointer()
       .opacity(0.55);
     this.semantics({ role: "button", focusable: true, tabIndex: 0, expanded: false })
-      .selected(this.#open, (style) => style.outline(accentColor(0.6), 1, -1))
+      .bindSelected(this.#open)
+      .selectedStyle(new Style().outline(accentColor(0.6), 1, -1))
       .onClick((event) => this.#toggle(event.bounds))
       .onKeyEvent((event) => {
         if (

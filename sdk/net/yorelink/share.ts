@@ -31,6 +31,7 @@ import {
   inputColor as input,
   warningColor as warning,
   type Window,
+  Style,
 } from "../../gui/toolkit.ts";
 
 // A collab session participant, as reported by y-session's onStatusChange
@@ -120,7 +121,7 @@ export function makeShareInfo({
       .bg(bgButton())
       .border(fg(0.3))
       .color(fg(0.9))
-      .hover((button) => button.bg(accent(0.1)));
+      .hover(new Style().bg(accent(0.1)));
     const stopBtn = new Button(role === "host" ? "Stop collab" : "Leave")
       .size(13)
       .minW(0)
@@ -129,7 +130,7 @@ export function makeShareInfo({
       .bg(bgButton())
       .border(fg(0.3))
       .color(fg(0.9))
-      .hover((button) => button.bg(accent(0.1)));
+      .hover(new Style().bg(accent(0.1)));
     const actions = new Box().flexRow().justify("between").gap(8).children([copyBtn, stopBtn]);
     const root = new Box()
       .flexCol()

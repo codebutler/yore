@@ -1,5 +1,6 @@
 // Retained Sidebar widget (#950).
 
+import { Style } from "../style.ts";
 import type { Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Label } from "./label.ts";
@@ -81,11 +82,10 @@ export class Sidebar extends Box {
     if (enabled) {
       row
         .cursor("pointer")
-        .hover((style) => style.bg(accentColor(0.08)))
-        .focusStyle((style) => style.outline(accentColor(0.85), 1, -3, "dotted"))
-        .selected({ get: () => current.get() === item.id }, (style) =>
-          style.bg(accentColor(0.22)).color(foregroundColor()).weight("bold"),
-        )
+        .hover(new Style().bg(accentColor(0.08)))
+        .focusStyle(new Style().outline(accentColor(0.85), 1, -3, "dotted"))
+        .bindSelected({ get: () => current.get() === item.id })
+        .selectedStyle(new Style().bg(accentColor(0.22)).color(foregroundColor()).weight("bold"))
         .onClick(() => pick(item.id))
         .onKeyEvent((event) => {
           if (

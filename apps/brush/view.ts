@@ -26,6 +26,7 @@ import {
   rgbColor as rgb,
   type ShareStatusInfo,
   type Window,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { PALETTE } from "./palette.ts";
@@ -77,11 +78,9 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
           .cursor("pointer")
           .tooltip(sz.label)
           .child(new Box().w("80%").h(sz.bar).bg(fg(0.85)).rounded(1))
-          .hover((s) => s.bg(accent(0.08)))
-          .selected(
-            computed(() => activeSize.get() === sz.size),
-            (s) => s.bg(accent(0.22)),
-          )
+          .hover(new Style().bg(accent(0.08)))
+          .bindSelected(computed(() => activeSize.get() === sz.size))
+          .selectedStyle(new Style().bg(accent(0.22)))
           .onClick(() => opts.onSizePick(sz.size)),
       ),
     );

@@ -21,6 +21,7 @@ import {
   autoLength,
   type Widget,
   type Window,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { readAllKeys, getItem, setItem, removeItem, onStorageChange } from "./sys-driver.ts";
@@ -162,7 +163,7 @@ export function buildRegistryTab(win: Window): Box {
           .cursor("pointer")
           .clip()
           .ellipsis()
-          .hover((s) => s.bg(accent(0.1)))
+          .hover(new Style().bg(accent(0.1)))
           .tooltip(k)
           .text(k)
           .onClick(() => {

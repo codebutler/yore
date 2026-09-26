@@ -6,7 +6,6 @@
 import type {
   Length,
   MotionProperty,
-  PaintRefinementState,
   PaintRecipe,
   PaintState,
   Rect,
@@ -32,6 +31,7 @@ import { colorThemeValue } from "../../../platform/renderer/css-color.ts";
 import type { StyledContent } from "../../styled-text.ts";
 import { lowerStyledText } from "../styled-text-state.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
+import { Style, styleRefinement } from "../style.ts";
 import type { ReorderableOpts } from "../../drag-reorder.ts";
 import { Sizing, type AxisSizing } from "../../sizing.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
@@ -408,69 +408,6 @@ export const length = (value: LengthValue): Length => {
       throw new Error(`unsupported retained length: ${value}`);
   }
 };
-
-export class StyleRefinement {
-  value: PaintRefinementState = {};
-
-  bg(value: ThemeColor): this {
-    this.value = { ...this.value, background: value };
-    return this;
-  }
-
-  color(value: ThemeColor): this {
-    this.value = { ...this.value, foreground: value };
-    return this;
-  }
-
-  opacity(value: number): this {
-    this.value = { ...this.value, opacity: value };
-    return this;
-  }
-
-  weight(value: "normal" | "medium" | "bold" | number): this {
-    this.value = { ...this.value, weight: value };
-    return this;
-  }
-
-  border(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
-    this.value = { ...this.value, border: { color, width, pattern } };
-    return this;
-  }
-
-  borderBottom(
-    color: ThemeColor,
-    width = 1,
-    pattern: "solid" | "dashed" | "dotted" = "solid",
-  ): this {
-    this.value = { ...this.value, borderBottom: { color, width, pattern } };
-    return this;
-  }
-
-  outline(
-    color: ThemeColor,
-    width = 2,
-    offset = 0,
-    pattern: "solid" | "dashed" | "dotted" = "solid",
-  ): this {
-    this.value = { ...this.value, outline: { color, width, offset, pattern } };
-    return this;
-  }
-
-  shadow(color: ThemeColor, offsetX = 0, offsetY = 2, blur = 8, spread = 0): this {
-    this.value = { ...this.value, shadow: { color, offsetX, offsetY, blur, spread } };
-    return this;
-  }
-
-  underline(color?: ThemeColor): this {
-    this.value = { ...this.value, underline: true, underlineColor: color };
-    return this;
-  }
-
-  cursor(value: NonNullable<PaintState["cursor"]>): this {
-    this.value = { ...this.value, cursor: value };
-    return this;
-  }
-}
 
 /**
  * The base of every widget: its text, children, layout, colours and input events.
@@ -1770,41 +1707,79 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, ellipsis: true } });
   }
 
-  hover(apply: (style: StyleRefinement) => void): this {
-    return this.#stateStyle("hover", apply);
+  /**
+   * Sets how the widget looks while the pointer is over it (what `style`
+   * sets; the rest stays).
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Button, Style
+   * var b = Button.new("Hover me").hover(Style.new().underline().opacity(0.8))
+   * ```
+   */
+  hover(style: Style): this {
+    return this.#stateStyle("hover", style);
   }
 
-  parentHover(apply: (style: StyleRefinement) => void): this {
-    return this.#stateStyle("parentHover", apply);
+  /** Sets how the widget looks while the pointer is over its parent (a row's buttons showing on the row's hover). */
+  parentHover(style: Style): this {
+    return this.#stateStyle("parentHover", style);
   }
 
-  active(apply: (style: StyleRefinement) => void): this {
-    return this.#stateStyle("pressed", apply);
+  /** Sets how the widget looks while it is pressed (the button held down on it). */
+  active(style: Style): this {
+    return this.#stateStyle("pressed", style);
   }
 
-  selected(value: ReadSignal<boolean>, apply: (style: StyleRefinement) => void): this {
-    this.#stateStyle("selected", apply);
-    return this.own(effect(() => this.semantics({ selected: value.get() })));
+  /** Sets how the widget looks while it is selected (`selected`) or pressed in (`pressed`, a toggle). */
+  selectedStyle(style: Style): this {
+    return this.#stateStyle("selected", style);
   }
 
-  selectedSolid(value: ReadSignal<boolean>, apply?: (style: StyleRefinement) => void): this {
-    return this.selected(value, (style) => {
-      style.bg(accentColor(0.85)).color(windowColor());
-      apply?.(style);
-    });
+  /** Gives the widget a solid selected look: the accent filled, the text in the window's colour (then what `style` sets). */
+  selectedSolid(style?: Style): this {
+    this.#stateStyle("selected", new Style().bg(accentColor(0.85)).color(windowColor()));
+    return style ? this.#stateStyle("selected", style) : this;
   }
 
-  pressed(value: ReadSignal<boolean>, apply: (style: StyleRefinement) => void): this {
-    this.#stateStyle("selected", apply);
-    return this.own(effect(() => this.semantics({ pressed: value.get() })));
+  /** Marks the widget selected (a list's picked row, a tab): it takes its selectedStyle. */
+  selected(on = true): this {
+    return this.semantics({ selected: on });
   }
 
-  focusStyle(apply: (style: StyleRefinement) => void): this {
-    return this.#stateStyle("focus", apply);
+  /** Whether the widget is marked selected. */
+  isSelected(): boolean {
+    return this.state.semantics.selected === true;
   }
 
-  focusWithin(apply: (style: StyleRefinement) => void): this {
-    return this.#stateStyle("focusWithin", apply);
+  /** `selected()` that follows a signal. */
+  bindSelected(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.selected(value.get())));
+  }
+
+  /** Marks the widget pressed in (a toggle that is on): it takes its selectedStyle. */
+  pressed(on = true): this {
+    return this.semantics({ pressed: on });
+  }
+
+  /** Whether the widget is marked pressed in. */
+  isPressed(): boolean {
+    return this.state.semantics.pressed === true;
+  }
+
+  /** `pressed()` that follows a signal. */
+  bindPressed(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.pressed(value.get())));
+  }
+
+  /** Sets how the widget looks while it has the keyboard focus. */
+  focusStyle(style: Style): this {
+    return this.#stateStyle("focus", style);
+  }
+
+  /** Sets how the widget looks while it or anything inside it has the keyboard focus. */
+  focusWithin(style: Style): this {
+    return this.#stateStyle("focusWithin", style);
   }
 
   lineHeight(value: number | Length | string): this {
@@ -2909,15 +2884,13 @@ export class Widget extends WidgetNode {
 
   #stateStyle(
     state: "hover" | "parentHover" | "pressed" | "selected" | "focus" | "focusWithin",
-    apply: (style: StyleRefinement) => void,
+    style: Style,
   ): this {
-    const refinement = new StyleRefinement();
-    apply(refinement);
     const previous = this.state.paint.states?.[state];
     return this.paint({
       states: {
         ...this.state.paint.states,
-        [state]: { ...previous, ...refinement.value },
+        [state]: { ...previous, ...styleRefinement(style) },
       },
     });
   }

@@ -21,6 +21,7 @@ import {
   foregroundColor as fg,
   transparentColor as transparent,
   windowColor as bgWindow,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { LobbyHost } from "./lobby.ts";
 
@@ -150,7 +151,7 @@ export function buildChopperView(window: Window): ChopperView {
         .uiFont()
         .size(13)
         .align("left")
-        .hover((style) => style.bg(accent(0.16)))
+        .hover(new Style().bg(accent(0.16)))
         .child(new Span(hotkey).color(accent(0.9)))
         .child(new Span(label))
         .child(new Span(String(cost)).align("right").color(fg(0.7)))
@@ -202,7 +203,7 @@ export function buildChopperView(window: Window): ChopperView {
         .uiFont()
         .size(14)
         .align("left")
-        .hover((style) => style.bg(accent(0.15)))
+        .hover(new Style().bg(accent(0.15)))
         .onClick(() => actions.onMenuAction(action));
     const resumeButton = menuButton("resume", "Resume");
     const menuCard = new Box()
@@ -245,7 +246,7 @@ export function buildChopperView(window: Window): ChopperView {
         .color(fg(0.95))
         .uiFont()
         .size(14)
-        .hover((style) => style.bg(accent(0.15)))
+        .hover(new Style().bg(accent(0.15)))
         .onClick(run);
     const lobbyCard = new Box()
       .flexCol()
@@ -526,7 +527,7 @@ function resultButton(label: string): Button {
     .uiFont()
     .size(22)
     .letterSpacing(0.1)
-    .hover((style) => style.bg(fg(0.15)));
+    .hover(new Style().bg(fg(0.15)));
 }
 
 function meterFill(): Box {

@@ -1,3 +1,4 @@
+import { Style } from "../../gui/internal/style.ts";
 import { Button } from "../../gui/internal/widgets/button.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
@@ -162,11 +163,11 @@ test("passive hover and parent-hover follow physical presentation ancestry witho
   const app = fixture();
   let moves = 0;
   const passive = app.child
-    .hover((style) => style.bg({ token: "accent", opacity: 0.31 }))
-    .parentHover((style) => style.opacity(0.44));
+    .hover(new Style().bg({ token: "accent", opacity: 0.31 }))
+    .parentHover(new Style().opacity(0.44));
   const sibling = new Column().w(20).h(20);
   try {
-    app.root.hover((style) => style.bg({ token: "accent", opacity: 0.29 }));
+    app.root.hover(new Style().bg({ token: "accent", opacity: 0.29 }));
     app.root.child(sibling).flush();
 
     app.renderer.pointer(app.tree, { type: "move", x: 5, y: 5, pointerId: 51 });
@@ -219,7 +220,7 @@ test("stationary pointer presentation follows reparenting and hidden topology", 
   const oldParent = app.root;
   const newParent = new Column().w(100).h(40);
   try {
-    app.child.hover((style) => style.bg({ token: "accent", opacity: 0.32 }));
+    app.child.hover(new Style().bg({ token: "accent", opacity: 0.32 }));
     oldParent.child(newParent).flush();
     app.renderer.pointer(app.tree, { type: "move", x: 5, y: 5, pointerId: 61 });
     expect(app.tree.presentationPath).toEqual([app.child.id, oldParent.id]);
@@ -249,16 +250,16 @@ test("focus-within follows accepted focus through same-tree reparent and retirem
   const first = new Column()
     .w(40)
     .h(40)
-    .focusWithin((style) => style.bg({ token: "accent", opacity: 0.41 }));
+    .focusWithin(new Style().bg({ token: "accent", opacity: 0.41 }));
   const second = new Column()
     .w(40)
     .h(40)
-    .focusWithin((style) => style.bg({ token: "accent", opacity: 0.42 }));
+    .focusWithin(new Style().bg({ token: "accent", opacity: 0.42 }));
   try {
     app.root.remove(app.child);
     app.root.children([first, second]);
     first.child(
-      app.child.tabIndex(0).focusWithin((style) => style.bg({ token: "accent", opacity: 0.43 })),
+      app.child.tabIndex(0).focusWithin(new Style().bg({ token: "accent", opacity: 0.43 })),
     );
     app.root.flush();
     expect(

@@ -298,7 +298,7 @@ export class DockPanelFrame extends Box {
         .items("center")
         .gap(5)
         .semantics({ role: "tab", focusable: true, label: item.title })
-        .selected({ get: () => this.#active.get() === item.id }, () => {})
+        .bindSelected({ get: () => this.#active.get() === item.id })
         .reorderItem(item.id)
         .onClick(() => this.#pick(item.id))
         .onKeyEvent((event) => {

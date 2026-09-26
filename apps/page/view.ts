@@ -29,6 +29,7 @@ import {
   type RichTextFormatCommand,
   type ShareStatusInfo,
   type Widget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
@@ -147,10 +148,8 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
       .icon(glyph)
       .tooltip(tip)
       .onPointer((event) => (event.phase === "down" ? { type: "prevent-default" } : undefined))
-      .selected(
-        computed(() => activeCmds.get().has(cmd)),
-        (s) => s.bg(accent(0.22)),
-      )
+      .bindSelected(computed(() => activeCmds.get().has(cmd)))
+      .selectedStyle(new Style().bg(accent(0.22)))
       .onClick(() => opts.onCmd(cmd));
 
   const plainButton = (glyph: string, tip: string, fn: () => void) =>

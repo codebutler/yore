@@ -41,6 +41,7 @@ import {
   rgbColor as rgb,
   windowColor as bgWindow,
   type PressSample,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
@@ -116,8 +117,8 @@ function vmToolBtn(icon: string, tip: string, onClick: () => void): Button {
   return new Button()
     .minW(0)
     .padX(10)
-    .hover((s) => s.bg(accent(0.12)))
-    .active((s) => s.bg(accent(0.2)))
+    .hover(new Style().bg(accent(0.12)))
+    .active(new Style().bg(accent(0.2)))
     .tooltip(tip)
     .child(new Icon(icon))
     .onClick(onClick);
@@ -198,7 +199,8 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
   // (QEMU always does); it flips the console panel open/closed.
   const debugBtn = vmToolBtn("terminal", "Debug Console", () => monitorOpen.set(!monitorOpen.get()))
     .bindVisible(hasMonitor)
-    .selected(monitorOpen, (s) => s.bg(accent(0.2)));
+    .bindSelected(monitorOpen)
+    .selectedStyle(new Style().bg(accent(0.2)));
 
   const toolbar = new Toolbar();
   toolbar.children([
@@ -366,7 +368,7 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
       .items("center")
       .color(inserted ? accent(0.9) : fg(0.55))
       .cursor("pointer")
-      .hover((s) => s.color(accent(1)))
+      .hover(new Style().color(accent(1)))
       .tooltip(`${dev.label ?? DEVICE_TIP[dev.kind]} — ${state}`)
       .child(icon)
       .onClick(openCdMenu);

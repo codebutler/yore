@@ -51,6 +51,7 @@ import {
   transparentColor as transparent,
   buttonColor as bgButton,
   type SelectOption,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import {
   clampDocSize,
@@ -300,7 +301,7 @@ function iconButton(glyph: string, title: string, onClick: () => void): IconButt
     .padY(0)
     .rounded(0)
     .iconSize(14)
-    .hover((s) => s.bg(foregroundColor(0.1)))
+    .hover(new Style().bg(foregroundColor(0.1)))
     .onClick(() => {
       onClick();
       return { type: "consume" };
@@ -790,7 +791,7 @@ function buildLayers(
         .padB(1)
         .padL(30)
         .cursor("pointer")
-        .hover((b) => b.bg(fg(0.06)))
+        .hover(new Style().bg(fg(0.06)))
         .when(isSelected, (b) => b.bg(accent(0.2)))
         .text(o.name || o.kind)
         .onClick(() => cb.onSelect(o.id));

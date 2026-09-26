@@ -5,6 +5,10 @@ import { defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { AxisSizing } from "../sizing/AxisSizing.ts";
 import { Color } from "../../std/color/Color.ts";
+import { DragEndSample } from "./DragEndSample.ts";
+import { DragOverSample } from "./DragOverSample.ts";
+import { DragStartSample } from "./DragStartSample.ts";
+import { DropSample } from "./DropSample.ts";
 import { Font } from "../../std/font/Font.ts";
 import { KeySample } from "./KeySample.ts";
 import { KeyStrokeSample } from "./KeyStrokeSample.ts";
@@ -133,6 +137,29 @@ export const Widget = defineClass("Widget", {
     tag: prop(t.any, "Keeps a value of your own with the widget (the toolkit never reads it).", {
       wren: { get: "return this.getTag()", set: "this.tag(value)" },
     }),
+    draggable: prop(
+      t.bool,
+      "Lets the user drag the widget: press it and move. DragStart says it has begun, the widgets that allow drops hear DragOver and Drop, and DragEnd says where it went.",
+      {
+        wren: { get: "return this.isDraggable()", set: "this.draggable(value)" },
+        docs: '```wren\nimport "gui/toolkit" for Label\nvar card = Label.new("Drag me").draggable(true).dragData("card 7")\nSystem.print([card.draggable, card.dragData]) //> [true, card 7]\n```',
+      },
+    ),
+    dragData: prop(
+      t.any,
+      "Sets what a drag of the widget carries (any value; null: nothing but the widget itself, which a drop sees as e.dragSource). Set it before the drag, or in DragStart.",
+      { wren: { get: "return this.getDragData()", set: "this.dragData(value)" } },
+    ),
+    allowDrop: prop(
+      t.bool,
+      "Lets things be dropped on the widget: dragged widgets and files from Filer, as its dropFilter says. It hears DragOver while a widget's drag is over it, and Drop when one lands.",
+      { wren: { get: "return this.isAllowDrop()", set: "this.allowDrop(value)" } },
+    ),
+    dropFilter: prop(
+      t.enum(["any", "widgets", "files"]),
+      'Sets what the widget takes when it allows drops: "any", "widgets" (a dragged widget) or "files" (from Filer or the desktop).',
+      { wren: { get: "return this.getDropFilter()", set: "this.dropFilter(value)" } },
+    ),
   },
   methods: {
     rect: method(
@@ -712,6 +739,47 @@ export const Widget = defineClass("Widget", {
       { fluent: true },
     ),
     getTag: method({}, t.any, "The value kept with `tag`, or null."),
+    draggable: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      "Lets the user drag the widget: press it and move. DragStart says it has begun, the widgets that allow drops hear DragOver and Drop, and DragEnd says where it went.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Label\nvar card = Label.new("Drag me").draggable(true).dragData("card 7")\nSystem.print([card.draggable, card.dragData]) //> [true, card 7]\n```',
+      },
+    ),
+    isDraggable: method({}, t.bool, "Whether the user can drag the widget."),
+    dragData: method(
+      { value: t.any },
+      t.void,
+      "Sets what a drag of the widget carries (any value; null: nothing but the widget itself, which a drop sees as e.dragSource). Set it before the drag, or in DragStart.",
+      { fluent: true },
+    ),
+    getDragData: method({}, t.any, "What a drag of the widget carries."),
+    allowDrop: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      "Lets things be dropped on the widget: dragged widgets and files from Filer, as its dropFilter says. It hears DragOver while a widget's drag is over it, and Drop when one lands.",
+      { fluent: true },
+    ),
+    isAllowDrop: method({}, t.bool, "Whether things can be dropped on the widget."),
+    dropFilter: method(
+      { value: t.enum(["any", "widgets", "files"]) },
+      t.void,
+      'Sets what the widget takes when it allows drops: "any", "widgets" (a dragged widget) or "files" (from Filer or the desktop).',
+      { fluent: true },
+    ),
+    getDropFilter: method(
+      {},
+      t.enum(["any", "widgets", "files"]),
+      "What the widget takes when it allows drops.",
+    ),
+    cancelDrag: method(
+      {},
+      t.void,
+      "Stops a drag of this widget, if one runs: its target hears it leave, and DragEnd says it was not dropped.",
+      { fluent: true },
+    ),
     tabIndex: method(
       { value: t.num },
       t.void,
@@ -737,6 +805,22 @@ export const Widget = defineClass("Widget", {
     Link: event(
       { e: t.value(WidgetLinkEvent) },
       "Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.",
+    ),
+    DragStart: event(
+      { e: t.value(DragStartSample) },
+      "A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.",
+    ),
+    DragOver: event(
+      { e: t.value(DragOverSample) },
+      'A dragged widget is over this one (it allows drops): e.state is "enter", "over" or "leave".',
+    ),
+    Drop: event(
+      { e: t.value(DropSample) },
+      "Something was dropped on the widget (it allows drops): e.data is what a dragged widget carried (e.dragSource is the widget), or e.paths the files from Filer; e.x and e.y say where.",
+    ),
+    DragEnd: event(
+      { e: t.value(DragEndSample) },
+      "A drag of the widget ended: e.dropped says whether something took it, e.target what.",
     ),
     Click: event(
       { e: t.value(PressSample) },

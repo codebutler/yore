@@ -21,9 +21,7 @@ import {
   type TypeRef,
 } from "../../sdk/wren/language/types.ts";
 import { FORM_OBJECT, handlerName } from "../../sdk/wren/runtime/code-model.ts";
-import { controlClass, menuClass, wrenchClasses } from "../../sdk/wren/runtime/object-model.ts";
-import { WRENCH_DESCRIPTORS } from "../../sdk/wren/runtime/model/index.ts";
-import { bindingLangClass } from "../../sdk/wren/language/library.ts";
+import { controlClass, menuClass } from "../../sdk/wren/runtime/object-model.ts";
 import {
   FORM_EVENTS,
   eventObjects,
@@ -128,22 +126,6 @@ export function wrenchRenameRule(
   return null;
 }
 
-/** Wrench's run-time classes, from the binding descriptors the prelude
- *  emits and the runtime dispatches (model/*.ts, each control's class):
- *  the Event family. Inheritance, typed properties and constructors come
- *  with them.
- *  Help documents the ones a program names (not Control's bases). */
-export function wrenchLangClasses(): LangClass[] {
-  const documented = new Set(wrenchClasses().map((c) => c.name));
-  return WRENCH_DESCRIPTORS.map((desc) => ({
-    ...bindingLangClass(desc, null, "model"),
-    ...(documented.has(desc.name)
-      ? { help: { wrenClass: desc.name, objectModel: WRENCH_OBJECT_MODEL } }
-      : { help: undefined }),
-    library: "Wrench object model",
-  }));
-}
-
 /** `Forms`: each form of the project by its class name. */
 function formsClass(project: ProjectDoc): LangClass {
   return {
@@ -180,8 +162,8 @@ function formDefinition(project: ProjectDoc, formId: string): Definition {
 }
 
 /** What a handler's `e` is: a control's event is its widget's sample (a
- *  PressSample, a KeySample …), the form's its window's and a menu item's
- *  Click its Menu's MenuClickEvent; a drag is Wrench's DragEvent.
+ *  PressSample, a KeySample, a DropSample …), the form's its window's and a
+ *  menu item's Click its Menu's MenuClickEvent.
  *  Form_Load(arg) gets showDialog's argument and Form_Unload nothing, so
  *  neither is typed. */
 export function eventClass(
@@ -190,7 +172,6 @@ export function eventClass(
   sample: string | null,
 ): string | null {
   if (sample) return sample;
-  if (event.startsWith("Drag") || event === "Drop") return "DragEvent";
   return object === "menu" ? "MenuClickEvent" : null;
 }
 
@@ -293,7 +274,6 @@ export function formRunMembers(): LangMember[] {
 /** A Wrench project's LanguageProvider, over its current state (read on
  *  every query). */
 export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvider {
-  const classes = wrenchLangClasses();
   // A control's description builds its whole object-model page: once per
   // control name and type, not once per query.
   const descriptions = new Map<string, string>();
@@ -312,7 +292,7 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
         ...p.modules.map((m) => ({ id: m.id, source: m.code, label: m.name })),
       ];
     },
-    classes: () => [...classes, formsClass(project())],
+    classes: () => [formsClass(project())],
     // A form's controls and menu items are members of its class (the run
     // class's getters), so `this.names`, bare `names` inside the form and
     // `Forms.Book.names` resolve through the form — and only that form's.

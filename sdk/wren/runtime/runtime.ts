@@ -23,20 +23,16 @@
 //           turn. MouseMove, Paint and Resize COALESCE: while one is queued,
 //           a newer one only updates it (and a Timer's tick waits once). Setting a property from
 //           code raises nothing (M1.2): events come from the user.
-//   drags   (F17) a Draggable control drags once it is pressed and moved a
-//           few pixels (the form's pointer reports, not the kernel's
-//           captured drag: capture takes a ListBox row's own click away).
-//           It carries data: the dragged control, or what its DragStart
-//           puts in e.data. The innermost control under the pointer whose
-//           AllowDrop is on — else the form, if its own is — hears DragOver
-//           enter / over / leave and takes the drop by calling e.accept()
-//           (with no DragOver, AllowDrop alone takes it); the one under the
-//           release hears Drop; the source then hears DragEnd. The data,
-//           the acceptances and whether a Drop ran live on the Wren side
-//           (WrenchDrag_). No
-//           Mouse* event runs meanwhile, and only the source's own form is a
-//           target. Files from Filer dropped on an AllowDrop control or form
-//           raise Drop with e.paths (also its data).
+//   drags   (F17) the toolkit's drag and drop (Widget.draggable, allowDrop,
+//           dropFilter): a control's DragStart / DragOver / Drop / DragEnd
+//           route like any control event, the form's DragOver and Drop are
+//           its window's. DragStart's e.preventDefault() cancels the drag
+//           (the widget's cancelDrag) after the handler; DragOver's "over"
+//           moves coalesce per enter; a Drop's data is read when its
+//           handler runs, so a queued DragStart that set it is seen. No
+//           Mouse* event runs while a drag does. Files from Filer dropped on
+//           a control or form whose AllowDrop takes files raise Drop with
+//           e.paths.
 //   modal   showDialog(arg) runs a message loop in the calling handler: while it
 //           waits (wrench.modalWait) every event is handed to it instead of
 //           the chain, which is blocked behind that handler. The modal form's
@@ -143,10 +139,8 @@ import {
   type EventRoute,
   closeFormSource,
   runClassName,
-  formArg,
   type ObjectRef,
   preludeForms,
-  type DragArg,
   preludeSource,
   startSource,
   type BootForm,
@@ -168,17 +162,7 @@ import { Form } from "../../gui/form.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
-import {
-  dragBeginSteps,
-  dragEndSteps,
-  dragMoveSteps,
-  dragSourceOf,
-  dropTargetOf,
-  ghostOrigin,
-  pastThreshold,
-  pointerDragAction,
-  type DragStep,
-} from "./drag-session.ts";
+import { dragging, swallowsClick } from "../../gui/internal/drag-drop.ts";
 import { type ControlSpec, type FormDoc, type FormSpec, type MenuItemSpec } from "./form-model.ts";
 import {
   STARTUP_MAIN,
@@ -413,25 +397,6 @@ interface RunForm {
   menus: FormMenus | null;
 }
 
-/** A control being dragged (F17). One at a time, on the source's form. */
-interface DragSession {
-  readonly form: RunForm;
-  readonly source: RunControl;
-  /** One per drag: the Wren side keys the drag's data and refusals by it. */
-  readonly serial: number;
-  /** Where in the source the pointer held it, so the outline keeps its place. */
-  readonly grab: { x: number; y: number };
-  readonly size: { width: number; height: number };
-  /** The page point the pointer is at. */
-  at: { x: number; y: number };
-  /** What it is over: a control id, "" = the form, null = nothing that
-   *  takes drops. */
-  target: string | null;
-  /** The target takes it: it has no DragOver handler (AllowDrop said
-   *  yes), or its DragOver called e.accept(). */
-  accepted: boolean;
-}
-
 /** An entry for a waiting dialog (the prelude's dispatch_): [form, kind,
  *  …] — "event" (eventTuple), "menu" [item, method], "close" (a window's
  *  close button), "block" [op, id, json], "host" [step]. */
@@ -510,14 +475,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const modals: ModalLoop[] = [];
   /** The coalescing key of a queued modal entry. */
   const modalKeys = new WeakMap<ModalEvent, string>();
-  /** The control being dragged, if any. */
-  let drag: DragSession | null = null;
-  /** The form whose press just ended a drag: the Click that same release
-   *  raises (on the source, or on the form under both ends) is the drop's. */
-  let swallowClicks: RunForm | null = null;
-  /** A press on a Draggable control that has not moved far enough yet. */
-  let pressed: { form: RunForm; source: RunControl; at: { x: number; y: number } } | null = null;
-  let dragSerial = 0;
+  /** DragStarts whose handler may call e.preventDefault(): serial → the
+   *  control whose drag it would cancel. */
+  const dragStarts = new Map<number, RunControl>();
+  /** Bumped on every DragOver enter/leave, so "over" moves coalesce only
+   *  among themselves. */
+  let overSerial = 0;
   /** The form whose event is being dispatched (a runtime error's sheet). */
   let current: RunForm | null = null;
   // Edit and Continue: the code each form and module runs (moves forward
@@ -563,7 +526,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     formLifetimes.clear();
     blocks.clear();
     for (const m of modals.splice(0)) m.finish();
-    drag = null;
+    dragStarts.clear();
     vm?.dispose();
     vm = null;
     for (const f of forms.values()) {
@@ -631,7 +594,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       },
     })
       .setBodySize(f.doc.form.width, f.doc.form.height)
-      .pageSetup(page);
+      .pageSetup(page)
+      .allowDrop(f.form.allowDrop)
+      // The form's own drop events are its window's. They come from the
+      // toolkit, not a generated host, so the dragged widget is wrapped as
+      // its handle here, as a control's event has it.
+      .onDragOver((e) => dragEvent(f, null, "DragOver", { e: withHandle(e) }))
+      .onDrop((e) => dragEvent(f, null, "Drop", { e: withHandle(e) }));
     f.host = host;
     return host;
   }
@@ -715,11 +684,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   function dropWindow(f: RunForm): void {
-    // A drag on a form that goes away just stops (no Drop, no DragEnd).
-    if (drag?.form === f) {
-      f.view?.setDragGhost(null);
-      drag = null;
-    }
     const win = f.win;
     if (!win) return;
     f.win = null;
@@ -1191,7 +1155,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const methods: Record<string, (arg: string) => unknown> = {
     // A held key's KeyDown handler called preventDefault().
     "wrench.prevent": json((serial: unknown) => {
-      if (typeof serial === "number") prevented.add(serial);
+      if (typeof serial !== "number") return null;
+      // A DragStart's handler stopped its drag.
+      const started = dragStarts.get(serial);
+      if (started) started.instance.widget.cancelDrag();
+      else prevented.add(serial);
       return null;
     }),
     // A dialog's loop reached host work queued behind its events.
@@ -1201,10 +1169,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       step?.();
       return null;
     }),
-    "wrench.dragCancel": json((serial: unknown) => dragAnswer(serial, "cancel")),
-    "wrench.dragAccept": json((serial: unknown, accepted: unknown) =>
-      dragAnswer(serial, "accept", accepted),
-    ),
     "wrench.form": json((id: string, what: string, arg: unknown) => formStep(id, what, arg)),
     // A designed control's widget, as its handle ref (a form's getter).
     // A designed control's widget, or menu item's Menu, as its handle ref
@@ -1366,6 +1330,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     /** Coalesce with an equal key still queued (DragOver's "over" moves,
      *  keyed per enter so an enter/leave never merges with them). */
     coalesceKey?: string,
+    /** The data as it is when the handler runs (a Drop's). */
+    refresh?: () => EventData,
   ): void {
     const route = routeOf(f, from, event);
     dbg(
@@ -1379,7 +1345,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (!route || state !== "running" || !f.view) return;
     const what = route.method ?? `${from ? nameOf(from) : FORM_OBJECT}.on${event}`;
     const key = coalesceKey ?? `${f.id}:${from?.spec.id ?? ""}:${event}`;
-    send(f, route, what, data, coalesceKey !== undefined || COALESCE.has(event) ? key : undefined);
+    send(
+      f,
+      route,
+      what,
+      data,
+      coalesceKey !== undefined || COALESCE.has(event) ? key : undefined,
+      refresh,
+    );
   }
 
   /** Run `route`'s handler on form `f` with `data`: next in the queue, or in
@@ -1391,6 +1364,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     what: string,
     data: EventData,
     coalesceKey?: string,
+    refresh?: () => EventData,
   ): void {
     const key = coalesceKey ?? "";
     const coalesce = coalesceKey !== undefined;
@@ -1408,7 +1382,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     enqueue(async () => {
       if (state !== "running" || !f.view) return;
-      let now = data;
+      let now = refresh?.() ?? data;
       if (coalesce) {
         now = coalesced.get(key) ?? data;
         coalesced.delete(key);
@@ -1471,9 +1445,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       dbg("input", f.form.name, id || "(form)", input);
     const c = id === "" ? null : (f.view?.controls.get(id) ?? null);
     switch (input.type) {
-      case "files":
-        dropFiles(f, id, input);
-        return;
       case "focus":
         if (!c) return;
         if (input.focused) f.focusedId = c.spec.id;
@@ -1490,8 +1461,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return;
       case "pointer": {
         f.pointer = formPoint(f, id, input.x, input.y);
-        if (pointerDuringDrag(f, input)) return;
-        if (pressToDrag(f, c, input)) return;
+        // A drag's pointer is the drag's, not a Mouse event.
+        if (dragging()) return;
         let serial: number | undefined;
         if (input.phase === "down") {
           presses.delete(id);
@@ -1529,227 +1500,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return;
       }
       case "click":
-        if (swallowClicks !== f) fire(f, null, "Click", clickData(f, "Click"));
+        if (!swallowsClick()) fire(f, null, "Click", clickData(f, "Click"));
         return;
       case "dblclick":
-        if (swallowClicks !== f) fire(f, null, "DoubleClick", clickData(f, "DoubleClick"));
+        if (!swallowsClick()) fire(f, null, "DoubleClick", clickData(f, "DoubleClick"));
         return;
     }
-  }
-
-  // ── Drag and drop (F17) ──────────────────────────────────────────────────
-  // drag-session.ts says which events each step raises; this keeps the one
-  // live drag, the outline, and the event queue. What the drag carries, and
-  // which targets refused it, live on the Wren side (WrenchDrag_).
-  /** The control a drag step lands on; null for the form. */
-  function controlOf(f: RunForm, target: string): RunControl | null {
-    return target === "" ? null : (f.view?.controls.get(target) ?? null);
-  }
-  function targetArg(f: RunForm, target: string) {
-    const c = controlOf(f, target);
-    return c ? widgetRef(c) : formArg(f.id);
-  }
-
-  /** Bumped on every enter/leave, so "over" moves coalesce only among themselves. */
-  let overSerial = 0;
-
-  function dragArg(
-    s: DragSession,
-    kind: DragArg["drag_"],
-    on: string | null,
-    state?: DragArg["state"],
-  ): DragArg {
-    const at = s.form.view?.localPoint(on ?? s.source.spec.id, s.at.x, s.at.y) ?? { x: 0, y: 0 };
-    return {
-      drag_: kind,
-      serial: s.serial,
-      source: widgetRef(s.source),
-      target: on === null ? null : targetArg(s.form, on),
-      x: at.x,
-      y: at.y,
-      ...(state ? { state } : {}),
-    };
-  }
-
-  function raiseSteps(s: DragSession, steps: readonly DragStep[]): void {
-    for (const step of steps) {
-      const on = controlOf(s.form, step.target);
-      const object = on ? on.spec.id : FORM_OBJECT;
-      if (step.event === "Drop") {
-        fire(s.form, on, "Drop", dragArg(s, "drop", step.target));
-        continue;
-      }
-      if (step.state !== "over") overSerial++;
-      fire(
-        s.form,
-        on,
-        "DragOver",
-        dragArg(s, "over", step.target, step.state),
-        step.state === "over" ? `${s.form.id}:${object}:DragOver:${overSerial}` : undefined,
-      );
-    }
-  }
-
-  function showGhost(s: DragSession): void {
-    s.form.view?.setDragGhost({
-      ...ghostOrigin(s.at, s.grab),
-      ...s.size,
-      over: s.target !== null && s.accepted ? "target" : "none",
-    });
-  }
-
-  /** Whether a target takes a drag before its DragOver has answered: only
-   *  when it has no DragOver to ask. */
-  function takesUnasked(f: RunForm, target: string | null): boolean {
-    return target !== null && !routeOf(f, controlOf(f, target), "DragOver");
-  }
-
-  /** The drop target under a page point on the form. */
-  function targetAt(f: RunForm, at: { x: number; y: number }): string | null {
-    const view = f.view;
-    if (!view) return null;
-    return dropTargetOf(view.pointChain(at.x, at.y), (id) =>
-      id === "" ? f.form.allowDrop : view.controls.get(id)?.instance.get("allowDrop") === true,
-    );
-  }
-
-  /** A press on a Draggable control (or inside one) arms a drag; moving it
-   *  far enough with the button held starts it. Returns true when the report
-   *  started one (it is then no MouseMove). */
-  function pressToDrag(
-    f: RunForm,
-    c: RunControl | null,
-    input: Extract<RunInput, { type: "pointer" }>,
-  ): boolean {
-    const view = f.view;
-    const at = { x: input.clientX, y: input.clientY };
-    if (input.phase === "down") {
-      const id =
-        c && view && input.button === 0
-          ? dragSourceOf(c.spec.id, view.parentOf, (candidate) => {
-              const control = view.controls.get(candidate);
-              return (
-                !!control && control.instance.get("draggable") === true && activatable(control)
-              );
-            })
-          : null;
-      pressed = id ? { form: f, source: view!.controls.get(id)!, at } : null;
-      return false;
-    }
-    if (!pressed || pressed.form !== f) return false;
-    if (input.phase === "up" || input.buttons === 0) {
-      pressed = null;
-      return false;
-    }
-    if (!pastThreshold(pressed.at, at)) return false;
-    const { source } = pressed;
-    pressed = null;
-    beginDrag(f, source, at);
-    return true;
-  }
-
-  function beginDrag(f: RunForm, c: RunControl, at: { x: number; y: number }): void {
-    if (drag) endDrag(false);
-    const view = f.view;
-    if (!view || !f.win || state !== "running") return;
-    const box = view.bounds(c.spec.id);
-    const s: DragSession = {
-      form: f,
-      source: c,
-      serial: ++dragSerial,
-      grab: box ? { x: at.x - box.left, y: at.y - box.top } : { x: 0, y: 0 },
-      size: { width: box?.width ?? c.rect.width, height: box?.height ?? c.rect.height },
-      at,
-      target: targetAt(f, at),
-      accepted: false,
-    };
-    s.accepted = takesUnasked(f, s.target);
-    drag = s;
-    dbg("drag begin", c.spec.name, s.serial);
-    fire(f, c, "DragStart", dragArg(s, "start", null));
-    showGhost(s);
-    raiseSteps(s, dragBeginSteps(s.target));
-  }
-
-  function moveDrag(at: { x: number; y: number }): void {
-    const s = drag;
-    if (!s) return;
-    s.at = at;
-    const target = targetAt(s.form, at);
-    const steps = dragMoveSteps(s.target, target);
-    // A new target has not said yet whether it takes it.
-    if (target !== s.target) s.accepted = takesUnasked(s.form, target);
-    s.target = target;
-    showGhost(s);
-    raiseSteps(s, steps);
-  }
-
-  /** Drop it where it is, or stop without a drop; the source hears DragEnd
-   *  either way. */
-  function endDrag(drop: boolean): void {
-    const s = drag;
-    if (!s) return;
-    drag = null;
-    s.form.view?.setDragGhost(null);
-    dbg("drag end", s.source.spec.name, drop ? `drop on ${s.target ?? "(nothing)"}` : "cancel");
-    raiseSteps(s, dragEndSteps(s.target, drop));
-    fire(s.form, s.source, "DragEnd", dragArg(s, "end", null));
-  }
-
-  /** The Wren side's answers: DragStart's preventDefault(), DragOver's
-   *  accept(). */
-  function dragAnswer(serial: unknown, what: "cancel" | "accept", accepted?: unknown): null {
-    const s = drag;
-    if (!s || s.serial !== serial) return null;
-    if (what === "cancel") endDrag(false);
-    else {
-      s.accepted = accepted !== false;
-      showGhost(s);
-    }
-    return null;
-  }
-
-  /** The release that ended a drag raises a click (on the source, or on the
-   *  form when it was pressed and let go over different controls): it is
-   *  part of the drag, not a Click. */
-  function swallowReleaseClick(f: RunForm): void {
-    swallowClicks = f;
-    later(0, () => {
-      if (swallowClicks === f) swallowClicks = null;
-    });
-  }
-
-  /** A pointer report while a drag runs: it moves or ends the drag, and is no
-   *  Mouse* event. Returns false when no drag is running. */
-  function pointerDuringDrag(f: RunForm, input: Extract<RunInput, { type: "pointer" }>): boolean {
-    const s = drag;
-    if (!s) return false;
-    if (s.form !== f) return true;
-    const action = pointerDragAction(input.phase, input.buttons);
-    if (action === "move" || action === "drop") moveDrag({ x: input.clientX, y: input.clientY });
-    // Always offered: the Wren side runs the queued DragOver first and skips
-    // the Drop when it did not accept — so a release that beats DragOver's
-    // answer back here loses nothing. (`accepted` is only the outline.)
-    if (action === "drop") endDrag(true);
-    else if (action === "cancel") endDrag(false);
-    if (input.phase === "up") swallowReleaseClick(f);
-    return true;
-  }
-
-  /** Files from Filer dropped on an AllowDrop control or form: Drop, with
-   *  their paths as the data and no source. */
-  function dropFiles(f: RunForm, id: string, input: Extract<RunInput, { type: "files" }>): void {
-    const at = f.view?.localPoint(id, input.clientX, input.clientY) ?? { x: 0, y: 0 };
-    const arg: DragArg = {
-      drag_: "drop",
-      serial: ++dragSerial,
-      source: null,
-      target: targetArg(f, id),
-      x: at.x,
-      y: at.y,
-      paths: [...input.paths],
-    };
-    fire(f, controlOf(f, id), "Drop", arg);
   }
 
   /** A point on control `id` ("" = the form) in the form's coordinates. */
@@ -1892,6 +1648,53 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  generated adapter so the handler's `e` is what a block gets. Keys, the
    *  pointer and the focus come through the run view instead (onInput). */
   const wired = new WeakSet<RunControl>();
+  /** A drag sample with its dragged widget as the handle a generated
+   *  host passes (what eventWire and a Drop's refresh read). */
+  function withHandle<E extends { readonly dragSource: Widget | null }>(e: E) {
+    return { ...e, dragSource: e.dragSource ? wrapWidget.wrap(e.dragSource) : null };
+  }
+
+  /** A drag event on control `c` (null: the form itself): DragStart carries
+   *  a serial its preventDefault() cancels the drag by; DragOver's "over"
+   *  moves coalesce per enter; a Drop's data is read when it runs. */
+  function dragEvent(
+    f: RunForm,
+    c: RunControl | null,
+    name: string,
+    args: Record<string, unknown>,
+  ): void {
+    const data = (now: Record<string, unknown> = args, extra: { serial?: number } = {}) =>
+      c ? sampleData(c, name, now, extra) : formSample(f, name, now, extra);
+    if (name === "DragStart" && c) {
+      const serial = ++eventSerial;
+      dragStarts.set(serial, c);
+      fire(f, c, name, data(args, { serial }));
+      return;
+    }
+    if (name === "DragEnd" && c)
+      for (const [serial, from] of dragStarts) if (from === c) dragStarts.delete(serial);
+    if (name === "DragOver") {
+      const state = (args["e"] as { state?: string } | undefined)?.state;
+      if (state !== "over") overSerial++;
+      const key = `${f.id}:${c ? c.spec.id : FORM_OBJECT}:DragOver:${overSerial}`;
+      fire(f, c, name, data(), state === "over" ? key : undefined);
+      return;
+    }
+    if (name === "Drop") {
+      // What the drag carries when the Drop runs: a DragStart handler queued
+      // before it has set it by then.
+      // (The generated host has already wrapped dragSource as its handle.)
+      const e = args["e"] as
+        | { dragSource?: Parameters<typeof wrapWidget.unwrap>[0] | null }
+        | undefined;
+      const source = e?.dragSource ? wrapWidget.unwrap(e.dragSource) : null;
+      const fresh = () => data(source ? { e: { ...e, data: source.getDragData() } } : args);
+      fire(f, c, name, fresh(), undefined, fresh);
+      return;
+    }
+    fire(f, c, name, data());
+  }
+
   function wireControl(c: RunControl): void {
     if (wired.has(c)) return;
     wired.add(c);
@@ -1902,9 +1705,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         const f = formOfControl.get(c.spec.id);
         if (!f?.view?.controls.get(c.spec.id)) return;
         const click = name === "Click" || name === "DoubleClick";
-        // The release that ended a drag is part of the drag, not a Click.
-        if (click && (swallowClicks === f || drag?.source === c)) return;
         const press = click ? presses.get(c.spec.id) : undefined;
+        if (name.startsWith("Drag") || name === "Drop") {
+          dragEvent(f, c, name, args);
+          return;
+        }
         fire(f, c, name, sampleData(c, name, args, press === undefined ? {} : { press }));
       });
     }

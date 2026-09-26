@@ -285,7 +285,7 @@ describe("Properties window signals", () => {
     store.selectObject("*multi");
     expect(store.selection.get()).toHaveLength(2);
     // (Name) dropped for multi; AllowDrop is the first row alphabetically (F17).
-    expect(store.sections.get()[0]?.specs?.[0]?.label).toBe("AllowDrop");
+    expect(store.sections.get()[0]?.specs?.[0]?.label).toBe("Allow Drop");
     store.selectObject(a!);
     expect(store.selection.get()).toEqual([a]);
     expect(store.selectedObject.get()).toBe(a);
@@ -798,7 +798,7 @@ describe("named history steps", () => {
     expect(store.history.timeline().steps.map((s) => s.label)).toEqual([
       "Add listBox1",
       "Draggable → True",
-      "AllowDrop → True",
+      "Allow Drop → True",
       "AllowDrop → True",
     ]);
     expect(store.doc.get().form.allowDrop).toBe(true);

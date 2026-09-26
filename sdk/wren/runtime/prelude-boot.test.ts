@@ -44,7 +44,7 @@ test("the prelude compiles with the stdlib, with zero errors", async () => {
     library: library(),
     onError: (type, module, line, message) => errors.push(`${type} ${module}:${line} ${message}`),
   });
-  expect(await vm.interpret("System.print([Event, DragEvent])")).toBe(0);
+  expect(await vm.interpret("System.print(WrenchHost_)")).toBe(0);
   expect(errors).toEqual([]);
   vm.dispose();
 }, 15_000);

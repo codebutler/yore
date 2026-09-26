@@ -200,7 +200,7 @@ const PLACEMENT: readonly WrenchRow[] = [
   },
 ];
 
-/** A control the user works (it has events): Tab order and drag and drop. */
+/** A control the user works (it has events): its Tab order. */
 const INTERACTIVE: readonly WrenchRow[] = [
   {
     spec: {
@@ -210,26 +210,6 @@ const INTERACTIVE: readonly WrenchRow[] = [
       min: 0,
       description: "The control's position in the form's Tab order.",
     },
-  },
-  {
-    spec: {
-      key: "draggable",
-      label: "Draggable",
-      kind: "boolean",
-      description:
-        "Whether the user can drag the control at run time: press and move it. DragStart lets code say what the drag carries (e.data); DragEnd says where it went.",
-    },
-    default: false,
-  },
-  {
-    spec: {
-      key: "allowDrop",
-      label: "AllowDrop",
-      kind: "boolean",
-      description:
-        "Whether things can be dropped on the control at run time: dragged controls (DragOver, then Drop) and files from Filer (Drop, with e.paths).",
-    },
-    default: false,
   },
 ];
 
@@ -271,33 +251,13 @@ const LABEL: readonly WrenchRow[] = [
   },
 ];
 
-/** The drag and drop events, routed by the runtime (F17). */
-const DRAG_EVENTS: readonly EventSpec[] = [
-  {
-    name: "DragStart",
-    params: ["e"],
-    description:
-      "The user started dragging the control (Draggable). Set e.data to what the drag carries; e.preventDefault() stops it.",
-  },
-  {
-    name: "DragOver",
-    params: ["e"],
-    description:
-      'A drag is over the control (AllowDrop). e.state is "enter", "over" or "leave"; call e.accept() to take the drop here.',
-  },
-  {
-    name: "Drop",
-    params: ["e"],
-    description:
-      "Something was dropped on the control (AllowDrop): e.data is what the drag carried, or e.paths the files from Filer; e.x and e.y say where.",
-  },
-  {
-    name: "DragEnd",
-    params: ["e"],
-    description:
-      "A drag of the control ended. e.dropped says whether something took it, e.target what.",
-  },
-];
+/** Rows the designer keeps but does not apply: what they do is run-time
+ *  behaviour. */
+const RUN_ONLY: ReadonlySet<string> = new Set(["visible", "draggable", "allowDrop", "dropFilter"]);
+
+/** Every widget's drag and drop events (the toolkit's drag slice): they do
+ *  not make a control one the user works with the keyboard. */
+const DRAG_EVENTS: ReadonlySet<string> = new Set(["DragStart", "DragOver", "Drop", "DragEnd"]);
 
 /** The input events the run view routes itself (keys, the pointer, the
  *  focus): Wrench decides which keys to hold and when a press is a drag. */
@@ -314,7 +274,8 @@ export const ROUTED_EVENTS: ReadonlySet<string> = new Set([
 function wrenchRows(design: DesignerControl): readonly WrenchRow[] {
   return [
     ...PLACEMENT,
-    ...(design.events.length ? INTERACTIVE : []),
+    // Every widget can be dragged; one with other events takes the focus.
+    ...(design.events.some((e) => !DRAG_EVENTS.has(e.name)) ? INTERACTIVE : []),
     ...(design.widget === "Button" ? BUTTON : []),
     ...(design.widget === "Label" ? LABEL : []),
   ];
@@ -431,17 +392,14 @@ export function widgetControlType(design: DesignerControl): ControlType {
   const props = [...own.map((r) => r.spec), ...design.rows.map(rowSpec)].sort((a, b) =>
     a.label.localeCompare(b.label),
   );
-  const events: EventSpec[] = [
-    ...design.events.map((e) => ({
-      name: e.name,
-      // A new handler's stub declares `e` when the event carries something
-      // a handler reads (a key, the pointer, a value); a click's press is
-      // rarely wanted, so button1_Click() stays bare.
-      params: e.sample !== "PressSample" && sampleCarries(e.sample) ? ["e"] : [],
-      description: e.description,
-    })),
-    ...(design.events.length ? DRAG_EVENTS : []),
-  ];
+  const events: EventSpec[] = design.events.map((e) => ({
+    name: e.name,
+    // A new handler's stub declares `e` when the event carries something
+    // a handler reads (a key, the pointer, a value); a click's press is
+    // rarely wanted, so button1_Click() stays bare.
+    params: e.sample !== "PressSample" && sampleCarries(e.sample) ? ["e"] : [],
+    description: e.description,
+  }));
   const kindOf = new Map(props.map((p) => [p.key, p.kind]));
   const ownKeys = new Set(own.map((r) => r.spec.key));
   const defaultProps = (name: string): Record<string, PropValue> => {
@@ -491,8 +449,9 @@ export function widgetControlType(design: DesignerControl): ControlType {
     };
     const put = (key: string, value: PropValue) => {
       const row = rows.get(key);
-      // The designer always shows a control; Visible is for run time.
-      if (mode === "design" && key === "visible") values[key] = value;
+      // The designer always shows a control, and never drags or takes drops:
+      // Visible, Draggable and AllowDrop are for run time.
+      if (mode === "design" && RUN_ONLY.has(key)) values[key] = value;
       else if (widget instanceof Label && key === "useMnemonic") {
         values[key] = value;
         labelText(labelRaw ?? widget.getText());

@@ -58,7 +58,7 @@ describe("prelude source", () => {
     // and a form's and a control's events are their widget's samples.
     expect(src).not.toMatch(/^class Form /m);
     expect(src).not.toMatch(/^class (KeyEvent|MouseEvent) /m);
-    expect(src).toContain("class DragEvent is Event {");
+    expect(src).not.toMatch(/^class (Event|DragEvent) /m);
     // Each form by name: `Forms.Form1`.
     expect(src).toContain('class Forms {\n  static Form1 { WrenchForms_.byId_("f_1") }\n}');
   });
@@ -103,24 +103,20 @@ describe("prelude source", () => {
       0,
       { type: "Click" },
     ]);
-    // F17: a drag event is a map the dispatcher turns into a DragEvent.
+    // F17: a drop is its widget's DropSample, built from its fields.
     const list: ObjectRef = { __ref: ["ListBox", "h_2"] };
     expect(
       eventSource(
         "f_1",
         { method: "listBox1_Drop", arity: 1 },
         {
-          drag_: "drop",
-          serial: 1,
-          source: BUTTON,
-          target: list,
-          x: 3,
-          y: 4,
-          paths: ["/a", "/b"],
+          type: "Drop",
+          sample_: "DropSample",
+          fields_: { x: 3, y: 4, dragSource: BUTTON, data: null, paths: ["/a"], source: list },
         },
       ),
     ).toBe(
-      'WrenchHost_.run_("f_1", "listBox1_Drop", 1, {"drag_": "drop", "serial": 1, "source": {"__ref": ["Button", "h_1"]}, "target": {"__ref": ["ListBox", "h_2"]}, "x": 3, "y": 4, "paths": ["/a", "/b"]})',
+      'WrenchHost_.run_("f_1", "listBox1_Drop", 1, {"type": "Drop", "sample_": "DropSample", "fields_": {"x": 3, "y": 4, "dragSource": {"__ref": ["Button", "h_1"]}, "data": null, "paths": ["/a"], "source": {"__ref": ["ListBox", "h_2"]}}})',
     );
     expect(startSource({ form: "f_2" })).toBe('WrenchForms_.byId_("f_2").show()');
     expect(startSource("main")).toBe("Main.run()");

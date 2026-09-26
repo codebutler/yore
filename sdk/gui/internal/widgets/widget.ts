@@ -35,6 +35,19 @@ import { WidgetNode } from "../../widget-kernel.ts";
 import type { ReorderableOpts } from "../../drag-reorder.ts";
 import { Sizing, type AxisSizing } from "../../sizing.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
+import {
+  cancelDragOf,
+  forgetDragWidget,
+  onDragHandler,
+  pressOnDraggable,
+  setDropTarget,
+  swallowsClick,
+  type DragEndSample,
+  type DragOverSample,
+  type DragStartSample,
+  type DropSample,
+} from "../drag-drop.ts";
+import type { DropFilter } from "../drag-rules.ts";
 
 type PressEvent = Extract<WidgetEvent, { type: "press" }>;
 /** A click: where it happened (x, y), the widget's bounds, and the modifier keys held. */
@@ -2189,6 +2202,155 @@ export class Widget extends WidgetNode {
     return this.#tag;
   }
 
+  #draggable = false;
+  #dragWired = false;
+  #dragForgotten = false;
+  #dragData: JsonValue = null;
+  #dropFilter: DropFilter = "any";
+  #allowDrop = false;
+
+  /**
+   * Lets the user drag the widget: press it and move. DragStart says it has
+   * begun, the widgets that allow drops hear DragOver and Drop, and DragEnd
+   * says where it went.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Label
+   * var card = Label.new("Drag me").draggable(true).dragData("card 7")
+   * System.print([card.draggable, card.dragData]) //> [true, card 7]
+   * ```
+   *
+   * @wren-design
+   */
+  draggable(on = true): this {
+    this.#draggable = on;
+    if (on && !this.#dragWired) {
+      this.#dragWired = true;
+      this.onPointerEvent((event) => {
+        if (this.#draggable && this.isEnabled()) pressOnDraggable(this, event);
+      });
+      this.#forgetDragOnDispose();
+    }
+    return this;
+  }
+
+  /** Whether the user can drag the widget. */
+  isDraggable(): boolean {
+    return this.#draggable;
+  }
+
+  /**
+   * Sets what a drag of the widget carries (any value; null: nothing but the
+   * widget itself, which a drop sees as e.dragSource). Set it before the
+   * drag, or in DragStart.
+   */
+  dragData(value: JsonValue): this {
+    this.#dragData = value;
+    return this;
+  }
+
+  /** What a drag of the widget carries. */
+  getDragData(): JsonValue {
+    return this.#dragData;
+  }
+
+  /**
+   * Lets things be dropped on the widget: dragged widgets and files from
+   * Filer, as its dropFilter says. It hears DragOver while a widget's drag is
+   * over it, and Drop when one lands.
+   *
+   * @wren-design
+   */
+  allowDrop(on = true): this {
+    this.#allowDrop = on;
+    setDropTarget(this, on ? this.#dropFilter : null);
+    if (on) this.#forgetDragOnDispose();
+    return this;
+  }
+
+  /** Drops the widget from the drag session (its handlers, its target
+   *  entry, a drag of it) when it is disposed — registered once. */
+  #forgetDragOnDispose(): void {
+    if (this.#dragForgotten) return;
+    this.#dragForgotten = true;
+    this.own(() => forgetDragWidget(this));
+  }
+
+  /** Whether things can be dropped on the widget. */
+  isAllowDrop(): boolean {
+    return this.#allowDrop;
+  }
+
+  /**
+   * Sets what the widget takes when it allows drops: "any", "widgets" (a
+   * dragged widget) or "files" (from Filer or the desktop).
+   *
+   * @wren-design
+   */
+  dropFilter(value: DropFilter): this {
+    this.#dropFilter = value;
+    if (this.#allowDrop) setDropTarget(this, value);
+    return this;
+  }
+
+  /** What the widget takes when it allows drops. */
+  getDropFilter(): DropFilter {
+    return this.#dropFilter;
+  }
+
+  /** Stops a drag of this widget, if one runs: its target hears it leave, and
+   *  DragEnd says it was not dropped. */
+  cancelDrag(): this {
+    cancelDragOf(this);
+    return this;
+  }
+
+  /**
+   * A drag of the widget began (it was pressed and moved). Set its dragData
+   * here; e.preventDefault() stops the drag.
+   *
+   * @wren-design
+   */
+  onDragStart(handler: (e: DragStartSample) => void): this {
+    onDragHandler(this, "start", handler);
+    return this;
+  }
+
+  /**
+   * A dragged widget is over this one (it allows drops): e.state is "enter",
+   * "over" or "leave".
+   *
+   * @wren-design
+   */
+  onDragOver(handler: (e: DragOverSample) => void): this {
+    onDragHandler(this, "over", handler);
+    return this;
+  }
+
+  /**
+   * Something was dropped on the widget (it allows drops): e.data is what a
+   * dragged widget carried (e.dragSource is the widget), or e.paths the files
+   * from Filer; e.x and e.y say where.
+   *
+   * @wren-design
+   */
+  onDrop(handler: (e: DropSample) => void): this {
+    onDragHandler(this, "drop", handler);
+    return this;
+  }
+
+  /**
+   * A drag of the widget ended: e.dropped says whether something took it,
+   * e.target what.
+   *
+   * @wren-design
+   */
+  onDragEnd(handler: (e: DragEndSample) => void): this {
+    onDragHandler(this, "end", handler);
+    return this;
+  }
+
   /** Sets the widget's place in the Tab order; -1 takes it out. */
   tabIndex(value: number): this {
     return this.semantics({ tabIndex: value, focusable: value >= 0 });
@@ -2201,6 +2363,8 @@ export class Widget extends WidgetNode {
    */
   onClick(handler: (sample: PressSample) => WidgetEventResponse | void | Promise<void>): this {
     return this.onPress((event) => {
+      // The release that ended a drag is part of the drag, not a click.
+      if (swallowsClick()) return;
       let requested: WidgetEventResponse | undefined;
       const sample: PressSample = {
         ...event,
@@ -2236,7 +2400,7 @@ export class Widget extends WidgetNode {
     handler: (sample: PressSample) => WidgetEventResponse | void | Promise<void>,
   ): this {
     return this.onPress((event) => {
-      if (event.clickCount <= 1) return;
+      if (event.clickCount <= 1 || swallowsClick()) return;
       let requested: WidgetEventResponse | undefined;
       const sample: PressSample = {
         ...event,

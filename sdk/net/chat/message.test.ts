@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { Color } from "../../std/color.ts";
 import {
   DEFAULT_MESSAGE_COLOR,
-  MAX_MESSAGE_TEXT_LENGTH,
   messageStyleOf,
   sanitizeMessageBody,
   sanitizeMessageStyle,
@@ -142,10 +141,5 @@ describe("sanitizeMessageBody", () => {
     expect(sanitizeMessageBody({ text: "hi", html: "<b>hi</b>", onclick: "x" })).toEqual({
       text: "hi",
     });
-  });
-
-  test("cuts oversized text", () => {
-    const out = sanitizeMessageBody({ text: "x".repeat(MAX_MESSAGE_TEXT_LENGTH + 50) });
-    expect(out.text?.length).toBe(MAX_MESSAGE_TEXT_LENGTH);
   });
 });

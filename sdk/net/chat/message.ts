@@ -42,9 +42,6 @@ export const DEFAULT_MESSAGE_COLOR: Color = Color.hex("#000000");
 /** The longest colour text accepted from a peer (an adaptive pair is 15). */
 export const MAX_STYLE_COLOR_LENGTH = 32;
 
-/** The longest message text accepted from a peer; longer text is cut. */
-export const MAX_MESSAGE_TEXT_LENGTH = 16_384;
-
 const FLAGS = ["bold", "italic", "underline"] as const;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -92,7 +89,7 @@ export function sanitizeMessageStyle(raw: unknown): MessageStyle | undefined {
 export function sanitizeMessageBody(raw: unknown): MessageBody {
   if (!isRecord(raw)) return { text: "" };
   const text = Object.hasOwn(raw, "text") && typeof raw.text === "string" ? raw.text : "";
-  const body: MessageBody = { text: text.slice(0, MAX_MESSAGE_TEXT_LENGTH) };
+  const body: MessageBody = { text };
   if (Object.hasOwn(raw, "action") && raw.action === true) body.action = true;
   const style = sanitizeMessageStyle(Object.hasOwn(raw, "style") ? raw.style : undefined);
   if (style) body.style = style;

@@ -686,7 +686,8 @@ sees. An error with a string `.code` reads `CODE: message`.
 | `@wren-int [param]`, `@wren-text [param]` | member, field | Refine a number to an integer, a string to "any value's text". |
 | `@wren-callback param once\|held\|<member>` | member | Block lifetime: after one call, until the handle is released, or until `<member>` is called on the result. |
 | `@wren-instance`, `@wren-static` | member | Pair a function with its first parameter's class, or keep it static. |
-| `@wren-reads`, `@wren-event`, `@wren-nowait`, `@wren-local` | member | Widget/service refinements (plan § 5.4). |
+| `@wren-reads`, `@wren-event`, `@wren-nowait` | member | Widget/service refinements (plan § 5.4). |
+| `@wren-local` | a value's no-argument method (an event sample's `preventDefault()`/`consume()`) | Answered in the VM: the call is recorded, and the embedder that ran the handler reads the internal `<name>Called_` after it returns (a worker VM cannot reply to an event synchronously). It leaves an interface a value. |
 | `@wren-control`, `@wren-category`, `@wren-container`, `@wren-slot`, `@wren-design`, `@wren-default` | widget class / member | Designer metadata on `sdk/gui` classes (G1, plan § 5.5); `@wren-category` is the control's Toolbox group. |
 | `@wren-tray` | class | A non-visual class Wrench shows in its **component tray**: dropped on a form, its public properties edited in Properties, its events handled as `name_Event` like a control's (F15/F16 build it; reverses M1's "no invisible form controls" for the tray only). |
 

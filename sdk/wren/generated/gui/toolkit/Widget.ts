@@ -6,14 +6,18 @@ import { t } from "../../../bindings/types.ts";
 import { AxisSizing } from "../sizing/AxisSizing.ts";
 import { Color } from "../../std/color/Color.ts";
 import { Font } from "../../std/font/Font.ts";
+import { KeySample } from "./KeySample.ts";
 import { KeyStrokeSample } from "./KeyStrokeSample.ts";
 import { Length } from "./Length.ts";
+import { MouseSample } from "./MouseSample.ts";
 import { PressSample } from "./PressSample.ts";
 import { Rect } from "./Rect.ts";
 import { RightClickSample } from "./RightClickSample.ts";
 import { Run } from "../styled-text/Run.ts";
 import { ThemeColor } from "./ThemeColor.ts";
+import { WidgetBlurEvent } from "./WidgetBlurEvent.ts";
 import { WidgetFocusChangeEvent } from "./WidgetFocusChangeEvent.ts";
+import { WidgetFocusEvent } from "./WidgetFocusEvent.ts";
 import { WidgetHoverChangeEvent } from "./WidgetHoverChangeEvent.ts";
 import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
@@ -709,6 +713,25 @@ export const Widget = defineClass("Widget", {
       { e: t.value(KeyStrokeSample) },
       "Key strokes on this widget or anything inside it (keys bubble from the focused widget), as immutable values. Return a response to consume.",
     ),
+    KeyDown: event({ e: t.value(KeySample) }, "A key went down on this widget or one inside it."),
+    KeyUp: event({ e: t.value(KeySample) }, "A key came up on this widget or one inside it."),
+    MouseDown: event(
+      { e: t.value(MouseSample) },
+      "A mouse button went down over this widget (or one inside it).",
+    ),
+    MouseUp: event(
+      { e: t.value(MouseSample) },
+      "A mouse button came up over this widget (or one inside it).",
+    ),
+    MouseMove: event(
+      { e: t.value(MouseSample) },
+      "The mouse moved over this widget (or one inside it).",
+    ),
+    Focus: event(
+      { e: t.value(WidgetFocusEvent) },
+      "The focus came to this widget (or one inside it).",
+    ),
+    Blur: event({ e: t.value(WidgetBlurEvent) }, "The focus left this widget (or one inside it)."),
     FocusChange: event(
       { e: t.value(WidgetFocusChangeEvent) },
       "Focus entering (true) or leaving (false) this widget or a descendant.",

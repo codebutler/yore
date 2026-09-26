@@ -3,12 +3,10 @@
 
 import { defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { TextControlBlurEvent } from "./TextControlBlurEvent.ts";
 import { TextControlBlurValueEvent } from "./TextControlBlurValueEvent.ts";
 import { TextControlCommitEvent } from "./TextControlCommitEvent.ts";
 import { TextControlEnterEvent } from "./TextControlEnterEvent.ts";
 import { TextControlEscapeEvent } from "./TextControlEscapeEvent.ts";
-import { TextControlFocusEvent } from "./TextControlFocusEvent.ts";
 import { TextControlInputEvent } from "./TextControlInputEvent.ts";
 import { TextControlKeySample } from "./TextControlKeySample.ts";
 import { TextControlValueEvent } from "./TextControlValueEvent.ts";
@@ -139,8 +137,6 @@ export const TextControl = defineClass("TextControl", {
       { e: t.value(TextControlBlurValueEvent) },
       "The field lost the focus: its text.",
     ),
-    Blur: event({ e: t.value(TextControlBlurEvent) }, "The field lost the focus: its text."),
-    Focus: event({ e: t.value(TextControlFocusEvent) }, "The field got the focus."),
   },
   wrenImports: { "std/signal": ["Signal"] },
 });

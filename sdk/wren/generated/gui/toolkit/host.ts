@@ -558,6 +558,102 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           });
         });
       },
+      KeyDown: (fire) => {
+        o.onKeyDown((p0) => {
+          fire({
+            e: {
+              kind: p0.kind,
+              key: p0.key,
+              code: p0.code,
+              keyCode: p0.keyCode,
+              repeat: p0.repeat,
+              composing: p0.composing,
+              inText: p0.inText,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
+            },
+          });
+        });
+      },
+      KeyUp: (fire) => {
+        o.onKeyUp((p0) => {
+          fire({
+            e: {
+              kind: p0.kind,
+              key: p0.key,
+              code: p0.code,
+              keyCode: p0.keyCode,
+              repeat: p0.repeat,
+              composing: p0.composing,
+              inText: p0.inText,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
+            },
+          });
+        });
+      },
+      MouseDown: (fire) => {
+        o.onMouseDown((p0) => {
+          fire({
+            e: {
+              button: nul(p0.button),
+              buttons: p0.buttons,
+              x: p0.x,
+              y: p0.y,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
+            },
+          });
+        });
+      },
+      MouseUp: (fire) => {
+        o.onMouseUp((p0) => {
+          fire({
+            e: {
+              button: nul(p0.button),
+              buttons: p0.buttons,
+              x: p0.x,
+              y: p0.y,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
+            },
+          });
+        });
+      },
+      MouseMove: (fire) => {
+        o.onMouseMove((p0) => {
+          fire({
+            e: {
+              button: nul(p0.button),
+              buttons: p0.buttons,
+              x: p0.x,
+              y: p0.y,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
+            },
+          });
+        });
+      },
+      Focus: (fire) => {
+        o.onFocus(() => {
+          fire({ e: {} });
+        });
+      },
+      Blur: (fire) => {
+        o.onBlur(() => {
+          fire({ e: {} });
+        });
+      },
       FocusChange: (fire) => {
         o.onFocusChange((p0) => {
           fire({ e: { focused: p0 } });
@@ -771,16 +867,6 @@ export const membersTextControl = (o: M.TextControl): ClassImpl<typeof D.TextCon
       BlurValue: (fire) => {
         o.onBlurValue((p0) => {
           fire({ e: { value: p0 } });
-        });
-      },
-      Blur: (fire) => {
-        o.onBlur((p0) => {
-          fire({ e: { value: p0 } });
-        });
-      },
-      Focus: (fire) => {
-        o.onFocus(() => {
-          fire({ e: {} });
         });
       },
     },

@@ -6,6 +6,7 @@
 import { expect, test } from "bun:test";
 import { Color } from "../../../std/color.ts";
 import { Font } from "../../../std/font.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { ComboBox } from "./combo-box.ts";
 import { Input } from "./input.ts";
@@ -76,4 +77,68 @@ test("a Window's placement before it is shown waits for the frame", () => {
     40, 50, 300, 120,
   ]);
   expect(new Window().getWidth()).toBe(320);
+});
+
+const key = (id: number, kind: "down" | "up", k: string) =>
+  ({
+    type: "key",
+    id,
+    kind,
+    key: k,
+    code: `Key${k.toUpperCase()}`,
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: true, meta: false },
+  }) as const;
+
+test("onKeyDown/onKeyUp report the key; preventDefault and consume are the response", () => {
+  const box = new Box();
+  const seen: string[] = [];
+  box.onKeyDown((e) => {
+    seen.push(`down ${e.key} ctrl=${e.ctrl}`);
+    if (e.key === "s") e.preventDefault();
+    if (e.key === "q") e.consume();
+  });
+  box.onKeyUp((e) => void seen.push(`up ${e.key}`));
+  const renderer = new RecordingRenderer();
+  const mounted = box.mount(renderer, "root");
+  expect(renderer.emit(key(box.id as number, "down", "s") as never)).toEqual({
+    type: "prevent-default",
+  });
+  expect(renderer.emit(key(box.id as number, "down", "q") as never)).toEqual({ type: "consume" });
+  renderer.emit(key(box.id as number, "up", "s") as never);
+  expect(seen).toEqual(["down s ctrl=true", "down q ctrl=true", "up s"]);
+  mounted.dispose();
+});
+
+test("onMouseDown names the button and places the point in the widget", () => {
+  const box = new Box();
+  const seen: string[] = [];
+  box.onMouseDown((e) => void seen.push(`${e.button} [${e.buttons.join(",")}] ${e.x},${e.y}`));
+  box.onMouseMove((e) => void seen.push(`move ${e.button}`));
+  const renderer = new RecordingRenderer();
+  const mounted = box.mount(renderer, "root");
+  const pointer = (phase: "down" | "move", button: number, buttons: number) =>
+    renderer.emit({
+      type: "pointer",
+      id: box.id,
+      phase,
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button,
+      buttons,
+      clientX: 25,
+      clientY: 40,
+      movementX: 0,
+      movementY: 0,
+      pressure: 0.5,
+      bounds: { left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+  pointer("down", 2, 2);
+  pointer("move", -1, 0);
+  expect(seen[0]).toBe("right [right] 25,40");
+  expect(seen[1]).toBe("move null");
+  mounted.dispose();
 });

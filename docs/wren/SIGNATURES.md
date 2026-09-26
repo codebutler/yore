@@ -308,6 +308,13 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onDoubleClick(_)` → `gui/toolkit.Widget.onDoubleClick` — `onDoubleClick(fn: Fn(e))`. The user double-clicked the widget.
 - `onRightClick(_)` → `gui/toolkit.Widget.onRightClick` — `onRightClick(fn: Fn(e))`. The user right-clicked the widget (or pressed the menu key on it).
 - `onKeyStroke(_)` → `gui/toolkit.Widget.onKeyStroke` — `onKeyStroke(fn: Fn(e))`. Key strokes on this widget or anything inside it (keys bubble from the focused widget), as immutable values. Return a response to consume.
+- `onKeyDown(_)` → `gui/toolkit.Widget.onKeyDown` — `onKeyDown(fn: Fn(e))`. A key went down on this widget or one inside it.
+- `onKeyUp(_)` → `gui/toolkit.Widget.onKeyUp` — `onKeyUp(fn: Fn(e))`. A key came up on this widget or one inside it.
+- `onMouseDown(_)` → `gui/toolkit.Widget.onMouseDown` — `onMouseDown(fn: Fn(e))`. A mouse button went down over this widget (or one inside it).
+- `onMouseUp(_)` → `gui/toolkit.Widget.onMouseUp` — `onMouseUp(fn: Fn(e))`. A mouse button came up over this widget (or one inside it).
+- `onMouseMove(_)` → `gui/toolkit.Widget.onMouseMove` — `onMouseMove(fn: Fn(e))`. The mouse moved over this widget (or one inside it).
+- `onFocus(_)` → `gui/toolkit.Widget.onFocus` — `onFocus(fn: Fn(e))`. The focus came to this widget (or one inside it).
+- `onBlur(_)` → `gui/toolkit.Widget.onBlur` — `onBlur(fn: Fn(e))`. The focus left this widget (or one inside it).
 - `onFocusChange(_)` → `gui/toolkit.Widget.onFocusChange` — `onFocusChange(fn: Fn(e))`. Focus entering (true) or leaving (false) this widget or a descendant.
 - `onHoverChange(_)` → `gui/toolkit.Widget.onHoverChange` — `onHoverChange(fn: Fn(e))`. Report entry and exit without exposing the renderer's native event.
 - `onWheel(_)` → `gui/toolkit.Widget.onWheel` — `onWheel(fn: Fn(e))`. The user turned the mouse wheel (or scrolled a trackpad) over the widget.
@@ -404,8 +411,6 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `onKeys(_)` → `gui/toolkit.TextControl.onKeys` — `onKeys(fn: Fn(e))`. Compatibility key sample for fields that need imperative consume / preventDefault hooks. New code can use onKey() and return a retained event response directly.
 - `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn: Fn(e))`. Commit a native editing gesture (`change`), distinct from live input.
 - `onBlurValue(_)` → `gui/toolkit.TextControl.onBlurValue` — `onBlurValue(fn: Fn(e))`. The field lost the focus: its text.
-- `onBlur(_)` → `gui/toolkit.TextControl.onBlur` — `onBlur(fn: Fn(e))`. The field lost the focus: its text.
-- `onFocus(_)` → `gui/toolkit.TextControl.onFocus` — `onFocus(fn: Fn(e))`. The field got the focus.
 
 ## Image (class is Widget, import "gui/toolkit")
 
@@ -822,6 +827,8 @@ A click: where it happened (x, y), the widget's bounds, and the modifier keys he
 - `meta` — `meta: bool`. Whether Meta (Command) was held.
 - `alt` — `alt: bool`. Whether Alt (Option) was held.
 - `shift` — `shift: bool`. Whether Shift was held.
+- `preventDefault()` (Wren) — `preventDefault()`. Stops what the event does by default (a key's typing, a click's action). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+- `consume()` (Wren) — `consume()`. Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
 ## RightClickSample (value, import "gui/toolkit")
 
@@ -851,6 +858,39 @@ One key stroke on this widget or a descendant, as values: which key, its legacy 
 - `ctrl` — `ctrl: bool`. Whether Control was held.
 - `alt` — `alt: bool`. Whether Alt (Option) was held.
 - `meta` — `meta: bool`. Whether Meta (Command) was held.
+
+## KeySample (value, import "gui/toolkit")
+
+A key going down or up on a widget (or inside it), and what the handler asks of it.
+
+- `kind` — `kind: "down" | "up"`. Whether the key went "down" or "up".
+- `key` — `key: string`. The key's value ("a", "Enter", "ArrowUp").
+- `code` — `code: string`. The physical key ("KeyA", "Enter"), whatever the layout.
+- `keyCode` — `keyCode: num`. The key's number (65 for A), 0 when the platform has none.
+- `repeat` — `repeat: bool`. Whether the key is repeating because it is held down.
+- `composing` — `composing: bool`. Whether an input method is composing text.
+- `inText` — `inText: bool`. Whether the focus is in a text field.
+- `shift` — `shift: bool`. Whether Shift was held.
+- `ctrl` — `ctrl: bool`. Whether Control was held.
+- `alt` — `alt: bool`. Whether Alt (Option) was held.
+- `meta` — `meta: bool`. Whether Meta (Command) was held.
+- `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default (typing the character, a shortcut). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+- `consume()` (Wren) — `consume()`. Stops the key reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+
+## MouseSample (value, import "gui/toolkit")
+
+A mouse button going down or up, or the mouse moving, over a widget.
+
+- `button` — `button: ("middle" | "left" | "right")?`. The button that went down or up (null for a move).
+- `buttons` — `buttons: List<"middle" | "left" | "right">`. The buttons held down.
+- `x` — `x: num`. Where the pointer is, in pixels from the widget's left edge.
+- `y` — `y: num`. Where the pointer is, in pixels from the widget's top edge.
+- `shift` — `shift: bool`. Whether Shift was held.
+- `ctrl` — `ctrl: bool`. Whether Control was held.
+- `alt` — `alt: bool`. Whether Alt (Option) was held.
+- `meta` — `meta: bool`. Whether Meta (Command) was held.
+- `preventDefault()` (Wren) — `preventDefault()`. Stops what the press does by default (the click it would make, the focus it would move). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+- `consume()` (Wren) — `consume()`. Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
 ## HoverSample (value, import "gui/toolkit")
 
@@ -887,6 +927,8 @@ A key stroke in a text field: the key, its code, and the modifier keys held.
 - `alt` — `alt: bool`. Whether Alt (Option) was held.
 - `ctrl` — `ctrl: bool`. Whether Control was held.
 - `meta` — `meta: bool`. Whether Meta (Command) was held.
+- `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default (typing the character, a shortcut). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+- `consume()` (Wren) — `consume()`. Stops the key reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
 ## SelectEntry (value, import "gui/toolkit")
 
@@ -908,6 +950,16 @@ What a Slider's Input event carries.
 What a Widget's Link event carries.
 
 - `href` — `href: string`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
+
+## WidgetFocusEvent (value, import "gui/toolkit")
+
+What a Widget's Focus event carries.
+
+
+## WidgetBlurEvent (value, import "gui/toolkit")
+
+What a Widget's Blur event carries.
+
 
 ## WidgetFocusChangeEvent (value, import "gui/toolkit")
 
@@ -985,17 +1037,6 @@ What a TextControl's Commit event carries.
 What a TextControl's BlurValue event carries.
 
 - `value` — `value: string`. The field lost the focus: its text.
-
-## TextControlBlurEvent (value, import "gui/toolkit")
-
-What a TextControl's Blur event carries.
-
-- `value` — `value: string`. The field lost the focus: its text.
-
-## TextControlFocusEvent (value, import "gui/toolkit")
-
-What a TextControl's Focus event carries.
-
 
 ## ImageLoadEvent (value, import "gui/toolkit")
 

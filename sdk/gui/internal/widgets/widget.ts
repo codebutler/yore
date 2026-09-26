@@ -52,7 +52,19 @@ export type PressSample = PressEvent &
     readonly alt: boolean;
     /** Whether Shift was held. */
     readonly shift: boolean;
+    /**
+     * Stops what the event does by default (a key's typing, a click's action). From Wren it is recorded, and the embedder that runs the
+     * handler honours it after the handler returns.
+     *
+     * @wren-local
+     */
     preventDefault(): void;
+    /**
+     * Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the
+     * handler honours it after the handler returns.
+     *
+     * @wren-local
+     */
     consume(): void;
   };
 /** A double-clicked word and where the pointer was. */
@@ -80,7 +92,19 @@ export type PointerPressSample = PointerSample &
     readonly meta: boolean;
     readonly alt: boolean;
     readonly shift: boolean;
+    /**
+     * Stops what the event does by default (a key's typing, a click's action). From Wren it is recorded, and the embedder that runs the
+     * handler honours it after the handler returns.
+     *
+     * @wren-local
+     */
     preventDefault(): void;
+    /**
+     * Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the
+     * handler honours it after the handler returns.
+     *
+     * @wren-local
+     */
     consume(): void;
   };
 /** One key stroke on this widget or a descendant, as values: which key,
@@ -110,6 +134,73 @@ export interface KeyStrokeSample {
   /** Whether Meta (Command) was held. */
   readonly meta: boolean;
 }
+/** A key going down or up on a widget (or inside it), and what the handler
+ *  asks of it. */
+export interface KeySample extends KeyStrokeSample {
+  /**
+   * Stops what the key does by default (typing the character, a shortcut).
+   * From Wren it is recorded, and the embedder that runs the handler
+   * honours it after the handler returns.
+   *
+   * @wren-local
+   */
+  preventDefault(): void;
+  /**
+   * Stops the key reaching the widgets around this one. From Wren it is
+   * recorded, and the embedder that runs the handler honours it after the
+   * handler returns.
+   *
+   * @wren-local
+   */
+  consume(): void;
+}
+
+/** A mouse button's name. */
+export type MouseButtonName = "left" | "middle" | "right";
+
+/** A mouse button going down or up, or the mouse moving, over a widget. */
+export interface MouseSample {
+  /** The button that went down or up (null for a move). */
+  readonly button: MouseButtonName | null;
+  /** The buttons held down. */
+  readonly buttons: MouseButtonName[];
+  /** Where the pointer is, in pixels from the widget's left edge. */
+  readonly x: number;
+  /** Where the pointer is, in pixels from the widget's top edge. */
+  readonly y: number;
+  /** Whether Shift was held. */
+  readonly shift: boolean;
+  /** Whether Control was held. */
+  readonly ctrl: boolean;
+  /** Whether Alt (Option) was held. */
+  readonly alt: boolean;
+  /** Whether Meta (Command) was held. */
+  readonly meta: boolean;
+  /**
+   * Stops what the press does by default (the click it would make, the
+   * focus it would move). From Wren it is recorded, and the embedder that
+   * runs the handler honours it after the handler returns.
+   *
+   * @wren-local
+   */
+  preventDefault(): void;
+  /**
+   * Stops the event reaching the widgets around this one. From Wren it is
+   * recorded, and the embedder that runs the handler honours it after the
+   * handler returns.
+   *
+   * @wren-local
+   */
+  consume(): void;
+}
+
+const BUTTON_NAMES: readonly MouseButtonName[] = ["left", "middle", "right"];
+const BUTTON_BITS: readonly [number, MouseButtonName][] = [
+  [1, "left"],
+  [2, "right"],
+  [4, "middle"],
+];
+
 export type WheelSample = Extract<WidgetEvent, { type: "wheel" }>;
 export type ResizeSample = Extract<WidgetEvent, { type: "resize" }>;
 export type DragSample = Extract<WidgetEvent, { type: "drag" }>;
@@ -2127,6 +2218,89 @@ export class Widget extends WidgetNode {
         meta: event.modifiers.meta,
       }),
     );
+  }
+
+  /** A key went down on this widget or one inside it. */
+  onKeyDown(handler: (e: KeySample) => void): this {
+    return this.#onKey("down", handler);
+  }
+
+  /** A key came up on this widget or one inside it. */
+  onKeyUp(handler: (e: KeySample) => void): this {
+    return this.#onKey("up", handler);
+  }
+
+  #onKey(kind: "down" | "up", handler: (e: KeySample) => void): this {
+    return this.onKeyStroke((stroke) => {
+      if (stroke.kind !== kind) return;
+      let response: WidgetEventResponse | undefined;
+      handler({
+        ...stroke,
+        preventDefault: () => void (response = { type: "prevent-default" }),
+        consume: () => void (response = { type: "consume" }),
+      });
+      return response;
+    });
+  }
+
+  /** A mouse button went down over this widget (or one inside it). */
+  onMouseDown(handler: (e: MouseSample) => void): this {
+    return this.#onMouse("down", handler);
+  }
+
+  /** A mouse button came up over this widget (or one inside it). */
+  onMouseUp(handler: (e: MouseSample) => void): this {
+    return this.#onMouse("up", handler);
+  }
+
+  /** The mouse moved over this widget (or one inside it). */
+  onMouseMove(handler: (e: MouseSample) => void): this {
+    return this.#onMouse("move", handler);
+  }
+
+  #onMouse(phase: "down" | "up" | "move", handler: (e: MouseSample) => void): this {
+    return this.onPointer((event) => {
+      if (event.phase !== phase) return;
+      // Its own event carries its bounds; a descendant's is measured here.
+      const at = event.id === this.id ? event.bounds : this.#boundsOr(event.bounds);
+      let response: WidgetEventResponse | undefined;
+      handler({
+        button: phase === "move" ? null : (BUTTON_NAMES[event.button] ?? null),
+        buttons: BUTTON_BITS.filter(([bit]) => (event.buttons & bit) !== 0).map(([, n]) => n),
+        x: Math.round(event.clientX - at.left),
+        y: Math.round(event.clientY - at.top),
+        shift: event.modifiers.shift,
+        ctrl: event.modifiers.ctrl,
+        alt: event.modifiers.alt,
+        meta: event.modifiers.meta,
+        preventDefault: () => void (response = { type: "prevent-default" }),
+        consume: () => void (response = { type: "consume" }),
+      });
+      return response;
+    });
+  }
+
+  #boundsOr(fallback: Rect): Rect {
+    if (this.lifecycle !== "mounted") return fallback;
+    try {
+      return this.measure();
+    } catch {
+      return fallback;
+    }
+  }
+
+  /** The focus came to this widget (or one inside it). */
+  onFocus(handler: () => void): this {
+    return this.onFocusEvent((event) => {
+      if (event.focused) handler();
+    });
+  }
+
+  /** The focus left this widget (or one inside it). */
+  onBlur(handler: () => void): this {
+    return this.onFocusEvent((event) => {
+      if (!event.focused) handler();
+    });
   }
 
   /** Focus entering (true) or leaving (false) this widget or a descendant. */

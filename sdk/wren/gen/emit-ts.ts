@@ -213,9 +213,10 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
     // name `self` before it exists (a recursive `Length`).
     selfDecl = `const self = defineValue(${str(c.name)}, { module: ${str(m.module)}, wire: ${str(wire)}, description: ${str(c.description)}, fields: {} });\n`;
     const statics = c.statics.map((f) => f);
+    const flags = c.flags ?? [];
     if (statics.length) definers.add("method");
-    if (c.methods.length) definers.add("method");
-    if (c.props.length || c.staticProps.length) definers.add("prop");
+    if (c.methods.length || flags.length) definers.add("method");
+    if (c.props.length || c.staticProps.length || flags.length) definers.add("prop");
     if (c.constructor) definers.add("ctor");
     lines.push(
       `export const ${c.name} = defineValue(${str(c.name)}, {`,
@@ -232,10 +233,25 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
       c.constructor
         ? `constructors: { new: ctor(${paramsCode(c.constructor.params, refs)}, ${str(c.constructor.description)}${docsOpt(c.constructor.docs, ["host: true"])}) },`
         : "",
-      c.props.length
-        ? `props: ${members(c.props, (p) => propCode({ ...p, readOnly: true }, refs))},`
+      c.props.length || flags.length
+        ? `props: {${[
+            ...c.props.map((p) => `${p.name}: ${propCode({ ...p, readOnly: true }, refs)}`),
+            // What the embedder reads after the handler: whether it was called.
+            ...flags.map(
+              (f) =>
+                `${f.name}Called_: prop(t.bool, ${str(`Whether ${f.name}() was called.`)}, { readOnly: true, internal: true, wren: { get: ${str(`return _called_${f.name} == true`)} } })`,
+            ),
+          ].join(", ")}},`
         : "",
-      c.methods.length ? `methods: ${members(c.methods, (f) => methodCode(f, refs))},` : "",
+      c.methods.length || flags.length
+        ? `methods: {${[
+            ...c.methods.map((f) => `${f.name}: ${methodCode(f, refs)}`),
+            ...flags.map(
+              (f) =>
+                `${f.name}: method({}, t.void, ${str(f.description)}, { wren: ${str(`_called_${f.name} = true`)} })`,
+            ),
+          ].join(", ")}},`
+        : "",
       `});`,
     );
   } else {

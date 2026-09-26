@@ -231,3 +231,34 @@ System.print("answer: %(Probe.wait())")
   expect(v.errors()).toEqual([]);
   expect(v.output()).toBe("clicked while waiting\nanswer: yes\n");
 });
+
+test("an event's preventDefault() from Wren is recorded on the sample", async () => {
+  await boot();
+  const r = await run(`
+import "gui/toolkit" for Box
+var box = Box.new()
+Probe.keep(box)
+box.onKeyDown {|e|
+  System.print("%(e.key) ctrl=%(e.ctrl) before=%(e.preventDefaultCalled_)")
+  e.preventDefault()
+  System.print("after=%(e.preventDefaultCalled_) consumed=%(e.consumeCalled_)")
+}
+`);
+  expect(r.errors).toEqual([]);
+  const box = kept[0]!;
+  const renderer = new RecordingRenderer();
+  box.mount(renderer, "root");
+  renderer.emit({
+    type: "key",
+    id: box.id,
+    kind: "down",
+    key: "s",
+    code: "KeyS",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: true, meta: false },
+  });
+  for (let i = 0; i < 10 && !vm!.output().includes("after"); i++) await tick();
+  expect(vm!.errors()).toEqual([]);
+  expect(vm!.output()).toContain("s ctrl=true before=false\nafter=true consumed=false");
+});

@@ -435,7 +435,8 @@ export class CodeEditor extends Widget {
     return this.onCodeEditorSelectionEvent((event) => handler(event.selection));
   }
 
-  onFocus(handler: () => void): this {
+  /** The editor took the focus. */
+  override onFocus(handler: () => void): this {
     return this.onCodeEditorFocusEvent(() => handler());
   }
 

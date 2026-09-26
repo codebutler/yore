@@ -623,9 +623,14 @@ export function readProgram(
     type: ts.Type,
     ctx: Ctx,
     depth: number,
-  ): { fields: FieldIR[]; context: { tsName: string; context: ContextIR }[] } | null {
+  ): {
+    fields: FieldIR[];
+    context: { tsName: string; context: ContextIR }[];
+    flags: { name: string; description: string }[];
+  } | null {
     const fields: FieldIR[] = [];
     const context: { tsName: string; context: ContextIR }[] = [];
+    const flags: { name: string; description: string }[] = [];
     let ok = true;
     for (const prop of checker.getPropertiesOfType(type)) {
       const decl = prop.valueDeclaration ?? prop.declarations?.[0];
@@ -635,6 +640,24 @@ export function readProgram(
       const holderName = decl ? holderOf(decl) : undefined;
       if (holderName && isDeferred(`${holderName}.${prop.name}`)) continue;
       const pt = checker.getTypeOfSymbol(prop);
+      // A `@wren-local` no-argument method (an event's preventDefault()):
+      // recorded in the VM, read by the embedder after the handler.
+      if (tags?.local) {
+        const sigs = pt.getCallSignatures();
+        if (sigs.length !== 1 || sigs[0]!.parameters.length !== 0) {
+          problems.push(`${where}: @wren-local is for a method with no parameters.`);
+          ok = false;
+          continue;
+        }
+        const description = decl ? docOf(jsDocs(decl)).description : "";
+        if (!description) {
+          problems.push(`${where}: needs a JSDoc description (it is exposed to Wren).`);
+          ok = false;
+          continue;
+        }
+        flags.push({ name: tags.name ?? prop.name, description });
+        continue;
+      }
       const cx = contextOf(pt);
       if (cx) {
         context.push({ tsName: prop.name, context: cx });
@@ -663,7 +686,7 @@ export function readProgram(
         description: decl ? docOf(jsDocs(decl)).description : "",
       });
     }
-    return ok ? { fields, context } : null;
+    return ok ? { fields, context, flags } : null;
   }
 
   function mapFn(sig: ts.Signature, ctx: Ctx): TypeIR | null {
@@ -746,7 +769,12 @@ export function readProgram(
               !(ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static)) ||
             ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static,
         )
-      : members.every((m) => !ts.isMethodSignature(m));
+      : // A `@wren-local` method (an event's preventDefault()) is answered in
+        // the VM, so it leaves an interface a value.
+        members.every(
+          (m) =>
+            !ts.isMethodSignature(m) || tagsOf(m, "member", `${where}.${m.name.getText()}`).local,
+        );
     // A class that extends another is a handle (a widget with only a
     // constructor is still a widget).
     const derived = isClass && !!baseClassOf(decl);
@@ -829,7 +857,10 @@ export function readProgram(
         }
         // An interface or type alias: its properties are the value's fields.
         const rec = mapRecord(type, { where, position: "return" }, 0);
-        if (rec) ir.fields = rec.fields;
+        if (rec) {
+          ir.fields = rec.fields;
+          if (rec.flags.length) ir.flags = rec.flags;
+        }
         return;
       }
       // An interface with methods: a handle over the object that

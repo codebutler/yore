@@ -41,12 +41,16 @@ import { ThemeColor } from "./ThemeColor.ts";
 import { PressSample } from "./PressSample.ts";
 import { RightClickSample } from "./RightClickSample.ts";
 import { KeyStrokeSample } from "./KeyStrokeSample.ts";
+import { KeySample } from "./KeySample.ts";
+import { MouseSample } from "./MouseSample.ts";
 import { HoverSample } from "./HoverSample.ts";
 import { EventModifiers } from "./EventModifiers.ts";
 import { TextControlKeySample } from "./TextControlKeySample.ts";
 import { SelectEntry } from "./SelectEntry.ts";
 import { SliderInputEvent } from "./SliderInputEvent.ts";
 import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
+import { WidgetFocusEvent } from "./WidgetFocusEvent.ts";
+import { WidgetBlurEvent } from "./WidgetBlurEvent.ts";
 import { WidgetFocusChangeEvent } from "./WidgetFocusChangeEvent.ts";
 import { WidgetHoverChangeEvent } from "./WidgetHoverChangeEvent.ts";
 import { WidgetWheelEvent } from "./WidgetWheelEvent.ts";
@@ -58,8 +62,6 @@ import { TextControlEnterEvent } from "./TextControlEnterEvent.ts";
 import { TextControlEscapeEvent } from "./TextControlEscapeEvent.ts";
 import { TextControlCommitEvent } from "./TextControlCommitEvent.ts";
 import { TextControlBlurValueEvent } from "./TextControlBlurValueEvent.ts";
-import { TextControlBlurEvent } from "./TextControlBlurEvent.ts";
-import { TextControlFocusEvent } from "./TextControlFocusEvent.ts";
 import { ImageLoadEvent } from "./ImageLoadEvent.ts";
 import { ImageErrorEvent } from "./ImageErrorEvent.ts";
 import { ComboBoxChangeEvent } from "./ComboBoxChangeEvent.ts";
@@ -113,12 +115,16 @@ export {
   PressSample,
   RightClickSample,
   KeyStrokeSample,
+  KeySample,
+  MouseSample,
   HoverSample,
   EventModifiers,
   TextControlKeySample,
   SelectEntry,
   SliderInputEvent,
   WidgetLinkEvent,
+  WidgetFocusEvent,
+  WidgetBlurEvent,
   WidgetFocusChangeEvent,
   WidgetHoverChangeEvent,
   WidgetWheelEvent,
@@ -130,8 +136,6 @@ export {
   TextControlEscapeEvent,
   TextControlCommitEvent,
   TextControlBlurValueEvent,
-  TextControlBlurEvent,
-  TextControlFocusEvent,
   ImageLoadEvent,
   ImageErrorEvent,
   ComboBoxChangeEvent,
@@ -147,7 +151,7 @@ export {
   SelectChangeEvent,
 };
 
-/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Image, ComboBox, FileList, FolderList, GroupBox, ListBox, PictureBox, Line, Shape, Paragraph, SelectList, Select, Spacer, TextArea, Window, Label, Span, Input, Rect, WordSample, Length, ThemeColor, PressSample, RightClickSample, KeyStrokeSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, SliderInputEvent, WidgetLinkEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, TextControlBlurEvent, TextControlFocusEvent, ImageLoadEvent, ImageErrorEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, PictureBoxPaintEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent` */
+/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Image, ComboBox, FileList, FolderList, GroupBox, ListBox, PictureBox, Line, Shape, Paragraph, SelectList, Select, Spacer, TextArea, Window, Label, Span, Input, Rect, WordSample, Length, ThemeColor, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, PictureBoxPaintEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -191,12 +195,16 @@ export const MODULE = {
     PressSample,
     RightClickSample,
     KeyStrokeSample,
+    KeySample,
+    MouseSample,
     HoverSample,
     EventModifiers,
     TextControlKeySample,
     SelectEntry,
     SliderInputEvent,
     WidgetLinkEvent,
+    WidgetFocusEvent,
+    WidgetBlurEvent,
     WidgetFocusChangeEvent,
     WidgetHoverChangeEvent,
     WidgetWheelEvent,
@@ -208,8 +216,6 @@ export const MODULE = {
     TextControlEscapeEvent,
     TextControlCommitEvent,
     TextControlBlurValueEvent,
-    TextControlBlurEvent,
-    TextControlFocusEvent,
     ImageLoadEvent,
     ImageErrorEvent,
     ComboBoxChangeEvent,

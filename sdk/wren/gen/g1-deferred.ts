@@ -146,9 +146,6 @@ export const G1_DEFERRED: readonly string[] = [
   "DOCUMENT_LOOK",
   // G1.3: an event's synchronous reply (Wrench's KeyDown/MouseDown
   // preventDefault already replays; the toolkit's needs a value shape).
-  "*Sample.preventDefault",
-  "*Sample.consume",
-  "TextControl.onKeyDown",
   "TextControl.onKey",
   // G1.5: style refinements take a builder callback; they become values.
   // A run's link hover (styled-text.ts) is the same shape.

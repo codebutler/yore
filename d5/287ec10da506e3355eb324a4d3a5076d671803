@@ -1,0 +1,82 @@
+sdk/wren/runtime/form-model.test.ts
+  s_1b081864709a96::t_7eebc25492a798 441-449
+  s_1b081864709a96::t_79121a34500480 514-523,534-536,539
+sdk/wren/generated/designer/Paragraph.ts
+  s_1b081864709a96::t_afafdbc373123f 1-218
+sdk/wren/runtime/controls/registry.ts
+  s_1b081864709a96::t_8cfa0ece4c5b63 26-28,51-63
+sdk/gui/internal/widgets/select.ts
+  s_1b081864709a96::t_afafdbc373123f 14-16,130-134
+sdk/gui/internal/widgets/heading.ts
+  s_1b081864709a96::t_afafdbc373123f 7-9,13
+sdk/wren/generated/designer/SelectList.ts
+  s_1b081864709a96::t_afafdbc373123f 1-211
+sdk/wren/gen/designer.test.ts
+  s_1b081864709a96::t_79121a34500480 31,36,40,44,47,52-53,56-57
+sdk/wren/generated/designer/Heading.ts
+  s_1b081864709a96::t_afafdbc373123f 1-218
+sdk/gui/internal/widgets/paragraph.ts
+  s_1b081864709a96::t_afafdbc373123f 7-9
+sdk/gui/internal/widgets/fieldset.ts
+  s_1b081864709a96::t_afafdbc373123f 7-10
+sdk/wren/generated/designer/Fieldset.ts
+  s_1b081864709a96::t_afafdbc373123f 1-206
+sdk/gui/internal/widgets/span.ts
+  s_1b081864709a96::t_afafdbc373123f 8-10
+sdk/gui/internal/widgets/select-list.ts
+  s_1b081864709a96::t_afafdbc373123f 185-187,336-340
+sdk/wren/generated/designer/Legend.ts
+  s_1b081864709a96::t_afafdbc373123f 1-218
+sdk/wren/generated/gui/toolkit/Heading.ts
+  s_1b081864709a96::t_afafdbc373123f 16
+sdk/wren/generated/designer/Select.ts
+  s_1b081864709a96::t_afafdbc373123f 1-211
+sdk/gui/internal/widgets/legend.ts
+  s_1b081864709a96::t_afafdbc373123f 7-9
+sdk/gui/internal/widgets/spacer.ts
+  s_1b081864709a96::t_afafdbc373123f 7-9
+sdk/wren/gen/designer.ts
+  s_1b081864709a96::t_69054534d64528 219-220,222-228
+sdk/wren/generated/designer/Span.ts
+  s_1b081864709a96::t_afafdbc373123f 1-218
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1b081864709a96::t_afafdbc373123f 1704-1709
+sdk/gui/internal/widgets/box.ts
+  s_1b081864709a96::t_afafdbc373123f 8-11
+sdk/wren/generated/designer/Spacer.ts
+  s_1b081864709a96::t_afafdbc373123f 1-206
+sdk/wren/generated/designer/index.ts
+  s_1b081864709a96::t_afafdbc373123f 5,10,14,18,21,26-27,30-31,36,41,45,49,52,57-58,61-62
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_afafdbc373123f 121-123
+sdk/wren/generated/designer/Box.ts
+  s_1b081864709a96::t_afafdbc373123f 1-206
+sdk/wren/runtime/controls/widget-control.ts
+  s_1b081864709a96::t_414d5cdd51f89f 301-311
+  s_1b081864709a96::t_a6ba4217d42483 28,30,49-56
+sdk/wren/gen/program.ts
+  s_1b081864709a96::t_69054534d64528 821-822,826,828,1752-1778
+  s_1b081864709a96::t_69cdc68832d355 1779-1780
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_1b081864709a96::t_bf16ead0891b1f 10-12,110-150
+.claude/rules/wren.md
+  s_1b081864709a96::t_3e1da4b1a2b4b1 715,778-791
+docs/superpowers/plans/2026-09-25-wrench-g1.md
+  s_1b081864709a96::t_3281672c6dc966 623-632
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d5287ec10da506e3355eb324a4d3a5076d671803",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

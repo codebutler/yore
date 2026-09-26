@@ -24,13 +24,17 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // file never names a DOM type
 // or touches `.raw`.
 
-import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
 import { closeWindow, showWindowGroup } from "../../sdk/system/windows.ts";
 import { activeWindowGroup, workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { toMacKeyCode } from "../../sdk/lib/emulator/internal/keymap.ts";
 import { buildExecutorView } from "./view.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";
-import type { PointerSample } from "../../sdk/platform/input.ts";
+import {
+  onGlobalKeys,
+  onGlobalPointerStream,
+  type PointerSample,
+} from "../../sdk/platform/input.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { dataUrlFromPixels } from "../../sdk/platform/canvas.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
@@ -291,6 +295,7 @@ export function createRootlessCompositor(
   let mountCatchupUntil = 0;
   let mountCatchupTimer = 0;
   let disposeResize: Dispose | null = null;
+  let disposeKeys: Dispose | null = null;
 
   // Heap views are re-fetched every use: memory growth replaces them.
   const u32 = () => mod.HEAPU32;
@@ -390,18 +395,19 @@ export function createRootlessCompositor(
       onUp: endDrag,
       onCancel: endDrag,
       onContextMenu: (p) => p.preventDefault(),
-    }).onKeyEvent((k) => {
-      if (!active) return;
-      const mac = toMacKeyCode(k.code);
-      if (mac == null) return;
-      // Leave browser-critical chords alone (reload, devtools, paste into
-      // other apps is not a thing here — the Mac has focus).
-      if (k.modifiers.meta && (k.code === "KeyR" || k.code === "KeyW")) return;
-      pushInput(k.kind === "down" ? IN_KEYDOWN : IN_KEYUP, 0, 0, mac);
-      return { type: "consume" };
+    });
+    // Retained-canvas pointer capture can lose the terminal pointerup when
+    // the renderer rebuilds its presentation during a guest redraw. Keep a
+    // document-level release fallback for the active guest drag. endDrag is
+    // idempotent, so the normal canvas up wins when it arrives and this path
+    // only fills the missing-release case.
+    const offGlobalRelease = onGlobalPointerStream({
+      onUp: endDrag,
+      onCancel: endDrag,
     });
     return () => {
       active = false;
+      offGlobalRelease();
     };
   }
 
@@ -475,6 +481,11 @@ export function createRootlessCompositor(
         closeWindow(win);
         return;
       }
+      // The app registry closes host windows before it calls Executor's
+      // asynchronous engine teardown. Retire the mirror synchronously at
+      // the window boundary so the next compositor tick cannot touch a
+      // disposed retained widget (ordinary Quit/Kill must never BSOD Yore).
+      onWindowClose(win, () => retireClosedView(view));
       // Strip Yore's frame (background/border/shadow): Platinum IS the frame.
       view.window?.appearance({ clientDecorated: true, independentStack: true, detached: true });
       // Click-to-raise among sibling Mac windows (WM group stacking otherwise
@@ -575,6 +586,16 @@ export function createRootlessCompositor(
     view.unwire?.();
     view.unwire = null;
     if (view.window) closeWindow(view.window);
+    views.delete(view.hwnd);
+  }
+
+  function retireClosedView(view: GuestView): void {
+    view.dead = true;
+    view.unwire?.();
+    view.unwire = null;
+    view.window = null;
+    view.canvas = null;
+    view.image = null;
     views.delete(view.hwnd);
   }
 
@@ -715,6 +736,15 @@ export function createRootlessCompositor(
         closeWindow(win);
         return;
       }
+      onWindowClose(win, () => {
+        st.dead = true;
+        st.unwire?.();
+        st.unwire = null;
+        st.window = null;
+        st.canvas = null;
+        st.image = null;
+        if (strip === st) strip = null;
+      });
       st.window?.appearance({ clientDecorated: true, independentStack: true });
       // Same click-to-raise policy as content windows (see mountView).
       // The app's taskbar glyph (read by the taskbar's glyphForWindow): a real
@@ -1123,6 +1153,19 @@ export function createRootlessCompositor(
     start() {
       if (!raf && !disposed) raf = requestAnimationFrame(tick);
       disposeResize = onWindowResize(onDesktopResize);
+      // Rootless windows are renderer-backed surfaces. Their host semantic
+      // window owns browser focus after activation, so a canvas-local key
+      // listener is not a reliable route. Forward global transitions only
+      // while this Executor instance is the active window group.
+      disposeKeys = onGlobalKeys((k) => {
+        if (disposed || activeWindowGroup() !== group) return;
+        const mac = toMacKeyCode(k.code);
+        if (mac == null) return;
+        // Leave browser-critical chords alone (reload/devtools/window close).
+        if (k.meta && (k.code === "KeyR" || k.code === "KeyW")) return;
+        pushInput(k.kind === "down" ? IN_KEYDOWN : IN_KEYUP, 0, 0, mac);
+        k.consume();
+      });
     },
     raise() {
       // Raise the group-lead strip → shows the menubar and (via the group)
@@ -1148,6 +1191,8 @@ export function createRootlessCompositor(
       mountCatchupUntil = 0;
       disposeResize?.();
       disposeResize = null;
+      disposeKeys?.();
+      disposeKeys = null;
       clearTimeout(resizeTimer);
       dropOverlay();
       dropStrip();

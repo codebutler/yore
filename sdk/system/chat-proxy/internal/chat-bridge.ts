@@ -224,6 +224,27 @@ export function isLocalProxyGuest(pubkey: string): boolean {
   return isProxyPeerId(findPeerByPubkey(pubkey) || "");
 }
 
+/**
+ * Deliver a room line authored by the local Buzz user to IRC/OSCAR guests.
+ *
+ * The windowed Buzz app and guest proxies share one ref-counted Trystero room
+ * handle. Trystero deliberately does not echo a peer's own broadcast back to
+ * that peer, so locally hosted guests need this in-process leg just like IMs
+ * do above.
+ */
+export function deliverLocalRoomChatToGuests(
+  slug: string,
+  fromPubkey: string,
+  screenName: string,
+  text: string,
+  action = false,
+): void {
+  const s = slug.replace(/^#/, "").toLowerCase();
+  for (const h of roomHandlers.get(s) || []) {
+    h.onChat?.(s, fromPubkey, screenName, text, action);
+  }
+}
+
 export async function sendImToPubkey(
   identity: GuestIdentity,
   pubkey: string,

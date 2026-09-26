@@ -258,6 +258,17 @@ closes at G3/G6 on the services). **Size: L** (seven or more PRs).
 > sync-callback value shapes) moved into G1 (G1.6…). What stays here is
 > the designer side: `@wren-control`, `@wren-container`, `@wren-slot` on
 > these widgets and the controls they become.
+>
+> **2026-09-26:** `@wren-control` is opt-out now (G1.5, the G1 plan): every
+> public widget that can be placed is a Toolbox control, and system-owned
+> widgets move under `internal/` instead of taking `@wren-hidden`. So the
+> annotation pass below mostly becomes designer defaults (size, key
+> props) and Toolbox glyphs for each widget, plus `@wren-container` /
+> `@wren-slot` where a widget holds others. The hide list below is read
+> as "move under `internal/`" for the system-owned ones; the IDE-class and
+> engine widgets are controls, a host-supplied part getting a default (the
+> system's engine) so they can be dropped; the rare genuine exception is
+> listed by the gate with its reason.
 
 **Kind:** annotation pass + generator capability (`@wren-slot`, containers
 and flow, `Signal` constructor parameters, generic erasure, value classes

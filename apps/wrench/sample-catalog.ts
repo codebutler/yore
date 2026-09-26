@@ -125,4 +125,10 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "A drum machine: Audio.tone on the audio clock, a spectrum scope.",
     icon: "music",
   },
+  {
+    file: "todo-code.wrench",
+    title: "Todo (Code)",
+    description: "No designed form: Main.run() builds its window in code; signals keep it current.",
+    icon: "checkbox-on",
+  },
 ];

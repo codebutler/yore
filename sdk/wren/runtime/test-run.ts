@@ -49,13 +49,16 @@ import { STARTUP_MAIN, projectSource, type ProjectDoc } from "./project-model.ts
 import type { ControlSpec } from "./form-model.ts";
 import type { CanvasPrimitive } from "../../gui/toolkit.ts";
 import { Box, PictureBox, type Widget } from "../../gui/toolkit.ts";
-import { RecordingRenderer } from "../../gui/widget-kernel.ts";
+import { RecordingRenderer, type WidgetNode } from "../../gui/widget-kernel.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
 import { wrapMenu, wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../generated/gui/form/host.ts";
 import { designTypeOf } from "./controls/widget-control.ts";
 import { buildFormMenus, menuMethod, type FormMenus } from "./run-menus.ts";
 import { menuRows, type Menu } from "../../gui/internal/menu-tree.ts";
+import { setWindowPresenter, type WindowShowRequest } from "../../gui/internal/window-presenter.ts";
+import type { Window } from "../../gui/internal/widgets/window.ts";
+import type { WidgetEvent } from "../../platform/renderer/types.ts";
 
 /** One moment's local date and time, as the Date value's fields. */
 function localFields(ms: number) {
@@ -139,6 +142,15 @@ export interface TestRun {
   fire(object: string, event: string, data?: object, form?: string): Promise<number>;
   /** The serials whose Event had preventDefault() called (held keys). */
   readonly prevented: number[];
+  /** The windows code built with `Window.new()` and showed, in order, each
+   *  mounted on a RecordingRenderer as the desktop would mount it. */
+  readonly windows: readonly { readonly window: Window; readonly request: WindowShowRequest }[];
+  /** Send toolkit input into a shown window (the widget `event.id` is in),
+   *  as its renderer would, then run the blocks it fired. */
+  emit(event: WidgetEvent): Promise<number>;
+  /** A mouse click on a widget in a shown window (a checkbox's through the
+   *  shared check executor, as a real click), then the blocks it fired. */
+  click(widget: WidgetNode): Promise<number>;
   /** The ids of a form's controls in Tab order — its Group `group`, or all
    *  of them (`this.group` / `this.controls`), those code made included. */
   controls(form: string, group?: string): string[];
@@ -633,6 +645,23 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   // blocks are the bindings' own subscriptions. `fire` sends real toolkit
   // input into the widget, so both run as they would in a window.
   const runs: Promise<number>[] = [];
+
+  // Windows code builds (`Window.new()…show()`): the desktop's presenter
+  // mounts them; here each goes on a RecordingRenderer of its own, so a test
+  // can read the tree and send it input (`emit`).
+  const windows: { window: Window; request: WindowShowRequest; renderer: RecordingRenderer }[] = [];
+  setWindowPresenter({
+    present(window, request) {
+      const renderer = new RecordingRenderer();
+      window.mount(renderer, "desktop");
+      // Shown on the desktop, as the window system shows it (a hidden
+      // window takes no input).
+      window.setVisibility(true);
+      windows.push({ window, request, renderer });
+    },
+  });
+  const contains = (root: WidgetNode, id: number): boolean =>
+    root.id === id || root.childNodes.some((c) => contains(c, id));
   let nextSerial: number | undefined;
   let nextPress: number | undefined;
   const wired = new WeakSet<TestControl>();
@@ -877,6 +906,62 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       return last ?? [];
     },
     prevented,
+    windows,
+    async emit(event) {
+      const shown = windows.find((w) => contains(w.window, event.id));
+      if (!shown) throw new Error(`no shown window holds widget ${event.id}`);
+      shown.renderer.emit(event);
+      return settled();
+    },
+    async click(widget) {
+      const shown = windows.find((w) => contains(w.window, widget.id));
+      if (!shown) throw new Error(`no shown window holds widget ${widget.id}`);
+      const bounds = { left: 0, top: 0, right: 8, bottom: 8, width: 8, height: 8 };
+      const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+      if (widget.kind === "checkbox" || widget.kind === "radio") {
+        const inputs = shown.renderer.mounts.at(-1)!.inputs;
+        const operation = inputs.beginCheckOperation(widget.id, "pointer");
+        const sample = {
+          pointerId: 1,
+          pointerType: "mouse" as const,
+          button: 0,
+          buttons: 1,
+          clientX: 1,
+          clientY: 1,
+          pressure: 0.5,
+          width: 1,
+          height: 1,
+          tiltX: 0,
+          tiltY: 0,
+          twist: 0,
+          movementX: 0,
+          movementY: 0,
+          primary: true,
+          bounds,
+          modifiers,
+        };
+        for (const phase of ["down", "up"] as const)
+          inputs.check({
+            type: "check-pointer",
+            id: widget.id,
+            operation,
+            phase,
+            inside: true,
+            sample: phase === "up" ? { ...sample, buttons: 0, pressure: 0 } : sample,
+          });
+      } else
+        shown.renderer.emit({
+          type: "press",
+          id: widget.id,
+          button: 0,
+          clientX: 1,
+          clientY: 1,
+          clickCount: 1,
+          bounds,
+          modifiers,
+        });
+      return settled();
+    },
     // Live views: enabled and ms follow the program's changes.
     timers: () =>
       userTimers

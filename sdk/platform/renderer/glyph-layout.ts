@@ -1,3 +1,4 @@
+import type { CanvasPixels } from "./canvas-values-contract.ts";
 import type { GlyphState, Rect } from "./types.ts";
 
 export const GLYPH_DEFAULTS = {
@@ -63,11 +64,11 @@ export function glyphIconLayers(glyph: GlyphState, bounds: Rect) {
 
 export function glyphRaster(
   glyph: GlyphState | undefined,
-): { source: string; blueprint: boolean } | null {
+): { source: string | CanvasPixels; blueprint: boolean } | null {
   const spec = glyph?.spec;
   if (!spec || typeof spec === "string") return null;
   if (spec.img) return { source: spec.img, blueprint: true };
-  const source = spec.avatarImg || spec.fileImg;
+  const source = spec.avatarImg || spec.fileImg || spec.pixels;
   return source ? { source, blueprint: false } : null;
 }
 

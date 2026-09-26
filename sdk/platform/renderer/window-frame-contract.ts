@@ -12,6 +12,7 @@ import type {
   WidgetKind,
   WindowFramePaperAppearance,
 } from "./types.ts";
+import type { CanvasPixels } from "./canvas-values-contract.ts";
 export type { WindowFramePaperAppearance, WindowFramePaperPalette } from "./types.ts";
 
 export type WindowFrameDispose = () => void;
@@ -289,6 +290,8 @@ export interface WindowFrameAppearance {
   readonly mobileClusterSeparator?: "subtle" | "strong" | null;
   readonly icon?: string | null;
   readonly iconImage?: string | null;
+  /** The window's own icon as pixels (a guest program's), shown where `iconImage` would be. */
+  readonly iconPixels?: CanvasPixels | null;
   readonly taskLabel?: string | null;
 }
 

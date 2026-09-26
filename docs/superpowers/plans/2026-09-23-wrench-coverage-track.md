@@ -414,8 +414,9 @@ drawing surface.** The toolkit `Canvas` widget hands its surface to the
 program's **Wren VM worker** through the existing worker-canvas seam
 (`Canvas.transferToWorker` → `postCanvasToWorker`; `transfer.displayPaced`,
 `workerFrameCommitted()`, `onWorkerFrameDue()` — `.claude/rules/workers.md`).
-The worker lazily loads the vendored CanvasKit and the program draws
-**immediate-mode, directly on it**: no per-call round trip to the page, no
+The worker lazily loads the vendored CanvasKit and the program draws through
+a **`Painter`**
+**immediate-mode, directly on the surface**: no per-call round trip to the page, no
 scene serialised by Wren, no second rasteriser on the main thread. The
 desktop renderer only presents the pixels, so the full vocabulary works the
 same whichever renderer shows the window.
@@ -440,7 +441,14 @@ Skia closely and is never called "Skia": no `Sk` prefixes, one public API in
 TypeScript and Wren, bindings generated from the TypeScript (no bespoke
 wrappers).
 
-- **`Canvas`** (the drawing context, a system-made handle — `e.canvas`):
+**Names (Eric, 2026-09-26).** The toolkit `Canvas` widget IS the Wrench
+`Canvas` control (dropped from the Toolbox; G1.5 makes every public widget a
+control, so no widget stays TypeScript-only). The drawing context is
+**`Painter`** — the classic desktop precedent (QPainter on a widget) —
+reached as `e.painter` in `<name>_Paint(e)`. `PictureBox` stays the picture
+display; its pen methods become sugar over a `Painter`.
+
+- **`Painter`** (the drawing context, a system-made handle — `e.painter`):
   `clear(color)`, `drawRect`, `drawRRect`, `drawCircle`, `drawOval`,
   `drawLine`, `drawArc`, `drawPoints`, `drawPath`, `drawText`,
   `drawImage`/`drawImageRect`, `drawPaint`, **`drawQuad`** (below);
@@ -451,8 +459,12 @@ wrappers).
 - **`Paint`** — a value: `color` (a `Color`), `style` fill/stroke,
   `strokeWidth`, `cap`, `join`, `miter`, `antialias`, `alpha`, `blendMode`,
   `shader`, `pathEffect`, `imageFilter`, `maskFilter`. Fluent builders
-  (`Paint.new().stroke(1).color(Color.accent).alpha(0.35)`).
-- **`Path`** — a value: `moveTo`/`lineTo`/`quadTo`/`cubicTo`/`conicTo`/
+  are **immutable** (Eric, 2026-09-26): each call returns a new value
+  (`Paint.new().stroke(1).color(Color.accent).alpha(0.35)`; `p.color(x)`
+  leaves `p` alone), so a value's encoded form and CanvasKit object are
+  cached per value.
+- **`Path`** — a value, built incrementally in the VM and frozen on its
+  first draw (a later verb yields a new path): `moveTo`/`lineTo`/`quadTo`/`cubicTo`/`conicTo`/
   `arcTo`/`addRect`/`addRRect`/`addOval`/`addCircle`/`close`, fill type,
   bounds, and the path ops (union/intersect/difference/xor).
 - **Shaders:** `Gradient.linear`/`radial`/`sweep`/`twoPointConical` (stops
@@ -490,7 +502,7 @@ class Main is Form {
   Form_Load(e) { scope.animate = true }
   scope_Update(e) { _t = (_t || 0) + e.elapsed }
   scope_Paint(e) {
-    var c = e.canvas
+    var c = e.painter
     c.clear(Color.window)
     var grid = Paint.new().stroke(1).color(Color.accent).alpha(0.35)
     for (x in 0...c.width / 20) c.drawLine(x * 20, 0, x * 20, c.height, grid)
@@ -509,7 +521,7 @@ class Main is Form {
 }
 ```
 
-**Update / Paint split** (borrowed from GPUI's canvas). A drawing control
+**Update / Paint split** (borrowed from GPUI's canvas). The `Canvas` control
 raises an optional **`<name>_Update(e)`** (`onUpdate` for a canvas built in
 code) before **`<name>_Paint(e)`** each frame, with `e.elapsed` (seconds
 since the last Update) and `e.now`. State changes live in Update; Paint
@@ -537,6 +549,9 @@ shows through unless the program clears to a colour).
    member is a numeric id the generator assigns (the same table on both
    sides), so no name string is decoded per call. A worker-placed method's
    generated Wren body is `Host_.local(<id>, _id, x, y, r, paint.wire_)`.
+   The worker placement is per module, so `gui/drawing` (Painter and its
+   values) runs in the worker while the `Canvas` widget itself stays a
+   page-side handle.
 3. **Values cross as wire strings cached on the Wren object.** A value of a
    worker-placed module carries its encoded form, computed once (values are
    immutable; a fluent builder yields a new value), and the worker memoises
@@ -578,9 +593,10 @@ shows through unless the program clears to a colour).
 
 **PictureBox's pen API becomes sugar over the same Canvas.** `line`, `box`,
 `fillBox`, `circle`, `fillCircle`, `point`, `drawText`, `penColor`/
-`penWidth`/`textSize`/`penX`/`penY` stay, and draw through the drawing
-Canvas in the worker; PictureBox gains `animate`, `Update` and
-`Paint(e.canvas)`. Analog Clock and the other PictureBox samples keep
+`penWidth`/`textSize`/`penX`/`penY` stay, and draw through a `Painter` on
+the same kind of transferred surface in the worker; PictureBox stays the
+picture display (no `animate`/`Update` of its own — animation is the
+`Canvas` control's). Analog Clock and the other PictureBox samples keep
 working. Acceptance is a perceptual comparison against a reference render
 from the pre-G4 revision, not byte identity: the old path rasterised
 `canvas.scene(...)` primitives in the DOM renderer, CanvasKit antialiases
@@ -611,22 +627,26 @@ implements `transfer-to-worker`, and the Skia desktop renderer is not
 selectable in the desktop, so G4 is verified on the DOM renderer; the Skia
 renderer gains the transfer when it becomes a desktop option.
 
-**TypeScript programs.** The drawing API is public TypeScript (documented,
-`@example ts` compiled by `ts-examples.test.ts`), and its one implementation
-is the CanvasKit-backed class the worker runs. G4 wires it for Wren
-programs; a TypeScript app reaching the same `Canvas` from a toolkit widget
-(a placement on the page or in an app worker) is a listed follow-up, not in
-this phase.
+**TypeScript programs (Eric, 2026-09-26).** The drawing API is real public
+TypeScript — types, JSDoc, `@example ts` fences compiled by
+`ts-examples.test.ts` — and its one implementation is the CanvasKit-backed
+`Painter` the worker runs. G4 wires it for Wren programs. **The TypeScript
+placement is a committed follow-up PR immediately after G4 (slice 4
+below)**: a TypeScript app draws with the same `Painter` from the toolkit
+`Canvas` (`onUpdate`/`onPaint(e.painter)`), in an app-owned worker — never
+heavy drawing on the main thread; that PR settles how app code reaches the
+worker.
 
 **Slices (PRs against `wrench-integration`):**
 
 1. **Surface + call path + minimal vocabulary + measurements.** This plan
    section; the `wren_host.c` slot foreign; the worker placement
-   (generator + `vm-worker.ts`); `sdk/gui/drawing.ts` with `Canvas`
+   (generator + `vm-worker.ts`); `sdk/gui/drawing.ts` with `Painter`
    (`clear`, `drawRect`, `drawCircle`, `drawLine`, `drawText`, `save`/
-   `restore`, `translate`/`rotate`/`scale`) and core `Paint`; PictureBox's
-   `animate`/`Update`/`Paint(e.canvas)` over the transferred surface; frame
-   pacing both ways; the benchmark numbers in the PR body.
+   `restore`, `translate`/`rotate`/`scale`) and core `Paint`; the toolkit
+   `Canvas` as a Wrench control with `animate`/`Update`/`Paint(e.painter)`
+   over the transferred surface; frame pacing both ways; the benchmark
+   numbers in the PR body.
 2. **The full vocabulary.** `Path` + ops, `drawQuad` with per-corner radii,
    `drawRRect`/`drawOval`/`drawArc`/`drawImage`, clips, `saveLayer`,
    `concat`, gradients, `Dash`/`Corner`, `Blur`/`Shadow`, blend modes; the
@@ -635,13 +655,17 @@ this phase.
    compared against the pre-G4 render; **Sketch Pad** (mouse drawing into a
    canvas); the animated oscilloscope/bouncing-shapes toy above on frame
    callbacks; a Scribe script example; Help pages.
+4. **TypeScript placement (committed follow-up, right after G4).** The
+   toolkit `Canvas`'s `onUpdate`/`onPaint(e.painter)` for TypeScript apps,
+   drawing in an app-owned worker; a TypeScript sample; the TS examples
+   run, not only compile.
 
 **Files.** `vendor/wren/wren_host.c` (+ rebuilt `wren.mjs`/`wren.wasm`),
 `sdk/wren/{vm-worker,worker-protocol,worker-client,main,types}.ts`,
 `sdk/wren/gen/{tags,program,emit-ts}.ts` + `sdk/wren/bindings/*` (worker
 placement, slot calls, cached value wires), `sdk/gui/drawing.ts` (public
 API) + `sdk/platform/drawing/*` (the CanvasKit implementation, worker
-loader), `sdk/gui/internal/widgets/picture-box.ts`,
+loader), `sdk/gui/internal/widgets/{canvas,picture-box}.ts`,
 `sdk/wren/runtime/{runtime,run-view,run-bridge}.ts` (surface claim, frame
 clock, Update/Paint), `sdk/wren/generated/**`, `docs/wren/SIGNATURES.md`,
 `scripts/poc/wrench-scene-bench.poc.mjs` (extended), samples
@@ -650,7 +674,7 @@ example, `apps/help`/`help.md`, `docs/wren-workers.md` (the worker-placed
 modules section).
 
 **Apps:** needs 27 / unlocks 2 (pinball, usage) — 19 more of the 27 also
-need G5. **Size: M–L** (three PRs above).
+need G5. **Size: M–L** (three PRs above, then the TypeScript placement PR).
 
 ### G5 — wallpapers, screensavers, games
 
@@ -918,9 +942,9 @@ tag its widget, and an untagged widget is a report line, not a failure.
 1. **Drawing v2.** ~~Measure both the C-shim route (worker-local
    numeric-slot host calls) and retained scene handles in G4's first task;
    decide from the numbers.~~ **Superseded 2026-09-26 (Eric):** an in-worker
-   drawing surface — the toolkit `Canvas` transfers its surface to the
-   program's VM worker, which draws immediate-mode with CanvasKit behind a
-   Skia-shaped API under Yore names, plus GPUI's `drawQuad` and the
+   drawing surface — the toolkit `Canvas` (a Wrench control) transfers its
+   surface to the program's VM worker, which draws immediate-mode with
+   CanvasKit through a `Painter` (a Skia-shaped API under Yore names), plus GPUI's `drawQuad` and the
    Update/Paint split. The old routes are measured only as recorded
    alternatives (G4).
 2. **Games, wallpapers, screensavers.** Games are ordinary form projects

@@ -115,17 +115,12 @@
         {
           "path": "sdk/system/apps.ts",
           "title": "apps",
-          "blurb": "The app service: the roster of everything launchable (every Start menu entry, every desktop alias, every wallpaper) a…",
+          "blurb": "Public application service.",
           "exports": [
-            "appContextItems",
-            "APPS",
-            "registerApps",
-            "registerAppProvider",
-            "startAppProviders",
+            "bindAppRuntime",
             "registerDynamicApp",
             "unregisterDynamicApp",
-            "TOPIC_PROCESSES_CHANGED",
-            "TOPIC_SERVICES_CHANGED",
+            "captureProcessScope",
             "getProc",
             "registerWindow",
             "unregisterWindow",
@@ -156,7 +151,10 @@
             "ownerOfPackage",
             "appPath",
             "creatableFiles",
-            "iconForType"
+            "iconForType",
+            "registerAppProvider",
+            "startAppProviders",
+            "appContextItems"
           ]
         },
         {
@@ -313,7 +311,6 @@
             "unmount",
             "isEjectable",
             "listMounts",
-            "FileWatch",
             "watch",
             "list",
             "stat",
@@ -619,8 +616,6 @@
           "exports": [
             "SHOW_HIDE_MS",
             "TOPIC_BEFORE_MINIMIZE",
-            "TOPIC_BEFORE_CLOSE",
-            "TOPIC_WINDOW_CLOSED",
             "TOPIC_WINDOW_RESTORED",
             "TOPIC_WINDOW_REVEALED",
             "showWindowGroup",
@@ -800,7 +795,7 @@
           "path": "shell/app-table.ts",
           "title": "app-table",
           "blurb": "The shell's app table — every app that ships with Yore, keyed by id.",
-          "exports": ["APP_TABLE", "installAppTable"]
+          "exports": ["APP_TABLE"]
         },
         {
           "path": "shell/awareness.ts",
@@ -836,8 +831,14 @@
         {
           "path": "shell/bootstrap-ui.ts",
           "title": "bootstrap-ui",
-          "blurb": "The desktop entry point chooses its renderer before launching any UI.",
-          "exports": ["desktopUi"]
+          "blurb": "",
+          "exports": ["browserAppRuntime", "desktopUi"]
+        },
+        {
+          "path": "shell/desktop-ui-disposal.ts",
+          "title": "desktop-ui-disposal",
+          "blurb": "",
+          "exports": ["createDesktopUiDisposer"]
         },
         {
           "path": "shell/dev-hmr.ts",
@@ -866,8 +867,14 @@
         {
           "path": "shell/run-dialog.ts",
           "title": "run-dialog",
-          "blurb": "",
+          "blurb": "Run dialog — keyboard-driven launcher.",
           "exports": ["openRunDialog", "initRunDialog"]
+        },
+        {
+          "path": "shell/screensaver-keyboard-shield.ts",
+          "title": "screensaver-keyboard-shield",
+          "blurb": "",
+          "exports": ["ScreensaverKeyboardShield"]
         },
         {
           "path": "shell/screensaver-runner.ts",
@@ -917,6 +924,12 @@
           "title": "broadcast",
           "blurb": "",
           "exports": ["createVfsBroadcast"]
+        },
+        {
+          "path": "sdk/system/files/internal/browser-files.ts",
+          "title": "browser-files",
+          "blurb": "",
+          "exports": ["vfs"]
         },
         {
           "path": "sdk/system/files/internal/changes.ts",
@@ -997,6 +1010,12 @@
           "exports": ["prepareFileDragExport"]
         },
         {
+          "path": "sdk/system/files/internal/file-watch.ts",
+          "title": "file-watch",
+          "blurb": "Makes a FileWatch: assigned by its static block (the constructor is private).",
+          "exports": ["FileWatch"]
+        },
+        {
           "path": "sdk/system/files/internal/host-mount.ts",
           "title": "host-mount",
           "blurb": "Host-folder mounting service.",
@@ -1064,6 +1083,12 @@
           "exports": ["listMounters", "mountByType", "mountEntry", "ejectVolume"]
         },
         {
+          "path": "sdk/system/files/internal/native-vfs.ts",
+          "title": "native-vfs",
+          "blurb": "Native-only VFS composition.",
+          "exports": ["createNativeVfs"]
+        },
+        {
           "path": "sdk/system/files/internal/open-write.ts",
           "title": "open-write",
           "blurb": "incremental file writes for the VFS (append / resume).",
@@ -1075,6 +1100,7 @@
             "truncateParts",
             "byteLengthOf",
             "asBlob",
+            "defaultLiveWriterRegistry",
             "liveWriteSize",
             "liveWriteSizes",
             "createWriter"
@@ -1103,6 +1129,18 @@
           "title": "user-fs",
           "blurb": "userFS — IndexedDB-backed read/write filesystem.",
           "exports": ["ROOT_ID", "userFS"]
+        },
+        {
+          "path": "sdk/system/files/internal/user-fs-contract.ts",
+          "title": "user-fs-contract",
+          "blurb": "",
+          "exports": ["USER_FS_ROOT_ID", "UserFsTransactionInactiveError"]
+        },
+        {
+          "path": "sdk/system/files/internal/user-fs-core.ts",
+          "title": "user-fs-core",
+          "blurb": "",
+          "exports": ["createUserFs"]
         },
         {
           "path": "sdk/system/files/internal/user-write-policy.ts",
@@ -1168,6 +1206,12 @@
             "sessionsToSweep",
             "pruneVersions"
           ]
+        },
+        {
+          "path": "sdk/system/files/internal/vfs-instance.ts",
+          "title": "vfs-instance",
+          "blurb": "",
+          "exports": ["appFolderIcon", "createVfsInstance", "applicationVfs"]
         }
       ]
     },
@@ -1321,6 +1365,18 @@
       "label": "Window manager",
       "modules": [
         {
+          "path": "sdk/system/windows/internal/browser-desktop-window-system.ts",
+          "title": "browser-desktop-window-system",
+          "blurb": "Transitional browser composition.",
+          "exports": ["desktopWindows", "disposeBrowserDesktopWindows"]
+        },
+        {
+          "path": "sdk/system/windows/internal/browser-window-mounts.ts",
+          "title": "browser-window-mounts",
+          "blurb": "",
+          "exports": ["createBrowserWindowMounts", "setWindowIcon"]
+        },
+        {
           "path": "sdk/system/windows/internal/cluster.ts",
           "title": "cluster",
           "blurb": "Semantic cluster policy.",
@@ -1344,6 +1400,18 @@
           "exports": ["drainPendingWindowReveals"]
         },
         {
+          "path": "sdk/system/windows/internal/desktop-input-router.ts",
+          "title": "desktop-input-router",
+          "blurb": "",
+          "exports": ["DesktopInputRouter"]
+        },
+        {
+          "path": "sdk/system/windows/internal/desktop-window-system.ts",
+          "title": "desktop-window-system",
+          "blurb": "",
+          "exports": ["DesktopWindowSystem"]
+        },
+        {
           "path": "sdk/system/windows/internal/float-owner-follow.ts",
           "title": "float-owner-follow",
           "blurb": "What a floating tool window does when its owner's visibility is read.",
@@ -1354,15 +1422,9 @@
           "title": "index",
           "blurb": "DOM-free window policy.",
           "exports": [
-            "TOPIC_WINDOWS_CHANGED",
-            "TOPIC_WINDOW_OPENED",
             "Z",
-            "nextWindowZ",
-            "nextStickyZ",
-            "nextAlwaysOnTopZ",
             "registerReflowCluster",
             "reflowCluster",
-            "registerDragCompanions",
             "reserveStrut",
             "workingArea",
             "SNAP_REGIONS",
@@ -1371,6 +1433,7 @@
             "unregisterWindow",
             "listWindowHandles",
             "listSemanticWindows",
+            "windowRegistration",
             "setWindowRevealHook",
             "bringToFront",
             "activateWindow",
@@ -1389,7 +1452,8 @@
             "seedWindowSize",
             "onLayout",
             "layout",
-            "init"
+            "init",
+            "registerDragCompanions"
           ]
         },
         {
@@ -1407,10 +1471,32 @@
           ]
         },
         {
+          "path": "sdk/system/windows/internal/semantic-window-mounts.ts",
+          "title": "semantic-window-mounts",
+          "blurb": "",
+          "exports": [
+            "environmentDesktopWindowComposition",
+            "assertNormalWindowManifest",
+            "createSemanticWindowMounts"
+          ]
+        },
+        {
           "path": "sdk/system/windows/internal/state.ts",
           "title": "state",
           "blurb": "Shared cross-module state.",
           "exports": ["CELL", "getResizingWindow", "setResizingWindow"]
+        },
+        {
+          "path": "sdk/system/windows/internal/toolkit-app.ts",
+          "title": "toolkit-app",
+          "blurb": "",
+          "exports": ["toolkitApp"]
+        },
+        {
+          "path": "sdk/system/windows/internal/window-close-events.ts",
+          "title": "window-close-events",
+          "blurb": "",
+          "exports": ["TOPIC_WINDOW_CLOSED"]
         },
         {
           "path": "sdk/system/windows/internal/window-geom-store.ts",
@@ -1421,7 +1507,7 @@
         {
           "path": "sdk/system/windows/internal/window-instance.ts",
           "title": "window-instance",
-          "blurb": "Per-window application records live here instead of on renderer-owned DOM nodes.",
+          "blurb": "Per-window application records live on the semantic identity instead of a renderer-owned peer, keeping independent ho…",
           "exports": [
             "createWindowInstanceKey",
             "getWindowInstance",
@@ -1429,6 +1515,28 @@
             "clearWindowInstances",
             "deleteWindowInstance"
           ]
+        },
+        {
+          "path": "sdk/system/windows/internal/window-mount-bridge.ts",
+          "title": "window-mount-bridge",
+          "blurb": "",
+          "exports": ["WindowMountOwnershipStaleError", "createLazyWindowMountBridge"]
+        },
+        {
+          "path": "sdk/system/windows/internal/window-mount-cache.ts",
+          "title": "window-mount-cache",
+          "blurb": "",
+          "exports": [
+            "WindowMountCacheDisposedError",
+            "WindowMountCacheStaleError",
+            "WindowMountCache"
+          ]
+        },
+        {
+          "path": "sdk/system/windows/internal/window-mount-contract.ts",
+          "title": "window-mount-contract",
+          "blurb": "",
+          "exports": []
         },
         {
           "path": "sdk/system/windows/internal/window-policy-state.ts",
@@ -1442,6 +1550,10 @@
             "getWindowRevert",
             "setWindowClosePrompt",
             "getWindowClosePrompt",
+            "setWindowCloseAction",
+            "getWindowCloseAction",
+            "setWindowUserClosed",
+            "isWindowUserClosed",
             "isWindowDocumentEdited",
             "setWindowDocumentEdited",
             "setWindowDocumentDirtyApplier",
@@ -1472,6 +1584,18 @@
           "title": "window-state",
           "blurb": "Per-window policy state that must not be stored on the renderer-owned DOM node.",
           "exports": ["windowAnimationState", "clearWindowAnimationState"]
+        },
+        {
+          "path": "sdk/system/windows/internal/window-system-constants.ts",
+          "title": "window-system-constants",
+          "blurb": "Shared window policy bands.",
+          "exports": ["WINDOW_Z"]
+        },
+        {
+          "path": "sdk/system/windows/internal/window-system-events.ts",
+          "title": "window-system-events",
+          "blurb": "Browser compatibility topics kept outside the pure policy owner.",
+          "exports": ["TOPIC_WINDOWS_CHANGED", "TOPIC_WINDOW_OPENED", "TOPIC_BEFORE_CLOSE"]
         }
       ]
     },
@@ -3031,6 +3155,56 @@
       ]
     },
     {
+      "id": "sdk/system/apps/internal",
+      "label": "sdk/system/apps/internal",
+      "modules": [
+        {
+          "path": "sdk/system/apps/internal/app-registry-types.ts",
+          "title": "app-registry-types",
+          "blurb": "",
+          "exports": []
+        },
+        {
+          "path": "sdk/system/apps/internal/app-runtime.ts",
+          "title": "app-runtime",
+          "blurb": "",
+          "exports": [
+            "AppRuntimeDisposedError",
+            "AppRuntimeStaleOperationError",
+            "AppRuntimeDuplicateOwnershipError",
+            "createAppRuntime"
+          ]
+        },
+        {
+          "path": "sdk/system/apps/internal/app-runtime-events.ts",
+          "title": "app-runtime-events",
+          "blurb": "",
+          "exports": ["TOPIC_PROCESSES_CHANGED", "TOPIC_SERVICES_CHANGED"]
+        },
+        {
+          "path": "sdk/system/apps/internal/app-window-context.ts",
+          "title": "app-window-context",
+          "blurb": "",
+          "exports": ["createAppWindowContext"]
+        },
+        {
+          "path": "sdk/system/apps/internal/desktop-runtime-composition.ts",
+          "title": "desktop-runtime-composition",
+          "blurb": "",
+          "exports": [
+            "APP_CONTENT_MAX_PATH_CODE_UNITS",
+            "APP_CONTENT_MAX_TEXT_BYTES",
+            "APP_HTTP_URL_MAX_CODE_UNITS",
+            "AppContentPathError",
+            "AppContentTooLargeError",
+            "AppContentEncodingError",
+            "AppUrlIntentContractError",
+            "createDesktopAppRuntime"
+          ]
+        }
+      ]
+    },
+    {
       "id": "sdk/system/audio/internal",
       "label": "sdk/system/audio/internal",
       "modules": [
@@ -3266,8 +3440,33 @@
         {
           "path": "sdk/system/dialog/internal/open-dialog.ts",
           "title": "open-dialog",
-          "blurb": "The system dialog machinery: one window per dialog (a centered screen modal, or a sheet on its parent), buttons, Ente…",
+          "blurb": "",
           "exports": ["loadToolkit", "openDialog", "CustomDialog", "customDialog"]
+        }
+      ]
+    },
+    {
+      "id": "sdk/system/documents",
+      "label": "sdk/system/documents",
+      "modules": [
+        {
+          "path": "sdk/system/documents/model.ts",
+          "title": "model",
+          "blurb": "Renderer-neutral document identity, draft, dirty-state, and close policy.",
+          "exports": [
+            "DOCUMENT_LIBRARY_ROOT",
+            "consumeRestoredDocumentEdited",
+            "draftsDir",
+            "ensureDraftsDir",
+            "nextDraftName",
+            "createDraft",
+            "currentPath",
+            "isDraftPath",
+            "restoreDrafts",
+            "markDocumentEdited",
+            "removeDocumentDraft",
+            "installSemanticDocumentPolicy"
+          ]
         }
       ]
     },
@@ -3294,9 +3493,15 @@
           "exports": ["recordFor"]
         },
         {
+          "path": "sdk/system/documents/internal/document-close-lifecycle.ts",
+          "title": "document-close-lifecycle",
+          "blurb": "DOM-free authorization step used by the document close policy.",
+          "exports": ["authorizeDocumentClose"]
+        },
+        {
           "path": "sdk/system/documents/internal/document-history.ts",
           "title": "document-history",
-          "blurb": "The document History panel — one implementation for every document app.",
+          "blurb": "",
           "exports": [
             "savedGroups",
             "buildDocumentHistoryPanel",
@@ -3368,7 +3573,7 @@
         {
           "path": "sdk/system/files/follow.ts",
           "title": "follow",
-          "blurb": "followById(id, callbacks) — the editor-app contract for staying attached to a file across renames/moves/deletes.",
+          "blurb": "followById(vfs, id, callbacks) — the editor-app contract for staying attached to a file across renames/moves/deletes.",
           "exports": ["followById"]
         }
       ]
@@ -3394,6 +3599,18 @@
           "title": "iso-fs",
           "blurb": "isoFS — read-only VFS backend serving the contents of a mounted ISO 9660 image (parsed by vfs/iso9660.js).",
           "exports": ["createIsoFs"]
+        },
+        {
+          "path": "sdk/system/files/internal/backends/native-sqlite-user-fs.ts",
+          "title": "native-sqlite-user-fs",
+          "blurb": "Native-only SQLite storage for the shared userFS inode engine.",
+          "exports": [
+            "NATIVE_SQLITE_USER_FS_DATABASE_FILE",
+            "NATIVE_SQLITE_USER_FS_SCHEMA_VERSION",
+            "NATIVE_SQLITE_USER_FS_CODEC_VERSION",
+            "createNativeSqliteUserFsStorage",
+            "createNativeSqliteUserFs"
+          ]
         }
       ]
     },
@@ -4654,15 +4871,16 @@
         {
           "path": "sdk/system/windows/mount.ts",
           "title": "mount",
-          "blurb": "",
+          "blurb": "Browser compatibility surface.",
           "exports": [
-            "revealFontReadyWindows",
+            "bindWindowMounts",
+            "mountWindow",
+            "mountWindowOwned",
             "getInstanceWindow",
             "getSingletonWindow",
             "clearInstanceCache",
             "getAllInstanceWindows",
-            "mountWindow",
-            "setWindowIcon"
+            "revealFontReadyWindows"
           ]
         },
         {
@@ -4670,7 +4888,6 @@
           "title": "toolkit-app",
           "blurb": "mount an sdk/gui toolkit view inside a pc yore-window.",
           "exports": [
-            "toolkitApp",
             "mountToolkitInstanceWindow",
             "releaseInstanceWindowForDevelopment",
             "isInstanceWindow",
@@ -5538,7 +5755,7 @@
         {
           "path": "sdk/wren/generated/system/files/FileWatch.ts",
           "title": "FileWatch",
-          "blurb": "GENERATED by scripts/build-wren-bindings.mjs from sdk/system/files.ts.",
+          "blurb": "GENERATED by scripts/build-wren-bindings.mjs from sdk/system/files/internal/file-watch.ts.",
           "exports": ["FileWatch"]
         },
         {

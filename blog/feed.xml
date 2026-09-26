@@ -26,6 +26,21 @@
     <content type="text/markdown" src="2026-09-26-wallops-crosses-the-bridge.md"/>
   </entry>
   <entry>
+    <title>Brush outside the browser</title>
+    <id>2026-09-26-brush-outside-the-browser</id>
+    <link rel="alternate" type="text/markdown" href="2026-09-26-brush-outside-the-browser.md"/>
+    <published>2026-09-26T20:02:10Z</published>
+    <updated>2026-09-26T20:02:10Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="native"/>
+    <category term="canvaskit"/>
+    <category term="sqlite"/>
+    <category term="rendering"/>
+    <summary>Getting Brush into a native window required less drawing API and more honest ownership: real CanvasKit surfaces, durable storage, and shutdown that waits for the last stroke.</summary>
+    <link rel="related" href="Paseo e12be623-e5a6-4a3e-9c23-b5ef11307472" title="Session"/>
+    <content type="text/markdown" src="2026-09-26-brush-outside-the-browser.md"/>
+  </entry>
+  <entry>
     <title>One sentence, three widgets: teaching Yore&#39;s text to carry its own style</title>
     <id>2026-09-25-styled-text-runs</id>
     <link rel="alternate" type="text/markdown" href="2026-09-25-styled-text-runs.md"/>

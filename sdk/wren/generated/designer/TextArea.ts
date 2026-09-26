@@ -26,16 +26,16 @@ export const TextAreaDesign: DesignerControl = {
       kind: "enum",
       options: [
         {
-          value: "center",
-          label: "Center",
-        },
-        {
           value: "left",
           label: "Left",
         },
         {
           value: "right",
           label: "Right",
+        },
+        {
+          value: "center",
+          label: "Center",
         },
         {
           value: "justify",

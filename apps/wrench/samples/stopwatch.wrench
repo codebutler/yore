@@ -49,6 +49,8 @@ forms:
           cancel: true
     menus: []
     code: |
+      import "gui/form" for Form
+
       // Timers.every ticks ten times a second while the stopwatch runs. Enter is
       // Start/Stop (the Default button), Escape is Reset (the Cancel button), and
       // Alt+S / Alt+R are the access keys the & in each Text makes.

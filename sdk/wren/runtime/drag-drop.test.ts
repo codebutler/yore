@@ -40,7 +40,8 @@ function drag(
   };
 }
 
-const MOVE = `class Form1 is Form {
+const MOVE = `import "gui/form" for Form
+class Form1 is Form {
   Form_Load() {
     listBox1.options = ["apple", "pear"]
   }
@@ -84,7 +85,8 @@ describe("drag and drop events", () => {
 
   test("the drag carries the dragged control when DragStart sets nothing", async () => {
     const run = await startTestRun(
-      twoLists(`import "gui/toolkit" for ListBox
+      twoLists(`import "gui/form" for Form
+import "gui/toolkit" for ListBox
 class Form1 is Form {
   listBox2_Drop(e) { System.print("got listBox1: %(e.data == listBox1) (a ListBox: %(e.data is ListBox)), paths %(e.paths)") }
 }
@@ -98,7 +100,8 @@ class Form1 is Form {
 
   test("a DragOver that does not accept keeps the Drop from running; DragEnd says so", async () => {
     const run = await startTestRun(
-      twoLists(`class Form1 is Form {
+      twoLists(`import "gui/form" for Form
+class Form1 is Form {
   listBox2_DragOver(e) {}
   listBox2_Drop(e) { System.print("dropped anyway") }
   listBox1_DragEnd(e) { System.print("dropped=%(e.dropped) target=%(e.target)") }
@@ -116,7 +119,8 @@ class Form1 is Form {
 
   test("preventDefault(): in DragOver it accepts, as a browser's does", async () => {
     const run = await startTestRun(
-      twoLists(`class Form1 is Form {
+      twoLists(`import "gui/form" for Form
+class Form1 is Form {
   listBox2_DragOver(e) { e.preventDefault() }
   listBox2_Drop(e) { System.print("dropped") }
 }
@@ -140,7 +144,8 @@ class Form1 is Form {
 
   test("preventDefault() in DragStart stops the drag", async () => {
     const run = await startTestRun(
-      twoLists(`class Form1 is Form {
+      twoLists(`import "gui/form" for Form
+class Form1 is Form {
   listBox1_DragStart(e) {
     if (listBox1.selectedIndex == null) e.preventDefault()
   }
@@ -155,10 +160,11 @@ class Form1 is Form {
 
   test("files from Filer: Drop with e.paths (also its data)", async () => {
     const run = await startTestRun(
-      twoLists(`class Form1 is Form {
+      twoLists(`import "gui/form" for Form
+class Form1 is Form {
   Form_Drop(e) {
     for (path in e.paths) listBox1.addOption(path)
-    System.print("%(e.paths.count) on %(e.sender.name) at %(e.x),%(e.y); data is paths: %(e.data == e.paths)")
+    System.print("%(e.paths.count) on %(e.sender) at %(e.x),%(e.y); data is paths: %(e.data == e.paths)")
   }
 }
 `),
@@ -179,7 +185,8 @@ class Form1 is Form {
   });
 
   test("a drag event survives a modal form's loop (its events arrive as JSON)", async () => {
-    let p = twoLists(`class Form1 is Form {
+    let p = twoLists(`import "gui/form" for Form
+class Form1 is Form {
   listBox1_Click() { Forms.Form2.showDialog() }
 }
 `);
@@ -191,7 +198,8 @@ class Form1 is Form {
       "f_2",
       setCode(
         two.doc,
-        `class Form2 is Form {
+        `import "gui/form" for Form
+class Form2 is Form {
   listBox1_Drop(e) {
     System.print("dropped mine: %(e.data == listBox1), on mine: %(e.sender == listBox1)")
     this.close()
@@ -218,7 +226,8 @@ class Form1 is Form {
 
 describe("drag events through F11's routes: DragEvent is Event", () => {
   test("a shared DragOver/Drop gets the DragEvent unchanged; two parameters get the sender", async () => {
-    let p = twoLists(`class Form1 is Form {
+    let p = twoLists(`import "gui/form" for Form
+class Form1 is Form {
   anyOver(e) {
     System.print("shared: %(e is Event) %(e.type) %(e.state) on listBox2: %(e.sender == listBox2)")
     e.accept()

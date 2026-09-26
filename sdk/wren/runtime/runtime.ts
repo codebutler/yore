@@ -15,9 +15,9 @@
 //           size, where StartUpPosition puts it; hide() drops the window and
 //           keeps the controls; close() runs Form_Unload, then unloads. When
 //           no form is left loaded after a step, the program has ended.
-//   events  every control event goes through `fire`, with what its one Event
-//           carries (a KeyEvent's key and modifiers, a MouseEvent's button
-//           and x/y…), on the form it belongs to. No handler → nothing touches the VM. Otherwise
+//   events  every control and form event goes through `fire`, with the
+//           value its widget or window reports (a KeySample, a MouseSample,
+//           a PressSample…), on the form it belongs to. No handler → nothing touches the VM. Otherwise
 //           the one-line dispatch joins a promise chain, so a handler parked
 //           in a Dialog is never re-entered and later events wait their
 //           turn. MouseMove, Paint and Resize COALESCE: while one is queued,
@@ -97,12 +97,11 @@
 // asked; a timer belongs to the form that made it, stops when it unloads,
 // and ticks through the dispatch queue (or a dialog's loop) like an event.
 
-import { colorFields, colorText } from "./controls/appearance.ts";
 import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
 import { Label } from "../../gui/toolkit.ts";
 import { viewport } from "../../platform/viewport.ts";
 import { getProc } from "../../system/apps.ts";
-import { mountToolkitWindow } from "../../system/windows/toolkit-app.ts";
+import { presentToolkitWindow } from "../../system/windows/toolkit-app.ts";
 import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-store.ts";
 import { installAuxiliaryTitleMenu } from "../../system/documents.ts";
 import { openMenu } from "../../gui/menu.ts";
@@ -110,7 +109,7 @@ import { createRunMenus, menuHosts, menuMethod, type RunMenu } from "./run-menus
 import { beep } from "../../system/audio.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
-import { destroyWindowGroup, showWindowGroup } from "../../system/windows.ts";
+import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../../system/windows.ts";
 import { customDialog } from "../../system/dialog.ts";
 import { buildInterpretSource } from "../repl.ts";
 import type {
@@ -129,6 +128,7 @@ import type { WrenErrorRecord } from "../diagnostics.ts";
 import { controlType, type PropValue } from "./controls/registry.ts";
 import { ROUTED_EVENTS, designTypeOf } from "./controls/widget-control.ts";
 import { wrapWidget } from "../generated/gui/toolkit/host.ts";
+import { wrapForm } from "../generated/gui/form/host.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
 import { pointLabels } from "./label-targets.ts";
 import { FORM_OBJECT, findClass, handlerName, outline } from "./code-model.ts";
@@ -158,14 +158,13 @@ import {
   errorReports,
   genericKeyDefault,
   holdKey,
-  keyData,
   mouseData,
   windowKey,
   type ErrorReport,
 } from "./run-bridge.ts";
 import { DEFAULT_PAGE_SETUP, printerDocument, type PageSetup } from "./print-model.ts";
 import { implement, type Caller, type ClassDesc, type Instance } from "../bindings/define.ts";
-import { Form } from "./model/form.ts";
+import { Form } from "../../gui/form.ts";
 import { WRENCH_DESCRIPTORS } from "./model/index.ts";
 import { Program, Screen } from "./model/library.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
@@ -391,8 +390,13 @@ interface RunForm {
   handlers: Map<string, number>;
   /** Its controls, from the load until the unload. */
   view: RunView | null;
-  /** Its window, while it shows. */
+  /** The toolkit Form its Wren object has adopted: made unshown, shown by
+   *  show()/showDialog(), closed by the unload (a fresh one replaces it). */
+  host: Form | null;
+  /** Its window, while it is on the desktop (shown, or hidden by hide()). */
   win: Window | null;
+  /** hide() put it away: still loaded, its window kept. */
+  hidden: boolean;
   /** Wrench itself is dropping the window (a hide or unload): its close
    *  callback is not the user's. */
   dropping: boolean;
@@ -490,7 +494,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       form: { ...doc.form },
       handlers: handlerTable(doc, doc.code),
       view: null,
+      host: null,
       win: null,
+      hidden: false,
       dropping: false,
       lastFrame: null,
       modal: false,
@@ -606,14 +612,38 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     wireEvents(f);
   }
 
-  /** Mount a window around the form's live controls, where StartUpPosition
-   *  (or the last hide) put it. A modal form is a sheet on the form that
-   *  asked, so that form is blocked the way a Dialog blocks it. */
+  /** The toolkit Form form `f` is now: the one its Wren object adopted, or
+   *  a fresh one (its first, or the next after an unload closed the last).
+   *  Its frame is the designer's (form-chrome.ts), fixed when it is made. */
+  function hostForm(f: RunForm): Form {
+    if (f.host && !f.host.isClosed()) return f.host;
+    const host = new Form({
+      frame: {
+        name: `wrench-run:${serial}:${f.id}`,
+        label: f.doc.form.text,
+        ...formFrameFlags(f.doc.form),
+        // Its menu is the titlebar menu (pc has no menubars).
+        ...(f.doc.menus.length ? { titleMenu: true } : {}),
+        // Mounted hidden, so a placed form never flashes at the cascade.
+        minimized: true,
+      },
+    }).setBodySize(f.doc.form.width, f.doc.form.height);
+    f.host = host;
+    return host;
+  }
+  /** The form's title now (code may have changed it). */
+  const titleOf = (f: RunForm) => f.host?.getTitle() ?? f.form.text;
+
+  /** Put the form's toolkit Form on the desktop around its live controls,
+   *  where StartUpPosition (or the last hide) put it. A modal form is a
+   *  sheet on the form that asked, so that form is blocked the way a Dialog
+   *  blocks it. */
   async function showForm(f: RunForm, modal: boolean, ownerId: string | null): Promise<void> {
     loadForm(f);
     if (f.win) {
       if (modal && !f.modal)
         throw new Error(`${f.form.name} is already showing; hide it before showing it modally.`);
+      f.hidden = false;
       showWindowGroup(f.win);
       return;
     }
@@ -626,28 +656,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const placed = f.lastFrame ?? remembered;
     dbg("show", f.form.name, { modal, sheet: !!sheet });
     const view = f.view!;
-    const { win } = await mountToolkitWindow(
-      {
-        app: info.app,
-        title: `wrench-run:${serial}:${f.id}`,
-        label: f.form.text,
-        contentWidth: f.form.width,
-        contentHeight: f.form.height,
-        // The frame the designer drew around the form (form-chrome.ts).
-        ...formFrameFlags(f.form),
-        // Its menu is the titlebar menu (pc has no menubars).
-        ...(f.doc.menus.length ? { titleMenu: true } : {}),
-        ...(sheet
-          ? { sheet }
-          : {
-              // Mounted hidden, so a placed form never flashes at the cascade.
-              minimized: true,
-              ...(placed ? {} : { center: true }),
-            }),
-        onClose: () => onRunWindowClose(f),
-      },
-      (runWindow) => view.attach(runWindow),
-    );
+    const win = hostForm(f);
+    view.setFormSize(win.getWidth(), win.getHeight());
+    view.attach(win);
+    await presentToolkitWindow(win, {
+      app: info.app,
+      title: win.name(),
+      contentWidth: win.getWidth(),
+      contentHeight: win.getHeight(),
+      ...(sheet ? { sheet } : placed ? {} : { center: true }),
+      onClose: () => onRunWindowClose(f),
+    });
     if (over() || f.view !== view) {
       view.detach();
       destroyWindowGroup(win);
@@ -714,7 +733,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (f.modal)
       throw new Error(`${f.form.name} is a dialog: it ends with close(result), not hide().`);
     dbg("hide", f.form.name);
-    dropWindow(f);
+    if (!f.win || f.hidden) return;
+    f.hidden = true;
+    hideWindowGroup(f.win);
   }
 
   function unloadForm(f: RunForm): void {
@@ -724,6 +745,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     formLifetimes.delete(f.id);
     dropWindow(f);
     finishModal(f);
+    // Its toolkit Form is done; the Wren object adopts a fresh one.
+    if (f.host && !f.host.isClosed()) f.host.dispose();
+    f.host = null;
+    f.hidden = false;
     f.view?.dispose();
     f.view = null;
     f.focusedId = null;
@@ -836,14 +861,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   // ── Events → handlers (F11, M1.1) ────────────────────────────────────────
   // An event runs the form's method for it — the one the designer picked in
-  // Events (`spec.handlers`), else the default `<Name>_<Event>` — and then a
-  // closure code gave with on<Event> {…}: both, in that order. `listeners`
-  // holds which (control or form) id has a closure for which event.
-  const listeners = new Map<string, Set<string>>();
-
+  // Events (`spec.handlers`), else the default `<Name>_<Event>`. Blocks code
+  // gave with on<Event> {…} are the widget's (or the form's window's) own:
+  // the bindings deliver them.
   function routeOf(f: RunForm, from: RunControl | null, event: string): EventRoute | null {
-    // A control's on<Event> blocks are its widget's: the bindings deliver them.
-    const listen = !from && listeners.get(f.id)?.has(event) === true;
     const picked = from?.spec.handlers?.[event];
     let method: string | null = null;
     if (picked !== undefined) method = f.handlers.has(picked) ? picked : null;
@@ -851,11 +872,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const named = handlerName(from ? from.spec.name : FORM_OBJECT, event);
       if (f.handlers.has(named)) method = named;
     }
-    if (method === null && !listen) return null;
+    if (method === null) return null;
     return {
       method,
-      arity: method === null ? 0 : (f.handlers.get(method) ?? 0),
-      listen,
+      arity: f.handlers.get(method) ?? 0,
       sender: from ? widgetRef(from) : null,
     };
   }
@@ -882,6 +902,46 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (!sample || !bindings) return { type: event, ...extra };
     const [fields] = bindings.eventWire(wrapWidget.wrap(c.instance.widget), event, args);
     return { type: event, sample_: sample, fields_: fields ?? null, ...extra };
+  }
+
+  /** The form's own event as its window's sample (what an on<Event> block
+   *  on the form gets): FORM_EVENTS says which. */
+  function formSample(
+    f: RunForm,
+    event: string,
+    args: Record<string, unknown>,
+    extra: { serial?: number; press?: number } = {},
+  ): EventData {
+    const sample = FORM_EVENTS.find((e) => e.name === event)?.sample ?? null;
+    if (!sample || !bindings || !f.host) return { type: event, ...extra };
+    const [fields] = bindings.eventWire(wrapForm.wrap(f.host), event, args);
+    return { type: event, sample_: sample, fields_: fields ?? null, ...extra };
+  }
+  /** A click on the form itself, as the PressSample its window's onClick
+   *  would give (where the pointer last was over it). */
+  function formPress(f: RunForm, clickCount: number) {
+    const at = f.pointer ?? { x: 0, y: 0 };
+    const width = f.form.width,
+      height = f.form.height;
+    const bounds = { left: 0, top: 0, right: width, bottom: height, width, height };
+    const modifiers = { shift: false, ctrl: false, alt: false, meta: false };
+    return {
+      type: "press",
+      id: f.host?.id ?? 0,
+      button: 0,
+      clientX: at.x,
+      clientY: at.y,
+      clickCount,
+      pointerType: "mouse",
+      bounds,
+      modifiers,
+      ...bounds,
+      x: at.x,
+      y: at.y,
+      ...modifiers,
+      preventDefault: () => {},
+      consume: () => {},
+    };
   }
 
   // ── Controls made at run time (Button.new(), this.add, remove) ─────────────
@@ -974,20 +1034,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       .map((c) => wrapWidget.wrap(c.instance.widget));
   }
 
-  /** on<Event> {…} on a form (id): a closure now listens (true), or no
-   *  longer does (false). A control's blocks are its widget's own. */
-  function listen(id: string, event: string, on: unknown): null {
-    const f = forms.get(id);
-    if (!f) throw new Error("Only a form's events are routed by Wrench.");
-    if (!FORM_EVENTS.some((e) => e.name === event))
-      throw new Error(`${f.form.name} has no ${event} event.`);
-    let set = listeners.get(id);
-    if (!set) listeners.set(id, (set = new Set()));
-    if (on === true) set.add(event);
-    else set.delete(event);
-    return null;
-  }
-
   /** Code added or took off a control: each Label's access key follows the
    *  Tab order it now labels. */
   function refreshLabels(f: RunForm): void {
@@ -998,75 +1044,19 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // resolves it on every call. A control is its widget's generated handle
   // (the VM's bindings intern it), so it is not here.
   const hostIds = new WeakMap<object, string>();
-  const formHosts = new Map<string, Instance<ClassDesc>>();
-
-  function hostOfForm(f: RunForm): Instance<ClassDesc> {
-    let host = formHosts.get(f.id);
-    if (host) return host;
-    host = implement(Form, {
-      props: {
-        name: { get: () => f.form.name },
-        text: {
-          get: () => f.form.text,
-          set: (text) => {
-            f.form.text = text;
-            f.win?.title(f.form.text);
-          },
-        },
-        width: {
-          get: () => f.form.width,
-          set: (width) => {
-            f.form.width = Math.max(100, Math.round(width));
-            f.view?.setFormSize(f.form.width, f.form.height);
-          },
-        },
-        height: {
-          get: () => f.form.height,
-          set: (height) => {
-            f.form.height = Math.max(60, Math.round(height));
-            f.view?.setFormSize(f.form.width, f.form.height);
-          },
-        },
-        backColor: {
-          get: () => colorFields(f.form.backColor),
-          set: (color) => {
-            f.form.backColor = colorText(color);
-            f.view?.setFormBackColor(f.form.backColor);
-          },
-        },
-        allowDrop: {
-          get: () => f.form.allowDrop,
-          set: (on) => {
-            f.form.allowDrop = on;
-            f.view?.setFileDrop("", on);
-          },
-        },
-        controls: { get: () => groupOf(f, null) },
-      },
-      methods: {
-        group: ({ name }) => groupOf(f, name),
-        printForm: () => f.view?.printForm({ title: f.form.text, ...page }),
-        popup: ({ menu, x, y }) =>
-          popup(
-            f,
-            Array.isArray(menu) ? menu.map(menuIdOf) : runMenus.items(menuIdOf(menu)),
-            x ?? null,
-            y ?? null,
-          ),
-      },
-    }) as unknown as Instance<ClassDesc>;
-    formHosts.set(f.id, host);
-    hostIds.set(host, f.id);
-    return host;
-  }
 
   const menuHostOf = menuHosts(runMenus);
   const menuIdOf = menuHostOf.idOf;
+  /** A menu item a ref from Wren names ({"__ref": ["Menu", id]}). */
+  function menuOfRef(ref: unknown): string {
+    const id = (ref as { __ref?: readonly [string, string] } | null)?.__ref?.[1];
+    if (typeof id !== "string" || !runMenus.item(id)) throw new Error("That is not a menu item.");
+    return id;
+  }
 
-  /** The host instance an id names: a form or a menu item. */
+  /** The host instance an id names: a menu item. (A form is its toolkit
+   *  Form, a control its widget: the bindings' own handles.) */
   function hostOf(id: string): Instance<ClassDesc> | undefined {
-    const f = forms.get(id);
-    if (f) return hostOfForm(f);
     if (runMenus.item(id)) return menuHostOf.host(id) as unknown as Instance<ClassDesc>;
     return undefined;
   }
@@ -1130,7 +1120,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return null;
       case "show": {
         const [modal, ownerId] = Array.isArray(arg) ? arg : [false, null];
-        await showForm(f, modal === true, typeof ownerId === "string" ? ownerId : null);
+        try {
+          await showForm(f, modal === true, typeof ownerId === "string" ? ownerId : null);
+        } catch (e) {
+          dbg("show failed", f.form.name, e instanceof Error ? e.stack : e);
+          throw e;
+        }
         return null;
       }
       case "hide":
@@ -1140,7 +1135,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         unloadForm(f);
         return null;
       case "visible":
-        return f.win !== null;
+        return f.win !== null && !f.hidden;
       default:
         throw new Error(`Form has no ${what}.`);
     }
@@ -1154,7 +1149,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
   function titleFor(formId?: unknown): string {
     const f = (typeof formId === "string" ? forms.get(formId) : null) ?? current;
-    return f?.form.text ?? info.title ?? "Wrench";
+    return (f ? titleOf(f) : null) ?? info.title ?? "Wrench";
   }
 
   // ── Who calls the generated services (Dialog, Timer, Bus…) ───────────
@@ -1197,7 +1192,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // Printed from a showing form's window (the current one first).
       const host =
         current?.win && current.view ? current : [...forms.values()].find((f) => f.win && f.view);
-      if (printed) host?.view?.printDocument(printed, { title: `${host.form.text} — Printer` });
+      if (printed) host?.view?.printDocument(printed, { title: `${titleOf(host)} — Printer` });
     },
   });
 
@@ -1278,9 +1273,33 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     "wrench.place": json((ref: unknown, formId: string | null, parent: unknown) =>
       placeControl(ref, formId, parent),
     ),
-    "wrench.listen": json((id: string, event: string, handler: unknown) =>
-      listen(id, event, handler),
-    ),
+    // A form's toolkit Form, as its handle ref: the Wren object adopts it
+    // at boot and after each unload.
+    "wrench.formRef": json((id: string) => {
+      if (!bindings) throw new Error("The run's bindings are not ready.");
+      return bindings.ref(wrapForm.wrap(hostForm(formById(id))));
+    }),
+    // this.controls (name null) and this.group(name).
+    "wrench.group": json((id: string, name: string | null) => {
+      if (!bindings) throw new Error("The run's bindings are not ready.");
+      const b = bindings;
+      return groupOf(formById(id), name).map((w) => b.ref(w));
+    }),
+    "wrench.printForm": json((id: string) => {
+      const f = formById(id);
+      f.view?.printForm({ title: titleOf(f), ...page });
+      return null;
+    }),
+    // popup(menu, x?, y?): a Menu (its items) or a List of Menus.
+    "wrench.popup": json((id: string, menu: unknown, x: unknown, y: unknown) => {
+      popup(
+        formById(id),
+        Array.isArray(menu) ? menu.map(menuOfRef) : runMenus.items(menuOfRef(menu)),
+        typeof x === "number" ? x : null,
+        typeof y === "number" ? y : null,
+      );
+      return null;
+    }),
     // Menu.new(text): a new item, placed nowhere.
     "wrench.makeMenu": json((text: string) => runMenus.create(String(text))),
     // A dialog's showDialog waits, parked, for its events (prelude wait_).
@@ -1492,10 +1511,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  the press's preventDefault() was called (the Wren side checks). */
   const presses = new Map<string, number>();
 
-  /** A Click or DblClick, tied to the press that made it. */
-  function clickData(id: string, type: "Click" | "DblClick"): EventData {
-    const press = presses.get(id);
-    return press === undefined ? { type } : { type, press };
+  /** The form's Click or DoubleClick, tied to the press that made it. */
+  function clickData(f: RunForm, type: "Click" | "DoubleClick"): EventData {
+    const press = presses.get("");
+    return formSample(
+      f,
+      type,
+      { e: formPress(f, type === "Click" ? 1 : 2) },
+      press === undefined ? {} : { press },
+    );
   }
 
   function onInput(f: RunForm, id: string, input: RunInput): void {
@@ -1547,14 +1571,24 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             data.type,
             sampleData(c, data.type, { e: sample }, serial === undefined ? {} : { serial }),
           );
-        } else fire(f, null, data.type, data);
+        } else {
+          // The form hears its window's MouseSample.
+          const { button, buttons, x, y, shift, ctrl, alt, meta } = data;
+          const sample = { button, buttons, x, y, shift, ctrl, alt, meta };
+          fire(
+            f,
+            null,
+            data.type,
+            formSample(f, data.type, { e: sample }, serial === undefined ? {} : { serial }),
+          );
+        }
         return;
       }
       case "click":
-        if (swallowClicks !== f) fire(f, null, "Click", clickData("", "Click"));
+        if (swallowClicks !== f) fire(f, null, "Click", clickData(f, "Click"));
         return;
       case "dblclick":
-        if (swallowClicks !== f) fire(f, null, "DblClick", clickData("", "DblClick"));
+        if (swallowClicks !== f) fire(f, null, "DoubleClick", clickData(f, "DoubleClick"));
         return;
     }
   }
@@ -1791,16 +1825,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** A key on the control it came up through (if any), then on the form,
    *  which hears every key in its window (VB6's KeyPreview, always on). */
   function raiseKey(f: RunForm, from: RunControl | null, sample: KeyStrokeSample, serial?: number) {
-    const data = keyData(sample, serial);
-    // A control hears its widget's KeySample; the form, its KeyEvent.
-    if (from)
-      fire(
-        f,
-        from,
-        data.type,
-        sampleData(from, data.type, { e: sample }, serial === undefined ? {} : { serial }),
-      );
-    fire(f, null, data.type, data);
+    const type = sample.kind === "down" ? "KeyDown" : "KeyUp";
+    const extra = serial === undefined ? {} : { serial };
+    // A control hears its widget's KeySample; the form, its window's.
+    if (from) fire(f, from, type, sampleData(from, type, { e: sample }, extra));
+    fire(f, null, type, formSample(f, type, { e: sample }, extra));
   }
 
   /** VB6: disabling or hiding the focused control moves the focus to the
@@ -1950,7 +1979,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (view !== f.view) return;
       f.form.width = width;
       f.form.height = height;
-      fire(f, null, "Resize");
+      fire(
+        f,
+        null,
+        "Resize",
+        formSample(f, "Resize", { e: { type: "resize", id: f.host?.id ?? 0, width, height } }),
+      );
     });
     view.onWindowKey((sample) => onWindowKey(f, sample));
   }
@@ -2153,16 +2187,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // table (events raised inside a property assignment) must list them.
       if (changed) {
         const raise = await running.hotSwap(
-          bootClassSource(
-            {
-              id: f.id,
-              name: f.form.name,
-              userConstructor: userConstructors.get(f.id) === true,
-              handlers: [...f.handlers].map(([method, arity]) => ({ method, arity })),
-              objects: formObjects(f.doc),
-            },
-            true,
-          ),
+          bootClassSource({
+            id: f.id,
+            name: f.form.name,
+            userConstructor: userConstructors.get(f.id) === true,
+            handlers: [...f.handlers].map(([method, arity]) => ({ method, arity })),
+            objects: formObjects(f.doc),
+          }),
           runClassName(f.form.name),
           { library: true },
         );

@@ -111,7 +111,7 @@ describe("Bill Splitter", () => {
     sample.type("itemName", "value", "Cake");
     sample.type("itemAmount", "value", "12");
     await sample.fire("addItemButton", "Click");
-    expect(String(sample.get("items", "options")).split("\n").at(-1)).toBe(
+    expect(String(sample.get("itemList", "options")).split("\n").at(-1)).toBe(
       "Cake — $12.00 — everyone",
     );
     sample.type("itemName", "value", "Cab");

@@ -19,7 +19,7 @@ export function pointLabels(
     .sort((a, b) => a.c.spec.tabIndex - b.c.spec.tabIndex || a.at - b.at)
     .map(({ c }) => c);
   const focusable = (c: (typeof order)[number]) =>
-    controlType(c.spec.type).events.some((e) => e.name === "GotFocus");
+    controlType(c.spec.type).events.some((e) => e.name === "Focus");
   order.forEach((c, i) => {
     const widget = c.instance.widget;
     if (!(widget instanceof Label)) return;

@@ -403,12 +403,12 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   expect(all).not.toContain("Appearance");
   for (const label of [
     "(Name)",
-    "Text",
+    "Title",
     "Resizable",
     "Titlebar",
     "Closable",
     "StartUpPosition",
-    "BackColor",
+    "Background",
     "Width",
     "Height",
   ])
@@ -435,7 +435,9 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   );
   s.store.selection.set([]);
   expect(s.store.propertyKey.get()).toBe("text");
-  expect(texts(s.view.root)).toContain("The text in the form's title bar at run time.");
+  expect(texts(s.view.root)).toContain(
+    "The text in the form's title bar at run time (`this.title` in code).",
+  );
   s.view.dispose();
 });
 

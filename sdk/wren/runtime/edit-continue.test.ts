@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { Form } from "../../gui/form.ts";
+import type { HostBindings } from "../bindings/dispatch.ts";
+import { wrapForm } from "../generated/gui/form/host.ts";
 import { createVM } from "../index.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
@@ -94,12 +97,24 @@ describe("Edit and Continue on the real VM", () => {
   const TYPES = CONTROL_TYPES.map((t) => t.type);
   const CONTROLS = [{ id: "c_btn", name: "button1", type: "Button" }];
   const FORMS = [{ id: "f_1", name: "Form1", controls: CONTROLS }];
-  // The form lifecycle's host call (show() loads and shows the form), and
-  // the boot registering the dispatcher block a waiting dialog runs.
-  const LIFECYCLE = { "wrench.form": () => "null", "wrench.dispatcher": () => "null" };
+  // The form lifecycle's host call (show() loads and shows the form), the
+  // boot registering the dispatcher block a waiting dialog runs, and the
+  // toolkit Form each form's Wren object adopts at boot.
+  const lifecycle = () => {
+    let bindings: HostBindings | null = null;
+    return {
+      methods: {
+        "wrench.form": () => "null",
+        "wrench.dispatcher": () => "null",
+        "wrench.formRef": () => JSON.stringify(bindings!.ref(wrapForm.wrap(new Form()))),
+      },
+      hosts: { onBindings: (made: HostBindings) => (bindings = made) },
+    };
+  };
   const boot = (handlers: BootHandler[] = [{ method: "button1_Click", arity: 0 }]) =>
     bootSource([{ id: "f_1", name: "Form1", userConstructor: false, handlers, objects: CONTROLS }]);
-  const FORM = `class Form1 is Form {
+  const FORM = `import "gui/form" for Form
+class Form1 is Form {
   button1_Click() {
     _clicks = (_clicks || 0) + 1
     System.print("hello %(_clicks)")
@@ -115,7 +130,7 @@ var Greeting = "hi"
       thread: "worker",
       stdlib: true,
       library: preludeSource(FORMS, TYPES),
-      methods: LIFECYCLE,
+      ...lifecycle(),
       write: (text) => out.push(text),
       onError: (type, module, line, message) => errors.push(`${type} ${module}:${line} ${message}`),
     });
@@ -125,11 +140,7 @@ var Greeting = "hi"
     const click = async () => {
       out.length = 0;
       const rc = await vm.interpret(
-        eventSource(
-          "f_1",
-          { method: "button1_Click", arity: 0, listen: false, sender: null },
-          { type: "Click" },
-        ),
+        eventSource("f_1", { method: "button1_Click", arity: 0, sender: null }, { type: "Click" }),
         { library: true },
       );
       return { rc, text: out.join("") };
@@ -159,7 +170,7 @@ var Greeting = "hi"
       if (plan.kind !== "swap") throw new Error(plan.kind);
       expect(await vm.hotSwap(plan.source, "Form1")).toEqual({ status: "ok" });
       expect((await click()).rc).toBe(2);
-      expect(errors.filter((e) => e.startsWith("2 main:"))).toEqual(["2 main:4 button1_Click()"]);
+      expect(errors.filter((e) => e.startsWith("2 main:"))).toEqual(["2 main:5 button1_Click()"]);
     } finally {
       vm.dispose();
     }
@@ -179,7 +190,7 @@ var Greeting = "hi"
       expect(await vm.hotSwap(brokenPlan.source, "Form1")).toMatchObject({
         status: "compile-error",
         // Wren reports the missing ")" where it meets the handler's "}".
-        line: 5,
+        line: 6,
       });
       expect((await click()).text).toBe("hello 1\n");
     } finally {
@@ -193,7 +204,7 @@ var Greeting = "hi"
       thread: "worker",
       stdlib: true,
       library: preludeSource(FORMS, TYPES),
-      methods: LIFECYCLE,
+      ...lifecycle(),
       write: (text) => out.push(text),
     });
     try {
@@ -248,20 +259,21 @@ var Greeting = "hi"
       thread: "worker",
       stdlib: true,
       library: preludeSource(TWO, TYPES),
-      methods: LIFECYCLE,
+      ...lifecycle(),
       write: (text) => out.push(text),
       onError: (type, module, line, message) => {
         if (type === 2 && module === "main") errors.push({ line, message });
       },
     });
-    const FORM2 = `class Form2 is Form {
+    const FORM2 = `import "gui/form" for Form
+class Form2 is Form {
   button2_Click() {
     System.print("two")
   }
 }
 `;
     try {
-      // The project's one text: Form1 at lines 1-7, Form2 at 8-12.
+      // The project's one text: Form1 at lines 1-8, Form2 at 9-14.
       expect(await vm.interpret(FORM + FORM2)).toBe(0);
       const click2 = [{ method: "button2_Click", arity: 0 }];
       expect(
@@ -291,14 +303,14 @@ var Greeting = "hi"
         await vm.interpret(
           eventSource(
             "f_2",
-            { method: "button2_Click", arity: 0, listen: false, sender: null },
+            { method: "button2_Click", arity: 0, sender: null },
             { type: "Click" },
           ),
           { library: true },
         ),
       ).toBe(2);
-      // Form2's line 3, in the swap's own range — never Form1's line 3.
-      expect(errors[0]).toEqual({ line: start + 2, message: "button2_Click()" });
+      // Form2's line 4, in the swap's own range — never Form1's line 4.
+      expect(errors[0]).toEqual({ line: start + 3, message: "button2_Click()" });
     } finally {
       vm.dispose();
     }

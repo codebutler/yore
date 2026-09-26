@@ -16,12 +16,10 @@ import type {
   ObjectModelClass,
   ObjectModelMember,
 } from "../../system/scripting/internal/object-model-doc.ts";
-import { FORM_OBJECT } from "./code-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { eventSpecs } from "./controls/types.ts";
 import { nameStem } from "./form-model.ts";
-import { DragEvent, Event, KeyEvent, MouseEvent } from "./model/events.ts";
-import { Form } from "./model/form.ts";
+import { DragEvent, Event } from "./model/events.ts";
 import { Program, Screen } from "./model/library.ts";
 import { Menu } from "./model/menu.ts";
 import { PrintDocument, Printer } from "./model/printer.ts";
@@ -43,10 +41,6 @@ function handlerRows(
     signature: `${owner}_${e.name}(${(params ?? e.params).join(", ")})`,
     description: e.description,
   }));
-}
-
-export function formClass(): ModelClass {
-  return bindingObjectModel(Form, { group: "form", events: handlerRows(Form, FORM_OBJECT) });
 }
 
 /** A control type's page, for a control named `name` (its type's first
@@ -73,19 +67,15 @@ export function menuClass(): ModelClass {
 }
 
 /** The library classes, in Help's order. */
-const LIBRARY = [Event, KeyEvent, MouseEvent, Program, Printer, PrintDocument, Screen, DragEvent];
+const LIBRARY = [Event, Program, Printer, PrintDocument, Screen, DragEvent];
 
 export function libraryClasses(): ModelClass[] {
   return LIBRARY.map((desc) => bindingObjectModel(desc, { group: "library" }));
 }
 
-/** Form, every control type, Menu, then the library — the classes Help's
- *  Wrench object model documents. */
+/** Every control type, Menu, then the library — the classes Help's
+ *  Wrench object model documents (the form is gui/form's Form, in the API
+ *  Reference). */
 export function wrenchClasses(): ModelClass[] {
-  return [
-    formClass(),
-    ...CONTROL_TYPES.map((t) => controlClass(t.type)),
-    menuClass(),
-    ...libraryClasses(),
-  ];
+  return [...CONTROL_TYPES.map((t) => controlClass(t.type)), menuClass(), ...libraryClasses()];
 }

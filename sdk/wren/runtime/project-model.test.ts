@@ -121,7 +121,7 @@ describe("forms and modules", () => {
   test("add picks free names across the whole project", () => {
     let p = twoForms();
     expect(p.forms.map((f) => f.doc.form.name)).toEqual(["Form1", "Form2"]);
-    expect(p.forms[1]!.doc.code).toBe("class Form2 is Form {\n}\n");
+    expect(p.forms[1]!.doc.code).toBe(`import "gui/form" for Form\n\nclass Form2 is Form {\n}\n`);
     expect(p.modules.map((m) => m.name)).toEqual(["Module1"]);
     expect(p.modules[0]!.code).toBe("class Module1 {\n}\n");
     p = renameModule(p, "m_1", "Form3");
@@ -188,15 +188,15 @@ describe("one compile for the project", () => {
     const { source, units } = projectSource(p);
     expect(units.map((u) => [u.name, u.startLine, u.lineCount])).toEqual([
       ["Module1", 1, 3],
-      ["Form1", 4, 2],
-      ["Form2", 6, 2],
+      ["Form1", 4, 4],
+      ["Form2", 8, 4],
     ]);
-    expect(source.split("\n")[3]).toBe("class Form1 is Form {");
+    expect(source.split("\n")[5]).toBe("class Form1 is Form {");
     expect(locateLine(units, 2)).toEqual({ unit: units[0]!, line: 2 });
     expect(locateLine(units, 5)).toEqual({ unit: units[1]!, line: 2 });
-    expect(locateLine(units, 6)).toEqual({ unit: units[2]!, line: 1 });
+    expect(locateLine(units, 8)).toEqual({ unit: units[2]!, line: 1 });
     // Past the end (an unterminated string): the last unit's last line.
-    expect(locateLine(units, 99)).toEqual({ unit: units[2]!, line: 2 });
+    expect(locateLine(units, 99)).toEqual({ unit: units[2]!, line: 4 });
     expect(locateLine(units, 0)).toBeNull();
   });
 });

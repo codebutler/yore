@@ -70,11 +70,11 @@ describe("Address Book", () => {
     const refs = svc.references("f_book", at(p, "f_book", "  refresh_() {", "refresh_"))!;
     expect(refs.symbol).toMatchObject({ key: "member:Book:i:refresh_", owner: "Book" });
     expect(places([...refs.references])).toEqual([
-      "f_book:6",
-      "f_book:10*",
-      "f_book:23",
-      "f_book:35",
-      "f_book:51",
+      "f_book:7",
+      "f_book:11*",
+      "f_book:24",
+      "f_book:36",
+      "f_book:52",
     ]);
     const plan = svc.rename("f_book", at(p, "f_book", "    refresh_()", "refresh_"), "reload");
     expect(plan).toMatchObject({ ok: true, label: "Rename refresh_ → reload" });
@@ -89,10 +89,10 @@ describe("Address Book", () => {
       definition: { kind: "provider", ref: "control:f_book:c_names" },
     });
     expect(places([...refs.references])).toEqual([
-      "f_book:11",
-      "f_book:27",
-      "f_book:38h",
-      "f_book:41",
+      "f_book:12",
+      "f_book:28",
+      "f_book:39h",
+      "f_book:42",
     ]);
     const plan = svc.rename("f_book", at(p, "f_book", "names.options =", "names"), "people");
     const code = after(plan, "f_book");
@@ -159,7 +159,7 @@ describe("Address Book", () => {
   test("a form class through Forms.X, from another form", () => {
     const refs = svc.references("f_book", at(p, "f_book", "Forms.Card.showDialog", "Card"))!;
     expect(refs.symbol.key).toBe("class:Card");
-    expect(places([...refs.references])).toEqual(["f_book:20", "f_book:32", "f_card:3*"]);
+    expect(places([...refs.references])).toEqual(["f_book:21", "f_book:33", "f_card:4*"]);
     const plan = svc.rename("f_book", at(p, "f_book", "Forms.Card.showDialog", "Card"), "Editor");
     expect(after(plan, "f_card")).toMatch(/^class Editor is Form/m);
     expect(after(plan, "f_book")).toContain("Forms.Editor.showDialog");
@@ -183,7 +183,7 @@ describe("Address Book", () => {
     const show = at(p, "f_book", "Forms.Card.showDialog", "showDialog");
     expect(svc.symbolAt("f_book", show)?.key).toBe("ext:member:Form:i:showDialog");
     expect(svc.prepareRename("f_book", show)).toEqual({
-      error: "showDialog belongs to Form (Wrench object model), so it can't be renamed.",
+      error: "showDialog belongs to Form (Desktop library), so it can't be renamed.",
     });
     const options = at(p, "f_book", "names.options =", "options");
     expect(svc.references("f_book", options)!.symbol.owner).toBe("ListBox");

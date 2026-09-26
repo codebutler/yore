@@ -102,12 +102,12 @@ export const ButtonDesign: DesignerControl = {
           label: "Top",
         },
         {
-          value: "middle",
-          label: "Middle",
-        },
-        {
           value: "bottom",
           label: "Bottom",
+        },
+        {
+          value: "middle",
+          label: "Middle",
         },
       ],
       setter: "verticalAlignment",

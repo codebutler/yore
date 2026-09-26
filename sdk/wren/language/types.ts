@@ -146,7 +146,7 @@ export interface LangHandler {
   readonly params: readonly string[];
   /** The class of each argument the runtime passes, by position (null:
    *  unknown). A declared handler's parameters take them: `e` in
-   *  `Text1_KeyDown(e)` is a KeyEvent. */
+   *  `text1_KeyDown(e)` is a KeySample. */
   readonly paramTypes?: readonly (TypeRef | null)[];
   readonly description?: string;
   /** The object whose event it handles (`names` for `names_DblClick`): a

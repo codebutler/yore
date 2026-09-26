@@ -1,7 +1,7 @@
-// The Event family — what every Wrench handler and on<Event> closure
-// receives (M1.7): one Event (`e.sender`, `e.type`, `e.preventDefault()`);
-// key events a KeyEvent, mouse events a MouseEvent, drags a DragEvent. Pure
-// descriptors.
+// Wrench's own events, until the toolkit has them: a menu item's Click is an
+// Event (`e.sender`, `e.type`), a drag a DragEvent (the toolkit's drag slice
+// replaces it). A control's and a form's events are their widget's samples.
+// Pure descriptors.
 //
 // The host sends an event's data as a Map (the runtime's EventData, with the
 // sender as a handle ref); `Event.of_` makes the right class of it. Nothing
@@ -18,28 +18,15 @@ import {
 } from "../../bindings/define.ts";
 import { t, type Params } from "../../bindings/types.ts";
 import { Widget } from "../../generated/gui/toolkit/Widget.ts";
+import { Form as FormDesc } from "../../generated/gui/form/Form.ts";
 
 /** What an event can happen to: a control (a toolkit widget), a form or a
  *  menu item. */
-export const SENDER = t.oneOf(
-  t.handle(Widget),
-  t.handle(classRef("Form")),
-  t.handle(classRef("Menu")),
-);
-
-const MODIFIERS = { ctrl: t.bool, shift: t.bool, alt: t.bool, meta: t.bool } as const;
-const MODIFIER_DOCS = {
-  ctrl: "Whether Ctrl was held.",
-  shift: "Whether Shift was held.",
-  alt: "Whether Alt (Option) was held.",
-  meta: "Whether ⌘ (or the Windows key) was held.",
-} as const;
-
-const BUTTON = t.enum(["left", "right", "middle"]);
+export const SENDER = t.oneOf(t.handle(Widget), t.handle(FormDesc), t.handle(classRef("Menu")));
 
 export const Event = defineValue("Event", {
   description:
-    "What every event handler and on<Event> closure receives: button1_Click(e), digitClick(e) { display.text = display.text + e.sender.text }, text1.onKeyDown {|e| … }. Key events are a KeyEvent, mouse events a MouseEvent, drags a DragEvent — each is an Event. A handler that declares no parameter just ignores it.",
+    "What a menu item's Click handler and on<Event> block receive (e.sender is the item), and what a DragEvent is. A control's and a form's events are their widget's samples instead (a PressSample, a KeySample …).",
   fields: { sender: SENDER, type: t.string },
   fieldDocs: {
     sender: "The control, form or menu item the event happened to.",
@@ -71,13 +58,6 @@ export const Event = defineValue("Event", {
     ),
   },
   wren: `
-    // The right class for what the host sent.
-    static of_(m) {
-      var type = m["type"]
-      if (type == "KeyDown" || type == "KeyUp") return KeyEvent.fromMap_(m).bind_()
-      if (type == "MouseDown" || type == "MouseUp" || type == "MouseMove") return MouseEvent.fromMap_(m).bind_()
-      return Event.fromMap_(m).bind_()
-    }
     // An event code raises itself (a form's Unload, a menu item's Click).
     static on_(sender, type) { Event.fromMap_({"type": type, "sender": Refs_.ref(sender)}).bind_() }
     // Its sender as the object, and its state, in fields: what the
@@ -88,38 +68,6 @@ export const Event = defineValue("Event", {
       return this
     }
   `,
-});
-
-export const KeyEvent = defineValue("KeyEvent", {
-  description:
-    'What KeyDown and KeyUp handlers receive — an Event with the key: if (e.ctrl && e.key == "s") { e.preventDefault() … }. The caret keys (arrows, Home, End, Tab) and the clipboard chords are the browser\'s and cannot be stopped.',
-  extends: Event,
-  fields: { key: t.string, repeat: t.bool, ...MODIFIERS },
-  fieldDocs: {
-    key: 'The key as the browser names it: "a", "A", "7", " " (Space), "Enter", "Escape", "Backspace", "ArrowUp", "F5".',
-    repeat: "Whether the key is held down and repeating.",
-    ...MODIFIER_DOCS,
-  },
-});
-
-export const MouseEvent = defineValue("MouseEvent", {
-  description:
-    "What MouseDown, MouseUp and MouseMove handlers receive — an Event with the pointer: e.button, e.x, e.y.",
-  extends: Event,
-  fields: {
-    button: t.optional(BUTTON),
-    buttons: t.list(BUTTON),
-    x: t.num,
-    y: t.num,
-    ...MODIFIERS,
-  },
-  fieldDocs: {
-    button: 'MouseDown/MouseUp: "left", "right" or "middle" (null for MouseMove).',
-    buttons: 'The buttons held, as a List ("left", "right", "middle").',
-    x: "Pixels from the sender's left edge.",
-    y: "Pixels from the sender's top edge.",
-    ...MODIFIER_DOCS,
-  },
 });
 
 export const DragEvent = defineValue("DragEvent", {
@@ -181,7 +129,7 @@ export const DragEvent = defineValue("DragEvent", {
   `,
 });
 
-type EventClass = typeof Event | typeof KeyEvent | typeof MouseEvent | typeof DragEvent;
+type EventClass = typeof Event | typeof DragEvent;
 
 /** A form's or menu item's event: its handler (and on<Event> block) gets one
  *  `e` of `cls`. */
@@ -208,4 +156,4 @@ export function dragEvents(what: "control" | "form") {
 }
 
 /** The Event family, parents first. */
-export const EVENT_VALUES = [Event, KeyEvent, MouseEvent, DragEvent] as const;
+export const EVENT_VALUES = [Event, DragEvent] as const;

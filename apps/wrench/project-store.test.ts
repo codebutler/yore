@@ -61,7 +61,9 @@ describe("project store", () => {
     store.openDesign(two);
     expect(store.follow.renameObject("", "Store")).toMatch(/the module Store/);
     expect(store.follow.renameObject("", "Details")).toBeNull();
-    expect(store.storeOf(two)!.code.get()).toBe("class Details is Form {\n}\n");
+    expect(store.storeOf(two)!.code.get()).toBe(
+      `import "gui/form" for Form\n\nclass Details is Form {\n}\n`,
+    );
   });
 
   test("remove: never the last form; tabs close; the startup moves", () => {

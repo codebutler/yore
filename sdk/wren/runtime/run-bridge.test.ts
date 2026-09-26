@@ -7,9 +7,9 @@ import {
   errorReports,
   genericKeyDefault,
   holdKey,
-  keyData,
   mouseData,
   windowKey,
+  type KeySample,
 } from "./run-bridge.ts";
 
 describe("errorReports", () => {
@@ -36,7 +36,7 @@ describe("errorReports", () => {
 });
 
 describe("events (M1.7)", () => {
-  const key = (over: Partial<Parameters<typeof keyData>[0]> = {}) => ({
+  const key = (over: Partial<KeySample> = {}): KeySample => ({
     kind: "down" as const,
     key: "a",
     code: "KeyA",
@@ -47,22 +47,6 @@ describe("events (M1.7)", () => {
     meta: false,
     composing: false,
     ...over,
-  });
-  test("a key stroke is KeyDown / KeyUp with the DOM key and the modifiers", () => {
-    expect(keyData(key({ shift: true, alt: true }))).toEqual({
-      type: "KeyDown",
-      key: "a",
-      repeat: false,
-      ctrl: false,
-      shift: true,
-      alt: true,
-      meta: false,
-    });
-    expect(keyData(key({ kind: "up", key: "Enter" }), 4)).toMatchObject({
-      type: "KeyUp",
-      key: "Enter",
-      serial: 4,
-    });
   });
   test("mouse buttons are named; a move names none and lists the held ones", () => {
     const pointer = {

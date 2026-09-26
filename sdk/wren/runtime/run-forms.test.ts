@@ -34,12 +34,14 @@ describe("forms in one run", () => {
   test("show / hide / close: Form_Load once per load, Form_Unload on close", async () => {
     const run = await startTestRun(
       project(
-        `class Form1 is Form {
+        `import "gui/form" for Form
+class Form1 is Form {
   Form_Load() { System.print("load 1") }
   button1_Click() { Forms.Form2.show() }
 }
 `,
-        `class Form2 is Form {
+        `import "gui/form" for Form
+class Form2 is Form {
   Form_Load() { System.print("load 2") }
   Form_Unload() { System.print("unload 2") }
   button1_Click() { this.hide() }
@@ -66,16 +68,18 @@ describe("forms in one run", () => {
   test("this is the form; a nested load runs as the loading form and gives it back", async () => {
     const run = await startTestRun(
       project(
-        `class Form1 is Form {
+        `import "gui/form" for Form
+class Form1 is Form {
   button1_Click() {
-    System.print([this.name, WrenchHost_.current_])
+    System.print([this.toString, WrenchHost_.current_])
     Forms.Form2.show()
-    System.print([name, WrenchHost_.current_])
+    System.print([toString, WrenchHost_.current_])
   }
 }
 `,
-        `class Form2 is Form {
-  Form_Load() { System.print(["in " + this.name, WrenchHost_.current_]) }
+        `import "gui/form" for Form
+class Form2 is Form {
+  Form_Load() { System.print(["in " + this.toString, WrenchHost_.current_]) }
 }
 `,
       ),
@@ -88,14 +92,16 @@ describe("forms in one run", () => {
   test("touching an unloaded form's control loads it (Form_Load runs first)", async () => {
     const run = await startTestRun(
       project(
-        `class Form1 is Form {
+        `import "gui/form" for Form
+class Form1 is Form {
   button1_Click() {
     Forms.Form2.button1.text = "set from Form1"
     System.print(Forms.Form2.visible)
   }
 }
 `,
-        `class Form2 is Form {
+        `import "gui/form" for Form
+class Form2 is Form {
   Form_Load() { button1.text = "loaded" }
 }
 `,
@@ -113,7 +119,8 @@ describe("forms in one run", () => {
   test("showDialog(arg) waits: Form_Load(arg), the dialog's events run inside the caller, close(result) returns", async () => {
     const run = await startTestRun(
       project(
-        `class Form1 is Form {
+        `import "gui/form" for Form
+class Form1 is Form {
   button1_Click() {
     System.print("before")
     var answer = Forms.Form2.showDialog("hello")
@@ -121,7 +128,8 @@ describe("forms in one run", () => {
   }
 }
 `,
-        `class Form2 is Form {
+        `import "gui/form" for Form
+class Form2 is Form {
   Form_Load(arg) { button1.text = arg }
   button1_Click() {
     System.print("in dialog: " + button1.text)
@@ -144,21 +152,23 @@ describe("forms in one run", () => {
   test("a dialog's close button (or close()) returns null; hide() cannot end it", async () => {
     const run = await startTestRun(
       project(
-        `class Form1 is Form {
+        `import "gui/form" for Form
+class Form1 is Form {
   button1_Click() {
     System.print(Forms.Form2.showDialog())
   }
 }
 `,
-        `class Form2 is Form {
-  Form_Unload(e) { System.print("unload " + e.type) }
+        `import "gui/form" for Form
+class Form2 is Form {
+  Form_Unload() { System.print("unload %(this)") }
 }
 `,
       ),
     );
     run.modalClose("Form2");
     await run.fire("button1", "Click");
-    expect(run.vm.output()).toBe("unload Unload\nnull\n");
+    expect(run.vm.output()).toBe("unload Form2\nnull\n");
     expect(run.loaded()).toEqual(["Form1"]);
     run.vm.dispose();
   });
@@ -166,7 +176,8 @@ describe("forms in one run", () => {
   test("showDialog refuses a form already loaded; a dialog that closes in Form_Load never shows", async () => {
     const run = await startTestRun(
       project(
-        `class Form1 is Form {
+        `import "gui/form" for Form
+class Form1 is Form {
   button1_Click() {
     Forms.Form2.load()
     Forms.Form2.showDialog()
@@ -177,7 +188,8 @@ describe("forms in one run", () => {
   }
 }
 `,
-        `class Form2 is Form {
+        `import "gui/form" for Form
+class Form2 is Form {
   Form_Load(arg) {
     if (arg == 42) close("early")
   }
@@ -201,15 +213,17 @@ describe("forms in one run", () => {
 
   test("setting a control on another form loads it but raises nothing (M1.2)", async () => {
     let p = project(
-      `class Form1 is Form {
+      `import "gui/form" for Form
+class Form1 is Form {
   button1_Click() {
     Forms.Form2.input1.value = "x"
-    System.print("back in " + name)
+    System.print("back in %(this)")
   }
 }
 `,
-      `class Form2 is Form {
-  input1_Input() { System.print("change on " + name) }
+      `import "gui/form" for Form
+class Form2 is Form {
+  input1_Input() { System.print("change on %(this)") }
 }
 `,
     );
@@ -224,11 +238,13 @@ describe("forms in one run", () => {
 
   test("Main.run() starts the program from a module; modules and forms see each other", async () => {
     let p = project(
-      `class Form1 is Form {
+      `import "gui/form" for Form
+class Form1 is Form {
   Form_Load() { System.print("greeting: " + Store.greeting) }
 }
 `,
-      `class Form2 is Form {
+      `import "gui/form" for Form
+class Form2 is Form {
 }
 `,
       `class Main {
@@ -238,7 +254,7 @@ describe("forms in one run", () => {
   }
 }
 class Store {
-  static greeting { "hi from " + Forms.Form1.name }
+  static greeting { "hi from %(Forms.Form1)" }
 }
 `,
     );

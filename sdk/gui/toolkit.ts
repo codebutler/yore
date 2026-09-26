@@ -49,7 +49,7 @@ export { Slide } from "./internal/widgets/slide.ts";
 export { WebView, type WebViewMessage } from "./internal/widgets/web-view.ts";
 export { EngineSurface } from "./internal/widgets/engine-surface.ts";
 export { AssistantCharacter } from "./internal/widgets/assistant-character.ts";
-export { Form } from "./internal/widgets/form.ts";
+export { FieldGroup } from "./internal/widgets/field-group.ts";
 export { Grid } from "./internal/widgets/grid.ts";
 export { Heading } from "./internal/widgets/heading.ts";
 export { Fieldset } from "./internal/widgets/fieldset.ts";

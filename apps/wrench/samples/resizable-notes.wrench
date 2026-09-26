@@ -223,6 +223,7 @@ forms:
         name: editClearHistory
         text: Clear History
     code: |
+      import "gui/form" for Form
       import "system/files" for Files
       import "system/dialog" for Dialog
 

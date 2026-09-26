@@ -179,7 +179,9 @@ async function writeKeysProject() {
   doc = fm.setProp(doc, "l2", "text", "");
   doc = fm.setCode(
     doc,
-    `class Form1 is Form {
+    `import "gui/form" for Form
+
+class Form1 is Form {
   Form_Load() {
     _clicks = 0
     input1.value = "from code"

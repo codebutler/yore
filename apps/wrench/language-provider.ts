@@ -24,7 +24,12 @@ import { FORM_OBJECT, handlerName } from "../../sdk/wren/runtime/code-model.ts";
 import { controlClass, menuClass, wrenchClasses } from "../../sdk/wren/runtime/object-model.ts";
 import { WRENCH_DESCRIPTORS } from "../../sdk/wren/runtime/model/index.ts";
 import { bindingLangClass } from "../../sdk/wren/language/library.ts";
-import { eventObjects, menuObjects, unreachableHandlers } from "../../sdk/wren/runtime/prelude.ts";
+import {
+  FORM_EVENTS,
+  eventObjects,
+  menuObjects,
+  unreachableHandlers,
+} from "../../sdk/wren/runtime/prelude.ts";
 import { CONTROL_TYPES, controlType } from "../../sdk/wren/runtime/controls/registry.ts";
 import { closestNames } from "../../sdk/wren/language/diagnostics.ts";
 import { validateClassName, validateControlName } from "../../sdk/wren/runtime/form-model.ts";
@@ -157,7 +162,7 @@ function formsClass(project: ProjectDoc): LangClass {
         definition: formDefinition(project, f.id),
       }),
     ),
-    help: { wrenClass: "Form", objectModel: WRENCH_OBJECT_MODEL },
+    help: { wrenClass: "Form" },
     definition: { kind: "declaration", className: "Forms" },
     library: "Wrench object model",
   };
@@ -174,29 +179,135 @@ function formDefinition(project: ProjectDoc, formId: string): Definition {
   return { kind: "source", unit: formId, line, col };
 }
 
-/** The Event subclass a handler of `event` receives (Event.of_ and the
- *  drag runtime in prelude.ts). */
-export function eventClass(event: string): string | null {
-  // Form_Load(arg) receives what showDialog(arg) passed, not an Event.
-  if (event === "Load") return null;
-  if (event === "KeyDown" || event === "KeyUp") return "KeyEvent";
-  if (event.startsWith("Mouse")) return "MouseEvent";
+/** What a handler's `e` is: a control's event is its widget's sample (a
+ *  PressSample, a KeySample …) and the form's its window's; a drag is
+ *  Wrench's DragEvent; a menu item's Click an Event. Form_Load(arg) gets
+ *  showDialog's argument and Form_Unload nothing, so neither is typed. */
+export function eventClass(
+  object: "control" | "form" | "menu",
+  event: string,
+  sample: string | null,
+): string | null {
+  if (sample) return sample;
   if (event.startsWith("Drag") || event === "Drop") return "DragEvent";
-  return "Event";
+  return object === "menu" ? "Event" : null;
 }
 
-function eventTypeRef(event: string): TypeRef | null {
-  const className = eventClass(event);
+function handlerParamType(
+  controlTypeName: string | null,
+  object: string,
+  event: string,
+): TypeRef | null {
+  const kind = controlTypeName !== null ? "control" : object === FORM_OBJECT ? "form" : "menu";
+  const sample =
+    kind === "control"
+      ? controlType(controlTypeName!).sampleOf(event)
+      : kind === "form"
+        ? (FORM_EVENTS.find((e) => e.name === event)?.sample ?? null)
+        : null;
+  const className = eventClass(kind, event, sample);
   return className ? { className } : null;
 }
 
-/** What a handler's `e` is: a control's own event is its widget's sample
- *  (a PressSample, a KeySample …); a drag is Wrench's DragEvent; the form's
- *  and a menu item's events are the Event family. */
-function handlerParamType(controlTypeName: string | null, event: string): TypeRef | null {
-  if (controlTypeName === null) return eventTypeRef(event);
-  const sample = controlType(controlTypeName).sampleOf(event);
-  return sample ? { className: sample } : eventTypeRef(event);
+/** What every form's run class adds to the toolkit Form (prelude.ts's
+ *  FORM_RUN_MEMBERS): Wrench's designer-bound members, until the control
+ *  list is toolkit API and Menu and Printer are TypeScript. */
+export function formRunMembers(): LangMember[] {
+  const widgets: TypeRef = { className: "List", element: { className: "Widget" } };
+  const member = (
+    name: string,
+    kind: "getter" | "setter" | "method",
+    params: readonly string[],
+    typed: string,
+    description: string,
+    returns?: TypeRef,
+  ): LangMember => ({
+    name,
+    kind,
+    isStatic: false,
+    display:
+      kind === "method"
+        ? `${name}(${params.join(", ")})`
+        : kind === "setter"
+          ? `${name}=(value)`
+          : name,
+    typed,
+    description,
+    ...(returns ? { returns } : {}),
+    params: params.map((p) => ({ name: p })),
+  });
+  return [
+    member("visible", "getter", [], "visible: bool", "Whether the form's window is showing.", {
+      className: "Bool",
+    }),
+    member(
+      "visible",
+      "setter",
+      ["value"],
+      "visible=(value: bool)",
+      "Shows the form (true) or hides it (false).",
+    ),
+    member(
+      "controls",
+      "getter",
+      [],
+      "controls: List<Widget>",
+      "Every control on the form, in Tab order (run-time ones included), as a List.",
+      widgets,
+    ),
+    member(
+      "group",
+      "method",
+      ["name"],
+      "group(name: string) → List<Widget>",
+      'Every control on the form whose Group is name, in Tab order, as a List: for (key in this.group("digits")) …',
+      widgets,
+    ),
+    member(
+      "add",
+      "method",
+      ["control"],
+      "add(control: Widget) → Widget",
+      "Puts a control made at run time (Button.new()) on the form at its left and top.",
+      { className: "Widget" },
+    ),
+    member(
+      "add",
+      "method",
+      ["control", "container"],
+      "add(control: Widget, container: Widget) → Widget",
+      "Puts a control made at run time inside a GroupBox, PictureBox, Row or Column on the form.",
+      { className: "Widget" },
+    ),
+    member(
+      "remove",
+      "method",
+      ["control"],
+      "remove(control: Widget)",
+      "Takes a control off the form. It keeps its properties and blocks and can be added again.",
+    ),
+    member(
+      "printForm",
+      "method",
+      [],
+      "printForm()",
+      "Prints the form's client area as it looks now, using Print Setup's page.",
+    ),
+    member(
+      "popup",
+      "method",
+      ["menu"],
+      "popup(menu: Menu | List<Menu>)",
+      "Pops up a menu — a Menu (its items) or a List of Menus — at the mouse. A click runs the item's Click as the next event.",
+    ),
+    member(
+      "popup",
+      "method",
+      ["menu", "x", "y"],
+      "popup(menu: Menu | List<Menu>, x: num, y: num)",
+      "Pops up a menu at x, y in the form's client area (pixels).",
+    ),
+  ];
 }
 
 /** A Wrench project's LanguageProvider, over its current state (read on
@@ -229,6 +340,7 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
       const form = project().forms.find((f) => f.doc.form.name === className);
       if (!form) return [];
       return [
+        ...formRunMembers(),
         ...form.doc.controls.map((c): LangMember => {
           const type = controlType(c.type).label;
           return {
@@ -276,7 +388,7 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
         o.events.map((event) => ({
           name: handlerName(o.name, event),
           params: o.params?.[event] ?? [],
-          paramTypes: [handlerParamType(typeOf.get(o.name) ?? null, event)],
+          paramTypes: [handlerParamType(typeOf.get(o.name) ?? null, o.name, event)],
           description: `The handler for ${o.name}'s ${event} event.`,
           // A control's or menu item's handler follows its name.
           ...(o.name === FORM_OBJECT ? {} : { object: o.name }),

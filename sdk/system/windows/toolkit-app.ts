@@ -6,7 +6,7 @@
 // place the toolkit meets pc's DOM-bound window machinery; toolkit apps
 // themselves stay DOM-free (the no-DOM gate, tsconfig.nodom.json).
 
-import { mountWindow, type WindowManifest } from "./mount.ts";
+import { mountBuiltWindow, mountWindow, type WindowManifest } from "./mount.ts";
 import type { DocumentCfg } from "../documents.ts";
 import {
   showWindowGroup,
@@ -514,6 +514,30 @@ export async function mountToolkitWindow<T>(
   const appWindow = semanticWindowForHandle(win);
   if (!appWindow) throw new Error("mounted toolkit window has no semantic identity");
   return { win: appWindow, value };
+}
+
+/**
+ * Put a window that already exists (a `Form` the program made) on the
+ * desktop with a manifest's placement: a sheet on another window, centred,
+ * its content size, what its close box does. Its frame switches were fixed
+ * when it was made. Resolves once it is mounted.
+ */
+export async function presentToolkitWindow(
+  win: Window,
+  manifest: ToolkitAdHocWindowOpts,
+): Promise<void> {
+  await mountBuiltWindow(
+    {
+      ...manifest,
+      onClose: manifest.onClose
+        ? (nativeWindow) => {
+            const appWindow = semanticWindowForHandle(nativeWindow);
+            if (appWindow) return manifest.onClose?.(appWindow);
+          }
+        : undefined,
+    },
+    win,
+  );
 }
 
 // ── Floating dock panels (DockLayout D2) ──

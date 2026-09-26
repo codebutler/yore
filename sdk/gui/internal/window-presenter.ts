@@ -16,6 +16,14 @@ export interface WindowShowRequest {
   readonly bodySize: { readonly width: number; readonly height: number } | null;
   /** Where its frame goes on the desktop, as set before it was shown; null: the default. */
   readonly position: { readonly left: number; readonly top: number } | null;
+  /** Shown as a modal sheet on `owner` (a dialog), which it blocks until
+   *  it closes. */
+  readonly sheet?: boolean;
+  /** Centred on the desktop when no position was given (else the cascade). */
+  readonly center?: boolean;
+  /** What the close box does instead of closing the window
+   *  (`Window.onCloseRequest`). */
+  readonly closeRequest?: (() => void) | null;
 }
 
 export interface WindowPresenter {

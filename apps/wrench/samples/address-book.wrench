@@ -66,6 +66,7 @@ forms:
           text: ""
     menus: []
     code: |
+      import "gui/form" for Form
       import "system/dialog" for Dialog
 
       class Book is Form {
@@ -213,13 +214,14 @@ forms:
           cancel: true
     menus: []
     code: |
+      import "gui/form" for Form
       import "system/dialog" for Dialog
 
       class Card is Form {
         // showDialog(arg) hands the card what to show; close(result) hands the
         // edited contact back (close() alone is Cancel: null).
         Form_Load(arg) {
-          this.text = arg["title"]
+          this.title = arg["title"]
           nameText.value = arg["contact"]["name"]
           phoneText.value = arg["contact"]["phone"]
           emailText.value = arg["contact"]["email"]

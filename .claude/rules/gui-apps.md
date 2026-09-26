@@ -73,7 +73,7 @@ HTMLElement — using it fails the gate). What you use instead:
   `apps/**/*.ts` (the toolkit-purity gate, `scripts/check-toolkit-purity.mjs`,
   wired into `bun run typecheck`). Generic containers are `Box` (div) and
   `Span` (inline); text semantics are `Para`/`Paragraph`, `Heading(level)`, `Bold`,
-  `InlineCode`, `CodeBlock`, `Article`; forms are `Form`/`Fieldset`/`Legend`/
+  `InlineCode`, `CodeBlock`, `Article`; forms are `FieldGroup`/`Fieldset`/`Legend`/
   `FieldLabel`; tabular markup is the `Table` family (Table/TableHead/
   TableBody/TableRow/TableHeaderCell/TableCell — `each()` takes a `TableBody`
   as its reactive host). If the element you need has no named widget, ADD ONE

@@ -362,6 +362,7 @@ its corner opens a menu.
 Each form has one Wren text, shown in the **Form1 [Code]** tab:
 
 ```wren
+import "gui/form" for Form
 import "system/dialog" for Dialog
 
 class Form1 is Form {
@@ -388,10 +389,12 @@ class Form1 is Form {
   `e.x`/`e.y` in pixels from the control's corner, and the same four
   modifiers. A value change carries the new value: an Input's **Input**
   has `e.value`, a ListBox's **Change** `e.selectedIndex`, a Checkbox's
-  `e.checked`. The form's own events are an **Event** (`e.sender` is the
-  form, `e.type` the event's name), a **KeyEvent** or a **MouseEvent**
-  with the same fields. The form hears every key pressed in its window
-  (`Form_KeyDown`), whichever control has the focus.
+  `e.checked`. The form's own events are the same values its window
+  reports — a KeySample, a MouseSample, a PressSample for a Click, a
+  **WidgetResizeEvent** for Resize — and an **Event** (`e.sender` is the
+  form, `e.type` the event's name) for Load and Unload. The form hears
+  every key pressed in its window (`Form_KeyDown`), whichever control has
+  the focus.
 - **`e.preventDefault()`** stops what the event would do next: in a KeyDown,
   the key's own effect (an Input does not get the character, a Button does
   not click, Enter does not press the Default button) — so `Form_KeyDown(e)`
@@ -551,12 +554,12 @@ class Form1 is Form {
   `checkbox1.checked`, `slider1.value`. Every row in the Properties window
   is a property code reads and writes, under the same name: **`text`** is
   what a Button, Label, Checkbox or Radio shows, **`value`** what an Input
-  or TextArea holds, **`title`** a GroupBox's caption (and `this.text` the
+  or TextArea holds, **`title`** a GroupBox's caption (and `this.title` the
   form's title). **`font`** is a [Font](help://ref:std/font:Font) value:
   `title.font = title.font.withSize(24).withBold(true)`; **`background`**
   and **`foreground`** are Colors. **`tag`** holds any value you like (a
-  Map, a number, an object). `this` is the running form (`this.text = "Hi"`,
-  `this.close()`).
+  Map, a number, an object). `this` is the running form, a
+  [Form](help://ref:gui/form:Form) (`this.title = "Hi"`, `this.close()`).
 - A property's setter is also a method that returns the control, so settings
   chain: `label1.text("Done").tooltip("Finished at %(time)")`.
 - Methods: `input1.focus()`, `button1.move(left, top)` (or with width and
@@ -645,6 +648,7 @@ widgets. A new control has its type's defaults and is on no form until you
 add it:
 
 ```wren
+import "gui/form" for Form
 import "gui/toolkit" for Button
 
 class Form1 is Form {
@@ -727,6 +731,8 @@ values in bold.
 ### Forms and modules in code
 
 ```wren
+import "gui/form" for Form
+
 class Book is Form {
   addButton_Click() {
     var blank = {"name": "", "phone": "", "email": ""}
@@ -766,6 +772,8 @@ class Card is Form {
   running.
 
   ```wren
+  import "gui/form" for Form
+
   class Main is Form {
     saveButton_Click() {
       status.text = "Saved"                    // this form's control

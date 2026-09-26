@@ -386,7 +386,7 @@ export const G1_DEFERRED: readonly string[] = [
   "FieldLabel",
   "FileTile",
   "FlashConsole",
-  "Form",
+  "FieldGroup",
   "FormRow",
   "GhostButton",
   "Glyph",

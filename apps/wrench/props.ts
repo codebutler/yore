@@ -24,8 +24,6 @@ import {
   type PropSpec,
   type PropValue,
 } from "../../sdk/wren/runtime/controls/registry.ts";
-import { propSpecs } from "../../sdk/wren/runtime/controls/types.ts";
-import { Form } from "../../sdk/wren/runtime/model/form.ts";
 import {
   blankForm,
   renameControl,
@@ -54,9 +52,98 @@ import {
 } from "../../sdk/wren/runtime/layout.ts";
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
 
-/** The form's own rows: the Form descriptor's design rows (its Wren
- *  props, and the design-only ones — the window switches, StartUpPosition). */
-export const FORM_PROPS: readonly PropSpec[] = propSpecs(Form);
+/** The form's own rows: what the designer stores about a form (FormSpec) —
+ *  its toolkit Form's title, content size and background, the frame switches
+ *  it is made with, where it opens, whether it takes drops. */
+export const FORM_PROPS: readonly PropSpec[] = [
+  {
+    key: "name",
+    label: "(Name)",
+    kind: "text",
+    description:
+      "The form's class name in code (`class Form1 is Form`). Renaming it renames the class.",
+  },
+  {
+    key: "text",
+    label: "Title",
+    kind: "text",
+    description: "The text in the form's title bar at run time (`this.title` in code).",
+  },
+  {
+    key: "width",
+    label: "Width",
+    kind: "number",
+    min: 100,
+    description: "Width of the form's client area, in pixels (`this.width`).",
+  },
+  {
+    key: "height",
+    label: "Height",
+    kind: "number",
+    min: 60,
+    description: "Height of the form's client area, in pixels (`this.height`).",
+  },
+  {
+    key: "resizable",
+    label: "Resizable",
+    kind: "boolean",
+    description:
+      "Whether the user can resize the form's window by its edges (and maximize it). Off while Titlebar is off.",
+  },
+  {
+    key: "titlebar",
+    label: "Titlebar",
+    kind: "boolean",
+    description:
+      "Whether the form's window has a titlebar. Without one it has no title, buttons or resize edges, and the other window switches do nothing.",
+  },
+  {
+    key: "closable",
+    label: "Closable",
+    kind: "boolean",
+    description:
+      "Whether the titlebar has a Close button. Code can still close the form (close()).",
+  },
+  {
+    key: "minimizable",
+    label: "Minimizable",
+    kind: "boolean",
+    description: "Whether the titlebar has a Minimize button.",
+  },
+  {
+    key: "maximizable",
+    label: "Maximizable",
+    kind: "boolean",
+    description:
+      "Whether the titlebar has a Maximize button. Only a resizable form can be maximized.",
+  },
+  {
+    key: "backColor",
+    label: "Background",
+    kind: "color",
+    theme: true,
+    description:
+      "Background colour of the form (`this.background`). Theme follows the desktop's light/dark palette.",
+  },
+  {
+    key: "startPosition",
+    label: "StartUpPosition",
+    kind: "enum",
+    options: [
+      { value: "center", label: "Center" },
+      { value: "remember", label: "Remember position" },
+    ],
+    description:
+      "Where the form's window opens: Center centres it on the screen every time; Remember position centres it the first time, then opens it where the user last left it.",
+  },
+  {
+    key: "allowDrop",
+    label: "AllowDrop",
+    kind: "boolean",
+    description:
+      "Whether things can be dropped on the running form: dragged controls and files from Filer raise Form_DragOver and Form_Drop. A control with its own AllowDrop on takes what lands on it.",
+  },
+];
 
 /** The window switches that do nothing without a titlebar. */
 const TITLED_SWITCHES = new Set(["resizable", "closable", "minimizable", "maximizable"]);

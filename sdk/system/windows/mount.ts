@@ -455,6 +455,17 @@ export function getAllInstanceWindows(appId: string): SemanticWindow[] {
   return out;
 }
 
+/**
+ * Mount a window that already exists (a `Form` a program made, a `Window`
+ * built in code) with a manifest's placement and behaviour: sheet, centre,
+ * content size, close box. Its frame options were fixed when it was
+ * constructed, so the manifest's frame switches do not apply. Never cached.
+ */
+export async function mountBuiltWindow(manifest: WindowManifest, built: SemanticWindow) {
+  if (!manifest.app) throw new Error("mountBuiltWindow: `app` is required");
+  return doMountWindow(manifest, built);
+}
+
 export async function mountWindow(manifest: WindowManifest) {
   if (!manifest.app) {
     throw new Error(
@@ -1002,7 +1013,7 @@ export function setWindowIcon(win: WindowHandle | null | undefined, imageUrl?: s
 // window of the program their owner belongs to, sized by the body size set
 // before `show()` (or the default), titled by what `title()` said.
 setWindowPresenter({
-  present(win, { owner, title, bodySize, position }) {
+  present(win, { owner, title, bodySize, position, sheet, center, closeRequest }) {
     const app = owner?.app() ?? "system";
     void doMountWindow(
       {
@@ -1012,6 +1023,9 @@ setWindowPresenter({
         ...(bodySize
           ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
           : { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT }),
+        ...(sheet && owner ? { sheet: owner } : {}),
+        ...(center ? { center: true } : {}),
+        ...(closeRequest ? { onClose: () => closeRequest() } : {}),
       },
       win,
     ).then(

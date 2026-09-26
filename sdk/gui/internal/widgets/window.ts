@@ -205,6 +205,15 @@ export class Window extends WindowBody {
    * ```
    */
   show(owner: Window | null = null): this {
+    return this.present(owner, { sheet: false, center: false });
+  }
+
+  /** Puts the window on the desktop the first time (a subclass's dialog
+   *  shows as a sheet on its owner); after that brings it back. */
+  protected present(
+    owner: Window | null,
+    how: { readonly sheet: boolean; readonly center: boolean },
+  ): this {
     if (this.#frame.lifecycle === "mounted") return this.setVisibility(true).activate();
     if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
     const presenter = windowPresenter();
@@ -214,7 +223,23 @@ export class Window extends WindowBody {
       title: this.#label,
       bodySize: this.#pendingBodySize,
       position: this.#pendingPosition,
+      sheet: how.sheet,
+      center: how.center && !this.#pendingPosition,
+      closeRequest: this.#closeRequest,
     });
+    return this;
+  }
+
+  #closeRequest: (() => void) | null = null;
+
+  /**
+   * Takes over the close box: pressing it calls the handler instead of
+   * closing the window, which stays until the handler closes it (a form
+   * runs its Unload first). The latest handler wins. Set it before the
+   * window is shown.
+   */
+  onCloseRequest(handler: () => void): this {
+    this.#closeRequest = handler;
     return this;
   }
 
@@ -411,16 +436,18 @@ export class Window extends WindowBody {
 
   /** Whether this is the window the user is working in. */
   isActive(): boolean {
-    return this.frameState().active;
+    return this.#frame.lifecycle === "mounted" && this.frameState().active;
   }
 
+  /** Whether the window was closed (a window not yet shown is not). */
   isClosed(): boolean {
-    return this.frameState().closed;
+    if (this.#frame.lifecycle === "disposed") return true;
+    return this.#frame.lifecycle === "mounted" && this.frameState().closed;
   }
 
   /** Whether the window is minimized to the taskbar. */
   isMinimized(): boolean {
-    return this.frameState().minimized;
+    return this.#frame.lifecycle === "mounted" && this.frameState().minimized;
   }
 
   /** Whether the window is showing. */

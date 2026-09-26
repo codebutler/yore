@@ -67,6 +67,7 @@ forms:
           text: Print the form, or the list as a two-page document.
     menus: []
     code: |
+      import "gui/form" for Form
       import "std/font" for Font
 
       class Form1 is Form {

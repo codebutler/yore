@@ -1428,7 +1428,14 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
         o.setBodySize(a.width, a.height);
       },
     },
-    events: { ...base.events },
+    events: {
+      ...base.events,
+      CloseRequest: (fire) => {
+        o.onCloseRequest(() => {
+          fire({ e: {} });
+        });
+      },
+    },
   };
 };
 export const wrapWindow = handleClass(D.Window, M.Window, membersWindow);

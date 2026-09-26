@@ -9,7 +9,6 @@
 // What a test asserts is the Wren the user would run. Not imported by app
 // code.
 
-import { colorFields } from "./controls/appearance.ts";
 import type { MenuItem } from "../../gui/menu.ts";
 import { createTestVM, type TestVM } from "../test-vm.ts";
 import type { WrenDebugPause, WrenDebugger } from "../types.ts";
@@ -23,7 +22,7 @@ import { Date as DateDesc } from "../generated/std/time/Date.ts";
 import { Timers } from "../generated/std/timers/Timers.ts";
 import { TimerHandle } from "../generated/std/timers/TimerHandle.ts";
 import { Printer } from "./model/printer.ts";
-import { Form } from "./model/form.ts";
+import { Form } from "../../gui/form.ts";
 import { Program, Screen } from "./model/library.ts";
 import { WRENCH_DESCRIPTORS } from "./model/index.ts";
 import { controlType, type AnyControlInstance, type PropValue } from "./controls/registry.ts";
@@ -37,6 +36,7 @@ import {
   preludeForms,
   preludeSource,
   startSource,
+  FORM_EVENTS,
   type BootForm,
   type EventData,
   type EventRoute,
@@ -50,6 +50,7 @@ import { Box, PictureBox, type Widget } from "../../gui/toolkit.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
 import { wrapWidget } from "../generated/gui/toolkit/host.ts";
+import { wrapForm } from "../generated/gui/form/host.ts";
 import { designTypeOf } from "./controls/widget-control.ts";
 import { createRunMenus, menuHosts, menuMethod } from "./run-menus.ts";
 
@@ -206,14 +207,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       return [f.id, table] as const;
     }),
   );
-  /** Which (control or form) id has a closure for which event. */
-  const listeners = new Map<string, Set<string>>();
   let madeSerial = 0;
   function routeOf(formId: string, controlId: string | null, event: string): EventRoute | null {
     const table = handlers.get(formId)!;
     const spec = controlId === null ? null : all.get(controlId)!.spec;
-    // A control's blocks are its widget's (the bindings deliver them).
-    const listen = controlId === null && listeners.get(formId)?.has(event) === true;
     const picked = spec?.handlers?.[event];
     let method: string | null = null;
     if (picked !== undefined) method = table.has(picked) ? picked : null;
@@ -221,11 +218,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       const named = handlerName(spec ? spec.name : "Form", event);
       if (table.has(named)) method = named;
     }
-    if (method === null && !listen) return null;
+    if (method === null) return null;
     return {
       method,
-      arity: method === null ? 0 : (table.get(method) ?? 0),
-      listen,
+      arity: table.get(method) ?? 0,
       sender: controlId === null ? null : widgetRef(all.get(controlId)!),
     };
   }
@@ -272,7 +268,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const popups: unknown[][] = [];
   const loaded = new Set<string>();
   const visible = new Set<string>();
-  const titles = new Map(p.forms.map((f) => [f.id, f.doc.form.text]));
   const messages: string[] = [];
   const answers = [...(opts.answers ?? [])];
   const clipboard = { text: "" };
@@ -336,45 +331,24 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
 
   // ── Host instances: the descriptors' implementations over the maps ──────
   const hostIds = new WeakMap<object, string>();
-  const hosts = new Map<string, Instance<ClassDesc>>();
 
-  function formHostOf(formId: string): Instance<ClassDesc> {
+  /** Each form's toolkit Form (runtime.ts's hostForm): a fresh one after
+   *  every unload. */
+  const formHosts = new Map<string, Form>();
+  function hostForm(formId: string): Form {
+    const had = formHosts.get(formId);
+    if (had && !had.isClosed()) return had;
     const f = forms.get(formId)!;
-    return implement(Form, {
-      props: {
-        name: { get: () => f.doc.form.name },
-        text: { get: () => titles.get(formId)!, set: (text) => void titles.set(formId, text) },
-        width: { get: () => f.doc.form.width, set: () => {} },
-        height: { get: () => f.doc.form.height, set: () => {} },
-        backColor: { get: () => colorFields(f.doc.form.backColor), set: () => {} },
-        allowDrop: { get: () => f.doc.form.allowDrop, set: () => {} },
-        controls: { get: () => controlsOn(formId, null).map(widgetOf) },
-      },
-      methods: {
-        group: ({ name }) => controlsOn(formId, name).map(widgetOf),
-        printForm: () => void calls.push([formId, "printForm", []]),
-        popup: ({ menu, x, y }) =>
-          void popups.push([
-            formId,
-            Array.isArray(menu) ? menu.map(menuHost.idOf) : runMenus.items(menuHost.idOf(menu)),
-            x ?? null,
-            y ?? null,
-          ]),
-      },
-    }) as unknown as Instance<ClassDesc>;
+    const host = new Form().title(f.doc.form.text).setBodySize(f.doc.form.width, f.doc.form.height);
+    formHosts.set(formId, host);
+    return host;
   }
 
   const widgetOf = (id: string) => wrapWidget.wrap(all.get(id)!.instance.widget);
 
   function hostOf(id: string): Instance<ClassDesc> | undefined {
     if (runMenus.item(id)) return menuHost.host(id) as unknown as Instance<ClassDesc>;
-    let host = hosts.get(id);
-    if (host) return host;
-    if (!forms.has(id)) return undefined;
-    host = formHostOf(id);
-    hosts.set(id, host);
-    hostIds.set(host, id);
-    return host;
+    return undefined;
   }
 
   const json =
@@ -414,11 +388,22 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         }
         return null;
       }),
-      "wrench.listen": json((id: string, event: string, on: unknown) => {
-        let set = listeners.get(id);
-        if (!set) listeners.set(id, (set = new Set()));
-        if (on === true) set.add(event);
-        else set.delete(event);
+      "wrench.formRef": json((id: string) => bindings!.ref(wrapForm.wrap(hostForm(id)))),
+      "wrench.group": json((id: string, name: string | null) =>
+        controlsOn(id, name).map((c) => bindings!.ref(widgetOf(c))),
+      ),
+      "wrench.printForm": json((id: string) => {
+        calls.push([id, "printForm", []]);
+        return null;
+      }),
+      "wrench.popup": json((id: string, menu: unknown, x: unknown, y: unknown) => {
+        const idOfRef = (ref: unknown) => (ref as { __ref: readonly [string, string] }).__ref[1];
+        popups.push([
+          id,
+          Array.isArray(menu) ? menu.map(idOfRef) : runMenus.items(idOfRef(menu)),
+          typeof x === "number" ? x : null,
+          typeof y === "number" ? y : null,
+        ]);
         return null;
       }),
       "wrench.prevent": json((serial: number) => {
@@ -445,6 +430,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             // finishModal) — even from inside one of its own entries.
             dialogWaits.get(id)?.("null");
             dialogWaits.delete(id);
+            formHosts.get(id)?.dispose();
+            formHosts.delete(id);
             // Controls code added go with the form.
             for (const c of all.values())
               if (c.formId === id && c.spec.id.startsWith("rt_")) c.formId = null;
@@ -777,7 +764,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
    *  its widget's sample (the test's fields as given, plus `serial`/`press`),
    *  the form's an Event. */
   const eventData = (sender: string | null, event: string, data: object): EventData => {
-    const sample = sender === null ? null : controlType(all.get(sender)!.spec.type).sampleOf(event);
+    const sample =
+      sender === null
+        ? (FORM_EVENTS.find((e) => e.name === event)?.sample ?? null)
+        : controlType(all.get(sender)!.spec.type).sampleOf(event);
     if (!sample) return { ...data, type: event } as EventData;
     const { serial, press, ...fields } = data as { serial?: number; press?: number };
     return {

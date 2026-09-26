@@ -78,7 +78,7 @@ describe("blankForm / parse / serialize", () => {
       allowDrop: false,
     });
     expect(doc.controls).toEqual([]);
-    expect(doc.code).toBe("class Form1 is Form {\n}\n");
+    expect(doc.code).toBe(`import "gui/form" for Form\n\nclass Form1 is Form {\n}\n`);
   });
 
   test("serialize → parse round-trips byte-identically", () => {
@@ -214,7 +214,7 @@ describe("blankForm / parse / serialize", () => {
     expect(doc.form.name).toBe("Form1");
     expect(doc.form.resizable).toBe(true);
     expect(doc.form.titlebar).toBe(true);
-    expect(doc.code).toBe("class Form1 is Form {\n}\n");
+    expect(doc.code).toBe(`import "gui/form" for Form\n\nclass Form1 is Form {\n}\n`);
     expect(doc.controls[0]?.tabIndex).toBe(0);
     expect(doc.controls[0]?.props).toMatchObject({
       text: "go",
@@ -529,7 +529,7 @@ describe("F5 names and tab order", () => {
   test("a form cannot take the scripting system's app classes when reserved", () => {
     const doc = blankForm();
     expect(() => renameForm(doc, "Mail", new Set(["Mail"]))).toThrow("scripting class");
-    expect(() => renameForm(doc, "KeyEvent")).toThrow("already a name");
+    expect(() => renameForm(doc, "Program")).toThrow("already a name");
     expect(renameForm(doc, "Mailer", new Set(["Mail"])).form.name).toBe("Mailer");
     // A control's lowercase name can never be a class: `mail` is fine.
     const one = addControl(doc, "Button", { rect: { x: 0, y: 0 } }).doc;

@@ -220,6 +220,7 @@ forms:
           text: "&New Game"
     menus: []
     code: |
+      import "gui/form" for Form
       import "std/color" for Color
 
       class Game is Form {

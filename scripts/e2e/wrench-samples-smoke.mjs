@@ -673,5 +673,34 @@ results.push(
   `bill-splitter: add a person (Enter), a shared item, 20% tip; ${shares.length} shares sum to the total; Save / New / Open round trip; Copy Summary (${/Copied/.test(evaluate(runText)) ? "copied" : "clipboard refused by the browser"})`,
 );
 
+// ── G6a: Http.fetch of the desktop's own icon catalogue ─────────────────
+await start("glyph-finder.wrench");
+const all = await until("the catalogue", () =>
+  Number(window.__smokeRunText().match(/(\d+) glyphs/)?.[1] ?? 0) > 1000
+    ? window.__smokeRunText().match(/(\d+) glyphs/)[1]
+    : null,
+);
+evaluate(focusField, 0);
+ab("keyboard", "type", "search");
+const found = await until("the search", () => {
+  const n = Number(window.__smokeRunText().match(/(\d+) glyphs?/)?.[1] ?? 0);
+  return n > 0 && n < 1000 ? n : null;
+});
+results.push(`glyph-finder: Http.fetch lists ${all} glyphs; typing "search" leaves ${found}`);
+
+// ── G6c: Audio.tone on the audio clock, Audio.spectrum ──────────────────
+await start("beat-box.wrench");
+ab("press", "Enter"); // the Default button: Play
+await until("playing", () => /Stop/.test(window.__smokeRunText()));
+await sleep(1500);
+const audioState = evaluate(async () => {
+  const audio = await import("/sdk/platform/audio.ts");
+  return audio.audioState();
+});
+assert.doesNotMatch(evaluate(runText), /A problem has been detected/);
+ab("press", "Enter");
+await until("stopped", () => /Play/.test(window.__smokeRunText()));
+results.push(`beat-box: Play schedules the drums (audio context ${audioState}), Stop stops`);
+
 evaluate(killWrench);
 for (const line of results) console.log(`PASS ${line}`);

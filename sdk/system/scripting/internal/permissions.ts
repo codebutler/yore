@@ -45,10 +45,13 @@ export function createPermissionGate({
   load,
   save,
   ask,
+  denied = (appId, verb) => `scripts are not allowed to control ${appId} ("${verb}" denied)`,
 }: {
   load(): PermissionsMap | undefined | Promise<PermissionsMap | undefined>;
   save(map: PermissionsMap): unknown;
   ask(appId: string, label: unknown): unknown;
+  /** The refusal's message (default: the app-control wording). */
+  denied?: (key: string, verb: string) => string;
 }) {
   const onceGrants = new Set<string>(); // appIds granted "Once" for this gate's lifetime
   const pending = new Map<string, Promise<unknown>>(); // appId → in-flight ask() promise
@@ -62,9 +65,7 @@ export function createPermissionGate({
     const map: PermissionsMap = (await load()) || {};
     const saved = map[appId];
     if (saved === "always") return;
-    if (saved === "never") {
-      throw new PermissionError(`scripts are not allowed to control ${appId} ("${verb}" denied)`);
-    }
+    if (saved === "never") throw new PermissionError(denied(appId, verb));
     if (onceGrants.has(appId)) return;
 
     let prompt = pending.get(appId);
@@ -83,10 +84,62 @@ export function createPermissionGate({
     }
     if (answer === "never") await persist(appId, "never");
     // "never" and dismissal both deny this call; only "never" persists.
-    throw new PermissionError(`scripts are not allowed to control ${appId} ("${verb}" denied)`);
+    throw new PermissionError(denied(appId, verb));
   }
 
   return { check };
+}
+
+/** The saved decisions, from identity prefs (one map for every kind). */
+async function loadSaved(): Promise<PermissionsMap | undefined> {
+  const identity = await import("../../identity/internal/keys.ts");
+  // The prefs store's declared value type predates object-valued prefs.
+  return (await identity.loadOrCreate()).prefs[PERMISSIONS_PREF_KEY] as unknown as
+    | PermissionsMap
+    | undefined;
+}
+
+async function saveSaved(map: PermissionsMap): Promise<void> {
+  const identity = await import("../../identity/internal/keys.ts");
+  await identity.setPref(
+    PERMISSIONS_PREF_KEY,
+    // setPref's value type predates object-valued prefs; the pref store
+    // persists any JSON-able value at runtime.
+    map as unknown as Parameters<typeof identity.setPref>[1],
+  );
+}
+
+/** The Always / Never / Once prompt, screen modal. */
+async function askPermission(
+  title: string,
+  lead: string,
+  subject: string,
+  tail: string,
+): Promise<unknown> {
+  const { customDialog } = await import("../../dialog.ts");
+  const { Box, Label: TextLabel, run } = await import("../../../gui/toolkit.ts");
+  const body = new Box()
+    .child(new TextLabel(lead, run(subject).bold(), tail))
+    .child(
+      new TextLabel()
+        .text("“Always” and “Never” are remembered — change them later in Security settings.")
+        .dialogNote(),
+    );
+  // Screen modal by design: a permission is a system-level grant, and the
+  // program may be running with no window of its own at all. Esc / ×
+  // resolve false → fall through to dismissal (deny once).
+  return await customDialog({
+    title,
+    body,
+    cancel: false,
+    okLabel: "Always",
+    extraButtons: [
+      { label: "Never", value: "never" },
+      { label: "Once", value: "once" },
+    ],
+  })
+    .result()
+    .then((v) => (v === true ? "always" : v));
 }
 
 /**
@@ -96,48 +149,31 @@ export function createPermissionGate({
  */
 export function createScriptPermissionGate() {
   return createPermissionGate({
-    load: async () => {
-      const identity = await import("../../identity/internal/keys.ts");
-      // The prefs store's declared value type predates object-valued prefs.
-      return (await identity.loadOrCreate()).prefs[PERMISSIONS_PREF_KEY] as unknown as
-        | PermissionsMap
-        | undefined;
-    },
-    save: async (map: PermissionsMap) => {
-      const identity = await import("../../identity/internal/keys.ts");
-      await identity.setPref(
-        PERMISSIONS_PREF_KEY,
-        // setPref's value type predates object-valued prefs; the pref store
-        // persists any JSON-able value at runtime.
-        map as unknown as Parameters<typeof identity.setPref>[1],
-      );
-    },
-    ask: async (appId: string, label: string) => {
-      const { customDialog } = await import("../../dialog.ts");
-      const { Box, Label: TextLabel, run } = await import("../../../gui/toolkit.ts");
-      const body = new Box()
-        .child(new TextLabel("Allow scripts to control ", run(label).bold(), "?"))
-        .child(
-          new TextLabel()
-            .text("“Always” and “Never” are remembered — change them later in Security settings.")
-            .dialogNote(),
-        );
-      // Screen modal by design: a script's permission request is a system-level
-      // grant, and the script may be running with no window of its own at all.
-      // Esc / × resolve false → fall through to dismissal (deny once).
-      return await customDialog({
-        title: "Script Permission",
-        body,
-        cancel: false,
-        okLabel: "Always",
-        extraButtons: [
-          { label: "Never", value: "never" },
-          { label: "Once", value: "once" },
-        ],
-      })
-        .result()
-        .then((v) => (v === true ? "always" : v));
-    },
+    load: loadSaved,
+    save: saveSaved,
+    ask: (_appId: string, label: unknown) =>
+      askPermission("Script Permission", "Allow scripts to control ", String(label), "?"),
+  });
+}
+
+/** The saved-decision key of signing as the user for one program. */
+export function signingKey(program: { title: string; path: string }): string {
+  return `sign:${program.path && program.title ? `${program.path}/${program.title}` : program.path || program.title}`;
+}
+
+/**
+ * The gate a program passes to sign as the user (sdk/system/identity.ts's
+ * `sign`): the same saved decisions as app control, keyed `sign:<program>`
+ * (signingKey). One instance per program, so "Once" lasts its run.
+ */
+export function createSigningPermissionGate() {
+  return createPermissionGate({
+    load: loadSaved,
+    save: saveSaved,
+    ask: (_key: string, label: unknown) =>
+      askPermission("Sign as You", "Allow ", String(label), " to sign messages as you?"),
+    denied: (key) =>
+      `${key.slice("sign:".length)} is not allowed to sign messages as you ("sign" denied)`,
   });
 }
 

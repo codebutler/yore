@@ -41,12 +41,14 @@ import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.t
 import * as share from "./share.ts";
 import {
   createVoice,
-  preferredEngine,
+  DEFAULT_VOICE,
   preferredRate,
-  setPreferredEngine,
+  preferredVoice,
+  setPreferredVoice,
+  splitIntoChunks,
+  voiceGroups,
+  type Voice,
 } from "../../sdk/system/speech.ts";
-import { groupedEngines, DEFAULT_ENGINE } from "../../sdk/system/speech/internal/voices/index.ts";
-import { splitSpeechChunks } from "../../sdk/system/speech/internal/chunk.ts";
 import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
@@ -125,19 +127,6 @@ function isWinVisible(win: WinHandle): boolean {
   return !win.isMinimized() && !win.isClosed();
 }
 
-// sdk/system/speech/internal/voices/index.ts's groupedEngines() is a loosely-typed .ts leaf (its
-// Map-based grouping infers to `any[]`) — annotate its actual runtime shape
-// here rather than letting `any` leak into this file's callbacks.
-interface VoiceEngineOption {
-  id: string;
-  label: string;
-  short: string;
-}
-interface VoiceEngineGroup {
-  group: string;
-  engines: VoiceEngineOption[];
-}
-
 export function create() {
   // Word Wrap: one setting for every Text window, persisted.
   let wordWrap = storage.getBool(WORD_WRAP_KEY, false);
@@ -181,15 +170,15 @@ export function create() {
         },
         {
           label: "Voice",
-          items: groupedEngines().flatMap<MenuItem>(({ group, engines }: VoiceEngineGroup) => [
+          items: voiceGroups().flatMap<MenuItem>(({ group, voices }) => [
             { header: group },
-            ...engines.map(
-              (e: VoiceEngineOption): MenuItem => ({
+            ...voices.map(
+              (e): MenuItem => ({
                 label: e.short,
                 indicator: "radio",
-                trailingIconName: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
-                current: e.id === preferredEngine(),
-                action: () => setPreferredEngine(e.id),
+                trailingIconName: e.id === DEFAULT_VOICE ? "px-star-solid" : undefined,
+                current: e.id === preferredVoice(),
+                action: () => setPreferredVoice(e.id),
               }),
             ),
           ]),
@@ -204,17 +193,17 @@ export function create() {
   };
 
   // ── Speak (sdk/system/speech/internal system service) ─────────────────────────────────────
-  let voice: ReturnType<typeof createVoice> | null = null;
+  let voice: Voice | null = null;
   let speakingEntry: TextEntry | null = null;
   let speakToken = 0;
 
   async function speakDocument(entry: TextEntry): Promise<void> {
     stopSpeaking();
-    const chunks = splitSpeechChunks(entry.view.editor.getValue());
+    const chunks = splitIntoChunks(entry.view.editor.getValue());
     if (!chunks.length) return;
     if (!voice) voice = createVoice();
-    voice.setEngine(preferredEngine());
-    voice.setRate(preferredRate());
+    voice.voice = preferredVoice();
+    voice.rate = preferredRate();
     voice.unlock();
     const token = ++speakToken;
     speakingEntry = entry;

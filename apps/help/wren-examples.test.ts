@@ -25,7 +25,13 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { createTestVM, tick } from "../../sdk/wren/test-vm.ts";
 import { Color } from "../../sdk/std/color.ts";
-import { implement, stub } from "../../sdk/wren/bindings/define.ts";
+import {
+  implement,
+  stub,
+  type ServiceBinding,
+  type ServiceDesc,
+} from "../../sdk/wren/bindings/define.ts";
+import { GENERATED_BINDINGS } from "../../sdk/wren/generated/host.ts";
 import { generatedDocs } from "../../sdk/wren/reference.ts";
 import { Prefs } from "../../sdk/wren/generated/system/prefs/Prefs.ts";
 import { Clipboard } from "../../sdk/wren/generated/system/clipboard/Clipboard.ts";
@@ -34,6 +40,22 @@ import { ProgressDialog } from "../../sdk/wren/generated/system/dialog/ProgressD
 import { CustomDialog } from "../../sdk/wren/generated/system/dialog/CustomDialog.ts";
 import { setWindowPresenter } from "../../sdk/gui/internal/window-presenter.ts";
 import { Identity } from "../../sdk/wren/generated/system/identity/Identity.ts";
+import { Audio } from "../../sdk/wren/generated/system/audio/Audio.ts";
+import { Sound } from "../../sdk/wren/generated/system/audio/Sound.ts";
+import { SoundStream } from "../../sdk/wren/generated/system/audio/SoundStream.ts";
+import { Synth } from "../../sdk/wren/generated/system/audio/Synth.ts";
+import { Speech } from "../../sdk/wren/generated/system/speech/Speech.ts";
+import { Voice } from "../../sdk/wren/generated/system/speech/Voice.ts";
+import {
+  generateKeypair,
+  signBytes,
+  verifyBytes,
+} from "../../sdk/system/identity/internal/keys.ts";
+import { bytesToHex, hexToBytes } from "../../sdk/std/hex.ts";
+import { Http } from "../../sdk/wren/generated/net/http/Http.ts";
+import { Archive } from "../../sdk/wren/generated/lib/archive/Archive.ts";
+import { ArchiveReader } from "../../sdk/wren/generated/lib/archive/ArchiveReader.ts";
+import { HttpResponse } from "../../sdk/wren/generated/net/http/HttpResponse.ts";
 import { Notify } from "../../sdk/wren/generated/system/notify/Notify.ts";
 import { Notification } from "../../sdk/wren/generated/system/notify/Notification.ts";
 import { ProgressNotification } from "../../sdk/wren/generated/system/notify/ProgressNotification.ts";
@@ -111,6 +133,13 @@ interface FakeEntry {
   icon?: { base: string; inside?: string };
 }
 
+/** A service's generated host implementation, to override a few members of. */
+function realImpl<D extends ServiceDesc>(desc: D): ServiceBinding<D>["impl"] {
+  const found = GENERATED_BINDINGS.find((b) => b.desc === desc);
+  if (!found) throw new Error(`no generated binding for ${desc.name}`);
+  return found.impl as ServiceBinding<D>["impl"];
+}
+
 function fakeDesktop() {
   // A window an example builds and shows goes nowhere: there is no desktop.
   setWindowPresenter({ present: () => {} });
@@ -145,12 +174,26 @@ function fakeDesktop() {
     entries.set(path, e);
     return e;
   };
-  for (const f of ["/Home", "/Home/Documents", "/Home/Desktop", "/Home/Pictures", "/Home/Trash"])
+  for (const f of [
+    "/Home",
+    "/Home/Documents",
+    "/Home/Desktop",
+    "/Home/Downloads",
+    "/Home/Music",
+    "/Home/Pictures",
+    "/Home/Trash",
+  ])
     put(f, { type: "folder" });
   put("/Home/Documents/hello.txt", { type: "note", body: "Hello from the VFS" });
   put("/Home/Documents/todo.txt", { type: "note", body: "water the plants\nfeed the cat" });
   put("/Home/Pictures/cat.png", { type: "Image", bytes: png() });
   put("/Home/Pictures/dot.png", { type: "Image", bytes: png() });
+  // A WAV's and a MIDI file's signatures: the Audio stub plays anything.
+  put("/Home/Music/chime.wav", { type: "file", bytes: new Uint8Array([82, 73, 70, 70]) });
+  put("/Home/Music/theme.mid", { type: "file", bytes: new Uint8Array([77, 84, 104, 100]) });
+  // A zip's signature: the Archive stub below lists the same two notes
+  // whatever bytes it is given (the real backends need a Worker).
+  put("/Home/Downloads/notes.zip", { type: "file", bytes: new Uint8Array([80, 75, 3, 4]) });
 
   const enoent = (path: string) => Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
   const writable = (path: string) => path.startsWith("/Home/");
@@ -407,10 +450,22 @@ function fakeDesktop() {
     keys: ({ app }) => [...bucket(app).keys()].sort(),
   });
 
-  const card = { pubkey: "ab".repeat(32), screenName: "Ada", profile: "" };
+  // A throwaway key: sign and verify run the real Schnorr code, headless
+  // and with no permission prompt.
+  const keys = generateKeypair();
+  const card = { pubkey: keys.nostrPubkey, screenName: "Ada", profile: "" };
   const identity = stub(Identity, {
     me: () => card,
     current: () => card,
+    sign: async ({ message }) =>
+      bytesToHex(await signBytes(keys.nostrPrivKey, new Uint8Array(message))),
+    verify: async ({ pubkey, message, signature }) => {
+      try {
+        return await verifyBytes(pubkey, new Uint8Array(message), hexToBytes(signature));
+      } catch {
+        return false;
+      }
+    },
   });
 
   const note = () => implement(Notification, { methods: { dismiss: () => {} } });
@@ -485,7 +540,160 @@ function fakeDesktop() {
     },
   });
 
-  return { hosts: { bindings: [vfs, board, dialog, prefs, identity, notify, app] } };
+  // Sound with no speakers: the clock stands still, tones and notes go
+  // nowhere, a sound "plays" until stopped, a voice says nothing at once.
+  type Fire = (args: Record<string, unknown>) => void;
+  const sound = () => {
+    let playing = true;
+    const fires: Fire[] = [];
+    return implement(Sound, {
+      props: { duration: { get: () => 1.5 }, playing: { get: () => playing } },
+      methods: {
+        stop: () => {
+          playing = false;
+          for (const fire of fires.splice(0)) fire({ e: {} });
+        },
+      },
+      events: { Ended: (fire) => void fires.push(fire) },
+    });
+  };
+  const synth = () => {
+    let song = 0;
+    return implement(Synth, {
+      props: {
+        playing: { get: () => song > 0 },
+        position: { get: () => 0 },
+        duration: { get: () => song },
+      },
+      methods: {
+        noteOn: () => {},
+        noteOff: () => {},
+        program: () => {},
+        allNotesOff: () => {},
+        playSong: () => void (song = 60),
+        stopSong: () => void (song = 0),
+        close: () => {},
+      },
+      events: { SongEnded: () => {} },
+    });
+  };
+  const audio = stub(Audio, {
+    // The desktop's own volume, mute, beep and SoundFont answer as they do.
+    ...realImpl(Audio),
+    now: () => 0,
+    tone: () => {},
+    spectrum: () => Array.from({ length: 64 }, () => 0),
+    waveform: () => Array.from({ length: 2048 }, () => 128),
+    play: () => sound(),
+    stream: ({ sampleRate, channels }) =>
+      implement(SoundStream, {
+        props: { sampleRate: { get: () => sampleRate }, channels: { get: () => channels } },
+        methods: { write: () => {}, close: () => {} },
+      }),
+    synth: () => synth(),
+  });
+  const voice = () => {
+    let id = "espeak";
+    let rate = 1;
+    const starts: Fire[] = [];
+    return implement(Voice, {
+      props: {
+        voice: { get: () => id, set: (v) => void (id = v) },
+        rate: { get: () => rate, set: (v) => void (rate = Math.min(2, Math.max(0.5, v))) },
+        speaking: { get: () => false },
+      },
+      methods: {
+        speak: ({ text }) => {
+          for (const fire of starts) fire({ e: { duration: text.length / 12 } });
+          return text.trim() !== "";
+        },
+        unlock: () => {},
+        stop: () => {},
+        progress: () => 1,
+        waveform: () => [],
+        dispose: () => {},
+      },
+      events: {
+        Prepare: () => {},
+        Start: (fire) => void starts.push(fire),
+        End: () => {},
+      },
+    });
+  };
+  const speech = stub(Speech, {
+    // The voice list, preferences and chunking are pure: the real ones.
+    ...realImpl(Speech),
+    say: ({ text }) => text.trim() !== "",
+    createVoice: () => voice(),
+  });
+
+  // The desktop's own files, served from the checkout (a relative URL is
+  // the page's origin); anything else is a 404.
+  const reply = (url: string) => {
+    const file = join(ROOT, url.replace(/^\.?\//, ""));
+    let body: Uint8Array | null = null;
+    try {
+      if (!/^[a-z]+:/.test(url) && statSync(file).isFile()) body = readFileSync(file);
+    } catch {
+      body = null;
+    }
+    const type = url.endsWith(".json") ? "application/json" : "text/plain";
+    const headers: Record<string, string> = body ? { "content-type": type } : {};
+    const bytes = body ?? new TextEncoder().encode("Not found");
+    return implement(HttpResponse, {
+      props: {
+        status: { get: () => (body ? 200 : 404) },
+        statusText: { get: () => (body ? "OK" : "Not Found") },
+        ok: { get: () => !!body },
+        url: { get: () => url },
+        redirected: { get: () => false },
+      },
+      methods: {
+        header: ({ name }) => headers[name.toLowerCase()] ?? null,
+        headerNames: () => Object.keys(headers).sort(),
+        text: () => new TextDecoder().decode(bytes),
+        json: () => JSON.parse(new TextDecoder().decode(bytes)),
+        bytes: () => bytes,
+      },
+    });
+  };
+  const http = stub(Http, {
+    fetch: ({ url }) => reply(url),
+    upload: ({ url }) => reply(url),
+  });
+
+  const zipped = new Map([
+    ["notes/a.txt", "first note"],
+    ["notes/b.txt", "second note"],
+  ]);
+  const zip = implement(ArchiveReader, {
+    methods: {
+      entries: () =>
+        [...zipped].map(([path, body]) => ({
+          name: path.slice(path.lastIndexOf("/") + 1),
+          size: body.length,
+          mtime: 0,
+          dir: path.slice(0, path.lastIndexOf("/")),
+          path,
+        })),
+      read: ({ path }) => {
+        const body = zipped.get(path);
+        if (body === undefined) throw new Error(`No file "${path}" in the archive.`);
+        return enc.encode(body);
+      },
+      resourceFork: () => null,
+      isEncrypted: () => false,
+      unlock: () => {},
+      close: () => {},
+    },
+  });
+  const archive = stub(Archive, { open: () => zip });
+
+  return {
+    hosts: {
+      bindings: [vfs, board, dialog, prefs, identity, notify, app, http, archive, audio, speech],
+    },
+  };
 }
 
 // ── The run ─────────────────────────────────────────────────────────────

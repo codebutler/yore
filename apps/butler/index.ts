@@ -43,7 +43,7 @@ import { TOOLS } from "./tools.ts";
 import { runGrammarToolTurn, runNativeToolTurn, type ToolTurnDeps } from "./tool-loop.ts";
 import * as llm from "./llm.ts";
 import { STANDARD_ANIMATIONS } from "./agent.ts";
-import { groupedEngines, DEFAULT_ENGINE } from "../../sdk/system/speech/internal/voices/index.ts";
+import { DEFAULT_VOICE, voiceGroups } from "../../sdk/system/speech.ts";
 import { now } from "../../sdk/std/time.ts";
 import { createButlerStore } from "./store.ts";
 import { formatSize } from "./butler-model.ts";
@@ -412,12 +412,12 @@ export function create() {
     }));
   }
   function engineSelectOptions() {
-    return groupedEngines().flatMap(({ group, engines }) => [
+    return voiceGroups().flatMap(({ group, voices }) => [
       { header: group },
-      ...(engines as { id: string; label: string; short: string }[]).map((e) => ({
+      ...voices.map((e) => ({
         value: e.id,
         label: e.short,
-        trailingIcon: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
+        trailingIcon: e.id === DEFAULT_VOICE ? "px-star-solid" : undefined,
       })),
     ]);
   }
@@ -476,7 +476,7 @@ export function create() {
     settingsHandle?.refresh({
       model: store.model(),
       tools: store.toolsOn(),
-      engine: driver?.currentEngineId() ?? DEFAULT_ENGINE,
+      engine: driver?.currentEngineId() ?? DEFAULT_VOICE,
       voice: store.voiceOn(),
       proactive: readProactiveMode(),
       proactiveVoice: prefs.proactiveVoice !== false,

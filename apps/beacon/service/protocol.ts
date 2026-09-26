@@ -8,8 +8,8 @@
 // evident: change any signed field and both the id check and the
 // signature check fail.
 
-import { verifySignature } from "../../../sdk/system/identity/internal/user-signature.ts";
-import { bytesToHex, hexToBytes } from "../../../sdk/std/hex.ts";
+import { verify } from "../../../sdk/system/identity.ts";
+import { bytesToHex } from "../../../sdk/std/hex.ts";
 
 export const ROOM = "yore-beacon";
 export const APP_ID = "yore-beacon";
@@ -65,18 +65,18 @@ export async function eventId(event: Record<string, unknown>): Promise<string> {
 }
 
 // Build a fully-formed event from its fields, signed by `sign` (the app
-// passes signAsUser: the author's key never leaves the identity service).
+// passes identity's sign: the author's key never leaves the identity service).
 // `fields` must include kind, author (pubkey hex), ts, and kind-specific
 // body (title + body). Returns { v, id, kind, author, ts, ...body, sig }.
 export async function makeEvent(
   fields: { kind: string; author: string; ts: number; title: string; body: string },
-  sign: (message: Uint8Array) => Promise<Uint8Array>,
+  sign: (message: Uint8Array) => Promise<string>,
 ): Promise<BeaconEvent> {
   const base = { v: PROTOCOL_VERSION, ...fields };
   const id = await eventId(base);
   const withId = { ...base, id };
   const sig = await sign(enc.encode(canonicalize(withId)));
-  return { ...withId, sig: bytesToHex(sig) };
+  return { ...withId, sig };
 }
 
 // True iff `id` matches the canonical body AND `sig` is a valid Schnorr
@@ -90,11 +90,7 @@ export async function verifyEvent(event: unknown): Promise<boolean> {
     if (typeof e.title !== "string" || typeof e.body !== "string") return false;
     if (e.id !== (await eventId(e))) return false;
     const { sig, ...signed } = e;
-    return await verifySignature(
-      e.author,
-      enc.encode(canonicalize(signed)),
-      hexToBytes(sig as string),
-    );
+    return await verify(e.author, enc.encode(canonicalize(signed)), sig as string);
   } catch {
     return false;
   }

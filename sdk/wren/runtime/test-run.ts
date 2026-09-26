@@ -12,7 +12,7 @@
 import type { MenuItem } from "../../gui/menu.ts";
 import { createTestVM, type TestVM } from "../test-vm.ts";
 import type { WrenDebugPause, WrenDebugger } from "../types.ts";
-import { instanceOf, stub, type Instance } from "../bindings/define.ts";
+import { implement, instanceOf, stub, type Instance } from "../bindings/define.ts";
 import type { WrenCallback } from "../bindings/types.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
 import { Files } from "../generated/system/files/Files.ts";
@@ -22,6 +22,9 @@ import { Date as DateDesc } from "../generated/std/time/Date.ts";
 import { Timers } from "../generated/std/timers/Timers.ts";
 import { TimerHandle } from "../generated/std/timers/TimerHandle.ts";
 import { Printer } from "../generated/gui/printer/Printer.ts";
+import { Audio } from "../generated/system/audio/Audio.ts";
+import { Http } from "../generated/net/http/Http.ts";
+import { HttpResponse } from "../generated/net/http/HttpResponse.ts";
 import type { PrintLine } from "../../gui/printer.ts";
 import { wrapPrintDocument } from "../generated/gui/printer/host.ts";
 import type { PrintOptions } from "../../gui/toolkit.ts";
@@ -78,6 +81,8 @@ export interface TestRunOptions {
   readonly answers?: unknown[];
   /** The files Files.read/exists/write see, by path. Mutated by Files.write. */
   readonly files?: Map<string, string>;
+  /** What Http.fetch finds, by URL (any other URL is a 404). */
+  readonly web?: ReadonlyMap<string, string>;
   /** Start as Step Into from design does (runtime.ts's breakAtFirstLine):
    *  a worker VM with a debugger, the startup interpret armed as a step.
    *  Each stop calls this; it must resume, or the start never returns. */
@@ -104,6 +109,10 @@ export interface TestRun {
   readonly calls: unknown[][];
   /** Documents Printer.print sent (one with nothing on it prints nothing). */
   readonly printed: PrintedDocument[];
+  /** Every Audio.tone, in the order played: its options as the script gave them. */
+  readonly tones: Record<string, unknown>[];
+  /** The audio clock Audio.now reads (seconds); set it to move time on. */
+  readonly audio: { now: number };
   /** What `this.print()` printed: [form id, the options the print used]. */
   printedForms(): [string, PrintOptions][];
   /** The live Timers.every/after timers, in the order made (formId: the form
@@ -282,6 +291,30 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const answers = [...(opts.answers ?? [])];
   const clipboard = { text: "" };
   const files = opts.files ?? new Map<string, string>();
+  const tones: Record<string, unknown>[] = [];
+  const audio = { now: 0 };
+  const web = opts.web ?? new Map<string, string>();
+  // A reply from `web`: 200 with its body, or a 404.
+  const webReply = (url: string) => {
+    const body = web.get(url);
+    const text = body ?? "Not found";
+    return implement(HttpResponse, {
+      props: {
+        status: { get: () => (body === undefined ? 404 : 200) },
+        statusText: { get: () => (body === undefined ? "Not Found" : "OK") },
+        ok: { get: () => body !== undefined },
+        url: { get: () => url },
+        redirected: { get: () => false },
+      },
+      methods: {
+        header: () => null,
+        headerNames: () => [],
+        text: () => text,
+        json: () => JSON.parse(text),
+        bytes: () => new TextEncoder().encode(text),
+      },
+    });
+  };
   const pending: (ModalEvent | (() => void))[] = [];
   const calls: unknown[][] = [];
   const printed: PrintedDocument[] = [];
@@ -530,6 +563,32 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             now: () => localFields(new Date(2003, 8, 23, 10, 8, 30).getTime()),
             fromEpoch: ({ ms }) => localFields(ms),
           },
+        }),
+        // No speakers: tones are recorded against a clock the test moves.
+        stub(Audio, {
+          masterVolume: () => 1,
+          isMuted: () => false,
+          setMasterVolume: () => {},
+          setMuted: () => {},
+          beep: () => {},
+          now: () => audio.now,
+          tone: ({ options }) => void tones.push({ ...options }),
+          spectrum: () => Array.from({ length: 64 }, (_, i) => (tones.length ? 255 - i * 4 : 0)),
+          waveform: () => Array.from({ length: 2048 }, () => 128),
+          play: () => {
+            throw new Error("Audio.play: no sound files in a test run");
+          },
+          stream: () => {
+            throw new Error("Audio.stream: no sound in a test run");
+          },
+          synth: () => {
+            throw new Error("Audio.synth: no synthesizer in a test run");
+          },
+          soundFontUrl: () => "soundfonts/GeneralUser-GS.sf3",
+        }),
+        stub(Http, {
+          fetch: ({ url }) => webReply(url),
+          upload: ({ url }) => webReply(url),
         }),
         stub(Printer, {
           print: ({ doc, options }) => {
@@ -788,6 +847,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     clipboard,
     calls,
     printed,
+    tones,
+    audio,
     printedForms: () => formPrints.slice(),
     async scene(name) {
       const widget = all.get(idOf(name))!.instance.widget;

@@ -1403,6 +1403,81 @@ The root of every widget: a node of the retained tree the renderer draws. Its ow
 - `print(_)` → `gui/widget-kernel.WidgetNode.print` — `print(options: {title: string?, orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}?)`. Print this widget and everything under it (roadmap I15).
 - `dispose()` → `gui/widget-kernel.WidgetNode.dispose` — `dispose()`. Takes the widget off the screen for good and releases what it holds; a disposed widget cannot come back.
 
+## Archive (service, import "lib/archive")
+
+Opens archives: their files listed, and each one's bytes read on demand.
+
+- `static open(_)` → `lib/archive.Archive.open` — `open(source: bytes) → ArchiveReader`. Opens an archive from its bytes (read them with `Files.readBlob`).
+
+## ArchiveReader (class, import "lib/archive")
+
+An open archive (`Archive.open` made it): list its files, read them, close it.
+
+- `entries()` → `lib/archive.ArchiveReader.entries` — `entries() → List<ArchiveEntry>`. Every file in the archive, folders implied by their paths.
+- `read(_)` → `lib/archive.ArchiveReader.read` — `read(path: string) → bytes`. The bytes of the file at `path` (its data fork, for a Mac file).
+- `resourceFork(_)` → `lib/archive.ArchiveReader.resourceFork` — `resourceFork(path: string) → bytes?`. The resource fork of the Mac file at `path`, or null when it has none.
+- `isEncrypted()` → `lib/archive.ArchiveReader.isEncrypted` — `isEncrypted() → bool`. Whether any of the archive's contents are encrypted (a password opens them).
+- `unlock(_)` → `lib/archive.ArchiveReader.unlock` — `unlock(password: string)`. Gives the password for an encrypted archive; its files are listed again.
+- `close()` → `lib/archive.ArchiveReader.close` — `close()`. Closes the archive; it cannot be read after.
+
+## ArchiveEntry (value, import "lib/archive")
+
+One file in an archive.
+
+- `name` — `name: string`. Its name, without the folders above it.
+- `size` — `size: num`. Its size in bytes, unpacked (both forks for a Mac file).
+- `mtime` — `mtime: num`. When it was last changed, in milliseconds since 1970 (0: unknown).
+- `dir` — `dir: string`. The folder it is in, inside the archive ("" at the top, "src/lib" below).
+- `path` — `path: string`. Its path inside the archive: `dir` and `name` together.
+- `mac` — `mac: MacFileInfo?`. Mac Finder information, for a StuffIt file that has it.
+
+## MacFileInfo (value, import "lib/archive")
+
+Classic Mac Finder information a StuffIt file carries.
+
+- `type` — `type: string`. The four-character file type ("TEXT", "APPL"; "" when unset).
+- `creator` — `creator: string`. The four-character creator code ("" when unset).
+- `finderFlags` — `finderFlags: num`. The Finder flags.
+- `rsrcLen` — `rsrcLen: num`. The resource fork's size in bytes (0: none).
+
+## Markdown (service, import "lib/markdown")
+
+Markdown to HTML: the converter Text's preview, Surf and Beacon use, and the page around it.
+
+- `static MARKDOWN_CSS` (Wren) — `MARKDOWN_CSS = "\n  .md-doc {\n    font-family: 'Cairo', sans-serif;\n    font-size: 16px;\n    /* Pinned so the look never picks up an inherited chrome tracking. */\n    letter-spacing: normal;\n    line-height: 1.55;\n    padding: 32px 40px;\n    max-width: 680px;\n    color: rgb(var(--c-fg));\n    background: var(--bg-window, #f2f6fa);\n  }\n  h1, h2, h3 {\n    font-family: 'Workbench', monospace;\n    color: rgb(var(--c-accent));\n    margin: 0 0 16px;\n    letter-spacing: 0.04em;\n  }\n  h1 { font-size: 28px; }\n  h2 { font-size: 22px; }\n  h3 { font-size: 18px; }\n  p { margin: 0 0 14px; }\n  ul, ol { margin: 0 0 14px; padding-left: 28px; }\n  li { margin: 0 0 4px; }\n  a { color: rgb(var(--c-accent)); }\n  strong { color: rgb(var(--c-fg)); font-weight: 600; }\n  img { vertical-align: -3px; height: 1.1em; width: auto; margin: 0 2px; }\n  img[src$=\".png\"], img[src$=\".webp\"] { border-radius: 2px; }\n  code {\n    font-family: var(--font-mono);\n    letter-spacing: 0;\n    background: rgb(var(--c-accent) / 0.08);\n    padding: 1px 6px;\n    border-radius: 2px;\n    font-size: 0.92em;\n  }\n  h4, h5, h6 {\n    font-family: 'Workbench', monospace;\n    color: rgb(var(--c-accent));\n    margin: 0 0 12px;\n    letter-spacing: 0.04em;\n  }\n  h4 { font-size: 16px; }\n  h5 { font-size: 14px; }\n  h6 { font-size: 13px; opacity: 0.8; }\n  li > ul, li > ol { margin: 4px 0 0; }\n  blockquote {\n    margin: 0 0 14px;\n    padding: 2px 16px;\n    border-left: 3px solid rgb(var(--c-accent) / 0.5);\n    color: rgb(var(--c-fg) / 0.8);\n  }\n  hr { border: 0; border-top: 1px solid rgb(var(--c-fg) / 0.2); margin: 20px 0; }\n  pre {\n    margin: 0 0 14px;\n    padding: 12px 14px;\n    background: rgb(var(--c-accent) / 0.08);\n    border-radius: 4px;\n    overflow-x: auto;\n  }\n  /* Fenced code blocks: the <pre> owns the block backdrop, so the inner\n     <code> drops the inline pill styling. */\n  pre code { background: none; padding: 0; font-size: 0.88em; line-height: 1.45; }\n  table { border-collapse: collapse; margin: 0 0 14px; font-size: 0.95em; }\n  th, td { border: 1px solid rgb(var(--c-fg) / 0.2); padding: 5px 10px; text-align: left; }\n  th { background: rgb(var(--c-accent) / 0.1); font-weight: 600; }\n  del { opacity: 0.6; }\n  li > input[type=\"checkbox\"] { margin-right: 6px; vertical-align: middle; }\n"`. The stylesheet of a Markdown page: the `.md-doc` document look `page` applies.
+- `static ARTICLE_CSS` (Wren) — `ARTICLE_CSS = "\n  .md-doc img {\n    height: auto;\n    max-width: 100%;\n    width: auto;\n    display: block;\n    margin: 14px 0;\n    vertical-align: middle;\n    border: 1px solid rgb(var(--c-fg) / 0.2);\n    border-radius: 2px;\n    background: rgb(var(--c-fg) / 0.04);\n  }\n  .md-doc audio,\n  .md-doc video {\n    display: block;\n    max-width: 100%;\n    margin: 14px 0;\n  }\n  .md-doc .blog-meta {\n    font-family: 'VT323', monospace;\n    font-size: 14px;\n    letter-spacing: normal;\n    color: rgb(var(--c-fg) / 0.7);\n    margin: -8px 0 18px;\n    padding-bottom: 10px;\n    border-bottom: 1px solid rgb(var(--c-fg) / 0.15);\n  }\n  .md-doc .blog-meta a { color: rgb(var(--c-accent)); }\n  .md-doc .blog-tags { margin: 0 0 14px; }\n  .md-doc .blog-tag {\n    display: inline-block;\n    font-family: 'VT323', monospace;\n    font-size: 13px;\n    letter-spacing: normal;\n    padding: 1px 8px;\n    margin: 0 6px 4px 0;\n    border-radius: 2px;\n    background: rgb(var(--c-accent) / 0.12);\n    color: rgb(var(--c-accent));\n  }\n"`. Extra styles for a whole article (Beacon's posts): real figures, a meta line, tag pills. Pass it to `page`.
+- `static escapeHtml(_)` → `lib/markdown.Markdown.escapeHtml` — `escapeHtml(s: string) → string`. `s` with the characters HTML reads as markup (`& < > " '`) written as entities.
+- `static toHtml(_)` → `lib/markdown.Markdown.toHtml` — `toHtml(md: string) → string`. Markdown text as HTML.
+- `static page(_)` → `lib/markdown.Markdown.page` — `page(bodyHtml: string) → string`. A whole HTML document around `bodyHtml`: the desktop's fonts, colours and Markdown look, plus `extraCss`.
+- `static page(_,_)` → `lib/markdown.Markdown.page` — `page(bodyHtml: string, extraCss: string?) → string`. A whole HTML document around `bodyHtml`: the desktop's fonts, colours and Markdown look, plus `extraCss`.
+- `static isHtmlPath(_)` → `lib/markdown.Markdown.isHtmlPath` — `isHtmlPath(path: string) → bool`. Whether `path` names an HTML page (`.html`, `.htm`) rather than a Markdown one.
+- `static pageDocument(_)` → `lib/markdown.Markdown.pageDocument` — `pageDocument(body: string) → string`. A web page's body in the page look: Markdown is converted first, HTML (`html` true) goes in as it is.
+- `static pageDocument(_,_)` → `lib/markdown.Markdown.pageDocument` — `pageDocument(body: string, options: {html: bool?}?) → string`. A web page's body in the page look: Markdown is converted first, HTML (`html` true) goes in as it is.
+
+## Http (service, import "net/http")
+
+Fetches from the web: files the desktop serves, and any site that allows it.
+
+- `static fetch(_)` → `net/http.Http.fetch` — `fetch(url: string) → HttpResponse`. Requests `url` and returns the reply once its headers arrive.
+- `static fetch(_,_)` → `net/http.Http.fetch` — `fetch(url: string, options: {body: string?, method: string?, headers: Map<string>?}?) → HttpResponse`. Requests `url` and returns the reply once its headers arrive.
+- `static upload(_,_)` → `net/http.Http.upload` — `upload(url: string, body: bytes) → HttpResponse`. Sends `body` (bytes) to `url` and returns the reply: a POST unless `options` names another method.
+- `static upload(_,_,_)` → `net/http.Http.upload` — `upload(url: string, body: bytes, options: {method: string?, headers: Map<string>?}?) → HttpResponse`. Sends `body` (bytes) to `url` and returns the reply: a POST unless `options` names another method.
+
+## HttpResponse (class, import "net/http")
+
+A server's reply: its status and headers, and a body read once as text, JSON or bytes.
+
+- `status` → `net/http.HttpResponse.status` — `status: num (read-only)`. The status code: 200 for success, 404 for not found, and so on.
+- `statusText` → `net/http.HttpResponse.statusText` — `statusText: string (read-only)`. The status code's words ("OK", "Not Found"; "" when the server sent none).
+- `ok` → `net/http.HttpResponse.ok` — `ok: bool (read-only)`. Whether the status is a success (200 to 299).
+- `url` → `net/http.HttpResponse.url` — `url: string (read-only)`. The address the reply came from, after any redirects.
+- `redirected` → `net/http.HttpResponse.redirected` — `redirected: bool (read-only)`. Whether the request was redirected on its way.
+- `header(_)` → `net/http.HttpResponse.header` — `header(name: string) → string?`. A header's value, by name in any case, or null when the reply has none.
+- `headerNames()` → `net/http.HttpResponse.headerNames` — `headerNames() → List<string>`. The names of the headers the reply shows, in lower case and sorted.
+- `text()` → `net/http.HttpResponse.text` — `text() → string`. The body as text (UTF-8).
+- `json()` → `net/http.HttpResponse.json` — `json() → any`. The body parsed as JSON: a Map, List, String, Num, Bool or null.
+- `bytes()` → `net/http.HttpResponse.bytes` — `bytes() → bytes`. The body's raw bytes (an image, an archive).
+
 ## Color (value, import "std/color")
 
 A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair that differs in light and dark mode.
@@ -1523,7 +1598,64 @@ The desktop's sound: the master volume every program plays at, mute, and the sys
 - `static setMuted(_)` → `system/audio.Audio.setMuted` — `setMuted(m: bool)`. Mutes the desktop's sound, or turns it back on.
 - `static beep()` → `system/audio.Audio.beep` — `beep()`. Plays the system beep: a short tone at the master volume (silent when muted).
 - `static beep(_)` → `system/audio.Audio.beep` — `beep(options: {freq: num?, duration: num?, volume: num?, type: ("sine" | "square" | "sawtooth" | "triangle")?, decay: num?}?)`. Plays the system beep: a short tone at the master volume (silent when muted).
+- `static now()` → `system/audio.Audio.now` — `now() → num`. The audio clock, in seconds: the time `tone`'s `at` and `play`'s `at` are given in.
+- `static tone()` → `system/audio.Audio.tone` — `tone()`. Plays one synthesized note on the desktop's sound, now or at a time on the `now()` clock.
+- `static tone(_)` → `system/audio.Audio.tone` — `tone(options: {freq: num?, endFreq: num?, duration: num?, volume: num?, type: ("sine" | "square" | "sawtooth" | "triangle" | "noise")?, decay: num?, at: num?}?)`. Plays one synthesized note on the desktop's sound, now or at a time on the `now()` clock.
+- `static spectrum()` → `system/audio.Audio.spectrum` — `spectrum() → List<num>`. A frequency snapshot of everything the desktop is playing: 64 levels from 0 to 255, bass first.
+- `static waveform()` → `system/audio.Audio.waveform` — `waveform() → List<num>`. A snapshot of the sound's shape (the waveform): 2048 samples from 0 to 255, silence at 128.
+- `static play(_)` → `system/audio.Audio.play` — `play(bytes: bytes) → Sound`. Plays a sound file's bytes (WAV, MP3, OGG, FLAC, AAC) on the desktop's sound.
+- `static play(_,_)` → `system/audio.Audio.play` — `play(bytes: bytes, options: {volume: num?, loop: bool?, rate: num?, at: num?}?) → Sound`. Plays a sound file's bytes (WAV, MP3, OGG, FLAC, AAC) on the desktop's sound.
+- `static stream(_,_)` → `system/audio.Audio.stream` — `stream(sampleRate: num, channels: num) → SoundStream`. Opens a stream of samples at `sampleRate` (per second) with 1 or 2 channels; it closes when the program ends.
+- `static synth()` → `system/audio.Audio.synth` — `synth() → Synth`. Starts a General MIDI synthesizer; loading its SoundFont takes a moment the first time.
 - `static soundFontUrl()` → `system/audio.Audio.soundFontUrl` — `soundFontUrl() → string`. The address of the SoundFont MIDI playback uses (Settings chooses it).
+
+## Sound (class, import "system/audio")
+
+A sound file `Audio.play` is playing: stop it, or hear when it ends.
+
+- `duration` → `system/audio.Sound.duration` — `duration: num (read-only)`. Its length in seconds, one pass.
+- `playing` → `system/audio.Sound.playing` — `playing: bool (read-only)`. Whether it is still playing (or waiting for its `at`).
+- `stop()` → `system/audio.Sound.stop` — `stop()`. Stops it now.
+- `onEnded(_)` → `system/audio.Sound.onEnded` — `onEnded(fn: Fn(e))`. It finished, or was stopped.
+
+## SoundStream (class, import "system/audio")
+
+Samples a program makes itself, played one block after another with no gaps: a synthesizer, an emulator's sound.
+
+- `sampleRate` → `system/audio.SoundStream.sampleRate` — `sampleRate: num (read-only)`. Samples per second.
+- `channels` → `system/audio.SoundStream.channels` — `channels: num (read-only)`. 1 for mono, 2 for stereo.
+- `write(_)` → `system/audio.SoundStream.write` — `write(samples: List<num>)`. Queues a block of samples, each from -1 to 1, after what is already queued.
+- `close()` → `system/audio.SoundStream.close` — `close()`. Stops taking samples (what is queued still plays out).
+
+## Synth (class, import "system/audio")
+
+A General MIDI synthesizer (the SoundFont Settings chose): play notes on it, or a whole MIDI song.
+
+- `playing` → `system/audio.Synth.playing` — `playing: bool (read-only)`. Whether a song is playing.
+- `position` → `system/audio.Synth.position` — `position: num (read-only)`. How far into the song it is, in seconds.
+- `duration` → `system/audio.Synth.duration` — `duration: num (read-only)`. The song's length in seconds (0 with none).
+- `noteOn(_,_)` → `system/audio.Synth.noteOn` — `noteOn(channel: num, note: num)`. Starts `note` (0 to 127; 60 is middle C) on `channel` (0 to 15) at `velocity` (1 to 127).
+- `noteOn(_,_,_)` → `system/audio.Synth.noteOn` — `noteOn(channel: num, note: num, velocity: num?)`. Starts `note` (0 to 127; 60 is middle C) on `channel` (0 to 15) at `velocity` (1 to 127).
+- `noteOff(_,_)` → `system/audio.Synth.noteOff` — `noteOff(channel: num, note: num)`. Releases `note` on `channel`.
+- `program(_,_)` → `system/audio.Synth.program` — `program(channel: num, program: num)`. Gives `channel` the General MIDI instrument `program` (0 to 127: 0 piano, 24 guitar, 40 violin…).
+- `allNotesOff()` → `system/audio.Synth.allNotesOff` — `allNotesOff()`. Releases every note on every channel.
+- `playSong(_)` → `system/audio.Synth.playSong` — `playSong(song: bytes)`. Plays a MIDI song from its bytes (a `.mid` file), from its first note.
+- `playSong(_,_)` → `system/audio.Synth.playSong` — `playSong(song: bytes, options: {loop: bool?}?)`. Plays a MIDI song from its bytes (a `.mid` file), from its first note.
+- `stopSong()` → `system/audio.Synth.stopSong` — `stopSong()`. Stops the song (notes played with noteOn go on).
+- `close()` → `system/audio.Synth.close` — `close()`. Stops everything and lets the synthesizer go; it cannot play after.
+- `onSongEnded(_)` → `system/audio.Synth.onSongEnded` — `onSongEnded(fn: Fn(e))`. A song played to its end (not a looping one, and not one stopped).
+
+## SoundEndedEvent (value, import "system/audio")
+
+What a Sound's Ended event carries.
+
+- `source` — `source: Sound?`. The object the event happened to: the one whose handler or block it is.
+
+## SynthSongEndedEvent (value, import "system/audio")
+
+What a Synth's SongEnded event carries.
+
+- `source` — `source: Synth?`. The object the event happened to: the one whose handler or block it is.
 
 ## Clipboard (service, import "system/clipboard")
 
@@ -1829,6 +1961,8 @@ Who this desktop's user is: the public key that signs what they send, their scre
 - `static current()` → `system/identity.Identity.current` — `current() → IdentityCard?`. This user's public key, screen name and profile if the desktop has loaded them, or null.
 - `static setScreenName(_)` → `system/identity.Identity.setScreenName` — `setScreenName(name: string)`. Changes the user's screen name: what Buzz, Mail and the log-on panel show.
 - `static setProfile(_)` → `system/identity.Identity.setProfile` — `setProfile(text: string)`. Changes the user's profile text (Buzz's Get Info shows it).
+- `static sign(_)` → `system/identity.Identity.sign` — `sign(message: bytes) → string`. Signs `message` as the user: the BIP-340 Schnorr signature by the user's key, as 128 hex digits.
+- `static verify(_,_,_)` → `system/identity.Identity.verify` — `verify(pubkey: string, message: bytes, signature: string) → bool`. Whether `signature` (hex, as `sign` makes it) is `pubkey`'s signature of `message`.
 
 ## IdentityCard (value, import "system/identity")
 
@@ -1955,3 +2089,78 @@ A subscription `Bus.on` or `Bus.onAny` made: cancel it to stop listening.
 
 - `active` → `system/scripting/bus.Subscription.active` — `active: bool (read-only)`. Whether it still delivers events.
 - `cancel()` → `system/scripting/bus.Subscription.cancel` — `cancel()`. Stops it for good.
+
+## Speech (service, import "system/speech")
+
+Speaks text aloud in one of the desktop's voices: SAM, eSpeak, DECtalk, SVOX Pico, Flite, MacinTalk.
+
+- `static DEFAULT_VOICE` (Wren) — `DEFAULT_VOICE = "espeak"`. The voice a new program speaks in unless Settings says otherwise.
+- `static RATE_MIN` (Wren) — `RATE_MIN = 0.5`. The slowest speaking rate: half speed.
+- `static RATE_MAX` (Wren) — `RATE_MAX = 2`. The fastest speaking rate: twice as fast.
+- `static voiceGroups()` → `system/speech.Speech.voiceGroups` — `voiceGroups() → List<VoiceGroup>`. Every voice, grouped by family in the desktop's order.
+- `static voices()` → `system/speech.Speech.voices` — `voices() → List<VoiceInfo>`. Every voice the desktop can speak in.
+- `static preferredVoice()` → `system/speech.Speech.preferredVoice` — `preferredVoice() → string`. The voice Settings ▸ Speech chose for the desktop.
+- `static setPreferredVoice(_)` → `system/speech.Speech.setPreferredVoice` — `setPreferredVoice(id: string)`. Chooses the desktop's voice (an id from `voices`; an unknown one picks the first).
+- `static clampRate(_)` → `system/speech.Speech.clampRate` — `clampRate(rate: num) → num`. `rate` kept between `RATE_MIN` and `RATE_MAX` (1 when it is not a number).
+- `static preferredRate()` → `system/speech.Speech.preferredRate` — `preferredRate() → num`. The speaking rate Settings ▸ Speech chose: 1 is a voice's natural pace.
+- `static setPreferredRate(_)` → `system/speech.Speech.setPreferredRate` — `setPreferredRate(rate: num)`. Chooses the desktop's speaking rate (kept between `RATE_MIN` and `RATE_MAX`).
+- `static createVoice()` → `system/speech.Speech.createVoice` — `createVoice() → Voice`. Makes a Voice in the desktop's voice and rate; it goes when the program ends.
+- `static say(_)` → `system/speech.Speech.say` — `say(text: string) → bool`. Says `text` once, and returns when it has been said: true, or false when there was nothing to say.
+- `static say(_,_)` → `system/speech.Speech.say` — `say(text: string, options: {voice: string?, rate: num?}?) → bool`. Says `text` once, and returns when it has been said: true, or false when there was nothing to say.
+- `static splitIntoChunks(_)` → `system/speech.Speech.splitIntoChunks` — `splitIntoChunks(text: string) → List<string>`. `text` in pieces a voice can say one at a time: whole paragraphs, sentences packed up to `maxLen` characters.
+- `static splitIntoChunks(_,_)` → `system/speech.Speech.splitIntoChunks` — `splitIntoChunks(text: string, maxLen: num?) → List<string>`. `text` in pieces a voice can say one at a time: whole paragraphs, sentences packed up to `maxLen` characters.
+
+## VoiceGroup (value, import "system/speech")
+
+A family of voices, for a menu with one heading per family.
+
+- `group` — `group: string`. The family's name ("SAM").
+- `voices` — `voices: List<VoiceInfo>`. Its voices, in the desktop's order.
+
+## VoiceInfo (value, import "system/speech")
+
+One voice the desktop can speak in.
+
+- `id` — `id: string`. Its id: what `Voice.voice` and `setPreferredVoice` take.
+- `label` — `label: string`. Its name in a menu ("eSpeak — whisper").
+- `group` — `group: string`. Its family ("eSpeak").
+- `short` — `short: string`. Its name under a heading that already names the family ("whisper").
+- `demo` — `demo: string?`. The phrase it was demonstrated with, when it has one (MacinTalk's).
+
+## Voice (class, import "system/speech")
+
+A voice a program keeps: speak with it, pick its voice and rate, hear when it starts and ends.
+
+- `voice` → `system/speech.Voice.voice` — `voice: string`. The voice it speaks in (an id from `Speech.voices`). Changing it loads the new one on the next `speak`.
+- `voice=(_)` → `system/speech.Voice.voice=` — `voice=(value: string)`. The voice it speaks in (an id from `Speech.voices`). Changing it loads the new one on the next `speak`.
+- `rate` → `system/speech.Voice.rate` — `rate: num`. How fast it speaks, from `Speech.RATE_MIN` to `RATE_MAX` (1: the voice's own pace).
+- `rate=(_)` → `system/speech.Voice.rate=` — `rate=(value: num)`. How fast it speaks, from `Speech.RATE_MIN` to `RATE_MAX` (1: the voice's own pace).
+- `speaking` → `system/speech.Voice.speaking` — `speaking: bool (read-only)`. Whether it is speaking.
+- `speak(_)` → `system/speech.Voice.speak` — `speak(text: string) → bool`. Speaks `text`, and returns once it has been said (true), or at once when there was nothing to say (false).
+- `unlock()` → `system/speech.Voice.unlock` — `unlock()`. Readies the sound from a click, so the first words are not held back.
+- `stop()` → `system/speech.Voice.stop` — `stop()`. Stops speaking now (`speak` returns).
+- `progress()` → `system/speech.Voice.progress` — `progress() → num`. How much of what it is saying has been said, from 0 to 1 (1 when quiet).
+- `waveform()` → `system/speech.Voice.waveform` — `waveform() → List<num>`. The voice's sound right now: samples from 0 to 255, silence at 128 (empty before it first speaks).
+- `dispose()` → `system/speech.Voice.dispose` — `dispose()`. Stops it and lets its sound go; it cannot speak after.
+- `onPrepare(_)` → `system/speech.Voice.onPrepare` — `onPrepare(fn: Fn(e))`. Fires when it starts working out how to say something (the voice may load first).
+- `onStart(_)` → `system/speech.Voice.onStart` — `onStart(fn: Fn(e))`. Fires when the words start, with how long they last in seconds.
+- `onEnd(_)` → `system/speech.Voice.onEnd` — `onEnd(fn: Fn(e))`. Fires when it has finished saying something, or was stopped.
+
+## VoicePrepareEvent (value, import "system/speech")
+
+What a Voice's Prepare event carries.
+
+- `source` — `source: Voice?`. The object the event happened to: the one whose handler or block it is.
+
+## VoiceStartEvent (value, import "system/speech")
+
+What a Voice's Start event carries.
+
+- `duration` — `duration: num`. Fires when the words start, with how long they last in seconds.
+- `source` — `source: Voice?`. The object the event happened to: the one whose handler or block it is.
+
+## VoiceEndEvent (value, import "system/speech")
+
+What a Voice's End event carries.
+
+- `source` — `source: Voice?`. The object the event happened to: the one whose handler or block it is.

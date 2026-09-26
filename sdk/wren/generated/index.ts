@@ -8,6 +8,9 @@ import { MODULE as m_gui_sizing } from "./gui/sizing/index.ts";
 import { MODULE as m_gui_styled_text } from "./gui/styled-text/index.ts";
 import { MODULE as m_gui_toolkit } from "./gui/toolkit/index.ts";
 import { MODULE as m_gui_widget_kernel } from "./gui/widget-kernel/index.ts";
+import { MODULE as m_lib_archive } from "./lib/archive/index.ts";
+import { MODULE as m_lib_markdown } from "./lib/markdown/index.ts";
+import { MODULE as m_net_http } from "./net/http/index.ts";
 import { MODULE as m_std_color } from "./std/color/index.ts";
 import { MODULE as m_std_font } from "./std/font/index.ts";
 import { MODULE as m_std_time } from "./std/time/index.ts";
@@ -23,6 +26,7 @@ import { MODULE as m_system_program } from "./system/program/index.ts";
 import { MODULE as m_system_screen } from "./system/screen/index.ts";
 import { MODULE as m_system_scripting_apps } from "./system/scripting/apps/index.ts";
 import { MODULE as m_system_scripting_bus } from "./system/scripting/bus/index.ts";
+import { MODULE as m_system_speech } from "./system/speech/index.ts";
 
 export const GENERATED_MODULES = [
   m_gui_form,
@@ -31,6 +35,9 @@ export const GENERATED_MODULES = [
   m_gui_styled_text,
   m_gui_toolkit,
   m_gui_widget_kernel,
+  m_lib_archive,
+  m_lib_markdown,
+  m_net_http,
   m_std_color,
   m_std_font,
   m_std_time,
@@ -46,4 +53,5 @@ export const GENERATED_MODULES = [
   m_system_screen,
   m_system_scripting_apps,
   m_system_scripting_bus,
+  m_system_speech,
 ] as const;

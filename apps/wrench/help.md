@@ -529,7 +529,7 @@ class Form1 is Form {
   `hSlider1.value`. Every property in the Properties window is readable and
   writable from code. **`text`** is what a control shows — a Button's face,
   a Label, a TextBox's contents, a GroupBox's title, the form's title. The
-  Font row is one **`font`**, a [Font](help://wren:desktop:Font) value:
+  Font row is one **`font`**, a [Font](help://ref:std/font:Font) value:
   `title.font = title.font.withSize(24).withBold(true)`. **`tag`** holds any
   value you like (a Map, a number, an object). `this` is the running form
   (`this.text = "Hi"`, `this.close()`).
@@ -547,7 +547,7 @@ class Form1 is Form {
   `import "std/time" for Date`, `import "std/font" for Font`. Code that names a
   class nothing imports is marked, with **Add import** as its fix; picking
   such a class from the completion list adds the import for you.
-- **Dialogs** are the desktop's [Dialog](help://wren:desktop:Dialog), shown
+- **Dialogs** are the desktop's [Dialog](help://ref:system/dialog), shown
   as sheets on the running form: `Dialog.alert(text)`, `Dialog.confirm(text)`
   (true/false), `Dialog.prompt(text, {"defaultValue": "…"})` (a String, or
   `null`), `Dialog.show(text, {"buttons": ["Save", "Don't Save", "Cancel"],
@@ -556,7 +556,7 @@ class Form1 is Form {
   `Dialog.saveFile({"name": "Bill.json"})` choose files. The handler waits for the answer.
 - **Timers** are code, not controls: `Timers.every(1000) { tick() }` runs a
   block every second, `Timers.after(500) { … }` once. Each returns a
-  [TimerHandle](help://wren:desktop:TimerHandle) — keep it to pause
+  [TimerHandle](help://ref:std/timers:TimerHandle) — keep it to pause
   (`enabled = false`), change `interval` or `cancel()`. A tick runs like an
   event, one at a time with the others; a tick that comes while the last one
   is still waiting is dropped. A timer stops when the form whose code made it
@@ -1021,7 +1021,7 @@ note to drag around the form, and a list of dropped files.
   ```
 
   Each `line(text)` is one line (a `\n` inside starts another; `line()` is
-  a blank line) in the [Font](help://wren:desktop:Font) `doc.font` held
+  a blank line) in the [Font](help://ref:std/font:Font) `doc.font` held
   when it was added (the same faces as the Font property; `"code"` is
   monospace). `pageBreak()` starts the next page and `pageCount` counts
   them. `Printer.print(doc, {"orientation": "landscape", "margin":

@@ -396,8 +396,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   by hand almost certainly exists: a data grid (`DataTable`), a tree
   (`Tree`), a resizable split (`SplitView`), a tabbed pane (`TabbedPane`), a
   search field (`SearchField`), a select-list (`SelectList`), a sidebar rail
-  (`Sidebar`), a sandboxed browser/document surface (`WebView`) or in-process HTML host
-  (`HtmlView`). Hand-rolling one that exists is a defect (internals' first port
+  (`Sidebar`), or a sandboxed browser/document surface (`WebView`).
+  Hand-rolling one that exists is a defect (internals' first port
   hand-rolled a `TreeView` + a bespoke table that both already existed — it was
   rejected and redone). If it genuinely doesn't exist, ADD it to the toolkit
   with your caller — never work around the gate with a raw `Box`/`.cls()`.
@@ -664,7 +664,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
   time or build a host Box by hand. `panes` is an ordinary Box defaulting to
   `flexCol().grow().minH(0)`; restyle it when a surface needs another shape
   (spin's dev panes are a row, help's rail scrolls). **Three looks**
-  (`variant`): `connected` — TabbedPane's default, the classic tab control:
+  (`variant`): `strip` — the tinted bar, the default of both `Tabs` and
+  `TabbedPane` (fixed option strips like help's Contents/Index/Search, app
+  section navigation); `panes` stays unframed. `connected` — OPT-IN
+  (`{ variant: "connected" }`) for property sheets and dialogs (Wrench's New
+  Project, YoreNet, TCP/IP, the Executor hub), the classic tab control:
   the strip draws the frame's top rule, `panes` draws the other three sides
   on the window colour, the selected tab shares that colour and breaks the
   rule under it, unselected tabs sit 2px lower. Place `panes` DIRECTLY under
@@ -673,12 +677,21 @@ platform at boot. The document menu's Undo/Redo rows use them.
   fills a window or rail edge to edge, inset it (`.p(8)` on the wrapper) so
   the frame does not double the window border. `subtle` — a light strip for
   sub-panels inside a larger surface (spin's devtabs, internals' sub-tabs,
-  scribe's console, viewer's sidebar); `panes` stays unframed. `strip` — the
-  tinted bar, `Tabs`'s default (a bare `Tabs` has no panel to connect to, so
-  it cannot be `connected`). Every variant is ONE Tab stop with
+  scribe's console, viewer's sidebar); `panes` stays unframed. A bare `Tabs`
+  has no panel to connect to, so it cannot be `connected`. (#1122 briefly made
+  `connected` TabbedPane's default, which silently reframed help's rail; a
+  new look is opt-in, never a changed default.) Every variant is ONE Tab stop with
   Left/Right/Home/End moving the selection (WAI-ARIA tabs). Connected tabs
   never scroll — a scroll container would clip the overhang — they shrink and
-  ellipsize their labels instead. Wrench's New Project dialog and help's
+  ellipsize their labels instead. **Overflow** (every variant, and
+  `DocumentTabs`): when the tabs still do not fit (connected ones only once
+  they are at their minimum width), the strip shows one contiguous run and a
+  » menu button (`ToolButton.menu()`, the Toolbar's glyph and caret) lists
+  the hidden tabs; the selected tab always shows, so choosing one from the
+  menu or arrowing past the edge scrolls the run to it. One shared
+  implementation, `TabStripOverflow` over the pure `tab-overflow.ts` — never
+  hand-roll a tab chevron; `localStorage["yore.tabs.overflowDebug"]="1"`
+  traces it (`[tabs-overflow]`). Wrench's New Project dialog and help's
   Contents/Index are the reference uses — these are FIXED option strips, not
   document/session tabs), `DocumentTabs` (the DYNAMIC tab well
   `TabbedPane` is NOT: a reorderable strip over an app-owned, identity-
@@ -688,7 +701,9 @@ platform at boot. The document menu's Undo/Redo rows use them.
   mime)`/`onContextMenu`/`onActivate`/`trailing`/`emptyState`, plus
   `releaseContent(id)` to hand a LIVE pane to another window. `onClose` is a
   REQUEST — the widget never removes a tab, so dirty-close prompts stay app
-  policy. Terminal's tab bar, incl. its cross-window tab adoption, is the
+  policy. Tabs past the strip's edge go into the shared » menu (above; it
+  lists the hidden tabs, and the active tab always shows). Terminal's tab
+  bar, incl. its cross-window tab adoption, is the
   reference consumer), `Widget.reorderable` / `.reorderItem`
   / `.noDrag` + `applyReorder` (HTML5 drag-to-reorder for an `each()`-driven
   strip — `DocumentTabs`'s strip is built on it; put the primitive on the host
@@ -918,11 +933,10 @@ platform at boot. The document menu's Undo/Redo rows use them.
   toolkit widgets; `.document(doc)`/`.bindDocument`, `.look(partial)` over the
   closed `DocumentLook` (default `DOCUMENT_LOOK` is Help's look), `.onLink`,
   `.resources(map)` for resource-keyed images, `.embed(key => widget)` for
-  host widgets; Help's articles and Omnia's reader), `HtmlView` (an in-process
-  own-content HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
-  `.onIntent(fn)`/`.onLink(fn)`; only for trusted ART that is not a document
-  (Omnia's Home splash). Anything that is text — an article, a help page — is
-  a `StyledDocument` in a `MarkdownView`, never HTML),
+  host widgets; Help's articles and Omnia's reader. Anything that is text — an
+  article, a help page — is a `StyledDocument` here, never HTML: there is no
+  in-process HTML host, and art such as Omnia's Home splash is composed from
+  widgets and glyphs),
   `WebView` (a real browser-engine surface — injected `createGeckoEngine`
   factory, canvas + boot overlay, `.load({url,pubkey?})`/`.reload()`/
   `.park()`/`.unpark()`/`.disposeEngine()`; sdk must not import apps/, so the
@@ -957,8 +971,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
   **Long lines never wrap by default** — they scroll horizontally, as in any
   code editor; `.lineWrap()` opts into soft wrap (Text's persisted Word Wrap
   menu row is the one caller). `Widget.wrap()` is flex-wrap, not this.
+  `.fitContent()` makes one a code SAMPLE in a scrolling page: as tall as its
+  document (the height follows it), in a thin frame, so the page scrolls and
+  the editor never does up and down — Help's examples, with `.readOnly(true)`.
   Languages: `"wren"`, `"html"` (nested CSS/JS/`<?wren ?>`), `"markdown"`,
-  `"json"`, or `null`. **Every surface that edits code is a `CodeEditor`** —
+  `"json"`, `"typescript"` (a small highlighter for showing code), or `null`. **Every surface that edits code is a `CodeEditor`** —
   never a `TextArea` or an `Input` (Slide's button script, Internals' registry
   values and the REPL prompts were converted). `.commandLine()` makes one a
   REPL prompt — Enter reports `onSubmit(document)`, Shift+Enter breaks the
@@ -1144,9 +1161,31 @@ new Label(markdown("**Saved** `x`"))                   // explicit; strings are 
   (source or resource key; optional float), embed (host widget).
   `markdownDocument(src)` builds one; `MarkdownView` renders it;
   `RichTextEditor.getDocument()/setDocument()` import and export it.
+- **Floats are a layout value, not CSS.** `Widget.flow()` makes a document
+  column (`LayoutState.mode: "flow"`); a child given `floatSide("left" |
+  "right")` sits against that side out of the flow, the text of the
+  children after it wraps beside it and runs the full width once it ends,
+  any other child beside it (a list, table, quote, a rule that is a column)
+  is narrowed to the room left, and the box's height includes its floats.
+  `clearFloats(side)` starts a child below the earlier floats on that side —
+  a float that clears its own side stacks under the one before it. DOM:
+  `display: flow-root` + CSS `float`/`clear`. Skia: scene-layout walks the
+  flow in the same pass, positions each float, measures text with the bands
+  it wraps around, and the paragraph is laid out and drawn in segments
+  (`sdk/platform/renderer/float-wrap.ts`, bun-tested). Give each gap between
+  flow children ONE margin: the DOM collapses two, Yoga sums them.
+  `MarkdownView` puts everything from the first floating image on in a flow
+  box (a run of floating images is one right column; a later run clears it).
 - Both renderers realize runs from the closed `ContentState.styledText`.
-  Known gaps: in Skia a code chip has no padding; in both, text does not
-  flow back under a floated image once the float ends.
+  Known gaps: in Skia a code chip has no padding; in Skia a paragraph
+  justified beside a float leaves the last line before each cut ragged, a
+  word wider than the room beside a float overflows into it (a browser
+  moves the line below the float), and a box too wide for the room beside
+  a float is squeezed rather than moved below it.
+  `MarkdownView` itself does not yet render under Skia (its text asks for
+  `wordBreak("break-word")` and code blocks for `pre`, which the Skia
+  paragraph refuses); the flow contract is proven there with
+  `scripts/e2e/fixtures/float-flow.html`.
 
 ## The cx contract (GPUI patterns)
 

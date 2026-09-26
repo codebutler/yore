@@ -64,7 +64,7 @@ System.print(Runtime.hasModule("sockets")) //> false
 
 A [Map](help://wren:core:Map) with all of the above in one place: `name`,
 `wrenVersion`, `version` and `modules`. Handy for logging, or for
-[JSON.stringify](help://wren:desktop:JSON).
+[JSON.stringify](help://ref:std/json:JSON).
 
 ```wren
 var d = Runtime.details

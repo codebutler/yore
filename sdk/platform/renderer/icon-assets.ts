@@ -10,6 +10,7 @@ export const ICON_ASSETS = {
   eject: "img/icons/yore/eject.svg",
   pin: "img/icons/yore/pin.svg",
   "pin-sideways": "img/icons/yore/pin-sideways.svg",
+  "omnia-engraving": "img/icons/yore/omnia-engraving.svg",
   // The down-arrow a menu-opening toolbar button draws in its corner.
   "menu-caret": "img/icons/yore/menu-caret.svg",
   // A toolbar's » overflow button.

@@ -15,7 +15,12 @@
 //
 // Vertical rhythm follows block layout: each block carries its own space
 // below it, and a rule's larger space above it absorbs the space the block
-// before it left (margin collapsing), so both renderers space it the same.
+// before it left (margin collapsing, done here as one margin per gap), so
+// both renderers space it the same.
+//
+// Floating images (Omnia's Factbook flag and map) float right in a `flow`
+// box: the text beside them wraps around them and runs the full width below
+// them, as a browser float does, in both renderers.
 
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { Length, ThemeColor } from "../../../platform/renderer/types.ts";
@@ -203,48 +208,57 @@ export class MarkdownView extends Box {
     for (const child of old) child.dispose();
   }
 
-  /** The top level: floating images take a column on the right, beside the
-   *  blocks that follow them. (Text does not flow back under a float once
-   *  it ends — the one way this differs from a browser's float.) */
+  /** The top level. From the first floating image on, the blocks sit in a
+   *  `flow` box: each run of floating images is a column on the right, the
+   *  text after it wraps beside it and runs the full width once it ends, and
+   *  a table, list, quote or rule beside it is narrowed to the room left. A
+   *  document with no floats is laid out exactly as before. */
   #body(blocks: readonly Block[]): Widget[] {
     const first = blocks.findIndex((block) => block.kind === "image" && block.float);
     if (first < 0) return this.#blocks(blocks, "body");
-    let end = first;
-    while (end < blocks.length) {
-      const block = blocks[end];
-      if (block.kind !== "image" || !block.float) break;
-      end++;
-    }
-    const side = new Box().flexCol().items("stretch").gap(8).flexNone().mL(16).mB(12);
-    for (const block of blocks.slice(first, end)) {
-      if (block.kind !== "image") continue;
-      side.child(this.#image(block));
-    }
     const before = this.#blocks(blocks.slice(0, first), "body");
-    // The column's first block collapses its space with the block above.
+    // The flow's first block collapses its space with the block above.
     const above = before.at(-1)?.state.layout.margin?.bottom ?? 0;
-    const main = new Box()
-      .flexCol()
-      .items("stretch")
-      .grow()
+    const flow = new Box()
+      .flow()
       .minW(0)
-      .children(this.#blocks(blocks.slice(end), "body", false, above));
-    return [...before, new Box().flexRow().items("start").minW(0).child(main).child(side)];
+      .children(this.#blocks(blocks.slice(first), "body", false, above));
+    return [...before, flow];
   }
 
   /** Widgets for blocks, with block spacing. `context` says where they sit:
-   *  a tight list item's text has no space of its own. */
+   *  a tight list item's text has no space of its own.
+   *
+   *  Each gap is ONE margin, below the upper block: a block's larger space
+   *  above (a rule's) raises the space below the block before it, which is
+   *  what collapsing the two margins gives — in a column, and in a `flow`
+   *  box whether or not a renderer collapses margins. */
   #blocks(
     blocks: readonly Block[],
     context: "body" | "tight" | "loose" | "quote",
     lastItem = false,
     spaceAbove = 0,
   ): Widget[] {
+    const order: Widget[] = [];
     const out: { widget: Widget; below: number }[] = [];
+    // The open run of floating images (the top level's flow only).
+    let side: Box | null = null;
+    let floats = 0;
     blocks.forEach((block, index) => {
+      if (context === "body" && block.kind === "image" && block.float) {
+        // A run of floats is one column; a later run stacks under it.
+        if (!side) {
+          side = new Box().flexCol().items("stretch").gap(8).mL(16).mB(12).floatSide("right");
+          if (floats++) side.clearFloats("right");
+          order.push(side);
+        }
+        side.child(this.#image(block));
+        return;
+      }
       const last = index === blocks.length - 1;
       const built = this.#block(block, context);
       if (!built) return;
+      side = null;
       let { widget, below } = built;
       // Space above collapses with the space the previous block left.
       const above =
@@ -253,7 +267,9 @@ export class MarkdownView extends Box {
           : block.kind === "paragraph" || block.kind === "heading"
             ? (block.spacing?.before ?? 0)
             : 0;
-      if (above) widget.mT(Math.max(0, above - (out.at(-1)?.below ?? spaceAbove)));
+      const previous = out.at(-1);
+      if (above && previous) previous.below = Math.max(previous.below, above);
+      else if (above) widget.mT(Math.max(0, above - spaceAbove));
       if (
         (block.kind === "paragraph" || block.kind === "heading") &&
         block.spacing?.after !== undefined
@@ -266,9 +282,10 @@ export class MarkdownView extends Box {
       // collapse, so its last block keeps its space.
       if (last && (context === "tight" || (context === "loose" && lastItem))) below = 0;
       out.push({ widget, below });
+      order.push(widget);
     });
     for (const { widget, below } of out) if (below) widget.mB(below);
-    return out.map(({ widget }) => widget);
+    return order;
   }
 
   #text<W extends Widget>(widget: W, text: Run): W {
@@ -368,7 +385,10 @@ export class MarkdownView extends Box {
         return { widget: this.#table(block), below: look.blockGap };
       case "rule":
         return {
-          widget: new Box().h(0).borderTop(foregroundColor(0.2)).flexNone(),
+          // A column, not a plain block: beside a float it stops short of
+          // it (in a browser, only a box that is its own formatting context
+          // does), rather than running under the picture.
+          widget: new Box().flexCol().h(0).borderTop(foregroundColor(0.2)).flexNone(),
           below: 20,
         };
       case "image":

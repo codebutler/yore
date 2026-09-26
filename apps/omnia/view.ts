@@ -6,14 +6,12 @@
 // logic (index/search/loadEntry over the disc volumes) lives in sections.ts
 // (pure); the surrounding data model — Home/section/entry navigation
 // history, the Article of the Day picker, list status/hint formatting, and
-// the Home splash HTML — lives in store.ts (also pure; see .claude/rules/
+// the Home splash's links — lives in store.ts (also pure; see .claude/rules/
 // gui-apps.md "Views are UI-only", issue #438 W4). The reading pane's
-// content itself — an HtmlView widget rendering rendered corpus/splash HTML
-// inside its own nested shadow root, styled by a content-scoped stylesheet —
-// lives in content.ts; keyed media hydration and dictionary lookup live in
-// reader-host.ts, while HtmlView's renderer owns native realization. This
-// file keeps ONLY widget construction, signal wiring, and consuming what
-// those modules expose (issue #438).
+// content itself — the article MarkdownView and the toolkit-built Home
+// splash — lives in content.ts; keyed media hydration and dictionary lookup
+// live in reader-host.ts. This file keeps ONLY widget construction, signal
+// wiring, and consuming what those modules expose (issue #438).
 
 import {
   Box,
@@ -51,9 +49,10 @@ import {
 } from "./sections.ts";
 import { CancelError } from "../../sdk/system/packages.ts";
 import { createReaderHost } from "./reader-host.ts";
-import { createOmniaContent, homeSplashHtml } from "./content.ts";
+import { createOmniaContent } from "./content.ts";
 import {
   createOmniaHistory,
+  homeSplashLinks,
   pickOfTheDay,
   sectionSupportsFullText,
   FULL_TEXT_UNAVAILABLE_HINT,
@@ -264,7 +263,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .child(vlist);
 
   // ── Reader pane ─────────────────────────────────────────────────────
-  // content.ts owns the article MarkdownView, the splash HtmlView and the
+  // content.ts owns the article MarkdownView, the Home splash and the
   // empty placeholder; this view only composes it and gives reader-host.ts
   // value-only resource and dictionary work.
   let host!: ReturnType<typeof createReaderHost>;
@@ -468,7 +467,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     const idx = (await corpusInstalled()) ? await encyclopedia.ensureIndex() : [];
     const aotd = idx.length ? pickOfTheDay(idx) : null;
 
-    content.loadHome(homeSplashHtml(idx.length, aotd));
+    content.loadHome(homeSplashLinks(idx.length, aotd));
     status.set("Contents");
     recordView({ type: "home" });
   }

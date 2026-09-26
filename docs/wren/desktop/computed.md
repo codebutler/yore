@@ -1,6 +1,6 @@
 # Computed
 
-A `Computed` is the value [Signal.computed](help://wren:desktop:Signal)
+A `Computed` is the value [Signal.computed](help://ref:std/signal:Signal)
 returns: worked out from other signals, and worked out again when one of
 them changes. It reads like a signal; it cannot be set.
 

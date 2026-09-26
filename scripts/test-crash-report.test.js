@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { filesToRerun, parseWorkerCrashes } from "./test-crash-report.mjs";
 
 // Trimmed from CI run 36126670078 (Bun 1.4.2, the FinalizationRegistry crash).
@@ -48,7 +50,7 @@ describe("parseWorkerCrashes", () => {
     ]);
   });
 
-  test("a crash alone is not a failing test; a (fail) line or an error count is", () => {
+  test("a crash alone is not a failing test; a failing-test line or an error count is", () => {
     expect(parseWorkerCrashes(CRASHED).ranFailures).toBe(false);
     expect(parseWorkerCrashes(`${CRASHED}\n(fail) Tree > selects [1.00ms]\n`).ranFailures).toBe(
       true,
@@ -75,4 +77,42 @@ test("filesToRerun: the crashed file first, then the aborted, each once", () => 
       aborted: ["a.test.ts", "b.test.ts", "c.test.ts"],
     }),
   ).toEqual(["b.test.ts", "a.test.ts", "c.test.ts"]);
+});
+
+// Bun reports each test as `(pass) <title>` / `(fail) <title>`, and a crashed
+// worker's files as `✗ <file>`. A title that contains one of those markers
+// makes every grep of a CI log report it: this file's own test was titled
+// "… a failing-test line or an error count is" and read as a failing test in the
+// logs of #1175, #1180 and #1182, while it passed in every one of them.
+const RUNNER_MARKERS = ["(pass)", "(fail)", "(skip)", "(todo)", "✗", "✓"];
+const TEST_ROOTS = ["apps", "sdk", "shell", "scripts"];
+const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
+const TITLE = /\b(?:describe|test|it)(?:\.\w+)*\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/g;
+
+function* testFiles(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) yield* testFiles(path);
+    else if (TEST_FILE.test(entry.name)) yield path;
+  }
+}
+
+test("no test title carries a runner status marker", () => {
+  const root = new URL("..", import.meta.url).pathname;
+  const offenders = [];
+  let titles = 0;
+  for (const dir of TEST_ROOTS) {
+    for (const file of testFiles(join(root, dir))) {
+      for (const [, , title] of readFileSync(file, "utf8").matchAll(TITLE)) {
+        titles++;
+        if (RUNNER_MARKERS.some((m) => title.includes(m))) {
+          offenders.push(`${file.slice(root.length)}: ${title}`);
+        }
+      }
+    }
+  }
+  // The scan read the tree, so an empty offender list means something.
+  expect(titles).toBeGreaterThan(1000);
+  expect(offenders).toEqual([]);
 });

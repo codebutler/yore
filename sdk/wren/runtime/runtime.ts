@@ -1120,7 +1120,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return null;
       case "show": {
         const [modal, ownerId] = Array.isArray(arg) ? arg : [false, null];
-        await showForm(f, modal === true, typeof ownerId === "string" ? ownerId : null);
+        try {
+          await showForm(f, modal === true, typeof ownerId === "string" ? ownerId : null);
+        } catch (e) {
+          dbg("show failed", f.form.name, e instanceof Error ? e.stack : e);
+          throw e;
+        }
         return null;
       }
       case "hide":

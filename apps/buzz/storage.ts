@@ -5,17 +5,13 @@
 // migrates it on first read into the new yore-identity DB). No external
 // dependency — small inlined helpers around the native API.
 
+import type { MessageBody } from "../../sdk/net/chat/message.ts";
+
 const DB_NAME = "yore-chat";
 const DB_VERSION = 1;
 
-// A message's body, as persisted. Mirrors store.ts's `Body` shape (kept as a
-// local duplicate rather than importing store.ts, which would create a
-// storage.ts ↔ store.ts import cycle — storage.ts is the lower-level layer).
-interface StoredBody {
-  text?: string;
-  style?: { bold?: boolean; italic?: boolean; underline?: boolean; color?: string };
-  action?: boolean;
-}
+// A message's body, as persisted: the wire shape IMs and room lines share.
+type StoredBody = MessageBody;
 
 export interface StoredMessage {
   scope: string;

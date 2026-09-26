@@ -22,6 +22,7 @@ import { getLobbyActions, newMsgId, type PeerTarget } from "../../sdk/net/chat.t
 import { SELF } from "../../sdk/system/yorenet.ts";
 import { deliverLocalImToGuest } from "../../sdk/system/chat-proxy/internal/chat-bridge.ts";
 import { signAsMe, type Body } from "../../sdk/net/chat/internal/protocol.ts";
+import { sanitizeMessageStyle, type MessageStyle } from "../../sdk/net/chat/message.ts";
 import { messageDing } from "../../sdk/net/chat/internal/sounds.ts";
 import {
   addMessage,
@@ -150,7 +151,7 @@ export interface BuzzStore {
   // IM conversations
   imConvo(pubkey: string): ImConvo;
   loadImHistory(pubkey: string): Promise<void>;
-  sendIm(pubkey: string, text: string, style: Body["style"]): Promise<void>;
+  sendIm(pubkey: string, text: string, style: MessageStyle | undefined): Promise<void>;
   receiveIm(msg: {
     pubkey: string;
     screenName?: string;
@@ -172,7 +173,9 @@ export interface BuzzStore {
   roomConvo(slug: string): RoomConvo;
   openRoom(slug: string, password: string | null): Promise<RoomConvo>;
   refreshRoom(slug: string): void;
-  roomSend(slug: string, text: string): Promise<void>;
+  /** Send a typed room line. `style` is the composer's text style, carried
+   *  like an IM's; a `/me` action goes out unstyled. */
+  roomSend(slug: string, text: string, style?: MessageStyle): Promise<void>;
   closeRoom(slug: string): Promise<void>;
   hasRoom(slug: string): boolean;
 
@@ -413,7 +416,7 @@ export function createBuzzStore(): BuzzStore {
       const peerId = isSelf ? SELF : findPeerByPubkey(pubkey);
       const msgId = newMsgId();
       const ts = Date.now();
-      const body: Body = { text, style: style && Object.keys(style).length ? style : undefined };
+      const body: Body = { text, style: sanitizeMessageStyle(style) };
       const sc = imScope(pubkey);
       const initialState = peerId ? "sending" : "pending";
       await addMessage(sc, ts, {
@@ -703,7 +706,7 @@ export function createBuzzStore(): BuzzStore {
       convo.topic.set(roomTopic(slug) || "");
     },
 
-    async roomSend(slug, text) {
+    async roomSend(slug, text, style) {
       // Notify scripts of the typed line (mIRC ON INPUT) first.
       emitInput(slug, text);
       const scripts = await import("./scripts/index.ts");
@@ -717,7 +720,7 @@ export function createBuzzStore(): BuzzStore {
       if (await scripts.maybeRunAlias(slug, text)) return;
       const finalText = await scripts.applyTransforms(slug, text);
       if (finalText == null) return;
-      await sendChatMessage(slug, finalText, {});
+      await sendChatMessage(slug, finalText, { style });
     },
 
     async closeRoom(slug) {

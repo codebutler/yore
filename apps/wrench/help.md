@@ -209,6 +209,12 @@ selected control — or on the form itself when nothing is selected.
   **access key**: `&Save` shows *S* underlined, and Alt+S presses it. A
   Label's access key focuses the control after it in the Tab order; turn
   its **UseMnemonic** off to show the `&` as written. `&&` is a plain `&`.
+- A Label's **Format** reads its text as **Plain** (as written) or
+  **Markdown**: `Saved **report.txt**` shows *report.txt* in bold, and
+  `*italic*`, `` `code` `` and links work too. A Markdown label has no
+  access key. Text your code sets is formatted by the code:
+  `label1.text = StyledText.markdown("Hello, **%(name)**!")` (with
+  `import "gui/styled-text" for StyledText`), as the Hello sample does.
 - A control's (or menu item's) name starts with a lowercase letter and uses
   letters, digits and underscores. It belongs to its form: it must be unique
   on that form, and can't be one of the form's own members (`text`, `show`)
@@ -275,7 +281,7 @@ a program builds in code (`import "gui/toolkit" for Button`) and every
 desktop app is made of. What the Properties window sets is what code
 reads and writes.
 
-- **Label** — static text (`label1`, `label2`, …).
+- **Label** — static text, plain or Markdown (`label1`, `label2`, …).
 - **Input** — a one-line text field; Placeholder, Password, Read Only,
   MaxLength and Alignment (`input1`, …).
 - **TextArea** — text over several lines, scrolling (`textArea1`, …).

@@ -19,6 +19,9 @@ export interface DockPanelFrameItem {
   /** Trailing header affordances, shown while this panel is the active one.
    *  The caller keeps ownership: a frame never disposes them. */
   readonly tools?: readonly Widget[];
+  /** The panel's own menu rows. A panel with some gets a ⋯ button that opens
+   *  exactly these (read on every open); one without gets no ⋯. */
+  readonly menu?: () => readonly MenuItem[];
 }
 
 /** One pointer sample from a frame's grip — the lone header band, or a tab.
@@ -34,8 +37,9 @@ export interface DockPanelGrip {
   readonly fromTab: boolean;
 }
 
-/** A dock panel's ⋯ menu button: the standard icon menu button (the renderer
- *  draws its caret) at the header's 20px size. `items` is read on every open. */
+/** A dock panel's ⋯ menu button: an icon menu button at the header's 20px
+ *  size, with no corner caret — the ellipsis already says "menu". `items` is
+ *  read on every open. */
 export function dockPanelMenuButton(items: () => readonly MenuItem[]): ToolButton {
   return new ToolButton()
     .icon("more-horizontal")
@@ -45,11 +49,13 @@ export function dockPanelMenuButton(items: () => readonly MenuItem[]): ToolButto
     .tooltip("Panel Menu")
     .ariaLabel("Panel Menu")
     .noDrag()
+    .noMenuCaret()
     .menu(items);
 }
 
 /** The titled frame around one dock group. Tabs sit on TOP: a lone panel shows
- *  a header band (icon, title, tools, ⋯, pin, close); with more than one panel the band
+ *  a header band (icon, title, tools, ⋯ when the panel has its own menu rows,
+ *  pin, close); with more than one panel the band
  *  becomes a `subtle` tab strip — reorderable, so it never reads as the
  *  center's document tabs — and the active panel's tools and close move to the
  *  strip's trailing end. `body` is where the owner hosts the panels' content.
@@ -65,8 +71,8 @@ export function dockPanelMenuButton(items: () => readonly MenuItem[]): ToolButto
  *  and offers "Dock".
  *
  *  A right-click on the grip asks the owner for the panel's menu (`onMenu`)
- *  — where DockLayout offers Float, Auto Hide, and Close. The same menu
- *  hangs off the ⋯ button once the owner supplies it with `menuItems`. */
+ *  — where DockLayout offers the panel's own rows, then Float, Auto Hide, and
+ *  Close. The ⋯ button carries only the panel's own rows (`menu`). */
 export class DockPanelFrame extends Box {
   readonly body: Box;
 
@@ -87,7 +93,6 @@ export class DockPanelFrame extends Box {
   #onGrip: ((sample: DockPanelGrip) => void) | null = null;
   #onPin: ((panel: string) => void) | null = null;
   #onMenu: ((panel: string, x: number, y: number) => void) | null = null;
-  #menuItems: ((panel: string) => readonly MenuItem[]) | null = null;
   #gripPointer: number | null = null;
   #gripPanel = "";
 
@@ -126,7 +131,7 @@ export class DockPanelFrame extends Box {
         this.#onPin?.(this.#active.get());
         return { type: "consume" };
       });
-    this.#more = dockPanelMenuButton(() => this.#menuItems?.(this.#active.get()) ?? []).hidden();
+    this.#more = dockPanelMenuButton(() => this.#activeItem().menu?.() ?? []);
     // The 20px tools sit inside the band's padding rather than growing it, so
     // a band with tools is the same height as one without.
     this.#trailing = new Box().inlineFlex().items("center").gap(1).flexNone().marginY(-3).noDrag();
@@ -222,13 +227,6 @@ export class DockPanelFrame extends Box {
   /** A right-click on a panel's grip (its band, or its tab) at client (x, y). */
   onMenu(handler: (panel: string, x: number, y: number) => void): this {
     this.#onMenu = handler;
-    return this;
-  }
-
-  /** Show the ⋯ button; pressing it opens `items(activePanel)` under it. */
-  menuItems(items: (panel: string) => readonly MenuItem[]): this {
-    this.#menuItems = items;
-    this.#more.hidden(false);
     return this;
   }
 
@@ -377,8 +375,12 @@ export class DockPanelFrame extends Box {
     });
   }
 
+  #activeItem(): DockPanelFrameItem {
+    return this.#items.find((item) => item.id === this.#active.get()) ?? this.#items[0]!;
+  }
+
   #syncTrailing(): void {
-    const active = this.#items.find((item) => item.id === this.#active.get()) ?? this.#items[0]!;
+    const active = this.#activeItem();
     const wanted = [...(active.tools ?? [])];
     for (const child of this.#tools.childNodes.slice()) {
       if (!wanted.includes(child as Widget)) this.#tools.remove(child);
@@ -388,5 +390,6 @@ export class DockPanelFrame extends Box {
     });
     this.#toolRow?.hidden(!wanted.length);
     this.#close.hidden(active.closable === false);
+    this.#more.hidden(!active.menu);
   }
 }

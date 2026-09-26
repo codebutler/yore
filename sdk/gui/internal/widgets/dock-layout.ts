@@ -93,9 +93,10 @@ export interface DockPanelSpec {
   readonly minHeight?: number;
   /** Trailing header buttons; built once alongside the content. */
   readonly headerTools?: () => Widget[];
-  /** The panel's own rows in its header's ⋯ menu (and its right-click menu),
-   *  above the standard Float / Auto Hide / Close. Read on every open, so
-   *  checkmarks and radio marks are current. */
+  /** The panel's own rows: all its header's ⋯ menu holds (a panel without
+   *  them gets no ⋯), and the head of its right-click menu, above the
+   *  standard Float / Auto Hide / Close. Read on every open, so checkmarks and
+   *  radio marks are current. */
   readonly menuItems?: () => readonly MenuItem[];
 }
 
@@ -877,6 +878,7 @@ export class DockLayout extends Box {
         icon: spec?.icon,
         closable: spec?.closable,
         tools: entry?.tools ?? [],
+        menu: spec?.menuItems,
       };
     });
     const frame = new DockPanelFrame(items, node.active)
@@ -893,7 +895,6 @@ export class DockLayout extends Box {
         if (path) this.#apply((value) => reorderTab(value, path, panel, index));
       })
       .onMenu((panel, x, y) => this.#openPanelMenu(panel, x, y))
-      .menuItems((panel) => this.panelMenuItems(panel))
       .onGrip((sample) => this.#onGrip(sample));
     // The panels' content is adopted in the render's second phase.
     return frame;
@@ -1191,6 +1192,7 @@ export class DockLayout extends Box {
           icon: spec.icon,
           closable: spec.closable,
           tools: entry.tools ?? [],
+          menu: spec.menuItems,
         },
       ],
       panel,
@@ -1199,7 +1201,6 @@ export class DockLayout extends Box {
       .onPin((id) => this.unpin(id))
       .onClose((id) => this.close(id))
       .onMenu((id, x, y) => this.#openPanelMenu(id, x, y))
-      .menuItems((id) => this.panelMenuItems(id))
       .onGrip((sample) => this.#onGrip(sample));
     const container = new Box()
       .absolute()
@@ -1666,9 +1667,9 @@ export class DockLayout extends Box {
     openContextMenu(x, y, this.panelMenuItems(panel), this.environment);
   }
 
-  /** The header menu for one panel — its ⋯ button and its right-click menu:
-   *  the panel's own rows (`DockPanelSpec.menuItems`), then Float (with a
-   *  float host), Auto Hide or Dock, and Close. */
+  /** The header's right-click menu for one panel: the panel's own rows
+   *  (`DockPanelSpec.menuItems`, which alone make up its ⋯ menu), then Float
+   *  (with a float host), Auto Hide or Dock, and Close. */
   panelMenuItems(panel: string): MenuItem[] {
     const spec = this.#panels.get(panel)?.spec;
     if (!spec) return [];
@@ -1884,8 +1885,9 @@ export class DockLayout extends Box {
     // A tool window has no header band, so a panel with its own menu rows
     // keeps their ⋯ at the end of the tool row.
     const panel = shell.panel;
-    if (this.#panels.get(panel)?.spec.menuItems) {
-      shell.more = dockPanelMenuButton(() => this.panelMenuItems(panel));
+    const menu = this.#panels.get(panel)?.spec.menuItems;
+    if (menu) {
+      shell.more = dockPanelMenuButton(menu);
       toolRow.child(shell.more);
     }
     window.flexCol().items("stretch").bg(buttonColor()).minW(0).minH(0).children([toolRow, body]);

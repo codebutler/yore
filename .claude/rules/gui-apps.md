@@ -535,11 +535,14 @@ platform at boot. The document menu's Undo/Redo rows use them.
   render pass that built it), and RE-PARENTED on a re-dock — never rebuilt. The
   host it lives in is a `thinScrollbarScope()`, so every scroller inside a
   panel (docked, floating or slid out) gets the compact scrollbar with no
-  per-panel call. **Every panel header carries a ⋯ menu button** (the
-  standard icon menu button, auto caret) left of the pushpin: its menu, and
-  the header's right-click menu, is `panelMenuItems(id)` — the panel's own
-  `menuItems()` rows first (read on every open; checkable and radio rows
-  welcome — Toolbox's Icons / List), then Float / Auto Hide / Close. A
+  per-panel call. **A panel with options declares `menuItems()`** (read on
+  every open; checkable and radio rows welcome — Toolbox's Icons / List)
+  and its header gets a ⋯ button left of the pushpin that opens exactly
+  those rows — never Float / Auto Hide / Close, which have their own header
+  buttons — with NO corner caret (`ToolButton.noMenuCaret()`: the ellipsis
+  already says "menu"; the one exception to the caret standard). A panel
+  without `menuItems` gets no ⋯. The header's right-click menu is
+  `panelMenuItems(id)`: the panel's rows, then Float / Auto Hide / Close. A
   panel's options go there, never as a toggle row inside its body; a
   floating panel with its own rows keeps a ⋯ at the end of its tool row. So give `content` a
   widget that fills (`.grow().minH(0)`) and keep its state inside it. Each

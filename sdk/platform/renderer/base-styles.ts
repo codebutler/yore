@@ -1155,9 +1155,10 @@ const ICONS_CSS = `
    (aria-haspopup, from ToolButton.menu()) draws a small down-arrow in its
    bottom-right corner (clear of the centred icon), in the button's own
    colour, so hover/disabled follow the button. The open menu holds the
-   button down. */
+   button down. data-yore-menu-caret="none" (a ⋯ glyph, which already says
+   "menu") withholds it. */
 [data-yore-recipe="tool-button"][aria-haspopup="menu"] { position: relative; }
-[data-yore-recipe="tool-button"][aria-haspopup="menu"]:has(> .px-icon)::after {
+[data-yore-recipe="tool-button"][aria-haspopup="menu"]:not([data-yore-menu-caret="none"]):has(> .px-icon)::after {
   content: "";
   position: absolute;
   right: ${MENU_CARET.right}px;

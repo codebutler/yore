@@ -1162,8 +1162,9 @@ export interface PaintState {
   readonly texture?: "felt" | "checkerboard";
   /** A labeled button that opens a menu of choices draws a caret after its
    *  label (`MENU_CARET_TRAILING`, in the padding the widget reserves). An
-   *  icon-only menu button gets its corner caret from `hasPopup` instead. */
-  readonly menuCaret?: "trailing";
+   *  icon-only menu button gets its corner caret from `hasPopup` instead;
+   *  `"none"` withholds it where the glyph already says "menu" (a ⋯). */
+  readonly menuCaret?: "trailing" | "none";
   readonly typography?: TypographyState;
   readonly cursor?:
     | "default"

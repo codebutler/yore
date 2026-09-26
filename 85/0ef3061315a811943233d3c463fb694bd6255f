@@ -1,0 +1,25 @@
+sdk/gui/internal/widgets/icon-grid.ts
+  s_7b65abe516d0c5::t_d6b8b38e0f1361 102,232-235
+  s_7b65abe516d0c5::t_3ba8810dc06686 11,115-116,131,145,196,221,226-231,236
+  s_7b65abe516d0c5::t_6be0b18beed7cf 237-238
+sdk/gui/internal/widgets/icon-grid.test.ts
+  s_7b65abe516d0c5::t_ac30fada2aab25 113
+  s_7b65abe516d0c5::t_c98c00de8c62f1 6,98-112,114-122
+  s_7b65abe516d0c5::t_1e6da7e62e4057 123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "850ef3061315a811943233d3c463fb694bd6255f",
+  "prompts": {},
+  "sessions": {
+    "s_7b65abe516d0c5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "497f1303-6f02-4b37-a600-1020efe82cfb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

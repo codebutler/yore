@@ -1,0 +1,76 @@
+.claude/rules/gui-apps.md
+  h_74fbce6cd3ee90 458-459,462-474,542,551-563
+apps/burst/view.ts
+  h_74fbce6cd3ee90 55-57,64,144,204
+apps/wine/wine-worker-shell.ts
+  h_74fbce6cd3ee90 446,501-505,535
+apps/wine/worker/guest-main.ts
+  h_74fbce6cd3ee90 154-155,157-159,628,633,975-980
+apps/wine/worker/protocol.ts
+  h_74fbce6cd3ee90 303-306
+apps/wrench/view.test.ts
+  h_74fbce6cd3ee90 247-257
+apps/wrench/view.ts
+  h_74fbce6cd3ee90 743-744,2067
+blog/2026-09-25-wine-assembly-catches-up.md
+  h_74fbce6cd3ee90 394-639,648-652,680-707
+blog/feed.xml
+  h_74fbce6cd3ee90 8-630,647-1124,1158-1192,1212-1260,1329-1344,1529-1543,1625-1641
+sdk/gui/internal/widgets/dock-layout.test.ts
+  h_74fbce6cd3ee90 32-33,1447-1532
+sdk/gui/internal/widgets/dock-layout.ts
+  h_74fbce6cd3ee90 68,96-100,209-210,468-478,881,1195,1670-1672,1676-1683,1824,1885-1892,1950-1955
+sdk/gui/internal/widgets/dock-panel-frame.ts
+  h_74fbce6cd3ee90 3,10,22-24,40-55,57-58,74-75,87,134,153,164,249-251,378-381,383,393
+sdk/gui/internal/widgets/tool-button.ts
+  h_74fbce6cd3ee90 90-95
+sdk/gui/internal/widgets/tool-palette.test.ts
+  h_74fbce6cd3ee90 351-353,357-362,365,369-370,373,378-380,412-427,430,432,447
+sdk/gui/internal/widgets/tool-palette.ts
+  h_74fbce6cd3ee90 22-31,41,100,120-122,144-145,180,201,215-218,220-228,285-304
+sdk/gui/internal/widgets/widget.ts
+  h_74fbce6cd3ee90 2015-2021
+sdk/platform/renderer/base-styles.test.ts
+  h_74fbce6cd3ee90 14-24
+sdk/platform/renderer/base-styles.ts
+  h_74fbce6cd3ee90 1158-1159,1161,1316-1322,1327-1331,1335-1339
+sdk/platform/renderer/dom-renderer.ts
+  h_74fbce6cd3ee90 2397-2399
+sdk/platform/renderer/skia-painter.ts
+  h_74fbce6cd3ee90 1122
+sdk/platform/renderer/types.ts
+  h_74fbce6cd3ee90 1177-1179,1213-1215
+sdk/platform/renderer/widget-defaults.test.ts
+  h_74fbce6cd3ee90 11,388-394
+sdk/platform/renderer/widget-defaults.ts
+  h_74fbce6cd3ee90 130-131,136,138
+sdk/system/windows/internal/activation.test.ts
+  h_74fbce6cd3ee90 257-276
+sdk/system/windows/internal/index.ts
+  h_74fbce6cd3ee90 281-284,286-290
+sdk/wren/gen/g1-deferred.ts
+  h_74fbce6cd3ee90 276
+vendor/wine-assembly/SOURCE.md
+  h_74fbce6cd3ee90 12,148-209,225-234
+vendor/wine-assembly/fetch.sh
+  h_74fbce6cd3ee90 19
+vendor/wine-assembly/lib/region-map.generated.js
+  h_74fbce6cd3ee90 28-29,31-93,111-237,269
+vendor/wine-assembly/lib/renderer-input.js
+  h_74fbce6cd3ee90 1632-1661,1676-1677,2034-2037,2218-2248,2547-2554,2711-2717,2944-2948,2951
+vendor/wine-assembly/lib/renderer.js
+  h_74fbce6cd3ee90 3863-3873,4177-4179,4181,4211-4212
+vendor/wine-assembly/lib/thread-manager.js
+  h_74fbce6cd3ee90 2321-2323,2933-2937
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3c0d0669bf0745eaa938a9cda0201dec398ec439",
+  "prompts": {},
+  "humans": {
+    "h_74fbce6cd3ee90": {
+      "author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

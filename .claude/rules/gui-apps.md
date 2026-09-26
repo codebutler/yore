@@ -664,7 +664,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
   time or build a host Box by hand. `panes` is an ordinary Box defaulting to
   `flexCol().grow().minH(0)`; restyle it when a surface needs another shape
   (spin's dev panes are a row, help's rail scrolls). **Three looks**
-  (`variant`): `connected` — TabbedPane's default, the classic tab control:
+  (`variant`): `strip` — the tinted bar, the default of both `Tabs` and
+  `TabbedPane` (fixed option strips like help's Contents/Index/Search, app
+  section navigation); `panes` stays unframed. `connected` — OPT-IN
+  (`{ variant: "connected" }`) for property sheets and dialogs (Wrench's New
+  Project, YoreNet, TCP/IP, the Executor hub), the classic tab control:
   the strip draws the frame's top rule, `panes` draws the other three sides
   on the window colour, the selected tab shares that colour and breaks the
   rule under it, unselected tabs sit 2px lower. Place `panes` DIRECTLY under
@@ -673,9 +677,10 @@ platform at boot. The document menu's Undo/Redo rows use them.
   fills a window or rail edge to edge, inset it (`.p(8)` on the wrapper) so
   the frame does not double the window border. `subtle` — a light strip for
   sub-panels inside a larger surface (spin's devtabs, internals' sub-tabs,
-  scribe's console, viewer's sidebar); `panes` stays unframed. `strip` — the
-  tinted bar, `Tabs`'s default (a bare `Tabs` has no panel to connect to, so
-  it cannot be `connected`). Every variant is ONE Tab stop with
+  scribe's console, viewer's sidebar); `panes` stays unframed. A bare `Tabs`
+  has no panel to connect to, so it cannot be `connected`. (#1122 briefly made
+  `connected` TabbedPane's default, which silently reframed help's rail; a
+  new look is opt-in, never a changed default.) Every variant is ONE Tab stop with
   Left/Right/Home/End moving the selection (WAI-ARIA tabs). Connected tabs
   never scroll — a scroll container would clip the overhang — they shrink and
   ellipsize their labels instead. **Overflow** (every variant, and
@@ -966,8 +971,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
   **Long lines never wrap by default** — they scroll horizontally, as in any
   code editor; `.lineWrap()` opts into soft wrap (Text's persisted Word Wrap
   menu row is the one caller). `Widget.wrap()` is flex-wrap, not this.
+  `.fitContent()` makes one a code SAMPLE in a scrolling page: as tall as its
+  document (the height follows it), in a thin frame, so the page scrolls and
+  the editor never does up and down — Help's examples, with `.readOnly(true)`.
   Languages: `"wren"`, `"html"` (nested CSS/JS/`<?wren ?>`), `"markdown"`,
-  `"json"`, or `null`. **Every surface that edits code is a `CodeEditor`** —
+  `"json"`, `"typescript"` (a small highlighter for showing code), or `null`. **Every surface that edits code is a `CodeEditor`** —
   never a `TextArea` or an `Input` (Slide's button script, Internals' registry
   values and the REPL prompts were converted). `.commandLine()` makes one a
   REPL prompt — Enter reports `onSubmit(document)`, Shift+Enter breaks the

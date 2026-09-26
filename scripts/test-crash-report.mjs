@@ -1,5 +1,6 @@
-// Reads `bun test --parallel` output for worker crashes. Pure, so it runs
-// under `bun test` (scripts/test-crash-report.test.js); scripts/test.mjs uses it.
+// Reads `bun test --parallel` output for worker crashes and for tests that
+// failed only by timing out. Pure, so it runs under `bun test`
+// (scripts/test-crash-report.test.js); scripts/test.mjs uses it.
 //
 // When a --parallel worker process dies, Bun prints one line for the file it
 // was running and one for every file still queued on that worker (or on a
@@ -22,27 +23,141 @@ const REPORT = /https:\/\/bun\.report\/\S+/g;
  *   crashed: { file: string, signal: string }[],
  *   aborted: string[],
  *   reports: string[],
- *   ranFailures: boolean,
  * }} `crashed` are the files a worker died in, `aborted` the files it never
- * started, `reports` Bun's crash-report links, and `ranFailures` whether a test
- * that DID run failed (or errored between tests).
+ * started, and `reports` Bun's crash-report links.
  */
 export function parseWorkerCrashes(output) {
   const crashed = [];
   const aborted = [];
-  let ranFailures = false;
   for (const raw of output.split("\n")) {
-    const line = raw.replace(ANSI, "").trimEnd();
-    const m = FILE_LINE.exec(line);
-    if (m) {
-      if (m[3]) crashed.push({ file: m[1], signal: m[3] });
-      else if (!aborted.includes(m[1])) aborted.push(m[1]);
-      continue;
-    }
-    if (line.startsWith("(fail) ") || /^\s*\d+ errors?$/.test(line)) ranFailures = true;
+    const m = FILE_LINE.exec(plain(raw));
+    if (!m) continue;
+    if (m[3]) crashed.push({ file: m[1], signal: m[3] });
+    else if (!aborted.includes(m[1])) aborted.push(m[1]);
   }
   const reports = [...new Set(output.replace(ANSI, "").match(REPORT) ?? [])];
-  return { crashed, aborted, reports, ranFailures };
+  return { crashed, aborted, reports };
+}
+
+// A failing test is one `(fail) <title> [<ms>]` line under its file's header
+// (`path:`; under --parallel a file's header can repeat). On GitHub Actions
+// Bun wraps each file in workflow commands, `::group::path:` … `::endgroup::`,
+// which the job log then SHOWS as `##[group]path:`: the raw stream this
+// parser reads is the `::group::` form (#1189's first CI run reran
+// `./::group::apps/wrench/samples.test.ts` before workflowCommand() stripped
+// it). When Bun killed a test for running past its timeout, the very next
+// line says so; an assertion failure prints its error BEFORE the `(fail)`
+// line and nothing after it. Bun 1.4.2:
+//
+//   ::group::apps/wrench/samples.test.ts:
+//   (fail) Minesweeper > the level buttons share levelClick: … [10545.22ms]
+//     ^ this test timed out after 5000ms.
+//
+// The run ends with `N tests failed:` and every `(fail)` line again, with no
+// file headers, then the ` N pass` / ` N fail` / ` N error(s)` counts.
+const FILE_HEADER = /^(\S+\.[cm]?[jt]sx?):$/;
+// A GitHub workflow command at the start of a line (`::group::`,
+// `::endgroup::`, `::error file=…::`), or the `##[group]` a job log shows it as.
+const WORKFLOW_COMMAND = /^(?:::[a-z-]+(?:\s.*?)?::|##\[[a-z-]+\])/;
+
+/** One output line without colour, surrounding space or a workflow command. */
+function plain(raw) {
+  return raw.replace(ANSI, "").trim().replace(WORKFLOW_COMMAND, "").trim();
+}
+const FAIL_LINE = /^\(fail\) (.*?)(?: \[([\d.]+)ms\])?$/;
+const TEST_TIMED_OUT = /^\^ this test timed out after (\d+)ms\.$/;
+const HOOK_TIMED_OUT = /^\^ a beforeEach\/afterEach hook timed out for this test\.$/;
+const SUMMARY_START = /^\d+ tests? failed:$/;
+const PASS_COUNT = /^\d+ pass$/;
+const FAIL_COUNT = /^(\d+) fail$/;
+const ERROR_COUNT = /^(\d+) errors?$/;
+
+/**
+ * @param {string} output combined stdout + stderr of one `bun test` run
+ * @returns {{
+ *   failures: { file: string | null, title: string, ms: number | null, timeoutMs: number | null, timedOut: boolean }[],
+ *   failCount: number | null,
+ *   errorCount: number,
+ * }} every failing test with the file it ran in (null when Bun printed it
+ * under no file header) and whether it failed by timing out; Bun's own
+ * ` N fail` count (null when absent); and its ` N error(s)` count (errors
+ * outside any test, such as a file that fails to load).
+ */
+export function parseTestFailures(output) {
+  const lines = output.split("\n").map(plain);
+  const failures = [];
+  let file = null;
+  let inSummary = false;
+  let inCounts = false;
+  let failCount = null;
+  let errorCount = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const header = FILE_HEADER.exec(line);
+    if (header && !inSummary) {
+      file = header[1];
+      continue;
+    }
+    if (SUMMARY_START.test(line)) inSummary = true;
+    // The counts follow ` N pass`; a test's own output never resets them.
+    if (PASS_COUNT.test(line)) {
+      inCounts = true;
+      failCount = null;
+      errorCount = 0;
+    }
+    const count = inCounts && FAIL_COUNT.exec(line);
+    if (count) failCount = Number(count[1]);
+    const errors = inCounts && ERROR_COUNT.exec(line);
+    if (errors) errorCount = Number(errors[1]);
+    const fail = FAIL_LINE.exec(line);
+    // The summary only repeats what the file sections already said.
+    if (!fail || inSummary) continue;
+    const next = lines[i + 1] ?? "";
+    const testTimeout = TEST_TIMED_OUT.exec(next);
+    failures.push({
+      file,
+      title: fail[1],
+      ms: fail[2] ? Number(fail[2]) : null,
+      timeoutMs: testTimeout ? Number(testTimeout[1]) : null,
+      timedOut: Boolean(testTimeout) || HOOK_TIMED_OUT.test(next),
+    });
+  }
+  return { failures, failCount, errorCount };
+}
+
+/**
+ * Splits a run's failures into those a serial rerun may excuse (timeouts,
+ * in a known file) and those it may not.
+ * @param {ReturnType<typeof parseTestFailures>} result
+ * @param {{ crashed: boolean }} opts whether a worker crashed in the run; its
+ * aborted files inflate Bun's fail count, so the count is not checked then.
+ * @returns {{ timedOut: { file: string, title: string, ms: number | null, timeoutMs: number | null }[], hard: string[] }}
+ * `hard` describes every failure that must fail the run.
+ */
+export function classifyFailures(result, { crashed }) {
+  const timedOut = [];
+  const hard = [];
+  for (const f of result.failures) {
+    if (f.timedOut && f.file) timedOut.push(f);
+    else if (f.timedOut) hard.push(`${f.title} (timed out, but its file is unknown)`);
+    else hard.push(f.file ? `${f.file}: ${f.title}` : f.title);
+  }
+  if (result.errorCount > 0) {
+    hard.push(`${result.errorCount} error(s) outside any test`);
+  }
+  // Every failure Bun counted must be one this parser read, or an
+  // unrecognised failure could pass the run.
+  if (!crashed && result.failCount !== null && result.failCount !== result.failures.length) {
+    hard.push(
+      `Bun counted ${result.failCount} failing test(s) but ${result.failures.length} were read from its output`,
+    );
+  }
+  return { timedOut, hard };
+}
+
+/** The distinct files of some failures, in order. */
+export function filesOf(failures) {
+  return [...new Set(failures.map((f) => f.file))];
 }
 
 /** The files to run again after a crash: the crashed ones, then the aborted. */

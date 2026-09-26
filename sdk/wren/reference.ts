@@ -742,6 +742,46 @@ export function descriptorClassDoc(desc: ServiceDesc | ClassDesc | ValueDesc): C
   };
 }
 
+/** A TypeScript module whose Wren face is written by hand in Wren rather
+ *  than generated: each TypeScript export (`signal`, or `Type.member`) and
+ *  the Wren member it is spelled as. Help's unified reference joins the two
+ *  through it (scripts/help-reference.ts), and sdk/wren/signal-vm.test.ts
+ *  holds both sides to it. */
+export interface HandWrittenTwin {
+  /** The TypeScript module. */
+  readonly file: string;
+  /** The Wren module a script imports. */
+  readonly wrenModule: string;
+  /** TypeScript type → the Wren class that stands for it. */
+  readonly classes: Readonly<Record<string, string>>;
+  readonly members: readonly {
+    readonly ts: string;
+    readonly wrenClass: string;
+    /** Canonical Wren signature (`static new(_)`, `get`). */
+    readonly signature: string;
+  }[];
+}
+
+export const HAND_WRITTEN_TWINS: readonly HandWrittenTwin[] = [
+  {
+    file: "sdk/std/signal.ts",
+    wrenModule: "std/signal",
+    classes: { Signal: "Signal", ReadSignal: "Computed" },
+    members: [
+      { ts: "signal", wrenClass: "Signal", signature: "static new(_)" },
+      { ts: "computed", wrenClass: "Signal", signature: "static computed(_)" },
+      { ts: "effect", wrenClass: "Signal", signature: "static effect(_)" },
+      { ts: "root", wrenClass: "Signal", signature: "static root(_)" },
+      { ts: "onCleanup", wrenClass: "Signal", signature: "static onCleanup(_)" },
+      { ts: "untrack", wrenClass: "Signal", signature: "static untrack(_)" },
+      { ts: "mapArray", wrenClass: "Signal", signature: "static mapArray(_,_)" },
+      { ts: "ReadSignal.get", wrenClass: "Computed", signature: "get" },
+      { ts: "Signal.get", wrenClass: "Signal", signature: "get" },
+      { ts: "Signal.set", wrenClass: "Signal", signature: "set(_)" },
+    ],
+  },
+];
+
 /** Public stdlib classes that are implementation, not API. A NEW stdlib
  *  class must be added to DESKTOP_CLASSES or here — the coverage test fails
  *  until it is. (The JSON engine's classes are `_`-suffixed plumbing, which

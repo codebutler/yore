@@ -134,6 +134,8 @@ export {
 export { FileTile, type FileTileBadges, type FileTileSync } from "./internal/widgets/file-tile.ts";
 export { Icon } from "./internal/widgets/icon.ts";
 export { Image } from "./internal/widgets/image.ts";
+export { FileList } from "./internal/widgets/file-list.ts";
+export { FolderList } from "./internal/widgets/folder-list.ts";
 export { GroupBox } from "./internal/widgets/group-box.ts";
 export { PictureBox } from "./internal/widgets/picture-box.ts";
 export { Line, type LineDirection } from "./internal/widgets/line.ts";
@@ -223,12 +225,7 @@ export {
 export { Paragraph as Para, Paragraph } from "./internal/widgets/paragraph.ts";
 export { SearchField } from "./internal/widgets/search-field.ts";
 export { SectionHeader } from "./internal/widgets/section-header.ts";
-export {
-  SelectList,
-  type SelectListItem,
-  type SelectListOptions,
-  type SelectListOptions as SelectListOpts,
-} from "./internal/widgets/select-list.ts";
+export { SelectList, type SelectListItem } from "./internal/widgets/select-list.ts";
 export { Select } from "./internal/widgets/select.ts";
 export type { SelectEntry, SelectHeader, SelectOption } from "./internal/widgets/select-types.ts";
 export { Spacer } from "./internal/widgets/spacer.ts";

@@ -349,6 +349,45 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL).
 - `onLoad(_)` → `gui/toolkit.Image.onLoad` — `onLoad(fn: Fn(e))`. The picture finished loading.
 - `onError(_)` → `gui/toolkit.Image.onError` — `onError(fn: Fn(e))`. The picture could not be loaded.
 
+## FileList (class is Widget, import "gui/toolkit")
+
+The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*` lists them all), sorted by name, for the user to pick from. `value` is the picked file's name.
+
+- `static new()` (Wren) — `new()`. Makes a list of the files in a folder that match a pattern.
+- `static new(_)` (Wren) — `new(folder: string?)`. Makes a list of the files in a folder that match a pattern.
+- `static new(_,_)` (Wren) — `new(folder: string?, pattern: string?)`. Makes a list of the files in a folder that match a pattern.
+- `folder` (Wren) — `folder: string`. Lists the files in that folder.
+- `folder=(_)` (Wren) — `folder=(value: string)`. Lists the files in that folder.
+- `pattern` (Wren) — `pattern: string`. Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
+- `pattern=(_)` (Wren) — `pattern=(value: string)`. Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
+- `value` (Wren) — `value: string`. Selects the file with that name (null: none; a name not listed selects none).
+- `value=(_)` (Wren) — `value=(value: string)`. Selects the file with that name (null: none; a name not listed selects none).
+- `folder(_)` → `gui/toolkit.FileList.folder` — `folder(path: string)`. Lists the files in that folder.
+- `getFolder()` → `gui/toolkit.FileList.getFolder` — `getFolder() → string`. The folder whose files are listed.
+- `pattern(_)` → `gui/toolkit.FileList.pattern` — `pattern(value: string)`. Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
+- `getPattern()` → `gui/toolkit.FileList.getPattern` — `getPattern() → string`. Which files are listed.
+- `getFiles()` → `gui/toolkit.FileList.getFiles` — `getFiles() → List<string>`. The names of the files listed, in order.
+- `value()` → `gui/toolkit.FileList.value` — `value()`. Selects the file with that name (null: none; a name not listed selects none).
+- `value(_)` → `gui/toolkit.FileList.value` — `value(name: string?)`. Selects the file with that name (null: none; a name not listed selects none).
+- `getValue()` → `gui/toolkit.FileList.getValue` — `getValue() → string?`. The selected file's name, or null.
+- `reload()` → `gui/toolkit.FileList.reload` — `reload()`. Reads the folder again (files added or removed since show up).
+- `onChange(_)` → `gui/toolkit.FileList.onChange` — `onChange(fn: Fn(e))`. The user picked a file: its name (null when the pick cleared it).
+- `onItemDoubleClick(_)` → `gui/toolkit.FileList.onItemDoubleClick` — `onItemDoubleClick(fn: Fn(e))`. The user double-clicked a file: its name.
+- `onLoad(_)` → `gui/toolkit.FileList.onLoad` — `onLoad(fn: Fn(e))`. The folder was read: the names of the files now listed.
+
+## FolderList (class is Widget, import "gui/toolkit")
+
+The folders from the root down to the open folder, then the folders inside it, indented, for the user to open: double-clicking a row opens that folder, and `onChange` reports it. Pair it with a FileList by setting the list's `folder` from `onChange`.
+
+- `static new()` (Wren) — `new()`. Makes a list that opens that folder.
+- `static new(_)` (Wren) — `new(folder: string?)`. Makes a list that opens that folder.
+- `folder` (Wren) — `folder: string`. Opens that folder: its ancestors and the folders inside it are listed.
+- `folder=(_)` (Wren) — `folder=(value: string)`. Opens that folder: its ancestors and the folders inside it are listed.
+- `folder(_)` → `gui/toolkit.FolderList.folder` — `folder(path: string)`. Opens that folder: its ancestors and the folders inside it are listed.
+- `getFolder()` → `gui/toolkit.FolderList.getFolder` — `getFolder() → string`. The open folder.
+- `reload()` → `gui/toolkit.FolderList.reload` — `reload()`. Reads the open folder again (folders added or removed since show up).
+- `onChange(_)` → `gui/toolkit.FolderList.onChange` — `onChange(fn: Fn(e))`. The user opened a folder (double-clicked its row): the open folder now.
+
 ## GroupBox (class is Widget, import "gui/toolkit")
 
 A titled frame around related widgets. What it holds flows inside the frame, below the title; a child placed at x, y measures from the group box's top-left corner. A disabled group box greys its frame, and nothing inside it takes clicks, keys or focus.
@@ -469,8 +508,24 @@ A paragraph of text.
 
 ## SelectList (class is Widget, import "gui/toolkit")
 
-A reactive single-column listbox with keyed, identity-preserving rows.
+A scrolling single-select list with keyed rows: a row kept by identity keeps its widget. One Tab stop: a click focuses the list, and Up/Down/ Home/End/PageUp/PageDown move the selection through `onChange`, as a click does. The list shows `value` as selected; it never changes it itself, so the caller writes the pick back.
 
+- `static new()` (Wren) — `new()`. Makes a list of those rows.
+- `static new(_)` (Wren) — `new(initial: List<{id: string | num, label: string, leading: WidgetNode?, muted: bool?, detail: string?, shortcut: string?, marks: List<num>?}>?)`. Makes a list of those rows.
+- `value` (Wren) — `value: string | num`. Shows the row with that id as selected (null: none).
+- `value=(_)` (Wren) — `value=(value: string | num)`. Shows the row with that id as selected (null: none).
+- `rows(_)` → `gui/toolkit.SelectList.rows` — `rows(value: List<{id: string | num, label: string, leading: WidgetNode?, muted: bool?, detail: string?, shortcut: string?, marks: List<num>?}>)`. Sets the rows.
+- `bindRows(_)` (Wren) — `bindRows(signal: any)`. Follows a signal with the rows.
+- `value()` → `gui/toolkit.SelectList.value` — `value()`. Shows the row with that id as selected (null: none).
+- `value(_)` → `gui/toolkit.SelectList.value` — `value(id: (string | num)?)`. Shows the row with that id as selected (null: none).
+- `getValue()` → `gui/toolkit.SelectList.getValue` — `getValue() → (string | num)?`. The id of the row shown as selected, or null.
+- `bindValue(_)` (Wren) — `bindValue(signal: any)`. Follows a signal with the selected row's id.
+- `empty(_)` → `gui/toolkit.SelectList.empty` — `empty(text: string)`. Sets the text shown when there are no rows.
+- `bindEmpty(_)` (Wren) — `bindEmpty(signal: any)`. Follows a signal with the text shown when there are no rows.
+- `selectOnPress()` → `gui/toolkit.SelectList.selectOnPress` — `selectOnPress()`. Picks a row when the primary button goes down on it, as desktop list boxes do, instead of on the click: a press that goes on to drag has already picked the row it started on.
+- `selectOnPress(_)` → `gui/toolkit.SelectList.selectOnPress` — `selectOnPress(value: bool?)`. Picks a row when the primary button goes down on it, as desktop list boxes do, instead of on the click: a press that goes on to drag has already picked the row it started on.
+- `onChange(_)` → `gui/toolkit.SelectList.onChange` — `onChange(fn: Fn(e))`. The user picked a row (a click, or a navigation key): its id.
+- `onItemDoubleClick(_)` → `gui/toolkit.SelectList.onItemDoubleClick` — `onItemDoubleClick(fn: Fn(e))`. The user double-clicked a row: its id (reported from the same click as `onChange`, so a refresh the change causes cannot lose it).
 
 ## Select (class is Box, import "gui/toolkit")
 
@@ -802,10 +857,46 @@ What a Image's Load event carries.
 What a Image's Error event carries.
 
 
+## FileListChangeEvent (value, import "gui/toolkit")
+
+What a FileList's Change event carries.
+
+- `value` — `value: string?`. The user picked a file: its name (null when the pick cleared it).
+
+## FileListItemDoubleClickEvent (value, import "gui/toolkit")
+
+What a FileList's ItemDoubleClick event carries.
+
+- `value` — `value: string`. The user double-clicked a file: its name.
+
+## FileListLoadEvent (value, import "gui/toolkit")
+
+What a FileList's Load event carries.
+
+- `files` — `files: List<string>`. The folder was read: the names of the files now listed.
+
+## FolderListChangeEvent (value, import "gui/toolkit")
+
+What a FolderList's Change event carries.
+
+- `folder` — `folder: string`. The user opened a folder (double-clicked its row): the open folder now.
+
 ## PictureBoxPaintEvent (value, import "gui/toolkit")
 
 What a PictureBox's Paint event carries.
 
+
+## SelectListChangeEvent (value, import "gui/toolkit")
+
+What a SelectList's Change event carries.
+
+- `id` — `id: string | num`. The user picked a row (a click, or a navigation key): its id.
+
+## SelectListItemDoubleClickEvent (value, import "gui/toolkit")
+
+What a SelectList's ItemDoubleClick event carries.
+
+- `id` — `id: string | num`. The user double-clicked a row: its id (reported from the same click as `onChange`, so a refresh the change causes cannot lose it).
 
 ## SelectChangeEvent (value, import "gui/toolkit")
 

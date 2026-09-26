@@ -744,6 +744,78 @@ export const membersImage = (o: M.Image): ClassImpl<typeof D.Image> => {
   };
 };
 export const wrapImage = handleClass(D.Image, M.Image, membersImage);
+export const membersFileList = (o: M.FileList): ClassImpl<typeof D.FileList> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      folder: (a, _c) => {
+        o.folder(a.path);
+      },
+      getFolder: (_a, _c) => o.getFolder(),
+      pattern: (a, _c) => {
+        o.pattern(a.value);
+      },
+      getPattern: (_a, _c) => o.getPattern(),
+      getFiles: (_a, _c) => o.getFiles(),
+      value: (a, _c) => {
+        o.value(nul(a.name));
+      },
+      getValue: (_a, _c) => {
+        const r = o.getValue();
+        return nul(r);
+      },
+      reload: (_a, _c) => {
+        o.reload();
+      },
+    },
+    events: {
+      ...base.events,
+      Change: (fire) => {
+        o.onChange((p0) => {
+          fire({ e: { value: nul(p0) } });
+        });
+      },
+      ItemDoubleClick: (fire) => {
+        o.onItemDoubleClick((p0) => {
+          fire({ e: { value: p0 } });
+        });
+      },
+      Load: (fire) => {
+        o.onLoad((p0) => {
+          fire({ e: { files: p0 } });
+        });
+      },
+    },
+  };
+};
+export const wrapFileList = handleClass(D.FileList, M.FileList, membersFileList);
+export const membersFolderList = (o: M.FolderList): ClassImpl<typeof D.FolderList> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      folder: (a, _c) => {
+        o.folder(a.path);
+      },
+      getFolder: (_a, _c) => o.getFolder(),
+      reload: (_a, _c) => {
+        o.reload();
+      },
+    },
+    events: {
+      ...base.events,
+      Change: (fire) => {
+        o.onChange((p0) => {
+          fire({ e: { folder: p0 } });
+        });
+      },
+    },
+  };
+};
+export const wrapFolderList = handleClass(D.FolderList, M.FolderList, membersFolderList);
 export const membersGroupBox = (o: M.GroupBox): ClassImpl<typeof D.GroupBox> => {
   const base = membersWidget(o);
   return {
@@ -911,7 +983,48 @@ export const membersParagraph = (o: M.Paragraph): ClassImpl<typeof D.Paragraph> 
 export const wrapParagraph = handleClass(D.Paragraph, M.Paragraph, membersParagraph);
 export const membersSelectList = (o: M.SelectList): ClassImpl<typeof D.SelectList> => {
   const base = membersWidget(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      rows: (a, _c) => {
+        o.rows(
+          a.value.map((x) =>
+            ((r) => ({
+              ...compact(r),
+              leading: r?.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
+            }))(x),
+          ),
+        );
+      },
+      value: (a, _c) => {
+        o.value(nul(a.id));
+      },
+      getValue: (_a, _c) => {
+        const r = o.getValue();
+        return nul(r);
+      },
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      selectOnPress: (a, _c) => {
+        o.selectOnPress(opt(a.value));
+      },
+    },
+    events: {
+      ...base.events,
+      Change: (fire) => {
+        o.onChange((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+      ItemDoubleClick: (fire) => {
+        o.onItemDoubleClick((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+    },
+  };
 };
 export const wrapSelectList = handleClass(D.SelectList, M.SelectList, membersSelectList);
 export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
@@ -1074,11 +1187,32 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Image, {
     new: (a, _c) => wrapImage.wrap(new M.Image(opt(a.source), opt(a.alt))),
   }),
+  constructorsOf(D.FileList, {
+    new: (a, _c) => wrapFileList.wrap(new M.FileList(opt(a.folder), opt(a.pattern))),
+  }),
+  constructorsOf(D.FolderList, {
+    new: (a, _c) => wrapFolderList.wrap(new M.FolderList(opt(a.folder))),
+  }),
   constructorsOf(D.GroupBox, { new: (a, _c) => wrapGroupBox.wrap(new M.GroupBox(opt(a.title))) }),
   constructorsOf(D.PictureBox, { new: (_a, _c) => wrapPictureBox.wrap(new M.PictureBox()) }),
   constructorsOf(D.Line, { new: (a, _c) => wrapLine.wrap(new M.Line(opt(a.direction))) }),
   constructorsOf(D.Shape, { new: (a, _c) => wrapShape.wrap(new M.Shape(opt(a.figure))) }),
   constructorsOf(D.Paragraph, { new: (a, _c) => wrapParagraph.wrap(new M.Paragraph(opt(a.text))) }),
+  constructorsOf(D.SelectList, {
+    new: (a, _c) =>
+      wrapSelectList.wrap(
+        new M.SelectList(
+          a.initial == null
+            ? undefined
+            : a.initial.map((x) =>
+                ((r) => ({
+                  ...compact(r),
+                  leading: r?.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
+                }))(x),
+              ),
+        ),
+      ),
+  }),
   constructorsOf(D.Select, {
     new: (a, _c) =>
       wrapSelect.wrap(

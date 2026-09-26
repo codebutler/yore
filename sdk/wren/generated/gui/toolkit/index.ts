@@ -17,6 +17,8 @@ import { Checkbox } from "./Checkbox.ts";
 import { CheckControl } from "./CheckControl.ts";
 import { TextControl } from "./TextControl.ts";
 import { Image } from "./Image.ts";
+import { FileList } from "./FileList.ts";
+import { FolderList } from "./FolderList.ts";
 import { GroupBox } from "./GroupBox.ts";
 import { PictureBox } from "./PictureBox.ts";
 import { Line } from "./Line.ts";
@@ -58,7 +60,13 @@ import { TextControlBlurEvent } from "./TextControlBlurEvent.ts";
 import { TextControlFocusEvent } from "./TextControlFocusEvent.ts";
 import { ImageLoadEvent } from "./ImageLoadEvent.ts";
 import { ImageErrorEvent } from "./ImageErrorEvent.ts";
+import { FileListChangeEvent } from "./FileListChangeEvent.ts";
+import { FileListItemDoubleClickEvent } from "./FileListItemDoubleClickEvent.ts";
+import { FileListLoadEvent } from "./FileListLoadEvent.ts";
+import { FolderListChangeEvent } from "./FolderListChangeEvent.ts";
 import { PictureBoxPaintEvent } from "./PictureBoxPaintEvent.ts";
+import { SelectListChangeEvent } from "./SelectListChangeEvent.ts";
+import { SelectListItemDoubleClickEvent } from "./SelectListItemDoubleClickEvent.ts";
 import { SelectChangeEvent } from "./SelectChangeEvent.ts";
 export {
   Heading,
@@ -76,6 +84,8 @@ export {
   CheckControl,
   TextControl,
   Image,
+  FileList,
+  FolderList,
   GroupBox,
   PictureBox,
   Line,
@@ -117,11 +127,17 @@ export {
   TextControlFocusEvent,
   ImageLoadEvent,
   ImageErrorEvent,
+  FileListChangeEvent,
+  FileListItemDoubleClickEvent,
+  FileListLoadEvent,
+  FolderListChangeEvent,
   PictureBoxPaintEvent,
+  SelectListChangeEvent,
+  SelectListItemDoubleClickEvent,
   SelectChangeEvent,
 };
 
-/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Image, GroupBox, PictureBox, Line, Shape, Paragraph, SelectList, Select, Spacer, TextArea, Window, Label, Span, Input, Rect, WordSample, Length, ThemeColor, PressSample, RightClickSample, KeyStrokeSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, SliderInputEvent, WidgetLinkEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, TextControlBlurEvent, TextControlFocusEvent, ImageLoadEvent, ImageErrorEvent, PictureBoxPaintEvent, SelectChangeEvent` */
+/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Image, FileList, FolderList, GroupBox, PictureBox, Line, Shape, Paragraph, SelectList, Select, Spacer, TextArea, Window, Label, Span, Input, Rect, WordSample, Length, ThemeColor, PressSample, RightClickSample, KeyStrokeSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, SliderInputEvent, WidgetLinkEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, TextControlBlurEvent, TextControlFocusEvent, ImageLoadEvent, ImageErrorEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, PictureBoxPaintEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -141,6 +157,8 @@ export const MODULE = {
     CheckControl,
     TextControl,
     Image,
+    FileList,
+    FolderList,
     GroupBox,
     PictureBox,
     Line,
@@ -182,7 +200,13 @@ export const MODULE = {
     TextControlFocusEvent,
     ImageLoadEvent,
     ImageErrorEvent,
+    FileListChangeEvent,
+    FileListItemDoubleClickEvent,
+    FileListLoadEvent,
+    FolderListChangeEvent,
     PictureBoxPaintEvent,
+    SelectListChangeEvent,
+    SelectListItemDoubleClickEvent,
     SelectChangeEvent,
   ] as readonly AnyDesc[],
 } as const;

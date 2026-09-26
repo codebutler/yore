@@ -180,10 +180,11 @@ function cardsView(cx: ViewCx): {
     .bg(accent(0.03))
     .boxBorder()
     .child(
-      new SelectList(listItems, activeId, {
-        onChange: selectCard,
-        empty: "(no cards)",
-      })
+      new SelectList<string>()
+        .bindRows(listItems)
+        .bindValue(activeId)
+        .onChange(selectCard)
+        .empty("(no cards)")
         .padY(4)
         .size(16),
     );

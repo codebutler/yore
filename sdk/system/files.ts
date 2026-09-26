@@ -50,6 +50,7 @@ import {
   type WriteCtx,
 } from "./files/internal/user-fs.ts";
 import type { Window } from "../gui/toolkit.ts";
+import { setFileSource } from "../gui/internal/file-source.ts";
 import { currentIdentity } from "./identity.ts";
 import { staticFs } from "./files/internal/static-fs.ts";
 import { netFS } from "./neighbors.ts";
@@ -2014,3 +2015,8 @@ export function appFolderIcon(inside: string): FileIcon {
 
 // Dev convenience: the whole API as `vfs` in the browser console.
 setDevHook("vfs", vfsApi);
+
+// The toolkit's FileList and FolderList read folders through this.
+setFileSource({
+  list: async (path) => (await list(path)).map((e) => ({ name: e.name ?? "", type: e.type })),
+});

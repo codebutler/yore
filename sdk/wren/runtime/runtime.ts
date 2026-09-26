@@ -98,6 +98,7 @@ import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
 import { Label } from "../../gui/toolkit.ts";
 import { getProc } from "../../system/apps.ts";
 import { presentToolkitWindow } from "../../system/windows/toolkit-app.ts";
+import { onKeptWindowClosed, windowsKeptOpen } from "../../gui/internal/window-presenter.ts";
 import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-store.ts";
 import { installAuxiliaryTitleMenu } from "../../system/documents.ts";
 import { buildFormMenus, menuMethod, type FormMenus } from "./run-menus.ts";
@@ -806,7 +807,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   /** After a step: a modal loop cannot outlive the handler it ran in (an
-   *  error unwound it). When no form is loaded, the program has ended. */
+   *  error unwound it). When no form is loaded and no window the program
+   *  built in code is open, the program has ended. */
   function afterStep(): void {
     if (over()) return;
     if (modals.length) {
@@ -814,7 +816,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       for (const f of forms.values()) f.modal = false;
       applyModality();
     }
-    if (![...forms.values()].some((f) => f.view)) end();
+    if (![...forms.values()].some((f) => f.view) && windowsKeptOpen(runLifetime.signal) === 0)
+      end();
   }
 
   // ── Host bridge (the prelude's WrenchHost_ and the library classes) ──────
@@ -1075,6 +1078,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // starts (a timer, a bus subscription) belongs to that form: it ends when
   // the form unloads, and everything ends when the program does.
   const runLifetime = new AbortController();
+  // A window code showed outside any form's event (Main.run()'s) keeps the
+  // program running; when the last one closes, the next step may end it.
+  onKeptWindowClosed(runLifetime.signal, () => {
+    if (!over()) enqueue(async () => {});
+  });
   const formLifetimes = new Map<string, AbortController>();
   function formLifetime(id: string): AbortSignal {
     let life = formLifetimes.get(id);

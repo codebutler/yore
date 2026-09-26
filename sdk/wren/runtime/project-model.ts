@@ -115,6 +115,36 @@ export function blankProject(formId = "f_1"): ProjectDoc {
   };
 }
 
+/** A new project with no forms: one module whose `Main.run()` builds its
+ *  window in code, the startup object. */
+export function codeOnlyProject(moduleId = "m_main"): ProjectDoc {
+  return {
+    version: PROJECT_VERSION,
+    project: { name: "", description: "", startup: STARTUP_MAIN, icon: "" },
+    forms: [],
+    modules: [
+      {
+        id: moduleId,
+        name: MAIN_CLASS,
+        code: [
+          "// The program starts here. It builds its window in code; it runs",
+          "// until the window closes (or Program.end()).",
+          'import "gui/toolkit" for Window, Column, Label',
+          "",
+          "class Main {",
+          "  static run() {",
+          '    Window.new().title("Program").setBodySize(320, 120).children([',
+          '      Column.new().p(16).children([Label.new("Hello from code.")])',
+          "    ]).show()",
+          "  }",
+          "}",
+          "",
+        ].join("\n"),
+      },
+    ],
+  };
+}
+
 // ── Lookup ────────────────────────────────────────────────────────────────
 
 export function formById(p: ProjectDoc, id: string): ProjectForm | undefined {

@@ -5,6 +5,7 @@ import {
   parseProject,
   serializeProject,
   STARTUP_MAIN,
+  type ProjectDoc,
 } from "../../sdk/wren/runtime/project-model.ts";
 import { createProjectStore, designTabId, codeTabId } from "./project-store.ts";
 
@@ -66,9 +67,8 @@ describe("project store", () => {
     );
   });
 
-  test("remove: never the last form; tabs close; the startup moves", () => {
+  test("remove: tabs close; the startup moves", () => {
     const store = createProjectStore(blankProject());
-    expect(store.removeForm("f_1")).toMatch(/at least one form/);
     const two = store.addForm();
     store.openCode(two);
     expect(store.removeForm("f_1")).toBeNull();
@@ -78,6 +78,40 @@ describe("project store", () => {
     store.removeModule(mod);
     expect(store.modules.get()).toEqual([]);
     expect(store.tabs.get().some((t) => t.unit === mod)).toBe(false);
+  });
+
+  test("the last form can go: the startup becomes Main.run(); the panels follow a vacant store", () => {
+    const store = createProjectStore(blankProject());
+    expect(store.hasForms.get()).toBe(true);
+    expect(store.removeForm("f_1")).toBeNull();
+    expect(store.forms.get()).toEqual([]);
+    expect(store.hasForms.get()).toBe(false);
+    expect(store.info.get().startup).toBe(STARTUP_MAIN);
+    expect(store.activeForm.get()).toBe("");
+    // The vacant store takes nothing: an edit through the panels lands nowhere.
+    store.follow.applyChange({ type: "create", token: "Label", x: 0, y: 0, dragged: false });
+    expect(store.project.get().forms).toEqual([]);
+    // A form comes back as usual, and the panels follow it.
+    const back = store.addForm();
+    expect(store.hasForms.get()).toBe(true);
+    expect(store.activeForm.get()).toBe(back);
+  });
+
+  test("a project with no forms opens on the code of Main's module", () => {
+    const project: ProjectDoc = {
+      ...blankProject(),
+      project: { name: "", description: "", startup: STARTUP_MAIN, icon: "" },
+      forms: [],
+      modules: [
+        { id: "m_util", name: "Util", code: "class Util {}\n" },
+        { id: "m_main", name: "Main", code: "class Main {\n  static run() {}\n}\n" },
+      ],
+    };
+    const store = createProjectStore(project);
+    expect(store.tabs.get().map((t) => t.id)).toEqual(["code:m_main"]);
+    expect(store.activeTab.get()).toBe("code:m_main");
+    expect(serializeProject(parseProject(store.serialize()))).toBe(store.serialize());
+    expect(parseProject(store.serialize()).forms).toEqual([]);
   });
 
   test("onEdit fires for form, module and project edits; serialize round-trips", () => {

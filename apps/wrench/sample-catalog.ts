@@ -23,13 +23,20 @@ export interface SampleEntry {
   readonly icon: string;
 }
 
-/** The New tab. Only what exists: a blank project (one empty Form1). */
+/** The New tab: a blank project (one empty Form1), or a project of code
+ *  only (no forms; Main.run() builds its window). */
 export const TEMPLATES: readonly TemplateEntry[] = [
   {
     id: "blank",
     title: "Blank Project",
     description: "One empty form, ready for controls and code.",
     icon: "plus-box",
+  },
+  {
+    id: "code",
+    title: "Code Only",
+    description: "No forms: Main.run() builds its windows in code.",
+    icon: "file-text",
   },
 ];
 

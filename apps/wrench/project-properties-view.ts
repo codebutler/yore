@@ -78,7 +78,7 @@ export function projectPropertiesBody(
       row("Startup Object", choose),
       new Label(
         mainReady
-          ? "Main.run() starts the program from a module; it shows the first form itself."
+          ? "Main.run() starts the program from a module; it shows a form, or builds its windows in code."
           : "To start from code instead of a form, add a module that declares class Main with static run().",
       )
         .size(12)

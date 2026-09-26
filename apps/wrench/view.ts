@@ -24,6 +24,7 @@ import {
   Artboard,
   Badge,
   Box,
+  Button,
   Console,
   GhostButton,
   Input,
@@ -366,6 +367,28 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // The panels (Toolbox, Properties, Outline, the edit and
   // Format commands) act on the ACTIVE form: this store follows it.
   const store = project.follow;
+
+  // A project with no forms (its windows built in code from Main.run()):
+  // the form panels say so, and offer a form, instead of showing one.
+  const noForms = computed(() => !project.hasForms.get());
+  const addFormNote = (text: string) =>
+    new Box()
+      .flexCol()
+      .items("center")
+      .justify("center")
+      .gap(10)
+      .p(16)
+      .grow()
+      .child(new Label(text).italic().textAlign("center").color(fg(0.6)).size(13))
+      .child(new Button("Add Form").onClick(() => void cx.dispatch("add-form")));
+  const formPanel = (content: Widget, empty: Widget) =>
+    new Box()
+      .flexCol()
+      .grow()
+      .minH(0)
+      .child(new Box().flexCol().grow().minH(0).child(content).bindVisible(project.hasForms))
+      .child(empty.bindVisible(noForms));
+
   const running = computed(() => {
     const state = opts.runState.get();
     return state === "starting" || state === "running";
@@ -435,7 +458,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const unit = activeUnit() ?? project.activeForm.get();
     if (unit) project.openCode(unit);
   });
-  cx.action("view-object", () => project.openDesign(project.activeForm.get()));
+  cx.action("view-object", () => {
+    // A project with no forms has no designer to show.
+    const form = project.activeForm.get();
+    if (form) project.openDesign(form);
+  });
   cx.action("add-form", () => void project.addForm());
   cx.action("add-module", () => void project.addModule());
   cx.action("make-app", () => {
@@ -1705,7 +1732,19 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       ),
     )
     .emptyState(
-      new EmptyState("Open a form or a module from the Project Explorer (double-click it)."),
+      new Box()
+        .flexCol()
+        .fill()
+        .child(
+          new EmptyState(
+            "Open a form or a module from the Project Explorer (double-click it).",
+          ).bindVisible(project.hasForms),
+        )
+        .child(
+          addFormNote(
+            "This project has no forms: its program starts at Main.run() and builds its windows in code. Open a module from the Project Explorer, or add a form to design one.",
+          ).bindVisible(noForms),
+        ),
     )
     .onClose((id) => {
       project.closeTab(id);
@@ -2063,7 +2102,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       minWidth: 100,
       // A tool per control type outgrows a short Toolbox slot; the panel scrolls rather than painting over its
       // neighbour.
-      content: () => new Box().flexCol().grow().minH(0).scrollY().child(toolbox),
+      content: () =>
+        formPanel(
+          new Box().flexCol().grow().minH(0).scrollY().child(toolbox),
+          addFormNote("No forms to draw on."),
+        ),
       menuItems: () => toolbox.viewMenuItems(),
     })
     .panel({
@@ -2071,7 +2114,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       title: "Outline",
       icon: "bulletlist",
       minWidth: 120,
-      content: () => outline,
+      content: () => formPanel(outline, new EmptyState("No forms.")),
     })
     .panel({
       id: "explorer",
@@ -2085,7 +2128,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       title: "Properties",
       icon: "settings-cog",
       minWidth: 200,
-      content: () => properties,
+      content: () => formPanel(properties, new EmptyState("No forms.")),
     })
     .panel({
       id: "output",
@@ -2439,7 +2482,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   });
   const statusbar = new StatusBar()
     .items("center")
-    .child(new Label().bindText(store.status).tabularNums().selectable())
+    .child(
+      new Label()
+        .bindText(
+          computed(() =>
+            project.hasForms.get() ? store.status.get() : "No forms: windows built in code",
+          ),
+        )
+        .tabularNums()
+        .selectable(),
+    )
     .child(new Spacer())
     .child(new Label().bindText(hint).color(fg(0.6)).ellipsis());
 

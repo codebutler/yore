@@ -5,6 +5,7 @@
 // supplied by the shell. One per desktop, like the window system itself.
 
 import type { Window } from "./widgets/window.ts";
+import { onAbort } from "../../std/internal/abort.ts";
 
 /** What a window asks for when it is shown the first time. */
 export interface WindowShowRequest {
@@ -41,4 +42,47 @@ export function setWindowPresenter(value: WindowPresenter): void {
 /** The desktop's presenter, or null where there is no desktop (a test). */
 export function windowPresenter(): WindowPresenter | null {
   return presenter;
+}
+
+// ── The windows a lifetime keeps open ────────────────────────────────────
+// A window shown with a signal (`Window.show(owner, signal)` — a script's
+// lifetime, supplied for it) belongs to that lifetime: it closes when the
+// lifetime ends, and whoever owns the lifetime can tell whether any of its
+// windows is still open (a program started from code runs while one is).
+
+interface Kept {
+  readonly windows: Set<Window>;
+  readonly listeners: Set<() => void>;
+}
+const kept = new WeakMap<AbortSignal, Kept>();
+
+function keptBy(signal: AbortSignal): Kept {
+  let entry = kept.get(signal);
+  if (!entry) kept.set(signal, (entry = { windows: new Set(), listeners: new Set() }));
+  return entry;
+}
+
+/** `win` belongs to `signal`'s lifetime until it closes. */
+export function keepWindow(signal: AbortSignal, win: Window, close: () => void): void {
+  const entry = keptBy(signal);
+  if (entry.windows.has(win)) return;
+  entry.windows.add(win);
+  const unwatch = onAbort(signal, close);
+  win.own(() => {
+    unwatch();
+    if (!entry.windows.delete(win)) return;
+    for (const fn of entry.listeners) fn();
+  });
+}
+
+/** How many windows `signal`'s lifetime keeps open. */
+export function windowsKeptOpen(signal: AbortSignal): number {
+  return kept.get(signal)?.windows.size ?? 0;
+}
+
+/** Run `fn` each time one of `signal`'s windows closes. */
+export function onKeptWindowClosed(signal: AbortSignal, fn: () => void): () => void {
+  const entry = keptBy(signal);
+  entry.listeners.add(fn);
+  return () => void entry.listeners.delete(fn);
 }

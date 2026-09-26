@@ -65,7 +65,7 @@ await page.waitForTimeout(1500);
 
 // Kill the boot-seeded windows that intercept clicks (Tips + welcome sticky).
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   for (const id of ["tips", "stickies"]) {
     try {
       await reg.killApp(id);
@@ -83,7 +83,7 @@ await page.evaluate(async () => {
 await page.evaluate(
   async ({ b64, token }) => {
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     // BINARY payloads use the `blob:` field — vfs.write's body: only accepts a
     // string (a Blob body is silently stored as empty). Learned the hard way.
     await vfs.write("/Home/pcctl", { blob: new Blob([bytes]) });
@@ -105,7 +105,7 @@ console.log("pcctl + test script staged in /Home");
 
 // Boot buildroot6 via the real backend (ctlVsock: true in the catalog).
 await page.evaluate(async (imageUrl) => {
-  const { v86Backend } = await import("/js/apps/machines/backends/v86.ts");
+  const { v86Backend } = await import("/apps/machines/backends/v86.ts");
   const orig = v86Backend.catalog.bind(v86Backend);
   v86Backend.catalog = () =>
     orig().map((p) =>
@@ -113,9 +113,9 @@ await page.evaluate(async (imageUrl) => {
         ? { ...p, config: { ...p.config, bzimage: { url: imageUrl, async: false } } }
         : p,
     );
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({ name: "E2E Vsock", backendId: "v86", profileId: "buildroot6" });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 }, localImage);
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
@@ -200,7 +200,7 @@ for (let attempt = 0; attempt < 4 && clip !== CLIP_TOKEN; attempt++) {
   const clipDeadline = Date.now() + 15_000;
   while (Date.now() < clipDeadline) {
     clip = await page.evaluate(async () => {
-      const { getClipboardText } = await import("/js/clipboard.ts");
+      const { getClipboardText } = await import("/sdk/system/clipboard.ts");
       return getClipboardText();
     });
     if (clip === CLIP_TOKEN) break;
@@ -232,7 +232,7 @@ console.log("OK: pcctl open calc over vsock → Calculator window opened");
 await page.screenshot({ path: `${SHOT_DIR}/v86-vsock-verified.png` });
 // Clean up the staged files.
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   for (const f of ["/Home/pcctl", "/Home/v.sh"]) await vfs.remove(f).catch(() => {});
 });
 console.log(

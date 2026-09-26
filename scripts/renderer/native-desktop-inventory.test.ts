@@ -42,7 +42,7 @@ function reviewedDriftFixture() {
     type: "graph-boundary",
     name: "shared source outside the app entry directory",
     path: sourcePath,
-    target: "js/toolkit-app.ts",
+    target: "sdk/system/windows/internal/toolkit-app.ts",
     expression: "",
   };
   current.evidence.push({
@@ -126,7 +126,7 @@ test("the AST roster discovery and generated artifact cover exactly the frozen 9
 test("TSX scanning separates type-only edges, availability, observed use, and worker resolution", () => {
   const files = new Map([
     [
-      "js/apps/example/index.tsx",
+      "apps/example/index.tsx",
       `import type { Model } from "./types.ts";
        export type { Other } from "./types.ts";
        import { Canvas, TerminalSurface } from "../../../sdk/gui/toolkit.ts";
@@ -138,12 +138,12 @@ test("TSX scanning separates type-only edges, availability, observed use, and wo
        new Worker(first);
        export const view = <div data-kind="fixture" />;`,
     ],
-    ["js/apps/example/types.ts", "export interface Model {}; export interface Other {};"],
-    ["js/apps/example/worker.ts", "export {};"],
+    ["apps/example/types.ts", "export interface Model {}; export interface Other {};"],
+    ["apps/example/worker.ts", "export {};"],
     ["sdk/gui/toolkit.ts", "export class Canvas {}; export class TerminalSurface {};"],
   ]);
   const graph = scanAppGraph({
-    entry: "js/apps/example/index.tsx",
+    entry: "apps/example/index.tsx",
     paths: new Set(files.keys()),
     read: (path: string) => files.get(path)!,
   });
@@ -164,7 +164,7 @@ test("TSX scanning separates type-only edges, availability, observed use, and wo
   ).toBe(true);
   expect(
     graph.evidence.some(
-      (item) => item.type === "worker-entry" && item.target === "js/apps/example/worker.ts",
+      (item) => item.type === "worker-entry" && item.target === "apps/example/worker.ts",
     ),
   ).toBe(true);
   expect(
@@ -175,28 +175,28 @@ test("TSX scanning separates type-only edges, availability, observed use, and wo
 test("exact scan metadata preserves same-shaped evidence at distinct source paths", () => {
   const files = new Map([
     [
-      "js/apps/example/index.ts",
+      "apps/example/index.ts",
       'import "./child.ts"; import "../../gui-app.ts"; export const value = 1;',
     ],
-    ["js/apps/example/child.ts", 'import "../../gui-app.ts"; export const child = 1;'],
-    ["js/gui-app.ts", "export {};"],
+    ["apps/example/child.ts", 'import "../../gui-app.ts"; export const child = 1;'],
+    ["sdk/system/windows/toolkit-app.ts", "export {};"],
   ]);
   const graph = scanAppGraph({
-    entry: "js/apps/example/index.ts",
+    entry: "apps/example/index.ts",
     paths: new Set(files.keys()),
     read: (path: string) => files.get(path)!,
   });
-  expect(graph.evidence.filter((item) => item.target === "js/gui-app.ts")).toHaveLength(1);
+  expect(graph.evidence.filter((item) => item.target === "sdk/system/windows/toolkit-app.ts")).toHaveLength(1);
   expect(
     graph.normalizedEvidence
-      .filter((item) => item.target === "js/gui-app.ts")
+      .filter((item) => item.target === "sdk/system/windows/toolkit-app.ts")
       .map((item) => item.path),
-  ).toEqual(["js/apps/example/child.ts", "js/apps/example/index.ts"]);
+  ).toEqual(["apps/example/child.ts", "apps/example/index.ts"]);
 });
 
 test("conditional manifest imports retain every branch as unresolved routing evidence", () => {
-  const path = "js/apps/conditional/manifest.ts";
-  const paths = new Set([path, "js/apps/conditional/first.ts", "js/apps/conditional/second.ts"]);
+  const path = "apps/conditional/manifest.ts";
+  const paths = new Set([path, "apps/conditional/first.ts", "apps/conditional/second.ts"]);
   const manifest = parseManifest(
     `export const manifest = {
        kind: "app",
@@ -231,8 +231,8 @@ test("frozen comparison fails missing entries, changed manifests, and new worker
     id: evidenceId,
     type: "worker-entry",
     name: "Worker",
-    at: "js/apps/calc/new-worker.ts:1:1",
-    target: "js/apps/calc/new-worker.ts",
+    at: "apps/calc/new-worker.ts:1:1",
+    target: "apps/calc/new-worker.ts",
   });
   dependencyDrift.apps[0].evidence.push(evidenceId);
   expect(compareFrozenInventory(frozen, dependencyDrift).join("\n")).toContain(
@@ -245,7 +245,7 @@ test("frozen comparison fails missing entries, changed manifests, and new worker
   expect(compareFrozenInventory(frozen, lineOnly)).toEqual([]);
 
   const pathChanged = structuredClone(frozen);
-  pathChanged.evidence[0].at = "js/apps/moved/evidence.ts:1:1";
+  pathChanged.evidence[0].at = "apps/moved/evidence.ts:1:1";
   expect(compareFrozenInventory(frozen, pathChanged).join("\n")).toContain(
     "unreviewed dependency evidence drift",
   );
@@ -273,10 +273,10 @@ test("only the reviewed legacy-registry to pure-catalog relocation bypasses sour
 
 test("an AST-discovered worker target change becomes dependency drift", () => {
   const scan = (target: string) => {
-    const entry = "js/apps/fixture/index.ts";
+    const entry = "apps/fixture/index.ts";
     const files = new Map([
       [entry, `new Worker(new URL("./${target}", import.meta.url));`],
-      [`js/apps/fixture/${target}`, "export {};"],
+      [`apps/fixture/${target}`, "export {};"],
     ]);
     return scanAppGraph({
       entry,
@@ -286,8 +286,8 @@ test("an AST-discovered worker target change becomes dependency drift", () => {
   };
   const beforeWorker = scan("worker.ts");
   const afterWorker = scan("replacement-worker.ts");
-  expect(beforeWorker.target).toBe("js/apps/fixture/worker.ts");
-  expect(afterWorker.target).toBe("js/apps/fixture/replacement-worker.ts");
+  expect(beforeWorker.target).toBe("apps/fixture/worker.ts");
+  expect(afterWorker.target).toBe("apps/fixture/replacement-worker.ts");
 
   const frozen = JSON.parse(readFileSync(`${root}/docs/native-desktop-inventory.json`, "utf8"));
   const current = structuredClone(frozen);
@@ -341,7 +341,7 @@ test("a reviewed dependency delta can bind every changed source without wildcard
 
 test("a reviewed migration does not admit an extra shared import", () => {
   const fixture = reviewedDriftFixture();
-  const entry = "js/apps/fixture/index.ts";
+  const entry = "apps/fixture/index.ts";
   const target = "js/unreviewed-service.ts";
   const files = new Map([
     [entry, 'import "../../unreviewed-service.ts";'],
@@ -369,7 +369,7 @@ test("a reviewed migration does not admit changed worker evidence", () => {
     type: "worker-entry",
     name: "Worker",
     at: `${fixture.appReview.source.path}:30:4`,
-    target: "js/apps/fixture/replacement-worker.ts",
+    target: "apps/fixture/replacement-worker.ts",
   });
   expect(
     compareFrozenInventory(fixture.frozen, fixture.current, fixture.options).join("\n"),
@@ -384,7 +384,7 @@ test("reviewed dependency evidence remains path-sensitive and line-insensitive",
 
   const pathChanged = reviewedDriftFixture();
   pathChanged.current.evidence.find((item) => item.id === pathChanged.evidenceId)!.at =
-    "js/apps/moved/index.ts:10:2";
+    "apps/moved/index.ts:10:2";
   expect(
     compareFrozenInventory(pathChanged.frozen, pathChanged.current, pathChanged.options).join("\n"),
   ).toContain("reviewed dependency evidence delta is stale");

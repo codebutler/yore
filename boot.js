@@ -4,13 +4,13 @@
 // sucrase transpiler. That only works when the page is ALREADY controlled by
 // sw.js at the moment a module is fetched — so this file (a plain classic
 // script, the first and only <script> that runs app code) must get the page
-// SW-controlled BEFORE importing js/main.ts. It replaces two older pieces:
+// SW-controlled BEFORE importing shell/main.ts. It replaces two older pieces:
 //
 //   - coi-serviceworker.js's page-side bootstrap: sw.js stamps the same
 //     COOP/COEP isolation headers coi injected (see withIsolationHeaders in
 //     sw.js), so one worker now does both jobs and the historical coi↔sw.js
 //     registration flap is structurally impossible — coi never registers.
-//   - js/main.js's own sw.js registration + `swControlled` gate: main is now
+//   - shell/main.js's own sw.js registration + `swControlled` gate: main is now
 //     imported only after control is established, so its whole static import
 //     closure (manifests, app-registry, taskbar) can be .ts.
 //
@@ -40,7 +40,7 @@
 
 (() => {
   // Apply the persisted accent before CSS paints so a non-blue choice
-  // doesn't flash the default. Key MUST stay in sync with js/accent-prefs.ts.
+  // doesn't flash the default. Key MUST stay in sync with sdk/system/appearance/internal/accent-prefs.ts.
   try {
     const accent = localStorage.getItem("yore.accent");
     if (accent) document.documentElement.setAttribute("data-accent", accent);
@@ -51,7 +51,7 @@
   const script = document.currentScript;
   const base = script && script.src ? script.src : document.baseURI;
   const swUrl = new URL("sw.js", base).href;
-  const mainUrl = new URL("./js/main.ts", base).href;
+  const mainUrl = new URL("./shell/main.ts", base).href;
   const RELOAD_FLAG = "yore.boot.swReloaded";
   const VITE_SW_RELOAD_FLAG = "yore.boot.viteSwRemoved";
   const viteDev = window.__YORE_VITE_DEV__ === true;

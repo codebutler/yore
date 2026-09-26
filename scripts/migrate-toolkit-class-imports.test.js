@@ -572,7 +572,7 @@ describe("migrate-toolkit-class-imports", () => {
       "const REORDER_DRAG_VISUAL = 1;",
     ].join("\n");
     expect(
-      migrateSource("sdk/gui/widgets/fixture.ts", source, { renameWidgetInternals: true }).text,
+      migrateSource("sdk/gui/internal/widgets/fixture.ts", source, { renameWidgetInternals: true }).text,
     ).toBe(
       [
         "export class Widget {}",
@@ -589,7 +589,7 @@ describe("migrate-toolkit-class-imports", () => {
   test("preserves toolkit compatibility aliases during internal renames", () => {
     const root = process.cwd();
     const toolkitPath = resolve(root, "sdk/gui/toolkit.ts");
-    const fixturePath = resolve(root, "sdk/gui/widgets/fixture.ts");
+    const fixturePath = resolve(root, "sdk", "gui", "internal", "widgets", "fixture.ts");
     const toolkit = [
       'export { RWidget } from "./widgets/fixture.ts";',
       'export { RBox } from "./widgets/fixture.ts";',
@@ -627,7 +627,7 @@ describe("migrate-toolkit-class-imports", () => {
       'const value: RThing = { value: "ok" };',
     ].join("\n");
     expect(
-      migrateSource("sdk/gui/widgets/fixture.ts", source, { renameWidgetInternals: true }).text,
+      migrateSource("sdk/gui/internal/widgets/fixture.ts", source, { renameWidgetInternals: true }).text,
     ).toBe(
       [
         "export interface Thing { value: string; }",

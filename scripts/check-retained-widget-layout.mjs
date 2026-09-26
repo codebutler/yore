@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { basename, dirname, join, relative, resolve } from "node:path";
 
 const root = process.cwd();
-const widgetsPath = join(root, "sdk/gui/widgets");
+const widgetsPath = join(root, "sdk", "gui", "internal", "widgets");
 const toolkitPath = join(root, "sdk/gui/toolkit.ts");
 const legacyClassModule = /sdk\/gui\/internal\/legacy\/(?:widget|box|window|split-view)\.ts$/;
 
@@ -101,14 +101,14 @@ for (const name of readdirSync(widgetsPath).filter(
   );
   widgetCount += widgets.length;
   if (widgets.length > 1) {
-    findings.push(`sdk/gui/widgets/${name}: contains ${widgets.length} widget classes`);
+    findings.push(`sdk/gui/internal/widgets/${name}: contains ${widgets.length} widget classes`);
   }
   for (const widget of widgets) {
     const implementationName = widget.name.text;
     const expected = `${kebabCase(implementationName)}.ts`;
     if (basename(path) !== expected) {
       findings.push(
-        `sdk/gui/widgets/${name}: ${widget.name.text} belongs in sdk/gui/widgets/${expected}`,
+        `sdk/gui/internal/widgets/${name}: ${widget.name.text} belongs in sdk/gui/internal/widgets/${expected}`,
       );
     }
   }

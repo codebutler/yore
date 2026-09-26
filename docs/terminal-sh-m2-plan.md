@@ -53,7 +53,7 @@ evalcommand: CMDUNKNOWN
 ```
 
 Key reuse: the applet still runs through the **existing** `makeWorkerBinRunner`
-(`js/kernel/wasi/coreutils.js`) — you only build the glue that (a) lets ash ask
+(`sdk/system/kernel/internal/wasi/coreutils.js`) — you only build the glue that (a) lets ash ask
 for a spawn over the SAB and (b) gives the runner a `ctx` whose stdio is wired to
 the terminal.
 
@@ -177,7 +177,7 @@ then add `$WORK/yore_spawn.o` to the `build_wasm "$HERE/sh.wasm" …` call's stu
 
 ## 5. futex.js — add `OP.SPAWN`
 
-`js/kernel/wasi/futex.js` owns the SAB protocol. Add:
+`sdk/system/kernel/futex.js` owns the SAB protocol. Add:
 
 - `OP.SPAWN: 9` to the `OP` enum.
 - **Request encoding:** reuse the data region for the NUL-separated argbuf
@@ -208,14 +208,14 @@ codec round-trip and for a mock end-to-end spawn.**
 
 ---
 
-## 6. The sh session backend (new: `js/apps/terminal/sh-session.js`)
+## 6. The sh session backend (new: `apps/terminal/sh-session.js`)
 
 Mirrors `session.js`'s `openSession` but runs **sh.wasm as the shell process**
 instead of the JS `createShell`. Shape: `openShSession(opts) → { write, onData,
 resize, kill }` (same duplex the renderer wires to).
 
 - Load sh.wasm as a `WebAssembly.Module` (add a `loadSh()` to
-  `js/kernel/wasi/coreutils.js` next to `loadBusybox()`, pointing at
+  `sdk/system/kernel/internal/wasi/coreutils.js` next to `loadBusybox()`, pointing at
   `vendor/busybox/sh.wasm`; it's a shell, not an applet package, so it doesn't go
   in the runner's package list).
 - Run it in a worker. Either extend `wasi-worker.js` to also accept+provide the
@@ -264,7 +264,7 @@ the sh worker's. Defer unless cheap.
 
 ## 7. Wire it into the terminal UI
 
-`js/apps/terminal/index.js` chooses a session backend per tab. Today every tab is
+`apps/terminal/index.js` chooses a session backend per tab. Today every tab is
 `openSession` (JS shell). Add a way to launch an ash tab:
 
 - Simplest: in the `newTab` "+" menu (where xterm/ghostty are chosen — see

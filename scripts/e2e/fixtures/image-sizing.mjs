@@ -1,5 +1,5 @@
-import { imageSizingCases } from "/sdk/gui/fixtures/image-sizing.ts";
-import { Column } from "/sdk/gui/widgets/column.ts";
+import { imageSizingCases } from "/sdk/gui/internal/fixtures/image-sizing.ts";
+import { Column } from "/sdk/gui/internal/widgets/column.ts";
 import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
 
 export async function runImageSizingContract() {

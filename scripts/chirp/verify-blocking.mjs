@@ -13,7 +13,7 @@ await page.waitForTimeout(800);
 if (await page.$("#bsod")) throw new Error("BSOD on boot");
 
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("chirp");
 });
 await page.waitForSelector('.yore-window[app="chirp"]', { timeout: 5000 });
@@ -23,7 +23,7 @@ await page.waitForTimeout(400);
 const them = await page.evaluate(async () => {
   const proto = await import("/js/chirp/protocol.ts");
   const store = await import("/js/chirp/store.ts");
-  const id = await import("/js/identity.ts");
+  const id = await import("/sdk/system/identity.ts");
   const themKp = id.generateKeypair();
   const pk = themKp.nostrPubkey;
   const ev = await proto.makeEvent(
@@ -34,11 +34,11 @@ const them = await page.evaluate(async () => {
   return pk;
 });
 await page.evaluate(async () => {
-  (await import("/js/app-registry.ts")).killApp("chirp");
+  (await import("/sdk/system/apps.ts")).killApp("chirp");
 });
 await page.waitForTimeout(250);
 await page.evaluate(async () => {
-  await (await import("/js/app-registry.ts")).openApp("chirp");
+  await (await import("/sdk/system/apps.ts")).openApp("chirp");
 });
 await page.waitForSelector(
   '.yore-window[app="chirp"] .chirp-feed[data-feed="firehose"] .chirp-post',

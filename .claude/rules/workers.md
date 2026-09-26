@@ -18,7 +18,7 @@ entire point of the off-thread emulator epics (#280).
 synchronous wasm export) still blocks the main thread. Only a Worker actually
 moves the compute.
 
-## The pattern (reference: `js/tts/voices/macintalk{,-worker}.js`)
+## The pattern (reference: `sdk/system/speech/internal/voices/macintalk{,-worker}.js`)
 
 Split into a **thin async client** (main thread) + a **module worker** that
 owns the heavy state:
@@ -53,18 +53,18 @@ exactly this in three engines at once — BoxedWine, Executor and Machines' v86
   the adapter's ABSOLUTE URL in the first message (`v86-worker.ts`).
 - If the engine loads with `import()` and never `importScripts()`, just spawn a
   module worker (`executor-window.ts`).
-- `js/classic-workers.test.ts` scans every classic worker source, including
+- `shell/classic-workers.test.ts` scans every classic worker source, including
   ones passed by constant and ones re-spawned from a Blob. Keep it green.
 
 ## Existing off-thread homes (reuse, don't reinvent)
 
-- `js/tts/voices/macintalk-worker.js` — wasm speech synthesis.
-- `js/wasm-worker/` — the Machines emulator harness (worker + SAB frames).
-- TIC-80 (`js/apps/tic80/`) — prebuilt engine in a Worker with
+- `sdk/system/speech/internal/voices/macintalk-worker.js` — wasm speech synthesis.
+- `sdk/lib/emulator/internal/` — the Machines emulator harness (worker + SAB frames).
+- TIC-80 (`apps/tic80/`) — prebuilt engine in a Worker with
   OffscreenCanvas + AudioContext bridges.
 - DOOM/ScummVM — emscripten `PROXY_TO_PTHREAD` (the engine's own thread);
   see `.claude/rules/sdl-emscripten.md` § off-thread.
-- `js/apps/wine/rootless-paint-worker.ts` — BoxedWine rootless guest surfaces
+- `apps/wine/rootless-paint-worker.ts` — BoxedWine rootless guest surfaces
   (`transferControlToOffscreen` + BGRA→RGBA + `putImageData`; #859).
 
 ## A worker that draws into a canvas must COMMIT, and be paced by the display
@@ -111,7 +111,7 @@ window occludes. A surface shown only in a taskbar thumbnail gets callbacks on
 every other display frame.
 
 Never fix a stale worker canvas with a compositor-side pump — that is the
-idle every-frame repaint loop PR #978 removed. `js/apps/teapot/` is the
+idle every-frame repaint loop PR #978 removed. `apps/teapot/` is the
 reference.
 
 **Push-driven engines commit only.** An emulator or guest draws when its guest

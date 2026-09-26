@@ -1,0 +1,190 @@
+// Retained Select widget (#950).
+
+import type { MenuHandle, MenuItem } from "../../menu.ts";
+import { effect, signal, untrack, type ReadSignal } from "../../reactive.ts";
+import { Box } from "./box.ts";
+import { Icon } from "./icon.ts";
+import { Span } from "./span.ts";
+import { isSelectOption, type SelectEntry } from "./select-types.ts";
+import { percent, accentColor, foregroundColor } from "./widget.ts";
+
+export class Select extends Box {
+  readonly #entries = signal<readonly SelectEntry[]>([]);
+  readonly #value = signal("");
+  readonly #open = signal(false);
+  readonly #changeHandlers: Array<(value: string) => void> = [];
+  readonly #label: Span;
+  readonly #caret: Icon;
+  #handle: MenuHandle | null = null;
+  #disabled = false;
+  #popupStyle: "select" | "context" = "select";
+  #request = 0;
+
+  constructor(entries: readonly SelectEntry[] = []) {
+    super("select");
+    this.#label = new Span().noPointer();
+    this.#caret = new Icon("chevron-down-2")
+      .absolute()
+      .right(3)
+      .top(percent(50))
+      .mT(-7)
+      .w(14)
+      .h(14)
+      .noPointer()
+      .opacity(0.55);
+    this.semantics({ role: "button", focusable: true, tabIndex: 0, expanded: false })
+      .selected(this.#open, (style) => style.outline(accentColor(0.6), 1, -1))
+      .onClick((event) => this.#toggle(event.bounds))
+      .onKeyEvent((event) => {
+        if (
+          event.kind !== "down" ||
+          (event.key !== "Enter" && event.key !== " ") ||
+          event.composing
+        ) {
+          return;
+        }
+        this.#toggle(this.measure());
+        return { type: "consume" };
+      })
+      .onChangeEvent((event) => this.#pick(event.value));
+    this.children([this.#label, this.#caret]);
+    this.own(
+      effect(() => {
+        const value = this.#value.get();
+        const selected = this.#entries
+          .get()
+          .filter(isSelectOption)
+          .find((entry) => entry.value === value);
+        this.#label.text(selected?.label ?? "");
+      }),
+    );
+    this.options(entries);
+    this.own(() => this.#close());
+  }
+
+  /** Open 11px disclosure chevron used by low-emphasis form selectors. */
+  subtleCaret(): this {
+    this.#caret
+      .right(6)
+      .mT(-5.5)
+      .w(11)
+      .h(11)
+      .color(foregroundColor(0.55))
+      .opacity(1)
+      .name("chevron-down");
+    return this;
+  }
+
+  /** Preserve controls whose historical dropdown used the context-menu presentation. */
+  popupStyle(value: "select" | "context"): this {
+    this.#popupStyle = value;
+    return this;
+  }
+
+  options(entries: readonly SelectEntry[]): this {
+    this.#entries.set(entries);
+    const selectable = entries.filter(isSelectOption);
+    const current = untrack(() => this.#value.get());
+    const value = selectable.some((entry) => entry.value === current)
+      ? current
+      : (selectable[0]?.value ?? "");
+    this.#value.set(value);
+    this.control({ value });
+    return this;
+  }
+
+  bindOptions(entries: ReadSignal<readonly SelectEntry[]>): this {
+    return this.own(effect(() => this.options(entries.get())));
+  }
+
+  value(value: string): this {
+    this.#value.set(value);
+    this.control({ value });
+    return this;
+  }
+
+  bindValue(value: ReadSignal<string>): this {
+    return this.own(effect(() => this.value(value.get())));
+  }
+
+  onChange(handler: (value: string) => void): this {
+    this.#changeHandlers.push(handler);
+    return this;
+  }
+
+  getValue(): string {
+    return this.#value.get();
+  }
+
+  disabled(value = true): this {
+    this.#disabled = value;
+    if (value) this.#close();
+    return this.semantics({ disabled: value, focusable: !value, tabIndex: value ? -1 : 0 })
+      .opacity(value ? 0.55 : 1)
+      .cursor(value ? "default" : "pointer")
+      .pointerEvents(value ? "none" : "auto");
+  }
+
+  bindDisabled(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.disabled(value.get())));
+  }
+
+  #close(): void {
+    this.#request += 1;
+    const handle = this.#handle;
+    this.#handle = null;
+    this.#open.set(false);
+    this.semantics({ expanded: false });
+    handle?.close();
+  }
+
+  #toggle(bounds: { left: number; top: number; right: number; bottom: number }): void {
+    if (this.#open.get()) {
+      this.#close();
+      return;
+    }
+    if (this.#disabled) return;
+    const entries = this.#entries.get();
+    if (!entries.some(isSelectOption)) return;
+
+    const request = ++this.#request;
+    this.#open.set(true);
+    this.semantics({ expanded: true });
+    void import("../../menu.ts").then(({ openMenu }) => {
+      if (request !== this.#request || !this.#open.get()) return;
+      const items: MenuItem[] = entries.map((entry) =>
+        isSelectOption(entry)
+          ? {
+              label: entry.label,
+              trailingIconName: entry.trailingIcon?.replace(/^px-/, ""),
+              current:
+                this.#popupStyle === "select" ? entry.value === this.#value.get() : undefined,
+              action: () => this.#pick(entry.value),
+            }
+          : { header: entry.header },
+      );
+      this.#handle = openMenu(
+        {
+          anchor:
+            this.#popupStyle === "context" ? { ...bounds, bottom: bounds.bottom + 2 } : bounds,
+          matchWidth: this.#popupStyle === "select",
+          items,
+          onClose: () => {
+            if (request !== this.#request) return;
+            this.#handle = null;
+            this.#open.set(false);
+            this.semantics({ expanded: false });
+          },
+        },
+        this.requireEnvironment(),
+      );
+    });
+  }
+
+  #pick(value: string): void {
+    if (value === this.#value.get()) return;
+    this.#value.set(value);
+    this.control({ value });
+    for (const handler of this.#changeHandlers) handler(value);
+  }
+}

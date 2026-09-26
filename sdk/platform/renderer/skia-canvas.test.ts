@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Column } from "../../gui/widgets/column.ts";
-import { Canvas } from "../../gui/widgets/canvas.ts";
+import { Column } from "../../gui/internal/widgets/column.ts";
+import { Canvas } from "../../gui/internal/widgets/canvas.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { SkiaText } from "./skia-text.ts";

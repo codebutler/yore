@@ -61,7 +61,7 @@ complete Step 5.
 
 ## Accepted adjacent slice: Progress indeterminate presentation
 
-`sdk/gui/progress-model.ts` and `sdk/gui/widgets/progress.ts` retain normalized
+`sdk/gui/internal/progress-model.ts` and `sdk/gui/internal/widgets/progress.ts` retain normalized
 determinate/indeterminate value and accessibility ownership without a timer.
 `PROGRESS_INDETERMINATE_RECIPE` owns the measured tile, bands, opacity, inner
 track, period, and travel. DOM realizes one host-owned inherited phase across

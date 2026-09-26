@@ -4,7 +4,7 @@
 // Preferred: pass `?welcome=0` (or rely on `navigator.webdriver` / the
 // legacy `yore.tips.disabled` localStorage key). `runStartupItems()` skips
 // the Startup folder when `welcomeSuppressed()` is true — see
-// js/boot-flags.ts. This sweep is defense in depth for older revs
+// sdk/system/environment/internal/boot-flags.ts. This sweep is defense in depth for older revs
 // and for scripts that don't pass the param.
 //
 // Every machines/vnet e2e used to kill them ONCE, at a fixed point after boot

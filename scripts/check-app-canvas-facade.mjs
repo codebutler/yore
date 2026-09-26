@@ -18,7 +18,7 @@ const walk = (directory) => {
     else if (/\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file)) files.push(file);
   }
 };
-walk(join(root, "js/apps"));
+walk(join(root, "apps"));
 
 const counts = new Map();
 const findings = new Map();

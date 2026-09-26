@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 
-import { APPS } from "../../js/app-catalog.ts";
+import { APPS } from "../../sdk/system/apps/internal/app-catalog.ts";
 import {
   nativeDesktopManualFixture,
   parseNativeDesktopManualArguments,
@@ -28,7 +28,7 @@ assert.equal(
   "The verified package predates the current desktop child; rebuild the native SDL package",
 );
 assert.equal(
-  sha256(await readFile(resolve(repository, "js/app-catalog.ts"))),
+  sha256(await readFile(resolve(repository, "sdk", "system", "apps", "internal", "app-catalog.ts"))),
   inputs.appCatalogSourceSha256,
   "The verified package predates the current app catalog; rebuild the native SDL package",
 );

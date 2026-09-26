@@ -20,8 +20,8 @@ try {
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
     const [identity, registry] = await Promise.all([
-      import("/js/identity.ts"),
-      import("/js/app-registry.ts"),
+      import("/sdk/system/identity.ts"),
+      import("/sdk/system/apps.ts"),
     ]);
     await identity.setScreenName("Baseline Buddy");
     await registry.openApp("buzz");
@@ -47,7 +47,7 @@ try {
   assert.equal(await name.inputValue(), "Retained Tester");
 
   await page.evaluate(async () => {
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     registry.quitApp("buzz");
   });
   await win.waitFor({ state: "hidden" });

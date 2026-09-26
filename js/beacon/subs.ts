@@ -6,8 +6,8 @@
 // is local/private. Emits TOPIC_SUBS_CHANGED on the bus after a successful
 // write so the reader re-renders its sidebar.
 
-import { stat, readBlob, write, mkdir } from "../vfs/index.ts";
-import { emit as busEmit } from "../bus.ts";
+import { stat, readBlob, write, mkdir } from "../../sdk/system/files.ts";
+import { emit as busEmit } from "../../sdk/system/bus.ts";
 
 export const SUBS_PATH = "/Home/Library/Beacon/subscriptions.json";
 const DIR = "/Home/Library/Beacon";

@@ -11,7 +11,7 @@
     "format": "oxfmt --write --threads=1 js sdk scripts",
     "format:check": "oxfmt --check --threads=1 js sdk scripts",
     "build:help-index": "bun scripts/build-help-index.mjs",
-    "check:help-index": "bun run build:help-index && git diff --exit-code js/apps/help/sdk-index.json",
+    "check:help-index": "bun run build:help-index && git diff --exit-code apps/help/sdk-index.json",
     "build:blog-feed": "bun scripts/build-blog-feed.mjs",
     "check:blog-feed": "bun run build:blog-feed && git diff --exit-code blog/feed.xml",
     "check:blog-index": "bun run check:blog-feed",

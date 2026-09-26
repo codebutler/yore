@@ -131,7 +131,7 @@
 > tokens are a SyntaxError, so it dies during load — before the in-worker
 > `fatal` reporter registers — and `kernel-host.js` only sees
 > `[object Event] @ ?:0:0`. Strip the markers. Mechanical gate:
-> `js/linux/vendor-engine-clean.test.ts`.
+> `sdk/lib/linux/internal/vendor-engine-clean.test.ts`.
 >
 > **Last updated:** 2026-08-13 (**rootless next X toplevel maps**). XChat's
 > GTK warning → Network List → Connect used to die after the first window
@@ -187,15 +187,15 @@
 > **Last updated:** 2026-07-12 (**/Linux — the running guest's filesystem
 > mounted into pc, reverse 9P over vsock; issue #472**). The mirror image of
 > the host→guest `/mnt/yore` mount: pc is now also a 9P2000.L **client**
-> (`js/vfs/backends/guest-9p.js` — the vendored codec used client-direction,
+> (`sdk/system/files/internal/backends/guest-9p.js` — the vendored codec used client-direction,
 > with component-wise symlink-splice resolution for the Nix tree), fed by a
-> guest connection accepted on vsock port **1025** (`js/linux/guest-fs.js`,
+> guest connection accepted on vsock port **1025** (`sdk/lib/linux/internal/guest-fs.js`,
 > the /Ctl reverse-connection trick) and mounted at **/Linux** as a removable
 > volume for exactly the connection's lifetime. The Linux tray menu grew an
 > **Applications** submenu that reads the guest system profile's
 > `share/applications/*.desktop` off that mount LIVE on every open (a
 > `nix-env -iA` install appears on the next open) and groups entries into
-> classic GNOME/KDE category subfolders (`js/linux/desktop-entries.js`,
+> classic GNOME/KDE category subfolders (`sdk/lib/linux/internal/desktop-entries.js`,
 > `Categories=` mapping). Filer/Text/Quick Look get the whole guest FS for
 > free. **Pends the guest half**: a small read-only 9P file server (`ninepd`)
 > started from inittab that connects OUT to port 1025 — nix-wasm work (split
@@ -234,7 +234,7 @@
 > **Last updated:** 2026-07-10 (**ABI match is now exact + graceful boot-failure
 > surfacing**). The guest image and the vendored engine must share the EXACT SAME
 > ABI — every `ENGINE_ABI` bump is an incompatible guest↔engine change, so there is
-> no forward/backward compat. `ensureLinuxImage` (`js/packages/linux-channel.js`)
+> no forward/backward compat. `ensureLinuxImage` (`sdk/system/packages/internal/linux-channel.js`)
 > now guards BOTH directions: image ABI **>** engine → `EngineTooOldError` ("reload
 > pc"); image ABI **<** engine → the new `ImageTooOldError` ("the Linux image is out
 > of date — rebuild it"). The image's ABI is persisted in the channel sidecar so an
@@ -288,10 +288,10 @@
 > "reload YoreOS" (same ABI-ordering rule as the vsock + 9p migrations)._
 > _Earlier, 2026-06-26: **/Ctl → vsock migration complete** (nix-wasm#60 Phase 2) —
 > the bespoke 9P `aname` `/Ctl` mount is **retired**; the desktop-control bridge now
-> rides **AF_VSOCK** exclusively (`js/guest-ctl (protocol.js + vsock.js)`), with the guest driving it
+> rides **AF_VSOCK** exclusively (`sdk/lib/emulator/internal/guest-ctl (protocol.js + vsock.js)`), with the guest driving it
 > via the `pcctl` agent (`pcctl open calc` / `notify` / `clipget` / `clipset`, shipped
 > in the nix-wasm channel image). Deleted: `js/linux/ctl-mount.js`,
-> `js/vfs/backends/ctl-device.js`, and their tests. (ABI 5 also carried nix-wasm#85's
+> `sdk/system/files/internal/backends/ctl-device.js`, and their tests. (ABI 5 also carried nix-wasm#85's
 > virtwl keymap-FILL keyboard protocol.)_
 > _Earlier, 2026-06-26: **#10 engine adoption** (pc#325) — re-vendored the JS engine
 > from nix-wasm@07f16bd, **`ENGINE_ABI` 1→4**: the bespoke `trans_cb` 9P transport
@@ -315,7 +315,7 @@
 > built without; see `vendor/linux-wasm/SOURCE.md` `<!-- store-sync -->`._
 > Earlier, 2026-06-18: the JS runtime engine extracted to nix-wasm's
 > `runtime/` package and vendored into pc at `vendor/linux-wasm/runtime/`; pc's
-> own `js/linux/` is now thin glue — `kernel-service.js` only (the /Ctl protocol + vsock binding are hoisted to `js/guest-ctl/`).
+> own `sdk/lib/linux/internal/` is now thin glue — `kernel-service.js` only (the /Ctl protocol + vsock binding are hoisted to `sdk/lib/emulator/internal/guest-ctl/`).
 > The linux-wasm build moved to the separate
 > [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo; the in-tree
 > `build.sh` + `patches/` and the `linux-wasm-*` rebuild workflows were removed,
@@ -360,7 +360,7 @@
 > **Tool-load progress indicator:** the first exec of a big tool (nix.wasm 16MB,
 > clang.wasm 57MB) shows a tray/toast `<progress>` while it downloads + compiles
 > (`nix-closure-store.js` reports lazy-blob fetch bytes → `kernel-service.js`
-> activity → `js/apps/linux/index.js` → `notifyProgress`); cached execs are instant and show
+> activity → `apps/linux/index.js` → `notifyProgress`); cached execs are instant and show
 > nothing. · **Nix is wired into the Terminal app + made
 > fast.** Open the Linux app, run `nix build` — no setup. The **entire in-guest
 > toolchain — `nix`, `clang`, `wasm-ld`, `cc`, `make` — is part of the Nix system
@@ -507,7 +507,7 @@ Phases A–E are from issue #74. ✅ done · 🟡 partial · ⬜ not started.
 | **A** | Boot Linux in a window | ✅ | Boots to `~ #` in a Terminal window via `LinuxSession`; reuses the V1 terminal app. NOMMU is the conservative default; the tray's Memory Mode submenu selects the separately installed software-MMU + COW/real-fork image for the next boot. A mode-specific sparse RW state disk persists each installed `/nix` store without ever cross-booting MMU userspace under NOMMU (or vice versa); MMU retains the legacy `state.json`/`disks/vdb` paths and NOMMU uses `state-nommu.json`/`disks/vdb-nommu`. The host journals incremental sector saves and only reuses a generation boot mirror when its recorded mode matches. Standard Nix `system-N-link` generations retain their own boot artifacts, and **Roll Back Linux…** selects an older mode/ABI-compatible kernel plus userspace profile for the next boot. §13.1 **singleton kernel service + tray + multi-tty** + **TIOCSWINSZ** resize done: one kernel, one hvc console per window, survives-close, New Terminal / Shut Down, and the guest tty tracks the window size. Each console boots a **getty → login (autologin root) chain that records the session in `/var/run/utmp`** (musl patched with a file-backed utmpx — `patches/musl/`), so `wall` broadcasts across terminals and `who`/`w`/`users`/`last` report real sessions (nix-wasm `runtime/`). Runs strictly single-CPU (`maxcpus=1` + kernel `patches/0004` pins user tasks to the boot CPU) with **16K kernel stacks + stack-end canary** (`patches/0005`), which **fully fixes the #108/#118 "Aiee" panic** — the residual was a 4K kernel shadow-stack overflow; 8 concurrently-hammering terminals now survive (nix-wasm `runtime/` stress test). |
 | **B** | Mount VFS over 9P | ✅ | `ls /mnt/yore` shows YoreFS's real mount tree; reads + **writes** verified end-to-end — `echo … > /mnt/yore/Home/x` (create), `>` (O_TRUNC overwrite), and `>>` (append) all round-trip to the real IndexedDB VFS (nix-wasm `runtime/node/smoke.mjs`). Full codec→server→transport→ring→host-call + kernel `trans_cb`. |
 | **C** | Host-instantiated `exec` (`cb_exec`) | ✅ | Done. `fs/binfmt_wasm.c` + the host bridge instantiate *any* PIC-wasm (dylink.0); the 9P server reports VFS files executable. Verified **end-to-end with a non-BusyBox program** — `cbhello`, built from C via the `wasm32-linux-musl` recipe (`cbhello/build.sh` in nix-wasm) and exec'd from the 9P VFS (nix-wasm `runtime/`). The reusable build recipe seeds Phase E's stdenv. |
-| **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/yore/Ctl/open` launches a Yore app, `cat /mnt/yore/Ctl/clipboard` reads YoreOS clipboard, `echo … > /mnt/yore/Ctl/notify` posts a toast (`js/notify.js`). **pc#325** adds a second `/Ctl` transport over **AF_VSOCK** (`js/guest-ctl (protocol.js + vsock.js)`, nix-wasm#10 option 3) behind a flag (`createKernelService({ vsockCtl })` / `window.__linuxVsockCtl`) — same seams, length-prefixed framing on `CTL_PORT`; the 9P mount stays the default until the vsock path is proven, then it's retired. |
+| **D** | Desktop control files (open/clipboard/notify) | ✅ | Wired into the live app (PR #105): the Linux app injects desktop seams and `boot.js` mounts `/Ctl` over 9P (`js/linux/ctl-mount.js`). `echo calc > /mnt/yore/Ctl/open` launches a Yore app, `cat /mnt/yore/Ctl/clipboard` reads YoreOS clipboard, `echo … > /mnt/yore/Ctl/notify` posts a toast (`sdk/system/notify.js`). **pc#325** adds a second `/Ctl` transport over **AF_VSOCK** (`sdk/lib/emulator/internal/guest-ctl (protocol.js + vsock.js)`, nix-wasm#10 option 3) behind a flag (`createKernelService({ vsockCtl })` / `window.__linuxVsockCtl`) — same seams, length-prefixed framing on `CTL_PORT`; the 9P mount stays the default until the vsock path is proven, then it's retired. |
 | **E** | Nix ladder (N0→N4) | 🟡 → **#139** | **N0 ✅ N1 ✅** — a read-only content-addressed `/nix` store mounts beside `/mnt/yore` (multi-mount 9P by per-connection `cid`) and a program runs from its store path (nix-wasm `runtime/`). **N2 gates ✅** (nix-wasm `runtime/`): pthreads (musl clone-varargs fix) + POSIX file locking on ramfs/9P (`CONFIG_FILE_LOCKING` + `Tlock`) — both needed by Nix (sqlite store DB + clang). **The Nix port proper is #139** — port real Nix (C++) to run in-guest on `wasm32-linux-musl` and build packages from source; the first gate is a C++ toolchain (`libc++` + `clang`) running in-guest. (Do **not** reimplement Nix's internals in JS — that detour was reverted; see the header note.) |
 
 **Dependency:** #72 (cross-origin isolation → `SharedArrayBuffer`) — satisfied
@@ -533,7 +533,7 @@ BusyBox  ls
 
 The **key inversion**: the 9P server runs on the **main thread** (via
 `transport.run()`'s non-blocking `Atomics.waitAsync` loop), because the real
-`js/vfs` is `window`-bound and can't run in a Worker. It's the kernel's
+`sdk/system/files/internal` is `window`-bound and can't run in a Worker. It's the kernel's
 **task-workers** that block (on the ring's reply word via `Atomics.wait`), never
 the UI thread. 9P **tags** multiplex concurrent tasks; **qids are interned from
 VFS inodes** so they're stable across rename.
@@ -551,14 +551,14 @@ VFS inodes** so they're stable across rename.
 | `host-call.js` | `wasm_driver_9p_request(cid, …)` — the import the kernel calls. Copies the frame out of kernel memory, drives `ring.clientRequest(frame, cid)` (blocking the task-worker), copies the reply back (grow-safe). `cid` is the per-mount id `trans_cb` assigns. |
 | `nix-store.js` | `createNixStore(packages)` — a read-only, content-addressed store VFS for `/nix` (Phase E/N1). Hashes each package's contents (SHA-256 → Nix base32) into a `<hash>-<name>-<ver>` store-path dir; mutations reject EROFS. Built on an in-memory `MemVfs` tree. Registered as `boot.js`'s `nix` 9P export (`opts.nixStore`) and **verified e2e** (nix-wasm `runtime/node/smoke.mjs`: mount at `/nix`, run `cbhello` from its store path, concurrent with `/mnt/yore`). The `pc-init` boot-time `/nix` mount is the remaining polish; OPFS persistence is an N2.5 concern, once substitution writes store paths. |
 
-### Desktop bridge — `js/guest-ctl (protocol.js + vsock.js)` (over AF_VSOCK)
+### Desktop bridge — `sdk/lib/emulator/internal/guest-ctl (protocol.js + vsock.js)` (over AF_VSOCK)
 The `/Ctl` desktop-control bridge (launch app / clipboard / notify) rides
 **AF_VSOCK** — a standard host↔guest socket on the virtio-vsock device (nix-wasm
 #66) — as its **sole transport** (nix-wasm#60 Phase 2). `serveCtlVsock(device,
 seams)` listens on `CTL_PORT` (1024) and binds each guest connection to a tiny
 length-prefixed protocol (`<VERB> <len>\n` + payload; OPEN/NOTIFY/CLIPGET/CLIPSET)
 that runs the injected desktop seams — `openApp`, `openEntry`, the
-`js/clipboard.js` mirror, the `js/notify.js` toast. The guest drives it with the
+`sdk/system/clipboard.js` mirror, the `sdk/system/notify.js` toast. The guest drives it with the
 **`pcctl`** agent (built in nix-wasm, in the channel image): `pcctl open calc`,
 `pcctl clipget`, etc.
 
@@ -567,7 +567,7 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 > driven by `echo … > /mnt/yore/Ctl/open` — is gone, replaced by the vsock path
 > above (mirroring how `trans_cb` was retired only after virtio-9p booted).
 
-### Boot + session — `js/linux/` (thin glue) and `vendor/linux-wasm/runtime/` (engine)
+### Boot + session — `sdk/lib/linux/internal/` (thin glue) and `vendor/linux-wasm/runtime/` (engine)
 
 > **As of 2026-06-18**, the JS engine (boot orchestrator, 9P stack, nix-store/cache
 > wiring, kernel host/worker) lives in `vendor/linux-wasm/runtime/`, synced from
@@ -579,16 +579,16 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 
 | File | Role |
 |---|---|
-| `js/linux/kernel-service.ts` | Thin boot orchestrator for the Yore app. Resolves the selected MMU/NOMMU image, acquires the Linux state lock, materializes that mode's sparse installed disk, chooses only a mode-compatible boot mirror, then calls `bootNixSystem({ stateDisk, vfs, vsock })` from the vendored engine. It reports preparation/install/durable-save/readiness progress to the Linux app, including first-boot export byte counts and the last guest/kernel line while waiting for that copy. It journals incremental saves on dirty/autosave/pagehide/Shut Down once an installed boot mirror exists; first-install seed dirties remain in the live image and become one frame after activation, avoiding a queued 30-second snapshot series and cumulative IndexedDB amplification. It wires `serveCtlVsock` plus `serveGuestFs`, holds the singleton kernel service + tray, and publishes `openConsole()`. |
-| `js/linux/linux-store.ts` | Host-side installed-system store under `/Home/Library/Linux`: independent MMU/NOMMU state metadata and append-only concatenated-CBHD state-disk journals, mode-tagged boot-mirror metadata, reset, and test-injectable VFS I/O. `guestBootExportProgress` stats growing `boot/current` / `generation-N` payloads without reading their bodies. MMU keeps the original `state.json` + `disks/vdb` paths and NOMMU uses `state-nommu.json` + `disks/vdb-nommu`. External journal records are gzip-compressed in 4 MiB pieces and durably committed in bounded batches of up to eight, with byte progress reported after each transaction. `boot/current/manifest.json` resolves to the matching retained `generation-N` blobs, so cold boot and rollback do not duplicate the kernel/initramfs. Journal replay is in-place on the browser-safe 1.75 GiB `SharedArrayBuffer`, avoiding a second full disk copy; incomplete first boots recorded with the former 2 GiB capacity are repaired without shrinking installed disks. |
-| `js/linux/mode.ts` | Persisted MMU/NOMMU preference (`yore.linux.mode`), conservatively defaulting to NOMMU while honoring an explicit saved choice. The tray selector shuts down a running guest before changing it; each new boot snapshots the selected mode. |
-| `js/packages/linux-channel.ts` | Reads the backward-compatible channel pointer. MMU accepts the legacy top-level entry and keeps `linux.iso`; NOMMU requires `variants.nommu` and uses `linux-nommu.iso`. Separate sidecars preserve both modes for offline boot. |
-| `js/linux/guest-fs.js` | The **/Linux mount lifecycle** (issue #472): listens on vsock port **1025** for the guest's `ninepd` (read-only 9P server, nix-wasm) dialing OUT; on connect runs the 9P client handshake and mounts `js/vfs/backends/guest-9p.js` at `/Linux` (removable). Drop/eject/shutdown unmounts; a reconnect replaces the mount. Bun-tested with a fake device looped to the vendored ninep server. |
-| `js/vfs/backends/guest-9p.js` | pc as 9P2000.L **client** — the vendored wire codec used client-direction over a generic stream conn (frame reassembly, tags/fids, chunked walk/read/readdir, symlink-splice resolution for the Nix tree) + the read-only VFS backend (`guest9p:` ids). Pure leaf; bun tests loop it against the vendored ninep server + MemVfs. |
+| `sdk/lib/linux.ts` | Thin boot orchestrator for the Yore app. Resolves the selected MMU/NOMMU image, acquires the Linux state lock, materializes that mode's sparse installed disk, chooses only a mode-compatible boot mirror, then calls `bootNixSystem({ stateDisk, vfs, vsock })` from the vendored engine. It reports preparation/install/durable-save/readiness progress to the Linux app, including first-boot export byte counts and the last guest/kernel line while waiting for that copy. It journals incremental saves on dirty/autosave/pagehide/Shut Down once an installed boot mirror exists; first-install seed dirties remain in the live image and become one frame after activation, avoiding a queued 30-second snapshot series and cumulative IndexedDB amplification. It wires `serveCtlVsock` plus `serveGuestFs`, holds the singleton kernel service + tray, and publishes `openConsole()`. |
+| `sdk/lib/linux/internal/linux-store.ts` | Host-side installed-system store under `/Home/Library/Linux`: independent MMU/NOMMU state metadata and append-only concatenated-CBHD state-disk journals, mode-tagged boot-mirror metadata, reset, and test-injectable VFS I/O. `guestBootExportProgress` stats growing `boot/current` / `generation-N` payloads without reading their bodies. MMU keeps the original `state.json` + `disks/vdb` paths and NOMMU uses `state-nommu.json` + `disks/vdb-nommu`. External journal records are gzip-compressed in 4 MiB pieces and durably committed in bounded batches of up to eight, with byte progress reported after each transaction. `boot/current/manifest.json` resolves to the matching retained `generation-N` blobs, so cold boot and rollback do not duplicate the kernel/initramfs. Journal replay is in-place on the browser-safe 1.75 GiB `SharedArrayBuffer`, avoiding a second full disk copy; incomplete first boots recorded with the former 2 GiB capacity are repaired without shrinking installed disks. |
+| `sdk/lib/linux/internal/mode.ts` | Persisted MMU/NOMMU preference (`yore.linux.mode`), conservatively defaulting to NOMMU while honoring an explicit saved choice. The tray selector shuts down a running guest before changing it; each new boot snapshots the selected mode. |
+| `sdk/system/packages/internal/linux-channel.ts` | Reads the backward-compatible channel pointer. MMU accepts the legacy top-level entry and keeps `linux.iso`; NOMMU requires `variants.nommu` and uses `linux-nommu.iso`. Separate sidecars preserve both modes for offline boot. |
+| `sdk/lib/linux/internal/guest-fs.js` | The **/Linux mount lifecycle** (issue #472): listens on vsock port **1025** for the guest's `ninepd` (read-only 9P server, nix-wasm) dialing OUT; on connect runs the 9P client handshake and mounts `sdk/system/files/internal/backends/guest-9p.js` at `/Linux` (removable). Drop/eject/shutdown unmounts; a reconnect replaces the mount. Bun-tested with a fake device looped to the vendored ninep server. |
+| `sdk/system/files/internal/backends/guest-9p.js` | pc as 9P2000.L **client** — the vendored wire codec used client-direction over a generic stream conn (frame reassembly, tags/fids, chunked walk/read/readdir, symlink-splice resolution for the Nix tree) + the read-only VFS backend (`guest9p:` ids). Pure leaf; bun tests loop it against the vendored ninep server + MemVfs. |
 | `vendor/linux-wasm/runtime/ninep/server.js` | pc as 9P2000.L **server** for `/mnt/yore`. Sequential guest writes use one VFS `openWrite()` stream per fid and close it on `Tclunk`, avoiding whole-file read/modify/write amplification for boot artifacts and other large files; seek/random writes retain the compatible fallback. Synced from nix-wasm. |
 | `vendor/linux-wasm/runtime/boot.js` | Creates the host 9P exports at stock Linux virtio-9P's exact 500 KiB `msize` ceiling, avoiding a misleading oversized negotiation that the guest would clamp. Synced from nix-wasm. |
-| `js/linux/desktop-entries.js` | Pure freedesktop `.desktop` parsing (bun-tested leaf): `parseDesktopEntry` / `execToCommand` (field-code stripping) / `collectApplications` / `menuCategoryFor` + `groupApplications` (`Categories=` → classic GNOME/KDE menu folders). Feeds the tray menu's live Applications submenu off `/Linux/run/current-system/sw/share/applications`. |
-| `js/guest-ctl (protocol.js + vsock.js)` | pc's `/Ctl` desktop-control bridge over AF_VSOCK — `serveCtlVsock(device, seams)` runs the open/clipboard/notify seams over the guest's vsock stream (the guest agent is `pcctl`). Owned by pc (not by the engine). |
+| `sdk/lib/linux/internal/desktop-entries.js` | Pure freedesktop `.desktop` parsing (bun-tested leaf): `parseDesktopEntry` / `execToCommand` (field-code stripping) / `collectApplications` / `menuCategoryFor` + `groupApplications` (`Categories=` → classic GNOME/KDE menu folders). Feeds the tray menu's live Applications submenu off `/Linux/run/current-system/sw/share/applications`. |
+| `sdk/lib/emulator/internal/guest-ctl (protocol.js + vsock.js)` | pc's `/Ctl` desktop-control bridge over AF_VSOCK — `serveCtlVsock(device, seams)` runs the open/clipboard/notify seams over the guest's vsock stream (the guest agent is `pcctl`). Owned by pc (not by the engine). |
 
 The engine files (previously `js/linux/boot.js`, `js/linux/session.js`, and the
 whole `js/linux/ninep/` tree) now live in `vendor/linux-wasm/runtime/`:
@@ -599,7 +599,7 @@ whole `js/linux/ninep/` tree) now live in `vendor/linux-wasm/runtime/`:
 | `vendor/linux-wasm/runtime/boot.js` | `bootLinux({ vfs, onData })` — compiles `vmlinux.wasm`, loads the initramfs, creates the ring, runs the 9P server on this thread, and spawns the kernel host with the ring wired in. Returns `{ write, onData (via opts), kill }`. |
 | `vendor/linux-wasm/runtime/session.js` | `makeConsoleSession(con, { onKill })` — adapts one `boot.js` console to the V1 `TerminalSession` seam (`{ write, onData, resize, kill, hangup }`). `kill()` detaches every `onData` subscription **before** running `onKill`. `hangup(text?)` is the server-side close. `resize()` propagates the winsize to the guest tty via the virtio-console `VIRTIO_CONSOLE_F_SIZE` config-change interrupt (nix-wasm#83 follow-up; `__hvc_resize` was retired with `hvc_wasm`). |
 
-### The app — `js/apps/linux/`
+### The app — `apps/linux/`
 `manifest.js` registers **Linux** (`px-terminal`, category `tool`). `index.js`
 IS the kernel service and owns **no windows**: it holds the singleton
 `createKernelService` + tray icon (which keeps the registry record alive), and
@@ -724,7 +724,7 @@ What pc adds on top of upstream:
   kernel (main-thread orchestrator + one Web Worker per task), **adapted from
   linux-wasm's GPL `runtime/`**. pc's additions (marked in-file) thread the SAB
   9P ring into each task worker. `kernel-host.js` loads workers via
-  `js/make-worker.js`'s `createModuleWorker` (a Blob shim) so module workers
+  `sdk/platform/make-worker.js`'s `createModuleWorker` (a Blob shim) so module workers
   survive `coi-serviceworker` on GitHub Pages.
 
 **Pinned provenance** (tracked in the [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo, which builds these artifacts and owns the JS runtime engine in its `runtime/` package):
@@ -766,7 +766,7 @@ once nix-wasm took over the build.)
   VFS-backed server, the ring + transport loop (incl. a real cross-thread futex
   round-trip in a Worker), `host-call` marshalling, and the `/Ctl` bridge protocol.
   The engine's unit tests (`ninep/*.test.js` etc.) now live in the nix-wasm repo's
-  `runtime/` package; pc keeps `js/guest-ctl/protocol.test.js` (the /Ctl-over-vsock
+  `runtime/` package; pc keeps `sdk/lib/emulator/internal/guest-ctl/protocol.test.js` (the /Ctl-over-vsock
   framing + seam dispatch — guest→host→guest round-trip with a fake VsockConnection).
   (The retired 9P `/Ctl` tests — `ctl-bridge.test.js`, `ctl-mount.test.js`,
   `ctl-device.test.js` — were deleted with the device.)
@@ -776,10 +776,10 @@ once nix-wasm took over the build.)
   `/mnt/yore`, and fails unless real files come back over 9P. The `runtime/web/`
   browser demo pages boot over a seeded `MemVfs` or the real VFS.
 - **nix-wasm `runtime/node/smoke.mjs` is the cheap default loop** — one
-  kernel boot (over the real `js/vfs`), then mount + read + write/append + `ls`
+  kernel boot (over the real `sdk/system/files/internal`), then mount + read + write/append + `ls`
   assertions in sequence, instead of paying a 30–60s boot per test. It caught
   the multi-export regression where the 9P server's `{vfs,root}` duck-typing
-  mistook the `js/vfs` module namespace (which exports a `vfs` aggregate) for a
+  mistook the `sdk/system/files/internal` module namespace (which exports a `vfs` aggregate) for a
   wrapper and silently served a backend without `readBlob` — every `Tread` came
   back empty (`cat: ENODATA`, appends zero-filled). Fixed in
   `ninep/server.js` `addExport` + locked by a `server.test.js` regression test.
@@ -803,7 +803,7 @@ once nix-wasm took over the build.)
   `wall` on console 0 asserts the broadcast lands on consoles 1 AND 2. (The
   message goes through a file — `wall /tmp/m` — because `echo … | wall` is a
   pipe-of-a-builtin, which the NOMMU fork wall forbids.)
-- **/Ctl verified** — `js/guest-ctl/protocol.test.js` locks the framing + seam
+- **/Ctl verified** — `sdk/lib/emulator/internal/guest-ctl/protocol.test.js` locks the framing + seam
   dispatch headless; nix-wasm's `vsock-ctl-smoke.mjs` proves the guest→host→guest
   round-trip end to end (guest `pcctl` → host listener). In the live desktop,
   `pcctl open calc` opens Calc and `pcctl notify …` pops a toast. (The 9P-era
@@ -949,7 +949,7 @@ the toolchain.
 ### Polish & smaller follow-ups
 **Done** (all verified headless):
 - [x] **Clipboard end-to-end** — `pcctl clipget` reads YoreOS clipboard and
-  `pcctl clipset <text>` sets it, both via the real `js/clipboard.js`
+  `pcctl clipset <text>` sets it, both via the real `sdk/system/clipboard.js`
   `getClipboardText` mirror. The mirror reflects
   pc-side copies (`copyText` + selection), **not** arbitrary OS-clipboard content
   (browsers can't read it synchronously) — that bound is by design.

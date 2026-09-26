@@ -8,11 +8,11 @@
 // signature check fail.
 //
 // (Phase 0 still uses this mesh envelope + Schnorr. Phase 2+ replaces
-// the wire with NIP-01 via js/nostr/ — this leaf stays for unit tests
+// the wire with NIP-01 via sdk/system/nostr/internal/ — this leaf stays for unit tests
 // until that cutover deletes the mesh path.)
 
-import { ChirpEvent } from "../apps/chirp/store.js";
-import { bytesToHex, hexToBytes, signBytes, verifyBytes } from "../identity.ts";
+import { ChirpEvent } from "../../apps/chirp/store.js";
+import { bytesToHex, hexToBytes, signBytes, verifyBytes } from "../../sdk/system/identity.ts";
 
 export const ROOM = "yore-feed";
 export const APP_ID = "yore-chirp";

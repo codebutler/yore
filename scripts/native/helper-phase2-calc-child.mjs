@@ -5,9 +5,9 @@ import { createRequire } from "node:module";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
-import { Engine } from "../../js/apps/calc/engine.ts";
-import { CALC_FRAME_OPTIONS, mountCalc } from "../../js/apps/calc/view.ts";
-import { Window } from "../../sdk/gui/widgets/window.ts";
+import { Engine } from "../../apps/calc/engine.ts";
+import { CALC_FRAME_OPTIONS, mountCalc } from "../../apps/calc/view.ts";
+import { Window } from "../../sdk/gui/internal/widgets/window.ts";
 import {
   CORE_FONT_ASSETS,
   CORE_FONT_FACES,
@@ -514,7 +514,7 @@ async function writeEvidence(extra = {}) {
       surface: "BGRA_8888/Premul/SRGB raster-direct",
     },
     calculator: {
-      mount: "js/apps/calc/view.ts mountCalc (unchanged production tree)",
+      mount: "apps/calc/view.ts mountCalc (unchanged production tree)",
       buttonCount,
       display: engine?.display.get() ?? null,
       fontRoles: ["ui", "mono", "display"],

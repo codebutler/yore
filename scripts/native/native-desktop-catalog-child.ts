@@ -24,19 +24,19 @@ import {
   type NativeGeometryBinding,
   type NativeInputBatch,
 } from "../../sdk/platform/native/native-desktop-value-adapter.ts";
-import { APPS } from "../../js/app-catalog.ts";
-import type { AppRuntimeScheduling } from "../../js/app-runtime.ts";
-import { createDesktopAppRuntime } from "../../js/desktop-runtime-composition.ts";
-import { installSemanticDocumentPolicy } from "../../js/document-policy.ts";
+import { APPS } from "../../sdk/system/apps/internal/app-catalog.ts";
+import type { AppRuntimeScheduling } from "../../sdk/system/apps/internal/app-runtime.ts";
+import { createDesktopAppRuntime } from "../../sdk/system/apps/internal/desktop-runtime-composition.ts";
+import { installSemanticDocumentPolicy } from "../../sdk/system/documents/internal/document-policy.ts";
 import {
   createSemanticWindowMounts,
   environmentDesktopWindowComposition,
   type SemanticWindowMounts,
-} from "../../js/semantic-window-mounts.ts";
-import type { WindowClosedSettlement } from "../../js/window-close-events.ts";
-import { DesktopInputRouter } from "../../js/window-manager/desktop-input-router.ts";
-import { DesktopWindowSystem } from "../../js/window-manager/desktop-window-system.ts";
-import type { AppVfs } from "../../js/vfs/vfs-instance.ts";
+} from "../../sdk/system/windows/internal/semantic-window-mounts.ts";
+import type { WindowClosedSettlement } from "../../sdk/system/windows/internal/window-close-events.ts";
+import { DesktopInputRouter } from "../../sdk/system/windows/internal/desktop-input-router.ts";
+import { DesktopWindowSystem } from "../../sdk/system/windows/internal/desktop-window-system.ts";
+import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 import {
   NativeDesktopFramePublisher,
   type NativeDesktopFrameIdentity,

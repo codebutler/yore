@@ -7,7 +7,7 @@ const BASE = process.argv[2] || "http://localhost:8127";
 const FIX = process.argv[3] || "/test-fixtures/atlas-1992-ct.iso";
 const OUT = process.argv[4] || "/tmp/atlas-shots/atlas-1992.png";
 const EDITION = process.argv[5] || "atlas-1992";
-// Mirrors EDITIONS in js/apps/atlas/data-source.js + registry isoName/volumeName.
+// Mirrors EDITIONS in apps/atlas/data-source.js + registry isoName/volumeName.
 const LABELS = {
   "atlas-1992": "1992 Edition",
   "atlas-2000": "2000 Edition",
@@ -30,7 +30,7 @@ await page.evaluate(() => {
       : o(u, x);
 });
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("atlas");
 });
 const win = page.locator('.yore-window[app="atlas"]');
@@ -42,10 +42,10 @@ await page.waitForTimeout(900);
 // menu's entry mounts it offline (the channel fetch fails fast via the shim).
 const info = await page.evaluate(
   async ({ base, fix, edition, label }) => {
-    const { installCore } = await import("/js/packages/install.ts");
-    const { verifyBytes, sha256Hex } = await import("/js/packages/verify.ts");
-    const vfs = await import("/js/vfs/index.ts");
-    const { mountIso, ejectIso } = await import("/js/vfs/iso-mount.ts");
+    const { installCore } = await import("/sdk/system/packages.ts");
+    const { verifyBytes, sha256Hex } = await import("/sdk/system/packages/internal/verify.ts");
+    const vfs = await import("/sdk/system/files.ts");
+    const { mountIso, ejectIso } = await import("/sdk/system/files/internal/iso-mount.ts");
     const buf = new Uint8Array(await (await fetch(base + fix)).arrayBuffer());
     const entry = {
       pkgId: edition,

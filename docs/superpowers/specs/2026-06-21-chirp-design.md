@@ -8,7 +8,7 @@ events, and peer “be a relay” are no longer the plan.
 **App id:** `chirp` · **Scheme:** `chirp:` · **Category:** `internet`
 
 A Twitter-like microblog built on pc's existing P2P stack. Your desktop hosts
-your own feed: identity is your `js/identity.js` keypair, and every post is a
+your own feed: identity is your `sdk/system/identity.js` keypair, and every post is a
 signed event keyed by your pubkey (the Nostr data model, reusing pc's crypto).
 Two feeds — a global **Firehose** and a **Following** filter — plus replies,
 likes, reposts/quotes, @-mentions, images, hashtags, notifications with a tray
@@ -30,10 +30,10 @@ broadcast for "now" + self-hosted fetch for "history + catch-up." An always-on
 
 ## 2. Architecture spine
 
-- **App:** `js/apps/chirp/` — `index.js` (factory `create()`), `manifest.js`,
+- **App:** `apps/chirp/` — `index.js` (factory `create()`), `manifest.js`,
   `template.html`, `style.css`. Single cached **singleton** yore-window.
 - **Service (hoisted, importable):** `js/chirp/` — own Trystero room, protocol,
-  storage, lists, media. Mirrors how `js/net-web/`, `js/net-fs/`, and `js/buzz/`
+  storage, lists, media. Mirrors how `sdk/system/web/internal/`, `sdk/system/neighbors/internal/`, and `sdk/net/chat/internal/`
   are independent services sharing the one Trystero singleton ("same singleton,
   separate room"). No cross-app imports; cross-app launch (e.g. open a profile)
   goes through `loadAppModule` / `chirp:` scheme dispatch.
@@ -85,7 +85,7 @@ One signed envelope, discriminated by `kind` (Nostr-style):
 { id, kind, author, ts, sig, ...body }
 
   author : poster's Ed25519 pubkey (hex)
-  ts     : wall-clock from js/time.js now()
+  ts     : wall-clock from sdk/std/time.js now()
   id     : hash of the canonical body (stable, content-addressed)
   sig    : Ed25519 signature over the canonical body → tamper-evident
            as events propagate hand-to-hand
@@ -127,7 +127,7 @@ kind "like"   → { target: id }
 Single yore-window, `yore-tabs`: **Firehose · Following · Notifications · Profile**.
 All chrome follows pc conventions: SVG `px-*` glyphs only (no emoji/text
 glyphs), `.is-selected` for selection, theme tokens for color, VT323 inherited,
-`js/time.js` for relative times, `:host([mobile])` for mobile. Window mounts via
+`sdk/std/time.js` for relative times, `:host([mobile])` for mobile. Window mounts via
 `mountWindow` with explicit `width`/`height` and `styles: [importCss(...)]`
 (shadow-isolated; body queried through `root`).
 
@@ -148,7 +148,7 @@ glyphs), `.is-selected` for selection, theme tokens for color, VT323 inherited,
 
 ## 7. Tray icon & notifications
 
-- A **Chirp tray icon** (`js/taskbar/tray.js`) badges / flashes on a new
+- A **Chirp tray icon** (`shell/taskbar/tray.js`) badges / flashes on a new
   inbound notification while the window is hidden or backgrounded; click opens
   Chirp on the Notifications tab.
 - Tray icon is **app-owned** — it keeps Chirp "running" per the app model and is
@@ -198,7 +198,7 @@ js/chirp/                  service (hoisted, importable; leaf where possible)
   store.js      durable events + media blobs + bounded seen-cache (IndexedDB)
   lists.js      follows.json + blocks.json read/write + filters
   media.js      downscale/recompress, content hash, chunked fetch/serve
-js/apps/chirp/
+apps/chirp/
   index.js      factory create() → { show, hide, isVisible, onQuit, openFile? }
   manifest.js   label "Chirp", kind "app", category "internet", icon px-<bird>
   template.html

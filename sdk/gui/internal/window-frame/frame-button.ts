@@ -5,7 +5,7 @@ import {
   mixColor,
   rgbColor,
   Widget,
-} from "../../widgets/widget.ts";
+} from "../widgets/widget.ts";
 import type { WidgetKind } from "../../../platform/renderer/types.ts";
 
 type WinButtonKind = "close" | "min" | "max" | "collapse";

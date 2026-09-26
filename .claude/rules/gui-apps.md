@@ -27,8 +27,8 @@ sdk/gui/reactive.ts     ← the seam: signal/computed/effect + owner tree
 sdk/gui/toolkit.ts      ← widget classes + reactive bindings (no browser API)
 sdk/platform/renderer/ ← private DOM/native realization
 sdk/gui/view.ts         ← mountView + cx (views are FUNCTIONS)
-js/gui-app.ts           ← the one bridge to pc's yore-window machinery
-js/apps/<name>/         ← your app: index.ts (lifecycle) + view.ts (UI)
+sdk/system/windows/toolkit-app.ts           ← the one bridge to pc's yore-window machinery
+apps/<name>/         ← your app: index.ts (lifecycle) + view.ts (UI)
 ```
 
 Three code kinds, one rule each:
@@ -43,7 +43,7 @@ Three code kinds, one rule each:
 ## File layout & registration
 
 ```
-js/apps/<name>/
+apps/<name>/
   manifest.ts   — module: () => import("./index.ts")   (no styles/template keys)
   index.ts      — lifecycle-only: create() → toolkitApp(opts, build, hooks)
   view.ts       — the UI: <name>View(cx) setup fn + build<Name>View(window)
@@ -56,7 +56,7 @@ js/apps/<name>/
   fluent methods resolved to inline style; pseudo-states are JS-composed
   refinements (`.hover(s => s.bg(...))`), not CSS rules.
 - **Every app file is covered automatically.** `tsconfig.nodom.json` includes
-  all `js/apps/**/*.ts(x)` and `scripts/check-app-nodom.mjs` permits no driver
+  all `apps/**/*.ts(x)` and `scripts/check-app-nodom.mjs` permits no driver
   exceptions. `tsconfig.drivers.json` is deleted. If app code needs a native
   implementation, add a typed capability contract and put its realization in
   `sdk/platform/renderer/` or `sdk/platform/vendors/`.
@@ -70,7 +70,7 @@ HTMLElement — using it fails the gate). What you use instead:
 
 - **Body content** → NAMED widgets only. App code never passes a tag name —
   `new Widget("span")` / `new Widget("yore-sidebar-item")` are banned in
-  `js/apps/**/*.ts` (the toolkit-purity gate, `scripts/check-toolkit-purity.mjs`,
+  `apps/**/*.ts` (the toolkit-purity gate, `scripts/check-toolkit-purity.mjs`,
   wired into `bun run typecheck`). Generic containers are `Box` (div) and
   `Span` (inline); text semantics are `Para`/`Paragraph`, `Heading(level)`, `Bold`,
   `InlineCode`, `CodeBlock`, `Article`; forms are `Form`/`Fieldset`/`Legend`/
@@ -83,7 +83,7 @@ HTMLElement — using it fails the gate). What you use instead:
   `inText`), `activate`, geometry commands, and typed frame events. Apps never
   receive a frame host or renderer handle.
 - **Popups/menus/dialogs** → `sdk/gui/menu.ts` (`openMenu`/`openContextMenu`)
-  / `js/dialog.js` as usual; anchor from the `ClickInfo` bounds the event
+  / `sdk/system/dialog.js` as usual; anchor from the `ClickInfo` bounds the event
   carries (`onClick((e) => openMenu({ x: e.left, y: e.bottom, … }))`) — never
   from a held element.
 - **Canvas/graphics** → `Canvas`/`VectorCanvas` closed value APIs. Apps submit
@@ -264,7 +264,7 @@ unwound into stores — the audit that closed it is the reference for what
   (folder-view.js's glyph+name vs. a future consumer's own shape). The
   free-positioned desktop is NOT a consumer — its icons sit at arbitrary x/y,
   not inside a grid container, so it stays on icon-tile.js's exported `wire*`
-  helpers directly. `js/folder-view.js`'s icon mode is the reference
+  helpers directly. `shell/file-manager/folder-view.js`'s icon mode is the reference
   consumer, shared by Filer and the file picker),
   `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
   scrolling single-select list — cards), `HtmlDocument`/`HtmlView` (an in-process own-content
@@ -303,8 +303,8 @@ unwound into stores — the audit that closed it is the reference for what
   — archiver's Open/Extract/View/Up strip + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,
   lazy-loaded), `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
-  the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
-  `textFieldDialog` (js/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**
+  the `onWindowClose`/`mountToolkitWindow` seams (sdk/system/windows/toolkit-app.ts) and
+  `textFieldDialog` (sdk/system/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**
   `Surface` (fixed body-mounted host — z-bands per the yore-window scheme,
   `raise()`, `dismissOn({outside, escape})`), `openPopover({anchor, content,
   placement?, matchWidth?})` (anchored, edge-flipped, shadow-sealed content
@@ -342,7 +342,7 @@ unwound into stores — the audit that closed it is the reference for what
   Overlay chrome (hearts' pass button/score/match-over) mounts via `.child()`
   positioned absolutely in board coordinates and survives `setPiles`
   rebuilds. Solitaire's four variants + hearts are the consumers (pure rule
-  modules in `js/apps/…`); `js/card-engine/` keeps only the pure half
+  modules in `apps/…`); `sdk/lib/cards/` keeps only the pure half
   (deck/history/persist/sfx).
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
@@ -358,7 +358,7 @@ unwound into stores — the audit that closed it is the reference for what
   exists so a widget's OWN implementation can adopt the one CSS-only thing
   inline styles can't express — `@keyframes`, pseudo-elements, rules keyed on
   a DOM-owning class toggle (`SplitView`'s `.yore-split-divider:hover`,
-  `Throbber`'s spin keyframes). App code (`js/apps/**/*.ts`) must not define
+  `Throbber`'s spin keyframes). App code (`apps/**/*.ts`) must not define
   its own CSS string and call `.rootCss()` directly — that's the classic
   per-app stylesheet creeping back in through a side door. If a feature needs
   a keyframe animation or a hover-driven pseudo-selector, add a widget method
@@ -396,7 +396,7 @@ unwound into stores — the audit that closed it is the reference for what
 
 ## Lifecycle
 
-`toolkitApp(opts, build, hooks)` in `js/gui-app.ts` is the only mount path:
+`toolkitApp(opts, build, hooks)` in `sdk/system/windows/toolkit-app.ts` is the only mount path:
 - opts: `app`, `title`, `singleton`, `width`/`height` (+ min), `minimized`,
   `hideOnClose` (tray-resident apps), `noResize`/`noMaximize`.
 - hooks: `onShow` (load data, focus, unpark), `onHide` (park heavy UI),
@@ -492,7 +492,7 @@ worked examples; every rule below cost a byte-diff to learn.
 
 Text, Page, Sheet, Brush, and Burst share ONE shape on the toolkit — a
 DOM-free `index.ts` lifecycle over the shared document-window machinery and a
-`view.ts` that builds the chrome from widgets/capabilities. **`js/apps/text/`
+`view.ts` that builds the chrome from widgets/capabilities. **`apps/text/`
 is the reference**; a new editor mirrors its lifecycle, while choosing the
 appropriate semantic editor capability for its body.
 

@@ -1,7 +1,7 @@
 // js/beacon/feed-store.js
 // Beacon's feed data model — DOM-free filtering/counting/discovery over the
 // reader's known-events cache, plus the backfill orchestration that keeps a
-// followed feed's timeline caught up. Extracted out of js/apps/beacon/view.ts
+// followed feed's timeline caught up. Extracted out of apps/beacon/view.ts
 // (issue #438 W3 "views are UI-only" cleanup): view.ts still owns the mutable
 // `knownEvents` Map/`backfilled` Set (they're wired tightly to the network
 // callbacks + dataTick bump), but every question asked of that cache — "what

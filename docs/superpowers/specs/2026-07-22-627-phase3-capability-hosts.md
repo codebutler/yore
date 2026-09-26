@@ -78,7 +78,7 @@ detail over Phase 3–6.
 
 ## 2. CanvasStack host — the toy-shell seam (unblocks the 7 toy games + wallpapers)
 
-`ToyHost` v2 goes DOM-free. `js/lib/toy-shell.ts` stays a PROGRAM-layer frame
+`ToyHost` v2 goes DOM-free. `sdk/lib/toy-shell.ts` stays a PROGRAM-layer frame
 (it composes; it is not platform) but its hand-outs become opaque:
 
 ```ts

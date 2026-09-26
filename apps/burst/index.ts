@@ -1,0 +1,437 @@
+// Burst — vector + bitmap graphics studio (Fireworks-inspired), on the sdk/gui
+// toolkit. One window per open `burst` file, keyed by VFS inode (survives
+// renames via followById). This file is the DOM-free lifecycle (the no-DOM
+// gate): every app window is the semantic `Window` object returned by the
+// toolkit mount API. The controller uses only its typed window operations —
+// never a real DOM type, same posture as text/paint/slide. The
+// tool toolbox / symbol banner / statusbar window (view.ts), vector canvas,
+// and Properties/Layers rail (panels.ts) are toolkit widgets. The controller
+// exchanges only scene values and semantic events with the vector canvas.
+// Pure data + geometry is model.js; serialize.js/boolean.js/share.js stay
+// .js. Vector export is a capability of the renderer-owned canvas.
+// Mirrors the document-editor spine (see .claude/rules/gui-apps.md §
+// "Porting a file-backed document editor").
+
+import {
+  stat as vfsStat,
+  write as vfsWrite,
+  mkdir as vfsMkdir,
+  isWritablePath,
+  vfs as browserVfs,
+} from "../../sdk/system/files.ts";
+import { followById } from "../../sdk/system/files/follow.ts";
+import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
+import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
+import { mountToolkitInstanceWindow, mountToolkitWindow, onAppWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
+import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
+import { buildBurstView, type BurstViewHandle, type BurstViewOpts } from "./view.ts";
+import {
+  createBurstDriver,
+  type BurstEntry,
+  type BurstWin,
+  type BurstShareModule,
+  type BurstDoc,
+  burstWindowInstanceKey,
+} from "./burst-window.ts";
+import type { BurstShareStatus, BurstShareEntry } from "./share.ts";
+import type * as Share from "./share.ts";
+import { getWindowInstance, setWindowInstance } from "../../sdk/system/windows/internal/window-instance.ts";
+import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/internal/window-policy-state.ts";
+import type { DocumentCfg } from "../../sdk/system/documents.ts";
+
+// burst-window.ts's `BurstShareModule`/`BurstEntry` and share.ts's own
+// module-namespace/`BurstShareEntry` are each narrower, independently-typed
+// views of the same runtime objects (one per owning module's needs) — cast
+// at this seam, same posture as panels.ts's asModelArg family.
+function asShareEntry(entry: BurstEntry): BurstShareEntry {
+  return entry as unknown as BurstShareEntry;
+}
+function asShareModule(mod: typeof Share): BurstShareModule {
+  return mod as unknown as BurstShareModule;
+}
+
+async function ensureParentFolders(path: string): Promise<void> {
+  const parts = path.split("/").slice(1, -1);
+  let cur = "";
+  for (const seg of parts) {
+    cur += "/" + seg;
+    if (cur === "/Home") continue;
+    try {
+      await vfsMkdir(cur);
+    } catch (err) {
+      const code = (err as { code?: string } | undefined)?.code;
+      if (code !== "EEXIST" && code !== "EISDIR") throw err;
+    }
+  }
+}
+
+function liveBursts(): BurstWin[] {
+  return getAllInstanceWindows("burst");
+}
+function isWinVisible(win: BurstWin): boolean {
+  return !win.isMinimized() && !win.isClosed();
+}
+
+function pathLabel(path: string): string {
+  const base = path.slice(path.lastIndexOf("/") + 1);
+  return base.replace(/\.[^.]+$/, "") || "Burst";
+}
+
+function newEntry(path: string | null, win: BurstWin, view: BurstViewHandle): BurstEntry {
+  return {
+    win,
+    view,
+    driver: null,
+    path,
+    id: null,
+    // Populated by the driver's loadDoc before any use (type-only cast).
+    doc: null as unknown as BurstDoc,
+    panels: null,
+    tool: "select",
+    snap: true,
+    selectedId: null,
+    selectedIds: new Set(),
+    activeLayerId: null,
+    saveTimer: null,
+    history: null,
+    unfollow: null,
+    drag: null,
+    marquee: null,
+    pen: null,
+    editing: null,
+    symbolEdit: null,
+    share: null,
+    shareMod: null,
+    shareInfo: null,
+    readOnly: false,
+    isPeer: false,
+    serializeDoc: null,
+  };
+}
+
+// Bind the controller to the view's vector canvas and rail, then load the
+// document and initialize panels/history.
+function attachDriver(entry: BurstEntry): Promise<void> {
+  entry.driver = createBurstDriver({ canvas: entry.view.canvas, rail: entry.view.railHost }, entry);
+  return entry.driver.ready;
+}
+
+export function create() {
+  const burstDocumentCfg: DocumentCfg = {
+    type: "burst",
+    appLabel: "Burst",
+    fileIcon: "px-shapes",
+    folderIcon: "px-zap",
+    draftBody: { type: "burst", creator: "burst", body: "" },
+    open: (p: string) => show(p),
+    exporter: {
+      formats: ["png", "svg"],
+      async build(win: BurstWin, format: string) {
+        const entry = getWindowInstance(win, burstWindowInstanceKey);
+        if (!entry?.driver?.getDoc()) return null;
+        return format === "png"
+          ? entry.view.canvas.exportPng({ scale: 2 })
+          : entry.view.canvas.exportSvg();
+      },
+    },
+    extraMenuItems: (win: BurstWin) => {
+      const entry = getWindowInstance(win, burstWindowInstanceKey);
+      return [
+        { separator: true },
+        {
+          label: entry?.share ? "Stop YoreLink" : "YoreLink…",
+          action: () => entry && onShareClick(entry),
+        },
+      ];
+    },
+  };
+
+  // The sharing module is lazy — the network stack stays offline until Collab.
+  let _share: typeof Share | null = null;
+  async function shareModule(): Promise<typeof Share> {
+    if (!_share) _share = await import("./share.ts");
+    return _share;
+  }
+
+  // The view's callbacks resolve the entry lazily off a holder (the driver
+  // doesn't exist yet when the view is built), then dispatch to the driver.
+  function burstViewOpts(getEntry: () => BurstEntry | undefined): BurstViewOpts {
+    return {
+      onToolPick: (t) => getEntry()?.driver?.pickTool(t),
+      onSnapToggle: () => getEntry()?.driver?.toggleSnap(),
+      onPlace: () => getEntry()?.driver?.placeImage(),
+      onExitSymbol: () => getEntry()?.driver?.exitSymbolEdit(),
+      onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
+    };
+  }
+
+  // ── Collab ────────────────────────────────────────────────────────────────
+  async function onShareClick(entry: BurstEntry): Promise<void> {
+    if (entry.share) {
+      (await shareModule()).stopSharing(asShareEntry(entry));
+      return;
+    }
+    const mod = await shareModule();
+    entry.shareMod = asShareModule(mod);
+    const link = await mod.startHost(asShareEntry(entry), {
+      onStatus: (s: BurstShareStatus) => onShareStatus(entry, s),
+      onStop: () => onShareStop(entry),
+    });
+    if (link) {
+      entry.shareInfo = makeShareInfo({
+        app: "burst",
+        role: "host",
+        link,
+        parentWin: entry.win,
+        onStop: () => entry.shareMod?.stopSharing(entry),
+      });
+      entry.shareInfo.open();
+    }
+  }
+
+  // Forward the WHOLE status payload to the chip + info dialog — never
+  // destructure-and-rebuild (drops hostDocName/participants).
+  function onShareStatus(entry: BurstEntry, s: BurstShareStatus): void {
+    entry.view.setShareStatus(s);
+    entry.shareInfo?.update(s);
+    if (s.role !== "peer") return;
+    // Peer windows have no file — title them with the host's document name.
+    if (s.hostDocName) entry.win.title(s.hostDocName);
+  }
+
+  function onShareStop(entry: BurstEntry): void {
+    entry.shareMod = null;
+    entry.view.clearShareStatus();
+    try {
+      entry.shareInfo?.close();
+    } catch {
+      /* ignore */
+    }
+    entry.shareInfo = null;
+    if (entry.isPeer) {
+      try {
+        entry.win.setVisibility(false);
+      } catch {
+        /* ignore */
+      }
+      hideWindowGroup(entry.win);
+    }
+  }
+
+  // Peer flow: join an existing session in a fresh transient, read-only window
+  // (no file, no document cfg) so the user's own files are never touched.
+  async function mountPeerWindow(descriptor: {
+    roomId: string;
+    secret: string;
+    hostPubkey: string;
+  }): Promise<void> {
+    bindLifecycleListeners();
+    let entryRef: BurstEntry | undefined;
+    const { win, value } = await mountToolkitWindow(
+      {
+        app: "burst",
+        title: "burst-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
+        label: "Connecting…",
+        minimized: true,
+        minWidth: 420,
+        minHeight: 300,
+        width: 760,
+        height: 560,
+        isolated: true,
+      },
+      (window) =>
+        buildBurstView(
+          window,
+          burstViewOpts(() => entryRef),
+        ),
+    );
+    const view = value as BurstViewHandle;
+    const entry = newEntry(null, win, view);
+    entry.isPeer = true;
+    entry.readOnly = true;
+    setWindowInstance(win, burstWindowInstanceKey, entry);
+    entryRef = entry;
+    entry.ready = attachDriver(entry)
+      .then(async () => {
+        const mod = await shareModule();
+        entry.shareMod = asShareModule(mod);
+        entry.shareInfo = makeShareInfo({
+          app: "burst",
+          role: "peer",
+          parentWin: entry.win,
+          link: buildJoinUrl({
+            scheme: "burst",
+            secret: descriptor.secret,
+            hostPubkey: descriptor.hostPubkey,
+          }),
+          onStop: () => entry.shareMod?.stopSharing(entry),
+        });
+        await mod.startPeer(asShareEntry(entry), descriptor, {
+          onStatus: (s: BurstShareStatus) => onShareStatus(entry, s),
+          onStop: () => onShareStop(entry),
+          onDoc: (docStr: string) => entry.driver?.applyRemoteDoc(docStr),
+        });
+      })
+      .catch((e) => console.error("[burst] peer join failed:", e));
+    showWindowGroup(win);
+  }
+
+  async function openUrl(url: unknown): Promise<void> {
+    if (!(url instanceof URL)) return;
+    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
+    const params = parseJoinParams(url);
+    if (!params) return;
+    const roomId = await roomIdForSecret(params.secret);
+    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+  }
+
+  // ── Lifecycle ─────────────────────────────────────────────────────────────
+  let beforeCloseUnsub: (() => void) | null = null;
+  let unbindPageHide: (() => void) | null = null;
+
+  function bindLifecycleListeners(): void {
+    if (beforeCloseUnsub) return;
+    beforeCloseUnsub = onAppWindowClose("burst", (win) => {
+      const entry = getWindowInstance(win, burstWindowInstanceKey);
+      if (!entry) return;
+      if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
+      entry.driver?.flushSave();
+      entry.unfollow?.();
+      if (entry.saveTimer) {
+        clearTimeout(entry.saveTimer);
+        entry.saveTimer = null;
+      }
+    });
+    unbindPageHide = onPageHide(() => {
+      for (const win of liveBursts())
+        getWindowInstance(win, burstWindowInstanceKey)?.driver?.flushSave();
+    });
+  }
+
+  async function show(path?: string): Promise<void> {
+    bindLifecycleListeners();
+    let target = path;
+    if (!target) {
+      const { restoreDrafts, createDraft } = await import("../../sdk/system/documents.ts");
+      if (liveBursts().length === 0) {
+        const opened = await restoreDrafts(burstDocumentCfg);
+        if (opened > 0) return;
+      }
+      target = await createDraft(burstDocumentCfg);
+    }
+    let entryStat = await vfsStat(target).catch(() => null);
+    if (!entryStat) {
+      if (!isWritablePath(target)) {
+        console.warn("[burst] cannot open missing read-only file:", target);
+        return;
+      }
+      await ensureParentFolders(target).catch(() => null);
+      entryStat = await vfsWrite(target, { type: "burst", creator: "burst", body: "" });
+    }
+    const id = entryStat.id!;
+    const startPath = entryStat.path!;
+    let entryRef: BurstEntry | undefined;
+    const { win, value: view } = await mountToolkitInstanceWindow(
+      {
+        app: "burst",
+        instanceKey: id,
+        title: "burst:" + id,
+        label: pathLabel(startPath),
+        document: burstDocumentCfg,
+        minimized: true,
+        minWidth: 420,
+        minHeight: 300,
+        width: 760,
+        height: 560,
+        isolated: true,
+      },
+      (window) =>
+        buildBurstView(
+          window,
+          burstViewOpts(() => entryRef),
+        ),
+    );
+    const mountedWin = win;
+    if (!getWindowInstance(mountedWin, burstWindowInstanceKey)) {
+      const entry = newEntry(startPath, mountedWin, view);
+      entry.id = id;
+      setWindowInstance(mountedWin, burstWindowInstanceKey, entry);
+      entryRef = entry;
+      await attachDriver(entry);
+      wireOwnerWindow(entry);
+    }
+    showWindowGroup(mountedWin);
+  }
+
+  // Owner-window wiring (not peer windows): the document menu's Undo/Redo +
+  // "Revert to ▸", and cross-source rename following. (The history policy also gets
+  // reassigned by the driver on symbol enter/exit — a scratch undo stack.)
+  function wireOwnerWindow(entry: BurstEntry): void {
+    setWindowHistory(entry.win, entry.driver?.getHistory() ?? null);
+    setWindowRevert(entry.win, {
+      enabled: () => !entry.share && isWritablePath(entry.path!),
+      flush: () => entry.driver?.flushSave(),
+      apply: () => entry.driver?.revertApply(),
+    });
+    entry.unfollow = followById(browserVfs, entry.id as string, {
+      onPath: (newPath) => {
+        if (newPath == null) return; // move events always carry `to`
+        entry.path = newPath;
+        entry.win.title(pathLabel(newPath));
+      },
+      onGone: () => {
+        entry.unfollow?.();
+        hideWindowGroup(entry.win);
+      },
+    });
+  }
+
+  function hide(): void {
+    for (const win of liveBursts()) {
+      if (isWinVisible(win)) {
+        getWindowInstance(win, burstWindowInstanceKey)?.driver?.flushSave();
+        hideWindowGroup(win);
+      }
+    }
+  }
+
+  function isVisible(): boolean {
+    return liveBursts().some(isWinVisible);
+  }
+
+  // Returns show()'s promise so the dev loop's hot rebuild (app-registry's
+  // replaceAppModuleForDevelopment) can wait for the window to be fully
+  // re-opened — file read, editor filled, records wired — before it acts.
+  function openFile(entry: { path?: string } | null | undefined): Promise<void> {
+    return entry?.path ? show(entry.path) : Promise.resolve();
+  }
+
+  function onQuit(): void {
+    for (const win of liveBursts()) {
+      const entry = getWindowInstance(win, burstWindowInstanceKey);
+      if (entry?.share && entry.shareMod) {
+        try {
+          entry.shareMod.stopSharing(entry);
+        } catch {
+          /* ignore */
+        }
+      }
+      if (entry?.saveTimer) {
+        clearTimeout(entry.saveTimer);
+        entry.saveTimer = null;
+      }
+    }
+    try {
+      beforeCloseUnsub?.();
+    } catch {
+      /* ignore */
+    }
+    beforeCloseUnsub = null;
+    unbindPageHide?.();
+    unbindPageHide = null;
+  }
+
+  return { show, hide, isVisible, openFile, openUrl, onQuit };
+}

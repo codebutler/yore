@@ -28,7 +28,7 @@ await page.waitForTimeout(2000);
 
 // Boot the kernel + open a guest console directly through the app registry.
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const linux = await reg.loadAppModule("linux");
   // Stash a console session on window for the driver to write to.
   const sess = await linux.openConsole();
@@ -75,7 +75,7 @@ console.log("===== END GUEST CONSOLE =====");
 // path. Then keep pumping the guest scheduler so the commit flushes.
 await page.evaluate(async () => {
   const mod = await import("/sdk/platform/vendors/wayland/compositor.ts");
-  const host = await import("/js/linux/wayland-window-host.ts");
+  const host = await import("/sdk/lib/linux/internal/wayland-window-host.ts");
   window.__comp = await mod.getWaylandCompositor(host.waylandWindowHost);
 });
 for (let k = 0; k < 8; k++) {

@@ -27,7 +27,7 @@ function sourceFiles(dir) {
 const guiFiles = sourceFiles(guiRoot);
 const legacyGuiFiles = guiFiles.filter((file) => {
   const path = relative(root, file);
-  return !path.startsWith("sdk/gui/widgets/");
+  return !path.startsWith("sdk/gui/internal/widgets/");
 });
 const programFiles = sourceFiles(jsRoot);
 const parsed = new Map();
@@ -110,7 +110,7 @@ const categories = [
     files: [...guiFiles, ...programFiles],
     hit: (node) => isCallNamed(node, new Set(["attachPlatform"])),
     ceilings: {
-      "js/taskbar/quick-launch.ts": 0,
+      "shell/taskbar/quick-launch.ts": 0,
     },
   },
   {
@@ -240,7 +240,7 @@ for (const statement of source(toolkitPath).statements) {
 
 for (const file of guiFiles) {
   const path = relative(root, file);
-  if (!path.startsWith("sdk/gui/widgets/") || path.endsWith(".test.ts")) continue;
+  if (!path.startsWith("sdk/gui/internal/widgets/") || path.endsWith(".test.ts")) continue;
   const widgetClasses = source(file).statements.filter(
     (statement) =>
       ts.isClassDeclaration(statement) &&

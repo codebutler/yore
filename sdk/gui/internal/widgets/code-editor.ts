@@ -1,0 +1,144 @@
+// Retained source-code editor capability. CodeMirror and its native lifetime
+// are renderer-private; this widget retains only document-shaped state.
+
+import type {
+  CodeEditorAction,
+  CodeEditorCollaborationId,
+  CodeEditorLanguage,
+  CodeEditorResult,
+  CodeEditorSelection,
+  CodeEditorState,
+} from "../../../platform/renderer/types.ts";
+import { Widget } from "./widget.ts";
+
+export class CodeEditor extends Widget {
+  #state: CodeEditorState = {
+    document: "",
+    language: null,
+    readOnly: false,
+    collaboration: null,
+  };
+
+  constructor() {
+    super("code-editor");
+    this.content({ codeEditor: this.#state });
+    this.layout({ minWidth: { unit: "px", value: 0 }, minHeight: { unit: "px", value: 0 } });
+    this.onCodeEditorChangeEvent((event) => {
+      this.#state = { ...this.#state, document: event.document };
+    });
+  }
+
+  #setState(changes: Partial<CodeEditorState>): this {
+    this.#state = { ...this.#state, ...changes };
+    return this.content({ codeEditor: this.#state });
+  }
+
+  #result(action: CodeEditorAction): CodeEditorResult {
+    const response = this.invokeRendererResult({ type: "code-editor", id: this.id, action });
+    if (response.type !== "code-editor") throw new Error("renderer returned no code-editor result");
+    return response.result;
+  }
+
+  #write(action: CodeEditorAction): this {
+    if (this.lifecycle !== "mounted") return this;
+    const response = this.invokeRenderer({ type: "code-editor", id: this.id, action });
+    if (response.type !== "none")
+      throw new Error("renderer returned a value for a code-editor write");
+    return this;
+  }
+
+  doc(document: string): this {
+    return this.#setState({ document });
+  }
+
+  language(language: CodeEditorLanguage): this {
+    return this.#setState({ language });
+  }
+
+  readOnly(readOnly: boolean): this {
+    return this.#setState({ readOnly });
+  }
+
+  collaboration(collaboration: CodeEditorCollaborationId | null): this {
+    return this.#setState({ collaboration });
+  }
+
+  getValue(): string {
+    if (this.lifecycle !== "mounted") return this.#state.document;
+    const result = this.#result({ type: "read-document" });
+    if (result.type !== "string") throw new Error("renderer returned no code-editor document");
+    this.#state = { ...this.#state, document: result.value };
+    return result.value;
+  }
+
+  setValue(document: string): this {
+    return this.#setState({ document });
+  }
+
+  getSelection(): CodeEditorSelection {
+    if (this.lifecycle !== "mounted") return { line: 1, col: 1 };
+    const result = this.#result({ type: "read-selection" });
+    if (result.type !== "selection") throw new Error("renderer returned no code-editor selection");
+    return result.value;
+  }
+
+  canUndo(): boolean {
+    if (this.lifecycle !== "mounted") return false;
+    const result = this.#result({ type: "can-undo" });
+    if (result.type !== "boolean") throw new Error("renderer returned no code-editor undo state");
+    return result.value;
+  }
+
+  canRedo(): boolean {
+    if (this.lifecycle !== "mounted") return false;
+    const result = this.#result({ type: "can-redo" });
+    if (result.type !== "boolean") throw new Error("renderer returned no code-editor redo state");
+    return result.value;
+  }
+
+  undo(): this {
+    return this.#write({ type: "undo" });
+  }
+
+  redo(): this {
+    return this.#write({ type: "redo" });
+  }
+
+  override focus(): this {
+    return this.#write({ type: "focus" });
+  }
+
+  insertAtCursor(text: string): this {
+    return this.#write({ type: "insert-at-cursor", text });
+  }
+
+  insertAtEnd(text: string, cursorOffset: number | null = null): this {
+    return this.#write({ type: "insert-at-end", text, cursorOffset });
+  }
+
+  appendLine(text: string): this {
+    return this.#write({ type: "append-line", text });
+  }
+
+  replaceAll(text: string): this {
+    return this.#write({ type: "replace-all", text });
+  }
+
+  onChange(handler: (document: string) => void): this {
+    return this.onCodeEditorChangeEvent((event) => handler(event.document));
+  }
+
+  onUserEdit(handler: () => void): this {
+    return this.onCodeEditorChangeEvent((event) => {
+      if (event.userEdit) handler();
+    });
+  }
+
+  onSelectionChange(handler: (selection: CodeEditorSelection) => void): this {
+    return this.onCodeEditorSelectionEvent((event) => handler(event.selection));
+  }
+
+  onFocus(handler: () => void): this {
+    return this.onCodeEditorFocusEvent(() => handler());
+  }
+}

@@ -2,7 +2,7 @@
 // Regression check for .github/workflows/e2e.yml's `guest` paths-filter.
 //
 // paths-filter's default predicate (`some`) treats `!foo` as "match every file
-// that isn't foo". A guest filter that included `!js/network/tray.ts` therefore
+// that isn't foo". A guest filter that included `!shell/tray/yorenet.ts` therefore
 // matched blog/docs/CSS and ran the Machines emulator suite on every PR.
 // This script parses the guest rules out of e2e.yml and asserts:
 //   1. no `!` negation rules (unless someone later opts into some-with-excludes)
@@ -58,14 +58,14 @@ export function matchesSome(path, rules) {
 }
 
 const MUST_MATCH = [
-  "js/apps/machines/store.ts",
-  "js/network/index.ts",
-  "js/network/presence.ts",
-  "js/vnet/index.ts",
-  "js/net-fs/identity.ts",
+  "apps/machines/store.ts",
+  "sdk/system/yorenet.ts",
+  "sdk/system/presence/internal/protocol.ts",
+  "sdk/system/vnet.ts",
+  "sdk/system/neighbors/identity.ts",
   "js/net-fs/guest-connect.ts",
   "js/net-fs/guest-connect-engine.ts",
-  "js/net-web/lobby.ts",
+  "sdk/system/web/internal/lobby.ts",
   "vendor/v86/libv86.js",
   "scripts/e2e/machines-guest-services.mjs",
   "scripts/e2e/lib/quiet-desktop.mjs",
@@ -76,13 +76,13 @@ const MUST_NOT_MATCH = [
   "blog/2026-08-12-blue-was-a-constant-not-a-choice.md",
   "docs/superpowers/specs/2026-08-12-627-phase5-text-input.md",
   "css/tokens.css",
-  "js/accent-prefs.ts",
-  "js/apps/settings-display/view.ts",
-  "js/network/tray.ts",
-  "js/network/status-window.ts",
-  "js/net-fs/peer-names.ts",
-  "js/net-fs/hostnames.ts",
-  "js/wasm-worker/worker-host.ts",
+  "sdk/system/appearance/internal/accent-prefs.ts",
+  "apps/settings-display/view.ts",
+  "shell/tray/yorenet.ts",
+  "shell/tray/yorenet-status.ts",
+  "sdk/system/neighbors/internal/peer-names.ts",
+  "sdk/system/neighbors/hostnames.ts",
+  "sdk/lib/emulator.ts",
   "js/wasm-canvas.ts",
   ".github/workflows/ci.yml",
   ".github/workflows/rebuild-catalogs.yml",

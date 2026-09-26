@@ -1,4 +1,4 @@
-// Regenerate js/apps/wine/catalog.ts from the live wine-assembly demo
+// Regenerate apps/wine/catalog.ts from the live wine-assembly demo
 // site (https://wine-assembly.berrry.app/). The site's index.html carries the
 // authoritative `const apps = {…}` launch table (exe path + DLLs + data files
 // + args/winver per program) and the <select> optgroups carry display labels
@@ -11,7 +11,7 @@
 import fs from "node:fs";
 
 const SITE = "https://wine-assembly.berrry.app/";
-const OUT = new URL("../js/apps/wine/catalog.ts", import.meta.url);
+const OUT = new URL("../apps/wine/catalog.ts", import.meta.url);
 
 const html = await (await fetch(SITE)).text();
 

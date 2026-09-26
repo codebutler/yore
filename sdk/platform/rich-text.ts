@@ -11,7 +11,7 @@
 //
 // It is the sibling of `text-input.ts`'s `TextField` (Decision 1 — two
 // primitives, so the plain-text cases never carry the rich-text risk).
-// `js/apps/page/` is the first consumer; Slide's per-object runs are stage 3.
+// `apps/page/` is the first consumer; Slide's per-object runs are stage 3.
 //
 // ── Embeds are RECOGNIZED, never re-marked (the back-compat requirement) ──
 // An atomic embed is an element matching one of the caller's `EmbedRule`s —
@@ -50,7 +50,7 @@
 //    embed. The doc's signature only carries a hit, but Page's click handler
 //    must also DESELECT on a miss, and inventing a second click event for
 //    "no embed" would be worse than one nullable one.
-//  * `onOutsideClick` is new: `js/apps/page/float.ts` dismisses its popover on
+//  * `onOutsideClick` is new: `apps/page/float.ts` dismisses its popover on
 //    a document-level mousedown outside the editor, walking the composed path
 //    (a document `e.target` retargets to the shadow host). That listener is
 //    DOM and has to live here; it is parameterized by a SELECTOR STRING (a

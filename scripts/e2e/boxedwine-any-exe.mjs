@@ -42,7 +42,7 @@ await page.waitForFunction(
 );
 
 await page.evaluate(async () => {
-  const { openApp } = await import("/js/app-registry.ts");
+  const { openApp } = await import("/sdk/system/apps.ts");
   await openApp("wine");
 });
 await page.waitForSelector('.yore-window[app="wine"]', { timeout: 30000 });

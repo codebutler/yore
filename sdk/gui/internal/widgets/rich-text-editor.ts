@@ -1,0 +1,265 @@
+// Renderer-owned rich-text capability widget (#950).
+
+import type {
+  Rect,
+  WidgetEvent,
+  WidgetEventResponse,
+  RichTextAction,
+  RichTextEmbedInfo,
+  RichTextFormatCommand,
+  RichTextFormatState,
+  RichTextHtmlNode,
+  RichTextLinkInfo,
+  RichTextPasteSample,
+  RichTextPasteVerdict,
+  RichTextProfile,
+  RichTextRange,
+  RichTextResult,
+  RichTextSelection,
+} from "../../../platform/renderer/types.ts";
+import { Widget } from "./widget.ts";
+
+/** Renderer-owned rich-text editing capability. HTML is the persisted document
+ * codec; browser selection, events, sanitizer, embeds, CSS, and native editor
+ * lifetime remain below the retained port. */
+export class RichTextEditor extends Widget {
+  constructor(profile: RichTextProfile) {
+    super("rich-text-editor");
+    this.flexCol().minH(0).content({ richTextProfile: profile });
+  }
+
+  #result(action: RichTextAction): RichTextResult {
+    const response = this.invokeRendererResult({ type: "rich-text", id: this.id, action });
+    if (response.type !== "rich-text") throw new Error("renderer returned no rich-text result");
+    return response.result;
+  }
+
+  #write(action: RichTextAction): this {
+    const response = this.invokeRenderer({ type: "rich-text", id: this.id, action });
+    if (response.type !== "none")
+      throw new Error("renderer returned a value for a rich-text write");
+    return this;
+  }
+
+  #string(action: RichTextAction): string {
+    const result = this.#result(action);
+    if (result.type !== "string") throw new Error("renderer returned no rich-text string");
+    return result.value;
+  }
+
+  getHtml(): string {
+    return this.#string({ type: "read-html" });
+  }
+
+  setHtml(html: string): this {
+    return this.#write({ type: "set-html", html });
+  }
+
+  getText(): string {
+    return this.#string({ type: "read-offset-text" });
+  }
+
+  plainText(): string {
+    return this.#string({ type: "read-plain-text" });
+  }
+
+  length(): number {
+    const result = this.#result({ type: "read-length" });
+    if (result.type !== "number") throw new Error("renderer returned no rich-text length");
+    return result.value;
+  }
+
+  getNodes(): readonly RichTextHtmlNode[] {
+    const result = this.#result({ type: "read-nodes" });
+    if (result.type !== "nodes") throw new Error("renderer returned no rich-text nodes");
+    return result.value;
+  }
+
+  selection(): RichTextSelection | null {
+    const result = this.#result({ type: "read-selection" });
+    if (result.type !== "selection") throw new Error("renderer returned no rich-text selection");
+    return result.value;
+  }
+
+  select(selection: RichTextRange): this {
+    return this.#write({ type: "set-selection", selection });
+  }
+
+  selectedText(): string {
+    return this.#string({ type: "read-selected-text" });
+  }
+
+  format(command: RichTextFormatCommand, value?: string): this {
+    return this.#write({ type: "format", command, ...(value === undefined ? {} : { value }) });
+  }
+
+  formatState(commands: readonly RichTextFormatCommand[]): RichTextFormatState {
+    const result = this.#result({ type: "read-format-state", commands });
+    if (result.type !== "format-state") throw new Error("renderer returned no format state");
+    return result.value;
+  }
+
+  insertInline(html: string, at?: RichTextRange): this {
+    return this.#write({ type: "insert-inline", html, ...(at === undefined ? {} : { at }) });
+  }
+
+  linkAt(at: number): RichTextLinkInfo | null {
+    const result = this.#result({ type: "read-link", at });
+    if (result.type !== "link") throw new Error("renderer returned no rich-text link");
+    return result.value;
+  }
+
+  setLink(range: RichTextRange, link: { href: string | null; text?: string }): this {
+    return this.#write({
+      type: "set-link",
+      range,
+      href: link.href,
+      ...(link.text === undefined ? {} : { text: link.text }),
+    });
+  }
+
+  setHighlights(ranges: readonly RichTextRange[], activeIndex: number): this {
+    return this.#write({ type: "set-highlights", ranges, activeIndex });
+  }
+
+  clearHighlights(): this {
+    return this.#write({ type: "clear-highlights" });
+  }
+
+  revealHighlight(index: number): this {
+    return this.#write({ type: "reveal-highlight", index });
+  }
+
+  replaceRange(range: RichTextRange, text: string): this {
+    return this.#write({ type: "replace-range", range, text });
+  }
+
+  selectedEmbed(): RichTextEmbedInfo | null {
+    const result = this.#result({ type: "read-selected-embed" });
+    if (result.type !== "embed") throw new Error("renderer returned no selected embed");
+    return result.value;
+  }
+
+  embedRect(embedId: string): Rect | null {
+    const result = this.#result({ type: "read-embed-rect", embedId });
+    if (result.type !== "rect") throw new Error("renderer returned no embed rectangle");
+    return result.value;
+  }
+
+  embedLayout(embedId: string): "left" | "right" | "inline" {
+    const value = this.#string({ type: "read-embed-layout", embedId });
+    if (value !== "left" && value !== "right" && value !== "inline") {
+      throw new Error("renderer returned an invalid embed layout");
+    }
+    return value;
+  }
+
+  embedAttr(embedId: string, name: "data-text" | "data-style"): string | null {
+    const result = this.#result({ type: "read-embed-attribute", embedId, name });
+    if (result.type !== "nullable-string") {
+      throw new Error("renderer returned no embed attribute");
+    }
+    return result.value;
+  }
+
+  replaceEmbed(embedId: string, html: string): string | null {
+    const result = this.#result({ type: "replace-embed", embedId, html });
+    if (result.type !== "nullable-string") throw new Error("renderer returned no embed id");
+    return result.value;
+  }
+
+  removeEmbed(embedId: string): this {
+    return this.#write({ type: "remove-embed", embedId });
+  }
+
+  setEmbedSelected(embedId: string | null): this {
+    return this.#write({ type: "select-embed", embedId });
+  }
+
+  setEmbedLayout(embedId: string, layout: "left" | "right" | "inline"): this {
+    return this.#write({ type: "set-embed-layout", embedId, layout });
+  }
+
+  setEditable(editable: boolean): this {
+    return this.#write({ type: "set-editable", editable });
+  }
+
+  hostRect(): Rect {
+    const result = this.#result({ type: "read-host-rect" });
+    if (result.type !== "rect" || !result.value) {
+      throw new Error("renderer returned no rich-text host rectangle");
+    }
+    return result.value;
+  }
+
+  print(): this {
+    return this.#write({ type: "print" });
+  }
+
+  exportPdf(): Promise<Uint8Array> {
+    const result = this.#result({ type: "export-pdf" });
+    if (result.type !== "bytes-task") throw new Error("renderer returned no PDF task");
+    return result.value;
+  }
+
+  override focus(): this {
+    return this.#write({ type: "focus" });
+  }
+
+  onInput(
+    handler: (sample: Extract<WidgetEvent, { type: "rich-text-input" }>["sample"]) => void,
+  ): this {
+    return this.onRichTextInputEvent((event) => handler(event.sample));
+  }
+
+  onPaste(handler: (sample: RichTextPasteSample) => RichTextPasteVerdict | void): this {
+    return this.onRichTextPasteEvent((event) => ({
+      type: "rich-text-paste",
+      verdict: handler(event.sample) ?? "default",
+    }));
+  }
+
+  onSelectionChange(handler: (selection: RichTextSelection | null) => void): this {
+    return this.onRichTextSelectionEvent((event) => handler(event.selection));
+  }
+
+  onLinkClick(handler: (href: string) => boolean): this {
+    return this.onRichTextLinkEvent((event) =>
+      handler(event.href) ? { type: "consume" } : { type: "ignored" },
+    );
+  }
+
+  onEmbedClick(
+    handler: (embed: (RichTextEmbedInfo & { readonly double: boolean }) | null) => void,
+  ): this {
+    return this.onRichTextEmbedEvent((event) => handler(event.embed));
+  }
+
+  onEmbedGeometry(
+    handler: (geometry: { readonly id: string; readonly rect: Rect } | null) => void,
+  ): this {
+    return this.onRichTextEmbedGeometryEvent((event) => handler(event.geometry));
+  }
+
+  onCustomLinkPolicy(handler: (href: string) => boolean): this {
+    return this.onRichTextUrlPolicyEvent((event) => ({
+      type: "rich-text-url-policy",
+      allowed: handler(event.href),
+    }));
+  }
+
+  onKeys(
+    handler: (event: Extract<WidgetEvent, { type: "key" }>) => WidgetEventResponse | void,
+  ): this {
+    return this.onKeyEvent((event) => {
+      if (event.kind !== "down") return;
+      return handler(event);
+    });
+  }
+
+  onBlur(handler: () => void): this {
+    return this.onFocusEvent((event) => {
+      if (!event.focused) handler();
+    });
+  }
+}

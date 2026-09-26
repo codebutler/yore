@@ -1,0 +1,259 @@
+// DOM-free boundary between Slide's persisted model and the public Slide
+// widget.  The renderer only receives closed, render-ready values: links stay
+// in the app model (button presses carry an id), and unsafe image/color data
+// is rejected before it can reach native DOM/SVG rendering.
+
+import type {
+  SlideBackground as RenderBackground,
+  SlideCard as RenderCard,
+  SlideDocument,
+  SlideLayer,
+  SlideMode,
+  SlideObject as RenderObject,
+  SlidePaintTool,
+  SlideState,
+  SlideTextRun,
+  SlideTool,
+} from "../../sdk/gui/toolkit.ts";
+import type {
+  SlideBackground as ModelBackground,
+  SlideCard as ModelCard,
+  SlideLink,
+  SlideObj as ModelObject,
+  SlideStack,
+} from "./slide-types.ts";
+
+const DEFAULT_WIDTH = 640;
+const DEFAULT_HEIGHT = 400;
+const DEFAULT_STROKE = "#000000";
+const DEFAULT_FILL = "none";
+const DEFAULT_SHAPE = "rect";
+
+/**
+ * Image data accepted by the renderer.  Slide's insertion paths create
+ * self-contained data URLs; rejecting every other scheme prevents persisted
+ * stacks from causing network fetches or script-bearing URL navigations.
+ */
+export function isAllowedImageSource(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match =
+    /^data:image\/(?:png|jpeg|gif|webp|avif|bmp|x-icon|svg\+xml);base64,([A-Za-z0-9+/]*={0,2})$/i.exec(
+      value,
+    );
+  if (!match) return false;
+  if (!value.toLowerCase().startsWith("data:image/svg+xml;")) return true;
+
+  // SVG is still displayed through <img>, but the encoded document can carry
+  // external references.  Keep bundled/self-contained SVGs while rejecting
+  // active elements, event attributes, CSS, and non-fragment references.
+  let source: string;
+  try {
+    source = atob(match[1]);
+  } catch {
+    return false;
+  }
+  return !(
+    /<!\s*(?:doctype|entity)\b/i.test(source) ||
+    /<\s*(?:script|foreignObject|iframe|object|embed)\b/i.test(source) ||
+    /\bon[a-z][\w:-]*\s*=/i.test(source) ||
+    /\bstyle\s*=/i.test(source) ||
+    /\b(?:href|src|xlink:href)\s*=\s*["'](?!#)/i.test(source) ||
+    /\b(?:javascript|vbscript|data):/i.test(source) ||
+    /\burl\s*\(\s*(?!#)/i.test(source)
+  );
+}
+
+/** Shape colors are intentionally narrower than arbitrary CSS colors. */
+export function isAllowedShapeColor(value: unknown): value is string {
+  return (
+    value === "none" ||
+    (typeof value === "string" && /^#[0-9a-f]{3,4}(?:[0-9a-f]{2})?$/i.test(value))
+  );
+}
+
+interface ModelRichRun {
+  text?: unknown;
+  b?: unknown;
+  i?: unknown;
+  u?: unknown;
+}
+
+function finite(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function string(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function mapRuns(value: unknown): readonly SlideTextRun[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const runs: SlideTextRun[] = [];
+  let formatted = false;
+  for (const candidate of value) {
+    if (!candidate || typeof candidate !== "object") continue;
+    const raw = candidate as ModelRichRun;
+    if (typeof raw.text !== "string") continue;
+    const bold = Boolean(raw.b);
+    const italic = Boolean(raw.i);
+    const underline = Boolean(raw.u);
+    formatted ||= bold || italic || underline;
+    runs.push({
+      text: raw.text,
+      ...(bold ? { bold: true } : {}),
+      ...(italic ? { italic: true } : {}),
+      ...(underline ? { underline: true } : {}),
+    });
+  }
+  // The renderer uses plain content when rich text has no formatting. Omitting
+  // runs here preserves that exact behavior for legacy unformatted records.
+  return formatted && runs.length ? runs : undefined;
+}
+
+function mapGeometry(object: ModelObject) {
+  return {
+    id: string(object.id, "object"),
+    x: finite(object.x, 0),
+    y: finite(object.y, 0),
+    width: finite(object.w, 1),
+    height: finite(object.h, 1),
+  };
+}
+
+/** Map one persisted object; unsupported or unsafe objects are omitted. */
+export function mapSlideObject(object: ModelObject): RenderObject | null {
+  const geometry = mapGeometry(object);
+  switch (object.kind) {
+    case "text": {
+      const runs = mapRuns(object.rich);
+      return {
+        ...geometry,
+        kind: "text",
+        text: string(object.content),
+        ...(runs ? { runs } : {}),
+      };
+    }
+    case "button":
+      return { ...geometry, kind: "button", label: string(object.label, "Button") || "Button" };
+    case "image": {
+      if (!isAllowedImageSource(object.src)) return null;
+      return { ...geometry, kind: "image", src: object.src, alt: "" };
+    }
+    case "shape": {
+      const stroke = isAllowedShapeColor(object.stroke) ? object.stroke : DEFAULT_STROKE;
+      const fill = isAllowedShapeColor(object.fill) ? object.fill : DEFAULT_FILL;
+      const shape =
+        object.shape === "ellipse" || object.shape === "line" ? object.shape : DEFAULT_SHAPE;
+      return {
+        ...geometry,
+        kind: "shape",
+        shape,
+        stroke,
+        strokeWidth: finite(object.strokeWidth, 2),
+        fill,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+function mapObjects(objects: readonly ModelObject[]): readonly RenderObject[] {
+  return objects.flatMap((object) => {
+    const mapped = mapSlideObject(object);
+    return mapped ? [mapped] : [];
+  });
+}
+
+function mapBackground(background: ModelBackground, fallbackId: string): RenderBackground {
+  return {
+    id: string(background.id, fallbackId),
+    ...(isAllowedImageSource(background.paint) ? { paint: background.paint } : {}),
+    objects: mapObjects(background.objects),
+  };
+}
+
+function mapCard(
+  card: ModelCard,
+  index: number,
+  backgroundIds: ReadonlySet<string>,
+  fallbackBackgroundId: string,
+): RenderCard {
+  const id = string(card.id, `card-${index + 1}`);
+  const backgroundId =
+    typeof card.bgId === "string" && backgroundIds.has(card.bgId)
+      ? card.bgId
+      : fallbackBackgroundId;
+  return {
+    id,
+    backgroundId,
+    ...(isAllowedImageSource(card.paint) ? { paint: card.paint } : {}),
+    transition: string(card.transition, "none"),
+    objects: mapObjects(card.objects),
+  };
+}
+
+/** Convert the complete app stack while retaining card/background order. */
+export function mapSlideDocument(stack: SlideStack): SlideDocument {
+  const sourceBackgrounds = stack.backgrounds.length
+    ? stack.backgrounds
+    : [{ id: "bg-default", objects: [] }];
+  const backgrounds = sourceBackgrounds.map((background, index) =>
+    mapBackground(background, `bg-${index + 1}`),
+  );
+  const backgroundIds = new Set(backgrounds.map((background) => background.id));
+  const fallbackBackgroundId = backgrounds[0].id;
+  const cards = stack.cards.length
+    ? stack.cards.map((card, index) => mapCard(card, index, backgroundIds, fallbackBackgroundId))
+    : [
+        {
+          id: "card-default",
+          backgroundId: fallbackBackgroundId,
+          transition: "none",
+          objects: [],
+        },
+      ];
+  return {
+    version: finite(stack.version, 2),
+    width: finite(stack.width, DEFAULT_WIDTH),
+    height: finite(stack.height, DEFAULT_HEIGHT),
+    backgrounds,
+    cards,
+  };
+}
+
+export interface SlideStateOptions {
+  readonly layer?: SlideLayer | "bg";
+  readonly mode?: SlideMode;
+  readonly tool?: SlideTool;
+  readonly paintTool?: SlidePaintTool;
+  readonly paintColor?: string;
+  readonly paintSize?: number;
+  readonly selectedId?: string | null;
+  readonly editable?: boolean;
+}
+
+/** Map app state plus transient editor state into the public widget shape. */
+export function mapSlideState(stack: SlideStack, options: SlideStateOptions = {}): SlideState {
+  const document = mapSlideDocument(stack);
+  const card = Math.max(
+    0,
+    Math.min(Math.floor(finite(stack.current, 0)), document.cards.length - 1),
+  );
+  return {
+    document,
+    card,
+    layer: options.layer === "bg" ? "background" : (options.layer ?? "card"),
+    mode: options.mode ?? "author",
+    tool: options.tool ?? "pointer",
+    paintTool: options.paintTool ?? "pencil",
+    paintColor: options.paintColor ?? "#000000",
+    paintSize: Math.max(1, finite(options.paintSize, 1)),
+    selectedId: options.selectedId ?? null,
+    editable: options.editable ?? true,
+  };
+}
+
+// Kept as a type-only reference so this adapter documents that links remain
+// app policy and cannot accidentally become renderer object fields.
+export type SlideModelLink = SlideLink;

@@ -25,9 +25,9 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async (reference) => {
-    const { mountToolkitWindow, onWindowClose } = await import("/js/gui-app.ts");
-    const { closeWindow, showWindowGroup } = await import("/js/window-actions.ts");
-    const dialogs = await import("/js/apps/buzz/dialogs.ts");
+    const { mountToolkitWindow, onWindowClose } = await import("/sdk/system/windows/toolkit-app.ts");
+    const { closeWindow, showWindowGroup } = await import("/sdk/system/windows.ts");
+    const dialogs = await import("/apps/buzz/dialogs.ts");
     const proof = (window.__buzzDialogsProof = { calls: [], entries: {} });
 
     async function mount(name, title, frame, build) {

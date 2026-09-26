@@ -4,7 +4,7 @@ Issue #950 supersedes the old #627 handle/driver architecture. The dependency
 and ownership direction is:
 
 ```text
-programs: js/** and js/apps/**
+programs: js/** and apps/**
   application state, policy, semantic widget composition
                          ↓
 sdk/gui/
@@ -140,7 +140,7 @@ spells a CSS/class/dataset operation differently.
 
 `bun run typecheck` runs the architecture gates. In particular:
 
-- every `js/apps/**/*.ts(x)` file compiles without `lib.dom`; there is no
+- every `apps/**/*.ts(x)` file compiles without `lib.dom`; there is no
   driver allowlist;
 - production `sdk/gui` compiles without `lib.dom`;
 - public toolkit signatures reject native types, `unknown` browser seams,

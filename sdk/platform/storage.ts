@@ -1,7 +1,7 @@
 // sdk/platform/storage.ts — the localStorage capability (#627 Phase 3).
 //
 // `localStorage` lives on `Window`, not the `webworker` lib
-// tsconfig.nodom.json compiles program code against, so any js/apps/**,
+// tsconfig.nodom.json compiles program code against, so any apps/**,
 // js/lib/**, or js/** module that wants durable key/value storage goes
 // through this seam instead of naming `localStorage` itself (the no-DOM
 // gate flags a direct reference with a plain "Cannot find name

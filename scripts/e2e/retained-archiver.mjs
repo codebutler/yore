@@ -22,10 +22,10 @@ try {
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(
     async ({ reference }) => {
-      const { mountToolkitWindow, onWindowClose } = await import("/js/gui-app.ts");
-      const { showWindowGroup } = await import("/js/window-actions.ts");
+      const { mountToolkitWindow, onWindowClose } = await import("/sdk/system/windows/toolkit-app.ts");
+      const { showWindowGroup } = await import("/sdk/system/windows.ts");
       const { signal, computed } = await import("/sdk/gui/reactive.ts");
-      const { buildArchiverView } = await import("/js/apps/archiver/view.ts");
+      const { buildArchiverView } = await import("/apps/archiver/view.ts");
 
       const archiveOpen = signal(true);
       const archiveName = signal("proof.zip");

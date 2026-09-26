@@ -78,7 +78,7 @@ await nukeTips();
 // automount — NIC-independent). BINARY payloads use `blob:` (#730).
 await page.evaluate(
   async ({ b64, t1 }) => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     await vfs.write("/Home/pcctl", { blob: new Blob([bytes]) });
     // Phase 1 (guest→browser): set the host clipboard to t1.
@@ -99,7 +99,7 @@ await page.evaluate(
 console.log("pcctl + clip scripts staged in /Home");
 
 await page.evaluate(async (imageUrl) => {
-  const { v86Backend } = await import("/js/apps/machines/backends/v86.ts");
+  const { v86Backend } = await import("/apps/machines/backends/v86.ts");
   const orig = v86Backend.catalog.bind(v86Backend);
   v86Backend.catalog = () =>
     orig().map((p) =>
@@ -107,9 +107,9 @@ await page.evaluate(async (imageUrl) => {
         ? { ...p, config: { ...p.config, bzimage: { url: imageUrl, async: false } } }
         : p,
     );
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({ name: "E2E Clipboard", backendId: "v86", profileId: "buildroot6" });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 }, localImage);
 await nukeTips();
@@ -180,9 +180,9 @@ async function guestRun(cmd, settleMs = 2500) {
   await page.waitForTimeout(settleMs);
 }
 const readClip = () =>
-  page.evaluate(async () => (await import("/js/clipboard.ts")).getClipboardText());
+  page.evaluate(async () => (await import("/sdk/system/clipboard.ts")).getClipboardText());
 const setClip = (t) =>
-  page.evaluate(async (v) => (await import("/js/clipboard.ts")).copyText(v), t);
+  page.evaluate(async (v) => (await import("/sdk/system/clipboard.ts")).copyText(v), t);
 
 await page.keyboard.press("Enter"); // wake the prompt
 await page.waitForTimeout(400);
@@ -223,7 +223,7 @@ if (relayed !== want) {
 console.log(`OK: browser→guest clipboard over vsock → guest read back ${JSON.stringify(T2)}`);
 
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   for (const f of ["/Home/pcctl", "/Home/clip1.sh", "/Home/clip2.sh"])
     await vfs.remove(f).catch(() => {});
 });

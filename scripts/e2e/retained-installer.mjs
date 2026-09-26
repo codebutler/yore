@@ -23,7 +23,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const { loadAppModule } = await import("/js/app-registry.ts");
+    const { loadAppModule } = await import("/sdk/system/apps.ts");
     const installer = await loadAppModule("installer");
     window.__installerUi = installer.installerUI();
     window.__installerBegin = window.__installerUi.begin({

@@ -208,7 +208,7 @@ test("hostModal teardown attempts every owned cleanup after keyboard disposal th
 test("modal Escape registration is supplied by the exact browser mount environment", async () => {
   const dialogHost = await Bun.file(new URL("./dialog-host.ts", import.meta.url)).text();
   const browserMounts = await Bun.file(
-    new URL("../../../js/browser-window-mounts.ts", import.meta.url),
+    new URL("../../system/windows/internal/browser-window-mounts.ts", import.meta.url),
   ).text();
 
   expect(dialogHost).toContain("readonly keyboard: ModalKeyboardRegistration");

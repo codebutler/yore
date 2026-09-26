@@ -2,7 +2,7 @@
 //
 // Reads the already-built encyclopedia shards (data/omnia/encyclopedia/<bucket>.json,
 // each {id, title, html}[]) — produced by ingest-eb1911.mjs — strips each
-// article body to plain text, tokenizes it (js/fts.ts, the SAME tokenizer
+// article body to plain text, tokenizes it (sdk/std/fts.ts, the SAME tokenizer
 // the app queries with), and emits a word→articles inverted index sharded by
 // the token's first letter:
 //
@@ -27,7 +27,7 @@
 
 import { mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { tokenize, shardKey } from "../../js/fts.ts";
+import { tokenize, shardKey } from "../../sdk/std/fts.ts";
 
 const ENC_DIR = fileURLToPath(new URL("../../data/omnia/encyclopedia/", import.meta.url));
 const OUT_DIR = `${ENC_DIR}fts/`;

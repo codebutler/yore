@@ -16,10 +16,10 @@ import {
   WidgetNode,
   resetWidgetIdsForTest,
 } from "./widget-kernel.ts";
-import { createSemanticGroupScope } from "./semantic-group-scope.ts";
+import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
-import { Grid } from "./widgets/grid.ts";
-import { px } from "./widgets/widget.ts";
+import { Grid } from "./internal/widgets/grid.ts";
+import { px } from "./internal/widgets/widget.ts";
 import {
   RENDERER_SNAPSHOT_ADMISSION,
   type RendererSnapshotAdmission,

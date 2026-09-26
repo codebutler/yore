@@ -1,8 +1,8 @@
 # Dropbox-style folder sync over P2P
 
 **Date:** 2026-07-25  
-**Status:** IMPLEMENTED (v1) — see `js/folder-sync/` + Settings → Sync  
-**Not this:** `docs/vfs-sync-api-plan.md` (guest↔host *synchronous* VFS bridge in `js/sync-fs/`). Different problem; do not reuse that name.
+**Status:** IMPLEMENTED (v1) — see `sdk/system/sync/internal/` + Settings → Sync  
+**Not this:** `docs/vfs-sync-api-plan.md` (guest↔host *synchronous* VFS bridge in `sdk/lib/wasm-fs/internal/`). Different problem; do not reuse that name.
 
 ---
 
@@ -11,7 +11,7 @@
 | # | Decision | Status |
 |---|----------|--------|
 | P1 | **Folder-based invites** — capability link joins the share; friend or other device is just another peer with the link | **Locked** |
-| P2 | **Keep net-fs unchanged** — live `/Network` browse + Drop Box stays; sync is a new `js/folder-sync/` service | **Locked** |
+| P2 | **Keep net-fs unchanged** — live `/Network` browse + Drop Box stays; sync is a new `sdk/system/sync/internal/` service | **Locked** |
 | P3 | **Conflicted copies** — divergent same-path edits → `name (conflicted copy from …).ext` | **Locked** |
 | P4 | **Pure P2P** — sync only progresses when ≥2 share members overlap online; no Blossom/HTTP blob relay in v1 | **Locked** |
 | P5 | **N peers per share** (one folder / many members); more folders = more shares | **Locked** |
@@ -26,13 +26,13 @@ Blossom (Chirp’s content-addressed HTTP blob host) stays out of v1; possible P
 
 | Piece | Role today | Gap vs Dropbox |
 |-------|------------|----------------|
-| **`js/net-fs/`** | Live remote FS under `/Network/<host>/…`. Lobby room `cb-netfs`. Create-only drop into shared roots (default `/Home/Shared`), ≤1 MB, no subfolders, no overwrite, no push invalidate | Online browse + inbox, **not** a local replica |
-| **`js/apps/wire/`** | Napster search + **64 KB chunked** binary transfer, resume, 16 MB cap | Explicit pull, not continuous sync |
-| **`js/yorelink/`** | Yjs CRDT over invite-secret rooms | Open *documents*, not folder trees |
-| **`js/vfs` versions** | Local Time Machine on overwrite | Single-writer undo, not multi-peer merge |
+| **`sdk/system/neighbors/internal/`** | Live remote FS under `/Network/<host>/…`. Lobby room `cb-netfs`. Create-only drop into shared roots (default `/Home/Shared`), ≤1 MB, no subfolders, no overwrite, no push invalidate | Online browse + inbox, **not** a local replica |
+| **`apps/wire/`** | Napster search + **64 KB chunked** binary transfer, resume, 16 MB cap | Explicit pull, not continuous sync |
+| **`sdk/net/yorelink/internal/`** | Yjs CRDT over invite-secret rooms | Open *documents*, not folder trees |
+| **`sdk/system/files/internal` versions** | Local Time Machine on overwrite | Single-writer undo, not multi-peer merge |
 | **`vfs.subscribe`** | Local in-process change feed | Peers never hear it |
 | **net-fs identity** | Random hostname + 16-byte hex id (unsigned) | Not Nostr; planned unify is separate |
-| **System identity** | Nostr secp / BIP-340 (`js/identity.ts`) | Already used by Buzz, Mail, Wire, collab |
+| **System identity** | Nostr secp / BIP-340 (`sdk/system/identity.ts`) | Already used by Buzz, Mail, Wire, collab |
 
 **Bottom line:** building blocks are there (Trystero, Wire chunking, collab invites, VFS replica storage, Settings → Sharing UX). The missing piece is a **sync engine + protocol + local replica**, not more RPC on net-fs.
 
@@ -40,14 +40,14 @@ Blossom (Chirp’s content-addressed HTTP blob host) stays out of v1; possible P
 
 ## 2. Recommended shape
 
-### Keep net-fs; add `js/folder-sync/`
+### Keep net-fs; add `sdk/system/sync/internal/`
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │  /Home/Sync/<share>/…          local replica (userFS)       │
 │         ▲                                                │
 │         │ vfs.subscribe + apply ops                      │
-│  js/folder-sync/                                         │
+│  sdk/system/sync/internal/                                         │
 │    engine · manifest · transfer · store · bootstrap      │
 │         │                                                │
 │         ▼ Trystero room per share (password = invite)    │
@@ -63,7 +63,7 @@ Orthogonal:
 1. net-fs security model is intentionally weak-inbox (create-only, public lobby).
 2. Sync needs overwrite, mkdir, delete, rename, large blobs, change push.
 3. Sync needs a **local** tree that works offline; `/Network` disappears when the peer does.
-4. Naming: `js/sync-fs/` is already the guest futex bridge — new home must be `js/folder-sync/` (or similar).
+4. Naming: `sdk/lib/wasm-fs/internal/` is already the guest futex bridge — new home must be `sdk/system/sync/internal/` (or similar).
 
 **Why not Yjs for the tree?** Folder sync wants content-addressed files + simple conflict copies, not a CRDT of every byte. Yjs stays for live editors; sync ships whole-file (or chunk) replacements keyed by path + content hash.
 
@@ -71,7 +71,7 @@ Orthogonal:
 
 ## 3. Trust & discovery
 
-Reuse the **YoreLink invite** pattern (`js/yorelink/invite.ts`):
+Reuse the **YoreLink invite** pattern (`sdk/net/yorelink/invite.ts`):
 
 - Share URL: `sync:join?s=<secret>&k=<creatorPubkey>` (or `folder-sync:…` — register in `url-schemes`).
 - `roomId = hash(secret)`; Trystero room password = secret (eavesdroppers on the relay can't join).
@@ -143,7 +143,7 @@ Action names ≤12 bytes:
 | `chg` | broadcast | `{ entries: SyncEntry[] }` — push after local commit |
 | `ack` | targeted | `{ peer, vectorClock }` — "I have applied through …" |
 
-**Wire reuse:** lift chunking/resume from `js/apps/wire/transfer.ts` into a shared helper (`js/p2p-transfer.ts` or under `folder-sync/transfer.ts`) so Wire and sync share one binary path. Prefer `vfs.openWrite` for staging (large-files plan Phase 1).
+**Wire reuse:** lift chunking/resume from `apps/wire/transfer.ts` into a shared helper (`js/p2p-transfer.ts` or under `folder-sync/transfer.ts`) so Wire and sync share one binary path. Prefer `vfs.openWrite` for staging (large-files plan Phase 1).
 
 **Limits (v1 proposals):**
 
@@ -187,7 +187,7 @@ alongside the local file; both sync thereafter as independent paths. No silent L
 
 ## 7. Engine lifecycle
 
-- **Service, not an app** — `js/folder-sync/` like `js/net-fs/` / `js/network/`.
+- **Service, not an app** — `sdk/system/sync/internal/` like `sdk/system/neighbors/internal/` / `js/network/`.
 - Bootstrap when network is online and at least one share is configured (`bootstrap.ts`).
 - **Tray icon is mandatory while sync is enabled** (§7.2) — not optional polish.
 - Settings UI: extend `settings-sharing` *or* add `settings-sync` — keep net-fs "Shared folders / Drop Box" wording distinct from "Synced folders."
@@ -197,7 +197,7 @@ alongside the local file; both sync thereafter as independent paths. No silent L
 
 ### 7.1 Filer icon overlays (P6)
 
-While a path inside a sync root is actively uploading or downloading, Filer (and the shared folder-view / desktop glyph path) must show a **corner overlay** on that entry’s icon — same family as today’s alias / shared-folder badges (`createGlyph` → `.cb-alias-glyph` / `.cb-shared-glyph` in `js/icon-glyph.ts` + `js/base-sheet.ts`).
+While a path inside a sync root is actively uploading or downloading, Filer (and the shared folder-view / desktop glyph path) must show a **corner overlay** on that entry’s icon — same family as today’s alias / shared-folder badges (`createGlyph` → `.cb-alias-glyph` / `.cb-shared-glyph` in `sdk/system/icons.ts` + `js/base-sheet.ts`).
 
 **States (v1):**
 
@@ -209,9 +209,9 @@ While a path inside a sync root is actively uploading or downloading, Filer (and
 
 **Plumbing:**
 
-1. `js/folder-sync/` exposes a reactive query, e.g. `getSyncStatus(path) → "idle" | "syncing" | …` plus `subscribeSyncStatus(cb)` / bus topic `yore.folder-sync.status` so UI does not poll.
+1. `sdk/system/sync/internal/` exposes a reactive query, e.g. `getSyncStatus(path) → "idle" | "syncing" | …` plus `subscribeSyncStatus(cb)` / bus topic `yore.folder-sync.status` so UI does not poll.
 2. Extend `createGlyph` (or a thin wrapper) with `syncStatus?: "syncing"` → class `.cb-syncing-glyph` (corner `::after` / `::before`, mirror `.cb-shared-glyph`). Alias badge still wins if both would apply; syncing beats shared-folder badge on the same tile.
-3. `js/folder-view.ts` (Filer + file picker) and desktop icons under a sync root re-render / patch the glyph class when status changes for visible paths — do **not** full-refresh the folder on every chunk.
+3. `shell/file-manager/folder-view.ts` (Filer + file picker) and desktop icons under a sync root re-render / patch the glyph class when status changes for visible paths — do **not** full-refresh the folder on every chunk.
 4. List mode gets the same overlay on `.cb-folder-view-list-glyph`.
 5. Tooltip via `tooltip()`: “Uploading…” / “Downloading…” when syncing.
 
@@ -239,7 +239,7 @@ Whenever folder sync is **enabled** (at least one share configured / master sync
 - Recent conflicts (link/reveal in Filer)
 - Actions: pause/resume share (v1 nice-to-have), copy invite link, open sync root in Filer, open Settings → Sync
 
-Implement as `js/folder-sync/tray.ts` + `js/folder-sync/status-window.ts` (or a tiny `js/apps/sync-status/` that only exists to host the window — prefer keeping tray/status next to the service like network Status, so quitting unrelated apps cannot drop the icon).
+Implement as `shell/tray/sync.ts` + `shell/tray/sync-status.ts` (or a tiny `apps/sync-status/` that only exists to host the window — prefer keeping tray/status next to the service like network Status, so quitting unrelated apps cannot drop the icon).
 
 Right-click context menu (optional v1): Pause all / Open sync folder / Settings.
 
@@ -266,7 +266,7 @@ Optional: extract Wire chunk framing into a shared module with a bun test (no sy
 
 ### Phase 1 — Pairing + empty sync + tray
 
-- `js/folder-sync/{protocol,identity,store,lobby,bootstrap,tray}.ts`
+- `sdk/system/sync/internal/{protocol,identity,store,lobby,bootstrap,tray}.ts`
 - Invite mint/parse + URL scheme
 - Settings: create share, join via link, list peers (presence only)
 - **Tray icon auto-appears when a share exists**; click opens status window (empty transfers OK)
@@ -327,7 +327,7 @@ Optional: extract Wire chunk framing into a shared module with a bun test (no sy
 ## 12. File / module map (proposed)
 
 ```
-js/folder-sync/
+sdk/system/sync/internal/
   protocol.ts      # room, actions, limits, types
   invite.ts        # thin wrap/reuse of collab invite crypto
   store.ts         # share.json / clock / staging paths
@@ -341,12 +341,12 @@ js/folder-sync/
   status-window.ts # singleton click target: transfers / peers / conflicts
   index.ts         # public API: listShares, createShare, joinShare, …
 
-js/apps/settings-sync/   # or tab on settings-sharing
+apps/settings-sync/   # or tab on settings-sharing
 
 url-schemes: sync:join
 ```
 
-Apps must not import each other; Settings and Filer call `js/folder-sync/` only. Tray/status are owned by the service (network-tray pattern).
+Apps must not import each other; Settings and Filer call `sdk/system/sync/internal/` only. Tray/status are owned by the service (network-tray pattern).
 
 ---
 

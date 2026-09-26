@@ -29,7 +29,7 @@ left on a browser-only path. Scope reduction requires the user's explicit
 decision; absence of time, a difficult dependency, or a typed “unsupported”
 result is not scope reduction.
 
-The static roster is frozen to the 92 `APPS` entries in `js/app-registry.ts` at
+The static roster is frozen to the 92 `APPS` entries in `sdk/system/apps.ts` at
 `6fe6311af`. Work added to main after that baseline is reconciled once, just
 before the PR is opened: classify and test changed/new entries or obtain an
 explicit scope decision. This gives the work a finite target without letting
@@ -86,24 +86,24 @@ from the green aggregate suite:
 
 | Area | Current evidence | Consequence for this plan |
 |---|---|---|
-| Browser bootstrap | `boot.js` registers `sw.js`, waits for control, may reload to obtain isolation, then imports `js/main.ts`. `sw.js` transpiles `.ts`/`.tsx`, stamps COOP/COEP, revalidates assets, and owns local media proxy/cache routes. | Native startup needs its own module/asset/media path. It cannot import `boot.js` or depend on service-worker behavior. |
-| Desktop bootstrap | `js/main.ts` imports browser side effects, calls `installDocumentBaseSheets()` and `mountBootCurtain()`, awaits `initVFS()`, then `runBootSession()` and `startSession()`. | Extract an explicit host-neutral session composition root. Importing `js/main.ts` is not native boot. |
-| Logout/restart | `js/boot-session.ts` stores `yore.session.loggedOut` in `sessionStorage`, kills processes, waits 450 ms, then calls `location.reload()` through `sdk/platform/lifecycle.ts`. Factory reset also reloads. | A native session must tear down and rebuild in-process with durable flush and generation boundaries; no reload surrogate. |
+| Browser bootstrap | `boot.js` registers `sw.js`, waits for control, may reload to obtain isolation, then imports `shell/main.ts`. `sw.js` transpiles `.ts`/`.tsx`, stamps COOP/COEP, revalidates assets, and owns local media proxy/cache routes. | Native startup needs its own module/asset/media path. It cannot import `boot.js` or depend on service-worker behavior. |
+| Desktop bootstrap | `shell/main.ts` imports browser side effects, calls `installDocumentBaseSheets()` and `mountBootCurtain()`, awaits `initVFS()`, then `runBootSession()` and `startSession()`. | Extract an explicit host-neutral session composition root. Importing `shell/main.ts` is not native boot. |
+| Logout/restart | `shell/boot-session.ts` stores `yore.session.loggedOut` in `sessionStorage`, kills processes, waits 450 ms, then calls `location.reload()` through `sdk/platform/lifecycle.ts`. Factory reset also reloads. | A native session must tear down and rebuild in-process with durable flush and generation boundaries; no reload surrogate. |
 | Runtime test | `sdk/platform/runtime.ts::hasDocumentRuntime()` is only `typeof window !== "undefined"`. | Replace browser detection with explicit installed runtime capabilities; do not install fake globals merely to make this return true. |
 | Renderer inventory | The capability matrix verifies 78 `WidgetKind` values, 18 of 29 generic command families reaching late Skia exits, and 10 of 17 frame commands reaching late exits. | Successful Skia mount is not admission. Every required operation needs preflight, implementation, and lifecycle evidence. |
-| Desktop mount | `js/app-mount.ts` constructs `DomWidgetRenderer` and calls DOM roots. `canvas-ui-environment.ts` rejects a second root. `skia-renderer.ts::drawSurface()` can compose multiple roots but has no complete desktop router/policy. | Move renderer/target selection into a desktop host and implement a genuine shared multi-root desktop. Do not add `NativeWindowHandle`. |
-| Editing | `sdk/gui/editing-session-contract.ts` defines lifetime, sequence, revision, replacement, composition, and undo correlations but is not integrated into production. Canvas/Skia key paths currently report `inText: false`. | Integrate the protocol into DOM and native peers and prove native behavior with actual IMEs. |
+| Desktop mount | `sdk/system/windows/mount.ts` constructs `DomWidgetRenderer` and calls DOM roots. `canvas-ui-environment.ts` rejects a second root. `skia-renderer.ts::drawSurface()` can compose multiple roots but has no complete desktop router/policy. | Move renderer/target selection into a desktop host and implement a genuine shared multi-root desktop. Do not add `NativeWindowHandle`. |
+| Editing | `sdk/gui/internal/editing-session-contract.ts` defines lifetime, sequence, revision, replacement, composition, and undo correlations but is not integrated into production. Canvas/Skia key paths currently report `inText: false`. | Integrate the protocol into DOM and native peers and prove native behavior with actual IMEs. |
 | Text | The current semantic vocabulary already includes whitespace and breaking modes. Native probes show exact CSS tab stops and `break-all` cannot be expressed by exposed CanvasKit 0.42 APIs. | Extend the reviewed CanvasKit source patch/bindings reproducibly; do not insert invisible characters or create a JS text-layout authority. |
 | Font baseline | The CPU Calculator now requires `ui`, `mono`, and `display` roles before mounting; all five scenarios and 28 PNGs pass. | This is a corrected bounded baseline, not evidence that native font discovery/fallback or the desktop passes. |
-| VFS | `js/vfs/user-fs.ts` opens IndexedDB at line 140. Its records have stable inode IDs, parent/name lookup, atomic content+prior-version transactions, named forks, append-part blobs, trash metadata, and version retention. | The native store and migration must preserve these invariants and histories, not merely copy visible files. |
-| VFS process coordination | `js/vfs/index.ts` uses `BroadcastChannel` when available and `navigator.storage.estimate()` for quota. | Native invalidation and quota/disk-space services need explicit implementations and failure results. |
+| VFS | `sdk/system/files/internal/user-fs.ts` opens IndexedDB at line 140. Its records have stable inode IDs, parent/name lookup, atomic content+prior-version transactions, named forks, append-part blobs, trash metadata, and version retention. | The native store and migration must preserve these invariants and histories, not merely copy visible files. |
+| VFS process coordination | `sdk/system/files.ts` uses `BroadcastChannel` when available and `navigator.storage.estimate()` for quota. | Native invalidation and quota/disk-space services need explicit implementations and failure results. |
 | Other persistence | Direct IndexedDB owners include `yore-beacon`, `yore-chirp`, `yore-chat`, `yore-identity`, `yore-netfs`, `yore-netweb`, `yore-nostr`, `yore-host-mounts`, `wire`, and mode-specific Linux disk-journal databases, in addition to `yore-vfs`. Settings and domain data also use localStorage. | Inventory/export/import/version every data owner. A VFS-only migration is data loss. |
 | Storage facade | `sdk/platform/storage.ts` catches unavailable local/session storage and often returns `null`, `false`, or nothing. | Unavailability must be reported as unavailable in native mode; a swallowed access failure cannot count as persistence success. |
 | Clipboard | `sdk/platform/clipboard.ts` uses `navigator.clipboard`, `window.getSelection`, DOM field `instanceof` checks, and `document.execCommand` for portable-link paste. | A raw native text bridge is necessary but insufficient. Preserve portable-link transformation and focused-edit insertion as shared semantic policy. |
 | Audio | `sdk/platform/audio.ts::ensureAudio()` constructs `window.AudioContext`; worklet loading and graph nodes are browser implementations. | Supply a native audio engine and move reusable DSP/worklet logic behind explicit audio ports. |
-| Workers/SAB | `js/make-worker.ts` contains a service-worker Blob shim. `js/wasm-worker/worker-host.ts` directly creates `Worker`, `SharedArrayBuffer`, `ImageData`, and rAF. WASI, Wine, Linux, Machines, DOSBox, Executor, ScummVM, TIC-80 and others use workers/SAB. | Build worker entry artifacts and a Bun/native worker transport; prove Atomics, termination, backpressure, transfer, and restart in fresh processes. |
+| Workers/SAB | `sdk/platform/make-worker.ts` contains a service-worker Blob shim. `sdk/lib/emulator.ts` directly creates `Worker`, `SharedArrayBuffer`, `ImageData`, and rAF. WASI, Wine, Linux, Machines, DOSBox, Executor, ScummVM, TIC-80 and others use workers/SAB. | Build worker entry artifacts and a Bun/native worker transport; prove Atomics, termination, backpressure, transfer, and restart in fresh processes. |
 | Accessibility | `SemanticsState` already carries closed roles, labels, values, focusability, selection, expanded/checked/busy/live state, but Skia has no macOS accessibility projection. | Project the semantic tree into private `NSAccessibility` peers and test with VoiceOver. |
-| No-DOM gates | `check-app-nodom.mjs` filters compiler diagnostics to `js/apps`; `check-programs-nodom.mjs` filters to `js/`; `tsconfig.calc.nodom.json` is unfiltered but includes only Calculator view/renderer support, not normal bootstrap. | Add an unfiltered native boot/runtime graph compile and fresh-process full-registry launch/restart probes. Existing green gates cannot prove the desktop. |
+| No-DOM gates | `check-app-nodom.mjs` filters compiler diagnostics to `apps`; `check-programs-nodom.mjs` filters to `js/`; `tsconfig.calc.nodom.json` is unfiltered but includes only Calculator view/renderer support, not normal bootstrap. | Add an unfiltered native boot/runtime graph compile and fresh-process full-registry launch/restart probes. Existing green gates cannot prove the desktop. |
 
 ## Target architecture
 
@@ -273,7 +273,7 @@ Objective-C++ path is already proven.
 ### Milestone 2 — Build a native runtime and artifact graph
 
 The browser and native entries become adapters over one explicit boot graph.
-The current `js/main.ts` side-effect import chain is evidence to extract, not a
+The current `shell/main.ts` side-effect import chain is evidence to extract, not a
 native entry point.
 
 1. Split boot into a host-neutral composition function plus browser/native
@@ -310,7 +310,7 @@ native entry point.
 Illustrative boot shape; all names below are **proposed**:
 
 ```ts
-// PROPOSED — replaces implicit js/main.ts module side effects.
+// PROPOSED — replaces implicit shell/main.ts module side effects.
 const runtime = await createDesktopRuntime(nativeAdapters);
 const session = await runtime.boot({ initialIntent });
 await session.showLogin();
@@ -378,16 +378,16 @@ codec, migration chain, reset scope, quota policy, and recovery test.
 
 Required current owners include:
 
-- `yore-vfs` (`js/vfs/user-fs.ts`), including files and version rows;
+- `yore-vfs` (`sdk/system/files/internal/user-fs.ts`), including files and version rows;
 - `yore-beacon` (`js/beacon/store.ts`) and `yore-chirp`
   (`js/chirp/store.ts`);
-- `yore-chat` (`js/apps/buzz/storage.ts`), `yore-identity`
-  (`js/identity-storage.ts`), `yore-netfs` (`js/net-fs/identity.ts`),
-  `yore-netweb` (`js/net-web/db.ts`), and `yore-nostr`
-  (`js/nostr/audit.ts`);
+- `yore-chat` (`apps/buzz/storage.ts`), `yore-identity`
+  (`sdk/system/identity/internal/identity-storage.ts`), `yore-netfs` (`sdk/system/neighbors/identity.ts`),
+  `yore-netweb` (`sdk/system/web/internal/db.ts`), and `yore-nostr`
+  (`sdk/system/nostr/internal/audit.ts`);
 - `yore-host-mounts` (`sdk/platform/host-directory.ts`), `wire`
-  (`js/apps/wire/partials-db.ts`), and each mode-specific database in
-  `js/linux/disk-journal-store.ts`;
+  (`apps/wire/partials-db.ts`), and each mode-specific database in
+  `sdk/lib/linux/internal/disk-journal-store.ts`;
 - every localStorage-backed setting/domain record found by the inventory,
   including identity-adjacent preferences, window geometry, desktop positions,
   wallpaper/taskbar/saver/audio/network state, app state, engine settings, and
@@ -561,7 +561,7 @@ relative-motion, escape/release, focus-loss, and unavailable results.
 1. Add a raw OS pasteboard service for typed text, file URLs, images, and
    declared future formats with permission/failure results. AppKit objects stay
    private.
-2. Keep internal↔external URL conversion from `js/clipboard.ts` as shared
+2. Keep internal↔external URL conversion from `sdk/system/clipboard.ts` as shared
    policy. Replace `window.getSelection`, DOM `instanceof`, `execCommand`, and
    DOM input dispatch with semantic selection and editing-session insertion.
 3. Preserve the current “last Yore copy” mirror only as explicitly
@@ -615,7 +615,7 @@ Exit gates:
 1. Inventory every worker entry and protocol, including Butler, compression,
    TTS, WASI/shell, Linux, Machines backends, DOSBox, Executor, ScummVM, TIC-80,
    Teapot, Wine/BoxedWine/rootless paint, and supporting hash/state workers.
-2. Compile each entry into the release manifest. Replace `js/make-worker.ts`'s
+2. Compile each entry into the release manifest. Replace `sdk/platform/make-worker.ts`'s
    service-worker Blob workaround with a runtime `WorkerRuntime`; keep the
    browser workaround only in the browser adapter.
 3. Verify Bun worker module loading, errors with filename/source maps,
@@ -649,8 +649,8 @@ Exit gates:
 ### Milestone 8 — Networking, peers, and protocol compatibility
 
 Networking is a runtime/domain service, not a renderer command. Inventory and
-preserve the wire-level behavior in `js/network`, `js/net-web`, `js/net-fs`,
-`js/vnet`, `js/yorelink`, `js/shell-server`, Buzz, Wire, Chirp, Cards, Chopper,
+preserve the wire-level behavior in `js/network`, `sdk/system/web/internal`, `sdk/system/neighbors/internal`,
+`sdk/system/vnet/internal`, `sdk/net/yorelink/internal`, `sdk/system/shell-server/internal`, Buzz, Wire, Chirp, Cards, Chopper,
 Doom, Mail/Calendar invites, collaboration, guest networking, and engine socket
 bridges.
 
@@ -1011,7 +1011,7 @@ Exit gates:
 
 ### Milestone 13 — Final verification, drift reconciliation, and PR
 
-1. Rebase or merge the latest target branch. Diff `js/app-registry.ts`, every
+1. Rebase or merge the latest target branch. Diff `sdk/system/apps.ts`, every
    manifest, widget/command/frame contracts, storage owners, worker entries,
    vendor pins, and browser bootstrap against `6fe6311af`. Add and test drift,
    or obtain the user's explicit scope decision; do not move the baseline
@@ -1083,23 +1083,23 @@ can complete.
 - [Renderer reorientation](./renderer-reorientation-20260919.md)
 - [Current renderer capability matrix](./renderer-capability-matrix.md)
 - [Platform-layering rule](../.claude/rules/platform-layering.md)
-- [`js/main.ts`](../js/main.ts), [`js/boot-session.ts`](../js/boot-session.ts),
+- [`shell/main.ts`](../js/main.ts), [`shell/boot-session.ts`](../js/boot-session.ts),
   [`boot.js`](../boot.js), and [`sw.js`](../sw.js)
 - [`sdk/platform/ui-environment.ts`](../sdk/platform/ui-environment.ts),
   [`sdk/platform/runtime.ts`](../sdk/platform/runtime.ts), and
   [`sdk/platform/storage.ts`](../sdk/platform/storage.ts)
 - [`sdk/platform/renderer/skia-renderer.ts`](../sdk/platform/renderer/skia-renderer.ts),
   [`sdk/platform/renderer/canvas-ui-environment.ts`](../sdk/platform/renderer/canvas-ui-environment.ts),
-  and [`js/app-mount.ts`](../js/app-mount.ts)
-- [`sdk/gui/editing-session-contract.ts`](../sdk/gui/editing-session-contract.ts)
+  and [`sdk/system/windows/mount.ts`](../js/app-mount.ts)
+- [`sdk/gui/internal/editing-session-contract.ts`](../sdk/gui/editing-session-contract.ts)
   and [`sdk/platform/renderer/types.ts`](../sdk/platform/renderer/types.ts)
-- [`js/vfs/user-fs.ts`](../js/vfs/user-fs.ts),
-  [`js/vfs/index.ts`](../js/vfs/index.ts), and
-  [`js/vfs/versions-policy.ts`](../js/vfs/versions-policy.ts)
+- [`sdk/system/files/internal/user-fs.ts`](../js/vfs/user-fs.ts),
+  [`sdk/system/files.ts`](../js/vfs/index.ts), and
+  [`sdk/system/files/internal/versions-policy.ts`](../js/vfs/versions-policy.ts)
 - [`sdk/platform/clipboard.ts`](../sdk/platform/clipboard.ts),
   [`sdk/platform/audio.ts`](../sdk/platform/audio.ts),
-  [`js/make-worker.ts`](../js/make-worker.ts), and
-  [`js/wasm-worker/worker-host.ts`](../js/wasm-worker/worker-host.ts)
+  [`sdk/platform/make-worker.ts`](../js/make-worker.ts), and
+  [`sdk/lib/emulator.ts`](../js/wasm-worker/worker-host.ts)
 - [`scripts/check-app-nodom.mjs`](../scripts/check-app-nodom.mjs),
   [`scripts/check-programs-nodom.mjs`](../scripts/check-programs-nodom.mjs), and
   [`tsconfig.calc.nodom.json`](../tsconfig.calc.nodom.json)

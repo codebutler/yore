@@ -2,8 +2,8 @@
 paths:
   - "js/kernel/**"
   - "js/shell/**"
-  - "js/tty/**"
-  - "js/apps/terminal/**"
+  - "sdk/system/kernel/internal/tty/**"
+  - "apps/terminal/**"
   - "vendor/busybox/**"
   - "vendor/coreutils/**"
 ---
@@ -20,7 +20,7 @@ process/WASI/tty contract, the shell, or a vendored wasm build, update
 `docs/terminal.md` in the same change:**
 
 - Phase-3 "terminal breadth" work — `grep`/`sed`/`awk` (`busybox.wasm`), the
-  module-worker/COEP plumbing (`js/make-worker.js`), BusyBox `ash` (`sh.wasm`)
+  module-worker/COEP plumbing (`sdk/platform/make-worker.js`), BusyBox `ash` (`sh.wasm`)
   and the `yore_spawn` host bridge — goes in **§23**, the living implementation
   log. Update its status markers (✅ shipped · 🚧 in progress · ⏭ next ·
   ⛔ impossible) and milestone notes (M2a/M2b/M2c, redirections, `$()`, `pwd`).

@@ -1,0 +1,115 @@
+// Retained SearchField widget (#950).
+
+import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
+import type { Signal } from "../../reactive.ts";
+import { Box } from "./box.ts";
+import { GhostButton } from "./ghost-button.ts";
+import { Icon } from "./icon.ts";
+import { Input } from "./input.ts";
+import { Widget, foregroundColor, transparentColor } from "./widget.ts";
+
+type KeyEvent = Extract<WidgetEvent, { type: "key" }>;
+
+export type SearchFieldKeySample = KeyEvent & {
+  readonly keyCode: number;
+  readonly location: number;
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly inText: boolean;
+  preventDefault(): void;
+  consume(): void;
+};
+
+export class SearchField extends Box {
+  readonly inputWidget: Input;
+
+  constructor(value: Signal<string>, opts: { placeholder?: string } = {}) {
+    super();
+    const placeholder = opts.placeholder ?? "Find";
+    this.flexRow().gap(6).padX(8).padY(4).items("center");
+    this.child(new Icon("search").w(14).h(14).opacity(0.6));
+    this.inputWidget = new Input({ bare: true })
+      .grow()
+      .minW(0)
+      .h(20)
+      .bg(transparentColor())
+      .border(transparentColor())
+      .color(foregroundColor())
+      .size(14)
+      .focusStyle((style) => style.outline(transparentColor(), 0))
+      .placeholder(placeholder)
+      .ariaLabel(placeholder)
+      .bindValue(value)
+      .onInput((next) => value.set(next));
+    this.child(this.inputWidget);
+    this.child(
+      new GhostButton()
+        .p(0)
+        .minW(0)
+        .w(16)
+        .h(16)
+        .inlineFlex()
+        .justify("center")
+        .color(foregroundColor(0.6))
+        .tooltip("Clear")
+        .ariaLabel("Clear")
+        .bindVisible({ get: () => value.get().length > 0 })
+        .child(new Icon("close").w(11).h(11))
+        .onClick(() => {
+          value.set("");
+          this.inputWidget.focus();
+        }),
+    );
+  }
+
+  spellcheck(value: boolean): this {
+    this.inputWidget.spellcheck(value);
+    return this;
+  }
+
+  trailing(widget: Widget): this {
+    return this.child(widget);
+  }
+
+  onEnter(handler: (value: string) => void): this {
+    this.inputWidget.onEnter(handler);
+    return this;
+  }
+
+  onEscape(handler: () => void): this {
+    this.inputWidget.onEscape(handler);
+    return this;
+  }
+
+  onBlur(handler: (value: string) => void): this {
+    this.inputWidget.onBlur(handler);
+    return this;
+  }
+
+  onKeys(handler: (event: SearchFieldKeySample) => WidgetEventResponse | void): this {
+    this.inputWidget.onKey((event) => {
+      let requested: WidgetEventResponse | undefined;
+      const sample: SearchFieldKeySample = {
+        ...event,
+        keyCode: event.keyCode ?? 0,
+        location: event.location ?? 0,
+        shift: event.modifiers.shift,
+        alt: event.modifiers.alt,
+        ctrl: event.modifiers.ctrl,
+        meta: event.modifiers.meta,
+        inText: event.inText ?? true,
+        preventDefault: () => void (requested = { type: "prevent-default" }),
+        consume: () => void (requested = { type: "consume" }),
+      };
+      return handler(sample) ?? requested;
+    });
+    return this;
+  }
+
+  override focus(): this {
+    this.inputWidget.selectAll();
+    return this;
+  }
+}

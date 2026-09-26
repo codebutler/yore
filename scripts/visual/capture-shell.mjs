@@ -524,10 +524,10 @@ async function main() {
   const appWindowVisibleExpression = (id) =>
     APP_WINDOW_SELECTORS[id]
       ? `(()=>{const selector=${JSON.stringify(APP_WINDOW_SELECTORS[id])};return [...document.querySelectorAll(selector)].some((element)=>{const style=getComputedStyle(element),rect=element.getBoundingClientRect();return style.display!=="none"&&style.visibility!=="hidden"&&style.opacity!=="0"&&rect.width>0&&rect.height>0&&!element.classList.contains("minimized")})})()`
-      : `(async()=>{const m=await import("/js/app-registry.ts");return typeof m.isAppWindowVisible==="function"?m.isAppWindowVisible(${JSON.stringify(id)}):m.appWindows(${JSON.stringify(id)}).length>0;})()`;
+      : `(async()=>{const m=await import("/sdk/system/apps.ts");return typeof m.isAppWindowVisible==="function"?m.isAppWindowVisible(${JSON.stringify(id)}):m.appWindows(${JSON.stringify(id)}).length>0;})()`;
   const activateAppWindow = (id) =>
     evalPage(
-      `(async()=>{const [m,wm]=await Promise.all([import("/js/app-registry.ts"),import("/js/window-manager/index.ts")]);const windowId=${JSON.stringify(APP_WINDOW_IDS[id] || id)};const windows=m.appWindows(windowId);const target=windows.find((window)=>{if(typeof window.frameState==="function"){const state=window.frameState();return state.visible&&!state.minimized;}return !window.classList?.contains("minimized");})||windows.at(-1);if(!target)return false;wm.activateWindow(target);return true;})()`,
+      `(async()=>{const [m,wm]=await Promise.all([import("/sdk/system/apps.ts"),import("/sdk/system/windows/internal/index.ts")]);const windowId=${JSON.stringify(APP_WINDOW_IDS[id] || id)};const windows=m.appWindows(windowId);const target=windows.find((window)=>{if(typeof window.frameState==="function"){const state=window.frameState();return state.visible&&!state.minimized;}return !window.classList?.contains("minimized");})||windows.at(-1);if(!target)return false;wm.activateWindow(target);return true;})()`,
     );
   const waitForAppWindowVisible = (id) => {
     for (let attempt = 0; attempt < 100; attempt++) {
@@ -537,7 +537,7 @@ async function main() {
     throw new Error(`app window did not become active: ${id}`);
   };
   const appWindowStateExpression = (id) =>
-    `(async()=>{const m=await import("/js/app-registry.ts");return m.appWindows(${JSON.stringify(APP_WINDOW_IDS[id] || id)}).map((window)=>{if(typeof window.frameState==="function"&&typeof window.frame==="function")return {frame:window.frame(),state:window.frameState()};const rect=window.getBoundingClientRect?.();return {className:window.className,rect:rect?{x:rect.x,y:rect.y,width:rect.width,height:rect.height}:null};});})()`;
+    `(async()=>{const m=await import("/sdk/system/apps.ts");return m.appWindows(${JSON.stringify(APP_WINDOW_IDS[id] || id)}).map((window)=>{if(typeof window.frameState==="function"&&typeof window.frame==="function")return {frame:window.frame(),state:window.frameState()};const rect=window.getBoundingClientRect?.();return {className:window.className,rect:rect?{x:rect.x,y:rect.y,width:rect.width,height:rect.height}:null};});})()`;
   const waitForStableAppWindow = (id) => {
     let previous = null;
     let stableSamples = 0;
@@ -564,35 +564,35 @@ async function main() {
     runner.run(["press", "Escape"], { optional: true });
     runner.run(["press", "Escape"], { optional: true });
     runner.evaluate(
-      `(async()=>{try{const m=await import("/js/taskbar/start-menu.ts");m.closeStartMenu();}catch{}})()`,
+      `(async()=>{try{const m=await import("/shell/taskbar/start-menu.ts");m.closeStartMenu();}catch{}})()`,
       { optional: true },
     );
   };
   const closeQuickLook = () => {
     evalPage(
-      `(async()=>{try{const m=await import("/js/quick-look.ts");m.closeQuickLook();return true}catch{return false}})()`,
+      `(async()=>{try{const m=await import("/shell/file-manager/quick-look.ts");m.closeQuickLook();return true}catch{return false}})()`,
       { optional: true },
     );
     waitFor(`!Boolean(document.querySelector(${JSON.stringify(SELECTORS.quickLook)}))`, true);
   };
   const openApp = (id, appArgs = []) =>
     evalPage(
-      `(async()=>{const m=await import("/js/app-registry.ts");await m.openApp(${JSON.stringify(id)},...${JSON.stringify(appArgs)});return true})()`,
+      `(async()=>{const m=await import("/sdk/system/apps.ts");await m.openApp(${JSON.stringify(id)},...${JSON.stringify(appArgs)});return true})()`,
     );
   const killApp = (id) =>
     evalPage(
-      `(async()=>{const m=await import("/js/app-registry.ts");await m.killApp(${JSON.stringify(id)});return true})()`,
+      `(async()=>{const m=await import("/sdk/system/apps.ts");await m.killApp(${JSON.stringify(id)});return true})()`,
     );
   const stopApp = (id) =>
     evalPage(
-      `(async()=>{const m=await import("/js/app-registry.ts");m.stopApp(${JSON.stringify(id)});return true})()`,
+      `(async()=>{const m=await import("/sdk/system/apps.ts");m.stopApp(${JSON.stringify(id)});return true})()`,
     );
   const appInventory = () =>
     evalPage(
-      `(async()=>{const m=await import("/js/app-registry.ts");return Object.entries(m.APPS).map(([id,entry])=>({id,label:entry.label,kind:entry.kind}));})()`,
+      `(async()=>{const m=await import("/sdk/system/apps.ts");return Object.entries(m.APPS).map(([id,entry])=>({id,label:entry.label,kind:entry.kind}));})()`,
     );
   const appActiveExpression = (id) =>
-    `(async()=>{const m=await import("/js/app-registry.ts");return m.isAppActive(${JSON.stringify(id)});})()`;
+    `(async()=>{const m=await import("/sdk/system/apps.ts");return m.isAppActive(${JSON.stringify(id)});})()`;
   const waitForAppActive = (id) => {
     for (let attempt = 0; attempt < 100; attempt++) {
       if (evalPage(appActiveExpression(id))) return;
@@ -637,7 +637,7 @@ async function main() {
     waitForReady();
     runner.run(["wait", "500"]);
     evalPage(
-      `(async()=>{const identity=await import("/js/net-fs/identity.ts");await identity.setHostname("VISUAL-PC");return true})()`,
+      `(async()=>{const identity=await import("/sdk/system/neighbors/identity.ts");await identity.setHostname("VISUAL-PC");return true})()`,
     );
   };
   const waitForStartupTransients = () =>
@@ -729,7 +729,7 @@ async function main() {
   };
   const centerModalSecondary = async () => {
     const centered = await evalPage(`(async()=>{
-      const [platform,wm]=await Promise.all([import("/sdk/platform/window.ts"),import("/js/window-manager/index.ts")]);
+      const [platform,wm]=await Promise.all([import("/sdk/platform/window.ts"),import("/sdk/system/windows/internal/index.ts")]);
       const frame=document.querySelector(${JSON.stringify(secondaryMarker)});
       const handle=platform.windowAt(frame);
       if(!handle)return false;
@@ -813,7 +813,7 @@ async function main() {
     }
     if (!closed) {
       evalPage(
-        `(async()=>{try{const a=await import("/js/window-actions.ts");const frame=document.querySelector(${JSON.stringify(secondaryMarker)});if(!frame)return false;let target=frame;try{const w=await import("/sdk/platform/window.ts");target=w.windowAt?.(frame)||frame}catch{}return await a.closeWindow(target)}catch{return false}})()`,
+        `(async()=>{try{const a=await import("/sdk/system/windows.ts");const frame=document.querySelector(${JSON.stringify(secondaryMarker)});if(!frame)return false;let target=frame;try{const w=await import("/sdk/platform/window.ts");target=w.windowAt?.(frame)||frame}catch{}return await a.closeWindow(target)}catch{return false}})()`,
         { optional: true },
       );
       runner.run(["wait", "180"], { optional: true });
@@ -823,7 +823,7 @@ async function main() {
     }
     if (!closed && app) {
       evalPage(
-        `(async()=>{try{const m=await import("/js/app-registry.ts");await m.killApp(${JSON.stringify(app)});return true}catch{return false}})()`,
+        `(async()=>{try{const m=await import("/sdk/system/apps.ts");await m.killApp(${JSON.stringify(app)});return true}catch{return false}})()`,
         { optional: true },
       );
       runner.run(["wait", "180"], { optional: true });
@@ -839,7 +839,7 @@ async function main() {
       app: "properties",
       open: async () => {
         const opened = await evalPage(
-          `(async()=>{const [v,p]=await Promise.all([import("/js/vfs/index.ts"),import("/js/properties-window.ts")]);const entry=await v.stat("/Home/Documents")||await v.stat("/Home");if(!entry)return false;entry.modifiedAt=Date.UTC(2003,8,1,9,0,0);await p.showProperties(entry);return true})()`,
+          `(async()=>{const [v,p]=await Promise.all([import("/sdk/system/files.ts"),import("/shell/file-manager/properties-window.ts")]);const entry=await v.stat("/Home/Documents")||await v.stat("/Home");if(!entry)return false;entry.modifiedAt=Date.UTC(2003,8,1,9,0,0);await p.showProperties(entry);return true})()`,
         );
         if (!opened || !markNewestSecondaryWindow())
           throw new Error("Properties window unavailable");
@@ -851,7 +851,7 @@ async function main() {
       app: "run",
       open: async () => {
         const opened = await evalPage(
-          `(async()=>{const m=await import("/js/run-dialog.ts");await m.openRunDialog("https://example.com");return true})()`,
+          `(async()=>{const m=await import("/shell/run-dialog.ts");await m.openRunDialog("https://example.com");return true})()`,
         );
         if (!opened || !markNewestSecondaryWindow(".yore-window.yore-run-dialog"))
           throw new Error("Run dialog unavailable");
@@ -863,7 +863,7 @@ async function main() {
       app: "run",
       open: async () => {
         const opened = await evalPage(
-          `(async()=>{const m=await import("/js/run-dialog.ts");await m.openRunDialog();return true})()`,
+          `(async()=>{const m=await import("/shell/run-dialog.ts");await m.openRunDialog();return true})()`,
         );
         if (!opened || !markNewestSecondaryWindow(".yore-window.yore-run-dialog"))
           throw new Error("Run dialog unavailable");
@@ -879,7 +879,7 @@ async function main() {
       modal: true,
       open: async () => {
         const opened = await evalPage(
-          `(async()=>{const m=await import("/js/file-picker.ts");m.pickPath({title:"Choose a file",startPath:"/Home"});return true})()`,
+          `(async()=>{const m=await import("/sdk/system/dialog/internal/file-picker.ts");m.pickPath({title:"Choose a file",startPath:"/Home"});return true})()`,
         );
         if (!opened || !markNewestSecondaryWindow(".yore-window.yore-file-picker-dialog"))
           throw new Error("File picker unavailable");
@@ -913,7 +913,7 @@ async function main() {
       modal: true,
       open: async () => {
         const opened = await evalPage(
-          `(async()=>{const m=await import("/js/dialog.ts");m.alertDialog("Your changes have been saved.",{title:"Saved"});return true})()`,
+          `(async()=>{const m=await import("/sdk/system/dialog.ts");m.alertDialog("Your changes have been saved.",{title:"Saved"});return true})()`,
         );
         if (!opened || !markNewestSecondaryWindow(".yore-window.yore-dialog"))
           throw new Error("Alert dialog unavailable");
@@ -926,7 +926,7 @@ async function main() {
       modal: true,
       open: async () => {
         const opened = await evalPage(
-          `(async()=>{const m=await import("/js/dialog.ts");m.confirmDialog("Move this item to the Trash?",{title:"Confirm"});return true})()`,
+          `(async()=>{const m=await import("/sdk/system/dialog.ts");m.confirmDialog("Move this item to the Trash?",{title:"Confirm"});return true})()`,
         );
         if (!opened || !markNewestSecondaryWindow(".yore-window.yore-dialog"))
           throw new Error("Confirm dialog unavailable");
@@ -939,7 +939,7 @@ async function main() {
       modal: true,
       open: async () => {
         const opened = await evalPage(
-          `(async()=>{const m=await import("/js/dialog.ts");m.promptDialog("New name:",{title:"Rename",defaultValue:"untitled.txt"});return true})()`,
+          `(async()=>{const m=await import("/sdk/system/dialog.ts");m.promptDialog("New name:",{title:"Rename",defaultValue:"untitled.txt"});return true})()`,
         );
         if (!opened || !markNewestSecondaryWindow(".yore-window.yore-dialog"))
           throw new Error("Prompt dialog unavailable");
@@ -951,7 +951,7 @@ async function main() {
       app: "mail",
       open: async () => {
         const opened = await evalPage(
-          `(async()=>{const r=await import("/js/app-registry.ts");const mail=await r.loadAppModule("mail");await mail.openCompose({to:"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2",toName:"Ada Lovelace",subject:"Lunch Thursday?",body:"Are you free around noon?"});return true})()`,
+          `(async()=>{const r=await import("/sdk/system/apps.ts");const mail=await r.loadAppModule("mail");await mail.openCompose({to:"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2",toName:"Ada Lovelace",subject:"Lunch Thursday?",body:"Are you free around noon?"});return true})()`,
         );
         if (
           !opened ||
@@ -966,7 +966,7 @@ async function main() {
       app: "calendar",
       open: async () => {
         const opened = await evalPage(`(async()=>{
-          const [{mountToolkitWindow},{createEditorDriver},{buildCalendarEditorView}]=await Promise.all([import("/js/gui-app.ts"),import("/js/apps/calendar/calendar-editor-window.ts"),import("/js/apps/calendar/editor-view.ts")]);
+          const [{mountToolkitWindow},{createEditorDriver},{buildCalendarEditorView}]=await Promise.all([import("/sdk/system/windows/toolkit-app.ts"),import("/apps/calendar/calendar-editor-window.ts"),import("/apps/calendar/editor-view.ts")]);
           const start=new Date(2003,7,31,9,0,0,0).getTime();
           const seed={id:null,title:"",location:"",notes:"",category:"personal",allDay:false,dtStart:start,dtEnd:start+60*60*1000,recur:null,exdates:[],overrides:{},attendees:[]};
           let driver;
@@ -974,7 +974,7 @@ async function main() {
             if(createEditorDriver.length>1){const view=buildCalendarEditorView(chrome,{isNew:true,onSave:()=>{},onCancel:()=>{},onDelete:()=>{}});if(typeof view.withFormHost==="function")view.withFormHost((host)=>{driver=createEditorDriver(host,seed)});return view;}
             driver=createEditorDriver(seed);return buildCalendarEditorView(chrome,{form:driver.root,isNew:true,onSave:()=>{},onCancel:()=>{},onDelete:()=>{}});
           });
-          (await import("/js/window-actions.ts")).showWindowGroup(mounted.win);return true;
+          (await import("/sdk/system/windows.ts")).showWindowGroup(mounted.win);return true;
         })()`);
         if (
           !opened ||
@@ -1154,8 +1154,8 @@ async function main() {
         SELECTORS.quickLook,
         () => {
           evalPage(`(async()=>{
-            const v=await import("/js/vfs/index.ts");
-            const q=await import("/js/quick-look.ts");
+            const v=await import("/sdk/system/files.ts");
+            const q=await import("/shell/file-manager/quick-look.ts");
             const path="/Home/Documents/Visual Baseline.page";
             await v.write(path,{type:"page",creator:"page",body:"<h1>Visual Baseline</h1><p>Quick Look document preview.</p><p>Deterministic content for visual comparison.</p>"});
             await q.openQuickLook(await v.stat(path));
@@ -1171,8 +1171,8 @@ async function main() {
         SELECTORS.quickLook,
         () => {
           evalPage(`(async()=>{
-            const v=await import("/js/vfs/index.ts");
-            const q=await import("/js/quick-look.ts");
+            const v=await import("/sdk/system/files.ts");
+            const q=await import("/shell/file-manager/quick-look.ts");
             const path="/Home/Documents/Visual Baseline.svg";
             await v.write(path,{type:"image",creator:"brush",body:"data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" fill="#d9e7ff"/><circle cx="60" cy="60" r="36" fill="#335d9b"/><path d="M120 30h90v60h-90z" fill="#f4c95d"/></svg>')});
             await q.openQuickLook(await v.stat(path));
@@ -1203,7 +1203,7 @@ async function main() {
       );
       if (requestedApps.length) {
         runner.evaluate(
-          `(async()=>{const m=await import("/js/app-registry.ts");await m.killApp("beacon");return true})()`,
+          `(async()=>{const m=await import("/sdk/system/apps.ts");await m.killApp("beacon");return true})()`,
           { optional: true },
         );
       }

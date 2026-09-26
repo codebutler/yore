@@ -1,0 +1,35 @@
+// settings-network (TCP/IP) — lifecycle-only; the UI lives in ./view.ts
+// (DOM-free, gate-checked). Singleton fixed-size window; it wears the
+// STANDARD titlebar (no `utility`) — the panel is a full multi-tab control
+// panel, not a short-lived dialog, so the compact 14px bar read as wrong.
+// onShow re-reads vnet config/status so reopening reflects live state.
+
+import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
+import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import { buildNetworkView, type NetworkView } from "./view.ts";
+
+export function create(context: AppFactoryContext) {
+  const app = toolkitApp<NetworkView>(
+    context,
+    {
+      app: "settings-network",
+      title: "TCP/IP",
+      label: "TCP/IP",
+      singleton: true,
+      minimized: true,
+      noMinimize: true,
+      noMaximize: true,
+      noResize: true,
+      // 600 (not the classic 480): the YoreNet tab's service table carries a
+      // keyed address per row, which a 480px body clipped to uselessness.
+      width: 600,
+      height: 640,
+    },
+    (window) => buildNetworkView(window, { requestHide: () => app.hide() }),
+    {
+      onShow: (view) => view.refresh(),
+      onQuit: (view) => view.dispose(),
+    },
+  );
+  return app;
+}

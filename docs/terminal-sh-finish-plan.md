@@ -7,8 +7,8 @@ cooked-mode echo are already there). Do them **in this priority order, committin
 ones + report — don't block the whole batch on the hardest.
 
 Read first: `vendor/busybox/SOURCE.md` ("Not yet" list names these), the M2a/M2b
-code (`js/apps/terminal/sh-session.js`, `js/apps/terminal/sh-worker.js`,
-`js/kernel/wasi/futex.js`, `vendor/busybox/wasi-compat/ash-yore-spawn.patch`,
+code (`apps/terminal/sh-session.js`, `apps/terminal/sh-worker.js`,
+`sdk/system/kernel/futex.js`, `vendor/busybox/wasi-compat/ash-yore-spawn.patch`,
 `yore_spawn.c`), `CLAUDE.md`. Build/test env is the same as M2b (wasi-sdk at
 `/tmp/pcw/wasi-sdk-25.0-x86_64-linux`, `vendor/busybox/build.sh`, scratch ash at
 `/tmp/pcw/busybox`, `/tmp/pcw/runsh.mjs`, dev-server `python3 dev-server.py 8099`

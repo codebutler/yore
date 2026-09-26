@@ -20,7 +20,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     await registry.openApp("settings-display");
   });
 
@@ -42,13 +42,13 @@ try {
   const snap = win.getByRole("checkbox", { name: "Snap windows to grid", exact: true });
   await snap.click();
   await page.waitForFunction(() =>
-    import("/js/window-snap-prefs.ts").then((prefs) => prefs.snapEnabled() === false),
+    import("/sdk/system/windows/internal/window-snap-prefs.ts").then((prefs) => prefs.snapEnabled() === false),
   );
 
   await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });
   await page.evaluate(async () => {
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     await registry.openApp("settings-display");
   });
   await win.waitFor({ state: "visible" });

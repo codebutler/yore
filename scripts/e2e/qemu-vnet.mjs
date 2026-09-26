@@ -61,7 +61,7 @@ await page.waitForTimeout(1500);
 // races the 9P/Ctl registration (seen failing on #839 while its sibling run
 // in the same job passed).
 const status = await page.evaluate(async () => {
-  const vnet = await import("/js/vnet/index.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
   await vnet.enable({ persist: false });
   const listening = (s) => Object.fromEntries((s.services || []).map((x) => [x.port, x.listening]));
   let s = vnet.getStatus();
@@ -78,9 +78,9 @@ if (!svc[564]) fail("9P service not listening on 564");
 
 // ── 2. boot the vendored 64-bit Linux guest via the real qemu backend ───────
 await page.evaluate(async () => {
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({ name: "E2E QemuNet", backendId: "qemu", profileId: "qemu-linux-x86_64" });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 });
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
@@ -189,7 +189,7 @@ let text = null;
 const deadline = Date.now() + 40_000;
 while (Date.now() < deadline) {
   text = await page.evaluate(async () => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const entry = await vfs.stat("/Home/from-qemu-net.txt");
     if (!entry) return null;
     const blob = await vfs.readBlob("/Home/from-qemu-net.txt");
@@ -246,9 +246,9 @@ console.log("OK: qemu-ga answered — clean shutdown ran before the stop");
 // exercised here.
 const CLIP_TOKEN = `clip-${Math.random().toString(36).slice(2, 8)}`;
 const clipOwns = await page.evaluate(async (token) => {
-  const { qemuBackend } = await import("/js/apps/machines/backends/qemu.ts");
+  const { qemuBackend } = await import("/apps/machines/backends/qemu.ts");
   const { Box, Surface } = await import("/sdk/gui/toolkit.ts");
-  const { desktopEnvironment } = await import("/js/ui-environment.ts");
+  const { desktopEnvironment } = await import("/sdk/system/environment/internal/ui-environment.ts");
   const profile = qemuBackend.catalog().find((p) => p.id === "qemu-linux-x86_64");
   // Mount through the toolkit: widgets no longer hand out their element
   // (`__deprecated_el` is gone), so a body-level Surface hosts the container.

@@ -21,7 +21,7 @@
 //   `meta`  — small key/value flags (notifications watermark, relay toggle).
 // Independent of the net-web DB; nothing shared.
 
-import type { ChirpEvent, ProfileEvent } from "../apps/chirp/store.ts";
+import type { ChirpEvent, ProfileEvent } from "../../apps/chirp/store.ts";
 import { matchesQuery } from "./protocol.ts";
 
 const DB_NAME = "yore-chirp";

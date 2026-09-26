@@ -10,9 +10,9 @@
 #   3. upload it to R2 at pc-packages/omnia/<version>.iso, and
 #   4. publish the channel pointer pc-packages/omnia/latest.json (version + digest)
 #      to R2 — served no-cache by the Worker. omnia is a CHANNEL package
-#      (js/packages/channel.js): the app resolves the live version/digest from
+#      (sdk/system/packages/internal/channel.js): the app resolves the live version/digest from
 #      latest.json at runtime, so a republish is PURE R2 writes — no commit back
-#      to js/packages/registry.js, no gh-pages redeploy, no push race (#297; the
+#      to sdk/system/packages/internal/registry.js, no gh-pages redeploy, no push race (#297; the
 #      old commit-back step lost a race to main mid-build and dropped the digest).
 #
 # Because the encyclopedia is re-ingested from the *latest* Wikisource dump,
@@ -48,7 +48,7 @@ on:
     paths:
       - "scripts/build-omnia-iso-package.mjs"
       - "scripts/omnia/**"
-      - "js/vfs/iso-builder.ts"
+      - "sdk/system/files/internal/iso-builder.ts"
       - "data/omnia/_sources/**"
   # Just "Run workflow" — the version is ALWAYS auto-derived (live latest.json
   # + 1), so there is no version to get wrong (a pinned/blank version is what

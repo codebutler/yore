@@ -26,8 +26,8 @@ try {
     content: "#grid { visibility: hidden !important; } body { background: #dce8ef !important; }",
   });
   await page.evaluate(async () => {
-    const peerState = await import("/js/apps/wire/peer-state.ts");
-    const { openBrowse } = await import("/js/apps/wire/browse-window.ts");
+    const peerState = await import("/apps/wire/peer-state.ts");
+    const { openBrowse } = await import("/apps/wire/browse-window.ts");
     peerState.upsert("wire-peer-id", {
       pubkey: "wire-peer-key",
       screenName: "Alyx",

@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer } from "./widget-kernel.ts";
 import { effect, signal } from "./reactive.ts";
 import { mountView, type ViewCx } from "./view.ts";
-import { Box } from "./widgets/box.ts";
-import { Label } from "./widgets/label.ts";
-import { Window } from "./widgets/window.ts";
+import { Box } from "./internal/widgets/box.ts";
+import { Label } from "./internal/widgets/label.ts";
+import { Window } from "./internal/widgets/window.ts";
 
 function counterView(log: string[]) {
   return (cx: ViewCx) => {

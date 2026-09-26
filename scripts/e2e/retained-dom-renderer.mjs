@@ -1585,7 +1585,7 @@ try {
   await disposeCanvasFixtureOwner(page);
   await page.evaluate(async () => {
     const { compositeGlyphFixture, compositeGlyphGeometry } =
-      await import("/sdk/gui/fixtures/glyph.ts");
+      await import("/sdk/gui/internal/fixtures/glyph.ts");
     const { createDomUiEnvironment } = await import("/sdk/platform/renderer/dom-ui-environment.ts");
     const host = document.createElement("div");
     host.style.cssText = "position:fixed;left:20px;top:20px;width:48px;height:48px";
@@ -2072,13 +2072,13 @@ try {
     locateFile: (name) => fileURLToPath(new URL(`../../vendor/canvaskit/${name}`, import.meta.url)),
   });
   const radialCases = await page.evaluate(async () => {
-    const { radialGradientCases } = await import("/sdk/gui/fixtures/radial-gradient.ts");
+    const { radialGradientCases } = await import("/sdk/gui/internal/fixtures/radial-gradient.ts");
     return radialGradientCases;
   });
   for (const entry of radialCases) {
     await page.evaluate(async (name) => {
       const { radialGradientCases, radialGradientFixture } =
-        await import("/sdk/gui/fixtures/radial-gradient.ts");
+        await import("/sdk/gui/internal/fixtures/radial-gradient.ts");
       const { createDomUiEnvironment } =
         await import("/sdk/platform/renderer/dom-ui-environment.ts");
       const host = document.createElement("div");
@@ -2129,13 +2129,13 @@ try {
     }
   }
   const insetCases = await page.evaluate(async () => {
-    const { insetShadowCases } = await import("/sdk/gui/fixtures/inset-shadow.ts");
+    const { insetShadowCases } = await import("/sdk/gui/internal/fixtures/inset-shadow.ts");
     return insetShadowCases;
   });
   for (const entry of insetCases) {
     await page.evaluate(async (name) => {
       const { insetShadowCases, insetShadowFixture } =
-        await import("/sdk/gui/fixtures/inset-shadow.ts");
+        await import("/sdk/gui/internal/fixtures/inset-shadow.ts");
       const { createDomUiEnvironment } =
         await import("/sdk/platform/renderer/dom-ui-environment.ts");
       const host = document.createElement("div");
@@ -2184,7 +2184,7 @@ try {
     }
   }
   const transformPoints = await page.evaluate(async () => {
-    const { transformFixture, transformPoints } = await import("/sdk/gui/fixtures/transforms.ts");
+    const { transformFixture, transformPoints } = await import("/sdk/gui/internal/fixtures/transforms.ts");
     const { createDomUiEnvironment } = await import("/sdk/platform/renderer/dom-ui-environment.ts");
     const host = document.createElement("div");
     host.style.cssText =
@@ -2458,7 +2458,7 @@ try {
       import("/sdk/platform/renderer/dom-renderer.ts"),
       import("/sdk/gui/toolkit.ts"),
       import("/sdk/gui/reactive.ts"),
-      import("/js/keyboard.ts"),
+      import("/sdk/system/keyboard.ts"),
     ]);
     const widgets = {
       ...toolkit,

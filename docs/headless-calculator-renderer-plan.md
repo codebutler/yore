@@ -45,12 +45,12 @@ implicit requirement for declaring the calculator rendered.
 
 ## Grounded starting points
 
-- `js/apps/calc/view.ts` exports `mountCalc(Window, Engine)` and contains the
+- `apps/calc/view.ts` exports `mountCalc(Window, Engine)` and contains the
   existing view, signal bindings, named actions, and keyboard mapping;
-  `js/apps/calc/engine.ts` holds the engine, keypad layout, and key dispatch.
+  `apps/calc/engine.ts` holds the engine, keypad layout, and key dispatch.
   Use this production code, not a second calculator or a hard-coded picture
   of one.
-- `js/apps/calc/index.ts` supplies desktop lifecycle through `toolkitApp`. The
+- `apps/calc/index.ts` supplies desktop lifecycle through `toolkitApp`. The
   first milestone hosts the production calculator view directly; launching the
   full registry and desktop lifecycle belongs to milestone 3.
 - A recording-renderer probe constructs `new Engine()`, mounts a semantic

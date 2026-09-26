@@ -17,17 +17,17 @@ await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { 
 await page.evaluate(async () => {
   localStorage.setItem("yore.wine.engine", "boxed");
   localStorage.setItem("yore.wine.bwAudioDebug", "1");
-  const { openApp } = await import("/js/app-registry.ts");
+  const { openApp } = await import("/sdk/system/apps.ts");
   await openApp("wine");
 });
 
 await page.waitForSelector('.yore-window[app="wine"]', { timeout: 30000 });
 await page.evaluate(async () => {
-  const { boxedPackageForDemo } = await import("/js/apps/wine/engines/boxed/packages.ts");
+  const { boxedPackageForDemo } = await import("/apps/wine/engines/boxed/packages.ts");
   const pkg = boxedPackageForDemo("ski32");
-  const { createBoxedWineDriver } = await import("/js/apps/wine/engines/boxed/boxed-driver.ts");
+  const { createBoxedWineDriver } = await import("/apps/wine/engines/boxed/boxed-driver.ts");
   // Smoke: SAB factories exist (full paint covered by boxedwine-ski.mjs).
-  const { createAudioSab } = await import("/js/apps/wine/engines/boxed/audio-servicer.ts");
+  const { createAudioSab } = await import("/apps/wine/engines/boxed/audio-servicer.ts");
   const sab = createAudioSab(4096);
   if (!(sab instanceof SharedArrayBuffer) || sab.byteLength < 4096) {
     throw new Error("createAudioSab failed");

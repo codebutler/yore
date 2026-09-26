@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { makeEvent, verifyEvent, eventId, canonicalize, EVENT_KINDS } from "./protocol.ts";
-import { generateKeypair } from "../identity.ts";
+import { generateKeypair } from "../../sdk/system/identity.ts";
 
 // Generate a throwaway secp keypair + its raw-hex public key.
 function makeKeypair() {

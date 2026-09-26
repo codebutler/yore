@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { createSemanticGroupScope } from "../../gui/semantic-group-scope.ts";
+import { createSemanticGroupScope } from "../../gui/internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "../../gui/test-environment.ts";
 import { WidgetNode } from "../../gui/widget-kernel.ts";
-import { Box } from "../../gui/widgets/box.ts";
-import { Button } from "../../gui/widgets/button.ts";
-import { Progress } from "../../gui/widgets/progress.ts";
-import { Window } from "../../gui/widgets/window.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Button } from "../../gui/internal/widgets/button.ts";
+import { Progress } from "../../gui/internal/widgets/progress.ts";
+import { Window } from "../../gui/internal/widgets/window.ts";
 import type { KeyInput, KeyboardRegistrationPort } from "../keyboard.ts";
 import { UiKeyboard } from "../ui-keyboard.ts";
 import type { UiEnvironmentServices } from "../ui-environment.ts";

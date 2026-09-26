@@ -142,7 +142,7 @@ No pin needed (no ambient-node step):
 `rebuild-catalogs.yml` runs on `push: main` only (plus manual dispatch). One
 job, concurrency group `rebuild-catalogs` with `cancel-in-progress: true` —
 a burst of merges cancels the in-flight rebuild and starts over from the
-latest main. It regenerates `blog/feed.xml` and `js/apps/help/sdk-index.json`
+latest main. It regenerates `blog/feed.xml` and `apps/help/sdk-index.json`
 and pushes a `chore:` commit if either file changed. No-op if they are
 already current (so a bot commit does not loop).
 
@@ -206,7 +206,7 @@ add the `setup-node@v4` pin and update this audit list.**
 ## paths-filter `!` negations need `predicate-quantifier: some-with-excludes`
 
 `dorny/paths-filter`'s default predicate is `some`: a file matches a filter if it
-matches **any** rule. A rule like `!js/network/tray.ts` therefore matches
+matches **any** rule. A rule like `!shell/tray/yorenet.ts` therefore matches
 *every file that isn't that path* — blog markdown, CSS, docs, the lot. Combined
 with a real glob (`js/network/**`), the filter still lights up for unrelated
 changes because the negated rule alone is enough.
@@ -216,7 +216,7 @@ added `!tray` / `!status-window` exclusions (meant to skip YoreNet chrome). Fix
 is either:
 
 1. **Prefer explicit positives** when the keep-list is small (what `e2e.yml`'s
-   `guest` filter does now: `js/network/index.ts` + `presence.ts`), or
+   `guest` filter does now: `sdk/system/yorenet.ts` + `presence.ts`), or
 2. Set `predicate-quantifier: some-with-excludes` on the paths-filter step so
    `!` rules actually exclude.
 
@@ -247,7 +247,7 @@ gets there, so under load it appears AFTER the kill, composites above the app
 window, and swallows every click until a 30s locator timeout. First-class fix:
 `?welcome=0` / `navigator.webdriver` / `localStorage['yore.welcome.disabled']`
 (and the legacy `yore.tips.disabled` several older e2e scripts already set)
-skip the Startup folder entirely — see `js/boot-flags.ts`. The DOM
+skip the Startup folder entirely — see `sdk/system/environment/internal/boot-flags.ts`. The DOM
 sweep in `suppressBootWindows(page)` remains as defense in depth. If you still
 detach a window, **`w.remove()`**, don't press its close button — closing the
 sticky raises an unsaved-changes modal whose backdrop blocks clicks just as well.

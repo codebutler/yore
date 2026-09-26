@@ -4,7 +4,7 @@
 **Date:** 2026-07-26  
 **Plan:** [Buzz IRC/OSCAR Proxy — Implementation Plan](../plans/2026-07-26-buzz-irc-oscar-proxy.md)  
 **Related:** [Surf / yore6 guest proxy](./2026-07-24-surf-ipv6-p2p-bridge-design.md),
-[yore6 plan](../plans/2026-07-24-yore6-proxy-plugins.md), `js/buzz/`, `js/vnet/proxy/`
+[yore6 plan](../plans/2026-07-24-yore6-proxy-plugins.md), `sdk/net/chat/internal/`, `sdk/system/vnet/internal/proxy/`
 
 ## Goal
 
@@ -15,7 +15,7 @@ can IM Buzz peers and join Buzz rooms without speaking Trystero.
 
 ## Decisions (locked)
 
-- **Pattern C only** — reuse the dumb `js/vnet/proxy/` gateway; Buzz supplies
+- **Pattern C only** — reuse the dumb `sdk/system/vnet/internal/proxy/` gateway; Buzz supplies
   protocol via manifest `proxy:`. No guest-side mesh.
 - **Gateway-first** — primary accept path is the LAN gateway
   (`10.0.2.1` / ULA) on `:6667` (IRC) and `:5190` (+ Oscar companion ports).
@@ -89,27 +89,27 @@ unlock the clients we care about.
 Guest AIM 5.x / Mac AIM 4.x / irssi
         │  TCP to gateway (and DNS spoof for oscar.aol.com*)
         ▼
-js/vnet/proxy/          dumb divert + port→plugin
+sdk/system/vnet/internal/proxy/          dumb divert + port→plugin
         │
         ▼
-js/apps/buzz/manifest.ts  proxy: { identity:"buzz", listen:[6667,5190,…], dns }
+apps/buzz/manifest.ts  proxy: { identity:"buzz", listen:[6667,5190,…], dns }
         │
         ▼
-js/buzz/proxy/index.ts    demux by port/protocol
+sdk/system/chat-proxy/internal/index.ts    demux by port/protocol
    ├─ irc/                IRC server facade
    └─ oscar/              FLAP + SNAC subset (auth, BOS, IM, buddies, chat)
         │
         ▼
-js/buzz/service.ts        ensureBuzzService() — headless lobby + presence
+sdk/system/chat-proxy.ts        ensureBuzzService() — headless lobby + presence
         │
         ▼
-js/buzz/{net,presence,protocol}.ts → Trystero yore-buzz-*
+sdk/net/chat/internal/{net,presence,protocol}.ts → Trystero yore-buzz-*
 ```
 
 ### Manifest sketch
 
 ```ts
-// js/apps/buzz/manifest.ts
+// apps/buzz/manifest.ts
 proxy: {
   identity: "buzz",
   listen: [
@@ -124,8 +124,8 @@ proxy: {
 },
 ```
 
-Declaration on Buzz; implementation under `js/buzz/` so the module loads
-without `create()` / DOM (same rule as Server → `js/net-web/proxy.ts`).
+Declaration on Buzz; implementation under `sdk/net/chat/internal/` so the module loads
+without `create()` / DOM (same rule as Server → `sdk/system/web/internal/proxy.ts`).
 
 ### Headless service
 

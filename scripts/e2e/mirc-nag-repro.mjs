@@ -24,7 +24,7 @@
 // in this header's history, including the BoxedWine-scheduler one) ─────────
 // The freezes were guest /dev/yorewm SAB rounds sitting UNSERVICED on the main
 // thread. Three mechanisms, each named by measurement (emulator-side
-// fd/syscall probes + Chrome traces), fixed/mitigated in js/apps/wine/:
+// fd/syscall probes + Chrome traces), fixed/mitigated in apps/wine/:
 //   1. ctx.getImageData seeding view.image at window materialize — a GPU
 //      readback (31.9s under software GL). Fixed in rootless-host.ts.
 //   2. Chromium defers a worker's outbound postMessage (the servicer wake)
@@ -112,7 +112,7 @@ async function saveWineDebugTrace(tag = "wine-debug") {
     await page.evaluate(
       async ({ guestPath, outputName, contentType }) => {
         const { readBoxedWineDebugFile } =
-          await import("/js/apps/wine/engines/boxed/boxed-driver.ts");
+          await import("/apps/wine/engines/boxed/boxed-driver.ts");
         const bytes = await readBoxedWineDebugFile(guestPath);
         const href = URL.createObjectURL(new Blob([bytes], { type: contentType }));
         const a = document.createElement("a");
@@ -361,7 +361,7 @@ await page.waitForSelector("#yore-taskbar", { timeout: 60000 });
 
 if (process.env.MIRC_NET_PREFLIGHT === "1") {
   const preflight = await page.evaluate(async () => {
-    const vnet = await import("/js/vnet/index.ts");
+    const vnet = await import("/sdk/system/vnet.ts");
     if (!vnet.isEnabled()) await vnet.enable({ persist: false });
     const before = vnet.getStatus();
     const started = performance.now();
@@ -391,7 +391,7 @@ const openPromise = page.evaluate(async (args) => {
     const app = w.getAttribute("app") || "";
     if (app === "stickies" || app === "tips") w.querySelector(".yore-close,.yore-close")?.click();
   }
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   for (const d of [
     "/Home/Library",
     "/Home/Library/Wine",
@@ -411,7 +411,7 @@ const openPromise = page.evaluate(async (args) => {
     size: 1,
     origName: ".boxed",
   });
-  const wine = await (await import("/js/app-registry.ts")).loadAppModule("wine");
+  const wine = await (await import("/sdk/system/apps.ts")).loadAppModule("wine");
   await wine.openExe("/Home/Library/Wine/Programs/mirc/.boxed", {
     demoId: "mirc",
     args,
@@ -595,7 +595,7 @@ if (MIRC_OPEN_CONNECT) {
   if (MIRC_PROFILE) {
     await page.evaluate(async () => {
       const { controlBoxedWineProfile } =
-        await import("/js/apps/wine/engines/boxed/boxed-driver.ts");
+        await import("/apps/wine/engines/boxed/boxed-driver.ts");
       await controlBoxedWineProfile("start");
     });
   }
@@ -614,7 +614,7 @@ if (MIRC_OPEN_CONNECT) {
   if (MIRC_PROFILE) {
     await page.evaluate(async () => {
       const { controlBoxedWineProfile } =
-        await import("/js/apps/wine/engines/boxed/boxed-driver.ts");
+        await import("/apps/wine/engines/boxed/boxed-driver.ts");
       await controlBoxedWineProfile("stop");
     });
   }
@@ -635,7 +635,7 @@ if (MIRC_OPEN_CONNECT) {
     if (MIRC_PROFILE) {
       await page.evaluate(async () => {
         const { controlBoxedWineProfile } =
-          await import("/js/apps/wine/engines/boxed/boxed-driver.ts");
+          await import("/apps/wine/engines/boxed/boxed-driver.ts");
         await controlBoxedWineProfile("start");
       });
     }
@@ -654,7 +654,7 @@ if (MIRC_OPEN_CONNECT) {
     if (MIRC_PROFILE) {
       await page.evaluate(async () => {
         const { controlBoxedWineProfile } =
-          await import("/js/apps/wine/engines/boxed/boxed-driver.ts");
+          await import("/apps/wine/engines/boxed/boxed-driver.ts");
         await controlBoxedWineProfile("stop");
       });
     }

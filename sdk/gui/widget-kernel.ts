@@ -22,7 +22,7 @@ import {
   transitionButton,
   initialButtonBehaviorState,
   type ButtonBehaviorState,
-} from "./button-behavior.ts";
+} from "./internal/button-behavior.ts";
 import {
   installInputRouting,
   inputRoutingScopeFor,
@@ -31,35 +31,35 @@ import {
   type KeyOperationReceipt,
   type KeyRoutingResult,
   type RootKeyRoute,
-} from "./input-routing-scope.ts";
-import type { FocusChange, FocusRequest } from "./focus-scope.ts";
+} from "./internal/input-routing-scope.ts";
+import type { FocusChange, FocusRequest } from "./internal/focus-scope.ts";
 import {
   createMountedGroupRoot,
   createSemanticGroupScope,
   semanticGroupNamespace,
   type MountedGroupRoot,
   type SemanticGroupScope,
-} from "./semantic-group-scope.ts";
+} from "./internal/semantic-group-scope.ts";
 import {
   mountedCheckControllerFor,
   type MountedCheckController,
   type MountedCheckRootContract,
   type MountedCheckValue,
-} from "./mounted-check-controller.ts";
-import { MountedCheckInputCoordinator } from "./mounted-check-input.ts";
-import type { CheckBehaviorEffect } from "./check-behavior.ts";
+} from "./internal/mounted-check-controller.ts";
+import { MountedCheckInputCoordinator } from "./internal/mounted-check-input.ts";
+import type { CheckBehaviorEffect } from "./internal/check-behavior.ts";
 import {
   MountedSliderController,
   type MountedSliderSnapshot,
-} from "./mounted-slider-controller.ts";
+} from "./internal/mounted-slider-controller.ts";
 import {
   MountedSliderInputCoordinator,
   type MountedSliderInputHooks,
-} from "./mounted-slider-input.ts";
+} from "./internal/mounted-slider-input.ts";
 import {
   MountedWindowStateController,
   type MountedWindowStateTransition,
-} from "./mounted-window-state.ts";
+} from "./internal/mounted-window-state.ts";
 
 import type {
   ContentState,

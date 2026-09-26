@@ -64,7 +64,7 @@ for (const path of sources.sort()) {
           : null;
     if (
       file.startsWith("js/") &&
-      file !== "js/apps/brush/strokes.ts" &&
+      file !== "apps/brush/strokes.ts" &&
       moduleSpecifier &&
       ts.isStringLiteralLike(moduleSpecifier) &&
       /(?:^|\/)canvaskit(?:\/|\.|$)/i.test(moduleSpecifier.text)

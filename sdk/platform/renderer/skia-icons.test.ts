@@ -1,9 +1,9 @@
-import { Glyph } from "../../gui/widgets/glyph.ts";
+import { Glyph } from "../../gui/internal/widgets/glyph.ts";
 import { glyphBadge } from "./glyph-layout.ts";
-import { compositeGlyphFixture, compositeGlyphGeometry } from "../../gui/fixtures/glyph.ts";
+import { compositeGlyphFixture, compositeGlyphGeometry } from "../../gui/internal/fixtures/glyph.ts";
 import { glyphIconLayers } from "./glyph-layout.ts";
-import { Column } from "../../gui/widgets/column.ts";
-import { Icon } from "../../gui/widgets/icon.ts";
+import { Column } from "../../gui/internal/widgets/column.ts";
+import { Icon } from "../../gui/internal/widgets/icon.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";

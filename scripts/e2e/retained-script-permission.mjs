@@ -36,7 +36,7 @@ try {
 
   const onceId = `permission-once-${Date.now().toString(36)}`;
   await page.evaluate((appId) => {
-    window.__scriptPermissionReady = import("/js/scripting/permissions.ts").then((module) => {
+    window.__scriptPermissionReady = import("/sdk/system/scripting/internal/permissions.ts").then((module) => {
       const gate = module.createScriptPermissionGate();
       window.__scriptPermissionOnceGate = gate;
       window.__scriptPermissionOnceResult = gate.check(appId, "launch", "Regression App").then(
@@ -109,7 +109,7 @@ try {
 
   const neverId = `permission-never-${Date.now().toString(36)}`;
   await page.evaluate((appId) => {
-    window.__scriptPermissionNeverReady = import("/js/scripting/permissions.ts").then((module) => {
+    window.__scriptPermissionNeverReady = import("/sdk/system/scripting/internal/permissions.ts").then((module) => {
       const gate = module.createScriptPermissionGate();
       window.__scriptPermissionNeverGate = gate;
       window.__scriptPermissionNeverResult = gate.check(appId, "launch", "Denied App").then(

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Shared-js DOM RATCHET (#627 / #874).
 //
-// This checker covers ONLY shared code under js/** EXCEPT js/apps/**
+// This checker covers ONLY shared code under js/** EXCEPT apps/**
 // (services, the window manager, the taskbar/desktop shell, VFS, dialogs, …).
 // App DOM is accounted separately by check-app-nodom.mjs. Shared code had no
 // DOM gate, which made #874's final-state
@@ -49,7 +49,7 @@ const walk = (p) => {
   for (const e of readdirSync(p)) {
     const full = join(p, e);
     if (statSync(full).isDirectory()) {
-      if (relative(root, full) === "js/apps") continue; // gated by check-app-nodom
+      if (relative(root, full) === "apps") continue; // gated by check-app-nodom
       walk(full);
     } else if (/\.(js|ts|tsx)$/.test(full) && !/\.test\.(js|ts)$/.test(full)) {
       files.push(full);

@@ -4,9 +4,9 @@
 <canvas id="screen" width="512" height="342" style="border:1px solid #888;image-rendering:pixelated;width:1024px;height:684px"></canvas>
 <pre id="log"></pre>
 <script type="module">
-  // Boots Mini vMac through the REAL js/wasm-worker/ harness (worker-host →
+  // Boots Mini vMac through the REAL sdk/lib/emulator/internal/ harness (worker-host →
   // emulator-worker over SABs), replacing the throwaway minivmac-spike host.
-  import { startEngine } from "/js/wasm-worker/worker-host.ts";
+  import { startEngine } from "/sdk/lib/emulator.ts";
   const log = (m) => (document.getElementById("log").textContent += m + "\n");
   const canvas = document.getElementById("screen");
 

@@ -7,7 +7,7 @@
 // else, calling `window.print()`, and undoing all of it on `afterprint`.
 // Page is the only consumer today; Sheet/Slide are the obvious next ones.
 //
-// The behaviour is a verbatim move of `js/apps/page/page-window.ts`'s `print()`
+// The behaviour is a verbatim move of `apps/page/page-window.ts`'s `print()`
 // — including its belt-and-braces `setTimeout(cleanup, 0)` (Chromium's
 // `window.print()` is synchronous and blocks, so `afterprint` may already have
 // fired by the time the listener is installed on some paths) and its

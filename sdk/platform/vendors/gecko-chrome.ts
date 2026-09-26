@@ -1,4 +1,4 @@
-// js/gecko/chrome.ts — map Gecko embedder chrome syscalls onto Yore OS widgets.
+// sdk/lib/gecko/chrome.ts — map Gecko embedder chrome syscalls onto Yore OS widgets.
 //
 // Pure half (this file, bun-tested): context-menu builder, URL reverse-map
 // for user-facing strings, engine→viewport coords, popup pixel-protocol decode.

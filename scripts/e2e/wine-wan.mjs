@@ -13,7 +13,7 @@
 // Wisp relay (the upgrade is reset). The local relay is a real Wisp v1 gateway
 // that the browser CAN reach over ws://127.0.0.1, and it does the real internet
 // I/O through the proxy. The ONLY substitution in the whole chain is the relay
-// endpoint — the exact seam js/vnet/wan/providers.ts abstracts; on a deploy with
+// endpoint — the exact seam sdk/system/vnet/internal/wan/providers.ts abstracts; on a deploy with
 // open egress you would point at a public relay instead and delete the override.
 //
 // Run:  node scripts/e2e/wine-wan.mjs [--base http://localhost:8822] [--shots dir] [--exe prebuilt.exe]
@@ -121,7 +121,7 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
 
 console.log("[e2e] enable vnet + wait for uplink…");
 const up = await page.evaluate(async () => {
-  const vnet = await import("/js/vnet/index.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
   await vnet.enable();
   for (let i = 0; i < 60; i++) {
     const st = vnet.getStatus();
@@ -135,7 +135,7 @@ console.log("[e2e] uplink connected:", JSON.stringify(up).slice(0, 200));
 // Host-side sanity: prove hostConnect reaches the real internet before Wine.
 const hostProbe = await page.evaluate(async () => {
   try {
-    const vnet = await import("/js/vnet/index.ts");
+    const vnet = await import("/sdk/system/vnet.ts");
     const sock = await vnet.hostConnect("example.com", 80);
     return await new Promise((resolve) => {
       let got = "";
@@ -169,7 +169,7 @@ console.log("[e2e] host hostConnect probe →", hostProbe.split("\r\n")[0]);
 const exeBytes = await readFile(exePath);
 await page.evaluate(
   async ({ b64 }) => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     try {
       await vfs.mkdir("/Home/Programs");
@@ -191,7 +191,7 @@ await page.evaluate(
 
 console.log("[e2e] wine.openExe httpget.exe…");
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const wine = await reg.loadAppModule("wine");
   await wine.openExe("/Home/Programs/httpget.exe");
 });
@@ -213,7 +213,7 @@ let transcript = "";
 for (let i = 0; i < 60; i++) {
   transcript = await page.evaluate(async () => {
     try {
-      const vfs = await import("/js/vfs/index.ts");
+      const vfs = await import("/sdk/system/files.ts");
       const blob = await vfs.readBlob("/Home/wine-httpget-result.txt");
       return await blob.text();
     } catch {

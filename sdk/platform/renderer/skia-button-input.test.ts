@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Button } from "../../gui/widgets/button.ts";
-import { Column } from "../../gui/widgets/column.ts";
+import { Button } from "../../gui/internal/widgets/button.ts";
+import { Column } from "../../gui/internal/widgets/column.ts";
 import type { ButtonControlInput, FocusObservation, WidgetHostInputSink } from "./types.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaText } from "./skia-text.ts";

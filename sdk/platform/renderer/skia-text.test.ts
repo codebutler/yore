@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Box } from "../../gui/widgets/box.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout } from "./scene-layout.ts";
 import { SkiaText } from "./skia-text.ts";

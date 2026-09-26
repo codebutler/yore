@@ -1,4 +1,4 @@
-import { ROOT_ID, createIndexedDbUserFsStorage } from "/js/vfs/user-fs.ts";
+import { ROOT_ID, createIndexedDbUserFsStorage } from "/sdk/system/files/internal/user-fs.ts";
 
 function check(condition, message) {
   if (!condition) throw new Error(`userFS IndexedDB lifecycle: ${message}`);

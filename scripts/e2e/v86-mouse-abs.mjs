@@ -95,7 +95,7 @@ await nukeTips();
 // clipboard (the NIC-free channel proven in #708) so the host can assert it.
 await page.evaluate(
   async ({ pcctl, vmmouse }) => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
     await vfs.write("/Home/pcctl", { blob: new Blob([bytes(pcctl)]) });
     await vfs.write("/Home/vmmouse-enable", { blob: new Blob([bytes(vmmouse)]) });
@@ -116,7 +116,7 @@ console.log("pcctl + vmmouse-enable + run script staged in /Home");
 
 // Boot buildroot6 (ctlVsock: true) via the real backend.
 await page.evaluate(async (imageUrl) => {
-  const { v86Backend } = await import("/js/apps/machines/backends/v86.ts");
+  const { v86Backend } = await import("/apps/machines/backends/v86.ts");
   const orig = v86Backend.catalog.bind(v86Backend);
   v86Backend.catalog = () =>
     orig().map((p) =>
@@ -124,9 +124,9 @@ await page.evaluate(async (imageUrl) => {
         ? { ...p, config: { ...p.config, bzimage: { url: imageUrl, async: false } } }
         : p,
     );
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({ name: "E2E MouseAbs", backendId: "v86", profileId: "buildroot6" });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 }, localImage);
 await nukeTips();
@@ -240,7 +240,7 @@ for (let attempt = 0; attempt < 3 && !(cursorNone && /MOUSEABS \d/.test(clip)); 
   // The script's final clipset lands the read-back coordinate on the host.
   const clipDeadline = Date.now() + 8000;
   while (Date.now() < clipDeadline) {
-    clip = await page.evaluate(async () => (await import("/js/clipboard.ts")).getClipboardText());
+    clip = await page.evaluate(async () => (await import("/sdk/system/clipboard.ts")).getClipboardText());
     if (/MOUSEABS \d/.test(clip)) break;
     await page.waitForTimeout(1000);
   }
@@ -273,7 +273,7 @@ console.log(`OK: host pointer → guest-readable absolute queue → (${x}, ${y})
 
 // Clean up staged files.
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   for (const f of ["/Home/pcctl", "/Home/vmmouse-enable", "/Home/mabs.sh"])
     await vfs.remove(f).catch(() => {});
 });

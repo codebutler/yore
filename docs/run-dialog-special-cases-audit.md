@@ -7,15 +7,15 @@
 > current Run/sheet status. Run-specific presentation selectors still exist and
 > require fresh evidence before removal.
 
-Read-only audit performed 2026-09-13 across `js/run-dialog.ts`, `js/dialog.ts`,
-`js/app-mount.ts`, `js/window-actions.ts`, and the dialog/window-effect renderer
+Read-only audit performed 2026-09-13 across `shell/run-dialog.ts`, `sdk/system/dialog.ts`,
+`sdk/system/windows/mount.ts`, `sdk/system/windows.ts`, and the dialog/window-effect renderer
 hosts. The groups below distinguish confirmed active bypasses from latent failure
 handling gaps and legitimate renderer behavior.
 
 1. **Run close lifecycle — shared-policy fix active.** The former Run-only
    140 ms delayed `WindowHandle.remove()` bypass skipped shared frame state,
    effects, process notification, retained-widget disposal, and focus repair.
-   `js/run-dialog.ts:99-114` now routes the Run close through
+   `shell/run-dialog.ts:99-114` now routes the Run close through
    `destroyWindowGroup()`. Keep that shared policy call and its regression
    coverage; do not restore an app-owned removal timer.
 
@@ -27,7 +27,7 @@ handling gaps and legitimate renderer behavior.
    opacity and compositor-alpha exception for HTML-in-canvas hosts. These are
    app-name checks in shared frame rendering, rather than generic modal markers.
    Run is now a normal activation-stack participant: its mount at
-   `js/run-dialog.ts:502-516` does not set `noActivate`, and `:531-535`
+   `shell/run-dialog.ts:502-516` does not set `noActivate`, and `:531-535`
    explicitly activates it. Therefore these legacy exceptions should be
    verified and removed for Run, rather than preserved behind a new
    transient/no-activate semantic option. Generic dialog presentation remains
@@ -38,7 +38,7 @@ handling gaps and legitimate renderer behavior.
    #971 removed both sheet-entry and sheet-exit genie behavior. The earlier
    hide-before-teardown ordering was itself part of the dismissal regression:
    the exit effect must capture live content before semantic hide. The current
-   shared work at `js/app-mount.ts:719-744` delegates to
+   shared work at `sdk/system/windows/mount.ts:719-744` delegates to
    `sheetAttachment.dismiss(...)`, whose callback applies the accepted hidden
    state after capture. `sdk/platform/renderer/dialog-host.ts:222-223,303-311`
    also snapshots and restores the parent's prior `inert` value. These fixes
@@ -47,7 +47,7 @@ handling gaps and legitimate renderer behavior.
    ordinary-close ownership.
 
 4. **Dialog mount failure — untriggered failure-handling gap.**
-   `js/dialog.ts:213-303` starts dynamic imports and handles only the fulfilled
+   `sdk/system/dialog.ts:213-303` starts dynamic imports and handles only the fulfilled
    `mountWindow()` path. An import or mount rejection leaves the returned dialog
    promise pending and retains its `screenDialog`/`sheetDialogs` concurrency
    slot. Route rejection through the existing single settlement/cleanup path

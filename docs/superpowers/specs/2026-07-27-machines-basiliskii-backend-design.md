@@ -3,7 +3,7 @@
 **Status:** Proposed — awaiting approval before implementation.
 **Date:** 2026-07-27
 **Depends on:** Machines app + backend abstraction (PR #255); Mini vMac +
-`js/wasm-worker/` harness (PR #278).
+`sdk/lib/emulator/internal/` harness (PR #278).
 **Upstream:** [mihaip/macemu](https://github.com/mihaip/macemu)
 (`infinite-mac-kanjitalk755` branch) + host patterns from
 [mihaip/infinite-mac](https://github.com/mihaip/infinite-mac). Native lineage is
@@ -32,7 +32,7 @@ kanjitalk755/macemu is the maintained native fork. Infinite Mac's
 `mihaip/macemu` rebase (`infinite-mac-kanjitalk755`) adds the JS glue under
 `BasiliskII/src/Unix/JS/` (`video_js.cpp`, `disk_js.cpp`, `input_js.cpp`,
 `audio_js.cpp`, …) that talks to a global `workerApi` via `EM_ASM` — the same
-shape Mini vMac's `OSGLUESC.c` uses, which is why `js/wasm-worker/` exists.
+shape Mini vMac's `OSGLUESC.c` uses, which is why `sdk/lib/emulator/internal/` exists.
 
 ## Non-goals (v1)
 
@@ -67,7 +67,7 @@ v1 profile: **System 7.5** on a Quadra 650 ROM, 640×480, 16 MB RAM.
 ## Architecture
 
 ```
-js/wasm-worker/                         EXTEND (not replace)
+sdk/lib/emulator/internal/                         EXTEND (not replace)
   protocol.ts                           Mini vMac SAB layout (unchanged)
   basilisk-protocol.ts                  NEW — Infinite Mac InputBufferAddresses
   emulator-worker.ts                    Mini vMac workerApi (unchanged)
@@ -76,7 +76,7 @@ js/wasm-worker/                         EXTEND (not replace)
   basilisk-host.ts                      NEW — or startEngine({ flavor:"basilisk" })
   keymap.ts / audio-bridge.ts           REUSE (ADB keycodes + PCM bridge)
 
-js/apps/machines/backends/
+apps/machines/backends/
   basiliskii.ts                         Backend adapter
   basiliskii-catalog.ts                 One profile
   basiliskii-catalog.test.ts
@@ -96,7 +96,7 @@ Machines manager / gallery / store are **unchanged** — they call `catalog()` +
 
 Infinite Mac's `InputBufferAddresses` (from
 `src/emulator/common/common.ts`) is a **different index map** than Mini vMac's
-`OSGLUESC.c` layout that `js/wasm-worker/protocol.ts` encodes today:
+`OSGLUESC.c` layout that `sdk/lib/emulator/internal/protocol.ts` encodes today:
 
 | Concern | Mini vMac (`protocol.ts`) | Basilisk (Infinite Mac) |
 |---|---|---|

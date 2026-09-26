@@ -20,19 +20,19 @@ import {
 import { createSkiaDesktopEnvironment } from "../../sdk/platform/renderer/skia-desktop-environment.ts";
 import { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
 import { themePalette } from "../../sdk/platform/theme-palette.ts";
-import { APPS } from "../../js/app-catalog.ts";
-import type { AppRuntimeScheduling } from "../../js/app-runtime.ts";
-import { createDesktopAppRuntime } from "../../js/desktop-runtime-composition.ts";
-import { installSemanticDocumentPolicy } from "../../js/document-policy.ts";
+import { APPS } from "../../sdk/system/apps/internal/app-catalog.ts";
+import type { AppRuntimeScheduling } from "../../sdk/system/apps/internal/app-runtime.ts";
+import { createDesktopAppRuntime } from "../../sdk/system/apps/internal/desktop-runtime-composition.ts";
+import { installSemanticDocumentPolicy } from "../../sdk/system/documents/internal/document-policy.ts";
 import {
   createSemanticWindowMounts,
   environmentDesktopWindowComposition,
-} from "../../js/semantic-window-mounts.ts";
-import { applicationVfs } from "../../js/vfs/vfs-instance.ts";
-import { createNativeVfs } from "../../js/vfs/native-vfs.ts";
-import type { WindowClosedSettlement } from "../../js/window-close-events.ts";
-import { DesktopInputRouter } from "../../js/window-manager/desktop-input-router.ts";
-import { DesktopWindowSystem } from "../../js/window-manager/desktop-window-system.ts";
+} from "../../sdk/system/windows/internal/semantic-window-mounts.ts";
+import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
+import { createNativeVfs } from "../../sdk/system/files/internal/native-vfs.ts";
+import type { WindowClosedSettlement } from "../../sdk/system/windows/internal/window-close-events.ts";
+import { DesktopInputRouter } from "../../sdk/system/windows/internal/desktop-input-router.ts";
+import { DesktopWindowSystem } from "../../sdk/system/windows/internal/desktop-window-system.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
 interface Configuration {

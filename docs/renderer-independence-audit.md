@@ -32,7 +32,7 @@ Reproduce the isolated observations with:
 bun install --frozen-lockfile
 bun scripts/audit-renderer-independence.mjs
 bun run typecheck
-bun test sdk/gui/widget-kernel.test.ts sdk/gui/widgets/button.test.ts sdk/platform/widget-mount.test.ts sdk/platform/keyboard.test.ts sdk/platform/renderer/event-routing.test.ts
+bun test sdk/gui/widget-kernel.test.ts sdk/gui/internal/widgets/button.test.ts sdk/platform/widget-mount.test.ts sdk/platform/keyboard.test.ts sdk/platform/renderer/event-routing.test.ts
 ```
 
 The probe script reports data; its exit status is not a readiness verdict.
@@ -93,7 +93,7 @@ failure; a valid neutral graph passes.
 
 **Classification:** missing shared renderer semantics; canvas harness blocker.
 
-`sdk/gui/widgets/button.ts:32` initializes control state and a paint recipe.
+`sdk/gui/internal/widgets/button.ts:32` initializes control state and a paint recipe.
 Its recorded snapshot has no padding, minimum width, font metrics, border, or
 interaction refinements. These come from
 `sdk/platform/renderer/dom-renderer.ts:240`, including the 72px minimum width,
@@ -118,9 +118,9 @@ and inherited metrics have value-level tests plus DOM reference screenshots.
 **Classification:** confirmed integration coupling; initialization is a harness
 prerequisite, application-window integration is a later desktop prerequisite.
 
-`js/gui-app.ts:16` imports stylesheet operations and `dom-renderer.ts`, installs
+`sdk/system/windows/toolkit-app.ts:16` imports stylesheet operations and `dom-renderer.ts`, installs
 the browser surface-style provider at line 49, and selects browser persistence
-at line 59. `js/app-mount.ts:452` imports the DOM renderer, frame renderer, and
+at line 59. `sdk/system/windows/mount.ts:452` imports the DOM renderer, frame renderer, and
 native app styles; line 529 constructs `DomWidgetRenderer`, mounts into
 `desktopRoot()` or a native modal host, then calls the DOM-only
 `applicationWindow()` method. This cannot be replaced using `WidgetRenderer`
@@ -149,7 +149,7 @@ a non-DOM window service.
 **Classification:** confirmed environment coupling; target geometry is a harness
 prerequisite, shell media-query migration can follow later.
 
-`sdk/gui/widgets/popover.ts:3` imports `viewport()` for placement. That function
+`sdk/gui/internal/widgets/popover.ts:3` imports `viewport()` for placement. That function
 reads structurally cast `globalThis.innerWidth/innerHeight` in
 `sdk/platform/viewport.ts:40`; resize listeners are installed at module load
 at line 27. A canvas mounted in part of a browser page receives the page's
@@ -157,12 +157,12 @@ viewport, not its own bounds; headless code receives 0×0.
 
 `sdk/platform/preferences.ts:9` defines a structural `MediaQueryListLike` and
 calls a cast `globalThis.matchMedia`. It also accepts arbitrary CSS media-query
-strings. Concrete callers include `js/taskbar/quick-launch.ts:197` and
-`js/taskbar/start-menu.ts:462`. `sdk/gui/color-scheme.ts:14` initializes its
+strings. Concrete callers include `shell/taskbar/quick-launch.ts:197` and
+`shell/taskbar/start-menu.ts:462`. `sdk/gui/color-scheme.ts:14` initializes its
 cached signal from that browser source.
 
 There is also a direct GUI runtime assumption: deferred autofocus/select-all
-polls `requestAnimationFrame` in `sdk/gui/widgets/text-control.ts:235` until the
+polls `requestAnimationFrame` in `sdk/gui/internal/widgets/text-control.ts:235` until the
 widget mounts. Constructing `new Input().autofocus()` and yielding before mounting
 fails headlessly with a ReferenceError. The GUI compile accepts the worker-global
 animation-frame type, so the otherwise successful no-DOM compile misses this.
@@ -190,8 +190,8 @@ shell surfaces, not the initial button/grid harness.
 the press target. The DOM renderer constructs them from `composedPath()` in
 `sdk/platform/renderer/dom-renderer.ts:3729`. GUI policy then recognizes
 `yore-context-menu-` prefixes in `sdk/gui/menu.ts:665`. Shell consumers recognize
-IDs in `js/taskbar/start-menu.ts:436`, `js/taskbar/task-buttons.ts:580`, and
-`js/taskbar/volume.ts:130`.
+IDs in `shell/taskbar/start-menu.ts:436`, `shell/taskbar/task-buttons.ts:580`, and
+`shell/taskbar/volume.ts:130`.
 
 These strings avoid transporting nodes but still make policy depend on native
 representation and naming. A second renderer would have to imitate DOM IDs and
@@ -211,15 +211,15 @@ outside presses dismiss correctly from semantic hits with no DOM ID strings.
 `sdk/platform/window.ts:291` exposes a concrete class with a private
 HTMLElement-backed constructor. `windowHandle(unknown)` casts objects to
 HTMLElement at line 1086; this is not a renderer-independent window identity.
-`js/window-manager/semantic-window.ts:6` imports the class at runtime and its
+`sdk/system/windows/internal/semantic-window.ts:6` imports the class at runtime and its
 resolver uses `instanceof WindowHandle` at line 27.
 
 `sdk/platform/renderer/window-frame-contract.ts:18` permits raw strings in frame
 geometry, and line 94 exposes `classNames`. Those classes are passed from
-`js/app-mount.ts:538`; callers include `js/dialog.ts:276` and
-`js/run-dialog.ts:498`. Maximize/restore stores CSS strings via
-`js/window-actions.ts:305`, `:350`, `:359` and
-`js/window-manager/window-state.ts:7`.
+`sdk/system/windows/mount.ts:538`; callers include `sdk/system/dialog.ts:276` and
+`shell/run-dialog.ts:498`. Maximize/restore stores CSS strings via
+`sdk/system/windows.ts:305`, `:350`, `:359` and
+`sdk/system/windows/internal/window-state.ts:7`.
 
 **Remedy/owner:** window policy should hold stable semantic identities and a
 backend-independent frame service. Use typed authored geometry preserving
@@ -234,13 +234,13 @@ transporting CSS classes. Retain existing cluster/focus/close policy tests.
 
 **Classification:** missing service contracts; needed for meaningful canvas parity.
 
-`js/accent-prefs.ts:74` calls `applyShellAccent`, whose implementation only sets a
+`sdk/system/appearance/internal/accent-prefs.ts:74` calls `applyShellAccent`, whose implementation only sets a
 document attribute (`sdk/platform/theme.ts:4`). Theme tokens are typed, but
 `sdk/platform/renderer/dom-renderer.ts:828` resolves even canvas colors by reading
 computed CSS and, for mixtures, a temporary span. `sdk/platform/fonts.ts:3`
 waits for `document.fonts` and resolves immediately headlessly; it says nothing
-about CanvasKit typefaces. AMP consumes it at `js/apps/amp/amp-window.ts:138`.
-Window reveal also checks browser font state at `js/app-mount.ts:786`.
+about CanvasKit typefaces. AMP consumes it at `apps/amp/amp-window.ts:138`.
+Window reveal also checks browser font state at `sdk/system/windows/mount.ts:786`.
 
 **Remedy/owner:** shared theme values/change events and font asset identities
 should feed both renderers. Each renderer owns font loading, text measurement,
@@ -256,11 +256,11 @@ readiness waits for the actual backend font registry.
 **Classification:** confirmed vendor/implementation-shaped contract; deferred
 capability work, not a canvas harness prerequisite.
 
-`sdk/gui/widgets/pdf-pages.ts:18` returns `PdfViewerSurface`. Its contract exposes
+`sdk/gui/internal/widgets/pdf-pages.ts:18` returns `PdfViewerSurface`. Its contract exposes
 canvas render steps, text-layer container creation, observers, and `page: unknown`
 and `textContent: unknown` (`sdk/platform/renderer/pdf-viewer-contract.ts:17`).
 Viewer retrieves a pdf.js page and passes it through at
-`js/apps/viewer/render-engine.ts:324` and `:339`; the adapter casts it back to
+`apps/viewer/render-engine.ts:324` and `:339`; the adapter casts it back to
 `PdfPageForRender` and calls `.render({canvasContext, ...})` at
 `sdk/platform/vendors/pdfjs.ts:272`.
 
@@ -287,7 +287,7 @@ and submit events (`:3756`, `:3956`). Focusability also partly comes from native
 element defaults (`:2302`). The kernel receives semantic events; the browser
 supplies activation, focus traversal, and control default actions.
 
-Current Button tests (`sdk/gui/widgets/button.test.ts:45`) inject a semantic press
+Current Button tests (`sdk/gui/internal/widgets/button.test.ts:45`) inject a semantic press
 directly. That proves widget handling, not how another renderer turns keyboard
 and pointer input into exactly one activation. This audit did not establish
 complete event parity across the whole widget catalog.
@@ -323,14 +323,14 @@ forms and editing only when those capabilities enter scope.
   violations because they use Web APIs. The architectural question is whether
   callers can select a different implementation through an appropriate contract.
 - `PersistentValueStore` and the value-based keyboard broker already offer useful
-  injection seams. `js/keyboard.ts:37` still selects browser-global input through
+  injection seams. `sdk/system/keyboard.ts:37` still selects browser-global input through
   `sdk/platform/input.ts:122`; a canvas host must provide focused-widget context
   because DOM composed paths cannot identify controls drawn inside a canvas.
 - HTML content in a web view or rich-text document is a legitimate domain format.
-  For example, Surf's `SCROLLBAR_CSS` import (`js/apps/surf/store.ts:17`, `:526`)
+  For example, Surf's `SCROLLBAR_CSS` import (`apps/surf/store.ts:17`, `:526`)
   is embedded in displayed HTML; this alone is not a toolkit escape hatch.
 - General widget length strings are parsed into a closed typed vocabulary by
-  `sdk/gui/widgets/widget.ts:187`. Do not conflate that convenience syntax with
+  `sdk/gui/internal/widgets/widget.ts:187`. Do not conflate that convenience syntax with
   the raw frame-style strings in F6. Generic key casts in List/VirtualList are
   likewise not evidence of hidden native handles.
 - `CLAUDE.md` still describes old `.js` modules, shadow-root queries, and custom

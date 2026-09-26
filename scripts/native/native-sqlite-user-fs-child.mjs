@@ -6,8 +6,8 @@ import {
   NATIVE_SQLITE_USER_FS_DATABASE_FILE,
   createNativeSqliteUserFs,
   createNativeSqliteUserFsStorage,
-} from "../../js/vfs/backends/native-sqlite-user-fs.ts";
-import { USER_FS_ROOT_ID } from "../../js/vfs/user-fs-contract.ts";
+} from "../../sdk/system/files/internal/backends/native-sqlite-user-fs.ts";
+import { USER_FS_ROOT_ID } from "../../sdk/system/files/internal/user-fs-contract.ts";
 
 const configuration = JSON.parse(process.argv[2] || "null");
 if (!configuration || typeof configuration !== "object") {

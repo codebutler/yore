@@ -16,9 +16,9 @@ import { themePalette } from "../../sdk/platform/theme-palette.ts";
 import type { UiEnvironmentServices } from "../../sdk/platform/ui-environment.ts";
 import { UiKeyboard } from "../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../sdk/platform/ui-scheduler.ts";
-import { APPS } from "../../js/app-catalog.ts";
-import { createNativeVfs } from "../../js/vfs/native-vfs.ts";
-import { applicationVfs, type VfsInstance } from "../../js/vfs/vfs-instance.ts";
+import { APPS } from "../../sdk/system/apps/internal/app-catalog.ts";
+import { createNativeVfs } from "../../sdk/system/files/internal/native-vfs.ts";
+import { applicationVfs, type VfsInstance } from "../../sdk/system/files/internal/vfs-instance.ts";
 import initCanvasKit from "../../vendor/canvaskit/canvaskit.cjs";
 import {
   NativeDesktopCatalogChild,

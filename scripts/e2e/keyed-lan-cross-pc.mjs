@@ -25,14 +25,14 @@ async function boot(label, iid) {
   page.on("pageerror", (error) => console.log(`[${label}]`, error.message));
   await page.goto(`${base}&user=${label}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => navigator.serviceWorker.controller, { timeout: 20_000 });
-  await page.waitForFunction(async () => (await import("/js/vnet/index.ts")).isEnabled(), {
+  await page.waitForFunction(async () => (await import("/sdk/system/vnet.ts")).isEnabled(), {
     timeout: 20_000,
   });
   const info = await page.evaluate(
     async ({ label, iid }) => {
-      const vnet = await import("/js/vnet/index.ts");
-      const addr = await import("/js/vnet/yore6-addr.ts");
-      const identity = await import("/js/net-fs/identity.ts");
+      const vnet = await import("/sdk/system/vnet.ts");
+      const addr = await import("/sdk/system/vnet/internal/yore6-addr.ts");
+      const identity = await import("/sdk/system/neighbors/identity.ts");
       const fixture = await import("/scripts/e2e/fixtures/guest-tcp6.mjs");
       const me = await identity.getIdentity();
       const prefix = addr.toLanPrefix(addr.IDENTITY_YORE, me.pubkey).cidr.replace(/\/64$/, "");
@@ -41,7 +41,7 @@ async function boot(label, iid) {
       vnet.addPort(guest.stream, { mac });
       guest.solicitGateway(vnet.getStatus().gateway6);
       await new Promise((resolve) => setTimeout(resolve, 250));
-      const reach = await import("/js/vnet/reach-policy.ts");
+      const reach = await import("/sdk/system/vnet/internal/reach-policy.ts");
       reach.setReachPolicy(mac, null);
       window.__meshPc = { vnet, addr, guest, reach, pubkey: me.pubkey, mac };
       return {
@@ -64,7 +64,7 @@ check("contexts have distinct keyed LANs", a.guest.split("::")[0] !== b.guest.sp
 // A node owns its identity address locally; no overlay transport is needed to
 // reach it. Prove this before replacing the live transport with the relay.
 await Promise.all(
-  [a, b].map((pc) => pc.page.evaluate(async () => (await import("/js/net-fs/overlay.ts")).stop())),
+  [a, b].map((pc) => pc.page.evaluate(async () => (await import("/sdk/system/neighbors/internal/overlay.ts")).stop())),
 );
 const selfPing = await a.page.evaluate(
   (host) => window.__meshPc.vnet.pingEcho(host, { timeoutMs: 1000 }),
@@ -97,10 +97,10 @@ await b.page.exposeFunction("__meshRelay", (packet) =>
 async function installTransport(pc, peer) {
   await pc.page.evaluate(
     async (peer) => {
-      const live = await import("/js/net-fs/overlay.ts");
-      const { createOverlayTransport } = await import("/js/vnet/overlay/transport.ts");
-      const tun = await import("/js/vnet/yorenet-tun.ts");
-      const { formatIp } = await import("/js/vnet/wan/codecs.ts");
+      const live = await import("/sdk/system/neighbors/internal/overlay.ts");
+      const { createOverlayTransport } = await import("/sdk/system/vnet/internal/overlay/transport.ts");
+      const tun = await import("/sdk/system/vnet/internal/yorenet-tun.ts");
+      const { formatIp } = await import("/sdk/system/vnet/internal/wan/codecs.ts");
       live.stop();
       const { vnet, reach, pubkey } = window.__meshPc;
       const transport = createOverlayTransport({

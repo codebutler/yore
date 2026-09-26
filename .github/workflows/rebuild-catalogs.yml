@@ -1,7 +1,7 @@
 name: Rebuild catalogs
 
 # Regenerates the two committed generated catalogs — blog/feed.xml (Atom) and
-# js/apps/help/sdk-index.json — on main after a merge, then pushes the result
+# apps/help/sdk-index.json — on main after a merge, then pushes the result
 # straight back to main. PRs no longer commit these files and no longer fail
 # CI when they are stale (the old check:blog-feed / check:help-index gates).
 #
@@ -92,7 +92,7 @@ jobs:
             bun run build:blog-feed
             bun run build:help-index
 
-            git add blog/feed.xml js/apps/help/sdk-index.json
+            git add blog/feed.xml apps/help/sdk-index.json
             if git diff --cached --quiet; then
               echo "Catalogs already up to date."
               exit 0

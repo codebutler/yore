@@ -1,0 +1,304 @@
+// gui-app.ts — mount an sdk/gui toolkit view inside a pc yore-window.
+//
+// Transitional browser bridge for bespoke instance/document/sheet windows.
+// The ordinary toolkitApp lifecycle is renderer-neutral in toolkit-app.ts;
+// these remaining helpers still adapt browser-only window mechanics.
+
+import type { WindowManifest } from "./internal/browser-window-mounts.ts";
+import type { DocumentCfg } from "../documents.ts";
+import { TOPIC_BEFORE_CLOSE } from "../windows.ts";
+import { on as busOn, emit as busEmit } from "../bus.ts";
+import { captureProcessScope } from "../apps.ts";
+import { frontmostWindow } from "./internal/index.ts";
+import type { Window } from "../../gui/toolkit.ts";
+import type { Dispose } from "../../gui/widget-kernel.ts";
+import { windowAt } from "../../platform/window.ts";
+import { semanticWindowHandle, semanticWindowForHandle } from "./internal/semantic-window.ts";
+import { clearWindowInstances } from "./internal/window-instance.ts";
+import { browserPersistentValueStore } from "../../platform/renderer/browser-persistent-storage.ts";
+import { setPersistentValueStore } from "../../platform/renderer/persistent-storage.ts";
+import { createLazyWindowMountBridge } from "./internal/window-mount-bridge.ts";
+// No OS-chrome custom-element registrations remain here: every toolkit widget
+// now renders plain elements with absorbed styling. Sidebar/Tabs/Tree/
+// EmptyState's custom elements are DELETED (Phase 2a), ShareStatus's is DELETED
+// (Phase 2c), DataTable renders ordinary retained Table widgets (Phase 2d —
+// <yore-table> is retired), and Toolbar/ToolButton/MenuButton/Select stay registered
+// elsewhere (app-mount.js/main.js) for the legacy/driver consumers that still
+// construct them directly (Phase 2b) — so this bridge imports none of them.
+
+setPersistentValueStore(browserPersistentValueStore());
+
+const mountWindow = createLazyWindowMountBridge(
+  captureProcessScope,
+  () => import("./mount.ts"),
+);
+
+export { toolkitApp } from "./internal/toolkit-app.ts";
+export type { ToolkitAppDevelopment, ToolkitAppHooks, ToolkitWindowOpts } from "./internal/toolkit-app.ts";
+
+// ── Instance-keyed multi-window bridge (Stickies' shape) ──
+//
+// toolkitApp above assumes ONE cached window per app (singleton). Some
+// toolkit apps need pc's OTHER caching mode — one cached window per
+// (app, instanceKey) — with per-window DOM lifecycle (geometry
+// persistence, custom chrome CSS, a close-confirmation flow) too
+// bespoke to generalize into toolkitApp itself. mountToolkitInstanceWindow
+// is the minimal seam for that shape: it wraps ONE mountWindow call (any
+// instanceKey-bearing options — sticky/noTaskButton/onClose/rememberGeom/
+// styles/etc. all pass through) and runs `build(chrome)` against the
+// toolkit mount point, exactly like toolkitApp's body callback.
+//
+// mountWindow's instanceKey cache runs `setup` (and therefore `build`)
+// only on the FIRST mount for a given key — a cache hit returns the
+// existing window without rebuilding. So the built value is remembered
+// per window element (instanceValues, shared across every app using this
+// bridge — keyed by the unique win, never collides) and replayed on a
+// cache hit instead of re-running `build`.
+//
+// Returns `{ win, value }` — the value for app code and the typed semantic
+// window-policy handle. No native frame crosses this boundary.
+// Per-instance values key off the same interned semantic handle returned to
+// callers, so cache hits retain identity without exposing the native frame.
+const instanceValues = new WeakMap<Window, unknown>();
+// One content generation per instance window (see toolkitApp's `generations`).
+const instanceGenerations = new WeakMap<Window, Dispose>();
+// Windows the dev-loop hot rebuild has released: the next mount cache hit for
+// them re-runs `build` into the same frame instead of replaying the old value.
+const rebuildPending = new WeakSet<Window>();
+// Resolves once the pending rebuild above has run, so the registry can report
+// the swap only after the new view is actually in the frame (an app's
+// `openFile` is fire-and-forget; two rapid saves must not race the second
+// rebuild against the first's mount).
+const rebuildSettled = new WeakMap<Window, { promise: Promise<void>; resolve: () => void }>();
+
+export interface ToolkitInstanceWindowOpts {
+  app: string;
+  instanceKey: string | number;
+  title: string;
+  label?: string;
+  width?: number;
+  height?: number;
+  minWidth?: number | "content";
+  minHeight?: number | "content";
+  minimized?: boolean;
+  noResize?: boolean;
+  noMaximize?: boolean;
+  noMinimize?: boolean;
+  noTaskButton?: boolean;
+  sticky?: boolean;
+  /** Use the closed paper-note chrome for Stickies. This reaches the semantic
+   *  Window at construction time because it changes the retained titlebar. */
+  paper?: boolean;
+  rememberGeom?: boolean;
+  /** Override the × button (mountWindow's `onClose`) — e.g. Stickies
+   *  routes it through a delete-confirmation flow instead of destroying
+   *  the window outright. */
+  onClose?: (win: Window) => void | Promise<void>;
+  /** File-backed document editors (Text, Page, Sheet, Paint) opt into the
+   *  shared document-window chrome + lifecycle (titlebar menu, drafts,
+   *  promotion, recents, rename-follow, close prompts). Passed straight to
+   *  `mountWindow` (app-mount.js wires the chrome from it — see
+   *  `.claude/rules/document-windows.md`). */
+  document?: DocumentCfg;
+  /** Isolated-window flag passed through to mountWindow (document editors
+   *  always isolate). */
+  isolated?: boolean;
+}
+
+export async function mountToolkitInstanceWindow<T>(
+  opts: ToolkitInstanceWindowOpts,
+  build: (appWindow: Window) => T,
+): Promise<{ win: Window; value: T }> {
+  const manifest: WindowManifest = {
+    ...opts,
+    onClose: opts.onClose,
+    setup(appWindow) {
+      instanceGenerations.set(appWindow, appWindow.beginContentGeneration());
+      instanceValues.set(appWindow, build(appWindow));
+    },
+  };
+  const appWindow = await mountWindow(manifest);
+  if (rebuildPending.has(appWindow)) {
+    // A cache hit on a window the dev loop released: build the NEW module's
+    // view into the same frame (the old generation was disposed on release).
+    rebuildPending.delete(appWindow);
+    instanceGenerations.set(appWindow, appWindow.beginContentGeneration());
+    instanceValues.set(appWindow, build(appWindow));
+    // The document chrome (titlebar menu, close policy, rename) was installed
+    // by the FIRST mount with the old module's cfg; point it at the new one.
+    if (opts.document) {
+      const { installDocumentWindow } = await import("../documents.ts");
+      const nativeWindow = semanticWindowHandle(appWindow);
+      if (!nativeWindow) throw new Error("mounted toolkit window has no native host peer");
+      installDocumentWindow(nativeWindow, opts.document);
+    }
+    const settled = rebuildSettled.get(appWindow);
+    rebuildSettled.delete(appWindow);
+    settled?.resolve();
+  }
+  return {
+    win: appWindow,
+    value: instanceValues.get(appWindow) as T,
+  };
+}
+
+/**
+ * Dev-loop hot rebuild for an instance window (consumed by app-registry's
+ * replaceAppModuleForDevelopment): run the window's close hook — the app's
+ * per-window teardown (flush, unfollow, stop share) — without closing the
+ * frame, dispose the content generation, drop the app's per-window records,
+ * and mark the window so the new module's next mount for the same
+ * instanceKey rebuilds into it. The caller then re-opens the window through
+ * the new module's own open verb (`openFile`), which is what makes the
+ * registry's "does not retain the arguments that opened each window"
+ * limitation moot for document windows: the document path IS the argument.
+ */
+export function releaseInstanceWindowForDevelopment(appWindow: Window): void {
+  // Run the window's close-time teardown exactly as closeWindow would, without
+  // closing the frame: the editors register flush / unfollow / share-stop
+  // through onAppWindowClose (a TOPIC_BEFORE_CLOSE subscription filtered by
+  // app), and onWindowClose's per-window hook rides the same signal.
+  const handle = semanticWindowHandle(appWindow);
+  if (handle) busEmit(TOPIC_BEFORE_CLOSE, handle);
+  instanceGenerations.get(appWindow)?.();
+  instanceGenerations.delete(appWindow);
+  instanceValues.delete(appWindow);
+  clearWindowInstances(appWindow);
+  rebuildPending.add(appWindow);
+  let resolve = () => {};
+  const promise = new Promise<void>((r) => {
+    resolve = r;
+  });
+  rebuildSettled.set(appWindow, { promise, resolve });
+}
+
+/** Whether `mountToolkitInstanceWindow` built this window (and so can rebuild
+ *  it in place). Scribe mounts `instanceKey` + `document` windows through the
+ *  ad-hoc seam instead, which keeps no per-window build to replay. */
+export function isInstanceWindow(appWindow: Window): boolean {
+  return instanceValues.has(appWindow);
+}
+
+/** Resolves when a window released by `releaseInstanceWindowForDevelopment`
+ *  has been rebuilt by the new module's mount (immediately if none is pending). */
+export function instanceWindowRebuilt(appWindow: Window): Promise<void> {
+  return rebuildSettled.get(appWindow)?.promise ?? Promise.resolve();
+}
+
+// A filtered, fire-once, idempotent wrapper over TOPIC_BEFORE_CLOSE. Apps with
+// lifecycle toolkitApp doesn't cover (custom mountWindow calls — archiver,
+// machines, scribe, filer) otherwise hand-roll the exact same shape: subscribe
+// to the bus-wide close event, filter to THIS window, self-unsubscribe once it
+// fires. `onWindowClose(win, fn)` wires it once — a second call for the SAME win
+// is a no-op (WeakSet-tracked), so a cache-hit re-open of an instanceKey/
+// singleton window never double-subscribes — and `fn` runs at most once, right
+// before that window's teardown proceeds (TOPIC_BEFORE_CLOSE only fires when the
+// close wasn't cancelled, so a dismissed close-confirmation never triggers `fn`).
+//
+// The callback receives the same typed window identity supplied by the caller.
+// Native frame lookup stays inside the platform/window-manager boundary.
+const closeWired = new WeakMap<Window, { off: () => void; fn: (win: Window) => void }>();
+
+export function onWindowClose(win: Window, fn: (win: Window) => void): void {
+  if (closeWired.has(win)) return;
+  const target = semanticWindowHandle(win);
+  if (!target) throw new Error("onWindowClose: window is not mounted");
+  const off = busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
+    if (windowAt(closingWin) !== target) return;
+    off();
+    closeWired.delete(win);
+    fn(win);
+  });
+  closeWired.set(win, { off, fn });
+}
+
+/** Subscribe to semantic close events for every mounted window of one app. */
+export function onAppWindowClose(app: string, fn: (win: Window) => void): () => void {
+  return busOn(TOPIC_BEFORE_CLOSE, (closingWin: unknown) => {
+    const handle = windowAt(closingWin);
+    const semantic = handle ? semanticWindowForHandle(handle) : null;
+    if (semantic?.app() === app) fn(semantic);
+  });
+}
+
+/** The most recently focused semantic window for an app, including minimized windows. */
+export function frontmostAppWindow(app: string): Window | null {
+  const handle = frontmostWindow(app);
+  return handle ? semanticWindowForHandle(handle) : null;
+}
+
+// A generic semantic-window mount for AD-HOC / sheet / secondary
+// windows that neither toolkitApp's singleton path nor mountToolkitInstanceWindow's
+// instanceKey path cover — e.g. Machines' "New Virtual Machine" gallery sheet
+// (mountWindow's `sheet` option, no instanceKey) and Scribe's per-window editor+
+// REPL panes. This factors their common setup into one call. `manifest` is
+// passed straight to mountWindow (any option works) minus body/setup, which
+// this owns; `build(window)` runs against the mounted semantic root. Unlike
+// mountToolkitInstanceWindow it does NOT remember `build`'s value across a cache
+// hit — use that one when the built value must survive caching. Returns
+// `{ win, value }` returns the semantic window identity plus the built value.
+export interface ToolkitAdHocWindowOpts {
+  app: string;
+  title: string;
+  label?: string;
+  labelSuffix?: string;
+  minId?: string;
+  minimized?: boolean;
+  noResize?: boolean;
+  resizeY?: boolean;
+  noClose?: boolean;
+  noMinimize?: boolean;
+  noMaximize?: boolean;
+  noTitlebar?: boolean;
+  dragAnywhere?: boolean;
+  noActivate?: boolean;
+  noTaskButton?: boolean;
+  utility?: boolean;
+  compact?: boolean;
+  paper?: boolean;
+  sticky?: boolean;
+  alwaysOnTop?: boolean;
+  modal?: boolean;
+  sheet?: Window | null;
+  trayId?: string;
+  aspectBody?: string;
+  exactInitialSize?: boolean;
+  minWidth?: number | "content";
+  minHeight?: number | "content";
+  width?: number | null;
+  height?: number | null;
+  center?: boolean;
+  startClosed?: boolean;
+  userClosed?: boolean;
+  group?: string;
+  groupLead?: boolean;
+  independentClose?: boolean;
+  mobileClusterSeparator?: "subtle" | "strong";
+  dockTo?: string;
+  dockSide?: "left" | "right" | "top" | "bottom";
+  dockAlign?: "start" | "center" | "end";
+  dockFitHeight?: boolean | string;
+  dockFitWidth?: boolean;
+  onClose?: (win: Window) => void | Promise<void>;
+  isolated?: boolean;
+  document?: DocumentCfg | null;
+  singleton?: boolean;
+  instanceKey?: string | number | null;
+  rememberGeom?: boolean;
+}
+
+export async function mountToolkitWindow<T>(
+  manifest: ToolkitAdHocWindowOpts,
+  build: (appWindow: Window) => T,
+): Promise<{ win: Window; value: T | undefined }> {
+  let value: T | undefined;
+  const windowManifest: WindowManifest = {
+    ...manifest,
+    onClose: manifest.onClose,
+    setup(appWindow) {
+      value = build(appWindow);
+    },
+  };
+  const appWindow = await mountWindow(windowManifest);
+  return { win: appWindow, value };
+}

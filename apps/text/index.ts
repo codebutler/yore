@@ -1,0 +1,837 @@
+// Text — a minimal plaintext file editor. One window per open file, keyed by
+// VFS inode id (survives renames via followById). The body is the toolkit's
+// CodeEditor (CodeMirror, language:null = plain) split against a live
+// markdown/html preview, with a yore-statusbar (line/col + word/char counts, a
+// preview-toggle eye, and the collab share-status chip) — all in view.ts. This
+// file is the DOM-free lifecycle (the no-DOM gate): every yore-window uses the
+// shared typed document-window policy handle. Pure
+// logic lives in text-model.ts; the
+// one genuine `window` global (pagehide flush) lives in text-window.ts; collab
+// transport stays in share.js.
+
+import {
+  stat as vfsStat,
+  readById,
+  writeById,
+  write as vfsWrite,
+  mkdir as vfsMkdir,
+  readBlob as vfsReadBlob,
+  isWritablePath,
+  vfs as browserVfs,
+} from "../../sdk/system/files.ts";
+import { followById } from "../../sdk/system/files/follow.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
+import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
+import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
+import {
+  frontmostAppWindow,
+  mountToolkitInstanceWindow,
+  mountToolkitWindow,
+  onAppWindowClose,
+} from "../../sdk/system/windows/toolkit-app.ts";
+import type { MenuItem } from "../../sdk/gui/menu.ts";
+import { markDocumentEdited, type DocWin, type DocumentCfg } from "../../sdk/system/documents.ts";
+import { clearDocumentContext, setDocumentContext } from "../../sdk/system/awareness/internal/awareness-state.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
+import * as share from "./share.ts";
+import {
+  createVoice,
+  preferredEngine,
+  preferredRate,
+  setPreferredEngine,
+} from "../../sdk/system/speech.ts";
+import { groupedEngines, DEFAULT_ENGINE } from "../../sdk/system/speech/internal/voices/index.ts";
+import { splitSpeechChunks } from "../../sdk/system/speech/internal/chunk.ts";
+import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
+import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
+import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import {
+  createWindowInstanceKey,
+  getWindowInstance,
+  setWindowInstance,
+} from "../../sdk/system/windows/internal/window-instance.ts";
+import {
+  isWindowDocumentEdited,
+  setWindowHistory,
+  setWindowRevert,
+} from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
+import {
+  SAVE_DEBOUNCE_MS,
+  PREVIEW_DEBOUNCE_MS,
+  pathLabel,
+  previewKindForPath,
+  languageForPath,
+  previewHtml,
+  statusCounts,
+} from "./text-model.ts";
+
+// Opaque yore-window handle this DOM-free file touches (checked under
+// tsconfig.nodom.json — no real DOM type is available here). Mirrors
+// gui-app.ts's CbWindow plus the document-window fields app-mount.js
+// stamps the shared document-window fields on it.
+type WinHandle = DocWin;
+
+interface TextEntry {
+  win: WinHandle;
+  view: TextViewHandle;
+  // Alias for share.ts, which reads the document and attaches the platform's
+  // branded collaboration registration to this retained editor.
+  editor: TextViewHandle["editor"];
+  id: string | null;
+  path: string | null;
+  isPeer?: boolean;
+  previewOn: boolean;
+  lastPreview: string | null;
+  saveTimer: ReturnType<typeof setTimeout> | null;
+  previewTimer: ReturnType<typeof setTimeout> | null;
+  unfollow: (() => void) | null;
+  shareInfo: ReturnType<typeof makeShareInfo> | null;
+}
+
+const textWindowInstanceKey = createWindowInstanceKey<TextEntry>("text");
+
+// mkdir each segment of the parent chain so a lazy-created scratch file can land
+// in a nested folder that doesn't exist yet.
+async function ensureParentFolders(path: string): Promise<void> {
+  const parts = path.split("/").slice(1, -1);
+  let cur = "";
+  for (const seg of parts) {
+    cur += "/" + seg;
+    if (cur === "/Home") continue;
+    try {
+      await vfsMkdir(cur);
+    } catch (err) {
+      const code = (err as { code?: string } | undefined)?.code;
+      if (code !== "EEXIST" && code !== "EISDIR") throw err;
+    }
+  }
+}
+
+function liveTexts(): WinHandle[] {
+  return getAllInstanceWindows("text");
+}
+function isWinVisible(win: WinHandle): boolean {
+  return !win.isMinimized() && !win.isClosed();
+}
+
+// sdk/system/speech/internal/voices/index.ts's groupedEngines() is a loosely-typed .ts leaf (its
+// Map-based grouping infers to `any[]`) — annotate its actual runtime shape
+// here rather than letting `any` leak into this file's callbacks.
+interface VoiceEngineOption {
+  id: string;
+  label: string;
+  short: string;
+}
+interface VoiceEngineGroup {
+  group: string;
+  engines: VoiceEngineOption[];
+}
+
+export function create() {
+  const textDocumentCfg: DocumentCfg = {
+    type: "txt",
+    appLabel: "Text",
+    fileIcon: "px-file-text",
+    folderIcon: "px-file-text",
+    draftBody: { type: "txt", creator: "text", body: "" },
+    open: (p: string) => show(p),
+    exporter: {
+      formats: ["pdf", "md"],
+      async build(win: WinHandle, format: string) {
+        const text = getWindowInstance(win, textWindowInstanceKey)?.view.editor.getValue() ?? "";
+        if (format === "md") return text; // already plain text / markdown
+        const { pdfFromText } = await import("../../sdk/platform/vendors/pdf-export.ts");
+        return pdfFromText(text);
+      },
+    },
+    extraMenuItems: (win: WinHandle): MenuItem[] => {
+      const entry = getWindowInstance(win, textWindowInstanceKey);
+      return [
+        { separator: true },
+        {
+          label: speakingEntry === entry ? "Stop Speaking" : "Speak",
+          action: () => (speakingEntry === entry ? stopSpeaking() : entry && speakDocument(entry)),
+        },
+        {
+          label: "Voice",
+          items: groupedEngines().flatMap<MenuItem>(({ group, engines }: VoiceEngineGroup) => [
+            { header: group },
+            ...engines.map(
+              (e: VoiceEngineOption): MenuItem => ({
+                label: e.short,
+                indicator: "radio",
+                trailingIconName: e.id === DEFAULT_ENGINE ? "px-star-solid" : undefined,
+                current: e.id === preferredEngine(),
+                action: () => setPreferredEngine(e.id),
+              }),
+            ),
+          ]),
+        },
+        { separator: true },
+        {
+          label: entry && isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
+          action: () => entry && onShareClick(entry),
+        },
+      ];
+    },
+  };
+
+  // ── Speak (sdk/system/speech/internal system service) ─────────────────────────────────────
+  let voice: ReturnType<typeof createVoice> | null = null;
+  let speakingEntry: TextEntry | null = null;
+  let speakToken = 0;
+
+  async function speakDocument(entry: TextEntry): Promise<void> {
+    stopSpeaking();
+    const chunks = splitSpeechChunks(entry.view.editor.getValue());
+    if (!chunks.length) return;
+    if (!voice) voice = createVoice();
+    voice.setEngine(preferredEngine());
+    voice.setRate(preferredRate());
+    voice.unlock();
+    const token = ++speakToken;
+    speakingEntry = entry;
+    try {
+      for (const chunk of chunks) {
+        if (token !== speakToken) return;
+        await voice.speak(chunk);
+      }
+    } finally {
+      if (token === speakToken) speakingEntry = null;
+    }
+  }
+
+  function stopSpeaking(): void {
+    speakToken++;
+    speakingEntry = null;
+    voice?.stop();
+  }
+
+  let beforeCloseUnsub: (() => void) | null = null;
+  let windowsUnsub: (() => void) | null = null;
+  let unbindPageHide: (() => void) | null = null;
+  function entryOf(win: WinHandle | null | undefined): TextEntry | undefined {
+    return win ? getWindowInstance(win, textWindowInstanceKey) : undefined;
+  }
+
+  function bindLifecycleListeners(): void {
+    if (beforeCloseUnsub) return;
+    beforeCloseUnsub = onAppWindowClose("text", (win) => {
+      const entry = entryOf(win);
+      if (!entry || win?.app() !== "text") return;
+      if (entry === speakingEntry) stopSpeaking();
+      flushSave(entry);
+      entry.unfollow?.();
+      clearTimers(entry);
+      // Stop any active share so peers are notified when the owner closes the
+      // window. leaveSession clears the editor's collab before destroying the
+      // Y.Doc, so the editor stays usable for the brief post-close moment.
+      if (share.isSharing(entry)) share.stopSharing(entry);
+      // The mounted semantic Window owns the retained view and disposes it when
+      // its native frame disconnects. Disposing the view here would unmount the
+      // Window before closeWindow's document action can commit its closing
+      // frame state (and would also skip the renderer-owned close animation).
+      // If this was the published doc, drop it (focus sync will republish another).
+      clearDocumentContext("text");
+    });
+    windowsUnsub = busOn(TOPIC_WINDOWS_CHANGED, () => syncAwarenessFocus());
+    unbindPageHide = onPageHide(() => {
+      for (const win of liveTexts()) flushSave(entryOf(win));
+    });
+  }
+
+  function clearTimers(entry: TextEntry): void {
+    if (entry.saveTimer) {
+      clearTimeout(entry.saveTimer);
+      entry.saveTimer = null;
+    }
+    if (entry.previewTimer) {
+      clearTimeout(entry.previewTimer);
+      entry.previewTimer = null;
+    }
+  }
+
+  // ── Mount / show ───────────────────────────────────────────────────────
+  async function show(path?: string): Promise<void> {
+    bindLifecycleListeners();
+    let target = path;
+    if (!target) {
+      // Cold launch: restore every persisted draft as its own window.
+      const { restoreDrafts, createDraft } = await import("../../sdk/system/documents.ts");
+      if (getAllInstanceWindows("text").length === 0) {
+        const opened = await restoreDrafts(textDocumentCfg);
+        if (opened > 0) return;
+      }
+      target = await createDraft(textDocumentCfg);
+    }
+    let entryStat = await vfsStat(target).catch(() => null);
+    if (!entryStat) {
+      if (!isWritablePath(target)) {
+        console.warn("[text] cannot open missing read-only file:", target);
+        return;
+      }
+      await ensureParentFolders(target).catch(() => null);
+      entryStat = await vfsWrite(target, { type: "txt", creator: "text", body: "" });
+    }
+    const id = entryStat.id!;
+    const startPath = entryStat.path!;
+    // Preview files default to a wider window so the split has room (first mount
+    // only; the window is cached by inode after).
+    const wide = previewKindForPath(startPath) != null;
+    // The view callbacks resolve the entry off this holder, set below once the
+    // entry exists — this avoids referencing the (still-initializing) `win`
+    // binding inside build(), which would tangle its type inference.
+    let entryRef: TextEntry | undefined;
+    const { win, value: view } = await mountToolkitInstanceWindow(
+      {
+        app: "text",
+        instanceKey: id,
+        title: "text:" + id,
+        label: pathLabel(startPath),
+        document: textDocumentCfg,
+        minimized: true,
+        width: wide ? 760 : 480,
+        height: wide ? 460 : 360,
+        isolated: true,
+      },
+      (window) =>
+        buildTextView(
+          window,
+          viewOpts(() => entryRef),
+        ),
+    );
+    const mountedWin = win;
+
+    // First mount only (cache hits skip straight through — the registry is set).
+    if (!getWindowInstance(mountedWin, textWindowInstanceKey)) {
+      const initial = await readFileBody(id, startPath);
+      view.editor.setValue(initial);
+      const entry: TextEntry = {
+        win: mountedWin,
+        view,
+        editor: view.editor,
+        id,
+        path: startPath,
+        previewOn: true,
+        lastPreview: null,
+        saveTimer: null,
+        previewTimer: null,
+        unfollow: null,
+        shareInfo: null,
+      };
+      setWindowInstance(mountedWin, textWindowInstanceKey, entry);
+      entryRef = entry;
+      wireOwnerWindow(entry);
+    }
+
+    showWindowGroup(mountedWin);
+    setTimeout(() => entryOf(mountedWin)?.view.editor.focus(), 80);
+  }
+
+  // The view callbacks resolve the entry lazily off the (later-assigned) win, so
+  // they no-op cleanly until the entry exists and fire against the live one.
+  function viewOpts(getEntry: () => TextEntry | undefined): TextViewOpts {
+    return {
+      initialDoc: "",
+      language: null,
+      readOnly: false,
+      onChange: () => {
+        const e = getEntry();
+        if (!e) return;
+        scheduleSave(e);
+        updateStatus(e);
+        schedulePreview(e);
+        publishAwareness(e);
+      },
+      onUserEdit: () => {
+        const e = getEntry();
+        if (e) markDocumentEdited(e.win);
+      },
+      onSelectionChange: () => {
+        const e = getEntry();
+        if (!e) return;
+        updateStatus(e);
+        publishAwareness(e);
+      },
+      onPreviewToggle: () => {
+        const e = getEntry();
+        if (!e) return;
+        e.previewOn = !e.previewOn;
+        syncPreview(e);
+      },
+      onShareStatusClick: () => {
+        getEntry()?.shareInfo?.toggle();
+      },
+    };
+  }
+
+  function wireOwnerWindow(entry: TextEntry): void {
+    // Seed the editor's language/read-only for the loaded file.
+    entry.view.editor.language(languageForPath(entry.path));
+
+    // Document menu Undo/Redo route through the window history policy. Disabled during a
+    // share session — Y.UndoManager owns undo then (reachable via Mod-Z), and a
+    // whole-doc CM undo would clobber remote peers.
+    setWindowHistory(entry.win, {
+      canUndo: () => !isSharing(entry) && entry.view.editor.canUndo(),
+      canRedo: () => !isSharing(entry) && entry.view.editor.canRedo(),
+      undo: () => {
+        if (!isSharing(entry)) entry.view.editor.undo();
+      },
+      redo: () => {
+        if (!isSharing(entry)) entry.view.editor.redo();
+      },
+    });
+
+    // Document menu "Revert to ▸" (VFS version history). Disabled while collab
+    // is live. setValue suppresses onChange, so applying the restored body
+    // doesn't schedule a save of its own (the record already holds it).
+    setWindowRevert(entry.win, {
+      enabled: () => !isSharing(entry) && isWritablePath(entry.path!),
+      flush: () => flushSave(entry),
+      apply: async () => {
+        const body = await readFileBody(entry.id, entry.path);
+        entry.view.editor.setValue(body);
+        updateStatus(entry);
+        renderPreview(entry);
+      },
+    });
+
+    applyWritability(entry);
+    updateStatus(entry);
+    syncPreview(entry);
+
+    entry.unfollow = followById(browserVfs, entry.id as string, {
+      onPath: (newPath) => {
+        if (newPath == null) return; // move events always carry `to`
+        entry.path = newPath;
+        entry.win.title(pathLabel(newPath));
+        applyWritability(entry);
+        // A rename can change the extension (notes.txt → notes.md), so
+        // re-evaluate syntax highlighting AND preview eligibility.
+        entry.view.editor.language(languageForPath(newPath));
+        syncPreview(entry);
+      },
+      onGone: () => {
+        hideWindowGroup(entry.win);
+        entry.unfollow?.();
+      },
+    });
+  }
+
+  // ── Preview ────────────────────────────────────────────────────────────
+  // Reconcile the preview window with the current file + toggle state. The pane
+  // shows only for .md/.html when the toggle is on; the eye shows for any
+  // previewable file.
+  function syncPreview(entry: TextEntry): void {
+    const kind = previewKindForPath(entry.path);
+    const active = !!kind && entry.previewOn;
+    entry.view.setPreviewToggleVisible(!!kind);
+    entry.view.setPreviewToggleActive(entry.previewOn);
+    entry.view.setPreviewVisible(active);
+    if (active) renderPreview(entry);
+    else entry.lastPreview = null;
+  }
+
+  function schedulePreview(entry: TextEntry): void {
+    if (!previewKindForPath(entry.path) || !entry.previewOn) return;
+    if (entry.previewTimer) clearTimeout(entry.previewTimer);
+    entry.previewTimer = setTimeout(() => {
+      entry.previewTimer = null;
+      renderPreview(entry);
+    }, PREVIEW_DEBOUNCE_MS);
+  }
+
+  function renderPreview(entry: TextEntry): void {
+    const kind = previewKindForPath(entry.path);
+    if (!kind || !entry.previewOn) return;
+    const html = previewHtml(kind, entry.view.editor.getValue());
+    if (html === entry.lastPreview) return; // avoid reload flicker on no-op
+    entry.lastPreview = html;
+    entry.view.setPreviewHtml(html);
+  }
+
+  // ── Writability / banner / status ───────────────────────────────────────
+  function applyWritability(entry: TextEntry): void {
+    const writable = isWritablePath(entry.path!);
+    entry.view.editor.readOnly(!writable);
+    entry.view.setBanner(writable ? null : "Read only — this file lives on another machine.");
+  }
+
+  function updateStatus(entry: TextEntry): void {
+    const sel = entry.view.editor.getSelection();
+    entry.view.setStatus(statusCounts(entry.view.editor.getValue(), sel.line, sel.col));
+  }
+
+  // Push the focused Text buffer onto yore.awareness for Butler tips.
+  let awarenessTimer: ReturnType<typeof setTimeout> | null = null;
+  function publishAwareness(entry: TextEntry): void {
+    if (awarenessTimer) clearTimeout(awarenessTimer);
+    awarenessTimer = setTimeout(() => {
+      awarenessTimer = null;
+      const front = frontmostAppWindow("text");
+      if (!front || front !== entry.win || !isWinVisible(entry.win)) return;
+      setDocumentContext({
+        appId: "text",
+        path: entry.path,
+        title: pathLabel(entry.path) || "Text",
+        dirty: isWindowDocumentEdited(entry.win),
+        text: entry.view.editor.getValue(),
+        selection: null,
+      });
+    }, 250);
+  }
+
+  function syncAwarenessFocus(): void {
+    const front = frontmostAppWindow("text");
+    const entry = front && isWinVisible(front) ? entryOf(front) : undefined;
+    if (entry) publishAwareness(entry);
+    else clearDocumentContext("text");
+  }
+
+  // ── Save ─────────────────────────────────────────────────────────────────
+  function scheduleSave(entry: TextEntry): void {
+    if (!isWritablePath(entry.path!)) return;
+    if (entry.saveTimer) clearTimeout(entry.saveTimer);
+    entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
+  }
+
+  function flushSave(entry: TextEntry | undefined): Promise<void> | void {
+    if (!entry) return;
+    if (entry.saveTimer) {
+      clearTimeout(entry.saveTimer);
+      entry.saveTimer = null;
+    }
+    if (entry.isPeer) return; // peer windows don't own the file
+    if (!isWritablePath(entry.path!)) return;
+    const body = share.currentText(entry) ?? entry.view.editor.getValue();
+    return writeById(entry.id!, { type: "txt", creator: "text", body }).catch((e: unknown) => {
+      console.error("[text] save failed:", e);
+    }) as Promise<void>;
+  }
+
+  // Read the file body off VFS so the editor's initial doc is the file's
+  // content (native docs store `body` inline; files that arrived another way —
+  // terminal redirect, drag-in — are generic records whose bytes live in a blob).
+  async function readFileBody(id: string | null, path: string | null): Promise<string> {
+    try {
+      const rec = await readById(id!);
+      if (rec && typeof rec.body === "string") return rec.body;
+      const blob = path ? await vfsReadBlob(path) : null;
+      return blob ? await blob.text() : "";
+    } catch (e) {
+      console.error("[text] load failed:", e);
+      return "";
+    }
+  }
+
+  // ── Collab ─────────────────────────────────────────────────────────────
+  function isSharing(entry: TextEntry): boolean {
+    return share.isSharing(entry);
+  }
+
+  // Status payload forwarded from sdk/net/yorelink.ts's onStatusChange via
+  // text/share.ts's ShareHooks.onStatus (declared `unknown` there, since
+  // share.ts is a generic transport surface) — the real shape is known at
+  // this one point of use, so it's cast in at the call sites below rather
+  // than threaded through as unknown.
+  interface ShareStatusPayload {
+    role: "host" | "peer";
+    state: string;
+    memberCount: number;
+    hostName: string;
+    hostDocName: string;
+  }
+
+  // Drive window from a session status update. Host stays editable; a peer is
+  // editable only while connected, and the banner narrates connecting /
+  // disconnected states.
+  function onShareStatus(entry: TextEntry, s: ShareStatusPayload): void {
+    const { role, state, memberCount, hostName, hostDocName } = s;
+    entry.view.setShareStatus({ role, state, memberCount, hostName });
+    entry.shareInfo?.update(s);
+    if (role !== "peer") return;
+    if (hostDocName && entry.path !== hostDocName) {
+      entry.win.title(hostDocName);
+      entry.path = hostDocName;
+      entry.view.editor.language(languageForPath(hostDocName));
+      syncPreview(entry);
+    }
+    const editable = state === "connected";
+    entry.view.editor.readOnly(!editable);
+    entry.view.setBanner(
+      state === "connected"
+        ? null
+        : state === "connecting"
+          ? "Connecting to host…"
+          : "Host disconnected — this session is read only.",
+    );
+  }
+
+  function onShareStopped(entry: TextEntry): void {
+    entry.shareInfo?.close();
+    entry.shareInfo = null;
+    entry.view.clearShareStatus();
+    applyWritability(entry); // restore editable state + correct banner
+  }
+
+  async function onShareClick(entry: TextEntry): Promise<void> {
+    if (share.isSharing(entry)) {
+      await share.stopSharing(entry);
+      return;
+    }
+    const link = await share.startSharing(entry, {
+      onStatus: (s: unknown) => onShareStatus(entry, s as ShareStatusPayload),
+      onStop: () => onShareStopped(entry),
+    });
+    if (link) {
+      const info = makeShareInfo({
+        app: "text",
+        role: "host",
+        link,
+        parentWin: entry.win,
+        onStop: () => share.stopSharing(entry),
+      });
+      entry.shareInfo = info;
+      info.open();
+    }
+  }
+
+  // Mount a transient session window for a joining peer. No instanceKey → fresh
+  // window each call. No document config → no draft/rename/recents. The peer
+  // window shows its connecting state in the window window (chip + banner).
+  async function mountPeerWindow(descriptor: {
+    roomId: string;
+    secret: string;
+    hostPubkey: string;
+  }): Promise<void> {
+    let entryRef: TextEntry | undefined;
+    const { win, value: view } = await mountToolkitWindow(
+      {
+        app: "text",
+        title: "text-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
+        label: "Connecting…",
+        minimized: true,
+        width: 480,
+        height: 360,
+        isolated: true,
+      },
+      (window) =>
+        buildTextView(window, {
+          ...viewOpts(() => entryRef),
+          readOnly: true,
+        }),
+    );
+    if (!view) return;
+    const mountedWin = win;
+    const entry: TextEntry = {
+      win: mountedWin,
+      view,
+      editor: view.editor,
+      id: null,
+      path: null,
+      isPeer: true,
+      previewOn: true,
+      lastPreview: null,
+      saveTimer: null,
+      previewTimer: null,
+      unfollow: null,
+      shareInfo: null,
+    };
+    setWindowInstance(mountedWin, textWindowInstanceKey, entry);
+    entryRef = entry;
+    updateStatus(entry);
+    showWindowGroup(mountedWin);
+    wirePeerWindow(entry, descriptor).catch((e) => console.error("[text] peer join failed:", e));
+  }
+
+  async function wirePeerWindow(
+    entry: TextEntry,
+    descriptor: { roomId: string; secret: string; hostPubkey: string },
+  ): Promise<void> {
+    entry.shareInfo = makeShareInfo({
+      app: "text",
+      role: "peer",
+      parentWin: entry.win,
+      link: buildJoinUrl({
+        scheme: "text",
+        secret: descriptor.secret,
+        hostPubkey: descriptor.hostPubkey,
+      }),
+      onStop: () => share.stopSharing(entry),
+    });
+    await share.startPeerSession(entry, descriptor, {
+      onStatus: (s: unknown) => onShareStatus(entry, s as ShareStatusPayload),
+      onStop: () => {
+        entry.shareInfo?.close();
+        entry.shareInfo = null;
+        try {
+          entry.view.dispose();
+        } catch {
+          /* ignore */
+        }
+        // The transient peer window has no file behind it: once the session
+        // stops, remove the frame too (a view's dispose only clears content).
+        try {
+          destroyWindowGroup(entry.win);
+        } catch {
+          /* ignore */
+        }
+      },
+    });
+  }
+
+  async function openUrl(url: unknown): Promise<void> {
+    const u = url instanceof URL ? url : null;
+    if (!u) return;
+    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
+    const params = parseJoinParams(u);
+    if (!params) return;
+    const roomId = await roomIdForSecret(params.secret);
+    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+  }
+
+  // ── Lifecycle ────────────────────────────────────────────────────────────
+  function hide(): void {
+    for (const win of liveTexts()) {
+      if (isWinVisible(win)) {
+        flushSave(entryOf(win));
+        hideWindowGroup(win);
+      }
+    }
+  }
+
+  function isVisible(): boolean {
+    return liveTexts().some(isWinVisible);
+  }
+
+  // Returns show()'s promise so the dev loop's hot rebuild (app-registry's
+  // replaceAppModuleForDevelopment) can wait for the window to be fully
+  // re-opened — file read, editor filled, records wired — before it acts.
+  function openFile(entry: { path?: string } | null | undefined): Promise<void> {
+    return entry?.path ? show(entry.path) : Promise.resolve();
+  }
+
+  function onQuit(): void {
+    stopSpeaking();
+    voice?.dispose();
+    voice = null;
+    if (awarenessTimer) {
+      clearTimeout(awarenessTimer);
+      awarenessTimer = null;
+    }
+    clearDocumentContext("text");
+    try {
+      share.stopActiveSession();
+    } catch {
+      /* ignore */
+    }
+    try {
+      beforeCloseUnsub?.();
+    } catch {
+      /* ignore */
+    }
+    beforeCloseUnsub = null;
+    windowsUnsub?.();
+    windowsUnsub = null;
+    unbindPageHide?.();
+    unbindPageHide = null;
+  }
+
+  // ── Scripting verbs (manifest `verbs:`) — act on the frontmost window ─────
+  // Focus order first (frontmostWindow INCLUDES minimized windows — the
+  // dispatcher restores + raises the target after a successful verb, issue
+  // #440), then the .active window, then the most recently opened. A
+  // minimized-only Text is still running — APP_NOT_RUNNING only when there is
+  // truly no live window.
+  function frontEntry(): TextEntry {
+    const wins = liveTexts().filter((w) => !w.isClosed());
+    const front = frontmostAppWindow("text");
+    const win =
+      (front && wins.includes(front) ? front : null) ||
+      wins.find((w) => w.isActive()) ||
+      wins[wins.length - 1];
+    if (!win) {
+      throw new YoreError("No Text window is open", "APP_NOT_RUNNING");
+    }
+    const entry = getWindowInstance(win, textWindowInstanceKey);
+    if (!entry) throw new YoreError("Text window has no application state", "APP_NOT_RUNNING");
+    return entry;
+  }
+
+  async function newDoc(args: { text?: string } = {}): Promise<string> {
+    bindLifecycleListeners();
+    const { createDraft } = await import("../../sdk/system/documents.ts");
+    const target = await createDraft(textDocumentCfg);
+    await show(target);
+    const text = typeof args.text === "string" ? args.text : "";
+    if (text) {
+      const entry = liveTexts()
+        .map((w) => getWindowInstance(w, textWindowInstanceKey))
+        .find((e) => e && e.path === target);
+      if (entry) {
+        entry.view.editor.setValue(text); // suppresses onChange → save explicitly
+        markDocumentEdited(entry.win);
+        updateStatus(entry);
+        renderPreview(entry);
+        flushSave(entry);
+      }
+    }
+    return target;
+  }
+
+  // The frontmost window, verified writable — the target for every editing verb.
+  function writableFront(): TextEntry | null {
+    const entry = frontEntry();
+    if (!entry.isPeer && !isWritablePath(entry.path!)) {
+      throw new YoreError("The frontmost Text window is read only", "EROFS");
+    }
+    return entry;
+  }
+
+  function insertText({ text }: { text: string }): void {
+    const entry = writableFront();
+    if (!entry) return;
+    entry.view.editor.insertAtCursor(text);
+    markDocumentEdited(entry.win);
+  }
+
+  function appendLine({ text }: { text: string }): void {
+    const entry = writableFront();
+    if (!entry) return;
+    entry.view.editor.appendLine(text);
+    markDocumentEdited(entry.win);
+  }
+
+  function setContent({ text }: { text: string }): void {
+    const entry = writableFront();
+    if (!entry) return;
+    entry.view.editor.replaceAll(text);
+    markDocumentEdited(entry.win);
+  }
+
+  function content(): string {
+    return frontEntry().view.editor.getValue();
+  }
+
+  async function save(): Promise<void> {
+    await flushSave(frontEntry());
+  }
+
+  return {
+    show,
+    hide,
+    isVisible,
+    openFile,
+    openUrl,
+    onQuit,
+    newDoc,
+    insertText,
+    appendLine,
+    setContent,
+    content,
+    save,
+  };
+}

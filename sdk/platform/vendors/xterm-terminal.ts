@@ -17,7 +17,7 @@
 // color OSCs to keep xterm's native machinery from double-applying.
 //
 // PLATFORM VENDOR WRAPPER (#627 Phase 3 §5): relocated from
-// js/apps/terminal/renderer-xterm.ts — xterm.js is a vendored, third-party
+// apps/terminal/renderer-xterm.ts — xterm.js is a vendored, third-party
 // DOM surface (it owns its own `.xterm-*` element tree + CSS, mouse/keyboard
 // listeners, and the OSC-driven title/color/mark DOM), so per the epic's
 // import-gate rule ("vendored DOM libs may only be imported from
@@ -28,7 +28,7 @@
 // (never a raw `KeyboardEvent`) — terminal-window.ts (now DOM-free) drives
 // this file purely through that contract. term-protocol.ts/term-colors.ts/
 // term-marks.ts live in ./term/ (pure OSC/color/mark parsing, zero DOM) —
-// hoisted out of js/apps/terminal/ so platform never imports upward into
+// hoisted out of apps/terminal/ so platform never imports upward into
 // js/** (the check-platform-imports gate).
 //
 // Real `dom` lib (part of the strict `tsconfig.json` project like every

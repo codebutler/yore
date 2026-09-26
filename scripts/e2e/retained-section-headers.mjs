@@ -28,7 +28,7 @@ try {
       "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}",
   });
   await page.evaluate(async () => {
-    await (await import("/js/app-registry.ts")).openApp("calendar");
+    await (await import("/sdk/system/apps.ts")).openApp("calendar");
   });
   const calendar = page.locator('.yore-window[app="calendar"]');
   await calendar.waitFor({ state: "visible", timeout: 30_000 });
@@ -50,10 +50,10 @@ try {
 
   await page.evaluate(async () => {
     const toolkit = await import("/sdk/gui/toolkit.ts");
-    const { mountToolkitWindow } = await import("/js/gui-app.ts");
-    const { showWindowGroup } = await import("/js/window-actions.ts");
-    const { createPanelsView } = await import("/js/apps/burst/panels.ts");
-    const { addObject, createRect, newDoc } = await import("/js/apps/burst/model.ts");
+    const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
+    const { showWindowGroup } = await import("/sdk/system/windows.ts");
+    const { createPanelsView } = await import("/apps/burst/panels.ts");
+    const { addObject, createRect, newDoc } = await import("/apps/burst/model.ts");
     const callbacks = new Proxy(
       {},
       {

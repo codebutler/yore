@@ -46,7 +46,7 @@ describe("window-effects platform seam", () => {
       "registerDomWindowEffectIdentity(windowHandle(attachment.element), String(snapshot.id))",
     );
     const identity = readFileSync(
-      new URL("../../../js/taskbar/window-identity.ts", import.meta.url),
+      new URL("../../../shell/taskbar/window-identity.ts", import.meta.url),
       "utf8",
     );
     expect(identity).toContain("`yore-task-button-${win.frameId()}`");
@@ -68,7 +68,7 @@ describe("window-effects platform seam", () => {
     expect(stamp).toBeGreaterThan(revealBody.indexOf("stats.opaque === 0"));
     expect(stamp).toBeLessThan(revealBody.indexOf("runFade"));
     expect(revealBody.slice(0, stamp)).not.toContain("shadow: true");
-    const actions = readFileSync(new URL("../../../js/window-actions.ts", import.meta.url), "utf8");
+    const actions = readFileSync(new URL("../../system/windows.ts", import.meta.url), "utf8");
     const showSingle = actions.slice(actions.indexOf("export function showSingleWindow"));
     expect(showSingle.indexOf("playRevealEffect([win])")).toBeGreaterThan(-1);
     expect(showSingle.indexOf("playRevealEffect([win])")).toBeLessThan(
@@ -78,7 +78,7 @@ describe("window-effects platform seam", () => {
 
   test("window-manager policy starts wobble on drag and resize", () => {
     const wm = readFileSync(
-      new URL("../../../js/window-manager/index.ts", import.meta.url),
+      new URL("../../system/windows/internal/index.ts", import.meta.url),
       "utf8",
     );
     expect(wm).toContain('fxEnabled("wobbly")');

@@ -288,7 +288,7 @@ export const WINDOW_FRAME_CSS = `
  * host window must contribute no chrome — the background/border/box-shadow
  * would otherwise show through those transparent margins as a white "double
  * frame" around the guest window. The wayland compositor shell tags the
- * mounted window POST-mount (js/linux/wayland-window-host.ts adds .wl-csd),
+ * mounted window POST-mount (sdk/lib/linux/internal/wayland-window-host.ts adds .wl-csd),
  * and the frame background/border/shadow are committed INLINE at
  * construction, so these need !important to win — same reasoning as the
  * paper-skin .active rules above. (Mirrors css/yore-window.css's
@@ -442,11 +442,11 @@ html.yore-window-dragging * {
 
 /* ── Dialog frame chrome (relocated verbatim from the deleted css/yore-dialog.css,
  * epic #420 dialogs PR4) ────────────────────────────────────────────────
- * Dialogs (js/dialog.js's alert/confirm/prompt/custom) and the Run launcher
- * (js/run-dialog.js) are mountWindow windows tagged .yore-dialog / .yore-run-
+ * Dialogs (sdk/system/dialog.js's alert/confirm/prompt/custom) and the Run launcher
+ * (shell/run-dialog.js) are mountWindow windows tagged .yore-dialog / .yore-run-
  * dialog on the light-DOM .yore-window frame — the body content (message,
  * buttons) is built as sdk/gui toolkit widgets with every visual property a
- * fluent call (see js/dialog.js's header), so only the FRAME rules below —
+ * fluent call (see sdk/system/dialog.js's header), so only the FRAME rules below —
  * chrome selectors no widget call can reach — survive. Sizing: shrink-to-fit
  * (noResize) but clamped so alerts aren't too narrow and long messages don't
  * run edge-to-edge. The file picker widens this via
@@ -489,7 +489,7 @@ html.yore-window-dragging * {
  * room for a centered popover that's smaller than the viewport. The dialog
  * itself spans edge-to-edge with the buttons pinned to the bottom (the
  * button-row metrics are set inline by the toolkit widgets — see
- * js/dialog.js's mobile branch — so only the frame/titlebar/close overrides
+ * sdk/system/dialog.js's mobile branch — so only the frame/titlebar/close overrides
  * below, which no widget call can reach, are left here). The classic
  * "html.mobile .yore-dialog.open"/".closing { transform: none }" rules are NOT
  * carried forward: .open/.closing are stamped only on

@@ -4,7 +4,7 @@
 **Date:** 2026-07-24
 **Plan:** [yore6 Guest Proxy — Implementation Plan](../plans/2026-07-24-yore6-proxy-plugins.md)
 **Related:** [Guest networking](./2026-06-21-guest-networking-design.md),
-vnet dual-stack / RAs (#744), `js/net-web/` (Surf), `js/vnet/wan/` (wan0 Wisp)
+vnet dual-stack / RAs (#744), `sdk/system/web/internal/` (Surf), `sdk/system/vnet/internal/wan/` (wan0 Wisp)
 
 > **Addendum (2026-08-04):** the follow-on plan
 > [Keyed host address + LAN prefix](../plans/2026-08-04-keyed-host-address-lan-prefix.md)
@@ -20,8 +20,8 @@ vnet dual-stack / RAs (#744), `js/net-web/` (Surf), `js/vnet/wan/` (wan0 Wisp)
 Copied into the implementation plan — do not re-open without updating both docs:
 
 - Pattern **C** only (gateway proxy); no guest mesh.
-- Shared `js/vnet/proxy/` is dumb; apps supply protocol via manifest `proxy:`.
-- First plugin owned by **Server** → `js/net-web/proxy.ts` (not Surf).
+- Shared `sdk/system/vnet/internal/proxy/` is dumb; apps supply protocol via manifest `proxy:`.
+- First plugin owned by **Server** → `sdk/system/web/internal/proxy.ts` (not Surf).
 - One `proxy` object per app through **M7** (not `proxies[]`).
 - Addressing **H2** under `fdcb:0000:0009::/48` + human DNS; verify with `matches` on accept.
 - Identity **namespaced** now (`net-fs` / `ed25519`); unify is a separate project.
@@ -58,7 +58,7 @@ that Tor2web / I2P HTTP proxies use for browsers that can’t speak the overlay.
 The gateway itself is **shared and dumb** (prefix divert, dest→key, port
 dispatch). **Protocol behavior is provided by apps** via a new manifest
 `proxy:` field (eager ports/DNS + lazy module thunk, same seam as
-`scripting:`). Server exports the first plugin (`js/net-web/proxy.ts`) so
+`scripting:`). Server exports the first plugin (`sdk/system/web/internal/proxy.ts`) so
 guest HTTP hits become net-web `webReq`s without vnet importing Surf/Server
 UI.
 
@@ -193,15 +193,15 @@ Surf site on a public gateway” product, not the guest-LAN story.
 
 ### Components
 
-1. **Addressing (`js/vnet/yore6-addr.ts`)** — pure, bun-tested leaf  
+1. **Addressing (`sdk/system/vnet/internal/yore6-addr.ts`)** — pure, bun-tested leaf  
    `pubkey → IPv6` and `IPv6 → pubkey | null` under a dedicated prefix
    (namespaced by identity family — see proxy plugins).
 
-2. **Shared proxy service (`js/vnet/proxy/`)** — dumb gateway only  
+2. **Shared proxy service (`sdk/system/vnet/internal/proxy/`)** — dumb gateway only  
    Prefix divert / TCP terminate for the yore6 ULA; decode dest →
    `{ identity, pubkey }`; look up `(identity, port)` in the **plugin
    table** built from app manifests; hand the accepted stream to that
-   plugin. **Does not** import `js/net-web/`, `js/mail/`, `js/net-fs/`,
+   plugin. **Does not** import `sdk/system/web/internal/`, `sdk/system/mail/internal/`, `sdk/system/neighbors/internal/`,
    etc. — same seam as “no cross-app imports”: discovery via the
    registry, load via thunk.
 
@@ -234,7 +234,7 @@ fdcb:0000:0009::/48   # yore6 overlay sink (locked — see Decisions / plan M1)
 Constraints:
 
 - Surf pubkeys today are **32 hex chars = 128 bits** of random ID (not yet
-  Ed25519 — see `js/net-fs/identity.ts`). Fitting 128 bits of key into an IPv6
+  Ed25519 — see `sdk/system/neighbors/identity.ts`). Fitting 128 bits of key into an IPv6
   that also carries a prefix leaves **zero** spare bits if we embed the key
   verbatim under a /64.
 - Practical options considered (H2+DNS **locked** for M1+):
@@ -329,12 +329,12 @@ lint / typecheck gate, like overlapping `openExts`).
 ### Example: Server (P2P websites / net-web)
 
 Server is the control panel for the live site; net-web already lives at
-`js/net-web/` (hoisted — Surf browses, Server inspects, Weave publishes).
+`sdk/system/web/internal/` (hoisted — Surf browses, Server inspects, Weave publishes).
 The **HTTP guest binding** is declared on Server and implemented next to
 net-web so the gateway never `import`s Surf or Server UI.
 
 ```ts
-// js/apps/server/manifest.ts
+// apps/server/manifest.ts
 export const manifest = {
   label: "Server",
   kind: "app",
@@ -357,7 +357,7 @@ export const manifest = {
 ```
 
 ```ts
-// js/net-web/proxy.ts — leaf-ish; may import client, not apps/*
+// sdk/system/web/internal/proxy.ts — leaf-ish; may import client, not apps/*
 import { fetchPage, fetchPost } from "./index.ts";
 // fetchPage → resolvePeer(pubkey) inside client (lobby today; rendezvous later)
 
@@ -413,7 +413,7 @@ Same identity family, different port — guests talk 9P to `[v6]:564`
 instead of only the host’s local VFS export.
 
 ```ts
-// js/apps/settings-sharing/manifest.ts (sketch)
+// apps/settings-sharing/manifest.ts (sketch)
 export const manifest = {
   label: "Sharing",
   kind: "app",
@@ -433,7 +433,7 @@ export const manifest = {
 ### Example: Mail — later (different identity)
 
 ```ts
-// js/apps/mail/manifest.ts (sketch addition)
+// apps/mail/manifest.ts (sketch addition)
 proxy: {
   identity: "ed25519",
   listen: [
@@ -454,7 +454,7 @@ never collide in the same v6 (prefix nibble or separate /48s).
 - **Server** = operator of the live site / natural home for “this machine
   speaks net-web to the network.”
 - The guest gateway is acting as a **net-web client toward peers** (same
-  path Surf’s `fetchPage` uses); the module lives in `js/net-web/`, the
+  path Surf’s `fetchPage` uses); the module lives in `sdk/system/web/internal/`, the
   **declaration** lives on Server so discovery stays manifest-driven and
   UI code stays out of the load path.
 
@@ -477,11 +477,11 @@ their own `proxy:` blocks. Candidates:
 
 | Owning manifest | Module home | Key identity | Guest protocol | Notes |
 |-----------------|-------------|--------------|----------------|-------|
-| **Server** | `js/net-web/proxy.ts` | net-fs | HTTP :80 | M6 |
+| **Server** | `sdk/system/web/internal/proxy.ts` | net-fs | HTTP :80 | M6 |
 | **Sharing** | `js/net-fs/proxy.ts` | net-fs | 9P :564 | M8; peer export; host :564 stays local VFS |
 | **Mail** | `js/mail/proxy.ts` | ed25519 | SMTP / IMAP-ish | M8; needs identity namespace |
 
-| **Buzz** | `js/buzz/proxy/` | buzz (Nostr secp) | IRC :6667 + OSCAR :5190 | See [Buzz IRC/OSCAR design](./2026-07-26-buzz-irc-oscar-proxy-design.md); gateway-first, classic AIM |
+| **Buzz** | `sdk/system/chat-proxy/internal/` | buzz (Nostr secp) | IRC :6667 + OSCAR :5190 | See [Buzz IRC/OSCAR design](./2026-07-26-buzz-irc-oscar-proxy-design.md); gateway-first, classic AIM |
 | **Chirp** | under chirp / feed svc | feed keys | ActivityPub / RSS | GET-friendly |
 | **Text / Paint / …** | collab gateway | invite + host key | HTTP bounce / WS later | invite URLs stay primary |
 | **Wire / Beacon** | under those apps | room keys | HTTP / WS status | ops |
@@ -566,5 +566,5 @@ Authoritative task list + checkboxes:
 - Benjojo, “Giving every Tor Hidden Service an IPv6 address”
 - Tor onion service overview; I2P HTTP proxy / SAM
 - Veilid networking: https://veilid.com/how-it-works/networking/
-- In-tree: `js/net-web/protocol.ts`, `js/vnet/index.ts`, `js/vnet/wan/`,
+- In-tree: `sdk/system/web/protocol.ts`, `sdk/system/vnet.ts`, `sdk/system/vnet/internal/wan/`,
   guest networking design (link above)

@@ -23,7 +23,7 @@ import { ICON_ASSETS, LUMINANCE_ICONS } from "./icon-assets.ts";
 //     url()s to absolute (subpath hosting — https://yore.computer/, PR previews).
 //     A constructed/adopted stylesheet has no `.href`, so cursors.css is a
 //     hard requirement to stay a real linked file.
-//   - js/markdown.js's rendered-markdown preview runs in a sandboxed
+//   - sdk/lib/markdown.js's rendered-markdown preview runs in a sandboxed
 //     iframe (a separate document) and links tokens.css by a real
 //     `<link rel="stylesheet" href="css/tokens.css">` — that also requires
 //     tokens.css to exist as a fetchable file at that URL, independent of
@@ -686,7 +686,7 @@ a:has(> .inline-co-icon) { white-space: nowrap; }
    Quick Launch, and the Start menu. Surfaces tune dimensions via
    CSS vars; the structural rules (position, flex centering, composed
    overlay positioning, alias/shared corner-badge anchor) all live here.
-   Pair with \`createGlyph\` in js/icon-glyph.js for the JS side. */
+   Pair with \`createGlyph\` in sdk/system/icons.js for the JS side. */
 .yore-glyph {
   --yore-glyph-size: ${GLYPH_DEFAULTS.box}px;
   --yore-glyph-icon: ${GLYPH_DEFAULTS.icon}px;
@@ -1053,7 +1053,7 @@ html.mobile button {
   line-height: 1;
 }
 
-/* Windows not on the current virtual desktop (js/virtual-desktops.js). Kept
+/* Windows not on the current virtual desktop (sdk/system/desktops.js). Kept
    separate from .minimized so workspace visibility and minimize state are
    independent. */
 .yore-ws-hidden {
@@ -1379,7 +1379,7 @@ export function layeredScrollbarSheet(layerName: string) {
 //      (shell-styles.ts, shell-migration epic #420 desktop phase D2) —
 //      its tie against base.css's `.yore-glyph` still resolves the same way
 //      (both sides are adopted sheets now; base.css's
-//      installDocumentBaseSheets() runs first, at js/main.js's very top, so
+//      installDocumentBaseSheets() runs first, at shell/main.js's very top, so
 //      `.yore-desktop-glyph` still lands later in adoptedStyleSheets and
 //      still wins — see shell-styles.ts's cascade-origin note).
 //      `yore-properties` left the list too, when css/yore-properties.css was

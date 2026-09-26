@@ -10,7 +10,7 @@ Today pc owns the entire JavaScript half of the linux-wasm guest. The kernel
 host/worker pair is vendored under `vendor/linux-wasm/runtime/`, but everything
 that drives it — `boot.js`, the 9P server (`js/linux/ninep/*`), the Nix store /
 cache wiring (`js/linux/nix-*.js`), and the console session helper — lives in
-pc's `js/linux/`. The `nix-wasm` repo builds the binary artifacts (kernel,
+pc's `sdk/lib/linux/internal/`. The `nix-wasm` repo builds the binary artifacts (kernel,
 initramfs, store closure) **and owns the kernel-side half of the 9P transport**
 (`patches/kernel/0001-9p-trans_yore.patch`), yet the JS host that implements the
 other half of that exact contract lives in a different repo.
@@ -49,21 +49,21 @@ makes that fact structural.
 | their co-located `*.test.js` | alongside, run under `bun test` in nix-wasm |
 
 `session.js` splits: `makeConsoleSession` is generic console plumbing (its only
-`js/vfs` reference is the `openLinuxSession` default-vfs fallback). It moves to
+`sdk/system/files/internal` reference is the `openLinuxSession` default-vfs fallback). It moves to
 the engine. The `openLinuxSession` convenience (defaulting `vfs` to pc's real
 module) is **dropped** — every consumer passes its `vfs` explicitly.
 
 ### Stays in pc (the desktop glue)
 
-- `js/linux/kernel-service.js` → rewritten thin: a wrapper over `bootNixSystem`
+- `sdk/lib/linux.js` → rewritten thin: a wrapper over `bootNixSystem`
   plus pc's own service concerns (console allocation, tray activity indicator,
   session set, shutdown hangup). It keeps the download-progress state machine and
   subscribes to the package's `onDownload` hook to drive the tray.
-- `js/linux/ctl-mount.js` + `ctl-mount.test.js` and `js/vfs/backends/ctl-device.js`
+- `js/linux/ctl-mount.js` + `ctl-mount.test.js` and `sdk/system/files/internal/backends/ctl-device.js`
   (a pc-VFS backend feature mounted into the guest).
-- `js/apps/linux/` (the kernel-service app) and `js/apps/terminal/` (the
+- `apps/linux/` (the kernel-service app) and `apps/terminal/` (the
   xterm/ghostty terminal UI — already separate; renders the engine's byte stream).
-- A VFS adapter **only if** pc's `js/vfs` shape ever drifts from the contract;
+- A VFS adapter **only if** pc's `sdk/system/files/internal` shape ever drifts from the contract;
   today it matches, so this is a plain import.
 
 ### Unchanged
@@ -86,7 +86,7 @@ vfs.mkdir(path)
 ```
 
 `MemVfs` (moved with the engine) is the reference implementation and the test
-double. pc's real `js/vfs` already satisfies this surface.
+double. pc's real `sdk/system/files/internal` already satisfies this surface.
 
 Public exports from `runtime/index.js`:
 
@@ -143,7 +143,7 @@ nix-wasm/
 - `vendor/linux-wasm/runtime/` holds the **full engine source tree** synced from
   nix-wasm (not just the two host/worker files). Excluded from pc's lint/tsc as
   all vendored code is; gated in nix-wasm instead.
-- `js/linux/` shrinks to `kernel-service.js` (thin) + `ctl-mount.js`. The old
+- `sdk/lib/linux/internal/` shrinks to `kernel-service.js` (thin) + `ctl-mount.js`. The old
   engine files (`boot.js`, `ninep/`, `nix-*.js`, `session.js`'s engine half) are
   deleted.
 - `kernel-service.js` imports `bootNixSystem` from
@@ -174,7 +174,7 @@ already documented for the binary artifacts.
    runtime/` passes, the node `smoke.mjs` boots a full nix system to a shell, and
    the browser demo boots interactively. Merge.
 2. **pc PR.** Run `sync-to-pc.sh` to populate `vendor/linux-wasm/runtime/`;
-   rewrite `kernel-service.js` thin; delete the old `js/linux` engine files and
+   rewrite `kernel-service.js` thin; delete the old `sdk/lib/linux/internal` engine files and
    the engine harnesses; update docs. Green when the four pc gates pass and the
    **Linux app boots to a shell in the desktop** under Playwright (per CLAUDE.md
    visual-verify rule), with before/after screenshots committed. Merge.

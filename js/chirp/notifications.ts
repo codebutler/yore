@@ -3,7 +3,7 @@
 // event (not my own) that targets a post I authored — a reply, like, or
 // repost — or a post that @mentions my screen name.
 
-import { ChirpEvent } from "../apps/chirp/store.ts";
+import { ChirpEvent } from "../../apps/chirp/store.ts";
 import { parseMentions } from "./protocol.ts";
 
 // A derived "something happened that concerns me" record — a reply, like,

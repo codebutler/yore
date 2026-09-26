@@ -13,9 +13,9 @@ await page.goto(`${BASE}/?user=e2e&mocknet=1`, { waitUntil: "networkidle" });
 await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 60000 });
 
 const result = await page.evaluate(async () => {
-  const { encodeGuestMessage, decodeYoreMessage } = await import("/js/apps/wine/yorewm-abi.ts");
+  const { encodeGuestMessage, decodeYoreMessage } = await import("/apps/wine/yorewm-abi.ts");
   const { createWmSab, createWmServicer } =
-    await import("/js/apps/wine/engines/boxed/wm-servicer.ts");
+    await import("/apps/wine/engines/boxed/wm-servicer.ts");
   const sab = createWmSab(64 * 1024);
   const ctrl = new Int32Array(sab, 0, 8);
   const data = new Uint8Array(sab, 32);

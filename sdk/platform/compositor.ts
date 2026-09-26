@@ -1479,7 +1479,7 @@ export function wrapWindow(handle: WindowHandle): HostCanvas | null {
   // drawElementImage's them; `_cbSkipPaint` omits one from that composite
   // without hiding the tree (hiding blanks drawElementImage).
   //
-  // Callers must wrap in the SAME task as the mount (js/app-mount.ts). Until
+  // Callers must wrap in the SAME task as the mount (sdk/system/windows/mount.ts). Until
   // a window is in its own host it is rasterized as part of its parent
   // (`#content`) at full opacity — under hosts the element's alpha lives on
   // the host composite, not on the element.

@@ -16,9 +16,9 @@ import { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import { ManualUiScheduler } from "../sdk/platform/ui-scheduler.ts";
 import { UiKeyboard } from "../sdk/platform/ui-keyboard.ts";
 import { SingleWindowPolicy } from "./renderer/single-window-policy.ts";
-import { Window } from "../sdk/gui/widgets/window.ts";
-import { Engine } from "../js/apps/calc/engine.ts";
-import { CALC_FRAME_OPTIONS, mountCalc } from "../js/apps/calc/view.ts";
+import { Window } from "../sdk/gui/internal/widgets/window.ts";
+import { Engine } from "../apps/calc/engine.ts";
+import { CALC_FRAME_OPTIONS, mountCalc } from "../apps/calc/view.ts";
 import { SkiaText } from "../sdk/platform/renderer/skia-text.ts";
 import { SkiaWidgetRenderer } from "../sdk/platform/renderer/skia-renderer.ts";
 

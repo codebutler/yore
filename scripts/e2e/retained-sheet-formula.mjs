@@ -23,7 +23,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar, yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const { loadAppModule } = await import("/js/app-registry.ts");
+    const { loadAppModule } = await import("/sdk/system/apps.ts");
     const sheet = await loadAppModule("sheet");
     await sheet.show("/Home/Documents/Sheet/Formula Visual.sheet");
   });

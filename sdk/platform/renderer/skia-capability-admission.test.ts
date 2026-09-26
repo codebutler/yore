@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { WidgetNode } from "../../gui/widget-kernel.ts";
-import { Canvas } from "../../gui/widgets/canvas.ts";
+import { Canvas } from "../../gui/internal/widgets/canvas.ts";
 import { admitSkiaSnapshots, type SkiaUnsupportedDomainKind } from "./skia-capability-admission.ts";
 
 const unsupportedKinds = [

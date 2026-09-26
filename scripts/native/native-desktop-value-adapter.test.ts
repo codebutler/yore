@@ -18,8 +18,8 @@ import { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
 import { themePalette } from "../../sdk/platform/theme-palette.ts";
 import { UiKeyboard } from "../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../sdk/platform/ui-scheduler.ts";
-import { DesktopInputRouter } from "../../js/window-manager/desktop-input-router.ts";
-import { DesktopWindowSystem } from "../../js/window-manager/desktop-window-system.ts";
+import { DesktopInputRouter } from "../../sdk/system/windows/internal/desktop-input-router.ts";
+import { DesktopWindowSystem } from "../../sdk/system/windows/internal/desktop-window-system.ts";
 import {
   NativeDesktopValueAdapter,
   admitNativeInputBatch,

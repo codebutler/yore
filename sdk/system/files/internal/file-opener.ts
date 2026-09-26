@@ -1,0 +1,310 @@
+// File opener — the single entry point for "the user wants to open this
+// VFS entry". Replaces the ad-hoc yore-open-doc / yore-open-page /
+// yore-open-music / yore-open-folder event dance.
+//
+// Model: classic Mac creator/type. Each VFS entry carries a `type`
+// (already canonical — 'music', 'page', 'webpage', 'folder', 'shortcut',
+// 'image', etc.), and may carry an optional `creator` (the app id that
+// owns the file by default — set when the file is written).
+//
+// Resolution order in openEntry(entry):
+//   1. alias        → resolveAlias → recurse on the resolved entry
+//   2. app/game     → openApp(entry.appId)         (launch semantics)
+//   3. wallpaper    → setWallpaper(entry.appId)
+//   4. saver        → activateSaver(entry.appId) — full takeover
+//   5. shortcut     → URL → new tab; VFS path → stat + recurse
+//   6. file         → creator/mime/ext handler; else content-sniff the
+//                     bytes for a real mime; else "Open With…" dialog
+//   7. creator      → APPS[entry.creator].openFile()  (overrides type)
+//   8. opens lookup → first app whose `opens` includes entry.type
+//   9. else         → console warn (no handler)
+//
+// Apps register file-handler bindings in app-registry.js:
+//   {
+//     opens: ['music'],                       // type codes this app handles
+//     openFile: (mod, entry) => mod.openMusic(entry),
+//   }
+//
+// The opener uses the shared loadAppModule cache so opening a file
+// double-clicks the same module instance the Start menu would.
+
+import { APPS, openApp, loadAppModule } from "../../apps.ts";
+import { stat as vfsStat, resolveAlias } from "../../files.ts";
+import { alertDialog } from "../../dialog.ts";
+import { appHandlesAsSecondary } from "./file-handlers.ts";
+import { MountableEntry } from "./iso-mount.ts";
+import { openExternal } from "../../../platform/external-navigation.ts";
+import { YoreError } from "../../../std/errors.ts";
+
+// The VFS-entry slice the opener reads. Deliberately loose (all optional +
+// index signature) — entries arrive from stat/list, from OS-drag payloads,
+// and from callers' synthetic "Open With" objects, and only a subset of
+// fields is present on any given one.
+export interface OpenableEntry {
+  type?: string;
+  path?: string | null;
+  name?: string;
+  origName?: string;
+  label?: unknown;
+  creator?: unknown;
+  appId?: string;
+  target?: string;
+  mime?: string;
+  id?: string;
+  [key: string]: unknown;
+}
+
+class BrokenAliasError extends YoreError<"EBROKENALIAS"> {
+  readonly entry: OpenableEntry;
+
+  constructor(entry: OpenableEntry) {
+    super(`Broken alias: ${entry.path}`, "EBROKENALIAS");
+    this.entry = entry;
+  }
+}
+
+function appForType(type: string | undefined) {
+  if (!type) return null;
+  for (const [id, app] of Object.entries(APPS)) {
+    if (Array.isArray(app.opens) && app.opens.includes(type)) return id;
+  }
+  return null;
+}
+
+// Default opener for a `file` entry — discovered from app manifests'
+// `openMimes` / `openExts` lists (registration order wins on overlap),
+// so adding a handler app means touching its manifest only. Mime
+// matches outrank extension matches: a mime is asserted by whatever
+// produced the file, a name is just a name.
+function appForMime(mime: string) {
+  if (!mime) return null;
+  for (const [id, app] of Object.entries(APPS)) {
+    if (Array.isArray(app.openMimes) && app.openMimes.includes(mime)) return id;
+  }
+  return null;
+}
+
+function appForExt(fileName: string) {
+  const lower = fileName.toLowerCase();
+  for (const [id, app] of Object.entries(APPS)) {
+    if (Array.isArray(app.openExts) && app.openExts.some((ext) => lower.endsWith("." + ext))) {
+      return id;
+    }
+  }
+  return null;
+}
+
+// Content-sniff a `file` entry whose stored mime/extension didn't resolve a
+// handler. The stored mime is often missing or useless — the terminal writes
+// `application/octet-stream` for every `>` redirect — so run the detection
+// chain (type-detect.js: VFS plugins first, then libmagic, authoritative
+// over extension). A plugin may name its opener directly (detection.openWith
+// — e.g. classic-mac routing Mac software to Executor); otherwise the
+// recovered mime re-resolves through openMimes (a plain-text file lands in
+// Text). Returns the full Detection or null (unreadable / unidentified).
+async function sniffEntry(entry: OpenableEntry) {
+  try {
+    const { detectEntry } = await import("./type-detect.ts");
+    return await detectEntry(entry);
+  } catch {
+    return null;
+  }
+}
+
+// The DEFAULT opener for a file-like entry — the same resolution
+// openEntry() uses for the type === "file" branch and the
+// creator/opens branch. Returns an app id or null. App-like /
+// indirection types (app, game, wallpaper, saver, alias, shortcut)
+// open themselves and have no file-handler app, so they return null.
+function defaultAppFor(entry: OpenableEntry): string | null {
+  if (!entry) return null;
+  const creator = typeof entry.creator === "string" ? entry.creator : null;
+  if (entry.type === "file") {
+    if (creator && APPS[creator]) return creator;
+    const fileName = entry.origName || entry.name || "";
+    // No app claims .iso as default — disc images mount as removable
+    // volumes (the isIsoEntry branch in openEntry); Archiver lists it
+    // in secondaryOpens only.
+    return appForMime(entry.mime || "") || appForExt(fileName);
+  }
+  if (creator && APPS[creator]) return creator;
+  return appForType(entry.type);
+}
+
+// Disc images route to the mount action, not an app. The pseudo-id lets
+// "Open With ▸" list the mount verb as the default candidate alongside
+// real app handlers (Archiver); openEntryWith special-cases it.
+const MOUNT_ISO_ID = "__mount-iso";
+
+function isIsoEntry(entry: OpenableEntry) {
+  return entry?.type === "file" && /\.iso$/i.test(entry.origName || entry.name || "");
+}
+
+async function mountAndOpenIso(entry: OpenableEntry): Promise<unknown> {
+  const { mountIso } = await import("./iso-mount.ts");
+  try {
+    const volPath = await mountIso(entry as MountableEntry);
+    const vol = await vfsStat(volPath);
+    if (vol) return openEntry(vol);
+  } catch (err) {
+    showOpenError(
+      `Can’t mount “${entryName(entry)}” — ${(err instanceof Error && err.message) || "not a readable disc image"}.`,
+      entry,
+    );
+  }
+}
+
+// Types that open themselves (launch / indirection) rather than via a
+// file-handler app — no "Open With" candidates apply.
+const SELF_OPENING_TYPES = new Set(["app", "game", "wallpaper", "saver", "alias", "shortcut"]);
+
+// The apps that can open `entry`: the default handler first (isDefault:
+// true, when one exists), then any apps that declared this entry under
+// `secondaryOpens`. Each result is { id, label, icon, isDefault }.
+// Empty for self-opening types and for entries nothing handles. The
+// context menu builds its "Open With ▸" submenu from this.
+export function candidateAppsFor(entry: OpenableEntry | null | undefined) {
+  if (!entry || !entry.type || SELF_OPENING_TYPES.has(entry.type)) return [];
+  const out: Array<{ id: string; label: string; icon: string | null; isDefault: boolean }> = [];
+  const seen = new Set<string>();
+  const add = (id: string | null, isDefault: boolean) => {
+    if (!id || seen.has(id) || !APPS[id]) return;
+    seen.add(id);
+    out.push({ id, label: APPS[id].label || id, icon: APPS[id].icon || null, isDefault });
+  };
+  if (isIsoEntry(entry)) {
+    out.push({ id: MOUNT_ISO_ID, label: "Mount Image", icon: "px-cd", isDefault: true });
+  }
+  add(defaultAppFor(entry), true);
+  for (const [id, app] of Object.entries(APPS)) {
+    if (appHandlesAsSecondary(app, entry)) add(id, false);
+  }
+  return out;
+}
+
+function entryName(entry: OpenableEntry) {
+  return String(entry?.label || entry?.name || entry?.path || "this file");
+}
+
+function showOpenError(message: string, entry: OpenableEntry) {
+  console.warn("[file-opener]", message, entry);
+  alertDialog(message, { title: "Can’t open" });
+}
+
+async function openViaApp(appId: string, entry: OpenableEntry) {
+  const app = APPS[appId];
+  if (!app) {
+    showOpenError(`Can’t open “${entryName(entry)}” — the “${appId}” app isn’t installed.`, entry);
+    return;
+  }
+  const mod = await loadAppModule(appId);
+  if (typeof mod.openFile !== "function") {
+    showOpenError(
+      `Can’t open “${entryName(entry)}” — “${app.label || appId}” doesn’t know how to open files.`,
+      entry,
+    );
+    return;
+  }
+  return mod.openFile(entry);
+}
+
+export async function openEntry(entry: OpenableEntry | null | undefined): Promise<unknown> {
+  if (!entry) return;
+
+  // 1. Aliases: resolve once and re-dispatch.
+  if (entry.type === "alias") {
+    const resolved = await resolveAlias(entry.path || "");
+    if (!resolved) {
+      throw new BrokenAliasError(entry);
+    }
+    return openEntry(resolved);
+  }
+
+  // 2-4. App-like entries — launch semantics, not file-open.
+  if (entry.type === "app" || entry.type === "game") {
+    if (entry.appId) openApp(entry.appId);
+    return;
+  }
+  if (entry.type === "wallpaper") {
+    if (entry.appId) {
+      const { setWallpaper } = await import("../../../../shell/desktop/wallpaper.ts");
+      await setWallpaper(entry.appId);
+    }
+    return;
+  }
+  if (entry.type === "saver") {
+    if (entry.appId) {
+      const { activateSaver } = await import("../../screensaver.ts");
+      activateSaver(entry.appId);
+    }
+    return;
+  }
+
+  // 5. Shortcuts: target may be a URL (http(s) → new tab; custom
+  // scheme → url-schemes dispatcher) or a VFS path → stat + recurse.
+  if (entry.type === "shortcut") {
+    if (!entry.target) return;
+    if (/^https?:\/\//i.test(entry.target)) {
+      openExternal(entry.target);
+      return;
+    }
+    const { parseSchemeUrl, hasScheme, dispatchUrl } = await import("../../urls.ts");
+    const parsed = parseSchemeUrl(entry.target);
+    if (parsed && hasScheme(parsed.scheme)) {
+      await dispatchUrl(entry.target);
+      return;
+    }
+    const resolved = await vfsStat(entry.target);
+    if (resolved) return openEntry(resolved);
+    return;
+  }
+
+  // 6. Generic file (catch-all for OS-dragged blobs, terminal-written
+  // files, unknown content). Resolve a handler from creator / mime /
+  // extension, then — if that misses — content-sniff the bytes to recover
+  // a real mime (the stored one is often `application/octet-stream`). When
+  // we know the type, open it in the right app; when we don't, ask the user
+  // with an "Open With…" dialog rather than silently downloading. Audio/
+  // video have their own types (`music`/`movie`) and route through the
+  // regular creator/opens lookup below.
+  if (entry.type === "file") {
+    // Disc images: mount as a removable volume at /<Volume Name> and
+    // open the volume's folder. Eject lives in the icon context menu.
+    if (isIsoEntry(entry)) return mountAndOpenIso(entry);
+    // An app may claim catch-all `file` records via creator (set at
+    // import time — e.g. Viewer for PDFs), mime, or extension.
+    let fileApp = defaultAppFor(entry);
+    if (!fileApp) {
+      const det = await sniffEntry(entry);
+      if (det?.openWith && APPS[det.openWith]) fileApp = det.openWith;
+      else if (det?.mime) fileApp = appForMime(det.mime);
+    }
+    if (fileApp) return openViaApp(fileApp, entry);
+
+    // Nothing handles it — let the user choose (or save to disk).
+    const { openWithDialog } = await import("../../../../shell/file-manager/open-with-dialog.ts");
+    return openWithDialog(entry);
+  }
+
+  // 7-8. Creator first, then type-based lookup.
+  const appId = defaultAppFor(entry);
+  if (!appId) {
+    showOpenError(
+      `Can’t open “${entryName(entry)}” — no app handles files of type “${entry.type}”.`,
+      entry,
+    );
+    return;
+  }
+  return openViaApp(appId, entry);
+}
+
+// Open `entry` with a specific app — the "Open With ▸" seam. Bypasses
+// the default-routing in openEntry and hands the entry straight to the
+// chosen app's openFile(). Used by the context-menu submenu built from
+// candidateAppsFor(). Surfaces the same "doesn't know how to open files"
+// error as a double-click if the app lacks an openFile hook.
+export async function openEntryWith(appId: string, entry: OpenableEntry | null | undefined) {
+  if (!entry) return;
+  if (appId === MOUNT_ISO_ID) return mountAndOpenIso(entry);
+  return openViaApp(appId, entry);
+}

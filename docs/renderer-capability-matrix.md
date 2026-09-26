@@ -52,8 +52,8 @@ actual browser execution.
 | `application-window` | Private `WindowFrameNode` owned by public `Window`; every windowed app through `mountWindow`/`toolkitApp` | `<section>` plus `DomWindowFrameAttachment`; renderer owns chrome, body binding, effects, geometry, native input, and handle registration | Full retained frame/body layout and frame/chrome paint; shared input for the implemented controls. Only a subset of frame commands is implemented | DOM/COMP/E versus SK. R/L: `widgets/window.test.ts`; DU: `window-frame-renderer.test.ts` inspects helpers/CSS/source without a browser; S/L: Calculator and Skia composition/control tests |
 | `window-body` | `WindowBody`, inherited by `Window`; every windowed app | `<div>` with an open shadow root and renderer stylesheet/content host | Special body viewport/clipping inside an `application-window` | DOM versus SK. R/L: `widgets/window.test.ts`; S: `scene-layout.test.ts`, Calculator |
 | `surface` | `Surface`, `MenuSurface`; Start/taskbar/context menus, quick look, overlays, notifications | `<div class="yore-popup">`, optional shadow root, backdrop and context-menu marker | Ordinary retained box only; no DOM shadow/backdrop semantics | E/DOM. R/L: `widgets/surface.test.ts`, `environment-overlays.test.ts`; no cross-adapter surface test |
-| `screensaver-backdrop` | `ScreensaverBackdrop`; `js/screensaver-runner.ts` | `<section id="saver-backdrop">` | Ordinary retained box | E/DOM or SK. R: widget test; no adapter parity test |
-| `preview-stamp` | `PreviewStamp`; `js/preview-stamp.ts` | `<section id="preview-stamp">` | Ordinary retained box | E/DOM or SK. R only |
+| `screensaver-backdrop` | `ScreensaverBackdrop`; `shell/screensaver-runner.ts` | `<section id="saver-backdrop">` | Ordinary retained box | E/DOM or SK. R: widget test; no adapter parity test |
+| `preview-stamp` | `PreviewStamp`; `shell/preview-stamp.ts` | `<section id="preview-stamp">` | Ordinary retained box | E/DOM or SK. R only |
 | `desktop-icon-label` | `DesktopIconLabel`; desktop icon composition | `<div data-role="name">`; CSS supplies the desktop-label presentation | Shaped text in a generic box; pre/wrap-anywhere requests hit current Skia Paragraph rejection | DOM or SK/fonts. R: widget test; missing cross-adapter whitespace fixture |
 | `selection-marquee` | `SelectionMarquee`; desktop selection machinery | `<div data-yore-system="selection-marquee">` | Ordinary painted box | DOM or SK. R only |
 | `assistant-character` | `AssistantCharacter`; Butler | `<div>` plus renderer-owned `AssistantCharacterSurface` and its animation resources | Ordinary box; `assistantCharacter` content is ignored, with no admission failure | DOM/VENDOR. R: widget test; no DOM construction/disposal or Skia-rejection test |
@@ -250,7 +250,7 @@ preview. `stop-mirror`, a new mirror request, surface disposal, or widget
 disposal releases both subscriptions. Missing/unhosted/zero-sized windows
 return a typed 0×0 result, which `Canvas.mirrorWindow()` converts to `null`.
 
-The production caller is `js/taskbar/task-preview.ts`. Recording tests verify
+The production caller is `shell/taskbar/task-preview.ts`. Recording tests verify
 the command/result/release shape and `semantic-shell.test.ts` guards the call
 site. There is no live DOM test for warm image, repaint subscription,
 minimized retention, replacement, or release, and Skia fails the command late.
@@ -274,7 +274,7 @@ children, handlers, owned cleanup depth, drag/drop providers, and Window key
 handler. Disposal removes later children, runs later cleanups in reverse,
 restores handlers/state, and leaves frame identity/geometry/state mounted. A
 nested outer disposal retires inner marks. `mountView` uses this for HMR-style
-rebuilds, and `js/gui-app.ts` maintains generations for app windows.
+rebuilds, and `sdk/system/windows/toolkit-app.ts` maintains generations for app windows.
 
 Separately, the widget kernel increments attachment generations around
 detach/remount and guards lifecycle publication, focus, check, and slider
@@ -323,7 +323,7 @@ and registering physical faces.
 ### Persistence is a process-global import side effect
 
 `persistent-storage.ts` owns one module-global `valueStore` with a silent
-null/false fallback. Importing `js/gui-app.ts` installs browser localStorage at
+null/false fallback. Importing `sdk/system/windows/toolkit-app.ts` installs browser localStorage at
 module evaluation with:
 
 ```ts
@@ -350,7 +350,7 @@ the isolation defect.
 
 ### Selecting a neutral environment does not select the desktop renderer
 
-`js/app-mount.ts` dynamically imports and directly constructs
+`sdk/system/windows/mount.ts` dynamically imports and directly constructs
 `DomWidgetRenderer`, then passes `desktopRoot()` (or a DOM modal host) into
 `appWindow.mount()`. Wrapping that mount with `environment.ownMount()` gives the
 environment teardown ownership, but it does not invert renderer/target choice.
@@ -363,11 +363,11 @@ application infrastructure leaves ambient timers):
 ```sh
 /opt/homebrew/bin/bun -e '
 const host = (await import("./sdk/gui/test-environment.ts")).recordingEnvironment();
-const { installDesktopEnvironment } = await import("./js/ui-environment.ts");
+const { installDesktopEnvironment } = await import("./sdk/system/environment/internal/ui-environment.ts");
 const uninstall = installDesktopEnvironment(host.environment);
 let exitCode = 0;
 try {
-  const { create } = await import("./js/apps/calc/index.ts");
+  const { create } = await import("./apps/calc/index.ts");
   await create().show();
 } catch (error) {
   console.error(error);
@@ -384,7 +384,7 @@ try {
 }'
 ```
 
-Importing `js/apps/calc/index.ts` without a browser succeeds. Launch then fails
+Importing `apps/calc/index.ts` without a browser succeeds. Launch then fails
 with `ReferenceError: document is not defined` at `desktopRoot()` in
 `sdk/platform/window.ts`, called by `app-mount.ts`. That is evidence of a
 desktop mount boundary gap, not of an application import gap. The minimal

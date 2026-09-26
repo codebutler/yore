@@ -30,7 +30,7 @@ async function probe(label, fn) {
 }
 
 await probe("fresh-service-no-wan", async () => {
-  const vnet = await import("/js/vnet/index.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
   if (vnet.isEnabled()) await vnet.disable({ persist: false });
   await vnet.enable({ persist: false });
   const port = 17924;
@@ -71,7 +71,7 @@ await probe("fresh-service-no-wan", async () => {
 });
 
 await probe("ctl-1024-no-wan", async () => {
-  const vnet = await import("/js/vnet/index.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
   const t0 = Date.now();
   try {
     const sock = await Promise.race([
@@ -99,9 +99,9 @@ await probe("ctl-1024-no-wan", async () => {
 });
 
 await probe("telnet-with-serving", async () => {
-  const shell = await import("/js/shell-server/index.ts");
-  const services = await import("/js/vnet/services.ts");
-  const vnet = await import("/js/vnet/index.ts");
+  const shell = await import("/sdk/system/shell-server.ts");
+  const services = await import("/sdk/system/vnet/internal/services.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
   shell.setServingEnabled(true);
   await new Promise((r) => setTimeout(r, 300));
   const list = services.listServices().filter((s) => s.port === 23 || s.port === 22);

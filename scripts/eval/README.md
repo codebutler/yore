@@ -6,7 +6,7 @@ pick models on evidence instead of vibes.
 
 ## What it measures
 
-The suite lives in [`js/apps/butler/eval/suite.js`](../../js/apps/butler/eval/suite.js):
+The suite lives in [`apps/butler/eval/suite.js`](../../js/apps/butler/eval/suite.js):
 
 - **Chat scenarios** (tools off): greeting coherence, general knowledge
   (`Paris`), in-head arithmetic (`144`), staying in the 2003 persona.
@@ -54,7 +54,7 @@ transcript (chosen tool calls + replies) to the JSON for inspection.
 
 The scoring pipeline (tool loop → simulated tools → graders) is unit-tested
 headless with a **mock engine** in
-[`js/apps/butler/eval/suite.test.js`](../../js/apps/butler/eval/suite.test.js) —
+[`apps/butler/eval/suite.test.js`](../../js/apps/butler/eval/suite.test.js) —
 a correct model response scores pass and a wrong one scores fail — so only the
 model inference itself is unverified until you run it on a GPU.
 
@@ -63,4 +63,4 @@ model inference itself is unverified until you run it on a GPU.
 Add scenarios to `SCENARIOS` in `suite.js` (pure data + a `grade(result)`
 function). Keep graders objective; for subjective chat quality, prefer a
 concrete check (a fact the answer must contain) over a judgment call. Re-run
-`bun test js/apps/butler/eval` to keep the pipeline green.
+`bun test apps/butler/eval` to keep the pipeline green.

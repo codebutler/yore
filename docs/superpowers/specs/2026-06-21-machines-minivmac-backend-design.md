@@ -9,7 +9,7 @@
 
 Add a second Machines backend — **Mini vMac** (68k Macintosh, System 6.0.8 on a
 Macintosh Plus) — and, in doing so, establish a **reusable off-main-thread
-emulator runtime** (`js/wasm-worker/`). The emulator wasm runs in a Web Worker;
+emulator runtime** (`sdk/lib/emulator/internal/`). The emulator wasm runs in a Web Worker;
 a SharedArrayBuffer carries the framebuffer and input to/from the main thread,
 which only blits pixels to the canvas and forwards mouse/keyboard. The desktop
 UI stays responsive no matter what the guest is doing.
@@ -81,7 +81,7 @@ pc's zero-remote-fetch philosophy. Mac Plus assets are tiny (ROM ~128 KB, an
 ## Architecture
 
 ```
-js/wasm-worker/                    NEW — reusable off-main-thread runtime
+sdk/lib/emulator/internal/                    NEW — reusable off-main-thread runtime
   worker-host.js     main thread: spawn worker, alloc SABs, blit framebuffer
                      → canvas, forward input, lifecycle/teardown, returns a handle
   emulator-worker.js worker: importScripts(engine glue), provide the workerApi
@@ -89,7 +89,7 @@ js/wasm-worker/                    NEW — reusable off-main-thread runtime
   protocol.js        shared SAB layout + opcodes (imported by both; leaf module)
   audio-bridge.js    worklet glue for workerApi.enqueueAudio (main-thread audio)
 
-js/apps/machines/backends/
+apps/machines/backends/
   minivmac.js            Backend impl — thin adapter over worker-host
   minivmac-catalog.js    pure-data profiles (1 to start)
   minivmac-catalog.test.js
@@ -110,7 +110,7 @@ vendor/minivmac/
 **unchanged** — they call `catalog()` + `boot()` and use the returned
 `VmHandle`. The Mac tile appears in the gallery automatically once registered.
 
-### The worker harness (`js/wasm-worker/`)
+### The worker harness (`sdk/lib/emulator/internal/`)
 
 This is the centerpiece and the reusable payoff. Responsibilities split across
 the SAB boundary:
@@ -215,7 +215,7 @@ letterboxed by the existing `.vm-screen-host` CSS (`overflow:hidden` + canvas
 ## Audio
 
 Mac Plus audio: the worker's `enqueueAudio` posts PCM to a main-thread
-`AudioWorklet` (`audio-bridge.js`), using the shared `js/audio.js`
+`AudioWorklet` (`audio-bridge.js`), using the shared `sdk/system/audio.js`
 `ensureAudio`/`getAudioCtx` plumbing. Torn down with the VM. Acceptable to ship
 v1 muted and wire audio second if it adds risk — flagged in the plan.
 

@@ -1,8 +1,8 @@
 // js/chirp/nip.ts — map between NIP-01 events and Chirp's UI event shape.
 // Keeps view/store on string kinds ("post"/"like"/…) while the wire is numeric.
 
-import type { NostrNote } from "../nostr/ensure.ts";
-import type { ChirpEvent, ProfileEvent } from "../apps/chirp/store.ts";
+import type { NostrNote } from "../../sdk/system/nostr/internal/ensure.ts";
+import type { ChirpEvent, ProfileEvent } from "../../apps/chirp/store.ts";
 import { parseHashtags, parseMentions, sanitizeProfile } from "./protocol.ts";
 
 export const NIP = {

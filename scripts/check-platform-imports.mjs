@@ -11,7 +11,7 @@
 // what it imports: a "pure leaf" app module still points the dependency arrow
 // the wrong way, and a `import type` counts too — layering is about
 // dependency DIRECTION, not runtime cost (the worked example: the terminal
-// vendor wrappers used to import js/apps/terminal/term-{protocol,colors,
+// vendor wrappers used to import apps/terminal/term-{protocol,colors,
 // marks}.ts + renderer-types.ts; those leaves were hoisted DOWN to
 // sdk/platform/vendors/term/ and the app now imports them from there).
 //

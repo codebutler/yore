@@ -87,7 +87,7 @@ await page.evaluate(async () => {
 
 // Kill boot-seeded windows that intercept clicks.
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   for (const id of ["tips", "stickies"]) {
     try {
       await reg.killApp(id);
@@ -99,13 +99,13 @@ await page.evaluate(async () => {
 
 // Boot the vendored x86_64 QEMU guest (all assets local).
 await page.evaluate(async () => {
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({
     name: "E2E QemuAudio",
     backendId: "qemu",
     profileId: "qemu-linux-x86_64",
   });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 });
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');

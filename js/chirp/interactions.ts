@@ -2,7 +2,7 @@
 // storage / network — bun-testable. The caller passes all known events
 // (e.g. [...knownEvents.values()]); these helpers filter/aggregate.
 
-import type { ChirpEvent } from "../apps/chirp/store.js";
+import type { ChirpEvent } from "../../apps/chirp/store.js";
 
 export function likesFor(events: ChirpEvent[], postId: string): string[] {
   const authors = new Set<string>();

@@ -1,11 +1,11 @@
 // Regenerates documents/sample-disc.iso — the disc image seeded into
-// /Home/Documents (see seedDocuments in js/system-defaults.js) so users
+// /Home/Documents (see seedDocuments in shell/system-defaults.js) so users
 // have something to double-click-mount out of the box. Deterministic:
 // re-running on a clean tree produces an identical file.
 //
 //   bun scripts/build-sample-iso.mjs
 
-import { buildIso } from "../js/vfs/iso-builder.ts";
+import { buildIso } from "../sdk/system/files/internal/iso-builder.ts";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 

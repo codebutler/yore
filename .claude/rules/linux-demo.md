@@ -17,7 +17,7 @@ the Linux and Terminal apps in a real running desktop:
 
 Each boots the full desktop via `python3 dev-server.py <port>`, navigates with
 `?user=<name>`, and drives the running app through `openApp('linux')` /
-`openApp('terminal')` via `import('/js/app-registry.js')`.
+`openApp('terminal')` via `import('/sdk/system/apps.js')`.
 
 ## Engine-level testing has moved to nix-wasm
 

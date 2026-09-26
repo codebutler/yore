@@ -5,7 +5,7 @@
 > `poll()` shim now imports `yore.poll_stdin` (futex `OP.POLL_STDIN`) for its
 > ESC-lookahead and the `LineDiscipline` delivers raw writes atomically, so the
 > rest of `ESC [ A` is buffered when vi peeks (decisions #1/#2 below, plus the
-> #112 follow-up). The JS-shell-tab raw path lives in `js/shell/{index,exec}.js`
+> #112 follow-up). The JS-shell-tab raw path lives in `sdk/lib/sh/internal/{index,exec}.js`
 > (`ctx.tty.enterForeground`). **Resize-mid-edit now reflows live** (#119,
 > superseding decision #4's deferral): vi is rebuilt with `FEATURE_VI_WIN_RESIZE`
 > (signals still off — `refresh()`'s own no-SIGWINCH re-query path),
@@ -45,7 +45,7 @@ file's "Decisions" before touching code.
    size once at start. Resize-while-vi-runs not reflowing is an accepted initial
    limitation — note it in SOURCE.md and as a follow-up, don't block on it.
 5. **Scope: the JS shell tab first** (the default backend, `session.js` +
-   `js/shell/`). Get `vi /Home/foo.txt` working there end-to-end. The **ash tab**
+   `sdk/lib/sh/internal/`). Get `vi /Home/foo.txt` working there end-to-end. The **ash tab**
    (`sh-session.js`, raw mode through the `yore_spawn` foreground path) is a
    fast-follow once the JS-shell path works — land it in the same PR if cheap,
    else a follow-up.

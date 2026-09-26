@@ -5,9 +5,9 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Engine } from "../../js/apps/calc/engine.ts";
-import { CALC_FRAME_OPTIONS, mountCalc } from "../../js/apps/calc/view.ts";
-import { Window } from "../../sdk/gui/widgets/window.ts";
+import { Engine } from "../../apps/calc/engine.ts";
+import { CALC_FRAME_OPTIONS, mountCalc } from "../../apps/calc/view.ts";
+import { Window } from "../../sdk/gui/internal/widgets/window.ts";
 import {
   CORE_FONT_ASSETS,
   CORE_FONT_FACES,
@@ -444,7 +444,7 @@ try {
       surface: "BGRA_8888/Premul/SRGB raster-direct",
     },
     calculator: {
-      mount: "js/apps/calc/view.ts mountCalc (unchanged production tree)",
+      mount: "apps/calc/view.ts mountCalc (unchanged production tree)",
       buttonCount,
       display: engine.display.get(),
     },

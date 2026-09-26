@@ -11,7 +11,7 @@ const forbiddenCanvasCasts = spawnSync(
   "rg",
   [
     "\\bas\\s+(?:OffscreenCanvasRenderingContext2D|CanvasRenderingContext2D|ImageData|ImageBitmap|CanvasPattern|CanvasGradient)",
-    "js/apps",
+    "apps",
     "-g",
     "*.ts",
     "-g",
@@ -53,7 +53,7 @@ const implementationPath = (file) =>
   file.endsWith("-worker.ts") ||
   file.endsWith("-worker.tsx") ||
   file.includes("/engines/boxed/boxed-worker.ts");
-const listed = spawnSync("git", ["ls-files", "js/apps"], { encoding: "utf8" });
+const listed = spawnSync("git", ["ls-files", "apps"], { encoding: "utf8" });
 if (listed.error || listed.status !== 0) {
   console.error("No-DOM file discovery failed:", listed.error || listed.stderr);
   process.exit(1);

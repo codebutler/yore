@@ -103,7 +103,7 @@ test("wrapWindow has no skip mode — a wrap is a plain host, in the mount's tas
   expect(source).not.toContain("opts.skip");
   expect(source).toContain('if (win.closest(".yore-modal-host")) return null');
   const mount = await Bun.file(
-    new URL("../../js/browser-window-mounts.ts", import.meta.url),
+    new URL("../system/windows/internal/browser-window-mounts.ts", import.meta.url),
   ).text();
   expect(mount).toContain(
     'import { hostsEnabled, wrapWindow } from "../sdk/platform/compositor.ts"',

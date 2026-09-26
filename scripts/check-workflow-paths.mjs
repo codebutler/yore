@@ -5,7 +5,7 @@
 // workflows (atlas-data / atlas-terrain / atlas-vintage / omnia) auto-republish
 // their disc when the shared ISO builder changes, via
 //
-//     paths: ["js/vfs/iso-builder.js", …]
+//     paths: ["sdk/system/files/internal/iso-builder.js", …]
 //
 // The 389-file mega-convert (#624) renamed that module to `iso-builder.ts`.
 // Nothing failed. The workflows stayed green, the YAML stayed valid, and the
@@ -25,7 +25,7 @@
 // changed-file list from. It deliberately does NOT stat the filesystem:
 //
 //   * An earlier draft checked only a glob's fixed prefix (the part before the
-//     first wildcard). That passes `js/vfs/*.js` whenever `js/vfs/` still
+//     first wildcard). That passes `js/vfs/*.js` whenever `sdk/system/files/internal/` still
 //     exists — reproducing the exact silent under-trigger this gate is for,
 //     one rename later. Matching real paths catches the file-level case too.
 //   * Statting also validates absolute (`/etc/…`) or traversing (`../…`)

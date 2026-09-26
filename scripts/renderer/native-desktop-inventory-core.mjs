@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import { extname, posix } from "node:path";
 
 export const BASELINE = "6fe6311af71d3d4efd64d452409b8ba7cf7c9bf2";
-export const REGISTRY_PATH = "js/app-catalog.ts";
-export const FROZEN_REGISTRY_PATH = "js/app-registry.ts";
+export const REGISTRY_PATH = "sdk/system/apps/internal/app-catalog.ts";
+export const FROZEN_REGISTRY_PATH = "sdk/system/apps.ts";
 export const EXPECTED_STATIC_APPS = 92;
 export const REVIEWED_REGISTRY_RELOCATIONS = Object.freeze([
   Object.freeze({
@@ -106,7 +106,7 @@ const ASSET_EXTENSIONS = new Set([
 const GRAPH_BOUNDARIES = new Map([
   [FROZEN_REGISTRY_PATH, "runtime-selected application catalog"],
   [REGISTRY_PATH, "pure static application catalog"],
-  ["js/gui-app.ts", "shared application mount/composition root"],
+  ["sdk/system/windows/toolkit-app.ts", "shared application mount/composition root"],
   ["sdk/gui/toolkit.ts", "toolkit export barrel"],
 ]);
 
@@ -784,8 +784,8 @@ export function buildInventory({ read, paths, sourceRevision = BASELINE }) {
       frozenStaticEntry: false,
       behaviorInScope: true,
       sources: [
-        { path: "js/scripting/droplet-manifest.ts", status: "source-reviewed" },
-        { path: "js/scripting/droplets.ts", status: "source-reviewed" },
+        { path: "sdk/system/scripting/internal/droplet-manifest.ts", status: "source-reviewed" },
+        { path: "sdk/wren/droplets.ts", status: "source-reviewed" },
         { path: registryPath, status: "source-reviewed" },
       ],
       owner: "native-runtime:dynamic-apps",

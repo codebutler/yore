@@ -1,5 +1,5 @@
 // Throwaway boot proof — minimal worker host for the Mini vMac esc engine.
-// Proves the wasm + the workerApi protocol before the real js/wasm-worker/
+// Proves the wasm + the workerApi protocol before the real sdk/lib/emulator/internal/
 // harness is built. Frames go to the main thread via postMessage (no SAB) to
 // keep the proof's moving parts minimal; the production harness uses a SAB.
 import emulator from "../vendor/minivmac/minivmac.mjs";

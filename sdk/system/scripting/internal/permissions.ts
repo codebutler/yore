@@ -1,0 +1,144 @@
+// Per-app permission gate for script-mediated app control (issue #66).
+// Modeled on macOS Automation prompts: the first time a script targets an
+// app with a CONTROL verb (launch/quit/tell/…; read-only queries stay
+// ungated), the user is asked "Allow scripts to control <App>?" with
+// Always / Once / Never. Always/Never persist per-app in identity prefs
+// (PERMISSIONS_PREF_KEY); Once lasts for the lifetime of the gate instance
+// (one gate per Wren VM, so "this script run"). Dismissing the prompt
+// (Esc / titlebar ×) denies without persisting anything.
+//
+// Enforced in ONE place: createAppDispatcher's `checkPermission` hook
+// (sdk/wren/app-dispatch.js), wired ONLY by the Wren stdlib glue — in-realm
+// direct callers (Cards → Mail.openCompose) and Butler's tell_app tool
+// don't pass the hook and stay ungated.
+//
+// This module is deliberately dependency-light (no identity.js / dialog.js
+// static imports) so it loads headless under `bun test`. The wired
+// factory (createScriptPermissionGate) pulls those in via dynamic import
+// at call time.
+
+import { YoreError } from "../../../std/errors.ts";
+
+export const PERMISSIONS_PREF_KEY = "scriptAppPermissions";
+
+export class PermissionError extends YoreError<"PERMISSION_DENIED"> {
+  constructor(message: string) {
+    super(message, "PERMISSION_DENIED");
+  }
+}
+
+/** Persisted per-app decisions ("always" | "never"). */
+type PermissionsMap = Record<string, string | undefined>;
+
+/**
+ * Build a gate from injected persistence + prompt deps (tests pass stubs).
+ *
+ *   load() → { [appId]: "always" | "never" } | undefined
+ *   save(map) → persists the whole map
+ *   ask(appId, label) → "always" | "once" | "never" | anything-else=dismiss
+ *
+ * Returns { check(appId, verb, label) } — resolves when allowed, throws
+ * PermissionError when denied. Concurrent checks for the same app share
+ * one prompt.
+ */
+export function createPermissionGate({
+  load,
+  save,
+  ask,
+}: {
+  load(): PermissionsMap | undefined | Promise<PermissionsMap | undefined>;
+  save(map: PermissionsMap): unknown;
+  ask(appId: string, label: unknown): unknown;
+}) {
+  const onceGrants = new Set<string>(); // appIds granted "Once" for this gate's lifetime
+  const pending = new Map<string, Promise<unknown>>(); // appId → in-flight ask() promise
+
+  async function persist(appId: string, value: string) {
+    const cur: PermissionsMap = (await load()) || {};
+    await save({ ...cur, [appId]: value });
+  }
+
+  async function check(appId: string, verb: string, label: unknown = appId) {
+    const map: PermissionsMap = (await load()) || {};
+    const saved = map[appId];
+    if (saved === "always") return;
+    if (saved === "never") {
+      throw new PermissionError(`scripts are not allowed to control ${appId} ("${verb}" denied)`);
+    }
+    if (onceGrants.has(appId)) return;
+
+    let prompt = pending.get(appId);
+    if (!prompt) {
+      prompt = Promise.resolve(ask(appId, label)).finally(() => pending.delete(appId));
+      pending.set(appId, prompt);
+    }
+    const answer = await prompt;
+    if (answer === "always") {
+      await persist(appId, "always");
+      return;
+    }
+    if (answer === "once") {
+      onceGrants.add(appId);
+      return;
+    }
+    if (answer === "never") await persist(appId, "never");
+    // "never" and dismissal both deny this call; only "never" persists.
+    throw new PermissionError(`scripts are not allowed to control ${appId} ("${verb}" denied)`);
+  }
+
+  return { check };
+}
+
+/**
+ * The wired gate the Wren stdlib uses: persistence in identity prefs,
+ * prompt via the system dialog. One instance per VM so "Once" scopes to
+ * a single script run.
+ */
+export function createScriptPermissionGate() {
+  return createPermissionGate({
+    load: async () => {
+      const identity = await import("../../identity.ts");
+      // The prefs store's declared value type predates object-valued prefs.
+      return (await identity.loadOrCreate()).prefs[PERMISSIONS_PREF_KEY] as unknown as
+        | PermissionsMap
+        | undefined;
+    },
+    save: async (map: PermissionsMap) => {
+      const identity = await import("../../identity.ts");
+      await identity.setPref(
+        PERMISSIONS_PREF_KEY,
+        // setPref's value type predates object-valued prefs; the pref store
+        // persists any JSON-able value at runtime.
+        map as unknown as Parameters<typeof identity.setPref>[1],
+      );
+    },
+    ask: async (appId: string, label: string) => {
+      const { customDialog } = await import("../../dialog.ts");
+      const { Box, Bold, Span, Label: TextLabel } = await import("../../../gui/toolkit.ts");
+      const body = new Box()
+        .child(
+          new Box().children([
+            new Span("Allow scripts to control "),
+            new Bold(label),
+            new Span("?"),
+          ]),
+        )
+        .child(
+          new TextLabel()
+            .text("“Always” and “Never” are remembered — change them later in Security settings.")
+            .dialogNote(),
+        );
+      // Esc / × resolve false → fall through to dismissal (deny once).
+      return await customDialog({
+        title: "Script Permission",
+        body,
+        cancel: false,
+        okLabel: "Always",
+        extraButtons: [
+          { label: "Never", value: "never" },
+          { label: "Once", value: "once" },
+        ],
+      }).then((v) => (v === true ? "always" : v));
+    },
+  });
+}

@@ -1,13 +1,13 @@
-import { radioFixture } from "/sdk/gui/fixtures/radio.ts";
-import { checkboxFixture } from "/sdk/gui/fixtures/checkbox.ts";
-import { sliderFixture } from "/sdk/gui/fixtures/slider.ts";
-import { progressFixture } from "/sdk/gui/fixtures/progress.ts";
+import { radioFixture } from "/sdk/gui/internal/fixtures/radio.ts";
+import { checkboxFixture } from "/sdk/gui/internal/fixtures/checkbox.ts";
+import { sliderFixture } from "/sdk/gui/internal/fixtures/slider.ts";
+import { progressFixture } from "/sdk/gui/internal/fixtures/progress.ts";
 import { createCanvasUiEnvironment } from "/sdk/platform/renderer/canvas-ui-environment.ts";
 import { CORE_FONT_ASSETS, CORE_FONT_FACES } from "/sdk/platform/font-assets.ts";
-import { Glyph } from "/sdk/gui/widgets/glyph.ts";
-import { Window } from "/sdk/gui/widgets/window.ts";
-import { Engine } from "/js/apps/calc/engine.ts";
-import { CALC_FRAME_OPTIONS, mountCalc } from "/js/apps/calc/view.ts";
+import { Glyph } from "/sdk/gui/internal/widgets/glyph.ts";
+import { Window } from "/sdk/gui/internal/widgets/window.ts";
+import { Engine } from "/apps/calc/engine.ts";
+import { CALC_FRAME_OPTIONS, mountCalc } from "/apps/calc/view.ts";
 import { SingleWindowPolicy } from "/scripts/renderer/single-window-policy.ts";
 
 const canvasAssets = new WeakMap();

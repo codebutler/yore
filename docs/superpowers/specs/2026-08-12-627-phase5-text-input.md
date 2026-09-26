@@ -52,7 +52,7 @@ contradicts them:**
 4. **Two content codecs on one surface** — `html` for Page, `runs` for Slide
    (Decision 4) — rather than HTML-only with a program-side converter, which
    would require parsing HTML above the boundary.
-5. **`js/keyboard.ts`'s broker collapse belongs to #876, not this phase**
+5. **`sdk/system/keyboard.ts`'s broker collapse belongs to #876, not this phase**
    (Decision 6). Phase 5 only removes the *editors'* dependence on the DOM
    path; the broker's own collapse reaches the 26 files that name
    `keyboard.ts` in an import specifier, most outside the editor fence.
@@ -70,7 +70,7 @@ Range surgery across a shadow boundary, IME/composition, clipboard with a
 `DataTransfer`, and native undo.
 
 Three shared `js/` modules sit behind them and are in scope with the fence:
-`js/shadow-selection.ts` (102), `js/undo-history.ts` (248), `js/keyboard.ts`
+`js/shadow-selection.ts` (102), `sdk/lib/history.ts` (248), `sdk/system/keyboard.ts`
 (114).
 
 ## Measured inventory (this branch, `4e24ac6a`)
@@ -82,38 +82,38 @@ guess from its size.
 
 | File | Lines | no-DOM errors | The DOM surface it actually needs |
 |---|---:|---:|---|
-| `js/apps/sheet/sheet-window.ts` | 1125 | 112 | grid built with 26× `createElement`; contenteditable cell editor + `createRange`/`restoreRange`; `elementFromPoint`; document pointer listeners for resize drags; formula-bar `<input>` |
-| `js/apps/slide/slide-window.ts` | 1320 | 101 | stage + card DOM; per-object `contenteditable` text with `execCommand`, `savedRangeWithin`/`restoreRange`; drag/resize pointer stack; `activeElement`; `composedPath` contenteditable guard |
-| `js/apps/page/page-window.ts` | 829 | 72 | the `.write-editor` contenteditable; 6× `execCommand` + `queryCommandState`/`Value`; `DOMParser` sanitizer; `createRange`/`DocumentFragment` insertion; `ClipboardEvent`; `selectionchange`; `window.print()` + a document `<style>` |
-| `js/apps/sheet/overlay.ts` | 563 | 50 | floating clipart/FancyText images over the grid: `createElement`, `createElementNS`, drag/resize handles, a popover — **no text editing** |
-| `js/apps/burst/burst-window.ts` | 1454 | 43 | SVG canvas (`createElementNS`×7), pointer tool stack, a `<textarea>` text overlay, `getBBox` |
-| `js/apps/paint/paint-window.ts` | 672 | 36 | multi-canvas stroke stack + `PointerEvent`×12 — **no text at all** |
-| `js/apps/page/find.ts` | 305 | 35 | panel markup (`createElement`), and the real part: `createTreeWalker` over text nodes → wrap matches in `<span class="write-find-hit">` |
-| `js/apps/page/float.ts` | 191 | 17 | a popover positioned off `getBoundingClientRect` of a selected embed; `ResizeObserver` |
-| `js/apps/slide/present.ts` | 145 | 16 | a body-mounted fullscreen overlay + `document.adoptedStyleSheets` |
-| `js/apps/slide/render.ts` | 152 | 14 | `createElementNS` for card objects |
-| `js/apps/burst/export.ts` | 110 | 10 | `XMLSerializer`, `Image`, an offscreen canvas for PNG export |
-| `js/apps/paint/index.ts` | 436 | 10 | **zero DOM of its own** — every error cascades from `share.ts`'s canvas types |
-| `js/apps/slide/rich.ts` | 99 | 9 | `renderRich`/`serializeRich` — build and walk a contenteditable into `{text,b,i,u}` runs |
-| `js/apps/paint/share.ts` | 196 | 5 | `HTMLCanvasElement` / `CanvasRenderingContext2D` in the cursor-loop signature |
-| `js/apps/paint/strokes.ts` | 118 | 2 | `CanvasRenderingContext2D` param + `Image` |
-| `js/apps/slide/transition.ts` | 24 | 1 | one `HTMLDivElement` param; body is `el.animate(...)` |
-| `js/apps/page/index.ts` | 457 | 1 | one `HTMLElement` annotation, at the `pdfFromTallElement(entry.editor)` call |
-| `js/apps/burst/render.ts` | 632 | **0** | **already DOM-free** — it runs entirely on burst-window's app-local `SvgSurface` seam |
+| `apps/sheet/sheet-window.ts` | 1125 | 112 | grid built with 26× `createElement`; contenteditable cell editor + `createRange`/`restoreRange`; `elementFromPoint`; document pointer listeners for resize drags; formula-bar `<input>` |
+| `apps/slide/slide-window.ts` | 1320 | 101 | stage + card DOM; per-object `contenteditable` text with `execCommand`, `savedRangeWithin`/`restoreRange`; drag/resize pointer stack; `activeElement`; `composedPath` contenteditable guard |
+| `apps/page/page-window.ts` | 829 | 72 | the `.write-editor` contenteditable; 6× `execCommand` + `queryCommandState`/`Value`; `DOMParser` sanitizer; `createRange`/`DocumentFragment` insertion; `ClipboardEvent`; `selectionchange`; `window.print()` + a document `<style>` |
+| `apps/sheet/overlay.ts` | 563 | 50 | floating clipart/FancyText images over the grid: `createElement`, `createElementNS`, drag/resize handles, a popover — **no text editing** |
+| `apps/burst/burst-window.ts` | 1454 | 43 | SVG canvas (`createElementNS`×7), pointer tool stack, a `<textarea>` text overlay, `getBBox` |
+| `apps/paint/paint-window.ts` | 672 | 36 | multi-canvas stroke stack + `PointerEvent`×12 — **no text at all** |
+| `apps/page/find.ts` | 305 | 35 | panel markup (`createElement`), and the real part: `createTreeWalker` over text nodes → wrap matches in `<span class="write-find-hit">` |
+| `apps/page/float.ts` | 191 | 17 | a popover positioned off `getBoundingClientRect` of a selected embed; `ResizeObserver` |
+| `apps/slide/present.ts` | 145 | 16 | a body-mounted fullscreen overlay + `document.adoptedStyleSheets` |
+| `apps/slide/render.ts` | 152 | 14 | `createElementNS` for card objects |
+| `apps/burst/export.ts` | 110 | 10 | `XMLSerializer`, `Image`, an offscreen canvas for PNG export |
+| `apps/paint/index.ts` | 436 | 10 | **zero DOM of its own** — every error cascades from `share.ts`'s canvas types |
+| `apps/slide/rich.ts` | 99 | 9 | `renderRich`/`serializeRich` — build and walk a contenteditable into `{text,b,i,u}` runs |
+| `apps/paint/share.ts` | 196 | 5 | `HTMLCanvasElement` / `CanvasRenderingContext2D` in the cursor-loop signature |
+| `apps/paint/strokes.ts` | 118 | 2 | `CanvasRenderingContext2D` param + `Image` |
+| `apps/slide/transition.ts` | 24 | 1 | one `HTMLDivElement` param; body is `el.animate(...)` |
+| `apps/page/index.ts` | 457 | 1 | one `HTMLElement` annotation, at the `pdfFromTallElement(entry.editor)` call |
+| `apps/burst/render.ts` | 632 | **0** | **already DOM-free** — it runs entirely on burst-window's app-local `SvgSurface` seam |
 
 Shared modules in scope:
 
 | File | Lines | State |
 |---|---:|---|
 | `js/shadow-selection.ts` | 102 | 4 exports (`editorSelection`/`savedRangeWithin`/`restoreRange`/`selectionInside`). Bridges Chromium's `ShadowRoot.getSelection()` and standard `getComposedRanges()`. Consumers: page-window, page/find, sheet-window, slide-window. **Deleted by this phase.** |
-| `js/undo-history.ts` | 248 | Already pure and bun-tested (`undo-history.test.ts`, 315 lines). One residue: `historyKeydown` carries a `KeyboardEvent` overload alongside its `KeySample` one. |
-| `js/keyboard.ts` | 114 | A `window` capture-phase keydown broker + `isTextInput`, which has a `KeySample` fast path (`k.inText`) and a DOM path (`composedPath`, `Element`, `isContentEditable`). 25 files call one of its two exports, and 26 name it in an import specifier (the 26th, `js/main.ts`, imports it only for its side effect) — see Decision 6 for the breakdown and what each figure counts. |
+| `sdk/lib/history.ts` | 248 | Already pure and bun-tested (`undo-history.test.ts`, 315 lines). One residue: `historyKeydown` carries a `KeyboardEvent` overload alongside its `KeySample` one. |
+| `sdk/system/keyboard.ts` | 114 | A `window` capture-phase keydown broker + `isTextInput`, which has a `KeySample` fast path (`k.inText`) and a DOM path (`composedPath`, `Element`, `isContentEditable`). 25 files call one of its two exports, and 26 name it in an import specifier (the 26th, `shell/main.ts`, imports it only for its side effect) — see Decision 6 for the breakdown and what each figure counts. |
 
 ### Corrections to #862 and to the epic
 
 1. **The ledger is 26, not 35.** #862 was written pre-#871; the card-engine
    leg took it 34 → 26. The 18-file editor list in #862 is exact and current.
-2. **`js/apps/burst/render.ts` is already DOM-free** and produces zero
+2. **`apps/burst/render.ts` is already DOM-free** and produces zero
    diagnostics under the no-DOM lib. It is a free ledger −1 with no code
    change, available in the first PR of this phase.
 3. **Three more files are near-free**: `slide/transition.ts` (one param type
@@ -130,11 +130,11 @@ Shared modules in scope:
    (slide/present), and popovers/animation. Those ride primitives that already
    exist — `CanvasEl`, `El`, `Surface` — and the plan below routes them there
    rather than through the text primitive.
-5. **`js/apps/scribe/` is named in the epic's Phase 5 line ("port page /
+5. **`apps/scribe/` is named in the epic's Phase 5 line ("port page /
    scribe / slide / sheet / paint / burst") but has no fenced files.** Scribe
    already runs on the `CodeEditor` widget. Nothing to do; the epic line is
    stale.
-6. **`js/apps/text/` has no driver.** `text-window.ts` is 11 lines that
+6. **`apps/text/` has no driver.** `text-window.ts` is 11 lines that
    re-export `onPageHide` under a historical name, and it is already in
    `tsconfig.nodom.json`. Text is the reference spine (`.claude/rules/gui-apps.md`
    § "Porting a file-backed document editor"), not a port target.
@@ -201,11 +201,11 @@ new code. What Page actually persists:
 
 | Embed | Marker | Written at | Read back at |
 |---|---|---|---|
-| Clipart | `data-clipart-id` (on an `<img class="clipart">`) | `js/apps/page/page-window.ts:489` | — |
-| FancyText | `class="fancytext"` + `data-text` + `data-style` (on an `<svg>`) | `js/fancytext.ts:563-564` | `js/apps/page/page-window.ts:740-741` |
+| Clipart | `data-clipart-id` (on an `<img class="clipart">`) | `apps/page/page-window.ts:489` | — |
+| FancyText | `class="fancytext"` + `data-text` + `data-style` (on an `<svg>`) | `sdk/lib/fancytext.ts:563-564` | `apps/page/page-window.ts:740-741` |
 
-(The FancyText markup is written by the **shared** `js/fancytext.ts`, not by
-anything under `js/apps/page/` — and its header comment at `:7-8` says the
+(The FancyText markup is written by the **shared** `sdk/lib/fancytext.ts`, not by
+anything under `apps/page/` — and its header comment at `:7-8` says the
 attributes exist precisely "so it round-trips through the VFS verbatim". That
 round-trip is a contract, not an implementation detail.)
 
@@ -275,8 +275,8 @@ comparable, serializable, and testable in `bun test`.
 **Mitigation for the traversal risk.** The DOM↔offset mapping goes in
 `sdk/platform/text-offsets.ts` written against a minimal structural node view
 (`{ nodeType, data?, childNodes, tagName? }`) — the same trick
-`js/apps/burst/render.ts` already uses for `SvgEl`, and the same shape as
-`sdk/gui/card-table-geom.ts`. That makes it bun-testable with plain objects,
+`apps/burst/render.ts` already uses for `SvgEl`, and the same shape as
+`sdk/gui/internal/card-table-geom.ts`. That makes it bun-testable with plain objects,
 with `rich-text.ts` supplying real nodes through a five-line adapter. This is
 the file where a regression would be subtle, so it gets real unit tests
 before it has a consumer.
@@ -475,7 +475,7 @@ export function attachRichText(
 
 **The paste path must carry a policy — this is a security correction, not an
 ergonomic one.** Page sanitizes pasted HTML today: `sanitizeFragment`
-(`js/apps/page/page-window.ts:335`, called at `:691`) `DOMParser`-parses the
+(`apps/page/page-window.ts:335`, called at `:691`) `DOMParser`-parses the
 clipboard markup, strips event handlers and unsafe URLs, and only then inserts
 it — after the driver has already called `e.preventDefault()`. The earlier
 `PasteVerdict` lost both halves of that. `{ insertHtml: string }` named no
@@ -502,7 +502,7 @@ Page's shift-paste stays exactly what it is today: `sample.shift` →
 `{ insertText: sample.text }`.
 
 **A selected embed needs live geometry.** `EmbedInfo.rect` is a snapshot, and
-`js/apps/page/float.ts` cannot work from a snapshot: it listens to editor
+`apps/page/float.ts` cannot work from a snapshot: it listens to editor
 `scroll` (`:108`) and holds a `ResizeObserver` (`:109`), recomputing
 `getBoundingClientRect()` (`:179-180`) on each, because the popover must stay
 pinned to its embed while the user scrolls or the window resizes. A DOM-free
@@ -549,7 +549,7 @@ that itself — same behavior, one layer lower).
 **Embeds cross as markup, not nodes.** `insertHtml(html, policy)` takes a
 string. Clipart already produces one (`{ dataUrl, title, id }` → an `<img>`
 string). FancyText does not: `renderFancyText(text, styleId)` returns a live
-`SVGElement`. So `js/fancytext.ts` grows a sibling
+`SVGElement`. So `sdk/lib/fancytext.ts` grows a sibling
 `renderFancyTextMarkup(text, styleId): string | null`, implemented by
 serializing what its existing builders produce. `fancytext.ts` itself stays
 DOM-ful and unfenced-but-unported (it is on #876's service tail) — this phase
@@ -587,7 +587,7 @@ Justification, in order:
   over one contenteditable. The boundary is documented instead: *CodeMirror
   owns everything inside its mount; the platform wrapper exposes
   value/selection/change; `RichTextSurface` never touches it.*
-- **Text is unaffected.** `js/apps/text/` rides the `CodeEditor` widget and
+- **Text is unaffected.** `apps/text/` rides the `CodeEditor` widget and
   its `.setCollab()`; the widget's public API does not change.
 
 The payoff is concrete: `toolkit.ts`'s allowlist entry loses `ResizeObserver`
@@ -597,7 +597,7 @@ narrows rather than disappears), and the last vendored DOM library leaves
 
 ## Decision 6 — undo/redo, `win._history` / `win._revert`, and the keyboard broker
 
-**`js/undo-history.ts` stays where it is, essentially unchanged.** It is
+**`sdk/lib/history.ts` stays where it is, essentially unchanged.** It is
 already pure, already bun-tested, and already the shared snapshot model for
 Page/Sheet/Slide/Text/Paint. Its `enabled()` gate — which disables the whole
 stack during a live share session so a whole-document restore can't clobber
@@ -608,7 +608,7 @@ overload is the compatibility layer this phase is supposed to remove.
 **`win._history` and `win._revert` move onto #874 W6's `window-state.ts` typed
 accessor pair; Phase 5's editors consume that seam rather than `win._*`.** They
 are installed today by each app's `index.ts` on the opaque `win` handle and
-consumed by `js/document-window.ts` (`DocWin._history` / `_revert`).
+consumed by `sdk/system/documents.ts` (`DocWin._history` / `_revert`).
 
 This **supersedes an earlier reading of this section — "they survive
 unchanged"** — which contradicted #874 (both docs were approved, so both
@@ -622,8 +622,8 @@ does not have to re-derive it — and does not get confused grepping
 
 | Expando | Declared in | Consumed |
 |---|---|---|
-| `_history` | `js/types/globals.d.ts:84`, inside the `interface HTMLElement` augmentation (alongside `_instance` at `:83` and `_closeAction` at `:108`) | `js/document-window.ts` |
-| `_revert` | **not in `globals.d.ts` at all** — `js/document-window.ts:74`, on the local `DocWin` interface | `js/document-window.ts:276, 283, 291, 333` |
+| `_history` | `js/types/globals.d.ts:84`, inside the `interface HTMLElement` augmentation (alongside `_instance` at `:83` and `_closeAction` at `:108`) | `sdk/system/documents.ts` |
+| `_revert` | **not in `globals.d.ts` at all** — `sdk/system/documents.ts:74`, on the local `DocWin` interface | `sdk/system/documents.ts:276, 283, 291, 333` |
 
 - **`_history` is forced to move.** It lives in the augmentation, and retiring
   that augmentation **is** #877 item 3 — which #874 W6 explicitly unblocks. If
@@ -637,7 +637,7 @@ does not have to re-derive it — and does not get confused grepping
   exactly the kind of half-migration this epic exists to remove.
 
 So the target shape for both is #874 Decision 4's interned-handle `WeakMap`s in
-`js/window-manager/window-state.ts` — one typed accessor pair per concern — with
+`sdk/system/windows/internal/window-state.ts` — one typed accessor pair per concern — with
 the editors calling those accessors.
 
 **Their behavior is unaffected by where the state lives, and none of it is
@@ -660,7 +660,7 @@ present it as settled. The same note is recorded in #874's design doc.
 own contenteditable undo takes over. `RichTextSurface.onKeys` therefore does
 not `consume()` undo chords; the program decides, exactly as now.
 
-**`js/keyboard.ts`.** Its window-level capture listener is a platform concern
+**`sdk/system/keyboard.ts`.** Its window-level capture listener is a platform concern
 and `sdk/platform/dom.ts` already has the seam (`onGlobalKeys`, which computes
 `inText` off the composed path). The clean end state is: the broker's listener
 rebases onto `onGlobalKeys`, handlers take `KeySample`, and `isTextInput`
@@ -675,22 +675,22 @@ this surface is ambiguous three different ways (importers vs. call sites vs.
 files merely naming the symbol), and the earlier draft mixed all three.
 **Measured at `1035e55c`; re-measure before acting on them:**
 
-- **26 files name `js/keyboard.ts` in an import specifier.** 23 of those
-  statically import a binding; the other three are `js/main.ts`'s bare
+- **26 files name `sdk/system/keyboard.ts` in an import specifier.** 23 of those
+  statically import a binding; the other three are `shell/main.ts`'s bare
   side-effect `import "./keyboard.ts"` and the two lazy `import()` calls in
   `sdk/gui/menu.ts` and `sdk/gui/surface.ts`.
 - **`pushHandler`: 24 call sites across 20 files** — 18 direct calls, plus 6
   through a local `const pushKeyHandler = pushHandler as …` alias
-  (`js/desktop/index.ts`, `js/path-bar.ts`, `js/quick-look.ts`, and
-  `js/boot-session.ts` ×3). 23 files mention the name at all; the extra three
-  are comment-only (`js/icon-tile.ts`, `js/taskbar/start-menu.ts`) or a
-  commented-out call (`js/apps/crosshair/index.ts`). The alias exists
+  (`shell/desktop/index.ts`, `shell/file-manager/path-bar.ts`, `shell/file-manager/quick-look.ts`, and
+  `shell/boot-session.ts` ×3). 23 files mention the name at all; the extra three
+  are comment-only (`js/icon-tile.ts`, `shell/taskbar/start-menu.ts`) or a
+  commented-out call (`apps/crosshair/index.ts`). The alias exists
   precisely *because* the handler signature is mid-conversion — those four
   files are the ones a signature change hits hardest, and a count of direct
   calls alone would miss every one of them.
 - **`isTextInput`: 12 call sites across 11 files** (`chopper-window.ts` has
   two). 13 files mention it; the two extra are comments in
-  `sdk/platform/dom.ts` and `js/apps/chopper/input.ts`.
+  `sdk/platform/dom.ts` and `apps/chopper/input.ts`.
 
 Most of that is outside the editor fence (window-shortcuts, desktop,
 virtual-desktops, gui-app, run-dialog, file-picker, boot-session, path-bar,
@@ -735,7 +735,7 @@ None of these needs a new primitive except one small print seam.
   bodyClass, hostClass }): Promise<void>`, ~40 lines, which owns the
   idempotent style injection, the class toggles, the `afterprint` listener,
   and the cleanup. Page is its only consumer today.
-- **Page's PDF export.** `js/apps/page/index.ts`'s single remaining
+- **Page's PDF export.** `apps/page/index.ts`'s single remaining
   diagnostic is `pdfFromTallElement(entry.editor)` — a live element crossing
   from program code into `js/export-pdf.ts`. `export-pdf.ts` stays fenced for
   #876, but must grow an opaque entry point (`pdfFromHost(hostEl: HostEl,
@@ -978,11 +978,11 @@ links (image embeds get stripped by the write path).
   One of the two ambient `.d.ts` is `js/types/globals.d.ts`, which **#874 W6
   claims and deletes** (#877 item 3) — count it there, not here; see the
   re-measure note under "Staged execution plan".
-- **`js/fancytext.ts` (645), `js/clipart.ts`, `js/export-pdf.ts`,
-  `js/document-window.ts`** — all DOM-ful shared services on #876's tail.
+- **`sdk/lib/fancytext.ts` (645), `sdk/lib/clipart.ts`, `js/export-pdf.ts`,
+  `sdk/system/documents.ts`** — all DOM-ful shared services on #876's tail.
   This phase adds only the narrow doors it needs (`renderFancyTextMarkup`,
   `pdfFromHost`) and ports none of them.
-  - **Caveat on `js/document-window.ts`: it is unowned, and #874 W6 edits it
+  - **Caveat on `sdk/system/documents.ts`: it is unowned, and #874 W6 edits it
     anyway.** This doc puts it out of scope and on #876's tail, and #874 does
     not claim it either — but W6's sweep is "every `win._*` call site across the
     app tree", and `document-window.ts` is where `DocWin._history` (`:68`) and
@@ -991,7 +991,7 @@ links (image embeds get stripped by the write path).
     to. Whoever runs W6 should expect to edit it; the rest of the file (the
     titlebar menu, drafts, promotion, recents, close prompts) still belongs to
     #876, and Phase 5 still ports none of it.
-- **`js/keyboard.ts`'s broker collapse** — filed against #876; see Decision 6.
+- **`sdk/system/keyboard.ts`'s broker collapse** — filed against #876; see Decision 6.
 - **CSS closure.** The editors' content sheets (Page's `CONTENT_CSS`, Slide's
   stage CSS) move into the surfaces they belong to, but `css/` → zero is #878.
 - **Fixing bugs found along the way.** Zero behavior change is the bar. Two
@@ -1038,7 +1038,7 @@ contradicts them:**
    (Decision 4) — rather than HTML-only with a program-side converter, which
    would require parsing HTML above the boundary (a DOM parse, illegal there,
    or regex, a security hole).
-5. **`js/keyboard.ts`'s broker collapse goes to #876, not this phase**
+5. **`sdk/system/keyboard.ts`'s broker collapse goes to #876, not this phase**
    (Decision 6). 26 files name `keyboard.ts` in an import specifier and 11
    call `isTextInput`, most outside the editor fence; Phase 5 removes only the
    editors' dependence on the DOM path. Decision 6 carries the full breakdown

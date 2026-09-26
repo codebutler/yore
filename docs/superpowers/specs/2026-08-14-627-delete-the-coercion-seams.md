@@ -159,7 +159,7 @@ hostEl(fn: (h: Host) => void): this;   // hands out the Host, not an inert HostE
 | Deleted | Replaced by |
 |---|---|
 | `windowHandle(win: unknown)` | producers mint; nothing to convert |
-| `windowAt(v: unknown)` | its one program caller (`js/dialog.ts:148`) is `windowAt(parent)?.node().raw`; typing `dialog`'s `parent` as `WindowHandle \| null` deletes it. Stays module-private inside platform for hit-testing. |
+| `windowAt(v: unknown)` | its one program caller (`sdk/system/dialog.ts:148`) is `windowAt(parent)?.node().raw`; typing `dialog`'s `parent` as `WindowHandle \| null` deletes it. Stays module-private inside platform for hit-testing. |
 | `wrapUnknown` / `elFromHost` | `Host.node()` |
 | the 18 `host*(hostEl: unknown)` operations | `Host` methods |
 | `adoptHostStyles` / `setHostClass` / `addHostClass` (took `HostEl`, correctly typed — but still free functions on a handle) | `Host` methods |
@@ -170,7 +170,7 @@ hostEl(fn: (h: Host) => void): this;   // hands out the Host, not an inert HostE
 **Zero legitimately-`unknown` seams remain at the program layer.**
 `mountHostNode(hostEl: unknown, node: unknown)` was the last candidate; its body
 is `wrapUnknown(hostEl).append(wrapUnknown(node))` and its sole caller
-(`js/components/seek-bar.ts:111`) passes a root it already holds typed. The
+(`sdk/gui/seek-bar.ts:111`) passes a root it already holds typed. The
 genuine `unknown`s that survive are payload seams unrelated to DOM handles
 (`sendToParent`, `onParentMessage`).
 
@@ -254,7 +254,7 @@ means every consumer taking `win: unknown` and reaching for `.classList` /
 **Acceptance is runtime, not gates.** `scripts/e2e/host-handout-smoke.mjs` opens
 every app with a host handout and fails on any `pageerror`; keep it green and
 extend it per cut. Enumerate, don't sample — the complete app list comes from
-`grep -rl "\.hostEl(" js/apps --include=*.ts` folded to the app dir (37 today).
+`grep -rl "\.hostEl(" apps --include=*.ts` folded to the app dir (37 today).
 Three traps when running it: `classicube`/`doom`/`machines`/`scummvm`/`tic80`
 hold the exclusive emscripten slot and are mutually exclusive by design;
 `atlas`/`butler`/`omnia` pull disc packages and fail on an unreachable host, not
@@ -336,7 +336,7 @@ field by field.
 
 ### Cut 4 — `WindowEl` and program-visible `El.raw`
 
-Delete `WindowEl` from `js/window-manager/window-el.ts`; the 8 importing files
+Delete `WindowEl` from `sdk/system/windows/internal/window-el.ts`; the 8 importing files
 error. `WINDOW_SEL` and the `isWindow*` predicates survive until their last
 consumer converts. Retire `frameNode().raw` at the two `window-actions.ts` FLIP
 sites. Final `scripts/**` grep for expando names.
@@ -359,7 +359,7 @@ Provenance is guarded; capability is not.
 |---|---|
 | files calling `.hostEl(` | 97 — 35 `view.ts` (forwarders), 23 `*-window.ts`, 39 other |
 | of those, ledgered DOM drivers | **6** |
-| `.node()` calls in `js/apps` | **15** |
+| `.node()` calls in `apps` | **15** |
 | files calling `.node()` that are **not** on the ledger | **8** |
 | callers of `attachPlatform` | **1** |
 

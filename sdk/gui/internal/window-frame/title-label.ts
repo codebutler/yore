@@ -1,5 +1,5 @@
-import { Span as TitleSpan } from "../../widgets/span.ts";
-import { Widget } from "../../widgets/widget.ts";
+import { Span as TitleSpan } from "../widgets/span.ts";
+import { Widget } from "../widgets/widget.ts";
 import type { Dispose } from "../../widget-kernel.ts";
 import type { WindowFrameTitleEdit } from "../../../platform/renderer/window-frame-contract.ts";
 

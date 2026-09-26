@@ -24,11 +24,11 @@ try {
 
   const result = await page.evaluate(async () => {
     const [{ Canvas }, { Box }, { DomWidgetRenderer }, presentation, widget] = await Promise.all([
-      import("/sdk/gui/widgets/canvas.ts"),
-      import("/sdk/gui/widgets/box.ts"),
+      import("/sdk/gui/internal/widgets/canvas.ts"),
+      import("/sdk/gui/internal/widgets/box.ts"),
       import("/sdk/platform/renderer/dom-renderer.ts"),
       import("/sdk/platform/renderer/canvas-presentation.ts"),
-      import("/sdk/gui/widgets/widget.ts"),
+      import("/sdk/gui/internal/widgets/widget.ts"),
     ]);
     const loadCanvasKit = presentation.createBrowserCanvasKitLoader(document);
     const root = new Box()

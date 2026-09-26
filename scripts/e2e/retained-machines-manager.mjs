@@ -20,10 +20,10 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const store = await import("/js/apps/machines/store.ts");
+    const store = await import("/apps/machines/store.ts");
     await store.createVm({ name: "Alpha Proof VM", backendId: "v86", profileId: "freedos" });
     await store.createVm({ name: "Beta Proof VM", backendId: "v86", profileId: "freedos" });
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     await registry.openApp("machines");
   });
 
@@ -143,7 +143,7 @@ try {
     );
 
     await page.evaluate(() =>
-      import("/js/app-registry.ts").then((registry) => registry.openApp("machines")),
+      import("/sdk/system/apps.ts").then((registry) => registry.openApp("machines")),
     );
     manager = page.locator('.yore-window[app="machines"][name="Machines"]');
     await manager.getByText("Alpha Proof VM", { exact: true }).first().waitFor({ timeout: 30_000 });

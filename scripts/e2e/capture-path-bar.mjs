@@ -19,12 +19,12 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const { mkdir } = await import("/js/vfs/index.ts");
+    const { mkdir } = await import("/sdk/system/files.ts");
     await mkdir("/Home/PathBarVisual");
     for (const name of ["Alpha", "Beta", "Delta", "Gamma", "Kappa", "Sigma", "Theta", "Zeta"]) {
       await mkdir(`/Home/PathBarVisual/${name}`);
     }
-    const { openApp } = await import("/js/app-registry.ts");
+    const { openApp } = await import("/sdk/system/apps.ts");
     await openApp("filer");
   });
   const filer = page.locator('.yore-window[app="filer"]').last();

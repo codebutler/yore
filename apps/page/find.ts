@@ -1,0 +1,239 @@
+// Find/Replace — the panel that sits above the editor in a Page window. One
+// panel per window; opening it a second time re-focuses the search field.
+//
+// Matching used to be a `createTreeWalker` over the editor's text nodes, which
+// meant a match could never straddle an inline element (searching "abc" across
+// `<b>ab</b>c` found nothing). It is now plain string matching over
+// `RichTextSurface.getText()` — the platform's flat text space (#627 Phase 5
+// stage 2, Decision 2) — with the hits handed back as `{from,to}` offset
+// ranges. The surface owns the paint (`setHighlights`), so this file holds no
+// span, no Range and no DOM at all; the panel is toolkit widgets.
+//
+// Highlights are presentation-only and must not survive a save — the surface
+// strips them out of `getHtml()`, which is what the save, the collab payload
+// and every undo snapshot read.
+
+import {
+  Box,
+  Button,
+  Checkbox,
+  Icon,
+  Input,
+  Label,
+  accentColor as accent,
+  buttonColor as bgButton,
+  foregroundColor as fg,
+  type RichTextRange,
+} from "../../sdk/gui/toolkit.ts";
+import { signal, type Signal } from "../../sdk/gui/reactive.ts";
+import type { PageEntry } from "./driver.ts";
+
+interface FindState {
+  panel: Box;
+  hidden: Signal<boolean>;
+  search: Input;
+  replace: Input;
+  count: Label;
+  caseSensitive: Signal<boolean>;
+  matches: RichTextRange[];
+  activeIdx: number;
+}
+
+const panels = new WeakMap<PageEntry, FindState>();
+
+export function openFind(entry: PageEntry, opts: { focusReplace?: boolean } = {}): void {
+  const { focusReplace = false } = opts;
+  let state = panels.get(entry);
+  if (!state) state = mountPanel(entry);
+  state.hidden.set(false);
+  // Seed the search from the current selection when it's plain text.
+  const selText = (entry.surface?.selectedText() ?? "").trim();
+  if (selText && selText.length <= 120) {
+    state.search.value(selText);
+    runSearch(entry, state);
+  }
+  const target = focusReplace ? state.replace : state.search;
+  target.selectAll();
+}
+
+export function closeFind(entry: PageEntry): void {
+  const state = panels.get(entry);
+  if (!state) return;
+  state.hidden.set(true);
+  entry.surface?.clearHighlights();
+  state.matches = [];
+  state.activeIdx = -1;
+}
+
+// ── panel chrome ─────────────────────────────────────────────────────────
+// Fluent equivalents of the classic `.write-find-*` rules the driver's content
+// sheet used to carry. Port what PAINTED: the inputs' remaining look (bg,
+// border, letter-spacing) still comes from the adopted base sheet, so only the
+// declarations the app sheet actually contributed are restated here.
+
+const fieldStyle = (i: Input) => i.grow().minW(80).h(22).padX(6).padY(0).codeFont().size(12);
+
+const panelButton = (label?: string) =>
+  new Button()
+    .when(label !== undefined, (button) => button.text(label ?? ""))
+    .minW(0)
+    .h(22)
+    .padX(8)
+    .padY(0)
+    .codeFont()
+    .size(12)
+    .border(accent(0.35))
+    .bg(bgButton())
+    .color(fg(0.85))
+    .cursor("pointer")
+    .hover((s) => s.bg(accent(0.1)));
+
+function mountPanel(entry: PageEntry): FindState {
+  const hidden = signal(true);
+  const caseSensitive = signal(false);
+
+  const search = fieldStyle(new Input({ bare: true }).type("search").placeholder("Find"));
+  const replace = fieldStyle(new Input({ bare: true }).type("text").placeholder("Replace"));
+  const count = new Label().text("0/0").minW(44).align("right").codeFont().size(11).color(fg(0.6));
+
+  const prevBtn = panelButton().tooltip("Previous (Shift+Enter)").child(new Icon("chevron-up"));
+  const nextBtn = panelButton().tooltip("Next (Enter)").child(new Icon("chevron-down"));
+  const closeBtn = panelButton().tooltip("Close (Esc)").child(new Icon("cancel"));
+  const replOne = panelButton("Replace");
+  const replAll = panelButton("Replace all");
+  const caseToggle = new Checkbox("Match case").codeFont().size(11).color(fg(0.7));
+
+  const row = () => new Box().flexRow().items("center").gap(4);
+  const row1 = row().children([search, count, prevBtn, nextBtn, closeBtn]);
+  const row2 = row().children([replace, replOne, replAll, caseToggle]);
+
+  const panel = new Box()
+    .searchRegion()
+    .ariaLabel("Find and replace")
+    .flexCol()
+    .gap(4)
+    .padX(6)
+    .padY(4)
+    .bg(accent(0.06))
+    .borderBottom(accent(0.3))
+    .bindHidden(hidden)
+    .children([row1, row2]);
+
+  const state: FindState = {
+    panel,
+    hidden,
+    search,
+    replace,
+    count,
+    caseSensitive,
+    matches: [],
+    activeIdx: -1,
+  };
+  panels.set(entry, state);
+
+  search.onInput(() => runSearch(entry, state));
+  caseToggle.onChange((on) => {
+    caseSensitive.set(on);
+    runSearch(entry, state);
+  });
+  search.onKey((k) => {
+    if (k.kind !== "down") return;
+    if (k.key === "Enter") {
+      step(entry, state, k.modifiers.shift ? -1 : 1);
+      return { type: "consume" };
+    } else if (k.key === "Escape") {
+      closeFind(entry);
+      entry.surface?.focus();
+      return { type: "consume" };
+    }
+  });
+  replace.onEscape(() => {
+    closeFind(entry);
+    entry.surface?.focus();
+  });
+  prevBtn.onClick(() => step(entry, state, -1));
+  nextBtn.onClick(() => step(entry, state, 1));
+  closeBtn.onClick(() => {
+    closeFind(entry);
+    entry.surface?.focus();
+  });
+  replOne.onClick(() => replaceOne(entry, state));
+  replAll.onClick(() => replaceAll(entry, state));
+
+  entry.view.mountFind(panel);
+  return state;
+}
+
+// ── search ───────────────────────────────────────────────────────────────
+
+function runSearch(entry: PageEntry, state: FindState): void {
+  const surface = entry.surface;
+  if (!surface) return;
+  surface.clearHighlights();
+  state.matches = [];
+  state.activeIdx = -1;
+  const q = state.search.getValue();
+  if (!q) {
+    updateCount(state);
+    return;
+  }
+  const text = surface.getText();
+  const caseSensitive = state.caseSensitive.get();
+  const hay = caseSensitive ? text : text.toLowerCase();
+  const needle = caseSensitive ? q : q.toLowerCase();
+  let cursor = 0;
+  for (;;) {
+    const idx = hay.indexOf(needle, cursor);
+    if (idx === -1) break;
+    state.matches.push({ from: idx, to: idx + q.length });
+    cursor = idx + q.length;
+  }
+  surface.setHighlights(state.matches, 0);
+  if (state.matches.length > 0) {
+    state.activeIdx = 0;
+    surface.revealHighlight(0);
+  }
+  updateCount(state);
+}
+
+function step(entry: PageEntry, state: FindState, dir: 1 | -1): void {
+  if (state.matches.length === 0) return;
+  const n = state.matches.length;
+  state.activeIdx = (state.activeIdx + dir + n) % n;
+  entry.surface?.revealHighlight(state.activeIdx);
+  updateCount(state);
+}
+
+function updateCount(state: FindState): void {
+  const total = state.matches.length;
+  const idx = total === 0 ? 0 : state.activeIdx + 1;
+  state.count.text(`${idx}/${total}`);
+}
+
+function replaceOne(entry: PageEntry, state: FindState): void {
+  const range = state.matches[state.activeIdx];
+  const surface = entry.surface;
+  if (!range || !surface) return;
+  surface.clearHighlights();
+  surface.replaceRange(range, state.replace.getValue());
+  entry.scheduleSaveOnFind?.();
+  // Re-run the search to refresh indexes — simpler than splice-and-shift, and
+  // the replacement could itself contain the needle.
+  runSearch(entry, state);
+}
+
+function replaceAll(entry: PageEntry, state: FindState): void {
+  const surface = entry.surface;
+  if (!surface || state.matches.length === 0) return;
+  const repl = state.replace.getValue();
+  surface.clearHighlights();
+  // Back to front, so an earlier replacement can't shift a later range.
+  for (let i = state.matches.length - 1; i >= 0; i--) {
+    surface.replaceRange(state.matches[i]!, repl);
+  }
+  state.matches = [];
+  state.activeIdx = -1;
+  updateCount(state);
+  entry.scheduleSaveOnFind?.();
+  runSearch(entry, state);
+}

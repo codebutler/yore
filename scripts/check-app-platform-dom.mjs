@@ -10,12 +10,12 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 
 const root = process.cwd();
-const appsDir = resolve(root, "js/apps");
+const appsDir = resolve(root, "apps");
 const forbiddenModules = new Set([
   resolve(root, "sdk/platform/dom.ts"),
   resolve(root, "sdk/platform/window.ts"),
-  resolve(root, "js/window-manager/window-el.ts"),
-  resolve(root, "js/window-manager/semantic-window.ts"),
+  resolve(root, "sdk", "system", "windows", "internal", "window-el.ts"),
+  resolve(root, "sdk", "system", "windows", "internal", "semantic-window.ts"),
 ]);
 const files = [];
 
@@ -81,7 +81,7 @@ for (const file of files) {
 
 if (findings.length > 0) {
   console.error(
-    "✗ app semantic-boundary gate: production js/apps imports a forbidden native window/platform seam:",
+    "✗ app semantic-boundary gate: production apps imports a forbidden native window/platform seam:",
   );
   for (const finding of findings) console.error(`  ${finding}`);
   process.exit(1);

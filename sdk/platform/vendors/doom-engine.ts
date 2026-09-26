@@ -37,7 +37,7 @@ const WAD_URL = "vendor/doom/doom1.wad";
 const FACTORY_NAME = "createDoomModule";
 
 // User WADs (single-player only): .wad files dropped into /Home/Games
-// are imported into the wasm FS via the shared js/wasm-fs bridge
+// are imported into the wasm FS via the shared sdk/lib/wasm-fs/internal bridge
 // (#201). A recognized full-game IWAD replaces the shareware doom1.wad
 // (-iwad); everything else loads as a PWAD (-file). Netplay sticks to
 // the shareware WAD so peers always agree on game data.
@@ -99,7 +99,7 @@ const BASE_ARGS = ["-window", "-nogui", "-2"];
 // pthread pool on the resolved instance (SDL2's AudioContext is also there,
 // but audio-context close is now a generic, engine-agnostic step inside
 // `EngineHost.teardown()` — this file no longer reads it). Defined locally
-// (not imported from js/emscripten-types.ts, whose `canvas?: HTMLCanvasElement`
+// (not imported from sdk/lib/emscripten/internal/emscripten-types.ts, whose `canvas?: HTMLCanvasElement`
 // field is a DOM type) so this DOM-free file never pulls one in.
 interface DoomFS {
   createDataFile(

@@ -292,7 +292,7 @@ const evidence = {
               resolve(repository, "scripts/native/native-desktop-input-acceptance.ts"),
             ),
           ),
-          appCatalogSourceSha256: sha256(await readFile(resolve(repository, "js/app-catalog.ts"))),
+          appCatalogSourceSha256: sha256(await readFile(resolve(repository, "sdk", "system", "apps", "internal", "app-catalog.ts"))),
         }
       : {}),
     canvasKitGlueSha256,

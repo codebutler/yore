@@ -420,8 +420,21 @@ export interface Insets {
 
 export interface LayoutState {
   readonly boxSizing?: "border-box" | "content-box";
-  readonly mode?: "block" | "row" | "column" | "grid" | "stack" | "contents";
+  /** How the children are laid out. `flow` is a document column: its
+   *  children stack top to bottom, a child with `float` sits against a side
+   *  out of the flow, the text of the children after it wraps beside it and
+   *  runs the full width below it, any other child beside it is narrowed to
+   *  the room left, and the container's height includes its floats. Its
+   *  children's margins are not collapsed by every renderer: give each gap
+   *  one margin. */
+  readonly mode?: "block" | "flow" | "row" | "column" | "grid" | "stack" | "contents";
   readonly inline?: boolean;
+  /** In a `flow` container: sit against this side, out of the flow, with
+   *  the following text wrapping beside it. */
+  readonly float?: "left" | "right";
+  /** In a `flow` container: start below the earlier floats on these sides
+   *  (a float that clears its own side stacks under the one before it). */
+  readonly clear?: "left" | "right" | "both";
   readonly position?: "relative" | "absolute" | "fixed";
   readonly inset?: Insets;
   readonly top?: Length;

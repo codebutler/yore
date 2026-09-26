@@ -1913,9 +1913,14 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
             ? "grid"
             : mode === "contents"
               ? "contents"
-              : changes.inline
-                ? "inline-block"
-                : "block",
+              : mode === "flow"
+                ? // A block formatting context: it contains its floats.
+                  changes.inline
+                  ? "inline-block"
+                  : "flow-root"
+                : changes.inline
+                  ? "inline-block"
+                  : "block",
     );
     setStyle(
       style,
@@ -1925,6 +1930,8 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
     if (mode === "stack") setStyle(style, "position", "relative");
   }
   if ("position" in changes) setStyle(style, "position", changes.position);
+  if ("float" in changes) setStyle(style, "float", changes.float);
+  if ("clear" in changes) setStyle(style, "clear", changes.clear);
   if ("inset" in changes) setStyle(style, "inset", changes.inset && insets(changes.inset));
   const lengths: ReadonlyArray<[keyof LayoutState, string]> = [
     ["top", "top"],

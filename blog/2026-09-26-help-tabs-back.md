@@ -81,8 +81,8 @@ the pre-#1122 strip in the reference browser:
 {"strip":[121,330],"sw":220,"cw":209,"tabs":["Contents:127-205","Index:207-267","Search:269-335"]}
 ```
 
-The tabs needed 220px and the strip had 209, so Search's right edge was
-clipped by 11px. Before #1122 the strip was a horizontal scroll container,
+The tabs needed 220px and the strip had 209. The strip overflowed by 11px,
+and Search was cut off at the rail's edge. Before #1122 the strip was a horizontal scroll container,
 so the clip went unnoticed. Since #1184, a strip that doesn't fit shows one
 run of tabs and a » menu. Making the strip "look the way it used to" would
 now hide Search completely.

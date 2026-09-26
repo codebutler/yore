@@ -10,6 +10,7 @@
 
 import {
   Button,
+  Canvas,
   Checkbox,
   Color,
   Column,
@@ -67,6 +68,7 @@ const WIDGETS: Readonly<Record<string, new () => Widget>> = {
   Line,
   ListBox,
   PictureBox,
+  Canvas,
   Progress,
   Radio,
   Row,
@@ -520,8 +522,8 @@ export function widgetControlType(design: DesignerControl): ControlType {
         }
         return read(row);
       },
-      on(event, fire) {
-        subscribeHostEvent(handle, event, fire);
+      on(event, fire, caller) {
+        subscribeHostEvent(handle, event, fire, caller);
       },
       focus: () => {
         widget.focus();

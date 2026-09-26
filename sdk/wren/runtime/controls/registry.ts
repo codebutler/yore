@@ -27,6 +27,7 @@ export const MENU_DESCRIPTION = Menu.description;
  *  ranges, the files, the shapes and the layout boxes. */
 const TOOLBOX_ORDER = [
   "PictureBox",
+  "Canvas",
   "Label",
   "Input",
   "TextArea",

@@ -74,8 +74,20 @@ export function revive<C extends object>(
   cls: { readonly prototype: C },
   fields: object,
 ): C {
-  return Object.assign(Object.create(cls.prototype) as C, fields);
+  // One instance per fields object and class: the VM-thread bindings hand
+  // the same fields object for the same value (local.ts), so what an API
+  // keyed on the instance (a drawing backend's paint cache) is found again.
+  // Values are immutable, so sharing the instance is safe.
+  let byClass = revived.get(fields);
+  if (!byClass) revived.set(fields, (byClass = new WeakMap()));
+  let instance = byClass.get(cls.prototype) as C | undefined;
+  if (!instance) {
+    instance = Object.assign(Object.create(cls.prototype) as C, fields);
+    byClass.set(cls.prototype, instance);
+  }
+  return instance;
 }
+const revived = new WeakMap<object, WeakMap<object, object>>();
 
 /** The bytes a TypeScript API returned, as the binding layer carries them. */
 export async function bytesOf(data: Blob | ArrayBuffer | Uint8Array): Promise<Uint8Array> {

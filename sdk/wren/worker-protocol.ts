@@ -1,6 +1,7 @@
 // All worker output and calls use one FIFO message channel. Writes/errors
 // are delivered synchronously by the client before it dispatches a host call.
 import type { DebugMessage } from "./debug-engine.ts";
+import type { DrawingAppearance, DrawingSurfaceSize } from "../platform/drawing/thread.ts";
 
 export type Request =
   | {
@@ -17,6 +18,8 @@ export type Request =
       watchdog?: boolean;
       /** Stamp each result with `ran` (yore.wren.watchdogDebug). */
       watchdogTrace?: boolean;
+      /** Answer `@wren-thread vm` modules in the worker (a stdlib VM). */
+      local?: boolean;
     }
   | {
       type: "interpret";
@@ -27,6 +30,20 @@ export type Request =
       stepInto?: boolean;
     }
   | { type: "replace"; id: number; target: string; source: string }
+  // A Canvas's drawing surface, for the program's Painter (no reply).
+  | {
+      type: "surface";
+      op: "attach";
+      surface: number;
+      canvas: OffscreenCanvas;
+      size: DrawingSurfaceSize;
+      appearance: DrawingAppearance;
+      /** The site's root URL (CanvasKit, fonts): a Blob worker has none. */
+      root: string;
+    }
+  | { type: "surface"; op: "resize"; surface: number; size: DrawingSurfaceSize }
+  | { type: "surface"; op: "appearance"; surface: number; appearance: DrawingAppearance }
+  | { type: "surface"; op: "detach"; surface: number }
   | { type: "reply"; id: number; result: string | Uint8Array }
   | { type: "reply"; id: number; error: string };
 
@@ -36,11 +53,13 @@ export type Response =
       id: number;
       result: number;
       detail?: string;
+      /** Drawing surfaces that showed a new frame during the request. */
+      committed?: number[];
       /** When the worker started and finished the request, on the shared
        *  wall clock (watchdog-debug.ts); only when init asked for it. */
       ran?: [number, number];
     }
-  | { type: "result"; id: number; error: string }
+  | { type: "result"; id: number; error: string; committed?: number[] }
   | { type: "write"; text: string }
   | { type: "error"; kind: number; module: string; line: number; message: string }
   | { type: "call"; id: number; name: string; arg: string }

@@ -29,6 +29,7 @@ describe("designer metadata", () => {
   test("covers every control Wrench's Toolbox offers", () => {
     expect(DESIGNER_CONTROLS.map((c) => c.widget)).toEqual([
       "Button",
+      "Canvas",
       "Checkbox",
       "Column",
       "ComboBox",

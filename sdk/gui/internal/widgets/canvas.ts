@@ -17,8 +17,16 @@ import type {
   CanvasPixelEditor,
 } from "../../../platform/renderer/canvas-values-contract.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
+import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { WidgetId } from "../../widget-kernel.ts";
+import {
+  CanvasPainting,
+  type CanvasPaintEvent,
+  type CanvasUpdateEvent,
+} from "./canvas-painting.ts";
 import { Widget } from "./widget.ts";
+
+export type { CanvasPaintEvent, CanvasUpdateEvent };
 
 export interface CanvasSize {
   readonly w: number;
@@ -43,6 +51,41 @@ export interface CanvasBlitTarget {
 
 type CanvasMode = "unset" | "scene" | "blit" | "pixel" | "worker" | "mirror";
 
+/**
+ * A surface a program draws on, one frame at a time.
+ *
+ * Give it a Paint handler and draw the whole picture there with the event's
+ * `painter` (see `gui/drawing`). Paint comes when the canvas is first shown,
+ * when it changes size, when the desktop's theme or accent changes, and on
+ * `refresh()`. Set `animate` and it comes every display frame too, each one
+ * after an Update event: change your state in Update (`e.elapsed` says how
+ * long since the last one) and only draw it in Paint, so a Paint the desktop
+ * asks for again never moves anything.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Canvas
+ * import "gui/drawing" for Paint
+ * import "std/color" for Color
+ * var angle = 0
+ * var hand = Paint.new().stroke(3).color(Color.accent)
+ * var clock = Canvas.new()
+ * clock.onUpdate {|e| angle = angle + e.elapsed * 90 }
+ * clock.onPaint {|e|
+ *   var p = e.painter
+ *   p.clear(Color.window)
+ *   p.save()
+ *   p.translate(p.width / 2, p.height / 2)
+ *   p.rotate(angle)
+ *   p.drawLine(0, 0, 0, -p.height / 3, hand)
+ *   p.restore()
+ * }
+ * clock.animate = true
+ * ```
+ *
+ * @wren-control icon=paint-brush size=160x120 min=10x10 event=Paint
+ * @wren-category Pictures
+ */
 export class Canvas extends Widget {
   #width = 300;
   #height = 150;
@@ -57,7 +100,9 @@ export class Canvas extends Widget {
   #pointerLocked = false;
   #camera: CanvasCameraSurface | null = null;
   #pixel: CanvasPixelEditor | null = null;
+  #painting: CanvasPainting | null = null;
 
+  /** Makes an empty canvas. */
   constructor() {
     super("canvas");
     this.#commitSurface();
@@ -65,6 +110,59 @@ export class Canvas extends Widget {
     this.onCanvasPointerLockEvent((event) => {
       this.#pointerLocked = event.locked;
     });
+  }
+
+  /**
+   * Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
+   *
+   * @wren-design
+   */
+  animate(on = true): this {
+    this.#paintingOf().animate(on === true);
+    return this;
+  }
+
+  /** Whether the canvas asks for a frame every display frame. */
+  getAnimate(): boolean {
+    return this.#painting?.animating ?? false;
+  }
+
+  /**
+   * The canvas needs its picture: draw all of it with `e.painter`.
+   *
+   * @wren-design
+   */
+  onPaint(handler: (e: CanvasPaintEvent) => void, drawing?: DrawingThread): this {
+    this.#paintingOf().onPaint(handler, drawing);
+    return this;
+  }
+
+  /**
+   * A new frame is starting while the canvas animates: move things on by `e.elapsed` seconds (Paint follows).
+   *
+   * @wren-design
+   */
+  onUpdate(handler: (e: CanvasUpdateEvent) => void): this {
+    this.#paintingOf().onUpdate(handler);
+    return this;
+  }
+
+  /** Asks for the picture again (a Paint, with no Update). */
+  refresh(): this {
+    this.#painting?.refresh();
+    return this;
+  }
+
+  #paintingOf(): CanvasPainting {
+    if (this.#painting) return this.#painting;
+    const painting = new CanvasPainting(this);
+    this.#painting = painting;
+    this.onResize(({ id, width, height }) => {
+      if (id === this.id) painting.resized(width, height);
+    });
+    this.onWorkerFrameDue(() => painting.frameDue());
+    this.own(() => painting.dispose());
+    return painting;
   }
 
   backing(width: number, height: number): this {

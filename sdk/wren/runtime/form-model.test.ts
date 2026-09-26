@@ -420,6 +420,7 @@ describe("F3 controls", () => {
       doc = addControl(doc, kind.type, { rect: { x: 0, y: 0 } }).doc;
     expect(doc.controls.map((c) => c.name)).toEqual([
       "pictureBox1",
+      "canvas1",
       "label1",
       "input1",
       "textArea1",
@@ -484,6 +485,7 @@ describe("presentation", () => {
   test("the registry ships the Toolbox's controls in its order", () => {
     expect(CONTROL_TYPES.map((k) => k.type)).toEqual([
       "PictureBox",
+      "Canvas",
       "Label",
       "Input",
       "TextArea",
@@ -513,6 +515,7 @@ describe("presentation", () => {
       FileList: "Change",
       FolderList: "Change",
       // A Shape or Line only drags (every widget can).
+      Canvas: "Paint",
       Shape: "DragStart",
       Line: "DragStart",
     };

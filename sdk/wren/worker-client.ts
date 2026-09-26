@@ -1,4 +1,9 @@
 import { createModuleWorker } from "../platform/make-worker.ts";
+import { postCanvasToWorker } from "../platform/canvas.ts";
+import type { DrawingSurfaceEvents, DrawingThread } from "../platform/drawing/thread.ts";
+
+/** The site's root, where a worker fetches CanvasKit and fonts from. */
+const SITE_ROOT = new URL("../../", import.meta.url).href;
 import {
   ABORT,
   COMMAND,
@@ -94,11 +99,13 @@ export async function createWorkerVM(
     onDeath();
   }
 
-  function request(message: Request): Promise<number> {
+  type Settling = Exclude<Request, { type: "surface" }>;
+
+  function request(message: Settling): Promise<number> {
     return settle(message).then((settled) => settled.result);
   }
 
-  function settle(message: Request): Promise<Settled> {
+  function settle(message: Settling): Promise<Settled> {
     if (!worker) return Promise.reject(death!);
     return new Promise((resolve, reject) => {
       pending.set(message.id, { resolve, reject });
@@ -180,6 +187,7 @@ export async function createWorkerVM(
           }
           sent.delete(data.id);
           if (timed.delete(data.id)) clock?.interpretSettled();
+          settled(data.committed);
           if ("error" in data) job?.reject(new Error(data.error));
           else job?.resolve({ result: data.result, detail: data.detail });
           break;
@@ -308,8 +316,50 @@ export async function createWorkerVM(
         }
       : undefined;
 
+  // Drawing: a Canvas hands its surface to this worker, where the program's
+  // Painter draws on it (sdk/platform/drawing/canvaskit-surface.ts).
+  const surfaceEvents = new Map<number, DrawingSurfaceEvents>();
+  let nextSurface = 0;
+  const post = (message: Request) => {
+    try {
+      worker?.postMessage(message);
+    } catch (error) {
+      die(new Error(errorMessage(error)));
+    }
+  };
+  const drawing: DrawingThread = {
+    attach(transfer, size, appearance, events) {
+      const surface = ++nextSurface;
+      surfaceEvents.set(surface, events);
+      if (worker)
+        postCanvasToWorker(worker, transfer, {
+          type: "surface",
+          op: "attach",
+          surface,
+          size,
+          appearance,
+          root: SITE_ROOT,
+        });
+      return surface;
+    },
+    resize: (surface, size) => post({ type: "surface", op: "resize", surface, size }),
+    appearance: (surface, appearance) =>
+      post({ type: "surface", op: "appearance", surface, appearance }),
+    detach(surface) {
+      surfaceEvents.delete(surface);
+      post({ type: "surface", op: "detach", surface });
+    },
+  };
+  /** A request finished: its frames reached their surfaces, and every
+   *  canvas waiting on a frame hears that the worker is free again. */
+  const settled = (committed: readonly number[] | undefined) => {
+    for (const id of committed ?? []) surfaceEvents.get(id)?.committed();
+    for (const events of surfaceEvents.values()) events.idle();
+  };
+
   const vm: WrenEngine = {
     id: nextVMId--,
+    drawing,
     interpret: (source, opts) => {
       if (opts?.debug && !debug) return Promise.reject(new Error("wren: VM has no debugger"));
       const id = nextRequest++;
@@ -347,6 +397,7 @@ export async function createWorkerVM(
       id: nextRequest++,
       bootstrap,
       modules: { ...modules },
+      local: true,
       ...(control ? { control } : {}),
       ...(mailbox ? { mailbox } : {}),
       ...(debug

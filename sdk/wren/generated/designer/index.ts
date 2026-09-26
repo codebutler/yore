@@ -3,6 +3,7 @@
 
 import type { DesignerControl } from "../../bindings/designer.ts";
 import { ButtonDesign } from "./Button.ts";
+import { CanvasDesign } from "./Canvas.ts";
 import { CheckboxDesign } from "./Checkbox.ts";
 import { ColumnDesign } from "./Column.ts";
 import { ComboBoxDesign } from "./ComboBox.ts";
@@ -25,6 +26,7 @@ import { TextAreaDesign } from "./TextArea.ts";
 /** Every control a designer places, by widget name. */
 export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ButtonDesign,
+  CanvasDesign,
   CheckboxDesign,
   ColumnDesign,
   ComboBoxDesign,

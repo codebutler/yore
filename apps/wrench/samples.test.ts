@@ -42,6 +42,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "analog-clock.wrench",
     "beat-box.wrench",
     "bill-splitter.wrench",
+    "bouncing-shapes.wrench",
     "countdown.wrench",
     "drag-and-drop.wrench",
     "glyph-finder.wrench",

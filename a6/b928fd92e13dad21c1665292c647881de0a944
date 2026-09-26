@@ -1,0 +1,28 @@
+blog/2026-09-26-one-reference-two-languages.md
+  s_5d0351421f92d6::t_f0160867d09a48 1-39,41-85,91-93,99-140,142-191
+  s_5d0351421f92d6::t_cf6be19fc7f1da 86-90,94-98
+  s_5d0351421f92d6::t_2c3a8351c06a97 40,141
+apps/help/view.ts
+  s_5d0351421f92d6::t_80d3b95af2dedb 191-193
+scripts/help-reference.ts
+  s_5d0351421f92d6::t_80d3b95af2dedb 150-151,877-878,939-946
+  s_5d0351421f92d6::t_2910600aa52023 947-948
+apps/help/store.ts
+  s_5d0351421f92d6::t_80d3b95af2dedb 205-206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a6b928fd92e13dad21c1665292c647881de0a944",
+  "prompts": {},
+  "sessions": {
+    "s_5d0351421f92d6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97599108-d695-4d12-93c6-862fe4987d0f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

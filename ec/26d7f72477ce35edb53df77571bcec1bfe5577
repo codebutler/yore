@@ -1,0 +1,19 @@
+sdk/platform/code-editor-vendor.ts
+  s_d9215f47182ea9::t_65a3139517700d 317-324,330-334
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ec26d7f72477ce35edb53df77571bcec1bfe5577",
+  "prompts": {},
+  "sessions": {
+    "s_d9215f47182ea9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df642ce6-6f22-4be6-8c8d-611c3d53133a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

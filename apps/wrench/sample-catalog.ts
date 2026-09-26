@@ -118,4 +118,10 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "A drum machine: Audio.tone on the audio clock, a spectrum scope.",
     icon: "music",
   },
+  {
+    file: "chat-room.wrench",
+    title: "Chat Room",
+    description: "A YoreNet chat room: Rooms.join, a channel, who comes and goes.",
+    icon: "users",
+  },
 ];

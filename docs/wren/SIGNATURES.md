@@ -1478,6 +1478,57 @@ A server's reply: its status and headers, and a body read once as text, JSON or 
 - `json()` → `net/http.HttpResponse.json` — `json() → any`. The body parsed as JSON: a Map, List, String, Num, Bool or null.
 - `bytes()` → `net/http.HttpResponse.bytes` — `bytes() → bytes`. The body's raw bytes (an image, an archive).
 
+## Rooms (service, import "net/rooms")
+
+Rooms on YoreNet: join one by name, and talk to the peers in it on named channels.
+
+- `static join(_)` → `net/rooms.Rooms.join` — `join(name: string) → Room`. Joins the room called `name`, coming online first when the desktop is not.
+- `static join(_,_)` → `net/rooms.Rooms.join` — `join(name: string, options: {app: string?, password: string?}?) → Room`. Joins the room called `name`, coming online first when the desktop is not.
+
+## Room (class, import "net/rooms")
+
+A room this program is in: its peers, its channels, and when peers come and go.
+
+- `name` → `net/rooms.Room.name` — `name: string (read-only)`. The room's name.
+- `peerId` → `net/rooms.Room.peerId` — `peerId: string (read-only)`. This program's own peer id: what the others see as `from`, and a `to` that comes back here.
+- `joined` → `net/rooms.Room.joined` — `joined: bool (read-only)`. Whether this program is still in the room.
+- `peers()` → `net/rooms.Room.peers` — `peers() → List<string>`. The peers in the room now, by peer id (not counting this program).
+- `channel(_)` → `net/rooms.Room.channel` — `channel(name: string) → RoomChannel`. The channel called `name` (at most 12 bytes): the same one each time it is asked for.
+- `leave()` → `net/rooms.Room.leave` — `leave()`. Leaves the room; its channels send nothing after.
+- `onJoin(_)` → `net/rooms.Room.onJoin` — `onJoin(fn: Fn(e))`. A peer came into the room (peers already in it when the handler is given count too).
+- `onLeave(_)` → `net/rooms.Room.onLeave` — `onLeave(fn: Fn(e))`. A peer left the room.
+
+## RoomChannel (class, import "net/rooms")
+
+One kind of message in a room: send on it, and hear what arrives on it.
+
+- `name` → `net/rooms.RoomChannel.name` — `name: string (read-only)`. Its name.
+- `send(_)` → `net/rooms.RoomChannel.send` — `send(data: any)`. Sends `data` to every peer in the room, or to the one peer `to` names.
+- `send(_,_)` → `net/rooms.RoomChannel.send` — `send(data: any, to: string?)`. Sends `data` to every peer in the room, or to the one peer `to` names.
+- `onMessage(_)` → `net/rooms.RoomChannel.onMessage` — `onMessage(fn: Fn(e))`. A message arrived on the channel.
+
+## RoomMessage (value, import "net/rooms")
+
+A message a peer sent on a channel.
+
+- `from` — `from: string`. Who sent it: a peer id, or `room.peerId` for a message sent to yourself.
+- `data` — `data: any`. What they sent.
+- `source` — `source: RoomChannel?`. The object the event happened to: the one whose handler or block it is.
+
+## RoomJoinEvent (value, import "net/rooms")
+
+What a Room's Join event carries.
+
+- `peer` — `peer: string`. A peer came into the room (peers already in it when the handler is given count too).
+- `source` — `source: Room?`. The object the event happened to: the one whose handler or block it is.
+
+## RoomLeaveEvent (value, import "net/rooms")
+
+What a Room's Leave event carries.
+
+- `peer` — `peer: string`. A peer left the room.
+- `source` — `source: Room?`. The object the event happened to: the one whose handler or block it is.
+
 ## Color (value, import "std/color")
 
 A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair that differs in light and dark mode.

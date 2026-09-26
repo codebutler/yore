@@ -53,6 +53,7 @@ import {
 } from "../../sdk/system/identity/internal/keys.ts";
 import { bytesToHex, hexToBytes } from "../../sdk/std/hex.ts";
 import { Http } from "../../sdk/wren/generated/net/http/Http.ts";
+import { createTestRoomHub } from "../../sdk/wren/runtime/test-rooms.ts";
 import { Archive } from "../../sdk/wren/generated/lib/archive/Archive.ts";
 import { ArchiveReader } from "../../sdk/wren/generated/lib/archive/ArchiveReader.ts";
 import { HttpResponse } from "../../sdk/wren/generated/net/http/HttpResponse.ts";
@@ -691,7 +692,21 @@ function fakeDesktop() {
 
   return {
     hosts: {
-      bindings: [vfs, board, dialog, prefs, identity, notify, app, http, archive, audio, speech],
+      bindings: [
+        vfs,
+        board,
+        dialog,
+        prefs,
+        identity,
+        notify,
+        app,
+        http,
+        archive,
+        audio,
+        speech,
+        // A YoreNet with this desktop alone on it.
+        createTestRoomHub().peer("me"),
+      ],
     },
   };
 }

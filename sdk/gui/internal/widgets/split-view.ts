@@ -1,6 +1,6 @@
 // Retained SplitView widget (#950).
 
-import type { ThemeColor } from "../../../platform/renderer/types.ts";
+import type { Color } from "../../../std/color.ts";
 import {
   readPersistentValue,
   writePersistentValue,
@@ -27,8 +27,8 @@ export interface SplitViewOptions {
    *  its own divider. Ignored when `defaultPx` is given. */
   readonly slotPx?: number;
   readonly dividerPx?: number;
-  readonly dividerColor?: ThemeColor;
-  readonly dividerHoverColor?: ThemeColor;
+  readonly dividerColor?: Color;
+  readonly dividerHoverColor?: Color;
   readonly fixedPane?: "a" | "b";
 }
 

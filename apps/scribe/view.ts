@@ -38,7 +38,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import type { ThemeColor } from "../../sdk/platform/renderer/types.ts";
+import type { Color } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   DICT_MIN_PX,
@@ -875,7 +875,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   };
 }
 
-function statusColor(state: "running" | "error" | null): ThemeColor {
+function statusColor(state: "running" | "error" | null): Color {
   if (state === "running") return accent(1);
   if (state === "error") return warn(1);
   return fg(0.5);

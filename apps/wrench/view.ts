@@ -92,7 +92,7 @@ import { openContextMenu, openMenu, type MenuItem } from "../../sdk/gui/menu.ts"
 import { formatShortcut, mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { FORMAT_COMMANDS, FORMAT_GROUP_LABELS, type FormatGroup } from "./format.ts";
 import { snapStep, type WrenchSettings } from "./settings.ts";
-import { colorPaintOf } from "../../sdk/wren/runtime/controls/appearance.ts";
+import { colorOf } from "../../sdk/wren/runtime/controls/appearance.ts";
 import {
   CONTROL_TYPES,
   controlType,
@@ -1171,7 +1171,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const color = form.doc.get().form.backColor;
       // A file can carry text that is not a colour. Paint the theme instead of
       // throwing out of this effect, which would leave the artboard blank.
-      surface.bg(colorPaintOf(color) ?? bgWindow());
+      surface.bg(colorOf(color) ?? bgWindow());
     });
 
     // The form wears the window frame it will run in — the system's own

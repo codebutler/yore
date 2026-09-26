@@ -1,3 +1,4 @@
+import { Color } from "../../../std/color.ts";
 import { Checkbox } from "../widgets/checkbox.ts";
 import { Column } from "../widgets/column.ts";
 
@@ -7,7 +8,7 @@ export function checkboxFixture() {
     .h(48)
     .gap(6)
     .items("start")
-    .bg({ rgb: [255, 255, 255], opacity: 1 })
+    .bg(Color.rgb(255, 255, 255))
     .paint({
       typography: {
         family: "ui",

@@ -3,26 +3,22 @@
 
 import { ctor, defineClass, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { ThemeColor } from "./ThemeColor.ts";
+import { Color } from "../../std/color/Color.ts";
 
 export const Style = defineClass("Style", {
   module: "gui/toolkit",
   wire: "gui/toolkit.Style",
   description:
     "How a widget looks in one of its states: a background, a colour, a border, an outline, a weight… Build one and give it to the state: `hover(style)`, `active(style)`, `selectedStyle(style)`, `focusStyle(style)`. Only what it sets changes; the rest stays the widget's own.",
-  docs: '```wren\nimport "gui/toolkit" for Button, Style\nvar go = Button.new("Go").hover(Style.new().weight("bold").underline())\nSystem.print(go.text) //> Go\n```',
+  docs: '```wren\nimport "gui/toolkit" for Button, Style\nimport "std/color" for Color\nvar go = Button.new("Go").hover(Style.new().bg(Color.accent.withOpacity(0.12)).underline())\nSystem.print(go.text) //> Go\n```',
   constructors: {
     new: ctor({}, "Makes an empty style: it changes nothing until you set something.", {
       host: true,
     }),
   },
   methods: {
-    bg: method({ value: t.value(ThemeColor) }, t.void, "Sets the background colour.", {
-      fluent: true,
-    }),
-    color: method({ value: t.value(ThemeColor) }, t.void, "Sets the text colour.", {
-      fluent: true,
-    }),
+    bg: method({ value: t.value(Color) }, t.void, "Sets the background colour.", { fluent: true }),
+    color: method({ value: t.value(Color) }, t.void, "Sets the text colour.", { fluent: true }),
     opacity: method(
       { value: t.num },
       t.void,
@@ -37,7 +33,7 @@ export const Style = defineClass("Style", {
     ),
     border: method(
       {
-        color: t.value(ThemeColor),
+        color: t.value(Color),
         width: t.optional(t.num),
         pattern: t.optional(t.enum(["solid", "dotted", "dashed"])),
       },
@@ -47,7 +43,7 @@ export const Style = defineClass("Style", {
     ),
     borderBottom: method(
       {
-        color: t.value(ThemeColor),
+        color: t.value(Color),
         width: t.optional(t.num),
         pattern: t.optional(t.enum(["solid", "dotted", "dashed"])),
       },
@@ -57,7 +53,7 @@ export const Style = defineClass("Style", {
     ),
     outline: method(
       {
-        color: t.value(ThemeColor),
+        color: t.value(Color),
         width: t.optional(t.num),
         offset: t.optional(t.num),
         pattern: t.optional(t.enum(["solid", "dotted", "dashed"])),
@@ -68,7 +64,7 @@ export const Style = defineClass("Style", {
     ),
     shadow: method(
       {
-        color: t.value(ThemeColor),
+        color: t.value(Color),
         offsetX: t.optional(t.num),
         offsetY: t.optional(t.num),
         blur: t.optional(t.num),
@@ -79,7 +75,7 @@ export const Style = defineClass("Style", {
       { fluent: true },
     ),
     underline: method(
-      { color: t.optional(t.value(ThemeColor)) },
+      { color: t.optional(t.value(Color)) },
       t.void,
       "Underlines the text (in `color`, or the text's own).",
       { fluent: true },

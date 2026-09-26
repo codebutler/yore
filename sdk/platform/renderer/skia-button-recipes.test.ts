@@ -1,3 +1,4 @@
+import { colorPaint } from "../../gui/toolkit.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -127,7 +128,7 @@ test("Tool transient press, semantic press, and authored states retain distinct 
   const label = new ToolButton("Tool");
   const iconTool = new ToolButton().icon("play");
   const selected = new ToolButton("Selected").paint({
-    states: { selected: { background: rgbColor(9, 8, 7) } },
+    states: { selected: { background: colorPaint(rgbColor(9, 8, 7)) } },
   });
   const host = fixture([label, iconTool, selected]);
   try {
@@ -170,7 +171,7 @@ test("Tool transient press, semantic press, and authored states retain distinct 
 
     selected.enabled(false).semantics({ selected: true });
     selected.flush();
-    expect(host.style(selected).paint.background).toEqual(rgbColor(9, 8, 7));
+    expect(host.style(selected).paint.background).toEqual(colorPaint(rgbColor(9, 8, 7)));
   } finally {
     host.dispose();
   }
@@ -186,24 +187,24 @@ test("disabled Tool direct-icon projection follows exact attached nonempty immed
     expect(host.style(direct).paint.background).toEqual({ token: "button" });
     expect(host.style(nested).paint.background).toEqual({ token: "button" });
     nested.bg(rgbColor(1, 2, 3)).flush();
-    expect(host.style(nested).paint.background).toEqual(rgbColor(1, 2, 3));
+    expect(host.style(nested).paint.background).toEqual(colorPaint(rgbColor(1, 2, 3)));
 
     direct.bg(rgbColor(4, 5, 6)).flush();
     expect(host.style(direct).paint.background).toEqual({ token: "button" });
     icon.name("").flush();
-    expect(host.style(direct).paint.background).toEqual(rgbColor(4, 5, 6));
+    expect(host.style(direct).paint.background).toEqual(colorPaint(rgbColor(4, 5, 6)));
     icon.name("play").flush();
     expect(host.style(direct).paint.background).toEqual({ token: "button" });
     direct.remove(icon);
     direct.flush();
-    expect(host.style(direct).paint.background).toEqual(rgbColor(4, 5, 6));
+    expect(host.style(direct).paint.background).toEqual(colorPaint(rgbColor(4, 5, 6)));
     direct.insert(icon, 0);
     direct.flush();
     expect(host.style(direct).paint.background).toEqual({ token: "button" });
 
-    direct.paint({ states: { selected: { background: rgbColor(7, 8, 9) } } });
+    direct.paint({ states: { selected: { background: colorPaint(rgbColor(7, 8, 9)) } } });
     direct.semantics({ selected: true }).flush();
-    expect(host.style(direct).paint.background).toEqual(rgbColor(7, 8, 9));
+    expect(host.style(direct).paint.background).toEqual(colorPaint(rgbColor(7, 8, 9)));
   } finally {
     host.dispose();
   }

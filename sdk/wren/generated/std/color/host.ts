@@ -35,6 +35,7 @@ export const bindings: readonly ServiceBinding[] = [
       warning: () => M.Color.warning,
       danger: () => M.Color.danger,
       share: () => M.Color.share,
+      transparent: () => M.Color.transparent,
       black: () => M.Color.black,
       white: () => M.Color.white,
       gray: () => M.Color.gray,
@@ -53,6 +54,7 @@ export const bindings: readonly ServiceBinding[] = [
       orange: () => M.Color.orange,
     },
     methods: {
+      withOpacity: (a, _c) => revive(M.Color, a.self).withOpacity(a.opacity),
       hexIn: (a, _c) => {
         const r = revive(M.Color, a.self).hexIn(a.mode);
         return nul(r);

@@ -18,7 +18,6 @@ import { Font as T_Font } from "../../../../std/font.ts";
 import type { AxisSizing as U_AxisSizing } from "../../../../gui/sizing.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
 import type { SelectEntry as U_SelectEntry } from "../../../../gui/internal/widgets/select-types.ts";
-import type { ThemeColor as U_ThemeColor } from "../../../../platform/renderer/types.ts";
 import { membersWidgetNode } from "../widget-kernel/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
@@ -345,16 +344,16 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.rounded(a.value);
       },
       border: (a, _c) => {
-        o.border(variant<U_ThemeColor>(compact(a.color)), opt(a.width), opt(a.pattern));
+        o.border(revive(T_Color, a.color), opt(a.width), opt(a.pattern));
       },
       noBorder: (_a, _c) => {
         o.noBorder();
       },
       color: (a, _c) => {
-        o.color(variant<U_ThemeColor>(compact(a.value)));
+        o.color(revive(T_Color, a.value));
       },
       bg: (a, _c) => {
-        o.bg(variant<U_ThemeColor>(compact(a.value)));
+        o.bg(revive(T_Color, a.value));
       },
       opacity: (a, _c) => {
         o.opacity(a.value);
@@ -436,7 +435,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.strike();
       },
       underline: (a, _c) => {
-        o.underline(a.color == null ? undefined : variant<U_ThemeColor>(compact(a.color)));
+        o.underline(a.color == null ? undefined : revive(T_Color, a.color));
       },
       italic: (_a, _c) => {
         o.italic();
@@ -1390,10 +1389,10 @@ export const membersStyle = (o: M.Style): ClassImpl<typeof D.Style> => {
     props: {},
     methods: {
       bg: (a, _c) => {
-        o.bg(variant<U_ThemeColor>(compact(a.value)));
+        o.bg(revive(T_Color, a.value));
       },
       color: (a, _c) => {
-        o.color(variant<U_ThemeColor>(compact(a.value)));
+        o.color(revive(T_Color, a.value));
       },
       opacity: (a, _c) => {
         o.opacity(a.value);
@@ -1402,22 +1401,17 @@ export const membersStyle = (o: M.Style): ClassImpl<typeof D.Style> => {
         o.weight(a.value);
       },
       border: (a, _c) => {
-        o.border(variant<U_ThemeColor>(compact(a.color)), opt(a.width), opt(a.pattern));
+        o.border(revive(T_Color, a.color), opt(a.width), opt(a.pattern));
       },
       borderBottom: (a, _c) => {
-        o.borderBottom(variant<U_ThemeColor>(compact(a.color)), opt(a.width), opt(a.pattern));
+        o.borderBottom(revive(T_Color, a.color), opt(a.width), opt(a.pattern));
       },
       outline: (a, _c) => {
-        o.outline(
-          variant<U_ThemeColor>(compact(a.color)),
-          opt(a.width),
-          opt(a.offset),
-          opt(a.pattern),
-        );
+        o.outline(revive(T_Color, a.color), opt(a.width), opt(a.offset), opt(a.pattern));
       },
       shadow: (a, _c) => {
         o.shadow(
-          variant<U_ThemeColor>(compact(a.color)),
+          revive(T_Color, a.color),
           opt(a.offsetX),
           opt(a.offsetY),
           opt(a.blur),
@@ -1425,7 +1419,7 @@ export const membersStyle = (o: M.Style): ClassImpl<typeof D.Style> => {
         );
       },
       underline: (a, _c) => {
-        o.underline(a.color == null ? undefined : variant<U_ThemeColor>(compact(a.color)));
+        o.underline(a.color == null ? undefined : revive(T_Color, a.color));
       },
       cursor: (a, _c) => {
         o.cursor(a.value);

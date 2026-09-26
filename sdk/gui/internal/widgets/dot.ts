@@ -1,6 +1,6 @@
 // Retained Dot widget (#950).
 
-import type { ThemeColor } from "../../../platform/renderer/types.ts";
+import type { Color } from "../../../std/color.ts";
 import { computed, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 
@@ -13,15 +13,15 @@ export class Dot extends Box {
       .rounded(size / 2);
   }
 
-  bindColor(value: ReadSignal<ThemeColor>): this {
+  bindColor(value: ReadSignal<Color>): this {
     return this.bindBackground(value);
   }
 
-  ring(color: ThemeColor): this {
+  ring(color: Color): this {
     return this.shadow(color, 0, 0, 0, 1, true);
   }
 
-  bindRing(value: ReadSignal<ThemeColor>): this {
+  bindRing(value: ReadSignal<Color>): this {
     return this.bindShadows(
       computed(() => [
         {
@@ -36,7 +36,7 @@ export class Dot extends Box {
     );
   }
 
-  glow(blurColor: ThemeColor, ringColor = blurColor): this {
+  glow(blurColor: Color, ringColor = blurColor): this {
     return this.shadows([
       { offsetX: 0, offsetY: 0, blur: 6, spread: 0, color: blurColor },
       { offsetX: 0, offsetY: 0, blur: 0, spread: 2, color: ringColor },

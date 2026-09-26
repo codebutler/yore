@@ -16,8 +16,8 @@ export function floatFlowFixture() {
     .flow()
     .w(300)
     .p(10)
-    .bg({ token: "window" })
-    .color({ token: "foreground", opacity: 1 })
+    .bg(Color.window)
+    .color(Color.foreground)
     .size(14)
     .lineHeight(1.4);
   // Two floats in one right column (a flag over a map).
@@ -28,8 +28,8 @@ export function floatFlowFixture() {
     .mL(10)
     .mB(8)
     .floatSide("right")
-    .child(new Box().w(90).h(60).bg({ token: "accent", opacity: 0.6 }))
-    .child(new Box().w(90).h(50).bg({ token: "success", opacity: 0.6 }));
+    .child(new Box().w(90).h(60).bg(Color.accent.withOpacity(0.6)))
+    .child(new Box().w(90).h(50).bg(Color.success.withOpacity(0.6)));
   const first = new Paragraph()
     .text([
       "Beside the float ",
@@ -39,7 +39,7 @@ export function floatFlowFixture() {
       ` to the full width once the float ends. ${WORDS}`,
     ])
     .mB(8);
-  const rule = new Box().flexCol().h(0).borderTop({ token: "foreground", opacity: 0.4 }).mB(8);
+  const rule = new Box().flexCol().h(0).borderTop(Color.foreground.withOpacity(0.4)).mB(8);
   const second = new Paragraph().text(WORDS);
   // A later float that clears the first run and stacks under it.
   const seal = new Box()
@@ -47,7 +47,7 @@ export function floatFlowFixture() {
     .h(40)
     .mL(10)
     .mB(8)
-    .bg({ token: "danger", opacity: 0.6 })
+    .bg(Color.danger.withOpacity(0.6))
     .floatSide("right")
     .clearFloats("right");
   const third = new Paragraph().text(WORDS);

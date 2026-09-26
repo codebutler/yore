@@ -22,8 +22,9 @@
 // box: the text beside them wraps around them and runs the full width below
 // them, as a browser float does, in both renderers.
 
+import { Color } from "../../../std/color.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
-import type { Length, ThemeColor } from "../../../platform/renderer/types.ts";
+import type { Length } from "../../../platform/renderer/types.ts";
 import type { Block, ListItem, StyledDocument } from "../../styled-document.ts";
 import { run, type Run, type RunFont } from "../../styled-text.ts";
 import { Box } from "./box.ts";
@@ -54,7 +55,7 @@ export interface DocumentLook {
   /** Paragraphs' line height; null keeps the document's. */
   readonly textLineHeight: number | null;
   /** The text colour; null keeps the host's. */
-  readonly color: ThemeColor | null;
+  readonly color: Color | null;
   /** Letter spacing in em; null keeps the host's. */
   readonly tracking: number | null;
   /** The widest the whole document gets, padding included; null for the
@@ -65,7 +66,7 @@ export interface DocumentLook {
   readonly padX: number;
   readonly padY: number;
   readonly headingFont: RunFont | null;
-  readonly headingColor: ThemeColor | null;
+  readonly headingColor: Color | null;
   /** h1…h6 sizes. */
   readonly headingSizes: readonly [number, number, number, number, number, number];
   /** Heading letter spacing in em; null keeps the body's. */
@@ -95,7 +96,7 @@ export const DOCUMENT_LOOK: DocumentLook = {
   size: 16,
   lineHeight: 1.55,
   textLineHeight: null,
-  color: { token: "foreground", opacity: 1 },
+  color: Color.foreground,
   tracking: 0,
   // 680px of text inside 40px of padding each side.
   maxWidth: 760,
@@ -103,7 +104,7 @@ export const DOCUMENT_LOOK: DocumentLook = {
   padX: 40,
   padY: 32,
   headingFont: "workbench",
-  headingColor: { token: "accent", opacity: 1 },
+  headingColor: Color.accent,
   headingSizes: [28, 22, 18, 16, 14, 13],
   headingTracking: 0.04,
   headingGap: [16, 12],

@@ -1,3 +1,4 @@
+import { Color } from "../../std/color.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
@@ -34,8 +35,8 @@ function fixture(red: number) {
   const root = new Window({
     frame: { name: `paper-${red}`, noTitlebar: true, noResize: true, width: 40, height: 40 },
   });
-  const marker = new Box().w(20).h(20).bg({ token: "accent", opacity: 1 });
-  const baseMarker = new Box().w(20).h(20).bg({ token: "danger", opacity: 1 });
+  const marker = new Box().w(20).h(20).bg(Color.accent);
+  const baseMarker = new Box().w(20).h(20).bg(Color.danger);
   root.children([marker, baseMarker]);
   root.setPaperAppearance(appearance(red));
   let base = themePalette("light");

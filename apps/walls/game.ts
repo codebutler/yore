@@ -11,7 +11,7 @@
 
 import type { ToyHost, CreateGameOpts } from "../../sdk/lib/toy-shell/internal/types.ts";
 import type { KeySample, PointerSample } from "../../sdk/platform/input.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 
 const CELL = 10;
 const BALL_R = 6;
@@ -426,7 +426,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
       type: "rectangle",
       origin: [0, 0],
       size: [W, H],
-      fill: dark ? rgbColor(0, 0, 0, 0) : rgbColor(255, 255, 255, 0),
+      fill: colorPaint(dark ? rgbColor(0, 0, 0, 0) : rgbColor(255, 255, 255, 0)),
     });
 
     for (let r = 0; r < rows; r++) {
@@ -440,7 +440,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
             type: "rectangle",
             origin: [runStart * CELL, r * CELL],
             size: [(c - runStart) * CELL, CELL],
-            fill: capturedFill,
+            fill: colorPaint(capturedFill),
           });
           runStart = -1;
         }
@@ -450,7 +450,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
           type: "rectangle",
           origin: [runStart * CELL, r * CELL],
           size: [(cols - runStart) * CELL, CELL],
-          fill: capturedFill,
+          fill: colorPaint(capturedFill),
         });
     }
 
@@ -465,7 +465,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
             type: "rectangle",
             origin: [runStart * CELL, r * CELL],
             size: [(c - runStart) * CELL, CELL],
-            fill: accent,
+            fill: colorPaint(accent),
           });
           runStart = -1;
         }
@@ -475,7 +475,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
           type: "rectangle",
           origin: [runStart * CELL, r * CELL],
           size: [(cols - runStart) * CELL, CELL],
-          fill: accent,
+          fill: colorPaint(accent),
         });
     }
 
@@ -485,14 +485,14 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
         type: "rectangle",
         origin: [wr.left, wr.top],
         size: [wr.right - wr.left, wr.bottom - wr.top],
-        fill: accentDim,
+        fill: colorPaint(accentDim),
       });
       if (!game.wall.end1Locked) {
         primitives.push({
           type: "rectangle",
           origin: [wr.left, wr.top],
           size: [CELL, CELL],
-          fill: accent,
+          fill: colorPaint(accent),
         });
       }
       if (!game.wall.end2Locked) {
@@ -503,13 +503,18 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
             game.wall.dir === "v" ? wr.bottom - CELL : wr.top,
           ],
           size: [CELL, CELL],
-          fill: accent,
+          fill: colorPaint(accent),
         });
       }
     }
 
     for (const b of game.balls) {
-      primitives.push({ type: "circle", center: [b.x, b.y], radius: BALL_R, fill: accent });
+      primitives.push({
+        type: "circle",
+        center: [b.x, b.y],
+        radius: BALL_R,
+        fill: colorPaint(accent),
+      });
     }
 
     if (game.phase === "play" && !game.wall) {
@@ -518,7 +523,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
           type: "line",
           from: [mouseX, mouseY - 14],
           to: [mouseX, mouseY + 14],
-          color: accentDim,
+          color: colorPaint(accentDim),
           width: 2,
         });
       } else {
@@ -526,7 +531,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
           type: "line",
           from: [mouseX - 14, mouseY],
           to: [mouseX + 14, mouseY],
-          color: accentDim,
+          color: colorPaint(accentDim),
           width: 2,
         });
       }
@@ -543,14 +548,14 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
         type: "rectangle",
         origin: [20, 20],
         size: [460, 36],
-        fill: panelBg,
-        stroke: panelBorder,
+        fill: colorPaint(panelBg),
+        stroke: colorPaint(panelBorder),
       });
       primitives.push({
         type: "text",
         at: [32, 38],
         text: hudText,
-        color: text,
+        color: colorPaint(text),
         size: 20,
         family: "display",
         align: "left",
@@ -563,13 +568,13 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
         type: "rectangle",
         origin: [0, 0],
         size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
+        fill: colorPaint(dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55)),
       });
       primitives.push({
         type: "text",
         at: [W / 2, H / 2 - 30],
         text: "GAME OVER",
-        color: text,
+        color: colorPaint(text),
         size: 64,
         family: "display",
         align: "center",
@@ -578,7 +583,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
         type: "text",
         at: [W / 2, H / 2 + 16],
         text: "Score: " + game.score,
-        color: text,
+        color: colorPaint(text),
         size: 28,
         family: "display",
         align: "center",
@@ -587,7 +592,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
         type: "text",
         at: [W / 2, H / 2 + 56],
         text: "Click to restart  ·  ESC to quit",
-        color: text,
+        color: colorPaint(text),
         size: 20,
         family: "display",
         align: "center",
@@ -597,13 +602,13 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
         type: "rectangle",
         origin: [0, 0],
         size: [W, H],
-        fill: dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55),
+        fill: colorPaint(dark ? rgbColor(0, 0, 0, 0.55) : rgbColor(255, 255, 255, 0.55)),
       });
       primitives.push({
         type: "text",
         at: [W / 2, H / 2 - 30],
         text: "LEVEL " + game.level + " CLEARED",
-        color: text,
+        color: colorPaint(text),
         size: 64,
         family: "display",
         align: "center",
@@ -612,7 +617,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
         type: "text",
         at: [W / 2, H / 2 + 16],
         text: Math.floor(game.coverage * 100) + "% captured  ·  Score " + game.score,
-        color: text,
+        color: colorPaint(text),
         size: 28,
         family: "display",
         align: "center",
@@ -621,7 +626,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}) {
         type: "text",
         at: [W / 2, H / 2 + 56],
         text: "Click for next level  ·  ESC to quit",
-        color: text,
+        color: colorPaint(text),
         size: 20,
         family: "display",
         align: "center",

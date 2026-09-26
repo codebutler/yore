@@ -1,6 +1,6 @@
 // Retained ListDetail widget (#950).
 
-import type { ThemeColor } from "../../../platform/renderer/types.ts";
+import type { Color } from "../../../std/color.ts";
 import { Box } from "./box.ts";
 import { SplitView, type SplitViewOptions } from "./split-view.ts";
 import { Widget } from "./widget.ts";
@@ -11,7 +11,7 @@ export interface ListDetailOptions extends SplitViewOptions {
   /** Tint the detail pane. Untinted by default — every caller was porting a
    *  classic detail pane that painted no background of its own, so the tint
    *  is opt-in rather than something to switch off. */
-  readonly detailBg?: ThemeColor;
+  readonly detailBg?: Color;
 }
 
 export type ListDetailOpts = ListDetailOptions;

@@ -19,7 +19,6 @@ import { Rect } from "./Rect.ts";
 import { RightClickSample } from "./RightClickSample.ts";
 import { Run } from "../styled-text/Run.ts";
 import { Style } from "./Style.ts";
-import { ThemeColor } from "./ThemeColor.ts";
 import { WidgetBlurEvent } from "./WidgetBlurEvent.ts";
 import { WidgetFocusChangeEvent } from "./WidgetFocusChangeEvent.ts";
 import { WidgetFocusEvent } from "./WidgetFocusEvent.ts";
@@ -522,7 +521,7 @@ export const Widget = defineClass("Widget", {
     ),
     border: method(
       {
-        color: t.value(ThemeColor),
+        color: t.value(Color),
         width: t.optional(t.num),
         pattern: t.optional(t.enum(["solid", "dotted", "dashed"])),
       },
@@ -531,10 +530,10 @@ export const Widget = defineClass("Widget", {
       { fluent: true },
     ),
     noBorder: method({}, t.void, "Removes the widget's border.", { fluent: true }),
-    color: method({ value: t.value(ThemeColor) }, t.void, "Sets the colour of the widget's text.", {
+    color: method({ value: t.value(Color) }, t.void, "Sets the colour of the widget's text.", {
       fluent: true,
     }),
-    bg: method({ value: t.value(ThemeColor) }, t.void, "Sets the widget's background colour.", {
+    bg: method({ value: t.value(Color) }, t.void, "Sets the widget's background colour.", {
       fluent: true,
     }),
     opacity: method(
@@ -709,7 +708,7 @@ export const Widget = defineClass("Widget", {
     ),
     strike: method({}, t.void, "Draws a line through the widget's text.", { fluent: true }),
     underline: method(
-      { color: t.optional(t.value(ThemeColor)) },
+      { color: t.optional(t.value(Color)) },
       t.void,
       "Underlines the widget's text, in a colour if one is given.",
       { fluent: true },

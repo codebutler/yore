@@ -216,6 +216,7 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
       { value: "settings", label: "Settings" },
     ],
     current,
+    { variant: "connected" },
   );
 
   // ── Installed Apps: a scrolling list of launchable Mac software ──

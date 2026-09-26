@@ -216,6 +216,8 @@ const highlightStyle = HighlightStyle.define([
     color: "rgb(var(--c-accent))",
   },
   { tag: tags.variableName, color: "rgb(var(--c-fg))" },
+  // TypeScript's type-like names (PascalCase)
+  { tag: tags.typeName, color: "rgb(var(--c-danger))" },
 ]);
 
 // A CodeMirror theme sheet has no stylesheet URL, so a relative mask
@@ -1000,9 +1002,39 @@ function toCmDiagnostics(state: EditorState, list: readonly CodeEditorDiagnostic
 // Wren source (there's no <?wren or ?> in a .wren file).
 const wrenLang = new LanguageSupport(StreamLanguage.define(wrenStreamParser));
 
+// TypeScript, for showing code (Help's reference): the same small stream
+// tokenizer shape as Wren's — comments, strings, template literals, numbers,
+// keywords and type-like names. The bundle carries lang-javascript only
+// inside lang-html, unexported; a highlighter this size beats re-vendoring.
+const TS_KW =
+  /^(?:import|export|from|as|type|interface|class|extends|implements|const|let|var|function|return|if|else|for|of|in|while|do|switch|case|default|break|continue|new|this|super|async|await|yield|typeof|keyof|instanceof|readonly|static|public|private|protected|abstract|declare|enum|namespace|try|catch|finally|throw|void|null|undefined|true|false|satisfies|infer|is)\b/;
+const tsStreamParser: StreamParser<unknown> = {
+  token(stream: StringStream) {
+    if (stream.match(/^\/\/.*/)) return "comment";
+    if (stream.match(/^\/\*[\s\S]*?(?:\*\/|$)/)) return "comment";
+    if (stream.match(/^"(?:\\.|[^"\\])*(?:"|$)/)) return "string";
+    if (stream.match(/^'(?:\\.|[^'\\])*(?:'|$)/)) return "string";
+    if (stream.match(/^`(?:\\.|[^`\\])*(?:`|$)/)) return "string";
+    if (stream.match(/^\d+(?:\.\d+)?\b/)) return "number";
+    if (stream.match(TS_KW)) return "keyword";
+    if (stream.match(/^[A-Z]\w*/)) return "typeName";
+    if (stream.match(/^[A-Za-z_$][\w$]*/)) return null;
+    stream.next();
+    return null;
+  },
+};
+const tsLang = new LanguageSupport(StreamLanguage.define(tsStreamParser));
+
 // Language keys are file-shaped: 'markdown' for .md pages, 'html' for .html,
-// 'wren' for .wren scripts, 'json' for JSON values (the official grammar).
-const LANGS = { markdown: mdWren, html: htmlWren, wren: wrenLang, json: json() };
+// 'wren' for .wren scripts, 'json' for JSON values (the official grammar),
+// 'typescript' for .ts source.
+const LANGS = {
+  markdown: mdWren,
+  html: htmlWren,
+  wren: wrenLang,
+  json: json(),
+  typescript: tsLang,
+};
 type LangKey = keyof typeof LANGS;
 
 /**

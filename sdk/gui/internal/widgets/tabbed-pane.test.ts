@@ -72,7 +72,14 @@ test("TabbedPane hosts its panes; the strip keeps only its tabs", () => {
   expect(tabs.panes.flexRow().state.layout.mode).toBe("row");
 });
 
-test("TabbedPane defaults to connected tabs; its panes carry the frame", () => {
+test("TabbedPane defaults to the flat strip; its panes are unframed", () => {
+  const current = signal<"a" | "b">("a");
+  const plain = new TabbedPane([{ value: "a", label: "A" }], current);
+  expect(plain.state.paint.recipe).toBe("tabs");
+  expect(plain.panes.state.paint.recipe).toBe("plain");
+});
+
+test("connected TabbedPane is opt-in; its panes carry the frame", () => {
   const current = signal<"a" | "b">("a");
   const connected = new TabbedPane(
     [
@@ -80,6 +87,7 @@ test("TabbedPane defaults to connected tabs; its panes carry the frame", () => {
       { value: "b", label: "B" },
     ],
     current,
+    { variant: "connected" },
   );
   expect(connected.state.paint.recipe).toBe("tabs-connected");
   expect(connected.childNodes.map((tab) => tab.state.paint.recipe)).toEqual([

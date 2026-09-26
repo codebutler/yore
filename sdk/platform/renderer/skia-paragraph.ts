@@ -397,7 +397,7 @@ export class SkiaParagraphText {
     // A band narrower than the longest word would need emergency breaking,
     // which the paragraph refuses; the word overflows into the float instead.
     const floor = this.measure(value, style, undefined, styled).minContentWidth;
-    return wrapSegments(wrap, width, length, (lineWidth, from) => {
+    const segments = wrapSegments(wrap, width, length, (lineWidth, from) => {
       let lines: WrapLine[] = [];
       this.#layout(
         value,
@@ -418,6 +418,11 @@ export class SkiaParagraphText {
       );
       return lines;
     });
+    // Draw and hit tests lay each segment out at the width its lines were
+    // broken at: the floor too, or a long word measures and then throws.
+    return segments.map((segment) =>
+      segment.width < floor ? { ...segment, width: floor } : segment,
+    );
   }
 
   /** The segment a point relative to the paragraph's top-left falls in. */

@@ -312,3 +312,28 @@ test("wrap bands shorten the lines beside a float and free the lines below it", 
     fonts.dispose();
   }
 });
+
+test("a word wider than the room beside a float overflows into it, never throws", () => {
+  const { fonts, text } = makeText();
+  const style = { family: "ui", size: 20, lineHeight: 1 } as const;
+  // A 240px word; the float leaves 100px of a 300px box.
+  const value = `${"w".repeat(30)} and more words after it`;
+  const wrap = [
+    { top: 0, bottom: 40, left: 0, right: 200 },
+    { top: 40, bottom: Infinity, left: 0, right: 0 },
+  ];
+  const surface = kit.MakeSurface(300, 100)!;
+  try {
+    const metrics = text.measure(value, style, 300, null, wrap);
+    expect(metrics.height).toBeGreaterThanOrEqual(40);
+    expect(() =>
+      text.draw(surface.getCanvas(), value, style, 0, 0, 300, kit.WHITE, null, null, wrap),
+    ).not.toThrow();
+    expect(text.wordAt(value, style, 300, null, 200, 10, wrap)).toBe("w".repeat(30));
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    surface.dispose();
+    text.dispose();
+    fonts.dispose();
+  }
+});

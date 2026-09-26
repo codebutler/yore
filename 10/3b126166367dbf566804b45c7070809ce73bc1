@@ -1,0 +1,78 @@
+sdk/platform/renderer/browser-ui-services.ts
+  s_1b081864709a96::t_029011d51b4f93 90-97,158,182-183
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1b081864709a96::t_1987633bb86011 1426-1428
+  s_1b081864709a96::t_0d104c0dc3f7d3 1452-1513,1661
+sdk/gui/internal/menu-shortcut.test.ts
+  s_1b081864709a96::t_af7513a7ccb874 1-34
+sdk/wren/runtime/runtime.ts
+  s_1b081864709a96::t_a3853376615399 75-82,107-109,409-410,412-413,505,611-613,683,763
+  s_1b081864709a96::t_fd1d3618f2a8cc 1046-1050,1053-1056,1058-1067,1384-1398
+  s_1b081864709a96::t_1dd8258e705849 1212-1220,1858,1860
+  s_1b081864709a96::t_22a1f499857d05 182
+  s_1b081864709a96::t_ef815afd9ac9e9 166
+sdk/gui/internal/menu-shortcut.ts
+  s_1b081864709a96::t_d7d8691fd65fa2 1-110
+sdk/wren/generated/gui/toolkit/Menu.ts
+  s_1b081864709a96::t_1987633bb86011 13
+  s_1b081864709a96::t_0d104c0dc3f7d3 1-12,14-118
+sdk/wren/runtime/prelude.ts
+  s_1b081864709a96::t_e9d30a187f0eac 280-283
+  s_1b081864709a96::t_e249b5c33629f9 5-8,20-22,29,31-32,241-242,254,451,715
+sdk/gui/internal/widgets/window.ts
+  s_1b081864709a96::t_1987633bb86011 40-41,253-279
+  s_1b081864709a96::t_7e00e19a7ce36e 280-282
+sdk/wren/generated/gui/toolkit/index.ts
+  s_1b081864709a96::t_0d104c0dc3f7d3 34,81,112,159,162,196,243
+sdk/wren/generated/gui/toolkit/MenuClickEvent.ts
+  s_1b081864709a96::t_0d104c0dc3f7d3 1-13
+sdk/wren/bindings/define.ts
+  s_1b081864709a96::t_63e69c50ac1cdd 736-739
+sdk/wren/runtime/object-model.ts
+  s_1b081864709a96::t_022de22ad97dcf 22
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_1987633bb86011 828-830,840,1860,1862,1879
+  s_1b081864709a96::t_0d104c0dc3f7d3 838-839,841-882,1279-1281
+  s_1b081864709a96::t_7b32abc4428909 1282-1283
+sdk/wren/runtime/run-menus.ts
+  s_1b081864709a96::t_57afce4269b686 1-9,11,15-22,25-43,46-47,66-72
+sdk/wren/runtime/model/index.ts
+  s_1b081864709a96::t_e9d30a187f0eac 7
+sdk/wren/runtime/menu-model.ts
+  s_1b081864709a96::t_e5e2f8ebb929e3 27
+sdk/gui/toolkit.ts
+  s_1b081864709a96::t_e844b41422b2bc 252
+sdk/gui/internal/menu-tree.test.ts
+  s_1b081864709a96::t_07761dc8c335a1 1-110
+sdk/wren/runtime/model/events.ts
+  s_1b081864709a96::t_022de22ad97dcf 1-4,22-23,27,30
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_1b081864709a96::t_1987633bb86011 6,134-140
+  s_1b081864709a96::t_398a73a68fa364 141-142
+sdk/gui/internal/menu-tree.ts
+  s_1b081864709a96::t_45daefc2e8b014 1-2,4-11,13-20,23-165,167-280
+  s_1b081864709a96::t_1987633bb86011 3,12,21-22
+  s_1b081864709a96::t_94238b36dbb03e 166
+sdk/platform/ui-environment.ts
+  s_1b081864709a96::t_029011d51b4f93 40-43
+sdk/wren/runtime/test-run.ts
+  s_1b081864709a96::t_9b3e4ae4eec9ed 51,936,938
+  s_1b081864709a96::t_8316245b5f4a71 54-55,159-160,275-282,356-360,406-412,439,456-457,894-895,899-913,916-935,937,939,943
+  s_1b081864709a96::t_089e0f5610a5e3 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "103b126166367dbf566804b45c7070809ce73bc1",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

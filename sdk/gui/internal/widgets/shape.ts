@@ -23,6 +23,9 @@ export type { ShapeFigure } from "../shape-geom.ts";
  * var dot = Shape.new("circle").fillColor(Color.accent).strokeWidth(2)
  * System.print(dot.figure) //> circle
  * ```
+ *
+ * @wren-control icon=wrench-shape size=80x60 min=4x4 omit=enabled,background,foreground,font,tooltip,Click,DoubleClick,MouseDown,MouseUp,MouseMove,KeyDown,KeyUp,Focus,Blur
+ * @wren-category Pictures
  */
 export class Shape extends Drawn {
   #figure: ShapeFigure;
@@ -37,7 +40,11 @@ export class Shape extends Drawn {
     this.repaint();
   }
 
-  /** Sets the figure drawn. */
+  /**
+   * Sets the figure drawn.
+   *
+   * @wren-design
+   */
   figure(value: ShapeFigure): this {
     this.#figure = value;
     return this.repaint();
@@ -48,7 +55,11 @@ export class Shape extends Drawn {
     return this.#figure;
   }
 
-  /** Fills the inside with a colour (null: the inside stays transparent). */
+  /**
+   * Fills the inside with a colour (null: the inside stays transparent).
+   *
+   * @wren-design
+   */
   fillColor(value: Color | null): this {
     this.#fill = value;
     return this.repaint();
@@ -59,7 +70,11 @@ export class Shape extends Drawn {
     return this.#fill;
   }
 
-  /** Sets the outline's colour (null: no outline). */
+  /**
+   * Sets the outline's colour (null: no outline).
+   *
+   * @wren-design
+   */
   strokeColor(value: Color | null): this {
     this.#stroke = value;
     return this.repaint();
@@ -70,7 +85,11 @@ export class Shape extends Drawn {
     return this.#stroke;
   }
 
-  /** Sets the outline's width, in pixels (at least 1). */
+  /**
+   * Sets the outline's width, in pixels (at least 1).
+   *
+   * @wren-design
+   */
   strokeWidth(value: number): this {
     this.#strokeWidth = Math.max(1, value);
     return this.repaint();

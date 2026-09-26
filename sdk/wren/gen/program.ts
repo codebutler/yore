@@ -785,7 +785,27 @@ export function readProgram(
         : dataOnly && !derived
           ? "value"
           : "handle";
+    if (tags.category !== undefined && tags.control === undefined)
+      problems.push(`${where}: @wren-category is for a @wren-control class.`);
+    if (tags.container !== undefined && tags.control === undefined)
+      problems.push(`${where}: @wren-container is for a @wren-control class.`);
+    if (tags.container !== undefined && !["", "flow"].includes(tags.container.trim()))
+      problems.push(`${where}: @wren-container takes nothing, or "flow".`);
+    const control =
+      tags.control !== undefined
+        ? {
+            spec: tags.control.trim(),
+            category: (tags.category ?? "").trim() || "General",
+            ...(tags.container !== undefined
+              ? {
+                  container:
+                    tags.container.trim() === "flow" ? ("flow" as const) : ("place" as const),
+                }
+              : {}),
+          }
+        : undefined;
     const ir: ClassBuilder = {
+      ...(control ? { control } : {}),
       name: tags.name ?? tsName,
       tsName,
       kind,
@@ -967,7 +987,10 @@ export function readProgram(
     }
     /** One-parameter fluent methods and zero-parameter readers, by name:
      *  paired into properties once every member is read. */
-    const fluentOne = new Map<string, { fn: MethodIR; type: TypeIR }>();
+    const fluentOne = new Map<
+      string,
+      { fn: MethodIR; type: TypeIR; design?: { row: boolean; tag: string; default?: string } }
+    >();
     const readers = new Map<string, MethodIR>();
     const isThisReturn = (m: ts.MethodDeclaration) => m.type?.kind === ts.SyntaxKind.ThisType;
     for (const { owner: declOwner, file: declFile, member: m } of sources) {
@@ -1062,9 +1085,18 @@ export function readProgram(
           // parameter merely has a default (`enabled(value = true)`).
           if (fluent && crossing.length === 1 && fn.params.length === 1) {
             const type = crossing[0]!.type;
+            const design =
+              tags.design !== undefined || tags.default !== undefined
+                ? {
+                    row: tags.design !== undefined,
+                    tag: (tags.design ?? "").trim(),
+                    ...(tags.default !== undefined ? { default: tags.default.trim() } : {}),
+                  }
+                : undefined;
             fluentOne.set(fn.name, {
               fn: method,
               type: { ...type, optional: type.nullable === true },
+              ...(design ? { design } : {}),
             });
           }
           if (!fluent && crossing.length === 0 && fn.returns.k !== "void" && !fn.async)
@@ -1100,7 +1132,7 @@ export function readProgram(
     // `getText()`) is also a property: `w.text = "OK"` and `w.text` are
     // sugar over the two methods, so Wrench's assignments and a chain are
     // the same member.
-    for (const [name, { fn, type }] of fluentOne) {
+    for (const [name, { fn, type, design }] of fluentOne) {
       const cap = name[0]!.toUpperCase() + name.slice(1);
       const reader = [name, `is${cap}`, `get${cap}`].map((n) => readers.get(n)).find(Boolean);
       if (!reader) continue;
@@ -1121,6 +1153,7 @@ export function readProgram(
         type,
         readOnly: false,
         sugar: { get: reader.name, set: fn.name, ...(live ? { live: live.name } : {}) },
+        ...(design ? { design } : {}),
         description: fn.description,
         docs: fn.docs,
       });
@@ -1428,7 +1461,15 @@ export function readProgram(
     // the fields of a value class made for the event.
     const only = params.length === 1 ? params[0]! : null;
     if (only && only.type.k === "value")
-      return { name, tsName, sample: only.type.cls, params, spread: false, ...doc };
+      return {
+        name,
+        tsName,
+        sample: only.type.cls,
+        params,
+        spread: false,
+        ...(tags.design !== undefined ? { design: true } : {}),
+        ...doc,
+      };
     const sample = `${ir.name}${name}Event`;
     const fields: FieldIR[] =
       only && only.type.k === "record"
@@ -1470,6 +1511,7 @@ export function readProgram(
       sample,
       params,
       spread: !(only && only.type.k === "record"),
+      ...(tags.design !== undefined ? { design: true } : {}),
       ...doc,
     };
   }

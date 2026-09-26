@@ -32,6 +32,14 @@ export const Font = defineValue("Font", {
         docs: '```wren\nimport "std/font" for Font\nSystem.print(Font.default()) //> default 14px\n```',
       },
     ),
+    parse: method(
+      { text: t.string },
+      t.optional(t.value(self)),
+      'The font a `toString()` text names ("serif 18px bold"; "default" is the default face), or null when the text is not one.',
+      {
+        docs: '```wren\nimport "std/font" for Font\nSystem.print(Font.parse("code 12px italic").italic) //> true\nSystem.print(Font.parse("nope 3")) //> null\n```',
+      },
+    ),
   },
   constructors: {
     new: ctor(

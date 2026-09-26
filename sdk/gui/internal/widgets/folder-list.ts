@@ -22,6 +22,9 @@ import { Widget, foregroundColor } from "./widget.ts";
  * var folders = FolderList.new("/Home").onChange {|e| files.folder = e.folder }
  * System.print(folders.folder) //> /Home
  * ```
+ *
+ * @wren-control icon=wrench-dirlist size=160x120 min=30x30
+ * @wren-category Lists
  */
 export class FolderList extends Widget {
   #list = new SelectList<number>()
@@ -55,7 +58,11 @@ export class FolderList extends Widget {
     this.#read();
   }
 
-  /** Opens that folder: its ancestors and the folders inside it are listed. */
+  /**
+   * Opens that folder: its ancestors and the folders inside it are listed.
+   *
+   * @wren-design row=path
+   */
   folder(path: string): this {
     const next = normalizePath(path);
     if (next === this.#folder) return this;
@@ -81,7 +88,11 @@ export class FolderList extends Widget {
     return this;
   }
 
-  /** The user opened a folder (double-clicked its row): the open folder now. */
+  /**
+   * The user opened a folder (double-clicked its row): the open folder now.
+   *
+   * @wren-design
+   */
   onChange(handler: (folder: string) => void): this {
     this.#change.push(handler);
     return this;

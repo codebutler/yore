@@ -8,6 +8,9 @@ import { progressState } from "../progress-model.ts";
 
 /**
  * A progress bar: how much of a task is done, or an animated bar when that is unknown.
+ *
+ * @wren-control icon=wrench-progressbar size=150x20 min=20x8 omit=font,KeyDown,KeyUp,Focus,Blur
+ * @wren-category Values
  */
 export class Progress extends Widget {
   #min = 0;
@@ -20,13 +23,21 @@ export class Progress extends Widget {
     this.control({ progress: value, max }).semantics({ role: "progressbar" });
   }
 
-  /** Sets how much is done, between min and max (null: unknown, animated). */
+  /**
+   * Sets how much is done, between min and max (null: unknown, animated).
+   *
+   * @wren-design
+   */
   value(value: number | null): this {
     this.#value = value;
     return this.control({ progress: value === null ? null : value - this.#min });
   }
 
-  /** Sets the value that means none done (0 by default). */
+  /**
+   * Sets the value that means none done (0 by default).
+   *
+   * @wren-design
+   */
   min(value: number): this {
     const max = this.getMax();
     this.#min = value;
@@ -39,7 +50,11 @@ export class Progress extends Widget {
     return this.#min;
   }
 
-  /** Sets the value that means all done. */
+  /**
+   * Sets the value that means all done.
+   *
+   * @wren-design
+   */
   max(value: number): this {
     return this.control({ max: value - this.#min });
   }

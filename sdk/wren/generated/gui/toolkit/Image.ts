@@ -24,6 +24,9 @@ export const Image = defineClass("Image", {
     source: prop(t.optional(t.string), "Sets the picture's address (null: none).", {
       wren: { get: "return this.getSource()", set: "this.source(value)" },
     }),
+    file: prop(t.optional(t.string), "Shows a picture file (a `/Home/…` path; null: none).", {
+      wren: { get: "return this.getFile()", set: "this.file(value)" },
+    }),
     fit: prop(
       t.enum(["fill", "contain", "cover"]),
       'Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).',
@@ -38,6 +41,13 @@ export const Image = defineClass("Image", {
       { fluent: true },
     ),
     getSource: method({}, t.optional(t.string), "The picture's address (null: none)."),
+    file: method(
+      { path: t.optional(t.string) },
+      t.void,
+      "Shows a picture file (a `/Home/…` path; null: none).",
+      { fluent: true },
+    ),
+    getFile: method({}, t.optional(t.string), "The picture file shown, or null."),
     alt: method({ value: t.string }, t.void, "Sets the text that describes the picture.", {
       fluent: true,
     }),

@@ -31,6 +31,7 @@ import { dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { GenerationError, findTaggedModules, readProgram } from "../sdk/wren/gen/program.ts";
 import { GENERATED_DIR, emitProgram } from "../sdk/wren/gen/emit-ts.ts";
+import { emitDesigner, probeDesigner } from "../sdk/wren/gen/designer.ts";
 import { G1_DEFERRED } from "../sdk/wren/gen/g1-deferred.ts";
 
 const args = process.argv.slice(2);
@@ -124,7 +125,17 @@ if (flag("--undocumented")) {
   process.exit(0);
 }
 
-const files = format(emitProgram(program));
+// The designer's metadata: the probe builds each @wren-control widget and
+// reads its Properties rows' defaults.
+const designer = await probeDesigner(
+  program,
+  (file) => import(pathToFileURL(join(root, file)).href),
+);
+if (designer.problems.length) {
+  console.error(`Wren binding generation failed:\n  ${designer.problems.join("\n  ")}`);
+  process.exit(1);
+}
+const files = format(new Map([...emitProgram(program), ...emitDesigner(designer.controls)]));
 const existing = listFiles(GENERATED_DIR);
 
 if (check) {

@@ -16,6 +16,9 @@ import { StringListWidget } from "./string-list-widget.ts";
  * size.selectedIndex = 2
  * System.print(size.selectedOption) //> Large
  * ```
+ *
+ * @wren-control icon=wrench-combobox size=120x26 min=40x20
+ * @wren-category Lists
  */
 export class ComboBox extends StringListWidget {
   protected readonly owner = "ComboBox";

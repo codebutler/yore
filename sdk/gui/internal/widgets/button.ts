@@ -26,6 +26,9 @@ function isButtonRecipe(value: string): value is ButtonRecipe {
 
 /**
  * A push button: the user clicks it (or presses Enter or Space on it) to act.
+ *
+ * @wren-control icon=wrench-button size=100x30 min=20x20 rows=text,verticalAlignment
+ * @wren-category Common
  */
 export class Button extends Widget {
   /** Makes a button with a label. */

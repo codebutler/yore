@@ -535,6 +535,8 @@ export class Widget extends WidgetNode {
    * status.text = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]
    * System.print(status.text) //> Saved report.txt — 3 warnings
    * ```
+   *
+   * @wren-default NAME
    */
   text(value: StyledContent): this {
     const { text, styled } = lowerStyledText(value);
@@ -569,7 +571,11 @@ export class Widget extends WidgetNode {
     });
   }
 
-  /** Sets the text shown when the pointer rests on the widget. */
+  /**
+   * Sets the text shown when the pointer rests on the widget.
+   *
+   * @wren-design
+   */
   tooltip(value: string): this {
     return this.content({ tooltip: value });
   }
@@ -713,6 +719,11 @@ export class Widget extends WidgetNode {
     return this.layout({ align: value });
   }
 
+  /** How the children line up across the row or column ("stretch" where none was set). */
+  getItems(): "start" | "center" | "end" | "stretch" | "baseline" {
+    return this.state.layout.align ?? "stretch";
+  }
+
   /**
    * Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.
    */
@@ -725,6 +736,11 @@ export class Widget extends WidgetNode {
    */
   justify(value: "start" | "center" | "end" | "between" | "around"): this {
     return this.layout({ justify: value });
+  }
+
+  /** How the children share the space along the row or column ("start" where none was set). */
+  getJustify(): "start" | "center" | "end" | "between" | "around" {
+    return this.state.layout.justify ?? "start";
   }
 
   alignContent(value: "start" | "center" | "end" | "stretch" | "between" | "around"): this {
@@ -980,7 +996,9 @@ export class Widget extends WidgetNode {
     return this.layout({ maxHeight: length(value) });
   }
 
-  /** Sets the space between the children, in pixels. */
+  /**
+   * Sets the space between the children, in pixels.
+   */
   gap(value: number): this {
     return this.layout({ gap: value });
   }
@@ -1002,6 +1020,11 @@ export class Widget extends WidgetNode {
   /** Sets the padding on all four sides, in pixels (the same as p). */
   padding(value: number): this {
     return this.p(value);
+  }
+
+  /** The padding, in pixels (the top side's, where the sides differ). */
+  getPadding(): number {
+    return this.state.layout.padding?.top ?? this.state.layout.paddingTop ?? 0;
   }
 
   /** Sets the padding on the left and right, in pixels. */
@@ -1230,6 +1253,11 @@ export class Widget extends WidgetNode {
    *  row/column box places its children with `items`/`justify` instead. */
   verticalAlignment(value: "top" | "middle" | "bottom"): this {
     return this.layout({ verticalAlignment: value });
+  }
+
+  /** Where the content sits between the top and bottom edges ("top" where none was set). */
+  getVerticalAlignment(): "top" | "middle" | "bottom" {
+    return this.state.layout.verticalAlignment ?? "top";
   }
 
   /** Rounds the widget's corners, by a radius in pixels. */
@@ -1626,6 +1654,8 @@ export class Widget extends WidgetNode {
    * var title = Label.new("Hi").font(Font.new("serif", 24).withBold(true))
    * System.print(title.font) //> serif 24px bold
    * ```
+   *
+   * @wren-design
    */
   font(value: Font | string): this {
     if (typeof value !== "string") {
@@ -1698,7 +1728,9 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, family: "handwriting" } });
   }
 
-  /** Sets how the text lines up: "left", "center", "right" or "justify". */
+  /**
+   * Sets how the text lines up: "left", "center", "right" or "justify".
+   */
   textAlign(value: "left" | "center" | "right" | "justify"): this {
     return this.paint({ typography: { ...this.state.paint.typography, align: value } });
   }
@@ -2011,7 +2043,11 @@ export class Widget extends WidgetNode {
     return this.layout({ hidden: value });
   }
 
-  /** Shows the widget (or, given false, hides it: a hidden widget takes no space). */
+  /**
+   * Shows the widget (or, given false, hides it: a hidden widget takes no space).
+   *
+   * @wren-design
+   */
   visible(value = true): this {
     return this.hidden(!value);
   }
@@ -2045,6 +2081,8 @@ export class Widget extends WidgetNode {
    * light.background = null
    * System.print(light.background) //> null
    * ```
+   *
+   * @wren-design
    */
   background(value: Color | null): this {
     if (!this.#defaultBackground.saved)
@@ -2060,7 +2098,11 @@ export class Widget extends WidgetNode {
     return this.#background;
   }
 
-  /** Paints the widget's text a colour (null: its own default again). */
+  /**
+   * Paints the widget's text a colour (null: its own default again).
+   *
+   * @wren-design
+   */
   foreground(value: Color | null): this {
     if (!this.#defaultForeground.saved)
       this.#defaultForeground = { saved: true, value: this.state.paint.foreground };
@@ -2106,6 +2148,8 @@ export class Widget extends WidgetNode {
    * var save = Button.new("Save").enabled(false)
    * System.print(save.enabled) //> false
    * ```
+   *
+   * @wren-design
    */
   enabled(value = true): this {
     return this.control({ enabled: value });
@@ -2123,7 +2167,11 @@ export class Widget extends WidgetNode {
 
   #tag: JsonValue = null;
 
-  /** Keeps a value of your own with the widget (the toolkit never reads it). */
+  /**
+   * Keeps a value of your own with the widget (the toolkit never reads it).
+   *
+   * @wren-design row=text
+   */
   tag(value: JsonValue): this {
     this.#tag = value;
     return this;
@@ -2139,7 +2187,11 @@ export class Widget extends WidgetNode {
     return this.semantics({ tabIndex: value, focusable: value >= 0 });
   }
 
-  /** The user clicked the widget (or pressed Enter or Space on it). */
+  /**
+   * The user clicked the widget (or pressed Enter or Space on it).
+   *
+   * @wren-design
+   */
   onClick(handler: (sample: PressSample) => WidgetEventResponse | void | Promise<void>): this {
     return this.onPress((event) => {
       let requested: WidgetEventResponse | undefined;
@@ -2168,7 +2220,11 @@ export class Widget extends WidgetNode {
     });
   }
 
-  /** The user double-clicked the widget. */
+  /**
+   * The user double-clicked the widget.
+   *
+   * @wren-design
+   */
   onDoubleClick(
     handler: (sample: PressSample) => WidgetEventResponse | void | Promise<void>,
   ): this {
@@ -2245,12 +2301,20 @@ export class Widget extends WidgetNode {
     );
   }
 
-  /** A key went down on this widget or one inside it. */
+  /**
+   * A key went down on this widget or one inside it.
+   *
+   * @wren-design
+   */
   onKeyDown(handler: (e: KeySample) => void): this {
     return this.#onKey("down", handler);
   }
 
-  /** A key came up on this widget or one inside it. */
+  /**
+   * A key came up on this widget or one inside it.
+   *
+   * @wren-design
+   */
   onKeyUp(handler: (e: KeySample) => void): this {
     return this.#onKey("up", handler);
   }
@@ -2268,17 +2332,29 @@ export class Widget extends WidgetNode {
     });
   }
 
-  /** A mouse button went down over this widget (or one inside it). */
+  /**
+   * A mouse button went down over this widget (or one inside it).
+   *
+   * @wren-design
+   */
   onMouseDown(handler: (e: MouseSample) => void): this {
     return this.#onMouse("down", handler);
   }
 
-  /** A mouse button came up over this widget (or one inside it). */
+  /**
+   * A mouse button came up over this widget (or one inside it).
+   *
+   * @wren-design
+   */
   onMouseUp(handler: (e: MouseSample) => void): this {
     return this.#onMouse("up", handler);
   }
 
-  /** The mouse moved over this widget (or one inside it). */
+  /**
+   * The mouse moved over this widget (or one inside it).
+   *
+   * @wren-design
+   */
   onMouseMove(handler: (e: MouseSample) => void): this {
     return this.#onMouse("move", handler);
   }
@@ -2314,14 +2390,22 @@ export class Widget extends WidgetNode {
     }
   }
 
-  /** The focus came to this widget (or one inside it). */
+  /**
+   * The focus came to this widget (or one inside it).
+   *
+   * @wren-design
+   */
   onFocus(handler: () => void): this {
     return this.onFocusEvent((event) => {
       if (event.focused) handler();
     });
   }
 
-  /** The focus left this widget (or one inside it). */
+  /**
+   * The focus left this widget (or one inside it).
+   *
+   * @wren-design
+   */
   onBlur(handler: () => void): this {
     return this.onFocusEvent((event) => {
       if (!event.focused) handler();

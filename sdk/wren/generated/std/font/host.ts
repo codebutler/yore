@@ -2,14 +2,20 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
-import { opt, revive } from "../../../bindings/marshal.ts";
+import { nul, opt, revive } from "../../../bindings/marshal.ts";
 import * as M from "../../../../std/font.ts";
 import * as D from "./index.ts";
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Font, {
-    statics: { default: (_a, _c) => M.Font.default() },
+    statics: {
+      default: (_a, _c) => M.Font.default(),
+      parse: (a, _c) => {
+        const r = M.Font.parse(a.text);
+        return nul(r);
+      },
+    },
     constructors: {
       new: (a, _c) => ({
         ...new M.Font(a.name, a.size, opt(a.bold), opt(a.italic), opt(a.underline)),

@@ -2019,4 +2019,5 @@ setDevHook("vfs", vfsApi);
 // The toolkit's FileList and FolderList read folders through this.
 setFileSource({
   list: async (path) => (await list(path)).map((e) => ({ name: e.name ?? "", type: e.type })),
+  url: async (path) => (await readURL(path)) ?? null,
 });

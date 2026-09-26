@@ -43,6 +43,16 @@ export const Widget = defineClass("Widget", {
     tooltip: prop(t.string, "Sets the text shown when the pointer rests on the widget.", {
       wren: { get: "return this.getTooltip()", set: "this.tooltip(value)" },
     }),
+    items: prop(
+      t.enum(["start", "center", "end", "stretch", "baseline"]),
+      'Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".',
+      { wren: { get: "return this.getItems()", set: "this.items(value)" } },
+    ),
+    justify: prop(
+      t.enum(["start", "center", "end", "between", "around"]),
+      'Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".',
+      { wren: { get: "return this.getJustify()", set: "this.justify(value)" } },
+    ),
     top: prop(
       t.oneOf(t.string, t.num, t.value(Length)),
       "Sets the top offset (which places a positioned widget): pixels, or a Length.",
@@ -68,6 +78,14 @@ export const Widget = defineClass("Widget", {
     gap: prop(t.num, "Sets the space between the children, in pixels.", {
       wren: { get: "return this.getGap()", set: "this.gap(value)" },
     }),
+    padding: prop(t.num, "Sets the padding on all four sides, in pixels (the same as p).", {
+      wren: { get: "return this.getPadding()", set: "this.padding(value)" },
+    }),
+    verticalAlignment: prop(
+      t.enum(["top", "middle", "bottom"]),
+      "Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.",
+      { wren: { get: "return this.getVerticalAlignment()", set: "this.verticalAlignment(value)" } },
+    ),
     font: prop(
       t.oneOf(t.string, t.value(Font)),
       "Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.",
@@ -211,6 +229,11 @@ export const Widget = defineClass("Widget", {
       'Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".',
       { fluent: true },
     ),
+    getItems: method(
+      {},
+      t.enum(["start", "center", "end", "stretch", "baseline"]),
+      'How the children line up across the row or column ("stretch" where none was set).',
+    ),
     alignSelf: method(
       { value: t.enum(["start", "center", "end", "stretch", "baseline", "auto"]) },
       t.void,
@@ -222,6 +245,11 @@ export const Widget = defineClass("Widget", {
       t.void,
       'Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".',
       { fluent: true },
+    ),
+    getJustify: method(
+      {},
+      t.enum(["start", "center", "end", "between", "around"]),
+      'How the children share the space along the row or column ("start" where none was set).',
     ),
     fill: method({}, t.void, "Makes the widget fill its parent's width and height.", {
       fluent: true,
@@ -381,6 +409,11 @@ export const Widget = defineClass("Widget", {
       "Sets the padding on all four sides, in pixels (the same as p).",
       { fluent: true },
     ),
+    getPadding: method(
+      {},
+      t.num,
+      "The padding, in pixels (the top side's, where the sides differ).",
+    ),
     padX: method({ value: t.num }, t.void, "Sets the padding on the left and right, in pixels.", {
       fluent: true,
     }),
@@ -437,6 +470,11 @@ export const Widget = defineClass("Widget", {
       t.void,
       "Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.",
       { fluent: true },
+    ),
+    getVerticalAlignment: method(
+      {},
+      t.enum(["top", "middle", "bottom"]),
+      'Where the content sits between the top and bottom edges ("top" where none was set).',
     ),
     rounded: method(
       { value: t.num },

@@ -87,28 +87,13 @@ export const picturebox = control(PictureBox, {
       foreground: foregroundColor(),
       background: transparentColor(),
     });
-    let shown = "";
-    const resolve = (path: string) => {
-      if (path === shown) return;
-      shown = path;
-      if (!path) {
-        widget.picture(null);
-        return;
-      }
-      void import("../../../system/files.ts")
-        .then((vfs) => vfs.readURL(path))
-        .then((url) => {
-          if (shown === path) widget.picture(url ?? null);
-        })
-        .catch(() => {
-          if (shown === path) widget.picture(null);
-        });
-    };
     return controlInstance<typeof PictureBox>(
       widget,
       props,
       (values) => {
-        resolve(typeof values.picture === "string" ? values.picture : "");
+        widget.picture(
+          typeof values.picture === "string" && values.picture ? values.picture : null,
+        );
         const pen = penOf(values);
         widget
           .stretch(values.stretch === true)

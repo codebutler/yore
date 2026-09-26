@@ -300,6 +300,7 @@ export const ICON_ASSETS = {
   circle: "img/icons/pixelarticons/circle.svg",
   cursor: "img/icons/pixelarticons/cursor-minimal.svg",
   "text-box": "img/icons/pixelarticons/text-cursor-input.svg",
+  "wrench-textarea": "img/icons/pixelarticons/article.svg",
   edit: "img/icons/pixelarticons/magic-edit.svg",
 } as const;
 

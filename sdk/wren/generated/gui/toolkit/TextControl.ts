@@ -25,6 +25,9 @@ export const TextControl = defineClass("TextControl", {
         set: "this.value(value)",
       },
     }),
+    placeholder: prop(t.string, "Sets the grey text shown while the field is empty.", {
+      wren: { get: "return this.getPlaceholder()", set: "this.placeholder(value)" },
+    }),
     maxLen: prop(t.num, "Sets the most characters the field takes (0: no limit).", {
       wren: { get: "return this.getMaxLen()", set: "this.maxLen(value)" },
     }),
@@ -47,6 +50,7 @@ export const TextControl = defineClass("TextControl", {
       "Sets the grey text shown while the field is empty.",
       { fluent: true },
     ),
+    getPlaceholder: method({}, t.string, "The hint shown while the field is empty."),
     maxLen: method(
       { value: t.num },
       t.void,

@@ -31,12 +31,15 @@ const MAX_LATENCY_MS = 100;
  * board.line(0, 0, 40, 40).fillCircle(20, 20, 6, Color.accent).drawText("Hi")
  * System.print(board.penY) //> 57
  * ```
+ *
+ * @wren-control icon=wrench-picturebox size=160x120 min=10x10 omit=KeyDown,KeyUp,Focus,Blur
+ * @wren-category Pictures
+ * @wren-container
  */
 export class PictureBox extends Framed {
   #picture: Image;
   #canvas: Canvas;
   #face: Box;
-  #source: string | null = null;
   #stretch = false;
   #bordered = true;
   #drawing: Drawing = EMPTY_DRAWING;
@@ -74,19 +77,26 @@ export class PictureBox extends Framed {
     });
   }
 
-  /** Shows a picture behind the drawing (a URL; null: none). */
-  picture(source: string | null): this {
-    this.#source = source;
-    this.#picture.source(source).hidden(!source);
+  /**
+   * Shows a picture file behind the drawing (a `/Home/…` path; null: none).
+   *
+   * @wren-design row=path
+   */
+  picture(path: string | null): this {
+    this.#picture.file(path).hidden(!path);
     return this;
   }
 
-  /** The picture's URL, or null. */
+  /** The picture file shown, or null. */
   getPicture(): string | null {
-    return this.#source;
+    return this.#picture.getFile();
   }
 
-  /** Stretches the picture to fill the box (or, given false, fits it inside). */
+  /**
+   * Stretches the picture to fill the box (or, given false, fits it inside).
+   *
+   * @wren-design
+   */
   stretch(value = true): this {
     this.#stretch = value;
     this.#picture.fit(value ? "fill" : "contain");
@@ -98,7 +108,11 @@ export class PictureBox extends Framed {
     return this.#stretch;
   }
 
-  /** Draws a border around the box (or, given false, none). */
+  /**
+   * Draws a border around the box (or, given false, none).
+   *
+   * @wren-design
+   */
   bordered(value = true): this {
     this.#bordered = value;
     this.#face.border(foregroundColor(value ? 0.5 : 0), 1);
@@ -110,7 +124,11 @@ export class PictureBox extends Framed {
     return this.#bordered;
   }
 
-  /** Sets the pen's colour (null: the theme's foreground). */
+  /**
+   * Sets the pen's colour (null: the theme's foreground).
+   *
+   * @wren-design
+   */
   penColor(value: Color | null): this {
     this.#penColor = value;
     return this;
@@ -121,7 +139,11 @@ export class PictureBox extends Framed {
     return this.#penColor;
   }
 
-  /** Sets how wide lines, boxes and circles draw, in pixels (at least 1). */
+  /**
+   * Sets how wide lines, boxes and circles draw, in pixels (at least 1).
+   *
+   * @wren-design
+   */
   penWidth(value: number): this {
     this.#penWidth = Math.max(1, value);
     return this;
@@ -132,7 +154,11 @@ export class PictureBox extends Framed {
     return this.#penWidth;
   }
 
-  /** Sets the size `drawText` writes at, in pixels (at least 6). */
+  /**
+   * Sets the size `drawText` writes at, in pixels (at least 6).
+   *
+   * @wren-design
+   */
   textSize(value: number): this {
     this.#textSize = Math.max(6, value);
     return this;
@@ -211,7 +237,11 @@ export class PictureBox extends Framed {
     return this;
   }
 
-  /** The box needs its drawing: it was first laid out, changed size, or `refresh()` was called. */
+  /**
+   * The box needs its drawing: it was first laid out, changed size, or `refresh()` was called.
+   *
+   * @wren-design
+   */
   onPaint(handler: () => void): this {
     this.#paint.push(handler);
     return this;

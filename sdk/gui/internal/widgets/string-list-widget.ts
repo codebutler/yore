@@ -36,7 +36,11 @@ export abstract class StringListWidget extends Widget {
     for (const fn of this.#change) fn(index);
   }
 
-  /** Replaces the options (the selection is cleared). */
+  /**
+   * Replaces the options (the selection is cleared).
+   *
+   * @wren-design row=list
+   */
   options(options: string[]): this {
     return this.#apply(replaceItems(this.#state.get(), options, `${this.owner}.options`));
   }
@@ -87,7 +91,11 @@ export abstract class StringListWidget extends Widget {
     return this.#apply({ ...this.#state.get(), items: [], selectedIndex: null });
   }
 
-  /** Shows the options in alphabetical order (or, given false, as added). */
+  /**
+   * Shows the options in alphabetical order (or, given false, as added).
+   *
+   * @wren-design
+   */
   sorted(value = true): this {
     return this.#apply(setSorted(this.#state.get(), value));
   }
@@ -118,7 +126,11 @@ export abstract class StringListWidget extends Widget {
     return selectedIndex === null ? null : items[selectedIndex]!;
   }
 
-  /** The user picked an option: its index (null when the pick cleared it). */
+  /**
+   * The user picked an option: its index (null when the pick cleared it).
+   *
+   * @wren-design
+   */
   onChange(handler: (selectedIndex: number | null) => void): this {
     this.#change.push(handler);
     return this;

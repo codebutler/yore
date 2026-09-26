@@ -15,8 +15,8 @@ const tree: Record<string, { name: string; type?: string }[]> = {
   ],
   "/Home/Documents": [{ name: "b.md" }, { name: "a.txt" }, { name: "old", type: "folder" }],
 };
-setFileSource({ list: async (path) => tree[path] ?? [] });
-afterEach(() => setFileSource({ list: async (path) => tree[path] ?? [] }));
+setFileSource({ list: async (path) => tree[path] ?? [], url: async () => null });
+afterEach(() => setFileSource({ list: async (path) => tree[path] ?? [], url: async () => null }));
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test("a FileList lists a folder's files matching its pattern, by name", async () => {

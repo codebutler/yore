@@ -698,6 +698,51 @@ and the Skia renderer builds the image straight from RGBA with CanvasKit's
 became reactive, so a program that retitles its window or gives it a new
 icon reaches its button at once, not at the next window-list event.
 
+## Working down the list: double-clicks, Alt+Space, and a bold that Windows fakes
+
+With the caption icon in, the next gaps were the things that icon is supposed
+to do. Double-clicking it closes the window. That turned out to be a question
+about the menu loop, not the mouse. The first press opens the system menu, so
+the second press lands while a popup is tracking. Win98 (and Wine) end the
+menu on that press and let it through as `WM_NCLBUTTONDBLCLK(HTSYSMENU)`, which
+DefWindowProc turns into `SC_CLOSE` unless the class has `CS_NOCLOSE`. So the
+engine's open-menu press handler now checks whether the press is on the icon of
+the window whose system menu is open. If it came within the double-click time
+of the press that opened the menu, it posts the double-click. A caption
+double-click became the same kind of message: USER's 500 ms and 4×4 box rule,
+then `SC_MAXIMIZE` or `SC_RESTORE` for a window that has a Maximize box.
+
+Alt+Space looked finished on the first try and did nothing in the browser.
+The new trace answered it in one run: the renderer saw `key 32` with its own
+Alt flag at 0, because the Alt press itself never arrived. Only the modifier
+state riding on the Space did. pc already copies modifier flags into the key
+state table, so the check now asks that table as well as the flag.
+
+Win98 captions are bold, and ours were not. `MSSansSerif.fon` has no bold
+strike, and neither does Wine's. It didn't need one: Windows *simulates* bold
+for raster fonts, overstriking each glyph one pixel to the right and widening
+each advance by one, with `tmOverhang` 1 in TEXTMETRIC. A Windows 98 capture of
+PuTTY's caption, dumped pixel by pixel next to ours, confirmed it. Every advance
+was exactly one wider than the regular face. Every stroke was the regular stroke
+doubled, except one pixel in "g", which comes from a hand-tuned strike. For a
+moment the whole string looked one pixel off. That was my own assumption about
+where the two windows sat: measured from the caption icon, the text starts 17
+pixels in on both. Because this is GDI behaviour and not a caption special
+case, any program asking MS Sans Serif for bold gets it too.
+
+Underlined fonts came next. mIRC's About links should be underlined, and
+`lfUnderline` was dropped at `CreateFont`. The same capture shows the line one
+row under the descenders: the cell's row ascent + 1, the row DrawText's `&`
+prefix underline already used. Underline and strike-out now live in the font
+record's flags and reach GetObject's LOGFONT and TEXTMETRIC. Strike-out is
+carried but not drawn, because no capture places it yet.
+
+The first version of the test for all this passed for the wrong reason. It read
+the DIB's pixels at the bitmap's guest address, but DIB pixels live in their own
+backing region. Every read came back as nothing, and "bold ink equals the regular
+ink overstruck" is true when both are empty. The test now asserts that the
+regular glyph drew ink before comparing anything, and reads the right memory.
+
 ## What's left
 
 Honest gaps, written into `SOURCE.md`. Notepad's edit loses its initial focus
@@ -706,10 +751,9 @@ Captions draw in regular weight where Win98's are bold. PuTTY's "Basic
 options" header static and the tree's dotted lines are missing. UDP doesn't
 leave the virtual LAN. Created fonts ignore `lfUnderline`.
 `TrackPopupMenu(TPM_RETURNCMD)` still returns no selection, because there is
-no nested menu loop. A window with no icon of its own shows none, because
-stock icons carry no pixels, so there is no default application icon.
-Alt+Space doesn't open the system menu, and double-clicking the caption icon
-doesn't close the window. HWND lookups still scan the window table (up to the
+no nested menu loop. Stock icons (`LoadIcon(NULL, IDI_*)`) carry no pixels,
+so a window with no icon of its own shows none and MessageBox draws no icon at
+all. Strike-out is not drawn. HWND lookups still scan the window table (up to the
 high-water mark), and a thread's HWND range is a lifetime budget, because
 handles are never reused.
 
@@ -771,6 +815,12 @@ handles are never reused.
   fixed and the click still did nothing. A trace across the renderer and USER
   named the third in one run: a close, not a dropped press. Leave the trace
   in the tree so the next "nothing happens" costs one run too.
+- **Guard a comparison test against empty input.** "Bold is regular
+  overstruck" held for two blank bitmaps. Assert that the baseline drew
+  something before comparing anything to it.
+- **Measure from a feature, not from an assumed origin.** A one-pixel "error"
+  in the bold caption was my guess about where the window sat. Aligning both
+  images on the caption icon made it disappear.
 - **A gate that blocks the easy route usually knows the right one.** The
   layering rule refused a data URL in app code. The closed pixels value it
   forced is also the only form a DOM-free renderer can draw.

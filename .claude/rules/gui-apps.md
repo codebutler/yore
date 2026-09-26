@@ -678,7 +678,15 @@ platform at boot. The document menu's Undo/Redo rows use them.
   it cannot be `connected`). Every variant is ONE Tab stop with
   Left/Right/Home/End moving the selection (WAI-ARIA tabs). Connected tabs
   never scroll — a scroll container would clip the overhang — they shrink and
-  ellipsize their labels instead. Wrench's New Project dialog and help's
+  ellipsize their labels instead. **Overflow** (every variant, and
+  `DocumentTabs`): when the tabs still do not fit (connected ones only once
+  they are at their minimum width), the strip shows one contiguous run and a
+  » menu button (`ToolButton.menu()`, the Toolbar's glyph and caret) lists
+  the hidden tabs; the selected tab always shows, so choosing one from the
+  menu or arrowing past the edge scrolls the run to it. One shared
+  implementation, `TabStripOverflow` over the pure `tab-overflow.ts` — never
+  hand-roll a tab chevron; `localStorage["yore.tabs.overflowDebug"]="1"`
+  traces it (`[tabs-overflow]`). Wrench's New Project dialog and help's
   Contents/Index are the reference uses — these are FIXED option strips, not
   document/session tabs), `DocumentTabs` (the DYNAMIC tab well
   `TabbedPane` is NOT: a reorderable strip over an app-owned, identity-
@@ -688,7 +696,9 @@ platform at boot. The document menu's Undo/Redo rows use them.
   mime)`/`onContextMenu`/`onActivate`/`trailing`/`emptyState`, plus
   `releaseContent(id)` to hand a LIVE pane to another window. `onClose` is a
   REQUEST — the widget never removes a tab, so dirty-close prompts stay app
-  policy. Terminal's tab bar, incl. its cross-window tab adoption, is the
+  policy. Tabs past the strip's edge go into the shared » menu (above; it
+  lists the hidden tabs, and the active tab always shows). Terminal's tab
+  bar, incl. its cross-window tab adoption, is the
   reference consumer), `Widget.reorderable` / `.reorderItem`
   / `.noDrag` + `applyReorder` (HTML5 drag-to-reorder for an `each()`-driven
   strip — `DocumentTabs`'s strip is built on it; put the primitive on the host

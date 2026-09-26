@@ -85,8 +85,13 @@ export class TabStripOverflow {
       this.#button?.hidden(true);
       if (!tabs.length) return;
       // Measure from the start: a strip the focus scrolled would shift the
-      // first tab off its inset.
-      strip.scrollTo(0, 0);
+      // first tab off its inset. Best effort: a renderer that cannot scroll
+      // this node still measures it.
+      try {
+        strip.scrollTo(0, 0);
+      } catch {
+        // not a scroll container
+      }
       const host = strip.measure();
       const rects = tabs.map((tab) => tab.widget.measure());
       const inset = Math.max(0, rects[0].left - host.left);

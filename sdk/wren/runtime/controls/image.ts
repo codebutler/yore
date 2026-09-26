@@ -87,7 +87,7 @@ export const image = control(Image, {
         widget
           .boxBorder()
           .border(foregroundColor(mode === "design" && !path ? 0.35 : 0), 1, "dashed");
-        if (mode === "run") widget.inert(values.enabled === false);
+        if (mode === "run") widget.enabled(values.enabled !== false);
         look(values);
       },
       (fire) => {

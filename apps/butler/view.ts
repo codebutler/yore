@@ -92,7 +92,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .padY(4)
     .lineHeight(1.3)
     .autoGrow(5)
-    .bindDisabled(store.inputDisabled)
+    .bindEnabled(store.inputEnabled)
     .bindReadOnly(store.inputReadOnly)
     .focusStyle((style) => style.outline(transparent(), 0))
     .onKey((event) => {

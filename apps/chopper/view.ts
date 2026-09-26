@@ -455,7 +455,7 @@ export function buildChopperView(window: Window): ChopperView {
         orderPanel.hidden(!visible);
       },
       setOrderFunds(value) {
-        for (const [unit, , , cost] of ORDER_ROWS) orderButtons.get(unit)?.disabled(value < cost);
+        for (const [unit, , , cost] of ORDER_ROWS) orderButtons.get(unit)?.enabled(value >= cost);
       },
       showMenu(title, resumeVisible) {
         menuTitle.text(title);
@@ -497,7 +497,7 @@ export function buildChopperView(window: Window): ChopperView {
         rematchAction = rematch;
         exitMatchAction = exit;
         matchTitle.text(won ? "VICTORY" : "DEFEAT");
-        rematchButton.disabled(false).border(fg(0.4)).color(fg(0.95));
+        rematchButton.enabled(true).border(fg(0.4)).color(fg(0.95));
         vote.text("");
         solo.hidden();
         countdown.hidden();
@@ -506,7 +506,7 @@ export function buildChopperView(window: Window): ChopperView {
       },
       setRematchState(voted, text) {
         rematchButton
-          .disabled(voted)
+          .enabled(!voted)
           .border(fg(voted ? 0.85 : 0.4))
           .color(fg(voted ? 0.6 : 0.95));
         vote.text(text);

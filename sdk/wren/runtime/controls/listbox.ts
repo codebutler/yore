@@ -79,7 +79,7 @@ export const listbox = control(ListBox, {
         const index = typeof values.selectedIndex === "number" ? values.selectedIndex : -1;
         current.set(index >= 0 && index < list.length ? String(index) : null);
         widget.opacity(dimmed(values));
-        if (mode === "run") widget.inert(values.enabled === false);
+        if (mode === "run") widget.enabled(values.enabled !== false);
         look(values);
       },
       (emit, store) => {

@@ -102,3 +102,34 @@ describe("run view flow", () => {
     mounted.dispose();
   });
 });
+
+describe("run view placement", () => {
+  test("each control is its own widget, placed on the form at its rectangle", () => {
+    const view = buildRunView(flowForm());
+    const label = view.controls.get("c_lbl")!;
+    expect(label.instance.widget.parent).toBe(view.form);
+    expect(label.instance.widget.getLeft()).toBe(8);
+    expect(label.instance.widget.getTop()).toBe(80);
+    expect(label.instance.widget.getWidth()).toBe(60);
+    // A Row's controls flow in its content box, not beside its face.
+    const row = view.controls.get("c_row")!;
+    const button = view.controls.get("c_btn")!;
+    expect(button.instance.widget.parent).toBe(row.instance.content!);
+  });
+
+  test("a control's resize does not resize the form (resize bubbles)", () => {
+    const view = buildRunView(flowForm());
+    const renderer = new LayoutRenderer();
+    const content = view.form.parent!.parent!;
+    const mounted = content.mount(renderer, "test");
+    const resized: string[] = [];
+    view.onFormResize((w, h) => resized.push(`${w}x${h}`));
+    const label = view.controls.get("c_lbl")!;
+    renderer.emit({ type: "resize", id: label.instance.widget.id, width: 60, height: 16 });
+    expect(resized).toEqual([]);
+    expect(view.form.state.layout.width).toEqual({ unit: "px", value: flowForm().form.width });
+    renderer.emit({ type: "resize", id: content.id, width: 500, height: 300 });
+    expect(resized).toEqual(["500x300"]);
+    mounted.dispose();
+  });
+});

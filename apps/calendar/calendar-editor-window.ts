@@ -437,8 +437,8 @@ function populate(form: FormWidgets, event: EventSeed): void {
 
 function applyAllDay(form: FormWidgets): void {
   const disabled = form.allDay.isChecked();
-  form.startTime.disabled(disabled);
-  form.endTime.disabled(disabled);
+  form.startTime.enabled(!disabled);
+  form.endTime.enabled(!disabled);
 }
 
 function applyRecurUI(form: FormWidgets): void {

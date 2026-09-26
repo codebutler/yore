@@ -216,8 +216,10 @@ Line, PictureBox drawing, FileList and DirList become toolkit widgets).
 |---|---|---|
 | G1.1 | widgets generate; code builds UI | widget classification, constructible handles, `extends`, fluent members, events, deferral list; `Widget` core + ~20 basic widgets; `customDialog` from Wren |
 | G1.2 | Signals, `bind*`, `each`, `Window.new()…show()` | `std/signal` + parity test; the generic emission rule; code-built windows; the 200-row measurement |
-| G1.3 | Wrench regenerated | `@wren-control`/`@wren-category`, probe → designer metadata, placed-control members, `Form is Window`; hand descriptors and `build`s deleted; every sample rewritten; pixel parity |
-| G1.4 | no Wren-only controls; Todo (Code) | Shape/Line/drawing/FileList/DirList as toolkit widgets; the extraction audit; the Todo (Code) example |
+| G1.3a | placement as toolkit API | `Widget.move`/geometry/z-order/`tag`/`enabled` (replacing `disabled`), toolkit `&` access keys; Wrench places each control's own widget |
+| G1.3b | the missing widgets | Shape, Line, PictureBox drawing, FileList, DirList as toolkit widgets with TS consumers; `SelectList` reshaped |
+| G1.3c | Wrench regenerated | `@wren-control`/`@wren-category`, probe → designer metadata, `Form` in `gui/form`; hand descriptors and `build`s deleted; every sample rewritten; pixel parity |
+| G1.4 | Todo (Code); extraction audit | the Todo (Code) example; the app-UI extraction audit |
 | G1.5 | style refinements as values | `hover(Style)` & co., ~290 call sites migrated |
 | G1.6… | the rest of the toolkit, by family | JSDoc + generation, sync callbacks reshaped to values |
 | G1.final | deferral list deleted | + the blog post |

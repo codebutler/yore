@@ -208,7 +208,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .minW(32)
     .tooltip("Cat Mode")
     .bindActive(store.isCatMode)
-    .bindDisabled(store.audioMode)
+    .bindEnabled(computed(() => !store.audioMode.get()))
     .onClick(() => cb.onToggleCat());
 
   const transport = new Box()

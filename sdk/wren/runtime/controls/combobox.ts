@@ -50,7 +50,7 @@ export const combobox = control(ComboBox, {
         widget
           .options(list.map((label, i) => ({ value: String(i), label })))
           .value(index >= 0 && index < list.length ? String(index) : "")
-          .disabled(values.enabled === false);
+          .enabled(values.enabled !== false);
         look(values);
       },
       (fire, store) => {

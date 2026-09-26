@@ -126,6 +126,10 @@ The base of every widget: its text, children, layout, colours and input events.
 - `text=(_)` (Wren) — `text=(value: string | Run | List<string | Run>)`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
 - `hidden` (Wren) — `hidden: bool`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `hidden=(_)` (Wren) — `hidden=(value: bool)`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
+- `enabled` (Wren) — `enabled: bool`. Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.
+- `enabled=(_)` (Wren) — `enabled=(value: bool)`. Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.
+- `tag` (Wren) — `tag: any`. Keeps a value of your own with the widget (the toolkit never reads it).
+- `tag=(_)` (Wren) — `tag=(value: any)`. Keeps a value of your own with the widget (the toolkit never reads it).
 - `rect()` → `gui/toolkit.Widget.rect` — `rect() → Rect`. Where the widget is and how big, in pixels, as it was last laid out.
 - `child(_)` → `gui/toolkit.Widget.child` — `child(child: WidgetNode)`. Puts a widget inside this one, after its other children.
 - `addChildren(_)` → `gui/toolkit.Widget.addChildren` — `addChildren(children: List<WidgetNode>)`. Puts each widget of a list inside this one, after its other children.
@@ -219,6 +223,12 @@ The base of every widget: its text, children, layout, colours and input events.
 - `isHidden()` → `gui/toolkit.Widget.isHidden` — `isHidden() → bool`. Whether the widget is hidden.
 - `inert()` → `gui/toolkit.Widget.inert` — `inert()`. Exclude this entire subtree from focus, interaction and accessibility, without changing its appearance or descendants' own enabled state.
 - `inert(_)` → `gui/toolkit.Widget.inert` — `inert(on: bool?)`. Exclude this entire subtree from focus, interaction and accessibility, without changing its appearance or descendants' own enabled state.
+- `enabled()` → `gui/toolkit.Widget.enabled` — `enabled()`. Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.
+- `enabled(_)` → `gui/toolkit.Widget.enabled` — `enabled(value: bool?)`. Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.
+- `isEnabled()` → `gui/toolkit.Widget.isEnabled` — `isEnabled() → bool`. Whether the widget is enabled (its own setting: a disabled container around it stops it too).
+- `bindEnabled(_)` (Wren) — `bindEnabled(signal: any)`. Follows a signal with whether the widget is enabled.
+- `tag(_)` → `gui/toolkit.Widget.tag` — `tag(value: any)`. Keeps a value of your own with the widget (the toolkit never reads it).
+- `getTag()` → `gui/toolkit.Widget.getTag` — `getTag() → any`. The value kept with `tag`, or null.
 - `tabIndex(_)` → `gui/toolkit.Widget.tabIndex` — `tabIndex(value: num)`. Sets the widget's place in the Tab order; -1 takes it out.
 - `each(_,_)` (Wren) — `each(items: any, render: Fn(item))`. Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.
 - `onWordDoubleClick(_)` → `gui/toolkit.Widget.onWordDoubleClick` — `onWordDoubleClick(fn: Fn(e))`. The word under a double-click in this widget's text (or any text inside it), with the pointer's position for a popover.
@@ -230,7 +240,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onFocusChange(_)` → `gui/toolkit.Widget.onFocusChange` — `onFocusChange(fn: Fn(e))`. Focus entering (true) or leaving (false) this widget or a descendant.
 - `onHoverChange(_)` → `gui/toolkit.Widget.onHoverChange` — `onHoverChange(fn: Fn(e))`. Report entry and exit without exposing the renderer's native event.
 - `onWheel(_)` → `gui/toolkit.Widget.onWheel` — `onWheel(fn: Fn(e))`. The user turned the mouse wheel (or scrolled a trackpad) over the widget.
-- `onResize(_)` → `gui/toolkit.Widget.onResize` — `onResize(fn: Fn(e))`. The widget's laid-out size changed.
+- `onResize(_)` → `gui/toolkit.Widget.onResize` — `onResize(fn: Fn(e))`. The widget's laid-out size changed — or, since the event bubbles, the size of a descendant that is watched too: the sample's `id` says whose.
 
 ## Box (class is Widget, import "gui/toolkit")
 
@@ -257,13 +267,7 @@ A push button: the user clicks it (or presses Enter or Space on it) to act.
 
 - `static new()` (Wren) — `new()`. Makes a button with a label.
 - `static new(_)` (Wren) — `new(labelOrRecipe: string?)`. Makes a button with a label.
-- `disabled` (Wren) — `disabled: bool`. Greys the button out so it cannot be clicked (or, given false, enables it again).
-- `disabled=(_)` (Wren) — `disabled=(value: bool)`. Greys the button out so it cannot be clicked (or, given false, enables it again).
 - `type(_)` → `gui/toolkit.Button.type` — `type(value: "button" | "submit" | "reset")`. Sets what the button does in a form: "button" (nothing more), "submit" or "reset".
-- `bindDisabled(_)` (Wren) — `bindDisabled(signal: any)`. Follows a signal with whether the button is greyed out.
-- `disabled()` → `gui/toolkit.Button.disabled` — `disabled()`. Greys the button out so it cannot be clicked (or, given false, enables it again).
-- `disabled(_)` → `gui/toolkit.Button.disabled` — `disabled(value: bool?)`. Greys the button out so it cannot be clicked (or, given false, enables it again).
-- `isDisabled()` → `gui/toolkit.Button.isDisabled` — `isDisabled() → bool`. Whether the button is greyed out.
 - `tint()` → `gui/toolkit.Button.tint` — `tint()`. Gives the button the tinted face of a secondary action.
 - `dialog()` → `gui/toolkit.Button.dialog` — `dialog()`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
 - `dialog(_)` → `gui/toolkit.Button.dialog` — `dialog(opts: {primary: bool?, mobile: bool?}?)`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
@@ -284,15 +288,9 @@ The base of Checkbox and Radio: a box the user turns on and off, with a caption.
 
 - `checked` (Wren) — `checked: bool`. Turns it on (true) or off (false).
 - `checked=(_)` (Wren) — `checked=(value: bool)`. Turns it on (true) or off (false).
-- `disabled` (Wren) — `disabled: bool`. Greys it out so the user cannot change it (or, given false, enables it again).
-- `disabled=(_)` (Wren) — `disabled=(value: bool)`. Greys it out so the user cannot change it (or, given false, enables it again).
 - `checked(_)` → `gui/toolkit.CheckControl.checked` — `checked(value: bool)`. Turns it on (true) or off (false).
 - `isChecked()` → `gui/toolkit.CheckControl.isChecked` — `isChecked() → bool`. Whether it is on.
 - `bindChecked(_)` (Wren) — `bindChecked(signal: any)`. Follows a signal with whether it is on.
-- `bindDisabled(_)` (Wren) — `bindDisabled(signal: any)`. Follows a signal with whether it is greyed out.
-- `isDisabled()` → `gui/toolkit.CheckControl.isDisabled` — `isDisabled() → bool`. Whether the user can no longer change it.
-- `disabled()` → `gui/toolkit.CheckControl.disabled` — `disabled()`. Greys it out so the user cannot change it (or, given false, enables it again).
-- `disabled(_)` → `gui/toolkit.CheckControl.disabled` — `disabled(value: bool?)`. Greys it out so the user cannot change it (or, given false, enables it again).
 - `onChange(_)` → `gui/toolkit.CheckControl.onChange` — `onChange(fn: Fn(e))`. The user turned it on or off.
 
 ## TextControl (class is Widget, import "gui/toolkit")
@@ -313,9 +311,6 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `readOnly(_)` → `gui/toolkit.TextControl.readOnly` — `readOnly(value: bool?)`. Makes the text read-only (or, given false, editable again).
 - `inputMode(_)` → `gui/toolkit.TextControl.inputMode` — `inputMode(value: string)`. Sets the on-screen keyboard to use ("numeric").
 - `bindValue(_)` (Wren) — `bindValue(signal: any)`. Follows a signal with the text in the field.
-- `bindDisabled(_)` (Wren) — `bindDisabled(signal: any)`. Follows a signal with whether the field is greyed out.
-- `disabled()` → `gui/toolkit.TextControl.disabled` — `disabled()`. Greys the field out so the user cannot use it (or, given false, enables it again).
-- `disabled(_)` → `gui/toolkit.TextControl.disabled` — `disabled(value: bool?)`. Greys the field out so the user cannot use it (or, given false, enables it again).
 - `bindReadOnly(_)` (Wren) — `bindReadOnly(signal: any)`. Follows a signal with whether the text is read-only.
 - `getSelection()` → `gui/toolkit.TextControl.getSelection` — `getSelection() → {from: num, to: num}?`. The selected characters, from and to (null when the field has no focus).
 - `setSelectionRange(_,_)` → `gui/toolkit.TextControl.setSelectionRange` — `setSelectionRange(start: num, end: num)`. Selects the characters from start up to end.
@@ -381,9 +376,6 @@ A drop-down list: the user picks one of its options.
 - `value(_)` → `gui/toolkit.Select.value` — `value(value: string)`. Picks the option with this value.
 - `bindValue(_)` (Wren) — `bindValue(signal: any)`. Follows a signal with the picked option.
 - `getValue()` → `gui/toolkit.Select.getValue` — `getValue() → string`. The picked option's value.
-- `disabled()` → `gui/toolkit.Select.disabled` — `disabled()`. Greys the list out so the user cannot change it (or, given false, enables it again).
-- `disabled(_)` → `gui/toolkit.Select.disabled` — `disabled(value: bool?)`. Greys the list out so the user cannot change it (or, given false, enables it again).
-- `bindDisabled(_)` (Wren) — `bindDisabled(signal: any)`. Follows a signal with whether the list is greyed out.
 - `onChange(_)` → `gui/toolkit.Select.onChange` — `onChange(fn: Fn(e))`. The user picked an option: its value.
 
 ## Spacer (class is Box, import "gui/toolkit")

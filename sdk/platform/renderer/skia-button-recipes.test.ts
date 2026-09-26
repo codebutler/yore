@@ -107,9 +107,9 @@ test("Tool, Tint, and Ghost project their portable measured geometry and paint",
       },
     });
     expect(host.style(ghost).paint.pointerEvents).toBeUndefined();
-    tool.disabled();
-    tint.disabled();
-    ghost.disabled();
+    tool.enabled(false);
+    tint.enabled(false);
+    ghost.enabled(false);
     ghost.flush();
     expect(host.style(tool).paint).toMatchObject({ opacity: 0.4, cursor: "default" });
     expect(host.style(tint).paint).toMatchObject({ opacity: 0.4, cursor: "not-allowed" });
@@ -168,7 +168,7 @@ test("Tool transient press, semantic press, and authored states retain distinct 
     iconTool.flush();
     expect(host.style(iconTool).paint.background).toEqual({ rgb: [0, 0, 0], opacity: 0 });
 
-    selected.disabled().semantics({ selected: true });
+    selected.enabled(false).semantics({ selected: true });
     selected.flush();
     expect(host.style(selected).paint.background).toEqual(rgbColor(9, 8, 7));
   } finally {
@@ -178,9 +178,9 @@ test("Tool transient press, semantic press, and authored states retain distinct 
 
 test("disabled Tool direct-icon projection follows exact attached nonempty immediate children", () => {
   const icon = new Icon("play");
-  const direct = new ToolButton().disabled().children([icon, new Span("Direct")]);
+  const direct = new ToolButton().enabled(false).children([icon, new Span("Direct")]);
   const nestedIcon = new Icon("play");
-  const nested = new ToolButton().disabled().child(new Column().child(nestedIcon));
+  const nested = new ToolButton().enabled(false).child(new Column().child(nestedIcon));
   const host = fixture([direct, nested]);
   try {
     expect(host.style(direct).paint.background).toEqual({ token: "button" });

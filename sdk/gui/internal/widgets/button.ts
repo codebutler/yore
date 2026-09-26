@@ -41,21 +41,6 @@ export class Button extends Widget {
     return this.control({ buttonType: value });
   }
 
-  /** Follows a signal with whether the button is greyed out. */
-  bindDisabled(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.disabled(value.get())));
-  }
-
-  /** Greys the button out so it cannot be clicked (or, given false, enables it again). */
-  disabled(value = true): this {
-    return this.control({ enabled: !value });
-  }
-
-  /** Whether the button is greyed out. */
-  isDisabled(): boolean {
-    return this.state.control.enabled === false;
-  }
-
   bindPressed(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.semantics({ pressed: value.get() })));
   }

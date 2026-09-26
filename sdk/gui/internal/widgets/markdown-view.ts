@@ -407,7 +407,7 @@ export class MarkdownView extends Box {
               : Math.min(Math.round((look.size ?? 16) * 0.9), look.listIndent - dot),
         );
       if (item.checked !== undefined) {
-        marker.child(new Checkbox(undefined, item.checked).disabled());
+        marker.child(new Checkbox(undefined, item.checked).enabled(false));
       } else if (block.ordered) {
         marker.child(new Label(`${(block.start ?? 1) + index}.`).flexNone());
       } else {

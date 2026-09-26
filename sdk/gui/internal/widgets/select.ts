@@ -133,19 +133,16 @@ export class Select extends Box {
     return this.#value.get();
   }
 
-  /** Greys the list out so the user cannot change it (or, given false, enables it again). */
-  disabled(value = true): this {
-    this.#disabled = value;
-    if (value) this.#close();
-    return this.semantics({ disabled: value, focusable: !value, tabIndex: value ? -1 : 0 })
-      .opacity(value ? 0.55 : 1)
-      .cursor(value ? "default" : "pointer")
-      .pointerEvents(value ? "none" : "auto");
-  }
-
-  /** Follows a signal with whether the list is greyed out. */
-  bindDisabled(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.disabled(value.get())));
+  /** Lets the user change the pick (or, given false, greys the list out). */
+  override enabled(value = true): this {
+    this.#disabled = !value;
+    if (!value) this.#close();
+    return super
+      .enabled(value)
+      .semantics({ disabled: !value, focusable: value, tabIndex: value ? 0 : -1 })
+      .opacity(value ? 1 : 0.55)
+      .cursor(value ? "pointer" : "default")
+      .pointerEvents(value ? "auto" : "none");
   }
 
   #close(): void {

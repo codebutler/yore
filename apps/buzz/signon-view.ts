@@ -74,7 +74,7 @@ function signonView(cx: ViewCx, window: Window, opts: SignonOpts): Internal {
     .value(name.get())
     .onInput((v) => name.set(v))
     .onEnter(() => opts.onSignOn(name.get().trim()));
-  nameInput.bindDisabled(busy);
+  nameInput.bindEnabled(computed(() => !busy.get()));
 
   const logo = new Box()
     .flexNone()
@@ -136,7 +136,7 @@ function signonView(cx: ViewCx, window: Window, opts: SignonOpts): Internal {
     .padX(14)
     .bindText(computed(() => (busy.get() ? "Signing on…" : "SIGN ON")))
     .onClick(() => opts.onSignOn(name.get().trim()));
-  goBtn.bindDisabled(busy);
+  goBtn.bindEnabled(computed(() => !busy.get()));
 
   const actions = new Box().flexRow().justify("end").padX(14).padT(8).padB(14).child(goBtn);
 

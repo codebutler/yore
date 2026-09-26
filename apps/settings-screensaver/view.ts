@@ -154,7 +154,7 @@ function screensaverView(
   const previewBtn = new Button()
     .text("Preview")
     .tint()
-    .bindDisabled(computed(() => selected.get() == null || previewBlocked))
+    .bindEnabled(computed(() => !(selected.get() == null || previewBlocked)))
     .bindOpacity(computed(() => (selected.get() == null || previewBlocked ? 0.5 : 1)))
     .onClick(() => preview(selected.get()));
 

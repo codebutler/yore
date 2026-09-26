@@ -35,7 +35,7 @@ test("Select preserves its subtle caret and disabled trigger contracts", () => {
   const select = new Select([{ value: "first", label: "First" }])
     .subtleCaret()
     .popupStyle("context")
-    .disabled();
+    .enabled(false);
 
   expect(select.snapshot()).toMatchObject({
     state: {

@@ -323,11 +323,11 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
   let savedRelays = [...relays];
   const relayStatus = new Span().size(13).color(accent(0.9));
   const relayListBox = new Box().flexCol();
-  const saveBtn = new Button("Save & Publish").nowrap().disabled(true);
+  const saveBtn = new Button("Save & Publish").nowrap().enabled(false);
 
   const relaysDirty = () =>
     relays.length !== savedRelays.length || relays.some((u, i) => u !== savedRelays[i]);
-  const syncSave = () => saveBtn.disabled(!relaysDirty());
+  const syncSave = () => saveBtn.enabled(relaysDirty());
 
   function relayRow(url: string): Widget {
     const row = new Box().flexRow().gap(8).items("center").padY(4).padX(2).borderBottom(fg(0.08));
@@ -482,7 +482,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
         new Button(deleted ? "Deleted" : "Delete")
           .tint()
           .nowrap()
-          .disabled(deleted)
+          .enabled(!deleted)
           .onClick(() => void onDelete(row)),
       );
   }

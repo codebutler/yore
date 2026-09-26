@@ -278,7 +278,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     .icon("arrow-up")
     .tooltip("Up one folder")
     .ariaLabel("Up one folder")
-    .bindDisabled(computed(() => parentFolder(folder.get()) === null))
+    .bindEnabled(computed(() => parentFolder(folder.get()) !== null))
     .onClick(() => {
       const parent = parentFolder(folder.get());
       if (parent) void browse(parent);

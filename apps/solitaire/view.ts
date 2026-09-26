@@ -133,7 +133,7 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
 
   const undoBtn = menuButton()
     .tooltip("Undo (⌘Z)")
-    .bindDisabled(computed(() => !canUndo.get()))
+    .bindEnabled(computed(() => canUndo.get()))
     .onClick(() => void cx.dispatch("undo"))
     .child(new Icon("undo"));
 

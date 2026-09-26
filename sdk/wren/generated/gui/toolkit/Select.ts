@@ -61,18 +61,6 @@ export const Select = defineClass("Select", {
       fluent: true,
     }),
     getValue: method({}, t.string, "The picked option's value."),
-    disabled: method(
-      { value: t.optional(t.bool) },
-      t.void,
-      "Greys the list out so the user cannot change it (or, given false, enables it again).",
-      { fluent: true },
-    ),
-    bindDisabled: method(
-      { signal: t.any },
-      t.void,
-      "Follows a signal with whether the list is greyed out.",
-      { wren: "Signal.bind_(this, signal) {|v| this.disabled(v) }\nreturn this", fluent: true },
-    ),
   },
   events: {
     Change: event({ e: t.value(SelectChangeEvent) }, "The user picked an option: its value."),

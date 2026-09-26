@@ -75,9 +75,9 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
   });
   const sep = new ToolbarSeparator();
   const upBtn = toolButton("arrow-up", "Up", () => store.goUp());
-  extractBtn.bindDisabled(computed(() => !store.canExtract.get()));
-  viewBtn.bindDisabled(computed(() => !store.canView.get()));
-  upBtn.bindDisabled(computed(() => !store.canGoUp.get()));
+  extractBtn.bindEnabled(computed(() => store.canExtract.get()));
+  viewBtn.bindEnabled(computed(() => store.canView.get()));
+  upBtn.bindEnabled(computed(() => store.canGoUp.get()));
 
   const toolbar = new Toolbar()
     .child(openBtn)

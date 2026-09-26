@@ -8,6 +8,7 @@
 
 import { Box, foregroundColor, transparentColor } from "../../../gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
+import { flowLayer } from "../flow-host.ts";
 import { defineClass } from "../../bindings/define.ts";
 import {
   ADD_METHOD,
@@ -94,28 +95,34 @@ function flowType(desc: typeof Row, direction: "row" | "column") {
       // The box's face, behind the flow box its controls sit in (flow-host.ts,
       // DesignSurface): it never takes their space, so a hugging Row is
       // exactly as big as its controls.
-      const widget = new Box().absolute().inset(0).boxBorder();
-      const look = appearance(widget, {
+      const face = new Box().absolute().inset(0).boxBorder();
+      const content = flowLayer();
+      const widget = new Box().fill().relative().flexCol().children([face, content]);
+      const look = appearance(face, {
         foreground: foregroundColor(),
         background: transparentColor(),
       });
-      return controlInstance<typeof Row>(
+      const instance = controlInstance<typeof Row>(
         widget,
         props,
         (values) => {
           look(values);
           const border = values.borderStyle === "fixed";
           // The designer outlines an unbordered box so it can be found.
-          widget.border(
+          face.border(
             foregroundColor(border ? 0.5 : mode === "design" ? 0.35 : 0),
             1,
             border ? "solid" : "dashed",
           );
         },
         (fire) => {
-          widget.onClick(() => fire("Click"));
+          // A press on the box itself, not on a control in it.
+          widget.onClick((e) => {
+            if (e.id === widget.id || e.id === face.id || e.id === content.id) fire("Click");
+          });
         },
       );
+      return { ...instance, content };
     },
   });
 }

@@ -355,6 +355,14 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       inert: (a, _c) => {
         o.inert(opt(a.on));
       },
+      enabled: (a, _c) => {
+        o.enabled(opt(a.value));
+      },
+      isEnabled: (_a, _c) => o.isEnabled(),
+      tag: (a, _c) => {
+        o.tag(a.value);
+      },
+      getTag: (_a, _c) => o.getTag(),
       tabIndex: (a, _c) => {
         o.tabIndex(a.value);
       },
@@ -524,10 +532,6 @@ export const membersButton = (o: M.Button): ClassImpl<typeof D.Button> => {
       type: (a, _c) => {
         o.type(a.value);
       },
-      disabled: (a, _c) => {
-        o.disabled(opt(a.value));
-      },
-      isDisabled: (_a, _c) => o.isDisabled(),
       tint: (_a, _c) => {
         o.tint();
       },
@@ -557,10 +561,6 @@ export const membersCheckControl = (o: M.CheckControl): ClassImpl<typeof D.Check
         o.checked(a.value);
       },
       isChecked: (_a, _c) => o.isChecked(),
-      isDisabled: (_a, _c) => o.isDisabled(),
-      disabled: (a, _c) => {
-        o.disabled(opt(a.value));
-      },
     },
     events: {
       ...base.events,
@@ -606,9 +606,6 @@ export const membersTextControl = (o: M.TextControl): ClassImpl<typeof D.TextCon
       },
       inputMode: (a, _c) => {
         o.inputMode(literal(a.value, ["numeric"] as const));
-      },
-      disabled: (a, _c) => {
-        o.disabled(opt(a.value));
       },
       getSelection: (_a, _c) => {
         const r = o.getSelection();
@@ -767,9 +764,6 @@ export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
         o.value(a.value);
       },
       getValue: (_a, _c) => o.getValue(),
-      disabled: (a, _c) => {
-        o.disabled(opt(a.value));
-      },
     },
     events: {
       ...base.events,

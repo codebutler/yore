@@ -50,7 +50,7 @@ export class NavGroup extends Box {
     if (action.enabled) {
       const enabled = action.enabled;
       const read = typeof enabled === "function" ? enabled : () => enabled.get();
-      button.bindDisabled({ get: () => !read() });
+      button.bindEnabled({ get: () => read() });
     }
     return button;
   }

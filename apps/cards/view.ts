@@ -214,7 +214,7 @@ function cardsView(cx: ViewCx): {
     .bindForeground(computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))))
     .spellcheck(false)
     .placeholder("Title")
-    .bindDisabled(computed(() => !hasCard.get()))
+    .bindEnabled(computed(() => hasCard.get()))
     .onInput((v) => {
       const id = activeId.get();
       if (id) updateCardField(id, "title", v);
@@ -268,7 +268,7 @@ function cardsView(cx: ViewCx): {
       .spellcheck(false)
       .autocomplete("off")
       .placeholder("64 hex characters")
-      .bindDisabled(computed(() => !hasCard.get()))
+      .bindEnabled(computed(() => hasCard.get()))
       .onInput((v) => {
         const id = activeId.get();
         if (!id) return;
@@ -327,19 +327,19 @@ function cardsView(cx: ViewCx): {
       .hover((b) => b.bg(accent(0.18)));
   }
   const mailBtn = actionButton("Send Mail")
-    .bindDisabled(computed(() => !hasMail.get()))
+    .bindEnabled(computed(() => hasMail.get()))
     .onClick(() => void sendMailAction());
   const chatBtn = actionButton("Chat (live)")
-    .bindDisabled(computed(() => !hasBuddies.get()))
+    .bindEnabled(computed(() => hasBuddies.get()))
     .onClick(() => void openChatAction());
   const dmBtn = actionButton("Message")
-    .bindDisabled(computed(() => !(hasBuddies.get() || hasMail.get())))
+    .bindEnabled(computed(() => hasBuddies.get() || hasMail.get()))
     .onClick(() => void openDmAction());
   const copyBBtn = actionButton("Copy Buzz")
-    .bindDisabled(computed(() => !hasBuddies.get()))
+    .bindEnabled(computed(() => hasBuddies.get()))
     .onClick(() => void copyAction(copyBBtn, "buddiesPubkey"));
   const copyMBtn = actionButton("Copy Mail")
-    .bindDisabled(computed(() => !hasMail.get()))
+    .bindEnabled(computed(() => hasMail.get()))
     .onClick(() => void copyAction(copyMBtn, "mailPubkey"));
 
   async function sendMailAction(): Promise<void> {
@@ -375,9 +375,9 @@ function cardsView(cx: ViewCx): {
       console.warn("[cards] clipboard:", e);
       return;
     }
-    btn.text("Copied!").disabled(true);
+    btn.text("Copied!").enabled(false);
     setTimeout(() => {
-      btn.text(field === "buddiesPubkey" ? "Copy Buzz" : "Copy Mail").disabled(false);
+      btn.text(field === "buddiesPubkey" ? "Copy Buzz" : "Copy Mail").enabled(true);
     }, 1200);
   }
 

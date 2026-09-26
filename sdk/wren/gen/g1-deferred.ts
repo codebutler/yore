@@ -150,6 +150,17 @@ export const G1_DEFERRED: readonly string[] = [
   "*Sample.consume",
   "TextControl.onKeyDown",
   "TextControl.onKey",
+  // G1.3c: placement reaches Wren with Form, when Window answers it for its
+  // frame (a Window's width is its client width, its move moves the frame).
+  "Widget.move",
+  "Widget.width",
+  "Widget.height",
+  "Widget.getLeft",
+  "Widget.getTop",
+  "Widget.getWidth",
+  "Widget.getHeight",
+  "Widget.bringToFront",
+  "Widget.sendToBack",
   // G1.5: style refinements take a builder callback; they become values.
   // A run's link hover (styled-text.ts) is the same shape.
   "Run.hover",

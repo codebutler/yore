@@ -92,8 +92,11 @@ export const picturebox = control(PictureBox, {
   build: (mode, props) => {
     const picture = new ImageWidget().absolute().inset(0).fill();
     const canvas = new Canvas().absolute().inset(0).fill().resolution("device").noPointer();
-    const widget = new Box().fill().relative().boxBorder().children([picture, canvas]);
-    const look = appearance(widget, {
+    // The bordered picture is a face inside the control: the controls it
+    // holds sit on the control's own box, from its top-left, beside the face.
+    const face = new Box().absolute().inset(0).boxBorder().children([picture, canvas]);
+    const widget = new Box().fill().relative().child(face);
+    const look = appearance(face, {
       foreground: foregroundColor(),
       background: transparentColor(),
     });
@@ -108,7 +111,7 @@ export const picturebox = control(PictureBox, {
       if (pending !== null) clearTimeout(pending);
       pending = null;
       since = 0;
-      if (widget.lifecycle !== "disposed") redraw();
+      if (face.lifecycle !== "disposed") redraw();
     };
     const schedule = () => {
       const now = Date.now();
@@ -155,11 +158,11 @@ export const picturebox = control(PictureBox, {
         // An empty <img> still draws a frame.
         picture.hidden(!path);
         picture.fit(values.stretch === true ? "fill" : "contain");
-        widget.border(foregroundColor(values.borderStyle === "none" ? 0 : 0.5), 1);
-        widget.opacity(dimmed(values));
+        face.border(foregroundColor(values.borderStyle === "none" ? 0 : 0.5), 1);
+        face.opacity(dimmed(values));
         // Design time stays hittable (the capture layer inerts it). At run
         // time a disabled box takes no Click or DblClick, same as Image.
-        if (mode === "run") widget.inert(values.enabled === false);
+        if (mode === "run") face.enabled(values.enabled !== false);
         look(values);
         // Code moved the print position.
         const x = Number(values.currentX),
@@ -168,8 +171,8 @@ export const picturebox = control(PictureBox, {
           drawing = { ...drawing, currentX: x, currentY: y };
       },
       (fire, store) => {
-        widget.onClick(() => fire("Click"));
-        widget.onDoubleClick(() => fire("DblClick"));
+        face.onClick(() => fire("Click"));
+        face.onDoubleClick(() => fire("DblClick"));
         if (mode === "run") paintEvent = () => fire("Paint");
         /** One graphics call: the drawing, and where the next print goes. */
         const draw = (name: string, args: readonly unknown[]) => {

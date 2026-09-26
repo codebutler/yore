@@ -36,7 +36,7 @@ function calendarEditorView(
 
   const deleteBtn = new Button("Delete")
     .color(danger())
-    .disabled(opts.isNew)
+    .enabled(!opts.isNew)
     .onClick(() => opts.onDelete());
   const cancelBtn = new Button("Cancel").onClick(() => opts.onCancel());
   const saveBtn = new Button("Save").onClick(() => opts.onSave());
@@ -62,7 +62,7 @@ function calendarEditorView(
 
   return {
     root,
-    setDeleteEnabled: (on) => void deleteBtn.disabled(!on),
+    setDeleteEnabled: (on) => void deleteBtn.enabled(on),
   };
 }
 

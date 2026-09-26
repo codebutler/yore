@@ -211,7 +211,7 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
             : "Install figures",
       ),
     )
-    .bindDisabled(computed(() => notice.get().state !== "ready"))
+    .bindEnabled(computed(() => notice.get().state === "ready"))
     .onClick(() => hooks.onInstallFigures());
   const noticeBox = new Box()
     .flexRow()

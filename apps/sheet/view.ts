@@ -215,7 +215,7 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
       }
     },
     setEnabled: (on) => {
-      for (const b of buttons) b.disabled(!on);
+      for (const b of buttons) b.enabled(on);
     },
     setShareStatus: (info: ShareStatusInfo) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),

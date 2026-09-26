@@ -225,7 +225,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
             : c.totalBytes
               ? fmtBytes(c.totalBytes)
               : "";
-      const check = new Checkbox().disabled(c.locked);
+      const check = new Checkbox().enabled(!c.locked);
       check.checked(c.checked.get());
       check.onChange((on) => c.checked.set(on));
       // The native <label>-wraps-<input> click-to-toggle the classic row got
@@ -277,7 +277,7 @@ function installerView(cx: ViewCx): { root: Window } & Omit<InstallerView, "disp
         .ariaLabel(`Installer ${key}`)
         // Absent AND false both hide (classic setFooter semantics).
         .bindHidden(computed(() => !cfg.get()))
-        .bindDisabled(computed(() => (cfg.get() || {}).enabled === false))
+        .bindEnabled(computed(() => (cfg.get() || {}).enabled !== false))
         .bindText(computed(() => ((cfg.get() || {}) as FooterBtn).label ?? defLabel))
         .onClick(() => {
           cx.dispatch(key);

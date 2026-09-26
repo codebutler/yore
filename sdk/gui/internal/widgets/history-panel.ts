@@ -290,7 +290,7 @@ export class HistoryPanel extends Box {
     // ── The picked version or session ──
     const restore = new Button("Revert")
       .tooltip("Put this version back (you can undo it)")
-      .bindDisabled(computed(() => !opts.canRestore.get()))
+      .bindEnabled(computed(() => opts.canRestore.get()))
       .onClick(() => {
         const id = selectedVersion.get();
         if (id !== null && opts.canRestore.get()) opts.onRestore?.(id);
@@ -317,8 +317,8 @@ export class HistoryPanel extends Box {
     });
     const revertSession = new Button("Revert to Start")
       .tooltip("Put the file back as this session found it (you can undo it)")
-      .bindDisabled(
-        computed(() => !opts.canRestore.get() || pickedSession.get()?.startVersion == null),
+      .bindEnabled(
+        computed(() => !(!opts.canRestore.get() || pickedSession.get()?.startVersion == null)),
       )
       .onClick(() => {
         const g = pickedSession.get();

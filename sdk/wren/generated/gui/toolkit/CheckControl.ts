@@ -19,11 +19,6 @@ export const CheckControl = defineClass("CheckControl", {
         set: "this.checked(value)",
       },
     }),
-    disabled: prop(
-      t.bool,
-      "Greys it out so the user cannot change it (or, given false, enables it again).",
-      { wren: { get: "return this.isDisabled()", set: "this.disabled(value)" } },
-    ),
   },
   methods: {
     checked: method({ value: t.bool }, t.void, "Turns it on (true) or off (false).", {
@@ -34,19 +29,6 @@ export const CheckControl = defineClass("CheckControl", {
       wren: "Signal.bind_(this, signal) {|v| this.checked(v) }\nreturn this",
       fluent: true,
     }),
-    bindDisabled: method(
-      { signal: t.any },
-      t.void,
-      "Follows a signal with whether it is greyed out.",
-      { wren: "Signal.bind_(this, signal) {|v| this.disabled(v) }\nreturn this", fluent: true },
-    ),
-    isDisabled: method({}, t.bool, "Whether the user can no longer change it."),
-    disabled: method(
-      { value: t.optional(t.bool) },
-      t.void,
-      "Greys it out so the user cannot change it (or, given false, enables it again).",
-      { fluent: true },
-    ),
   },
   events: {
     Change: event({ e: t.value(CheckControlChangeEvent) }, "The user turned it on or off."),

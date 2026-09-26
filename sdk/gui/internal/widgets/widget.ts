@@ -29,6 +29,7 @@ import { lowerStyledText } from "../styled-text-state.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
 import type { ReorderableOpts } from "../../drag-reorder.ts";
 import { Sizing, type AxisSizing } from "../../sizing.ts";
+import type { JsonValue } from "../../../std/json-value.ts";
 
 type PressEvent = Extract<WidgetEvent, { type: "press" }>;
 /** A click: where it happened (x, y), the widget's bounds, and the modifier keys held. */
@@ -738,6 +739,79 @@ export class Widget extends WidgetNode {
   /** Sets the height: a number of pixels, or a Length. */
   h(value: LengthValue): this {
     return this.layout({ height: length(value) });
+  }
+
+  /**
+   * Places the widget at x, y in its container — its left and top offsets,
+   * which place a positioned (absolute) widget — and, given a width or
+   * height, makes that axis Fixed at it.
+   */
+  move(x: number, y: number, width?: number, height?: number): this {
+    this.left(x).top(y);
+    if (width !== undefined) this.width(width);
+    if (height !== undefined) this.height(height);
+    return this;
+  }
+
+  /** Makes the width Fixed at this many pixels (keeping its min and max). */
+  width(value: number): this {
+    return this.widthSizing(fixedAt(this.sizingValue?.width, value));
+  }
+
+  /** Makes the height Fixed at this many pixels (keeping its min and max). */
+  height(value: number): this {
+    return this.heightSizing(fixedAt(this.sizingValue?.height, value));
+  }
+
+  /** The left offset, in pixels (0 when it has none). */
+  getLeft(): number {
+    return pixels(this.state.layout.left);
+  }
+
+  /** The top offset, in pixels (0 when it has none). */
+  getTop(): number {
+    return pixels(this.state.layout.top);
+  }
+
+  /** The width, in pixels: a Fixed width, else as laid out on screen (0 until it is). */
+  getWidth(): number {
+    const fixed = this.sizingValue?.width;
+    if (fixed?.mode === "fixed") return fixed.size;
+    return this.#laidOut("width");
+  }
+
+  /** The height, in pixels: a Fixed height, else as laid out on screen (0 until it is). */
+  getHeight(): number {
+    const fixed = this.sizingValue?.height;
+    if (fixed?.mode === "fixed") return fixed.size;
+    return this.#laidOut("height");
+  }
+
+  #laidOut(axis: "width" | "height"): number {
+    if (this.lifecycle !== "mounted") return pixels(this.state.layout[axis]);
+    return Math.round(this.measureLayout()[axis]);
+  }
+
+  /** Paints the widget in front of every other widget in its container. */
+  bringToFront(): this {
+    const zs = this.#siblingZs();
+    return this.z(Math.max(0, ...zs) + 1);
+  }
+
+  /**
+   * Paints the widget behind every other widget in its container. (Its
+   * container should be a stacking context — `z(0)` — so the widget stays
+   * in front of the container's own background.)
+   */
+  sendToBack(): this {
+    const zs = this.#siblingZs();
+    return this.z(Math.min(0, ...zs) - 1);
+  }
+
+  #siblingZs(): number[] {
+    return (this.parent?.childNodes ?? [])
+      .filter((node) => node !== this)
+      .map((node) => node.state.layout.zIndex ?? 0);
   }
 
   display(value: "" | "none" | "block" | "flex" | "inline-flex" | "grid" | "contents"): this {
@@ -1785,6 +1859,45 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.inert(value.get())));
   }
 
+  /**
+   * Lets the user use the widget (or, given false, stops them): a disabled
+   * control greys out, and a disabled widget and everything inside it take
+   * no clicks, keys or focus.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Button
+   * var save = Button.new("Save").enabled(false)
+   * System.print(save.enabled) //> false
+   * ```
+   */
+  enabled(value = true): this {
+    return this.control({ enabled: value });
+  }
+
+  /** Whether the widget is enabled (its own setting: a disabled container around it stops it too). */
+  isEnabled(): boolean {
+    return this.state.control.enabled !== false;
+  }
+
+  /** Follows a signal with whether the widget is enabled. */
+  bindEnabled(value: ReadSignal<boolean>): this {
+    return this.own(effect(() => this.enabled(value.get())));
+  }
+
+  #tag: JsonValue = null;
+
+  /** Keeps a value of your own with the widget (the toolkit never reads it). */
+  tag(value: JsonValue): this {
+    this.#tag = value;
+    return this;
+  }
+
+  /** The value kept with `tag`, or null. */
+  getTag(): JsonValue {
+    return this.#tag;
+  }
+
   /** Sets the widget's place in the Tab order; -1 takes it out. */
   tabIndex(value: number): this {
     return this.semantics({ tabIndex: value, focusable: value >= 0 });
@@ -2038,7 +2151,10 @@ export class Widget extends WidgetNode {
     return this.onWheelEvent(handler);
   }
 
-  /** The widget's laid-out size changed. */
+  /**
+   * The widget's laid-out size changed — or, since the event bubbles, the
+   * size of a descendant that is watched too: the sample's `id` says whose.
+   */
   onResize(handler: (sample: ResizeSample) => WidgetEventResponse | void): this {
     return this.onResizeEvent(handler);
   }
@@ -2231,4 +2347,14 @@ export class Widget extends WidgetNode {
       },
     });
   }
+}
+
+/** An axis Fixed at `size`, keeping the min and max it had. */
+function fixedAt(current: AxisSizing | undefined, size: number): AxisSizing {
+  return Sizing.fixed(size, { min: current?.min, max: current?.max });
+}
+
+/** A length in pixels (0 for anything else). */
+function pixels(value: Length | undefined): number {
+  return value?.unit === "px" ? value.value : 0;
 }

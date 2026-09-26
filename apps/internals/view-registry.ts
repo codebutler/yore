@@ -92,7 +92,7 @@ export function buildRegistryTab(win: Window): Box {
   // so bind all three to the disabled state explicitly.
   const delDisabled = computed(() => selection.get()?.kind !== "leaf");
   const delBtn = monBtn("Delete")
-    .bindDisabled(delDisabled)
+    .bindEnabled(computed(() => !delDisabled.get()))
     .bindBackground(computed(() => (delDisabled.get() ? bgButton() : accent(0.08))))
     .onClick(() => void onDelete());
   const toolbar = monToolbar()

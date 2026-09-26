@@ -39,6 +39,17 @@ export const Widget = defineClass("Widget", {
       "Hides the widget (or shows it again, given false). A hidden widget takes no space.",
       { wren: { get: "return this.isHidden()", set: "this.hidden(value)" } },
     ),
+    enabled: prop(
+      t.bool,
+      "Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.",
+      {
+        wren: { get: "return this.isEnabled()", set: "this.enabled(value)" },
+        docs: '```wren\nimport "gui/toolkit" for Button\nvar save = Button.new("Save").enabled(false)\nSystem.print(save.enabled) //> false\n```',
+      },
+    ),
+    tag: prop(t.any, "Keeps a value of your own with the widget (the toolkit never reads it).", {
+      wren: { get: "return this.getTag()", set: "this.tag(value)" },
+    }),
   },
   methods: {
     rect: method(
@@ -470,6 +481,33 @@ export const Widget = defineClass("Widget", {
       "Exclude this entire subtree from focus, interaction and accessibility, without changing its appearance or descendants' own enabled state.",
       { fluent: true },
     ),
+    enabled: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Button\nvar save = Button.new("Save").enabled(false)\nSystem.print(save.enabled) //> false\n```',
+      },
+    ),
+    isEnabled: method(
+      {},
+      t.bool,
+      "Whether the widget is enabled (its own setting: a disabled container around it stops it too).",
+    ),
+    bindEnabled: method(
+      { signal: t.any },
+      t.void,
+      "Follows a signal with whether the widget is enabled.",
+      { wren: "Signal.bind_(this, signal) {|v| this.enabled(v) }\nreturn this", fluent: true },
+    ),
+    tag: method(
+      { value: t.any },
+      t.void,
+      "Keeps a value of your own with the widget (the toolkit never reads it).",
+      { fluent: true },
+    ),
+    getTag: method({}, t.any, "The value kept with `tag`, or null."),
     tabIndex: method(
       { value: t.num },
       t.void,
@@ -521,7 +559,10 @@ export const Widget = defineClass("Widget", {
       { e: t.value(WidgetWheelEvent) },
       "The user turned the mouse wheel (or scrolled a trackpad) over the widget.",
     ),
-    Resize: event({ e: t.value(WidgetResizeEvent) }, "The widget's laid-out size changed."),
+    Resize: event(
+      { e: t.value(WidgetResizeEvent) },
+      "The widget's laid-out size changed — or, since the event bubbles, the size of a descendant that is watched too: the sample's `id` says whose.",
+    ),
   },
   wrenImports: { "std/signal": ["Signal"] },
 });

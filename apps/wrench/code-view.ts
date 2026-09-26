@@ -310,7 +310,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     .icon("file-text")
     .tooltip("Insert File…")
     .ariaLabel("Insert File")
-    .bindDisabled(readOnly)
+    .bindEnabled(computed(() => !readOnly.get()))
     .onClick(() => void insertFromFile());
   async function insertFromFile(): Promise<void> {
     const text = await opts.pickText();
@@ -344,8 +344,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       ideButton("wrench", "View Object", "view-object"),
       new ToolbarSeparator(),
       ideButton("circle", "Toggle Breakpoint", "debug-toggle-breakpoint"),
-      ideButton("search", "Quick Watch", "debug-quick-watch").bindDisabled(
-        computed(() => !paused?.get()),
+      ideButton("search", "Quick Watch", "debug-quick-watch").bindEnabled(
+        computed(() => paused?.get() === true),
       ),
       ideButton("arrow-right", "Go to Definition", "go-to-definition"),
       new ToolbarSeparator(),

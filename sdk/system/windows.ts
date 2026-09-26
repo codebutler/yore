@@ -453,8 +453,7 @@ export function maximizeWindow(value: WindowIdentity): void {
   };
   {
     const host = effects();
-    if (host.hostsEnabled() && !isMobile())
-      void host.morphResize(win, apply).then(() => bringToFront(win));
+    if (!isMobile()) void host.morphResize(win, apply).then(() => bringToFront(win));
     else {
       apply();
       bringToFront(win);
@@ -471,7 +470,7 @@ export function unmaximizeWindow(value: WindowIdentity): void {
   };
   {
     const host = effects();
-    if (host.hostsEnabled() && !isMobile()) void host.morphResize(win, apply);
+    if (!isMobile()) void host.morphResize(win, apply);
     else apply();
   }
 }

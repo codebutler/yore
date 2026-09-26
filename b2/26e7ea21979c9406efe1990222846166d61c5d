@@ -1,0 +1,22 @@
+apps/executor/rootless-window.ts
+  s_96ca53f4fbb741::t_7c1a24cd3bf3c9 740,753,783-785
+  s_96ca53f4fbb741::t_aaac99944ffbb2 748-752,1162-1185,1220
+apps/buzz/rooms.ts
+  s_96ca53f4fbb741::t_aaac99944ffbb2 777-782
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b226e7ea21979c9406efe1990222846166d61c5d",
+  "prompts": {},
+  "sessions": {
+    "s_96ca53f4fbb741": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0def8-27b2-7db0-9c39-82a97eed1154",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

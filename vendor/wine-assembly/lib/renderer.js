@@ -3860,7 +3860,17 @@ class Win98Renderer {
         this._caretBlinkState.set(wasm, { key: 'hidden', phase: true });
         continue;
       }
-      const origin = nativeGeometry || this._windowClientOriginOnCanvas(win);
+      let origin = nativeGeometry || this._windowClientOriginOnCanvas(win);
+      // For a nested child, the renderer's walk sums each window's position
+      // but not the non-client band of the parents in between (an MDI child's
+      // caption and border), so a caret in a control inside an MDI child --
+      // mIRC's input box -- was drawn a caption height too high. Place it on
+      // WAT's client geometry, which paint and input already use; the walk
+      // above still decides whether the chain is visible at all.
+      if (win && origin && e.wnd_client_screen_x && e.wnd_client_screen_y &&
+          win.parentHwnd && this.windows[win.parentHwnd]) {
+        origin = { x: e.wnd_client_screen_x(hwnd) | 0, y: e.wnd_client_screen_y(hwnd) | 0 };
+      }
       if (!origin) {
         this._caretBlinkState.set(wasm, { key: 'hidden', phase: true });
         continue;
@@ -4164,8 +4174,11 @@ class Win98Renderer {
     const e = this.wasm && this.wasm.exports;
     if (!e || !e.menu_paint_bar) return 0;
     this._ensureWatMenu(win);
+    // The highlighted item is the open dropdown's bar POSITION; once a bar
+    // has items of its own (MDI's system menu and buttons) that is not the
+    // dropdown's content index, menu_open_top.
     const openIdx = (e.menu_open_hwnd && e.menu_open_hwnd() === win.hwnd)
-      ? (e.menu_open_top() | 0) : -1;
+      ? ((e.menu_open_bar_pos ? e.menu_open_bar_pos() : e.menu_open_top()) | 0) : -1;
     const wc = this.getWindowCanvas(win.hwnd);
     if (!wc) return 0;
     this._activeChildDraw = { canvas: wc.canvas, ctx: wc.ctx, ox: 0, oy: 0, hwnd: win.hwnd };
@@ -4195,7 +4208,8 @@ class Win98Renderer {
     const subHover = e.menu_open_sub_hover ? (e.menu_open_sub_hover() | 0) : -1;
     const explicitX = e.menu_open_x ? (e.menu_open_x() | 0) : -1;
     const explicitY = e.menu_open_y ? (e.menu_open_y() | 0) : -1;
-    const dx = explicitX >= 0 ? explicitX : pos.barX + (e.menu_bar_item_x(hwnd, top) | 0);
+    const barPos = e.menu_open_bar_pos ? (e.menu_open_bar_pos() | 0) : top;
+    const dx = explicitX >= 0 ? explicitX : pos.barX + (e.menu_bar_item_x(hwnd, barPos) | 0);
     const dy = explicitY >= 0 ? explicitY : pos.barY + pos.barH;
     const height = e.menu_dropdown_height ? (e.menu_dropdown_height(hwnd, top) | 0) : 0;
     const width = e.menu_dropdown_width ? (e.menu_dropdown_width(hwnd, top) | 0) : 180;

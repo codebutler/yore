@@ -8,6 +8,7 @@ import {
   TAB_DEFAULTS,
   TABS_DEFAULTS,
   TOOL_BUTTON_DEFAULTS,
+  drawsMenuCaret,
   resolveWidgetStyle,
 } from "./widget-defaults.ts";
 import type { LinearGradientState, PaintState } from "./types.ts";
@@ -383,4 +384,11 @@ test("a connected tab joins its panel when selected and sits on the rule when no
   expect(strip.paint.borderBottom).toEqual(panel.paint.borderLeft);
   // No scroll container: it would clip the selected tab's overhang.
   expect(strip.layout.overflowX).toBeUndefined();
+});
+
+test("an icon menu button draws the corner caret unless it opts out", () => {
+  expect(drawsMenuCaret("tool-button", "menu", true)).toBe(true);
+  expect(drawsMenuCaret("tool-button", "menu", true, "none")).toBe(false);
+  expect(drawsMenuCaret("tool-button", "menu", false)).toBe(false);
+  expect(drawsMenuCaret("tool-button", undefined, true)).toBe(false);
 });

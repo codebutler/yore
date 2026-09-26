@@ -391,6 +391,252 @@ before; the difference is only in the pictures (before on the left):
 
 ![mIRC's Options dialog before and after: scrollbars outside the list frames, then inside them with halftone tracks](assets/wine-assembly-catches-up/scrollbars-before-after.png)
 
+## The second batch: seven reports, one of them a quit
+
+The first PR merged with mIRC looking right in screenshots, and then someone
+used it. The next list was all about touching it: the Options dialog didn't
+stay above the main window, its tree wouldn't expand, the Sounds page was
+drawn off to one side, the MDI windows' title bars did nothing, the Status
+window came up blank, the input caret sat above the text, and the tray menu
+didn't highlight under the pointer.
+
+Most of these were one missing piece each. Yore's window manager kept an owned
+window above its owner, but not once `bringToFront` reordered an
+independently stacked group; the worker now sends the guest owner along and
+the reorder respects it. The tree expands on `LBN_DBLCLK`, and a browser
+`pointerdown` carries no click count, so the renderer applies USER's own
+double-click rule: 500 ms, a 4-pixel box, the same window, and `CS_DBLCLKS`,
+which every built-in control class reports. The Sounds page was laid out from
+`CB_GETDROPPEDCONTROLRECT`, which answered in the wrong coordinate space. The
+menu highlight had simply never been wired to pointer moves. The caret was
+positioned from the top-level client origin, which misses every intermediate
+frame between the window and an edit inside an MDI child.
+
+### A quit disguised as a keystroke
+
+Fixing the caret uncovered something worse. The first character typed into
+mIRC appeared, and the second made it quit: `WSACleanup`,
+`UnhookWindowsHookEx`, `DdeUninitialize`, all the way down. `GetMessageA` had
+returned `0`, which is `WM_QUIT`.
+
+The obvious suspects were the quit flags: some teardown marking the main
+window gone. None of them fired. What the trace did show was the register
+state at the moment `GetMessage` returned: `EAX=0` and an `ESP` exactly 28
+bytes low. Twenty-eight bytes is seven dwords, the exact size of the frame
+`keyboard_hook_begin` builds to call mIRC's `WH_KEYBOARD` hook.
+
+So the hook frame was on the stack, but the hook never ran. The first key had
+arrived while mIRC was busy; the second arrived while its `GetMessage` was
+parked in a blocking wait. When the host wakes a parked `GetMessage` it calls
+`resume_message_wait()`, and every host followed that with
+`set_eip(returnAddress)`. That was fine until `GetMessage` learned to leave
+through a keyboard hook. Now the host was overwriting the hook's entry point
+with the caller's return address, so control returned straight to mIRC's pump
+over a hook frame nobody would pop, with `EAX` still zero.
+
+The fix was to make the resume behave like any other API dispatch:
+`resume_message_wait` sets `EIP` itself, to the return address unless the
+handler redirected it, and the four host call sites stop overriding it.
+
+### Title bars inside a window
+
+The MDI complaint was the biggest. Clicking a child's caption buttons did
+nothing, and so did dragging its title bar. The renderer only knew about
+non-client areas on top-level windows; a press on a child's caption was sent
+as a plain `WM_LBUTTONDOWN` to the MDI client underneath, in client
+coordinates.
+
+The Win32 answer is that USER hit-tests the child and sends it
+`WM_NCLBUTTONDOWN` with the hit code, and `DefWindowProc` runs a move/size
+loop on the app's own thread. So the renderer now asks the child's own
+`WM_NCHITTEST`. Caption buttons use the same press tracking top-level frames
+already had. A caption or border press starts a track whose pointer positions
+the next `GetMessage` applies through `SetWindowPos`, so the app sees
+`WM_WINDOWPOSCHANGING` and `WM_WINDOWPOSCHANGED` exactly where it would on
+Windows.
+
+Moving the window worked on the first try, and left copies of itself all over
+the MDI client. `SetWindowPos` on a child invalidated nothing: not the part of
+the parent it uncovered, and not the child's new position. With that added,
+the drag is clean:
+
+![Before: mIRC's Status window stuck where it was created. After: dragged down and to the right, painted cleanly with no trails](assets/wine-assembly-catches-up/mdi-drag-before-after.png)
+
+Maximize worked but Restore didn't, because nothing had saved the rectangle to
+restore to. Minimize made the window vanish permanently. It was being handed
+to the host, which only knows how to minimize a top-level window. Implementing
+iconic MDI children (a title bar along the bottom of the client) still left
+mIRC's window missing, because mIRC never minimizes that way. It calls
+`ShowWindow(SW_HIDE)` and then `SetWindowPlacement` with
+`SW_SHOWMINNOACTIVE`, `WPF_SETMINPOSITION` and a minimized position of
+(-100, -100): it parks the icon off-screen and lists the window in its own
+switchbar. Our `SetWindowPlacement` ignored both the show command and the
+position. Teaching it, and `GetWindowPlacement`, about MDI children made the
+switchbar's restore work.
+
+Two more bugs appeared along the way. The icon parked at (-100, -100) painted
+its title bar over the frame's caption, because a child's frame drawing was
+never clipped to its parent. After a restore, mIRC's scrollbar was a flat grey
+bar that still reported every paint; its retained DC was clipping against the
+visible region it had computed while the window was a zero-height icon.
+`SetWindowPos` refreshes those clips when a size changes; the MDI placement
+code didn't.
+
+### The pane that wasn't blank for the reason it looked
+
+The Status window was grey behind the About box, where real Windows 98 shows
+it white. The trace said mIRC's pane got its `WM_PAINT` and declined it. Its
+window procedure returns without painting until an internal "window ready"
+flag is set, and during startup that flag is still clear.
+
+I built a fix for the wrong cause first. The frame invalidation that reached
+the pane came from mIRC itself, and Win32 only carries a parent's
+invalidation into its children when the parent lacks `WS_CLIPCHILDREN`, which
+this one has. That change was Win32-correct. An A/B test showed it made no
+difference, so it went back out. The real cause: the pane is a `STATIC` that
+mIRC subclasses, and the modal `DialogBox` pump paints any native control
+natively, bypassing the subclass. So the `STATIC` drew its button-face
+background over mIRC's pane. The normal `GetMessage` path already delivers
+`WM_PAINT` to the subclass. Now the modal pump does too, and the pane stays
+white behind the About box, as it does on Windows 98.
+
+### The one that didn't get fixed
+
+Looking at the Options dialog one last time turned up another gap. The Mouse
+page shows its labels but none of its edit fields. mIRC finds a page's
+controls by calling `GetDlgItem` over a contiguous ID range, and it stops at
+the first ID that isn't found. Here ID 379 wasn't found, although it had
+been created a moment earlier. The window table has 256 slots, and the Options
+dialog keeps every page's cloned controls alive at once. The later controls
+were handed an HWND with no slot behind it. Widening that table means moving
+a dozen fixed memory regions, so it's written down as a known gap for its own
+change rather than squeezed into this one.
+
+## The table that was 256 in thirty-three places
+
+The Mouse page was the first thing picked up after the second batch merged.
+My earlier note had called the fix "moving a dozen fixed memory regions". That
+turned out to be wrong in an encouraging way: the memory map is no longer
+hand-placed. The fork's WATX compiler allocates every region from a declared
+size and alignment, and it checks that none overlap. So a bigger table would
+simply be allocated somewhere else.
+
+Widening it was where the real problem showed. `$MAX_WINDOWS` was one
+constant, but the capacity was written out thirty-three times: once as the
+global and once as a literal size on every per-window table (brush, cursor,
+icon, owner, z-order, client rect, scroll state, menu, and the rest). Only
+two of those tables carried the `(stride 0x18 (count $MAX_WINDOWS))` law that
+would catch a mismatch. Three were bitmaps, 32 bytes each, which a byte stride
+cannot express at all. Raising the number meant finding every copy by hand,
+and the next person to raise it would have had to do the same.
+
+That design was questioned before the first line changed, and the answer was
+worth writing down. A fixed table is right: Windows has one too, and here it
+is what lets every guest thread's instance read the table without locks over
+shared memory. What was wrong was stating the number thirty-three times. So
+the compiler learned to take the law as the extent. `(stride 0x10 (count
+$MAX_WINDOWS))` with no size now *is* the size, and a new `(bitmap (count
+$MAX_WINDOWS))` covers the one-bit-per-window tables. Rewriting every table
+that way changed no bytes: at 256 the wasm hashed the same before and after.
+Then one line went to 4096.
+
+Two more copies turned up in code rather than declarations. The window-surface
+table kept its own `GDI_WINDOW_SURFACE_COUNT` of 256, and a region's owner was
+packed into nine bits of a handle word, which caps it at 511 windows. The first
+now uses the shared count, and the second has sixteen bits.
+
+The first timing was the useful surprise. mIRC's Options scenario went from
+6.6 s to 18.2 s. Every HWND lookup is a linear scan of the table, and the
+table was now sixteen times longer. The fix was not a smaller table but a
+scan that stops where the used slots stop: a high-water mark in shared
+memory, one past the highest slot ever claimed. It only grows, and it is
+written under the same lock that claims the slot. That brought the scenario
+to 7.8 s, and the rest was real work: the run now creates the 361 windows the
+dialog asks for, where the old table stopped at 256. The O(1) fix, the one
+Windows uses, is to put the slot in the handle. That is written up as its own
+change, because the JS host tells apps apart by HWND range.
+
+A full table used to fail silently, and that is what hid the Mouse bug in the
+first place. Now `CreateWindowEx` returns NULL with
+`ERROR_NO_MORE_USER_HANDLES` and logs why.
+
+Checking the table turned up two smaller bugs of the same kind. The MDI
+restore rectangles lived in an eight-entry list, so a ninth minimized child
+forgot where it came from; they are now a per-window table like everything
+else. And freeing a window's menu called `heap_free` on `old - 4` for an
+allocation that starts at `old - 8`.
+
+The last bug was an old one in the clipping code, and it only became visible
+while I was starting on the next piece, the maximized MDI child. A maximized
+child sits at (-4,-24), so that its caption falls outside the MDI client. Its
+top 22 rows never repainted. The paint calls were all there, and the pixels
+were being clipped away. `$dc_clip_to_parent_client` walked up the parent
+chain adding window positions but not each framed parent's client offset, so
+every control inside a captioned child was clipped against its grandparent
+one caption too low. While the child sat at (0,0), that error only pushed the
+clip past the bottom, where nobody looks. It now takes the DC's origin and
+adds each ancestor's frame.
+
+## A menu bar that could not be edited
+
+With the clip fixed, the maximized child could finally look like Win98. That
+takes three things. First, the child's caption and frame sit outside the MDI
+client. Second, the frame's title reads "mIRC - [Status: …]". Third, the
+child's icon and its Minimize, Restore and Close buttons move into the frame's
+menu bar. The first two were geometry and a caption string. The third was a
+design question, and the options were put to Eric before anything was built:
+paint the icon and buttons as a separate overlay on the bar, or do what Win98
+USER does. USER inserts four real items into the frame's HMENU: an
+`HBMMENU_SYSTEM` popup at position 0, then right-justified
+`HBMMENU_MBAR_MINIMIZE`, `_RESTORE` and `_CLOSE` bitmaps. Programs can see
+them, because `GetMenuItemCount` counts them. The choice was real items.
+
+That exposed the next problem. A menu bar here could not be edited at all.
+`InsertMenu` on the handle `GetMenu` returns reported success and did nothing.
+The bar was the resource blob itself, and its dropdown handles are
+`(top+1)<<16 | id` values that programs keep. Inserting at position 0 would
+have pointed every held File handle at the system menu instead. So an edited
+bar became an *arrangement* beside the blob. Each position is either one of
+the blob's tops or an item the bar owns, so a held File handle still means
+File after an insert. Every bar walker now reads positions through one set of
+helpers: paint, hit testing, dropdown anchoring, mnemonics and
+`GetMenuItemRect`. A mouse switch between two positions whose dropdowns both
+start at index 0 had to be taught to notice the change. `GetSystemMenu` had
+returned one fixed, empty handle for every window. It now builds each window a
+real menu with Win98's items for its style, and greys whatever doesn't apply
+each time it opens. The caption buttons were extracted into one painter, so
+the bar's buttons and the caption's are the same pixels.
+
+![mIRC on main: the maximized Status keeps its own caption and buttons inside the client](assets/wine-assembly-catches-up/mirc-maximized-before.png)
+
+![mIRC now: "mIRC - [Status: …]" in the frame's title, the Status icon and buttons on the frame's bar, and its system menu open](assets/wine-assembly-catches-up/mirc-maximized-sysmenu.png)
+
+The unit tests passed and the menu regression matched the base. The first
+click on the icon in the browser made mIRC vanish. The fork's runner turned
+that into a wasm trap after a 900 MB allocation request. mIRC walks its
+*entire* menu bar on every `WM_INITMENUPOPUP`. It also adds its own commands
+to Status's system menu (Desktop, Background ▸, Logging ▸, Font…, all of which
+are in the screenshot), which is legitimate and what real Windows shows too.
+Mapping wasm function indices to names from the combined WAT gave the chain
+`GetSubMenu` → `resource_submenu_bind` → `heap_alloc`, with File's item 11
+reading a child count of `0x834`. The cause was older than any of this work.
+Every "child of dropdown N" reader went through `menu_dropdown_blob_w`, which
+swaps in the *open popup's* blob whenever a popup is up on that window. With
+the system menu open on the frame, "File" meant the system menu, and positions
+past its end read garbage. The painter and the tracker should see the open
+dropdown. `GetSubMenu`, `GetMenuItemCount`, `GetMenuItemID`, `GetMenuState`
+and `GetMenuString` describe the window's HMENU whatever happens to be open,
+so they now read the window's own menu. A `TrackPopupMenu` over a menu-bar
+window could have hit the same trap.
+
+Checking the other buttons found two smaller gaps. mIRC gives Status its
+icon with `WM_SETICON`, which `DefWindowProc` had been discarding, so the bar
+showed a blank square where the icon belongs. A child minimized from maximized
+keeps its maximized bit, which is how `SW_RESTORE` knows to go back to
+maximized. So the frame went on showing the child's title and buttons while
+it was an icon. "Maximized" now means maximized and not iconic, in one
+predicate that every MDI decision asks.
+
 ## What's left
 
 Honest gaps, written into `SOURCE.md`. Notepad's edit loses its initial focus
@@ -399,7 +645,11 @@ Captions draw in regular weight where Win98's are bold. PuTTY's "Basic
 options" header static and the tree's dotted lines are missing. UDP doesn't
 leave the virtual LAN. Created fonts ignore `lfUnderline`.
 `TrackPopupMenu(TPM_RETURNCMD)` still returns no selection, because there is
-no nested menu loop.
+no nested menu loop. Captions draw no icon, so a system menu can only be
+opened from a maximized MDI child's icon on the frame's bar, not from a title
+bar or with Alt+Space. HWND lookups still scan the window table (up to the
+high-water mark), and a thread's HWND range is a lifetime budget, because
+handles are never reused.
 
 ## Lessons
 
@@ -427,6 +677,34 @@ no nested menu loop.
   control; the same inverted layout was hand-written in four.
 - **A bug can hide behind another bug.** The tray menu took three fixes to
   reach, and each earlier one looked like the whole problem.
+- **Registers are evidence.** "GetMessage returned 0" pointed at quit
+  flags; `ESP` sitting exactly one hook frame low pointed at the real bug.
+- **When a fix for a plausible cause doesn't move the needle, take it back
+  out.** The `WS_CLIPCHILDREN` rule was right and irrelevant. An A/B test
+  said so in one run.
+- **Read the app's loop, not just its calls.** mIRC's Mouse page was blank
+  because its `GetDlgItem` walk stops at the first gap. That is legitimate
+  code, and it turned one missing window into six missing controls.
+- **When a number is written in more than one place, the fix is to make it
+  written in one.** The window capacity was a constant plus thirty-two
+  literal sizes, and a law that checked only two of them. Teaching the
+  compiler that a law can be an extent made the capacity one line and made
+  the rewrite provably byte-identical.
+- **Measure right after changing a capacity.** Every linear scan in the
+  program got sixteen times longer at once. A high-water mark made the cost
+  follow the data instead of the capacity.
+- **A clip error can hide for years in a coordinate nobody uses.** The
+  ancestor clip had been one caption too low all along. It took a window at a
+  negative position to make the missing offset cut into anything visible.
+- **When an emulator shortcut is a lie, the fix is to stop lying.**
+  `InsertMenu` on a bar returned TRUE and did nothing for as long as nothing
+  depended on it. Doing what Win98 does, with real items in the frame's
+  HMENU, cost an editable bar. That in turn exposed the menu APIs reading
+  whichever popup was open, a bug the shortcut had been hiding.
+- **A program that walks everything will find what you only half-built.**
+  mIRC's recursive walk of its menu bar on every `WM_INITMENUPOPUP` was the
+  test that caught the open-popup bug. No unit test had thought to open a
+  popup on the same window while asking about its bar.
 - **Choose seams the upstream design already has.** Rebuilding the old
   socket-import bridge on the new code would have fought the virtual LAN.
   One optional hook in it gave pc real internet access with less code than

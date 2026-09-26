@@ -300,6 +300,10 @@ export interface ViewOpenMessage {
   type: "view-open";
   hwnd: number;
   primary: boolean;
+  /** The guest top-level that owns this one (0 = unowned). Win32 keeps an
+   *  owned window above its owner, so a modal dialog cannot be covered by the
+   *  window it belongs to; the shell mirrors this as Yore window ownership. */
+  owner: number;
   w: number;
   h: number;
   x: number;

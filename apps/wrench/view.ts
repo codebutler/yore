@@ -740,8 +740,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     cx.action(`format-${command.id}`, () => void store.format(command.id));
 
   // ── Toolbox: the shared ToolPalette (Brush, Burst, Slide) with its list/icons
-  // views — icon view fills the panel's width. A double-click keeps a control
-  // tool armed (the sticky tool). ────────────────────────────────────────────
+  // views, chosen from the panel's ⋯ menu — icon view fills the panel's width.
+  // A double-click keeps a control tool armed (the sticky tool). ─────────────
   const toolValue = computed(() => {
     const tool = store.tool.get();
     return tool.kind === "create" ? tool.token : "pointer";
@@ -762,7 +762,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     },
     views: { persistKey: "wrench.toolbox" },
   })
-    .m(6)
     // Grows to the slot, but never below its tools: the panel scrolls.
     .grow()
     .shrink(0);
@@ -2065,6 +2064,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       // A tool per control type outgrows a short Toolbox slot; the panel scrolls rather than painting over its
       // neighbour.
       content: () => new Box().flexCol().grow().minH(0).scrollY().child(toolbox),
+      menuItems: () => toolbox.viewMenuItems(),
     })
     .panel({
       id: "outline",

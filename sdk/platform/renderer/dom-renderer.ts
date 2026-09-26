@@ -2394,6 +2394,9 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
     setStyle(style, "scrollbar-width", scrollbarWidthStyleValue(changes.scrollbar));
     setAttribute(element, "data-yore-scrollbar", changes.scrollbar);
   }
+  // A marker only: a `scrollbar-width` here would give Chromium's native
+  // scrollbar precedence over the WebKit face (see scrollbarWidthStyleValue).
+  if ("scrollbars" in changes) setAttribute(element, "data-yore-scrollbars", changes.scrollbars);
   if ("typography" in changes) {
     const typography = changes.typography;
     setStyle(style, "font-family", domFontFamily(typography?.family));

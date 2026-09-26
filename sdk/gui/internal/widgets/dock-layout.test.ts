@@ -29,6 +29,8 @@ import {
 } from "./dock-layout.ts";
 import { Window } from "./window.ts";
 import { DockPanelFrame } from "./dock-panel-frame.ts";
+import { ToolButton } from "./tool-button.ts";
+import type { MenuItem } from "../../menu.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
@@ -1440,6 +1442,92 @@ test("the header menu offers Float only once a float host is set", () => {
     "Auto Hide",
     "Close",
   ]);
+});
+
+test("a panel's own menu rows lead its header menu, above the standard ones", () => {
+  let view = "icons";
+  const dock = new DockLayout({ defaultLayout: burstDefault() })
+    .panel({
+      id: "props",
+      title: "Properties",
+      content: () => new Box(),
+      menuItems: () => [
+        { label: "Icons", indicator: "radio", current: view === "icons" },
+        { label: "List", indicator: "radio", current: view === "list" },
+      ],
+    })
+    .panel({ id: "layers", title: "Layers", content: () => new Box() })
+    .center(new Box());
+  const rows = (panel: string) =>
+    dock.panelMenuItems(panel).map((item) => (item.separator ? "—" : item.label));
+  expect(rows("props")).toEqual(["Icons", "List", "—", "Auto Hide", "Close"]);
+  expect(rows("layers")).toEqual(["Auto Hide", "Close"]);
+  // Read on every open: the marks follow the panel's state.
+  view = "list";
+  expect(dock.panelMenuItems("props").map((item) => item.current)).toEqual([
+    false,
+    true,
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});
+
+test("only a panel with its own rows gets a ⋯, and it holds only those rows", async () => {
+  const dock = new DockLayout({ defaultLayout: burstDefault() })
+    .panel({
+      id: "props",
+      title: "Properties",
+      content: () => new Box(),
+      menuItems: () => [{ label: "Icons", indicator: "radio", current: true }],
+    })
+    .panel({ id: "layers", title: "Layers", content: () => new Box() })
+    .center(new Box());
+  dock.mount(new RecordingRenderer(), "root");
+  const buttons = findAll(dock, labelled("Panel Menu"));
+  const shown = buttons.filter((button) => button.state.layout.hidden !== true);
+  expect(shown).toHaveLength(1);
+  const more = shown[0] as ToolButton;
+  expect(within(more, frames(dock).find((f) => f.activePanel() === "props")!)).toBe(true);
+  expect(more.state.semantics.hasPopup).toBe("menu");
+  // The ellipsis says "menu": no corner caret.
+  expect(more.state.paint.menuCaret).toBe("none");
+  const rows = await (more.asMenuRow().items as () => Promise<MenuItem[]>)();
+  expect(rows.map((row) => row.label)).toEqual(["Icons"]);
+});
+
+test("a tab strip shows the ⋯ only while a panel with rows is active", () => {
+  const dock = new DockLayout({
+    defaultLayout: dockLayout(
+      dockSplit("x", [dockCenter(), dockTabs(["props", "layers"])], [1, 200]),
+    ),
+  })
+    .panel({
+      id: "props",
+      title: "Properties",
+      content: () => new Box(),
+      menuItems: () => [{ label: "Icons" }],
+    })
+    .panel({ id: "layers", title: "Layers", content: () => new Box() })
+    .center(new Box());
+  dock.mount(new RecordingRenderer(), "root");
+  const more = () => findAll(dock, labelled("Panel Menu"))[0]!;
+  expect(more().state.layout.hidden).not.toBe(true);
+  dock.activatePanel("layers");
+  expect(more().state.layout.hidden).toBe(true);
+  dock.activatePanel("props");
+  expect(more().state.layout.hidden).not.toBe(true);
+});
+
+test("panel content sits in a thin-scrollbar scope that travels with it", async () => {
+  const { dock, layers, windows } = floating();
+  const host = layers.parent!;
+  expect(host.state.paint.scrollbars).toBe("thin");
+  dock.float("layers", floatRect);
+  await settle();
+  expect(within(layers, windows[0]!)).toBe(true);
+  expect(layers.parent).toBe(host);
+  expect(host.state.paint.scrollbars).toBe("thin");
 });
 
 test("a kept tab strip keeps following its active tab across renders", () => {

@@ -70,6 +70,9 @@ const args = process.argv.slice(2);
 const flags = args.filter((a) => a.startsWith("-"));
 
 const first = await bunTest([PARALLEL, ...args]);
+// Bun's own verdict wins when it passed: a test that prints `(fail)`-shaped
+// text must not fail a green run.
+if (first.code === 0) process.exit(0);
 const crashes = parseWorkerCrashes(first.output);
 const crashed = crashes.crashed.length > 0 || crashes.aborted.length > 0;
 const { timedOut, hard } = classifyFailures(parseTestFailures(first.output), { crashed });

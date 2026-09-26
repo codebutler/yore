@@ -1,10 +1,10 @@
-// Shape and Line geometry — pure, bun-tested: a look + the control's size →
+// Shape and Line geometry — pure, bun-tested: a look + the widget's size →
 // closed Canvas primitives. Strokes sit INSIDE the rectangle (inset by half
 // the width), so a thick border never clips at the control's edge.
 
-import type { CanvasPrimitive, ThemeColor } from "../../../gui/toolkit.ts";
+import type { CanvasPrimitive, ThemeColor } from "../../platform/renderer/types.ts";
 
-export type ShapeKind =
+export type ShapeFigure =
   | "rectangle"
   | "square"
   | "oval"
@@ -13,7 +13,7 @@ export type ShapeKind =
   | "roundedSquare";
 
 export interface ShapeLook {
-  readonly shape: ShapeKind;
+  readonly shape: ShapeFigure;
   /** null = transparent inside. */
   readonly fill: ThemeColor | null;
   /** null = no outline. */
@@ -29,7 +29,7 @@ export interface LineLook {
 
 /** The box a shape occupies: the whole rectangle, or its centred square. */
 export function shapeBox(
-  shape: ShapeKind,
+  shape: ShapeFigure,
   width: number,
   height: number,
 ): { x: number; y: number; width: number; height: number } {

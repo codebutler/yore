@@ -346,7 +346,7 @@ describe("Analog Clock", () => {
     expect(sample.get("digital", "text")).toBe("10:08:30");
     const second = drawing.ops.filter((op) => op.kind === "line").at(-1)!;
     if (second.kind !== "line") throw new Error("not a line");
-    expect(second.color).toBe("#ff0000");
+    expect(second.color?.toString()).toBe("#ff0000");
     expect(Math.round(second.to[0])).toBe(120);
     expect(second.to[1]).toBeGreaterThan(200);
     // Form_Load's Timers.every asks the PictureBox to repaint once a second.

@@ -124,10 +124,11 @@ export function openQuickOpen<T>(
     handle?.close();
     options.onPick(hit.item.id);
   };
-  const list = new SelectList<number>(rows, chosen, {
-    onChange: (index) => pick(index),
-    empty,
-  })
+  const list = new SelectList<number>()
+    .bindRows(rows)
+    .bindValue(chosen)
+    .onChange((index) => pick(index))
+    .bindEmpty(empty)
     .maxH(320)
     .scrollY()
     .minH(0);

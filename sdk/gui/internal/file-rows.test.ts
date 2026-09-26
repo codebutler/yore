@@ -6,7 +6,7 @@ import {
   matchesPattern,
   normalizePath,
   parentPath,
-} from "./files-model.ts";
+} from "./file-rows.ts";
 
 describe("files-model", () => {
   test("paths", () => {

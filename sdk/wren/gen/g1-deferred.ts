@@ -376,8 +376,6 @@ export const G1_DEFERRED: readonly string[] = [
   "Widget.when*",
   "Widget.onPointerStream",
   "Widget.reorderable",
-  // G1.2: a list over signals (its constructor takes them).
-  "SelectList.constructor",
   // G1.6…: the rest of the toolkit's widgets, by family.
   "Artboard",
   "Article",

@@ -118,19 +118,16 @@ export function buildCallStackPanel(opts: DebugPanelOpts): Box {
     return pause ? stackRows(pause, opts.unitName) : [];
   });
   const current = computed(() => `f${opts.frame.get()}`);
-  const list = new SelectList<string>(
-    computed(() => rows.get().map((row) => ({ id: row.id, label: row.label }))),
-    current,
-    {
-      onChange: (id) => {
-        const row = rows.get().find((r) => r.id === id);
-        if (row?.frame === null || row?.frame === undefined) return;
-        opts.frame.set(row.frame);
-        opts.onFrame(row.frame);
-      },
-      empty: "The call stack shows here when the program is stopped.",
-    },
-  )
+  const list = new SelectList<string>()
+    .bindRows(computed(() => rows.get().map((row) => ({ id: row.id, label: row.label }))))
+    .bindValue(current)
+    .onChange((id) => {
+      const row = rows.get().find((r) => r.id === id);
+      if (row?.frame === null || row?.frame === undefined) return;
+      opts.frame.set(row.frame);
+      opts.onFrame(row.frame);
+    })
+    .empty("The call stack shows here when the program is stopped.")
     .grow()
     .minH(0)
     .scrollY();

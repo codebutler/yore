@@ -43,28 +43,25 @@ export const listbox = control(ListBox, {
   minSize: { width: 30, height: 24 },
   list: "items",
   build: (mode, props, context) => {
-    const items = signal<readonly SelectListItem[]>([]);
+    const items = signal<readonly SelectListItem<string>[]>([]);
     const current = signal<string | null>(null);
     let fire: ((event: string, changes?: Record<string, PropValue>) => void) | null = null;
     // Picking a row (pressing it, or the arrow keys) selects it and is VB6's Click;
     // the picked index is written back as the live selectedIndex.
-    const widget = new SelectList(items, current, {
-      empty: "",
-      // Picked on the press, as a desktop list box is (and VB6's Click is):
-      // a drag that starts on a row carries that row (F17).
-      selectOnPress: true,
-      onChange: (id) => {
+    const widget = new SelectList<string>()
+      .bindRows(items)
+      .bindValue(current)
+      .empty("")
+      .selectOnPress()
+      .onChange((id) => {
         if (mode !== "run") return;
         current.set(id);
         fire?.("Click", { selectedIndex: Number(id) });
-      },
-      // Same press as Click when clickCount > 1, so a Click that rewrites
-      // the selection cannot drop the DblClick the dropdown advertises.
-      onDblClick: (id) => {
+      })
+      .onItemDoubleClick((id) => {
         if (mode !== "run") return;
         fire?.("DblClick", { selectedIndex: Number(id) });
-      },
-    })
+      })
       .fill()
       .scrollY()
       .boxBorder()

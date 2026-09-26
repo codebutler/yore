@@ -166,16 +166,18 @@ export class HistoryPanel extends Box {
       const step = t.position > 0 ? t.steps[t.position - 1] : undefined;
       return step ? stepRow(step.id) : BASE_ROW;
     });
-    const stepList = new SelectList<string>(steps, currentStep, {
-      onChange: (id) => {
+    const stepList = new SelectList<string>()
+      .bindRows(steps)
+      .bindValue(currentStep)
+      .onChange((id) => {
         if (selectedVersion.get() !== null) opts.onSelectVersion?.(null);
         if (selectedSession.get() !== null) opts.onSelectSession?.(null);
         const t = timeline.get();
         if (!t.enabled) return;
         const index = id === BASE_ROW ? 0 : t.steps.findIndex((s) => stepRow(s.id) === id) + 1;
         if (index !== t.position) opts.onJump?.(index);
-      },
-    }).semantics({ label: "History" });
+      })
+      .semantics({ label: "History" });
 
     // ── Saved ──
     const savedRows = computed<readonly SavedRow[]>(() => {
@@ -231,8 +233,10 @@ export class HistoryPanel extends Box {
       if (picked && rows.some((r) => r.id === picked && r.version === vid)) return picked;
       return rows.find((r) => r.version === vid)?.id ?? NONE;
     });
-    const savedList = new SelectList<string>(savedRows, currentSaved, {
-      onChange: (id) => {
+    const savedList = new SelectList<string>()
+      .bindRows(savedRows)
+      .bindValue(currentSaved)
+      .onChange((id) => {
         const row = savedRows.get().find((r) => r.id === id);
         if (!row) return;
         pickedRow.set(id);
@@ -243,8 +247,8 @@ export class HistoryPanel extends Box {
           if (selectedSession.get() !== null) opts.onSelectSession?.(null);
           opts.onSelectVersion?.(row.version);
         }
-      },
-    }).semantics({ label: "Saved versions" });
+      })
+      .semantics({ label: "Saved versions" });
     const noSaved = note("No saved versions yet.").bindVisible(
       computed(() => savedRows.get().length === 0),
     );

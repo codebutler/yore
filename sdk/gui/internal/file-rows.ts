@@ -1,6 +1,6 @@
-// FileList / DirList — pure, bun-tested: path arithmetic, VB6's Pattern
-// matching, and the rows each list shows. No VFS here (the controls read it
-// lazily), so the registry stays importable headless.
+// FileList / FolderList rows — pure, bun-tested: path arithmetic, pattern
+// matching, and the rows each list shows. The folders themselves come
+// through the FileSource seam (file-source.ts).
 
 /** A VFS listing entry, as far as these lists care. */
 export interface FileEntry {
@@ -27,7 +27,7 @@ export function parentPath(path: string): string {
   return p === "/" ? "/" : p.slice(0, p.lastIndexOf("/")) || "/";
 }
 
-/** VB6's Pattern: `;`-separated wildcards (`*` any run, `?` one character),
+/** A file pattern: `;`-separated wildcards (`*` any run, `?` one character),
  *  case-insensitive; empty or `*.*` shows everything. */
 export function matchesPattern(name: string, pattern: string): boolean {
   const parts = pattern
@@ -68,12 +68,12 @@ export interface DirRow {
   readonly label: string;
   /** Indent level: the ancestors, then the open folder, then its children. */
   readonly depth: number;
-  /** The open folder itself (VB6 highlights it). */
+  /** The open folder itself (shown selected). */
   readonly current: boolean;
 }
 
-/** A DirList's rows, as VB6's DirListBox draws them: every folder from the
- *  root down to `path`, then the folders inside it. */
+/** A FolderList's rows: every folder from the root down to `path`, then
+ *  the folders inside it. */
 export function dirRows(path: string, entries: readonly FileEntry[]): DirRow[] {
   const at = normalizePath(path);
   const parts = at === "/" ? [] : at.slice(1).split("/");

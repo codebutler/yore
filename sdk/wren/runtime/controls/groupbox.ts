@@ -2,7 +2,11 @@
 // toolkit `Fieldset` + `Legend`. A container (F8): controls drawn into it are
 // its children, and its RadioButtons are one set.
 
-import { Box, Fieldset, Legend, foregroundColor, transparentColor } from "../../../gui/toolkit.ts";
+import {
+  GroupBox as GroupBoxWidget,
+  foregroundColor,
+  transparentColor,
+} from "../../../gui/toolkit.ts";
 import { NAME, defineClass } from "../../bindings/define.ts";
 import {
   ADD_METHOD,
@@ -14,7 +18,7 @@ import {
 } from "../model/control.ts";
 import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
-import { controlInstance, dimmed } from "./instance.ts";
+import { controlInstance } from "./instance.ts";
 import { captionText } from "./mnemonic.ts";
 import { control } from "./types.ts";
 
@@ -40,21 +44,10 @@ export const groupbox = control(GroupBox, {
   mnemonic: true,
   container: true,
   build: (_mode, props) => {
-    const legend = new Legend().padX(4);
-    // The frame is a face inside the control: the controls it holds sit on
-    // the control's own box, from its top-left, beside the face (so its
-    // Click is not theirs, and its caption and border take none of their room).
-    const face = new Fieldset()
-      .absolute()
-      .inset(0)
-      .m(0)
-      .padX(8)
-      .padY(4)
-      .boxBorder()
-      .border(foregroundColor(0.35))
-      .child(legend);
-    const widget = new Box().fill().relative().child(face);
-    const look = appearance(face, {
+    // The toolkit's GroupBox: its frame is a face, and the controls it holds
+    // sit on it from its top-left; its Click is a press on the box itself.
+    const widget = new GroupBoxWidget().fill();
+    const look = appearance(widget, {
       foreground: foregroundColor(),
       background: transparentColor(),
     });
@@ -62,13 +55,12 @@ export const groupbox = control(GroupBox, {
       widget,
       props,
       (values) => {
-        legend.text(captionText(String(values.text ?? "")));
-        face.opacity(dimmed(values));
+        widget.title(captionText(String(values.text ?? ""))).enabled(values.enabled !== false);
         look(values);
       },
       (fire) => {
-        face.onClick(() => fire("Click"));
-        face.onDoubleClick(() => fire("DblClick"));
+        widget.onClick(() => fire("Click"));
+        widget.onDoubleClick(() => fire("DblClick"));
       },
     );
   },

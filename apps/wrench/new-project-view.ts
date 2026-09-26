@@ -307,21 +307,20 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     const c = choices.recent.get();
     return c?.kind === "file" ? c.path : null;
   });
-  const recentList = new SelectList<string>(
-    signal(
-      opts.recents.map((row) => ({
-        id: row.path,
-        label: `${row.name}   —   ${row.folder}`,
-        leading: new Icon("wrench").w(16).h(16),
-      })),
-    ),
-    recentId,
-    {
-      onChange: (path) => choices.recent.set({ kind: "file", path }),
-      onDblClick: () => opts.onOpen(),
-      empty: "No recent projects yet. Saved projects appear here.",
-    },
-  )
+  const recentList = new SelectList<string>()
+    .bindRows(
+      signal(
+        opts.recents.map((row) => ({
+          id: row.path,
+          label: `${row.name}   —   ${row.folder}`,
+          leading: new Icon("wrench").w(16).h(16),
+        })),
+      ),
+    )
+    .bindValue(recentId)
+    .onChange((path) => choices.recent.set({ kind: "file", path }))
+    .onItemDoubleClick(() => opts.onOpen())
+    .empty("No recent projects yet. Saved projects appear here.")
     .grow()
     .minH(0)
     .scrollY();

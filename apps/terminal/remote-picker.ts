@@ -102,13 +102,14 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
     })),
   );
 
-  const list = new SelectList<string>(items, selected, {
-    empty: "No computers are announcing a shell.",
-    onChange: (id) => {
+  const list = new SelectList<string>()
+    .bindRows(items)
+    .bindValue(selected)
+    .empty("No computers are announcing a shell.")
+    .onChange((id) => {
       clicked.set(id);
       typed.set("");
-    },
-  })
+    })
     .h(132)
     .scrollY()
     .bg(input())

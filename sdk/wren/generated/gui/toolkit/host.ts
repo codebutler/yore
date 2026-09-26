@@ -2,9 +2,18 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { compact, handleClass, literal, nul, opt, variant } from "../../../bindings/marshal.ts";
+import {
+  compact,
+  handleClass,
+  literal,
+  nul,
+  opt,
+  revive,
+  variant,
+} from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/toolkit.ts";
 import * as D from "./index.ts";
+import { Color as T_Color } from "../../../../std/color.ts";
 import type { AxisSizing as U_AxisSizing } from "../../../../gui/sizing.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
 import type { SelectEntry as U_SelectEntry } from "../../../../gui/internal/widgets/select-types.ts";
@@ -735,6 +744,238 @@ export const membersImage = (o: M.Image): ClassImpl<typeof D.Image> => {
   };
 };
 export const wrapImage = handleClass(D.Image, M.Image, membersImage);
+export const membersFileList = (o: M.FileList): ClassImpl<typeof D.FileList> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      folder: (a, _c) => {
+        o.folder(a.path);
+      },
+      getFolder: (_a, _c) => o.getFolder(),
+      pattern: (a, _c) => {
+        o.pattern(a.value);
+      },
+      getPattern: (_a, _c) => o.getPattern(),
+      getFiles: (_a, _c) => o.getFiles(),
+      value: (a, _c) => {
+        o.value(nul(a.name));
+      },
+      getValue: (_a, _c) => {
+        const r = o.getValue();
+        return nul(r);
+      },
+      reload: (_a, _c) => {
+        o.reload();
+      },
+    },
+    events: {
+      ...base.events,
+      Change: (fire) => {
+        o.onChange((p0) => {
+          fire({ e: { value: nul(p0) } });
+        });
+      },
+      ItemDoubleClick: (fire) => {
+        o.onItemDoubleClick((p0) => {
+          fire({ e: { value: p0 } });
+        });
+      },
+      Load: (fire) => {
+        o.onLoad((p0) => {
+          fire({ e: { files: p0 } });
+        });
+      },
+    },
+  };
+};
+export const wrapFileList = handleClass(D.FileList, M.FileList, membersFileList);
+export const membersFolderList = (o: M.FolderList): ClassImpl<typeof D.FolderList> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      folder: (a, _c) => {
+        o.folder(a.path);
+      },
+      getFolder: (_a, _c) => o.getFolder(),
+      reload: (_a, _c) => {
+        o.reload();
+      },
+    },
+    events: {
+      ...base.events,
+      Change: (fire) => {
+        o.onChange((p0) => {
+          fire({ e: { folder: p0 } });
+        });
+      },
+    },
+  };
+};
+export const wrapFolderList = handleClass(D.FolderList, M.FolderList, membersFolderList);
+export const membersGroupBox = (o: M.GroupBox): ClassImpl<typeof D.GroupBox> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      title: (a, _c) => {
+        o.title(a.value);
+      },
+      getTitle: (_a, _c) => o.getTitle(),
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapGroupBox = handleClass(D.GroupBox, M.GroupBox, membersGroupBox);
+export const membersPictureBox = (o: M.PictureBox): ClassImpl<typeof D.PictureBox> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      picture: (a, _c) => {
+        o.picture(nul(a.source));
+      },
+      getPicture: (_a, _c) => {
+        const r = o.getPicture();
+        return nul(r);
+      },
+      stretch: (a, _c) => {
+        o.stretch(opt(a.value));
+      },
+      isStretched: (_a, _c) => o.isStretched(),
+      bordered: (a, _c) => {
+        o.bordered(opt(a.value));
+      },
+      isBordered: (_a, _c) => o.isBordered(),
+      penColor: (a, _c) => {
+        o.penColor(a.value == null ? null : revive(T_Color, a.value));
+      },
+      getPenColor: (_a, _c) => {
+        const r = o.getPenColor();
+        return nul(r);
+      },
+      penWidth: (a, _c) => {
+        o.penWidth(a.value);
+      },
+      getPenWidth: (_a, _c) => o.getPenWidth(),
+      textSize: (a, _c) => {
+        o.textSize(a.value);
+      },
+      getTextSize: (_a, _c) => o.getTextSize(),
+      penX: (a, _c) => {
+        o.penX(a.value);
+      },
+      getPenX: (_a, _c) => o.getPenX(),
+      penY: (a, _c) => {
+        o.penY(a.value);
+      },
+      getPenY: (_a, _c) => o.getPenY(),
+      clear: (_a, _c) => {
+        o.clear();
+      },
+      line: (a, _c) => {
+        o.line(a.x1, a.y1, a.x2, a.y2, a.color == null ? undefined : revive(T_Color, a.color));
+      },
+      box: (a, _c) => {
+        o.box(a.x, a.y, a.width, a.height, a.color == null ? undefined : revive(T_Color, a.color));
+      },
+      fillBox: (a, _c) => {
+        o.fillBox(
+          a.x,
+          a.y,
+          a.width,
+          a.height,
+          a.color == null ? undefined : revive(T_Color, a.color),
+        );
+      },
+      circle: (a, _c) => {
+        o.circle(a.x, a.y, a.radius, a.color == null ? undefined : revive(T_Color, a.color));
+      },
+      fillCircle: (a, _c) => {
+        o.fillCircle(a.x, a.y, a.radius, a.color == null ? undefined : revive(T_Color, a.color));
+      },
+      point: (a, _c) => {
+        o.point(a.x, a.y, a.color == null ? undefined : revive(T_Color, a.color));
+      },
+      drawText: (a, _c) => {
+        o.drawText(a.text);
+      },
+      refresh: (_a, _c) => {
+        o.refresh();
+      },
+    },
+    events: {
+      ...base.events,
+      Paint: (fire) => {
+        o.onPaint(() => {
+          fire({ e: {} });
+        });
+      },
+    },
+  };
+};
+export const wrapPictureBox = handleClass(D.PictureBox, M.PictureBox, membersPictureBox);
+export const membersLine = (o: M.Line): ClassImpl<typeof D.Line> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      direction: (a, _c) => {
+        o.direction(a.value);
+      },
+      getDirection: (_a, _c) => o.getDirection(),
+      strokeColor: (a, _c) => {
+        o.strokeColor(revive(T_Color, a.value));
+      },
+      getStrokeColor: (_a, _c) => o.getStrokeColor(),
+      strokeWidth: (a, _c) => {
+        o.strokeWidth(a.value);
+      },
+      getStrokeWidth: (_a, _c) => o.getStrokeWidth(),
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapLine = handleClass(D.Line, M.Line, membersLine);
+export const membersShape = (o: M.Shape): ClassImpl<typeof D.Shape> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      figure: (a, _c) => {
+        o.figure(a.value);
+      },
+      getFigure: (_a, _c) => o.getFigure(),
+      fillColor: (a, _c) => {
+        o.fillColor(a.value == null ? null : revive(T_Color, a.value));
+      },
+      getFillColor: (_a, _c) => {
+        const r = o.getFillColor();
+        return nul(r);
+      },
+      strokeColor: (a, _c) => {
+        o.strokeColor(a.value == null ? null : revive(T_Color, a.value));
+      },
+      getStrokeColor: (_a, _c) => {
+        const r = o.getStrokeColor();
+        return nul(r);
+      },
+      strokeWidth: (a, _c) => {
+        o.strokeWidth(a.value);
+      },
+      getStrokeWidth: (_a, _c) => o.getStrokeWidth(),
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapShape = handleClass(D.Shape, M.Shape, membersShape);
 export const membersParagraph = (o: M.Paragraph): ClassImpl<typeof D.Paragraph> => {
   const base = membersWidget(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -742,7 +983,48 @@ export const membersParagraph = (o: M.Paragraph): ClassImpl<typeof D.Paragraph> 
 export const wrapParagraph = handleClass(D.Paragraph, M.Paragraph, membersParagraph);
 export const membersSelectList = (o: M.SelectList): ClassImpl<typeof D.SelectList> => {
   const base = membersWidget(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      rows: (a, _c) => {
+        o.rows(
+          a.value.map((x) =>
+            ((r) => ({
+              ...compact(r),
+              leading: r?.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
+            }))(x),
+          ),
+        );
+      },
+      value: (a, _c) => {
+        o.value(nul(a.id));
+      },
+      getValue: (_a, _c) => {
+        const r = o.getValue();
+        return nul(r);
+      },
+      empty: (a, _c) => {
+        o.empty(a.text);
+      },
+      selectOnPress: (a, _c) => {
+        o.selectOnPress(opt(a.value));
+      },
+    },
+    events: {
+      ...base.events,
+      Change: (fire) => {
+        o.onChange((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+      ItemDoubleClick: (fire) => {
+        o.onItemDoubleClick((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+    },
+  };
 };
 export const wrapSelectList = handleClass(D.SelectList, M.SelectList, membersSelectList);
 export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
@@ -905,7 +1187,32 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Image, {
     new: (a, _c) => wrapImage.wrap(new M.Image(opt(a.source), opt(a.alt))),
   }),
+  constructorsOf(D.FileList, {
+    new: (a, _c) => wrapFileList.wrap(new M.FileList(opt(a.folder), opt(a.pattern))),
+  }),
+  constructorsOf(D.FolderList, {
+    new: (a, _c) => wrapFolderList.wrap(new M.FolderList(opt(a.folder))),
+  }),
+  constructorsOf(D.GroupBox, { new: (a, _c) => wrapGroupBox.wrap(new M.GroupBox(opt(a.title))) }),
+  constructorsOf(D.PictureBox, { new: (_a, _c) => wrapPictureBox.wrap(new M.PictureBox()) }),
+  constructorsOf(D.Line, { new: (a, _c) => wrapLine.wrap(new M.Line(opt(a.direction))) }),
+  constructorsOf(D.Shape, { new: (a, _c) => wrapShape.wrap(new M.Shape(opt(a.figure))) }),
   constructorsOf(D.Paragraph, { new: (a, _c) => wrapParagraph.wrap(new M.Paragraph(opt(a.text))) }),
+  constructorsOf(D.SelectList, {
+    new: (a, _c) =>
+      wrapSelectList.wrap(
+        new M.SelectList(
+          a.initial == null
+            ? undefined
+            : a.initial.map((x) =>
+                ((r) => ({
+                  ...compact(r),
+                  leading: r?.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
+                }))(x),
+              ),
+        ),
+      ),
+  }),
   constructorsOf(D.Select, {
     new: (a, _c) =>
       wrapSelect.wrap(

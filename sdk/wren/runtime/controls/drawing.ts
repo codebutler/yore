@@ -1,64 +1,15 @@
-// PictureBox drawing — pure, bun-tested. VB6's graphics methods (Cls, Line,
-// Circle, PSet, Print) reduce onto a list of closed drawing ops, which
-// `drawingScene` turns into the toolkit Canvas's closed primitives. What was
-// drawn stays until `cls()` (VB6 with AutoRedraw on); the PictureBox's Paint
-// event is where a program redraws from scratch.
-//
-// Coordinates are pixels from the PictureBox's top-left. A colour is a
-// "#rrggbb" string (the `Color` class's values), or null for ForeColor.
+// PictureBox drawing — the graphics methods a Wrench PictureBox declares, and
+// each call as the toolkit's DrawCall value (sdk/gui/internal/drawing.ts is
+// the reducer; the toolkit PictureBox draws with it, and the headless test
+// runner replays the same calls through it). Pure, bun-tested.
 
-import { foregroundColor, type CanvasPrimitive, type ThemeColor } from "../../../gui/toolkit.ts";
-import { colorPaintOf, colorText } from "./appearance.ts";
+import { Color } from "../../../gui/toolkit.ts";
+import type { DrawCall, Pen } from "../../../gui/internal/drawing.ts";
+import { colorText } from "./appearance.ts";
 import { method } from "../../bindings/define.ts";
 import { t } from "../../bindings/types.ts";
 import { COLOR as COLOR_VALUE, OPTIONAL_COLOR } from "../model/color.ts";
 import type { PropValue } from "./types.ts";
-
-export type DrawOp =
-  | {
-      readonly kind: "line";
-      readonly from: readonly [number, number];
-      readonly to: readonly [number, number];
-      readonly color: string | null;
-      readonly width: number;
-    }
-  | {
-      readonly kind: "box";
-      readonly x: number;
-      readonly y: number;
-      readonly width: number;
-      readonly height: number;
-      readonly color: string | null;
-      readonly lineWidth: number;
-      readonly filled: boolean;
-    }
-  | {
-      readonly kind: "circle";
-      readonly x: number;
-      readonly y: number;
-      readonly radius: number;
-      readonly color: string | null;
-      readonly width: number;
-      readonly filled: boolean;
-    }
-  | { readonly kind: "pset"; readonly x: number; readonly y: number; readonly color: string | null }
-  | {
-      readonly kind: "text";
-      readonly x: number;
-      readonly y: number;
-      readonly text: string;
-      readonly color: string | null;
-      readonly size: number;
-    };
-
-export interface Drawing {
-  readonly ops: readonly DrawOp[];
-  /** Where the next `print` writes (VB6 CurrentX / CurrentY). */
-  readonly currentX: number;
-  readonly currentY: number;
-}
-
-export const EMPTY_DRAWING: Drawing = { ops: [], currentX: 0, currentY: 0 };
 
 const COLOR = OPTIONAL_COLOR;
 
@@ -103,168 +54,50 @@ export const DRAWING_METHODS = {
   ),
 } as const;
 
-/** What a PictureBox's own properties say about the pen. */
-export interface Pen {
-  readonly foreColor: string | null;
-  readonly drawWidth: number;
-  readonly fontSize: number;
-}
-
-function num(value: unknown, method: string, param: string): number {
-  const n = typeof value === "number" ? value : Number.NaN;
-  if (!Number.isFinite(n)) throw new Error(`${method}: ${param} must be a number.`);
-  return n;
-}
-
-function color(value: unknown, method: string): string | null {
-  if (value === undefined || value === null) return null;
+/** A graphics call's colour argument: a Color value (its fields or its
+ *  text), or undefined for the pen's. */
+function color(value: unknown, method: string): Color | undefined {
+  if (value === undefined || value === null) return undefined;
   const text = colorText(value);
-  if (text !== null) return text;
+  const parsed = text === null ? null : Color.parse(text);
+  if (parsed) return parsed;
   throw new Error(`${method}: the colour must be a Color, such as Color.red or Color.accent.`);
 }
 
-/** One graphics method call → the next drawing. Throws a readable error
- *  (the program sees a Wren runtime error at its line). */
-export function drawCall(
-  drawing: Drawing,
-  name: string,
-  args: readonly unknown[],
-  pen: Pen,
-): Drawing {
-  const n = (i: number, param: string) => num(args[i], name, param);
-  const add = (op: DrawOp, x = drawing.currentX, y = drawing.currentY): Drawing => ({
-    ops: [...drawing.ops, op],
-    currentX: x,
-    currentY: y,
-  });
-  const lineWidth = Math.max(1, pen.drawWidth);
+const num = (value: unknown): number => (typeof value === "number" ? value : Number(value));
+
+/** One graphics method call (its name and arguments in declared order) as
+ *  the toolkit's DrawCall. */
+export function drawCallOf(name: string, args: readonly unknown[]): DrawCall {
+  const n = (i: number) => num(args[i]);
   switch (name) {
     case "cls":
-      return EMPTY_DRAWING;
-    case "line": {
-      const [x1, y1, x2, y2] = [n(0, "x1"), n(1, "y1"), n(2, "x2"), n(3, "y2")];
-      return add(
-        {
-          kind: "line",
-          from: [x1, y1],
-          to: [x2, y2],
-          color: color(args[4], name) ?? pen.foreColor,
-          width: lineWidth,
-        },
-        x2,
-        y2,
-      );
-    }
+      return { kind: "clear" };
+    case "line":
+      return { kind: "line", x1: n(0), y1: n(1), x2: n(2), y2: n(3), color: color(args[4], name) };
     case "box":
-    case "fillBox": {
-      const filled = name === "fillBox";
-      return add({
-        kind: "box",
-        x: n(0, "x"),
-        y: n(1, "y"),
-        width: Math.max(0, n(2, "width")),
-        height: Math.max(0, n(3, "height")),
-        color: color(args[4], name) ?? pen.foreColor,
-        lineWidth,
-        filled,
-      });
-    }
+    case "fillBox":
+      return {
+        kind: name,
+        x: n(0),
+        y: n(1),
+        width: n(2),
+        height: n(3),
+        color: color(args[4], name),
+      };
     case "circle":
     case "fillCircle":
-      return add({
-        kind: "circle",
-        x: n(0, "x"),
-        y: n(1, "y"),
-        radius: Math.max(0, n(2, "radius")),
-        color: color(args[3], name) ?? pen.foreColor,
-        width: lineWidth,
-        filled: name === "fillCircle",
-      });
-    case "pset": {
-      const [x, y] = [n(0, "x"), n(1, "y")];
-      return add({ kind: "pset", x, y, color: color(args[2], name) ?? pen.foreColor }, x, y);
-    }
-    case "print": {
-      const text = args[0] === undefined || args[0] === null ? "" : String(args[0]);
-      const size = Math.max(6, pen.fontSize);
-      return add(
-        {
-          kind: "text",
-          x: drawing.currentX,
-          y: drawing.currentY,
-          text,
-          color: pen.foreColor,
-          size,
-        },
-        0,
-        drawing.currentY + Math.round(size * 1.2),
-      );
-    }
+      return { kind: name, x: n(0), y: n(1), radius: n(2), color: color(args[3], name) };
+    case "pset":
+      return { kind: "point", x: n(0), y: n(1), color: color(args[2], name) };
+    case "print":
+      return {
+        kind: "text",
+        text: args[0] === undefined || args[0] === null ? "" : String(args[0]),
+      };
     default:
       throw new Error(`PictureBox has no method ${name}.`);
   }
-}
-
-function paint(color: string | null): ThemeColor {
-  return colorPaintOf(color) ?? foregroundColor();
-}
-
-/** The drawing as the Canvas's closed primitives. */
-export function drawingScene(drawing: Drawing): CanvasPrimitive[] {
-  return drawing.ops.map((op): CanvasPrimitive => {
-    switch (op.kind) {
-      case "line":
-        return {
-          type: "line",
-          from: op.from,
-          to: op.to,
-          color: paint(op.color),
-          width: op.width,
-          cap: "round",
-        };
-      case "box":
-        return op.filled
-          ? {
-              type: "rectangle",
-              origin: [op.x, op.y],
-              size: [op.width, op.height],
-              fill: paint(op.color),
-            }
-          : {
-              type: "path",
-              commands: [
-                { type: "move", to: [op.x, op.y] },
-                { type: "line", to: [op.x + op.width, op.y] },
-                { type: "line", to: [op.x + op.width, op.y + op.height] },
-                { type: "line", to: [op.x, op.y + op.height] },
-                { type: "close" },
-              ],
-              stroke: paint(op.color),
-              strokeWidth: op.lineWidth,
-            };
-      case "circle":
-        return op.filled
-          ? { type: "circle", center: [op.x, op.y], radius: op.radius, fill: paint(op.color) }
-          : {
-              type: "circle",
-              center: [op.x, op.y],
-              radius: op.radius,
-              stroke: paint(op.color),
-              strokeWidth: op.width,
-            };
-      case "pset":
-        return { type: "rectangle", origin: [op.x, op.y], size: [1, 1], fill: paint(op.color) };
-      case "text":
-        return {
-          type: "text",
-          at: [op.x, op.y],
-          text: op.text,
-          color: paint(op.color),
-          size: op.size,
-          baseline: "top",
-        };
-    }
-  });
 }
 
 /** The pen a PictureBox's current values describe. */
@@ -272,8 +105,8 @@ export function penOf(values: Readonly<Record<string, PropValue>>): Pen {
   const width = Number(values.drawWidth);
   const size = Number(values.fontSize);
   return {
-    foreColor: typeof values.foreColor === "string" ? values.foreColor : null,
-    drawWidth: Number.isFinite(width) ? width : 1,
-    fontSize: Number.isFinite(size) ? size : 14,
+    color: typeof values.foreColor === "string" ? Color.parse(values.foreColor) : null,
+    width: Number.isFinite(width) ? width : 1,
+    textSize: Number.isFinite(size) ? size : 14,
   };
 }

@@ -1,48 +1,22 @@
-// Shape and Line — VB6's graphical controls: drawn, not interactive (no
-// events, never the focus). Both paint closed Canvas scenes (shape-geom.ts
-// computes them from the control's size), so they look the same in the
-// designer, the running form and a printout.
+// Shape and Line — drawn, not interactive (no events, never the focus): the
+// toolkit's Shape and Line widgets, so they look the same in the designer,
+// the running form and a printout.
 
 import {
-  Canvas,
-  foregroundColor,
-  type CanvasPrimitive,
-  type ThemeColor,
+  Color,
+  Line as LineWidget,
+  Shape as ShapeWidget,
+  type LineDirection,
+  type ShapeFigure,
 } from "../../../gui/toolkit.ts";
-import { colorPaintOf } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
-import { lineScene, shapeScene, type LineLook, type ShapeLook } from "./shape-geom.ts";
-import { defineClass, type ClassDesc } from "../../bindings/define.ts";
+import { defineClass } from "../../bindings/define.ts";
 import { Control, colorProp, enumProp, made, numProp } from "../model/control.ts";
 import { control, type PropValue } from "./types.ts";
 
-function color(value: PropValue, fallback: ThemeColor): ThemeColor {
-  return colorPaintOf(value) ?? fallback;
-}
-
-/** A canvas that repaints `scene(size)` at its own size. A Shape or Line
- *  has only Control's props (VB6's set for graphical controls). */
-function drawn<D extends ClassDesc>(
-  props: Readonly<Record<string, PropValue>>,
-  scene: (
-    values: Readonly<Record<string, PropValue>>,
-    width: number,
-    height: number,
-  ) => CanvasPrimitive[],
-) {
-  const canvas = new Canvas().fill().resolution("device");
-  let size = { width: 1, height: 1 };
-  let current: Readonly<Record<string, PropValue>> = props;
-  const repaint = () =>
-    canvas.scene(scene(current, size.width, size.height), size.width, size.height);
-  canvas.onResize(({ width, height }) => {
-    size = { width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)) };
-    repaint();
-  });
-  return controlInstance<D>(canvas, props, (values) => {
-    current = { ...values };
-    repaint();
-  });
+/** A stored colour's value, or the fallback for the theme's. */
+function color(value: PropValue | undefined, fallback: Color): Color {
+  return (typeof value === "string" ? Color.parse(value) : null) ?? fallback;
 }
 
 export const Shape = defineClass("Shape", {
@@ -84,17 +58,18 @@ export const shape = control(Shape, {
   namePrefix: "Shape",
   defaultSize: { width: 80, height: 60 },
   minSize: { width: 4, height: 4 },
-  build: (_mode, props) =>
-    drawn<typeof Shape>(props, (v, width, height) => {
-      const look: ShapeLook = {
-        shape: String(v.shape ?? "rectangle") as ShapeLook["shape"],
-        fill: v.fillStyle === "solid" ? color(v.fillColor ?? null, foregroundColor()) : null,
-        border:
-          v.borderStyle === "transparent" ? null : color(v.borderColor ?? null, foregroundColor()),
-        borderWidth: Math.max(1, Number(v.borderWidth) || 1),
-      };
-      return shapeScene(look, width, height);
-    }),
+  build: (_mode, props) => {
+    const widget = new ShapeWidget().fill();
+    return controlInstance<typeof Shape>(widget, props, (v) => {
+      widget
+        .figure(String(v.shape ?? "rectangle") as ShapeFigure)
+        .fillColor(v.fillStyle === "solid" ? color(v.fillColor, Color.foreground) : null)
+        .strokeColor(
+          v.borderStyle === "transparent" ? null : color(v.borderColor, Color.foreground),
+        )
+        .strokeWidth(Number(v.borderWidth) || 1);
+    });
+  },
 });
 
 export const Line = defineClass("Line", {
@@ -119,13 +94,13 @@ export const line = control(Line, {
   namePrefix: "Line",
   defaultSize: { width: 100, height: 10 },
   minSize: { width: 2, height: 2 },
-  build: (_mode, props) =>
-    drawn<typeof Line>(props, (v, width, height) => {
-      const look: LineLook = {
-        direction: String(v.direction ?? "horizontal") as LineLook["direction"],
-        color: color(v.borderColor ?? null, foregroundColor()),
-        width: Math.max(1, Number(v.borderWidth) || 1),
-      };
-      return lineScene(look, width, height);
-    }),
+  build: (_mode, props) => {
+    const widget = new LineWidget().fill();
+    return controlInstance<typeof Line>(widget, props, (v) => {
+      widget
+        .direction(String(v.direction ?? "horizontal") as LineDirection)
+        .strokeColor(color(v.borderColor, Color.foreground))
+        .strokeWidth(Number(v.borderWidth) || 1);
+    });
+  },
 });

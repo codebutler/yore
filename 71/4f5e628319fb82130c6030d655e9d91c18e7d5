@@ -1,0 +1,157 @@
+sdk/wren/generated/system/identity/Identity.ts
+  s_d855e559231b49::t_15fc784442a249 36-51
+sdk/wren/generated/lib/archive/host.ts
+  s_d855e559231b49::t_975a82631b13a2 5
+  s_d855e559231b49::t_60ad67feb104c4 1-4,6-50
+sdk/wren/gen/ir.ts
+  s_d855e559231b49::t_b486501a0ab4e8 23-24
+sdk/wren/generated/net/http/index.ts
+  s_d855e559231b49::t_90204f89c52891 1-14
+sdk/wren/generated/lib/archive/ArchiveReader.ts
+  s_d855e559231b49::t_60ad67feb104c4 1-42
+sdk/system/identity.ts
+  s_d855e559231b49::t_ef93b00ce7df08 4-6,24-32,96-157
+  s_d855e559231b49::t_f1290ea4cdafc9 33
+apps/chirp/service/dm.ts
+  s_d855e559231b49::t_62fd0804330f8a 7,65
+docs/wren/SIGNATURES.md
+  s_d855e559231b49::t_60ad67feb104c4 1344-1380
+  s_d855e559231b49::t_90204f89c52891 1395-1399,1401,1403-1418
+  s_d855e559231b49::t_5d7d039fc07e88 1381-1394
+  s_d855e559231b49::t_0c8a6b4ec8bd5d 1400,1402
+  s_d855e559231b49::t_15fc784442a249 1845-1846
+apps/chirp/service/protocol.ts
+  s_d855e559231b49::t_62fd0804330f8a 15,94,100,110
+  s_d855e559231b49::t_0ab779ba58dd9d 16
+sdk/wren/gen/program.ts
+  s_d855e559231b49::t_90204f89c52891 427-428,440,442
+  s_d855e559231b49::t_ccd4a757078204 430-439,441
+  s_d855e559231b49::t_f03c06d85dc0e3 264-273,429,1328
+sdk/wren/generated/lib/archive/ArchiveEntry.ts
+  s_d855e559231b49::t_60ad67feb104c4 1-29
+sdk/wren/generated/net/http/host.ts
+  s_d855e559231b49::t_90204f89c52891 1-54
+sdk/wren/generated/lib/archive/MacFileInfo.ts
+  s_d855e559231b49::t_60ad67feb104c4 1-19
+apps/help/wren-examples.test.ts
+  s_d855e559231b49::t_60ad67feb104c4 45,559
+  s_d855e559231b49::t_ff4c632d76e17e 158-165,173
+  s_d855e559231b49::t_89c0f05c2efa51 37-42,430-433,437-445
+  s_d855e559231b49::t_0c8a6b4ec8bd5d 43,46,520-554
+  s_d855e559231b49::t_2f9ae20444d55e 44,171-172,555-558,560-584
+apps/archiver/store.ts
+  s_d855e559231b49::t_594741fbe92e3a 22,221-223,235,334
+  s_d855e559231b49::t_3f397d0e17311c 37
+sdk/wren/runtime/test-run.ts
+  s_d855e559231b49::t_129a80e295c4ea 292-313
+  s_d855e559231b49::t_73dd461156b0b9 15,25-26,83-84,572-574
+  s_d855e559231b49::t_d7a298b2c11552 575
+apps/wrench/samples/glyph-finder.wrench
+  s_d855e559231b49::t_0d324df2cf8c43 55
+  s_d855e559231b49::t_4e77b0c5edd89a 82,86-87,97
+  s_d855e559231b49::t_5f89c869755574 1-54,56-81,83-85,88-96,98-103
+apps/wrench/samples.test.ts
+  s_d855e559231b49::t_3cae4b9ef3acd9 44,167-191
+  s_d855e559231b49::t_55d7b906d96539 192-193
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_d855e559231b49::t_ee94809a44b715 535-561,678,740,780
+sdk/wren/FUTURE.md
+  s_d855e559231b49::t_ee94809a44b715 47-53
+sdk/wren/generated/index.ts
+  s_d855e559231b49::t_60ad67feb104c4 11,37
+  s_d855e559231b49::t_90204f89c52891 13,39
+  s_d855e559231b49::t_5d7d039fc07e88 12,38
+sdk/wren/generated/net/http/Http.ts
+  s_d855e559231b49::t_0c8a6b4ec8bd5d 19,36
+  s_d855e559231b49::t_90204f89c52891 1-18,20-35,37-46
+sdk/system/scripting/internal/permissions.ts
+  s_d855e559231b49::t_c8f0a9580d983f 119
+  s_d855e559231b49::t_c459378abba9e8 48,53-54,68,87,93-118,120-144,152-177
+apps/chirp/service/protocol.test.ts
+  s_d855e559231b49::t_f1290ea4cdafc9 22-25
+  s_d855e559231b49::t_62fd0804330f8a 16
+sdk/lib/archive.ts
+  s_d855e559231b49::t_2f9ae20444d55e 20-22
+  s_d855e559231b49::t_9f8820a286dce4 1-6,8-17,19,23-58,61,64-67,69-133,136
+  s_d855e559231b49::t_60ad67feb104c4 7,59-60,62-63,68,134-135
+  s_d855e559231b49::t_ff4c632d76e17e 18
+sdk/wren/generated/net/http/HttpResponse.ts
+  s_d855e559231b49::t_90204f89c52891 1-46
+apps/archiver/extract.ts
+  s_d855e559231b49::t_594741fbe92e3a 25,28-33,73-74,84,110,112-113,135-136,155,157-158,220
+sdk/wren/generated/lib/markdown/host.ts
+  s_d855e559231b49::t_5d7d039fc07e88 1-18
+apps/beacon/service/protocol.ts
+  s_d855e559231b49::t_0ab779ba58dd9d 12
+  s_d855e559231b49::t_62fd0804330f8a 11,68,73,79,93
+scripts/e2e/wrench-samples-smoke.mjs
+  s_d855e559231b49::t_6a768201be20c2 631-645
+sdk/wren/generated/lib/archive/index.ts
+  s_d855e559231b49::t_60ad67feb104c4 1-16
+sdk/wren/generated/lib/markdown/index.ts
+  s_d855e559231b49::t_5d7d039fc07e88 1-13
+sdk/wren/generated/lib/archive/Archive.ts
+  s_d855e559231b49::t_ff4c632d76e17e 12
+  s_d855e559231b49::t_60ad67feb104c4 1-11,13-21
+sdk/wren/gen/emit-ts.ts
+  s_d855e559231b49::t_b486501a0ab4e8 78-79,408-409
+  s_d855e559231b49::t_975a82631b13a2 500-503
+sdk/wren/generated/host.ts
+  s_d855e559231b49::t_60ad67feb104c4 12,37
+  s_d855e559231b49::t_5d7d039fc07e88 13,38
+  s_d855e559231b49::t_90204f89c52891 14,39
+sdk/wren/gen/gen.test.ts
+  s_d855e559231b49::t_e777b479e02ad2 194-216
+sdk/system/scripting/dictionary.ts
+  s_d855e559231b49::t_b486501a0ab4e8 53
+  s_d855e559231b49::t_f1290ea4cdafc9 231
+sdk/lib/markdown.ts
+  s_d855e559231b49::t_e02d585d460bff 8-24,36-45,49-64
+  s_d855e559231b49::t_5d7d039fc07e88 75,156,199-211,231-244,248-262
+sdk/lib/archive/internal/backends.ts
+  s_d855e559231b49::t_f357880509ca9b 1-47,52-246
+  s_d855e559231b49::t_15ffe8ff197a2c 48-51
+apps/archiver/tree.ts
+  s_d855e559231b49::t_594741fbe92e3a 2-4
+apps/wrench/sample-catalog.ts
+  s_d855e559231b49::t_3cae4b9ef3acd9 109-114
+apps/beacon/service/net.ts
+  s_d855e559231b49::t_62fd0804330f8a 21,182
+sdk/net/http.ts
+  s_d855e559231b49::t_f1290ea4cdafc9 142-149
+  s_d855e559231b49::t_24bdcc19837e19 1-29,33-37,44-139,141,150-164,166-181,183-185
+  s_d855e559231b49::t_8f799234f19ce5 30-32,38-43,140,182
+  s_d855e559231b49::t_7dcf027474d183 165
+sdk/system/scripting/internal/permissions.test.ts
+  s_d855e559231b49::t_e777b479e02ad2 3-8,111-128
+apps/beacon/service/protocol.test.ts
+  s_d855e559231b49::t_f1290ea4cdafc9 10-13
+  s_d855e559231b49::t_62fd0804330f8a 4
+sdk/wren/generated/system/identity/host.ts
+  s_d855e559231b49::t_15fc784442a249 23-24
+sdk/wren/generated/lib/markdown/Markdown.ts
+  s_d855e559231b49::t_5d7d039fc07e88 1-60
+sdk/system/scripting/dictionary.test.ts
+  s_d855e559231b49::t_dfa4e4a262637c 3
+  s_d855e559231b49::t_599ee576b8a551 361-369
+sdk/wren/bindings/types.ts
+  s_d855e559231b49::t_b486501a0ab4e8 117-124,215-217
+CLAUDE.md
+  s_d855e559231b49::t_15fc784442a249 87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "714f5e628319fb82130c6030d655e9d91c18e7d5",
+  "prompts": {},
+  "sessions": {
+    "s_d855e559231b49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80cfea47-cbe8-4b86-9fb4-a883140b9e70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,205 @@
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_1b081864709a96::t_5fc6a3fc7f23ff 537
+sdk/wren/index.ts
+  s_1b081864709a96::t_d84c38c115daca 70,74,82,251
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1b081864709a96::t_5fc6a3fc7f23ff 1419-1425
+sdk/wren/generated/system/screen/index.ts
+  s_1b081864709a96::t_7cc2995121f066 1-13
+sdk/wren/generated/gui/widget-kernel/host.ts
+  s_1b081864709a96::t_5fc6a3fc7f23ff 5,38-39
+  s_1b081864709a96::t_508f6e8bf90201 40
+sdk/wren/runtime/object-model.ts
+  s_1b081864709a96::t_d4ab1e1c01b3dd 6-7,67
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_1b081864709a96::t_81352262d8ca26 84,107
+  s_1b081864709a96::t_5fc6a3fc7f23ff 6,8,76-83,85-86,96-106,108-132
+sdk/wren/generated/gui/toolkit/PageSetup.ts
+  s_1b081864709a96::t_5fc6a3fc7f23ff 1-20
+sdk/wren/droplets.ts
+  s_1b081864709a96::t_d852b0eb959773 175
+sdk/wren/generated/system/program/Program.ts
+  s_1b081864709a96::t_aba2ec73ace031 1-29
+apps/scribe/store.ts
+  s_1b081864709a96::t_d852b0eb959773 257-258,412
+sdk/gui/printer.ts
+  s_1b081864709a96::t_5d02fcbc282d51 1-30,34,36-57,59-95,111-112,118-130,133-170
+  s_1b081864709a96::t_4e3d382f99c271 131
+  s_1b081864709a96::t_2d9b517fe8a1a5 31-33,35,96-110,132
+  s_1b081864709a96::t_ba49a1540813c0 58
+  s_1b081864709a96::t_ac75720fccc9dd 113-117
+sdk/wren/generated/system/program/host.ts
+  s_1b081864709a96::t_aba2ec73ace031 1-19
+sdk/wren/runtime/print-view.ts
+  s_1b081864709a96::t_7d0c1af9f7182a 32
+sdk/gui/widget-kernel.ts
+  s_1b081864709a96::t_a826c777d3f81c 1574-1583,1587,1589,1595-1601
+  s_1b081864709a96::t_39c9bded69f70c 1588,1593-1594
+  s_1b081864709a96::t_978d73aa5dd998 1602
+sdk/wren/bindings/dispatch.ts
+  s_1b081864709a96::t_d84c38c115daca 13
+  s_1b081864709a96::t_23ceb5b3460db5 160
+  s_1b081864709a96::t_4bea4e5430339f 61-64,161-166
+apps/help/wren-store.test.ts
+  s_1b081864709a96::t_936543b902134b 69,116,134
+  s_1b081864709a96::t_2e9ffebc8648a5 101-102,140
+sdk/wren/generated/index.ts
+  s_1b081864709a96::t_5fc6a3fc7f23ff 6,29
+  s_1b081864709a96::t_7cc2995121f066 15,23,38,46
+  s_1b081864709a96::t_aba2ec73ace031 22,45
+sdk/wren/runtime/model/index.ts
+  s_1b081864709a96::t_d4ab1e1c01b3dd 8
+docs/superpowers/plans/2026-09-25-wrench-g1.md
+  s_1b081864709a96::t_0475034aa1daff 463-481
+shell/taskbar/volume.ts
+  s_1b081864709a96::t_7cc2995121f066 13-14
+sdk/wren/runtime/runtime.ts
+  s_1b081864709a96::t_43e8f01e96acc5 629-631
+  s_1b081864709a96::t_0d8f8b0f79ab7f 166
+  s_1b081864709a96::t_7af22c994c9da0 164-165
+  s_1b081864709a96::t_afad1dc84a38d1 94-99
+  s_1b081864709a96::t_5d49fc544e3a46 530-531,1167-1173,1178,2418
+apps/scribe/index.ts
+  s_1b081864709a96::t_d852b0eb959773 261-265
+sdk/wren/generated/designer/Shape.ts
+  s_1b081864709a96::t_7cc2995121f066 32-34
+  s_1b081864709a96::t_aa31a2c18c00da 35
+sdk/wren/gen/program.ts
+  s_1b081864709a96::t_4f497dfdfbad6d 38-41,283-284,409,448
+  s_1b081864709a96::t_aba2ec73ace031 1663-1664,1666-1670
+sdk/wren/runtime/object-model.test.ts
+  s_1b081864709a96::t_936543b902134b 26
+apps/wrench/help.md
+  s_1b081864709a96::t_2e9ffebc8648a5 600-603,1050-1053,1055,1058
+  s_1b081864709a96::t_57d5d4d2b29da6 716,1186
+sdk/wren/generated/system/screen/host.ts
+  s_1b081864709a96::t_7cc2995121f066 1-11
+sdk/wren/generated/host.ts
+  s_1b081864709a96::t_aba2ec73ace031 23,45
+  s_1b081864709a96::t_7cc2995121f066 16,24,38,46
+  s_1b081864709a96::t_5fc6a3fc7f23ff 8,30
+sdk/wren/generated/gui/printer/host.ts
+  s_1b081864709a96::t_4e3d382f99c271 10
+  s_1b081864709a96::t_5fc6a3fc7f23ff 1-9,11-28,30-53
+  s_1b081864709a96::t_2d9b517fe8a1a5 29
+sdk/system/program/internal/program.ts
+  s_1b081864709a96::t_7d5206c551f817 19-20,23
+  s_1b081864709a96::t_c6d69f3da5f57e 21-22
+  s_1b081864709a96::t_4f497dfdfbad6d 1-18,24-43
+sdk/wren/gen/ir.ts
+  s_1b081864709a96::t_4f497dfdfbad6d 32
+sdk/wren/bindings/define.ts
+  s_1b081864709a96::t_4bea4e5430339f 32,49-50
+sdk/wren/generated/gui/printer/PrintDocument.ts
+  s_1b081864709a96::t_afad1dc84a38d1 24
+  s_1b081864709a96::t_5fc6a3fc7f23ff 1-2,4-6,9-11,13-14,16,19-21,27-28,30-31,33,35,37-38,41
+  s_1b081864709a96::t_81352262d8ca26 22,29
+  s_1b081864709a96::t_2d9b517fe8a1a5 7,42-48
+sdk/wren/runtime/prelude.ts
+  s_1b081864709a96::t_94795e103bf208 746
+sdk/system/screen.ts
+  s_1b081864709a96::t_640b8942dae8a3 1-40
+sdk/gui/printer.test.ts
+  s_1b081864709a96::t_bd75e68a93a731 1-8,11-70,89
+  s_1b081864709a96::t_98253905203852 9-10,71-88
+sdk/wren/runtime/run-view.ts
+  s_1b081864709a96::t_94795e103bf208 455
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_7cc2995121f066 729-731,738-739,1362-1373,1731-1736
+  s_1b081864709a96::t_afad1dc84a38d1 52
+  s_1b081864709a96::t_2d9b517fe8a1a5 58-65
+  s_1b081864709a96::t_aba2ec73ace031 1723-1730
+  s_1b081864709a96::t_5fc6a3fc7f23ff 37-51,53-57,66,333,809,819-820,824-827,1045-1051,1248-1249
+  s_1b081864709a96::t_6516fa9d6f1831 1737
+sdk/wren/stdlib.ts
+  s_1b081864709a96::t_c3dd9709e51e8e 27
+  s_1b081864709a96::t_d84c38c115daca 100-101,110-112,114,129,136-138
+  s_1b081864709a96::t_218c3ecc35b8b9 29,113,130-135
+docs/wren/index.md
+  s_1b081864709a96::t_3abd0558a6b9f0 76-78
+sdk/wren/generated/system/screen/Screen.ts
+  s_1b081864709a96::t_7cc2995121f066 1-2,4-5,8-18
+sdk/wren/runtime/test-run.ts
+  s_1b081864709a96::t_301bad7bc9bb00 24,27,91-97,106-109,288
+  s_1b081864709a96::t_81352262d8ca26 25-26,550
+  s_1b081864709a96::t_1f086cdbcf98cb 348-355,360-362,367-369,809
+  s_1b081864709a96::t_23ceb5b3460db5 356-359
+  s_1b081864709a96::t_d8a0e8a50d6b19 15
+  s_1b081864709a96::t_218c3ecc35b8b9 401
+  s_1b081864709a96::t_000ec862bc24c5 551-556
+sdk/wren/program-vm.test.ts
+  s_1b081864709a96::t_23ceb5b3460db5 43-45
+  s_1b081864709a96::t_24b27dedfe4ba6 1-42,46
+sdk/wren/runtime/print-model.test.ts
+  s_1b081864709a96::t_bd75e68a93a731 4
+sdk/wren/generated/gui/toolkit/Shape.ts
+  s_1b081864709a96::t_7cc2995121f066 20,29,50,63
+sdk/wren/generated/system/audio/Audio.ts
+  s_1b081864709a96::t_7cc2995121f066 1-63
+sdk/wren/generated/gui/toolkit/index.ts
+  s_1b081864709a96::t_4e3d382f99c271 158
+  s_1b081864709a96::t_5fc6a3fc7f23ff 50,126,208
+sdk/system/program.ts
+  s_1b081864709a96::t_4f497dfdfbad6d 1-60
+sdk/wren/generated/gui/toolkit/TextArea.ts
+  s_1b081864709a96::t_5fc6a3fc7f23ff 29
+sdk/wren/types.ts
+  s_1b081864709a96::t_d84c38c115daca 239
+  s_1b081864709a96::t_218c3ecc35b8b9 240-243,272-275
+  s_1b081864709a96::t_57b2d4287528b3 276-277
+sdk/wren/runtime/form-model.test.ts
+  s_1b081864709a96::t_1f086cdbcf98cb 532
+sdk/wren/generated/gui/printer/PrintLine.ts
+  s_1b081864709a96::t_2d9b517fe8a1a5 1-15
+sdk/gui/internal/widgets/window.ts
+  s_1b081864709a96::t_ba49a1540813c0 217
+  s_1b081864709a96::t_307e26c96053b0 37-39,45-51
+  s_1b081864709a96::t_3710c9f19d92c2 116-117,208-216,218-253
+  s_1b081864709a96::t_f812b2f396711f 52,254
+apps/buzz/scripts/runtime.ts
+  s_1b081864709a96::t_d852b0eb959773 297
+apps/wrench/samples.test.ts
+  s_1b081864709a96::t_87da0b17dc1f70 312,315,326-327
+sdk/wren/test-vm.ts
+  s_1b081864709a96::t_0494df8d771b3f 55-56,70
+sdk/wren/generated/system/audio/host.ts
+  s_1b081864709a96::t_7cc2995121f066 1-25
+sdk/gui/toolkit.ts
+  s_1b081864709a96::t_437537ad9a438f 251
+sdk/wren/runtime/prelude.test.ts
+  s_1b081864709a96::t_87da0b17dc1f70 359,366,389-390,399-401,403,415,420-422
+  s_1b081864709a96::t_2c79eeea5baee7 365,378-379
+sdk/wren/generated/gui/printer/Printer.ts
+  s_1b081864709a96::t_5fc6a3fc7f23ff 1-32
+sdk/system/audio.ts
+  s_1b081864709a96::t_7cc2995121f066 8,10-11,18-30,32-34,36-49,52-62,65-76,78-91,94-111,118-124,128-136
+sdk/system/audio/internal/volume.ts
+  s_1b081864709a96::t_7cc2995121f066 1-48
+sdk/wren/generated/gui/printer/index.ts
+  s_1b081864709a96::t_2d9b517fe8a1a5 7-8,10,14
+  s_1b081864709a96::t_5fc6a3fc7f23ff 1-6,9,11-13,15
+sdk/wren/generated/system/audio/index.ts
+  s_1b081864709a96::t_7cc2995121f066 1-13
+sdk/wren/generated/system/program/index.ts
+  s_1b081864709a96::t_aba2ec73ace031 1-13
+apps/wrench/samples/print-demo.wrench
+  s_1b081864709a96::t_54a856c5694c58 71,75-76,78
+sdk/wren/generated/gui/widget-kernel/WidgetNode.ts
+  s_1b081864709a96::t_5fc6a3fc7f23ff 68-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3864671bbbfbc93556798364f5df56e4a4ea7890",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -460,7 +460,7 @@ export function createRootlessCompositor(
         const frame = buildExecutorView(window);
         {
           frame.host.clip();
-          const canvas = new Canvas();
+          const canvas = new Canvas("blit");
           frame.host.child(canvas);
           canvas.setBacking(w, h);
           // data-no-drag: the guest's own titlebar handles dragging (same
@@ -719,7 +719,7 @@ export function createRootlessCompositor(
         st.window = window;
         const frame = buildExecutorView(window);
         {
-          const canvas = new Canvas();
+          const canvas = new Canvas("blit");
           frame.host.child(canvas);
           canvas.setBacking(w, h);
           canvas.noDrag();
@@ -902,7 +902,7 @@ export function createRootlessCompositor(
       let c = overlay.canvases[i];
       if (!c || c.l !== l || c.t !== t || c.w !== w || c.h !== h) {
         if (c) c.canvas.dispose();
-        const canvas = new Canvas();
+        const canvas = new Canvas("blit");
         canvas.setBacking(w, h);
         canvas.absolute().left(l).top(t).w(w).h(h);
         overlay.host.child(canvas);

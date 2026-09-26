@@ -415,6 +415,8 @@ The semantic application window: the program-facing content root, plus the typed
 - `title(_)` → `gui/toolkit.Window.title` — `title(value: string?)`. Sets the title in the window's titlebar (null: its name).
 - `getTitle()` → `gui/toolkit.Window.getTitle` — `getTitle() → string`. The title in the window's titlebar.
 - `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was.
+- `isAlwaysOnTop()` → `gui/toolkit.Window.isAlwaysOnTop` — `isAlwaysOnTop() → bool`. Immutable stacking band selected when this semantic Window was built.
+- `usesIndependentStack()` → `gui/toolkit.Window.usesIndependentStack` — `usesIndependentStack() → bool`. Whether this cluster member currently requests independent raise order.
 - `isActive()` → `gui/toolkit.Window.isActive` — `isActive() → bool`. Whether this is the window the user is working in.
 - `isMinimized()` → `gui/toolkit.Window.isMinimized` — `isMinimized() → bool`. Whether the window is minimized to the taskbar.
 - `isVisible()` → `gui/toolkit.Window.isVisible` — `isVisible() → bool`. Whether the window is showing.

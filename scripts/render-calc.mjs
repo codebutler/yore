@@ -2,6 +2,7 @@
 import {
   CORE_FONT_ASSETS,
   CORE_FONT_FACES,
+  requireNativeFontRoles,
   WINDOW_TYPOGRAPHY,
 } from "../sdk/platform/font-assets.ts";
 // Browser-free host for the production calculator view and input handlers.
@@ -147,8 +148,7 @@ export async function renderCalculatorScenario({
       },
       fonts: {
         ready: async (families) => {
-          for (const family of families)
-            if (!fonts[family]) throw new Error(`Font ${family} is unavailable in this host`);
+          requireNativeFontRoles(fonts, families);
         },
       },
     },
@@ -160,6 +160,7 @@ export async function renderCalculatorScenario({
       surface.dispose();
     },
   );
+  await environment.services.fonts.ready(["ui", "mono", "display"]);
   environment.mount(root);
   assert.equal(root.environment, environment);
   const trace = [],

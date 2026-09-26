@@ -88,6 +88,16 @@ export const Window = defineClass("Window", {
         docs: '```wren\nimport "gui/toolkit" for Window, Label\nWindow.new().title("Hello").setBodySize(240, 80).children([Label.new("Hi!")]).show()\n```',
       },
     ),
+    isAlwaysOnTop: method(
+      {},
+      t.bool,
+      "Immutable stacking band selected when this semantic Window was built.",
+    ),
+    usesIndependentStack: method(
+      {},
+      t.bool,
+      "Whether this cluster member currently requests independent raise order.",
+    ),
     isActive: method({}, t.bool, "Whether this is the window the user is working in."),
     isMinimized: method({}, t.bool, "Whether the window is minimized to the taskbar."),
     isVisible: method({}, t.bool, "Whether the window is showing."),

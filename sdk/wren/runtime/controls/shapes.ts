@@ -30,7 +30,7 @@ function drawn<D extends ClassDesc>(
     height: number,
   ) => CanvasPrimitive[],
 ) {
-  const canvas = new Canvas().fill().resolution("device");
+  const canvas = new Canvas("scene").fill().resolution("device");
   let size = { width: 1, height: 1 };
   let current: Readonly<Record<string, PropValue>> = props;
   const repaint = () =>

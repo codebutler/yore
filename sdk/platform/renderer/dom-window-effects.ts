@@ -26,6 +26,7 @@ import { runInterlace } from "./window-effects-interlace.ts";
 import { runWipe } from "./window-effects-wipe.ts";
 import { beginWobble, cancelWobble } from "./window-effects-wobbly.ts";
 import { registerWindowEffects } from "./window-effects.ts";
+import type { Dispose } from "../../gui/widget-kernel.ts";
 
 const SHRINK_MS = 300;
 const MAXIMIZE_MS = 230;
@@ -570,8 +571,8 @@ const domWindowEffects: WindowEffectsHost = {
 };
 
 /** Install the browser realization when the DOM renderer is loaded. */
-export function installDomWindowEffects(): void {
-  registerWindowEffects(domWindowEffects);
+export function installDomWindowEffects(): Dispose {
+  return registerWindowEffects(domWindowEffects);
 }
 
 /** Associate a native frame handle with its semantic task-button identity. */

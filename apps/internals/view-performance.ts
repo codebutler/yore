@@ -150,7 +150,7 @@ function buildPanel(
   sparkScene: ReadSignal<readonly CanvasPrimitive[]>,
 ): PerfPanel {
   // .mon-perf-vmeter / .mon-perf-spark — accent-.06 face, accent-.2 border.
-  const vmeter = new Canvas()
+  const vmeter = new Canvas("scene")
     .w(72)
     .h(96)
     .boxBorder()
@@ -158,7 +158,7 @@ function buildPanel(
     .border(accent(0.2))
     .backing(72, 96)
     .bindScene(meter);
-  const spark = new Canvas()
+  const spark = new Canvas("scene")
     .wFull()
     .h(96)
     .boxBorder()

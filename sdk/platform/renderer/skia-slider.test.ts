@@ -328,6 +328,7 @@ function mechanicalFixture() {
     observeFocus: unexpectedInput,
     resolveFocus: unexpectedInput,
     key: unexpectedInput,
+    heldKeyOperations: () => [],
     button: unexpectedInput,
     beginButtonOperation: unexpectedInput,
     beginCheckOperation: unexpectedInput,

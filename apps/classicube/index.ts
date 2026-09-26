@@ -1,3 +1,4 @@
+import { getProc } from "../../sdk/system/apps.ts";
 // ClassiCube — the open-source Minecraft Classic engine (classicube.net),
 // compiled to WebAssembly and vendored under vendor/classicube/. Single
 // yore-window that boots into ClassiCube's launcher; Singleplayer generates a
@@ -14,18 +15,19 @@
 // at the top of show(), before any await, so two near-simultaneous launches
 // can't both boot an engine.
 
-import { getProc } from "../../sdk/system/apps.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
 import { acquireSlot, EngineBusyError } from "../../sdk/lib/emscripten.ts";
 import { buildClassicubeView, type ClassicubeView } from "./view.ts";
 import { createClassicubeDriver, type ClassicubeDriver } from "./engine.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   let view: ClassicubeView | null = null;
   let driver: ClassicubeDriver | null = null;
 
   const app = toolkitApp<ClassicubeView>(
+    context,
     {
       app: "classicube",
       title: "ClassiCube",

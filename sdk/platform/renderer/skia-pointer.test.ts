@@ -576,6 +576,158 @@ test("an aborted throwing pointer callback clears logical and transport state wi
   }
 });
 
+test("a throwing pointer callback preserves its nested same-id replacement stream", () => {
+  const app = fixture();
+  const phases: string[] = [];
+  let replace = true;
+  try {
+    app.child.onPointer((sample) => {
+      phases.push(sample.phase);
+      if (!replace || sample.phase !== "down") return;
+      replace = false;
+      app.renderer.pointer(app.tree, {
+        type: "up",
+        x: 5,
+        y: 5,
+        pointerId: 23,
+        button: 0,
+        buttons: 0,
+      });
+      app.renderer.pointer(app.tree, {
+        type: "down",
+        x: 5,
+        y: 5,
+        pointerId: 23,
+        button: 0,
+        buttons: 1,
+        streamCapture: "confirmed",
+      });
+      throw new Error("outer pointer failed after replacement");
+    });
+    app.root.flush();
+
+    expect(() =>
+      app.renderer.pointer(app.tree, {
+        type: "down",
+        x: 5,
+        y: 5,
+        pointerId: 23,
+        button: 0,
+        buttons: 1,
+        streamCapture: "confirmed",
+      }),
+    ).toThrow("outer pointer failed after replacement");
+    expect(app.tree.pointerLifetimes.has(23)).toBe(true);
+    expect(app.tree.pointerSamples.get(23)?.buttons).toBe(1);
+
+    app.renderer.pointer(app.tree, {
+      type: "up",
+      x: 5,
+      y: 5,
+      pointerId: 23,
+      button: 0,
+      buttons: 0,
+    });
+    expect(phases).toEqual(["down", "up", "down", "up"]);
+    expect(app.tree.pointerLifetimes.has(23)).toBe(false);
+    expect(app.tree.pointerSamples.has(23)).toBe(false);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("a nested move does not shield the original throwing stream from cleanup", () => {
+  const app = fixture();
+  const phases: string[] = [];
+  let failOuter = true;
+  try {
+    app.child.onPointer((sample) => {
+      phases.push(sample.phase);
+      if (!failOuter || sample.phase !== "down") return;
+      failOuter = false;
+      app.child.capturePointer(sample.pointerId);
+      app.renderer.pointer(app.tree, {
+        type: "move",
+        x: 6,
+        y: 6,
+        pointerId: 24,
+        buttons: 1,
+      });
+      throw new Error("outer pointer failed after nested move");
+    });
+    app.root.flush();
+
+    expect(() =>
+      app.renderer.pointer(app.tree, {
+        type: "down",
+        x: 5,
+        y: 5,
+        pointerId: 24,
+        button: 0,
+        buttons: 1,
+        streamCapture: "confirmed",
+      }),
+    ).toThrow("outer pointer failed after nested move");
+    expect(phases).toEqual(["down", "move"]);
+    expect(app.tree.pointerLifetimes.has(24)).toBe(false);
+    expect(app.tree.pointerSamples.has(24)).toBe(false);
+    expect(app.tree.pointerStreamCaptures.has(24)).toBe(false);
+    expect(app.tree.activePointers.has(24)).toBe(false);
+    expect(app.tree.captures.has(24)).toBe(false);
+    expect(app.tree.pointerId).toBeNull();
+
+    app.renderer.pointer(app.tree, {
+      type: "cancel",
+      x: 6,
+      y: 6,
+      pointerId: 24,
+      streamCapture: "lost",
+    });
+    expect(phases).toEqual(["down", "move"]);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("an ignored nested delivery does not shield a throwing stream from cleanup", () => {
+  const app = fixture();
+  let nestedHandled = true;
+  try {
+    app.child.onPointer((sample) => {
+      if (sample.phase !== "down") return;
+      app.tree.pointerStreamCaptures.delete(sample.pointerId);
+      nestedHandled = app.renderer.pointer(app.tree, {
+        type: "move",
+        x: 6,
+        y: 6,
+        pointerId: 25,
+        buttons: 1,
+        streamCapture: "lost",
+      }).handled;
+      throw new Error("outer pointer failed after ignored delivery");
+    });
+    app.root.flush();
+
+    expect(() =>
+      app.renderer.pointer(app.tree, {
+        type: "down",
+        x: 5,
+        y: 5,
+        pointerId: 25,
+        button: 0,
+        buttons: 1,
+        streamCapture: "confirmed",
+      }),
+    ).toThrow("outer pointer failed after ignored delivery");
+    expect(nestedHandled).toBe(false);
+    expect(app.tree.pointerLifetimes.has(25)).toBe(false);
+    expect(app.tree.pointerSamples.has(25)).toBe(false);
+    expect(app.tree.activePointers.has(25)).toBe(false);
+  } finally {
+    app.dispose();
+  }
+});
+
 test("only the capture owner can release and hiding it cancels the stream", () => {
   const app = fixture(),
     phases: string[] = [];

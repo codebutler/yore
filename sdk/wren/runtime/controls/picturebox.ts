@@ -91,7 +91,7 @@ export const picturebox = control(PictureBox, {
   container: true,
   build: (mode, props) => {
     const picture = new ImageWidget().absolute().inset(0).fill();
-    const canvas = new Canvas().absolute().inset(0).fill().resolution("device").noPointer();
+    const canvas = new Canvas("scene").absolute().inset(0).fill().resolution("device").noPointer();
     const widget = new Box().fill().relative().boxBorder().children([picture, canvas]);
     const look = appearance(widget, {
       foreground: foregroundColor(),

@@ -112,7 +112,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
   let unfollow: (() => void) | null = null;
   function bindFollow(id: string): void {
     unfollow?.();
-    unfollow = followById(id, {
+    unfollow = followById(browserVfs, id, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         if (!win) return;
@@ -466,3 +466,5 @@ export const moveToTrash = vfsMoveToTrash;
 export async function showDesktop(): Promise<void> {
   minimizeAllWindows();
 }
+
+import * as browserVfs from "../../sdk/system/files.ts";

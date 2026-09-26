@@ -142,7 +142,7 @@ export function mountSequencer(host: Box): SequencerHandle {
     .uiFont()
     .size(12)
     .child(labelsInner);
-  const canvas = new Canvas();
+  const canvas = new Canvas("scene");
   const scroll = new Box().grow().minW(0).scroll().hideScrollbar().bg(accent(0.03)).child(canvas);
   const playhead = new Box()
     .absolute()

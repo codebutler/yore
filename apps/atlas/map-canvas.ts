@@ -156,7 +156,7 @@ export interface AtlasEngine {
  */
 export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): AtlasEngine {
   // The pushpin-label prompt is about this map — a sheet on Atlas's window.
-  const canvasEl = new Canvas().wFull().hFull().cursor("grab").touchAction("none");
+  const canvasEl = new Canvas("scene").wFull().hFull().cursor("grab").touchAction("none");
   host.child(canvasEl);
 
   // The view is built before its retained root mounts. Claim the imperative

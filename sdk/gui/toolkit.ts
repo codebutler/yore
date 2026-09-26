@@ -397,7 +397,7 @@ export type {
   CanvasCameraSurface,
   CanvasImage,
   CanvasPixels,
-  CanvasPixelEditor,
+  CanvasKitSurfaceReceipt,
   CanvasWorkerTransfer,
   CanvasClip,
   CanvasGroup,

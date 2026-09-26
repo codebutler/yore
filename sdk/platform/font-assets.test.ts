@@ -1,7 +1,12 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { CORE_FONT_ASSETS, CORE_FONT_FACES, MONO_FONT_STACK } from "./font-assets.ts";
+import {
+  CORE_FONT_ASSETS,
+  CORE_FONT_FACES,
+  requireNativeFontRoles,
+  MONO_FONT_STACK,
+} from "./font-assets.ts";
 
 test("core renderer font roles resolve the same faces as the DOM font stylesheet", () => {
   const css = readFileSync(new URL("../../css/fonts.css", import.meta.url), "utf8");
@@ -43,6 +48,21 @@ test("core roles expose explicit ordered fallback stacks", () => {
     "core-vt323",
     "core-noto-symbols",
   ]);
+});
+
+test("native host readiness reads role stacks and rejects an unregistered role", () => {
+  const fonts = {
+    stacks: {
+      ui: ["core-ui", "core-symbols"],
+      mono: ["core-ui", "core-symbols"],
+      display: ["core-display", "core-ui", "core-symbols"],
+    },
+  };
+
+  expect(() => requireNativeFontRoles(fonts, ["ui", "mono", "display"])).not.toThrow();
+  expect(() => requireNativeFontRoles(fonts, ["technical"])).toThrow(
+    "Font technical is unavailable in this host",
+  );
 });
 
 test("the CSS --font-mono token spells MONO_FONT_STACK", () => {

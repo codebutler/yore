@@ -1,3 +1,4 @@
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Mail — the mailbox + compose windows on the sdk/gui toolkit. This file is the
 // DOM-free lifecycle (the no-DOM gate): the singleton mailbox window (folder
@@ -9,11 +10,8 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // too) and stay .js. openCompose is re-exported as the registry-level "compose
 // mail" intent (loadAppModule("mail").openCompose(...)).
 
-import {
-  toolkitApp,
-  mountToolkitWindow,
-  onWindowClose,
-} from "../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { AddressBookCard } from "../../sdk/system/contacts.ts";
 import { showWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
@@ -74,7 +72,7 @@ import { createMailPreview, pubkeyDialog, newCardDialog, type MailPreview } from
 
 const AUTOSAVE_MS = 400;
 
-export function create() {
+export function create(context: AppFactoryContext) {
   let view: MailViewHandle | undefined;
   let preview: MailPreview | undefined;
   let currentFolder = "Inbox";
@@ -104,6 +102,7 @@ export function create() {
   }
 
   const app = toolkitApp(
+    context,
     {
       app: "mail",
       title: "Mail",

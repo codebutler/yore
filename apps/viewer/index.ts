@@ -5,6 +5,7 @@
 // thumbnail surfaces. Both app modules stay DOM-free; pdf.js canvas/text-layer
 // and observer ownership ends at sdk/platform/vendors/pdfjs.ts.
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildViewerView, type ViewerViewHandle } from "./view.ts";
 import { mountViewerEngine, type ViewerEngine } from "./render-engine.ts";
@@ -14,8 +15,9 @@ interface ViewerInstance {
   engine: ViewerEngine;
 }
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const app = toolkitApp<ViewerInstance>(
+    context,
     {
       app: "viewer",
       title: "Viewer",

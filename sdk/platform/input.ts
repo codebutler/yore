@@ -9,6 +9,7 @@ import type {
   PointerStreamCtl,
   PointerStreamOpts,
 } from "./renderer/pointer-stream-contract.ts";
+import type { KeyInputContext } from "./keyboard.ts";
 
 export type Dispose = () => void;
 export type {
@@ -43,7 +44,10 @@ export interface KeySample {
 }
 
 export function eventInText(event: Event): boolean {
-  const target = event.composedPath()[0] ?? event.target;
+  return targetInText(event.composedPath()[0] ?? event.target);
+}
+
+function targetInText(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT") {
     return true;
@@ -54,13 +58,35 @@ export function eventInText(event: Event): boolean {
 /** A textarea or a contentEditable host (CodeMirror, the rich-text editor):
  *  somewhere Enter inserts a line. */
 export function eventInMultilineText(event: Event): boolean {
-  const target = event.composedPath()[0] ?? event.target;
+  return targetInMultilineText(event.composedPath()[0] ?? event.target);
+}
+
+function targetInMultilineText(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if (target.tagName === "TEXTAREA") return true;
   return target instanceof HTMLElement && target.isContentEditable;
 }
 
-export function keySampleFrom(event: KeyboardEvent, kind: "down" | "up"): KeySample {
+/** Resolve browser target context from the one path captured for initial routing. */
+export function keyContextFromPath(
+  event: KeyboardEvent,
+  path: readonly EventTarget[],
+): KeyInputContext {
+  return Object.freeze({
+    inText: targetInText(path[0] ?? event.target),
+    inMultilineText: targetInMultilineText(path[0] ?? event.target),
+    inLocalControl: path.some(
+      (node) => node instanceof Element && node.hasAttribute("data-yore-local-keys"),
+    ),
+  });
+}
+
+/** Convert one native transition using context already selected by its owner. */
+export function keySampleWithContextFrom(
+  event: KeyboardEvent,
+  kind: "down" | "up",
+  context: KeyInputContext,
+): KeySample {
   return {
     kind,
     key: event.key,
@@ -72,11 +98,7 @@ export function keySampleFrom(event: KeyboardEvent, kind: "down" | "up"): KeySam
     alt: event.altKey,
     ctrl: event.ctrlKey,
     meta: event.metaKey,
-    inText: eventInText(event),
-    inMultilineText: eventInMultilineText(event),
-    inLocalControl: event
-      .composedPath()
-      .some((node) => node instanceof Element && node.hasAttribute("data-yore-local-keys")),
+    ...context,
     composing: event.isComposing,
     preventDefault: () => event.preventDefault(),
     stopPropagation: () => event.stopPropagation(),
@@ -85,6 +107,11 @@ export function keySampleFrom(event: KeyboardEvent, kind: "down" | "up"): KeySam
       event.stopPropagation();
     },
   };
+}
+
+export function keySampleFrom(event: KeyboardEvent, kind: "down" | "up"): KeySample {
+  const path = event.composedPath();
+  return keySampleWithContextFrom(event, kind, keyContextFromPath(event, path));
 }
 
 function overInteractiveChrome(event: Event): boolean {

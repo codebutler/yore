@@ -3,14 +3,15 @@ import { expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../vendor/canvaskit/canvaskit.cjs";
-import { Box, Label, Window } from "../../sdk/gui/toolkit.ts";
+import { Box, Button, Label, Window } from "../../sdk/gui/toolkit.ts";
 import { WindowBody } from "../../sdk/gui/internal/widgets/window-body.ts";
-import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { Engine } from "./engine.ts";
 import { CALC_FRAME_OPTIONS, mountCalc } from "./view.ts";
 import { YogaLayoutBox } from "../../sdk/platform/renderer/yoga-layout.ts";
 import { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
 import { SkiaWidgetRenderer } from "../../sdk/platform/renderer/skia-renderer.ts";
+import { SkiaCapabilityAdmissionError } from "../../sdk/platform/renderer/skia-capability-admission.ts";
 import type { ThemePalette } from "../../sdk/platform/renderer/skia-painter.ts";
 import { windowFrameNode as frameOf } from "../../sdk/gui/internal/window-frame/frame-node.ts";
 
@@ -166,6 +167,85 @@ test("Skia rejects invalid initial Window geometry before tree registration or i
       "Surface left must be finite",
     );
     expect(() => app.renderer.tree(invalidTarget.id)).toThrow("No Skia tree mounted");
+  } finally {
+    app.dispose();
+  }
+});
+
+test("Skia rejects unsupported domain surfaces without poisoning later valid controls", () => {
+  const app = calculator();
+  try {
+    let buttons = 0;
+    app.tree.scene.walk((node) => {
+      if (node.kind === "button") buttons++;
+    });
+    expect(buttons).toBe(19);
+
+    const editor = new WidgetNode("code-editor");
+    expect(() => editor.mount(app.renderer, app.target)).toThrow(SkiaCapabilityAdmissionError);
+    expect(editor.lifecycle).toBe("detached");
+    expect(() => app.renderer.tree(editor.id)).toThrow(`No Skia tree mounted for ${editor.id}`);
+
+    const revision = app.tree.scene.revision;
+    const size = app.tree.scene.size;
+    const children = [...app.root.childNodes];
+    const invalidations = app.invalidations();
+    const web = new WidgetNode("web-view");
+    expect(() => app.root.append(web)).toThrow(SkiaCapabilityAdmissionError);
+    expect(app.root.childNodes).toEqual(children);
+    expect(web.parent).toBeNull();
+    expect(web.lifecycle).toBe("detached");
+    expect(app.tree.scene.revision).toBe(revision);
+    expect(app.tree.scene.size).toBe(size);
+    expect(app.invalidations()).toBe(invalidations);
+
+    let presses = 0;
+    const later = new Button("Later valid").onPress(() => presses++);
+    app.root.append(later).flush();
+    later.activate();
+    expect(presses).toBe(1);
+    expect(app.tree.scene.has(later.id)).toBe(true);
+  } finally {
+    app.dispose();
+  }
+});
+
+test("direct mixed Skia batches reject before scene, resources, or raster change", () => {
+  const app = calculator();
+  const raster = (): Uint8Array => {
+    app.renderer.draw(app.tree);
+    const image = app.target.surface.makeImageSnapshot();
+    try {
+      const bytes = image.encodeToBytes();
+      if (!bytes) throw new Error("Could not encode Calculator admission raster");
+      return Uint8Array.from(bytes);
+    } finally {
+      image.delete();
+    }
+  };
+  try {
+    const beforeRaster = raster();
+    const revision = app.tree.scene.revision;
+    const size = app.tree.scene.size;
+    const imageJobs = app.tree.imageJobs.size;
+    const invalidations = app.invalidations();
+    const gap = app.tree.scene.get(app.root.id).state.layout.gap;
+    const unsupported = new WidgetNode("web-view").snapshot();
+
+    expect(() =>
+      app.renderer.apply(app.tree, [
+        { type: "layout", id: app.root.id, changes: { gap: 99 } },
+        { type: "children", id: app.root.id, children: [unsupported] },
+      ]),
+    ).toThrow(SkiaCapabilityAdmissionError);
+
+    expect(app.tree.scene.revision).toBe(revision);
+    expect(app.tree.scene.size).toBe(size);
+    expect(app.tree.scene.has(unsupported.id)).toBe(false);
+    expect(app.tree.scene.get(app.root.id).state.layout.gap).toEqual(gap);
+    expect(app.tree.imageJobs.size).toBe(imageJobs);
+    expect(app.invalidations()).toBe(invalidations);
+    expect(raster()).toEqual(beforeRaster);
   } finally {
     app.dispose();
   }

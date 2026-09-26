@@ -1,3 +1,4 @@
+import "../../sdk/system/apps/internal/app-service-test-fixture.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import type { Rect, WidgetId } from "../../sdk/platform/renderer/types.ts";

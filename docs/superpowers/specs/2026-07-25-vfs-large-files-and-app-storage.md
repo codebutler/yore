@@ -72,7 +72,7 @@ are ignored and re-downloaded into `disk.img`.
 | Phase | Work                                                                                    |
 | ----- | --------------------------------------------------------------------------------------- |
 | 2     | Machines VM records + snapshots → VFS (`vm.json` + `snapshot` file; wipe `yore-machines`) |
-| 3     | Prefs hygiene gate (ban raw `localStorage` under `js/apps/`)                            |
+| 3     | Prefs hygiene gate (ban raw `localStorage` under `apps/`)                            |
 | 4     | Ban app `indexedDB`; Wire partials → `openWrite`; Buzz → service hoist                  |
 | 5     | Persistent disks — CBHD sparse overlay in `disks/hda`; `saveDisk` on VmHandle (v86 + QEMU). Whole-file replace is enough (no `writeAt` yet). |
 | 6     | Optional: make ordinary `write({ blob: huge })` "Just Work" with the same internals     |

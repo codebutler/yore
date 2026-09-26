@@ -31,6 +31,8 @@
  * @wren-service
  */
 
+import { semanticWindowHandle } from "./windows/internal/semantic-window.ts";
+
 import { Color } from "../std/color.ts";
 import type { WindowHandle } from "../platform/window.ts";
 import type { ColorChange } from "../gui/toolkit.ts";
@@ -460,7 +462,8 @@ export function progressDialog(
         noTaskButton: true,
         body: [bodyBox, btnsBox],
       }).then((w) => {
-        win = w;
+        win = semanticWindowHandle(w);
+        if (!win) throw new Error("Dialog mount has no browser frame");
         if (settled) {
           // Cancelled/closed before the mount resolved — tear the window down.
           destroyFn?.(win);

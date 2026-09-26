@@ -122,5 +122,6 @@ export async function stdlibBindings(
     onWarn: (e) => console.warn("[wren-bindings] callback failed:", e),
   });
   vmRef?.disposers.push(() => bindings.dispose());
+  opts.hosts?.onBindings?.(bindings);
   return bindings;
 }

@@ -79,6 +79,11 @@ export interface HostBindings {
    *  turns into its proxy — for an embedder handing the VM an object it did
    *  not ask for (a form's controls), and for tests. */
   ref(instance: Instance<ClassDesc>): WireRef;
+  /** One event of an instance's class as a block receives it: the host
+   *  args its hook fired with (`{ e: sample }`), as the positional wire
+   *  list — so an embedder that routes the event itself (Wrench's form
+   *  handlers) hands Wren exactly what an `on<Event>` block gets. */
+  eventWire(instance: Instance<ClassDesc>, event: string, args: Record<string, unknown>): unknown[];
   dispose(): void;
 }
 
@@ -557,6 +562,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     methods,
     binMethods,
     ref: (instance) => intern(instance),
+    eventWire(instance, event, args) {
+      const cls = instanceClass(instance);
+      const e = cls ? allEvents(cls).get(event) : undefined;
+      if (!cls || !e) throw new Error(`wren bindings: ${cls?.name ?? "?"} has no ${event} event.`);
+      return blockArgs(e.args, args, `${cls.name}.${event}`);
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

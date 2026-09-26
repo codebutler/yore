@@ -1,6 +1,6 @@
 import type { ServiceBinding } from "./bindings/define.ts";
 import type { WatchdogTimers } from "./watchdog.ts";
-import type { BindContext } from "./bindings/dispatch.ts";
+import type { BindContext, HostBindings } from "./bindings/dispatch.ts";
 import type {
   WrenDebugAction,
   WrenDebugVariable,
@@ -275,6 +275,9 @@ export type VMHosts = {
    *  signal that ends what the call starts (a Wrench run's dispatching
    *  form). What it leaves out defaults: no window, the VM's lifetime. */
   readonly caller?: BindContext["caller"];
+  /** The VM's host bindings, once made: an embedder that hands the VM
+   *  objects it did not ask for (Wrench's controls) interns them here. */
+  readonly onBindings?: (bindings: HostBindings) => void;
 };
 
 export type VMHost = {

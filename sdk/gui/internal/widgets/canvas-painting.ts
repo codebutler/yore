@@ -18,6 +18,8 @@
 // (`[wrench-frame]`).
 
 import type { Painter } from "../../drawing.ts";
+// Loaded for its side effect: it hands Painter's maker to painters.ts.
+import "../../drawing.ts";
 import { makePainter } from "../painters.ts";
 import { effect } from "../../../std/signal.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";

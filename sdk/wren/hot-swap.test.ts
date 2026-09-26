@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { createVM } from "./index.ts";
 import { renameClassDeclaration, swapResult } from "./hot-swap.ts";
 import { wdbg } from "./watchdog-debug.ts";
-import type { WatchdogTimers } from "./watchdog.ts";
+import { heldClock } from "./held-clock.ts";
 
 // `YORE_WREN_WATCHDOG_DEBUG=1 bun test sdk/wren/hot-swap.test.ts` turns on
 // yore.wren.watchdogDebug (Bun has no localStorage), which logs the watchdog
@@ -285,34 +285,6 @@ describe("hotSwap with the watchdog", () => {
   // it measured wall time on a starved machine. What this test proves is the
   // accounting, so it asserts the clock's arm/stop sequence instead. The real
   // timer path is watchdog.test.ts's "watchdog on a worker VM".
-  function heldClock() {
-    const events: string[] = [];
-    let armed: { fn: () => void; ms: number } | null = null;
-    const timers: WatchdogTimers = {
-      setTimeout(fn, ms) {
-        events.push("clock armed");
-        armed = { fn, ms };
-        return armed;
-      },
-      clearTimeout(handle) {
-        events.push("clock stopped");
-        if (handle === armed) armed = null;
-      },
-    };
-    return {
-      events,
-      timers,
-      armedMs: () => armed?.ms ?? null,
-      /** The armed budget runs out now. */
-      expire() {
-        const due = armed;
-        armed = null;
-        if (!due) throw new Error("no budget is armed");
-        due.fn();
-      },
-    };
-  }
-
   test("a swap waits behind a spinning handler without being charged for it; End frees it and the swap lands on a fresh budget", async () => {
     const clock = heldClock();
     const { events } = clock;

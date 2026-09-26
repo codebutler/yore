@@ -28,11 +28,13 @@ import {
   openPopover,
   px,
   accentColor as accent,
+  colorPaint,
   windowColor as bgWindow,
   type Bounds,
   type ListboxHandle,
   type PopoverHandle,
 } from "../../sdk/gui/toolkit.ts";
+import { sanitizeMessageStyle, type MessageFormat } from "../../sdk/net/chat/message.ts";
 
 interface MentionCandidate {
   pubkey: string;
@@ -85,15 +87,30 @@ function buildSmileyGrid(onPick: (code: string) => void): Widget {
   return grid;
 }
 
-// ── composer ─────────────────────────────────────────────────────────────
-export interface ComposerFormat {
-  bold: boolean;
-  italic: boolean;
-  underline: boolean;
-  /** The text colour, sent as its `Color` text so a theme colour shows in
-   *  each reader's own theme. */
-  color: Color;
+// ── message style ────────────────────────────────────────────────────────
+
+/**
+ * Paint a message's text style onto its text run — one rule for the IM
+ * thread and the room log. The style is sanitized again here, so a line
+ * stored before its ingress validated (or by an older build) cannot paint
+ * anything the validator would have refused. A theme colour paints in this
+ * reader's theme.
+ */
+export function applyMessageStyle(span: Span, raw: unknown): Span {
+  const style = sanitizeMessageStyle(raw);
+  if (!style) return span;
+  if (style.bold) span.weight(700);
+  if (style.italic) span.italic();
+  if (style.underline) span.underline();
+  const color = style.color ? Color.parse(style.color) : null;
+  if (color) span.color(colorPaint(color));
+  return span;
 }
+
+// ── composer ─────────────────────────────────────────────────────────────
+/** The format toolbar's state. The colour is sent as its `Color` text so a
+ *  theme colour shows in each reader's own theme (`messageStyleOf`). */
+export type ComposerFormat = MessageFormat;
 
 export interface ComposerOpts {
   onSend: () => void;

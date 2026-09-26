@@ -1,4 +1,5 @@
 import type { ServiceBinding } from "./bindings/define.ts";
+import type { WatchdogTimers } from "./watchdog.ts";
 import type { BindContext } from "./bindings/dispatch.ts";
 import type {
   WrenDebugAction,
@@ -152,6 +153,9 @@ export type WrenWatchdogOptions = {
   /** The not-responding spell is over: the script yielded or finished, on its
    *  own or after End. Dismiss whatever onNotResponding showed. */
   onResponding?(): void;
+  /** The clock the budget runs on; the global timers by default. A test passes
+   *  its own to decide when a budget runs out instead of racing wall time. */
+  timers?: WatchdogTimers;
 };
 
 /** One frame of a stopped program, innermost first. */

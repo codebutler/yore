@@ -7,19 +7,17 @@
 // Zero app CSS: fluent styles + token colors only; the felt fill is the
 // Window bg and the card styling is the widget's own sheet.
 
-import { CardTable } from "../../sdk/gui/card-table.ts";
+import { CardTable, CardTableBar, CardTableButton } from "../../sdk/gui/card-table.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
-  Button,
   Icon,
   Label,
   Spacer,
   each,
   accentColor as accent,
   foregroundColor as fg,
-  buttonColor as bgButton,
   windowColor as bgWindow,
   rgbColor as rgb,
 } from "../../sdk/gui/toolkit.ts";
@@ -58,25 +56,6 @@ export interface SolitaireView {
 
 type SolitaireViewBody = Omit<SolitaireView, "dispose">;
 
-// The classic `.solitaire-menu button` face (16px VT323, 4px 10px, accent
-// border, bg-button, accent .12/.22 hover/press). The active game additionally
-// gets the `.is-active` treatment (accent .22 fill, fg, bold).
-function menuButton(label?: string): Button {
-  const button = new Button()
-    .minW(0)
-    .size(16)
-    .padX(10)
-    .padY(4)
-    .lineHeight(1)
-    .border(accent(0.4))
-    .bg(bgButton())
-    .color(fg(0.9))
-    .hover((s) => s.bg(accent(0.12)))
-    .active((s) => s.bg(accent(0.22)));
-  if (label !== undefined) button.text(label);
-  return button;
-}
-
 function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
   const activeGame = signal("");
   const canUndo = signal(false);
@@ -111,7 +90,7 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
   });
 
   const gameButtons = GAME_ORDER.map((id) =>
-    menuButton(GAME_LABELS[id])
+    new CardTableButton(GAME_LABELS[id])
       .selected(
         computed(() => activeGame.get() === id),
         (s) => s.bg(accent(0.22)).color(fg()).weight(600),
@@ -119,43 +98,35 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
       .onClick(() => void cx.dispatch(`game-${GAME_ORDER.indexOf(id)}`)),
   );
 
-  const diffBtn = menuButton()
+  const diffBtn = new CardTableButton()
     .tooltip("Spider difficulty")
     .bindText(computed(() => difficultyLabel(difficulty.get())))
     .bindVisible(computed(() => difficulty.get() !== null))
     .onClick(() => opts.onDifficulty());
 
-  const statsBtn = menuButton()
+  const statsBtn = new CardTableButton()
     .ariaLabel("Statistics")
     .tooltip("Stats")
     .onClick(() => opts.onStats())
     .child(new Icon("trophy"));
 
-  const undoBtn = menuButton()
+  const undoBtn = new CardTableButton()
     .tooltip("Undo (⌘Z)")
     .bindEnabled(computed(() => canUndo.get()))
     .onClick(() => void cx.dispatch("undo"))
     .child(new Icon("undo"));
 
-  const newBtn = menuButton("New")
+  const newBtn = new CardTableButton("New")
     .tooltip("New game (N)")
     .onClick(() => void cx.dispatch("new"));
 
-  const muteBtn = menuButton()
+  const muteBtn = new CardTableButton()
     .tooltip("Mute (M)")
     .bindPressed(muted)
     .onClick(() => void cx.dispatch("mute"))
     .child(new Icon("volume-2").bindName(computed(() => (muted.get() ? "volume-x" : "volume-2"))));
 
-  const menu = new Box()
-    .flexNone()
-    .flexRow()
-    .items("center")
-    .gap(4)
-    .padX(8)
-    .padY(6)
-    .borderBottom(accent(0.3))
-    .bg(accent(0.06))
+  const menu = new CardTableBar()
     .children(gameButtons)
     .child(new Spacer())
     .child(diffBtn)

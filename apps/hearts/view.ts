@@ -5,7 +5,7 @@
 // button, the score panel, and the match-over card, all positioned absolutely
 // in board coordinates as the widget's children. Zero app CSS.
 
-import { CardTable } from "../../sdk/gui/card-table.ts";
+import { CardTable, CardTableBar, CardTableButton } from "../../sdk/gui/card-table.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
@@ -17,7 +17,6 @@ import {
   each,
   accentColor as accent,
   foregroundColor as fg,
-  buttonColor as bgButton,
   windowColor as bgWindow,
   rgbColor as rgb,
 } from "../../sdk/gui/toolkit.ts";
@@ -47,26 +46,6 @@ export interface HeartsView {
   dispose(): void;
 }
 
-// The classic `.hearts-menu button` face (16px VT323, 4px 10px, accent border,
-// bg-button, accent .12/.22 hover/press) — mirrored here so the port matches
-// what painted. Toolkit Button's default is the wider dialog-command face, so
-// each property that differs is overridden.
-function menuButton(label?: string): Button {
-  const b = new Button()
-    .minW(0)
-    .size(16)
-    .padX(10)
-    .padY(4)
-    .lineHeight(1)
-    .border(accent(0.4))
-    .bg(bgButton())
-    .color(fg(0.9))
-    .hover((s) => s.bg(accent(0.12)))
-    .active((s) => s.bg(accent(0.22)));
-  if (label !== undefined) b.text(label);
-  return b;
-}
-
 type HeartsViewBody = Omit<HeartsView, "dispose">;
 
 function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
@@ -83,24 +62,16 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
   cx.action("mute", () => muted.set(opts.onToggleMute()));
   cx.bindKeys({ n: "new", m: "mute" });
 
-  const newBtn = menuButton("New")
+  const newBtn = new CardTableButton("New")
     .tooltip("New game (N)")
     .onClick(() => void cx.dispatch("new"));
-  const muteBtn = menuButton()
+  const muteBtn = new CardTableButton()
     .tooltip("Mute (M)")
     .bindPressed(muted)
     .onClick(() => void cx.dispatch("mute"))
     .child(new Icon("volume-2").bindName(computed(() => (muted.get() ? "volume-x" : "volume-2"))));
 
-  const menu = new Box()
-    .flexNone()
-    .flexRow()
-    .items("center")
-    .gap(4)
-    .padX(8)
-    .padY(6)
-    .borderBottom(accent(0.3))
-    .bg(accent(0.06))
+  const menu = new CardTableBar()
     .child(new Label().text("Hearts").serif().size(20).color(fg()).padX(4))
     .child(new Spacer())
     .child(newBtn)

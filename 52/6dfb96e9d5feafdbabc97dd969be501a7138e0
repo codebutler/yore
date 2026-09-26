@@ -1,0 +1,19 @@
+blog/2026-09-26-wallops-crosses-the-bridge.md
+  s_96ca53f4fbb741::t_4197ede98b6d6c 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "526dfb96e9d5feafdbabc97dd969be501a7138e0",
+  "prompts": {},
+  "sessions": {
+    "s_96ca53f4fbb741": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0def8-27b2-7db0-9c39-82a97eed1154",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

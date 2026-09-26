@@ -1,10 +1,10 @@
 // Wrench's run-time object model as Help and the code editor read it —
-// derived from the binding descriptors (model/*.ts, each control's class),
-// the same ones the prelude emits and the runtime dispatches. Pure,
-// bun-tested, no DOM/VFS at load.
+// derived from each control's generated class and Menu's. Pure, bun-tested,
+// no DOM/VFS at load.
 //
-// One page per class a program names: every control type, Menu, and the
-// Event family (Printer, Program and Screen are the API Reference's now). A page lists every member — inherited ones too,
+// One page per class a program names: every control type and Menu (their
+// events' samples, the form and the library are the API Reference's). A
+// page lists every member — inherited ones too,
 // since a page is the whole class a program uses — and, for a form, a
 // control or a menu item, its events as the handlers they are written as
 // (`button1_Click(e)`).
@@ -18,7 +18,6 @@ import type {
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { eventSpecs } from "./controls/types.ts";
 import { nameStem } from "./form-model.ts";
-import { DragEvent, Event } from "./model/events.ts";
 import { Menu } from "../generated/gui/toolkit/Menu.ts";
 
 export type ModelClass = ObjectModelClass;
@@ -63,16 +62,8 @@ export function menuClass(): ModelClass {
   return bindingObjectModel(Menu, { group: "menu", events: handlerRows(Menu, "FileOpen", ["e"]) });
 }
 
-/** The library classes, in Help's order. */
-const LIBRARY = [Event, DragEvent];
-
-export function libraryClasses(): ModelClass[] {
-  return LIBRARY.map((desc) => bindingObjectModel(desc, { group: "library" }));
-}
-
-/** Every control type, Menu, then the library — the classes Help's
- *  Wrench object model documents (the form is gui/form's Form, in the API
- *  Reference). */
+/** Every control type, then Menu — the classes Help's Wrench object model
+ *  documents (the form is gui/form's Form, in the API Reference). */
 export function wrenchClasses(): ModelClass[] {
-  return [...CONTROL_TYPES.map((t) => controlClass(t.type)), menuClass(), ...libraryClasses()];
+  return [...CONTROL_TYPES.map((t) => controlClass(t.type)), menuClass()];
 }

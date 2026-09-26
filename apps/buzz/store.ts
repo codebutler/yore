@@ -22,7 +22,7 @@ import { getLobbyActions, newMsgId, type PeerTarget } from "../../sdk/net/chat.t
 import { SELF } from "../../sdk/system/yorenet.ts";
 import { deliverLocalImToGuest } from "../../sdk/system/chat-proxy/internal/chat-bridge.ts";
 import { signAsMe, type Body } from "../../sdk/net/chat/internal/protocol.ts";
-import { sanitizeMessageStyle, type MessageStyle } from "../../sdk/net/chat/message.ts";
+import { outgoingMessageStyle, type MessageStyle } from "../../sdk/net/chat/message.ts";
 import { messageDing } from "../../sdk/net/chat/internal/sounds.ts";
 import {
   addMessage,
@@ -416,7 +416,7 @@ export function createBuzzStore(): BuzzStore {
       const peerId = isSelf ? SELF : findPeerByPubkey(pubkey);
       const msgId = newMsgId();
       const ts = Date.now();
-      const body: Body = { text, style: sanitizeMessageStyle(style) };
+      const body: Body = { text, style: outgoingMessageStyle(style) };
       const sc = imScope(pubkey);
       const initialState = peerId ? "sending" : "pending";
       await addMessage(sc, ts, {

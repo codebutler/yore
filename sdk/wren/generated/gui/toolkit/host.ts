@@ -454,6 +454,25 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.tag(a.value);
       },
       getTag: (_a, _c) => o.getTag(),
+      draggable: (a, _c) => {
+        o.draggable(opt(a.on));
+      },
+      isDraggable: (_a, _c) => o.isDraggable(),
+      dragData: (a, _c) => {
+        o.dragData(a.value);
+      },
+      getDragData: (_a, _c) => o.getDragData(),
+      allowDrop: (a, _c) => {
+        o.allowDrop(opt(a.on));
+      },
+      isAllowDrop: (_a, _c) => o.isAllowDrop(),
+      dropFilter: (a, _c) => {
+        o.dropFilter(a.value);
+      },
+      getDropFilter: (_a, _c) => o.getDropFilter(),
+      cancelDrag: (_a, _c) => {
+        o.cancelDrag();
+      },
       tabIndex: (a, _c) => {
         o.tabIndex(a.value);
       },
@@ -468,6 +487,47 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       Link: (fire) => {
         o.onLink((p0) => {
           fire({ e: { href: p0 } });
+        });
+      },
+      DragStart: (fire) => {
+        o.onDragStart((p0) => {
+          fire({ e: { x: p0.x, y: p0.y } });
+        });
+      },
+      DragOver: (fire) => {
+        o.onDragOver((p0) => {
+          fire({
+            e: {
+              state: p0.state,
+              x: p0.x,
+              y: p0.y,
+              dragSource: p0.dragSource == null ? null : wrapWidget.wrap(p0.dragSource),
+              data: p0.data,
+            },
+          });
+        });
+      },
+      Drop: (fire) => {
+        o.onDrop((p0) => {
+          fire({
+            e: {
+              x: p0.x,
+              y: p0.y,
+              dragSource: p0.dragSource == null ? null : wrapWidget.wrap(p0.dragSource),
+              data: p0.data,
+              paths: p0.paths,
+            },
+          });
+        });
+      },
+      DragEnd: (fire) => {
+        o.onDragEnd((p0) => {
+          fire({
+            e: {
+              dropped: p0.dropped,
+              target: p0.target == null ? null : wrapWidget.wrap(p0.target),
+            },
+          });
         });
       },
       Click: (fire) => {

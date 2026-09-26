@@ -226,8 +226,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     for (const [name, help] of [
       ["Form", { wrenClass: "Form" }],
       ["Button", { wrenClass: "Button" }],
-      ["Event", { wrenClass: "Event", objectModel: "wrench" }],
-      ["DragEvent", { wrenClass: "DragEvent", objectModel: "wrench" }],
+      ["DropSample", { wrenClass: "DropSample" }],
       ["Files", { wrenClass: "Files" }],
       ["Clipboard", { wrenClass: "Clipboard" }],
       ["List", { wrenClass: "List" }],
@@ -347,7 +346,7 @@ describe("Bill Splitter: fields, closures and handler events", () => {
     expect(e.members).toEqual(expect.arrayContaining(["key", "preventDefault", "shift"]));
     expect(eventClass("form", "MouseDown", "MouseSample")).toBe("MouseSample");
     expect(eventClass("form", "Load", null)).toBeNull();
-    expect(eventClass("control", "Drop", null)).toBe("DragEvent");
+    expect(eventClass("control", "Drop", "DropSample")).toBe("DropSample");
     expect(eventClass("menu", "Click", null)).toBe("MenuClickEvent");
   });
 

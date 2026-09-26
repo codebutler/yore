@@ -121,9 +121,6 @@ export interface TestRun {
   }[];
   /** One tick of timer `id` (as its timeout firing would): runs its block. */
   tick(id: number): Promise<number>;
-  /** What the Wren side told the host about drags (F17): ["cancel", serial]
-   *  from DragStart's e.cancel(), ["accept", serial, accepted] after DragOver. */
-  readonly drags: unknown[][];
   /** A PictureBox's picture as it last painted (its canvas scene), by
    *  control name: its drawing is committed a moment after the last draw
    *  call, so this waits for it. */
@@ -313,7 +310,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   };
   const pending: (ModalEvent | (() => void))[] = [];
   const calls: unknown[][] = [];
-  const drags: unknown[][] = [];
   const printed: PrintedDocument[] = [];
   const prevented: number[] = [];
   /** The form whose code runs now (runtime.ts's `current`): a timer made
@@ -489,14 +485,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           default:
             throw new Error(`form has no ${what}`);
         }
-      }),
-      "wrench.dragCancel": json((serial: unknown) => {
-        drags.push(["cancel", serial]);
-        return null;
-      }),
-      "wrench.dragAccept": json((serial: unknown, accepted: unknown) => {
-        drags.push(["accept", serial, accepted]);
-        return null;
       }),
       // A dialog's parked wait (runtime.ts's modalWait): each time it waits
       // it takes the next queued entry through the dispatcher block; it
@@ -829,7 +817,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     messages,
     clipboard,
     calls,
-    drags,
     printed,
     printedForms: () => formPrints.slice(),
     async scene(name) {
@@ -889,7 +876,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       currentForm = formId;
       const sender = senderOf(object);
       const control = sender === null ? undefined : all.get(sender);
-      if (control && !("drag_" in data)) {
+      if (control) {
         const given = data as Record<string, unknown>;
         nextSerial = typeof given.serial === "number" ? given.serial : undefined;
         nextPress = typeof given.press === "number" ? given.press : undefined;

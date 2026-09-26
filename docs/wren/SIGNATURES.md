@@ -246,6 +246,14 @@ The base of every widget: its text, children, layout, colours and input events.
 - `enabled=(_)` (Wren) — `enabled=(value: bool)`. Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.
 - `tag` (Wren) — `tag: any`. Keeps a value of your own with the widget (the toolkit never reads it).
 - `tag=(_)` (Wren) — `tag=(value: any)`. Keeps a value of your own with the widget (the toolkit never reads it).
+- `draggable` (Wren) — `draggable: bool`. Lets the user drag the widget: press it and move. DragStart says it has begun, the widgets that allow drops hear DragOver and Drop, and DragEnd says where it went.
+- `draggable=(_)` (Wren) — `draggable=(value: bool)`. Lets the user drag the widget: press it and move. DragStart says it has begun, the widgets that allow drops hear DragOver and Drop, and DragEnd says where it went.
+- `dragData` (Wren) — `dragData: any`. Sets what a drag of the widget carries (any value; null: nothing but the widget itself, which a drop sees as e.dragSource). Set it before the drag, or in DragStart.
+- `dragData=(_)` (Wren) — `dragData=(value: any)`. Sets what a drag of the widget carries (any value; null: nothing but the widget itself, which a drop sees as e.dragSource). Set it before the drag, or in DragStart.
+- `allowDrop` (Wren) — `allowDrop: bool`. Lets things be dropped on the widget: dragged widgets and files from Filer, as its dropFilter says. It hears DragOver while a widget's drag is over it, and Drop when one lands.
+- `allowDrop=(_)` (Wren) — `allowDrop=(value: bool)`. Lets things be dropped on the widget: dragged widgets and files from Filer, as its dropFilter says. It hears DragOver while a widget's drag is over it, and Drop when one lands.
+- `dropFilter` (Wren) — `dropFilter: "any" | "widgets" | "files"`. Sets what the widget takes when it allows drops: "any", "widgets" (a dragged widget) or "files" (from Filer or the desktop).
+- `dropFilter=(_)` (Wren) — `dropFilter=(value: "any" | "widgets" | "files")`. Sets what the widget takes when it allows drops: "any", "widgets" (a dragged widget) or "files" (from Filer or the desktop).
 - `rect()` → `gui/toolkit.Widget.rect` — `rect() → Rect`. Where the widget is and how big, in pixels, as it was last laid out.
 - `child(_)` → `gui/toolkit.Widget.child` — `child(child: WidgetNode)`. Puts a widget inside this one, after its other children.
 - `addChildren(_)` → `gui/toolkit.Widget.addChildren` — `addChildren(children: List<WidgetNode>)`. Puts each widget of a list inside this one, after its other children.
@@ -375,10 +383,25 @@ The base of every widget: its text, children, layout, colours and input events.
 - `bindEnabled(_)` (Wren) — `bindEnabled(signal: any)`. Follows a signal with whether the widget is enabled.
 - `tag(_)` → `gui/toolkit.Widget.tag` — `tag(value: any)`. Keeps a value of your own with the widget (the toolkit never reads it).
 - `getTag()` → `gui/toolkit.Widget.getTag` — `getTag() → any`. The value kept with `tag`, or null.
+- `draggable()` → `gui/toolkit.Widget.draggable` — `draggable()`. Lets the user drag the widget: press it and move. DragStart says it has begun, the widgets that allow drops hear DragOver and Drop, and DragEnd says where it went.
+- `draggable(_)` → `gui/toolkit.Widget.draggable` — `draggable(on: bool?)`. Lets the user drag the widget: press it and move. DragStart says it has begun, the widgets that allow drops hear DragOver and Drop, and DragEnd says where it went.
+- `isDraggable()` → `gui/toolkit.Widget.isDraggable` — `isDraggable() → bool`. Whether the user can drag the widget.
+- `dragData(_)` → `gui/toolkit.Widget.dragData` — `dragData(value: any)`. Sets what a drag of the widget carries (any value; null: nothing but the widget itself, which a drop sees as e.dragSource). Set it before the drag, or in DragStart.
+- `getDragData()` → `gui/toolkit.Widget.getDragData` — `getDragData() → any`. What a drag of the widget carries.
+- `allowDrop()` → `gui/toolkit.Widget.allowDrop` — `allowDrop()`. Lets things be dropped on the widget: dragged widgets and files from Filer, as its dropFilter says. It hears DragOver while a widget's drag is over it, and Drop when one lands.
+- `allowDrop(_)` → `gui/toolkit.Widget.allowDrop` — `allowDrop(on: bool?)`. Lets things be dropped on the widget: dragged widgets and files from Filer, as its dropFilter says. It hears DragOver while a widget's drag is over it, and Drop when one lands.
+- `isAllowDrop()` → `gui/toolkit.Widget.isAllowDrop` — `isAllowDrop() → bool`. Whether things can be dropped on the widget.
+- `dropFilter(_)` → `gui/toolkit.Widget.dropFilter` — `dropFilter(value: "any" | "widgets" | "files")`. Sets what the widget takes when it allows drops: "any", "widgets" (a dragged widget) or "files" (from Filer or the desktop).
+- `getDropFilter()` → `gui/toolkit.Widget.getDropFilter` — `getDropFilter() → "any" | "widgets" | "files"`. What the widget takes when it allows drops.
+- `cancelDrag()` → `gui/toolkit.Widget.cancelDrag` — `cancelDrag()`. Stops a drag of this widget, if one runs: its target hears it leave, and DragEnd says it was not dropped.
 - `tabIndex(_)` → `gui/toolkit.Widget.tabIndex` — `tabIndex(value: num)`. Sets the widget's place in the Tab order; -1 takes it out.
 - `each(_,_)` (Wren) — `each(items: any, render: Fn(item))`. Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.
 - `onWordDoubleClick(_)` → `gui/toolkit.Widget.onWordDoubleClick` — `onWordDoubleClick(fn: Fn(e))`. The word under a double-click in this widget's text (or any text inside it), with the pointer's position for a popover.
 - `onLink(_)` → `gui/toolkit.Widget.onLink` — `onLink(fn: Fn(e))`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
+- `onDragStart(_)` → `gui/toolkit.Widget.onDragStart` — `onDragStart(fn: Fn(e))`. A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.
+- `onDragOver(_)` → `gui/toolkit.Widget.onDragOver` — `onDragOver(fn: Fn(e))`. A dragged widget is over this one (it allows drops): e.state is "enter", "over" or "leave".
+- `onDrop(_)` → `gui/toolkit.Widget.onDrop` — `onDrop(fn: Fn(e))`. Something was dropped on the widget (it allows drops): e.data is what a dragged widget carried (e.dragSource is the widget), or e.paths the files from Filer; e.x and e.y say where.
+- `onDragEnd(_)` → `gui/toolkit.Widget.onDragEnd` — `onDragEnd(fn: Fn(e))`. A drag of the widget ended: e.dropped says whether something took it, e.target what.
 - `onClick(_)` → `gui/toolkit.Widget.onClick` — `onClick(fn: Fn(e))`. The user clicked the widget (or pressed Enter or Space on it).
 - `onDoubleClick(_)` → `gui/toolkit.Widget.onDoubleClick` — `onDoubleClick(fn: Fn(e))`. The user double-clicked the widget.
 - `onRightClick(_)` → `gui/toolkit.Widget.onRightClick` — `onRightClick(fn: Fn(e))`. The user right-clicked the widget (or pressed the menu key on it).
@@ -955,6 +978,45 @@ A colour a widget paints: a theme token (accent, foreground…, with an opacity)
 - `light` — `light: ThemeColor?`. The colour in light mode.
 - `dark` — `dark: ThemeColor?`. The colour in dark mode.
 - `rgb` — `rgb: List<num>?`. Red, green and blue, each from 0 to 255.
+
+## DragStartSample (value, import "gui/toolkit")
+
+A drag of the widget began (it was pressed and moved).
+
+- `x` — `x: num`. Where the press was, in pixels from the widget's left edge.
+- `y` — `y: num`. Where the press was, in pixels from the widget's top edge.
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
+- `preventDefault()` (Wren) — `preventDefault()`. Stops the drag. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns (a block cannot: use the widget's `cancelDrag()`).
+
+## DragOverSample (value, import "gui/toolkit")
+
+A drag is over the widget.
+
+- `state` — `state: "enter" | "over" | "leave"`. "enter" as the drag arrives, "over" as it moves, "leave" as it goes.
+- `x` — `x: num`. Where the pointer is, in pixels from the widget's left edge.
+- `y` — `y: num`. Where the pointer is, in pixels from the widget's top edge.
+- `dragSource` — `dragSource: Widget?`. The widget being dragged.
+- `data` — `data: any`. What the drag carries: the dragged widget's dragData.
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
+
+## DropSample (value, import "gui/toolkit")
+
+Something was dropped on the widget.
+
+- `x` — `x: num`. Where it was dropped, in pixels from the widget's left edge.
+- `y` — `y: num`. Where it was dropped, in pixels from the widget's top edge.
+- `dragSource` — `dragSource: Widget?`. The widget dragged here (null for files).
+- `data` — `data: any`. What the drag carried: the dragged widget's dragData when it dropped (read `dragSource.dragData` for what it holds now).
+- `paths` — `paths: List<string>`. Files dropped from Filer or the desktop: their full paths (empty for a widget's drag).
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
+
+## DragEndSample (value, import "gui/toolkit")
+
+A drag of the widget ended.
+
+- `dropped` — `dropped: bool`. Whether it was dropped on something that allows drops of it.
+- `target` — `target: Widget?`. The widget it was dropped on (null when nothing took it).
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
 
 ## PressSample (value, import "gui/toolkit")
 
@@ -1970,29 +2032,3 @@ A subscription `Bus.on` or `Bus.onAny` made: cancel it to stop listening.
 
 - `active` → `system/scripting/bus.Subscription.active` — `active: bool (read-only)`. Whether it still delivers events.
 - `cancel()` → `system/scripting/bus.Subscription.cancel` — `cancel()`. Stops it for good.
-
-## Event (value)
-
-What a DragEvent is: e.source (the control or form) and e.type. Every other event is its toolkit object's sample instead (a PressSample, a KeySample, a MenuClickEvent …), whose e.source is that object too.
-
-- `sender` — `sender: Widget | Form`. The control or form the event happened to.
-- `type` — `type: string`. The event's name: "Click", "KeyDown", "MouseMove" …
-- `source` (Wren) — `source: Widget | Form (read-only)`. The control or form the event happened to (every event's e.source).
-- `defaultPrevented` (Wren) — `defaultPrevented: bool (read-only)`. Whether preventDefault() was called.
-- `toString` (Wren) — `toString: string (read-only)`. The event and its sender, as text.
-- `preventDefault()` (Wren) — `preventDefault()`. KeyDown: the key's default does not happen — the character is not typed, Enter does not press the Default button, a menu shortcut does not run. MouseDown: the click this press makes does not run. Other events have no default.
-
-## DragEvent (value is Event)
-
-The one event object every drag and drop handler receives — an Event (sender, type) with the drag's own members. `Fruit_DragStart(e) { e.data = Fruit.selected }`, `Basket_DragOver(e) { e.accept() }`, `Basket_Drop(e) { Basket.items.add(e.data) }`; a shared handler or `Basket.onDrop {|e| … }` gets the same object.
-
-- `x` — `x: num`. Where the pointer is, in pixels from the left of the sender.
-- `y` — `y: num`. Where the pointer is, in pixels from the top of the sender.
-- `state` — `state: ("enter" | "over" | "leave")?`. DragOver: "enter" as the drag arrives, "over" as it moves, "leave" as it goes.
-- `paths` — `paths: List<path>?`. Files from Filer: the list of their full paths. Null for a control's drag.
-- `data` (Wren) — `data: any`. What the drag carries: the dragged control, unless DragStart set something else (any value). For files from Filer, their paths.
-- `data=(_)` (Wren) — `data=(value: any)`. What the drag carries: the dragged control, unless DragStart set something else (any value). For files from Filer, their paths.
-- `dropped` (Wren) — `dropped: bool (read-only)`. DragEnd: whether a Drop handler took the drag.
-- `target` (Wren) — `target: (Widget | Form)? (read-only)`. DragEnd: the control or form it was dropped on (null when nothing took it).
-- `accept()` (Wren) — `accept()`. DragOver: take the drop here (the outline lights up). A target with a DragOver handler takes nothing it does not accept; one with none takes whatever AllowDrop lets in.
-- `preventDefault()` (Wren) — `preventDefault()`. DragStart: do not drag after all. DragOver: the same as accept(), as in a browser.

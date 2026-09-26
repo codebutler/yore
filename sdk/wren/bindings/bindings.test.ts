@@ -9,7 +9,6 @@ import { loadStdlibModules, loadStdlibSource } from "../stdlib.ts";
 import { GENERATED_MODULES } from "../generated/index.ts";
 import { Files } from "../generated/system/files/Files.ts";
 import { Clipboard } from "../generated/system/clipboard/Clipboard.ts";
-import { WRENCH_DESCRIPTORS } from "../runtime/model/index.ts";
 import { lineCount } from "../source-lines.ts";
 import { bindHost, defineService, method, stub, t } from "./index.ts";
 import { emitWrenModule } from "./emit-wren.ts";
@@ -18,7 +17,7 @@ import { bindingClass } from "./model.ts";
 
 const GENERATED = GENERATED_MODULES.flatMap((m) => m.descriptors);
 /** Every descriptor that ships: the generated ones, then Wrench's. */
-const REGISTERED = [...GENERATED, ...WRENCH_DESCRIPTORS];
+const REGISTERED = [...GENERATED];
 
 /** A program that imports every class of every generated module. */
 const IMPORT_ALL = GENERATED_MODULES.map(

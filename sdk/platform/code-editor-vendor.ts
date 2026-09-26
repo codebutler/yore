@@ -314,11 +314,24 @@ const baseTheme = EditorView.theme({
   "&.cm-command-line .cm-content": { padding: "3px 0" },
   "&.cm-command-line .cm-line": { padding: "0 6px" },
   "&.cm-command-line .cm-activeLine": { background: "transparent" },
+  // The placeholder never widens the document: long lines scroll sideways
+  // (no wrap by default), so a placeholder sized to its text gave an EMPTY
+  // editor a horizontal scrollbar (Wrench's Immediate prompt). `width: 0`
+  // makes its intrinsic contribution nothing, so the content box keeps the
+  // scroller's width; `min-width: 100%` then resolves against that final
+  // width (a cyclic percentage min-size counts as zero while sizing), and a
+  // text too long for it ends in an ellipsis. Under line wrapping it wraps
+  // within the same box instead. Typed text still scrolls as before.
   ".cm-placeholder": {
     color: "rgb(var(--c-fg) / 0.4)",
     display: "inline-block",
     verticalAlign: "top",
     pointerEvents: "none",
+    boxSizing: "border-box",
+    width: "0",
+    minWidth: "100%",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
   },
   // Line-number gutter (opt-in via CodeEditor.lineNumbers()).
   ".cm-gutters": {

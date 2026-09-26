@@ -784,6 +784,8 @@ land, not the table that happened to follow the ring. The first version of it
 checked the table, and a new region placed between the two made it pass
 without the fix.
 
+![mIRC on main after its About box and a double-click on Status's caption: regular-weight captions, no frame icon, the Wine glyph on the task button, nothing maximized. Below, now: bold captions, Status maximized into the frame, and mIRC's own logo in the caption and on the button](assets/wine-assembly-catches-up/mirc-caption-bold-maximize.png)
+
 ## What's left
 
 Honest gaps, written into `SOURCE.md`. Notepad's edit loses its initial focus

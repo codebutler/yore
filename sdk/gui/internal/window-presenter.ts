@@ -71,7 +71,7 @@ export function keepWindow(signal: AbortSignal, win: Window, close: () => void):
   win.own(() => {
     unwatch();
     if (!entry.windows.delete(win)) return;
-    for (const fn of [...entry.listeners]) fn();
+    for (const fn of entry.listeners) fn();
   });
 }
 

@@ -129,16 +129,42 @@ a message calling it a parser bug. Before, it was reported as a rerun that
 "failed". The raw form was checked end to end in the `oven/bun:1.4.2`
 container with `GITHUB_ACTIONS=true`, which is where it can be seen.
 
-## What is still open
+## The real flake
 
 The `hotSwap with the watchdog` failure is not a timeout, and the retry
-correctly leaves it alone. It saw a second "not responding" event. After
-`await swap`, the only watchdog-timed window is the final trivial
-`interpret`, which needs more than 150 ms to trip the budget. With a probe in
-place it measured 1.6–23 ms alone and at most 35 ms with 16 copies running
-at once. It failed once in three local suite runs and in 4 of the 15 CI
-jobs. It is still unexplained and is left as a known gap rather than papered
-over.
+correctly leaves it alone. It got an extra "not responding" event: after End
+in two of the four CI failures, and before the spin even started in the
+other two. The first measurements found nothing. The final interpret needed
+more than 150 ms to trip the budget and measured 35 ms at most, and three
+full suite runs in the `oven/bun:1.4.2` container on 2 CPUs passed it.
+
+So the watchdog got an instrument before anything else, and it stays in the
+tree: `localStorage["yore.wren.watchdogDebug"]="1"` logs every clock
+transition, and the worker stamps each result with when it started and
+finished it. The test failed in the third iteration on a 1-CPU quota:
+
+```
+interpret #1 sent: "class Counter { ..."
+clock armed (150 ms)                       ← 116 ms after the line above
+NOT RESPONDING after 484.5 ms
+result #1  worker ran 2.2 ms, started 614.8 ms after send, read 1.0 ms after it finished
+```
+
+The program's first compile was 2.2 ms of work, and the worker didn't start
+it for 615 ms. The page thread stalled for over 100 ms between two
+synchronous statements. The 150 ms timer fired 330 ms late. The watchdog's
+logic was right, and so was the message order: every result was read about a
+millisecond after the worker finished it. A wall-clock budget on a starved
+machine trips on a script that does nothing.
+
+What the test was really proving is the accounting: a swap queued behind a
+spinning handler is not charged for the wait, End ends the spell before the
+swap runs, and the swap's compile gets a fresh budget that stops when it
+settles. [#1192](https://github.com/codebutler/pc/pull/1192) asserts exactly
+that, on a clock the test holds (a new `timers` watchdog option over the
+seam `createWatchdog` already had). Under the same 1-CPU contention it passes
+every iteration, and it fails if the watchdog stops ending a stretch when an
+interpret settles.
 
 ## Lessons
 
@@ -152,5 +178,8 @@ over.
 - **A downloaded log is not the stream.** GitHub rewrites workflow commands
   when it shows them. Take fixtures from what the process reads, or check
   them against it.
+- **Measure a flake where it fails.** Two CPUs never reproduced it and one
+  CPU did it on the third try. The trace named the cause in one run: a
+  thread that had not been scheduled yet.
 - **Record the environment with the number.** Load average and Bun version
   explained both mysteries here, and neither shows up in the test itself.

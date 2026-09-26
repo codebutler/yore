@@ -37,6 +37,12 @@ export const Synth = defineClass("Synth", {
         docs: '```wren\nimport "system/files" for Files\nimport "system/audio" for Audio\nvar s = Audio.synth()\ns.playSong(Files.readBlob("/Home/Music/theme.mid"), {"loop": true})\nSystem.print(s.playing) //> true\ns.stopSong()\n```',
       },
     ),
+    pauseSong: method({}, t.void, "Pauses the song where it is; `resumeSong` goes on from there."),
+    resumeSong: method(
+      {},
+      t.void,
+      "Goes on with a paused song (nothing happens with none, or while it plays).",
+    ),
     stopSong: method({}, t.void, "Stops the song (notes played with noteOn go on)."),
     close: method(
       {},

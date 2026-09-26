@@ -60,8 +60,8 @@ below is therefore one of three kinds, named in its header:
   worker-local methods, `Signal` constructor parameters);
 - **annotation pass** — JSDoc + `@wren-*` tags on existing source, plus the
   regenerated output;
-- **runtime/platform work** — what no generator produces: the drawing
-  accumulator mechanism, made-app registration plumbing, the generic widget
+- **runtime/platform work** — what no generator produces: the in-worker
+  drawing surface (G4), made-app registration plumbing, the generic widget
   host, layer hosting, document-window mounting, and TypeScript system APIs
   that should exist for TypeScript apps anyway (timers, YoreNet rooms).
 
@@ -403,78 +403,254 @@ tasks, tips; the browsers wait for G6a's fetch, usage for G4's canvas).
 
 ### G4 — drawing v2 and frame pacing
 
-**Kind:** runtime/platform work (the accumulator mechanism, the frame clock)
-+ generator capability (`@wren-local` numeric-slot methods; a discriminated
-union → a method per member).
+**Kind:** runtime/platform work (an in-worker drawing surface, a worker-placed
+binding call path, the frame clock) + generator capability (a module whose
+generated host adapter runs in the program's VM worker).
 
 **Gaps:** C6/P1 drawing surface + throughput.
 
-**The measured constraint** (PoC `scripts/poc/wrench-scene-bench.poc.mjs`,
-this branch): a per-frame scene cannot be built as Wren values and
-serialised by Wren — a List of Maps costs 122 ms at N=500 and 841 ms at
-N=2000, a Wren string builder 17/115 ms, and the host parse is noise
-(0.2–1 ms); one worker host call is ~0.09 ms round trip.
+**Decision (Eric, 2026-09-26 — supersedes § 5.1 Decision 1): an in-worker
+drawing surface.** The toolkit `Canvas` widget hands its surface to the
+program's **Wren VM worker** through the existing worker-canvas seam
+(`Canvas.transferToWorker` → `postCanvasToWorker`; `transfer.displayPaced`,
+`workerFrameCommitted()`, `onWorkerFrameDue()` — `.claude/rules/workers.md`).
+The worker lazily loads the vendored CanvasKit and the program draws
+**immediate-mode, directly on it**: no per-call round trip to the page, no
+scene serialised by Wren, no second rasteriser on the main thread. The
+desktop renderer only presents the pixels, so the full vocabulary works the
+same whichever renderer shows the window.
 
-**First task (Decision 1): measure both routes, then decide from the
-numbers.** (a) The C-shim route: a worker-local synchronous host call
-(`fn_call_local` over `host_call_sync` in `vendor/wren/wren_host.c`, pc
-source) reading **numeric slots** (`wrenGetSlotDouble` per parameter, a
-string-table index for colours), appending packed primitives to a
-`Float32Array` in the VM worker, flushed once per frame as one
-transferable. (b) Retained scene handles: the VM holds ids of host-side
-primitives and sends batched transform updates per frame. Both are
-measured in the PoC file at N=500/2000; the accumulator ships if a `Draw.*`
-call measures ≤ 5 µs (2 000 primitives ≈ 10 ms of VM time per frame at
-60 fps); if it measures above 20 µs the budget drops to ~500 primitives
-per frame and the PR says so. The route not taken is recorded with its
-number.
+Why: the measured constraint below rules out building a per-frame scene as
+Wren values, and the accumulator/retained-handle routes of the previous
+revision both still funnelled every primitive through a closed page-side
+vocabulary. A transferred surface removes the page from the per-primitive
+path entirely, and Skia's drawing model — familiar, complete, already
+vendored — becomes reachable as-is.
 
-**Design (generic mechanism).** `js/wren/` gains **worker-local methods**
-(`createVM({ localMethods })`, answered inside the worker without the
-asyncify suspend). `js/wrench-runtime/scene-builder.ts` (pure, bun-tested)
-is the accumulator; `scene-decoder.ts` on the page turns the buffer into
-`CanvasPrimitive[]` for `canvas.scene(...)`. **The vocabulary is
-generated**: `scene-builder.ts` is a `@wren-service Draw` module whose
-members are `@wren-local`; the generator derives one method per
-`CanvasPrimitive` union member with the interface's fields flattened as
-numeric/string parameters (line, rectangle, circle, ellipse, sector, text,
-path, image, pixels, group with transform/clip/opacity; fills, gradients,
-shadow, dither as value classes), so the method list, arities, docs and
-completions come from the type, and a new primitive kind in the toolkit
-reaches Wren by regeneration.
+**The measured constraint** (PoC `scripts/poc/wrench-scene-bench.poc.mjs`):
+a per-frame scene cannot be built as Wren values and serialised by Wren — a
+List of Maps costs 122 ms at N=500 and 841 ms at N=2000, a Wren string
+builder 17/115 ms, and the host parse is noise (0.2–1 ms); one worker host
+call is ~0.09 ms round trip. So a drawing call must reach CanvasKit without
+building a Map and without JSON on the Wren side.
 
-**`Canvas` control** (the toolkit `Canvas`, `@wren-control` in G1) gains
-`draw { |d| … }` (runs the block with the accumulator and commits once),
-`animate` (frame events on), `pixels(bytes, x, y, w, h)` (`t.bytes` over
-`callBin`, for per-pixel effects computed rarely), pointer capture/lock
-(the widget's own members), `image(path)`. Events: `Frame(e)` (`e.dt`,
-`e.now`, `e.width`, `e.height`), the shared pointer/key events. **Frame
-pacing:** `animate = true` subscribes the control host to the page frame
-clock (the toolkit's `onWorkerFrameDue` when display-paced); each tick the
-host draws the last scene it has and cues the VM with one `Frame`; a
-`Frame` is skipped, not queued, while the previous one is still being
-handled (`yore.wrench.frameDebug`). One frame of latency by construction;
-the main thread never waits on the worker.
+**The API — Skia's drawing model under Yore names** (`sdk/gui/drawing.ts`,
+public, `@wren-service`; Wren `import "gui/drawing" for …`). It mirrors
+Skia closely and is never called "Skia": no `Sk` prefixes, one public API in
+TypeScript and Wren, bindings generated from the TypeScript (no bespoke
+wrappers).
 
-**Not in this phase:** rasterising in a worker (`renderCanvasScene` lives in
-the DOM renderer; no measurement calls for a worker rasteriser).
+- **`Canvas`** (the drawing context, a system-made handle — `e.canvas`):
+  `clear(color)`, `drawRect`, `drawRRect`, `drawCircle`, `drawOval`,
+  `drawLine`, `drawArc`, `drawPoints`, `drawPath`, `drawText`,
+  `drawImage`/`drawImageRect`, `drawPaint`, **`drawQuad`** (below);
+  `save`/`restore`/`saveLayer(paint?, bounds?)`, `translate`/`rotate`/
+  `scale`/`skew`/`concat(matrix)`, `clipRect`/`clipRRect`/`clipPath`;
+  `width`/`height`/`density`. Coordinates are CSS pixels; the surface is
+  device-scaled underneath (`density` is the backing ratio).
+- **`Paint`** — a value: `color` (a `Color`), `style` fill/stroke,
+  `strokeWidth`, `cap`, `join`, `miter`, `antialias`, `alpha`, `blendMode`,
+  `shader`, `pathEffect`, `imageFilter`, `maskFilter`. Fluent builders
+  (`Paint.new().stroke(1).color(Color.accent).alpha(0.35)`).
+- **`Path`** — a value: `moveTo`/`lineTo`/`quadTo`/`cubicTo`/`conicTo`/
+  `arcTo`/`addRect`/`addRRect`/`addOval`/`addCircle`/`close`, fill type,
+  bounds, and the path ops (union/intersect/difference/xor).
+- **Shaders:** `Gradient.linear`/`radial`/`sweep`/`twoPointConical` (stops
+  are `Color`s), image shaders. **Path effects:** `Dash`, `Corner`.
+  **Filters:** `Blur` (usable as a paint's mask or image filter, e.g.
+  `Blur.new(4)`), `Shadow` (drop shadow), colour filters where cheap.
+  **`BlendMode`** is the full Porter-Duff + separable/non-separable enum.
+- **`drawQuad(bounds, radius, fill, border)`** — borrowed from GPUI's
+  `paint_quad`: one call for a rounded rectangle with a fill (a `Color` or a
+  shader) and an optional border (width + `Color`). `radius` is one number or
+  per-corner radii (top-left, top-right, bottom-right, bottom-left). Most
+  UI-ish drawing is exactly this, so it is one call and one CanvasKit
+  `drawDRRect`/`drawRRect` pair, not a Paint dance.
+- **Values, not lifetimes.** `Paint`, `Path`, shaders, effects and filters
+  are plain values in Wren and TypeScript. The binding creates the CanvasKit
+  objects behind them and frees them itself (a content-keyed cache in the
+  worker, evicted by use and cleared on theme change); a script never calls
+  `delete()`.
+- **Colours are `Color` values** (theme tokens, `#rrggbb`, `{ light, dark }`
+  pairs) and are **resolved in the worker at draw time** against an
+  environment snapshot (resolved token hexes, light/dark, the user's accent)
+  the page posts at init and again on every appearance change. A token is
+  never frozen: after an appearance change the worker drops its resolved
+  paints and the control re-runs **Paint** (not Update), so a program
+  redraws in the new accent without advancing its state.
 
-**What the author writes** — Asteroids (§ 4.1): unchanged from the previous
-revision's sketch (`canvas_Frame(e)` → `_world.step(e.dt)` → `canvas.draw {
-|d| d.rect(…); d.path(…); d.group(…) { … }; d.text(…) }`).
+**The target sample** (the API shape Eric approved; it becomes a shipped
+sample — an oscilloscope-style toy):
 
-**Files.** `vendor/wren/wren_host.c` (pc source; rebuilt with
-`vendor/wren/build.sh`), `js/wren/{index,types,vm-worker,worker-backend}.ts`,
-`js/wren/gen/services.ts` (`@wren-local`, union flattening),
-`js/wrench-runtime/{scene-builder,scene-decoder}.ts` (+ tests),
-`widget-host.ts` (frame clock + coalescing), `run-view.ts`,
-`sdk/gui/internal/widgets/canvas.ts` (JSDoc), `js/wren/generated/**`, samples
-(`asteroids.wrench` new; `analog-clock.wrench` rewritten), `help.md`,
-`docs/wren-workers.md` (local methods section).
+```wren
+import "gui/drawing" for Paint, Path, Gradient, Blur
+import "std/color" for Color
+
+class Main is Form {
+  Form_Load(e) { scope.animate = true }
+  scope_Update(e) { _t = (_t || 0) + e.elapsed }
+  scope_Paint(e) {
+    var c = e.canvas
+    c.clear(Color.window)
+    var grid = Paint.new().stroke(1).color(Color.accent).alpha(0.35)
+    for (x in 0...c.width / 20) c.drawLine(x * 20, 0, x * 20, c.height, grid)
+    var glow = Paint.new().stroke(3)
+      .shader(Gradient.sweep(c.width / 2, c.height / 2, [Color.accent, Color.share, Color.accent]))
+      .maskFilter(Blur.new(4))
+    var trace = Path.new().moveTo(0, c.height / 2)
+    for (x in 0..c.width) trace.lineTo(x, c.height / 2 + (x / 17 + _t * 3).sin * 40)
+    c.drawPath(trace, glow)
+    c.save()
+    c.translate(c.width / 2, c.height / 2)
+    c.rotate(_t * 90)
+    c.drawCircle(0, 0, 6, Paint.new().color(Color.danger))
+    c.restore()
+  }
+}
+```
+
+**Update / Paint split** (borrowed from GPUI's canvas). A drawing control
+raises an optional **`<name>_Update(e)`** (`onUpdate` for a canvas built in
+code) before **`<name>_Paint(e)`** each frame, with `e.elapsed` (seconds
+since the last Update) and `e.now`. State changes live in Update; Paint
+stays pure, so the host may re-run Paint any time without advancing the
+program — on theme/accent change, after the window is presented again,
+after a resize — and a program that only defines Paint works exactly as
+before (Paint is then the whole frame). Paint gets a fresh frame: the
+surface is cleared to transparent before it runs (the control's background
+shows through unless the program clears to a colour).
+
+**The call path — a worker-placed module (generic mechanism).**
+
+1. **A module-level placement tag** (`@wren-thread worker` on the file's
+   JSDoc — not `@wren-local`, which already means "answered in the VM")
+   marks a `@wren-service` module whose generated host adapter runs **inside
+   the program's VM worker**, not on the page. `vm-worker.ts` imports the
+   generated dispatch table for such modules (and nothing page-only); the
+   generator refuses a worker-placed member whose types reach a page-only
+   module.
+2. **A synchronous, numeric-slot foreign call** in `vendor/wren/wren_host.c`
+   (pc source, rebuilt by `vendor/wren/build.sh`): `__Host.local(id, a, …)`
+   bound generically for arities 0–16. The C side reads each slot by type
+   (num → a `double` array, String → pointer + length, bool, null) and makes
+   ONE synchronous `EM_JS` call; no asyncify suspend, no JSON, no Map. The
+   member is a numeric id the generator assigns (the same table on both
+   sides), so no name string is decoded per call. A worker-placed method's
+   generated Wren body is `Host_.local(<id>, _id, x, y, r, paint.wire_)`.
+3. **Values cross as wire strings cached on the Wren object.** A value of a
+   worker-placed module carries its encoded form, computed once (values are
+   immutable; a fluent builder yields a new value), and the worker memoises
+   wire → revived value → CanvasKit object in a bounded cache. So a paint
+   built once and reused costs a pointer and a hash lookup per draw.
+4. **The surface** is claimed by the control host on the page
+   (`transferToWorker` at the backing size = CSS box × dpr) and posted to the
+   VM worker with the CanvasKit loader/wasm as ABSOLUTE URLs (the VM worker
+   is a Blob-shim module worker with no usable base URL — the v86-worker
+   precedent in workers.md). The worker loads the UMD `canvaskit.cjs` by
+   fetch + evaluation (a module worker cannot `import()` it), once per
+   worker, on the first canvas. Resizes re-post the size; the worker resizes
+   the OffscreenCanvas and remakes the CanvasKit surface.
+
+**Frame pacing** (workers.md, exactly):
+
+- **Display-paced** (`transfer.displayPaced`, the html-in-canvas compositor
+  is on): `animate = true` subscribes the control to `onWorkerFrameDue`; each
+  frame callback fires Update then Paint in the VM through the runtime's
+  existing block/event queue, which already **skips rather than queues** a
+  tick while the previous one is still running (`deliverBlock`'s
+  `blocks.has(id)`). The worker flushes the surface before the handler
+  returns, and the page calls `workerFrameCommitted()` when the dispatch
+  resolves — the commit follows the pixels, never the queueing. No frame
+  callback arrives while the window is unpresented (minimized, occluded,
+  another desktop), so nothing draws; the owed callback on re-presentation
+  re-runs Paint.
+- **Self-paced** (`displayPaced: false` — the default in a browser without
+  `CanvasDrawElement`): the browser presents the worker's canvas itself, so
+  no commits are posted. Unlike Teapot, the clock is the **page's**
+  `requestAnimationFrame`, because Wren handlers are dispatched from the page
+  (the runtime owns form state, modal loops and error reporting); a stalled
+  main thread therefore stalls a Wren animation, and the PR says so. The
+  clock pauses on `Window.suspended`.
+- Non-animated canvases paint on first layout, resize, `refresh()` and
+  appearance change only.
+- `localStorage["yore.wrench.frameDebug"]="1"` traces ticks, skips, commits
+  and per-frame VM time (`[wrench-frame]`).
+
+**PictureBox's pen API becomes sugar over the same Canvas.** `line`, `box`,
+`fillBox`, `circle`, `fillCircle`, `point`, `drawText`, `penColor`/
+`penWidth`/`textSize`/`penX`/`penY` stay, and draw through the drawing
+Canvas in the worker; PictureBox gains `animate`, `Update` and
+`Paint(e.canvas)`. Analog Clock and the other PictureBox samples keep
+working. Acceptance is a perceptual comparison against a reference render
+from the pre-G4 revision, not byte identity: the old path rasterised
+`canvas.scene(...)` primitives in the DOM renderer, CanvasKit antialiases
+differently, and the PR shows both.
+
+**Measurements (reported in the first PR, with environment):**
+
+- CanvasKit in a VM worker: cold load (fetch + compile + init) and warm
+  (second program; V8 caches compiled wasm by URL — measured, not assumed);
+  whether one compiled module can be shared across workers
+  (`vendor/canvaskit/SOURCE.md`: this loader exposes no `instantiateWasm`
+  override, so sharing needs a `build-source.sh` patch — record the
+  number that would justify it).
+- Per-call cost of the slot path: `drawCircle` with a reused paint, with a
+  fresh paint, and a fluent `Paint` build, at N=500/2000 per frame. The
+  budget line stays: ≤ 5 µs per call ships 2 000 primitives per frame;
+  above 20 µs the documented budget drops to ~500 and the PR says so.
+- Memory with N = 1, 4, 8 programs holding a canvas.
+- The alternatives, recorded with their numbers: the previous revision's
+  C-shim accumulator (page-side rasteriser) and the **recorded-Picture**
+  route (the worker records a picture, the page replays it). The
+  recorded-Picture route stays only if the numbers call for it — e.g.
+  many small canvases where 7 MB of CanvasKit per program worker dominates.
+
+**Renderers.** The design is renderer-independent by construction (the
+renderer only presents a transferred canvas). Today only the DOM renderer
+implements `transfer-to-worker`, and the Skia desktop renderer is not
+selectable in the desktop, so G4 is verified on the DOM renderer; the Skia
+renderer gains the transfer when it becomes a desktop option.
+
+**TypeScript programs.** The drawing API is public TypeScript (documented,
+`@example ts` compiled by `ts-examples.test.ts`), and its one implementation
+is the CanvasKit-backed class the worker runs. G4 wires it for Wren
+programs; a TypeScript app reaching the same `Canvas` from a toolkit widget
+(a placement on the page or in an app worker) is a listed follow-up, not in
+this phase.
+
+**Slices (PRs against `wrench-integration`):**
+
+1. **Surface + call path + minimal vocabulary + measurements.** This plan
+   section; the `wren_host.c` slot foreign; the worker placement
+   (generator + `vm-worker.ts`); `sdk/gui/drawing.ts` with `Canvas`
+   (`clear`, `drawRect`, `drawCircle`, `drawLine`, `drawText`, `save`/
+   `restore`, `translate`/`rotate`/`scale`) and core `Paint`; PictureBox's
+   `animate`/`Update`/`Paint(e.canvas)` over the transferred surface; frame
+   pacing both ways; the benchmark numbers in the PR body.
+2. **The full vocabulary.** `Path` + ops, `drawQuad` with per-corner radii,
+   `drawRRect`/`drawOval`/`drawArc`/`drawImage`, clips, `saveLayer`,
+   `concat`, gradients, `Dash`/`Corner`, `Blur`/`Shadow`, blend modes; the
+   appearance snapshot + Paint-on-theme-change.
+3. **PictureBox's pen API over Canvas + samples + blog post.** Analog Clock
+   compared against the pre-G4 render; **Sketch Pad** (mouse drawing into a
+   canvas); the animated oscilloscope/bouncing-shapes toy above on frame
+   callbacks; a Scribe script example; Help pages.
+
+**Files.** `vendor/wren/wren_host.c` (+ rebuilt `wren.mjs`/`wren.wasm`),
+`sdk/wren/{vm-worker,worker-protocol,worker-client,main,types}.ts`,
+`sdk/wren/gen/{tags,program,emit-ts}.ts` + `sdk/wren/bindings/*` (worker
+placement, slot calls, cached value wires), `sdk/gui/drawing.ts` (public
+API) + `sdk/platform/drawing/*` (the CanvasKit implementation, worker
+loader), `sdk/gui/internal/widgets/picture-box.ts`,
+`sdk/wren/runtime/{runtime,run-view,run-bridge}.ts` (surface claim, frame
+clock, Update/Paint), `sdk/wren/generated/**`, `docs/wren/SIGNATURES.md`,
+`scripts/poc/wrench-scene-bench.poc.mjs` (extended), samples
+(`sketch-pad.wrench`, the animated toy; `analog-clock.wrench`), Scribe's
+example, `apps/help`/`help.md`, `docs/wren-workers.md` (the worker-placed
+modules section).
 
 **Apps:** needs 27 / unlocks 2 (pinball, usage) — 19 more of the 27 also
-need G5. **Size: M** (two PRs: the measurement + the mechanism; the `Canvas` control
-+ samples).
+need G5. **Size: M–L** (three PRs above).
 
 ### G5 — wallpapers, screensavers, games
 
@@ -493,9 +669,9 @@ designer shows the form as usual; Make App as "Wallpaper" or
 work is the hosting: `layer-run.ts` registers a `start/stop/isActive`
 module for the wallpaper/saver kinds (the second module shape
 `registerDynamicApp` accepts, mirrored from static visual apps), mounts the
-startup form's canvas onto the desktop grid layer through
-`registerLayer` + `GridDrawState.add(...primitives)` (the scene the
-accumulator flushed, no second vocabulary), raises the same `Frame` event
+startup form's drawing surface onto the desktop grid layer through
+`registerLayer` (the same in-worker surface G4 transfers to the program's
+VM worker — no second vocabulary), raises the same Update/Paint events
 with the grid's `e.cell` and `e.obstacles` (window rects from
 `desktop-obstacles.ts`), and applies the orchestrator's rules (a saver
 ends on any input; Escape ends a game before the program sees the key; a
@@ -664,7 +840,7 @@ bulk) rather than as its own phase; listed here so the detectors are named.
 ## 3. F12 / F15 / F16 placement
 
 - **F12 — libraries (`import "<path>.wrench" for …`)** — after **G4**
-  (both touch `vendor/wren/wren_host.c`; G4's `fn_call_local` lands first)
+  (both touch `vendor/wren/wren_host.c`; G4's `__Host.local` slot foreign lands first)
   and after G3 (`prelude.ts` module assembly). Fork-first for any C-API gap.
 - **F15 — UserControls + Make Component** — after **G2** and **F12**: the
   chrome controls are what a component is made of.
@@ -686,7 +862,7 @@ places them, and they slot into § 6's single sequence.
 | G1 | **Bill Splitter** (rewritten) + every existing sample | the 21 control types regenerate from their widgets with no `build`; the designer's Toolbox, Properties rows and defaults come from `generated/designer/*`; pixel parity of the running samples against the pre-G1 revision (a worktree on a second port) |
 | G2 | **Cards** + **Usage** | Toolbar/StatusBar/SplitView (persisted position)/Tabs/SearchField; `Tree`, `DataTable` with sort + persisted columns + row activate, treemap on `Canvas`; toolbar-rule test passes on the samples |
 | G3 | **Stickies** | one window per note file, `stickies:new`, `opens: ["note"]` + New ▸ Sticky Note, close-to-tray with a tray menu, `Verbs.newNote` reachable from Scribe, re-make in place |
-| G4 | **Asteroids** (windowed) | 60 fps at the measured budget (frame-clock watch shows no stall; skipped frames = 0 at rest), paths + text + groups, keys, `pixels` by a tiny mandelbrot snippet |
+| G4 | **Sketch Pad** + an animated toy (oscilloscope / bouncing shapes) + a Scribe drawing script | in-worker CanvasKit drawing on a transferred surface; Update/Paint split at 60 fps on frame callbacks (frame-clock watch shows no stall; skipped frames = 0 at rest); paths, gradients, blur, `drawQuad`; a theme/accent change repaints without advancing state; Analog Clock matches its pre-G4 render (perceptual). Asteroids moves to G5's games |
 | G5 | **Conway** (wallpaper) + **Starfield** (saver) + **Snake** (game) | obstacles from window rects, any-input stop, wallpaper picker + saver pool + Settings preview + Lock, Start ▸ Games — three registrations, one form-with-Canvas project shape |
 | G6a | **Glyphs** | `Http.fetch` of the icon manifest, `IconGrid` with 1 000+ tiles, `SearchField`, `Sidebar`, `Storage` recents, `Clipboard`/`Notify` |
 | G6b | **Wire** | `Net.online`, a `Room` with offers/chunks, `Presence` roster, tray; two browsers on a PR preview deploy |
@@ -739,9 +915,14 @@ tag its widget, and an untagged widget is a report line, not a failure.
 
 ### 5.1 Decisions (Eric, 2026-09-24)
 
-1. **Drawing v2.** Measure both the C-shim route (worker-local numeric-slot
-   host calls) and retained scene handles in G4's first task; decide from
-   the numbers (G4).
+1. **Drawing v2.** ~~Measure both the C-shim route (worker-local
+   numeric-slot host calls) and retained scene handles in G4's first task;
+   decide from the numbers.~~ **Superseded 2026-09-26 (Eric):** an in-worker
+   drawing surface — the toolkit `Canvas` transfers its surface to the
+   program's VM worker, which draws immediate-mode with CanvasKit behind a
+   Skia-shaped API under Yore names, plus GPUI's `drawQuad` and the
+   Update/Paint split. The old routes are measured only as recorded
+   alternatives (G4).
 2. **Games, wallpapers, screensavers.** Games are ordinary form projects
    with a `Canvas` control in the normal designer; the registry game
    category is Make App metadata. Wallpapers and screensavers are a project
@@ -787,7 +968,7 @@ ambiguity; no bespoke per-API code.
 | 2 | **G1** widgets, generic host, Wrench regenerated | generator + runtime + annotation | G0 | L | — | 0 | 2 |
 | 3 | **G2** chrome, data, content widgets (+ G8 report) | annotation + 4 generator capabilities | G1 | M | 27 | 2 (hearts, solitaire) | 4 |
 | 4 | **G3** made-app contract | runtime + annotation | G1 | M | 32 | 5 (calc, cards, stickies, tasks, tips) | 9 |
-| 5 | **G4** drawing v2 + Frame | runtime + `@wren-local` | G1 | M | 27 | 2 (pinball, usage) | 11 |
+| 5 | **G4** drawing v2 + Frame | runtime + worker-placed modules | G1 | M | 27 | 2 (pinball, usage) | 11 |
 | 6 | **G5** wallpapers, savers, games | runtime | G3, G4 | S–M | 20 | 19 (every wallpaper, saver and game; asteroids, snake…) | 30 |
 | 7 | **F12** libraries | — | G3, G4 | M | — | 0 | 30 |
 | 8 | **G6a** identity, fetch, formats | annotation + `sdk/net/http.ts` | G0 | S | 13 | 7 (archiver, atlas, flick, glyphs, help, omnia, viewer) | 37 |

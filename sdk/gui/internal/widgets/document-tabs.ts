@@ -20,15 +20,18 @@
 //     disposing it: the move-to-another-window path (the receiving strip's
 //     `pane()` factory returns that same widget).
 //   - Keyboard chords (mod+w, ctrl+tab) are the APP's keymap, not baked in.
+//   - Tabs that do not fit are listed in a » menu button beside the strip,
+//     and the active tab always shows — the same overflow every tab strip
+//     has (tab-strip-overflow.ts).
 
 import { computed, effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { bindKeyed } from "../bind-keyed.ts";
-import type { MenuHandle } from "../../menu.ts";
 import { Box } from "./box.ts";
 import { Dot } from "./dot.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";
+import { TabStripOverflow } from "./tab-strip-overflow.ts";
 import { Widget, buttonColor, ch, foregroundColor, inheritColor, inputColor } from "./widget.ts";
 
 /** One tab's value shape. Titles and dirty flags may be signals so a live
@@ -59,7 +62,10 @@ function readFlag(value: boolean | ReadSignal<boolean> | undefined): ReadSignal<
 export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
   readonly #bar: Box;
   readonly #strip: Box;
-  readonly #overflow: GhostButton;
+  /** The » menu of the tabs that do not fit, beside the strip. */
+  readonly #overflow: TabStripOverflow;
+  /** Each tab's row, by tab id — what the overflow measures and hides. */
+  readonly #rows = new Map<string, Widget>();
   readonly #trailing: Box;
   readonly #panes: Box;
   readonly #contents = new Map<string, Widget>();
@@ -76,33 +82,36 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
   #reorderHandler: ((srcId: string, targetId: string, after: boolean) => void) | null = null;
   #adoptHandler: ((srcId: string, targetId: string | null, after: boolean) => void) | null = null;
   #activateHandlers: Array<(id: string) => void> = [];
-  #overflowMenu: MenuHandle | null = null;
 
   constructor() {
     super();
     this.flexCol().minH(0);
 
-    this.#strip = new Box()
-      .flexRow()
-      .grow()
-      .minW(0)
-      .clip()
-      .semantics({ role: "tablist" })
-      .onResize(() => this.#updateOverflow());
+    this.#strip = new Box().flexRow().grow().minW(0).clip().semantics({ role: "tablist" });
 
-    this.#overflow = new GhostButton()
-      .flexNone()
-      .w(24)
-      .inlineFlex()
-      .justify("center")
-      .color(foregroundColor(0.6))
-      .cursor("pointer")
-      .hover((style) => style.color(foregroundColor()).bg(foregroundColor(0.08)))
-      .ariaLabel("All tabs")
-      .hidden()
-      .child(new Icon("chevron-down").size(14))
-      .onClick((event) => this.#openOverflowMenu(event.left, event.bottom));
-
+    // Tabs past the strip's edge are listed in a » menu; the active tab
+    // always shows (tab-strip-overflow.ts).
+    this.#overflow = new TabStripOverflow({
+      strip: this.#strip,
+      // Between the strip and the trailing widget (Terminal's "+").
+      place: (button) => this.#bar.insert(button, this.#bar.childNodes.indexOf(this.#trailing)),
+      tabs: () => {
+        const rows: { widget: Widget; label: string; icon?: string }[] = [];
+        for (const tab of this.#tabs.get()) {
+          const widget = this.#rows.get(tab.id);
+          if (widget) rows.push({ widget, label: readText(tab.title).get(), icon: tab.icon });
+        }
+        return rows;
+      },
+      selected: () => {
+        const id = this.#activeId.get();
+        return this.#tabs.get().findIndex((tab) => tab.id === id);
+      },
+      activate: (index) => {
+        const tab = this.#tabs.get()[index];
+        if (tab) this.#activate(tab.id);
+      },
+    });
     this.#trailing = new Box().flexRow().flexNone().items("stretch");
 
     this.#bar = new Box()
@@ -112,17 +121,12 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
       .bg(buttonColor())
       .borderBottom(foregroundColor(0.15))
       .child(this.#strip)
-      .child(this.#overflow)
       .child(this.#trailing);
 
     this.#panes = new Box().grow().relative().minH(0).bg(inputColor());
 
     this.child(this.#bar).child(this.#panes);
     this.#wireReorder();
-    this.own(() => {
-      this.#overflowMenu?.close();
-      this.#overflowMenu = null;
-    });
   }
 
   /** The app-owned tab list. Reuse item references across updates so each
@@ -139,7 +143,7 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
         this.#ensureActiveContent();
         this.#applyPaneVisibility();
         this.#empty?.hidden(tabs.length > 0);
-        this.afterMount(() => this.#updateOverflow());
+        this.afterMount(() => this.#overflow.reflow("tabs"));
       }),
     );
     return this;
@@ -154,6 +158,8 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
         this.#activeId.set(source.get());
         this.#ensureActiveContent();
         this.#applyPaneVisibility();
+        // An active tab past the strip's edge (a new tab, a Ctrl+Tab) scrolls in.
+        this.afterMount(() => this.#overflow.reflow("active"));
       }),
     );
     return this;
@@ -297,12 +303,17 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
         event.consume();
         this.#closeHandler?.(tab.id);
       });
+    this.#rows.set(tab.id, row);
+    row.own(() => {
+      if (this.#rows.get(tab.id) === row) this.#rows.delete(tab.id);
+    });
+    this.#overflow.watch(row);
     row.own(
       effect(() => {
         title.get();
         // A live title (an OSC rename) changes the row's width without
-        // resizing the strip, so the overflow chevron has to be recomputed.
-        this.afterMount(() => this.#updateOverflow());
+        // resizing the strip — and a hidden row reports no resize at all.
+        this.afterMount(() => this.#overflow.reflow("title"));
       }),
     );
     return row;
@@ -368,53 +379,5 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
       if (widget.lifecycle === "disposed") continue;
       widget.hidden(paneId !== id);
     }
-  }
-
-  #updateOverflow(): void {
-    let overflowing = false;
-    try {
-      if (this.#strip.lifecycle === "mounted") {
-        const host = this.#strip.measure();
-        for (const node of this.#strip.childNodes) {
-          const rect = (node as Widget).measure();
-          if (rect.right > host.right + 1) {
-            overflowing = true;
-            break;
-          }
-        }
-      }
-    } catch {
-      // A headless or not-yet-laid-out host cannot measure; no chevron.
-      overflowing = false;
-    }
-    this.#overflow.hidden(!overflowing);
-    if (!overflowing) {
-      this.#overflowMenu?.close();
-      this.#overflowMenu = null;
-    }
-  }
-
-  #openOverflowMenu(left: number, bottom: number): void {
-    const tabs = this.#tabs.get();
-    if (!tabs.length) return;
-    const activeId = this.#active?.get() ?? null;
-    void import("../../menu.ts").then(({ openMenu }) => {
-      if (this.lifecycle === "disposed") return;
-      this.#overflowMenu = openMenu(
-        {
-          x: left,
-          y: bottom,
-          items: tabs.map((tab) => ({
-            label: readText(tab.title).get(),
-            current: tab.id === activeId,
-            action: () => this.#activate(tab.id),
-          })),
-          onClose: () => {
-            this.#overflowMenu = null;
-          },
-        },
-        this.requireEnvironment(),
-      );
-    });
   }
 }

@@ -4,6 +4,7 @@ import type { ReadSignal, Signal } from "../../../std/signal.ts";
 import { effect } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Span } from "./span.ts";
+import { TabStripOverflow } from "./tab-strip-overflow.ts";
 import type { TabOption, TabsVariant } from "./tabs-types.ts";
 
 const STRIP_RECIPE = {
@@ -49,7 +50,11 @@ export class Tab<T extends string> extends Box {
 /** Fills a tablist with one tab per option. The strip is ONE Tab stop, the
  *  selected tab (WAI-ARIA tabs pattern): Left/Right move to the neighbouring
  *  tab (wrapping), Home/End to the first/last, and moving selects — the pane
- *  follows the focus. Enter and Space select the focused tab. */
+ *  follows the focus. Enter and Space select the focused tab.
+ *
+ *  When the tabs do not fit, the ones that do not are listed in a » menu
+ *  button at the strip's end (`TabStripOverflow`); the selected tab always
+ *  shows, so stepping past the edge brings the next tab in. */
 export function fillTabStrip<T extends string>(
   strip: Box,
   options: readonly TabOption<T>[],
@@ -96,6 +101,23 @@ export function fillTabStrip<T extends string>(
     });
     strip.child(tab);
   });
+  const overflow = new TabStripOverflow({
+    strip,
+    // After the tabs, centred across the strip (a connected strip sits its
+    // tabs on the rule; the » is not a tab).
+    place: (button) => strip.child(button),
+    tabs: () => tabs.map((widget, index) => ({ widget, label: options[index].label })),
+    selected: () => options.findIndex((option) => option.value === current.get()),
+    activate,
+  });
+  for (const tab of tabs) overflow.watch(tab);
+  // Synchronous, so a key that selects a tab past the edge can focus it.
+  strip.own(
+    effect(() => {
+      current.get();
+      overflow.reflow("selected");
+    }),
+  );
   strip.own(
     effect(() => {
       const value = current.get();

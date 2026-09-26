@@ -94,8 +94,9 @@ describe("Edit and Continue on the real VM", () => {
   const TYPES = CONTROL_TYPES.map((t) => t.type);
   const CONTROLS = [{ id: "c_btn", name: "button1", type: "Button" }];
   const FORMS = [{ id: "f_1", name: "Form1", controls: CONTROLS }];
-  // The form lifecycle's host call (show() loads and shows the form).
-  const LIFECYCLE = { "wrench.form": () => "null" };
+  // The form lifecycle's host call (show() loads and shows the form), and
+  // the boot registering the dispatcher block a waiting dialog runs.
+  const LIFECYCLE = { "wrench.form": () => "null", "wrench.dispatcher": () => "null" };
   const boot = (handlers: BootHandler[] = [{ method: "button1_Click", arity: 0 }]) =>
     bootSource([{ id: "f_1", name: "Form1", userConstructor: false, handlers, objects: CONTROLS }]);
   const FORM = `class Form1 is Form {

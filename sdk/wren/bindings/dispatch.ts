@@ -79,6 +79,18 @@ export interface HostBindings {
    *  turns into its proxy — for an embedder handing the VM an object it did
    *  not ask for (a form's controls), and for tests. */
   ref(instance: object): WireRef;
+  /** Park the reply of an embedder's OWN host call (not a binding's) so it
+   *  can be answered early with blocks, as a binding's promise is: the
+   *  Wren side waits on it through `Callbacks_.resume_(Host.callJSON(…))`.
+   *  Each time the call starts waiting (first, and again after every early
+   *  answer) `onWait(run)` is called; `run(id, json)` — now, or later while
+   *  it still waits — answers it early with the block `id` (a
+   *  `Callbacks_.fire` argument list as JSON). `result` settles the call
+   *  (Wrench's modal form: its events, then null when it unloads). */
+  park(
+    result: Promise<string>,
+    onWait: (run: (id: number, json: string) => void) => void,
+  ): Promise<string>;
   /** One event of an instance's class as a block receives it: the host
    *  args its hook fired with (`{ e: sample }`), as the positional wire
    *  list — so an embedder that routes the event itself (Wrench's form
@@ -176,7 +188,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     else if (waiting) {
       // The VM is parked in a host call: answer it early with the block, so
       // the script runs it now and goes back to waiting (Callbacks_.resume_).
-      dueRuns.push([id, json]);
+      dueOf(waiting.ticket).push([id, json]);
       waiting.wake();
     } else queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`);
   }
@@ -187,36 +199,62 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   // block that comes due then (a widget event while `dialog.result()` waits)
   // cannot run until the call returns. Instead the call returns early with
   // the due blocks; Wren runs them and asks to wait on it again (RESUME).
+  // Due blocks belong to the call they were sent to: a nested call parked
+  // while an outer one's blocks run never answers with the outer's.
 
-  const dueRuns: [number, string][] = [];
+  const due = new Map<number, [number, string][]>();
   let nextTicket = 0;
   const parked = new Map<number, Promise<string>>();
+  /** What an embedder's park does each time it starts waiting (`park`). */
+  const onWaits = new Map<number, (run: (id: number, json: string) => void) => void>();
   /** The one host call the VM is waiting on now. */
-  let waiting: { wake(): void } | null = null;
+  let waiting: { ticket: number; wake(): void } | null = null;
+
+  function dueOf(ticket: number): [number, string][] {
+    let list = due.get(ticket);
+    if (!list) due.set(ticket, (list = []));
+    return list;
+  }
 
   function park(ticket: number): Promise<string> {
     const result = parked.get(ticket)!;
     return new Promise<string>((resolve, reject) => {
+      // Once answered early, this wait is over: the call settling while its
+      // blocks run (a dialog closed by its own OK) is its answer to the NEXT
+      // wait, when Wren asks again (RESUME), so the call stays parked.
+      let answered = false;
       const early = () => {
-        waiting = null;
-        const run = dueRuns.splice(0);
+        if (waiting?.ticket === ticket) waiting = null;
+        answered = true;
+        const run = dueOf(ticket).splice(0);
         resolve(JSON.stringify({ __wren_resume: ticket, run }));
       };
-      if (dueRuns.length) return early();
-      const me = { wake: early };
+      const settled = () => {
+        if (waiting === me) waiting = null;
+        parked.delete(ticket);
+        due.delete(ticket);
+        onWaits.delete(ticket);
+      };
+      const me = { ticket, wake: early };
+      if (dueOf(ticket).length) return early();
       waiting = me;
       result.then(
         (value) => {
-          if (waiting === me) waiting = null;
-          parked.delete(ticket);
+          if (answered) return;
+          settled();
           resolve(value);
         },
         (error: unknown) => {
-          if (waiting === me) waiting = null;
-          parked.delete(ticket);
+          if (answered) return;
+          settled();
           reject(error);
         },
       );
+      // The embedder hands its next block now, or later while this waits.
+      onWaits.get(ticket)?.((id, json) => {
+        dueOf(ticket).push([id, json]);
+        if (waiting === me) early();
+      });
     });
   }
 
@@ -580,6 +618,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     methods,
     binMethods,
     ref: (instance) => intern(instance),
+    park(result, onWait) {
+      const ticket = ++nextTicket;
+      parked.set(ticket, result);
+      onWaits.set(ticket, onWait);
+      return park(ticket);
+    },
     resolve(ref) {
       if (typeof ref !== "object" || ref === null || !("__ref" in ref)) return undefined;
       const id = (ref as WireRef).__ref[1];

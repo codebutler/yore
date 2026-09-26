@@ -1,0 +1,22 @@
+.claude/rules/gui-apps.md
+  s_7b65abe516d0c5::t_30abd54ed0a53f 681-689
+  s_7b65abe516d0c5::t_c2f278e55d43f1 699-701
+sdk/gui/internal/widgets/tab-strip-overflow.ts
+  s_7b65abe516d0c5::t_7709823379fa76 88-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1a0fc2f5f585681e1862b405a9c95c09b461dd51",
+  "prompts": {},
+  "sessions": {
+    "s_7b65abe516d0c5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "497f1303-6f02-4b37-a600-1020efe82cfb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

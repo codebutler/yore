@@ -1,0 +1,202 @@
+sdk/wren/gen/emit-ts.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 81
+  s_1b081864709a96::t_eba2178e8ff0a3 296,299
+  s_1b081864709a96::t_1097371f0b06b4 592-595
+sdk/wren/generated/gui/toolkit/ListBoxItemDoubleClickEvent.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+  s_1b081864709a96::t_f8ea1bef5b1fda 13-16
+sdk/wren/generated/gui/toolkit/MouseSample.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,21
+  s_1b081864709a96::t_f8ea1bef5b1fda 32
+sdk/wren/generated/gui/toolkit/PressSample.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 61
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,37
+sdk/wren/generated/gui/toolkit/MenuClickEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 5,13
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+sdk/wren/generated/gui/toolkit/CheckControlChangeEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 13-16
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+sdk/wren/generated/gui/toolkit/WidgetBlurEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 5,13
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+sdk/wren/generated/gui/toolkit/FolderListChangeEvent.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+  s_1b081864709a96::t_f8ea1bef5b1fda 13-16
+sdk/wren/gen/program.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 1682-1690,1696-1705,1709-1716,1718-1722
+  s_1b081864709a96::t_eba2178e8ff0a3 1691-1695,1706-1708
+  s_1b081864709a96::t_5c7a4e54c71e0e 1717
+sdk/wren/generated/gui/toolkit/TextControlValueEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 13-16
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+sdk/wren/generated/gui/toolkit/KeyStrokeSample.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,25
+  s_1b081864709a96::t_f8ea1bef5b1fda 39
+sdk/wren/generated/gui/toolkit/WordSample.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+  s_1b081864709a96::t_f8ea1bef5b1fda 17
+sdk/wren/runtime/prelude.ts
+  s_1b081864709a96::t_b4efebd6634fd0 209,211-213,221,555,605,610
+  s_1b081864709a96::t_7a1300c5dcce44 33,49-55
+  s_1b081864709a96::t_f0a80b98f29e66 208,210
+sdk/wren/generated/gui/form/FormUnloadEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 5,13
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+sdk/wren/generated/gui/toolkit/KeySample.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,25
+  s_1b081864709a96::t_f8ea1bef5b1fda 39
+apps/wrench/samples/drag-and-drop.wrench
+  s_1b081864709a96::t_af31e5ef3a77bf 129,134,145,163,178
+apps/wrench/help.md
+  s_1b081864709a96::t_3dc6e4048a3f01 222,394-397,627-628,631-632,636-638,831-832,1000,1002
+sdk/wren/generated/gui/toolkit/RightClickSample.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 35
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,24
+sdk/wren/bindings/dispatch.ts
+  s_1b081864709a96::t_fea2fb60e46e7d 195-208,333-337,665
+sdk/wren/reference.ts
+  s_1b081864709a96::t_9bc97e096bbbf8 624
+sdk/wren/runtime/run-menus.test.ts
+  s_1b081864709a96::t_eaf8cdc0e036c4 46,51-52,103
+  s_1b081864709a96::t_eba2178e8ff0a3 109
+apps/wrench/refactor.test.ts
+  s_1b081864709a96::t_eaf8cdc0e036c4 175
+sdk/wren/generated/gui/toolkit/ImageLoadEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 5,13
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+sdk/wren/generated/gui/toolkit/WidgetFocusEvent.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+  s_1b081864709a96::t_f8ea1bef5b1fda 5,13
+sdk/wren/generated/gui/toolkit/WidgetHoverChangeEvent.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,13-17
+  s_1b081864709a96::t_f8ea1bef5b1fda 21
+apps/wrench/menu-editor.ts
+  s_1b081864709a96::t_9bc97e096bbbf8 93
+sdk/wren/runtime/form-model.ts
+  s_1b081864709a96::t_9bc97e096bbbf8 114-116,148,370
+sdk/wren/runtime/shared-handlers.test.ts
+  s_1b081864709a96::t_6e3d4d65708e6a 162
+  s_1b081864709a96::t_52b2eac017c574 280,295
+  s_1b081864709a96::t_d2b172c40857d9 5-6,33,37-39,60-61,125,146,281
+sdk/wren/runtime/model/events.ts
+  s_1b081864709a96::t_55a6b94ba5968c 28-31
+  s_1b081864709a96::t_af31e5ef3a77bf 1-3,21
+docs/superpowers/plans/2026-09-25-wrench-g1.md
+  s_1b081864709a96::t_af31e5ef3a77bf 492,500-506
+  s_1b081864709a96::t_7c118de7772fb3 299
+sdk/wren/generated/gui/toolkit/ImageErrorEvent.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+  s_1b081864709a96::t_f8ea1bef5b1fda 5,13
+sdk/wren/generated/gui/toolkit/SelectListItemDoubleClickEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 15
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+apps/wrench/index.ts
+  s_1b081864709a96::t_9bc97e096bbbf8 781
+sdk/wren/generated/gui/toolkit/WidgetWheelEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 36
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,24
+sdk/wren/gen/ir.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 24-30
+apps/wrench/samples/minesweeper.wrench
+  s_1b081864709a96::t_580a442b69e7f9 120-123,126
+sdk/wren/generated/gui/toolkit/SelectListChangeEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 13-16
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+sdk/wren/generated/gui/toolkit/TextControlInputEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 13-16
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+apps/wrench/samples/resizable-notes.wrench
+  s_1b081864709a96::t_580a442b69e7f9 307-309
+sdk/wren/generated/gui/form/FormLoadEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 13-16
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+sdk/wren/generated/gui/toolkit/SliderInputEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 13-16
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+sdk/wren/generated/gui/toolkit/TextControlEscapeEvent.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+  s_1b081864709a96::t_f8ea1bef5b1fda 5,13
+sdk/wren/generated/gui/toolkit/FileListItemDoubleClickEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 13-16
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+sdk/wren/gen/gen.test.ts
+  s_1b081864709a96::t_a475d53b323cae 343-346
+  s_1b081864709a96::t_eba2178e8ff0a3 347-352
+sdk/wren/runtime/test-run.ts
+  s_1b081864709a96::t_eba2178e8ff0a3 880-881
+  s_1b081864709a96::t_514083861a9d60 770-778,785-788,792,872
+sdk/wren/generated/gui/toolkit/WidgetResizeEvent.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,17
+  s_1b081864709a96::t_f8ea1bef5b1fda 12-16,18,24
+apps/wrench/props.ts
+  s_1b081864709a96::t_9bc97e096bbbf8 245-246,282
+sdk/wren/generated/gui/toolkit/PictureBoxPaintEvent.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+  s_1b081864709a96::t_f8ea1bef5b1fda 5,13
+sdk/wren/generated/gui/toolkit/FileListChangeEvent.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+  s_1b081864709a96::t_f8ea1bef5b1fda 13-16
+sdk/wren/generated/gui/toolkit/ListBoxChangeEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 15
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+sdk/wren/generated/gui/toolkit/SelectChangeEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 13-16
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+sdk/wren/generated/gui/toolkit/TextControlKeySample.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 48
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,29
+sdk/wren/generated/gui/toolkit/WindowCloseRequestEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 5,13
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+sdk/wren/generated/gui/toolkit/TextControlCommitEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 13-16
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_7c118de7772fb3 1899
+  s_1b081864709a96::t_7a1300c5dcce44 1903
+  s_1b081864709a96::t_5c7a4e54c71e0e 31,37,934,984,1000,1017,1034,1050,1089,1114,1121,1127,1133,1140,1148,1163,1173,1180,1187,1194,1201,1207,1214,1221,1227,1233,1240,1247,1254,1261,1268,1275,1282,1288,1295,1302,1309,1315,1321
+sdk/wren/generated/gui/toolkit/ComboBoxChangeEvent.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+  s_1b081864709a96::t_f8ea1bef5b1fda 15
+sdk/wren/generated/gui/toolkit/TextControlBlurValueEvent.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+  s_1b081864709a96::t_f8ea1bef5b1fda 13-16
+sdk/wren/generated/gui/toolkit/WidgetLinkEvent.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+  s_1b081864709a96::t_f8ea1bef5b1fda 15
+sdk/wren/runtime/runtime.ts
+  s_1b081864709a96::t_7a1300c5dcce44 1046
+  s_1b081864709a96::t_9bc97e096bbbf8 80-81
+sdk/wren/generated/gui/toolkit/TextControlEnterEvent.ts
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+  s_1b081864709a96::t_f8ea1bef5b1fda 13-16
+sdk/wren/runtime/drag-drop.test.ts
+  s_1b081864709a96::t_18148ff40ff00c 228,232,235
+sdk/wren/generated/gui/toolkit/FileListLoadEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 13-16
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+sdk/wren/runtime/object-model.ts
+  s_1b081864709a96::t_9bc97e096bbbf8 28
+sdk/wren/runtime/prelude.test.ts
+  s_1b081864709a96::t_cdd965340e9461 95,97,104,111
+sdk/wren/generated/gui/toolkit/WidgetFocusChangeEvent.ts
+  s_1b081864709a96::t_f8ea1bef5b1fda 13-16
+  s_1b081864709a96::t_5c7a4e54c71e0e 4,12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0be4bf71116c27f39f5032a1c9842366e83de54b",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

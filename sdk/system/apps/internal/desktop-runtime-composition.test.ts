@@ -205,7 +205,6 @@ test("the full catalog opens, hides, quits, and recreates Calculator in Recordin
   });
 
   expect(Object.keys(runtime.APPS)).toEqual(Object.keys(APPS));
-  expect(Object.keys(runtime.APPS)).toEqual(Object.keys(APPS));
   const first = await runtime.loadAppModule("calc");
   expect(host.environment.mountedRoots).toBe(0);
 
@@ -228,8 +227,12 @@ test("the full catalog opens, hides, quits, and recreates Calculator in Recordin
 
   first.hide?.();
   expect(firstWindow.frameState()).toMatchObject({ closed: true, visible: false });
-  await runtime.quitApp("calc");
-  host.scheduler.advance(500);
+  {
+    const quit = runtime.quitApp("calc");
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    host.scheduler.advance(500);
+    await quit;
+  }
   expect(firstWindow.lifecycle).toBe("disposed");
   expect(host.environment.mountedRoots).toBe(0);
   expect(windowSystem.windows()).toEqual([]);
@@ -244,8 +247,12 @@ test("the full catalog opens, hides, quits, and recreates Calculator in Recordin
   expect(host.environment.mountedRoots).toBe(1);
   expect(countCurrentKind(secondWindow, "button")).toBe(19);
 
-  await runtime.quitApp("calc");
-  host.scheduler.advance(500);
+  {
+    const quit = runtime.quitApp("calc");
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    host.scheduler.advance(500);
+    await quit;
+  }
   expect(secondWindow.lifecycle).toBe("disposed");
   expect(host.environment.mountedRoots).toBe(0);
   expect(windowSystem.windows()).toEqual([]);

@@ -305,7 +305,6 @@ test("the full catalog drives Reversi through CPU pointer, timer, and recreation
 
   try {
     expect(Object.keys(runtime.APPS)).toEqual(Object.keys(APPS));
-    expect(Object.keys(runtime.APPS)).toEqual(Object.keys(APPS));
     const instance = await runtime.loadAppModule("reversi");
     await runtime.openApp("reversi");
     expect(windowSystem.windows()).toHaveLength(1);
@@ -361,9 +360,13 @@ test("the full catalog drives Reversi through CPU pointer, timer, and recreation
 
     click(window, findSemantic(window, "Square 20"), 3);
     expect(labels(window)).toContain("White thinking…");
-    await runtime.quitApp("reversi");
+    {
+      const quit = runtime.quitApp("reversi");
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      scheduler.advance(500);
+      await quit;
+    }
     await sleep(425);
-    scheduler.advance(500);
     expect(window.lifecycle).toBe("disposed");
     expect(host.environment.mountedRoots).toBe(0);
     expect(host.rootCount).toBe(0);
@@ -376,8 +379,12 @@ test("the full catalog drives Reversi through CPU pointer, timer, and recreation
     expectInitialBoard(recreated);
     await capture("reversi-recreated");
 
-    await runtime.quitApp("reversi");
-    scheduler.advance(500);
+    {
+      const quit = runtime.quitApp("reversi");
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      scheduler.advance(500);
+      await quit;
+    }
     expect(recreated.lifecycle).toBe("disposed");
     expect(host.environment.mountedRoots).toBe(0);
     expect(host.rootCount).toBe(0);

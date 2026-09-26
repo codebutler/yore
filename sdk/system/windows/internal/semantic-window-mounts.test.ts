@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { Box, Window } from "../../../gui/toolkit.ts";
 import { recordingEnvironment } from "../../../gui/test-environment.ts";
-import type { AppProcessScope } from "../../apps/internal/app-registry-types.ts";
+import { toolkitApp } from "./toolkit-app.ts";
+import { createAppWindowContext } from "../../apps/internal/app-window-context.ts";
+import type { AppFactoryContext, AppProcessScope } from "../../apps/internal/app-registry-types.ts";
 import {
   createSemanticWindowMounts,
   type DesktopWindowComposition,
@@ -394,4 +396,45 @@ test("a prebuilt window keeps its exact identity and body through presentation",
   }
   expect(win.lifecycle).toBe("disposed");
   expect(host.environment.mountedRoots).toBe(0);
+});
+
+test("toolkit hide-on-close stays local and retains the hidden instance until quit", async () => {
+  const host = fixture();
+  const owner = processScope("probe", { openOnly: true });
+  const windows = createAppWindowContext(owner.scope, {
+    mounts: host.mounts,
+    windowSystem: host.system,
+    show: (win) => host.system.show(win),
+    hide: (win) => host.system.hide(win),
+    close: (win) => host.system.close(win),
+    onBeforeClose: () => () => {},
+  });
+  let builds = 0;
+  let quits = 0;
+  const app = toolkitApp(
+    { appId: "probe", windows } as AppFactoryContext,
+    { app: "probe", title: "Retained", singleton: true, hideOnClose: true },
+    () => ++builds,
+    { onQuit: () => quits++ },
+  );
+  try {
+    await app.show();
+    const win = host.system.windows()[0]!;
+    expect(app.isVisible()).toBe(true);
+    expect(await host.system.close(win)).toBe(true);
+    expect(win.frameState().closed).toBe(true);
+    expect(win.lifecycle).toBe("mounted");
+    expect(app.isVisible()).toBe(false);
+    await app.show();
+    expect(host.system.windows()[0]).toBe(win);
+    expect(builds).toBe(1);
+    await host.system.close(win);
+    app.onQuit();
+    app.onQuit();
+    expect(quits).toBe(1);
+  } finally {
+    host.mounts.dispose();
+    host.system.dispose();
+    host.environment.dispose();
+  }
 });

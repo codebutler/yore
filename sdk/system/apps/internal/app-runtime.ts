@@ -287,7 +287,7 @@ export function createAppRuntime({
     timeouts: Set<RuntimeTimer>;
     frames: Set<() => void>;
     teardowns: Set<() => void>;
-    _quitting: boolean;
+    quitting: Promise<void> | null;
     operationRevision: number;
     tearingDown: boolean;
     scope!: AppProcessScope;
@@ -305,7 +305,7 @@ export function createAppRuntime({
       this.timeouts = new Set();
       this.frames = new Set();
       this.teardowns = new Set();
-      this._quitting = false; // guards quitApp re-entrancy (see quitApp)
+      this.quitting = null; // exact quit completion, also awaited by relaunch
       this.operationRevision = 0;
       this.tearingDown = false;
     }
@@ -667,6 +667,16 @@ export function createAppRuntime({
   // (mod.show(...), mod.isVisible(), etc.).
   async function loadApp(id: string, launchOwner: RuntimeOperation | null = null) {
     assertLive();
+    if (processes.get(id)?.quitting) {
+      const waiting = beginOperation();
+      try {
+        for (let quit = processes.get(id)?.quitting; quit; quit = processes.get(id)?.quitting)
+          await raceOperation(waiting, quit);
+        assertOperation(waiting);
+      } finally {
+        finishOperation(waiting);
+      }
+    }
     const entry = APPS[id];
     if (!entry) throw new Error("Unknown app: " + id);
     const rec = ensureRecord(id);
@@ -803,39 +813,36 @@ export function createAppRuntime({
   // closed, teardownApp flushes onQuit() and sweeps the leftover footprint
   // (tray icon, timers, listeners) and drops the record.
   //
-  // _quitting guards re-entrancy: amp wires onClose: () => quitApp('amp'),
-  // so closeWindow → close policy → quitApp would loop forever otherwise.
-  // The inner call no-ops; the outer quit's teardownApp removes the window.
+  // Reentrant close hooks must not wait on themselves. A fresh launch does
+  // await this exact record's quit completion before acquiring its successor.
   async function quitApp(id: string) {
     const operation = beginOperation();
+    const rec = processes.get(id);
+    let settle: (() => void) | null = null;
     try {
-      const rec = processes.get(id);
-      if (!rec || rec._quitting) return;
-      rec._quitting = true;
+      if (!rec || rec.quitting) return;
+      rec.quitting = new Promise<void>((resolve) => (settle = resolve));
       const revision = ++rec.operationRevision;
-      // Lead/ungrouped windows only — closeWindow handles cluster members.
       const leads = systemWindows(id).filter((w) => !w.group() || w.isGroupLead());
       for (const w of leads) {
         let closed = false;
         try {
           closed = await raceOperation(operation, windowPolicy.close(w));
-        } catch (e) {
-          if (e instanceof AppRuntimeDisposedError) throw e;
-          console.error("[registry] quit close threw:", id, e);
+        } catch (error) {
+          if (error instanceof AppRuntimeDisposedError) throw error;
+          console.error("[registry] quit close threw:", id, error);
         }
         if (disposed || processes.get(id) !== rec || rec.operationRevision !== revision) return;
-        if (!closed) {
-          rec._quitting = false;
-          return;
-        } // user cancelled → abort
+        if (!closed) return;
       }
-      // All windows closed. Defer the teardown by the close-flow fade so the
-      // window finishes animating out before sweepRecord yanks it from the DOM.
-      // (_quitting stays true through the defer; discardRecord drops the record.)
-      scheduleOperation(() => {
-        if (processes.get(id) === rec && rec.operationRevision === revision) discardRecord(id, rec);
-      }, windowPolicy.showHideMilliseconds);
+      await raceOperation(operation, delayOperation(windowPolicy.showHideMilliseconds));
+      assertOperation(operation);
+      if (processes.get(id) === rec && rec.operationRevision === revision) discardRecord(id, rec);
     } finally {
+      if (settle && rec) {
+        rec.quitting = null;
+        (settle as () => void)();
+      }
       finishOperation(operation);
     }
   }

@@ -59,7 +59,8 @@ export function toolkitApp<T>(
   if (context.appId !== opts.app)
     throw new Error(`Toolkit app ${opts.app} cannot use ${context.appId}'s factory context`);
 
-  const instances = new WeakMap<Window, T>();
+  const { hideOnClose, ...manifest } = opts;
+  const instances = new Map<Window, T>();
   const generations = new WeakMap<Window, Dispose>();
 
   function adopt(appWindow: Window) {
@@ -76,13 +77,13 @@ export function toolkitApp<T>(
       );
       windowCloseSubscriptions.set(appWindow, release);
     }
-    if (opts.hideOnClose) windowHideHooks.set(appWindow, hide);
+    if (hideOnClose) windowHideHooks.set(appWindow, hide);
   }
 
   async function show() {
     const win = await context.windows.mount({
-      ...opts,
-      onClose: opts.hideOnClose ? (closing) => windowHideHooks.get(closing)?.() : undefined,
+      ...manifest,
+      onClose: hideOnClose ? (closing) => windowHideHooks.get(closing)?.() : undefined,
       setup: adopt,
     });
     context.windows.show(win);
@@ -108,11 +109,18 @@ export function toolkitApp<T>(
   }
 
   function onQuit() {
-    if (!hooks.onQuit) return;
-    for (const appWindow of context.windows.windows()) {
-      const value = instances.get(appWindow);
-      if (value !== undefined) hooks.onQuit(value);
+    const values = [...instances.values()];
+    instances.clear();
+    const errors: unknown[] = [];
+    for (const value of values) {
+      try {
+        hooks.onQuit?.(value);
+      } catch (error) {
+        errors.push(error);
+      }
     }
+    if (errors.length === 1) throw errors[0];
+    if (errors.length > 1) throw new AggregateError(errors, "Toolkit application cleanup failed");
   }
 
   const development: ToolkitAppDevelopment = {

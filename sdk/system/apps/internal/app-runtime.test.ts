@@ -1009,6 +1009,24 @@ describe("launch transactions", () => {
     expect(quits).toBe(1);
   });
 
+  test("disposal releases both a pending quit and its waiting relaunch", async () => {
+    let quits = 0;
+    const { runtime, scheduler } = harness({
+      probe: manifest(async () => ({ create: () => ({ onQuit: () => quits++ }) })),
+    });
+    await runtime.loadAppModule("probe");
+    const quit = runtime.quitApp("probe");
+    const reopened = runtime.loadAppModule("probe");
+    const results = Promise.allSettled([quit, reopened]);
+    await runtime.dispose();
+    expect((await results).map((result) => result.status)).toEqual(["rejected", "rejected"]);
+    for (const result of await results)
+      if (result.status === "rejected")
+        expect(result.reason).toBeInstanceOf(AppRuntimeDisposedError);
+    expect(quits).toBe(1);
+    expect(scheduler.size).toBe(0);
+  });
+
   test("an old quit timer cannot destroy a killed and relaunched record", async () => {
     const scheduler = new ManualScheduler();
     let generation = 0;
@@ -1025,10 +1043,11 @@ describe("launch transactions", () => {
       { scheduler },
     );
     const first = await runtime.loadAppModule("probe");
-    await runtime.quitApp("probe");
+    const quit = runtime.quitApp("probe");
     runtime.killApp("probe");
     const second = await runtime.loadAppModule("probe");
     scheduler.advance(500);
+    await quit;
     expect(first).not.toBe(second);
     expect(await runtime.loadAppModule("probe")).toBe(second);
     expect(quits).toEqual([1]);

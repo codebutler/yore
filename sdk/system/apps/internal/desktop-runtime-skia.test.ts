@@ -254,7 +254,6 @@ test("the full catalog drives two Calculator roots through the CPU desktop lifec
 
   try {
     expect(Object.keys(runtime.APPS)).toEqual(Object.keys(APPS));
-    expect(Object.keys(runtime.APPS)).toEqual(Object.keys(APPS));
     const instance = await runtime.loadAppModule("calc");
     await runtime.openApp("calc");
     await runtime.openApp("calc");
@@ -327,8 +326,12 @@ test("the full catalog drives two Calculator roots through the CPU desktop lifec
       }
     expect(uniform).toBe(true);
 
-    await runtime.quitApp("calc");
-    scheduler.advance(500);
+    {
+      const quit = runtime.quitApp("calc");
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      scheduler.advance(500);
+      await quit;
+    }
     expect(hiddenWindows.every((window) => window.lifecycle === "disposed")).toBe(true);
     expect(host.environment.mountedRoots).toBe(0);
     expect(host.rootCount).toBe(0);
@@ -345,8 +348,12 @@ test("the full catalog drives two Calculator roots through the CPU desktop lifec
     recreated.setGeometry({ left: 240, top: 40 });
     await capture("calc-recreated");
 
-    await runtime.quitApp("calc");
-    scheduler.advance(500);
+    {
+      const quit = runtime.quitApp("calc");
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      scheduler.advance(500);
+      await quit;
+    }
     expect(recreated.lifecycle).toBe("disposed");
     expect(host.environment.mountedRoots).toBe(0);
     expect(host.rootCount).toBe(0);

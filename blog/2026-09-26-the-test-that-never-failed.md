@@ -3,6 +3,7 @@ title: "The test that never failed"
 date: 2026-09-26T01:29:28Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
+pr: https://github.com/codebutler/pc/pull/1189
 tags: [ci, bun, testing, flaky-tests, debugging]
 summary: >
   A crash-report test "kept failing" in CI across three unrelated PRs. It had

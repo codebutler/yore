@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `56b291b22345338d254b595f4b24a8021b39d984` (2026-09-26).
+- **Vendored snapshot:** fork commit `f9fa919a4e501a28886481d099697c7c046d3834` (2026-09-26).
 - **Upstream base:** the fork's `main` merges upstream at `00a89bcf`
   (2026-09-21, "feat(vlan): the page address is the room's invite link").
 
@@ -188,6 +188,25 @@ and each verified with the fork's runner:
   control inside a captioned child was clipped one caption too low, which a
   child at a negative position (a maximized MDI child) showed as rows that
   never repainted.
+- A maximized MDI child is Win98's: its caption and frame lie outside the MDI
+  client, the frame reads "Frame - [Child]", and the frame's menu bar carries
+  the child's icon (its system menu) at the left and its Minimize, Restore and
+  Close buttons at the right, as real items of the frame's HMENU. Choosing one
+  reaches the child through DefFrameProc. The maximized state follows
+  activation to another child; minimizing or restoring gives the frame back.
+- A menu bar is editable: InsertMenu, AppendMenu, InsertMenuItem, RemoveMenu,
+  DeleteMenu and ModifyMenu on the handle GetMenu returns used to change
+  nothing. Held dropdown handles keep their meaning across an insert, and
+  MF_HELP right-justifies bar items.
+- GetSystemMenu gives each window its own menu with Win98's items for its
+  style, greyed for its current state each time it opens (it was one fixed,
+  empty handle). mIRC adds its own commands to Status's.
+- The handle menu APIs (GetSubMenu, GetMenuItemCount, GetMenuItemID,
+  GetMenuState, GetMenuString) read the window's own menu while a popup is
+  open on it. They read the popup instead, which crashed mIRC when it walked
+  its bar from WM_INITMENUPOPUP with the system menu open. GetMenuState now
+  answers for CreatePopupMenu menus.
+- DefWindowProc keeps WM_SETICON's icons and answers WM_GETICON.
 
 ## Known gaps
 
@@ -203,8 +222,9 @@ and each verified with the fork's runner:
   underlined).
 - `TrackPopupMenu(TPM_RETURNCMD)` returns no selection: there is no nested
   menu loop.
-- A maximized MDI child keeps its own caption; Win98 merges it into the
-  frame's menu bar and title.
+- Captions draw no icon, so a system menu cannot be opened from a title bar
+  or with Alt+Space; a maximized MDI child's, on the frame's menu bar, is the
+  one way to reach one.
 - Every HWND lookup still scans the window table, up to the high-water mark;
   Windows encodes the slot in the handle. Doing the same means handing out
   HWNDs from the table rather than from per-thread ranges, which the JS host

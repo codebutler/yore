@@ -577,6 +577,66 @@ one caption too low. While the child sat at (0,0), that error only pushed the
 clip past the bottom, where nobody looks. It now takes the DC's origin and
 adds each ancestor's frame.
 
+## A menu bar that could not be edited
+
+With the clip fixed, the maximized child could finally look like Win98. That
+takes three things. First, the child's caption and frame sit outside the MDI
+client. Second, the frame's title reads "mIRC - [Status: …]". Third, the
+child's icon and its Minimize, Restore and Close buttons move into the frame's
+menu bar. The first two were geometry and a caption string. The third was a
+design question, and the options were put to Eric before anything was built:
+paint the icon and buttons as a separate overlay on the bar, or do what Win98
+USER does. USER inserts four real items into the frame's HMENU: an
+`HBMMENU_SYSTEM` popup at position 0, then right-justified
+`HBMMENU_MBAR_MINIMIZE`, `_RESTORE` and `_CLOSE` bitmaps. Programs can see
+them, because `GetMenuItemCount` counts them. The choice was real items.
+
+That exposed the next problem. A menu bar here could not be edited at all.
+`InsertMenu` on the handle `GetMenu` returns reported success and did nothing.
+The bar was the resource blob itself, and its dropdown handles are
+`(top+1)<<16 | id` values that programs keep. Inserting at position 0 would
+have pointed every held File handle at the system menu instead. So an edited
+bar became an *arrangement* beside the blob. Each position is either one of
+the blob's tops or an item the bar owns, so a held File handle still means
+File after an insert. Every bar walker now reads positions through one set of
+helpers: paint, hit testing, dropdown anchoring, mnemonics and
+`GetMenuItemRect`. A mouse switch between two positions whose dropdowns both
+start at index 0 had to be taught to notice the change. `GetSystemMenu` had
+returned one fixed, empty handle for every window. It now builds each window a
+real menu with Win98's items for its style, and greys whatever doesn't apply
+each time it opens. The caption buttons were extracted into one painter, so
+the bar's buttons and the caption's are the same pixels.
+
+![mIRC on main: the maximized Status keeps its own caption and buttons inside the client](assets/wine-assembly-catches-up/mirc-maximized-before.png)
+
+![mIRC now: "mIRC - [Status: …]" in the frame's title, the Status icon and buttons on the frame's bar, and its system menu open](assets/wine-assembly-catches-up/mirc-maximized-sysmenu.png)
+
+The unit tests passed and the menu regression matched the base. The first
+click on the icon in the browser made mIRC vanish. The fork's runner turned
+that into a wasm trap after a 900 MB allocation request. mIRC walks its
+*entire* menu bar on every `WM_INITMENUPOPUP`. It also adds its own commands
+to Status's system menu (Desktop, Background ▸, Logging ▸, Font…, all of which
+are in the screenshot), which is legitimate and what real Windows shows too.
+Mapping wasm function indices to names from the combined WAT gave the chain
+`GetSubMenu` → `resource_submenu_bind` → `heap_alloc`, with File's item 11
+reading a child count of `0x834`. The cause was older than any of this work.
+Every "child of dropdown N" reader went through `menu_dropdown_blob_w`, which
+swaps in the *open popup's* blob whenever a popup is up on that window. With
+the system menu open on the frame, "File" meant the system menu, and positions
+past its end read garbage. The painter and the tracker should see the open
+dropdown. `GetSubMenu`, `GetMenuItemCount`, `GetMenuItemID`, `GetMenuState`
+and `GetMenuString` describe the window's HMENU whatever happens to be open,
+so they now read the window's own menu. A `TrackPopupMenu` over a menu-bar
+window could have hit the same trap.
+
+Checking the other buttons found two smaller gaps. mIRC gives Status its
+icon with `WM_SETICON`, which `DefWindowProc` had been discarding, so the bar
+showed a blank square where the icon belongs. A child minimized from maximized
+keeps its maximized bit, which is how `SW_RESTORE` knows to go back to
+maximized. So the frame went on showing the child's title and buttons while
+it was an icon. "Maximized" now means maximized and not iconic, in one
+predicate that every MDI decision asks.
+
 ## What's left
 
 Honest gaps, written into `SOURCE.md`. Notepad's edit loses its initial focus
@@ -585,11 +645,11 @@ Captions draw in regular weight where Win98's are bold. PuTTY's "Basic
 options" header static and the tree's dotted lines are missing. UDP doesn't
 leave the virtual LAN. Created fonts ignore `lfUnderline`.
 `TrackPopupMenu(TPM_RETURNCMD)` still returns no selection, because there is
-no nested menu loop. A maximized MDI child keeps its own caption instead of
-merging into the frame's menu bar; that is the next change, and it needs the
-menu bar to become a real, editable menu first. HWND lookups still scan the
-window table (up to the high-water mark), and a thread's HWND range is a
-lifetime budget, because handles are never reused.
+no nested menu loop. Captions draw no icon, so a system menu can only be
+opened from a maximized MDI child's icon on the frame's bar, not from a title
+bar or with Alt+Space. HWND lookups still scan the window table (up to the
+high-water mark), and a thread's HWND range is a lifetime budget, because
+handles are never reused.
 
 ## Lessons
 
@@ -636,6 +696,15 @@ lifetime budget, because handles are never reused.
 - **A clip error can hide for years in a coordinate nobody uses.** The
   ancestor clip had been one caption too low all along. It took a window at a
   negative position to make the missing offset cut into anything visible.
+- **When an emulator shortcut is a lie, the fix is to stop lying.**
+  `InsertMenu` on a bar returned TRUE and did nothing for as long as nothing
+  depended on it. Doing what Win98 does, with real items in the frame's
+  HMENU, cost an editable bar. That in turn exposed the menu APIs reading
+  whichever popup was open, a bug the shortcut had been hiding.
+- **A program that walks everything will find what you only half-built.**
+  mIRC's recursive walk of its menu bar on every `WM_INITMENUPOPUP` was the
+  test that caught the open-popup bug. No unit test had thought to open a
+  popup on the same window while asking about its bar.
 - **Choose seams the upstream design already has.** Rebuilding the old
   socket-import bridge on the new code would have fought the virtual LAN.
   One optional hook in it gave pc real internet access with less code than

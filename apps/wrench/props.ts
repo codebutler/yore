@@ -242,8 +242,8 @@ function placementSpecs(
 
 // ── Events rows (F11) ───────────────────────────────────────────────────
 // One row per event the selection shares: which method handles it. Blank is
-// the default `<Name>_<Event>` handler; a method picked here gets one Event
-// (e.sender …), so any controls — of any types — can share it. Picking for a
+// the default `<Name>_<Event>` handler; a method picked here gets the event
+// (e.source is the control), so any controls — of any types — can share it. Picking for a
 // multi-selection hands every selected control's event to the method.
 
 /** An Events row's key: "on:Click". */
@@ -279,7 +279,7 @@ function eventSpecs(doc: FormDoc, controls: readonly ControlSpec[]): PropSpec[] 
     key: EVENT_KEY + e.name,
     label: e.name,
     kind: "enum" as const,
-    description: `Which method handles ${e.name}. (default) is the control's own <Name>_${e.name}(${e.params.join(", ")}). A method picked here gets one Event — e.sender, and for key and mouse events e.key, e.x, e.shift … — so several controls can share it. It runs for the user only, never when code sets a property.`,
+    description: `Which method handles ${e.name}. (default) is the control's own <Name>_${e.name}(${e.params.join(", ")}). A method picked here gets the event — e.source is the control, and for key and mouse events e.key, e.x, e.shift … — so several controls can share it. It runs for the user only, never when code sets a property.`,
     options: [
       { value: "", label: "(default)" },
       ...choices.map((name) => ({ value: name, label: name })),

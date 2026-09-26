@@ -2,11 +2,10 @@
 // strings and executed against the real VM. No DOM/VFS at load.
 //
 // What the program sees is described once, as binding descriptors
-// (model/*.ts): the Event family, Form, Menu, Program, Screen,
-// PrintDocument and Printer. A control is not described here: it is its
-// toolkit widget, a generated class (`import "gui/toolkit" for Button`), and
-// the prelude only records which form each designer control belongs to
-// (`WrenchForms_.control_`). `emitWren` turns the descriptors into Wren;
+// (model/*.ts): the Event family. A control or a menu item is not described
+// here: it is its toolkit widget or Menu, a generated class (`import
+// "gui/toolkit" for Button, Menu`), and the prelude only records which form
+// each designer control and menu item belongs to (`WrenchForms_.control_`). `emitWren` turns the descriptors into Wren;
 // runtime.ts and test-run.ts answer their host members through the
 // generated dispatcher; completion and Help read the same descriptors
 // (object-model.ts). What is left here is the glue no descriptor describes:
@@ -18,21 +17,20 @@
 // to the library, never to a line of the user's code. It declares:
 //
 //   the descriptors' classes   emitted by sdk/wren/bindings/emit-wren.ts
-//   class WrenchHost_          which form's event is running, the event and
-//                              menu dispatchers, a block's delivery, the
-//                              dialog message loop, placing a control
+//   class WrenchHost_          which form's event is running, the event
+//                              dispatcher, a block's delivery, the dialog
+//                              message loop, placing a control
 //   class WrenchForms_         every form instance by id, which are loaded,
 //                              and the designer's controls and menu items
 //   class WrenchForm_          Wrench's lifecycle around each form's toolkit
 //                              Form (Form_Load / Form_Unload in the VM)
 //   class WrenchDrag_          one drag's state (F17)
 //   class Forms                one static getter per form: `Forms.Detail`
-//   WrenchForms_.control_("c_9f2", "f_1")
-//   WrenchForms_.keep_("m_3", Menu.new_("m_3", "fileOpen", "f_1"))
+//   WrenchForms_.control_("c_9f2", "f_1")   (a menu item's id too)
 //
-// Every form and menu item is registered with the bindings' `Refs_` under
-// its host id, and a control is its widget's handle, so a ref the host
-// sends back (an event's sender, `this.controls`, a Menu's items) is the
+// Every form is registered with the bindings' `Refs_` under its host id, and
+// a control or menu item is its widget's or Menu's handle, so a ref the host
+// sends back (an event's source, `this.controls`, a Menu's items) is the
 // same object code holds.
 //
 // A project is ONE Wren module (the VM's shim has no module loader), but
@@ -48,12 +46,13 @@
 // runs unmodified and keeps its real line numbers. That subclass also carries
 // `raise_`, the one Wren-side dispatcher by method name.
 //
-// Events (M1): every handler gets ONE argument, an Event (`e.sender`, `e.type`,
-// and for key and mouse events `e.key`, `e.button`, `e.x`, the modifiers and
-// `e.preventDefault()`); a handler that declares no parameter just ignores
-// it. An event runs the form's method for it — the one the designer picked
-// in Events, else the default `button1_Click` — and then a closure code gave
-// with `b.onClick {|e| … }`: both, in that order, with the same Event. The
+// Events (M1): every handler gets ONE argument, the event's sample value
+// (`e.source`, the object it happened to, and for key and mouse events
+// `e.key`, `e.button`, `e.x`, the modifiers and `e.preventDefault()`); a
+// handler that declares no parameter just ignores it. An event runs the
+// form's method for it — the one the designer picked in Events, else the
+// default `button1_Click` — and then a block code gave with
+// `b.onClick {|e| … }`: both, in that order. The
 // host decides which exist; the prelude only calls them. Events come from the
 // user only: code setting a property raises nothing.
 //
@@ -206,12 +205,12 @@ const HOST_SOURCE = `class WrenchHost_ {
   }
   static pressPrevented_(serial) { __pressed != null && __pressed.remove(serial) != null }
   // One event on form fid: its method (a handler the designer picked, or the
-  // default Name_Event). A control's or the form's event is its widget's
-  // sample value (what an on<Event> block on the widget gets — the bindings
-  // deliver those blocks), and a handler that takes two parameters gets
-  // (sender, e) — one handler shared by several controls. A drag's is
-  // Wrench's DragEvent. preventDefault() on a sample is recorded in the VM
-  // (@wren-local) and reported here, after the handler.
+  // default Name_Event), with ONE argument, e. A control's, the form's or a
+  // menu item's event is its object's sample value (what an on<Event> block
+  // on it gets — the bindings deliver those blocks); e.source is the
+  // object, so one handler serves several. A drag's is Wrench's DragEvent.
+  // preventDefault() on a sample is recorded in the VM (@wren-local) and
+  // reported here, after the handler.
   static run_(fid, method, arity, data) {
     var form = WrenchForms_.byId_(fid)
     if (data["press"] != null && pressPrevented_(data["press"])) return
@@ -219,26 +218,12 @@ const HOST_SOURCE = `class WrenchHost_ {
     var e = data.containsKey("drag_") ? WrenchDrag_.event_(data) : (sample != null && data["fields_"] != null ? Refs_.value(sample, data["fields_"]) : null)
     if (e is DragEvent && !WrenchDrag_.before_(e)) return
     var outer = enter_(fid)
-    // (sender, e): a drag names its own sender (the target of a Drop).
-    var sender = e is DragEvent ? e.sender : Refs_.get(data["sender"])
-    form.raise_(method, arity >= 2 ? [sender, e] : [e])
+    form.raise_(method, [e])
     leave_(outer)
     if (e is DragEvent) WrenchDrag_.after_(e)
     if (sample != null && data["serial"] != null && e != null && e.preventDefaultCalled_) {
       prevent_(data["serial"], data["type"])
     }
-  }
-  // A menu item was picked on form fid: the named handler the host found
-  // (null: none), then the item's closure. Both get one Event whose sender
-  // is the item.
-  static menuClick_(fid, id, method) {
-    var item = Refs_.get({"__ref": ["Menu", id]})
-    var form = WrenchForms_.byId_(fid)
-    var e = Event.on_(item, "Click")
-    var outer = enter_(fid)
-    if (method != null) form.raise_(method, [e])
-    if (item.onClick_ != null) item.onClick_.call(e)
-    leave_(outer)
   }
   // The host calls a block back (a timer's tick) on the form it belongs to
   // (fid null: none), or lets it go.
@@ -252,8 +237,8 @@ const HOST_SOURCE = `class WrenchHost_ {
     leave_(outer)
   }
   // A dialog's message loop: runs every event the host hands it until the
-  // dialog unloads. Each is [form, kind, …]: "event" [method, arity, listen, data];
-  // "menu" [item, method]; "close" (a window's close button: that form
+  // dialog unloads. Each is [form, kind, …]: "event" [method, arity, data];
+  // "close" (a window's close button: that form
   // unloads); "block" ["fire", id, json] / ["release", id] (a block the host
   // calls back — a timer's tick — on its own form); "host" [step] (the
   // host's own work, kept in order with the events around it).
@@ -265,7 +250,7 @@ const HOST_SOURCE = `class WrenchHost_ {
     Callbacks_.resume_(Host.callJSON("wrench.modalWait", form.fid_))
   }
   // The block the host hands a waiting dialog its entries through: an
-  // event, a menu pick, a window's close, a held block or a host step.
+  // event, a window's close, a held block or a host step.
   static listen_() {
     var id = Callbacks_.add(Fn.new {|ev| WrenchHost_.dispatch_(ev) }, null)
     Host.callJSON("wrench.dispatcher", id)
@@ -274,8 +259,6 @@ const HOST_SOURCE = `class WrenchHost_ {
     var kind = ev[1]
     if (kind == "event") {
       run_(ev[0], ev[2], ev[3], ev[4])
-    } else if (kind == "menu") {
-      menuClick_(ev[0], ev[2], ev[3])
     } else if (kind == "close") {
       WrenchForms_.byId_(ev[0]).close()
     } else if (kind == "block") {
@@ -293,14 +276,10 @@ const HOST_SOURCE = `class WrenchHost_ {
   }
 }
 class WrenchForms_ {
-  // The designer's menu items by id, and each designed control's form: a
-  // form's run class answers each one's getter from here. A control is its
-  // widget, which the host builds when the form loads: the getter loads the
-  // form, then asks for it once per load.
-  static keep_(id, object) {
-    if (__own == null) __own = {}
-    __own[id] = object
-  }
+  // Each designed control's and menu item's form: a form's run class
+  // answers each one's getter from here. A control is its widget and a menu
+  // item its Menu, which the host builds when the form loads: the getter
+  // loads the form, then asks for it once per load.
   static control_(id, fid) {
     if (__formOf == null) __formOf = {}
     __formOf[id] = fid
@@ -397,10 +376,6 @@ class WrenchForm_ {
     WrenchForms_.ensure_(fid)
     return Host.callJSON("wrench.group", [fid, name]).map {|r| Refs_.get(r) }.toList
   }
-  static popup_(fid, menu, x, y) {
-    var refs = menu is List ? menu.map {|m| Refs_.ref(m) }.toList : Refs_.ref(menu)
-    Host.callJSON("wrench.popup", [fid, refs, x, y])
-  }
 }
 // One drag's state, by its serial: what it carries (the dragged control,
 // unless DragStart set other data), the targets whose DragOver did not
@@ -472,8 +447,7 @@ export function preludeSource(forms: readonly PreludeForm[]): string {
     ),
     ...forms.flatMap((f) =>
       menuObjects(f.menus).map(
-        (m) =>
-          `WrenchForms_.keep_(${wrenString(m.id)}, Menu.new_(${wrenString(m.id)}, ${wrenString(m.name)}, ${wrenString(f.id)}))`,
+        (m) => `WrenchForms_.control_(${wrenString(m.id)}, ${wrenString(f.id)})`,
       ),
     ),
   ];
@@ -578,12 +552,8 @@ export interface EventRoute {
   /** The designer's handler (Properties ▸ Events), else the default
    *  `<Name>_<Event>`. */
   readonly method: string;
-  /** How many parameters the method declares: two get (sender, e). */
+  /** How many parameters the method declares (none or one: `e`). */
   readonly arity: number;
-  /** The control it happened to — its widget's handle ref (plain data, so
-   *  it survives the JSON a waiting dialog receives its events through);
-   *  null for the form itself. */
-  readonly sender: ObjectRef | null;
 }
 
 export type MouseButtonName = "left" | "right" | "middle";
@@ -601,7 +571,6 @@ export interface MouseEventData {
   readonly alt: boolean;
   readonly meta: boolean;
   readonly serial?: number;
-  readonly sender?: ObjectRef;
 }
 
 /** A control's event: its widget's sample value class and fields (what an
@@ -614,7 +583,6 @@ export interface SampleEventData {
   readonly fields_: unknown;
   readonly serial?: number;
   readonly press?: number;
-  readonly sender?: ObjectRef;
 }
 
 /** An event that carries nothing but its type (a press may be named, so a
@@ -622,19 +590,10 @@ export interface SampleEventData {
 export interface PlainEventData {
   readonly type: string;
   readonly press?: number;
-  /** Who it happened to (eventSource adds it from the route). */
-  readonly sender?: ObjectRef;
 }
 
 /** One event as the host hands it to the Wren side. */
 export type EventData = PlainEventData | SampleEventData | DragArg;
-
-/** The data the Wren side makes the Event of: what the host measured, and
- *  the sender (a drag names its own). */
-function withSender(formId: string, route: EventRoute, data: EventData): EventData {
-  if ("drag_" in data) return data;
-  return { ...data, sender: route.sender ?? formArg(formId) };
-}
 
 /** A waiting dialog's entry for one event: [form, "event", method, arity,
  *  data] (the prelude's dispatch_). */
@@ -643,18 +602,12 @@ export function eventTuple(
   route: EventRoute,
   data: EventData,
 ): [string, "event", string, number, EventData] {
-  return [formId, "event", route.method, route.arity, withSender(formId, route, data)];
+  return [formId, "event", route.method, route.arity, data];
 }
 
 /** One event through its route, on its own form. */
 export function eventSource(formId: string, route: EventRoute, data: EventData): string {
-  return `WrenchHost_.run_(${wrenString(formId)}, ${wrenString(route.method)}, ${route.arity}, ${wrenLiteral(withSender(formId, route, data))})`;
-}
-
-/** A menu item picked on form `formId`: `method` (the handler the host
- *  found on the item's form, or null), then the item's closure. */
-export function menuClickSource(formId: string, itemId: string, method: string | null): string {
-  return `WrenchHost_.menuClick_(${wrenString(formId)}, ${wrenString(itemId)}, ${method === null ? "null" : wrenString(method)})`;
+  return `WrenchHost_.run_(${wrenString(formId)}, ${wrenString(route.method)}, ${route.arity}, ${wrenLiteral(data)})`;
 }
 
 /** A click on a form window's close button while the program is idle:
@@ -743,7 +696,7 @@ export const FORM_EVENTS: readonly (EventSpec & { readonly sample: string | null
 /** What every form's run class adds to the toolkit Form it adopts: its
  *  designer id, Wrench's lifecycle (WrenchForm_), and the form-level members
  *  that are Wrench's until they are toolkit API — the controls and Groups
- *  (the designer's) and popup (Menu). */
+ *  (the designer's). */
 const FORM_RUN_MEMBERS = [
   "bind_(fid) {",
   "    _fid = fid",
@@ -769,9 +722,6 @@ const FORM_RUN_MEMBERS = [
   "add(control) { WrenchHost_.place_(control, _fid, null) }",
   "add(control, container) { WrenchHost_.place_(control, _fid, container) }",
   "remove(control) { WrenchHost_.place_(control, null, null) }",
-  "popup(menu) { WrenchForm_.popup_(_fid, menu, null, null) }",
-  "popup(menu, x) { WrenchForm_.popup_(_fid, menu, x, null) }",
-  "popup(menu, x, y) { WrenchForm_.popup_(_fid, menu, x, y) }",
 ];
 
 /** Every event name any object has (the form's, every control type's, a

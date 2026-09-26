@@ -37,6 +37,8 @@ import type {
 import type { PrintOptions, Rect } from "../../../platform/renderer/types.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { PrintHost } from "./print-host.ts";
+import { openMenu } from "../../menu.ts";
+import { menuRows, type Menu } from "../menu-tree.ts";
 import { WindowBody } from "./window-body.ts";
 import { windowColor, type LengthValue, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
@@ -245,6 +247,36 @@ export class Window extends WindowBody {
       this.child(this.#printHost);
     }
     this.#printHost.printContent(content, { ...this.printDefaults(), ...options });
+    return this;
+  }
+
+  /**
+   * Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels
+   * from its content's corner), else where the pointer is. It returns at
+   * once; a pick runs the item's Click handlers. The window must be showing.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Menu, Window
+   * var edit = Menu.new().add(Menu.new("Cut")).add(Menu.new("Paste"))
+   * var win = Window.new()
+   * if (false) win.popupMenu(edit, 10, 20)
+   * ```
+   */
+  popupMenu(menu: Menu, x?: number, y?: number): this {
+    const environment = this.requireEnvironment();
+    let at: { x: number; y: number } | null = null;
+    if (x !== undefined && y !== undefined) {
+      const box = this.measure();
+      at = { x: box.left + x, y: box.top + y };
+    } else {
+      at = environment.services.pointer?.read() ?? null;
+      if (!at) {
+        const box = this.measure();
+        at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      }
+    }
+    openMenu({ x: at.x, y: at.y, items: () => menuRows(menu) }, environment);
     return this;
   }
 

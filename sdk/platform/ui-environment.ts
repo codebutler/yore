@@ -37,6 +37,10 @@ export interface UiEnvironmentServices {
   readonly keyboard: { push: KeyboardBroker; dispatch(event: KeyInput): boolean };
   /** Opens a link a user clicked in styled text when no widget handled it. */
   readonly links: { open(href: string): void };
+  /** Where the pointer last was, in viewport pixels (null before it has
+   *  moved): a menu popped up "at the pointer" opens there. Optional: a host
+   *  with no pointer leaves it out. */
+  readonly pointer?: { read(): { readonly x: number; readonly y: number } | null };
 }
 
 /** Host-owned services and root mounting. Native targets stay in the mount closure. */

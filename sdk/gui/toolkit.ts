@@ -249,6 +249,7 @@ export {
   type ViewToggleOptions,
 } from "./internal/widgets/view-toggle.ts";
 export { Window, type PageSetup, type WindowOptions } from "./internal/widgets/window.ts";
+export { Menu } from "./internal/menu-tree.ts";
 export { Label } from "./internal/widgets/label.ts";
 export {
   Run,

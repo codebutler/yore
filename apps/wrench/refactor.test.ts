@@ -172,7 +172,7 @@ describe("F2 in a Code tab", () => {
     const unit = minesweeper.forms[0]!.id;
     const { refactor, project, codeOf } = workspace(minesweeper, [unit]);
     const code = codeOf(unit);
-    const line = code.split("\n").findIndex((l) => l.includes("levelClick(sender, e) {")) + 1;
+    const line = code.split("\n").findIndex((l) => l.includes("levelClick(e) {")) + 1;
     expect(refactor.apply(refactor.plan(unit, { line, col: 3 }, "chooseLevel"))).toBeNull();
     const handlers = project
       .storeOf(unit)!

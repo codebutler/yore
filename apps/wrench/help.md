@@ -219,7 +219,7 @@ selected control — or on the form itself when nothing is selected.
 - Under the properties, **Events** lists the control's events. Each says
   which method handles it: **(default)** is the control's own
   `Name_Event` handler, any method of the form can be picked instead, and
-  **New handler…** asks for a name, writes `name(sender, e) { }` and opens
+  **New handler…** asks for a name, writes `name(e) { }` and opens
   it.
   Select several controls — of any types — and pick once to give them all
   the same handler.
@@ -391,8 +391,10 @@ class Form1 is Form {
   has `e.value`, a ListBox's **Change** `e.selectedIndex`, a Checkbox's
   `e.checked`. The form's own events are the same values its window
   reports — a KeySample, a MouseSample, a PressSample for a Click, a
-  **WidgetResizeEvent** for Resize — and an **Event** (`e.sender` is the
-  form, `e.type` the event's name) for Load and Unload. The form hears
+  **WidgetResizeEvent** for Resize; `Form_Load(arg)` gets showDialog's
+  argument. Every event's **`e.source`** is the object it happened to — the
+  control, the form, the menu item — so one handler can serve several. The
+  form hears
   every key pressed in its window (`Form_KeyDown`), whichever control has
   the focus.
 - **`e.preventDefault()`** stops what the event would do next: in a KeyDown,
@@ -622,20 +624,18 @@ class Form1 is Form {
 
 One method can handle the events of many controls — a keypad's buttons, a
 board's squares. Pick it in the **Events** rows of Properties (select the
-controls together and pick once). Give it two parameters and it gets the
-control first, then the event:
+controls together and pick once). It gets the event like any handler, and
+`e.source` is the control it happened to:
 
 ```wren
-digitClick(sender, e) {
-  display.text = display.text + sender.text
+digitClick(e) {
+  display.text = display.text + e.source.text
 }
 ```
 
-- With one parameter it gets just the event, as a `Name_Event` handler does.
-- Drag and drop events give a **DragEvent**, whose `e.sender` is the
-  control: a shared `anyDrop(sender, e)` works like a `list2_Drop(e)`
-  handler. (Drag events have no `on<Event>` block on a control yet — only
-  handlers.)
+- Drag and drop events give a **DragEvent**, whose `e.source` is the
+  control too: a shared `anyDrop(e)` works like a `list2_Drop(e)` handler.
+  (Drag events have no `on<Event>` block on a control yet — only handlers.)
 - Controls without a pick keep their default `Name_Event` handler.
 - **Group** (a property) collects controls into a list:
   `this.group("digits")` is every control on the form whose Group is
@@ -816,18 +816,21 @@ title to see the menu; click an item to open its handler in the code.
 
 ### Menus in code
 
-An item's Click handler is `<Name>_Click(e)`; `e.sender` is the item:
+Each item is a [Menu](help://ref:gui/toolkit:Menu) (the toolkit's), named
+like a control: `viewWordCount` in the form's code. Its Click handler is
+`<Name>_Click(e)`:
 
 ```wren
-viewWordCount_Click(e) {
-  e.sender.checked = !e.sender.checked
-  count.visible = e.sender.checked
+viewWordCount_Click() {
+  viewWordCount.checked = !viewWordCount.checked
+  count.visible = viewWordCount.checked
 }
 ```
 
 Give several items the same **Handler** (a method name) and one method
-serves them all — `e.sender.tag` tells them apart. An item can also take a
-function, which runs after its handler:
+serves them all: `e.source` is the item picked, and `e.source.tag` tells
+them apart. An item can also take a block, which runs after its
+handler:
 
 ```wren
 fileExit.onClick {|e| this.close() }
@@ -835,18 +838,17 @@ fileExit.onClick {|e| this.close() }
 
 Code can set `text`, `checked`, `enabled`, `visible`, `shortcut` and `tag`;
 the menu shows the change the next time it opens. `Menu.new(text)` makes an
-item in code (`Menu.new(text) {|event| … }` with its handler), and
-`add(item)`, `add(item, index)`, `remove(item)`, `clear()` and `items` edit
-an item's submenu — a File ▸ Recent list, say.
+item in code (`import "gui/toolkit" for Menu`; `.onClick {|e| … }` gives it
+its block), and `add(item)`, `add(item, index)`, `remove(item)`, `clear()`
+and `items()` edit an item's submenu — a File ▸ Recent list, say.
 
-`this.popup(menu)` pops a menu up at the mouse — a Menu shows its items, or
-pass a List of Menus. `this.popup(menu, x, y)` puts it at a point in the
-form. Any menu works: a hidden top-level item makes a handy right-click
-menu.
+`this.popupMenu(menu)` pops a menu's items up at the mouse;
+`this.popupMenu(menu, x, y)` puts it at a point in the form. Any menu
+works: a hidden top-level item makes a handy right-click menu.
 
 ```wren
 Form_MouseUp(e) {
-  if (e.button == "right") this.popup(Edit)
+  if (e.button == "right") this.popupMenu(edit)
 }
 ```
 
@@ -995,9 +997,9 @@ fruit_DragEnd(e) {
   pointer: accent while it is over something that takes it, dim otherwise.
   Mouse events stop while it drags. (A ListBox picks the row you press, so
   the row a drag starts on is `selectedIndex` in DragStart.)
-- Every handler gets one **DragEvent** `e`: `e.sender` (the control or form
+- Every handler gets one **DragEvent** `e`: `e.source` (the control or form
   the event is on — so one helper can serve several controls), `e.data`,
-  `e.x`/`e.y` (pixels from the sender's top-left).
+  `e.x`/`e.y` (pixels from the source's top-left).
 - **DragStart(e)** on the dragged control: set `e.data`;
   `e.preventDefault()` does not drag after all.
 - **DragOver(e)** on the target — the innermost control under the pointer

@@ -452,7 +452,12 @@ describe("Resizable Notes", () => {
     expect(sub("View")[0]!.current).toBeUndefined();
     // Right-click pops up the hidden Edit menu; its two case items share one handler.
     expect(await sample.fire("Form", "MouseUp", { button: "right", x: 10, y: 10 })).toBe(0);
-    expect(sample.popups.at(-1)![1]).toEqual(["mn_upper", "mn_lower", "mn_sep3", "mn_clear"]);
+    expect(
+      sample.popups
+        .at(-1)![1]
+        .items()
+        .map((m) => m.getText()),
+    ).toEqual(["UPPERCASE", "lowercase", "", "Clear History"]);
     expect(await sample.menu("editUpper")).toBe(0);
     expect(sample.get("body", "value")).toBe("BUY MILK AND EGGS");
     expect(await sample.menu("editLower")).toBe(0);

@@ -192,6 +192,20 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return Object.keys(params).map((k) => wire[k] ?? null);
   }
 
+  /** An event's args with its sample's `source` filled in: the object whose
+   *  event it is (a sample that declares one — every generated event
+   *  sample does). */
+  function withSource(
+    e: EventDesc,
+    args: Record<string, unknown>,
+    instance: object,
+  ): Record<string, unknown> {
+    const sample = e.args["e"];
+    if (sample?.type !== "value" || !sample.fields?.["source"]) return args;
+    const given = args["e"];
+    return { ...args, e: { ...(given as object), source: instance } };
+  }
+
   function fireCallback(id: number, list: readonly unknown[]): void {
     if (disposed) return;
     const json = JSON.stringify(list);
@@ -316,7 +330,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         const fire: Record<string, (args: Record<string, unknown>) => void> = {};
         for (const [name, e] of events) {
           fire[name] = (args) => {
-            const list = blockArgs(e.args, args ?? {}, `${cls.name}.${name}`);
+            const list = blockArgs(
+              e.args,
+              withSource(e, args ?? {}, entry.instance),
+              `${cls.name}.${name}`,
+            );
             for (const cb of entry.subs.get(name) ?? []) fireCallback(cb, list);
           };
         }
@@ -644,7 +662,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const cls = instanceClass(instance);
       const e = cls ? allEvents(cls).get(event) : undefined;
       if (!cls || !e) throw new Error(`wren bindings: ${cls?.name ?? "?"} has no ${event} event.`);
-      return blockArgs(e.args, args, `${cls.name}.${event}`);
+      return blockArgs(e.args, withSource(e, args, instance), `${cls.name}.${event}`);
     },
     dispose() {
       if (disposed) return;

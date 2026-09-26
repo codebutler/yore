@@ -87,6 +87,14 @@ export function createBrowserUiServices(
   const keyTarget = wholeDocument ? view : target;
   keyTarget.addEventListener("keydown", keyDown, true);
   keyTarget.addEventListener("keyup", keyUp, true);
+  // The pointer's last place, for a menu popped up at the pointer.
+  let pointerAt: { x: number; y: number } | null = null;
+  const pointerMoved = (event: Event) => {
+    const e = event as PointerEvent;
+    pointerAt = { x: e.clientX, y: e.clientY };
+  };
+  keyTarget.addEventListener("pointermove", pointerMoved, true);
+  keyTarget.addEventListener("pointerdown", pointerMoved, true);
 
   return {
     services: {
@@ -147,6 +155,7 @@ export function createBrowserUiServices(
         },
       },
       links: { open: (href) => openLink(href) },
+      pointer: { read: () => pointerAt },
       fonts: {
         ready: async (families) => {
           assertLive();
@@ -170,6 +179,8 @@ export function createBrowserUiServices(
       motion.removeEventListener("change", preferencesChanged);
       keyTarget.removeEventListener("keydown", keyDown, true);
       keyTarget.removeEventListener("keyup", keyUp, true);
+      keyTarget.removeEventListener("pointermove", pointerMoved, true);
+      keyTarget.removeEventListener("pointerdown", pointerMoved, true);
       if (localKeyOwners.get(target) === localKeys) localKeyOwners.delete(target);
       geometryListeners.clear();
       preferenceListeners.clear();

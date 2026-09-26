@@ -225,14 +225,14 @@ class Form2 is Form {
 });
 
 describe("drag events through F11's routes: DragEvent is Event", () => {
-  test("a shared DragOver/Drop gets the DragEvent unchanged; two parameters get the sender", async () => {
+  test("a shared DragOver/Drop gets the DragEvent unchanged; e.source is the target", async () => {
     let p = twoLists(`import "gui/form" for Form
 class Form1 is Form {
   anyOver(e) {
-    System.print("shared: %(e is Event) %(e.type) %(e.state) on listBox2: %(e.sender == listBox2)")
+    System.print("shared: %(e is Event) %(e.type) %(e.state) on listBox2: %(e.source == listBox2)")
     e.accept()
   }
-  anyDrop(sender, e) { System.print("shared drop %(e is DragEvent) on listBox2: %(sender == listBox2)") }
+  anyDrop(e) { System.print("shared drop %(e is DragEvent) on listBox2: %(e.source == listBox2)") }
 }
 `);
     p = replaceForm(

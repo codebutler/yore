@@ -90,7 +90,7 @@ const SECTIONS: readonly PropertySection[] = [
         label: "Handler",
         kind: "text",
         description:
-          "A method on the form that handles Click instead of <Name>_Click — give several items the same one (recent files). event.sender is the item that was picked.",
+          "A method on the form that handles Click instead of <Name>_Click — give several items the same one (recent files). e.source is the item that was picked.",
       },
       { key: "tag", label: "Tag", kind: "text", description: "Free text for your code." },
     ],

@@ -348,7 +348,7 @@ describe("Bill Splitter: fields, closures and handler events", () => {
     expect(eventClass("form", "MouseDown", "MouseSample")).toBe("MouseSample");
     expect(eventClass("form", "Load", null)).toBeNull();
     expect(eventClass("control", "Drop", null)).toBe("DragEvent");
-    expect(eventClass("menu", "Click", null)).toBe("Event");
+    expect(eventClass("menu", "Click", null)).toBe("MenuClickEvent");
   });
 
   test("a completion scope is cheap enough to rebuild on every keystroke", () => {

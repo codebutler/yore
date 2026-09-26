@@ -19,13 +19,13 @@ import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { eventSpecs } from "./controls/types.ts";
 import { nameStem } from "./form-model.ts";
 import { DragEvent, Event } from "./model/events.ts";
-import { Menu } from "./model/menu.ts";
+import { Menu } from "../generated/gui/toolkit/Menu.ts";
 
 export type ModelClass = ObjectModelClass;
 export type ModelMember = ObjectModelMember;
 
 /** A class's events as the handlers `owner`'s form declares for them.
- *  `params` overrides the stubs' (a menu item's Click takes `e`: its sender
+ *  `params` overrides the stubs' (a menu item's Click takes `e`: its source
  *  is how one handler serves several items). */
 function handlerRows(
   desc: ClassDesc,

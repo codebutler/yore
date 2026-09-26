@@ -111,8 +111,9 @@ export interface ControlSpec {
    *  moves, hides and disables with it. Absent = the form itself. */
   readonly parent?: string;
   /** Events handled by a method other than the default `<Name>_<Event>`:
-   *  event → a method on the form's class, called with the SENDER first
-   *  (`digitClick(sender)`), so several controls — of any types — share it.
+   *  event → a method on the form's class, called with the event
+   *  (`digitClick(e)`, e.source the control), so several controls — of any
+   *  types — share it.
    *  Absent (or an event missing from it) = the default handler. */
   readonly handlers?: Readonly<Record<string, string>>;
   readonly props: Readonly<Record<string, PropValue>>;
@@ -144,7 +145,7 @@ export interface MenuItemSpec {
   readonly shortcut: string | null;
   /** A method on the form that handles this item's Click instead of
    *  `<Name>_Click`, so several items can share one; it gets an event whose
-   *  `sender` is the item. null = `<Name>_Click`. */
+   *  `source` is the item. null = `<Name>_Click`. */
   readonly handler: string | null;
   /** Free text for code (a recent file's path, say). */
   readonly tag: string;
@@ -366,8 +367,7 @@ export function renameControl(doc: FormDoc, id: string, name: string): FormDoc {
 export const HANDLER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** The method that handles `event` for a control: the one assigned to it,
- *  else the default `<Name>_<Event>`. `shared` says which (a shared handler
- *  takes the sender first). */
+ *  else the default `<Name>_<Event>`. `shared` says which. */
 export function handlerOf(
   control: Pick<ControlSpec, "name" | "handlers">,
   event: string,

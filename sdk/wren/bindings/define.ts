@@ -733,7 +733,10 @@ export type ClassImpl<C extends ClassDesc> = {
           }
     : [C["listeners"]] extends ["vm"]
       ? { readonly wire?: never }
-      : { readonly wire?: (fire: Fire<AllEvents<C>>) => void | (() => void) });
+      : // Method syntax, so a concrete class's wire (its own events) fits the
+        // erased one: a class naming itself (`classRef`, `Menu.items`) has
+        // an erased ClassDesc as its return type.
+        { wire?(fire: Fire<AllEvents<C>>): void | (() => void) });
 
 const INSTANCE: unique symbol = Symbol("wren-binding-instance");
 

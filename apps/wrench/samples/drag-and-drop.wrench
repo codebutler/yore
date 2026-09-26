@@ -126,12 +126,12 @@ forms:
       class Form1 is Form {
         // Fruit and Basket are Draggable and AllowDrop: a drag carries the item
         // picked in one to the other. The helpers serve both lists through
-        // e.sender, the list the event is on.
+        // e.source, the list the event is on.
         fruit_DragStart(e) { pick_(e) }
         basket_DragStart(e) { pick_(e) }
 
         pick_(e) {
-          var list = e.sender
+          var list = e.source
           if (list.selectedOption == null) return e.preventDefault()
           e.data = list.selectedOption
           _from = list
@@ -142,7 +142,7 @@ forms:
         basket_DragOver(e) { hover_(e) }
 
         hover_(e) {
-          var list = e.sender
+          var list = e.source
           if (e.data is String && list != _from) {
             e.accept()
             if (e.state == "enter") {
@@ -160,7 +160,7 @@ forms:
         basket_Drop(e) { take_(e) }
 
         take_(e) {
-          var list = e.sender
+          var list = e.source
           list.background = null
           // Files from Filer go to the file list wherever they land.
           if (e.paths != null) return addFiles_(e.paths)
@@ -175,7 +175,7 @@ forms:
         basket_DragEnd(e) { letGo_(e) }
 
         letGo_(e) {
-          if (e.dropped) e.sender.removeOptionAt(e.sender.selectedIndex)
+          if (e.dropped) e.source.removeOptionAt(e.source.selectedIndex)
         }
 
         // The note (a Draggable Label, so its data is the Label itself) lands

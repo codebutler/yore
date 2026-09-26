@@ -92,23 +92,23 @@ describe("prelude source", () => {
         objects: [],
       }),
     ).toContain("construct new() { super() }");
-    const click = { method: "button1_Click", arity: 0, sender: BUTTON };
+    const click = { method: "button1_Click", arity: 0 };
     expect(eventSource("f_1", click, { type: "Click" })).toBe(
-      'WrenchHost_.run_("f_1", "button1_Click", 0, {"type": "Click", "sender": {"__ref": ["Button", "h_1"]}})',
+      'WrenchHost_.run_("f_1", "button1_Click", 0, {"type": "Click"})',
     );
     expect(eventTuple("f_1", click, { type: "Click" })).toEqual([
       "f_1",
       "event",
       "button1_Click",
       0,
-      { type: "Click", sender: BUTTON },
+      { type: "Click" },
     ]);
     // F17: a drag event is a map the dispatcher turns into a DragEvent.
     const list: ObjectRef = { __ref: ["ListBox", "h_2"] };
     expect(
       eventSource(
         "f_1",
-        { method: "listBox1_Drop", arity: 1, sender: list },
+        { method: "listBox1_Drop", arity: 1 },
         {
           drag_: "drop",
           serial: 1,

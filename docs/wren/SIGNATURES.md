@@ -28,11 +28,13 @@ A window that loads once, shows (or shows as a dialog) and closes: build its con
 What a Form's Load event carries.
 
 - `arg` — `arg: any`. The form is loading: set it up here. It gets showDialog's argument.
+- `source` — `source: Form?`. The object the event happened to: the one whose handler or block it is.
 
 ## FormUnloadEvent (value, import "gui/form")
 
 What a Form's Unload event carries.
 
+- `source` — `source: Form?`. The object the event happened to: the one whose handler or block it is.
 
 ## Printer (service, import "gui/printer")
 
@@ -825,12 +827,60 @@ The semantic application window: the program-facing content root, plus the typed
 - `getPageSetup()` → `gui/toolkit.Window.getPageSetup` — `getPageSetup() → PageSetup`. The page prints from this window start from (pageSetup's).
 - `printContent(_)` → `gui/toolkit.Window.printContent` — `printContent(content: WidgetNode)`. Prints `content` without ever showing it — a report, a listing, pages composed only for paper — on this window's page setup. The window must be showing. It keeps the content until the next print.
 - `printContent(_,_)` → `gui/toolkit.Window.printContent` — `printContent(content: WidgetNode, options: {title: string?, orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}?)`. Prints `content` without ever showing it — a report, a listing, pages composed only for paper — on this window's page setup. The window must be showing. It keeps the content until the next print.
+- `popupMenu(_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
+- `popupMenu(_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu, x: num?)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
+- `popupMenu(_,_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu, x: num?, y: num?)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was.
 - `isActive()` → `gui/toolkit.Window.isActive` — `isActive() → bool`. Whether this is the window the user is working in.
 - `isMinimized()` → `gui/toolkit.Window.isMinimized` — `isMinimized() → bool`. Whether the window is minimized to the taskbar.
 - `setVisibility(_)` → `gui/toolkit.Window.setVisibility` — `setVisibility(visible: bool)`. Shows (true) or hides (false) the window, keeping it.
 - `setBodySize(_,_)` → `gui/toolkit.Window.setBodySize` — `setBodySize(width: num, height: num)`. Sizes the window so its content area is width × height pixels.
 - `onCloseRequest(_)` → `gui/toolkit.Window.onCloseRequest` — `onCloseRequest(fn: Fn(e))`. Takes over the close box: pressing it calls the handler instead of closing the window, which stays until the handler closes it (a form runs its Unload first). The latest handler wins. Set it before the window is shown.
+
+## Menu (class, import "gui/toolkit")
+
+A menu item — and, through its items, a menu: text, a check mark, a shortcut, a submenu. Click handlers run when the user picks it (or presses its shortcut). Build one in code and pop it up with a window's `popupMenu(menu)`.
+
+- `static new()` (Wren) — `new()`. A new item showing `text`. `Menu.new()` makes one to use as a separator or a menu that is only its items.
+- `static new(_)` (Wren) — `new(text: string?)`. A new item showing `text`. `Menu.new()` makes one to use as a separator or a menu that is only its items.
+- `toString` → `gui/toolkit.Menu.toString` — `toString: string (read-only)`. The item, as text: what it shows.
+- `text` (Wren) — `text: text`. Sets what the item shows.
+- `text=(_)` (Wren) — `text=(value: text)`. Sets what the item shows.
+- `checked` (Wren) — `checked: bool`. Shows or clears the item's check mark.
+- `checked=(_)` (Wren) — `checked=(value: bool)`. Shows or clears the item's check mark.
+- `enabled` (Wren) — `enabled: bool`. Lets the item be picked, or greys it out (its shortcut does nothing).
+- `enabled=(_)` (Wren) — `enabled=(value: bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
+- `visible` (Wren) — `visible: bool`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
+- `visible=(_)` (Wren) — `visible=(value: bool)`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
+- `shortcut` (Wren) — `shortcut: string?`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
+- `shortcut=(_)` (Wren) — `shortcut=(value: string?)`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
+- `tag` (Wren) — `tag: any`. Keeps any value with the item (a file's path on a Recent item).
+- `tag=(_)` (Wren) — `tag=(value: any)`. Keeps any value with the item (a file's path on a Recent item).
+- `separator` (Wren) — `separator: bool`. Makes the item a separator line (it has no text, check mark or items).
+- `separator=(_)` (Wren) — `separator=(value: bool)`. Makes the item a separator line (it has no text, check mark or items).
+- `text(_)` → `gui/toolkit.Menu.text` — `text(value: text)`. Sets what the item shows.
+- `getText()` → `gui/toolkit.Menu.getText` — `getText() → string`. What the item shows.
+- `checked(_)` → `gui/toolkit.Menu.checked` — `checked(value: bool)`. Shows or clears the item's check mark.
+- `isChecked()` → `gui/toolkit.Menu.isChecked` — `isChecked() → bool`. Whether the item shows a check mark.
+- `enabled(_)` → `gui/toolkit.Menu.enabled` — `enabled(value: bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
+- `isEnabled()` → `gui/toolkit.Menu.isEnabled` — `isEnabled() → bool`. Whether the item can be picked.
+- `visible(_)` → `gui/toolkit.Menu.visible` — `visible(value: bool)`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
+- `isVisible()` → `gui/toolkit.Menu.isVisible` — `isVisible() → bool`. Whether the item is in its menu.
+- `shortcut()` → `gui/toolkit.Menu.shortcut` — `shortcut()`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
+- `shortcut(_)` → `gui/toolkit.Menu.shortcut` — `shortcut(value: string?)`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
+- `getShortcut()` → `gui/toolkit.Menu.getShortcut` — `getShortcut() → string?`. The item's shortcut ("Ctrl+S"), or null.
+- `tag(_)` → `gui/toolkit.Menu.tag` — `tag(value: any)`. Keeps any value with the item (a file's path on a Recent item).
+- `getTag()` → `gui/toolkit.Menu.getTag` — `getTag() → any`. The value kept with the item.
+- `separator()` → `gui/toolkit.Menu.separator` — `separator()`. Makes the item a separator line (it has no text, check mark or items).
+- `separator(_)` → `gui/toolkit.Menu.separator` — `separator(on: bool?)`. Makes the item a separator line (it has no text, check mark or items).
+- `isSeparator()` → `gui/toolkit.Menu.isSeparator` — `isSeparator() → bool`. Whether the item is a separator line.
+- `items()` → `gui/toolkit.Menu.items` — `items() → List<Menu>`. The item's own items (its submenu), in order.
+- `add(_)` → `gui/toolkit.Menu.add` — `add(item: Menu)`. Puts `item` in this item's submenu — at the end, or at `index` — taking it from wherever it was.
+- `add(_,_)` → `gui/toolkit.Menu.add` — `add(item: Menu, index: num?)`. Puts `item` in this item's submenu — at the end, or at `index` — taking it from wherever it was.
+- `remove(_)` → `gui/toolkit.Menu.remove` — `remove(item: Menu)`. Takes `item` out of this item's submenu.
+- `clear()` → `gui/toolkit.Menu.clear` — `clear()`. Empties this item's submenu.
+- `click()` → `gui/toolkit.Menu.click` — `click()`. Picks the item from code: its Click handlers run.
+- `onClick(_)` → `gui/toolkit.Menu.onClick` — `onClick(fn: Fn(e))`. The item was picked, or its shortcut pressed.
 
 ## Label (class is Widget, import "gui/toolkit")
 
@@ -881,6 +931,7 @@ A double-clicked word and where the pointer was.
 - `word` — `word: string`. The word: letters, apostrophes and hyphens around the point.
 - `x` — `x: num`. Where the pointer was, in pixels from the left of the window.
 - `y` — `y: num`. Where the pointer was, in pixels from the top of the window.
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
 
 ## Length (value, import "gui/toolkit")
 
@@ -930,6 +981,7 @@ A click: where it happened (x, y), the widget's bounds, and the modifier keys he
 - `meta` — `meta: bool`. Whether Meta (Command) was held.
 - `alt` — `alt: bool`. Whether Alt (Option) was held.
 - `shift` — `shift: bool`. Whether Shift was held.
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
 - `preventDefault()` (Wren) — `preventDefault()`. Stops what the event does by default (a key's typing, a click's action). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 - `consume()` (Wren) — `consume()`. Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
@@ -945,6 +997,7 @@ A right-click: where it happened (x, y), the widget's bounds, and the modifier k
 - `bottom` — `bottom: num`. The bottom edge, in pixels.
 - `bounds` — `bounds: Rect`. The widget's rectangle when it happened.
 - `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
 
 ## KeyStrokeSample (value, import "gui/toolkit")
 
@@ -961,6 +1014,7 @@ One key stroke on this widget or a descendant, as values: which key, its legacy 
 - `ctrl` — `ctrl: bool`. Whether Control was held.
 - `alt` — `alt: bool`. Whether Alt (Option) was held.
 - `meta` — `meta: bool`. Whether Meta (Command) was held.
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
 
 ## KeySample (value, import "gui/toolkit")
 
@@ -977,6 +1031,7 @@ A key going down or up on a widget (or inside it), and what the handler asks of 
 - `ctrl` — `ctrl: bool`. Whether Control was held.
 - `alt` — `alt: bool`. Whether Alt (Option) was held.
 - `meta` — `meta: bool`. Whether Meta (Command) was held.
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
 - `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default (typing the character, a shortcut). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 - `consume()` (Wren) — `consume()`. Stops the key reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
@@ -992,6 +1047,7 @@ A mouse button going down or up, or the mouse moving, over a widget.
 - `ctrl` — `ctrl: bool`. Whether Control was held.
 - `alt` — `alt: bool`. Whether Alt (Option) was held.
 - `meta` — `meta: bool`. Whether Meta (Command) was held.
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
 - `preventDefault()` (Wren) — `preventDefault()`. Stops what the press does by default (the click it would make, the focus it would move). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 - `consume()` (Wren) — `consume()`. Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
@@ -1030,6 +1086,7 @@ A key stroke in a text field: the key, its code, and the modifier keys held.
 - `alt` — `alt: bool`. Whether Alt (Option) was held.
 - `ctrl` — `ctrl: bool`. Whether Control was held.
 - `meta` — `meta: bool`. Whether Meta (Command) was held.
+- `source` — `source: TextControl?`. The object the event happened to: the one whose handler or block it is.
 - `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default (typing the character, a shortcut). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 - `consume()` (Wren) — `consume()`. Stops the key reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
@@ -1054,28 +1111,33 @@ The page a window's prints start from (`Window.pageSetup`).
 What a Slider's Input event carries.
 
 - `value` — `value: num`. The user moved the thumb: the new value.
+- `source` — `source: Slider?`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetLinkEvent (value, import "gui/toolkit")
 
 What a Widget's Link event carries.
 
 - `href` — `href: string`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetFocusEvent (value, import "gui/toolkit")
 
 What a Widget's Focus event carries.
 
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetBlurEvent (value, import "gui/toolkit")
 
 What a Widget's Blur event carries.
 
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetFocusChangeEvent (value, import "gui/toolkit")
 
 What a Widget's FocusChange event carries.
 
 - `focused` — `focused: bool`. Focus entering (true) or leaving (false) this widget or a descendant.
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetHoverChangeEvent (value, import "gui/toolkit")
 
@@ -1083,6 +1145,7 @@ What a Widget's HoverChange event carries.
 
 - `hovered` — `hovered: bool`. Report entry and exit without exposing the renderer's native event.
 - `sample` — `sample: HoverSample`. Report entry and exit without exposing the renderer's native event.
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetWheelEvent (value, import "gui/toolkit")
 
@@ -1097,6 +1160,7 @@ What a Widget's Wheel event carries.
 - `clientY` — `clientY: num`. Where the pointer was, in pixels from the top of the window.
 - `bounds` — `bounds: Rect`. The widget's rectangle when it happened.
 - `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetResizeEvent (value, import "gui/toolkit")
 
@@ -1106,127 +1170,155 @@ What a Widget's Resize event carries.
 - `id` — `id: num`. The widget's id.
 - `width` — `width: num`. The width, in pixels.
 - `height` — `height: num`. The height, in pixels.
+- `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
 
 ## CheckControlChangeEvent (value, import "gui/toolkit")
 
 What a CheckControl's Change event carries.
 
 - `checked` — `checked: bool`. The user turned it on or off.
+- `source` — `source: CheckControl?`. The object the event happened to: the one whose handler or block it is.
 
 ## TextControlValueEvent (value, import "gui/toolkit")
 
 What a TextControl's Value event carries.
 
 - `value` — `value: string`. The text changed (as the user types): the new text.
+- `source` — `source: TextControl?`. The object the event happened to: the one whose handler or block it is.
 
 ## TextControlInputEvent (value, import "gui/toolkit")
 
 What a TextControl's Input event carries.
 
 - `value` — `value: string`. The user typed or deleted something: the new text.
+- `source` — `source: TextControl?`. The object the event happened to: the one whose handler or block it is.
 
 ## TextControlEnterEvent (value, import "gui/toolkit")
 
 What a TextControl's Enter event carries.
 
 - `value` — `value: string`. The user pressed Enter: the text.
+- `source` — `source: TextControl?`. The object the event happened to: the one whose handler or block it is.
 
 ## TextControlEscapeEvent (value, import "gui/toolkit")
 
 What a TextControl's Escape event carries.
 
+- `source` — `source: TextControl?`. The object the event happened to: the one whose handler or block it is.
 
 ## TextControlCommitEvent (value, import "gui/toolkit")
 
 What a TextControl's Commit event carries.
 
 - `value` — `value: string`. Commit a native editing gesture (`change`), distinct from live input.
+- `source` — `source: TextControl?`. The object the event happened to: the one whose handler or block it is.
 
 ## TextControlBlurValueEvent (value, import "gui/toolkit")
 
 What a TextControl's BlurValue event carries.
 
 - `value` — `value: string`. The field lost the focus: its text.
+- `source` — `source: TextControl?`. The object the event happened to: the one whose handler or block it is.
 
 ## ImageLoadEvent (value, import "gui/toolkit")
 
 What a Image's Load event carries.
 
+- `source` — `source: Image?`. The object the event happened to: the one whose handler or block it is.
 
 ## ImageErrorEvent (value, import "gui/toolkit")
 
 What a Image's Error event carries.
 
+- `source` — `source: Image?`. The object the event happened to: the one whose handler or block it is.
 
 ## ComboBoxChangeEvent (value, import "gui/toolkit")
 
 What a ComboBox's Change event carries.
 
 - `selectedIndex` — `selectedIndex: num?`. The user picked an option: its index (null when the pick cleared it).
+- `source` — `source: ComboBox?`. The object the event happened to: the one whose handler or block it is.
 
 ## FileListChangeEvent (value, import "gui/toolkit")
 
 What a FileList's Change event carries.
 
 - `value` — `value: string?`. The user picked a file: its name (null when the pick cleared it).
+- `source` — `source: FileList?`. The object the event happened to: the one whose handler or block it is.
 
 ## FileListItemDoubleClickEvent (value, import "gui/toolkit")
 
 What a FileList's ItemDoubleClick event carries.
 
 - `value` — `value: string`. The user double-clicked a file: its name.
+- `source` — `source: FileList?`. The object the event happened to: the one whose handler or block it is.
 
 ## FileListLoadEvent (value, import "gui/toolkit")
 
 What a FileList's Load event carries.
 
 - `files` — `files: List<string>`. The folder was read: the names of the files now listed.
+- `source` — `source: FileList?`. The object the event happened to: the one whose handler or block it is.
 
 ## FolderListChangeEvent (value, import "gui/toolkit")
 
 What a FolderList's Change event carries.
 
 - `folder` — `folder: string`. The user opened a folder (double-clicked its row): the open folder now.
+- `source` — `source: FolderList?`. The object the event happened to: the one whose handler or block it is.
 
 ## ListBoxItemDoubleClickEvent (value, import "gui/toolkit")
 
 What a ListBox's ItemDoubleClick event carries.
 
 - `index` — `index: num`. The user double-clicked an option: its index.
+- `source` — `source: ListBox?`. The object the event happened to: the one whose handler or block it is.
 
 ## ListBoxChangeEvent (value, import "gui/toolkit")
 
 What a ListBox's Change event carries.
 
 - `selectedIndex` — `selectedIndex: num?`. The user picked an option: its index (null when the pick cleared it).
+- `source` — `source: ListBox?`. The object the event happened to: the one whose handler or block it is.
 
 ## PictureBoxPaintEvent (value, import "gui/toolkit")
 
 What a PictureBox's Paint event carries.
 
+- `source` — `source: PictureBox?`. The object the event happened to: the one whose handler or block it is.
 
 ## SelectListChangeEvent (value, import "gui/toolkit")
 
 What a SelectList's Change event carries.
 
 - `id` — `id: string | num`. The user picked a row (a click, or a navigation key): its id.
+- `source` — `source: SelectList?`. The object the event happened to: the one whose handler or block it is.
 
 ## SelectListItemDoubleClickEvent (value, import "gui/toolkit")
 
 What a SelectList's ItemDoubleClick event carries.
 
 - `id` — `id: string | num`. The user double-clicked a row: its id (reported from the same click as `onChange`, so a refresh the change causes cannot lose it).
+- `source` — `source: SelectList?`. The object the event happened to: the one whose handler or block it is.
 
 ## SelectChangeEvent (value, import "gui/toolkit")
 
 What a Select's Change event carries.
 
 - `value` — `value: string`. The user picked an option: its value.
+- `source` — `source: Select?`. The object the event happened to: the one whose handler or block it is.
 
 ## WindowCloseRequestEvent (value, import "gui/toolkit")
 
 What a Window's CloseRequest event carries.
 
+- `source` — `source: Window?`. The object the event happened to: the one whose handler or block it is.
+
+## MenuClickEvent (value, import "gui/toolkit")
+
+What a Menu's Click event carries.
+
+- `source` — `source: Menu?`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetNode (class, import "gui/widget-kernel")
 
@@ -1804,10 +1896,11 @@ A subscription `Bus.on` or `Bus.onAny` made: cancel it to stop listening.
 
 ## Event (value)
 
-What a menu item's Click handler and on<Event> block receive (e.sender is the item), and what a DragEvent is. A control's and a form's events are their widget's samples instead (a PressSample, a KeySample …).
+What a DragEvent is: e.source (the control or form) and e.type. Every other event is its toolkit object's sample instead (a PressSample, a KeySample, a MenuClickEvent …), whose e.source is that object too.
 
-- `sender` — `sender: Widget | Form | Menu`. The control, form or menu item the event happened to.
+- `sender` — `sender: Widget | Form`. The control or form the event happened to.
 - `type` — `type: string`. The event's name: "Click", "KeyDown", "MouseMove" …
+- `source` (Wren) — `source: Widget | Form (read-only)`. The control or form the event happened to (every event's e.source).
 - `defaultPrevented` (Wren) — `defaultPrevented: bool (read-only)`. Whether preventDefault() was called.
 - `toString` (Wren) — `toString: string (read-only)`. The event and its sender, as text.
 - `preventDefault()` (Wren) — `preventDefault()`. KeyDown: the key's default does not happen — the character is not typed, Enter does not press the Default button, a menu shortcut does not run. MouseDown: the click this press makes does not run. Other events have no default.
@@ -1823,32 +1916,6 @@ The one event object every drag and drop handler receives — an Event (sender, 
 - `data` (Wren) — `data: any`. What the drag carries: the dragged control, unless DragStart set something else (any value). For files from Filer, their paths.
 - `data=(_)` (Wren) — `data=(value: any)`. What the drag carries: the dragged control, unless DragStart set something else (any value). For files from Filer, their paths.
 - `dropped` (Wren) — `dropped: bool (read-only)`. DragEnd: whether a Drop handler took the drag.
-- `target` (Wren) — `target: (Widget | Form | Menu)? (read-only)`. DragEnd: the control or form it was dropped on (null when nothing took it).
+- `target` (Wren) — `target: (Widget | Form)? (read-only)`. DragEnd: the control or form it was dropped on (null when nothing took it).
 - `accept()` (Wren) — `accept()`. DragOver: take the drop here (the outline lights up). A target with a DragOver handler takes nothing it does not accept; one with none takes whatever AllowDrop lets in.
 - `preventDefault()` (Wren) — `preventDefault()`. DragStart: do not drag after all. DragOver: the same as accept(), as in a browser.
-
-## Menu (class)
-
-A menu item: one from the Menu Editor (a variable by its name, like a control), or one made in code with Menu.new(text) — Menu.new(text) {|e| … } handles its Click. Add made items to a submenu, or pass them to popup.
-
-- `static new(_)` (Wren) — `new(text: text)`. A new item made in code (Menu.new("Open") {|e| … } handles its Click).
-- `static new(_,_)` (Wren) — `new(text: text, fn: Fn(e)?)`. A new item made in code (Menu.new("Open") {|e| … } handles its Click).
-- `name` (Wren) — `name: string? (read-only)`. The item's name (null if made in code).
-- `text` → `menu.text` — `text: text`. What the menu shows.
-- `text=(_)` → `menu.text=` — `text=(value: text)`. What the menu shows.
-- `checked` → `menu.checked` — `checked: bool`. Whether the item shows a check mark.
-- `checked=(_)` → `menu.checked=` — `checked=(value: bool)`. Whether the item shows a check mark.
-- `enabled` → `menu.enabled` — `enabled: bool`. Whether the item can be clicked (a disabled item is greyed, its shortcut ignored).
-- `enabled=(_)` → `menu.enabled=` — `enabled=(value: bool)`. Whether the item can be clicked (a disabled item is greyed, its shortcut ignored).
-- `visible` → `menu.visible` — `visible: bool`. Whether the item is in the menu. popup still shows a hidden item's own items.
-- `visible=(_)` → `menu.visible=` — `visible=(value: bool)`. Whether the item is in the menu. popup still shows a hidden item's own items.
-- `shortcut` → `menu.shortcut` — `shortcut: string?`. The key that clicks it while the form is focused: "Ctrl+S", "F5"; null for none.
-- `shortcut=(_)` → `menu.shortcut=` — `shortcut=(value: string?)`. The key that clicks it while the form is focused: "Ctrl+S", "F5"; null for none.
-- `tag` (Wren) — `tag: any`. Any value your code keeps with the item; it starts as the Menu Editor's text.
-- `tag=(_)` (Wren) — `tag=(value: any)`. Any value your code keeps with the item; it starts as the Menu Editor's text.
-- `items` → `menu.items` — `items: List<Menu> (read-only)`. The item's own items (its submenu), as a List of Menus.
-- `add(_)` → `menu.add` — `add(item: Menu) → Menu`. Adds a Menu to this item's submenu — at the end, or at index — and returns it.
-- `add(_,_)` → `menu.add` — `add(item: Menu, index: int?) → Menu`. Adds a Menu to this item's submenu — at the end, or at index — and returns it.
-- `remove(_)` → `menu.remove` — `remove(item: Menu)`. Takes a Menu out of this item's submenu.
-- `clear()` → `menu.clear` — `clear()`. Empties this item's submenu.
-- `onClick(_)` (Wren) — `onClick(fn: Fn(e))`. The user picked the item (or pressed its shortcut). e.sender is the item, so one handler can serve several. Item.onClick {|e| … } runs after the item's named handler, if it has one; null takes it off.

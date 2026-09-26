@@ -737,6 +737,7 @@ export function createRootlessCompositor(
         return;
       }
       onWindowClose(win, () => {
+        const internallyClosing = st.dead;
         st.dead = true;
         st.unwire?.();
         st.unwire = null;
@@ -744,6 +745,12 @@ export function createRootlessCompositor(
         st.canvas = null;
         st.image = null;
         if (strip === st) strip = null;
+        // The strip is the group lead. Closing it destroys the whole host
+        // window group, but TOPIC_BEFORE_CLOSE is emitted only for this lead,
+        // not for every subordinate mirror. Stop the compositor and retire
+        // all mirror references synchronously before the next rAF can touch
+        // widgets that destroyWindowGroup is removing.
+        if (!internallyClosing) teardown(false);
       });
       st.window?.appearance({ clientDecorated: true, independentStack: true });
       // Same click-to-raise policy as content windows (see mountView).
@@ -773,6 +780,9 @@ export function createRootlessCompositor(
     if (!strip) return;
     strip.dead = true;
     strip.unwire?.();
+    // Screen-size changes remount the strip; normal compositor disposal
+    // closes it too. `dead` lets the close callback distinguish both from a
+    // user/taskbar group close.
     if (strip.window) closeWindow(strip.window);
     strip = null;
   }
@@ -1149,6 +1159,30 @@ export function createRootlessCompositor(
     }
   }
 
+  function teardown(closeHostWindows: boolean): void {
+    if (disposed) return;
+    disposed = true;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    if (mountCatchupTimer) clearTimeout(mountCatchupTimer);
+    mountCatchupTimer = 0;
+    mountCatchupUntil = 0;
+    disposeResize?.();
+    disposeResize = null;
+    disposeKeys?.();
+    disposeKeys = null;
+    clearTimeout(resizeTimer);
+    dropOverlay();
+    if (closeHostWindows) {
+      dropStrip();
+      for (const view of Array.from(views.values())) destroyView(view);
+      return;
+    }
+    // The host group is already closing these windows. Null retained widget
+    // references without recursively asking the window manager to close them.
+    for (const view of Array.from(views.values())) retireClosedView(view);
+  }
+
   return {
     start() {
       if (!raf && !disposed) raf = requestAnimationFrame(tick);
@@ -1183,20 +1217,7 @@ export function createRootlessCompositor(
       }
     },
     dispose() {
-      disposed = true;
-      if (raf) cancelAnimationFrame(raf);
-      raf = 0;
-      if (mountCatchupTimer) clearTimeout(mountCatchupTimer);
-      mountCatchupTimer = 0;
-      mountCatchupUntil = 0;
-      disposeResize?.();
-      disposeResize = null;
-      disposeKeys?.();
-      disposeKeys = null;
-      clearTimeout(resizeTimer);
-      dropOverlay();
-      dropStrip();
-      for (const view of Array.from(views.values())) destroyView(view);
+      teardown(true);
     },
   };
 }

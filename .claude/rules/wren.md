@@ -79,7 +79,7 @@ lookup, and never hand-builds a completion list.
   - `classes()` — the runtime's object model as `LangClass`es (Wrench's
     Form/Button/Event; Slide's Card/Button). Give each `help: { wrenClass,
     objectModel }` so Open in Help lands in your model's page, `superclass`
-    for inheritance (`KeyEvent is Event`), and `returns` on members whose
+    for inheritance (`DragEvent is Event`), and `returns` on members whose
     class is known (a `text` property → `String`) so chains keep typing. A
     member with no `definition` goes to the class's generated declaration.
   - `classMembers(className)` — members the runtime adds to a USER class.
@@ -91,7 +91,7 @@ lookup, and never hand-builds a completion list.
     to its members, exactly as inside a class body.
   - `handlers(unit)` — methods the runtime calls by name (`Names_DblClick`,
     a Slide `mouseUp`), with `paramTypes` so a declared handler's
-    parameters are typed (`e` in `Text1_KeyDown(e)` is a KeyEvent).
+    parameters are typed (`e` in `text1_KeyDown(e)` is a KeySample).
 - **Definitions** are a union: `source` (a unit, line, col), `declaration`
   (a class with no user source — open `service.declaration(className)`, a
   read-only "metadata as source" Wren text with doc comments, whose unit id

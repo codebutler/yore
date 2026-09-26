@@ -172,7 +172,7 @@ export class FormParseError extends Error {
 }
 
 export function defaultCode(formName: string): string {
-  return `class ${formName} is Form {\n}\n`;
+  return `import "gui/form" for Form\n\nclass ${formName} is Form {\n}\n`;
 }
 
 export function blankForm(): FormDoc {
@@ -261,12 +261,13 @@ const NO_NAMES: ReadonlySet<string> = new Set();
 const NOWHERE: ReadonlyMap<string, string> = new Map();
 
 /** Names code already uses at run time: the prelude's classes (every control
- *  type's plain name, `Form`, `Control`, `Event`, the dialogs), and the Wren core
- *  and stdlib classes. A control or form named one of these would
+ *  type's plain name, `Control`, `Event`, the dialogs), `Form` (every form's
+ *  code imports it), and the Wren core and stdlib classes. A control or form named one of these would
  *  collide with that declaration when the form runs. */
 export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   ...CONTROL_TYPES.map((t) => t.label),
   ...PRELUDE_CLASS_NAMES,
+  "Form",
   "FormObject",
   "WrenchHost_",
   // Wren core

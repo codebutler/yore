@@ -1732,37 +1732,13 @@ A subscription `Bus.on` or `Bus.onAny` made: cancel it to stop listening.
 
 ## Event (value)
 
-What every event handler and on<Event> closure receives: button1_Click(e), digitClick(e) { display.text = display.text + e.sender.text }, text1.onKeyDown {|e| … }. Key events are a KeyEvent, mouse events a MouseEvent, drags a DragEvent — each is an Event. A handler that declares no parameter just ignores it.
+What a menu item's Click handler and on<Event> block receive (e.sender is the item), and what a DragEvent is. A control's and a form's events are their widget's samples instead (a PressSample, a KeySample …).
 
 - `sender` — `sender: Widget | Form | Menu`. The control, form or menu item the event happened to.
 - `type` — `type: string`. The event's name: "Click", "KeyDown", "MouseMove" …
 - `defaultPrevented` (Wren) — `defaultPrevented: bool (read-only)`. Whether preventDefault() was called.
 - `toString` (Wren) — `toString: string (read-only)`. The event and its sender, as text.
 - `preventDefault()` (Wren) — `preventDefault()`. KeyDown: the key's default does not happen — the character is not typed, Enter does not press the Default button, a menu shortcut does not run. MouseDown: the click this press makes does not run. Other events have no default.
-
-## KeyEvent (value is Event)
-
-What KeyDown and KeyUp handlers receive — an Event with the key: if (e.ctrl && e.key == "s") { e.preventDefault() … }. The caret keys (arrows, Home, End, Tab) and the clipboard chords are the browser's and cannot be stopped.
-
-- `key` — `key: string`. The key as the browser names it: "a", "A", "7", " " (Space), "Enter", "Escape", "Backspace", "ArrowUp", "F5".
-- `repeat` — `repeat: bool`. Whether the key is held down and repeating.
-- `ctrl` — `ctrl: bool`. Whether Ctrl was held.
-- `shift` — `shift: bool`. Whether Shift was held.
-- `alt` — `alt: bool`. Whether Alt (Option) was held.
-- `meta` — `meta: bool`. Whether ⌘ (or the Windows key) was held.
-
-## MouseEvent (value is Event)
-
-What MouseDown, MouseUp and MouseMove handlers receive — an Event with the pointer: e.button, e.x, e.y.
-
-- `button` — `button: ("left" | "right" | "middle")?`. MouseDown/MouseUp: "left", "right" or "middle" (null for MouseMove).
-- `buttons` — `buttons: List<"left" | "right" | "middle">`. The buttons held, as a List ("left", "right", "middle").
-- `x` — `x: num`. Pixels from the sender's left edge.
-- `y` — `y: num`. Pixels from the sender's top edge.
-- `ctrl` — `ctrl: bool`. Whether Ctrl was held.
-- `shift` — `shift: bool`. Whether Shift was held.
-- `alt` — `alt: bool`. Whether Alt (Option) was held.
-- `meta` — `meta: bool`. Whether ⌘ (or the Windows key) was held.
 
 ## DragEvent (value is Event)
 
@@ -1778,51 +1754,6 @@ The one event object every drag and drop handler receives — an Event (sender, 
 - `target` (Wren) — `target: (Widget | Form | Menu)? (read-only)`. DragEnd: the control or form it was dropped on (null when nothing took it).
 - `accept()` (Wren) — `accept()`. DragOver: take the drop here (the outline lights up). A target with a DragOver handler takes nothing it does not accept; one with none takes whatever AllowDrop lets in.
 - `preventDefault()` (Wren) — `preventDefault()`. DragStart: do not drag after all. DragOver: the same as accept(), as in a browser.
-
-## Form (class)
-
-The base of your form's class (`class Form1 is Form`). Inside it, `this` is the form (or just its members: text, width); another form is Forms.<Name>. Its handlers are named Form_Load, Form_Click, …
-
-- `name` → `form.name` — `name: string (read-only)`. The form's class name.
-- `text` → `form.text` — `text: text`. The window's title.
-- `text=(_)` → `form.text=` — `text=(value: text)`. The window's title.
-- `width` → `form.width` — `width: num`. Client width, in pixels.
-- `width=(_)` → `form.width=` — `width=(value: num)`. Client width, in pixels.
-- `height` → `form.height` — `height: num`. Client height, in pixels.
-- `height=(_)` → `form.height=` — `height=(value: num)`. Client height, in pixels.
-- `backColor` → `form.backColor` — `backColor: Color?`. Background colour.
-- `backColor=(_)` → `form.backColor=` — `backColor=(value: Color?)`. Background colour.
-- `visible` (Wren) — `visible: bool`. Whether the form's window is showing. Setting it shows or hides the form.
-- `visible=(_)` (Wren) — `visible=(value: bool)`. Whether the form's window is showing. Setting it shows or hides the form.
-- `allowDrop` → `form.allowDrop` — `allowDrop: bool`. Whether things can be dropped on the form: dragged controls and files from Filer (Form_Drop).
-- `allowDrop=(_)` → `form.allowDrop=` — `allowDrop=(value: bool)`. Whether things can be dropped on the form: dragged controls and files from Filer (Form_Drop).
-- `controls` → `form.controls` — `controls: List<Widget> (read-only)`. Every control on the form, in Tab order (run-time ones included), as a List.
-- `show()` (Wren) — `show()`. Shows the form, loading it first (Form_Load runs). The code after it runs at once.
-- `showDialog()` (Wren) — `showDialog() → any`. Loads the form fresh and shows it as a dialog: the code after it waits, and the program's other windows with it, until the dialog closes. Returns what the dialog passed to close(result) — null when the user closed its window. showDialog(arg) hands arg to the dialog's Form_Load(arg): var contact = Forms.Card.showDialog(blank).
-- `showDialog(_)` (Wren) — `showDialog(arg: any?) → any`. Loads the form fresh and shows it as a dialog: the code after it waits, and the program's other windows with it, until the dialog closes. Returns what the dialog passed to close(result) — null when the user closed its window. showDialog(arg) hands arg to the dialog's Form_Load(arg): var contact = Forms.Card.showDialog(blank).
-- `hide()` (Wren) — `hide()`. Hides the form. It stays loaded: its controls keep their values. (A dialog ends with close(result) instead.)
-- `load()` (Wren) — `load()`. Loads the form without showing it (Form_Load runs once).
-- `close()` (Wren) — `close()`. Unloads the form: Form_Unload runs, then its window closes. When no form is left loaded the program ends. A dialog's showDialog returns result: close({"name": NameText.text}) (null when none is given).
-- `close(_)` (Wren) — `close(result: any?)`. Unloads the form: Form_Unload runs, then its window closes. When no form is left loaded the program ends. A dialog's showDialog returns result: close({"name": NameText.text}) (null when none is given).
-- `add(_)` (Wren) — `add(control: Widget) → Widget`. Puts a control made at run time (Button.new()) on the form at its left and top — or, given a container (a GroupBox, PictureBox, Row or Column on the form), inside it. A control on another form moves here.
-- `add(_,_)` (Wren) — `add(control: Widget, container: Widget?) → Widget`. Puts a control made at run time (Button.new()) on the form at its left and top — or, given a container (a GroupBox, PictureBox, Row or Column on the form), inside it. A control on another form moves here.
-- `remove(_)` (Wren) — `remove(control: Widget)`. Takes a control off the form. It keeps its properties and blocks and can be added again.
-- `group(_)` → `form.group` — `group(name: text) → List<Widget>`. Every control on the form whose Group is name, in Tab order, as a List: for (key in this.group("digits")) …
-- `printForm()` → `form.printForm` — `printForm()`. Prints the form's client area as it looks now — typed text, moved controls and all — using Print Setup's page.
-- `popup(_)` → `form.popup` — `popup(menu: Menu | List<Menu>)`. Pops up a menu — a Menu (its items) or a List of Menus — at the mouse, or at x, y in the form's client area (pixels). A click runs the item's Click as the next event; popup itself returns at once.
-- `popup(_,_)` → `form.popup` — `popup(menu: Menu | List<Menu>, x: num?)`. Pops up a menu — a Menu (its items) or a List of Menus — at the mouse, or at x, y in the form's client area (pixels). A click runs the item's Click as the next event; popup itself returns at once.
-- `popup(_,_,_)` → `form.popup` — `popup(menu: Menu | List<Menu>, x: num?, y: num?)`. Pops up a menu — a Menu (its items) or a List of Menus — at the mouse, or at x, y in the form's client area (pixels). A click runs the item's Click as the next event; popup itself returns at once.
-- `onUnload(_)` (Wren) — `onUnload(fn: Fn(e))`. The form is closing (close(), or the user closed its window).
-- `onResize(_)` (Wren) — `onResize(fn: Fn(e))`. The form's client area changed size: when it first shows, when the user resizes its window, or when code sets Width/Height. Anchored controls have already moved.
-- `onClick(_)` (Wren) — `onClick(fn: Fn(e))`. The user clicked the form (not a control).
-- `onDblClick(_)` (Wren) — `onDblClick(fn: Fn(e))`. The user double-clicked the form.
-- `onKeyDown(_)` (Wren) — `onKeyDown(fn: Fn(e))`. A key went down anywhere in the form's window (after the focused control heard it): e.key, e.ctrl … A shortcut: if (e.ctrl && e.key == "s") { e.preventDefault() … }.
-- `onKeyUp(_)` (Wren) — `onKeyUp(fn: Fn(e))`. A key came up anywhere in the form's window.
-- `onMouseDown(_)` (Wren) — `onMouseDown(fn: Fn(e))`. A mouse button went down over the form: e.button, e.x, e.y.
-- `onMouseUp(_)` (Wren) — `onMouseUp(fn: Fn(e))`. A mouse button came up over the form.
-- `onMouseMove(_)` (Wren) — `onMouseMove(fn: Fn(e))`. The pointer moved over the form: e.x, e.y, e.buttons.
-- `onDragOver(_)` (Wren) — `onDragOver(fn: Fn(e))`. A drag is over the form (AllowDrop). e.state is "enter", "over" or "leave"; call e.accept() to take the drop here.
-- `onDrop(_)` (Wren) — `onDrop(fn: Fn(e))`. Something was dropped on the form (AllowDrop): e.data is what the drag carried (the dragged control, unless its DragStart set other data), or e.paths the files from Filer; e.x and e.y say where.
 
 ## Menu (class)
 

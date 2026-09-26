@@ -25,8 +25,6 @@ test("the prelude's classes are reserved names", () => {
   for (const name of PRELUDE_CLASS_NAMES) expect(RESERVED_NAMES.has(name)).toBe(true);
   expect(libraryClasses().map((c) => c.name)).toEqual([
     "Event",
-    "KeyEvent",
-    "MouseEvent",
     "Program",
     "Printer",
     "PrintDocument",

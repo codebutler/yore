@@ -156,7 +156,6 @@ export interface RunView {
   /** bringToFront (0: in front of every control) / sendToBack (1: behind them all). */
   setZ(id: string, position: 0 | 1): void;
   setFormSize(width: number, height: number): void;
-  setFormBackColor(color: string | null): void;
   /** this.printForm(): the client area as it looks now. */
   printForm(options: PrintOptions): void;
   /** Printer.endDoc(): print a finished Printer document. */
@@ -249,7 +248,8 @@ export function buildRunView(doc: FormDoc): RunView {
     .z(0)
     .tabIndex(-1)
     .focusStyle((style) => style.outline(transparentColor(), 0));
-  form.bg(formPaint(doc.form.backColor));
+  // The form's BackColor is its window's background (the Form's own, which
+  // code sets with `this.background = …`): the form box is transparent.
   /** Each placed control's widget. */
   const hosts = new Map<string, Widget>();
   const controls = new Map<string, RunControl>();
@@ -519,7 +519,7 @@ export function buildRunView(doc: FormDoc): RunView {
         if (window !== next) return;
         for (const fn of keys) if (fn(sample)) return { type: "consume" };
       });
-      next.flexCol().fill().bg(bgWindow()).color(fg()).child(content);
+      next.flexCol().fill().bg(formPaint(doc.form.backColor)).color(fg()).child(content);
     },
     detach() {
       window?.remove(content);
@@ -691,9 +691,6 @@ export function buildRunView(doc: FormDoc): RunView {
     setFormSize(width, height) {
       form.w(width).h(height);
       window?.setBodySize(width, height);
-    },
-    setFormBackColor(color) {
-      form.bg(formPaint(color));
     },
     printForm(options) {
       sheet.print(options);

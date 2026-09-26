@@ -43,6 +43,7 @@ forms:
           text: Say Hello
     menus: []
     code: |
+      import "gui/form" for Form
       import "system/dialog" for Dialog
 
       class Form1 is Form {

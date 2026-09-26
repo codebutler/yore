@@ -3,7 +3,7 @@
 // that do not need them: turning one interpret's error records into what
 // Output and the editor show, and the key and mouse events' data.
 
-import type { KeyEventData, MouseButtonName, MouseEventData } from "./prelude.ts";
+import type { MouseButtonName, MouseEventData } from "./prelude.ts";
 import {
   WREN_ERROR_COMPILE,
   WREN_ERROR_RUNTIME,
@@ -63,20 +63,6 @@ export interface KeySample {
   readonly meta: boolean;
 }
 
-/** A key stroke as the Event reads it (`e.key` is the DOM key string). */
-export function keyData(sample: KeySample, serial?: number): KeyEventData {
-  return {
-    type: sample.kind === "down" ? "KeyDown" : "KeyUp",
-    key: sample.key,
-    repeat: sample.repeat,
-    ctrl: sample.ctrl,
-    shift: sample.shift,
-    alt: sample.alt,
-    meta: sample.meta,
-    ...(serial !== undefined ? { serial } : {}),
-  };
-}
-
 const BUTTON_NAMES: readonly MouseButtonName[] = ["left", "right", "middle"];
 
 /** The DOM's `button` (0 left, 1 middle, 2 right) as a name. */
@@ -101,8 +87,8 @@ export interface PointerSample {
   readonly meta: boolean;
 }
 
-/** A pointer report as the Event reads it. A press or release names the
- *  button that changed; a move names none (`buttons` lists those held). */
+/** A pointer report as a MouseSample's fields. A press or release names
+ *  the button that changed; a move names none (`buttons` lists those held). */
 export function mouseData(sample: PointerSample, serial?: number): MouseEventData {
   return {
     type: sample.phase === "down" ? "MouseDown" : sample.phase === "up" ? "MouseUp" : "MouseMove",

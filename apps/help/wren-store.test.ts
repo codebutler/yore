@@ -40,8 +40,10 @@ describe("Wren section", () => {
     // A scriptable app's class is on the App Classes page.
     expect(wren.classTopic("Calc")).toBe("wren:app-classes");
     // An object model's class, read in that model or found without one.
-    expect(wren.classTopic("Form", "wrench")).toBe("wren:model:wrench:Form");
-    expect(wren.classTopic("Form")).toBe("wren:model:wrench:Form");
+    expect(wren.classTopic("Button", "wrench")).toBe("wren:model:wrench:Button");
+    expect(wren.classTopic("Button")).toBe("wren:model:wrench:Button");
+    // A Wrench form is the toolkit's Form (gui/form): the Reference's page.
+    expect(wren.classTopic("Form", "wrench")).toBeNull();
     // Implementation classes and unknown names have no page.
     expect(wren.classTopic("JSONParser")).toBeNull();
     expect(wren.classTopic("Nope")).toBeNull();
@@ -62,24 +64,9 @@ describe("Wren section", () => {
     expect(kids("grp:wren:guide").length).toBe(WREN_GUIDE.length);
     expect(kids("grp:wren:core").map((c) => c.label)).toContain("Fiber");
     const wrench = kids("grp:wren:model:wrench");
-    expect(wrench.map((c) => c.label)).toEqual([
-      "Overview",
-      "Form",
-      "Controls",
-      "Menus",
-      "Library",
-    ]);
+    expect(wrench.map((c) => c.label)).toEqual(["Overview", "Controls", "Menus", "Library"]);
     const library = wrench.find((c) => c.label === "Library")!.children!.map((c) => c.label);
-    for (const cls of [
-      "Printer",
-      "PrintDocument",
-      "Program",
-      "Screen",
-      "Event",
-      "KeyEvent",
-      "MouseEvent",
-      "DragEvent",
-    ])
+    for (const cls of ["Printer", "PrintDocument", "Program", "Screen", "Event", "DragEvent"])
       expect(library).toContain(cls);
   });
 
@@ -112,10 +99,6 @@ describe("Wren section", () => {
     expect(button).toContain("`button1_MouseDown(e)`");
     expect(button).toContain("| `Button.new()` |");
     expect(button).toContain("| Property | Description |");
-    const key = await load("wren:model:wrench:KeyEvent");
-    expect(key).toContain("`key`");
-    const form = await load("wren:model:wrench:Form");
-    expect(form).toContain("`Form_Load()`");
     const printer = await load("wren:model:wrench:Printer");
     expect(printer).toContain("`Printer.print(doc, options)`");
   });

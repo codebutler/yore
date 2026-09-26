@@ -76,7 +76,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("form → a method in the same file", () => {
     const c = cell(svc, p, "f_book", "    refresh_()", "refresh_");
-    expect(c.definition).toEqual({ kind: "source", unit: "f_book", line: 10, col: 3 });
+    expect(c.definition).toEqual({ kind: "source", unit: "f_book", line: 11, col: 3 });
     expect(c.hover?.text).toBe("Book.refresh_()");
     expect(c.hover?.detail).toContain("The list shows every contact's name");
   });
@@ -94,7 +94,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("form → another form, its methods, and the Form it inherits", () => {
     const card = cell(svc, p, "f_book", 'Forms.Card.showDialog({"contact": b', "Forms.Card");
-    expect(card.definition).toEqual({ kind: "source", unit: "f_card", line: 3, col: 7 });
+    expect(card.definition).toEqual({ kind: "source", unit: "f_card", line: 4, col: 7 });
     expect(card.members).toEqual(
       expect.arrayContaining(["okButton_Click", "showDialog", "close", "text"]),
     );
@@ -110,7 +110,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       className: "Form",
       member: "showDialog",
     });
-    expect(show.hover?.help).toEqual({ wrenClass: "Form", objectModel: "wrench" });
+    expect(show.hover?.help).toEqual({ wrenClass: "Form" });
   });
 
   test("a control is a member of its form (M2): its designer, typed by its class", () => {
@@ -151,27 +151,28 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   });
 
   test("this is the form; a handler and a Form member are found through it", () => {
-    const self = cell(svc, p, "f_card", "this.text = arg", "this");
+    const self = cell(svc, p, "f_card", "this.title = arg", "this");
     expect(self.hover?.text).toBe("this: Card");
     expect(self.members).toEqual(
-      expect.arrayContaining(["Form_Load", "close", "text", "showDialog"]),
+      expect.arrayContaining(["Form_Load", "close", "title", "showDialog", "controls"]),
     );
-    const text = cell(svc, p, "f_card", "this.text = arg", "this.text");
+    const text = cell(svc, p, "f_card", "this.title = arg", "this.title");
+    // The title is the Window's: a Form is a Window.
     expect(text.definition).toMatchObject({
       kind: "declaration",
-      className: "Form",
-      member: "text",
+      className: "Window",
+      member: "title",
     });
     const handler = cell(svc, p, "f_book", "this.editButton_Click()", "this.editButton_Click");
-    expect(handler.definition).toEqual({ kind: "source", unit: "f_book", line: 26, col: 3 });
+    expect(handler.definition).toEqual({ kind: "source", unit: "f_book", line: 27, col: 3 });
   });
 
   test("locals and parameters go to their declaration", () => {
     const contact = cell(svc, p, "f_book", "Contacts.add(contact)", "contact");
-    expect(contact.definition).toMatchObject({ kind: "source", unit: "f_book", line: 20 });
+    expect(contact.definition).toMatchObject({ kind: "source", unit: "f_book", line: 21 });
     expect(contact.hover?.text).toBe("(variable) contact");
     const arg = cell(svc, p, "f_card", "nameText.value = arg", "arg");
-    expect(arg.definition).toEqual({ kind: "source", unit: "f_card", line: 6, col: 13 });
+    expect(arg.definition).toEqual({ kind: "source", unit: "f_card", line: 7, col: 13 });
     expect(arg.hover?.text).toBe("(parameter) arg");
   });
 
@@ -223,10 +224,10 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   test("runtime, desktop, core and app classes all have a definition and Help", () => {
     const pos = { line: 3, col: 5 };
     for (const [name, help] of [
-      ["Form", { wrenClass: "Form", objectModel: "wrench" }],
+      ["Form", { wrenClass: "Form" }],
       ["Button", { wrenClass: "Button" }],
       ["Event", { wrenClass: "Event", objectModel: "wrench" }],
-      ["KeyEvent", { wrenClass: "KeyEvent", objectModel: "wrench" }],
+      ["DragEvent", { wrenClass: "DragEvent", objectModel: "wrench" }],
       ["Files", { wrenClass: "Files" }],
       ["Clipboard", { wrenClass: "Clipboard" }],
       ["List", { wrenClass: "List" }],
@@ -344,9 +345,10 @@ describe("Bill Splitter: fields, closures and handler events", () => {
     const e = cell(svc, p, "f_1", "if (e.key ==", "e");
     expect(e.hover?.text).toBe("(parameter) e: KeySample");
     expect(e.members).toEqual(expect.arrayContaining(["key", "preventDefault", "shift"]));
-    expect(eventClass("MouseDown")).toBe("MouseEvent");
-    expect(eventClass("Drop")).toBe("DragEvent");
-    expect(eventClass("Click")).toBe("Event");
+    expect(eventClass("form", "MouseDown", "MouseSample")).toBe("MouseSample");
+    expect(eventClass("form", "Load", null)).toBeNull();
+    expect(eventClass("control", "Drop", null)).toBe("DragEvent");
+    expect(eventClass("menu", "Click", null)).toBe("Event");
   });
 
   test("a completion scope is cheap enough to rebuild on every keystroke", () => {

@@ -102,7 +102,8 @@ describe("run-time menu state", () => {
   });
 });
 
-const CODE = `class Form1 is Form {
+const CODE = `import "gui/form" for Form
+class Form1 is Form {
   construct new() {
     _log = []
   }

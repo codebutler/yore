@@ -98,6 +98,7 @@ forms:
           text: ""
     menus: []
     code: |
+      import "gui/form" for Form
       import "gui/toolkit" for Button
       import "std/color" for Color
       import "std/timers" for Timers

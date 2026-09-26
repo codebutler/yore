@@ -543,7 +543,7 @@ describe("code (F4)", () => {
   test("ensureHandler inserts once and returns the caret; code edits are not model undo steps", () => {
     const store = withButton();
     const caret = store.ensureHandler("button1", "Click");
-    expect(caret).toEqual({ line: 3, col: 5 });
+    expect(caret).toEqual({ line: 5, col: 5 });
     expect(store.code.get()).toContain("button1_Click() {");
     expect(store.ensureHandler("button1", "Click")).toEqual(caret);
     expect(store.history.canUndo()).toBe(false);
@@ -570,7 +570,7 @@ describe("code (F4)", () => {
     store.selection.set([]);
     store.editProperty({ key: "name", value: "Main", phase: "commit" });
     expect(store.doc.get().form.name).toBe("Main");
-    expect(store.code.get()).toStartWith("class Main is Form {");
+    expect(store.code.get()).toStartWith(`import "gui/form" for Form\n\nclass Main is Form {`);
   });
 
   test("a live Run locks the form but not its code (Edit and Continue)", () => {
@@ -624,7 +624,7 @@ describe("Outline panel", () => {
     expect(store.renameObject("c_b", "hide")).toMatch(/member of every form/);
     expect(store.renameObject("", "form1")).toMatch(/capital letter/);
     expect(store.renameObject("", "Main")).toBeNull();
-    expect(store.code.get()).toStartWith("class Main is Form {");
+    expect(store.code.get()).toStartWith(`import "gui/form" for Form\n\nclass Main is Form {`);
     store.history.undo();
     expect(store.doc.get().form.name).toBe("Form1");
     store.history.undo();

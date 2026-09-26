@@ -120,6 +120,7 @@ forms:
           text: ""
     menus: []
     code: |
+      import "gui/form" for Form
       import "std/color" for Color
 
       class Form1 is Form {

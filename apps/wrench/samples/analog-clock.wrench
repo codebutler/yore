@@ -38,6 +38,7 @@ forms:
           textAlign: center
     menus: []
     code: |
+      import "gui/form" for Form
       import "std/color" for Color
       import "std/timers" for Timers
       import "std/time" for Date

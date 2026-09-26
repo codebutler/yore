@@ -455,6 +455,17 @@ export function getAllInstanceWindows(appId: string): SemanticWindow[] {
   return out;
 }
 
+/**
+ * Mount a window that already exists (a `Form` a program made, a `Window`
+ * built in code) with a manifest's placement and behaviour: sheet, centre,
+ * content size, close box. Its frame options were fixed when it was
+ * constructed, so the manifest's frame switches do not apply. Never cached.
+ */
+export async function mountBuiltWindow(manifest: WindowManifest, built: SemanticWindow) {
+  if (!manifest.app) throw new Error("mountBuiltWindow: `app` is required");
+  return doMountWindow(manifest, built);
+}
+
 export async function mountWindow(manifest: WindowManifest) {
   if (!manifest.app) {
     throw new Error(

@@ -31,7 +31,8 @@ const run = (doc: FormDoc) => startTestRun(replaceForm(blankProject(), "f_1", do
 
 describe("shared handlers", () => {
   test("controls of different types share one handler; two parameters get the sender first", async () => {
-    let doc = keypad(`import "gui/toolkit" for Button, PressSample
+    let doc = keypad(`import "gui/form" for Form
+import "gui/toolkit" for Button, PressSample
 class Form1 is Form {
   digitClick(sender, e) {
     label1.text = label1.text + sender.text
@@ -53,7 +54,8 @@ class Form1 is Form {
   });
 
   test("mouse and key events are the widget's MouseSample and KeySample", async () => {
-    let doc = keypad(`import "gui/toolkit" for KeySample, MouseSample
+    let doc = keypad(`import "gui/form" for Form
+import "gui/toolkit" for KeySample, MouseSample
 class Form1 is Form {
   anyDown(sender, e) {
     System.print([e is MouseSample, sender == label1, e.button, e.buttons, e.x, e.y, e.shift, e.ctrl, e.alt, e.meta])
@@ -83,10 +85,11 @@ class Form1 is Form {
 
   test("preventDefault() on a held key reports its serial; on a press it swallows that press's Click", async () => {
     const sample = await run(
-      keypad(`class Form1 is Form {
+      keypad(`import "gui/form" for Form
+class Form1 is Form {
   Form_KeyDown(e) {
     if (e.ctrl && e.key == "s") e.preventDefault()
-    System.print([e.key, e.defaultPrevented])
+    System.print(e.key)
   }
   button1_KeyDown(e) {
     if (e.key == "q") e.preventDefault()
@@ -110,13 +113,14 @@ class Form1 is Form {
     await sample.fire("button1", "Click", { press: 9 });
     await sample.fire("button1", "MouseDown", { button: "left", serial: 10 });
     await sample.fire("button1", "Click", { press: 10 });
-    expect(sample.vm.output()).toBe("[s, true]\n[x, false]\nclicked\n");
+    expect(sample.vm.output()).toBe("s\nx\nclicked\n");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
 
   test("no assignment keeps the default <Name>_<Event> handler; assigned replaces it", async () => {
-    let doc = keypad(`class Form1 is Form {
+    let doc = keypad(`import "gui/form" for Form
+class Form1 is Form {
   button1_Click() { System.print("default") }
   shared(sender, e) { System.print("shared " + sender.text) }
 }
@@ -137,7 +141,8 @@ class Form1 is Form {
     doc = setHandler(doc, ["t2"], "Input", "edited");
     doc = setCode(
       doc,
-      `class Form1 is Form {
+      `import "gui/form" for Form
+class Form1 is Form {
   edited(sender, e) { System.print("edited " + sender.value) }
   input1_Input() { System.print("input1_Input") }
   button1_Click() {
@@ -161,7 +166,8 @@ class Form1 is Form {
 
 describe("groups", () => {
   test("this.group is a List of the Group's controls in Tab order; controls lists all", async () => {
-    let doc = keypad(`class Form1 is Form {
+    let doc = keypad(`import "gui/form" for Form
+class Form1 is Form {
   Form_Load() {
     var digits = this.group("digits")
     System.print([digits is List, digits.map {|b| b.text }.toList, this.group("none"), this.controls.count])
@@ -187,7 +193,8 @@ describe("groups", () => {
 describe("controls made at run time", () => {
   test("Button.new(), set it up, this.add it; its block gets the widget's sample", async () => {
     const sample = await run(
-      keypad(`import "gui/toolkit" for Button
+      keypad(`import "gui/form" for Form
+import "gui/toolkit" for Button
 class Form1 is Form {
   Form_Load() {
     for (i in 1..3) {
@@ -217,7 +224,8 @@ class Form1 is Form {
 
   test("a block stays until replaced; this.remove takes the control off and add puts it back", async () => {
     const sample = await run(
-      keypad(`import "gui/toolkit" for Button
+      keypad(`import "gui/form" for Form
+import "gui/toolkit" for Button
 class Form1 is Form {
   Form_Load() {
     _b = Button.new()
@@ -244,10 +252,10 @@ class Form1 is Form {
 
   test("a block runs after the control's own handler; a bad one is an error", async () => {
     const sample = await run(
-      keypad(`class Form1 is Form {
+      keypad(`import "gui/form" for Form
+class Form1 is Form {
   Form_Load() {
     button1.onClick {|e| System.print("block " + button1.text) }
-    this.onClick {|e| System.print("form block " + e.sender.name) }
   }
   button1_Click(e) { System.print("default " + button1.text) }
   button2_Click() { button1.onClick(42) }
@@ -255,8 +263,7 @@ class Form1 is Form {
 `),
     );
     await sample.fire("button1", "Click");
-    await sample.fire("Form", "Click");
-    expect(sample.vm.output()).toBe("default 1\nblock 1\nform block Form1\n");
+    expect(sample.vm.output()).toBe("default 1\nblock 1\n");
     expect(await sample.fire("button2", "Click")).toBe(2);
     expect(sample.vm.errors().length).toBeGreaterThan(0);
     sample.vm.dispose();
@@ -265,9 +272,10 @@ class Form1 is Form {
 
 describe("the form's Event class (F6 menus, F17 drags)", () => {
   test("the prelude declares Event once; DragEvent is an Event; a menu Click gets one", async () => {
-    let doc = keypad(`class Form1 is Form {
+    let doc = keypad(`import "gui/form" for Form
+class Form1 is Form {
   Form_Load() {
-    System.print([DragEvent.supertype == Event, KeyEvent.supertype == Event, MouseEvent.supertype == Event])
+    System.print([DragEvent.supertype == Event])
   }
   fileOpen_Click(e) { System.print(["menu", e is Event, e.type, e.sender.toString]) }
 }
@@ -280,7 +288,7 @@ describe("the form's Event class (F6 menus, F17 drags)", () => {
     const sample = await run(doc);
     await sample.menu("fileOpen");
     expect(sample.vm.errors()).toEqual([]);
-    expect(sample.vm.output()).toBe("[true, true, true]\n[menu, true, Click, fileOpen]\n");
+    expect(sample.vm.output()).toBe("[true]\n[menu, true, Click, fileOpen]\n");
     sample.vm.dispose();
   });
 });

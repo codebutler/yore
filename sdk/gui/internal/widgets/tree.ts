@@ -1,7 +1,7 @@
 // Retained Tree widget (#950).
 
 import { flagLog } from "../../../platform/perf-debug.ts";
-import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
+import type { Rect, WidgetEventResponse, WidgetId } from "../../../platform/renderer/types.ts";
 import {
   listNavigationIndex,
   listNavigationKey,
@@ -313,6 +313,17 @@ export class Tree extends Widget {
    *  keys move and the ring marks) — the selection is `#values` then. */
   #selected: string | null = null;
   #multi = false;
+  /** The selection last ESTABLISHED — by the app through `value()`/`values()`
+   *  or by a user gesture — as opposed to `#selected`, which a visibility
+   *  repair may move to an ancestor. A programmatic selection is revealed
+   *  only when it differs from this, so a refresh that re-pushes the same
+   *  value never re-opens a branch the user closed. */
+  #established: string | null = null;
+  /** A selection still to reveal: its node has not arrived yet, or the tree
+   *  is not laid out (a hidden tab), so it could not be scrolled in. */
+  #pendingReveal: string | null = null;
+  /** Inside `#revealPending`'s `onToggle` reports. */
+  #revealing = false;
   #values: readonly string[] = [];
   #valueSet: ReadonlySet<string> = new Set();
   #anchor: string | null = null;
@@ -382,6 +393,12 @@ export class Tree extends Widget {
         if (event.id !== this.id) return;
         this.#focused = event.focused;
         this.#paintRing();
+      })
+      // A reveal asked for while the tree was hidden (a tab not in front)
+      // finishes when it is laid out. Resize events bubble; only the
+      // tree's own counts, and registering is what makes the renderer watch.
+      .onResize(({ id, height }) => {
+        if (id === this.id && height > 0 && this.#pendingReveal !== null) this.#revealPending();
       });
     this.own(() => {
       for (const row of this.#rows.values()) row.dispose();
@@ -392,6 +409,8 @@ export class Tree extends Widget {
   nodes(value: readonly TreeNode[]): this {
     this.#nodes = value;
     this.#render();
+    // A selection named before its node arrived (a path set at construction).
+    if (this.#pendingReveal !== null) this.#revealPending();
     return this;
   }
 
@@ -402,14 +421,37 @@ export class Tree extends Widget {
     return this;
   }
 
+  /** The selected row. A value that differs from the selection last
+   *  established (by the app or a click/key) is REVEALED: its collapsed
+   *  ancestors open — each reported through `onToggle`, like a twisty — and
+   *  the row scrolls into view if it is not already, now or once the tree is
+   *  laid out and the node exists. Re-pushing the same value (a refresh, or
+   *  the app echoing a click) reveals nothing, so it never re-opens a branch
+   *  the user closed. Never takes focus. */
   value(value: string | null): this {
+    const changed = value !== this.#established;
+    this.#established = value;
     this.#selected = value;
     this.#render();
+    if (changed) {
+      this.#pendingReveal = value;
+      if (value !== null) this.#revealPending();
+    }
     // A refresh names the open row after expanded(), and that row may sit
     // under a branch the refresh just closed. Anchor the keyboard there
     // without reporting a selection.
     this.#keepSelectionVisible();
     return this;
+  }
+
+  /** The selection set by a click or a key: established, never revealed
+   *  (the row is on screen, and the gesture scrolls it itself). */
+  #setSelected(id: string): void {
+    this.#established = id;
+    this.#pendingReveal = null;
+    this.#selected = id;
+    this.#render();
+    this.#keepSelectionVisible();
   }
 
   /** Opt in to multi-select (single-select is the default). The selection is
@@ -436,7 +478,9 @@ export class Tree extends Widget {
   /** The multi-selection to show (ids that are not in the tree are ignored).
    *  When it changes from outside the tree — the app selected something
    *  itself — and no longer holds the focus row, the focus and anchor move
-   *  to its last id so the next key continues from there. */
+   *  to its last id so the next key continues from there, and that row is
+   *  revealed as `value()` reveals one. The app answering a proposal (a
+   *  click, a key) reveals nothing. */
   values(ids: readonly string[]): this {
     dbg("values()", ids.join(","));
     const proposed = this.#proposed;
@@ -450,11 +494,18 @@ export class Tree extends Widget {
       proposed.length === ids.length &&
       proposed.every((id) => this.#valueSet.has(id));
     const last = ids.at(-1);
+    let reveal = false;
     if (!answered && last !== undefined && !this.#valueSet.has(this.#selected ?? "")) {
       this.#selected = last;
       this.#anchor = last;
+      reveal = last !== this.#established;
+      this.#established = last;
     }
     this.#render();
+    if (reveal) {
+      this.#pendingReveal = last ?? null;
+      this.#revealPending();
+    }
     this.#keepSelectionVisible();
     return this;
   }
@@ -809,7 +860,7 @@ export class Tree extends Widget {
       this.#propose([id], id, id);
       return;
     }
-    this.value(id);
+    this.#setSelected(id);
     for (const callback of this.#selectCallbacks)
       callback(id, node.children !== undefined ? "branch" : "leaf");
     this.#reveal(id);
@@ -822,7 +873,7 @@ export class Tree extends Widget {
    *  and reporting `onSelect` would navigate (Filer changes folder). */
   #keepSelectionVisible(): void {
     const id = this.#selected;
-    if (id === null) return;
+    if (id === null || this.#revealing) return;
     if (this.#visibleRows.some((row) => row.nodeId === id)) return;
     if (!this.#find(id)) return;
     let cursor = id;
@@ -852,6 +903,76 @@ export class Tree extends Widget {
     if (row?.lifecycle === "mounted" && this.#visibleRows.includes(row)) row.scrollIntoView();
   }
 
+  /** Reveal `#pendingReveal`: open its collapsed ancestors, report them,
+   *  then scroll its row in. Stays pending while the node is unknown or the
+   *  tree is not laid out (unmounted, or a hidden tab with no height). */
+  #revealPending(): void {
+    const id = this.#pendingReveal;
+    if (this.#revealing || id === null || !this.#find(id)) return;
+    const opened: string[] = [];
+    for (let parent = this.#parentOf(id); parent; parent = this.#parentOf(parent.id)) {
+      if (this.#expanded.has(parent.id)) continue;
+      this.#expanded.add(parent.id);
+      opened.unshift(parent.id);
+    }
+    dbg("reveal", id, "opened", opened.join(","));
+    if (opened.length) {
+      this.#render();
+      // An app that mirrors expansion re-pushes `expanded()` from each
+      // report, one ancestor at a time (Help). Its partial sets close the
+      // deeper ancestors for a moment; that must not move the selection to
+      // a parent, nor start a nested reveal.
+      this.#revealing = true;
+      try {
+        for (const parent of opened)
+          for (const callback of this.#toggleCallbacks) callback(parent, true);
+      } finally {
+        this.#revealing = false;
+      }
+      // A handler selected something else meanwhile: reveal that instead.
+      if (this.#pendingReveal !== id) return this.#revealPending();
+    }
+    // Scrolled only now, with the rows the app finally left: an earlier
+    // scroll would be clamped away while a partial set shortened the tree.
+    const row = this.#rows.get(id);
+    if (!row || !this.#visibleRows.includes(row)) {
+      // The app closed an ancestor again: its call, not ours to fight.
+      this.#pendingReveal = null;
+      return;
+    }
+    if (this.lifecycle !== "mounted") return;
+    const box = this.#layoutRect(this.id);
+    if (box && box.height <= 0) return;
+    this.#pendingReveal = null;
+    const view = box && this.#viewport(box);
+    const rect = this.#layoutRect(row.id);
+    if (view && rect && rect.top >= view.top && rect.bottom <= view.bottom) return;
+    row.scrollIntoView("center");
+  }
+
+  /** The part of the tree that shows: its box clipped by every scrolling
+   *  container around it (a tree that grows to its rows scrolls in its
+   *  pane — Help's). Null when the renderer cannot say. */
+  #viewport(box: Rect): { top: number; bottom: number } | null {
+    let top = box.top;
+    let bottom = box.bottom;
+    for (let node = this.parent; node; node = node.parent) {
+      const overflow = node.state.layout.overflowY;
+      if (overflow !== "auto" && overflow !== "scroll") continue;
+      const rect = this.#layoutRect(node.id);
+      if (!rect) return null;
+      top = Math.max(top, rect.top);
+      bottom = Math.min(bottom, rect.bottom);
+    }
+    return { top, bottom };
+  }
+
+  /** A widget's laid-out box, or null when the renderer cannot say. */
+  #layoutRect(id: WidgetId): Rect | null {
+    const result = this.invokeRenderer({ type: "measure-layout", id });
+    return result.type === "rect" ? result.rect : null;
+  }
+
   #parentOf(id: string, nodes: readonly TreeNode[] = this.#nodes): TreeNode | null {
     for (const node of nodes) {
       if (!node.children) continue;
@@ -877,7 +998,7 @@ export class Tree extends Widget {
     const node = this.#find(id);
     if (!node) return { type: "consume" };
     const branch = node.children !== undefined;
-    this.value(id);
+    this.#setSelected(id);
     for (const callback of this.#selectCallbacks) callback(id, branch ? "branch" : "leaf");
     if (branch && !this.#expanded.has(id)) this.#toggle(node);
     return { type: "consume" };

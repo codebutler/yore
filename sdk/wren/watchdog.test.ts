@@ -2,6 +2,7 @@
 // the whole path through a real worker VM and the fork's interrupt hook.
 import { describe, expect, test } from "bun:test";
 import { createVM, WATCHDOG_MESSAGE, type WrenDebugPause, type WrenVM } from "./index.ts";
+import { heldClock } from "./held-clock.ts";
 import { createWatchdog, type WatchdogTimers } from "./watchdog.ts";
 
 function fakeTimers() {
@@ -187,12 +188,11 @@ async function watched(budgetMs: number, extra: { debug?: boolean } = {}): Promi
 }
 
 // The watchdog judges wall time, so a starved runner (CI shares its CPUs with
-// the e2e emulators) makes a short stretch "not responding" legitimately:
-// 2 CPUs under eight busy loops ran a trivial first interpret for up to
-// 1.4 s. Tests that prove something is NOT reported get a budget twice that on
-// CI; they stay tight on a developer machine.
-const QUIET_BUDGET_MS = process.env.CI ? 3000 : 400;
-const BREAKPOINT_BUDGET_MS = process.env.CI ? 2000 : 50;
+// the e2e emulators and every local agent) makes a short stretch "not
+// responding" legitimately: a worker there started a 2 ms interpret 615 ms
+// after it was sent. A test that proves something is NOT reported therefore
+// holds the clock (held-clock.ts) and asserts the budget's arms and stops;
+// no budget, however generous, is safe on wall time (#1182 failed at 2 s).
 // The tests below boot a worker VM (~60 ms here; up to 2.9 s cold with
 // eight busy loops beside a 2-CPU replica) and then wait out a budget or a
 // nap schedule, so they carry more than bun's 5 s default (#1098).
@@ -308,45 +308,76 @@ while (true) {
   );
 
   test(
-    "a finite loop under the budget, and a sleeping loop, are never reported",
+    "a finite loop, and a sleeping loop, are never reported: every yield ends the budget",
     async () => {
-      const w = await watched(QUIET_BUDGET_MS);
+      const clock = heldClock();
+      const { events } = clock;
       let reported = false;
-      void w.nextNotResponding().then(() => (reported = true));
+      // What the budget was while each nap ran: parked on the host, none.
+      const armedDuringNaps: Array<number | null> = [];
+      const vm = await createVM({
+        thread: "worker",
+        methods: {
+          nap: (ms) => {
+            armedDuringNaps.push(clock.armedMs());
+            return new Promise((resolve) => setTimeout(resolve, Number(ms)));
+          },
+        },
+        watchdog: { budgetMs: 400, timers: clock.timers, onNotResponding: () => (reported = true) },
+      });
       try {
-        expect(await w.vm.interpret("var s = 0\nfor (i in 0...20000) s = s + i")).toBe(0);
-        // 12 naps of an eighth of the budget: 1.5 budgets in all, but never
-        // one without yielding.
-        const nap = QUIET_BUDGET_MS / 8;
-        expect(await w.vm.interpret(`for (i in 1..12) Host.call("nap", "${nap}")`)).toBe(0);
+        expect(await vm.interpret("var s = 0\nfor (i in 0...20000) s = s + i")).toBe(0);
+        expect(events).toEqual(["clock armed", "clock stopped"]);
+        events.length = 0;
+        // Each nap parks the VM on a host call: the budget stops, and the
+        // return starts a fresh one. However long the naps add up to, no
+        // stretch runs without yielding.
+        expect(await vm.interpret('for (i in 1..12) Host.call("nap", "1")')).toBe(0);
+        const perNap = ["clock stopped", "clock armed"];
+        expect(events).toEqual([
+          "clock armed",
+          ...Array.from({ length: 12 }, () => perNap).flat(),
+          "clock stopped",
+        ]);
+        expect(armedDuringNaps).toEqual(Array.from({ length: 12 }, () => null));
+        expect(clock.armedMs()).toBeNull();
         expect(reported).toBe(false);
       } finally {
-        w.vm.dispose();
+        vm.dispose();
       }
     },
     WORKER_VM_TIMEOUT_MS,
   );
 
   test(
-    "a program stopped at a breakpoint longer than the budget is not reported",
+    "a program stopped at a breakpoint is never reported: the stop ends its budget",
     async () => {
+      const clock = heldClock();
       let paused: (p: WrenDebugPause) => void = () => {};
       const stopped = new Promise<WrenDebugPause>((resolve) => (paused = resolve));
       let reported = false;
       const vm = await createVM({
         thread: "worker",
         debug: { onPause: (p) => paused(p) },
-        watchdog: { budgetMs: BREAKPOINT_BUDGET_MS, onNotResponding: () => (reported = true) },
+        watchdog: { budgetMs: 50, timers: clock.timers, onNotResponding: () => (reported = true) },
       });
       try {
         vm.debugger!.setBreakpoints([2]);
         const run = vm.interpret("var a = 1\nvar b = 2\n", { debug: true });
         expect((await stopped).line).toBe(2);
-        // Stopped for well over the budget.
-        await new Promise((resolve) => setTimeout(resolve, BREAKPOINT_BUDGET_MS * 2 + 100));
-        expect(reported).toBe(false);
+        // Stopping ended the stretch: no budget runs while the program is
+        // stopped, so a stop of any length cannot be reported.
+        expect(clock.events).toEqual(["clock armed", "clock stopped"]);
+        expect(clock.armedMs()).toBeNull();
         vm.debugger!.resume("continue");
         expect(await run).toBe(0);
+        // Resuming started a fresh budget, and finishing stopped it.
+        expect(clock.events).toEqual([
+          "clock armed",
+          "clock stopped",
+          "clock armed",
+          "clock stopped",
+        ]);
         expect(reported).toBe(false);
       } finally {
         vm.dispose();

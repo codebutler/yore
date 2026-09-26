@@ -4,6 +4,18 @@
 import { describe, expect, test } from "bun:test";
 import { createVM } from "./index.ts";
 import { renameClassDeclaration, swapResult } from "./hot-swap.ts";
+import { wdbg } from "./watchdog-debug.ts";
+import { heldClock } from "./held-clock.ts";
+
+// `YORE_WREN_WATCHDOG_DEBUG=1 bun test sdk/wren/hot-swap.test.ts` turns on
+// yore.wren.watchdogDebug (Bun has no localStorage), which logs the watchdog
+// test's whole timeline: every clock transition, and when the worker ran each
+// timed interpret.
+if (process.env.YORE_WREN_WATCHDOG_DEBUG === "1" && !("localStorage" in globalThis)) {
+  Object.assign(globalThis, {
+    localStorage: { getItem: (key: string) => (key === "yore.wren.watchdogDebug" ? "1" : null) },
+  });
+}
 
 describe("renameClassDeclaration", () => {
   test("renames the declaration and keeps every line", () => {
@@ -263,8 +275,19 @@ describe("hotSwap on the real VM", () => {
 });
 
 describe("hotSwap with the watchdog", () => {
-  test("a swap waits behind a spinning handler; End frees it and the swap lands", async () => {
-    const events: string[] = [];
+  // The budget runs on a clock the test holds, so it runs out when the test
+  // says so and never because a loaded runner was slow. On real timers (150 ms)
+  // this test failed 4 of 15 failed CI jobs: a trivial timed interpret (the
+  // first compile, the quick swap, the final print) outlasted the budget. The
+  // yore.wren.watchdogDebug trace showed why on a 1-CPU container: the worker
+  // ran it in under a millisecond but STARTED it 87 ms after it was sent, and
+  // the budget's own timer fired 50 ms late. Nothing in the watchdog was wrong;
+  // it measured wall time on a starved machine. What this test proves is the
+  // accounting, so it asserts the clock's arm/stop sequence instead. The real
+  // timer path is watchdog.test.ts's "watchdog on a worker VM".
+  test("a swap waits behind a spinning handler without being charged for it; End frees it and the swap lands on a fresh budget", async () => {
+    const clock = heldClock();
+    const { events } = clock;
     let control: { end(): void } | null = null;
     const errors: string[] = [];
     const out: string[] = [];
@@ -274,6 +297,7 @@ describe("hotSwap with the watchdog", () => {
       onError: (_type, _module, _line, message) => errors.push(message),
       watchdog: {
         budgetMs: 150,
+        timers: clock.timers,
         onNotResponding(c) {
           events.push("not responding");
           control = c;
@@ -281,27 +305,43 @@ describe("hotSwap with the watchdog", () => {
         onResponding: () => events.push("responding"),
       },
     });
+    const STRETCH = ["clock armed", "clock stopped"];
     try {
       expect(await vm.interpret(PROGRAM)).toBe(0);
       expect(await vm.interpret("var C = Counter.new()", { library: true })).toBe(0);
-      // A swap on an idle VM never approaches the budget.
+      // A swap on an idle VM is one stretch of its own (its compile), ended
+      // when it settles: nothing is left running.
       const quick = counter([...KEEP, "  bump() { _n = _n + 1 }", '  label { "quick" }']);
       expect(await vm.hotSwap(quick, "Counter")).toEqual({ status: "ok" });
-      expect(events).toEqual([]);
+      expect(events).toEqual([...STRETCH, ...STRETCH, ...STRETCH]);
+      expect(clock.armedMs()).toBeNull();
+      events.length = 0;
+
       const spinning = vm.interpret("while (true) {}", { library: true });
       const swapped = counter([...KEEP, "  bump() { _n = _n + 1 }", '  label { "after" }']);
       const swap = vm.hotSwap(swapped, "Counter");
-      for (let i = 0; i < 100 && !control; i++) await new Promise((r) => setTimeout(r, 20));
-      expect(events).toEqual(["not responding"]);
+      // Only the handler's budget runs: the swap queued behind it has none.
+      expect(events).toEqual(["clock armed"]);
+      expect(clock.armedMs()).toBe(150);
+      clock.expire();
+      expect(events).toEqual(["clock armed", "not responding"]);
+      wdbg("test: End");
       control!.end();
       expect(await spinning).toBe(2);
+      wdbg("test: spinning handler settled");
+      // End ended the spell before the swap ran anything.
+      expect(events).toEqual(["clock armed", "not responding", "responding"]);
       expect(await swap).toEqual({ status: "ok" });
+      wdbg("test: swap settled", JSON.stringify(events));
+      // The swap's compile got a fresh budget, armed after the spell ended and
+      // stopped when it settled: its wait behind the handler was not charged.
+      expect(events).toEqual(["clock armed", "not responding", "responding", ...STRETCH]);
+      expect(clock.armedMs()).toBeNull();
+
       out.length = 0;
       expect(await vm.interpret("System.print(C.label)", { library: true })).toBe(0);
       expect(out.join("")).toBe("after\n");
       expect(errors.some((m) => m.startsWith("Ended"))).toBe(true);
-      // The swap itself did not trip the clock again.
-      expect(events.filter((e) => e === "not responding")).toHaveLength(1);
     } finally {
       vm.dispose();
     }

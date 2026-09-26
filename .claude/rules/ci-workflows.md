@@ -230,9 +230,11 @@ needs the cross toolchain: `gcc-i686-linux-gnu libc6-dev-i386-cross`, invoked as
 pushing with `docker run --platform linux/arm64 ubuntu:24.04` (match the release
 the job log shows) — that reproduces the runner's apt view.
 
-`e2e.yml` runs on `pull_request_target`, so a PR executes the **default
-branch's (`main`'s)** workflow file with the PR head's scripts, whatever the
-PR's base is. Measured on #1132: base `wrench-integration`, whose e2e.yml
+`e2e.yml` (and `ci.yml`) run on `pull_request_target`, so a PR executes the
+**default branch's (`main`'s)** workflow file with the PR head's scripts,
+whatever the PR's base is. That is why every `bun test` in `ci.yml` goes
+through a package script (`bun run test`, `bun run test:renderer`, both
+`scripts/test.mjs`): the PR controls the script, not the step. Measured on #1132: base `wrench-integration`, whose e2e.yml
 already carried new job settings, yet the run received `main`'s job list.
 Anything a PR must control goes in a checked-out file, not the workflow
 (run-parallel's memory estimates live in `scripts/e2e/memory-estimates.mjs`

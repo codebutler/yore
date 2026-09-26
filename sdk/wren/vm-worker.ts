@@ -2,6 +2,7 @@
 // VM, and even a tight wasm loop is killable by terminating this worker.
 import { createMainVM } from "./main.ts";
 import { errorMessage, type WrenEngine } from "./types.ts";
+import { wallMs } from "./watchdog-debug.ts";
 import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
 
 const scope = self as unknown as {
@@ -10,6 +11,7 @@ const scope = self as unknown as {
 };
 let vm: WrenEngine | null = null;
 let nextCall = 0;
+let traceRuns = false;
 const pending = new Map<
   number,
   {
@@ -38,6 +40,7 @@ scope.onmessage = ({ data }) => {
     else job?.resolve(data.result);
     return;
   }
+  const started = wallMs();
   void (async () => {
     try {
       let result = 0;
@@ -53,6 +56,7 @@ scope.onmessage = ({ data }) => {
         return;
       }
       if (data.type === "init") {
+        traceRuns = data.watchdogTrace === true;
         vm = await createMainVM(
           {
             write: (text) => scope.postMessage({ type: "write", text }),
@@ -84,7 +88,12 @@ scope.onmessage = ({ data }) => {
           watchTag: data.id + 1,
         });
       }
-      scope.postMessage({ type: "result", id: data.id, result });
+      scope.postMessage({
+        type: "result",
+        id: data.id,
+        result,
+        ...(traceRuns ? { ran: [started, wallMs()] as [number, number] } : {}),
+      });
     } catch (error) {
       scope.postMessage({ type: "result", id: data.id, error: errorMessage(error) });
     }

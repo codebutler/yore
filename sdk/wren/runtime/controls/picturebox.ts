@@ -1,19 +1,11 @@
-// PictureBox — a picture, a drawing surface and a container (VB6's), on the
-// toolkit `Image` + `Canvas` (closed scene values; drawing.ts turns VB6's
-// graphics methods into them). Controls drawn into it are its children. At
-// run time Paint fires once it is first laid out, whenever it is resized,
-// and on `refresh()`; what was drawn stays until `cls()`.
-//
-// Drawing is double-buffered: each graphics call arrives as its own host
-// call from the program's worker, so committing the canvas per call showed a
-// cleared face building up line by line (a clock flickered every second).
-// The scene is committed once the calls pause (a handler returned, or
-// slept), and at least every MAX_LATENCY_MS while a long loop draws.
+// PictureBox — a picture, a drawing surface and a container, on the toolkit's
+// PictureBox (which double-buffers the drawing; drawing.ts maps the graphics
+// methods onto its calls). Controls drawn into it are its children. At run
+// time Paint fires once it is first laid out, whenever it is resized, and on
+// `refresh()`; what was drawn stays until `cls()`.
 
 import {
-  Box,
-  Canvas,
-  Image as ImageWidget,
+  PictureBox as PictureBoxWidget,
   foregroundColor,
   transparentColor,
 } from "../../../gui/toolkit.ts";
@@ -32,12 +24,9 @@ import {
 } from "../model/control.ts";
 import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
-import { DRAWING_METHODS, EMPTY_DRAWING, drawCall, drawingScene, penOf } from "./drawing.ts";
-import { controlInstance, dimmed } from "./instance.ts";
+import { DRAWING_METHODS, drawCallOf, penOf } from "./drawing.ts";
+import { controlInstance } from "./instance.ts";
 import { control } from "./types.ts";
-
-const PAUSE_MS = 16;
-const MAX_LATENCY_MS = 100;
 
 export const PictureBox = defineClass("PictureBox", {
   description:
@@ -90,104 +79,84 @@ export const picturebox = control(PictureBox, {
   minSize: { width: 10, height: 10 },
   container: true,
   build: (mode, props) => {
-    const picture = new ImageWidget().absolute().inset(0).fill();
-    const canvas = new Canvas().absolute().inset(0).fill().resolution("device").noPointer();
-    // The bordered picture is a face inside the control: the controls it
-    // holds sit on the control's own box, from its top-left, beside the face.
-    const face = new Box().absolute().inset(0).boxBorder().children([picture, canvas]);
-    const widget = new Box().fill().relative().child(face);
-    const look = appearance(face, {
+    // The toolkit's PictureBox: its picture and drawing are a face, the
+    // controls it holds sit on it from its top-left, and it double-buffers
+    // the drawing calls a program makes one host call at a time.
+    const widget = new PictureBoxWidget().fill();
+    const look = appearance(widget, {
       foreground: foregroundColor(),
       background: transparentColor(),
     });
-    let drawing = EMPTY_DRAWING;
-    let size = { width: 1, height: 1 };
     let shown = "";
-    let paintEvent: (() => void) | null = null;
-    const redraw = () => canvas.scene(drawingScene(drawing), size.width, size.height);
-    let pending: ReturnType<typeof setTimeout> | null = null;
-    let since = 0;
-    const commit = () => {
-      if (pending !== null) clearTimeout(pending);
-      pending = null;
-      since = 0;
-      if (face.lifecycle !== "disposed") redraw();
-    };
-    const schedule = () => {
-      const now = Date.now();
-      since ||= now;
-      if (pending !== null) clearTimeout(pending);
-      pending = now - since >= MAX_LATENCY_MS ? null : setTimeout(commit, PAUSE_MS);
-      if (pending === null) commit();
-    };
-    widget.own(() => {
-      if (pending !== null) clearTimeout(pending);
-    });
-    canvas.onResize(({ width, height }) => {
-      const next = {
-        width: Math.max(1, Math.round(width)),
-        height: Math.max(1, Math.round(height)),
-      };
-      if (next.width === size.width && next.height === size.height) return;
-      size = next;
-      redraw();
-      paintEvent?.();
-    });
     const resolve = (path: string) => {
       if (path === shown) return;
       shown = path;
       if (!path) {
-        picture.source(null);
+        widget.picture(null);
         return;
       }
       void import("../../../system/files.ts")
         .then((vfs) => vfs.readURL(path))
         .then((url) => {
-          if (shown === path) picture.source(url ?? null);
+          if (shown === path) widget.picture(url ?? null);
         })
         .catch(() => {
-          if (shown === path) picture.source(null);
+          if (shown === path) widget.picture(null);
         });
     };
     return controlInstance<typeof PictureBox>(
       widget,
       props,
       (values) => {
-        const path = typeof values.picture === "string" ? values.picture : "";
-        resolve(path);
-        // An empty <img> still draws a frame.
-        picture.hidden(!path);
-        picture.fit(values.stretch === true ? "fill" : "contain");
-        face.border(foregroundColor(values.borderStyle === "none" ? 0 : 0.5), 1);
-        face.opacity(dimmed(values));
-        // Design time stays hittable (the capture layer inerts it). At run
-        // time a disabled box takes no Click or DblClick, same as Image.
-        if (mode === "run") face.enabled(values.enabled !== false);
+        resolve(typeof values.picture === "string" ? values.picture : "");
+        const pen = penOf(values);
+        widget
+          .stretch(values.stretch === true)
+          .bordered(values.borderStyle !== "none")
+          .enabled(values.enabled !== false)
+          .penColor(pen.color)
+          .penWidth(pen.width)
+          .textSize(pen.textSize);
         look(values);
         // Code moved the print position.
         const x = Number(values.currentX),
           y = Number(values.currentY);
-        if (Number.isFinite(x) && Number.isFinite(y))
-          drawing = { ...drawing, currentX: x, currentY: y };
+        if (Number.isFinite(x) && Number.isFinite(y)) widget.penX(x).penY(y);
       },
       (fire, store) => {
-        face.onClick(() => fire("Click"));
-        face.onDoubleClick(() => fire("DblClick"));
-        if (mode === "run") paintEvent = () => fire("Paint");
+        widget.onClick(() => fire("Click"));
+        widget.onDoubleClick(() => fire("DblClick"));
+        if (mode === "run") widget.onPaint(() => fire("Paint"));
         /** One graphics call: the drawing, and where the next print goes. */
         const draw = (name: string, args: readonly unknown[]) => {
-          drawing = drawCall(
-            drawing,
-            name,
-            args,
-            penOf({
-              foreColor: store.get("foreColor"),
-              drawWidth: store.get("drawWidth"),
-              fontSize: store.get("fontSize"),
-            }),
-          );
-          store.write({ currentX: drawing.currentX, currentY: drawing.currentY });
-          schedule();
+          const call = drawCallOf(name, args);
+          switch (call.kind) {
+            case "clear":
+              widget.clear();
+              break;
+            case "line":
+              widget.line(call.x1, call.y1, call.x2, call.y2, call.color);
+              break;
+            case "box":
+              widget.box(call.x, call.y, call.width, call.height, call.color);
+              break;
+            case "fillBox":
+              widget.fillBox(call.x, call.y, call.width, call.height, call.color);
+              break;
+            case "circle":
+              widget.circle(call.x, call.y, call.radius, call.color);
+              break;
+            case "fillCircle":
+              widget.fillCircle(call.x, call.y, call.radius, call.color);
+              break;
+            case "point":
+              widget.point(call.x, call.y, call.color);
+              break;
+            case "text":
+              widget.drawText(call.text);
+              break;
+          }
+          store.write({ currentX: widget.getPenX(), currentY: widget.getPenY() });
         };
         return {
           members: {
@@ -200,7 +169,7 @@ export const picturebox = control(PictureBox, {
               fillCircle: (a) => draw("fillCircle", [a.x, a.y, a.radius, a.color]),
               pset: (a) => draw("pset", [a.x, a.y, a.color]),
               print: (a) => draw("print", [a.text]),
-              refresh: () => paintEvent?.(),
+              refresh: () => void widget.refresh(),
             },
           },
         };

@@ -45,7 +45,8 @@ import {
 import { STARTUP_MAIN, projectSource, type ProjectDoc } from "./project-model.ts";
 import { printerDocument, type PrinterDoc } from "./print-model.ts";
 import type { ControlSpec } from "./form-model.ts";
-import { DRAWING_METHODS, EMPTY_DRAWING, drawCall, type Drawing } from "./controls/drawing.ts";
+import { DRAWING_METHODS, drawCallOf, penOf } from "./controls/drawing.ts";
+import { EMPTY_DRAWING, draw, type Drawing } from "../../gui/internal/drawing.ts";
 import { createRunMenus, menuHosts, menuMethod } from "./run-menus.ts";
 
 /** One moment's local date and time, as the Date value's fields. */
@@ -313,11 +314,15 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         const key = c.spec.name;
         drawings.set(
           key,
-          drawCall(drawings.get(key) ?? EMPTY_DRAWING, name, args, {
-            foreColor: (c.instance.get("foreColor") as string | null) ?? null,
-            drawWidth: Number(c.instance.get("drawWidth") ?? 1),
-            fontSize: Number(c.instance.get("fontSize") ?? 14),
-          }),
+          draw(
+            drawings.get(key) ?? EMPTY_DRAWING,
+            drawCallOf(name, args),
+            penOf({
+              foreColor: c.instance.get("foreColor"),
+              drawWidth: c.instance.get("drawWidth") ?? 1,
+              fontSize: c.instance.get("fontSize") ?? 14,
+            }),
+          ),
         );
         return fn(a);
       };

@@ -134,6 +134,10 @@ export {
 export { FileTile, type FileTileBadges, type FileTileSync } from "./internal/widgets/file-tile.ts";
 export { Icon } from "./internal/widgets/icon.ts";
 export { Image } from "./internal/widgets/image.ts";
+export { GroupBox } from "./internal/widgets/group-box.ts";
+export { PictureBox } from "./internal/widgets/picture-box.ts";
+export { Line, type LineDirection } from "./internal/widgets/line.ts";
+export { Shape, type ShapeFigure } from "./internal/widgets/shape.ts";
 export { Img } from "./internal/widgets/img.ts";
 export {
   IconGrid,

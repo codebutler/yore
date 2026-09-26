@@ -349,6 +349,117 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL).
 - `onLoad(_)` → `gui/toolkit.Image.onLoad` — `onLoad(fn: Fn(e))`. The picture finished loading.
 - `onError(_)` → `gui/toolkit.Image.onError` — `onError(fn: Fn(e))`. The picture could not be loaded.
 
+## GroupBox (class is Widget, import "gui/toolkit")
+
+A titled frame around related widgets. What it holds flows inside the frame, below the title; a child placed at x, y measures from the group box's top-left corner. A disabled group box greys its frame, and nothing inside it takes clicks, keys or focus.
+
+- `static new()` (Wren) — `new()`. Makes a group box with a title.
+- `static new(_)` (Wren) — `new(title: string?)`. Makes a group box with a title.
+- `title` (Wren) — `title: string`. Sets the title shown in the frame.
+- `title=(_)` (Wren) — `title=(value: string)`. Sets the title shown in the frame.
+- `title(_)` → `gui/toolkit.GroupBox.title` — `title(value: string)`. Sets the title shown in the frame.
+- `getTitle()` → `gui/toolkit.GroupBox.getTitle` — `getTitle() → string`. The title shown in the frame.
+
+## PictureBox (class is Widget, import "gui/toolkit")
+
+A picture, a surface to draw on and a container for other widgets. The drawing calls use the pen (`penColor`, `penWidth`, `textSize`) unless given a colour; `drawText` writes at the pen's position and moves it a line down. `onPaint` asks for the drawing when the box is first laid out, whenever it changes size, and on `refresh()`.
+
+- `static new()` (Wren) — `new()`. Makes an empty picture box with a border.
+- `picture` (Wren) — `picture: string`. Shows a picture behind the drawing (a URL; null: none).
+- `picture=(_)` (Wren) — `picture=(value: string)`. Shows a picture behind the drawing (a URL; null: none).
+- `bordered` (Wren) — `bordered: bool`. Draws a border around the box (or, given false, none).
+- `bordered=(_)` (Wren) — `bordered=(value: bool)`. Draws a border around the box (or, given false, none).
+- `penColor` (Wren) — `penColor: Color`. Sets the pen's colour (null: the theme's foreground).
+- `penColor=(_)` (Wren) — `penColor=(value: Color)`. Sets the pen's colour (null: the theme's foreground).
+- `penWidth` (Wren) — `penWidth: num`. Sets how wide lines, boxes and circles draw, in pixels (at least 1).
+- `penWidth=(_)` (Wren) — `penWidth=(value: num)`. Sets how wide lines, boxes and circles draw, in pixels (at least 1).
+- `textSize` (Wren) — `textSize: num`. Sets the size `drawText` writes at, in pixels (at least 6).
+- `textSize=(_)` (Wren) — `textSize=(value: num)`. Sets the size `drawText` writes at, in pixels (at least 6).
+- `penX` (Wren) — `penX: num`. Sets where the next text goes, from the left, in pixels.
+- `penX=(_)` (Wren) — `penX=(value: num)`. Sets where the next text goes, from the left, in pixels.
+- `penY` (Wren) — `penY: num`. Sets where the next text goes, from the top, in pixels.
+- `penY=(_)` (Wren) — `penY=(value: num)`. Sets where the next text goes, from the top, in pixels.
+- `picture()` → `gui/toolkit.PictureBox.picture` — `picture()`. Shows a picture behind the drawing (a URL; null: none).
+- `picture(_)` → `gui/toolkit.PictureBox.picture` — `picture(source: string?)`. Shows a picture behind the drawing (a URL; null: none).
+- `getPicture()` → `gui/toolkit.PictureBox.getPicture` — `getPicture() → string?`. The picture's URL, or null.
+- `stretch()` → `gui/toolkit.PictureBox.stretch` — `stretch()`. Stretches the picture to fill the box (or, given false, fits it inside).
+- `stretch(_)` → `gui/toolkit.PictureBox.stretch` — `stretch(value: bool?)`. Stretches the picture to fill the box (or, given false, fits it inside).
+- `isStretched()` → `gui/toolkit.PictureBox.isStretched` — `isStretched() → bool`. Whether the picture is stretched to fill the box.
+- `bordered()` → `gui/toolkit.PictureBox.bordered` — `bordered()`. Draws a border around the box (or, given false, none).
+- `bordered(_)` → `gui/toolkit.PictureBox.bordered` — `bordered(value: bool?)`. Draws a border around the box (or, given false, none).
+- `isBordered()` → `gui/toolkit.PictureBox.isBordered` — `isBordered() → bool`. Whether the box has a border.
+- `penColor()` → `gui/toolkit.PictureBox.penColor` — `penColor()`. Sets the pen's colour (null: the theme's foreground).
+- `penColor(_)` → `gui/toolkit.PictureBox.penColor` — `penColor(value: Color?)`. Sets the pen's colour (null: the theme's foreground).
+- `getPenColor()` → `gui/toolkit.PictureBox.getPenColor` — `getPenColor() → Color?`. The pen's colour, or null for the theme's foreground.
+- `penWidth(_)` → `gui/toolkit.PictureBox.penWidth` — `penWidth(value: num)`. Sets how wide lines, boxes and circles draw, in pixels (at least 1).
+- `getPenWidth()` → `gui/toolkit.PictureBox.getPenWidth` — `getPenWidth() → num`. How wide lines, boxes and circles draw, in pixels.
+- `textSize(_)` → `gui/toolkit.PictureBox.textSize` — `textSize(value: num)`. Sets the size `drawText` writes at, in pixels (at least 6).
+- `getTextSize()` → `gui/toolkit.PictureBox.getTextSize` — `getTextSize() → num`. The size `drawText` writes at, in pixels.
+- `penX(_)` → `gui/toolkit.PictureBox.penX` — `penX(value: num)`. Sets where the next text goes, from the left, in pixels.
+- `getPenX()` → `gui/toolkit.PictureBox.getPenX` — `getPenX() → num`. Where the next text goes, from the left, in pixels.
+- `penY(_)` → `gui/toolkit.PictureBox.penY` — `penY(value: num)`. Sets where the next text goes, from the top, in pixels.
+- `getPenY()` → `gui/toolkit.PictureBox.getPenY` — `getPenY() → num`. Where the next text goes, from the top, in pixels.
+- `clear()` → `gui/toolkit.PictureBox.clear` — `clear()`. Clears everything drawn; the pen goes back to 0, 0.
+- `line(_,_,_,_)` → `gui/toolkit.PictureBox.line` — `line(x1: num, y1: num, x2: num, y2: num)`. Draws a line (in the pen's colour, or the colour given); the pen moves to its end.
+- `line(_,_,_,_,_)` → `gui/toolkit.PictureBox.line` — `line(x1: num, y1: num, x2: num, y2: num, color: Color?)`. Draws a line (in the pen's colour, or the colour given); the pen moves to its end.
+- `box(_,_,_,_)` → `gui/toolkit.PictureBox.box` — `box(x: num, y: num, width: num, height: num)`. Draws a rectangle's outline (in the pen's colour, or the colour given).
+- `box(_,_,_,_,_)` → `gui/toolkit.PictureBox.box` — `box(x: num, y: num, width: num, height: num, color: Color?)`. Draws a rectangle's outline (in the pen's colour, or the colour given).
+- `fillBox(_,_,_,_)` → `gui/toolkit.PictureBox.fillBox` — `fillBox(x: num, y: num, width: num, height: num)`. Fills a rectangle (in the pen's colour, or the colour given).
+- `fillBox(_,_,_,_,_)` → `gui/toolkit.PictureBox.fillBox` — `fillBox(x: num, y: num, width: num, height: num, color: Color?)`. Fills a rectangle (in the pen's colour, or the colour given).
+- `circle(_,_,_)` → `gui/toolkit.PictureBox.circle` — `circle(x: num, y: num, radius: num)`. Draws a circle's outline around (x, y) (in the pen's colour, or the colour given).
+- `circle(_,_,_,_)` → `gui/toolkit.PictureBox.circle` — `circle(x: num, y: num, radius: num, color: Color?)`. Draws a circle's outline around (x, y) (in the pen's colour, or the colour given).
+- `fillCircle(_,_,_)` → `gui/toolkit.PictureBox.fillCircle` — `fillCircle(x: num, y: num, radius: num)`. Fills a circle around (x, y) (in the pen's colour, or the colour given).
+- `fillCircle(_,_,_,_)` → `gui/toolkit.PictureBox.fillCircle` — `fillCircle(x: num, y: num, radius: num, color: Color?)`. Fills a circle around (x, y) (in the pen's colour, or the colour given).
+- `point(_,_)` → `gui/toolkit.PictureBox.point` — `point(x: num, y: num)`. Sets one pixel (in the pen's colour, or the colour given); the pen moves there.
+- `point(_,_,_)` → `gui/toolkit.PictureBox.point` — `point(x: num, y: num, color: Color?)`. Sets one pixel (in the pen's colour, or the colour given); the pen moves there.
+- `drawText(_)` → `gui/toolkit.PictureBox.drawText` — `drawText(text: string)`. Writes text at the pen's position; the pen moves to the start of the next line.
+- `refresh()` → `gui/toolkit.PictureBox.refresh` — `refresh()`. Asks for the drawing again (`onPaint`).
+- `onPaint(_)` → `gui/toolkit.PictureBox.onPaint` — `onPaint(fn: Fn(e))`. The box needs its drawing: it was first laid out, changed size, or `refresh()` was called.
+
+## Line (class is Widget, import "gui/toolkit")
+
+A line across the widget's box: horizontal, vertical, or diagonal down (top left to bottom right) or up (bottom left to top right).
+
+- `static new()` (Wren) — `new()`. Makes a line that crosses its box that way (horizontally by default).
+- `static new(_)` (Wren) — `new(direction: ("horizontal" | "vertical" | "down" | "up")?)`. Makes a line that crosses its box that way (horizontally by default).
+- `direction` (Wren) — `direction: "horizontal" | "vertical" | "down" | "up"`. Sets which way the line crosses its box.
+- `direction=(_)` (Wren) — `direction=(value: "horizontal" | "vertical" | "down" | "up")`. Sets which way the line crosses its box.
+- `strokeColor` (Wren) — `strokeColor: Color`. Sets the line's colour.
+- `strokeColor=(_)` (Wren) — `strokeColor=(value: Color)`. Sets the line's colour.
+- `strokeWidth` (Wren) — `strokeWidth: num`. Sets the line's width, in pixels (at least 1).
+- `strokeWidth=(_)` (Wren) — `strokeWidth=(value: num)`. Sets the line's width, in pixels (at least 1).
+- `direction(_)` → `gui/toolkit.Line.direction` — `direction(value: "horizontal" | "vertical" | "down" | "up")`. Sets which way the line crosses its box.
+- `getDirection()` → `gui/toolkit.Line.getDirection` — `getDirection() → "horizontal" | "vertical" | "down" | "up"`. Which way the line crosses its box.
+- `strokeColor(_)` → `gui/toolkit.Line.strokeColor` — `strokeColor(value: Color)`. Sets the line's colour.
+- `getStrokeColor()` → `gui/toolkit.Line.getStrokeColor` — `getStrokeColor() → Color`. The line's colour.
+- `strokeWidth(_)` → `gui/toolkit.Line.strokeWidth` — `strokeWidth(value: num)`. Sets the line's width, in pixels (at least 1).
+- `getStrokeWidth()` → `gui/toolkit.Line.getStrokeWidth` — `getStrokeWidth() → num`. The line's width, in pixels.
+
+## Shape (class is Widget, import "gui/toolkit")
+
+A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or square — with a fill and an outline. The square kinds are centred in the widget's box; the outline is drawn inside it.
+
+- `static new()` (Wren) — `new()`. Makes a shape of that figure (a rectangle by default).
+- `static new(_)` (Wren) — `new(figure: ("rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")?)`. Makes a shape of that figure (a rectangle by default).
+- `figure` (Wren) — `figure: "rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare"`. Sets the figure drawn.
+- `figure=(_)` (Wren) — `figure=(value: "rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")`. Sets the figure drawn.
+- `fillColor` (Wren) — `fillColor: Color`. Fills the inside with a colour (null: the inside stays transparent).
+- `fillColor=(_)` (Wren) — `fillColor=(value: Color)`. Fills the inside with a colour (null: the inside stays transparent).
+- `strokeColor` (Wren) — `strokeColor: Color`. Sets the outline's colour (null: no outline).
+- `strokeColor=(_)` (Wren) — `strokeColor=(value: Color)`. Sets the outline's colour (null: no outline).
+- `strokeWidth` (Wren) — `strokeWidth: num`. Sets the outline's width, in pixels (at least 1).
+- `strokeWidth=(_)` (Wren) — `strokeWidth=(value: num)`. Sets the outline's width, in pixels (at least 1).
+- `figure(_)` → `gui/toolkit.Shape.figure` — `figure(value: "rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")`. Sets the figure drawn.
+- `getFigure()` → `gui/toolkit.Shape.getFigure` — `getFigure() → "rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare"`. The figure drawn.
+- `fillColor()` → `gui/toolkit.Shape.fillColor` — `fillColor()`. Fills the inside with a colour (null: the inside stays transparent).
+- `fillColor(_)` → `gui/toolkit.Shape.fillColor` — `fillColor(value: Color?)`. Fills the inside with a colour (null: the inside stays transparent).
+- `getFillColor()` → `gui/toolkit.Shape.getFillColor` — `getFillColor() → Color?`. The inside's colour, or null when it is transparent.
+- `strokeColor()` → `gui/toolkit.Shape.strokeColor` — `strokeColor()`. Sets the outline's colour (null: no outline).
+- `strokeColor(_)` → `gui/toolkit.Shape.strokeColor` — `strokeColor(value: Color?)`. Sets the outline's colour (null: no outline).
+- `getStrokeColor()` → `gui/toolkit.Shape.getStrokeColor` — `getStrokeColor() → Color?`. The outline's colour, or null when there is none.
+- `strokeWidth(_)` → `gui/toolkit.Shape.strokeWidth` — `strokeWidth(value: num)`. Sets the outline's width, in pixels (at least 1).
+- `getStrokeWidth()` → `gui/toolkit.Shape.getStrokeWidth` — `getStrokeWidth() → num`. The outline's width, in pixels.
+
 ## Paragraph (class is Widget, import "gui/toolkit")
 
 A paragraph of text.
@@ -689,6 +800,11 @@ What a Image's Load event carries.
 ## ImageErrorEvent (value, import "gui/toolkit")
 
 What a Image's Error event carries.
+
+
+## PictureBoxPaintEvent (value, import "gui/toolkit")
+
+What a PictureBox's Paint event carries.
 
 
 ## SelectChangeEvent (value, import "gui/toolkit")

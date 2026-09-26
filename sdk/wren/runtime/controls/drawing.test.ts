@@ -1,32 +1,33 @@
 import { describe, expect, test } from "bun:test";
-import { EMPTY_DRAWING, drawCall, drawingScene, penOf } from "./drawing.ts";
+import { drawCallOf, penOf } from "./drawing.ts";
 
-const pen = penOf({ foreColor: null, drawWidth: 2, fontSize: 10 });
-
-describe("PictureBox drawing", () => {
-  test("graphics methods reduce onto ops; line and pset move the pen, print moves a line down", () => {
-    let d = drawCall(EMPTY_DRAWING, "line", [0, 0, 10, 20], pen);
-    expect([d.currentX, d.currentY]).toEqual([10, 20]);
-    d = drawCall(d, "circle", [50, 50, 10, "#FF0000"], pen);
-    d = drawCall(d, "pset", [3, 4], pen);
-    expect([d.currentX, d.currentY]).toEqual([3, 4]);
-    d = drawCall(d, "print", ["hi"], pen);
-    expect([d.currentX, d.currentY]).toEqual([0, 16]);
-    d = drawCall(d, "fillBox", [1, 2, 3, 4, "#00ff00"], pen);
-    expect(d.ops.map((op) => op.kind)).toEqual(["line", "circle", "pset", "text", "box"]);
-    expect(d.ops[1]).toMatchObject({ color: "#ff0000", width: 2, filled: false });
-    const scene = drawingScene(d);
-    expect(scene.map((p) => p.type)).toEqual(["line", "circle", "rectangle", "text", "rectangle"]);
-    expect(drawCall(d, "cls", [], pen)).toBe(EMPTY_DRAWING);
+describe("PictureBox graphics methods", () => {
+  test("each method is the toolkit's drawing call", () => {
+    expect(drawCallOf("cls", [])).toEqual({ kind: "clear" });
+    expect(drawCallOf("line", [0, 1, 2, 3])).toEqual({
+      kind: "line",
+      x1: 0,
+      y1: 1,
+      x2: 2,
+      y2: 3,
+      color: undefined,
+    });
+    expect(drawCallOf("pset", [3, 4])).toMatchObject({ kind: "point", x: 3, y: 4 });
+    expect(drawCallOf("print", ["hi"])).toEqual({ kind: "text", text: "hi" });
+    expect(drawCallOf("fillCircle", [1, 2, 3, "#FF0000"])).toMatchObject({ kind: "fillCircle" });
+    expect(String(drawCallOf("fillCircle", [1, 2, 3, "#FF0000"]).kind)).toBe("fillCircle");
   });
 
-  test("bad arguments are readable errors", () => {
-    expect(() => drawCall(EMPTY_DRAWING, "line", [0, "a", 1, 1], pen)).toThrow(
-      /y1 must be a number/,
-    );
-    expect(() => drawCall(EMPTY_DRAWING, "circle", [0, 0, 5, "red"], pen)).toThrow(
-      /must be a Color/,
-    );
-    expect(() => drawCall(EMPTY_DRAWING, "spray", [], pen)).toThrow(/no method spray/);
+  test("the pen follows ForeColor, DrawWidth and FontSize", () => {
+    expect(penOf({ foreColor: "#336699", drawWidth: 3, fontSize: 12 })).toMatchObject({
+      width: 3,
+      textSize: 12,
+    });
+    expect(penOf({ foreColor: null }).color).toBeNull();
+  });
+
+  test("a bad colour or method is a readable error", () => {
+    expect(() => drawCallOf("circle", [0, 0, 5, "red"])).toThrow(/must be a Color/);
+    expect(() => drawCallOf("spray", [])).toThrow(/no method spray/);
   });
 });

@@ -17,6 +17,10 @@ import { Checkbox } from "./Checkbox.ts";
 import { CheckControl } from "./CheckControl.ts";
 import { TextControl } from "./TextControl.ts";
 import { Image } from "./Image.ts";
+import { GroupBox } from "./GroupBox.ts";
+import { PictureBox } from "./PictureBox.ts";
+import { Line } from "./Line.ts";
+import { Shape } from "./Shape.ts";
 import { Paragraph } from "./Paragraph.ts";
 import { SelectList } from "./SelectList.ts";
 import { Select } from "./Select.ts";
@@ -54,6 +58,7 @@ import { TextControlBlurEvent } from "./TextControlBlurEvent.ts";
 import { TextControlFocusEvent } from "./TextControlFocusEvent.ts";
 import { ImageLoadEvent } from "./ImageLoadEvent.ts";
 import { ImageErrorEvent } from "./ImageErrorEvent.ts";
+import { PictureBoxPaintEvent } from "./PictureBoxPaintEvent.ts";
 import { SelectChangeEvent } from "./SelectChangeEvent.ts";
 export {
   Heading,
@@ -71,6 +76,10 @@ export {
   CheckControl,
   TextControl,
   Image,
+  GroupBox,
+  PictureBox,
+  Line,
+  Shape,
   Paragraph,
   SelectList,
   Select,
@@ -108,10 +117,11 @@ export {
   TextControlFocusEvent,
   ImageLoadEvent,
   ImageErrorEvent,
+  PictureBoxPaintEvent,
   SelectChangeEvent,
 };
 
-/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Image, Paragraph, SelectList, Select, Spacer, TextArea, Window, Label, Span, Input, Rect, WordSample, Length, ThemeColor, PressSample, RightClickSample, KeyStrokeSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, SliderInputEvent, WidgetLinkEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, TextControlBlurEvent, TextControlFocusEvent, ImageLoadEvent, ImageErrorEvent, SelectChangeEvent` */
+/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Image, GroupBox, PictureBox, Line, Shape, Paragraph, SelectList, Select, Spacer, TextArea, Window, Label, Span, Input, Rect, WordSample, Length, ThemeColor, PressSample, RightClickSample, KeyStrokeSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, SliderInputEvent, WidgetLinkEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, TextControlBlurEvent, TextControlFocusEvent, ImageLoadEvent, ImageErrorEvent, PictureBoxPaintEvent, SelectChangeEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -131,6 +141,10 @@ export const MODULE = {
     CheckControl,
     TextControl,
     Image,
+    GroupBox,
+    PictureBox,
+    Line,
+    Shape,
     Paragraph,
     SelectList,
     Select,
@@ -168,6 +182,7 @@ export const MODULE = {
     TextControlFocusEvent,
     ImageLoadEvent,
     ImageErrorEvent,
+    PictureBoxPaintEvent,
     SelectChangeEvent,
   ] as readonly AnyDesc[],
 } as const;

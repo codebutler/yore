@@ -581,6 +581,31 @@ export class Widget extends WidgetNode {
   }
 
   /**
+   * Lays the children out top to bottom as a document: a child given
+   * `floatSide` sits against that side, the text of the children after it
+   * wraps beside it and runs the full width below it, and any other child
+   * beside it is narrowed to the room left. The box's height includes its
+   * floats. Give each gap between children one margin (a renderer may not
+   * collapse two).
+   */
+  flow(): this {
+    return this.layout({ mode: "flow" });
+  }
+
+  /** In a `flow()` container: sit against this side, out of the flow, with
+   *  the text after it wrapping beside it; null puts it back in the flow. */
+  floatSide(side: "left" | "right" | null): this {
+    return this.layout({ float: side ?? undefined });
+  }
+
+  /** In a `flow()` container: start below the earlier floats on these
+   *  sides; null clears nothing. A float that clears its own side stacks
+   *  under the float before it instead of beside it. */
+  clearFloats(side: "left" | "right" | "both" | null): this {
+    return this.layout({ clear: side ?? undefined });
+  }
+
+  /**
    * Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
    */
   items(value: "start" | "center" | "end" | "stretch" | "baseline"): this {

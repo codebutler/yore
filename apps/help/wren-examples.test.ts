@@ -13,7 +13,8 @@
 //
 // Every generated class's JSDoc `@example` runs too (Help's generated
 // pages are built from those): `generatedDocs()` hands them over as the
-// same markdown.
+// same markdown. A ```ts `@example` is not one of them — the generator
+// leaves it out, and ts-examples.test.ts compiles it instead.
 //
 // Host calls are answered by the real generated bindings where they are
 // headless and deterministic (Time, Date, Timers, Font, Bus), and by a

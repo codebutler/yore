@@ -1,0 +1,19 @@
+sdk/net/chat/message.ts
+  s_7b65abe516d0c5::t_2b5f9aa9240dfd 92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "0a0cb4ab6ff784a8f7c9da3571a52366dbb2938e",
+  "prompts": {},
+  "sessions": {
+    "s_7b65abe516d0c5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "497f1303-6f02-4b37-a600-1020efe82cfb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

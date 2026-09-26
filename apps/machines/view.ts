@@ -129,20 +129,7 @@ function detailSection(icon: string, title: string, rows: [string, string][]): P
     rowsBox.child(new Span(k).opacity(0.7).nowrap());
     rowsBox.child(new Span(v).minW(0).wordBreak("break-word"));
   }
-  // Panel + headerBand IS this section shape (the band's defaults were
-  // extracted from this head). The overrides keep the classic detail-section
-  // frame: fg border, rounded/clipped corners, window bg, and no outer
-  // padding/gap — the band spans full width and the rows grid pads itself.
-  return new Panel()
-    .gap(0)
-    .padX(0)
-    .padY(0)
-    .border(fg(0.15))
-    .rounded(3)
-    .clip()
-    .bg(bgWindow())
-    .headerBand([new Icon(icon).w(16).h(16), new Span(title)])
-    .child(rowsBox);
+  return new Panel().section(icon, title).child(rowsBox);
 }
 
 function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesViewHandle, "dispose"> {

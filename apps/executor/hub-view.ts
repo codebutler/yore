@@ -31,7 +31,6 @@ import {
   TabbedPane,
   each,
   foregroundColor as fg,
-  windowColor as bgWindow,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { buildCompatView } from "./compat-view.ts";
@@ -80,19 +79,6 @@ function appGlyph(icon: string) {
   return icon.startsWith("data:")
     ? new Img().src(icon).w(24).h(24)
     : new Icon(icon.replace(/^px-/, "")).size(22);
-}
-
-function section(icon: string, title: string, body: Box): Panel {
-  return new Panel()
-    .gap(0)
-    .padX(0)
-    .padY(0)
-    .border(fg(0.15))
-    .rounded(3)
-    .clip()
-    .bg(bgWindow())
-    .headerBand([new Icon(icon).w(16).h(16), new Label().text(title).weight(700)])
-    .child(body);
 }
 
 function buildSettingsPane(opts: ExecutorHubOpts): Box {
@@ -195,8 +181,8 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .scrollY()
     .gap(10)
     .p(10)
-    .child(section("monitor", "Desktop", desktopBody))
-    .child(section("cpu", "Engine", engineBody))
+    .child(new Panel().section("monitor", "Desktop").child(desktopBody))
+    .child(new Panel().section("cpu", "Engine").child(engineBody))
     .child(
       new Para(
         "Engine settings apply the next time you launch a Mac app from Installed Apps (or double-click one in your files).",

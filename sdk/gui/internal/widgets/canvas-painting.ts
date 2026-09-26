@@ -59,7 +59,8 @@ export class CanvasPainting {
   #displayPaced = false;
   #animate = false;
   #frame = 0;
-  #busy = false;
+  /** Where the current frame is: nothing running, Update running, Paint running. */
+  #phase: "idle" | "update" | "paint" = "idle";
   #committed = false;
   #pending: Want = "none";
   #lastUpdate: number | null = null;
@@ -157,7 +158,8 @@ export class CanvasPainting {
     this.#surface = this.#thread.attach(transfer, size, this.#appearance(), {
       committed: () => {
         this.#committed = true;
-        this.#canvas.workerFrameCommitted();
+        // The browser presents a self-paced surface itself: nothing to report.
+        if (this.#displayPaced) this.#canvas.workerFrameCommitted();
       },
       idle: () => this.#idle(),
     });
@@ -175,7 +177,7 @@ export class CanvasPainting {
     if (this.#window && !this.#displayPaced) {
       const win = this.#window;
       const stop = effect(() => {
-        if (!win.suspended.get() && this.#animate && !this.#busy) this.#schedule();
+        if (!win.suspended.get() && this.#animate && this.#phase === "idle") this.#schedule();
       });
       this.#cleanups.push(stop);
     }
@@ -203,31 +205,46 @@ export class CanvasPainting {
 
   #request(want: Want): void {
     if (this.#surface === null) return;
-    if (this.#busy) {
+    if (this.#phase !== "idle") {
       if (want === "update" || this.#pending === "none") this.#pending = want;
       dbg(`skip ${want} (frame ${this.#frame} running)`);
       return;
     }
-    this.#busy = true;
     this.#committed = false;
-    const frame = ++this.#frame;
-    const now = this.#now();
-    const size = this.#size!;
+    ++this.#frame;
     if (want === "update" && this.#updates.length) {
+      const now = this.#now();
       const elapsed = this.#lastUpdate === null ? 0 : (now - this.#lastUpdate) / 1000;
       this.#lastUpdate = now;
+      // Paint follows once the thread has run Update (`#idle`), so state
+      // changes land before the frame is drawn and one frame is in flight.
+      this.#phase = "update";
       const e: CanvasUpdateEvent = { elapsed, now };
       for (const fn of this.#updates) fn(e);
+      dbg(`update frame=${this.#frame}`);
+      return;
     }
-    const painter = makePainter(this.#surface, frame, size.width, size.height, size.density);
-    const e: CanvasPaintEvent = { painter };
-    for (const fn of this.#paints) fn(e);
-    dbg(`${want} frame=${frame}`);
+    this.#paint();
   }
 
+  #paint(): void {
+    this.#phase = "paint";
+    const size = this.#size!;
+    const painter = makePainter(this.#surface!, this.#frame, size.width, size.height, size.density);
+    const e: CanvasPaintEvent = { painter };
+    for (const fn of this.#paints) fn(e);
+    dbg(`paint frame=${this.#frame}`);
+  }
+
+  /** The thread finished a piece of work: Update's (paint next) or Paint's
+   *  (the frame is done, drawn or not). */
   #idle(): void {
-    if (!this.#busy) return;
-    this.#busy = false;
+    if (this.#phase === "idle") return;
+    if (this.#phase === "update") {
+      if (this.#surface !== null) this.#paint();
+      return;
+    }
+    this.#phase = "idle";
     dbg(`done frame=${this.#frame} committed=${this.#committed}`);
     if (this.#pending !== "none") {
       const want = this.#pending;

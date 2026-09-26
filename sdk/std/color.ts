@@ -41,6 +41,7 @@
  * ```
  *
  * @wren-service Color
+ * @wren-thread vm
  */
 
 /** A theme palette token a colour can follow. */

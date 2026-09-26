@@ -252,6 +252,9 @@ export type VMOptions = {
   /** Fires after a library interpret (Bus dispatch) settles, success or failure. */
   onLibrarySettled?: () => void;
   methods?: Record<string, (arg: string) => unknown>;
+  /** Main thread only: implementations of `@wren-thread vm` members that
+   *  replace the generated ones (a test's recording double). */
+  localBindings?: readonly ServiceBinding[];
   /** Worker results transfer ownership of their ArrayBuffer to the VM. */
   binMethods?: Record<string, (arg: Uint8Array) => unknown>;
   /** Worker only: a stopped program blocks its thread. Called on each stop.

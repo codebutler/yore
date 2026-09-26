@@ -40,6 +40,8 @@ export type Request =
       appearance: DrawingAppearance;
       /** The site's root URL (CanvasKit, fonts): a Blob worker has none. */
       root: string;
+      /** Trace the drawing (yore.wrench.frameDebug): the worker has no storage. */
+      trace?: boolean;
     }
   | { type: "surface"; op: "resize"; surface: number; size: DrawingSurfaceSize }
   | { type: "surface"; op: "appearance"; surface: number; appearance: DrawingAppearance }
@@ -61,6 +63,8 @@ export type Response =
     }
   | { type: "result"; id: number; error: string; committed?: number[] }
   | { type: "write"; text: string }
+  // A drawing trace line (yore.wrench.frameDebug), for the page's console.
+  | { type: "drawTrace"; text: string }
   | { type: "error"; kind: number; module: string; line: number; message: string }
   | { type: "call"; id: number; name: string; arg: string }
   | { type: "callBin"; id: number; name: string; arg: Uint8Array }

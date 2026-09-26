@@ -17,6 +17,7 @@ export const Color = defineValue("Color", {
   description:
     'A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair that differs in light and dark mode.',
   docs: 'A theme colour (`Color.accent`, `Color.foreground`, …) is painted in the\naccent the user chose and the current light or dark mode, every time it is\npainted, so it never goes stale. `Color.hex` is the same in both modes;\n`Color.adaptive` has one hex for each. `Color.parse` reads the text form\n`toString` writes: `accent`, `#336699`, `#336699/#88aadd`.\n\n```wren\nimport "std/color" for Color\nSystem.print(Color.accent) //> accent\nSystem.print(Color.hex("#369")) //> #336699\nSystem.print(Color.adaptive("#336699", "#88aadd")) //> #336699/#88aadd\nSystem.print(Color.parse("danger").isTheme) //> true\n```',
+  thread: "vm",
   fields: { token: t.string, light: t.string, dark: t.string, isTheme: t.bool, isAdaptive: t.bool },
   fieldDocs: {
     token:

@@ -102,9 +102,16 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   // main-thread VM (a worker VM binds its own, vm-worker.ts).
   const local =
     opts.stdlib && opts.thread !== "worker"
-      ? (await import("./bindings/local.ts")).bindLocal(
-          (await import("./generated/local.ts")).GENERATED_LOCAL_BINDINGS,
-        )
+      ? await (async () => {
+          const { bindLocal } = await import("./bindings/local.ts");
+          const { GENERATED_LOCAL_BINDINGS } = await import("./generated/local.ts");
+          const own = opts.localBindings ?? [];
+          const replaced = new Set(own.map((b) => b.desc));
+          return bindLocal([
+            ...own,
+            ...GENERATED_LOCAL_BINDINGS.filter((b) => !replaced.has(b.desc)),
+          ]);
+        })()
       : null;
   const host: VMHost = {
     ...(local

@@ -534,7 +534,8 @@ class Main is Form {
 
 **Update / Paint split** (borrowed from GPUI's canvas). The `Canvas` control
 raises an optional **`<name>_Update(e)`** (`onUpdate` for a canvas built in
-code) before **`<name>_Paint(e)`** each frame, with `e.elapsed` (seconds
+code) before **`<name>_Paint(e)`** each frame — Paint is raised once the
+program's thread has finished Update, so one frame is in flight — with `e.elapsed` (seconds
 since the last Update) and `e.now`. State changes live in Update; Paint
 stays pure, so the host may re-run Paint any time without advancing the
 program — on theme/accent change, after the window is presented again,
@@ -545,24 +546,30 @@ shows through unless the program clears to a colour).
 
 **The call path — a worker-placed module (generic mechanism).**
 
-1. **A module-level placement tag** (`@wren-thread worker` on the file's
+1. **A module-level placement tag** (`@wren-thread vm` on the file's
    JSDoc — not `@wren-local`, which already means "answered in the VM")
-   marks a `@wren-service` module whose generated host adapter runs **inside
-   the program's VM worker**, not on the page. `vm-worker.ts` imports the
-   generated dispatch table for such modules (and nothing page-only); the
-   generator refuses a worker-placed member whose types reach a page-only
-   module.
-2. **A synchronous, numeric-slot foreign call** in `vendor/wren/wren_host.c`
-   (pc source, rebuilt by `vendor/wren/build.sh`): `__Host.local(id, a, …)`
-   bound generically for arities 0–16. The C side reads each slot by type
-   (num → a `double` array, String → pointer + length, bool, null) and makes
-   ONE synchronous `EM_JS` call; no asyncify suspend, no JSON, no Map. The
-   member is a numeric id the generator assigns (the same table on both
-   sides), so no name string is decoded per call. A worker-placed method's
-   generated Wren body is `Host_.local(<id>, _id, x, y, r, paint.wire_)`.
+   marks a `@wren-service` module whose generated host adapter runs **in
+   the VM's own thread** (the program's worker), not on the page:
+   `sdk/wren/generated/local.ts` lists them, `vm-worker.ts` binds them
+   (`sdk/wren/bindings/local.ts`), and the page's `GENERATED_BINDINGS`
+   leaves them out. A VM-thread class may not have events, and its members
+   get no caller context (nothing in that thread can call the VM back).
+2. **A synchronous, typed-slot foreign call** in `vendor/wren/wren_host.c`
+   (pc source, rebuilt by `vendor/wren/build.sh`): `LocalHost_.local(wire,
+   a, …)` bound generically for arities 1–16 (Wren's parameter limit). The
+   C side reads each slot by type (num → a `double` array, String →
+   pointer + length, bool, null) and makes ONE synchronous `EM_JS` call; no
+   asyncify suspend, no JSON, no Map. The first slot is the member's wire
+   name (`"gui/drawing.Painter.drawCircle"`) — measured at ~0.1 µs over a
+   numeric id, and it removes any table the two sides would have to agree
+   on. A worker-placed method's generated Wren body is
+   `LocalHost_.local("<wire>", wire_, x, y, radius, paint.wire_)`.
+   Objects such a module makes are held by a `LocalRef_` (a foreign class
+   whose finalizer releases them): scripts never free anything.
    The worker placement is per module, so `gui/drawing` (Painter and its
    values) runs in the worker while the `Canvas` widget itself stays a
-   page-side handle.
+   page-side handle. `std/color` and `std/font` are VM-thread too: they are
+   pure, and a Paint handler reads `Color.accent` every frame.
 3. **Values cross as wire strings cached on the Wren object.** A value of a
    worker-placed module carries its encoded form, computed once (values are
    immutable; a fluent builder yields a new value), and the worker memoises
@@ -612,6 +619,24 @@ working. Acceptance is a perceptual comparison against a reference render
 from the pre-G4 revision, not byte identity: the old path rasterised
 `canvas.scene(...)` primitives in the DOM renderer, CanvasKit antialiases
 differently, and the PR shows both.
+
+**Measured (slice 1, 2026-09-26; Chromium via agent-browser on an M-series
+Mac, SwiftShader, dpr 1):** `drawCircle` with a reused paint ~3 µs a call
+end to end (Wren call + Ensure + slot marshal + CanvasKit); a fresh
+`Paint.new().color(Color.accent)` per call ~8 µs (150 µs while `std/color`
+was still a page round trip). The bare foreign: 0.08 µs (4 numbers), 0.19 µs
+(+ a 60-byte string). In bun (JSC) with a no-op surface: 5.5 µs / 16.6 µs.
+The previous revision's scene routes at N=2000 in the same PoC: ~1 s a frame
+(maps) and ~1.7 s (flat). CanvasKit is ready in the worker in ~25 ms
+(streaming baseline compile), a surface with its three fonts attached in
+~70 ms. **Memory:** a VM worker with a painting canvas reports ~157 MB
+(`measureUserAgentSpecificMemory`) against ~21 MB without — the vendored
+CanvasKit declares a 128 MB initial heap. Four painting programs are then
+~550 MB of reported memory; a CanvasKit build with a small initial heap
+(growth is already on) is the follow-up that answers it, before the
+recorded-Picture fallback would be. Both frame pacings verified: display-
+paced (`--enable-features=CanvasDrawElement`) commits once per drawn frame
+at 60 fps; self-paced runs at 60 fps and drops to 0 while minimized.
 
 **Measurements (reported in the first PR, with environment):**
 

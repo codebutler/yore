@@ -38,7 +38,13 @@ import {
  *  (a Blob-shim worker has no base URL of its own). */
 export interface DrawingAssets {
   readonly root: string;
+  /** Where trace lines go (the page's frameDebug flag): the thread has no
+   *  console the page sees, so its host forwards them. */
+  readonly trace?: (line: string) => void;
 }
+
+let tracing: ((line: string) => void) | null = null;
+const trace = (line: string) => tracing?.(`${performance.now().toFixed(1)} ${line}`);
 
 type CanvasKitInit = (opts: { locateFile(file: string): string }) => Promise<CanvasKit>;
 
@@ -58,6 +64,7 @@ function loadKit(assets: DrawingAssets): Promise<CanvasKit> {
     const init = mod.exports as CanvasKitInit;
     const kit = await init({ locateFile: (file) => `${base}${file}` });
     kitLoadMs = performance.now() - started;
+    trace(`worker: CanvasKit ready in ${kitLoadMs.toFixed(1)} ms`);
     return kit;
   })();
   return kitPromise;
@@ -88,9 +95,22 @@ function channel(value: number): number {
   return Math.max(0, Math.min(255, Math.round(value))) / 255;
 }
 
-class KitSurface implements DrawingSurface, DrawingBackend {
+/** Makes the CanvasKit surface for a size (device pixels): on the
+ *  transferred OffscreenCanvas in the thread, a raster one in a test. */
+export type SurfaceMaker = (width: number, height: number) => KitSurfaceHandle | null;
+
+/** An OffscreenCanvas's surface: WebGL when the thread has it, else raster. */
+export function offscreenSurfaces(kit: CanvasKit, canvas: OffscreenCanvas): SurfaceMaker {
+  return (width, height) => {
+    canvas.width = width;
+    canvas.height = height;
+    return kit.MakeWebGLCanvasSurface(canvas) ?? kit.MakeSWCanvasSurface(canvas);
+  };
+}
+
+export class KitSurface implements DrawingSurface, DrawingBackend {
   readonly #kit: CanvasKit;
-  readonly #canvasEl: OffscreenCanvas;
+  readonly #makeSurface: SurfaceMaker;
   readonly #fonts = new Map<string, Typeface | null>();
   readonly #paints = new Map<PaintSpec, KitPaint>();
   readonly #kitFonts = new Map<string, KitFont>();
@@ -104,13 +124,13 @@ class KitSurface implements DrawingSurface, DrawingBackend {
 
   constructor(
     kit: CanvasKit,
-    canvas: OffscreenCanvas,
+    makeSurface: SurfaceMaker,
     size: DrawingSurfaceSize,
     appearance: DrawingAppearance,
     fonts: ReadonlyMap<string, Typeface | null>,
   ) {
     this.#kit = kit;
-    this.#canvasEl = canvas;
+    this.#makeSurface = makeSurface;
     this.#size = size;
     this.#appearance = appearance;
     for (const [k, v] of fonts) this.#fonts.set(k, v);
@@ -118,13 +138,29 @@ class KitSurface implements DrawingSurface, DrawingBackend {
   }
 
   #make(): KitSurfaceHandle {
-    this.#canvasEl.width = Math.max(1, Math.round(this.#size.width * this.#size.density));
-    this.#canvasEl.height = Math.max(1, Math.round(this.#size.height * this.#size.density));
-    const surface =
-      this.#kit.MakeWebGLCanvasSurface(this.#canvasEl) ??
-      this.#kit.MakeSWCanvasSurface(this.#canvasEl);
+    const surface = this.#makeSurface(
+      Math.max(1, Math.round(this.#size.width * this.#size.density)),
+      Math.max(1, Math.round(this.#size.height * this.#size.density)),
+    );
     if (!surface) throw new Error("Painter: this canvas cannot be drawn on here.");
     return surface;
+  }
+
+  /** The surface's current pixels (tests). */
+  snapshot(): Uint8Array | null {
+    const image = this.#surface.makeImageSnapshot();
+    try {
+      const pixels = image.readPixels(0, 0, {
+        width: image.width(),
+        height: image.height(),
+        colorType: this.#kit.ColorType.RGBA_8888,
+        alphaType: this.#kit.AlphaType.Unpremul,
+        colorSpace: this.#kit.ColorSpace.SRGB,
+      });
+      return pixels instanceof Uint8Array ? pixels : null;
+    } finally {
+      image.delete();
+    }
   }
 
   get #c(): KitCanvas {
@@ -324,13 +360,18 @@ export async function attachSurface(
   appearance: DrawingAppearance,
   assets: DrawingAssets,
 ): Promise<void> {
+  if (assets.trace) tracing = assets.trace;
+  const attachStarted = performance.now();
   const kit = await loadKit(assets);
   // The three faces a Font's name maps to, loaded before the first frame.
   const fonts = new Map<string, Typeface | null>();
   for (const name of ["", "code", "display"]) fonts.set(name, await faceFor(kit, assets, name));
-  const surface = new KitSurface(kit, canvas, size, appearance, fonts);
+  const surface = new KitSurface(kit, offscreenSurfaces(kit, canvas), size, appearance, fonts);
   surfaces.set(id, surface);
   registerSurface(id, surface);
+  trace(
+    `worker: surface ${id} attached in ${(performance.now() - attachStarted).toFixed(1)} ms (${size.width}x${size.height}@${size.density})`,
+  );
 }
 
 export function resizeSurface(id: number, size: DrawingSurfaceSize): void {
@@ -353,6 +394,9 @@ export function detachSurface(id: number): void {
  *  showed a new one. */
 export function flushSurfaces(): number[] {
   const out: number[] = [];
+  const started = tracing ? performance.now() : 0;
   for (const [id, surface] of surfaces) if (surface.flush()) out.push(id);
+  if (tracing && out.length)
+    trace(`worker: flushed ${out.join(",")} in ${(performance.now() - started).toFixed(2)} ms`);
   return out;
 }

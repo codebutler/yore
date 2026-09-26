@@ -6,5 +6,11 @@
 // thread-safe TypeScript — no DOM, no page services.
 import type { ServiceBinding } from "../bindings/define.ts";
 import { bindings as m_gui_drawing } from "./gui/drawing/host.ts";
+import { bindings as m_std_color } from "./std/color/host.ts";
+import { bindings as m_std_font } from "./std/font/host.ts";
 
-export const GENERATED_LOCAL_BINDINGS: readonly ServiceBinding[] = [...m_gui_drawing];
+export const GENERATED_LOCAL_BINDINGS: readonly ServiceBinding[] = [
+  ...m_gui_drawing,
+  ...m_std_color,
+  ...m_std_font,
+];

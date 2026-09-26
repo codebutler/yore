@@ -2,6 +2,12 @@ import { createModuleWorker } from "../platform/make-worker.ts";
 import { postCanvasToWorker } from "../platform/canvas.ts";
 import type { DrawingSurfaceEvents, DrawingThread } from "../platform/drawing/thread.ts";
 
+import { readLocalStorage } from "../platform/storage.ts";
+
+/** `localStorage["yore.wrench.frameDebug"]="1"`: the worker traces its
+ *  drawing too (CanvasKit's load, each frame's flush) as `[wrench-frame]`. */
+const FRAME_DEBUG = "yore.wrench.frameDebug";
+
 /** The site's root, where a worker fetches CanvasKit and fonts from. */
 const SITE_ROOT = new URL("../../", import.meta.url).href;
 import {
@@ -149,6 +155,9 @@ export async function createWorkerVM(
       switch (data.type) {
         case "write":
           host.write(data.text);
+          break;
+        case "drawTrace":
+          console.log("[wrench-frame] worker", data.text);
           break;
         case "error":
           host.onError(data.kind, data.module, data.line, data.message);
@@ -339,6 +348,7 @@ export async function createWorkerVM(
           size,
           appearance,
           root: SITE_ROOT,
+          trace: readLocalStorage(FRAME_DEBUG) === "1",
         });
       return surface;
     },

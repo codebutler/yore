@@ -55,6 +55,9 @@ function surfaceMessage(data: Extract<Request, { type: "surface" }>): void {
     if (data.op === "attach")
       await m.attachSurface(data.surface, data.canvas, data.size, data.appearance, {
         root: data.root,
+        ...(data.trace
+          ? { trace: (text: string) => scope.postMessage({ type: "drawTrace", text }) }
+          : {}),
       });
     else if (data.op === "resize") m.resizeSurface(data.surface, data.size);
     else if (data.op === "appearance") m.setSurfaceAppearance(data.surface, data.appearance);

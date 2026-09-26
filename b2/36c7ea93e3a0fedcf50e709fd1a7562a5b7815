@@ -1,0 +1,42 @@
+sdk/system/apps/internal/desktop-runtime-composition.test.ts
+  s_339a566130bf23::t_7428364db7ccbd 230-235,250-255
+sdk/system/apps/internal/desktop-runtime-skia-reversi.test.ts
+  s_339a566130bf23::t_7428364db7ccbd 363-368,382-387
+sdk/system/windows/internal/semantic-window-mounts.test.ts
+  s_339a566130bf23::t_e599a6897f2134 4-6,400-439
+  s_339a566130bf23::t_ee7a30b5b6cc0f 440
+sdk/system/windows/internal/toolkit-app.ts
+  s_339a566130bf23::t_e599a6897f2134 62-63,80,85-86,112-120,122-123
+sdk/system/apps/internal/desktop-runtime-skia.test.ts
+  s_339a566130bf23::t_7428364db7ccbd 329-334,351-356
+sdk/system/apps-lifecycle.test.ts
+  s_96ca53f4fbb741::t_5d8ef086232570 5-37,44,47,64-89,132-136,150,153,198-199
+sdk/system/apps/internal/app-runtime.test.ts
+  s_339a566130bf23::t_673d8d505353ba 1012-1029,1046,1050
+sdk/system/apps/internal/app-runtime.ts
+  s_339a566130bf23::t_7f8defcb5fe833 290,308,670-679,816-817,820-821,823-824,831-833,836,838-840,842-845
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b236c7ea93e3a0fedcf50e709fd1a7562a5b7815",
+  "prompts": {},
+  "sessions": {
+    "s_339a566130bf23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a09db6-31c9-7e40-8227-c2bc951dade6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_96ca53f4fbb741": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0def8-27b2-7db0-9c39-82a97eed1154",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

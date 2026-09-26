@@ -16,7 +16,7 @@ var watch = FolderAction.watch("/Home/Inbox", {
 })
 ```
 
-It is a shortcut for [Bus](help://wren:desktop:Bus): it subscribes to the
+It is a shortcut for [Bus](help://ref:system/scripting/bus): it subscribes to the
 `vfs.itemAdded`, `vfs.itemChanged` and `vfs.itemRemoved` topics and passes
 on only the events inside your folder. Handlers run later, like every Bus
 handler: after the code that is running now has finished.
@@ -36,7 +36,7 @@ parameter:
 
 Give only the ones you need. Each function receives the event's payload, a
 map with the item's `path` and `id`. These are the `vfs.*` topics described
-on the [Bus](help://wren:desktop:Bus) page, with the same caveats.
+on the [Bus](help://ref:system/scripting/bus) page, with the same caveats.
 
 The watch covers everything below the folder, subfolders included: a file
 saved to `/Home/Inbox/2026/a.txt` counts for `/Home/Inbox`. The folder itself
@@ -45,7 +45,7 @@ does not count, and `/Home/Inbox2` is a different folder. A trailing `/` on
 
 `watch` returns a handle with one method, `stop()`. Call it to stop watching;
 none of the functions will be called again, and calling it twice does no
-harm. [Bus.offAll()](help://wren:desktop:Bus) stops every watch as well. If you
+harm. [Bus.offAll()](help://ref:system/scripting/bus) stops every watch as well. If you
 never stop it, the watch lasts as long as the script's VM.
 
 Mistakes abort the fiber straight away, before anything is watched: an

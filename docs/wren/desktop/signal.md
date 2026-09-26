@@ -67,7 +67,7 @@ The signal and its value, as text.
 ### Signal.computed(fn)
 
 A value worked out by `fn` from other signals, and worked out again when
-they change. Returns a [Computed](help://wren:desktop:Computed).
+they change. Returns a [Computed](help://ref:std/signal:ReadSignal).
 
 ```wren
 import "std/signal" for Signal

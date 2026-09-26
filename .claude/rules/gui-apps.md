@@ -966,8 +966,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
   **Long lines never wrap by default** — they scroll horizontally, as in any
   code editor; `.lineWrap()` opts into soft wrap (Text's persisted Word Wrap
   menu row is the one caller). `Widget.wrap()` is flex-wrap, not this.
+  `.fitContent()` makes one a code SAMPLE in a scrolling page: as tall as its
+  document (the height follows it), in a thin frame, so the page scrolls and
+  the editor never does up and down — Help's examples, with `.readOnly(true)`.
   Languages: `"wren"`, `"html"` (nested CSS/JS/`<?wren ?>`), `"markdown"`,
-  `"json"`, or `null`. **Every surface that edits code is a `CodeEditor`** —
+  `"json"`, `"typescript"` (a small highlighter for showing code), or `null`. **Every surface that edits code is a `CodeEditor`** —
   never a `TextArea` or an `Input` (Slide's button script, Internals' registry
   values and the REPL prompts were converted). `.commandLine()` makes one a
   REPL prompt — Enter reports `onSubmit(document)`, Shift+Enter breaks the

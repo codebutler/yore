@@ -20,5 +20,8 @@
   //
   // Formatting markdown bought us nothing here in the first place, so the
   // exclusion costs nothing. Re-check on an oxfmt upgrade before removing this.
-  "ignorePatterns": ["**/*.css", "**/*.html", "**/*.md"]
+  //
+  // apps/help/sdk-index.json is Help's generated reference catalog, written
+  // compact by scripts/build-help-index.mjs (pretty-printed it nearly doubles).
+  "ignorePatterns": ["**/*.css", "**/*.html", "**/*.md", "apps/help/sdk-index.json"]
 }

@@ -1,0 +1,51 @@
+apps/executor/wallops-package.test.ts
+  s_96ca53f4fbb741::t_20dc54c92f7eb7 1-13
+apps/executor/executor-window.ts
+  s_96ca53f4fbb741::t_ff7b2ee8d49834 697-706
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_96ca53f4fbb741::t_6d2aceb8c7241d 227-247
+apps/executor/rootless-window.ts
+  s_96ca53f4fbb741::t_23890a3b679574 33-37,399-406,410
+  s_96ca53f4fbb741::t_7c38dac544d6dc 484-488
+  s_96ca53f4fbb741::t_5853d80651424e 739-747
+  s_96ca53f4fbb741::t_22627665dac6da 27
+  s_96ca53f4fbb741::t_c703100acfca2b 592-598
+  s_96ca53f4fbb741::t_d9c0301d8f24b1 298,1156-1168,1194-1195
+  s_96ca53f4fbb741::t_924c30c0cf6950 398,599-601
+apps/buzz/rooms.ts
+  s_96ca53f4fbb741::t_6d2aceb8c7241d 26,776-778
+apps/executor/index.ts
+  s_96ca53f4fbb741::t_722daf5c4c550d 375-382,399-409,419-436,442-452,454
+blog/2026-09-26-wallops-crosses-the-bridge.md
+  s_96ca53f4fbb741::t_2827b397f3474d 1-101
+vendor/executor/apps/customize-wallops.mjs
+  s_caaf33b9f0431e::t_f0bfc26a42d703 1-45
+vendor/executor/SOURCE.md
+  s_96ca53f4fbb741::t_ef118a57135eaf 35
+vendor/executor/executor.mjs
+  s_96ca53f4fbb741::t_76df5cc198424b 2-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "eb0ffcded19f44bb1646de17cd922edb9d7c5703",
+  "prompts": {},
+  "sessions": {
+    "s_96ca53f4fbb741": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0def8-27b2-7db0-9c39-82a97eed1154",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_caaf33b9f0431e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0df07-1275-7421-94c5-f095cc6cb2de",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

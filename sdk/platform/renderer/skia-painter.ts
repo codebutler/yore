@@ -1119,6 +1119,7 @@ export class SkiaPainter {
                 const candidate = scene.get(child);
                 return candidate.kind === "icon" && Boolean(candidate.state.content.icon);
               }),
+              node.state.paint.menuCaret,
             )
           ) {
             // Inside the border, as the DOM's absolutely placed caret is.

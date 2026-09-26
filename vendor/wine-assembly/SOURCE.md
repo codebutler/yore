@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `871665b207076d4f11334788b82992e391c70acd` (2026-09-25).
+- **Vendored snapshot:** fork commit `f9fa919a4e501a28886481d099697c7c046d3834` (2026-09-26).
 - **Upstream base:** the fork's `main` merges upstream at `00a89bcf`
   (2026-09-21, "feat(vlan): the page address is the room's invite link").
 
@@ -145,6 +145,68 @@ and each verified with the fork's runner:
 - Scrollbars sit inside a control's client edge (listbox, edit, TreeView,
   ListView), tracks are Win98's halftone, and the SCROLLBAR control is
   borderless, honours WS_DISABLED and sizes its thumb by nPage.
+- `CB_GETDROPPEDCONTROLRECT` answers in screen coordinates (mIRC's Sounds page
+  was laid out from it and drew offset).
+- USER's double-click rule lives in the renderer's input path (time, box, same
+  window, CS_DBLCLKS), because a browser pointerdown has no click count; built-in
+  control classes report CS_DBLCLKS from GetClassLong. mIRC's Options tree
+  expands on LBN_DBLCLK.
+- The blinking caret of a control inside a nested child (mIRC's input box in an
+  MDI child) is placed at the control's real client origin; it used to miss the
+  intermediate frames' non-client offsets and draw too high.
+- A GetMessage resumed from its message wait keeps the WH_KEYBOARD hook it
+  enters: `resume_message_wait` now owns EIP, and the hosts no longer overwrite
+  it with the return address. mIRC quit on the first key typed while idle.
+- A framed child window (an MDI document) owns its own non-client area. A
+  press there reaches the child: its caption buttons use the same press
+  tracking as a top-level frame, and a caption or sizing-border press starts
+  USER's move/size loop, which the child's own thread applies through
+  SetWindowPos from GetMessage. A child that moves or resizes repaints the part
+  of its parent it uncovered and itself where it now is.
+- MDI children minimize to a title bar along the bottom of the client and
+  restore to the rectangle they had; maximize no longer loses it.
+  Get/SetWindowPlacement understand MDI children, including
+  WPF_SETMINPOSITION: mIRC minimizes to (-100,-100) and lists the window in
+  its switchbar, which can now restore it.
+- A child's frame is clipped to its parent's client area and to the siblings
+  above it, like its window DC.
+- A modal DialogBox pump delivers WM_PAINT to a subclassed control's subclass,
+  as GetMessage does. mIRC's Status pane is a subclassed STATIC; painting the
+  STATIC natively filled it with the button face while the About box was up.
+- The window table holds 4096 windows. `$MAX_WINDOWS` is the only statement
+  of that: every per-window table derives its size from it (the fork's WATX
+  compiler now lets a region's `(stride (count))` or new `(bitmap (count))`
+  law be its extent, and checks it). It was 256, written into 33 tables
+  separately, and mIRC's Options dialog outgrew it. Scans stop at a slot
+  high-water mark, so they cost what a program's own windows cost, not the
+  capacity. A full table fails CreateWindowEx with NULL and
+  ERROR_NO_MORE_USER_HANDLES instead of issuing an HWND with no record.
+  A window's restore rectangle is per window (it was an eight-entry list in
+  the MDI client), and freeing a window's menu no longer frees the wrong
+  pointer.
+- A DC's clip to its ancestors adds each framed ancestor's client offset. A
+  control inside a captioned child was clipped one caption too low, which a
+  child at a negative position (a maximized MDI child) showed as rows that
+  never repainted.
+- A maximized MDI child is Win98's: its caption and frame lie outside the MDI
+  client, the frame reads "Frame - [Child]", and the frame's menu bar carries
+  the child's icon (its system menu) at the left and its Minimize, Restore and
+  Close buttons at the right, as real items of the frame's HMENU. Choosing one
+  reaches the child through DefFrameProc. The maximized state follows
+  activation to another child; minimizing or restoring gives the frame back.
+- A menu bar is editable: InsertMenu, AppendMenu, InsertMenuItem, RemoveMenu,
+  DeleteMenu and ModifyMenu on the handle GetMenu returns used to change
+  nothing. Held dropdown handles keep their meaning across an insert, and
+  MF_HELP right-justifies bar items.
+- GetSystemMenu gives each window its own menu with Win98's items for its
+  style, greyed for its current state each time it opens (it was one fixed,
+  empty handle). mIRC adds its own commands to Status's.
+- The handle menu APIs (GetSubMenu, GetMenuItemCount, GetMenuItemID,
+  GetMenuState, GetMenuString) read the window's own menu while a popup is
+  open on it. They read the popup instead, which crashed mIRC when it walked
+  its bar from WM_INITMENUPOPUP with the system menu open. GetMenuState now
+  answers for CreatePopupMenu menus.
+- DefWindowProc keeps WM_SETICON's icons and answers WM_GETICON.
 
 ## Known gaps
 
@@ -160,3 +222,13 @@ and each verified with the fork's runner:
   underlined).
 - `TrackPopupMenu(TPM_RETURNCMD)` returns no selection: there is no nested
   menu loop.
+- Captions draw no icon, so a system menu cannot be opened from a title bar
+  or with Alt+Space; a maximized MDI child's, on the frame's menu bar, is the
+  one way to reach one.
+- Every HWND lookup still scans the window table, up to the high-water mark;
+  Windows encodes the slot in the handle. Doing the same means handing out
+  HWNDs from the table rather than from per-thread ranges, which the JS host
+  also relies on, so it is a change of its own.
+- Each guest thread's HWND range (0x8000 for the main thread, 0x800 for a
+  worker) is a lifetime budget of window creations: handles are never
+  reused, and a range that runs out runs into the next one.

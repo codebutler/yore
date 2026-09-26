@@ -455,18 +455,23 @@ platform at boot. The document menu's Undo/Redo rows use them.
     it with a margin (`.m(6)`) at the window's left, stretched to the work
     area's height. Docked (Wrench's Toolbox, Burst's Tools): declare it as a
     `DockLayout` panel in a narrow left column of the default layout (Burst:
-    `dockTabs(["tools"])` at 88px — the 2-up grid plus the `.m(6)` margins), so
+    `dockTabs(["tools"])` at 112px — wide enough for the panel header's
+    title, ⋯, pushpin and close), so
     it closes, re-docks, auto-hides and floats like the other panels and a
     layout stored before it existed reconciles it into that default spot.
-    A docked palette also passes **`views: { persistKey }`**: a list/icons
-    `ViewToggle` at its top (stored under `yore-tool-palette.<key>.view`,
-    icons by default), icon view filling the panel with an auto-fill grid of
-    32px tiles (columns follow the width — `columns` is ignored — and so do
-    Up/Down), list view one row per tool with its name. The toggle takes the
-    `bulletlist` and `grid-2x2` glyphs, so the palette's items must not
-    (Burst's Snap moved to `wrench-align-grid` for this). The toggle's two
-    buttons are ordinary Tab stops ahead of the tools' one roving stop. A
-    fixed palette leaves `views` out and stays the N-up grid it was.
+    A docked palette also passes **`views: { persistKey }`**: the palette
+    then IS the panel's body — no border, fill or margin of its own inside
+    the panel's frame (never wrap it in `.m(6)`) — with icon view filling
+    the panel with an auto-fill grid of 32px tiles (columns follow the
+    width — `columns` is ignored — and so do Up/Down) and list view one row
+    per tool with its name. The choice (stored under
+    `yore-tool-palette.<key>.view`, icons by default) is NOT a button in the
+    body: the palette's `viewMenuItems()` is an Icons / List radio pair the
+    app hands to its panel's ⋯ menu (`menuItems: () =>
+    palette.viewMenuItems()` on the `DockLayout` panel). Those rows use the
+    `grid-2x2` and `bulletlist` glyphs, so the palette's items must not
+    (Burst's Snap is `wrench-align-grid` for this). A
+    fixed palette leaves `views` out and stays the framed N-up grid it was.
   - **`Artboard`** (`sdk/gui/internal/widgets/artboard.ts`) — Brush's sunken,
     scrollable client area hosting ONE fixed-size surface 1px inside the
     bevel, top-left. `.surface(widget)` places it (absolutely positioned
@@ -534,7 +539,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   (`sdk/gui/internal/widgets/dock-layout.ts`) renders a pure, bun-tested arrangement
   value (`sdk/gui/internal/dock-layout-model.ts` — `split | tabs | center`, one fixed
   center that never docks): declare panels once with `.panel({ id, title,
-  icon?, content, headerTools?, closable?, minWidth? })` and the work area with
+  icon?, content, headerTools?, menuItems?, closable?, minWidth? })` and the work area with
   `.center(widget)`; the user drags a panel by its header to a guide compass
   (five zones over a group, four around the center, four outer edges), tabs
   panels together, closes and reopens them. Commands: `show`/`close`/`toggle`/
@@ -543,7 +548,19 @@ platform at boot. The document menu's Undo/Redo rows use them.
   Panels▾ button that ends the status bar, see "Panels▾"). `persistKey` stores arrangement,
   sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
   lazily (in its own reactive root, so its computeds and effects outlive the
-  render pass that built it), and RE-PARENTED on a re-dock — never rebuilt — so give `content` a
+  render pass that built it), and RE-PARENTED on a re-dock — never rebuilt. The
+  host it lives in is a `thinScrollbarScope()`, so every scroller inside a
+  panel (docked, floating or slid out) gets the compact scrollbar with no
+  per-panel call. **A panel with options declares `menuItems()`** (read on
+  every open; checkable and radio rows welcome — Toolbox's Icons / List)
+  and its header gets a ⋯ button left of the pushpin that opens exactly
+  those rows — never Float / Auto Hide / Close, which have their own header
+  buttons — with NO corner caret (`ToolButton.noMenuCaret()`: the ellipsis
+  already says "menu"; the one exception to the caret standard). A panel
+  without `menuItems` gets no ⋯. The header's right-click menu is
+  `panelMenuItems(id)`: the panel's rows, then Float / Auto Hide / Close. A
+  panel's options go there, never as a toggle row inside its body; a
+  floating panel with its own rows keeps a ⋯ at the end of its tool row. So give `content` a
   widget that fills (`.grow().minH(0)`) and keep its state inside it. Each
   render runs in a scope of its own, so bindings made while a frame or a
   panel's content is built survive later renders; before F18 the render

@@ -52,15 +52,16 @@ const TOOLS: ToolPaletteTool[] = [
   { id: "slice", icon: "scissors", label: "Slice (web export region)" },
 ];
 
-// Today's arrangement: the tool palette in a narrow left column (its 2-up
-// grid plus the palette's 6px margin each side), and a 200px rail right of
+// Today's arrangement: the tool palette in a narrow left column (wide enough
+// for its header — title, ⋯, pushpin, close — which fits the icon view's
+// 3-up grid), and a 200px rail right of
 // the canvas, Properties over Layers. Properties used to be content-sized; a
 // dock slot cannot be, so the 1:2 weights put the Layers band where it sat
 // (y=171 of 514) for an empty selection at the default window size. The
 // boundary is now a divider. A layout stored before Tools was a panel gets it
 // back here: DockLayout reconciles a newly declared panel into its default
 // spot.
-const TOOLS_COLUMN_PX = 88;
+const TOOLS_COLUMN_PX = 112;
 // History (the shared document History panel) is a tab-mate of Layers that
 // starts CLOSED: the default arrangement looks exactly as it did before it
 // existed, and View ▸ History (or the document menu's History) opens it there.
@@ -140,7 +141,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
         {
           kind: "toggle",
           id: "snap",
-          // Not grid-2x2: that glyph is the palette's own Icon view button.
+          // Not grid-2x2: that glyph is the palette's Icons view row.
           icon: "wrench-align-grid",
           label: "Snap to pixel grid",
           pressed: snap,
@@ -152,7 +153,6 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     onPick: (tool) => opts.onToolPick(tool),
     views: { persistKey: "burst.tools" },
   })
-    .m(6)
     .grow()
     .minH(0);
 
@@ -201,6 +201,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
       title: "Tools",
       minWidth: TOOLS_COLUMN_PX,
       content: () => new Box().flexCol().grow().minH(0).child(toolbox),
+      menuItems: () => toolbox.viewMenuItems(),
     })
     .panel({ id: "props", title: "Properties", minWidth: 150, content: () => propsHost })
     .panel({

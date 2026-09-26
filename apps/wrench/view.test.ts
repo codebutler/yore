@@ -244,13 +244,18 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     (n) => n.state.semantics.label === "Toolbox" && n.state.semantics.role === "toolbar",
   );
   expect(palette?.state.semantics.role).toBe("toolbar");
-  // Its list/icons toggle leads; the tool cells follow.
-  const buttons = descendants(palette!).filter((n) => n.state.semantics.role === "button");
-  expect(buttons.slice(0, 2).map((n) => n.state.content.tooltip)).toEqual([
-    "List view",
-    "Icon view",
+  // Only tool cells inside: the Icons / List choice lives in the panel's ⋯
+  // menu, ahead of the standard rows.
+  const cells = descendants(palette!).filter((n) => n.state.semantics.role === "button");
+  expect(
+    s.view.dock
+      .panelMenuItems("toolbox")
+      .slice(0, 2)
+      .map((item) => [item.label, item.indicator]),
+  ).toEqual([
+    ["Icons", "radio"],
+    ["List", "radio"],
   ]);
-  const cells = buttons.slice(2);
   expect(cells.map((n) => n.state.semantics.label)).toEqual(
     expect.arrayContaining(["Pointer", "Label", "Button"]),
   );

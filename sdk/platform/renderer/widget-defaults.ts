@@ -127,13 +127,15 @@ export const MENU_CARET_TRAILING = {
 
 /** Whether a node is an icon-only tool button that opens a menu — the case
  *  that draws `MENU_CARET`. A labeled menu button (a menubar item) draws no
- *  caret: like a Win32 menubar item, its label is the affordance. */
+ *  caret: like a Win32 menubar item, its label is the affordance. Neither
+ *  does one marked `menuCaret: "none"` (a ⋯, whose glyph says "menu"). */
 export function drawsMenuCaret(
   recipe: string | undefined,
   hasPopup: string | undefined,
   directIconChild: boolean,
+  menuCaret?: "trailing" | "none",
 ): boolean {
-  return recipe === "tool-button" && hasPopup === "menu" && directIconChild;
+  return recipe === "tool-button" && hasPopup === "menu" && directIconChild && menuCaret !== "none";
 }
 
 export const TINT_BUTTON_DEFAULTS = {

@@ -76,6 +76,7 @@ export async function createWorkerVM(
           budgetMs: watchdogOpts.budgetMs ?? DEFAULT_BUDGET_MS,
           onNotResponding: () => watchdogOpts.onNotResponding(watchdogControl!),
           onResponding: () => watchdogOpts.onResponding?.(),
+          ...(watchdogOpts.timers ? { timers: watchdogOpts.timers } : {}),
         })
       : null;
 

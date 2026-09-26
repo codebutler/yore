@@ -23,9 +23,16 @@ import type {
   CodeEditorTextEdit,
 } from "../../../platform/renderer/types.ts";
 import { applyCodeEditorEdits } from "../../../platform/renderer/code-editor-contract.ts";
-import { Widget } from "./widget.ts";
+import { Widget, accentColor } from "./widget.ts";
+
+/** The editor's line box (13px at line-height 1.5), its content padding (12px
+ *  top and bottom) and a 1px frame top and bottom: what `fitContent` sizes
+ *  to. The same face metrics the Console's prompt grows by. */
+const FIT_LINE = 19.5;
+const FIT_PAD = 24 + 2;
 
 export class CodeEditor extends Widget {
+  #fit = false;
   #state: CodeEditorState = {
     document: "",
     language: null,
@@ -73,7 +80,13 @@ export class CodeEditor extends Widget {
 
   #setState(changes: Partial<CodeEditorState>): this {
     this.#state = { ...this.#state, ...changes };
+    if (this.#fit && changes.document !== undefined) this.#fitHeight();
     return this.content({ codeEditor: this.#state });
+  }
+
+  #fitHeight(): void {
+    const lines = this.#state.document.split("\n").length;
+    this.h(Math.ceil(lines * FIT_LINE + FIT_PAD));
   }
 
   #result(action: CodeEditorAction): CodeEditorResult {
@@ -119,6 +132,17 @@ export class CodeEditor extends Widget {
   /** Text shown while the document is empty; null for none. */
   placeholder(text: string | null): this {
     return this.#setState({ placeholder: text });
+  }
+
+  /** A code sample in a page (Help's examples): as tall as its document, in
+   *  a thin frame, so nothing scrolls up and down and the page's own scroll
+   *  carries it. The height follows the document; long lines still scroll
+   *  sideways. Pair it with `readOnly(true)` for a sample nobody edits. */
+  fitContent(): this {
+    this.#fit = true;
+    this.border(accentColor(0.2));
+    this.#fitHeight();
+    return this;
   }
 
   lineWrap(on = true): this {

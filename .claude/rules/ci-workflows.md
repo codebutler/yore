@@ -147,19 +147,27 @@ No pin needed (no ambient-node step):
 
 ## Catalog rebuild (blog feed + help index)
 
-`rebuild-catalogs.yml` runs on `push: main` only (plus manual dispatch). One
-job, concurrency group `rebuild-catalogs` with `cancel-in-progress: true` —
-a burst of merges cancels the in-flight rebuild and starts over from the
-latest main. It regenerates `blog/feed.xml` and `apps/help/sdk-index.json`
-and pushes a `chore:` commit if either file changed. No-op if they are
-already current (so a bot commit does not loop).
+`rebuild-catalogs.yml` runs on `push` to `main` and `wrench-integration`
+(plus manual dispatch). One job per branch, concurrency group
+`rebuild-catalogs-<branch>` with `cancel-in-progress: true` — a burst of
+merges cancels the in-flight rebuild and starts over from the branch's
+latest commit. It regenerates `blog/feed.xml` and `apps/help/sdk-index.json`
+(Help's API Reference catalog: every public module in TypeScript and Wren,
+built by `scripts/help-reference.ts` from the TypeScript source and the Wren
+bindings IR — compact JSON, ignored by oxfmt) and pushes a `chore:` commit to
+the same branch if either file changed. No-op if they are already current (so
+a bot commit does not loop). `wrench-integration` is covered because the
+reference documents the Wren bindings, which change there first; the Default
+Rules ruleset only protects the default branch, so the deploy key's push to
+`wrench-integration` needs no bypass.
 
 PRs must **not** commit those files, and PR CI must **not** fail when they
 are stale. The old `check:blog-feed` / `check:help-index` matrix gates are
 gone. Local `bun run build:blog-feed` / `bun run build:help-index` still
 exist for inspection; do not `git add` the output on a feature branch.
 
-This job pushes directly to main. The Default Rules ruleset therefore has to:
+This job pushes directly to main (and wrench-integration). For main, the
+Default Rules ruleset therefore has to:
 
 1. **Not** require `check (check:blog-feed, xs)` or `check (check:help-index, xs)`
    — those jobs no longer exist, and leaving them required parks every PR on

@@ -5,6 +5,12 @@
 
 import { joinChatRoom, leaveChatRoom, verify, newMsgId } from "../../sdk/net/chat.ts";
 import type { Signed } from "../../sdk/net/chat/internal/protocol.ts";
+import {
+  sanitizeMessageBody,
+  sanitizeMessageStyle,
+  type MessageBody,
+  type MessageStyle,
+} from "../../sdk/net/chat/message.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 import { addMessage, messagesFor, getRoomMeta, setRoomMeta } from "./storage.ts";
 import {
@@ -102,12 +108,6 @@ type RoomState = {
 // lobby-level PresencePayload/ImPayload/etc — rooms.ts's own presence/chat/
 // topic/kick/backfill/room-meta actions have no canonical home there), but
 // share protocol.ts's `Signed<T>` envelope shape.
-
-type MessageBody = {
-  text: string;
-  action?: boolean;
-  style?: { bold?: boolean; italic?: boolean; underline?: boolean; color?: string };
-};
 
 type RoomPresenceInner = { pubkey: string; screenName: string; ts: number; leaving?: boolean };
 type RoomPresencePayload = Signed<RoomPresenceInner>;
@@ -435,21 +435,25 @@ async function handleChat(state: RoomState, payload: unknown, _peerId: string) {
   await ingestRoomChat(state, inner);
 }
 
-/** Persist + emit a room chat line (shared by wire recv and proxy ingest). */
+/** Persist + emit a room chat line (shared by wire recv and proxy ingest).
+ *  The body is sanitized here, AFTER the caller verified the signature over
+ *  the bytes the peer sent: unknown keys and malformed style values are
+ *  dropped, and the text still shows. */
 async function ingestRoomChat(state: RoomState, inner: RoomChatInner): Promise<void> {
   if ((state.meta.mutedPubkeys || []).includes(inner.fromPubkey)) return;
+  const body = sanitizeMessageBody(inner.body);
   const sc = scopeFor(state.slug);
   await addMessage(sc, inner.ts, {
     msgId: inner.msgId,
     direction: "in",
     fromPubkey: inner.fromPubkey,
-    body: inner.body,
+    body,
     screenName: inner.screenName,
   });
   emit(state, "message", {
     fromPubkey: inner.fromPubkey,
     screenName: inner.screenName,
-    body: inner.body,
+    body,
     ts: inner.ts,
     msgId: inner.msgId,
   });
@@ -639,7 +643,9 @@ async function handleBackfillResp(state: RoomState, payload: unknown, _peerId: s
       msgId: m.msgId,
       direction: "in",
       fromPubkey: m.fromPubkey,
-      body: m.body,
+      // Backfill is not signed per message: whatever a peer replays is
+      // reduced to the fields Buzz draws.
+      body: sanitizeMessageBody(m.body),
       screenName: m.screenName,
     });
   }
@@ -722,24 +728,18 @@ async function wireActions(state: RoomState) {
   });
 }
 
-type ChatStyle = {
-  action?: boolean;
-  bold?: boolean;
-  italic?: boolean;
-  underline?: boolean;
-  color?: string;
-};
+/** How a room line is sent: a `/me` action, and the composer's text style
+ *  (the same `MessageStyle` an IM carries). */
+type ChatSendOptions = { action?: boolean; style?: MessageStyle };
 
-export async function sendChatMessage(slug: string, text: string, style: ChatStyle = {}) {
+export async function sendChatMessage(slug: string, text: string, opts: ChatSendOptions = {}) {
   const state = rooms.get(slug);
   if (!state) return;
   const id = currentIdentity()!;
   const body: MessageBody = { text };
-  if (style.action) body.action = true;
-  if (style.bold) body.style = { ...body.style, bold: true };
-  if (style.italic) body.style = { ...body.style, italic: true };
-  if (style.underline) body.style = { ...body.style, underline: true };
-  if (style.color) body.style = { ...body.style, color: style.color };
+  if (opts.action) body.action = true;
+  const style = sanitizeMessageStyle(opts.style);
+  if (style) body.style = style;
   const msgId = newMsgId();
   const ts = Date.now();
   const inner: RoomChatInner = {
@@ -753,8 +753,10 @@ export async function sendChatMessage(slug: string, text: string, style: ChatSty
   const signed: RoomChatPayload = { ...inner, sig };
   let payload: RoomChatPayload | InvitePayload = signed;
   if (state.password) {
+    // Encrypt the SIGNED line: handleChat decrypts and then verifies, so a
+    // bare `inner` (no sig) was dropped by every receiver.
     const key = await passwordKey(state.password, state.slug);
-    payload = await encryptWithKey(inner, key);
+    payload = await encryptWithKey(signed, key);
   }
   const sc = scopeFor(slug);
   await addMessage(sc, ts, {

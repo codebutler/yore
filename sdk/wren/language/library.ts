@@ -325,11 +325,11 @@ export function bindingLangClass(
   );
   const members = signatures.map((s): LangMember => {
     const name = memberName(s.display);
-    const callReturns: TypeRef | undefined = both.has(name)
-      ? methodDesc(desc, name, s.isStatic)?.fluent
-        ? { className: desc.name }
-        : bindingReturn(methodDesc(desc, name, s.isStatic)?.returns)
-      : undefined;
+    const fluent = methodDesc(desc, name, s.isStatic)?.fluent === true;
+    const callReturns: TypeRef | undefined =
+      both.has(name) && !fluent
+        ? bindingReturn(methodDesc(desc, name, s.isStatic)?.returns)
+        : undefined;
     const returns: TypeRef | undefined = both.has(name)
       ? bindingReturn(bindingPropType(desc, name))
       : s.kind === "constructor"
@@ -352,6 +352,7 @@ export function bindingLangClass(
       ...(description ? { description } : {}),
       ...(returns ? { returns } : {}),
       ...(callReturns ? { callReturns } : {}),
+      ...(fluent && !s.isStatic && s.kind !== "constructor" ? { fluent } : {}),
       params: bindingParams(desc, s),
       definition: { kind: "declaration", className: desc.name, member: name, isStatic: s.isStatic },
     };

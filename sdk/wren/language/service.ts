@@ -825,7 +825,12 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const found = memberOf(via, name);
     if (!found) return null;
     const r = asMember(found, via, inferring);
-    return called && found.member.callReturns ? { ...r, type: found.member.callReturns } : r;
+    const m = found.member;
+    // A fluent member gives back what it was called on (a Button's
+    // `text("OK")` is the Button, not the Widget that declares it); a
+    // property of the same name reads as the property.
+    if (m.fluent && (called || m.kind === "method")) return { ...r, type: via };
+    return called && m.callReturns ? { ...r, type: m.callReturns } : r;
   }
   /** Infer once per query: `compute` runs under the cycle guard for `id`. */
   function inferOnce(
@@ -1272,7 +1277,10 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     via: TypeRef,
   ): CodeEditorCompletionMember {
     const type =
-      m.kind === "constructor" ? { className: via.className } : inferMember(owner, m, new Set());
+      m.kind === "constructor" || (m.fluent && m.kind === "method")
+        ? { className: via.className }
+        : inferMember(owner, m, new Set());
+    const callType = m.fluent ? { className: via.className } : m.callReturns;
     return {
       name: m.name,
       kind:
@@ -1286,7 +1294,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         ? { info: [m.description, `${owner.name}`].filter(Boolean).join("\n\n") }
         : {}),
       ...(type ? { type: typeKey(type) } : {}),
-      ...(m.callReturns ? { callType: typeKey(m.callReturns) } : {}),
+      ...(callType ? { callType: typeKey(callType) } : {}),
     };
   }
   function typeRows(type: TypeRef): CodeEditorCompletionType {

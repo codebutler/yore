@@ -6,6 +6,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import {
+  completionChain,
   completionMembersAt,
   completionSymbolsAt,
 } from "../../platform/renderer/code-editor-completion.ts";
@@ -155,6 +156,50 @@ describe("a plain script (Scribe's shape: files only)", () => {
     expect(decl.source.split("\n")[decl.lineOf("abort", true)! - 1]).toContain("static abort(");
     expect(decl.help).toEqual({ wrenClass: "Fiber" });
     expect(s.declaration("Greeter")).toBeNull();
+  });
+});
+
+describe("a widget property and its same-named fluent setter", () => {
+  // Every toolkit property is a getter plus a fluent setter of one name:
+  // reading `input.value` is a String, calling `label.text("Hi")` gives the
+  // Label back. The chain walk knows which one a step was.
+  const SOURCE = [
+    'import "gui/toolkit" for Input, Label',
+    'var label = Label.new("x")',
+    "var input = Input.new()",
+    "var trimmed = input.value.trim()",
+    'label.text("Hi").tooltip("Greets")',
+    'var same = label.text("Hi")',
+    "",
+  ].join("\n");
+  const provider: LanguageProvider = {
+    units: () => [{ id: "main", source: SOURCE, label: "main.wren" }],
+  };
+  const svc = () => createWrenLanguageService({ library: () => library, provider });
+
+  test("a read is the property's class; a called setter is the widget's", () => {
+    const s = svc();
+    expect(s.definition("main", "input.value.trim", { line: 4, col: 27 })).toMatchObject({
+      kind: "declaration",
+      className: "String",
+      member: "trim",
+    });
+    expect(s.hover("main", "trimmed", { line: 4, col: 5 })?.text).toBe(
+      "(variable) trimmed: String",
+    );
+    // A called setter gives the Label back — not the String `text` reads.
+    expect(s.hover("main", "same", { line: 6, col: 5 })?.text).toBe("(variable) same: Label");
+    expect(s.diagnostics("main")).toEqual([]);
+  });
+
+  test("completion follows the same rule, through the renderer's walk", () => {
+    const scope = svc().completionScope("main");
+    expect(completionChain('label.text("Hi")')).toEqual(["label", "text()"]);
+    expect(completionChain("input.value")).toEqual(["input", "value"]);
+    expect(completionMembersAt(scope, ["input", "value"], 5)?.map((m) => m.name)).toContain("trim");
+    expect(completionMembersAt(scope, ["label", "text()"], 5)?.map((m) => m.name)).toContain(
+      "tooltip",
+    );
   });
 });
 

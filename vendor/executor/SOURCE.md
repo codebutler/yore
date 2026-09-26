@@ -32,6 +32,7 @@ so the desktop boots from nothing.
 | `patch-glue.mjs` | post-build glue codemod: shadow-DOM canvas lookup (`findEventTarget('#canvas')` → `Module.canvas`) — emscripten output shaping, not emulator behaviour |
 | `patches/` | **empty.** Wasm submodule glue and every Toolbox fix live in the fork |
 | `apps/*.bin` | seeded classic Mac apps (TeachText, Flynn, MacPaint, Geomys, Wallops, …) — packaging only; no engine hacks |
+| `apps/customize-wallops.mjs` | changes Wallops's first-run IRC server default from public Libera to the local Buzz gateway (`10.0.2.1:6667`); no executable code or Executor behaviour is patched |
 | `appearance/` | Upstream `--appearance mac\|windows` resource packs seeded by `executor-worker.ts` |
 
 

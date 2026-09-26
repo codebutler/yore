@@ -3096,6 +3096,7 @@
             "acquireBridge",
             "deliverLocalImToGuest",
             "isLocalProxyGuest",
+            "deliverLocalRoomChatToGuests",
             "sendImToPubkey",
             "setGuestStatus",
             "joinBridgeRoom",

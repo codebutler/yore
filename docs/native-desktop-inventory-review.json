@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "baseline": {
+    "commit": "80028e2182f99ca4bee4b6fce7b864b3a45e8869",
+    "registry": {
+      "path": "shell/app-table.ts",
+      "sha256": "58d77a33a17130b37aad5b7ad09b8f64b173ee099b71ec4b969eea00bfe6602f"
+    }
+  },
+  "currentCatalog": {
+    "path": "shell/app-table.ts",
+    "sha256": "58d77a33a17130b37aad5b7ad09b8f64b173ee099b71ec4b969eea00bfe6602f"
+  },
+  "summary": {
+    "review": "Current SDK tree and 94-app catalog integration baseline",
+    "exactAppDeltas": 1,
+    "unexpectedDeltas": 0,
+    "migrationTypes": [
+      {
+        "type": "integrate-main-executor-input-and-teardown",
+        "count": 1,
+        "apps": [
+          "executor"
+        ]
+      }
+    ],
+    "provenance": "Rebaselined after the repository-wide apps/sdk/shell migration at 80028e2182f99ca4bee4b6fce7b864b3a45e8869. The previous 92-app snapshot and its reviews remain in git history. This records dependency evidence, not native capability acceptance."
+  },
+  "reviews": [
+    {
+      "id": "main-pr-1220-executor-input",
+      "status": "reviewed",
+      "owner": "native-runtime:source-review",
+      "reason": "Integrate main PR #1220 (0849b3e7511eed1c54a537ee9d122231a761c5ac): rootless Executor adds browser global key/pointer-release ownership and exact mirror retirement. The existing input module becomes a runtime dependency instead of a type-only edge. This is browser integration evidence, not native Executor capability acceptance.",
+      "apps": [
+        {
+          "id": "executor",
+          "migrationType": "integrate-main-executor-input-and-teardown",
+          "sources": [
+            {
+              "path": "apps/executor/rootless-window.ts",
+              "beforeSha256": "3891ba8ce2c410c2e942f843c2abe06bf58b02321479e6999e01cdae9884b6c7",
+              "afterSha256": "da0fde63fec93761ff982837d94e137dab6b0e92dc4b7778c3965e248e01c25a"
+            },
+            {
+              "path": "apps/executor/index.ts",
+              "beforeSha256": "1159c1f80dc3ad891dcbe75442096dbee6c34668e85d26894d02fc75df0c3c88",
+              "afterSha256": "c9772762da7ec1313cf83d85bd5f6caacae37a24c107736d78d969d9fab7dae2"
+            },
+            {
+              "path": "apps/executor/executor-window.ts",
+              "beforeSha256": "dd48432e953448a5f9dfb2fb3fba71887437806cb60f9e95a5a48c1fde8be9d4",
+              "afterSha256": "189c115a050c975bac75107ec3870afcdb59074af7900369f1ff48f15b7e6054"
+            }
+          ],
+          "evidence": {
+            "added": [
+              {
+                "type": "graph-boundary",
+                "name": "shared source outside the app entry directory",
+                "path": "apps/executor/rootless-window.ts",
+                "target": "sdk/platform/input.ts",
+                "expression": ""
+              }
+            ],
+            "removed": []
+          },
+          "typeOnlyEdges": {
+            "before": 10,
+            "after": 9
+          }
+        }
+      ]
+    }
+  ]
+}

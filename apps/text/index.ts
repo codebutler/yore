@@ -425,7 +425,7 @@ export function create() {
     updateStatus(entry);
     syncPreview(entry);
 
-    entry.unfollow = followById(entry.id as string, {
+    entry.unfollow = followById(browserVfs, entry.id as string, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
@@ -869,3 +869,5 @@ export function create() {
     save,
   };
 }
+
+import * as browserVfs from "../../sdk/system/files.ts";

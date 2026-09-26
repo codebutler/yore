@@ -54,7 +54,7 @@ function glyphWidget(
     const image = pixels.get();
     if (image) {
       // A retained scene, not a blit: this runs before the canvas mounts.
-      return new Canvas()
+      return new Canvas("scene")
         .backing(image.width, image.height)
         .w(size)
         .h(size)

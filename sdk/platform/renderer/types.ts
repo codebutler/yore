@@ -46,6 +46,11 @@ import type { FlashConsoleAction, FlashConsoleState } from "./flash-console-cont
 import type { PdfViewerSurface } from "./pdf-viewer-contract.ts";
 import type { GlyphSpec } from "./glyph-contract.ts";
 import type { WebViewMessage } from "./web-view-contract.ts";
+import {
+  RENDERER_SNAPSHOT_ADMISSION,
+  type RendererSnapshotAdmission,
+} from "./renderer-admission.ts";
+import { RENDERER_ROOT_RETIREMENT } from "../desktop-input-routing.ts";
 import type {
   TerminalKey,
   TerminalMark,
@@ -89,13 +94,18 @@ import type {
 } from "./vector-canvas-contract.ts";
 import type { WindowFrameOptions, WindowFrameRendererContract } from "./window-frame-contract.ts";
 import type { KeyInput } from "../keyboard.ts";
-import type { CanvasImage, CanvasPixels, CanvasWorkerTransfer } from "./canvas-values-contract.ts";
+import type {
+  CanvasImage,
+  CanvasKitSurfaceReceipt,
+  CanvasPixels,
+  CanvasWorkerTransfer,
+} from "./canvas-values-contract.ts";
 export type {
   CanvasDither,
   CanvasCameraSurface,
   CanvasImage,
+  CanvasKitSurfaceReceipt,
   CanvasPixels,
-  CanvasPixelEditor,
   CanvasWorkerTransfer,
 } from "./canvas-values-contract.ts";
 import type {
@@ -761,7 +771,13 @@ export interface CanvasSceneState {
 /** Native-canvas configuration that stays value-only in retained state. The
  * renderer owns the actual element and drawing surface; imperative callers
  * request that surface through CanvasSurfaceAction. */
+export type CanvasSurfaceProfile = "scene" | "blit" | "skia" | "worker" | "mirror" | "camera";
+
 export interface CanvasSurfaceState {
+  /** Closed realization family claimed before the widget enters a renderer.
+   * A backend may admit individual profiles without claiming Canvas/WebGL
+   * parity. */
+  readonly profile: CanvasSurfaceProfile;
   readonly width?: number;
   readonly height?: number;
   readonly fixed: boolean;
@@ -850,54 +866,7 @@ export type CanvasSurfaceAction =
     }
   | { readonly type: "camera-snapshot" }
   | { readonly type: "camera-mask"; readonly mask: DrawableFrame }
-  | {
-      readonly type: "pixel-resize";
-      readonly width: number;
-      readonly height: number;
-    }
-  | { readonly type: "pixel-clear" }
-  | { readonly type: "pixel-fill"; readonly color: string }
-  | {
-      readonly type: "pixel-stamp-line";
-      readonly x0: number;
-      readonly y0: number;
-      readonly x1: number;
-      readonly y1: number;
-      readonly color: string;
-      readonly size: number;
-    }
-  | {
-      readonly type: "pixel-stroke-rect";
-      readonly x0: number;
-      readonly y0: number;
-      readonly x1: number;
-      readonly y1: number;
-      readonly color: string;
-      readonly size: number;
-    }
-  | {
-      readonly type: "pixel-stroke-ellipse";
-      readonly x0: number;
-      readonly y0: number;
-      readonly x1: number;
-      readonly y1: number;
-      readonly color: string;
-      readonly size: number;
-    }
-  | {
-      readonly type: "pixel-flood-fill";
-      readonly x: number;
-      readonly y: number;
-      readonly color: string;
-    }
-  | {
-      readonly type: "pixel-pick-color";
-      readonly x: number;
-      readonly y: number;
-    }
-  | { readonly type: "pixel-read" }
-  | { readonly type: "pixel-overlay"; readonly pixels: CanvasPixels }
-  | { readonly type: "pixel-snapshot" }
+  | { readonly type: "borrow-skia-surface" }
   | { readonly type: "request-pointer-lock" }
   | { readonly type: "exit-pointer-lock" };
 
@@ -1831,6 +1800,7 @@ export type RenderResult =
   | { readonly type: "canvas-pixels"; readonly pixels: CanvasPixels }
   | { readonly type: "canvas-color"; readonly color: string }
   | { readonly type: "canvas-image"; readonly image: CanvasImage }
+  | { readonly type: "canvas-skia-surface"; readonly receipt: CanvasKitSurfaceReceipt }
   | { readonly type: "camera-frame"; readonly frame: CameraFrame }
   | {
       readonly type: "vector-canvas-measure";
@@ -2508,6 +2478,14 @@ export interface NativeButtonKeyCorrelation {
   readonly phase: "down" | "up" | "cancel";
 }
 
+/** @internal Read-only identity of a held keyboard operation accepted by the shared
+ * mounted coordinator. Values are snapshots; renderers must not infer key
+ * policy from them. */
+export interface HeldKeyOperationReceipt {
+  readonly coordinator: "button" | "check" | "slider";
+  readonly operation: number;
+}
+
 export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostInputContract {
   event(event: WidgetEvent): WidgetEventResponse;
   /** Tests a current physical retained path before a host performs a user
@@ -2516,6 +2494,8 @@ export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostI
   observeFocus(observation: FocusObservation): void;
   resolveFocus(token: number, confirmed: boolean): void;
   key(sample: KeyInput): KeyDeliveryResult;
+  /** @internal Pure snapshot of the mounted coordinator's live ownership. */
+  heldKeyOperations(id: WidgetId): readonly HeldKeyOperationReceipt[];
   button(input: ButtonControlInput): ButtonControlResult;
   beginButtonOperation(
     id: WidgetId,
@@ -2531,6 +2511,10 @@ export interface WidgetRenderer<TTarget, TTree>
     SliderRendererContract<TTree>,
     WindowFrameRendererContract<TTree> {
   readonly inputConfig: RendererInputConfig;
+  /** @internal Pure preflight before initial ownership or subtree insertion effects. */
+  [RENDERER_SNAPSHOT_ADMISSION]?(request: RendererSnapshotAdmission<TTarget, TTree>): void;
+  /** @internal Last cancellation opportunity before shared input coordinators stop. */
+  [RENDERER_ROOT_RETIREMENT]?(tree: TTree): void;
   mount(
     root: RenderSnapshot,
     target: TTarget,

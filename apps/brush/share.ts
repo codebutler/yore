@@ -61,7 +61,13 @@ const collab = createYoreLink<BrushShareEntry>({
         if (op.insert != null) {
           const items = (Array.isArray(op.insert) ? op.insert : [op.insert]) as StrokeEnvelope[];
           for (const stroke of items) {
-            if (entry.baseEditor) applyStroke(stroke, entry.baseEditor);
+            if (entry.baseSurface) {
+              try {
+                applyStroke(stroke, entry.baseSurface);
+              } catch (error) {
+                console.error("[brush] shared stroke replay failed:", error);
+              }
+            }
           }
         }
         // retain / delete ops aren't expected (strokes are append-only).

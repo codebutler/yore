@@ -1,10 +1,22 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { windowEffects } from "./window-effects.ts";
+import { registerWindowEffects, windowEffects } from "./window-effects.ts";
 import { windowEffectsCompositor } from "../compositor.ts";
-import { installDomWindowEffects } from "./dom-window-effects.ts";
 
 describe("window-effects platform seam", () => {
+  test("scoped host installation restores only its exact registration", () => {
+    const first = { ...windowEffects(), hostsEnabled: () => true };
+    const second = { ...windowEffects(), hostsEnabled: () => false };
+    const restoreFirst = registerWindowEffects(first);
+    const restoreSecond = registerWindowEffects(second);
+    restoreFirst();
+    expect(windowEffects()).toBe(second);
+    restoreSecond();
+    expect(windowEffects().hostsEnabled()).toBe(false);
+    restoreSecond();
+    expect(windowEffects().hostsEnabled()).toBe(false);
+  });
+
   test("the fallback keeps native compositor realization behind the closed host", () => {
     const host = windowEffects();
     expect(host.hostsEnabled()).toBe(false);
@@ -15,18 +27,13 @@ describe("window-effects platform seam", () => {
     expect(typeof windowEffectsCompositor.windowHost).toBe("function");
   });
 
-  test("the DOM host still declines wobble while compositor hosts are off", () => {
-    // Importing the DOM renderer installs this host for the whole process, so
-    // a later suite must not throw on a handle that was never realized.
-    installDomWindowEffects();
-    expect(windowEffects().hostsEnabled()).toBe(false);
-    expect(windowEffects().wobble([{} as never], null)).toBeNull();
-  });
-
-  test("the DOM renderer installs the real effects host", () => {
+  test("the browser bootstrap owns the real effects host lifetime", () => {
     const renderer = readFileSync(new URL("./dom-renderer.ts", import.meta.url), "utf8");
-    expect(renderer).toContain("installDomWindowEffects();");
+    expect(renderer).not.toContain("installDomWindowEffects();");
     expect(renderer).toContain("registerDomWindowEffectIdentity(");
+    const bootstrap = readFileSync(new URL("./dom-bootstrap.ts", import.meta.url), "utf8");
+    expect(bootstrap).toContain("const restoreWindowEffects = installDomWindowEffects();");
+    expect(bootstrap).toContain("restoreWindowEffects();");
   });
 
   test("the minimize target's id is keyed on the frame identity at both ends", () => {

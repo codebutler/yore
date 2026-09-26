@@ -368,7 +368,7 @@ export function createWineWorkerDriver(
   // after); the worker resizes the OffscreenCanvas itself on geometry changes,
   // main only ever adjusts the CSS box from then on.
   function makeViewCanvas(view: ShellView): Canvas {
-    const canvas = new Canvas()
+    const canvas = new Canvas("worker")
       .absolute()
       .left(0)
       .top(0)
@@ -788,7 +788,11 @@ export function createWineWorkerDriver(
 
   function createDropdownFloat(): CanvasWorkerTransfer {
     const host = new Surface({ shadow: false }).fixed().inset(0).z(800).pointerEvents("none");
-    const canvas = new Canvas().absolute().pixelated().pointerEvents("auto").display("none");
+    const canvas = new Canvas("worker")
+      .absolute()
+      .pixelated()
+      .pointerEvents("auto")
+      .display("none");
     host.child(canvas).open(desktopEnvironment());
 
     const local = (p: PointerSample): { x: number; y: number } => {

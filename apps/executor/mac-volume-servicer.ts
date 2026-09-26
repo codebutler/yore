@@ -72,7 +72,7 @@ export interface MacVolumeServicer {
   stop(): void;
 }
 
-/** A js/vfs that can also be subscribed to for external-change invalidation. */
+/** A sdk/system/files/internal that can also be subscribed to for external-change invalidation. */
 export interface SubscribableMacVfs extends MacVfsApi {
   subscribe?(prefix: string, cb: (e: { path?: string }) => void): () => void;
 }

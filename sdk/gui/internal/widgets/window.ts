@@ -92,6 +92,7 @@ export class Window extends WindowBody {
   #instanceKey: string | number | null = null;
   readonly #frameOptions: WindowFrameOptions;
   #groupLead: boolean;
+  #independentStack = false;
   #icon: string | null = null;
   #iconImage: string | null = null;
   #iconPixels: CanvasPixels | null = null;
@@ -239,6 +240,16 @@ export class Window extends WindowBody {
 
   isGroupLead(): boolean {
     return this.#groupLead;
+  }
+
+  /** Immutable stacking band selected when this semantic Window was built. */
+  isAlwaysOnTop(): boolean {
+    return this.#frameOptions.alwaysOnTop === true;
+  }
+
+  /** Whether this cluster member currently requests independent raise order. */
+  usesIndependentStack(): boolean {
+    return this.#independentStack;
   }
 
   showsInTaskbar(): boolean {
@@ -417,6 +428,8 @@ export class Window extends WindowBody {
 
   /** Apply renderer-owned chrome/stacking policy without exposing its host. */
   appearance(appearance: WindowFrameAppearance): this {
+    if (appearance.independentStack !== undefined)
+      this.#independentStack = appearance.independentStack;
     if (appearance.group !== undefined) this.#identityGroup = appearance.group;
     if (appearance.groupLead !== undefined) this.#groupLead = appearance.groupLead;
     if (appearance.icon !== undefined) this.#icon = appearance.icon;

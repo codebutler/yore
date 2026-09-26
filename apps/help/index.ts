@@ -6,14 +6,16 @@
 // spells a Help topic. `objectModel` names the app whose object model the
 // class is read in (Wrench passes "wrench").
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { APPS as APPS_RAW } from "../../sdk/system/apps.ts";
 
 const APPS = APPS_RAW as Record<string, { help?: string }>;
 import { buildHelpView, type HelpView } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const app = toolkitApp<HelpView>(
+    context,
     { app: "help", title: "Help", singleton: true, width: 820, height: 560 },
     (window) => buildHelpView(window),
     { onQuit: (view) => view.dispose() },

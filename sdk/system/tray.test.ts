@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { add, flashActivity, has, remove, trayIcons, update } from "./tray.ts";
 
+import "./apps/internal/app-service-test-fixture.ts";
+
 test("the tray model keeps one icon per id, in insertion order", () => {
   try {
     add({ id: "model-a", label: "A" });

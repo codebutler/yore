@@ -29,6 +29,9 @@
  * @wren-service
  */
 
+import { semanticWindowHandle } from "../windows/internal/semantic-window.ts";
+import type { Window } from "../../gui/toolkit.ts";
+
 import type { JsonValue } from "../../std/json-value.ts";
 import { createAppDispatcher } from "../../wren/app-dispatch.ts";
 import { createScriptPermissionGate } from "./internal/permissions.ts";
@@ -89,7 +92,11 @@ function deps() {
         activateWindow: wmIndex.activateWindow,
         restoreWindow: actions.restoreWindow,
         frontmostWindow: guiApp.frontmostAppWindow,
-        clampToViewport: wmIndex.clampToViewport,
+        clampToViewport: (win: Window, left: number, top: number) => {
+          const frame = semanticWindowHandle(win);
+          if (!frame) throw new Error("Window is not mounted");
+          return wmIndex.clampToViewport(frame, left, top);
+        },
       },
       serialize: safeJsonable,
       dictionary: { getVerbDecl: dictionary.getVerbDecl, validateArgs: dictionary.validateArgs },

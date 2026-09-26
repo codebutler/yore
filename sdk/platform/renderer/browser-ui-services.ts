@@ -1,13 +1,8 @@
 import type { UiEnvironmentServices } from "../ui-environment.ts";
-import type { KeyInput } from "../keyboard.ts";
-import { UiKeyboard } from "../ui-keyboard.ts";
 import { ACCENT_IDS, themePalette, type AccentId } from "../theme-palette.ts";
 import { DomUiScheduler } from "./dom-ui-scheduler.ts";
+import type { BrowserKeyboardBinding } from "./browser-keyboard-composition.ts";
 import { openLink } from "../link-opener.ts";
-
-type LocalKeyOwner = (event: KeyboardEvent, kind: "down" | "up") => boolean;
-const localKeyOwners = new WeakMap<EventTarget, LocalKeyOwner>();
-const localKeyDeliveries = new WeakMap<Event, boolean>();
 
 /** Browser service ownership shared by explicit DOM and canvas hosts.
  * Font readiness and key context are supplied by the chosen renderer host. */
@@ -15,14 +10,13 @@ export function createBrowserUiServices(
   target: HTMLElement,
   bindings: {
     readonly fonts: UiEnvironmentServices["fonts"];
-    readonly keyInput: (event: KeyboardEvent, kind: "down" | "up") => KeyInput;
+    readonly keyboard: BrowserKeyboardBinding;
   },
 ): { services: UiEnvironmentServices; dispose(): void } {
   const document = target.ownerDocument;
   const view = document.defaultView;
   if (!view) throw new Error("UI target has no browser window");
   const scheduler = new DomUiScheduler(view);
-  const keyboard = new UiKeyboard();
   const geometryListeners = new Set<() => void>();
   const preferenceListeners = new Set<() => void>();
   const requests = new Set<AbortController>();
@@ -58,36 +52,6 @@ export function createBrowserUiServices(
   });
   dark.addEventListener("change", preferencesChanged);
   motion.addEventListener("change", preferencesChanged);
-  const localKeys: LocalKeyOwner = (event, kind) => {
-    const previous = localKeyDeliveries.get(event);
-    if (previous !== undefined) return previous;
-    localKeyDeliveries.set(event, false);
-    const consumed = keyboard.dispatch(bindings.keyInput(event, kind));
-    // stopPropagation is a closed local disposition: do not fall through to
-    // the outer desktop broker, while preserving the original native default.
-    const stopped = event.cancelBubble;
-    localKeyDeliveries.set(event, consumed || stopped);
-    return consumed || stopped;
-  };
-  const routeKeys = (event: KeyboardEvent, kind: "down" | "up") => {
-    if (!wholeDocument) return localKeys(event, kind);
-    // Global capture runs before target capture. Offer the focused host its
-    // controls first, without dispatching twice when the event reaches it.
-    for (const node of event.composedPath()) {
-      const owner = localKeyOwners.get(node);
-      if (!owner) continue;
-      if (owner(event, kind)) return true;
-      break;
-    }
-    return keyboard.dispatch(bindings.keyInput(event, kind));
-  };
-  if (!wholeDocument) localKeyOwners.set(target, localKeys);
-  const keyDown = (event: Event) => routeKeys(event as KeyboardEvent, "down");
-  const keyUp = (event: Event) => routeKeys(event as KeyboardEvent, "up");
-  const keyTarget = wholeDocument ? view : target;
-  keyTarget.addEventListener("keydown", keyDown, true);
-  keyTarget.addEventListener("keyup", keyUp, true);
-
   return {
     services: {
       geometry: {
@@ -127,7 +91,7 @@ export function createBrowserUiServices(
         },
       },
       scheduler,
-      keyboard,
+      keyboard: bindings.keyboard.registrations,
       assets: {
         read: async (path, signal) => {
           assertLive();
@@ -158,21 +122,29 @@ export function createBrowserUiServices(
     dispose: () => {
       if (disposed) return;
       disposed = true;
-      scheduler.dispose();
-      keyboard.dispose();
-      for (const controller of requests) controller.abort();
+      const failures: unknown[] = [];
+      const attempt = (operation: () => void) => {
+        try {
+          operation();
+        } catch (error) {
+          failures.push(error);
+        }
+      };
+      attempt(bindings.keyboard.dispose);
+      attempt(() => scheduler.dispose());
+      for (const controller of requests) attempt(() => controller.abort());
       requests.clear();
-      resize.disconnect();
-      attributes.disconnect();
-      view.removeEventListener("resize", geometryChanged);
-      scale.removeEventListener("change", scaleChanged);
-      dark.removeEventListener("change", preferencesChanged);
-      motion.removeEventListener("change", preferencesChanged);
-      keyTarget.removeEventListener("keydown", keyDown, true);
-      keyTarget.removeEventListener("keyup", keyUp, true);
-      if (localKeyOwners.get(target) === localKeys) localKeyOwners.delete(target);
+      attempt(() => resize.disconnect());
+      attempt(() => attributes.disconnect());
+      attempt(() => view.removeEventListener("resize", geometryChanged));
+      attempt(() => scale.removeEventListener("change", scaleChanged));
+      attempt(() => dark.removeEventListener("change", preferencesChanged));
+      attempt(() => motion.removeEventListener("change", preferencesChanged));
       geometryListeners.clear();
       preferenceListeners.clear();
+      if (failures.length === 1) throw failures[0];
+      if (failures.length > 1)
+        throw new AggregateError(failures, "Browser UI service disposal failed");
     },
   };
 }

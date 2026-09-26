@@ -2,11 +2,13 @@
 // ./view.ts (DOM-free, gate-checked). Singleton, fixed-size. onShow re-reads
 // accent + fx + snap prefs so reopening reflects console / other-tab changes.
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildDisplayView, type DisplayView } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const app = toolkitApp<DisplayView>(
+    context,
     {
       app: "settings-display",
       title: "Appearance",

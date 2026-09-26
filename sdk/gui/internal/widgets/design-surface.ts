@@ -146,7 +146,7 @@ export class DesignSurface extends Box {
   #parents: Map<string, string | null> = new Map();
   /** The items with flowed ones at their laid-out place (see #view). */
   #viewCache: readonly DesignItem[] | null = null;
-  #gridView = new Canvas().absolute().left(0).top(0).noPointer();
+  #gridView = new Canvas("scene").absolute().left(0).top(0).noPointer();
   #itemsView = new Box().absolute().inset(0);
   #chrome = new Box().absolute().inset(0).z(1).noPointer();
   #capture = new Box().absolute().inset(0).z(2).touchAction("none");

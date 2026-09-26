@@ -319,41 +319,8 @@ export function listMounts(): MountInfo[] {
 // Trash glyph (/Home/Trash), scripts, etc. The listener table is
 // internal/changes.ts.
 
-/** Makes a FileWatch: assigned by its static block (the constructor is private). */
-let vfsWatch: (stop: () => void, signal?: AbortSignal) => FileWatch;
-
-/** A watch `Files.watch` started: cancel it to stop hearing changes. */
-export class FileWatch {
-  #stop: (() => void) | null;
-
-  static {
-    vfsWatch = (stop, signal) => new FileWatch(stop, signal);
-  }
-
-  private constructor(stop: () => void, signal?: AbortSignal) {
-    this.#stop = stop;
-    if (signal?.aborted) this.cancel();
-    else signal?.addEventListener("abort", () => this.cancel(), { once: true });
-  }
-
-  /** Whether it still reports changes. */
-  get active(): boolean {
-    return this.#stop !== null;
-  }
-
-  /** Stops it for good. */
-  cancel(): void {
-    const stop = this.#stop;
-    this.#stop = null;
-    stop?.();
-  }
-}
-
-/** A watch's options. */
-export interface WatchOptions {
-  /** Ends the watch when aborted (a script's run supplies its own). */
-  signal?: AbortSignal;
-}
+export { FileWatch, type WatchOptions } from "./files/internal/file-watch.ts";
+import { vfsWatch, type FileWatch, type WatchOptions } from "./files/internal/file-watch.ts";
 
 /**
  * Calls fn with each change to anything under prefix, until the watch is cancelled.
@@ -2014,3 +1981,5 @@ export function appFolderIcon(inside: string): FileIcon {
 
 // Dev convenience: the whole API as `vfs` in the browser console.
 setDevHook("vfs", vfsApi);
+
+export type { AppVfs } from "./files/internal/vfs-instance.ts";

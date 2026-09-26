@@ -2,11 +2,13 @@
 // gate-checked). Singleton utility window. onShow re-reads the permission
 // map so reopening reflects prompts answered elsewhere.
 
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildSecurityView, type SecurityView } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   return toolkitApp<SecurityView>(
+    context,
     {
       app: "settings-security",
       title: "Security",

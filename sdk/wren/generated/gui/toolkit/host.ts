@@ -823,6 +823,8 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       show: (_a, c) => {
         o.show(c.window);
       },
+      isAlwaysOnTop: (_a, _c) => o.isAlwaysOnTop(),
+      usesIndependentStack: (_a, _c) => o.usesIndependentStack(),
       isActive: (_a, _c) => o.isActive(),
       isMinimized: (_a, _c) => o.isMinimized(),
       isVisible: (_a, _c) => o.isVisible(),

@@ -1,33 +1,30 @@
 // gui-app.ts — mount an sdk/gui toolkit view inside a pc yore-window.
 //
-// Bridges app-mount / window-actions / app-registry to the toolkit's semantic
-// Window, so a toolkit app only wires its own view and intents
-// instead of repeating the mount/chrome/show/hide glue. This file is the ONE
-// place the toolkit meets pc's DOM-bound window machinery; toolkit apps
-// themselves stay DOM-free (the no-DOM gate, tsconfig.nodom.json).
+// Transitional browser bridge for bespoke instance/document/sheet windows.
+// The ordinary toolkitApp lifecycle is renderer-neutral in toolkit-app.ts;
+// these remaining helpers still adapt browser-only window mechanics.
 
-import { mountWindow, type WindowManifest } from "./mount.ts";
+import type { WindowManifest } from "./internal/browser-window-mounts.ts";
 import type { DocumentCfg } from "../documents.ts";
 import {
-  showWindowGroup,
-  hideWindowGroup,
   destroyWindowGroup,
   hideSingleWindow,
   showSingleWindow,
   TOPIC_BEFORE_CLOSE,
 } from "../windows.ts";
 import { on as busOn, emit as busEmit } from "../bus.ts";
-import { appWindows } from "../apps.ts";
+import { captureProcessScope } from "../apps.ts";
 import { activateWindow, frontmostWindow } from "./internal/index.ts";
 import { floatOwnerFollow } from "./internal/float-owner-follow.ts";
 import type { DockFloatHost, Window } from "../../gui/toolkit.ts";
 import { effect, untrack } from "../../std/signal.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
-import { windowAt, windowHandle, type WindowHandle } from "../../platform/window.ts";
+import { windowAt } from "../../platform/window.ts";
 import { semanticWindowHandle, semanticWindowForHandle } from "./internal/semantic-window.ts";
 import { clearWindowInstances } from "./internal/window-instance.ts";
 import { browserPersistentValueStore } from "../../platform/renderer/browser-persistent-storage.ts";
 import { setPersistentValueStore } from "../../platform/renderer/persistent-storage.ts";
+import { createLazyWindowMountBridge } from "./internal/window-mount-bridge.ts";
 // No OS-chrome custom-element registrations remain here: every toolkit widget
 // now renders plain elements with absorbed styling. Sidebar/Tabs/Tree/
 // EmptyState's custom elements are DELETED (Phase 2a), ShareStatus's is DELETED
@@ -36,199 +33,16 @@ import { setPersistentValueStore } from "../../platform/renderer/persistent-stor
 // elsewhere (app-mount.js/main.js) for the legacy/driver consumers that still
 // construct them directly (Phase 2b) — so this bridge imports none of them.
 
-type CbWindow = WindowHandle;
-
 setPersistentValueStore(browserPersistentValueStore());
 
-export interface ToolkitWindowOpts {
-  app: string;
-  title: string;
-  label?: string;
-  singleton?: boolean;
-  minimized?: boolean;
-  noResize?: boolean;
-  noMaximize?: boolean;
-  noMinimize?: boolean;
-  /** Compact-titlebar utility window (settings panels etc.). */
-  utility?: boolean;
-  /** Sticky z-band companion (Butler): stays above ordinary windows. */
-  alwaysOnTop?: boolean;
-  /** Omit the taskbar button (tray-resident companions like Butler). */
-  noTaskButton?: boolean;
-  /** Title click opens a menu that is not the document menu. Paints the
-   *  disclosure chevron. Pair with `installAuxiliaryTitleMenu`. */
-  titleMenu?: boolean;
-  /** Tray icon id this window's minimize animation flies toward (tray-resident
-   *  apps that still allow minimize, e.g. Egg). Passed through to mountWindow. */
-  trayId?: string;
-  /** Center the window on first mount. */
-  center?: boolean;
-  /** Lock the window body to a fixed aspect ratio (e.g. "1/1" for WASM-4's
-   *  square 160×160 console) — passed straight through to mountWindow. */
-  aspectBody?: string;
-  /** Preserve the manifest's exact initial dimensions without locking later
-   *  user resizes to an aspect ratio. */
-  exactInitialSize?: boolean;
-  width?: number;
-  height?: number;
-  /** Initial size stated as the BODY's content box — the window system measures
-   *  its own chrome. Both axes required together; mutually exclusive with
-   *  width/height. See the contentWidth note atop sdk/system/windows/mount.ts. */
-  contentWidth?: number;
-  contentHeight?: number;
-  minWidth?: number | "content";
-  minHeight?: number | "content";
-  // Tray-resident apps: the × hides the window (keeping services alive) rather
-  // than quitting. The toolkit app supplies no DOM — gui-app wires it.
-  hideOnClose?: boolean;
-}
+const mountWindow = createLazyWindowMountBridge(captureProcessScope, () => import("./mount.ts"));
 
-// Per-app lifecycle hooks, each receiving the per-window value `build` returned.
-export interface ToolkitAppHooks<T> {
-  onShow?: (value: T) => void | Promise<void>;
-  /** Runs when the app's windows hide (minimize-style hide, not close) — for
-   *  memory strategies like parking a huge grid while invisible. */
-  onHide?: (value: T) => void;
-  /** Runs when ONE window is closed, just before its teardown — for per-window
-   *  resources that must not outlive it (an emulator instance, a worker, an
-   *  observer). `onQuit` cannot cover this: it iterates the app's LIVE windows,
-   *  and a closed window is already detached and unregistered by the time
-   *  `maybeQuit` calls it, so its value would never be visited. Multi-instance
-   *  apps that own something heavy per window want this one. Called at most
-   *  once per window; pair it with an idempotent teardown, since `onQuit` may
-   *  also fire for windows still live at app shutdown. */
-  onClose?: (value: T) => void;
-  onQuit?: (value: T) => void;
-}
-
-// A windowed toolkit app. `build(window)` runs once per opened window and
-// returns that window's per-instance value (engine, view, …).
-// `active()` returns the value of the app's most-recently-focused window, so
-// callers (scripting) reach the right instance without touching the DOM.
-// `hooks.onShow` runs after each show (load data, focus); `hooks.onQuit` runs
-// per live window when the registry tears the app down.
-export function toolkitApp<T>(
-  opts: ToolkitWindowOpts,
-  build: (appWindow: Window) => T,
-  hooks: ToolkitAppHooks<T> = {},
-) {
-  // Keyed by the semantic window; weak so a closed window's value is GC'd.
-  const instances = new WeakMap<Window, T>();
-  // Each build runs inside one content generation of its window, so the
-  // dev-loop hot rebuild can discard this build's widgets/bindings and build
-  // the next module's view into the same live window (see `development`).
-  const generations = new WeakMap<Window, Dispose>();
-
-  function adopt(appWindow: Window) {
-    generations.set(appWindow, appWindow.beginContentGeneration());
-    const value = build(appWindow);
-    instances.set(appWindow, value);
-    // onWindowClose wires once per window for its whole life, so the callback
-    // reads the window's CURRENT close hook: after a hot rebuild that is the
-    // new module's hooks.onClose over the new value, not this closure's.
-    windowCloseHooks.set(appWindow, () => {
-      const current = instances.get(appWindow);
-      if (current !== undefined) hooks.onClose?.(current);
-    });
-    if (hooks.onClose) onWindowClose(appWindow, () => windowCloseHooks.get(appWindow)?.());
-    if (opts.hideOnClose) windowHideHooks.set(appWindow, hide);
-  }
-
-  async function show() {
-    const nativeWindow = await mountWindow({
-      ...opts,
-      // mountWindow's onClose is captured at the first mount for the life of a
-      // singleton window, so a tray app's × routes through the per-window map
-      // (like the close hook) and reaches the hot-rebuilt module's `hide`.
-      onClose: opts.hideOnClose
-        ? (closing: CbWindow) => {
-            const appWindow = semanticWindowForHandle(closing);
-            (appWindow && windowHideHooks.get(appWindow))?.();
-          }
-        : undefined,
-      setup(_win: CbWindow, appWindow: Window) {
-        adopt(appWindow);
-      },
-    });
-    const win = semanticWindowForHandle(nativeWindow);
-    if (!win) throw new Error("mounted toolkit window has no semantic identity");
-    showWindowGroup(win);
-    const value = instances.get(win);
-    if (value !== undefined) await hooks.onShow?.(value);
-  }
-  function hide() {
-    for (const w of appWindows(opts.app)) {
-      const value = instances.get(w);
-      if (value !== undefined) hooks.onHide?.(value);
-      hideWindowGroup(w);
-    }
-  }
-  function isVisible() {
-    return appWindows(opts.app).some((w) => !w.frameState().minimized);
-  }
-  function active(): T | undefined {
-    const w = frontmostWindow(opts.app);
-    const semantic = w ? semanticWindowForHandle(windowHandle(w)) : null;
-    return semantic ? instances.get(semantic) : undefined;
-  }
-  function onQuit() {
-    if (!hooks.onQuit) return;
-    for (const w of appWindows(opts.app)) {
-      const value = instances.get(w);
-      if (value !== undefined) hooks.onQuit(value);
-    }
-  }
-  // Dev-loop hot rebuild seam, consumed only by app-registry's
-  // replaceAppModuleForDevelopment: the OLD instance releases each live
-  // window (its onQuit + the content generation), the NEW instance adopts it
-  // (fresh build into the same frame, then onShow if it is showing). The
-  // registry record — and every store/timer registered against it — stays.
-  const development: ToolkitAppDevelopment = {
-    get instance() {
-      return instance;
-    },
-    owns: (appWindow) => instances.has(appWindow),
-    release(appWindow) {
-      const value = instances.get(appWindow);
-      if (value !== undefined) hooks.onQuit?.(value);
-      instances.delete(appWindow);
-      windowCloseHooks.delete(appWindow);
-      windowHideHooks.delete(appWindow);
-      generations.get(appWindow)?.();
-      generations.delete(appWindow);
-    },
-    async adopt(appWindow) {
-      adopt(appWindow);
-      const value = instances.get(appWindow);
-      // Same as show(): onShow runs whether or not the window is currently
-      // minimized — a restore goes through the window manager, not show(),
-      // so this is the one chance the new build gets to load/start.
-      if (value !== undefined) await hooks.onShow?.(value);
-    },
-  };
-  const instance = { show, hide, isVisible, active, onQuit, development };
-  return instance;
-}
-
-/** The per-window rebuild contract toolkitApp publishes for the dev loop. */
-export interface ToolkitAppDevelopment {
-  /** The exact object toolkitApp returned. An app that wraps it (`{ ...app,
-   *  onQuit() {…} }` to tear down an engine, claim an emulator slot in
-   *  `show()`, …) exposes a different object, and its wrapper lifecycle is
-   *  not part of this seam — the registry compares and falls back. */
-  readonly instance: object;
-  owns(appWindow: Window): boolean;
-  release(appWindow: Window): void;
-  adopt(appWindow: Window): Promise<void>;
-}
-
-// The close hook currently in force for a toolkitApp window. Module-level so
-// a hot-rebuilt window's once-per-window close subscription (onWindowClose)
-// can find the hook the CURRENT module installed.
-const windowCloseHooks = new WeakMap<Window, () => void>();
-// Same shape for a tray-resident app's × (`hideOnClose`): mountWindow captures
-// its onClose once, so the current module's `hide` is looked up per window.
-const windowHideHooks = new WeakMap<Window, () => void>();
+export { toolkitApp } from "./internal/toolkit-app.ts";
+export type {
+  ToolkitAppDevelopment,
+  ToolkitAppHooks,
+  ToolkitWindowOpts,
+} from "./internal/toolkit-app.ts";
 
 // ── Instance-keyed multi-window bridge (Stickies' shape) ──
 //
@@ -305,20 +119,13 @@ export async function mountToolkitInstanceWindow<T>(
 ): Promise<{ win: Window; value: T }> {
   const manifest: WindowManifest = {
     ...opts,
-    onClose: opts.onClose
-      ? (nativeWindow) => {
-          const appWindow = semanticWindowForHandle(nativeWindow);
-          if (appWindow) return opts.onClose?.(appWindow);
-        }
-      : undefined,
-    setup(_win: CbWindow, appWindow: Window) {
+    onClose: opts.onClose,
+    setup(appWindow) {
       instanceGenerations.set(appWindow, appWindow.beginContentGeneration());
       instanceValues.set(appWindow, build(appWindow));
     },
   };
-  const win = await mountWindow(manifest);
-  const appWindow = semanticWindowForHandle(win);
-  if (!appWindow) throw new Error("mounted toolkit window has no semantic identity");
+  const appWindow = await mountWindow(manifest);
   if (rebuildPending.has(appWindow)) {
     // A cache hit on a window the dev loop released: build the NEW module's
     // view into the same frame (the old generation was disposed on release).
@@ -329,7 +136,9 @@ export async function mountToolkitInstanceWindow<T>(
     // by the FIRST mount with the old module's cfg; point it at the new one.
     if (opts.document) {
       const { installDocumentWindow } = await import("../documents.ts");
-      installDocumentWindow(win, opts.document);
+      const nativeWindow = semanticWindowHandle(appWindow);
+      if (!nativeWindow) throw new Error("mounted toolkit window has no native host peer");
+      installDocumentWindow(nativeWindow, opts.document);
     }
     const settled = rebuildSettled.get(appWindow);
     rebuildSettled.delete(appWindow);
@@ -500,19 +309,12 @@ export async function mountToolkitWindow<T>(
   let value: T | undefined;
   const windowManifest: WindowManifest = {
     ...manifest,
-    onClose: manifest.onClose
-      ? (nativeWindow) => {
-          const appWindow = semanticWindowForHandle(nativeWindow);
-          if (appWindow) return manifest.onClose?.(appWindow);
-        }
-      : undefined,
-    setup(_nativeWindow: CbWindow, appWindow: Window) {
+    onClose: manifest.onClose,
+    setup(appWindow) {
       value = build(appWindow);
     },
   };
-  const win = await mountWindow(windowManifest);
-  const appWindow = semanticWindowForHandle(win);
-  if (!appWindow) throw new Error("mounted toolkit window has no semantic identity");
+  const appWindow = await mountWindow(windowManifest);
   return { win: appWindow, value };
 }
 

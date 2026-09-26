@@ -342,7 +342,7 @@ function usageView(cx: ViewCx): { root: Window; rescan: () => void } {
     );
     return primitives;
   });
-  const chart = new Canvas()
+  const chart = new Canvas("scene")
     .grow()
     .minH(0)
     .minW(0)

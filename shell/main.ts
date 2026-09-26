@@ -36,7 +36,6 @@ import { initVirtualDesktops } from "../sdk/system/desktops.ts";
 import { initRunDialog } from "./run-dialog.ts";
 import { providePickerBrowseView } from "../sdk/system/dialog/internal/file-picker-browse.ts";
 import { runStartupItems } from "./startup.ts";
-import { installAppTable } from "./app-table.ts";
 import { startAppProviders } from "../sdk/system/apps.ts";
 import { initScreensaver } from "../sdk/system/screensaver.ts";
 import { initClipboard } from "../sdk/system/clipboard/internal/clipboard.ts";
@@ -79,7 +78,7 @@ installLinkOpener();
 // Hand the registry the shipped apps (and the droplet provider, started
 // below) before anything — the VFS's /Apps listing, the login panel, the
 // taskbar — can look an app up.
-installAppTable();
+
 // The service worker (sw.js — the .ts transpiler + gh-pages cache-defeat +
 // isolation-header stamp) is registered by boot.js BEFORE this module is
 // imported: the whole js/ tree is TypeScript, so this file itself only parses

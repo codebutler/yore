@@ -36,7 +36,6 @@
 
 import type { KeySample } from "../platform/input.ts";
 import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
-import { registerKeyboardBroker } from "../platform/keyboard.ts";
 import type { KeyboardRegistrationOptions } from "../platform/keyboard.ts";
 import { setDevHook } from "../platform/dev-hooks.ts";
 
@@ -84,5 +83,3 @@ export function isTextInput(e: KeySample): boolean {
 // handlers from top (first to receive) to bottom. The browser-facing property
 // is installed by the typed platform dev-hook registry.
 setDevHook("__kbStack", () => stack.map((s) => s.name).reverse());
-
-registerKeyboardBroker(pushHandler);

@@ -21,12 +21,32 @@ import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import { Grid } from "./internal/widgets/grid.ts";
 import { px } from "./internal/widgets/widget.ts";
+import {
+  RENDERER_SNAPSHOT_ADMISSION,
+  type RendererSnapshotAdmission,
+} from "../platform/renderer/renderer-admission.ts";
+import { RENDERER_ROOT_RETIREMENT } from "../platform/desktop-input-routing.ts";
+import {
+  requireSkiaSnapshots,
+  SkiaCapabilityAdmissionError,
+} from "../platform/renderer/skia-capability-admission.ts";
 
 beforeEach(() => resetWidgetIdsForTest());
 const sharedCheckExecutor = {
   checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
   radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
 } as const;
+
+class DomainAdmissionRecordingRenderer extends RecordingRenderer<string> {
+  [RENDERER_SNAPSHOT_ADMISSION](
+    request: RendererSnapshotAdmission<string, RecordingTree<string>>,
+  ): void {
+    requireSkiaSnapshots(
+      request.type === "initial-snapshot" ? [request.root] : request.subtrees,
+      request.type === "initial-snapshot" ? "initial-snapshot" : "inserted-subtree",
+    );
+  }
+}
 
 describe("widget kernel", () => {
   test("a children patch realizes the children as they are at flush, not when it was queued", () => {
@@ -518,6 +538,177 @@ describe("widget kernel", () => {
     mounted.unmount();
   });
 
+  test("renderers without admission do not add an insertion snapshot traversal", () => {
+    class SnapshotCountingNode extends WidgetNode {
+      snapshots = 0;
+      override snapshot(): RenderSnapshot {
+        this.snapshots++;
+        return super.snapshot();
+      }
+    }
+    const renderer = new RecordingRenderer();
+    const root = new WidgetNode("column");
+    const mounted = root.mount(renderer, "desktop");
+    const child = new SnapshotCountingNode("row").append(new WidgetNode("label"));
+
+    root.append(child);
+
+    mounted.flush();
+    expect(child.snapshots).toBe(1);
+    mounted.dispose();
+  });
+
+  test("initial renderer admission precedes mount ownership and remains retryable", () => {
+    const rejectedHost = recordingEnvironment();
+    const acceptedHost = recordingEnvironment();
+    const scope = createSemanticGroupScope();
+    const renderer = new DomainAdmissionRecordingRenderer();
+    const editor = new WidgetNode("code-editor");
+    try {
+      expect(() =>
+        editor.mount(renderer, "rejected", rejectedHost.environment, {
+          semanticGroupScope: scope,
+        }),
+      ).toThrow(SkiaCapabilityAdmissionError);
+      expect(renderer.mounts).toEqual([]);
+      expect(editor.lifecycle).toBe("detached");
+      expect(editor.environment).toBeNull();
+
+      const retryRenderer = new RecordingRenderer();
+      const mounted = editor.mount(retryRenderer, "accepted", acceptedHost.environment, {
+        semanticGroupScope: scope,
+      });
+      expect(editor.lifecycle).toBe("mounted");
+      expect(editor.environment).toBe(acceptedHost.environment);
+      mounted.dispose();
+    } finally {
+      rejectedHost.environment.dispose();
+      acceptedHost.environment.dispose();
+    }
+  });
+
+  test("cross-root rejection occurs before focused input cancellation or parent mutation", () => {
+    const sourceRenderer = new RecordingRenderer();
+    const destinationRenderer = new DomainAdmissionRecordingRenderer();
+    const focus: boolean[] = [];
+    const editor = new WidgetNode("code-editor").onFocusEvent((event) => focus.push(event.focused));
+    const source = new WidgetNode("column").append(editor);
+    const destination = new WidgetNode("column");
+    const sourceMount = source.mount(sourceRenderer, "source");
+    const destinationMount = destination.mount(destinationRenderer, "destination");
+    sourceRenderer.mounts[0].inputs.observeFocus({ id: editor.id, focused: true });
+    sourceRenderer.batches.length = 0;
+    destinationRenderer.batches.length = 0;
+
+    expect(() => destination.append(editor)).toThrow(SkiaCapabilityAdmissionError);
+
+    expect(focus).toEqual([true]);
+    expect(editor.parent).toBe(source);
+    expect(editor.lifecycle).toBe("mounted");
+    expect(source.childNodes).toEqual([editor]);
+    expect(destination.childNodes).toEqual([]);
+    expect(sourceRenderer.batches).toEqual([]);
+    expect(destinationRenderer.batches).toEqual([]);
+    destinationMount.dispose();
+    sourceMount.dispose();
+  });
+
+  test("post-cancel admission preserves callback subtree changes but rejects transfer", () => {
+    const sourceRenderer = new RecordingRenderer();
+    const destinationRenderer = new DomainAdmissionRecordingRenderer();
+    const inserted = new WidgetNode("web-view");
+    const focus: boolean[] = [];
+    const incoming = new WidgetNode("button").onFocusEvent((event) => {
+      focus.push(event.focused);
+      if (!event.focused && inserted.parent === null) incoming.append(inserted);
+    });
+    const source = new WidgetNode("column").append(incoming);
+    const destination = new WidgetNode("column");
+    const sourceMount = source.mount(sourceRenderer, "source");
+    const destinationMount = destination.mount(destinationRenderer, "destination");
+    sourceRenderer.mounts[0].inputs.observeFocus({ id: incoming.id, focused: true });
+    sourceRenderer.batches.length = 0;
+    destinationRenderer.batches.length = 0;
+
+    expect(() => destination.append(incoming)).toThrow(SkiaCapabilityAdmissionError);
+
+    expect(focus).toEqual([true, false]);
+    expect(incoming.parent).toBe(source);
+    expect(incoming.childNodes).toEqual([inserted]);
+    expect(inserted.parent).toBe(incoming);
+    expect(destination.childNodes).toEqual([]);
+    sourceMount.flush();
+    expect(sourceRenderer.batches.flat()).not.toContainEqual(
+      expect.objectContaining({ type: "release", id: incoming.id }),
+    );
+    expect(destinationRenderer.batches).toEqual([]);
+    destinationMount.dispose();
+    sourceMount.dispose();
+  });
+
+  test("post-cancel destination reparent preserves callback intent and abandons stale transfer", () => {
+    const sourceRenderer = new RecordingRenderer();
+    const firstDestinationRenderer = new DomainAdmissionRecordingRenderer();
+    const secondDestinationRenderer = new RecordingRenderer();
+    const destination = new WidgetNode("column");
+    const firstDestinationRoot = new WidgetNode("column").append(destination);
+    const secondDestinationRoot = new WidgetNode("column");
+    const incoming = new WidgetNode("button").onFocusEvent((event) => {
+      if (!event.focused) secondDestinationRoot.append(destination);
+    });
+    const source = new WidgetNode("column").append(incoming);
+    const sourceMount = source.mount(sourceRenderer, "source");
+    const firstDestinationMount = firstDestinationRoot.mount(
+      firstDestinationRenderer,
+      "first-destination",
+    );
+    const secondDestinationMount = secondDestinationRoot.mount(
+      secondDestinationRenderer,
+      "second-destination",
+    );
+    sourceRenderer.mounts[0].inputs.observeFocus({ id: incoming.id, focused: true });
+    sourceRenderer.batches.length = 0;
+
+    expect(() => destination.append(incoming)).not.toThrow();
+
+    expect(destination.parent).toBe(secondDestinationRoot);
+    expect(firstDestinationRoot.childNodes).toEqual([]);
+    expect(secondDestinationRoot.childNodes).toEqual([destination]);
+    expect(destination.childNodes).toEqual([]);
+    expect(incoming.parent).toBe(source);
+    expect(source.childNodes).toEqual([incoming]);
+    sourceMount.flush();
+    expect(sourceRenderer.batches.flat()).not.toContainEqual(
+      expect.objectContaining({ type: "release", id: incoming.id }),
+    );
+    secondDestinationMount.dispose();
+    firstDestinationMount.dispose();
+    sourceMount.dispose();
+  });
+
+  test("replaceChildren preflights every incoming subtree before removing old children", () => {
+    const renderer = new DomainAdmissionRecordingRenderer();
+    const first = new WidgetNode("label");
+    const second = new WidgetNode("button");
+    const root = new WidgetNode("column").append(first).append(second);
+    const mounted = root.mount(renderer, "destination");
+    renderer.batches.length = 0;
+    const supported = new WidgetNode("row");
+    const unsupported = new WidgetNode("web-view");
+
+    expect(() => root.replaceChildren([supported, unsupported])).toThrow(
+      SkiaCapabilityAdmissionError,
+    );
+
+    expect(root.childNodes).toEqual([first, second]);
+    expect(first.lifecycle).toBe("mounted");
+    expect(second.lifecycle).toBe("mounted");
+    expect(supported.parent).toBeNull();
+    expect(unsupported.parent).toBeNull();
+    expect(renderer.batches).toEqual([]);
+    mounted.dispose();
+  });
+
   test("coalesces typed state by area and flushes before commands", () => {
     const renderer = new RecordingRenderer();
     const field = new WidgetNode("text-field");
@@ -747,6 +938,30 @@ describe("widget kernel", () => {
     expect(() => mounted.unmount()).toThrow("final flush failed");
     expect(renderer.unmounts).toHaveLength(1);
     expect(field.lifecycle).toBe("detached");
+  });
+
+  test("root retirement runs before disposal and cannot prevent exact renderer teardown", () => {
+    const field = new WidgetNode("label");
+    let mounted: ReturnType<typeof field.mount>;
+    const calls: string[] = [];
+    class RetirementRenderer extends RecordingRenderer {
+      [RENDERER_ROOT_RETIREMENT](): void {
+        calls.push(`retire:${field.lifecycle}`);
+        mounted.unmount();
+        throw new Error("retirement failed");
+      }
+      override unmount(tree: (typeof this.mounts)[number]): void {
+        calls.push("unmount");
+        super.unmount(tree);
+      }
+    }
+    const renderer = new RetirementRenderer();
+    mounted = field.mount(renderer, "desktop");
+
+    expect(() => mounted.dispose()).toThrow("retirement failed");
+    expect(calls).toEqual(["retire:mounted", "unmount"]);
+    expect(renderer.unmounts).toHaveLength(1);
+    expect(field.lifecycle).toBe("disposed");
   });
 
   test("typed widget capabilities flush and issue semantic renderer commands", () => {

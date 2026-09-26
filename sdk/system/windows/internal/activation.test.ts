@@ -1,429 +1,484 @@
 import { describe, expect, test } from "bun:test";
-import { windowHandle } from "../../../platform/window.ts";
-import { applyWindowFrameOwner } from "../../../platform/renderer/window-frame-renderer.ts";
-import { frameStateFor, registerSemanticWindow } from "./semantic-window.ts";
-import { showSingleWindow } from "../../windows.ts";
-import type { Window } from "../../../gui/toolkit.ts";
+import { Window } from "../../../gui/toolkit.ts";
+import { recordingEnvironment } from "../../../gui/test-environment.ts";
+import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
+import type { WindowClosedSettlement } from "./window-close-events.ts";
+import { DesktopWindowSystem } from "./desktop-window-system.ts";
+import { clearWindowPolicyState, setWindowClosePrompt } from "./window-policy-state.ts";
 
-class FakeMutationObserver {
-  readonly #callback: () => void;
-  #target: FakeElement | null = null;
-  constructor(callback: () => void) {
-    this.#callback = callback;
-  }
-  observe(target: FakeElement): void {
-    this.#target = target;
-    target.observers.add(this.#callback);
-  }
-  disconnect(): void {
-    this.#target?.observers.delete(this.#callback);
-    this.#target = null;
-  }
+type FrameState = ReturnType<Window["frameState"]>;
+
+function callbacks() {
+  const opened: Window[] = [];
+  const closed: WindowClosedSettlement[] = [];
+  let changed = 0;
+  return {
+    value: {
+      windowsChanged: () => changed++,
+      windowOpened: (window: Window) => opened.push(window),
+      windowClosing: () => {},
+      windowClosed: (settlement: WindowClosedSettlement) => closed.push(settlement),
+    },
+    opened,
+    closed,
+    changed: () => changed,
+  };
 }
 
-class FakeCanvasElement {}
-
-type FakeElement = {
-  observers: Set<() => void>;
-  attrs: Set<string>;
-  classList: {
-    contains(name: string): boolean;
-    toggle(name: string, force?: boolean): boolean;
-  };
-  dataset: Record<string, string>;
-  parentElement: null;
-  style: Record<string, string>;
-  getAttribute(name: string): string | null;
-  hasAttribute(name: string): boolean;
-  setAttribute(name: string, value: string): void;
-  removeAttribute(name: string): void;
-  getBoundingClientRect(): { width: number; height: number };
-};
-
-function fakeElement(options: {
+function fakeWindow(options: {
   app: string;
   group?: string;
-  groupLead?: boolean;
+  lead?: boolean;
   left?: number;
-}): FakeElement {
-  const attrs = new Set(["yore-window"]);
-  if (options.group) attrs.add("group");
-  if (options.groupLead) attrs.add("group-lead");
-  const classes = new Set<string>();
-  const observers = new Set<() => void>();
-  const changed = () => {
-    for (const observer of observers) observer();
+  alwaysOnTop?: boolean;
+  independentStack?: boolean;
+}) {
+  let revision = 0;
+  let zIndex: number | null = 0;
+  let lifecycle = "mounted";
+  let state: FrameState = {
+    visible: true,
+    minimized: false,
+    active: false,
+    closed: false,
+    collapsed: false,
+    maximized: false,
+    attention: false,
+    offDesktop: false,
+    taskButtonHidden: false,
+    pinned: false,
   };
-  const style: Record<string, string> = {
-    left: `${options.left ?? 0}px`,
-    top: "0px",
-    width: "200px",
-    height: "100px",
-    zIndex: "0",
+  const selected: boolean[] = [];
+  const hooks: {
+    apply?: (patch: Partial<FrameState>) => void;
+    geometry?: () => void;
+    frameState?: () => void;
+    input?: (value: boolean) => void;
+    dispose?: () => void;
+  } = {};
+  const window = {
+    get lifecycle() {
+      return lifecycle;
+    },
+    app: () => options.app,
+    group: () => options.group ?? null,
+    isGroupLead: () => options.lead === true,
+    isAlwaysOnTop: () => options.alwaysOnTop === true,
+    usesIndependentStack: () => options.independentStack === true,
+    frame: () => ({ left: options.left ?? 0, top: 0, width: 200, height: 100 }),
+    authoredGeometry: () => ({ left: null, top: null, width: null, height: null, zIndex }),
+    frameState: () => {
+      hooks.frameState?.();
+      return state;
+    },
+    applyFrameState: (patch: Partial<FrameState>) => {
+      state = { ...state, ...patch };
+      const accepted = ++revision;
+      hooks.apply?.(patch);
+      return { state, revision: accepted, current: () => accepted === revision };
+    },
+    setGeometry: (geometry: { zIndex?: number | null }) => {
+      if ("zIndex" in geometry) zIndex = geometry.zIndex ?? null;
+      hooks.geometry?.();
+      return window;
+    },
+    selectInputLead: (value: boolean) => {
+      selected.push(value);
+      hooks.input?.(value);
+      return window;
+    },
+    dispose: () => {
+      if (lifecycle === "disposed") return;
+      lifecycle = "disposed";
+      hooks.dispose?.();
+    },
+  } as unknown as Window;
+  return {
+    window,
+    hooks,
+    selected,
+    state: () => state,
+    zIndex: () => zIndex,
+    dispose: () => window.dispose(),
   };
-  const cssStyle = {
-    ...style,
-    setProperty(name: string, value: string) {
-      this[name === "z-index" ? "zIndex" : name] = value;
-    },
-    removeProperty(name: string) {
-      delete this[name === "z-index" ? "zIndex" : name];
-    },
-  } as Record<string, string> & {
-    setProperty(name: string, value: string): void;
-    removeProperty(name: string): void;
-  };
-  const element: FakeElement = {
-    observers,
-    attrs,
-    classList: {
-      contains: (name) => classes.has(name),
-      toggle: (name, force) => {
-        const next = force === undefined ? !classes.has(name) : force;
-        if (next) classes.add(name);
-        else classes.delete(name);
-        changed();
-        return next;
-      },
-    },
-    dataset: {},
-    parentElement: null,
-    style: cssStyle,
-    getAttribute: (name) => {
-      if (name === "app") return options.app;
-      if (name === "group") return options.group ?? null;
-      return attrs.has(name) ? "" : null;
-    },
-    hasAttribute: (name) => attrs.has(name),
-    setAttribute: (name) => {
-      attrs.add(name);
-      changed();
-    },
-    removeAttribute: (name) => {
-      attrs.delete(name);
-      changed();
-    },
-    getBoundingClientRect: () => ({ width: 200, height: 100 }),
-  };
-  return element;
 }
 
-const windows = await import("./index.ts");
+function frameResult(left = 0) {
+  return {
+    type: "window-frame" as const,
+    result: {
+      type: "frame" as const,
+      frame: { left, top: 0, width: 200, height: 100 },
+    },
+  };
+}
 
-function mount(...elements: FakeElement[]) {
-  const handles = elements.map((element) => windowHandle(element));
-  for (const handle of handles) {
-    let revision = 0;
-    let state = {
-      visible: true,
-      minimized: false,
-      active: false,
-      closed: false,
-      collapsed: false,
-      maximized: false,
-      attention: false,
-      offDesktop: false,
-      taskButtonHidden: false,
-      pinned: false,
+describe("DesktopWindowSystem", () => {
+  test("two recording desktops isolate semantic roster, activation, and scheduler ownership", () => {
+    const a = recordingEnvironment();
+    const b = recordingEnvironment();
+    const eventsA = callbacks();
+    const eventsB = callbacks();
+    const systemA = new DesktopWindowSystem(a.scheduler, eventsA.value);
+    const systemB = new DesktopWindowSystem(b.scheduler, eventsB.value);
+    const windowA = new Window({ frame: { name: "A" } });
+    const windowB = new Window({ frame: { name: "B" } });
+    a.environment.mount(windowA);
+    b.environment.mount(windowB);
+    windowA.configure({ app: "same" });
+    windowB.configure({ app: "same" });
+
+    const registrationA = systemA.register(windowA);
+    const registrationB = systemB.register(windowB);
+    let ranA = 0;
+    let ranB = 0;
+    registrationA.delay(10, () => ranA++);
+    registrationB.delay(10, () => ranB++);
+    a.renderer.commandResults.push(frameResult(0));
+    systemA.bringToFront(windowA);
+
+    expect(systemA.windows()).toEqual([windowA]);
+    expect(systemB.windows()).toEqual([windowB]);
+    expect(windowA.isActive()).toBe(true);
+    expect(windowB.isActive()).toBe(false);
+    expect(eventsA.opened).toEqual([windowA]);
+    expect(eventsB.opened).toEqual([windowB]);
+
+    b.scheduler.advance(10);
+    expect([ranA, ranB]).toEqual([0, 1]);
+    a.scheduler.advance(10);
+    expect([ranA, ranB]).toEqual([1, 1]);
+
+    systemA.dispose();
+    expect(systemA.windows()).toEqual([]);
+    expect(systemA.activeWindow()).toBeNull();
+    expect(registrationA.current()).toBe(false);
+    expect(systemB.windows()).toEqual([windowB]);
+    systemB.dispose();
+    a.environment.dispose();
+    b.environment.dispose();
+  });
+
+  test("an independently stacked owner remains below its owned window", () => {
+    const system = new DesktopWindowSystem(new ManualUiScheduler(), callbacks().value);
+    const owner = fakeWindow({ app: "guest", group: "guest", independentStack: true });
+    const dialog = fakeWindow({ app: "guest", group: "guest", independentStack: true });
+    system.register(owner.window);
+    system.register(dialog.window);
+    system.setOwner(dialog.window, owner.window);
+    try {
+      system.bringToFront(dialog.window);
+      system.bringToFront(owner.window);
+      expect(owner.zIndex()).toBeLessThan(dialog.zIndex()!);
+      expect(owner.state().active).toBe(true);
+    } finally {
+      system.dispose();
+    }
+  });
+
+  test("group activation raises an owner below the group and selects only its lead", () => {
+    const scheduler = new ManualUiScheduler();
+    const events = callbacks();
+    const system = new DesktopWindowSystem(scheduler, events.value);
+    const owner = fakeWindow({ app: "owner", left: 0 });
+    const lead = fakeWindow({ app: "cluster", group: "g", lead: true, left: 220 });
+    const sibling = fakeWindow({ app: "cluster", group: "g", left: 440 });
+    const unrelated = fakeWindow({ app: "other", left: 700 });
+    system.register(owner.window);
+    system.register(lead.window);
+    system.register(sibling.window);
+    system.register(unrelated.window);
+    system.setOwner(sibling.window, owner.window);
+    system.bringToFront(unrelated.window);
+
+    const receipt = system.bringToFront(sibling.window);
+
+    expect(receipt?.current()).toBe(true);
+    expect(owner.zIndex()).toBeLessThan(lead.zIndex()!);
+    expect(lead.zIndex()).toBeLessThan(sibling.zIndex()!);
+    expect(lead.state().active).toBe(true);
+    expect(sibling.state().active).toBe(true);
+    expect(unrelated.state().active).toBe(false);
+    expect(lead.selected).toEqual([true]);
+    expect(sibling.selected).toEqual([]);
+    system.dispose();
+    scheduler.dispose();
+  });
+
+  test("a reentrant activation supersedes every remaining write from the older raise", () => {
+    const scheduler = new ManualUiScheduler();
+    const events = callbacks();
+    const system = new DesktopWindowSystem(scheduler, events.value);
+    const first = fakeWindow({ app: "first" });
+    const second = fakeWindow({ app: "second", left: 300 });
+    const third = fakeWindow({ app: "third", left: 600 });
+    system.register(first.window);
+    system.register(second.window);
+    system.register(third.window);
+    system.bringToFront(first.window);
+    first.hooks.apply = (patch) => {
+      if (patch.active === false) system.bringToFront(third.window);
     };
-    registerSemanticWindow(
-      {
-        frameState: () => state,
-        applyFrameState: (patch: Partial<typeof state>) => {
-          state = { ...state, ...patch };
-          const accepted = ++revision;
-          return { state, revision: accepted, current: () => accepted === revision };
-        },
-        selectInputLead: () => {},
-      } as Window,
-      handle,
-    );
-    windows.registerWindow(handle);
-  }
-  return handles;
-}
 
-function unmount() {
-  for (const handle of windows.listWindowHandles()) windows.unregisterWindow(handle);
-}
-
-describe("window activation policy", () => {
-  Object.assign(globalThis, {
-    HTMLCanvasElement: FakeCanvasElement,
-    MutationObserver: FakeMutationObserver,
+    expect(system.bringToFront(second.window)).toBeNull();
+    expect(second.state().active).toBe(false);
+    expect(third.state().active).toBe(true);
+    expect(system.activeWindow()).toBe(third.window);
+    system.dispose();
+    scheduler.dispose();
   });
 
-  test("activating one window deactivates every other window", () => {
-    const first = fakeElement({ app: "first" });
-    const second = fakeElement({ app: "second", left: 300 });
-    const [firstHandle, secondHandle] = mount(first, second);
-    try {
-      windows.bringToFront(firstHandle);
-      windows.bringToFront(secondHandle);
-      expect(frameStateFor(firstHandle).active).toBe(false);
-      expect(frameStateFor(secondHandle).active).toBe(true);
-      expect(windows.activeWindowHandle()).toBe(secondHandle);
-    } finally {
-      unmount();
-    }
+  test("exact lifetimes cancel stale delays and settle detach once after terminal removal", () => {
+    const scheduler = new ManualUiScheduler();
+    const events = callbacks();
+    const system = new DesktopWindowSystem(scheduler, events.value);
+    const first = fakeWindow({ app: "probe" });
+    const firstRegistration = system.register(first.window);
+    let staleRuns = 0;
+    firstRegistration.delay(10, () => staleRuns++);
+    const settleFirst = firstRegistration.detachedSettlement();
+
+    firstRegistration.unregister();
+    first.dispose();
+    settleFirst();
+    settleFirst();
+    scheduler.advance(10);
+
+    expect(staleRuns).toBe(0);
+    expect(events.closed).toEqual([{ window: first.window, disposition: "detached" }]);
+
+    const second = fakeWindow({ app: "probe" });
+    const oldRegistration = system.register(second.window);
+    const staleWhileCurrent = oldRegistration.detachedSettlement();
+    const staleAfterCurrentEnds = oldRegistration.detachedSettlement();
+    oldRegistration.unregister();
+    const currentRegistration = system.register(second.window);
+    staleWhileCurrent();
+    oldRegistration.unregister();
+    currentRegistration.unregister();
+    staleAfterCurrentEnds();
+
+    expect(currentRegistration.current()).toBe(false);
+    expect(system.windows()).toEqual([]);
+    expect(events.closed).toHaveLength(1);
+    system.dispose();
+    scheduler.dispose();
   });
 
-  test("activating a window raises it above the previous front window", () => {
-    const first = fakeElement({ app: "first" });
-    const second = fakeElement({ app: "second", left: 300 });
-    const [firstHandle, secondHandle] = mount(first, second);
-    try {
-      windows.bringToFront(firstHandle);
-      const firstZ = Number(first.style.zIndex);
-      windows.bringToFront(secondHandle);
-      expect(Number(second.style.zIndex)).toBeGreaterThan(firstZ);
-      windows.bringToFront(firstHandle);
-      expect(Number(first.style.zIndex)).toBeGreaterThan(Number(second.style.zIndex));
-    } finally {
-      unmount();
-    }
+  test("opened-callback reentrancy cannot publish a stale registration change", () => {
+    const scheduler = new ManualUiScheduler();
+    const target = fakeWindow({ app: "probe" });
+    let system!: DesktopWindowSystem;
+    let changed = 0;
+    system = new DesktopWindowSystem(scheduler, {
+      windowsChanged: () => changed++,
+      windowOpened: (window) => system.registration(window)?.unregister(),
+      windowClosing: () => {},
+      windowClosed: () => {},
+    });
+
+    const registration = system.register(target.window);
+
+    expect(registration.current()).toBe(false);
+    expect(system.windows()).toEqual([]);
+    expect(changed).toBe(1);
+    system.dispose();
+    scheduler.dispose();
   });
 
-  test("showSingleWindow stops cleanly when activation disposes its window", () => {
-    const element = fakeElement({ app: "disposed-during-activation" });
-    const [handle] = mount(element);
-    let revision = 0;
-    let state = { ...frameStateFor(handle), active: false };
-    registerSemanticWindow(
-      {
-        frameState: () => state,
-        applyFrameState: (patch: Partial<typeof state>) => {
-          state = { ...state, ...patch };
-          const accepted = ++revision;
-          if (patch.active === true) windows.unregisterWindow(handle);
-          return { state, revision: accepted, current: () => accepted === revision };
-        },
-        selectInputLead: () => {},
-      } as Window,
-      handle,
-    );
+  test("dispose empties policy state and cancels actual scheduler work", () => {
+    const scheduler = new ManualUiScheduler();
+    const events = callbacks();
+    const system = new DesktopWindowSystem(scheduler, events.value);
+    const target = fakeWindow({ app: "probe" });
+    const registration = system.register(target.window);
+    system.bringToFront(target.window);
+    let ran = 0;
+    registration.delay(20, () => ran++);
+    const settle = registration.detachedSettlement();
 
-    expect(() => showSingleWindow(handle)).not.toThrow();
-    expect(windows.listWindowHandles()).not.toContain(handle);
-    unmount();
+    expect(scheduler.pending).toBe(1);
+    expect(system.activeWindow()).toBe(target.window);
+    system.dispose();
+
+    expect(scheduler.pending).toBe(0);
+    expect(system.windows()).toEqual([]);
+    expect(system.activeWindow()).toBeNull();
+    expect(system.registration(target.window)).toBeNull();
+    expect(registration.current()).toBe(false);
+    settle();
+    scheduler.advance(20);
+    expect(ran).toBe(0);
+    expect(events.closed).toEqual([]);
+    scheduler.dispose();
   });
 
-  test("focusPrevious skips an unregistered active handle before reading disposed state", () => {
-    const stale = fakeElement({ app: "stale" });
-    const fallback = fakeElement({ app: "fallback", left: 300 });
-    const [staleHandle, fallbackHandle] = mount(stale, fallback);
-    try {
-      windows.bringToFront(staleHandle);
-      windows.unregisterWindow(staleHandle);
-      registerSemanticWindow(
-        {
-          frameState: () => {
-            throw new Error("disposed state must not be read");
-          },
-        } as Window,
-        staleHandle,
-      );
+  test("terminal cleanup completes when clearing the input lead throws", () => {
+    const scheduler = new ManualUiScheduler();
+    const events = callbacks();
+    const system = new DesktopWindowSystem(scheduler, events.value);
+    const target = fakeWindow({ app: "probe" });
+    const registration = system.register(target.window);
+    system.bringToFront(target.window);
+    let delayed = 0;
+    let terminal = 0;
+    registration.delay(20, () => delayed++);
+    registration.onTerminal(() => terminal++);
+    target.hooks.input = (selected) => {
+      if (!selected) throw new Error("input cleanup failed");
+    };
 
-      expect(() => windows.focusPrevious()).not.toThrow();
-      expect(frameStateFor(fallbackHandle).active).toBe(true);
-    } finally {
-      unmount();
-    }
+    expect(() => registration.unregister()).toThrow("input cleanup failed");
+    expect(system.windows()).toEqual([]);
+    expect(system.activeWindow()).toBeNull();
+    expect(system.registration(target.window)).toBeNull();
+    expect(registration.current()).toBe(false);
+    expect(scheduler.pending).toBe(0);
+    expect(terminal).toBe(1);
+
+    scheduler.advance(20);
+    expect(delayed).toBe(0);
+    expect(() => registration.unregister()).not.toThrow();
+    system.dispose();
+    scheduler.dispose();
   });
 
-  test("owned modal raises its owner below and stays the only active window", () => {
-    const owner = fakeElement({ app: "owner" });
-    const modal = fakeElement({ app: "modal", left: 20 });
-    const unrelated = fakeElement({ app: "other", left: 300 });
-    const [ownerHandle, modalHandle, unrelatedHandle] = mount(owner, modal, unrelated);
-    try {
-      applyWindowFrameOwner(modal, owner);
-      windows.bringToFront(unrelatedHandle);
-      windows.bringToFront(modalHandle);
-      expect(frameStateFor(ownerHandle).active).toBe(false);
-      expect(frameStateFor(modalHandle).active).toBe(true);
-      expect(frameStateFor(unrelatedHandle).active).toBe(false);
-      expect(Number(owner.style.zIndex)).toBeLessThan(Number(modal.style.zIndex));
+  test("owner edges cannot survive either endpoint registration generation", () => {
+    const scheduler = new ManualUiScheduler();
+    const system = new DesktopWindowSystem(scheduler, callbacks().value);
+    const owner = fakeWindow({ app: "owner" });
+    const child = fakeWindow({ app: "child", left: 240 });
+    let ownerRegistration = system.register(owner.window);
+    system.register(child.window);
+    system.setOwner(child.window, owner.window);
 
-      windows.bringToFront(ownerHandle);
-      expect(frameStateFor(ownerHandle).active).toBe(true);
-      expect(frameStateFor(modalHandle).active).toBe(false);
-      expect(Number(owner.style.zIndex)).toBeLessThan(Number(modal.style.zIndex));
-    } finally {
-      unmount();
-    }
-  });
+    ownerRegistration.unregister();
+    ownerRegistration = system.register(owner.window);
+    const ownerZ = owner.zIndex();
+    system.bringToFront(child.window);
 
-  test("an owned window in an independently stacked group stays above its owner", () => {
-    // Wine puts every guest window of a program in one group with independent
-    // stacking; a modal dialog owned by the main window must not be covered
-    // when the main window is clicked.
-    const owner = fakeElement({ app: "wine", group: "wine-1", groupLead: true });
-    const dialog = fakeElement({ app: "wine", group: "wine-1", left: 20 });
-    owner.setAttribute("independent-stack", "");
-    dialog.setAttribute("independent-stack", "");
-    const [ownerHandle, dialogHandle] = mount(owner, dialog);
-    try {
-      applyWindowFrameOwner(dialog, owner);
-      windows.bringToFront(dialogHandle);
-      windows.bringToFront(ownerHandle);
-      expect(frameStateFor(ownerHandle).active).toBe(true);
-      expect(Number(owner.style.zIndex)).toBeLessThan(Number(dialog.style.zIndex));
-    } finally {
-      unmount();
-    }
-  });
-
-  test("a reentrant activation supersedes the entire older raise operation", () => {
-    const first = fakeElement({ app: "first" });
-    const second = fakeElement({ app: "second", left: 300 });
-    const third = fakeElement({ app: "third", left: 600 });
-    const [firstHandle, secondHandle, thirdHandle] = mount(first, second, third);
-    try {
-      windows.bringToFront(firstHandle);
-      let revision = 0;
-      let state = { ...frameStateFor(firstHandle) };
-      registerSemanticWindow(
-        {
-          frameState: () => state,
-          applyFrameState: (patch: Partial<typeof state>) => {
-            state = { ...state, ...patch };
-            const accepted = ++revision;
-            if (patch.active === false) windows.bringToFront(thirdHandle);
-            return { state, revision: accepted, current: () => accepted === revision };
-          },
-          selectInputLead: () => {},
-        } as Window,
-        firstHandle,
-      );
-
-      windows.bringToFront(secondHandle);
-
-      expect(frameStateFor(secondHandle).active).toBe(false);
-      expect(frameStateFor(thirdHandle).active).toBe(true);
-      expect(windows.activeWindowHandle()).toBe(thirdHandle);
-    } finally {
-      unmount();
-    }
+    expect(ownerRegistration.current()).toBe(true);
+    expect(owner.zIndex()).toBe(ownerZ);
+    system.dispose();
+    scheduler.dispose();
   });
 
   test("a direct accepted revision supersedes an older deactivation receipt", () => {
-    const first = fakeElement({ app: "first" });
-    const second = fakeElement({ app: "second", left: 300 });
-    const [firstHandle, secondHandle] = mount(first, second);
-    const selected: boolean[] = [];
-    let revision = 0;
-    let state = { ...frameStateFor(firstHandle) };
-    registerSemanticWindow(
-      {
-        frameState: () => state,
-        applyFrameState: (patch: Partial<typeof state>) => {
-          state = { ...state, ...patch };
-          const accepted = ++revision;
-          if (patch.active === false) {
-            state = { ...state, attention: true };
-            revision++;
-          }
-          return { state, revision: accepted, current: () => accepted === revision };
-        },
-        selectInputLead: (value: boolean) => selected.push(value),
-      } as Window,
-      firstHandle,
-    );
-    try {
-      windows.bringToFront(firstHandle);
-      windows.bringToFront(secondHandle);
-      expect(frameStateFor(secondHandle).active).toBe(false);
-      expect(frameStateFor(firstHandle)).toMatchObject({ active: false, attention: true });
-      expect(selected).toEqual([true]);
-    } finally {
-      unmount();
-    }
+    const scheduler = new ManualUiScheduler();
+    const system = new DesktopWindowSystem(scheduler, callbacks().value);
+    const first = fakeWindow({ app: "first" });
+    const second = fakeWindow({ app: "second", left: 300 });
+    system.register(first.window);
+    system.register(second.window);
+    system.bringToFront(first.window);
+    first.hooks.apply = (patch) => {
+      if (patch.active === false) first.window.applyFrameState({ attention: true });
+    };
+
+    expect(system.bringToFront(second.window)).toBeNull();
+    expect(second.state().active).toBe(false);
+    expect(first.state()).toMatchObject({ active: false, attention: true });
+    expect(first.selected).toEqual([true]);
+    system.dispose();
+    scheduler.dispose();
   });
 
   test("a later group callback cannot select a superseded requested lead", () => {
-    const lead = fakeElement({ app: "group", group: "group", groupLead: true });
-    const sibling = fakeElement({ app: "group", group: "group", left: 220 });
-    const [leadHandle, siblingHandle] = mount(lead, sibling);
-    const selected: boolean[] = [];
-    let leadRevision = 0;
-    let leadState = { ...frameStateFor(leadHandle) };
-    const leadSemantic = {
-      frameState: () => leadState,
-      applyFrameState: (patch: Partial<typeof leadState>) => {
-        leadState = { ...leadState, ...patch };
-        const accepted = ++leadRevision;
-        return { state: leadState, revision: accepted, current: () => accepted === leadRevision };
-      },
-      selectInputLead: (value: boolean) => selected.push(value),
-    } as Window;
-    let siblingRevision = 0;
-    let siblingState = { ...frameStateFor(siblingHandle) };
-    const siblingSemantic = {
-      frameState: () => siblingState,
-      applyFrameState: (patch: Partial<typeof siblingState>) => {
-        siblingState = { ...siblingState, ...patch };
-        const accepted = ++siblingRevision;
-        if (patch.active === true) leadSemantic.applyFrameState({ active: false, visible: false });
-        return {
-          state: siblingState,
-          revision: accepted,
-          current: () => accepted === siblingRevision,
-        };
-      },
-      selectInputLead: () => {},
-    } as Window;
-    registerSemanticWindow(leadSemantic, leadHandle);
-    registerSemanticWindow(siblingSemantic, siblingHandle);
-    try {
-      windows.bringToFront(leadHandle);
-      expect(frameStateFor(leadHandle)).toMatchObject({ active: false, visible: false });
-      expect(selected).toEqual([]);
-    } finally {
-      unmount();
-    }
+    const scheduler = new ManualUiScheduler();
+    const system = new DesktopWindowSystem(scheduler, callbacks().value);
+    const lead = fakeWindow({ app: "group", group: "group", lead: true });
+    const sibling = fakeWindow({ app: "group", group: "group", left: 220 });
+    system.register(lead.window);
+    system.register(sibling.window);
+    sibling.hooks.apply = (patch) => {
+      if (patch.active === true) lead.window.applyFrameState({ active: false, visible: false });
+    };
+
+    expect(system.bringToFront(lead.window)).toBeNull();
+    expect(lead.state()).toMatchObject({ active: false, visible: false });
+    expect(lead.selected).toEqual([]);
+    system.dispose();
+    scheduler.dispose();
   });
 
-  test("a grouped sibling selects the semantic cluster lead exactly once", () => {
-    const lead = fakeElement({ app: "amp", group: "amp", groupLead: true });
-    const sibling = fakeElement({ app: "amp", group: "amp", left: 220 });
-    const other = fakeElement({ app: "other", left: 500 });
-    const [leadHandle, siblingHandle, otherHandle] = mount(lead, sibling, other);
-    const selected: string[] = [];
-    const semantic = (name: string) => {
-      let revision = 0;
-      let state = { ...frameStateFor(leadHandle), active: false };
-      return {
-        frameState: () => state,
-        applyFrameState(patch: Partial<typeof state>) {
-          state = { ...state, ...patch };
-          const accepted = ++revision;
-          return { state, revision: accepted, current: () => accepted === revision };
-        },
-        selectInputLead(value: boolean) {
-          selected.push(`${name}:${value}`);
-        },
-      } as Window;
+  test("focusPrevious skips an unregistered active window before reading disposed state", () => {
+    const scheduler = new ManualUiScheduler();
+    const system = new DesktopWindowSystem(scheduler, callbacks().value);
+    const stale = fakeWindow({ app: "stale" });
+    const fallback = fakeWindow({ app: "fallback", left: 300 });
+    const staleRegistration = system.register(stale.window);
+    system.register(fallback.window);
+    system.bringToFront(stale.window);
+    staleRegistration.unregister();
+    stale.hooks.frameState = () => {
+      throw new Error("disposed state must not be read");
     };
-    const leadSemantic = semantic("lead");
-    const siblingSemantic = semantic("sibling");
-    const otherSemantic = semantic("other");
-    registerSemanticWindow(leadSemantic, leadHandle);
-    registerSemanticWindow(siblingSemantic, siblingHandle);
-    registerSemanticWindow(otherSemantic, otherHandle);
-    try {
-      windows.bringToFront(siblingHandle);
-      windows.bringToFront(leadHandle);
-      windows.bringToFront(otherHandle);
-      const semanticSelections = [...selected];
-      otherSemantic.applyFrameState({ active: false });
-      other.classList.toggle("active", false);
-      otherSemantic.applyFrameState({ active: true });
-      other.classList.toggle("active", true);
-      expect(selected).toEqual(semanticSelections);
-      expect(selected).toEqual(["lead:true", "lead:false", "other:true"]);
-    } finally {
-      unmount();
-    }
+
+    expect(() => system.focusPrevious()).not.toThrow();
+    expect(fallback.state().active).toBe(true);
+    system.dispose();
+    scheduler.dispose();
+  });
+
+  test("a synchronous reopen cancels physical close before its await continuation", async () => {
+    const scheduler = new ManualUiScheduler();
+    const system = new DesktopWindowSystem(scheduler, callbacks().value);
+    const target = fakeWindow({ app: "probe" });
+    system.register(target.window);
+
+    const closing = system.close(target.window);
+    system.show(target.window, { bringToFront: false });
+
+    expect(await closing).toBe(false);
+    expect(target.window.lifecycle).toBe("mounted");
+    expect(system.windows()).toEqual([target.window]);
+    system.dispose();
+    scheduler.dispose();
+  });
+
+  test("a disposal callback that reopens a later group member preserves it", async () => {
+    const scheduler = new ManualUiScheduler();
+    const system = new DesktopWindowSystem(scheduler, callbacks().value);
+    const lead = fakeWindow({ app: "group", group: "g", lead: true });
+    const later = fakeWindow({ app: "group", group: "g", left: 240 });
+    const leadRegistration = system.register(lead.window);
+    const laterRegistration = system.register(later.window);
+    lead.hooks.dispose = () => {
+      leadRegistration.unregister();
+      system.show(later.window, { bringToFront: false });
+    };
+    later.hooks.dispose = () => laterRegistration.unregister();
+
+    expect(await system.close(lead.window)).toBe(false);
+    expect(lead.window.lifecycle).toBe("disposed");
+    expect(later.window.lifecycle).toBe("mounted");
+    expect(system.windows()).toEqual([later.window]);
+    system.dispose();
+    scheduler.dispose();
+  });
+
+  test("semantic close prompts cancel before the accepted-close callback", async () => {
+    const scheduler = new ManualUiScheduler();
+    const target = fakeWindow({ app: "prompt" });
+    let accepted = 0;
+    const system = new DesktopWindowSystem(scheduler, {
+      ...callbacks().value,
+      windowClosing: () => accepted++,
+    });
+    const registration = system.register(target.window);
+    target.hooks.dispose = () => registration.unregister();
+    setWindowClosePrompt(target.window, async () => false);
+
+    expect(await system.close(target.window)).toBe(false);
+    expect(accepted).toBe(0);
+    expect(target.window.lifecycle).toBe("mounted");
+
+    setWindowClosePrompt(target.window, async () => true);
+    expect(await system.close(target.window)).toBe(true);
+    expect(accepted).toBe(1);
+    expect(target.window.lifecycle).toBe("disposed");
+    clearWindowPolicyState(target.window);
+    system.dispose();
+    scheduler.dispose();
   });
 });

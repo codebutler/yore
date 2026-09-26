@@ -16,11 +16,14 @@
 import { on as busOn, emit as busEmit } from "../../bus.ts";
 import { watch as vfsWatch, TRASH } from "../../files.ts";
 import { TOPIC_WINDOW_CLOSED, TOPIC_BEFORE_MINIMIZE } from "../../windows.ts";
-import { TOPIC_PROCESSES_CHANGED, APPS } from "../../apps.ts";
+import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
+import { APPS } from "../../apps.ts";
+import { TOPIC_PROCESSES_CHANGED } from "../../apps/internal/app-runtime-events.ts";
 import { listOwnedTopics } from "../dictionary.ts";
 import { vfsScriptEvents } from "./vfs-script-events.ts";
 import { windowAt } from "../../../platform/window.ts";
 import { TOPIC_WINDOW_OPENED } from "../../windows/internal/index.ts";
+import type { Window } from "../../../gui/toolkit.ts";
 
 // Each entry's `payload` describes the runtime shape scripts see;
 // `description` is what Scribe's Dictionary tab will render (PR C).
@@ -99,6 +102,14 @@ function snapshotWindow(winRaw: unknown) {
   };
 }
 
+function snapshotSemanticWindow(appWindow: Window) {
+  return {
+    app: appWindow.app() || null,
+    label: appWindow.label() || null,
+    group: appWindow.group() || null,
+  };
+}
+
 let installed = false;
 const unsubs: Array<() => void> = [];
 
@@ -112,8 +123,13 @@ export function installScriptingBridges() {
 
   // window.* — wrap the existing cb.window.* topics with sanitized snapshots
   unsubs.push(
-    busOn(TOPIC_WINDOW_CLOSED, (winEl: unknown) => {
-      busEmit("window.closed", snapshotWindow(winEl));
+    busOn<WindowClosedSettlement>(TOPIC_WINDOW_CLOSED, (settlement) => {
+      const appWindow = settlement.window;
+      busEmit("window.closed", {
+        app: appWindow.app() || null,
+        label: appWindow.label() || null,
+        group: appWindow.group() || null,
+      });
     }),
   );
   unsubs.push(
@@ -123,8 +139,8 @@ export function installScriptingBridges() {
   );
 
   unsubs.push(
-    busOn(TOPIC_WINDOW_OPENED, (winRaw: unknown) => {
-      busEmit("window.opened", snapshotWindow(winRaw));
+    busOn<Window>(TOPIC_WINDOW_OPENED, (appWindow) => {
+      busEmit("window.opened", snapshotSemanticWindow(appWindow));
     }),
   );
 

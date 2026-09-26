@@ -1,4 +1,3 @@
-import { semanticWindowForHandle } from "../sdk/system/windows/internal/semantic-window.ts";
 // Run dialog — keyboard-driven launcher. Type an app name, VFS path, or
 // URL; Enter dispatches to launchApp / openEntry / Browser. Live
 // autocomplete uses the toolkit's retained typeahead-listbox primitive —
@@ -14,7 +13,7 @@ import { semanticWindowForHandle } from "../sdk/system/windows/internal/semantic
 
 import { pushHandler, isTextInput } from "../sdk/system/keyboard.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
-import type { ListboxHandle } from "../sdk/gui/toolkit.ts";
+import type { ListboxHandle, Window } from "../sdk/gui/toolkit.ts";
 import type {
   GlyphIcon,
   GlyphSpec,
@@ -27,7 +26,6 @@ import { stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
 import { openEntry } from "../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphFromName } from "../sdk/system/icons.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "../sdk/system/urls.ts";
-import type { WindowHandle } from "../sdk/platform/window.ts";
 import { hasOpenModalLayer } from "../sdk/platform/shell-state.ts";
 import { viewport } from "../sdk/platform/viewport.ts";
 
@@ -93,7 +91,7 @@ function loadPopupEngine() {
 // buildSuggestionRow below — not CSS either.)
 // The mounted Run window — a .yore-window div plus the window-manager's
 // expando methods this module touches.
-type RunWin = WindowHandle;
+type RunWin = Window;
 
 let activeWin: RunWin | null = null;
 let activeListbox: ListboxHandle<Suggestion> | null = null; // once open
@@ -323,7 +321,7 @@ export async function openRunDialog(initialValue = "") {
       title: "Browse",
       mode: "any",
       startPath: "/Home",
-      parent: semanticWindowForHandle(owner),
+      parent: owner,
     });
     // The picker can outlive the Run instance that opened it. A late result
     // must not write to or focus a disposed input, or mutate a newly opened
@@ -423,7 +421,7 @@ export async function openRunDialog(initialValue = "") {
           },
           canDismissOutside: ({ x, y }) => {
             if (hasOpenModalLayer()) return false;
-            const rect = activeWin?.screenRect();
+            const rect = activeWin?.rect();
             return (
               !rect ||
               x < rect.left ||
@@ -526,8 +524,8 @@ export async function openRunDialog(initialValue = "") {
     // could lose that race: the reveal played at the cascade seed, then the
     // window snapped to the corner.
     setup: (frame) => {
-      const h = frame.offsetSize().height || 121;
-      frame.setFrame({
+      const h = frame.frame().height || 121;
+      frame.setGeometry({
         left: 16,
         // Preserve main's 56px bottom offset explicitly.
         top: Math.max(8, viewport().height - h - 56),

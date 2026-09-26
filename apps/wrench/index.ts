@@ -1,3 +1,4 @@
+import * as vfs from "../../sdk/system/files.ts";
 // Wrench — a Visual Basic–style form designer and runtime. One IDE window per
 // open `.wrench` project (forms + modules in one file), keyed by VFS inode
 // (survives renames via followById). This file is the DOM-free lifecycle (the
@@ -1206,7 +1207,7 @@ export function create() {
           });
       },
     });
-    entry.unfollow = followById(entry.id, {
+    entry.unfollow = followById(vfs, entry.id, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;

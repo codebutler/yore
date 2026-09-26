@@ -5,7 +5,7 @@ program is a ROM file the app loads at runtime (never compiled into the wasm —
 see `vendor/tamalib/`), shipped here as a committed asset:
 
 ```
-js/apps/tama/tama.b     12,288 bytes
+apps/tama/tama.b     12,288 bytes
     MD5   3fce172403c27274e59723bbb9f6d8e9
     SHA-1 4b4979cf92dc9d2fb6d7295a38f209f3da144f72
 ```

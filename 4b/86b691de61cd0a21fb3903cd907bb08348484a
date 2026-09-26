@@ -1,0 +1,25 @@
+scripts/e2e/atlas-editions-shot.mjs
+  s_1b081864709a96::t_9f9e0862cdc97a 15-19
+scripts/e2e/atlas-vintage-shot.mjs
+  s_1b081864709a96::t_9f9e0862cdc97a 23-27
+scripts/e2e/disc-install.mjs
+  s_1b081864709a96::t_9f9e0862cdc97a 11-15
+scripts/e2e/atlas-detail-shot.mjs
+  s_1b081864709a96::t_9f9e0862cdc97a 18-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4b86b691de61cd0a21fb3903cd907bb08348484a",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+blog/2026-09-26-help-tabs-back.md
+  s_d15d775646d047::t_e09c81e91d2ffa 84-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "63e0f97287781f824c82b484c2b2d5e06591112b",
+  "prompts": {},
+  "sessions": {
+    "s_d15d775646d047": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "283284a6-5a2d-4a76-9aae-c9398c85ced3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

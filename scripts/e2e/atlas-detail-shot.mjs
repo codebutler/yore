@@ -15,7 +15,11 @@ const page = await browser.newPage({ viewport: { width: 900, height: 640 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 
-await page.goto(`${BASE}/?user=Tester`, { waitUntil: "networkidle" });
+await page.goto(`${BASE}/?user=Tester&saver=0&welcome=0`, { waitUntil: "networkidle" });
+// Network idle is not boot: under load the page can go quiet before the
+// shell has registered the app table (boot's first step, before the taskbar
+// mounts), and openApp then throws "Unknown app". The taskbar is the signal.
+await page.locator("#yore-taskbar").waitFor({ state: "attached", timeout: 60000 });
 await page.evaluate(() => localStorage.setItem("yore.boot.mobileWarningDismissed", "1"));
 // The R2 channel pointer (latest.json) HANGS through the sandbox proxy rather
 // than failing fast; a real offline browser rejects it immediately, so the

@@ -28,7 +28,7 @@
 //           route like any control event, the form's DragOver and Drop are
 //           its window's. DragStart's e.preventDefault() cancels the drag
 //           (the widget's cancelDrag) after the handler; DragOver's "over"
-//           moves coalesce per enter; a Drop's data is read when its
+//           moves coalesce per enter; a DragOver's or Drop's data is read when its
 //           handler runs, so a queued DragStart that set it is seen. No
 //           Mouse* event runs while a drag does. Files from Filer dropped on
 //           a control or form whose AllowDrop takes files raise Drop with
@@ -1318,7 +1318,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   /** Queued coalescing events: key → the newest data. */
-  const coalesced = new Map<string, EventData>();
+  /** The newest queued event per coalesce key, and how to read it fresh. */
+  const coalesced = new Map<string, { data: EventData; refresh?: () => EventData }>();
 
   /** Raise `event` on a control (`from`) or, with null, on the form. `data`
    *  is what its Event carries (at least its type). */
@@ -1330,7 +1331,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     /** Coalesce with an equal key still queued (DragOver's "over" moves,
      *  keyed per enter so an enter/leave never merges with them). */
     coalesceKey?: string,
-    /** The data as it is when the handler runs (a Drop's). */
+    /** The data as it is when the handler runs (a DragOver's or Drop's). */
     refresh?: () => EventData,
   ): void {
     const route = routeOf(f, from, event);
@@ -1377,15 +1378,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     if (coalesce) {
       const queued = coalesced.has(key);
-      coalesced.set(key, data);
+      coalesced.set(key, refresh ? { data, refresh } : { data });
       if (queued) return;
     }
     enqueue(async () => {
       if (state !== "running" || !f.view) return;
       let now = refresh?.() ?? data;
       if (coalesce) {
-        now = coalesced.get(key) ?? data;
+        const newest = coalesced.get(key);
         coalesced.delete(key);
+        if (newest) now = newest.refresh?.() ?? newest.data;
       }
       current = f;
       runningHandler = `${f.form.name}.${what}`;
@@ -1656,7 +1658,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   /** A drag event on control `c` (null: the form itself): DragStart carries
    *  a serial its preventDefault() cancels the drag by; DragOver's "over"
-   *  moves coalesce per enter; a Drop's data is read when it runs. */
+   *  moves coalesce per enter; a DragOver's or Drop's data is read when it runs. */
   function dragEvent(
     f: RunForm,
     c: RunControl | null,
@@ -1673,22 +1675,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     if (name === "DragEnd" && c)
       for (const [serial, from] of dragStarts) if (from === c) dragStarts.delete(serial);
+    // What the drag carries when a DragOver or Drop handler runs: a
+    // DragStart handler queued before it has set it by then. (The generated
+    // host has already wrapped dragSource as its handle.)
+    const e = args["e"] as
+      | { state?: string; dragSource?: Parameters<typeof wrapWidget.unwrap>[0] | null }
+      | undefined;
+    const source = e?.dragSource ? wrapWidget.unwrap(e.dragSource) : null;
+    const fresh = () => data(source ? { e: { ...e, data: source.getDragData() } } : args);
     if (name === "DragOver") {
-      const state = (args["e"] as { state?: string } | undefined)?.state;
-      if (state !== "over") overSerial++;
+      if (e?.state !== "over") overSerial++;
       const key = `${f.id}:${c ? c.spec.id : FORM_OBJECT}:DragOver:${overSerial}`;
-      fire(f, c, name, data(), state === "over" ? key : undefined);
+      fire(f, c, name, fresh(), e?.state === "over" ? key : undefined, fresh);
       return;
     }
     if (name === "Drop") {
-      // What the drag carries when the Drop runs: a DragStart handler queued
-      // before it has set it by then.
-      // (The generated host has already wrapped dragSource as its handle.)
-      const e = args["e"] as
-        | { dragSource?: Parameters<typeof wrapWidget.unwrap>[0] | null }
-        | undefined;
-      const source = e?.dragSource ? wrapWidget.unwrap(e.dragSource) : null;
-      const fresh = () => data(source ? { e: { ...e, data: source.getDragData() } } : args);
       fire(f, c, name, fresh(), undefined, fresh);
       return;
     }

@@ -1,0 +1,27 @@
+scripts/native/launch-macos-native-desktop.mjs
+  s_339a566130bf23::t_3a26b44200260f 3,12,20-44,46-47
+scripts/native/native-desktop-manual-launch.mjs
+  s_339a566130bf23::t_f2df1f4a399d76 17
+  s_339a566130bf23::t_3a26b44200260f 13,30-41
+docs/native-brush-manual.md
+  s_339a566130bf23::t_00d151415c00de 9-10,37-43
+scripts/native/native-desktop-manual-launch.test.mjs
+  s_339a566130bf23::t_f2df1f4a399d76 21-26,28-33,39-48,50-56
+  s_339a566130bf23::t_00d151415c00de 6,10-20,27,34-38,49,57-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "abd6785c20901cf85f6d72648dd662106272d64b",
+  "prompts": {},
+  "sessions": {
+    "s_339a566130bf23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a09db6-31c9-7e40-8227-c2bc951dade6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

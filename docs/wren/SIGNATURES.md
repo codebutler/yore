@@ -1692,6 +1692,8 @@ A General MIDI synthesizer (the SoundFont Settings chose): play notes on it, or 
 - `allNotesOff()` → `system/audio.Synth.allNotesOff` — `allNotesOff()`. Releases every note on every channel.
 - `playSong(_)` → `system/audio.Synth.playSong` — `playSong(song: bytes)`. Plays a MIDI song from its bytes (a `.mid` file), from its first note.
 - `playSong(_,_)` → `system/audio.Synth.playSong` — `playSong(song: bytes, options: {loop: bool?}?)`. Plays a MIDI song from its bytes (a `.mid` file), from its first note.
+- `pauseSong()` → `system/audio.Synth.pauseSong` — `pauseSong()`. Pauses the song where it is; `resumeSong` goes on from there.
+- `resumeSong()` → `system/audio.Synth.resumeSong` — `resumeSong()`. Goes on with a paused song (nothing happens with none, or while it plays).
 - `stopSong()` → `system/audio.Synth.stopSong` — `stopSong()`. Stops the song (notes played with noteOn go on).
 - `close()` → `system/audio.Synth.close` — `close()`. Stops everything and lets the synthesizer go; it cannot play after.
 - `onSongEnded(_)` → `system/audio.Synth.onSongEnded` — `onSongEnded(fn: Fn(e))`. A song played to its end (not a looping one, and not one stopped).

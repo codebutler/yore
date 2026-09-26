@@ -32,6 +32,7 @@ import {
   foregroundColor,
   type KeyStrokeSample,
   type Widget,
+  markdown,
 } from "../../../gui/toolkit.ts";
 import { literalCaption } from "../../../gui/internal/mnemonic.ts";
 import { Font } from "../../../std/font.ts";
@@ -241,6 +242,20 @@ const BUTTON: readonly WrenchRow[] = [
 const LABEL: readonly WrenchRow[] = [
   {
     spec: {
+      key: "format",
+      label: "Format",
+      kind: "enum",
+      options: [
+        { value: "plain", label: "Plain" },
+        { value: "markdown", label: "Markdown" },
+      ],
+      description:
+        "How the Text is read. Plain shows it as written; Markdown formats it (**bold**, *italic*, `code`, links) and has no access key, so UseMnemonic does not apply. Code that sets text at run time formats it itself: label1.text = StyledText.markdown(s).",
+    },
+    default: "plain",
+  },
+  {
+    spec: {
       key: "useMnemonic",
       label: "UseMnemonic",
       kind: "boolean",
@@ -434,25 +449,35 @@ export function widgetControlType(design: DesignerControl): ControlType {
       const get = methods[`get${stem}`] ?? methods[`is${stem}`];
       return typeof set === "function" && typeof get === "function" ? { set, get } : null;
     };
-    // A Label's text as written, when UseMnemonic off shows it escaped.
+    // A Label's text as written, when UseMnemonic off shows it escaped or
+    // Format formats it, and what the widget then reports as its text.
     let labelRaw: string | null = null;
+    let labelShown: string | null = null;
     const call = (row: DesignRow, value: PropValue) => {
       const setter = (widget as unknown as Record<string, (v: unknown) => unknown>)[row.setter];
       setter!.call(widget, live(kindOf.get(row.key) ?? "text", value));
     };
-    // A Label keeps its text as written: with UseMnemonic off it shows every
-    // & literally, and reading Text back still gives what was stored.
+    // A Label keeps its text as written: with Format Markdown it shows it
+    // formatted, with UseMnemonic off every & literally, and reading Text
+    // back still gives what was stored.
     const labelText = (text: string) => {
       if (!(widget instanceof Label)) return;
       labelRaw = text;
-      widget.text(values.useMnemonic === false ? literalCaption(text) : text);
+      widget.text(
+        values.format === "markdown"
+          ? markdown(text)
+          : values.useMnemonic === false
+            ? literalCaption(text)
+            : text,
+      );
+      labelShown = widget.getText();
     };
     const put = (key: string, value: PropValue) => {
       const row = rows.get(key);
       // The designer always shows a control, and never drags or takes drops:
       // Visible, Draggable and AllowDrop are for run time.
       if (mode === "design" && RUN_ONLY.has(key)) values[key] = value;
-      else if (widget instanceof Label && key === "useMnemonic") {
+      else if (widget instanceof Label && (key === "useMnemonic" || key === "format")) {
         values[key] = value;
         labelText(labelRaw ?? widget.getText());
       } else if (widget instanceof Label && key === "text") labelText(String(value ?? ""));
@@ -491,7 +516,7 @@ export function widgetControlType(design: DesignerControl): ControlType {
         // Code may have set a Label's text itself: the widget's is current.
         if (widget instanceof Label && key === "text" && labelRaw !== null) {
           const shown = widget.getText();
-          return shown === literalCaption(labelRaw) ? labelRaw : shown;
+          return shown === labelShown ? labelRaw : shown;
         }
         return read(row);
       },

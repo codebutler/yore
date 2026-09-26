@@ -20,6 +20,13 @@
  * System.print(Clipboard.read()) //> "quoted"
  * ```
  *
+ * @example
+ * ```ts
+ * import { copyText, readSystemClipboard } from "../../sdk/system/clipboard.ts";
+ * await copyText("\"quoted\"");
+ * const pasted = await readSystemClipboard();
+ * ```
+ *
  * @wren-service
  */
 
@@ -38,6 +45,13 @@ import { lastCopiedText, rememberCopied } from "./clipboard/internal/clipboard.t
  * import "system/clipboard" for Clipboard
  * Clipboard.write("remembered")
  * System.print(Clipboard.lastCopied()) //> remembered
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
+ * await copyText("remembered");
+ * const last = getClipboardText(); // "remembered"
  * ```
  *
  * @wren-name lastCopied
@@ -67,6 +81,13 @@ export function getClipboardText(): string {
  * } else {
  *   System.print(text.count) //> 11
  * }
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { readSystemClipboard } from "../../sdk/system/clipboard.ts";
+ * const text = await readSystemClipboard();
+ * if (text === null) console.log("Nothing to paste.");
  * ```
  *
  * @wren-name read
@@ -100,6 +121,12 @@ export async function writeSystemClipboardRaw(text: string): Promise<void> {
  * import "system/clipboard" for Clipboard
  * Clipboard.write((6 * 7).toString)
  * System.print(Clipboard.read()) //> 42
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { copyText } from "../../sdk/system/clipboard.ts";
+ * await copyText("help://wren"); // pastes elsewhere as its web link
  * ```
  *
  * @wren-name write

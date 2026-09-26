@@ -32,6 +32,7 @@
 import { readLocalStorage } from "../platform/storage.ts";
 import {
   audioNow,
+  resumeAudio,
   createPcmPlayer,
   ensureAudio,
   playEncodedSound,
@@ -489,11 +490,13 @@ export class Synth {
     await this.#start();
   }
 
-  async #start(): Promise<void> {
+  async #start(from?: number): Promise<void> {
     const song = this.#song;
     if (!song) return;
     this.#watch?.stop();
-    await this.#backend.play(song.skip);
+    // A context the browser suspended until a click plays once it resumes.
+    await resumeAudio().catch(() => {});
+    await this.#backend.play(from ?? song.skip);
     this.#watch = startPlaybackLoop({
       backend: this.#backend,
       midi: song,
@@ -505,6 +508,19 @@ export class Synth {
         }
       },
     });
+  }
+
+  /** Pauses the song where it is; `resumeSong` goes on from there. */
+  pauseSong(): void {
+    this.#watch?.stop();
+    this.#watch = null;
+    this.#backend.pause();
+  }
+
+  /** Goes on with a paused song (nothing happens with none, or while it plays). */
+  async resumeSong(): Promise<void> {
+    if (!this.#song || this.#backend.playing) return;
+    await this.#start(this.#backend.getPositionSec());
   }
 
   /** Stops the song (notes played with noteOn go on). */

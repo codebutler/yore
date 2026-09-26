@@ -117,12 +117,6 @@
 //                 verb's implementation can live out of the instance
 //                 (calc's press/display/clear), while intent methods that
 //                 double as verbs (Mail.openCompose) stay on the instance.
-//   objectModel — optional thunk resolving to the app's scripting object
-//                 model as documentation data (ObjectModelClass[], see
-//                 sdk/system/scripting/internal/object-model-doc.ts): the classes the app's
-//                 own Wren programs are written against. Help renders it
-//                 under Wren ▸ "<Label> Object Model" without importing the
-//                 app (Wrench: forms, controls, events, Printer, …).
 //   contextItems — optional function returning extra right-click verbs
 //                 for the app itself ({ label, icon?, action }[]). Every
 //                 place that shows the app — its Start-menu row, its /Apps
@@ -231,7 +225,6 @@ export interface AppManifest {
   verbs?: Record<string, unknown>;
   events?: Record<string, unknown>;
   scripting?: () => Promise<unknown>;
-  objectModel?: () => Promise<readonly ObjectModelClass[]>;
   scriptClass?: string;
   /**
    * Guest IPv6 / yore6 gateway binding — eager ports/DNS + lazy module thunk
@@ -257,7 +250,6 @@ export function appContextItems(id: string | null | undefined): readonly AppCont
 
 import type { FileActionSpec } from "./files/internal/file-handlers.ts";
 import type { ProxyManifest } from "./vnet/internal/proxy/types.ts";
-import type { ObjectModelClass } from "./scripting/internal/object-model-doc.ts";
 
 // ── The roster ───────────────────────────────────────────────────────
 // Every launchable id → its manifest. Empty until boot calls
@@ -574,6 +566,15 @@ function systemWindowHandles(id: string): WindowHandle[] {
 // to every open instance" — broadcast events, flush state, etc. — and
 // for the focus-existing-or-mount-new pattern when they choose not to
 // rely on the cache.
+/**
+ * The app's open windows (none when it is not running).
+ *
+ * @example
+ * ```ts
+ * import { appWindows } from "../../sdk/system/apps.ts";
+ * for (const w of appWindows("text")) console.log(w.getTitle());
+ * ```
+ */
 export function appWindows(id: string): Window[] {
   const out: Window[] = [];
   for (const handle of systemWindowHandles(id)) {
@@ -705,6 +706,17 @@ function teardownRecord(rec: ProcessRecord) {
 // fresh generation — and can never hand the dying instance a show() that
 // the teardown then undoes. The promise resolves after the teardown, so
 // `await quitApp(id)` means the app is fully gone (or the user cancelled).
+/**
+ * Quits the app as its Quit menu would: each window may ask to save first,
+ * and cancelling one keeps the app running. Resolves once the app is gone
+ * (or the user cancelled).
+ *
+ * @example
+ * ```ts
+ * import { quitApp } from "../../sdk/system/apps.ts";
+ * await quitApp("calc");
+ * ```
+ */
 export async function quitApp(id: string) {
   const rec = processes.get(id);
   if (!rec || rec.quitting) return;
@@ -1143,6 +1155,18 @@ export function notifyServicesChanged() {
 // Public alias — file-opener.js shares this cache so opening a file via
 // a creator/type lookup uses the same module instance as launching the
 // app from the Start menu.
+/**
+ * The app's running instance, created (but not shown) if it is not running
+ * yet. It is how one app hands off to another: call a method the other app
+ * publishes on its instance, never import its modules.
+ *
+ * @example
+ * ```ts
+ * import { loadAppModule } from "../../sdk/system/apps.ts";
+ * const help = await loadAppModule("help");
+ * help.show?.({ topic: "ref:system/files" });
+ * ```
+ */
 export const loadAppModule = loadApp;
 
 // Focus-or-launch — show the app's window (or activate a visual) and
@@ -1151,6 +1175,17 @@ export const loadAppModule = loadApp;
 // Quick Launch, file-opener (double-click), taskbar right-click "Open".
 // Tray icons use `toggleAppVisibility` instead (clicking a tray icon
 // for an open app should hide it, since the tray entry persists).
+/**
+ * Opens the app: shows its window, launching it first if it is not running,
+ * or starts a wallpaper, screensaver or game. It never hides what is already
+ * showing.
+ *
+ * @example
+ * ```ts
+ * import { openApp } from "../../sdk/system/apps.ts";
+ * await openApp("calc");
+ * ```
+ */
 export async function openApp(id: string, ...args: unknown[]) {
   const entry = APPS[id];
   if (!entry) throw new Error("Unknown app: " + id);

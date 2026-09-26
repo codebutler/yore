@@ -42,16 +42,7 @@ export function wrenLibrary(): ReadSignal<WrenLibrary | null> {
 /** Open Help at a class's page, or at `app`'s help when there is none. */
 export async function openWrenHelp(page: HelpRef | null, app?: string): Promise<void> {
   const help = (await loadAppModule("help")) as {
-    show?: (opts: { app?: string; wrenClass?: string; objectModel?: string }) => Promise<void>;
+    show?: (opts: { app?: string; wrenClass?: string }) => Promise<void>;
   } | null;
-  await help?.show?.(
-    page
-      ? {
-          wrenClass: page.wrenClass,
-          ...(page.objectModel ? { objectModel: page.objectModel } : {}),
-        }
-      : app
-        ? { app }
-        : {},
-  );
+  await help?.show?.(page ? { wrenClass: page.wrenClass } : app ? { app } : {});
 }

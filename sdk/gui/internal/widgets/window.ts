@@ -87,6 +87,15 @@ const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
  * on CONTENT (`hidden()`, `bindVisible()`, `opacity()`, `onPointerEvent()`,
  * `measure()`), while the named frame methods act on the WINDOW
  * (`setVisibility()`, `rect()`, `setGeometry()`, `onFramePointerEvent()`).
+ *
+ * @example
+ * ```ts
+ * import { Label, Window, windowColor } from "../../sdk/gui/toolkit.ts";
+ * // An app's own window is `cx.window` in its view; a window built in code:
+ * const about = new Window().title("About").setBodySize(240, 80);
+ * about.flexCol().p(12).bg(windowColor()).child(new Label("Made in Yore."));
+ * about.show(window); // a window of the program `window` belongs to
+ * ```
  */
 export class Window extends WindowBody {
   readonly #frame: WindowFrameNode;
@@ -194,7 +203,14 @@ export class Window extends WindowBody {
     return this;
   }
 
-  /** Sets the title in the window's titlebar (null: its name). */
+  /**
+   * Sets the title in the window's titlebar (null: its name).
+   *
+   * @example
+   * ```ts
+   * window.title("notes.txt — Text");
+   * ```
+   */
   title(value: string | null): this {
     if (value !== null) this.#label = value;
     // Before it is shown the title waits for the frame (show() carries it).
@@ -472,6 +488,21 @@ export class Window extends WindowBody {
 
   #keyHandler: WindowFrameKeyHandler | null = null;
 
+  /**
+   * Hears every key pressed while the window is active, before its content
+   * does; return true to consume the key. null removes the handler. A view's
+   * `cx.bindKeys` keymap is usually what you want; this is the raw hook.
+   *
+   * @example
+   * ```ts
+   * window.onKey((key) => {
+   *   if (key.key === "Escape" && !key.inText) {
+   *     window.setVisibility(false);
+   *     return true;
+   *   }
+   * });
+   * ```
+   */
   onKey(handler: WindowFrameKeyHandler | null): this {
     this.#keyHandler = handler;
     this.#command({ type: "set-key-handler", handler });
@@ -722,7 +753,14 @@ export class Window extends WindowBody {
 
   /** Size the frame so this window's BODY content box is exactly width × height.
    *  The window system measures its own chrome; callers never add an allowance. */
-  /** Sizes the window so its content area is width × height pixels. */
+  /**
+   * Sizes the window so its content area is width × height pixels.
+   *
+   * @example
+   * ```ts
+   * window.setBodySize(320, 240); // the content box, not the frame
+   * ```
+   */
   setBodySize(width: number, height: number): this {
     validateWindowFrameBodySize(width, height);
     // Before it is shown the size waits for the frame (show() carries it).

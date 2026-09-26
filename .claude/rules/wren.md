@@ -77,9 +77,9 @@ lookup, and never hand-builds a completion list.
     references, rename and `problems()` leave it out (Scribe's Console,
     Wrench's Immediate window).
   - `classes()` — the runtime's object model as `LangClass`es (Wrench's
-    Form/Button/Event; Slide's Card/Button). Give each `help: { wrenClass,
-    objectModel }` so Open in Help lands in your model's page, `superclass`
-    for inheritance (`DragEvent is Event`), and `returns` on members whose
+    `Forms`; Slide's Card/Button). Give each `help: { wrenClass }` so Open in
+    Help lands on the class's page (Help places it: a core class, the API
+    Reference, or App Classes), `superclass` for inheritance (`Button is Widget`), and `returns` on members whose
     class is known (a `text` property → `String`) so chains keep typing. A
     member with no `definition` goes to the class's generated declaration.
   - `classMembers(className)` — members the runtime adds to a USER class.
@@ -587,7 +587,23 @@ non-public in TypeScript itself:
    one-line description (required: a member without one fails generation),
    then prose, then `@example` fences with ```` ```wren ```` (run by
    `apps/help/wren-examples.test.ts`: `//>` expected output). Examples
-   `import` what they use.
+   `import` what they use. Give the most-used members a TypeScript example
+   too, as a SEPARATE `@example` tag with a ```` ```ts ```` fence: Help's
+   API Reference shows each reader the examples in their language (the
+   other language's, captioned "In Wren:" / "In TypeScript:", only where a
+   member has none of its own — `examplesFor` in
+   `apps/help/reference-catalog.ts`), and the generator drops ```` ```ts ````
+   examples from the Wren docs, so they never reach the generated tree or
+   SIGNATURES.md. `apps/help/ts-examples.test.ts` compiles every
+   ```` ```ts ```` fence in `sdk/{std,gui,system,net,lib}` (internal files
+   included) in one program, with the apps' no-DOM options
+   (`tsconfig.nodom.json`). The convention: an example is a module of its
+   own placed as an app file would be, so it imports from
+   `"../../sdk/<area>/<file>.ts"` (the line Help prints); top-level `await`
+   is fine; `window` is in scope as the app's own `Window` (a view's
+   `cx.window`) for examples that need one — a dialog's `parent`, a key
+   handler; anything else it makes or `declare`s itself. A failure names
+   the source file, line and member.
 3. Type it properly. `unknown`/`any` is refused; tighten the signature
    (a `JsonValue` from `sdk/std/json-value.ts` is any script value). Use a tag
    only for what the types cannot say. `bun scripts/build-wren-bindings.mjs
@@ -708,8 +724,10 @@ are not bindings: they call generated classes through imports like any
 program.
 
 **Descriptors below the generator.** The DSL the generated files use lives
-in `sdk/wren/bindings/`; Wrench's object model (`sdk/wren/runtime/model/`)
-still authors descriptors in it by hand until G1 generates the widgets.
+in `sdk/wren/bindings/`. Nothing authors descriptors by hand any more:
+Wrench's controls, forms and menus are the generated toolkit classes, and
+Help documents them in the API Reference (there is no Wrench Object Model
+section).
 
 **The vocabulary** (`t.*`, `sdk/wren/bindings/types.ts`): `string int num bool
 any void bytes path`, `text` (any value, the host gets its text: a
@@ -757,16 +775,13 @@ name). `designRows`/`designProps` (`sdk/wren/bindings/model.ts`) read it;
 Wrench's `control()` derives a control type's rows, defaults and Events rows
 from it, so a Properties row cannot disagree with the setter's checks.
 
-**Add a Wrench control:** declare its class on `Control` or `VisualControl`
-(`sdk/wren/runtime/model/control.ts`: shared prop groups, event groups,
-`made(type)` for `new()`) beside its `build`, and hand both to `control()`
-(`controls/types.ts`); register it in `CONTROL_TYPES`. `build` returns a
-`ControlInstance<typeof Desc>`: its stored values, and `members` for the
-class's own host methods and any prop its values do not answer (typed
-against the descriptor). Everything else — the Wren class, the host side
-(`control-host.ts`, shared by runtime.ts and test-run.ts), the Properties and
-Events rows, completions, Help's Wrench Object Model page, SIGNATURES.md and
-the round trip (`controls/descriptors.test.ts`) — follows.
+**Add a Wrench control:** tag the toolkit widget `@wren-control` (with
+`@wren-category`, and `@wren-design`/`@wren-default` on its designable
+properties and events), regenerate, and add it to `TOOLBOX_ORDER` in
+`sdk/wren/runtime/controls/registry.ts`. The generic `widgetControlType`
+(`controls/widget-control.ts`) builds it from the generated
+`generated/designer/<Widget>.ts`; its Wren class, Properties and Events
+rows, completions, the API Reference page and SIGNATURES.md follow.
 
 **Rules the lint enforces** (`sdk/wren/bindings/lint.ts`, run by
 `bindings.test.ts`): classes and events PascalCase, members and params

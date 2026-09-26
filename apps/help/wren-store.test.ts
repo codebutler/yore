@@ -34,22 +34,24 @@ describe("Wren section", () => {
   test("classTopic: the page another app asks for by class name", () => {
     // The library's classes are the Reference's to place.
     const reference = (n: string) => (n === "Files" ? "ref:system/files" : null);
-    expect(wren.classTopic("Files", undefined, reference)).toBe("ref:system/files");
+    expect(wren.classTopic("Files", reference)).toBe("ref:system/files");
     expect(wren.classTopic("Files")).toBeNull();
-    expect(wren.classTopic("Fiber", undefined, reference)).toBe("wren:core:Fiber");
+    expect(wren.classTopic("Fiber", reference)).toBe("wren:core:Fiber");
     // A scriptable app's class is on the App Classes page.
     expect(wren.classTopic("Calc")).toBe("wren:app-classes");
-    // An object model's class, read in that model or found without one.
-    expect(wren.classTopic("Button", "wrench")).toBe("wren:model:wrench:Button");
-    expect(wren.classTopic("Button")).toBe("wren:model:wrench:Button");
-    // A Wrench form is the toolkit's Form (gui/form): the Reference's page.
-    expect(wren.classTopic("Form", "wrench")).toBeNull();
+    // A Wrench control is its toolkit class, and a form gui/form's Form:
+    // the Reference places both (Wrench's Open in Help lands there).
+    const toolkit = (n: string) =>
+      n === "Button" ? "ref:gui/toolkit:Button" : n === "Form" ? "ref:gui/form:Form" : null;
+    expect(wren.classTopic("Button", toolkit)).toBe("ref:gui/toolkit:Button");
+    expect(wren.classTopic("Form", toolkit)).toBe("ref:gui/form:Form");
+    expect(wren.classTopic("Button")).toBeNull();
     // Implementation classes and unknown names have no page.
     expect(wren.classTopic("JSONParser")).toBeNull();
     expect(wren.classTopic("Nope")).toBeNull();
   });
 
-  test("Contents: guide, core, app classes, Wrench's object model, license", () => {
+  test("Contents: guide, core, app classes, license", () => {
     const node = outline.nodes.find((n) => n.id === "grp:wren")!;
     const labels = node.children!.map((c) => c.label);
     expect(labels).toEqual([
@@ -57,18 +59,16 @@ describe("Wren section", () => {
       "Language Guide",
       "Core Library",
       "App Classes",
-      "Wrench Object Model",
       "License",
     ]);
     const kids = (id: string) => node.children!.find((c) => c.id === id)!.children!;
     expect(kids("grp:wren:guide").length).toBe(WREN_GUIDE.length);
     expect(kids("grp:wren:core").map((c) => c.label)).toContain("Fiber");
-    const wrench = kids("grp:wren:model:wrench");
-    expect(wrench.map((c) => c.label)).toEqual(["Overview", "Controls", "Menus"]);
   });
 
   test("every Wren page renders, fully documented", async () => {
-    expect(wrenLeaves.length).toBeGreaterThan(50);
+    // Overview, the guide, the core classes, App Classes, License.
+    expect(wrenLeaves.length).toBeGreaterThan(25);
     for (const leaf of wrenLeaves) {
       const md = await load(leaf.id);
       expect(`${leaf.id}: ${md.slice(0, 12)}`).not.toContain("# Not found");
@@ -89,17 +89,6 @@ describe("Wren section", () => {
     expect(license).toContain("Robert Nystrom");
   });
 
-  test("Wrench events are documented with their event object", async () => {
-    const button = await load("wren:model:wrench:Button");
-    expect(button).toContain("## Events");
-    expect(button).toContain("`button1_KeyDown(e)`");
-    expect(button).toContain("`button1_MouseDown(e)`");
-    expect(button).toContain("| `Button.new()` |");
-    expect(button).toContain("| Property | Description |");
-    const menu = await load("wren:model:wrench:Menu");
-    expect(menu).toContain("`FileOpen_Click(e)`");
-  });
-
   test("App Classes links every scriptable app to the Scripting Reference", async () => {
     const md = await load("wren:app-classes");
     expect(md).toContain("help://scripting-ref");
@@ -112,10 +101,6 @@ describe("Wren section", () => {
     expect(find("interpolation").map((e) => e.value)).toContain("wren:guide:strings");
     expect(find("Fiber.yield").map((e) => e.value)).toContain("wren:core:Fiber");
     expect(find("abs (Num)").map((e) => e.value)).toEqual(["wren:core:Num"]);
-    // Titles several pages share name their section.
-    expect(find("Overview (Wrench Object Model)").map((e) => e.value)).toEqual([
-      "wren:model:wrench",
-    ]);
     // A prefix match sorts ahead of a mid-label one.
     expect(find("fiber")[0]!.label.toLowerCase().startsWith("fiber")).toBe(true);
   });

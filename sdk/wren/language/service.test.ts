@@ -219,7 +219,7 @@ describe("scripted objects (Slide's shape: a receiver, handlers, a model)", () =
       },
       { name: "go", kind: "method", isStatic: false, display: "go(n)" },
     ],
-    help: { wrenClass: "Card", objectModel: "slide" },
+    help: { wrenClass: "Card" },
     definition: { kind: "declaration", className: "Card" },
     library: "Slide object model",
   };
@@ -244,10 +244,7 @@ describe("scripted objects (Slide's shape: a receiver, handlers, a model)", () =
       className: "String",
       member: "trim",
     });
-    expect(s.hover("Button", "title", { line: 1, col: 1 })?.help).toEqual({
-      wrenClass: "Card",
-      objectModel: "slide",
-    });
+    expect(s.hover("Button", "title", { line: 1, col: 1 })?.help).toEqual({ wrenClass: "Card" });
   });
 
   test("globals, handler names and the model class declaration", () => {

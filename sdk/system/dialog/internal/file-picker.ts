@@ -121,6 +121,14 @@ export interface OpenFileOptions {
  * System.print(path == null || path.endsWith(".txt") || true) //> true
  * ```
  *
+ * @example
+ * ```ts
+ * import { openFileDialog } from "../../sdk/system/dialog.ts";
+ * import { readText } from "../../sdk/system/files.ts";
+ * const path = await openFileDialog({ kinds: ["note"], parent: window });
+ * if (path !== null) console.log(await readText(path));
+ * ```
+ *
  * @wren-name openFile
  */
 export function openFileDialog(opts: OpenFileOptions = {}): Promise<string | null> {
@@ -161,6 +169,14 @@ export interface SaveFileOptions {
  * import "system/dialog" for Dialog
  * var path = Dialog.saveFile({"name": "notes.txt"})
  * if (path != null) System.print(path.endsWith("notes.txt")) //> true
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { saveFileDialog } from "../../sdk/system/dialog.ts";
+ * import { writeText } from "../../sdk/system/files.ts";
+ * const path = await saveFileDialog({ name: "notes.txt", parent: window });
+ * if (path !== null) await writeText(path, "Remember the milk.");
  * ```
  *
  * @wren-name saveFile

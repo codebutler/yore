@@ -29,6 +29,15 @@ function isButtonRecipe(value: string): value is ButtonRecipe {
 /**
  * A push button: the user clicks it (or presses Enter or Space on it) to act.
  *
+ * @example
+ * ```ts
+ * import { Button } from "../../sdk/gui/toolkit.ts";
+ * import { alertDialog } from "../../sdk/system/dialog.ts";
+ * const hello = new Button("&Hello"); // Alt+H presses it too
+ * hello.onClick(() => alertDialog("Hello!", { parent: window }));
+ * window.child(hello);
+ * ```
+ *
  * @wren-control icon=wrench-button size=100x30 min=20x20 rows=text,verticalAlignment event=Click
  * @wren-category Common
  */
@@ -53,6 +62,13 @@ export class Button extends Widget {
    * import "gui/toolkit" for Button
    * var save = Button.new("&Save")
    * System.print(save.text) //> &Save
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { Button } from "../../sdk/gui/toolkit.ts";
+   * const save = new Button().text("&Save"); // Alt+S presses it
+   * save.getText(); // "&Save"
    * ```
    *
    * @wren-default NAME

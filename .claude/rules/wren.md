@@ -587,7 +587,23 @@ non-public in TypeScript itself:
    one-line description (required: a member without one fails generation),
    then prose, then `@example` fences with ```` ```wren ```` (run by
    `apps/help/wren-examples.test.ts`: `//>` expected output). Examples
-   `import` what they use.
+   `import` what they use. Give the most-used members a TypeScript example
+   too, as a SEPARATE `@example` tag with a ```` ```ts ```` fence: Help's
+   API Reference shows each reader the examples in their language (the
+   other language's, captioned "In Wren:" / "In TypeScript:", only where a
+   member has none of its own — `examplesFor` in
+   `apps/help/reference-catalog.ts`), and the generator drops ```` ```ts ````
+   examples from the Wren docs, so they never reach the generated tree or
+   SIGNATURES.md. `apps/help/ts-examples.test.ts` compiles every
+   ```` ```ts ```` fence in `sdk/{std,gui,system,net,lib}` (internal files
+   included) in one program, with the apps' no-DOM options
+   (`tsconfig.nodom.json`). The convention: an example is a module of its
+   own placed as an app file would be, so it imports from
+   `"../../sdk/<area>/<file>.ts"` (the line Help prints); top-level `await`
+   is fine; `window` is in scope as the app's own `Window` (a view's
+   `cx.window`) for examples that need one — a dialog's `parent`, a key
+   handler; anything else it makes or `declare`s itself. A failure names
+   the source file, line and member.
 3. Type it properly. `unknown`/`any` is refused; tighten the signature
    (a `JsonValue` from `sdk/std/json-value.ts` is any script value). Use a tag
    only for what the types cannot say. `bun scripts/build-wren-bindings.mjs

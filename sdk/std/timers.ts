@@ -22,6 +22,14 @@
  * //> a moment later
  * ```
  *
+ * @example
+ * ```ts
+ * import { after, every } from "../../sdk/std/timers.ts";
+ * const lifetime = new AbortController(); // abort it when your app quits
+ * every(1000, () => console.log("tick"), { signal: lifetime.signal });
+ * after(0, () => console.log("a moment later"));
+ * ```
+ *
  * @wren-service
  */
 
@@ -46,6 +54,15 @@ let timer: (ms: number, repeat: boolean, fn: () => void, signal?: AbortSignal) =
  * System.print(t.interval) //> 250
  * t.cancel()
  * System.print(t.enabled) //> false
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { every } from "../../sdk/std/timers.ts";
+ * const t = every(1000, () => console.log("tick"));
+ * t.enabled = false; // paused
+ * t.interval = 250;
+ * t.cancel();
  * ```
  */
 export class TimerHandle {
@@ -137,6 +154,16 @@ export class TimerHandle {
  * }
  * ```
  *
+ * @example
+ * ```ts
+ * import { every } from "../../sdk/std/timers.ts";
+ * let left = 3;
+ * const countdown = every(10, () => {
+ *   console.log(left);
+ *   if (--left === 0) countdown.cancel();
+ * });
+ * ```
+ *
  * @wren-callback fn cancel
  */
 export function every(ms: number, fn: () => void, options: TimerOptions = {}): TimerHandle {
@@ -157,6 +184,13 @@ export function every(ms: number, fn: () => void, options: TimerOptions = {}): T
  * Timers.after(0) { System.print("later") }
  * System.print("first") //> first
  * //> later
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { after } from "../../sdk/std/timers.ts";
+ * const reminder = after(5000, () => console.log("five seconds later"));
+ * reminder.cancel(); // it never runs
  * ```
  *
  * @wren-callback fn once

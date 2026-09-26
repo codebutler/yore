@@ -35,12 +35,31 @@ export interface ReadSignal<T> {
   get(): T;
 }
 
-/** A mutable reactive value. */
+/**
+ * A mutable reactive value.
+ *
+ * @example
+ * ```ts
+ * import { signal, type Signal } from "../../sdk/std/signal.ts";
+ * const count: Signal<number> = signal(0);
+ * count.set(count.get() + 1);
+ * ```
+ */
 export interface Signal<T> extends ReadSignal<T> {
   set(value: T): void;
 }
 
-/** Create a writable signal. */
+/**
+ * Create a writable signal.
+ *
+ * @example
+ * ```ts
+ * import { effect, signal } from "../../sdk/std/signal.ts";
+ * const name = signal("Ada");
+ * effect(() => console.log(`Hello, ${name.get()}`)); // now, and on each change
+ * name.set("Grace");
+ * ```
+ */
 export function signal<T>(initial: T): Signal<T> {
   const [get, set] = createSignal<T>(initial);
   return {
@@ -54,7 +73,18 @@ export function signal<T>(initial: T): Signal<T> {
   };
 }
 
-/** Derive a read-only value; re-computes lazily when its deps change. */
+/**
+ * Derive a read-only value; re-computes lazily when its deps change.
+ *
+ * @example
+ * ```ts
+ * import { computed, signal } from "../../sdk/std/signal.ts";
+ * const items = signal(["milk", "eggs"]);
+ * const summary = computed(() => `${items.get().length} items`);
+ * items.set([...items.get(), "bread"]);
+ * console.log(summary.get()); // "3 items"
+ * ```
+ */
 export function computed<T>(fn: () => T): ReadSignal<T> {
   const memo = createMemo(fn);
   return { get: memo };
@@ -64,7 +94,20 @@ export function computed<T>(fn: () => T): ReadSignal<T> {
  *  reads change. Returns a disposer that stops it and runs any onCleanup it
  *  registered. If created inside an ownership scope (a `root`/View), it ALSO
  *  auto-disposes when that scope tears down — so callers can rely on the return
- *  value, the owner, or both (disposal is idempotent). */
+ *  value, the owner, or both (disposal is idempotent).
+ *
+ * @example
+ * ```ts
+ * import { effect, onCleanup, signal } from "../../sdk/std/signal.ts";
+ * const seconds = signal(5);
+ * const stop = effect(() => {
+ *   const n = seconds.get();
+ *   const id = setTimeout(() => seconds.set(n - 1), 1000);
+ *   onCleanup(() => clearTimeout(id)); // runs before the next run, and on stop
+ * });
+ * stop();
+ * ```
+ */
 export function effect(fn: () => void): Dispose {
   let dispose!: Dispose;
   createRoot((d) => {
@@ -81,7 +124,19 @@ export function effect(fn: () => void): Dispose {
 
 /** Open an ownership scope. Effects/memos created inside auto-register their
  *  cleanup; calling the passed `dispose` (or returning it) tears the whole
- *  subtree down — no hand-threaded disposer arrays. */
+ *  subtree down — no hand-threaded disposer arrays.
+ *
+ * @example
+ * ```ts
+ * import { effect, root, signal } from "../../sdk/std/signal.ts";
+ * const level = signal(1);
+ * const dispose = root((dispose) => {
+ *   effect(() => console.log("level", level.get()));
+ *   return dispose;
+ * });
+ * dispose(); // stops every effect made inside
+ * ```
+ */
 export function root<T>(fn: (dispose: Dispose) => T): T {
   return createRoot(fn);
 }

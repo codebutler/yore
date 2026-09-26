@@ -28,6 +28,17 @@
  * if (name != null) Dialog.alert("Hello, %(name)!", {"title": "Greetings"})
  * ```
  *
+ * @example
+ * ```ts
+ * import { alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
+ * // `parent: window` makes it a sheet on your window, not a screen modal.
+ * const name = await promptDialog("What's your name?", {
+ *   defaultValue: "Ada",
+ *   parent: window,
+ * });
+ * if (name !== null) await alertDialog(`Hello, ${name}!`, { parent: window });
+ * ```
+ *
  * @wren-service
  */
 
@@ -87,6 +98,12 @@ export interface MessageDialogOptions {
  * Dialog.alert("Disk full.", {"title": "Error"})
  * ```
  *
+ * @example
+ * ```ts
+ * import { alertDialog } from "../../sdk/system/dialog.ts";
+ * await alertDialog("Disk full.", { title: "Error", parent: window });
+ * ```
+ *
  * @wren-name alert
  */
 export function alertDialog(message: string, opts: MessageDialogOptions = {}): Promise<void> {
@@ -108,6 +125,13 @@ export function alertDialog(message: string, opts: MessageDialogOptions = {}): P
  * ```wren
  * import "system/dialog" for Dialog
  * if (Dialog.confirm("Delete the draft?")) System.print("gone")
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { confirmDialog } from "../../sdk/system/dialog.ts";
+ * const sure = await confirmDialog("Delete the draft?", { okLabel: "Delete" });
+ * if (sure) console.log("gone");
  * ```
  *
  * @wren-name confirm
@@ -148,6 +172,17 @@ export interface MessageBoxOptions {
  * import "system/dialog" for Dialog
  * var answer = Dialog.show("Save changes?", {"buttons": ["Save", "Don't Save", "Cancel"], "icon": "question"})
  * if (answer == "Save") System.print("saving")
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { messageDialog } from "../../sdk/system/dialog.ts";
+ * const answer = await messageDialog("Save changes?", {
+ *   buttons: ["Save", "Don't Save", "Cancel"],
+ *   icon: "question",
+ *   parent: window,
+ * });
+ * if (answer === "Save") console.log("saving");
  * ```
  *
  * @wren-name show
@@ -380,6 +415,17 @@ export interface ProgressDialogOptions {
  * p.close()
  * ```
  *
+ * @example
+ * ```ts
+ * import { progressDialog } from "../../sdk/system/dialog.ts";
+ * const lifetime = new AbortController();
+ * const progress = progressDialog({ title: "Copy", message: "Copying…" }, () =>
+ *   lifetime.abort(),
+ * );
+ * progress.setProgress(0.5);
+ * progress.close();
+ * ```
+ *
  * @wren-name progress
  * @wren-callback onCancel once
  */
@@ -508,6 +554,16 @@ export function progressDialog(
  * import "system/dialog" for Dialog
  * var name = Dialog.prompt("Name the file:", {"defaultValue": "Untitled", "okLabel": "Save"})
  * if (name != null) System.print(name.count > 0) //> true
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { promptDialog } from "../../sdk/system/dialog.ts";
+ * const name = await promptDialog("Name the file:", {
+ *   defaultValue: "Untitled",
+ *   okLabel: "Save",
+ * });
+ * if (name === null) console.log("cancelled");
  * ```
  *
  * @wren-name prompt

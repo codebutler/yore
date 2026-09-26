@@ -8,6 +8,23 @@ import { captionContent } from "../mnemonic.ts";
 /** Text in a block: a string, or runs composed like widgets —
  *  `new Label("Saved ", run("report.txt").bold(), " — ", run("3 warnings").color(Color.warning))`.
  *
+ * @example
+ * ```ts
+ * import { Label, computed, run, signal } from "../../sdk/gui/toolkit.ts";
+ * import { Color } from "../../sdk/std/color.ts";
+ * const left = signal(3);
+ * const status = new Label(
+ *   "Saved ",
+ *   run("report.txt").bold(),
+ *   " — ",
+ *   run("3 warnings").color(Color.warning),
+ * );
+ * const count = new Label().bindText(
+ *   computed(() => [run(String(left.get())).bold(), " items left"]),
+ * );
+ * window.children([status, count]);
+ * ```
+ *
  * @wren-control icon=wrench-label size=100x20 min=10x10 rows=text::multiline,textAlign:Alignment,verticalAlignment omit=KeyDown,KeyUp,Focus,Blur event=Click
  * @wren-category Common
  */
@@ -49,6 +66,14 @@ export class Label extends Widget {
    * var name = Input.new()
    * var caption = Label.new("&Name:").labelFor(name)
    * System.print(caption.text) //> &Name:
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { Input, Label, Row } from "../../sdk/gui/toolkit.ts";
+   * const name = new Input();
+   * const caption = new Label("&Name:").labelFor(name); // Alt+N focuses the field
+   * window.child(new Row().gap(6).children([caption, name]));
    * ```
    */
   labelFor(control: WidgetNode): this {

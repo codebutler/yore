@@ -89,7 +89,7 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-event": { sites: ["member"], arg: "word" },
   "wren-callback": { sites: ["member"], arg: "param-word" },
   "wren-nowait": { sites: ["member"], arg: "none" },
-  "wren-local": { sites: ["member"], arg: "none" },
+  "wren-local": { sites: ["member", "field"], arg: "none" },
   "wren-control": { sites: ["class"], arg: "text" },
   "wren-category": { sites: ["class"], arg: "text" },
   "wren-container": { sites: ["class"], arg: "text" },

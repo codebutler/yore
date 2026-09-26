@@ -40,7 +40,7 @@ export function create() {
         setRoom: (text) => view.setRoom(text),
         setLives: (text) => view.setLives(text),
         setScore: (text) => view.setScore(text),
-        isActive: () => window.visible.get(),
+        isActive: () => window.showing.get(),
       });
       return view;
     },

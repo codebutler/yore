@@ -36,7 +36,7 @@ import type {
 } from "../../../platform/renderer/window-frame-contract.ts";
 import type { Rect } from "../../../platform/renderer/types.ts";
 import { WindowBody } from "./window-body.ts";
-import { windowColor, type Widget } from "./widget.ts";
+import { windowColor, type LengthValue, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
 import { windowPresenter } from "../window-presenter.ts";
 
@@ -58,6 +58,9 @@ export interface DeferredWindowReveal {
   reveal(sheetOwnsAppear: boolean): boolean;
 }
 
+/** The content size a window built in code gets when none is given. */
+const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
+
 /**
  * The semantic application window: the program-facing content root, plus the
  * typed frame API for its renderer-realized chrome.
@@ -75,7 +78,8 @@ export interface DeferredWindowReveal {
  */
 export class Window extends WindowBody {
   readonly #frame: WindowFrameNode;
-  readonly visible: ReadSignal<boolean>;
+  /** Whether the window is showing on the desktop, as a signal. */
+  readonly showing: ReadSignal<boolean>;
   /**
    * Nobody can see this window: minimized, on another virtual desktop, hidden,
    * or not mounted. The toolkit's version of xdg-toplevel's `suspended` state.
@@ -120,7 +124,7 @@ export class Window extends WindowBody {
     this.#frame = buildApplicationWindow(this, frame, {
       publishState: () => this.#frameStateTick.set(++this.#frameStatePublication),
     });
-    this.visible = computed(() => {
+    this.showing = computed(() => {
       this.#frameStateTick.get();
       return this.lifecycle === "mounted" ? this.frameState().visible : false;
     });
@@ -205,11 +209,78 @@ export class Window extends WindowBody {
     if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
     const presenter = windowPresenter();
     if (!presenter) throw new Error("there is no desktop to show the window on");
-    presenter.present(this, { owner, title: this.#label, bodySize: this.#pendingBodySize });
+    presenter.present(this, {
+      owner,
+      title: this.#label,
+      bodySize: this.#pendingBodySize,
+      position: this.#pendingPosition,
+    });
     return this;
   }
 
   #pendingBodySize: { width: number; height: number } | null = null;
+  #pendingPosition: { left: number; top: number } | null = null;
+
+  /** Moves the window's frame to x, y on the desktop and, given a width or
+   *  height, sizes its content area. */
+  override move(x: number, y: number, width?: number, height?: number): this {
+    if (this.#frame.lifecycle === "detached") this.#pendingPosition = { left: x, top: y };
+    else this.setGeometry({ left: x, top: y });
+    if (width !== undefined || height !== undefined)
+      this.setBodySize(width ?? this.getWidth(), height ?? this.getHeight());
+    return this;
+  }
+
+  /** Moves the frame's left edge to this many pixels from the desktop's. */
+  override left(value: LengthValue): this {
+    return this.move(typeof value === "number" ? value : this.getLeft(), this.getTop());
+  }
+
+  /** Moves the frame's top edge to this many pixels from the desktop's. */
+  override top(value: LengthValue): this {
+    return this.move(this.getLeft(), typeof value === "number" ? value : this.getTop());
+  }
+
+  /** Sizes the content area this many pixels wide. */
+  override width(value: number): this {
+    return this.setBodySize(value, this.getHeight());
+  }
+
+  /** Sizes the content area this many pixels tall. */
+  override height(value: number): this {
+    return this.setBodySize(this.getWidth(), value);
+  }
+
+  /** The frame's left edge on the desktop, in pixels. */
+  override getLeft(): number {
+    if (this.#frame.lifecycle === "detached") return this.#pendingPosition?.left ?? 0;
+    return Math.round(this.frame().left);
+  }
+
+  /** The frame's top edge on the desktop, in pixels. */
+  override getTop(): number {
+    if (this.#frame.lifecycle === "detached") return this.#pendingPosition?.top ?? 0;
+    return Math.round(this.frame().top);
+  }
+
+  /** The content area's width, in pixels. */
+  override getWidth(): number {
+    if (this.#frame.lifecycle === "detached")
+      return this.#pendingBodySize?.width ?? DEFAULT_BODY_SIZE.width;
+    return Math.round(this.measureLayout().width);
+  }
+
+  /** The content area's height, in pixels. */
+  override getHeight(): number {
+    if (this.#frame.lifecycle === "detached")
+      return this.#pendingBodySize?.height ?? DEFAULT_BODY_SIZE.height;
+    return Math.round(this.measureLayout().height);
+  }
+
+  /** Brings the window in front of the others and makes it the active one. */
+  override bringToFront(): this {
+    return this.activate();
+  }
 
   /** Semantic identity helpers used by application policy code. */
   name(): string {
@@ -353,8 +424,13 @@ export class Window extends WindowBody {
   }
 
   /** Whether the window is showing. */
-  isVisible(): boolean {
+  override isVisible(): boolean {
     return this.frameState().visible;
+  }
+
+  /** Shows the window (or, given false, hides it). */
+  override visible(value = true): this {
+    return this.setVisibility(value);
   }
 
   onGeometryChange(handler: (frame: WindowFrameRect) => void): Dispose {

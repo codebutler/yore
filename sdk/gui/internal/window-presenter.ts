@@ -14,6 +14,8 @@ export interface WindowShowRequest {
   readonly title: string;
   /** Its body's size, as set before it was shown; null: the default. */
   readonly bodySize: { readonly width: number; readonly height: number } | null;
+  /** Where its frame goes on the desktop, as set before it was shown; null: the default. */
+  readonly position: { readonly left: number; readonly top: number } | null;
 }
 
 export interface WindowPresenter {

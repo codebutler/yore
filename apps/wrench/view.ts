@@ -647,7 +647,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       selectedFrame.set(firstUserFrame(pause));
       // Opened once, the first time the program stops; after that the user's
       // choice of tab stands.
-      if (!dock.isVisible("locals").get() && !dock.isVisible("callstack").get()) {
+      if (!dock.isPanelVisible("locals").get() && !dock.isPanelVisible("callstack").get()) {
         dock.show("callstack");
         dock.show("locals");
       }

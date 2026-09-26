@@ -37,9 +37,11 @@ export const SelectList = defineClass("SelectList", {
     ),
   },
   props: {
-    value: prop(t.oneOf(t.string, t.num), "Shows the row with that id as selected (null: none).", {
-      wren: { get: "return this.getValue()", set: "this.value(value)" },
-    }),
+    value: prop(
+      t.optional(t.oneOf(t.string, t.num)),
+      "Shows the row with that id as selected (null: none).",
+      { wren: { get: "return this.getValue()", set: "this.value(value)" } },
+    ),
   },
   methods: {
     rows: method(

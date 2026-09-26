@@ -18,7 +18,19 @@ export type SearchFieldKeySample = KeyEvent & {
   readonly ctrl: boolean;
   readonly meta: boolean;
   readonly inText: boolean;
+  /**
+   * Stops what the event does by default (a key's typing, a click's action). From Wren it is recorded, and the embedder that runs the
+   * handler honours it after the handler returns.
+   *
+   * @wren-local
+   */
   preventDefault(): void;
+  /**
+   * Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the
+   * handler honours it after the handler returns.
+   *
+   * @wren-local
+   */
   consume(): void;
 };
 
@@ -83,7 +95,7 @@ export class SearchField extends Box {
     return this;
   }
 
-  onBlur(handler: (value: string) => void): this {
+  override onBlur(handler: (value: string) => void): this {
     this.inputWidget.onBlur(handler);
     return this;
   }

@@ -17,7 +17,7 @@ describe("deferred Window reveal draining", () => {
     const secondMount = second.mount(renderer, "second");
     const sentinel = new Error("first visibility publication");
     const stop = effect(() => {
-      if (first.visible.get()) throw sentinel;
+      if (first.showing.get()) throw sentinel;
     });
     const entries = new Map([
       [first, { reveal: first.deferReveal(), sheet: false }],

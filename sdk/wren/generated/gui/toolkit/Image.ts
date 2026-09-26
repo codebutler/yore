@@ -21,9 +21,14 @@ export const Image = defineClass("Image", {
     ),
   },
   props: {
-    source: prop(t.string, "Sets the picture's address (null: none).", {
+    source: prop(t.optional(t.string), "Sets the picture's address (null: none).", {
       wren: { get: "return this.getSource()", set: "this.source(value)" },
     }),
+    fit: prop(
+      t.enum(["fill", "contain", "cover"]),
+      'Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).',
+      { wren: { get: "return this.getFit()", set: "this.fit(value)" } },
+    ),
   },
   methods: {
     source: method(
@@ -41,6 +46,11 @@ export const Image = defineClass("Image", {
       t.void,
       'Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).',
       { fluent: true },
+    ),
+    getFit: method(
+      {},
+      t.enum(["fill", "contain", "cover"]),
+      'How the picture fills the widget ("contain" where none was set).',
     ),
     bindFit: method(
       { signal: t.any },

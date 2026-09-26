@@ -162,7 +162,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
   // Keyboard month nav — an addition over the classic app, which had none.
   cx.bindKeys({ arrowleft: "prev-month", arrowright: "next-month" });
 
-  // 1s tick, paused while the window is minimized/hidden (window.visible —
+  // 1s tick, paused while the window is minimized/hidden (window.showing —
   // the classic app did this with a MutationObserver on the yore-window).
   let timer: ReturnType<typeof setInterval> | undefined;
   function stopTick(): void {
@@ -172,7 +172,7 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
     }
   }
   effect(() => {
-    if (cx.window.visible.get()) {
+    if (cx.window.showing.get()) {
       time.set(new Date(now()));
       if (timer === undefined) timer = setInterval(() => time.set(new Date(now())), 1000);
     } else {

@@ -22,7 +22,19 @@ export type TextControlKeySample = TextKeyEvent & {
   readonly meta: boolean;
   /** Whether the focus is in a text field. */
   readonly inText: boolean;
+  /**
+   * Stops what the key does by default (typing the character, a shortcut). From Wren it is recorded, and the embedder that runs
+   * the handler honours it after the handler returns.
+   *
+   * @wren-local
+   */
   preventDefault(): void;
+  /**
+   * Stops the key reaching the widgets around this one. From Wren it is recorded, and the embedder that runs
+   * the handler honours it after the handler returns.
+   *
+   * @wren-local
+   */
   consume(): void;
 };
 
@@ -70,9 +82,14 @@ export class TextControl extends Widget {
     return this.control({ placeholder: value });
   }
 
-  /** Sets the most characters the field takes. */
+  /** Sets the most characters the field takes (0: no limit). */
   maxLen(value: number): this {
-    return this.control({ maxLength: value });
+    return this.control({ maxLength: value > 0 ? value : undefined });
+  }
+
+  /** The most characters the field takes (0: no limit). */
+  getMaxLen(): number {
+    return this.state.control.maxLength ?? 0;
   }
 
   /** Sets whether the browser may offer earlier entries: "on" or "off". */
@@ -95,6 +112,11 @@ export class TextControl extends Widget {
   /** Makes the text read-only (or, given false, editable again). */
   readOnly(value = true): this {
     return this.control({ readOnly: value });
+  }
+
+  /** Whether the text is read-only. */
+  isReadOnly(): boolean {
+    return this.state.control.readOnly === true;
   }
 
   /** Sets the on-screen keyboard to use ("numeric"). */
@@ -139,23 +161,6 @@ export class TextControl extends Widget {
     this.value(value).setSelectionRange(start, end);
     for (const handler of this.#inputHandlers) handler(value);
     return this;
-  }
-
-  onKeyDown(
-    handler: (info: { key: string; shift: boolean; preventDefault: () => void }) => void,
-  ): this {
-    return this.onKeyEvent((event) => {
-      if (event.kind !== "down") return;
-      let prevented = false;
-      handler({
-        key: event.key,
-        shift: event.modifiers.shift,
-        preventDefault: () => {
-          prevented = true;
-        },
-      });
-      if (prevented) return { type: "prevent-default" };
-    });
   }
 
   /** The user pressed Enter: the text. */
@@ -218,18 +223,13 @@ export class TextControl extends Widget {
   }
 
   /** The field lost the focus: its text. */
-  onBlur(handler: (value: string) => void): this {
+  override onBlur(handler: (value: string) => void): this {
     return this.onFocusEvent((event) => {
       if (!event.focused) handler(this.state.control.value ?? "");
     });
   }
 
   /** The field got the focus. */
-  onFocus(handler: () => void): this {
-    return this.onFocusEvent((event) => {
-      if (event.focused) handler();
-    });
-  }
 
   /** Empties the field. */
   clearValue(): this {

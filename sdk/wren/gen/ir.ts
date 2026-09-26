@@ -146,6 +146,10 @@ export interface ClassIR extends DocIR {
   readonly module: string;
   /** A value's fields, or a handle's read-only data. */
   readonly fields: readonly FieldIR[];
+  /** A value's `@wren-local` methods (`preventDefault()`): calling one
+   *  records it in the VM, and the embedder reads `<name>Called_` after
+   *  the handler ran (a worker VM cannot answer an event synchronously). */
+  readonly flags?: readonly { readonly name: string; readonly description: string }[];
   readonly props: readonly PropIR[];
   readonly methods: readonly MethodIR[];
   readonly statics: readonly FunctionIR[];

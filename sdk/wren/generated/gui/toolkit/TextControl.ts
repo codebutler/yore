@@ -3,12 +3,10 @@
 
 import { defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { TextControlBlurEvent } from "./TextControlBlurEvent.ts";
 import { TextControlBlurValueEvent } from "./TextControlBlurValueEvent.ts";
 import { TextControlCommitEvent } from "./TextControlCommitEvent.ts";
 import { TextControlEnterEvent } from "./TextControlEnterEvent.ts";
 import { TextControlEscapeEvent } from "./TextControlEscapeEvent.ts";
-import { TextControlFocusEvent } from "./TextControlFocusEvent.ts";
 import { TextControlInputEvent } from "./TextControlInputEvent.ts";
 import { TextControlKeySample } from "./TextControlKeySample.ts";
 import { TextControlValueEvent } from "./TextControlValueEvent.ts";
@@ -27,6 +25,12 @@ export const TextControl = defineClass("TextControl", {
         set: "this.value(value)",
       },
     }),
+    maxLen: prop(t.num, "Sets the most characters the field takes (0: no limit).", {
+      wren: { get: "return this.getMaxLen()", set: "this.maxLen(value)" },
+    }),
+    readOnly: prop(t.bool, "Makes the text read-only (or, given false, editable again).", {
+      wren: { get: "return this.isReadOnly()", set: "this.readOnly(value)" },
+    }),
   },
   methods: {
     value: method({ value: t.string }, t.void, "Sets the text in the field.", { fluent: true }),
@@ -43,9 +47,13 @@ export const TextControl = defineClass("TextControl", {
       "Sets the grey text shown while the field is empty.",
       { fluent: true },
     ),
-    maxLen: method({ value: t.num }, t.void, "Sets the most characters the field takes.", {
-      fluent: true,
-    }),
+    maxLen: method(
+      { value: t.num },
+      t.void,
+      "Sets the most characters the field takes (0: no limit).",
+      { fluent: true },
+    ),
+    getMaxLen: method({}, t.num, "The most characters the field takes (0: no limit)."),
     autocomplete: method(
       { value: t.enum(["on", "off"]) },
       t.void,
@@ -67,6 +75,7 @@ export const TextControl = defineClass("TextControl", {
       "Makes the text read-only (or, given false, editable again).",
       { fluent: true },
     ),
+    isReadOnly: method({}, t.bool, "Whether the text is read-only."),
     inputMode: method(
       { value: t.string },
       t.void,
@@ -128,8 +137,6 @@ export const TextControl = defineClass("TextControl", {
       { e: t.value(TextControlBlurValueEvent) },
       "The field lost the focus: its text.",
     ),
-    Blur: event({ e: t.value(TextControlBlurEvent) }, "The field lost the focus: its text."),
-    Focus: event({ e: t.value(TextControlFocusEvent) }, "The field got the focus."),
   },
   wrenImports: { "std/signal": ["Signal"] },
 });

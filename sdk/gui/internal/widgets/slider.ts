@@ -57,6 +57,41 @@ export class Slider extends Widget {
     return this.control({ orientation }).semantics({ orientation });
   }
 
+  /** Sets the smallest value. */
+  min(value: number): this {
+    return this.control({ min: value });
+  }
+
+  /** The smallest value. */
+  getMin(): number {
+    return Number(this.state.control.min ?? 0);
+  }
+
+  /** Sets the largest value. */
+  max(value: number): this {
+    return this.control({ max: value });
+  }
+
+  /** The largest value. */
+  getMax(): number {
+    return Number(this.state.control.max ?? 100);
+  }
+
+  /** Sets how far one arrow key moves the value. */
+  step(value: number): this {
+    return this.control({ step: value });
+  }
+
+  /** How far one arrow key moves the value. */
+  getStep(): number {
+    return Number(this.state.control.step ?? 1);
+  }
+
+  /** How far PageUp/PageDown move the value (a tenth of the range where none was set). */
+  getPageStep(): number {
+    return this.state.control.pageStep ?? (this.getMax() - this.getMin()) / 10;
+  }
+
   /** Moves the thumb to a value. */
   value(value: number): this {
     return this.control({ value: String(value) });

@@ -466,7 +466,7 @@ test("keyboard steps follow a fixed pane that leads the center", () => {
 
 test("close parks the content, show restores the position, reset restores the default", () => {
   const { dock, layers, built } = fixture();
-  const visible = dock.isVisible("layers");
+  const visible = dock.isPanelVisible("layers");
   dock.close("layers");
   expect(visible.get()).toBe(false);
   expect(shape(dock.value().root)).toEqual({ x: ["C", "props"] });
@@ -510,10 +510,10 @@ test("viewMenuItems lists panels with checkmarks, then Reset Layout", () => {
   ]);
   expect(items.map((item) => item.current)).toEqual([true, false, undefined, undefined]);
   items[1]!.action!();
-  expect(dock.isVisible("layers").get()).toBe(true);
+  expect(dock.isPanelVisible("layers").get()).toBe(true);
   dock.close("props");
   items[3]!.action!();
-  expect(dock.isVisible("props").get()).toBe(true);
+  expect(dock.isPanelVisible("props").get()).toBe(true);
 });
 
 test("the arrangement persists under yore-dock.<key> and survives a remount", () => {
@@ -675,7 +675,7 @@ test("the header pushpin auto-hides a panel; its content moves into a slide-out"
 
   expect(shape(dock.value().root)).toEqual({ x: ["C", "props"] });
   expect(dock.value().autoHide.right).toEqual(["layers"]);
-  expect(dock.isVisible("layers").get()).toBe(true); // auto-hidden is still open
+  expect(dock.isPanelVisible("layers").get()).toBe(true); // auto-hidden is still open
   const box = slideOut(dock, "Layers");
   expect(within(layers, box)).toBe(true);
   expect(layers.parent).toBe(layersHost); // the same host moved, never rebuilt
@@ -916,7 +916,7 @@ test("closing an auto-hidden panel parks it; show docks it where it was", () => 
   const { dock, layers } = mounted();
   dock.pin("layers");
   dock.close("layers");
-  expect(dock.isVisible("layers").get()).toBe(false);
+  expect(dock.isPanelVisible("layers").get()).toBe(false);
   expect(findAll(dock, (n) => n.state.semantics.role === "group")).toHaveLength(0);
   expect(within(layers, dock)).toBe(true);
   dock.show("layers");
@@ -1015,7 +1015,7 @@ test("each mode keeps and persists its own arrangement; reset is per mode", () =
   const { dock } = modal("t.modes");
   dock.close("props"); // default mode
   dock.setMode("run");
-  expect(dock.isVisible("props").get()).toBe(true);
+  expect(dock.isPanelVisible("props").get()).toBe(true);
   dock.unpin("layers"); // run mode
   expect(JSON.parse(values.get("yore-dock.t.modes")!).hidden).toEqual(["props"]);
   expect(JSON.parse(values.get("yore-dock.t.modes#run")!).autoHide.right).toEqual([]);
@@ -1100,7 +1100,7 @@ test("float moves the live content into a tool window owned by the layout's wind
   expect(within(tool, win!)).toBe(true);
   expect(layers.lifecycle).toBe("mounted");
   expect(built).toEqual({ props: 1, layers: 1, tools: 1 });
-  expect(dock.isVisible("layers").get()).toBe(true);
+  expect(dock.isPanelVisible("layers").get()).toBe(true);
   expect(dock.isFloating("layers").get()).toBe(true);
   expect(dock.viewMenuItems()[1]).toMatchObject({ label: "Layers", current: true });
 });

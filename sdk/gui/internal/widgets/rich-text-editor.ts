@@ -315,12 +315,6 @@ export class RichTextEditor extends Widget {
       return handler(event);
     });
   }
-
-  onBlur(handler: () => void): this {
-    return this.onFocusEvent((event) => {
-      if (!event.focused) handler();
-    });
-  }
 }
 
 function contextMenuRequest(

@@ -16,7 +16,7 @@ export const SelectEntry = defineValue("SelectEntry", {
     header: t.optional(t.string),
   },
   fieldDocs: {
-    value: "The number of units.",
+    value: "The value the option stands for.",
     label: "The text the option shows.",
     trailingIcon: "An icon shown after the label.",
     header: "A header's text (a row that cannot be picked).",

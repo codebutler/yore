@@ -20,6 +20,16 @@ export const LineDesign: DesignerControl = {
   container: null,
   rows: [
     {
+      key: "allowDrop",
+      label: "Allow Drop",
+      description:
+        "Lets things be dropped on the widget: dragged widgets and files from Filer, as its dropFilter says. It hears DragOver while a widget's drag is over it, and Drop when one lands.",
+      kind: "boolean",
+      setter: "allowDrop",
+      reader: "isAllowDrop",
+      default: false,
+    },
+    {
       key: "direction",
       label: "Direction",
       description: "Sets which way the line crosses its box.",
@@ -45,6 +55,40 @@ export const LineDesign: DesignerControl = {
       setter: "direction",
       reader: "getDirection",
       default: "horizontal",
+    },
+    {
+      key: "draggable",
+      label: "Draggable",
+      description:
+        "Lets the user drag the widget: press it and move. DragStart says it has begun, the widgets that allow drops hear DragOver and Drop, and DragEnd says where it went.",
+      kind: "boolean",
+      setter: "draggable",
+      reader: "isDraggable",
+      default: false,
+    },
+    {
+      key: "dropFilter",
+      label: "Drop Filter",
+      description:
+        'Sets what the widget takes when it allows drops: "any", "widgets" (a dragged widget) or "files" (from Filer or the desktop).',
+      kind: "enum",
+      options: [
+        {
+          value: "any",
+          label: "Any",
+        },
+        {
+          value: "widgets",
+          label: "Widgets",
+        },
+        {
+          value: "files",
+          label: "Files",
+        },
+      ],
+      setter: "dropFilter",
+      reader: "getDropFilter",
+      default: "any",
     },
     {
       key: "strokeColor",
@@ -83,5 +127,30 @@ export const LineDesign: DesignerControl = {
       default: true,
     },
   ],
-  events: [],
+  events: [
+    {
+      name: "DragStart",
+      description:
+        "A drag of the widget began (it was pressed and moved). Set its dragData here; e.preventDefault() stops the drag.",
+      sample: "DragStartSample",
+    },
+    {
+      name: "DragOver",
+      description:
+        'A dragged widget is over this one (it allows drops): e.state is "enter", "over" or "leave".',
+      sample: "DragOverSample",
+    },
+    {
+      name: "Drop",
+      description:
+        "Something was dropped on the widget (it allows drops): e.data is what a dragged widget carried (e.dragSource is the widget), or e.paths the files from Filer; e.x and e.y say where.",
+      sample: "DropSample",
+    },
+    {
+      name: "DragEnd",
+      description:
+        "A drag of the widget ended: e.dropped says whether something took it, e.target what.",
+      sample: "DragEndSample",
+    },
+  ],
 };

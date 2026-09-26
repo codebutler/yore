@@ -64,9 +64,7 @@ describe("Wren section", () => {
     expect(kids("grp:wren:guide").length).toBe(WREN_GUIDE.length);
     expect(kids("grp:wren:core").map((c) => c.label)).toContain("Fiber");
     const wrench = kids("grp:wren:model:wrench");
-    expect(wrench.map((c) => c.label)).toEqual(["Overview", "Controls", "Menus", "Library"]);
-    const library = wrench.find((c) => c.label === "Library")!.children!.map((c) => c.label);
-    expect(library).toEqual(["Event", "DragEvent"]);
+    expect(wrench.map((c) => c.label)).toEqual(["Overview", "Controls", "Menus"]);
   });
 
   test("every Wren page renders, fully documented", async () => {
@@ -108,12 +106,11 @@ describe("Wren section", () => {
     expect(md).toContain("`Wrench`");
   });
 
-  test("Index: guide keywords, class members, Wrench's library", () => {
+  test("Index: guide keywords, class members", () => {
     const entries = buildIndexEntries(outline, wren.indexEntries());
     const find = (q: string) => filterIndexEntries(entries, q);
     expect(find("interpolation").map((e) => e.value)).toContain("wren:guide:strings");
     expect(find("Fiber.yield").map((e) => e.value)).toContain("wren:core:Fiber");
-    expect(find("DragEvent").map((e) => e.value)).toContain("wren:model:wrench:DragEvent");
     expect(find("abs (Num)").map((e) => e.value)).toEqual(["wren:core:Num"]);
     // Titles several pages share name their section.
     expect(find("Overview (Wrench Object Model)").map((e) => e.value)).toEqual([
@@ -131,12 +128,10 @@ describe("Wren section", () => {
     const hits = async (q: string) => (await search.search(q)).map((h) => h.value);
     expect(await hits("interpolation")).toContain("wren:guide:strings");
     expect((await hits("Fiber"))[0]).toBe("wren:core:Fiber");
-    expect(await hits("DragEvent")).toContain("wren:model:wrench:DragEvent");
   });
 
   test("class names cross-link inside the section", () => {
     const links = wren.linkMap();
     expect(links.get("Fiber")).toBe("wren:core:Fiber");
-    expect(links.get("DragEvent")).toBe("wren:model:wrench:DragEvent");
   });
 });

@@ -49,8 +49,6 @@ const PUBLIC_WREN = new Set(
     "runtime/controls/registry",
     "runtime/controls/types",
     "runtime/controls/appearance",
-    "runtime/model/index",
-    "runtime/model/form",
   ].map((m) => `sdk/wren/${m}.ts`),
 );
 const isPublicWren = (to) => PUBLIC_WREN.has(to) || to.startsWith("sdk/wren/language/");

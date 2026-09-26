@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { controlClass, libraryClasses, wrenchClasses } from "./object-model.ts";
+import { controlClass, wrenchClasses } from "./object-model.ts";
 import { PRELUDE_CLASS_NAMES } from "./prelude.ts";
 import { RESERVED_NAMES } from "./form-model.ts";
 
@@ -23,5 +23,6 @@ test("a control class is its widget's generated class", () => {
 
 test("the prelude's classes are reserved names", () => {
   for (const name of PRELUDE_CLASS_NAMES) expect(RESERVED_NAMES.has(name)).toBe(true);
-  expect(libraryClasses().map((c) => c.name)).toEqual(["Event", "DragEvent"]);
+  // No event classes of its own: an event is its widget's sample.
+  expect(wrenchClasses().some((c) => c.name === "Event" || c.name === "DragEvent")).toBe(false);
 });

@@ -174,7 +174,6 @@ const MODEL_GROUPS: readonly { group: ObjectModelClass["group"]; label: string }
   { group: "form", label: "Forms" },
   { group: "control", label: "Controls" },
   { group: "menu", label: "Menus" },
-  { group: "library", label: "Library" },
 ];
 
 export function createWrenCatalog(

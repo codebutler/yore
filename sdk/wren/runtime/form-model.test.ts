@@ -512,8 +512,9 @@ describe("presentation", () => {
       ComboBox: "Change",
       FileList: "Change",
       FolderList: "Change",
-      Shape: undefined,
-      Line: undefined,
+      // A Shape or Line only drags (every widget can).
+      Shape: "DragStart",
+      Line: "DragStart",
     };
     for (const kind of CONTROL_TYPES) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";

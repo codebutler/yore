@@ -64,6 +64,9 @@ interface Refs {
   signal?: boolean;
   /** The class being defined: a self reference uses its shape. */
   readonly self: string | null;
+  /** Name handle classes (`classRef`) instead of importing them: a value's
+   *  fields, which the classes whose events carry it import. */
+  readonly handlesByName?: boolean;
 }
 
 function typeCode(t: TypeIR, refs: Refs): string {
@@ -78,7 +81,8 @@ function typeCode(t: TypeIR, refs: Refs): string {
       case "value":
       case "handle":
         if (t.cls === refs.self) return `t.${t.k}(self)`;
-        if (t.byName) return `t.${t.k}(classRef(${str(t.cls)}))`;
+        if (t.byName || (refs.handlesByName && t.k === "handle"))
+          return `t.${t.k}(classRef(${str(t.cls)}))`;
         refs.used.add(t.cls);
         return `t.${t.k}(${t.cls})`;
       case "fn":
@@ -207,7 +211,7 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
   let selfDecl = "";
   if (c.kind === "value") {
     definers.add("defineValue");
-    const fields = members(c.fields, (f) => typeCode(f.type, refs));
+    const fields = members(c.fields, (f) => typeCode(f.type, { ...refs, handlesByName: true }));
     // A value cannot name itself while it is being defined: its members
     // refer to its shape (same name, module and fields).
     // The shape a self-reference names: fields empty, since they would

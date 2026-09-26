@@ -8,11 +8,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { APP_TABLE } from "../../../shell/app-table.ts";
-import {
-  formRunMembers,
-  wrenchLanguageProvider,
-  wrenchLangClasses,
-} from "../../../apps/wrench/language-provider.ts";
+import { formRunMembers, wrenchLanguageProvider } from "../../../apps/wrench/language-provider.ts";
 import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
 import { buzzSeeds, helpExamples, ROOT, wrenchSamples } from "../corpus.test.ts";
 import { compileErrorSpan } from "../diagnostics.ts";
@@ -39,11 +35,10 @@ function script(
     library: () => library,
     provider: {
       units: () => [{ id: "s", source }, ...lib],
-      // Wrench's Help snippets are form code: its object model is in scope,
-      // and a form class has what every form's run class adds.
+      // Wrench's Help snippets are form code: a form class has what every
+      // form's run class adds.
       ...(wrench
         ? {
-            classes: () => wrenchLangClasses(),
             classMembers: (name: string) =>
               new RegExp(`class ${name} is Form\\b`).test(source) ? formRunMembers() : [],
           }

@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `565a119651cf9406f15426437bbf208b8040c655` (2026-09-26).
+- **Vendored snapshot:** fork commit `4f9ce6fadc79d150289a6549446b7286840a77b4` (2026-09-26).
 - **Upstream base:** the fork's `main` merges upstream at `00a89bcf`
   (2026-09-21, "feat(vlan): the page address is the room's invite link").
 
@@ -30,6 +30,7 @@ artifacts it writes.
 | `lib/region-map.generated.js` | guest memory layout; must come from the same commit as the wasm (host.js refuses a mismatched layout hash) |
 | `src/api_table.json` | ordinal → API resolution, fetched by `init()` |
 | `fonts/` | the Win98-metric bitmap fonts `init()` mounts, and the open scalable substitutes it maps TrueType faces onto, with their licenses |
+| `icons/system/` | Wine's stock icons (`IDI_*`), which `init()` mounts at `C:\WINDOWS\SYSTEM\OIC_*.ICO`, with their provenance (`UPSTREAM.md`, LGPL-2.1) |
 
 Not vendored, on purpose: the page chrome (browser shell, touch/phone UI,
 media import, LAN lobby), the D3D/GL renderers, guest threads, the recorder,
@@ -219,6 +220,40 @@ and each verified with the fork's runner:
 - `window_shell_icon(hwnd)` gives a host the icon Win98's taskbar would show;
   pc's worker rasterizes it (`icon_rasterize_rgba`) for the window's taskbar
   button (`view-icon` → `Window.setIconPixels`).
+- Double-clicking a caption icon closes the window: a press on the icon
+  while its system menu is open ends the menu, and within the double-click
+  time it is `WM_NCLBUTTONDBLCLK(HTSYSMENU)`, which DefWindowProc (and the
+  built-in dialog procedure) turn into `SC_CLOSE` unless the class has
+  `CS_NOCLOSE`. Alt+Space opens the focused top-level window's system menu
+  (`WM_SYSCOMMAND(SC_KEYMENU, ' ')`, via `system_menu_key`).
+- GDI simulates bold for raster fonts, as Windows does: a font asking for
+  weight 600 or more on a strike that is not bold draws each glyph again one
+  pixel to the right, each advance grows by one, and TEXTMETRIC reports the
+  weight asked for with `tmOverhang` 1. Captions are MS Sans Serif bold, so
+  they are bold now; against a Windows 98 capture of PuTTY's caption the
+  only difference is one pixel of "g" (Win98's hand-tuned bold strike).
+- `lfUnderline` draws a line under every glyph on the cell's row ascent + 1,
+  where a Windows 98 capture of mIRC's About link puts it; `lfUnderline` and
+  `lfStrikeOut` reach GetObject's LOGFONT and TEXTMETRIC.
+- A caption double-click maximizes (or restores) a window that has a
+  Maximize box: USER's double-click rule for caption presses
+  (`nc_caption_press`), then `WM_NCLBUTTONDBLCLK(HTCAPTION)`.
+- Two message probes wrote a whole 28-byte `MSG` into 16-byte paint scratch
+  RECTs. `MsgWaitForMultipleObjects` peeked the posted queue that way, and
+  the modal dialog pump read due timers that way, so the ring's last slot
+  spilled into `WND_CLASS_SLOT_TABLE`: mIRC's frame (window 0) came back from
+  its About box with another class, and so another class's icon. The timer
+  probe beside it handed a WASM address to a function that writes through
+  guest addresses, so its `MSG` landed somewhere else entirely. The probes
+  pass no buffer now, and the pump has a 28-byte `MSG` of its own.
+- Stock icons have pixels: `LoadIcon(NULL, IDI_*)` / `LoadImage(NULL,
+  OIC_*)` draw Wine's own icons (`icons/system/`), decoded at 16 or 32px and
+  8 bits per pixel or fewer. A window without an icon wears
+  `IDI_APPLICATION` in its caption and on its taskbar button, unless it is a
+  modal dialog frame; the system's own dialogs (MessageBox, the common
+  dialogs) now carry the DS_MODALFRAME their Windows templates have.
+- MessageBox draws its `MB_ICON*` icon in an SS_ICON static (id 20), with
+  the message moved right of it.
 - A USER trace: `set_user_trace(mask)` narrates non-client presses and
   system commands (1) and menus (2) through the `user_trace` host import. In
   pc, `localStorage["yore.wine.userTrace"]="1"` turns it on together with the
@@ -229,21 +264,18 @@ and each verified with the fork's runner:
 
 - Notepad's edit control loses its initial focus during startup (upstream as
   well), so its caret appears only after the first click.
-- Captions draw in regular weight; Win98's are bold.
 - PuTTY's "Basic options" header static and the tree's connecting lines are
   missing.
 - Resize in native decoration mode shows the Win98 outline until mouse-up,
   as upstream intends.
 - UDP does not leave the virtual LAN room.
-- Created fonts ignore `lfUnderline` (mIRC's About links are not
-  underlined).
+- `lfStrikeOut` is carried but not drawn (no capture places the line yet).
 - `TrackPopupMenu(TPM_RETURNCMD)` returns no selection: there is no nested
   menu loop.
-- A window with no icon of its own shows none (in its caption or on its
-  taskbar button, which keeps the Wine glyph): stock icons such as
-  IDI_APPLICATION carry no pixels, so there is no default application icon.
-- Alt+Space does not open the system menu, and double-clicking the caption
-  icon does not close the window.
+- A MessageBox opened from a modeless dialog (Notepad's "Cannot find" over
+  Find) draws its caption inactive, though it has the focus.
+- MessageBox plays no sound for its icon (`MessageBeep`), and
+  `MB_USERICON` (MessageBoxIndirect's own icon) is not drawn.
 - Every HWND lookup still scans the window table, up to the high-water mark;
   Windows encodes the slot in the handle. Doing the same means handing out
   HWNDs from the table rather than from per-thread ranges, which the JS host

@@ -698,20 +698,140 @@ and the Skia renderer builds the image straight from RGBA with CanvasKit's
 became reactive, so a program that retitles its window or gives it a new
 icon reaches its button at once, not at the next window-list event.
 
+## Working down the list: double-clicks, Alt+Space, and a bold that Windows fakes
+
+With the caption icon in, the next gaps were the things that icon is supposed
+to do. Double-clicking it closes the window. That turned out to be a question
+about the menu loop, not the mouse. The first press opens the system menu, so
+the second press lands while a popup is tracking. Win98 (and Wine) end the
+menu on that press and let it through as `WM_NCLBUTTONDBLCLK(HTSYSMENU)`, which
+DefWindowProc turns into `SC_CLOSE` unless the class has `CS_NOCLOSE`. So the
+engine's open-menu press handler now checks whether the press is on the icon of
+the window whose system menu is open. If it came within the double-click time
+of the press that opened the menu, it posts the double-click. A caption
+double-click became the same kind of message: USER's 500 ms and 4×4 box rule,
+then `SC_MAXIMIZE` or `SC_RESTORE` for a window that has a Maximize box. That
+one led somewhere else entirely, below.
+
+Alt+Space looked finished on the first try and did nothing in the browser.
+The new trace answered it in one run: the renderer saw `key 32` with its own
+Alt flag at 0, because the Alt press itself never arrived. Only the modifier
+state riding on the Space did. pc already copies modifier flags into the key
+state table, so the check now asks that table as well as the flag.
+
+Win98 captions are bold, and ours were not. `MSSansSerif.fon` has no bold
+strike, and neither does Wine's. It didn't need one: Windows *simulates* bold
+for raster fonts, overstriking each glyph one pixel to the right and widening
+each advance by one, with `tmOverhang` 1 in TEXTMETRIC. A Windows 98 capture of
+PuTTY's caption, dumped pixel by pixel next to ours, confirmed it. Every advance
+was exactly one wider than the regular face. Every stroke was the regular stroke
+doubled, except one pixel in "g", which comes from a hand-tuned strike. For a
+moment the whole string looked one pixel off. That was my own assumption about
+where the two windows sat: measured from the caption icon, the text starts 17
+pixels in on both. Because this is GDI behaviour and not a caption special
+case, any program asking MS Sans Serif for bold gets it too.
+
+Underlined fonts came next. mIRC's About links should be underlined, and
+`lfUnderline` was dropped at `CreateFont`. The same capture shows the line one
+row under the descenders: the cell's row ascent + 1, the row DrawText's `&`
+prefix underline already used. Underline and strike-out now live in the font
+record's flags and reach GetObject's LOGFONT and TEXTMETRIC. Strike-out is
+carried but not drawn, because no capture places it yet.
+
+The first version of the test for all this passed for the wrong reason. It read
+the DIB's pixels at the bitmap's guest address, but DIB pixels live in their own
+backing region. Every read came back as nothing, and "bold ink equals the regular
+ink overstruck" is true when both are empty. The test now asserts that the
+regular glyph drew ink before comparing anything, and reads the right memory.
+
+## An icon that changed when a dialog closed
+
+The caption double-click went in last, and the first test of it turned up
+something much older. mIRC's Status window maximized into the frame exactly as
+it should. But the frame's own caption icon was gone, and the taskbar button,
+which now reads that icon, fell back to the Wine glyph. The obvious theory was
+that mIRC hands the frame a new icon when a child maximizes and we can't draw
+it. The trace said otherwise: the only `WM_SETICON`s went to the Status
+window, and there was no `SetClassLong` at all.
+
+So the window-icon lookup got a trace of its own, printing the icon and the
+class slot every time it answered. The frame's class slot was 0, the colored
+mIRC logo, until the About box closed. Then it read 0x0b and a different icon,
+and the dead dialog read slot 0. Nothing in the code moves a window's class.
+Something was writing on the table. The table sits directly after the paint
+scratch ring: sixteen 16-byte RECTs that helpers borrow for a moment, next to
+a comment warning never to pass one to a full `MSG` writer, because a `MSG` is
+28 bytes.
+
+`MsgWaitForMultipleObjects` did exactly that. It checked for a posted message
+by reading it into a scratch slot, and the read writes the time and cursor
+position too. Whenever the ring's last slot was the one taken, twelve bytes
+went into the class slots of windows 0 to 11. mIRC's message loop lives in
+that call, so this happened constantly. Passing no buffer, which the function
+already supports as "is anything there?", fixed the first symptom and not the
+second: the frame still changed class, now to an empty one.
+
+The second writer was found by a canary rather than by reading. Trace
+category 8 compares window 0's class-slot byte at every API entry. The values
+it logged climbed like a clock (0x854, 0xbdb, 0x4a0f): `MSG.time`. The modal
+dialog pump, which runs while the About box is up, read due timers into a
+scratch slot. The timer probe next to the queue probe was a third problem of
+its own. It passed the slot's WASM address to a function that writes through
+guest addresses, so its `MSG` went somewhere unrelated. The probes now pass
+nothing, and the pump reads into a 28-byte buffer of its own. The regression
+test checks the bytes past the ring, and where the misaddressed write used to
+land, not the table that happened to follow the ring. The first version of it
+checked the table, and a new region placed between the two made it pass
+without the fix.
+
+![mIRC on main after its About box and a double-click on Status's caption: regular-weight captions, no frame icon, the Wine glyph on the task button, nothing maximized. Below, now: bold captions, Status maximized into the frame, and mIRC's own logo in the caption and on the button](assets/wine-assembly-catches-up/mirc-caption-bold-maximize.png)
+
+## Stock icons, and the dialogs that shouldn't wear one
+
+Next on the list: `LoadIcon(NULL, IDI_APPLICATION)` returned a handle with
+nothing behind it. A window without an icon of its own drew none, its taskbar
+button kept the generic Wine glyph, and MessageBox ignored its `MB_ICON*` bits
+completely. The pixels now come from Wine's own stock icons (`oic_*.ico` from
+`dlls/user32/resources/`, LGPL like the rest of Wine), shipped in the fork
+under `icons/system/` with a provenance table. Every host mounts them at
+`C:\WINDOWS\SYSTEM\OIC_*.ICO`, and the engine decodes one the first time it is
+drawn. Each file carries 4-, 8- and 32-bit images at several sizes. The engine
+picks the 16 or 32px image at 8 bits per pixel or fewer, which is what a Win98
+display of the time would have picked. The test compared the decode against
+PIL's reading of the same file and found an exact match. The only surprise was
+mine: I expected a navy title bar, and Wine's 8-bit application icon draws it
+steel blue.
+
+MessageBox then needed only an SS_ICON static. The WAT static already paints
+any HICON it is given with `STM_SETICON`, so the box creates one at id 20 (the
+id USER's own MessageBox template uses), moves the message right of it, and
+grows by the same amount.
+
+The browser check caught what the unit tests hadn't. The default icon applies
+to any window without one, *unless* it has a modal dialog frame, and my check
+for that was "WS_EX_DLGMODALFRAME, or DS_MODALFRAME on a window with a dialog
+procedure". Notepad's Find dialog passed neither test and came up wearing the
+application icon, which Windows 98 never shows there. The engine builds its
+system dialogs (MessageBox, Open/Save, Font, Color, Find, Print and the rest)
+itself, thirteen of them, all with style `0x90C80000`, which has no
+DS_MODALFRAME. The Windows templates for every one of them do have it. They
+now carry the bit, and a top-level window of the built-in dialog procedure
+that has it counts as a modal frame. Before this, a missing icon and a missing
+style bit looked the same on screen. Once a default icon existed, the style bit
+started to matter.
+
+![Notepad's "Cannot find" box on main, with no icon and the message against the left edge. Below, now: Wine's information icon with the message beside it, and no icon in either dialog's caption](assets/wine-assembly-catches-up/notepad-messagebox-icon.png)
+
 ## What's left
 
 Honest gaps, written into `SOURCE.md`. Notepad's edit loses its initial focus
 during startup (upstream too), so its caret appears only after a click.
-Captions draw in regular weight where Win98's are bold. PuTTY's "Basic
-options" header static and the tree's dotted lines are missing. UDP doesn't
-leave the virtual LAN. Created fonts ignore `lfUnderline`.
-`TrackPopupMenu(TPM_RETURNCMD)` still returns no selection, because there is
-no nested menu loop. A window with no icon of its own shows none, because
-stock icons carry no pixels, so there is no default application icon.
-Alt+Space doesn't open the system menu, and double-clicking the caption icon
-doesn't close the window. HWND lookups still scan the window table (up to the
-high-water mark), and a thread's HWND range is a lifetime budget, because
-handles are never reused.
+PuTTY's "Basic options" header static and the tree's dotted lines are missing.
+UDP doesn't leave the virtual LAN. `TrackPopupMenu(TPM_RETURNCMD)` still
+returns no selection, because there is no nested menu loop. Strike-out is not
+drawn. MessageBox plays no sound, and `MB_USERICON` is not drawn. HWND lookups
+still scan the window table (up to the high-water mark), and a thread's HWND
+range is a lifetime budget, because handles are never reused.
 
 ## Lessons
 
@@ -771,9 +891,26 @@ handles are never reused.
   fixed and the click still did nothing. A trace across the renderer and USER
   named the third in one run: a close, not a dropped press. Leave the trace
   in the tree so the next "nothing happens" costs one run too.
+- **A value that changes when nothing should change it is memory
+  corruption until proven otherwise.** Look at what sits next to it in
+  memory before looking at the code that owns it. The warning comment was
+  already there.
+- **Test the invariant, not the victim.** "The class table survives" stopped
+  failing when an unrelated region moved between the ring and the table.
+  "Nothing is written past the ring" doesn't depend on the layout.
+- **Guard a comparison test against empty input.** "Bold is regular
+  overstruck" held for two blank bitmaps. Assert that the baseline drew
+  something before comparing anything to it.
+- **Measure from a feature, not from an assumed origin.** A one-pixel "error"
+  in the bold caption was my guess about where the window sat. Aligning both
+  images on the caption icon made it disappear.
 - **A gate that blocks the easy route usually knows the right one.** The
   layering rule refused a data URL in app code. The closed pixels value it
   forced is also the only form a DOM-free renderer can draw.
+- **A default changes what a missing bit means.** Thirteen dialogs lacked
+  DS_MODALFRAME for years and it showed nowhere, until a default icon made
+  "no modal frame" mean "wear the application icon". Look at a real screen
+  after adding a fallback, not only at the unit test that asked for it.
 - **Choose seams the upstream design already has.** Rebuilding the old
   socket-import bridge on the new code would have fought the virtual LAN.
   One optional hook in it gave pc real internet access with less code than

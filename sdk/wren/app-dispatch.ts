@@ -1,4 +1,4 @@
-// Wren↔registry bridge for the `App` namespace — pure JS, easier to test in
+// Wren↔registry bridge for the `Apps` namespace — pure JS, easier to test in
 // isolation than wedged into stdlib.js. The dispatcher implements the
 // Standard Suite (launch/activate/quit/kill/show/hide/isVisible/isRunning/
 // windows/list/exists) plus a generic `tell` that calls a named method on
@@ -33,7 +33,7 @@ import type { Window } from "../gui/toolkit.ts";
 const _VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 const WINDOWED_KINDS = new Set(["app"]);
 
-// A {app, id} handle as vended to the Wren-side Win proxy (arrives back
+// A {app, id} handle as vended to the Wren-side AppWindow proxy (arrives back
 // via JSON, so fields are only trusted after the null checks).
 type WinRef = { app?: string | null; id?: unknown } | null | undefined;
 
@@ -67,7 +67,7 @@ type DispatchWm = {
   activateWindow(win: unknown): void;
   restoreWindow?(win: unknown): void;
   frontmostWindow?(app: string): DispatchWin | null | undefined;
-  clampToViewport?(win: unknown, left: number, top: number): { left: number; top: number };
+  clampToViewport?(win: DispatchWin, left: number, top: number): { left: number; top: number };
 };
 // The slice of a normalized verb declaration the dispatcher reads/relays.
 type VerbDeclLike = { args?: Record<string, unknown>; jsMethod?: string; raises?: boolean };
@@ -116,13 +116,20 @@ function entryOrThrow(registry: DispatchRegistry, id: string) {
   return entry;
 }
 
+// Only show/hide need a window to act on. A wallpaper, screensaver or
+// desktop game is a full-screen takeover with none, so the queries
+// (isVisible, windows, windowCount) still answer for it — it simply has no
+// windows — and launch/quit are how a script starts and stops it.
 function assertWindowed(entry: DispatchAppEntry, id: string, verb: string) {
   if (!WINDOWED_KINDS.has(entry.kind || "")) {
-    fail("KIND_MISMATCH", `${id} is a ${entry.kind}, "${verb}" requires a windowed app`);
+    fail(
+      "KIND_MISMATCH",
+      `${id} is a ${entry.kind} with no window to ${verb}; use launch or quit instead`,
+    );
   }
 }
 
-// Stamp a stable id on a window so the Win proxy (App.windows) can
+// Stamp a stable id on a window so the AppWindow proxy (Apps.windows) can
 // re-find it later for property reads and actions. Cached windows
 // (Text/Page/Sheet/Paint/Mail) already carry an instanceKey (the inode);
 // uncached ones (Filer's per-folder, Buzz IM windows) get a fresh
@@ -141,8 +148,8 @@ export function ensureWindowId(win: DispatchWin | null | undefined) {
   return id;
 }
 
-// Lightweight window snapshot — what App.windows() returns. Wrapped on
-// the Wren side into a Win class (see stdlib/app.wren). `label()` already
+// Lightweight window snapshot — what Apps.windows() returns. Wrapped on
+// the Wren side into an AppWindow class (see stdlib/app.wren). `label()` already
 // falls back to `name()`.
 function snapshotWindow(win: DispatchWin) {
   const r = win.frame();
@@ -157,7 +164,7 @@ function snapshotWindow(win: DispatchWin) {
   };
 }
 
-// Settable Win props vs the read-only remainder of the snapshot shape.
+// Settable AppWindow props vs the read-only remainder of the snapshot shape.
 // `group` is deliberately read-only: regrouping a live window would orphan
 // its cluster members (issue #63). Pure — bun-tested without a DOM.
 const WINDOW_SETTABLE_PROPS = new Set(["title", "bounds"]);
@@ -267,7 +274,7 @@ export function createAppDispatcher({
   }
 
   // Resolve an explicit `opts.window` selector — a stable window id
-  // (instanceKey / scriptId, as vended by App.windows / Butler's list_open)
+  // (instanceKey / scriptId, as vended by Apps.windows / Butler's list_open)
   // or a window title. Throws UNKNOWN_WINDOW listing what IS open so a
   // caller (or LLM) can self-correct.
   function resolveNamedWindow(id: string, selector: string) {
@@ -319,7 +326,7 @@ export function createAppDispatcher({
   // For windowed apps, we await mod.show() directly rather than going
   // through openApp — the registry's openApp deliberately doesn't await
   // mod.show() (many callers don't care), but scripts need deterministic
-  // completion ("App.launch then App.windows" must see the mounted window).
+  // completion ("Apps.launch then Apps.windows" must see the mounted window).
   // For visuals we still go through openApp so mutual exclusion holds.
   async function launch(id: string) {
     const entry = entryOrThrow(registry, id);
@@ -385,15 +392,15 @@ export function createAppDispatcher({
     await hideFn();
   }
 
+  // For a full-screen visual, "visible" is "running": it shows while it
+  // runs (the registry's isAppActive already answers per kind).
   function isVisible(id: string) {
-    const entry = entryOrThrow(registry, id);
-    assertWindowed(entry, id, "isVisible");
+    entryOrThrow(registry, id);
     return registry.isAppActive(id);
   }
 
   function windows(id: string) {
-    const entry = entryOrThrow(registry, id);
-    assertWindowed(entry, id, "windows");
+    entryOrThrow(registry, id);
     return registry.appWindows(id).map(snapshotWindow);
   }
 
@@ -401,9 +408,9 @@ export function createAppDispatcher({
     return windows(id).length;
   }
 
-  // ── Win proxy operations ───────────────────────────────────────────
+  // ── AppWindow proxy operations ───────────────────────────────────────────
   // resolveWinRef walks the app's windows looking for a matching id.
-  // The Wren-side Win caches its ref, so the JS side has to handle
+  // The Wren-side AppWindow caches its ref, so the JS side has to handle
   // "this window has been closed since the ref was minted" gracefully:
   // missing → UNKNOWN_WINDOW; the script can wrap in Fiber.try() to
   // tolerate races.
@@ -450,7 +457,7 @@ export function createAppDispatcher({
     }
   }
 
-  // window.set — property setters on the Win proxy (issue #63). Validation
+  // window.set — property setters on the AppWindow proxy (issue #63). Validation
   // is pure (bun-testable); the bounds clamp goes through the injected
   // wm.clampToViewport (real impl: window-manager's helper) so a script
   // can't strand a window's titlebar off-screen.
@@ -496,7 +503,7 @@ export function createAppDispatcher({
   //     restored + raised BEFORE the verb runs, so the per-app frontmost
   //     targeting every app already uses picks exactly that window. Omitted →
   //     today's frontmost behavior. Intent verbs only — Standard Suite verbs
-  //     are app-level (use the Win proxy's focus/minimize for those).
+  //     are app-level (use the AppWindow proxy's focus/minimize for those).
   async function tell(id: string, verb: string, args: unknown, opts: unknown = null) {
     entryOrThrow(registry, id);
     const o = opts as { timeout?: unknown; window?: unknown } | null | undefined;

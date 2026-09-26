@@ -7,7 +7,7 @@ import type {
 import { recordingEnvironment } from "../../test-environment.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { windowFrameNode } from "../window-frame/frame-node.ts";
-import { effect } from "../../reactive.ts";
+import { effect } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Input } from "./input.ts";
@@ -791,5 +791,93 @@ test("suspended follows minimize, another desktop, and hide — nobody can see t
   root.applyFrameState({ closed: true, visible: false });
   expect(values.at(-1)).toBe(true);
   stop();
+  mounted.dispose();
+});
+
+test("Window routes an exact body size to the frame renderer", () => {
+  const renderer = new RecordingRenderer();
+  const root = new Window({ frame: { name: "body-size-routing" } });
+  const mounted = root.mount(renderer, "desktop");
+  renderer.commands.length = 0;
+  root.setBodySize(600, 400);
+  expect(renderer.commands).toEqual([
+    {
+      type: "window-frame",
+      id: root.frameId(),
+      command: { type: "set-body-size", width: 600, height: 400 },
+    },
+  ]);
+  mounted.dispose();
+});
+
+test("sizeToContent grows the frame by the target's measured shortfall", () => {
+  const renderer = new RecordingRenderer();
+  const root = new Window({ frame: { name: "size-to-content" } });
+  const target = new Box();
+  root.child(target);
+  const mounted = root.mount(renderer, "desktop");
+  renderer.commands.length = 0;
+  // Slide's play window: a 654x394 stage inside a 656x444 frame, asked for
+  // 640x400 — the second measurement reports the fit, so one step is enough.
+  renderer.commandResults.push(
+    { type: "rect", rect: { left: 0, top: 0, right: 654, bottom: 394, width: 654, height: 394 } },
+    {
+      type: "window-frame",
+      result: { type: "frame", frame: { left: 10, top: 20, width: 656, height: 444 } },
+    },
+    { type: "none" },
+    {
+      type: "window-frame",
+      result: { type: "frame", frame: { left: 10, top: 20, width: 642, height: 450 } },
+    },
+    { type: "rect", rect: { left: 0, top: 0, right: 640, bottom: 400, width: 640, height: 400 } },
+  );
+  root.sizeToContent(target, 640, 400);
+  expect(renderer.commands[0]).toEqual({ type: "measure-layout", id: target.id });
+  const geometry = renderer.commands.filter(
+    (command) => command.type === "window-frame" && command.command.type === "set-geometry",
+  );
+  expect(geometry).toEqual([
+    {
+      type: "window-frame",
+      id: root.frameId(),
+      command: { type: "set-geometry", geometry: { width: 642, height: 450 } },
+    },
+  ]);
+  mounted.dispose();
+});
+
+test("sizeToContent issues nothing when the target already measures exactly", () => {
+  const renderer = new RecordingRenderer();
+  const root = new Window({ frame: { name: "size-to-content-fitted" } });
+  const target = new Box();
+  root.child(target);
+  const mounted = root.mount(renderer, "desktop");
+  renderer.commands.length = 0;
+  renderer.commandResults.push(
+    { type: "rect", rect: { left: 0, top: 0, right: 640, bottom: 400, width: 640, height: 400 } },
+    {
+      type: "window-frame",
+      result: { type: "frame", frame: { left: 0, top: 0, width: 642, height: 450 } },
+    },
+  );
+  root.sizeToContent(target, 640, 400);
+  expect(
+    renderer.commands.some(
+      (command) => command.type === "window-frame" && command.command.type === "set-geometry",
+    ),
+  ).toBe(false);
+  mounted.dispose();
+});
+
+test("sizeToContent rejects a non-positive target size before measuring", () => {
+  const renderer = new RecordingRenderer();
+  const root = new Window({ frame: { name: "size-to-content-invalid" } });
+  const target = new Box();
+  root.child(target);
+  const mounted = root.mount(renderer, "desktop");
+  renderer.commands.length = 0;
+  expect(() => root.sizeToContent(target, 0, 400)).toThrow("finite and positive");
+  expect(renderer.commands).toHaveLength(0);
   mounted.dispose();
 });

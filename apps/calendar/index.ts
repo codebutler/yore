@@ -5,9 +5,9 @@
 // orchestration. The store / recurrence / invites / views / tray are the
 // shared .js services (imported here, unchanged).
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { toggleAppVisibility } from "../../sdk/system/apps.ts";
 import { confirmDialog } from "../../sdk/system/dialog.ts";
@@ -26,7 +26,7 @@ import {
 } from "./store.ts";
 import { installRsvpListener, INVITE_KIND, sendInvite } from "./invites.ts";
 import { renderInviteCard } from "./invite-card.ts";
-import { ensureTray } from "./tray.ts";
+import { createCalendarTray } from "./tray.ts";
 import { startOfMonth, startOfDay } from "./util/date.ts";
 import { headerFor, filterByCategories, parseWhen, type ViewName } from "./calendar-model.ts";
 import { buildCalendarView, type CalendarViewHandle } from "./view.ts";
@@ -60,7 +60,7 @@ async function installMailIntegration(): Promise<void> {
 export function create(context: AppFactoryContext) {
   let view: CalendarViewHandle | undefined;
   let currentViewName: ViewName = "month";
-  let focusDate = startOfMonth(now());
+  let focusDate = startOfMonth(new Date(now()));
   const driver: CalendarDriver = createCalendarDriver({
     onPickDay: (date) => {
       focusDate = date;
@@ -72,6 +72,7 @@ export function create(context: AppFactoryContext) {
   let storeUnsub: (() => void) | null = null;
   let storeWired = false;
   let editorCounter = 0;
+  const tray = createCalendarTray({ onClick: () => toggleAppVisibility("calendar") });
 
   const app = toolkitApp(
     context,
@@ -93,7 +94,7 @@ export function create(context: AppFactoryContext) {
         miniMonth: driver.root,
         onSelectView: (name) => switchView(name),
         onToday: () => {
-          focusDate = startOfMonth(now());
+          focusDate = startOfMonth(new Date(now()));
           driver.setBrowsing(focusDate);
           renderCurrentView();
         },
@@ -125,7 +126,7 @@ export function create(context: AppFactoryContext) {
 
   async function show(): Promise<void> {
     await app.show();
-    ensureTray({ onClick: () => toggleAppVisibility("calendar") });
+    tray.ensure();
     wireStoreOnce();
     await loadAll();
     renderCurrentView();
@@ -244,14 +245,16 @@ export function create(context: AppFactoryContext) {
     instanceOriginalStart: number | undefined,
     win: Window,
   ): Promise<void> {
+    // Deleting an event is a question about THIS calendar window — a sheet.
     try {
       if (isRecurring && instanceOriginalStart != null) {
         const choice = await confirmDialog(
           "Delete only this occurrence? OK deletes this one; Cancel will then ask about the entire series.",
-          { title: "Delete event", okLabel: "Only this", cancelLabel: "Cancel" },
+          { parent: win, title: "Delete event", okLabel: "Only this", cancelLabel: "Cancel" },
         );
         if (!choice) {
           const all = await confirmDialog("Delete the ENTIRE series instead?", {
+            parent: win,
             title: "Delete series",
             okLabel: "Delete series",
             cancelLabel: "Cancel",
@@ -338,6 +341,7 @@ export function create(context: AppFactoryContext) {
       /* ignore */
     }
     storeUnsub = null;
+    tray.dispose();
     app.onQuit();
   }
 
@@ -361,7 +365,7 @@ interface NewEventSeed {
 }
 
 function newEventSeed(defaultDate?: Date): NewEventSeed {
-  const base = defaultDate ? startOfDay(defaultDate) : startOfDay(now());
+  const base = defaultDate ? startOfDay(defaultDate) : startOfDay(new Date(now()));
   const start = new Date(base);
   start.setHours(9, 0, 0, 0);
   const end = new Date(start);

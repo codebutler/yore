@@ -1,9 +1,14 @@
 // Retained Span widget (#950).
 
-import { Label } from "./label.ts";
+import { InlineText } from "./inline-text.ts";
+import type { Run } from "../../styled-text.ts";
 
-export class Span extends Label {
-  constructor(text?: string) {
-    super(text, "text-run");
+/**
+ * A run of text inside a line.
+ */
+export class Span extends InlineText {
+  /** Makes a run of text from strings and runs, in order. */
+  constructor(...parts: readonly (string | Run)[]) {
+    super(...parts);
   }
 }

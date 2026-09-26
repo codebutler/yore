@@ -6,7 +6,7 @@ import {
   update as updateTray,
   remove as removeTray,
   has as hasTray,
-} from "../taskbar/tray.ts";
+} from "../../sdk/system/tray.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { statusProp, type TransferRow } from "../../sdk/system/sync/internal/status.ts";
 import { openSyncStatus } from "./sync-status.ts";

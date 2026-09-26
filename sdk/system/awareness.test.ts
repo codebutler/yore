@@ -1,5 +1,9 @@
 import { expect, test, beforeEach, afterEach } from "bun:test";
-import { DOC_TEXT_CAP, minutesUntil, truncateDocText } from "./awareness/internal/awareness-model.ts";
+import {
+  DOC_TEXT_CAP,
+  minutesUntil,
+  truncateDocText,
+} from "./awareness/internal/awareness-model.ts";
 import {
   awarenessProp,
   clearDocumentContext,

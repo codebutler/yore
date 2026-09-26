@@ -1,31 +1,59 @@
-// omnia/content.ts — the web-content rendering seam (issue #438). Owns
-// everything that turns corpus/store data into the reading pane's rendered
-// HTML: the content stylesheet (article/figure/quote/definition-popover/
-// splash rules — previously a chunk of view.ts's OMNIA_CSS, adopted at the
-// whole-app-shadow level), the HtmlView widget that hosts that content inside
-// its OWN nested shadow root, and mapping the HtmlView's delegated click
-// intents back to the view's navigation callbacks. Splash HTML *assembly*
-// (the data side — article counts, the Article of the Day pick) stays in
-// store.ts; this module just wraps it for rendering.
+// omnia/content.ts — the reading pane (issue #438). Articles render as a
+// StyledDocument in a MarkdownView (article-document.ts converts the disc's
+// HTML); the Home splash, which is art rather than an article, stays trusted
+// HTML in an HtmlView with its own small stylesheet. The Images-disc notice
+// is an ordinary toolkit widget the document embeds.
 //
 // Figure/nation-media hydration and dictionary lookup stay value-only in
-// reader-host.ts. HtmlView's private renderer realizes keyed resources,
-// word hit-testing, popover placement, and dismissal.
+// reader-host.ts.
 
 import {
   Box,
+  Button,
   EmptyState,
   HtmlView,
+  Label,
+  MarkdownView,
   signal,
   computed,
-  type HtmlDocumentResource,
+  ch,
+  accentColor,
+  foregroundColor,
+  type DocumentLook,
+  type DocumentResource,
   type ReadSignal,
 } from "../../sdk/gui/toolkit.ts";
-import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
-import { escapeHtml } from "./sections.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import { homeSplashHtml } from "./store.ts";
+import { xrefTitle, type OmniaArticle, type ReaderResource } from "./article-document.ts";
 
 export { homeSplashHtml };
+
+/** The reader's look: the desktop face at the pane's size, a 62-character
+ *  measure, a ruled title. */
+const READER_LOOK: Partial<DocumentLook> = {
+  font: null,
+  size: null,
+  color: null,
+  tracking: null,
+  lineHeight: "normal",
+  textLineHeight: 1.5,
+  maxWidth: null,
+  measure: ch(62),
+  padX: 0,
+  padY: 0,
+  headingFont: null,
+  headingColor: null,
+  headingTracking: null,
+  headingSizes: [22, 21, 18, 16, 14, 13],
+  headingGap: [10, 10],
+  titleRule: true,
+  blockGap: 14,
+  listIndent: 16,
+  itemSpacing: 2,
+  itemLineHeight: 1.4,
+  calloutPad: [10, 14, 10, 30],
+};
 
 // Content-driven styling the fluent methods can't express: the rendered
 // corpus markup (article/figure/quote/definition/ingredients/chronicle),
@@ -38,141 +66,6 @@ const CONTENT_CSS = `
 .omnia-article * {
   -webkit-user-select: text;
   user-select: text;
-}
-.omnia-article h1 {
-  font-size: 22px;
-  margin: 0 0 10px;
-  border-bottom: 1px solid rgb(var(--c-fg) / 0.2);
-  padding-bottom: 6px;
-}
-.omnia-article p {
-  margin: 0 0 10px;
-  line-height: 1.5;
-  max-width: 62ch;
-}
-.omnia-article a[data-xref] {
-  color: rgb(var(--c-accent) / 1);
-  cursor: var(--cursor-pointer);
-  text-decoration: underline;
-  text-decoration-style: dotted;
-}
-.omnia-fig {
-  margin: 0 0 14px;
-  max-width: 62ch;
-  text-align: center;
-}
-.omnia-fig img {
-  max-width: 100%;
-  height: auto;
-  border: 1px solid rgb(var(--c-fg) / 0.25);
-  background: rgb(var(--c-fg) / 0.04);
-}
-.omnia-fig figcaption {
-  margin-top: 4px;
-  font-size: 13px;
-  font-style: italic;
-  color: rgb(var(--c-fg) / 0.7);
-  text-align: center;
-}
-.omnia-fig img[data-yore-resource-state="loading"],
-.omnia-fig img[data-yore-resource-state="hidden"],
-.omnia-fig img[data-yore-resource-state="missing"],
-.omnia-nation-media img[data-yore-resource-state="loading"],
-.omnia-nation-media img[data-yore-resource-state="hidden"],
-.omnia-nation-media img[data-yore-resource-state="missing"] {
-  display: none;
-}
-.omnia-fig:has(img[data-yore-resource-state="missing"])::after {
-  content: "Figure not available on this disc.";
-  display: block;
-  margin-top: 4px;
-  font-size: 12px;
-  font-style: italic;
-  color: rgb(var(--c-fg) / 0.5);
-}
-.omnia-fig-cta {
-  display: none;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: 0 0 14px;
-  padding: 8px 10px;
-  max-width: 62ch;
-  border: 1px solid rgb(var(--c-accent) / 0.4);
-  background: rgb(var(--c-accent) / 0.08);
-}
-.omnia-fig-cta[data-yore-resource-state="ready"],
-.omnia-fig-cta[data-yore-resource-state="loading"],
-.omnia-fig-cta[data-yore-resource-state="missing"] {
-  display: flex;
-}
-.omnia-fig-install-busy,
-.omnia-fig-install-failed,
-.omnia-fig-cta[data-yore-resource-state="loading"] .omnia-fig-install-idle,
-.omnia-fig-cta[data-yore-resource-state="missing"] .omnia-fig-install-idle {
-  display: none;
-}
-.omnia-fig-cta[data-yore-resource-state="loading"] .omnia-fig-install-busy,
-.omnia-fig-cta[data-yore-resource-state="missing"] .omnia-fig-install-failed {
-  display: inline;
-}
-.omnia-fig-cta[data-yore-resource-state="loading"] button,
-.omnia-fig-cta[data-yore-resource-state="missing"] button {
-  pointer-events: none;
-  opacity: 0.6;
-}
-.omnia-fig-cta span {
-  color: rgb(var(--c-fg) / 0.8);
-}
-.omnia-nation-media {
-  float: right;
-  width: 200px;
-  margin: 0 0 12px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.omnia-nation-media img {
-  width: 100%;
-  height: auto;
-  border: 1px solid rgb(var(--c-fg) / 0.25);
-  background: rgb(var(--c-fg) / 0.04);
-}
-.omnia-nation-media .omnia-flag {
-  max-height: 134px;
-  object-fit: contain;
-}
-.omnia-defn {
-  margin: 0 0 12px;
-  line-height: 1.5;
-  max-width: 62ch;
-}
-.omnia-quote {
-  margin: 0 0 8px;
-  line-height: 1.5;
-  max-width: 62ch;
-  font-size: 17px;
-}
-.omnia-source {
-  margin: 0;
-  color: rgb(var(--c-fg) / 0.65);
-  font-style: italic;
-  max-width: 62ch;
-}
-.omnia-ingredients {
-  margin: 0 0 14px;
-  padding: 10px 14px 10px 30px;
-  max-width: 62ch;
-  list-style: square;
-  background: rgb(var(--c-accent) / 0.07);
-  border-left: 3px solid rgb(var(--c-accent) / 0.5);
-}
-.omnia-ingredients li {
-  margin: 2px 0;
-  line-height: 1.4;
-}
-.omnia-chronicle-head {
-  margin: 16px 0 4px;
 }
 .omnia-splash {
   position: relative;
@@ -256,16 +149,7 @@ const CONTENT_CSS = `
 :host([mobile]) .omnia-edition {
   font-size: 44px;
 }
-.omnia-defn-pop-word {
-  font-weight: 700;
-  font-size: 16px;
-  margin-bottom: 4px;
-  color: rgb(var(--c-accent) / 1);
-}
-.omnia-defn-pop-content .omnia-defn {
-  margin: 0;
-  font-size: 14px;
-}`;
+`;
 
 export interface OmniaContentHooks {
   onSection(key: string): void;
@@ -277,34 +161,91 @@ export interface OmniaContentHooks {
 export interface OmniaContent {
   /** Mount this in the reading-pane layout. */
   pane: Box;
-  /** True while the HtmlView (vs. the empty placeholder) is showing. */
+  /** True while an article or the splash (vs. the empty placeholder) shows. */
   shown: ReadSignal<boolean>;
-  /** The rendered-content widget. Value-only hydration stays in reader-host.ts. */
-  webview: HtmlView;
-  /** Render a section entry: title + body HTML, scrolled to the top. */
-  loadEntry(title: string, html: string, resources: readonly HtmlDocumentResource[]): void;
+  /** The article view (links, word double-clicks, resources). */
+  article: MarkdownView;
+  /** Render a section entry: its styled document, scrolled to the top. */
+  loadEntry(article: OmniaArticle): void;
+  /** Resource states changed: figures, maps, the Images-disc notice. */
+  setResources(state: ReadonlyMap<string, ReaderResource>): void;
   /** Render the Home splash. */
   loadHome(html: string): void;
   /** Hide the content, showing the "Select an entry to read." placeholder. */
   showEmpty(): void;
 }
 
-function wrapArticle(inner: string): string {
-  return `<article class="omnia-article">${inner}</article>`;
+/** The image states among the reader's resources (the notice is not one). */
+function images(state: ReadonlyMap<string, ReaderResource>): Map<string, DocumentResource> {
+  const out = new Map<string, DocumentResource>();
+  for (const [key, value] of state)
+    if (value.state !== "ready" || "source" in value) out.set(key, value as DocumentResource);
+  return out;
 }
 
 export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
-  const shown = signal(false);
+  const mode = signal<"empty" | "article" | "home">("empty");
+  const shown = computed(() => mode.get() !== "empty");
 
   const webview = new HtmlView()
     .css(CONTENT_CSS)
     .when(isMobile(), (w) => w.mobileLayout())
-    .bindHidden(computed(() => !shown.get()))
+    .bindHidden(computed(() => mode.get() !== "home"))
     .onIntent(({ name, value }) => {
       if (name === "section") hooks.onSection(value);
       else if (name === "random") hooks.onRandom();
       else if (name === "xref") hooks.onXref(value);
-      else if (name === "install-figures") hooks.onInstallFigures();
+    });
+
+  // The Images-disc notice: hidden until the reader knows the disc is
+  // missing; its button follows the install.
+  const notice = signal<ReaderResource>({ state: "hidden" });
+  const figureCount = signal(0);
+  const install = new Button()
+    .bindText(
+      computed(() =>
+        notice.get().state === "loading"
+          ? "Installing…"
+          : notice.get().state === "missing"
+            ? "Install failed"
+            : "Install figures",
+      ),
+    )
+    .bindDisabled(computed(() => notice.get().state !== "ready"))
+    .onClick(() => hooks.onInstallFigures());
+  const noticeBox = new Box()
+    .flexRow()
+    .wrap()
+    .items("center")
+    .gap(10)
+    .mB(14)
+    .padY(8)
+    .padX(10)
+    // The measure is the notice's text box; padding and border sit outside.
+    .boxContent()
+    .maxW(ch(62))
+    .alignSelf("start")
+    .border(accentColor(0.4))
+    .bg(accentColor(0.08))
+    .bindHidden(computed(() => notice.get().state === "hidden"))
+    .child(
+      new Label().color(foregroundColor(0.8)).bindText(
+        computed(() => {
+          const count = figureCount.get();
+          return `${count} figure${count === 1 ? "" : "s"} available on the Omnia Images disc.`;
+        }),
+      ),
+    )
+    .child(install);
+
+  const article = new MarkdownView()
+    .look(READER_LOOK)
+    .selectable()
+    .bindHidden(computed(() => mode.get() !== "article"))
+    .embed((key) => (key === "figure-notice" ? noticeBox : null))
+    .onLink((href) => {
+      const title = xrefTitle(href);
+      if (title !== null) hooks.onXref(title);
     });
 
   // Matches the real OS empty-state inline recipe pixel-for-pixel; retained
@@ -312,23 +253,36 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
   // inline display declaration.
   const empty = new EmptyState("Select an entry to read.").bindHidden(shown);
 
-  const pane = new Box().relative().scrollY().padY(18).padX(24).child(empty).child(webview);
+  const pane = new Box()
+    .relative()
+    .scrollY()
+    .padY(18)
+    .padX(24)
+    .child(empty)
+    .child(article)
+    .child(webview);
 
   return {
     pane,
     shown,
-    webview,
-    loadEntry(title, html, resources) {
-      webview.loadHtml(wrapArticle(`<h1>${escapeHtml(title)}</h1>${html}`), resources);
-      shown.set(true);
+    article,
+    loadEntry(entry) {
+      figureCount.set(entry.figures.length);
+      notice.set(entry.state.get("figure-notice") ?? { state: "hidden" });
+      article.document(entry.document).resources(images(entry.state));
+      mode.set("article");
       pane.scrollTo(0, 0);
     },
+    setResources(state) {
+      notice.set(state.get("figure-notice") ?? { state: "hidden" });
+      article.resources(images(state));
+    },
     loadHome(html) {
-      webview.loadHtml(wrapArticle(html));
-      shown.set(true);
+      webview.loadHtml(`<article class="omnia-article">${html}</article>`);
+      mode.set("home");
     },
     showEmpty() {
-      shown.set(false);
+      mode.set("empty");
     },
   };
 }

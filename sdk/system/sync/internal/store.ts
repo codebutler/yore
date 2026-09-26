@@ -23,7 +23,7 @@ export interface ShareRecord {
 }
 
 async function ensureLibrary(): Promise<void> {
-  await mkdir("/Home/Library", { icon: "px-library" });
+  await mkdir("/Home/Library", { icon: { base: "px-library" } });
   await mkdir(LIBRARY_ROOT, { icon: appFolderIcon("px-sync") });
   await mkdir(DEFAULT_SYNC_ROOT, { icon: appFolderIcon("px-sync") });
 }

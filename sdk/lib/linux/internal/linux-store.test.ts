@@ -35,7 +35,7 @@ import {
   writeBootSelection,
   type LinuxStoreVfs,
 } from "./linux-store.ts";
-import { packDiskOverlay } from "../../../../apps/machines/disk-overlay.ts";
+import { packDiskOverlay } from "../../emulator/disk-overlay.ts";
 
 /** In-memory VFS fake for linux-store I/O tests. */
 function memVfs(): LinuxStoreVfs {

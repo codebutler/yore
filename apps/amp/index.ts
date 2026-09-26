@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment, isMobile } from "../../sdk/system/environment.ts";
 // index.ts — Amp's DOM-free orchestrator (toolkit). Owns the group="amp" window
 // cluster: a lead player window (compact skinned titlebar) plus the Viz,
 // Playlist, and Sequencer companion panels, all mounted via mountToolkitWindow
@@ -37,15 +37,17 @@ import {
   readFrequencyData,
 } from "../../sdk/platform/audio.ts";
 import { createAudioMedia, type AudioMedia } from "../../sdk/platform/media.ts";
-import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
-import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { list as vfsList, stat as vfsStat } from "../../sdk/system/files.ts";
-import type { VfsEntry } from "../../sdk/system/files/internal/entries.ts";
-import { add as addTray, remove as removeTray, update as updateTray } from "../../shell/taskbar/tray.ts";
+import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
+import {
+  add as addTray,
+  remove as removeTray,
+  update as updateTray,
+} from "../../sdk/system/tray.ts";
 import { openMenu, openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
 import { Icon, type Window, type WindowKeyInfo } from "../../sdk/gui/toolkit.ts";
 import { openApp, toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
-import { setMusic, clearMusic } from "../../sdk/system/awareness/internal/activity.ts";
+import { setMusic, clearMusic } from "../../sdk/system/awareness.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi.ts";
 import { createBackend, type AmpBackend, type AmpMidi } from "./backend.ts";
 import {
@@ -61,6 +63,7 @@ import { createAmpStore } from "./store.ts";
 import { createAmpDriver } from "./amp-window.ts";
 import { buildControlsView, buildPlaylistView, buildSequencerView, buildVizView } from "./view.ts";
 import type { PanelId } from "./store.ts";
+import { openFileDialog } from "../../sdk/system/dialog.ts";
 
 // Default cluster geometry (multiples of the 10px cell grid).
 const PLAYER_W = 360;
@@ -100,7 +103,7 @@ interface AmpOpenEntry {
   path?: string;
 }
 
-function openEntryFromVfs(entry: VfsEntry): AmpOpenEntry {
+function openEntryFromVfs(entry: FileEntry): AmpOpenEntry {
   const text = (key: string): string | undefined => {
     const value = entry[key];
     return typeof value === "string" ? value : undefined;
@@ -888,10 +891,9 @@ export function create() {
   }
 
   async function openFilePicker(): Promise<void> {
-    const path = await pickPath({
+    const path = await openFileDialog({
       title: "Open Music",
-      mode: "file",
-      startPath: "/Home/Music",
+      folder: "/Home/Music",
       okLabel: "Open",
     });
     if (!path) return;

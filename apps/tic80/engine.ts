@@ -34,17 +34,20 @@
 // chrome + boot/reboot driver, also DOM-free) builds that canvas;
 // tic80-worker.ts stays the classic worker that runs the engine + mounts VFSFS.
 
-import { releaseSlot } from "../../sdk/lib/emscripten/internal/emscripten-slot.ts";
+import {
+  releaseSlot,
+  BootCancelledError,
+  createBootGate,
+  type BootAttempt,
+} from "../../sdk/lib/emscripten.ts";
 import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
-import { vfsSyncBacking } from "../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
-import { routeByTopSegment } from "../../sdk/lib/wasm-fs/internal/route-backing.ts";
+import { vfsSyncBacking, routeByTopSegment } from "../../sdk/lib/wasm-fs.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { createPcmStream } from "../../sdk/platform/audio.ts";
 import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
-import { BootCancelledError, createBootGate, type BootAttempt } from "../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
 
 const WORKER_URL = new URL("./tic80-worker.ts", import.meta.url);
 const BASE = new URL("../../", import.meta.url).href;
@@ -145,15 +148,15 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     // Evict each servicer read-cache when its VFS subtree changes under us (a
     // cart added/removed in Filer while playing) so the guest never sees stale
     // bytes; the guest's own writes stay self-consistent through the cache.
+    const ticWatch = vfs.watch(TIC_DIR, (e) => {
+      if (e.path) mainBacking.invalidatePath(e.path);
+    });
+    const libraryWatch = vfs.watch(LIBRARY_DIR, (e) => {
+      if (e.path) localBacking.invalidatePath(e.path);
+    });
     cleanups.push(
-      vfs.subscribe(TIC_DIR, (e) => {
-        if (e.path) mainBacking.invalidatePath(e.path);
-      }),
-    );
-    cleanups.push(
-      vfs.subscribe(LIBRARY_DIR, (e) => {
-        if (e.path) localBacking.invalidatePath(e.path);
-      }),
+      () => ticWatch.cancel(),
+      () => libraryWatch.cancel(),
     );
 
     worker.onmessage = (e: MessageEvent) => {

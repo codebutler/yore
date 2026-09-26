@@ -22,13 +22,13 @@ import {
   viewportWidth,
   type CanvasPrimitive,
 } from "../../sdk/gui/toolkit.ts";
-import { signal, computed, effect } from "../../sdk/gui/reactive.ts";
+import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { buildMonthGrid } from "./month-grid.ts";
 import { now } from "../../sdk/std/time.ts";
-import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 
 const MONTHS = [
   "January",
@@ -131,8 +131,8 @@ export interface ClockView {
 
 function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void } {
   const mobile = isMobile();
-  const time = signal(now());
-  const boot = now();
+  const time = signal(new Date(now()));
+  const boot = new Date(now());
   const viewYear = signal(boot.getFullYear());
   const viewMonth = signal(boot.getMonth()); // 0-11
 
@@ -173,15 +173,15 @@ function clockView(cx: ViewCx): { root: Window; resync(): void; stopTick(): void
   }
   effect(() => {
     if (cx.window.visible.get()) {
-      time.set(now());
-      if (timer === undefined) timer = setInterval(() => time.set(now()), 1000);
+      time.set(new Date(now()));
+      if (timer === undefined) timer = setInterval(() => time.set(new Date(now())), 1000);
     } else {
       stopTick();
     }
   });
 
   function resync(): void {
-    const d = now();
+    const d = new Date(now());
     time.set(d);
     viewYear.set(d.getFullYear());
     viewMonth.set(d.getMonth());

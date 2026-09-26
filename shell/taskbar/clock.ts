@@ -8,7 +8,7 @@
 import { now } from "../../sdk/std/time.ts";
 import { toggleAppVisibility } from "../../sdk/system/apps.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
-import { computed, signal } from "../../sdk/gui/reactive.ts";
+import { computed, signal } from "../../sdk/std/signal.ts";
 import { Box, Span, accentColor as accent, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
 import { isPageHidden, onVisibilityChange } from "../../sdk/platform/lifecycle.ts";
 import { mediaConditionMatches, onMediaConditionChange } from "../../sdk/platform/preferences.ts";
@@ -70,7 +70,7 @@ export function createClock(): Box {
 
   let timer: ReturnType<typeof setInterval> | null = null;
   const tick = () => {
-    const d = now();
+    const d = new Date(now());
     time.text(fmtTime(d));
     date.text(fmtDate(d));
   };

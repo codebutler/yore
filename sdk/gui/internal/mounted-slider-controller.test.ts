@@ -237,6 +237,13 @@ describe("MountedSliderController", () => {
 
     hooks.semantic = { id, value: "4", min: 0, max: 10, step: 2 };
     expect(controller.valueForKey("PageDown")).toBe(2);
+    // A declared page step wins over the tenth-of-range default.
+    hooks.semantic = { id, value: "4", min: 0, max: 100, step: 1 };
+    const control = hooks.control;
+    hooks.control = () => ({ ...control(), pageStep: 25 });
+    expect(controller.valueForKey("PageUp")).toBe(29);
+    expect(controller.valueForKey("PageDown")).toBe(0);
+    hooks.control = control;
     hooks.semantic = { id, value: "1e+308", min: 0, max: 1.7e308, step: 1e308 };
     expect(controller.valueForKey("ArrowRight")).toBe(1e308);
   });

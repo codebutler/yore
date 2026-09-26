@@ -3,8 +3,8 @@
 // the tts prefs so reopening reflects changes made elsewhere (e.g. the voice
 // picked from Text's Voice submenu); onHide stops any test utterance.
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildSpeechView, type SpeechView } from "./view.ts";
 
 export function create(context: AppFactoryContext) {

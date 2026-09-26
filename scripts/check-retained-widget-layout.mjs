@@ -6,6 +6,7 @@ import ts from "typescript-api";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { isProgramPath } from "./program-roots.mjs";
 
 const root = process.cwd();
 const widgetsPath = join(root, "sdk", "gui", "internal", "widgets");
@@ -45,7 +46,7 @@ const toolkit = parse(toolkitPath);
 const legacyToolkitClasses = toolkit.statements.filter(
   (statement) => ts.isClassDeclaration(statement) && isExported(statement),
 ).length;
-const tracked = spawnSync("git", ["ls-files", "-z", "js", "sdk"], {
+const tracked = spawnSync("git", ["ls-files", "-z", "sdk", "shell", "apps"], {
   cwd: root,
   encoding: "utf8",
 });
@@ -77,8 +78,8 @@ if (tracked.status !== 0) {
         ts.isCallExpression(node) &&
         ts.isPropertyAccessExpression(node.expression) &&
         node.expression.name.text === "mountWidgetRoot" &&
-        path.startsWith("js/") &&
-        !path.endsWith("/gui-app.ts")
+        isProgramPath(path) &&
+        !path.endsWith("/toolkit-app.ts")
       ) {
         findings.push(`${path}: compose semantic widgets with child(), not a mount bridge`);
       }

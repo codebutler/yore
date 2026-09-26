@@ -32,6 +32,10 @@ export interface KeySample {
   readonly inText: boolean;
   /** Whether the transition landed on a renderer-owned local control. */
   readonly inLocalControl?: boolean;
+  /** Whether it landed in a MULTI-LINE text control (a textarea, a code or
+   *  rich-text editor), where Enter types a new line rather than accepting
+   *  the surrounding dialog. */
+  readonly inMultilineText?: boolean;
   readonly composing: boolean;
   preventDefault(): void;
   /** Stop lower semantic/native routing without suppressing the browser default. */
@@ -51,6 +55,18 @@ function targetInText(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.isContentEditable;
 }
 
+/** A textarea or a contentEditable host (CodeMirror, the rich-text editor):
+ *  somewhere Enter inserts a line. */
+export function eventInMultilineText(event: Event): boolean {
+  return targetInMultilineText(event.composedPath()[0] ?? event.target);
+}
+
+function targetInMultilineText(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.tagName === "TEXTAREA") return true;
+  return target instanceof HTMLElement && target.isContentEditable;
+}
+
 /** Resolve browser target context from the one path captured for initial routing. */
 export function keyContextFromPath(
   event: KeyboardEvent,
@@ -58,6 +74,7 @@ export function keyContextFromPath(
 ): KeyInputContext {
   return Object.freeze({
     inText: targetInText(path[0] ?? event.target),
+    inMultilineText: targetInMultilineText(path[0] ?? event.target),
     inLocalControl: path.some(
       (node) => node instanceof Element && node.hasAttribute("data-yore-local-keys"),
     ),

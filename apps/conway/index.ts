@@ -4,9 +4,8 @@
 // the playfield when dragged. The simulation wraps torus-style at the
 // viewport edges. Press Escape to stop.
 //
-import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { registerLayer, type GridDrawState, fillObstacleMask } from "../../sdk/system/wallpaper.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
-import { fillObstacleMask } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
 import { rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const STEP_MS = 110; // ~9 generations/sec

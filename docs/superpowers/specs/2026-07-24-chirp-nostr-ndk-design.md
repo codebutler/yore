@@ -38,7 +38,7 @@ identities, and mesh-feed events are wiped or ignored. Volume is irrelevant.
 9. **Chirp UI stays toolkit.** NDK React/Svelte packages are not used.
 10. **Do not share WebSocket pools with Trystero.** Parallel relay connections
     are fine; neither library offers a clean shared-socket API.
-11. **Nostr is a system service (`sdk/system/nostr/internal/`), not Chirp-private.** NDK,
+11. **Nostr is a system service (`js/nostr/`), not Chirp-private.** NDK,
     signer, Blossom upload/download, media proxy helpers, and upload audit
     live there. Chirp / Beacon / Mail / Calendar consume it. A     dedicated **Settings → P2P** app (`settings-p2p`) owns buried prefs: npub
     display, relay/outbox hints, Blossom server list, **upload audit log +
@@ -82,7 +82,7 @@ Chirp would otherwise rebuild on `nostr-tools`.
 └───────────────────────┬──────────────────────────────┘
                         │
 ┌───────────────────────▼──────────────────────────────┐
-│  sdk/system/nostr/internal/  — SYSTEM SERVICE                         │
+│  js/nostr/  — SYSTEM SERVICE                         │
 │  ensureNostr() → NDK singleton + signer              │
 │  blossom.ts   → upload / delete / server list        │
 │  audit.ts     → local upload audit log (IDB)         │
@@ -114,8 +114,8 @@ singletons force cross-app imports (forbidden) or duplicate pools. Hoist once.
 audit today, and is the home for future **Trystero** mesh prefs — one P2P
 control panel, not a Nostr-only silo. Audit log must not clutter Chirp’s UI.
 
-- **Chirp:** `apps/chirp/` + `js/chirp/` façade that calls `sdk/system/nostr/internal/` only.
-- **Settings:** `apps/settings-p2p/` — category `setting`, like
+- **Chirp:** `apps/chirp/` + `js/chirp/` façade that calls `js/nostr/` only.
+- **Settings:** `js/apps/settings-p2p/` — category `setting`, like
   `settings-network` / `settings-sharing`.
 - **Lazy:** `ensureNostr()` on first consumer (Chirp open or settings open) —
   not at desktop boot.
@@ -200,7 +200,7 @@ imports only. COEP-safe same-origin workers/wasm.
 
 ### 4.3 NDK singleton lifecycle
 
-- `sdk/system/nostr/internal/`: `ensureNostr()` constructs NDK + `NDKPrivateKeySigner` from
+- `js/nostr/`: `ensureNostr()` constructs NDK + `NDKPrivateKeySigner` from
   identity; Chirp (and later apps) call it.
 - **Outbox model on** (NIP-65). Read/write relays come from kind **10002**
   when known; otherwise NDK’s normal bootstrap/`explicitRelayUrls` defaults —
@@ -452,7 +452,7 @@ migration is per-app.
 
 - Same shape as Chirp (signed feed + backfill). Natural second NDK client
   (long-form/Markdown kind 1 or NIP-23 later).
-- Out of Chirp v1 phases; reuse `sdk/system/nostr/internal/`.
+- Out of Chirp v1 phases; reuse `js/nostr/`.
 
 ### 8.4 Mail
 
@@ -475,7 +475,7 @@ migration is per-app.
 | Reminders / views | Local app |
 
 **Plan:** keep VFS as source of truth. Optional later: “Publish event” /
-invite via NIP-52 when Mail moves or via `sdk/system/nostr/internal/`. Do **not** claim full
+invite via NIP-52 when Mail moves or via `js/nostr/`. Do **not** claim full
 Calendar→Nostr parity in this epic.
 
 ### 8.6 Cards (contacts)
@@ -541,7 +541,7 @@ ambiguous Message action.
 
 ### 9.6 Load & main thread
 
-- Vendor NDK lazy with Chirp (`sdk/system/nostr/internal` / Chirp start), **not** on desktop boot.
+- Vendor NDK lazy with Chirp (`js/nostr` / Chirp start), **not** on desktop boot.
 - Toy volume: verify-on-main-thread is OK; if Following floods the UI, bound
   subscription limits / window older events before inventing a worker.
 
@@ -553,7 +553,7 @@ system-modal storms.
 
 ### 9.8 CI without public relays
 
-`?mocknostr=1` (or a façade test double behind `sdk/system/nostr/internal`) injects events and
+`?mocknostr=1` (or a façade test double behind `js/nostr`) injects events and
 accepts publishes in-memory so Playwright/CI do not depend on Damus/nos.lol.
 PR-preview may additionally smoke a real relay.
 
@@ -605,11 +605,11 @@ PR-preview may additionally smoke a real relay.
 - Mail drops secondary key store.
 - Trystero apps smoke on new sigs (**Buzz realtime unchanged**).
 
-### Phase 1 — Vendor NDK + `sdk/system/nostr/internal/` + settings-p2p
+### Phase 1 — Vendor NDK + `js/nostr/` + settings-p2p
 - `vendor/ndk/` (core + cache + **messages**); Blossom client helpers.
-- `sdk/system/nostr/internal/`: `ensureNostr()`, blossom upload/delete, **audit log IDB**,
+- `js/nostr/`: `ensureNostr()`, blossom upload/delete, **audit log IDB**,
   media-url helpers, `?mocknostr=1`.
-- `apps/settings-p2p/`: npub, Blossom servers, **Uploads audit + Delete**.
+- `js/apps/settings-p2p/`: npub, Blossom servers, **Uploads audit + Delete**.
 - Register in app-registry; lazy from Settings / first Chirp open.
 - Unit tests for audit + mock; optional PR-preview network smoke.
 
@@ -673,7 +673,7 @@ PR-preview may additionally smoke a real relay.
 | 5 | Zaps | **Not supported** (later) |
 | 6 | Mute publish | **On by default** (NIP-51) |
 | 7 | Suggested follows | **UI + empty in-repo list**; Eric fills npub later; empty-state CTA |
-| 9 | Nostr ownership | **`sdk/system/nostr/internal/` system service** + **`settings-p2p`** (P2P settings; audit log + delete, prefs); Chirp is a consumer |
+| 9 | Nostr ownership | **`js/nostr/` system service** + **`settings-p2p`** (P2P settings; audit log + delete, prefs); Chirp is a consumer |
 
 ---
 

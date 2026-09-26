@@ -9,7 +9,7 @@
 // time/state readout are all driven by store signals — no imperative UI poking.
 
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { computed } from "../../sdk/gui/reactive.ts";
+import { computed } from "../../sdk/std/signal.ts";
 import {
   Box,
   Label,
@@ -84,7 +84,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .child(stateIcon("stopped", "stop"));
   const timeTot = new Label()
     .bindText(store.timeTot)
-    .mono()
+    .uiFont()
     .size(12)
     .color(fg(0.55))
     .letterSpacing(0.05);

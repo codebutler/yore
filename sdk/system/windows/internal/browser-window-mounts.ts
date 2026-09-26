@@ -1,3 +1,4 @@
+import { planInitialWindowSize } from "./window-size-plan.ts";
 // mountWindow(manifest) — creates a <yore-window> from JS and inserts it into
 // the desktop. Replaces the per-app <yore-window> blocks that used to live
 // in index.html: apps now own their own markup top-to-bottom.
@@ -264,6 +265,11 @@ export interface BrowserWindowMountDependencies {
 }
 
 export interface BrowserWindowMounts {
+  mountExistingWindow(
+    appWindow: SemanticWindow,
+    manifest: WindowManifest,
+    processScope: AppProcessScope | null,
+  ): Promise<SemanticWindow>;
   mountWindow(
     manifest: WindowManifest,
     processScope: AppProcessScope | null,
@@ -467,6 +473,8 @@ export function createBrowserWindowMounts(
   );
   const mounts: BrowserWindowMounts = {
     mountWindow: (manifest, processScope) => mountWindow(state, manifest, processScope),
+    mountExistingWindow: (appWindow, manifest, processScope) =>
+      state.normalMounts!.mountWindow(manifest, processScope, appWindow),
     getInstanceWindow: (appId, instanceKey) => getInstanceWindow(state, appId, instanceKey),
     getSingletonWindow: (appId) => getSingletonWindow(state, appId),
     clearInstanceCache: (appId, instanceKey) => clearInstanceCache(state, appId, instanceKey),
@@ -513,7 +521,7 @@ async function mountBrowserNormalWindow(state: BrowserWindowMountState, appWindo
   const environment = state.dependencies.environment;
   const renderer = new DomWidgetRenderer(
     undefined,
-    "direct",
+    "broker",
     environment.services.preferences,
     state.dependencies.loadCanvasKit,
   );
@@ -548,13 +556,12 @@ async function completeBrowserNormalWindow(
   const { frame } = record;
   const pKey = request.geometryKey;
 
-  const snapSize = request.aspectBody || request.exactInitialSize ? (v: number) => v : snap;
-  if (request.width != null || request.height != null) {
-    frame.setFrame({
-      ...(request.width != null ? { width: snapSize(request.width) } : {}),
-      ...(request.height != null ? { height: snapSize(request.height) } : {}),
-    });
-  }
+  const sizePlan = planInitialWindowSize(
+    { ...request, aspectBody: request.aspectBody ? "exact" : undefined },
+    snap,
+  );
+  if (sizePlan.frame) frame.setFrame(sizePlan.frame);
+  let restoredSize = false;
   if (pKey && !mobile) {
     const saved = state.dependencies.geometry.load(pKey);
     if (saved) {
@@ -566,9 +573,28 @@ async function completeBrowserNormalWindow(
         if (Number.isFinite(saved.height)) geom.height = saved.height;
       }
       frame.setFrame(geom);
+      restoredSize = geom.width !== undefined || geom.height !== undefined;
     }
   }
-  if (request.width == null && request.height == null && !mobile && !request.noResize) {
+  if (sizePlan.content && !restoredSize) {
+    const content = sizePlan.content;
+    const apply = () => {
+      if (!state.disposed && appWindow.lifecycle === "mounted" && !isMobile())
+        appWindow.setBodySize(content.width, content.height);
+    };
+    const size = frame.offsetSize();
+    if (size.width > 0 && size.height > 0) apply();
+    else {
+      const stop = frame.observeSize((width, height) => {
+        if (width && height) {
+          stop();
+          apply();
+        }
+      });
+      appWindow.own(stop);
+    }
+  }
+  if (sizePlan.defaultFallback && !mobile && !request.noResize) {
     queueMicrotask(() => {
       if (state.normalRecords.get(appWindow) !== record || !frame.isConnected()) return;
       const authored = appWindow.authoredGeometry();
@@ -700,6 +726,7 @@ async function doMountSpecialWindow(
         // bridges into sdk/system/documents.js so the menu can resolve the
         // current VFS path from win.dataset.instanceKey.
         document: !!manifest.document,
+        titleMenu: manifest.titleMenu,
         documentIcon: manifest.document ? manifest.document.fileIcon : undefined,
         // Mobile chrome mode is a program preference INJECTED into the frame
         // (#874 W2 — the frame no longer reads `html.mobile` itself).
@@ -726,7 +753,7 @@ async function doMountSpecialWindow(
     const environment = state.dependencies.environment;
     const renderer = new rendererModule.DomWidgetRenderer(
       undefined,
-      "direct",
+      "broker",
       environment.services.preferences,
       state.dependencies.loadCanvasKit,
     );
@@ -775,13 +802,12 @@ async function doMountSpecialWindow(
     // must stay an integer multiple of a fixed frame (TIC-80's 256×144),
     // and grid-rounding the height would reintroduce letterbox slivers.
     // The resize handler preserves the ratio from then on.
-    const snapSize = manifest.aspectBody || manifest.exactInitialSize ? (v: number) => v : snap;
-    if (manifest.width != null || manifest.height != null) {
-      frame.setFrame({
-        ...(manifest.width != null ? { width: snapSize(manifest.width) } : {}),
-        ...(manifest.height != null ? { height: snapSize(manifest.height) } : {}),
-      });
-    }
+    const sizePlan = planInitialWindowSize(
+      { ...manifest, aspectBody: manifest.aspectBody ? "exact" : undefined },
+      snap,
+    );
+    if (sizePlan.frame) frame.setFrame(sizePlan.frame);
+    let restoredSize = false;
     // Restore persisted geometry before the cascade/center fallback so the
     // empty-frame guard below sees the saved position and skips its
     // default placement. Size restore is gated on a resizable window —
@@ -799,9 +825,28 @@ async function doMountSpecialWindow(
           if (Number.isFinite(saved.height)) geom.height = saved.height;
         }
         frame.setFrame(geom);
+        restoredSize = geom.width !== undefined || geom.height !== undefined;
       }
     }
-    if (manifest.width == null && manifest.height == null && !isMobile() && !manifest.noResize) {
+    if (sizePlan.content && !restoredSize) {
+      const content = sizePlan.content;
+      const apply = () => {
+        if (!state.disposed && appWindow.lifecycle === "mounted" && !isMobile())
+          appWindow.setBodySize(content.width, content.height);
+      };
+      const size = frame.offsetSize();
+      if (size.width > 0 && size.height > 0) apply();
+      else {
+        const stop = frame.observeSize((width, height) => {
+          if (width && height) {
+            stop();
+            apply();
+          }
+        });
+        appWindow.own(stop);
+      }
+    }
+    if (sizePlan.defaultFallback && !isMobile() && !manifest.noResize) {
       queueMicrotask(() => {
         const f = appWindow.authoredGeometry();
         if (f.width === null && f.height === null) {

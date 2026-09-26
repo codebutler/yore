@@ -18,7 +18,15 @@ import { fileURLToPath } from "node:url";
 
 const repository = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const childPath = resolve(repository, "scripts/native/native-sqlite-user-fs-child.mjs");
-const backendPath = resolve(repository, "sdk", "system", "files", "internal", "backends", "native-sqlite-user-fs.ts");
+const backendPath = resolve(
+  repository,
+  "sdk",
+  "system",
+  "files",
+  "internal",
+  "backends",
+  "native-sqlite-user-fs.ts",
+);
 const bunPath = "/opt/homebrew/bin/bun";
 const scenarioLifetimeMilliseconds = 10_000;
 const activeSessions = new Set();

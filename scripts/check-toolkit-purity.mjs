@@ -23,7 +23,8 @@ function tsFiles(dir) {
 }
 
 const offenders = [];
-for (const file of tsFiles(APPS_DIR)) {
+// The Wrench runtime is app code shared by Wrench and its made apps.
+for (const file of [...tsFiles(APPS_DIR), ...tsFiles(join(ROOT, "sdk", "wren", "runtime"))]) {
   const src = readFileSync(file, "utf8");
   const lines = src.split("\n");
   for (let i = 0; i < lines.length; i++) {

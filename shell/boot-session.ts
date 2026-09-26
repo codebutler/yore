@@ -15,7 +15,8 @@
 // apps).
 
 import { isMobile } from "../sdk/system/environment/internal/mobile.ts";
-import { loadOrCreate, setScreenName, current } from "../sdk/system/identity.ts";
+import { setScreenName } from "../sdk/system/identity.ts";
+import { loadOrCreate, current } from "../sdk/system/identity/internal/keys.ts";
 import { pushHandler } from "../sdk/system/keyboard.ts";
 
 import { autogenScreenName } from "../sdk/system/identity/internal/screen-names.ts";
@@ -31,8 +32,12 @@ import {
   dismissBootCurtain,
   mountBootCurtain as mountBootCurtainSurface,
   mountEnteringBootCurtain,
+  setBootCurtainReadout,
   type BootCurtain,
 } from "../sdk/platform/renderer/boot-curtain.ts";
+import { bootFloorRemaining, phaseFraction, phaseLabel, type BootPhaseId } from "./boot-readout.ts";
+import { cyberFx } from "../sdk/system/appearance/internal/window-effects.ts";
+import { prefersReducedMotion } from "../sdk/platform/preferences.ts";
 import {
   readLocalStorage,
   readSessionStorage,
@@ -41,7 +46,7 @@ import {
   writeLocalStorage,
   writeSessionStorage,
 } from "../sdk/platform/storage.ts";
-import { reloadPage } from "../sdk/platform/lifecycle.ts";
+import { isAutomatedBrowser, reloadPage } from "../sdk/platform/lifecycle.ts";
 import { scheduleFrame } from "../sdk/platform/scheduling.ts";
 
 // Boot panels render their body (login form / warning) as sdk/gui toolkit
@@ -69,6 +74,12 @@ const MOBILE_WARN_KEY = "yore.boot.mobileWarningDismissed";
 const LOGGED_OUT_KEY = "yore.session.loggedOut";
 
 let bootCurtain: BootCurtain | null = null;
+// Cyber FX loading readout on the boot curtain. The legibility floor's clock
+// starts at the first reportBootPhase (startSession), not at curtain mount:
+// on first boot the curtain waits behind the Log On panel, and that wait must
+// not count toward the floor.
+let readoutActive = false;
+let readoutShownAt: number | null = null;
 
 function isLoggedOut() {
   return readSessionStorage(LOGGED_OUT_KEY) === "1";
@@ -82,7 +93,19 @@ function clearLoggedOut() {
 // the bootstrap so the desktop builds behind it with no flash.
 export function mountBootCurtain() {
   bootCurtain = mountBootCurtainSurface();
+  if (cyberFx()) {
+    readoutActive = true;
+    setBootCurtainReadout(bootCurtain, { label: "STANDING BY", fraction: 0 });
+  }
   return bootCurtain;
+}
+
+// Advance the boot readout to a startSession phase. No-op unless the readout
+// is up (Cyber FX on at boot).
+export function reportBootPhase(id: BootPhaseId): void {
+  if (!bootCurtain || !readoutActive) return;
+  readoutShownAt ??= performance.now();
+  setBootCurtainReadout(bootCurtain, { label: phaseLabel(id), fraction: phaseFraction(id) });
 }
 
 function makeCurtain() {
@@ -195,7 +218,7 @@ export function showLogin({
         .flexNone()
         .color(rgb(255, 255, 255));
       const brandName = new Box().size(22).lineHeight(1.15).weight(700).text("YoreOS");
-      const brandSub = new Box().size(13).mT(2).opacity(0.85).text("Built on Web Technology");
+      const brandSub = new Box().size(13).mT(2).opacity(0.85).text("SloperatingSystem");
       const brand = new Box()
         .color(rgb(255, 255, 255))
         .textShadow(rgb(0, 0, 0, 0.35), 1, 1)
@@ -382,6 +405,9 @@ export function showLogOffDialog() {
       label: "Factory reset…",
       desc: "Erase all data and restore this system to first-run defaults.",
       run: async () => {
+        // Screen modal by design: this is a system-level question (erase the whole
+        // computer) raised from the log-on panel, with no application window it
+        // could belong to.
         const ok = await confirmDialog(
           "This permanently erases your identity and ALL local data — every " +
             "document, app setting, and saved file. This cannot be undone.\n\n" +
@@ -578,8 +604,20 @@ export async function runBootSession() {
 }
 
 // Lift the boot curtain to reveal the now-fully-built desktop. Called by
-// main.js after the system is brought up post-login.
-export function revealDesktop() {
+// main.js after the system is brought up post-login. With the readout up, it
+// first holds the curtain until the readout has been legible for its floor
+// (skipped under automation and reduced motion).
+export async function revealDesktop(): Promise<void> {
+  if (readoutShownAt !== null) {
+    const wait = bootFloorRemaining(
+      readoutShownAt,
+      performance.now(),
+      isAutomatedBrowser() || prefersReducedMotion(),
+    );
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    readoutShownAt = null;
+  }
+  readoutActive = false;
   if (bootCurtain) {
     dismissBootCurtain(bootCurtain);
     bootCurtain = null;

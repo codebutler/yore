@@ -5,7 +5,7 @@
 
 import { recordUpload, type UploadAuditRow } from "./audit.ts";
 import { isMockNostrEnabled } from "./mock.ts";
-import { bytesToHex } from "../../identity.ts";
+import { bytesToHex } from "../../../std/hex.ts";
 
 export interface LocalUploadResult {
   sha256: string;

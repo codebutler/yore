@@ -25,7 +25,7 @@ import {
   foregroundColor as fg,
   type RichTextRange,
 } from "../../sdk/gui/toolkit.ts";
-import { signal, type Signal } from "../../sdk/gui/reactive.ts";
+import { signal, type Signal } from "../../sdk/std/signal.ts";
 import type { PageEntry } from "./driver.ts";
 
 interface FindState {
@@ -216,7 +216,7 @@ function replaceOne(entry: PageEntry, state: FindState): void {
   if (!range || !surface) return;
   surface.clearHighlights();
   surface.replaceRange(range, state.replace.getValue());
-  entry.scheduleSaveOnFind?.();
+  entry.scheduleSaveOnFind?.("Replace");
   // Re-run the search to refresh indexes — simpler than splice-and-shift, and
   // the replacement could itself contain the needle.
   runSearch(entry, state);
@@ -234,6 +234,6 @@ function replaceAll(entry: PageEntry, state: FindState): void {
   state.matches = [];
   state.activeIdx = -1;
   updateCount(state);
-  entry.scheduleSaveOnFind?.();
+  entry.scheduleSaveOnFind?.("Replace All");
   runSearch(entry, state);
 }

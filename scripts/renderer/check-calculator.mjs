@@ -2,8 +2,7 @@
 import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
+import { renderCalculatorScenario } from "../render-calc.mjs";
 
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 2 || args[0] !== "--out"))
@@ -17,24 +16,15 @@ for (const theme of ["light", "dark"])
   for (const scale of [1, 2])
     for (const scenario of ["arithmetic", "keyboard", "operations", "frame"]) {
       const name = `${theme}-${scale}-${scenario}`;
-      const run = spawnSync(
-        process.execPath,
-        [
-          fileURLToPath(new URL("../render-calc.mjs", import.meta.url)),
-          "--out",
-          join(out, name),
-          "--theme",
-          theme,
-          "--scale",
-          String(scale),
-          "--scenario",
-          scenario,
-        ],
-        { encoding: "utf8" },
-      );
-      if (run.error) throw run.error;
-      if (run.status !== 0) throw new Error(`${name} failed: ${run.stderr}\n${run.stdout}`);
-      results.push({ name, ...JSON.parse(run.stdout) });
+      // In-process, so the sixteen scenarios share one CanvasKit compile
+      // instead of sixteen cold `bun` processes.
+      const summary = await renderCalculatorScenario({
+        out: join(out, name),
+        theme,
+        scale,
+        scenario,
+      });
+      results.push({ name, ...summary });
     }
 await writeFile(join(out, "results.json"), JSON.stringify(results, null, 2) + "\n");
 await writeFile(

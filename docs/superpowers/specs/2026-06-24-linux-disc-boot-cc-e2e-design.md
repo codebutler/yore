@@ -11,7 +11,7 @@ installer (`ensurePackageBytes("linux-base")`) and boot it over virtio-blk, with
 the compiler installed on demand in-guest (`nix-env -iA guest-cc`). Every piece
 is verified **individually** — nix-wasm's `devtools-e2e` proved `cc→42` against
 the identical cache+squashfs, `curl` verified R2 serving/headers,
-`sdk/system/packages.test.js` unit-tests `ensurePackageBytes`/`installCore`, and
+`sdk/system/packages.test.ts` unit-tests `ensurePackageBytes`/`installCore`, and
 Omnia/sample prove the disc system. But **no test drives the full pc-browser
 path end to end**: app launch → Setup wizard → squashfs install → guest boot from
 squashfs → `cc` in-guest. A future engine re-sync or registry bump could silently
@@ -147,8 +147,8 @@ and asserts against deterministic sentinel markers it writes around each step.
 - Wizard-driving clicks (Install → Finish): `scripts/linux-demo/gyore-wayland-render.mjs`.
 - Same-origin fixture + route/fetch-counting + `vfs.stat` persistence assertions:
   `scripts/e2e/disc-install.mjs`.
-- Console API shape: `openConsole()` in `sdk/lib/linux.js`.
-- Registry entry / R2 URL: `getPackage("linux-base")` in `sdk/system/packages/internal/registry.js`.
+- Console API shape: `openConsole()` in `sdk/lib/linux.ts`.
+- Registry entry / R2 URL: `getPackage("linux-base")` in `sdk/system/packages/internal/registry.ts`.
 
 ## Open questions for implementation
 

@@ -45,7 +45,7 @@ async function openArchiver(path?: string): Promise<unknown> {
       height: 480,
     },
     (window) => {
-      const s = createArchiverStore();
+      const s = createArchiverStore(window);
       s.setOnTitle((name: string) => window.title(name));
       const view = buildArchiverView(window, s);
       return { store: s, view };

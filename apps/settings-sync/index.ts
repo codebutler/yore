@@ -1,5 +1,5 @@
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildSyncView, type SyncView } from "./view.ts";
 import { joinFromUrl } from "../../sdk/system/sync.ts";
 

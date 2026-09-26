@@ -12,6 +12,7 @@ import type {
   WidgetKind,
   WindowFramePaperAppearance,
 } from "./types.ts";
+import type { CanvasPixels } from "./canvas-values-contract.ts";
 export type { WindowFramePaperAppearance, WindowFramePaperPalette } from "./types.ts";
 
 export type WindowFrameDispose = () => void;
@@ -140,6 +141,9 @@ export interface WindowFrameOptions {
 
   readonly document?: boolean;
   readonly documentIcon?: string;
+  /** The title opens a menu that is not the document menu. Paints the same
+   *  disclosure chevron. Set at mount: the title pill is built once. */
+  readonly titleMenu?: boolean;
   readonly paper?: boolean;
   readonly mobile?: boolean;
 
@@ -286,6 +290,8 @@ export interface WindowFrameAppearance {
   readonly mobileClusterSeparator?: "subtle" | "strong" | null;
   readonly icon?: string | null;
   readonly iconImage?: string | null;
+  /** The window's own icon as pixels (a guest program's), shown where `iconImage` would be. */
+  readonly iconPixels?: CanvasPixels | null;
   readonly taskLabel?: string | null;
 }
 
@@ -367,6 +373,9 @@ export interface WindowFrameContextSample {
 
 export interface WindowFrameKeyInfo {
   readonly key: string;
+  /** The physical key (`KeyF`), for a chord whose `key` a modifier changes
+   *  (⌥⇧F types "Ï" on a Mac). */
+  readonly code?: string;
   readonly ctrl: boolean;
   readonly meta: boolean;
   readonly alt: boolean;

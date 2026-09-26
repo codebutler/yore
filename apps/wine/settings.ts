@@ -12,11 +12,7 @@
 //
 // Persisted as a user preference through the platform storage capability.
 
-import {
-  readLocalStorage,
-  removeLocalStorage,
-  writeLocalStorage,
-} from "../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 export type WineDecorations = "managed" | "native";
 
@@ -41,39 +37,24 @@ export function wineCursorDebug(): boolean {
   return readLocalStorage("yore.wine.cursorDebug") === "1";
 }
 
+// localStorage["yore.wine.userTrace"] = "1" (or a category mask) → narrate a
+// press from the renderer's routing decision ([wine-input] lines: which
+// window, which branch, which hit code) through USER inside the engine
+// ([user-trace] lines: non-client presses, system commands and icons set = 1,
+// menus = 2, every window-icon lookup = 4, a canary on the class-slot table
+// past the paint scratch ring = 8).
+// For "I clicked it and nothing happened": the two halves meet where the
+// renderer hands the press to WAT.
+export function wineUserTrace(): number {
+  const raw = readLocalStorage("yore.wine.userTrace");
+  if (!raw || raw === "0") return 0;
+  if (raw === "1") return 0xffffffff;
+  const mask = Number(raw);
+  return Number.isFinite(mask) ? mask >>> 0 : 0xffffffff;
+}
+
 // localStorage["yore.wine.focusDebug"] = "1" → narrate host-focus edges
 // ([wine-focus] lines) when the Wine group loses/gains Yore activation.
 export function wineFocusDebug(): boolean {
   return readLocalStorage("yore.wine.focusDebug") === "1";
-}
-
-// ── Engine selection (assembly vs BoxedWine) ────────────────────────────────
-// `boxed` runs catalog / Open… PEs via zip-on-the-fly into MEMFS (vendored
-// ski32/putty/mirc zips remain a fast path — see engines/boxed/packages.ts).
-// Default remains wine-assembly.
-
-export type WineEngine = "assembly" | "boxed";
-
-const ENGINE_KEY = "yore.wine.engine";
-
-/** Catalog toolbar / prefs options (value → localStorage). */
-export const WINE_ENGINE_OPTIONS: ReadonlyArray<{ value: WineEngine; label: string }> = [
-  { value: "assembly", label: "Assembly" },
-  { value: "boxed", label: "BoxedWine" },
-];
-
-export function wineEngine(): WineEngine {
-  return readLocalStorage(ENGINE_KEY) === "boxed" ? "boxed" : "assembly";
-}
-
-export function setWineEngine(engine: WineEngine): void {
-  if (engine === "assembly") removeLocalStorage(ENGINE_KEY);
-  else writeLocalStorage(ENGINE_KEY, engine);
-}
-
-/** One-line hint for the catalog status bar. */
-export function wineEngineStatus(engine: WineEngine = wineEngine()): string {
-  return engine === "boxed"
-    ? "Engine: BoxedWine — any PE; framed until wineyore.drv FS zip; TCP/UDP + SyncVfs host ready"
-    : "Engine: Assembly — wine-assembly (default)";
 }

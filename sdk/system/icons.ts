@@ -43,18 +43,10 @@
 // paintGlyph(container, spec) stamps the spec into a DOM container.
 
 import { APPS, iconForType } from "./apps.ts";
-import { stat as vfsStat, resolveAlias } from "./files.ts";
-import type {
-  GlyphComposite,
-  GlyphIcon,
-  GlyphSpec,
-} from "../platform/renderer/glyph-contract.ts";
+import { stat as vfsStat, resolveAlias, type FileIcon } from "./files.ts";
+import type { GlyphComposite, GlyphIcon, GlyphSpec } from "../platform/renderer/glyph-contract.ts";
 
-export type {
-  GlyphComposite,
-  GlyphIcon,
-  GlyphSpec,
-} from "../platform/renderer/glyph-contract.ts";
+export type { GlyphComposite, GlyphIcon, GlyphSpec } from "../platform/renderer/glyph-contract.ts";
 
 // A glyph spec: a `px-*` class string, or a composited object — a raster
 // image (`img`/`avatarImg`/`fileImg`) or a class overlay (`base` + optional
@@ -81,6 +73,9 @@ function glyphSpecFrom(value: unknown): GlyphSpec | null {
     "inside" in value && typeof value.inside === "string" ? glyphIcon(value.inside) : null;
   const overlay =
     "overlay" in value && typeof value.overlay === "string" ? glyphIcon(value.overlay) : null;
+  // A file's icon with nothing inside ({ base } — how the VFS hands every
+  // icon out) is just that glyph.
+  if (!inside && !overlay) return base;
   return {
     base,
     ...(inside ? { inside } : {}),
@@ -100,6 +95,16 @@ interface GlyphEntry {
 }
 
 // ── Resolvers ─────────────────────────────────────────────────────────
+
+/** A glyph spec as a file's own icon: its class glyph and the glyph inside
+ *  it. A raster (an image thumbnail) or an overlay has no file-icon form;
+ *  null then, and the entry falls back to its type's glyph. */
+export function fileIconForGlyph(spec: GlyphSpec | null): FileIcon | null {
+  if (!spec) return null;
+  if (typeof spec === "string") return { base: spec };
+  if (!spec.base) return null;
+  return spec.inside ? { base: spec.base, inside: spec.inside } : { base: spec.base };
+}
 
 // Cascade for a VFS entry:
 //   1. entry.iconImg → { img } (shortcut-style raster logos)

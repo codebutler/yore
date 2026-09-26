@@ -19,12 +19,15 @@ import {
   foregroundColor as fg,
   type TreeNode,
 } from "../../sdk/gui/toolkit.ts";
-import { signal, type Signal } from "../../sdk/gui/reactive.ts";
+import { signal, type Signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { TreeNodeData } from "./store.ts";
+import type { FolderViewMode } from "../../shell/file-manager/folder-view.ts";
 
-export type FilerViewMode = "icons" | "list";
+// Type-only: erased at runtime, so view.test.ts stays free of folder-view's
+// VFS imports.
+export type FilerViewMode = FolderViewMode;
 
 export interface FilerViewHandle {
   root: Window;
@@ -96,6 +99,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     [
       { value: "list", icon: "bulletlist", label: "List view" },
       { value: "icons", icon: "grid-2x2", label: "Icon view" },
+      { value: "columns", icon: "view-columns", label: "Column view" },
     ],
     viewMode,
   );
@@ -178,10 +182,8 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
     persistKey: "filer.sidebar.w",
     min: 80,
     max: 400,
-  })
-    .grow()
-    .minH(0);
-  split.bindShowA(sidebarVisible);
+  });
+  split.bindShowA(sidebarVisible, { persist: true });
 
   const root = window;
   root.fill().minH(0).child(toolbar).child(findBar).child(split).child(status);

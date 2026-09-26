@@ -20,6 +20,11 @@ export interface WindowEffectsCompositor {
     readonly dy: number;
     readonly rgba: readonly [number, number, number, number];
   } | null;
+  /**
+   * Run `fn` right after each successful paint of the window's host — the one
+   * moment its bitmap is guaranteed current. Returns the unsubscribe.
+   */
+  readonly onHostPainted: (window: WindowHandle, fn: () => void) => () => void;
   readonly animationDuration: (baseMs: number) => number;
 }
 
@@ -35,9 +40,16 @@ export type WindowEffectDirection = "minimize" | "restore";
 /**
  * The close-window looks. `fade` is the plain fade-out with a slight
  * backward tilt (and, reversed, how every window arrives — see `reveal`);
- * `burn` is Compiz's fire; `dust` turns the window to dust that blows away.
+ * `burn` is Compiz's fire; `dust` turns the window to dust that blows away;
+ * `wipe` is a CRT switching off — collapse to a bright line, then a dot.
  */
-export type WindowCloseEffect = "fade" | "burn" | "dust";
+export type WindowCloseEffect = "fade" | "burn" | "dust" | "wipe";
+
+/**
+ * The arrival looks. `fade` is the close fade's tilt in reverse; `interlace`
+ * opens the window in interlaced bands from its vertical center.
+ */
+export type WindowRevealEffect = "fade" | "interlace";
 
 export interface WindowEffectsHost {
   readonly hostsEnabled: () => boolean;
@@ -72,22 +84,29 @@ export interface WindowEffectsHost {
     origin?: WindowEffectRect | null,
   ) => void;
   /**
-   * Play the fade's tilt in reverse over windows that just became visible:
-   * they arrive tipped back and clear, settling flat as they fill in. The
-   * live windows are omitted from the composite for the run. Resolves true
-   * once at least one window played; false when hosts are off or nothing
-   * could be captured (the caller has nothing to undo either way).
+   * Play an arrival over windows that just became visible — by default the
+   * fade's tilt in reverse (they arrive tipped back and clear, settling flat
+   * as they fill in); `style` picks another look. The live windows are
+   * omitted from the composite for the run. Resolves true once at least one
+   * window played; false when hosts are off or nothing could be captured
+   * (the caller has nothing to undo either way).
    */
-  readonly reveal: (members: readonly WindowHandle[]) => Promise<boolean>;
+  readonly reveal: (
+    members: readonly WindowHandle[],
+    style?: WindowRevealEffect,
+  ) => Promise<boolean>;
   readonly morphResize: (window: WindowHandle, apply: () => void) => Promise<void>;
   /**
-   * Jelly-mesh a live window for the length of a drag/resize. `grab` pins the
-   * nearest lattice point (titlebar drag); `null` pins the origin corner
-   * (resize). Returns null when hosts are off or the window is not wrapped —
-   * callers treat that as the normal no-decoration case.
+   * Jelly-mesh live windows for the length of a drag/resize. `windows[0]` is
+   * the window under the gesture; any others move rigidly with it (a docked
+   * cluster) and wobble as one body with it — one lattice over the group.
+   * `grab` pins the nearest lattice point (titlebar drag); `null` pins the
+   * origin corner (resize). Returns null when hosts are off or the grabbed
+   * window is not wrapped — callers treat that as the normal no-decoration
+   * case.
    */
   readonly wobble: (
-    window: WindowHandle,
+    windows: readonly WindowHandle[],
     grab: { readonly x: number; readonly y: number } | null,
   ) => WindowWobbleGesture | null;
   readonly compositor?: WindowEffectsCompositor;

@@ -20,10 +20,10 @@ import {
 import { createSkiaDesktopEnvironment } from "../../sdk/platform/renderer/skia-desktop-environment.ts";
 import { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
 import { themePalette } from "../../sdk/platform/theme-palette.ts";
-import { APPS } from "../../sdk/system/apps/internal/app-catalog.ts";
+import { APP_TABLE as APPS } from "../../shell/app-table.ts";
 import type { AppRuntimeScheduling } from "../../sdk/system/apps/internal/app-runtime.ts";
 import { createDesktopAppRuntime } from "../../sdk/system/apps/internal/desktop-runtime-composition.ts";
-import { installSemanticDocumentPolicy } from "../../sdk/system/documents/internal/document-policy.ts";
+import { installSemanticDocumentPolicy } from "../../sdk/system/documents/model.ts";
 import {
   createSemanticWindowMounts,
   environmentDesktopWindowComposition,
@@ -277,7 +277,8 @@ async function main(): Promise<void> {
   let routerDisposed = false;
   const primaryFailures: unknown[] = [];
   try {
-    if (Object.keys(runtime.APPS).length !== 92) throw new Error("Full app catalog was not loaded");
+    if (JSON.stringify(Object.keys(runtime.APPS)) !== JSON.stringify(Object.keys(APPS)))
+      throw new Error("Full app catalog was not loaded");
     const before = (await nativeVfs.list("/Home/Library/Brush/Drafts").catch(() => [])) as Array<{
       id?: string;
       path?: string;

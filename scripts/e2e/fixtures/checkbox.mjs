@@ -9,7 +9,7 @@ export async function mountCheckboxFixture() {
   const environment = createDomUiEnvironment(host);
   const fixture = checkboxFixture();
   environment.mount(fixture.root);
-  await environment.services.fonts.ready(["mono"]);
+  await environment.services.fonts.ready(["ui"]);
   let cancel = false;
   fixture.bare.onClick(() => (cancel ? { type: "prevent-default" } : { type: "ignored" }));
   return {

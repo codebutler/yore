@@ -25,7 +25,7 @@ try {
   });
 
   await page.evaluate(async () => {
-    const { signal } = await import("/sdk/gui/reactive.ts");
+    const { signal } = await import("/sdk/std/signal.ts");
     const toolkit = await import("/sdk/gui/toolkit.ts");
     const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
     const { showWindowGroup } = await import("/sdk/system/windows.ts");

@@ -19,7 +19,7 @@ export const TOOLS = {
     // the actual year and contradicts the system prompt, confusing the model
     // into "the date isn't available" spirals.
     inputSchema: z.object({}),
-    execute: async () => now().toString(),
+    execute: async () => new Date(now()).toString(),
   }),
 
   list_apps: tool({
@@ -162,7 +162,7 @@ export const TOOLS = {
       const { frontmostAppWindow } = await import("../../sdk/system/windows/toolkit-app.ts");
       const { createAppDispatcher } = await import("../../sdk/wren/app-dispatch.ts");
       const dictionary = await import("../../sdk/system/scripting/dictionary.ts");
-      const { safeJsonable } = await import("../../sdk/system/scripting/internal/safe-jsonable.ts");
+      const { safeJsonable } = await import("../../sdk/system/scripting.ts");
       const dispatch = createAppDispatcher({
         registry,
         wm: { activateWindow, restoreWindow, frontmostWindow: frontmostAppWindow },

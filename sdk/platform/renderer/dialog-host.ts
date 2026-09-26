@@ -12,7 +12,7 @@ import {
 } from "../compositor.ts";
 import { viewport } from "../viewport.ts";
 import { type WindowHandle } from "../window.ts";
-import { sheetGlueRects, sheetLayout } from "./sheet-layout.ts";
+import { fittedSheetFrameHeight, sheetGlueRects, sheetLayout } from "./sheet-layout.ts";
 import { BASE_DURATION as GENIE_MS, runGenie } from "./window-effects-genie.ts";
 
 const DIALOG_HOST_CSS = `
@@ -408,6 +408,21 @@ export function attachSheet(
   const parentHost = windowHostOf(nativeParent) ?? nativeParent;
   (parentHost.parentNode ?? document.body).insertBefore(dim, parentHost.nextSibling);
   nativeFrame.classList.add("yore-dialog-sheet");
+  // The titlebar rule above is `display: none`. Shrink-to-fit dialogs already
+  // had their height frozen (wrapWindow stamps the computed size before this
+  // class exists), so the hidden bar would otherwise stay as a blank band
+  // under the buttons. Resizable sheets own an explicit height — leave those.
+  if (nativeFrame.hasAttribute("no-resize")) {
+    const locked = parseFloat(nativeFrame.style.height);
+    if (locked > 1) {
+      const previous = nativeFrame.style.height;
+      nativeFrame.style.height = "auto";
+      const content = nativeFrame.offsetHeight;
+      nativeFrame.style.height = previous;
+      const fitted = fittedSheetFrameHeight(locked, content);
+      if (fitted !== null) frame.setFrame({ height: fitted });
+    }
+  }
   // Invisible → settle → prime genie → overlay up (live still alpha 0) →
   // genie reveals. `.visible` sets `--yore-win-alpha: 1`, which
   // `stepHostAlpha` interpolates as a second animation. Pin 0 so the live

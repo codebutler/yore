@@ -3,18 +3,18 @@
 // domain model, chirp-window.ts is the small DOM driver for the media
 // <input> + @mention popover.
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
-import * as tray from "../../shell/taskbar/tray.ts";
-import { start as netStart, stop as netStop } from "../../js/chirp/net.ts";
-import { onDm } from "../../js/chirp/dm.ts";
+import * as tray from "../../sdk/system/tray.ts";
+import { start as netStart, stop as netStop } from "./service/net.ts";
+import { onDm } from "./service/dm.ts";
 import {
   TOPIC_BLOCKS_CHANGED,
   TOPIC_FOLLOWS_CHANGED,
   TOPIC_LISTS_CHANGED,
   TOPIC_MUTES_CHANGED,
-} from "../../js/chirp/lists.ts";
+} from "./service/lists.ts";
 import { decodeNpubOrHex, parseNostrUri } from "../../sdk/system/nostr/internal/ensure.ts";
 import { createChirpStore } from "./store.ts";
 import { buildChirpView, type ChirpViewHandle } from "./view.ts";

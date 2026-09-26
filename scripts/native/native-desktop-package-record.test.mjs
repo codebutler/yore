@@ -19,6 +19,7 @@ const files = new Map([
   [`${bundle}/Contents/Resources/runtime/chunks/app-one.js`, Buffer.from("chunk")],
   [`${bundle}/Contents/Resources/canvaskit/canvaskit.wasm`, Buffer.from("canvaskit")],
   [`${bundle}/Contents/Resources/assets/fonts/gf-22.woff2`, Buffer.from("ui")],
+  [`${bundle}/Contents/Resources/assets/fonts/MonaspaceKryptonVar.woff2`, Buffer.from("krypton")],
   [`${bundle}/Contents/Resources/assets/fonts/gf-02.woff2`, Buffer.from("mono")],
   [`${bundle}/Contents/Resources/assets/fonts/NotoSansSymbols-Regular.ttf`, Buffer.from("display")],
 ]);
@@ -45,6 +46,9 @@ function packageRecord(overrides = {}) {
       ),
       canvasKitWasm: digest(files.get(`${bundle}/Contents/Resources/canvaskit/canvaskit.wasm`)),
       fonts: {
+        "MonaspaceKryptonVar.woff2": digest(
+          files.get(`${bundle}/Contents/Resources/assets/fonts/MonaspaceKryptonVar.woff2`),
+        ),
         "gf-22.woff2": digest(files.get(`${bundle}/Contents/Resources/assets/fonts/gf-22.woff2`)),
         "gf-02.woff2": digest(files.get(`${bundle}/Contents/Resources/assets/fonts/gf-02.woff2`)),
         "NotoSansSymbols-Regular.ttf": digest(
@@ -64,6 +68,14 @@ function packageRecord(overrides = {}) {
 }
 
 describe("native desktop package record", () => {
+  test("rejects a bundle missing the current system monospace face", () => {
+    const value = packageRecord();
+    delete value.hashes.fonts["MonaspaceKryptonVar.woff2"];
+    expect(() => validateNativeDesktopPackageRecord(value)).toThrow(
+      "font hash inventory is incomplete",
+    );
+  });
+
   test("selects only the record bundle and verifies every recorded artifact", async () => {
     const record = packageRecord();
     const evidence = Buffer.from(JSON.stringify(record));

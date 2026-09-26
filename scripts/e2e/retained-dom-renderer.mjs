@@ -2184,7 +2184,8 @@ try {
     }
   }
   const transformPoints = await page.evaluate(async () => {
-    const { transformFixture, transformPoints } = await import("/sdk/gui/internal/fixtures/transforms.ts");
+    const { transformFixture, transformPoints } =
+      await import("/sdk/gui/internal/fixtures/transforms.ts");
     const { createDomUiEnvironment } = await import("/sdk/platform/renderer/dom-ui-environment.ts");
     const host = document.createElement("div");
     host.style.cssText =
@@ -2457,7 +2458,7 @@ try {
       import("/sdk/gui/widget-kernel.ts"),
       import("/sdk/platform/renderer/dom-renderer.ts"),
       import("/sdk/gui/toolkit.ts"),
-      import("/sdk/gui/reactive.ts"),
+      import("/sdk/std/signal.ts"),
       import("/sdk/system/keyboard.ts"),
     ]);
     const widgets = {

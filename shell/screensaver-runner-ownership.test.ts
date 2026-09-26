@@ -5,12 +5,15 @@ const fixture = process.env.SCREENSAVER_RUNNER_OWNERSHIP_FIXTURE === "1";
 
 if (!fixture) {
   test("screensaver setup ownership fixtures pass without leaking module mocks", async () => {
-    const child = Bun.spawn([process.execPath, "test", "shell/screensaver-runner-ownership.test.ts"], {
-      cwd: new URL("..", import.meta.url).pathname,
-      env: { ...process.env, SCREENSAVER_RUNNER_OWNERSHIP_FIXTURE: "1" },
-      stdout: "pipe",
-      stderr: "pipe",
-    });
+    const child = Bun.spawn(
+      [process.execPath, "test", "shell/screensaver-runner-ownership.test.ts"],
+      {
+        cwd: new URL("..", import.meta.url).pathname,
+        env: { ...process.env, SCREENSAVER_RUNNER_OWNERSHIP_FIXTURE: "1" },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
     const [exitCode, stdout, stderr] = await Promise.all([
       child.exited,
       new Response(child.stdout).text(),

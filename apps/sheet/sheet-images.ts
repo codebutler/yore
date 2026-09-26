@@ -7,6 +7,7 @@
 // no surface or host state: callers decide how a returned record is persisted
 // and when the renderer receives the mapped value.
 
+import type { DialogParent } from "../../sdk/system/dialog.ts";
 import type { SheetImage as RendererSheetImage, SheetPosition } from "../../sdk/gui/toolkit.ts";
 import type { SheetAnchor, SheetImage as PersistedSheetImage } from "./sheet-model.ts";
 
@@ -39,10 +40,13 @@ export interface FancyTextValue {
 
 interface FancyTextModule {
   renderFancyTextMarkup(text: string, styleId: unknown): string | null;
-  openFancyTextPicker(opts?: {
-    initialText?: string;
-    initialStyle?: unknown;
-  }): Promise<FancyTextPickerResult | null>;
+  openFancyTextPicker(
+    opts?: {
+      initialText?: string;
+      initialStyle?: unknown;
+    },
+    parent?: DialogParent,
+  ): Promise<FancyTextPickerResult | null>;
 }
 
 let nextId = Math.floor(Math.random() * 1e6);
@@ -182,21 +186,20 @@ export function createFancyTextRecord(
 /** Open the clipart picker and return a new record at the active cell. */
 export async function insertClipart(
   active: () => SheetPosition,
+  parent: DialogParent = null,
 ): Promise<PersistedSheetImage | null> {
   const { openClipartPicker } = await import("../../sdk/lib/clipart.ts");
-  const result = (await openClipartPicker()) as ClipartPickerResult | null;
+  const result = (await openClipartPicker(parent)) as ClipartPickerResult | null;
   return result ? createClipartRecord(active(), result) : null;
 }
 
 /** Open the FancyText picker and return a new record at the active cell. */
 export async function insertFancyText(
   active: () => SheetPosition,
+  parent: DialogParent = null,
 ): Promise<PersistedSheetImage | null> {
   const module = await ensureFancyText();
-  const result = await module.openFancyTextPicker({
-    initialText: "",
-    initialStyle: null,
-  });
+  const result = await module.openFancyTextPicker({ initialText: "", initialStyle: null }, parent);
   return result ? createFancyTextRecord(active(), asFancyTextValue(result)) : null;
 }
 
@@ -227,13 +230,17 @@ export function updateFancyTextById(
 /** Open the editor for an existing FancyText record and return its replacement. */
 export async function editFancyTextRecord(
   record: PersistedSheetImage,
+  parent: DialogParent = null,
 ): Promise<PersistedSheetImage | null> {
   if (record.kind !== "fancytext") return null;
   const module = await ensureFancyText();
-  const result = await module.openFancyTextPicker({
-    initialText: stringValue(record.text),
-    initialStyle: record.styleId ?? null,
-  });
+  const result = await module.openFancyTextPicker(
+    {
+      initialText: stringValue(record.text),
+      initialStyle: record.styleId ?? null,
+    },
+    parent,
+  );
   return result ? updateFancyTextRecord(record, record.id, asFancyTextValue(result)) : null;
 }
 
@@ -245,10 +252,11 @@ export async function editFancyTextRecord(
 export async function editFancyTextById(
   records: readonly PersistedSheetImage[],
   imageId: string,
+  parent: DialogParent = null,
 ): Promise<PersistedSheetImage[] | null> {
   const record = records.find((candidate) => candidate.id === imageId);
   if (!record || record.kind !== "fancytext") return null;
-  const edited = await editFancyTextRecord(record);
+  const edited = await editFancyTextRecord(record, parent);
   return edited
     ? records.map((candidate) => (candidate.id === imageId ? edited : candidate))
     : null;

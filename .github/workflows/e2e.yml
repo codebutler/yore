@@ -104,7 +104,7 @@ jobs:
               - 'sdk/system/packages.ts'
               - 'sdk/system/packages/internal/**'
               - 'sdk/system/files.ts'
-              - 'sdk/system/files/internal/**'
+              - 'sdk/system/files/**'
               - 'test-fixtures/**'
             guest:
               - *shared
@@ -141,6 +141,8 @@ jobs:
               - 'sdk/system/neighbors/identity.ts'
               - 'sdk/system/neighbors/internal/bootstrap.ts'
               - 'sdk/system/neighbors/internal/lobby.ts'
+              # lobby's signed hello, split out of it in #940.
+              - 'sdk/system/neighbors/internal/hello.ts'
               - 'sdk/system/neighbors/internal/overlay.ts'
               - 'sdk/system/neighbors/internal/protocol.ts'
               # keyed-prefix-slaac self-divert: ensureOnline → lobby → proxy
@@ -156,11 +158,9 @@ jobs:
               - 'vendor/qemu/**'
               - 'vendor/tinyemu/**'
               # Deliberately NOT here:
-              #   js/wasm-worker/**  — only minivmac/basiliskii backends; the
+              #   sdk/lib/emulator* — only the minivmac/basiliskii backends; the
               #     guest suite is v86/qemu/tinyemu (basiliskii-boot.mjs exists
               #     but is not in the parallel job list).
-              #   js/wasm-canvas.*   — wine/executor; guest backends use
-              #     sdk/platform/engine-host. (Was also a dead .js path.)
             wine:
               - *shared
               - 'scripts/e2e/wine-ws2-surface.mjs'
@@ -187,7 +187,7 @@ jobs:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.3.11
+          bun-version: 1.4.2
       - run: bun install --frozen-lockfile
       - name: Install Playwright Chromium
         run: bunx playwright install --with-deps chromium
@@ -236,7 +236,7 @@ jobs:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.3.11
+          bun-version: 1.4.2
       - run: bun install --frozen-lockfile
       - name: Install Playwright Chromium
         run: bunx playwright install --with-deps chromium
@@ -272,7 +272,7 @@ jobs:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.3.11
+          bun-version: 1.4.2
       - run: bun install --frozen-lockfile
       - name: Install Playwright Chromium
         run: bunx playwright install --with-deps chromium
@@ -363,6 +363,12 @@ jobs:
       #   v86-clipboard      bidirectional guest↔browser clipboard over vsock (#727)
       #   keyed-prefix-slaac key-derived RA + self-divert HTTP to the host /128 (L10)
       #   keyed-lan-cross-pc two browser contexts, live divert claim + echo splice (L10)
+      #
+      # run-parallel budgets memory as well as cores: each scenario's measured
+      # peak is in scripts/e2e/memory-estimates.mjs (beside the scripts, since
+      # pull_request_target runs main's copy of this file for every PR), and a
+      # job starts only while the running ones fit in the container's
+      # memory.max (4500 MiB here). The summary prints each job's peak.
       - name: Machines/vnet e2e suite (parallel)
         env:
           SHOT_DIR: shots
@@ -409,7 +415,7 @@ jobs:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.3.11
+          bun-version: 1.4.2
       - run: bun install --frozen-lockfile
       - name: Install Playwright Chromium
         run: bunx playwright install --with-deps chromium

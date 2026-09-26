@@ -1,17 +1,17 @@
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Mail — the mailbox + compose windows on the sdk/gui toolkit. This file is the
 // DOM-free lifecycle (the no-DOM gate): the singleton mailbox window (folder
 // rail + message list + preview) and the per-session compose windows, both built
 // from toolkit widgets (view.ts / compose-view.ts). The only DOM — the preview
 // body's custom-kind renderer and the two rich dialogs — lives in the
-// mail-window.ts driver. Pure logic is in mail-model.ts. The transport / store /
+// mail-window.ts driver. Pure logic is in sdk/system/mail/internal/mail-model.ts. The transport / store /
 // identity / protocol are the shared sdk/system/mail/internal/ service dir (Calendar consumes it
 // too) and stay .js. openCompose is re-exported as the registry-level "compose
 // mail" intent (loadAppModule("mail").openCompose(...)).
 
 import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { AddressBookCard } from "../../sdk/system/contacts.ts";
 import { showWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
@@ -33,8 +33,6 @@ import {
   writeMessage,
   updateEnvelope,
   readEnvelope,
-} from "../../sdk/system/mail/internal/store.ts";
-import {
   start as startNet,
   registerKnownPeer,
   getKnownPeers,
@@ -43,15 +41,8 @@ import {
   TOPIC_SENT,
   TOPIC_OUTBOX,
   TOPIC_ROSTER,
-} from "../../sdk/system/mail/internal/net.ts";
-import { requireCurrent as currentIdentity, loadOrCreate as loadIdentity } from "../../sdk/system/identity.ts";
-import { signEnvelope, newMsgId } from "../../sdk/system/mail/internal/protocol.ts";
-import { onPageHide } from "../../sdk/platform/lifecycle.ts";
-import { ensureTray, updateUnread } from "./tray.ts";
-import { buildMailView, type MailViewHandle, type MailViewOpts } from "./view.ts";
-import { buildComposeView, type ComposeViewHandle } from "./compose-view.ts";
-import { createMailPreview, pubkeyDialog, newCardDialog, type MailPreview } from "./mail-window.ts";
-import {
+  signEnvelopeAsMe,
+  newMsgId,
   shortPub,
   replySubject,
   forwardSubject,
@@ -60,7 +51,24 @@ import {
   isMailPubkey,
   type MailItem,
   type MailEnvelope,
-} from "./mail-model.ts";
+} from "../../sdk/system/mail.ts";
+import {
+  currentIdentity as loadedIdentity,
+  publicIdentity as loadIdentity,
+  type PublicIdentity,
+} from "../../sdk/system/identity.ts";
+
+/** The user's public identity; Mail's windows only open after show() loaded it. */
+function currentIdentity(): PublicIdentity {
+  const me = loadedIdentity();
+  if (!me) throw new Error("identity not loaded");
+  return me;
+}
+import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import { createMailTray } from "./tray.ts";
+import { buildMailView, type MailViewHandle, type MailViewOpts } from "./view.ts";
+import { buildComposeView, type ComposeViewHandle } from "./compose-view.ts";
+import { createMailPreview, pubkeyDialog, newCardDialog, type MailPreview } from "./mail-window.ts";
 
 const AUTOSAVE_MS = 400;
 
@@ -74,8 +82,12 @@ export function create(context: AppFactoryContext) {
   const busUnsubs: Array<() => void> = [];
   let busWired = false;
   let pageHideUnbind: (() => void) | null = null;
+  const tray = createMailTray({ onClick: () => toggleAppVisibility("mail") });
 
   // ── main window ─────────────────────────────────────────────────────────────
+  // The mailbox window, captured at mount so dialogs raised from it (add
+  // recipient, save sender) open as sheets on it rather than screen modals.
+  let mailWin: Window | null = null;
   function mailViewOpts(): MailViewOpts {
     return {
       onCompose: () => void openCompose(),
@@ -104,8 +116,9 @@ export function create(context: AppFactoryContext) {
     (window) => {
       const v = buildMailView(window, mailViewOpts());
       preview = createMailPreview(v.previewBodyHost);
+      mailWin = window;
       const me = currentIdentity();
-      v.setIdentity(me.signingPubkey, me.screenName || "");
+      v.setIdentity(me.pubkey, me.screenName || "");
       view = v;
       return v;
     },
@@ -119,7 +132,7 @@ export function create(context: AppFactoryContext) {
     await ensureAllFolders();
     await seedDefaultsIfNeeded(me);
     await app.show();
-    ensureTray({ onClick: () => toggleAppVisibility("mail") });
+    tray.ensure();
     wireBusOnce();
     if (!pageHideUnbind) {
       pageHideUnbind = onPageHide(() => {
@@ -254,6 +267,7 @@ export function create(context: AppFactoryContext) {
     const name = await newCardDialog(
       `Save ${fromName || shortPub(pubkey)} to Address Book?`,
       fromName,
+      mailWin,
     );
     if (name == null) return;
     const title = name || fromName || "(unnamed)";
@@ -267,7 +281,7 @@ export function create(context: AppFactoryContext) {
       const unread = inbox.filter((x: MailItem) => !x.envelope.readAt).length;
       const outbox = await listFolder("Outbox");
       view?.setCounts(unread, outbox.length);
-      updateUnread(unread);
+      tray.updateUnread(unread);
     } catch (e) {
       console.error("[mail] refreshUnread:", e);
     }
@@ -276,7 +290,7 @@ export function create(context: AppFactoryContext) {
   async function copyAddress(): Promise<void> {
     const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
     try {
-      await nav.clipboard?.writeText(currentIdentity().signingPubkey);
+      await nav.clipboard?.writeText(currentIdentity().pubkey);
     } catch (e) {
       console.error("[mail] copy:", e);
     }
@@ -428,7 +442,7 @@ export function create(context: AppFactoryContext) {
     if (peers.length > 0) {
       items.push({ header: bookEntries.length > 0 ? "Other peers" : "Known peers" });
       for (const p of peers) {
-        const isSelf = p.pubkey === me.signingPubkey;
+        const isSelf = p.pubkey === me.pubkey;
         const name = p.screenName || "(unnamed)";
         items.push({
           label: `${name} · ${p.pubkey.slice(0, 12)}…${isSelf ? " — yourself" : ""}`,
@@ -444,7 +458,9 @@ export function create(context: AppFactoryContext) {
   }
 
   async function promptForPubkey(entry: ComposeEntry): Promise<void> {
-    const res = await pubkeyDialog();
+    // Sheets onto the COMPOSE window this recipient is being added to — the
+    // mailbox window is `hideOnClose` and may not even be showing.
+    const res = await pubkeyDialog(entry.win);
     if (!res) return;
     const hex = res.hex;
     if (!isMailPubkey(hex)) {
@@ -482,7 +498,7 @@ export function create(context: AppFactoryContext) {
     return {
       v: 1,
       msgId: entry.msgId,
-      from: me.signingPubkey,
+      from: me.pubkey,
       fromName: me.screenName || "",
       to: entry.toValue || "",
       toName: "",
@@ -545,14 +561,13 @@ export function create(context: AppFactoryContext) {
     entry.cview.setSending(true);
     entry.cview.setStatus("queueing…");
     await flushDraft(entry);
-    const me = currentIdentity();
     const envelope: MailEnvelope = {
       ...composeEnvelope(entry),
       to,
       attempts: 0,
       lastAttemptAt: 0,
     };
-    envelope.sig = await signEnvelope(envelope, me.signingPrivateKey);
+    envelope.sig = await signEnvelopeAsMe(envelope);
     if (entry.draftId) {
       await updateEnvelope(entry.draftId, envelope);
       const srcPath = await pathFor(entry.draftId);
@@ -630,6 +645,7 @@ export function create(context: AppFactoryContext) {
     busUnsubs.length = 0;
     pageHideUnbind?.();
     pageHideUnbind = null;
+    tray.dispose();
     app.onQuit();
   }
 

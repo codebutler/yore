@@ -7,7 +7,7 @@
 
 ## 1. The problem
 
-Editing any file under `apps/<id>/` in the Vite dev loop quits and
+Editing any file under `js/apps/<id>/` in the Vite dev loop quits and
 relaunches the app. The page survives, but the window jumps to the next
 cascade slot, every store re-loads, and in-window state is gone. Two layers
 force that outcome:
@@ -49,7 +49,7 @@ What ships instead:
   and therefore their live instance.
 - `shell/dev-hmr-client.ts` re-imports `<entry>?yore-hmr-entry=<rev>` and hands
   the module to `hotReplaceApp` (`shell/dev-hmr.ts`).
-- Anything outside `apps/`, plus `manifest.ts`, is a `full-reload`.
+- Anything outside `js/apps/`, plus `manifest.ts`, is a `full-reload`.
 - Effect: editing `view.ts` re-evaluates `view.ts` and `index.ts` only.
   `store.ts` / `engine.ts` keep module identity, so module-level state
   survives (verified: Tasks' `store.ts` was not re-fetched).

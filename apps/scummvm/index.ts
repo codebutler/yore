@@ -10,8 +10,8 @@
 // is shared with DOOM/TIC-80, so boot claims the emscripten slot (see
 // sdk/lib/emscripten/internal/emscripten-slot.js) — enforced in the driver's boot().
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildScummvmView } from "./view.ts";
 import { createScummvmDriver, type ScummvmDriver } from "./scummvm-window.ts";
 
@@ -29,10 +29,10 @@ export function create(context: AppFactoryContext) {
       app: "scummvm",
       title: "ScummVM",
       singleton: true,
-      // 640×480 stage + 1px borders / 20px titlebar — same math as DOOM.
-      width: 642,
-      height: 502,
-      exactInitialSize: true,
+      // The 640×480 stage IS the body; the window system measures its own
+      // titlebar/borders (the old 642×502 frame constants were a pixel out).
+      contentWidth: 640,
+      contentHeight: 480,
       minWidth: 420,
       minHeight: 340,
     },

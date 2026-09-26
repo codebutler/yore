@@ -78,7 +78,11 @@ test("extractExports finds generic functions and type-annotated consts", () => {
 });
 
 test("moduleApiMarkdown renders header + exports", () => {
-  const md = moduleApiMarkdown({ title: "Notifications", path: "sdk/system/notify.js", source: SRC });
+  const md = moduleApiMarkdown({
+    title: "Notifications",
+    path: "sdk/system/notify.js",
+    source: SRC,
+  });
   expect(md).toContain("# Notifications");
   expect(md).toContain("Module: `sdk/system/notify.js`");
   expect(md).toContain("### `notify(text, opts = {})`");

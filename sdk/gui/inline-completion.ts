@@ -24,7 +24,7 @@ import type { Input } from "./internal/widgets/input.ts";
 import type { TextArea } from "./internal/widgets/text-area.ts";
 import type { Widget } from "./internal/widgets/widget.ts";
 import { openListbox, type ListboxHandle } from "./internal/widgets/listbox.ts";
-import type { Dispose } from "./reactive.ts";
+import type { Dispose } from "../std/signal.ts";
 
 export interface InlineCompletionOpts<T> {
   /** The single character that starts a completion fragment (e.g. "@"). */

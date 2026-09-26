@@ -8,7 +8,7 @@
 // Strokes are batched per-color so the per-frame redraw is ~6 stroke
 // calls regardless of segment count.
 //
-import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper.ts";
 import { rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const STEP_HZ = 14;

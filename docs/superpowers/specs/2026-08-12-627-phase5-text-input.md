@@ -84,20 +84,20 @@ guess from its size.
 |---|---:|---:|---|
 | `apps/sheet/sheet-window.ts` | 1125 | 112 | grid built with 26× `createElement`; contenteditable cell editor + `createRange`/`restoreRange`; `elementFromPoint`; document pointer listeners for resize drags; formula-bar `<input>` |
 | `apps/slide/slide-window.ts` | 1320 | 101 | stage + card DOM; per-object `contenteditable` text with `execCommand`, `savedRangeWithin`/`restoreRange`; drag/resize pointer stack; `activeElement`; `composedPath` contenteditable guard |
-| `apps/page/page-window.ts` | 829 | 72 | the `.write-editor` contenteditable; 6× `execCommand` + `queryCommandState`/`Value`; `DOMParser` sanitizer; `createRange`/`DocumentFragment` insertion; `ClipboardEvent`; `selectionchange`; `window.print()` + a document `<style>` |
-| `apps/sheet/overlay.ts` | 563 | 50 | floating clipart/FancyText images over the grid: `createElement`, `createElementNS`, drag/resize handles, a popover — **no text editing** |
+| `js/apps/page/page-window.ts` | 829 | 72 | the `.write-editor` contenteditable; 6× `execCommand` + `queryCommandState`/`Value`; `DOMParser` sanitizer; `createRange`/`DocumentFragment` insertion; `ClipboardEvent`; `selectionchange`; `window.print()` + a document `<style>` |
+| `js/apps/sheet/overlay.ts` | 563 | 50 | floating clipart/FancyText images over the grid: `createElement`, `createElementNS`, drag/resize handles, a popover — **no text editing** |
 | `apps/burst/burst-window.ts` | 1454 | 43 | SVG canvas (`createElementNS`×7), pointer tool stack, a `<textarea>` text overlay, `getBBox` |
-| `apps/paint/paint-window.ts` | 672 | 36 | multi-canvas stroke stack + `PointerEvent`×12 — **no text at all** |
+| `js/apps/paint/paint-window.ts` | 672 | 36 | multi-canvas stroke stack + `PointerEvent`×12 — **no text at all** |
 | `apps/page/find.ts` | 305 | 35 | panel markup (`createElement`), and the real part: `createTreeWalker` over text nodes → wrap matches in `<span class="write-find-hit">` |
 | `apps/page/float.ts` | 191 | 17 | a popover positioned off `getBoundingClientRect` of a selected embed; `ResizeObserver` |
-| `apps/slide/present.ts` | 145 | 16 | a body-mounted fullscreen overlay + `document.adoptedStyleSheets` |
-| `apps/slide/render.ts` | 152 | 14 | `createElementNS` for card objects |
-| `apps/burst/export.ts` | 110 | 10 | `XMLSerializer`, `Image`, an offscreen canvas for PNG export |
-| `apps/paint/index.ts` | 436 | 10 | **zero DOM of its own** — every error cascades from `share.ts`'s canvas types |
-| `apps/slide/rich.ts` | 99 | 9 | `renderRich`/`serializeRich` — build and walk a contenteditable into `{text,b,i,u}` runs |
-| `apps/paint/share.ts` | 196 | 5 | `HTMLCanvasElement` / `CanvasRenderingContext2D` in the cursor-loop signature |
-| `apps/paint/strokes.ts` | 118 | 2 | `CanvasRenderingContext2D` param + `Image` |
-| `apps/slide/transition.ts` | 24 | 1 | one `HTMLDivElement` param; body is `el.animate(...)` |
+| `js/apps/slide/present.ts` | 145 | 16 | a body-mounted fullscreen overlay + `document.adoptedStyleSheets` |
+| `js/apps/slide/render.ts` | 152 | 14 | `createElementNS` for card objects |
+| `js/apps/burst/export.ts` | 110 | 10 | `XMLSerializer`, `Image`, an offscreen canvas for PNG export |
+| `js/apps/paint/index.ts` | 436 | 10 | **zero DOM of its own** — every error cascades from `share.ts`'s canvas types |
+| `js/apps/slide/rich.ts` | 99 | 9 | `renderRich`/`serializeRich` — build and walk a contenteditable into `{text,b,i,u}` runs |
+| `js/apps/paint/share.ts` | 196 | 5 | `HTMLCanvasElement` / `CanvasRenderingContext2D` in the cursor-loop signature |
+| `js/apps/paint/strokes.ts` | 118 | 2 | `CanvasRenderingContext2D` param + `Image` |
+| `js/apps/slide/transition.ts` | 24 | 1 | one `HTMLDivElement` param; body is `el.animate(...)` |
 | `apps/page/index.ts` | 457 | 1 | one `HTMLElement` annotation, at the `pdfFromTallElement(entry.editor)` call |
 | `apps/burst/render.ts` | 632 | **0** | **already DOM-free** — it runs entirely on burst-window's app-local `SvgSurface` seam |
 
@@ -201,8 +201,8 @@ new code. What Page actually persists:
 
 | Embed | Marker | Written at | Read back at |
 |---|---|---|---|
-| Clipart | `data-clipart-id` (on an `<img class="clipart">`) | `apps/page/page-window.ts:489` | — |
-| FancyText | `class="fancytext"` + `data-text` + `data-style` (on an `<svg>`) | `sdk/lib/fancytext.ts:563-564` | `apps/page/page-window.ts:740-741` |
+| Clipart | `data-clipart-id` (on an `<img class="clipart">`) | `js/apps/page/page-window.ts:489` | — |
+| FancyText | `class="fancytext"` + `data-text` + `data-style` (on an `<svg>`) | `sdk/lib/fancytext.ts:563-564` | `js/apps/page/page-window.ts:740-741` |
 
 (The FancyText markup is written by the **shared** `sdk/lib/fancytext.ts`, not by
 anything under `apps/page/` — and its header comment at `:7-8` says the
@@ -475,7 +475,7 @@ export function attachRichText(
 
 **The paste path must carry a policy — this is a security correction, not an
 ergonomic one.** Page sanitizes pasted HTML today: `sanitizeFragment`
-(`apps/page/page-window.ts:335`, called at `:691`) `DOMParser`-parses the
+(`js/apps/page/page-window.ts:335`, called at `:691`) `DOMParser`-parses the
 clipboard markup, strips event handlers and unsafe URLs, and only then inserts
 it — after the driver has already called `e.preventDefault()`. The earlier
 `PasteVerdict` lost both halves of that. `{ insertHtml: string }` named no

@@ -1,4 +1,4 @@
-// sdk/lib/sh/internal/ash/vfs-adapter.js — bridge the desktop VFS (sdk/system/files/internal, async,
+// sdk/lib/sh/internal/ash/vfs-adapter.js — bridge the desktop VFS (js/vfs, async,
 // IDB-backed, typed records) to the two shapes the terminal engine needs:
 //   • `sync`     — the async SyncVfs (stat/list/read(range)/write(range)/
 //                  truncate/mkdir/remove) the WASI servicer fulfils for the
@@ -25,7 +25,7 @@ const TYPE_FILE = "file";
 const DEV_DIR = "/dev";
 const DEV_NULL = "/dev/null";
 
-/** @param {typeof VfsModule} vfs the sdk/system/files/internal module */
+/** @param {typeof VfsModule} vfs the js/vfs module */
 export function createVfsAdapter(vfs: typeof VfsModule) {
   async function readWhole(path: string) {
     const blob = await vfs.readBlob(path);

@@ -20,7 +20,7 @@ import type { CanvasPathCommand, CanvasPrimitive } from "../../sdk/platform/rend
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { applyReorder } from "../../sdk/gui/drag-reorder.ts";
 import { hasAnalysers, readFrequencyData, readWaveData } from "../../sdk/platform/audio.ts";
-import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import { createSeekBar } from "../../sdk/gui/seek-bar.ts";
 import { mountSequencer, type SequencerHandle } from "./sequencer.ts";
 import type { AmpStore, VizMode } from "./store.ts";
@@ -163,7 +163,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       .hFull()
       .minH(0)
       .bg(accent(0.04))
-      .mono()
+      .uiFont()
       .size(14)
       .reorderable({
         axis: "y",

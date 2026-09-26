@@ -8,6 +8,7 @@
 // the openclipart.org curation flow. The picker doesn't care where
 // the SVGs come from; it just reads manifest.json.
 
+import { type DialogParent } from "../system/dialog.ts";
 import { customDialog } from "../system/dialog.ts";
 import {
   Box,
@@ -22,7 +23,7 @@ import {
   foregroundColor as fg,
   viewportWidth,
 } from "../gui/toolkit.ts";
-import { computed, signal } from "../gui/reactive.ts";
+import { computed, signal } from "../std/signal.ts";
 
 // Document-relative (no leading slash) so the bundle resolves correctly when
 // the app is served under a subpath, not just at the origin root.
@@ -81,7 +82,10 @@ function matches(item: ClipartItem, q: string) {
 }
 
 // Resolves to { dataUrl, title, id } on insert, or null on cancel.
-export async function openClipartPicker() {
+// `parent` is the document window the insert was requested from, so the
+// picker opens as a sheet on it; a caller with no window passes nothing and
+// gets the centered screen modal.
+export async function openClipartPicker(parent: DialogParent = null) {
   let manifest: ClipartManifest;
   try {
     manifest = await loadManifest();
@@ -185,9 +189,9 @@ export async function openClipartPicker() {
   input.onInput(refresh);
   refresh(input.getValue());
 
-  const dialog = customDialog({ title: "Insert Clipart", body: wrap });
-  acceptDialog = dialog.primary.accept;
-  const ok = await dialog;
+  const dialog = customDialog({ parent, title: "Insert Clipart", body: wrap });
+  acceptDialog = () => dialog.accept();
+  const ok = await dialog.result();
   const selected = selectedId.get();
   if (!ok || !selected) return null;
 

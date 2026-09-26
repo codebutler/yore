@@ -1,7 +1,7 @@
 // Retained Dot widget (#950).
 
 import type { ThemeColor } from "../../../platform/renderer/types.ts";
-import { computed, type ReadSignal } from "../../reactive.ts";
+import { computed, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 
 export class Dot extends Box {

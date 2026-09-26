@@ -27,7 +27,7 @@ import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { dirname, resolve, join } from "node:path";
 import { transform } from "../vendor/sucrase/sucrase.mjs";
 
-const ROOTS = ["js", "sdk"];
+const ROOTS = ["sdk", "shell", "apps"];
 const repoRoot = new URL("..", import.meta.url).pathname;
 
 /** @param {string} dir @param {string[]} out */
@@ -45,7 +45,7 @@ function walk(dir, out) {
 }
 
 const files = [];
-for (const root of ROOTS) walk(join(repoRoot, root), files);
+for (const root of ROOTS) if (existsSync(join(repoRoot, root))) walk(join(repoRoot, root), files);
 
 // A relative `.js`/`.jsx` specifier after `from` / `import` / `import(` —
 // matched in the TRANSPILED output, so type-only imports (already elided) can't

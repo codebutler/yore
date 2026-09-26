@@ -1,6 +1,6 @@
 // Sheet body view — the toolkit window for ONE sheet window: the read-only
 // banner, the format yore-toolbar (cell-ref readout + bold/italic + align + number
-// formats + the inert row/col insert-delete cluster + FancyText/Clipart), the
+// formats + the row/column insert-delete cluster + FancyText/Clipart), the
 // formula bar (an `fx` label + `Input`), the Sheet widget, and the yore-statusbar
 // (summary + path + collab chip). Cell/selection/edit/fill/resize/image logic
 // lives in the Sheet widget and the application policy driver.
@@ -26,6 +26,7 @@ import {
   type Window,
   Box,
 } from "../../sdk/gui/toolkit.ts";
+import { STRUCTURE_COMMANDS, type SheetAxis, type SheetStructureKind } from "./structure.ts";
 
 // Style/format buttons: [id, glyph, tooltip]. `id` is both the dispatch command
 // (→ opts.onCmd) and the active-state key the driver reflects via setActiveButtons.
@@ -44,21 +45,14 @@ const FMT_CMDS: Array<[string, string, string]> = [
   ["currency", "dollar", "Currency"],
   ["percent", "percent", "Percent"],
 ];
-// The row/col insert-delete cluster is INERT in the classic app (the template
-// renders the buttons but index.js never wired a handler) — ported as no-op
-// buttons for visual fidelity, not as new behavior.
-const INERT_CMDS: Array<[string, string]> = [
-  ["add-row", "Insert row"],
-  ["add-col", "Insert column"],
-  ["delete-row", "Delete row"],
-  ["delete-col", "Delete column"],
-];
 
 export interface SheetViewOpts {
   /** A style toggle: bold/italic/alignLeft/alignCenter/alignRight. */
   onCmd: (cmd: string) => void;
   /** A number format toggle: number/currency/percent. */
   onFmt: (fmt: string) => void;
+  /** Insert or delete rows/columns at the selection. */
+  onStructure: (axis: SheetAxis, kind: SheetStructureKind) => void;
   onClipart: () => void;
   onFancyText: () => void;
   onShareStatusClick: () => void;
@@ -107,13 +101,17 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
     return b;
   };
 
-  // Cell-ref readout — the classic `.sheet-cellref` face.
+  // Cell-ref readout — the classic `.sheet-cellref` face. Flex centers the
+  // line box; a fixed height alone leaves the glyphs sitting on the top edge.
   const cellRef = new Label()
     .text("A1")
     .minW(48)
     .padX(6)
     .h(22)
+    .flexRow()
+    .justify("center")
     .align("center")
+    .lineHeight(1)
     .bg(bgWindow())
     .border(accentColor(0.4))
     .size(14);
@@ -128,18 +126,27 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
     FMT_CMDS.map(([id, g, t]) => toggleButton("fmt:" + id, g, t, () => opts.onFmt(id))),
   );
   toolbar.child(new ToolbarSeparator());
-  toolbar.children(INERT_CMDS.map(([g, t]) => plainButton(g, t, () => {})));
+  toolbar.children(
+    STRUCTURE_COMMANDS.map(({ axis, kind, icon, tooltip }) =>
+      plainButton(icon, tooltip, () => opts.onStructure(axis, kind)),
+    ),
+  );
   toolbar.child(new ToolbarSeparator());
   toolbar
     .child(plainButton("sparkles", "Insert FancyText", () => opts.onFancyText()))
     .child(plainButton("image", "Insert Clipart", () => opts.onClipart()));
+  // History is not a toolbar button (gui-apps.md's toolbar rule): the
+  // titlebar document menu opens it, like Undo/Redo.
 
   // Formula bar: an italic `fx` label + a text field. The driver
   // reads/writes only the field's semantic value, key, and read-only API.
   const fxLabel = new Label()
     .text("fx")
     .w(36)
+    .flexRow()
+    .justify("center")
     .align("center")
+    .lineHeight(1)
     .size(12)
     .italic()
     .color(foregroundColor(0.7))
@@ -149,6 +156,7 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
     .growAuto()
     .minW(0)
     .h(22)
+    .lineHeight("22px")
     .border(transparent(), 0)
     .padX(6)
     .padY(0)

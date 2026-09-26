@@ -30,7 +30,7 @@ import {
   each,
   bindWidget,
 } from "../../sdk/gui/toolkit.ts";
-import { signal, computed, type Signal, type ReadSignal } from "../../sdk/gui/reactive.ts";
+import { signal, computed, type Signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import { BACKEND_LABELS } from "./backends/registry.ts";
@@ -448,20 +448,13 @@ function machinesView(window: Window, opts: MachinesViewOpts): Omit<MachinesView
   // default ratio mode) matches the classic's behavior of a fixed-width rail
   // that doesn't grow/shrink proportionally with the window — only the
   // divider drag changes it now, and that width is persisted. `defaultPx:
-  // 200` reproduces the classic's exact initial width; `detailBg: "none"`
-  // keeps the detail pane transparent (the classic `details` box set no
-  // background — ListDetail's own default is an accent(0.04) tint, which
-  // would be a real visual change if left in).
+  // 200` reproduces the classic's exact initial width.
   const main = new ListDetail(sidebar, details, {
-    mode: "px",
     persistKey: "machines.sidebar.w",
     defaultPx: 200,
     min: 150,
     max: 400,
-    detailBg: "none",
-  })
-    .grow()
-    .minH(0);
+  });
 
   const statusLabel = new Label().selectable().bindText(statusText);
   const status = new StatusBar().child(statusLabel);

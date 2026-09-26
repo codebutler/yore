@@ -37,15 +37,42 @@ export function buildApplicationWindow(
 ): WindowFrameNode {
   const frame = new WindowFrameNode(hooks);
   frame.flexCol().content({ windowFrame: options });
-  const isPaper = options.paper === true;
-  const compact = options.utility || isPaper || !!options.compact;
-  const titlebar = options.noTitlebar ? null : buildTitlebar(options, isPaper, compact);
+  const { titlebar, resizeHandle } = buildWindowChrome(options);
   if (titlebar) frame.append(titlebar);
   frame.append(body);
   registerWindowFrameNode(body, frame);
-  const resizeHandle = options.noResize ? null : buildResizeHandle(options);
   if (resizeHandle) frame.append(resizeHandle);
   return frame;
+}
+
+/** Titlebar band height for a frame. The one source for chrome metrics. */
+export function windowTitlebarHeight(options: WindowFrameOptions): number {
+  if (options.noTitlebar) return 0;
+  return windowChromeCompact(options) ? 14 : 20;
+}
+
+function windowChromeCompact(options: WindowFrameOptions): boolean {
+  return !!options.utility || options.paper === true || !!options.compact;
+}
+
+export interface WindowChrome {
+  readonly titlebar: WindowTitleBar | null;
+  readonly resizeHandle: WindowResizeHandle | null;
+}
+
+/**
+ * The semantic chrome parts a frame draws around its content: titlebar (with
+ * its controls and title pill) and the resize grip. Real windows and
+ * `WindowFramePreview` both build their chrome here, so a change to the frame
+ * reaches both.
+ */
+export function buildWindowChrome(options: WindowFrameOptions): WindowChrome {
+  const isPaper = options.paper === true;
+  const compact = windowChromeCompact(options);
+  return {
+    titlebar: options.noTitlebar ? null : buildTitlebar(options, isPaper, compact),
+    resizeHandle: options.noResize ? null : buildResizeHandle(options),
+  };
 }
 
 function buildTitlebar(
@@ -53,13 +80,14 @@ function buildTitlebar(
   isPaper: boolean,
   compact: boolean,
 ): WindowTitleBar {
+  const height = windowTitlebarHeight(options);
   const bar = new WindowTitleBar({ drag: !options.noActivate })
     .flexRow()
     .justify(isPaper ? "start" : "center")
     .relative()
     .boxBorder()
     .flexNone()
-    .h(compact ? 14 : 20)
+    .h(height)
     .padX(isPaper ? 4 : 6)
     .borderBottom(accentColor(0.55))
     .repeatingLinearGradient(0, [
@@ -69,7 +97,7 @@ function buildTitlebar(
       { color: accentColor(0.25), position: px(2) },
     ]);
   const buttonSize = compact ? 8 : 11;
-  const buttonTop = ((compact ? 14 : 20) - buttonSize) / 2;
+  const buttonTop = (height - buttonSize) / 2;
   const gap = compact ? 10 : 14;
   const leftStart = compact ? 4 : 6;
   const buttons: WinButton[] = [];
@@ -100,14 +128,16 @@ function buildTitlebar(
     title.translate(percent(-50), px(0));
   }
   if (!options.document) title.uppercase();
-  if (options.document) {
-    title.documentTitle();
-    if (options.documentIcon) title.child(new WindowTitleIcon(options.documentIcon).flexNone());
-  }
+  // documentTitle marks the pill so the frame can synthesize a click. Titlebar
+  // pointerdown preventDefaults the native click, and only that marker gets a
+  // replacement — a chevron without it never reaches onTitleClick.
+  if (options.document || options.titleMenu) title.documentTitle();
+  if (options.document && options.documentIcon)
+    title.child(new WindowTitleIcon(options.documentIcon).flexNone());
   title.child(
     new WindowTitleLabel(options.label ?? options.name, options.labelSuffix).minW(0).ellipsis(),
   );
-  if (options.document) title.child(new WindowTitleChevron().flexNone());
+  if (options.document || options.titleMenu) title.child(new WindowTitleChevron().flexNone());
   bar.child(title);
   if (!options.noCollapse && !isPaper) {
     bar.child(

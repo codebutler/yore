@@ -75,12 +75,14 @@ export async function promptUplinkConsent(name?: string): Promise<boolean> {
 
   const body = new Box().children([intro, row, note]);
 
+  // Screen modal by design: a system-level consent prompt that any app's first
+  // outbound request can trigger, so no single window owns it.
   const ok = await customDialog({
     title: "Connect to the Internet",
     body,
     okLabel: "Connect",
     cancelLabel: "Not now",
-  });
+  }).result();
   if (!ok) return false;
 
   saveWanPrefs({ ...prefs, enabled: true, provider: provider.get() || DEFAULT_PROVIDER_ID });

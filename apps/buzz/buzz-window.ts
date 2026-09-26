@@ -20,14 +20,14 @@ import {
   Widget,
   Span,
   Img,
+  Color,
+  ColorPicker,
   GhostButton,
-  Input,
   TextArea,
   openListbox,
   openPopover,
   px,
   accentColor as accent,
-  transparentColor as transparent,
   windowColor as bgWindow,
   type Bounds,
   type ListboxHandle,
@@ -90,21 +90,23 @@ export interface ComposerFormat {
   bold: boolean;
   italic: boolean;
   underline: boolean;
-  color: string;
+  /** The text colour, sent as its `Color` text so a theme colour shows in
+   *  each reader's own theme. */
+  color: Color;
 }
 
 export interface ComposerOpts {
   onSend: () => void;
   onTyping?: () => void;
   format: () => ComposerFormat;
-  onColor?: (v: string) => void;
+  onColor?: (color: Color) => void;
   mentionCandidates?: (fragment: string) => Array<{ pubkey: string; screenName: string }>;
   rows?: number;
 }
 
 export interface ComposerHandle {
   textarea: TextArea;
-  colorInput: Input;
+  colorInput: ColorPicker;
   getText(): string;
   clear(): void;
   focus(): void;
@@ -144,16 +146,9 @@ function buildMentionRow(c: MentionCandidate): Widget {
 
 export function createComposer(opts: ComposerOpts): ComposerHandle {
   const textarea = new TextArea().rows(opts.rows ?? 3);
-  const colorInput = new Input({ bare: true })
-    .type("color")
-    .value(opts.format().color || "#000000")
-    .noBorder()
-    .padX(0)
-    .padY(0)
-    .h(20)
-    .w(24)
-    .cursor("pointer")
-    .bg(transparent());
+  // The composer's text colour. Committed choices only: a preview would tint
+  // the next message with a colour the user was still browsing past.
+  const colorInput = new ColorPicker(opts.format().color).noBorder().h(20).w(24);
 
   // — @mention autocomplete state —
   let mentionCtxStart = 0;
@@ -295,7 +290,12 @@ export function createComposer(opts: ComposerOpts): ComposerHandle {
       if (activeMention()) closeActiveFloater();
     });
   }
-  colorInput.onInput((value) => opts.onColor?.(value));
+  // Single-active-popover discipline: the colour panel joins the smiley grid
+  // and the mention list in the one-at-a-time rule this composer has always had.
+  colorInput.onOpen(() => closeActiveFloater());
+  colorInput.onChange((change) => {
+    if (change.phase === "commit") opts.onColor?.(change.value);
+  });
 
   function openSmileyPicker(
     anchor: { left: number; top: number; bottom: number },

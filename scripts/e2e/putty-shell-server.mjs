@@ -42,11 +42,12 @@ const prep = await page.evaluate(async () => {
   const { setServingEnabled, getStatus } = await import("/sdk/system/shell-server.ts");
   const { saveWanPrefs } = await import("/sdk/system/vnet/wan/config.ts");
   const vnet = await import("/sdk/system/vnet.ts");
+  const sockets = await import("/sdk/net/socket.ts");
   saveWanPrefs({ enabled: true, provider: "wisp-cloudflare" });
   setServingEnabled(true);
   if (!vnet.isEnabled()) await vnet.enable();
   await new Promise((r) => setTimeout(r, 300));
-  const sock = await vnet.hostConnect("10.0.2.1", 23);
+  const sock = await sockets.hostConnect("10.0.2.1", 23);
   const bytes = await new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error("no greeting")), 3000);
     sock.onData = (b) => {

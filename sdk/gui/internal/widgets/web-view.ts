@@ -1,6 +1,6 @@
 // Retained WebView widget (#950).
 
-import { effect, type ReadSignal } from "../../reactive.ts";
+import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { WebViewMessage } from "../../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
 
@@ -31,7 +31,7 @@ export class WebView extends Widget {
     return this.content({ webReferrerPolicy: value });
   }
 
-  onLink(handler: (href: string) => void): this {
+  override onLink(handler: (href: string) => void): this {
     return this.onWebViewNavigationEvent((event) => {
       if (event.navigation.type === "link") handler(event.navigation.href);
     });

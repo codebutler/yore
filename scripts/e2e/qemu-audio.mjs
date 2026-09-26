@@ -11,6 +11,13 @@
 // non-silent PCM frames reach the AudioContext. Headless Chromium renders audio
 // silently, so the bridge is instrumented (a global peak/frame tally) instead.
 //
+// The guest is driven through its qemu-guest-agent, not the keyboard: boot is
+// "ready" when the agent answers (not when the screen stops changing, which a
+// late kernel message fakes), and the PIT is programmed with one guest-exec
+// (typed commands lost keys during boot on a starved runner and left the
+// shell inside an open quote). yore.machines.audioDebug is on, so a failure
+// log says whether QEMU's ring ever filled and whether the worker pumped it.
+//
 // Usage: node scripts/e2e/qemu-audio.mjs [port]   (dev-server.py already up)
 
 import { chromium } from "playwright";
@@ -30,11 +37,15 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 // Boot windows (Tips / welcome sticky) composite above app windows and eat
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
+const T0 = Date.now();
+const stamp = (msg) => console.log(`[+${((Date.now() - T0) / 1000).toFixed(1)}s] ${msg}`);
 page.on("console", (m) => {
   const t = m.text();
-  if (/error/i.test(m.type()) && !/favicon|Autoplay/.test(t))
+  if (t.includes("[machines-audio")) stamp(t);
+  else if (/error/i.test(m.type()) && !/favicon|Autoplay/.test(t))
     console.log(`[page:${m.type()}] ${t}`);
 });
+await page.addInitScript(() => localStorage.setItem("yore.machines.audioDebug", "1"));
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 await page.evaluate(async () => {
   await navigator.serviceWorker.register(new URL("/sw.js", location.href), {
@@ -85,141 +96,93 @@ await page.evaluate(async () => {
   };
 });
 
-// Kill boot-seeded windows that intercept clicks.
+// Boot the vendored x86_64 QEMU guest (all assets local) straight through the
+// backend, as Machines does, and keep its handle for the guest agent.
 await page.evaluate(async () => {
-  const reg = await import("/sdk/system/apps.ts");
-  for (const id of ["tips", "stickies"]) {
-    try {
-      await reg.killApp(id);
-    } catch {
-      /* not running */
-    }
-  }
+  const { qemuBackend } = await import("/apps/machines/backends/qemu.ts");
+  const { Box, Surface } = await import("/sdk/gui/toolkit.ts");
+  const { desktopEnvironment } = await import("/sdk/system/environment/internal/ui-environment.ts");
+  const { createQgaClient } = await import("/apps/machines/guest-agent/qga.ts");
+  const profile = qemuBackend.catalog().find((p) => p.id === "qemu-linux-x86_64");
+  const host = new Box().w(720).h(400);
+  const stage = new Surface({ shadow: false })
+    .fixed()
+    .left(0)
+    .top(0)
+    .children([host])
+    .open(desktopEnvironment());
+  const handle = await qemuBackend.boot(host, profile, null, () => {});
+  const channel = handle.serial(1);
+  if (!channel) throw new Error("the qemu-linux-x86_64 profile has no guest-agent channel");
+  window.__qa = { handle, stage, qga: createQgaClient(channel) };
 });
+stamp("qemu worker constructed; waiting for the guest agent…");
 
-// Boot the vendored x86_64 QEMU guest (all assets local).
-await page.evaluate(async () => {
-  const store = await import("/apps/machines/store.ts");
-  await store.createVm({
-    name: "E2E QemuAudio",
-    backendId: "qemu",
-    profileId: "qemu-linux-x86_64",
-  });
-  const reg = await import("/sdk/system/apps.ts");
-  await reg.openApp("machines");
-});
-const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
-await manager.getByText("E2E QemuAudio").first().click();
-await manager.getByText("Start", { exact: true }).click();
-await page.locator('.yore-window[app="machines"] canvas').waitFor({ timeout: 30_000 });
-await page.evaluate(() => {
-  const vm = [...document.querySelectorAll('.yore-window[app="machines"]')].find((w) =>
-    w.$root?.querySelector("canvas"),
+// Ready = qemu-ga answers a resync (it starts at the end of rcS).
+let ready = false;
+const bootDeadline = Date.now() + 240_000;
+while (!ready && Date.now() < bootDeadline) {
+  ready = await page.evaluate(() =>
+    window.__qa.qga.sync({ timeoutMs: 3000 }).then(
+      () => true,
+      () => false,
+    ),
   );
-  window.__vmWin = vm;
-  window.__vmCanvas = vm.$root.querySelector("canvas");
-  vm.classList.add("active");
-});
-console.log("qemu worker constructed; waiting for guest boot…");
+}
+if (!ready) fail("the guest agent never answered (boot timeout)");
+stamp("guest agent answered");
 
-// Readiness (qemu-vnet's proven probe): a dense full-frame hash + "press Enter,
-// see if the console changes" — a live shell echoes a new prompt line, a
-// not-yet-ready console doesn't. A plain settle fires too early (mid-boot gaps).
-async function canvasHash() {
-  return page.evaluate(() => {
-    const c = window.__vmCanvas;
-    const ctx = c.getContext("2d");
-    const d = ctx.getImageData(0, 0, c.width, c.height).data;
-    let h = 0;
-    for (let i = 0; i < d.length; i += 4) h = (h * 31 + d[i]) | 0;
-    return h;
-  });
-}
-let interactive = false;
-const deadline = Date.now() + 240_000;
-while (Date.now() < deadline) {
-  await page.evaluate(() => {
-    window.__vmWin.classList.add("active");
-    window.__vmCanvas.focus();
-  });
-  const pre = await canvasHash();
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(2500);
-  if (pre !== 0 && (await canvasHash()) !== pre) {
-    interactive = true;
-    break;
-  }
-}
-if (!interactive) fail("guest shell never became interactive (boot timeout)");
-console.log("guest shell interactive");
+/** Run a shell line in the guest via guest-exec; resolves with its exit code. */
+const guestSh = (line) =>
+  page.evaluate(async (cmd) => {
+    const { qga } = window.__qa;
+    const { pid } = await qga.exec("/bin/sh", ["-c", cmd]);
+    for (let i = 0; i < 100; i++) {
+      const st = await qga.execStatus(pid);
+      if (st.exited) return { code: st.exitcode ?? -1, err: new TextDecoder().decode(st.errData) };
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return { code: -1, err: "still running after 10 s" };
+  }, line);
 
 // The guest kernel has no PC-speaker input driver (CONFIG_INPUT_PCSPKR off), so
 // the console bell is a no-op. Instead program the i8253 PIT + speaker gate
 // DIRECTLY through /dev/port (CONFIG_DEVPORT=y): channel 2, mode 3 (square) at
 // ~1 kHz, then raise the port-61h gate. QEMU's pcspk device (routed to the
 // `snd` wasm audiodev via -machine pcspk-audiodev) then generates the tone into
-// the PCM ring. dd seek=<port> addresses the byte at that I/O port.
-// (A `SHIFTED` lookup table used to sit here, dead since guestType grew the
-// explicit chain below. It was also WRONG — it mapped "|" to a bare
-// "Backslash", so wiring it back in would type `\` instead of `|`.)
-async function guestType(s) {
-  for (const ch of s) {
-    if (/[A-Z]/.test(ch)) await page.keyboard.press(`Shift+Key${ch}`);
-    else if (ch === "|") await page.keyboard.press("Shift+Backslash");
-    else if (ch === "'") await page.keyboard.press("Quote");
-    else if (ch === "\\") await page.keyboard.press("Backslash");
-    else if (ch === "=") await page.keyboard.press("Equal");
-    else if (ch === ";") await page.keyboard.press("Semicolon");
-    else if (ch === "/") await page.keyboard.press("Slash");
-    else if (ch === " ") await page.keyboard.press("Space");
-    else await page.keyboard.press(ch);
-    await page.waitForTimeout(35);
-  }
-}
-async function guestRun(cmd, settleMs = 1200) {
-  await page.evaluate(() => {
-    window.__vmWin.classList.add("active");
-    window.__vmCanvas.focus();
-  });
-  await guestType(cmd);
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(settleMs);
-}
-// Program a ~1 kHz tone: PIT ch2 mode-3 (0xB6→port 0x43), divisor 1193=0x04A9
-// (lo 0xA9, hi 0x04 → port 0x42), then raise the port-0x61 speaker gate
-// (0x03). Quoted printf so the shell keeps the octal escape. dd seek=<decimal
-// port> writes the byte at that I/O port via /dev/port.
-const SET_PIT = "printf '\\266'|dd of=/dev/port bs=1 seek=67 count=1";
-const DIV_LO = "printf '\\251'|dd of=/dev/port bs=1 seek=66 count=1";
-const DIV_HI = "printf '\\004'|dd of=/dev/port bs=1 seek=66 count=1";
-const GATE_ON = "printf '\\003'|dd of=/dev/port bs=1 seek=97 count=1";
-const GATE_OFF = "printf '\\000'|dd of=/dev/port bs=1 seek=97 count=1";
+// the PCM ring. dd seek=<port> addresses the byte at that I/O port: 67 = 0x43
+// (mode 0xB6), 66 = 0x42 (divisor 1193 = 0x04A9, low byte then high), 97 = 0x61.
+const port = (octal, at) =>
+  `printf '\\${octal}' | dd of=/dev/port bs=1 seek=${at} count=1 2>/dev/null`;
+const TONE_ON = [port("266", 67), port("251", 66), port("004", 66), port("003", 97)].join(" && ");
+const TONE_OFF = port("000", 97);
+
 let stats = { chunks: 0, frames: 0, peak: 0 };
 const audioDeadline = Date.now() + 60_000;
 while (Date.now() < audioDeadline) {
-  await guestRun(SET_PIT, 500);
-  await guestRun(DIV_LO, 500);
-  await guestRun(DIV_HI, 500);
-  await guestRun(GATE_ON, 500); // tone starts here, sustains until gate off
-  for (let i = 0; i < 4; i++) {
+  const on = await guestSh(TONE_ON);
+  if (on.code !== 0) fail(`programming the PIT failed (exit ${on.code}): ${on.err}`);
+  for (let i = 0; i < 8; i++) {
     stats = await page.evaluate(() => window.__audio);
     if (stats.chunks > 0 && stats.peak > 0.01) break;
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(500);
   }
   if (stats.chunks > 0 && stats.peak > 0.01) break;
-  await guestRun(GATE_OFF, 400);
+  await guestSh(TONE_OFF);
 }
-await guestRun(GATE_OFF, 300);
-const vmWin = page.locator('.yore-window[app="machines"]').last();
-await vmWin.screenshot({ path: `${SHOT_DIR}/qemu-audio-verified.png` });
+await guestSh(TONE_OFF);
+await page.screenshot({ path: `${SHOT_DIR}/qemu-audio-verified.png` });
 console.log(`audio bridge tally: ${JSON.stringify(stats)}`);
 if (!(stats.chunks > 0 && stats.peak > 0.01)) {
   fail(
-    `no non-silent PCM reached the bridge (chunks=${stats.chunks}, peak=${stats.peak}) — see qemu-audio-verified.png`,
+    `no non-silent PCM reached the bridge (chunks=${stats.chunks}, peak=${stats.peak}) — see the [machines-audio qemu] lines above`,
   );
 }
 console.log(
   `E2E PASS: guest PC speaker → wasm audiodev ring → bridge (${stats.chunks} chunks, peak ${stats.peak.toFixed(3)})`,
 );
+await page.evaluate(async () => {
+  await window.__qa.handle.destroy();
+  window.__qa.stage.dispose();
+});
 await browser.close();
-process.exit(0);

@@ -4,8 +4,8 @@
 // stage is a retained FlashConsole; its same-origin Ruffle iframe and catalog
 // realization stay renderer-private. The app driver owns only VFS and menus.
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildFlashView, type FlashView } from "./view.ts";
 import { createFlashDriver, type FlashDriver } from "./flash-window.ts";
 
@@ -27,7 +27,11 @@ export function create(context: AppFactoryContext) {
         movieMenuItems: () => driver?.movieMenuItems() ?? [],
         helpMenuItems: () => driver?.helpMenuItems() ?? [],
       });
-      driver = createFlashDriver(view.console, { setStatus: (text) => view.setStatus(text) });
+      driver = createFlashDriver(
+        view.console,
+        { setStatus: (text) => view.setStatus(text) },
+        window,
+      );
       return view;
     },
     {

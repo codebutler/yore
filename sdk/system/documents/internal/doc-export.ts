@@ -99,6 +99,8 @@ export function buildExportMenuItem(win: DocWin, documentCfg: DocumentCfg): Menu
 // Produce the payload, ask the user where to put it, then write it into
 // the VFS. Errors surface as a dialog rather than failing silently.
 export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId: string) {
+  // Exporting is an operation on THIS document window — overwrite confirm and
+  // failure notices sheet onto it.
   const meta = FORMAT_META[formatId];
   const ex = documentCfg?.exporter;
   if (!meta || !ex || typeof ex.build !== "function") return;
@@ -125,6 +127,7 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
   try {
     if (await vfsStat(target)) {
       const ok = await confirmDialog(`"${basename(target)}" already exists. Replace it?`, {
+        parent: win,
         title: "Export",
         okLabel: "Replace",
         cancelLabel: "Cancel",
@@ -140,7 +143,7 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
     content = await ex.build(win, formatId);
   } catch (e) {
     console.error("[export] build failed:", e);
-    await alertDialog("Could not prepare the export.", { title: "Export failed" });
+    await alertDialog("Could not prepare the export.", { parent: win, title: "Export failed" });
     return;
   }
   if (content == null) return;
@@ -149,6 +152,6 @@ export async function runExport(win: DocWin, documentCfg: DocumentCfg, formatId:
     await vfsWrite(target, recordFor(meta, content, basename(target)));
   } catch (e) {
     console.error("[export] write failed:", e);
-    await alertDialog("Could not save the export.", { title: "Export failed" });
+    await alertDialog("Could not save the export.", { parent: win, title: "Export failed" });
   }
 }

@@ -1,3 +1,4 @@
+import { vfsWatch } from "../../files/internal/file-watch.ts";
 import { expect, test } from "bun:test";
 import { Box } from "../../../gui/toolkit.ts";
 import { recordingEnvironment } from "../../../gui/test-environment.ts";
@@ -7,7 +8,7 @@ import {
   markDocumentEdited,
   restoreDrafts,
   type DocumentDraftConfirmation,
-} from "./document-policy.ts";
+} from "../model.ts";
 import {
   createSemanticWindowMounts,
   environmentDesktopWindowComposition,
@@ -37,7 +38,7 @@ function fixture(options: {
   const path = "/Home/Library/Brush/Drafts/Draft";
   const vfs = Object.freeze({
     pathFor: async () => path,
-    subscribe: () => () => true,
+    watch: () => vfsWatch(() => {}),
     statById: async () => ({ id: "inode-1", path }),
     remove: async () => {
       removed++;

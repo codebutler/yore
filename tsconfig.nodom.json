@@ -1,5 +1,5 @@
 {
-  "//": "No-DOM compile for all app TypeScript. Browser/native realization belongs behind platform capabilities, never in apps/.",
+  "//": "No-DOM compile for all app TypeScript. Browser/native realization belongs behind platform capabilities, never in apps/ or sdk/wren/runtime/.",
   "compilerOptions": {
     "lib": ["es2022", "webworker"],
     "types": [],
@@ -13,6 +13,16 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["apps/**/*.ts", "apps/**/*.tsx"],
-  "exclude": ["apps/**/*.test.ts", "apps/**/*.test.tsx"]
+  "include": [
+    "apps/**/*.ts",
+    "apps/**/*.tsx",
+    "sdk/wren/runtime/**/*.ts",
+    "sdk/wren/runtime/**/*.tsx"
+  ],
+  "exclude": [
+    "apps/**/*.test.ts",
+    "apps/**/*.test.tsx",
+    "sdk/wren/runtime/**/*.test.ts",
+    "sdk/wren/runtime/**/*.test.tsx"
+  ]
 }

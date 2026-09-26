@@ -2,7 +2,8 @@
 // Each TCP connection mints a throwaway secp keypair; screen name comes from
 // the guest's NICK / AIM screen name. Not persisted.
 
-import { generateKeypair, bytesToHex, hexToBytes } from "../../identity.ts";
+import { generateKeypair } from "../../identity/internal/keys.ts";
+import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 
 export interface GuestIdentity {
   signingPubkey: string;

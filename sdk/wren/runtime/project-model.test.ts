@@ -1,0 +1,213 @@
+import { describe, expect, test } from "bun:test";
+import { addControl, setHandler } from "./form-model.ts";
+import {
+  PROJECT_VERSION,
+  STARTUP_MAIN,
+  WRONG_VERSION,
+  addForm,
+  addModule,
+  blankProject,
+  hasMainRun,
+  locateLine,
+  parseProject,
+  projectFromRead,
+  projectNames,
+  projectSource,
+  removeForm,
+  removeModule,
+  renameModule,
+  replaceForm,
+  serializeProject,
+  setModuleCode,
+  setProjectInfo,
+  startupLabel,
+  validateModuleName,
+  type ProjectDoc,
+} from "./project-model.ts";
+import { readYaml, writeYaml } from "./project-yaml.ts";
+/** A file's YAML as plain values, loosely typed like JSON.parse's. */
+const readFile = (text: string): ReturnType<typeof JSON.parse> => readYaml(text);
+
+function twoForms(): ProjectDoc {
+  let p = blankProject();
+  const withButton = addControl(p.forms[0]!.doc, "button", { rect: { x: 10, y: 10 }, id: "c_a" });
+  p = replaceForm(p, "f_1", withButton.doc);
+  p = addForm(p, "f_2").project;
+  p = addModule(p, "m_1").project;
+  return p;
+}
+
+describe("blank project / parse / serialize", () => {
+  test("a blank project is one Form1, the startup form", () => {
+    const p = blankProject();
+    expect(p.version).toBe(PROJECT_VERSION);
+    expect(p.forms.map((f) => f.doc.form.name)).toEqual(["Form1"]);
+    expect(p.project.startup).toBe("f_1");
+    expect(p.modules).toEqual([]);
+    expect(parseProject("")).toEqual(p);
+  });
+
+  test("round-trips, byte-stable, in a fixed key order", () => {
+    const p = twoForms();
+    const text = serializeProject(p);
+    expect(parseProject(text)).toEqual(p);
+    expect(serializeProject(parseProject(text))).toBe(text);
+    const json = readFile(text);
+    expect(Object.keys(json)).toEqual(["version", "project", "forms", "modules"]);
+    expect(Object.keys(json.forms[0])).toEqual(["id", "form", "controls", "menus", "code"]);
+    expect(Object.keys(json.modules[0])).toEqual(["id", "name", "code"]);
+  });
+
+  test("a file of any other version is refused, never upgraded", () => {
+    for (const version of [1, 2, 3, PROJECT_VERSION + 1, "4", undefined])
+      expect(() => parseProject(writeYaml({ version, forms: [] }))).toThrow(WRONG_VERSION);
+  });
+
+  test("an old JSON project is refused as another version, not parsed", () => {
+    const old = JSON.stringify({ version: 6, project: {}, forms: [], modules: [] }, null, 2);
+    expect(() => parseProject(old)).toThrow(WRONG_VERSION);
+    // Even one claiming this version: JSON is Wrench 6's format.
+    expect(() => parseProject(`{"version": ${PROJECT_VERSION}}`)).toThrow(WRONG_VERSION);
+  });
+
+  test("readable errors", () => {
+    expect(() => parseProject("version: [7")).toThrow(/Not a Wrench project/);
+    expect(() => parseProject("version: 7\nversion: 7\n")).toThrow(/Not a Wrench project/);
+    expect(() => parseProject("- 1\n- 2\n")).toThrow(/not a mapping/);
+    const v = PROJECT_VERSION;
+    expect(() => parseProject(`version: ${v}\nforms: {}\n`)).toThrow(/forms must be an array/);
+    expect(() => parseProject(`version: ${v}\nforms:\n  - id: f_1\n    form: 1\n`)).toThrow(
+      /forms\[0\]\.form must be an object/,
+    );
+    const p = twoForms();
+    const dupName = serializeProject(
+      replaceForm(p, "f_2", {
+        ...p.forms[1]!.doc,
+        form: { ...p.forms[1]!.doc.form, name: "Form1" },
+      }),
+    );
+    expect(() => parseProject(dupName)).toThrow(/are named "Form1"/);
+    const dupId = serializeProject({ ...p, modules: [{ ...p.modules[0]!, id: "f_2" }] });
+    expect(() => parseProject(dupId)).toThrow(/have the id "f_2"/);
+  });
+
+  test("a startup naming no form falls back to the first form, or Main.run()", () => {
+    const p = twoForms();
+    const text = serializeProject(setProjectInfo(p, { startup: "f_gone" }));
+    expect(parseProject(text).project.startup).toBe("f_1");
+    const main = serializeProject(setProjectInfo(p, { startup: STARTUP_MAIN }));
+    expect(parseProject(main).project.startup).toBe(STARTUP_MAIN);
+  });
+
+  test("the made app's icon round-trips, and a project without one writes no key", () => {
+    const p = twoForms();
+    expect(readFile(serializeProject(p)).project).not.toHaveProperty("icon");
+    const withIcon = setProjectInfo(p, { icon: "clock" });
+    expect(parseProject(serializeProject(withIcon)).project.icon).toBe("clock");
+    expect(setProjectInfo(withIcon, { icon: "clock" })).toBe(withIcon);
+  });
+
+  test("projectFromRead never turns a failed read into a blank project", () => {
+    expect(projectFromRead({ ok: false, error: new Error("disk gone") })).toEqual({
+      ok: false,
+      message: "disk gone",
+    });
+    const empty = projectFromRead({ ok: true, text: "" });
+    expect(empty.ok && empty.project).toEqual(blankProject());
+  });
+});
+
+describe("forms and modules", () => {
+  test("add picks free names across the whole project", () => {
+    let p = twoForms();
+    expect(p.forms.map((f) => f.doc.form.name)).toEqual(["Form1", "Form2"]);
+    expect(p.forms[1]!.doc.code).toBe("class Form2 is Form {\n}\n");
+    expect(p.modules.map((m) => m.name)).toEqual(["Module1"]);
+    expect(p.modules[0]!.code).toBe("class Module1 {\n}\n");
+    p = renameModule(p, "m_1", "Form3");
+    expect(addForm(p, "f_4").project.forms[2]!.doc.form.name).toBe("Form4");
+  });
+
+  test("removing the startup form moves the startup", () => {
+    const p = twoForms();
+    expect(removeForm(p, "f_1").project.startup).toBe("f_2");
+    expect(removeForm(removeForm(p, "f_1"), "f_2").project.startup).toBe(STARTUP_MAIN);
+    expect(removeForm(p, "f_2").project.startup).toBe("f_1");
+    expect(removeModule(p, "m_1").modules).toEqual([]);
+    expect(removeModule(p, "m_x")).toBe(p);
+  });
+
+  test("renaming a module renames its class line; class names are project-wide", () => {
+    const p = twoForms();
+    const renamed = renameModule(p, "m_1", "Store");
+    expect(renamed.modules[0]!.code).toBe("class Store {\n}\n");
+    expect(validateModuleName(p, "m_1", "button1")).toMatch(/capital letter/);
+    expect(validateModuleName(p, "m_1", "Form2")).toMatch(/the form Form2/);
+    expect(validateModuleName(p, "m_1", "Dialog")).toMatch(/already a name in Wren/);
+    expect(validateModuleName(p, "m_1", "store")).toMatch(/capital letter/);
+    expect(validateModuleName(p, "m_1", "Mail", new Set(["Mail"]))).toMatch(/scripting class/);
+    expect(() => renameModule(p, "m_1", "Form1")).toThrow(/the form Form1/);
+  });
+
+  test("projectNames leaves out the owner's own names", () => {
+    const p = twoForms();
+    const forForm1 = projectNames(p, "f_1");
+    expect(forForm1.has("Form1")).toBe(false);
+    expect(forForm1.has("button1")).toBe(false);
+    expect(forForm1.get("Form2")).toBe("the form Form2");
+    expect(forForm1.get("Module1")).toBe("the module Module1");
+    // Controls belong to their form (M2): not project names.
+    expect(projectNames(p).has("button1")).toBe(false);
+  });
+
+  test("edits keep untouched entries by identity", () => {
+    const p = twoForms();
+    const next = setModuleCode(p, "m_1", "class Module1 { static x { 1 } }\n");
+    expect(next.forms).toBe(p.forms);
+    expect(setModuleCode(p, "m_1", p.modules[0]!.code)).toBe(p);
+    expect(replaceForm(p, "f_1", p.forms[0]!.doc)).toBe(p);
+    expect(setProjectInfo(p, { name: "" })).toBe(p);
+  });
+
+  test("hasMainRun wants class Main with a static run()", () => {
+    let p = twoForms();
+    expect(hasMainRun(p)).toBe(false);
+    p = setModuleCode(p, "m_1", "class Main {\n  static run() {\n  }\n}\n");
+    expect(hasMainRun(p)).toBe(true);
+    p = setModuleCode(p, "m_1", "class Main {\n  run() {\n  }\n}\n");
+    expect(hasMainRun(p)).toBe(false);
+    expect(startupLabel(setProjectInfo(p, { startup: STARTUP_MAIN }))).toBe("Main.run()");
+    expect(startupLabel(p)).toBe("Form1");
+  });
+});
+
+describe("one compile for the project", () => {
+  test("modules first, then forms; lines map back to each unit", () => {
+    let p = twoForms();
+    p = setModuleCode(p, "m_1", "class Module1 {\n  static x { 1 }\n}");
+    const { source, units } = projectSource(p);
+    expect(units.map((u) => [u.name, u.startLine, u.lineCount])).toEqual([
+      ["Module1", 1, 3],
+      ["Form1", 4, 2],
+      ["Form2", 6, 2],
+    ]);
+    expect(source.split("\n")[3]).toBe("class Form1 is Form {");
+    expect(locateLine(units, 2)).toEqual({ unit: units[0]!, line: 2 });
+    expect(locateLine(units, 5)).toEqual({ unit: units[1]!, line: 2 });
+    expect(locateLine(units, 6)).toEqual({ unit: units[2]!, line: 1 });
+    // Past the end (an unterminated string): the last unit's last line.
+    expect(locateLine(units, 99)).toEqual({ unit: units[2]!, line: 2 });
+    expect(locateLine(units, 0)).toBeNull();
+  });
+});
+
+describe("shared handlers in the file", () => {
+  test("a control's handlers round-trip; a control with none writes none", () => {
+    const p = twoForms();
+    const q = replaceForm(p, "f_1", setHandler(p.forms[0]!.doc, ["c_a"], "Click", "digitClick"));
+    const text = serializeProject(q);
+    expect(readFile(text).forms[0].controls[0].handlers).toEqual({ Click: "digitClick" });
+    expect(parseProject(text)).toEqual(q);
+    expect(serializeProject(p)).not.toContain('"handlers"');
+  });
+});

@@ -26,10 +26,16 @@ import {
   Span as TableCellSpan,
   type SidebarGroup,
 } from "../../sdk/gui/toolkit.ts";
-import { computed, signal } from "../../sdk/gui/reactive.ts";
+import { computed, signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { fromText, relTime, shortPub, type MailItem, type MailEnvelope } from "./mail-model.ts";
+import {
+  fromText,
+  relTime,
+  shortPub,
+  type MailItem,
+  type MailEnvelope,
+} from "../../sdk/system/mail.ts";
 
 export interface MailViewOpts {
   onCompose: () => void;
@@ -214,10 +220,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     defaultPx: 200,
     min: 80,
     max: 600,
-  })
-    .grow()
-    .minW(0)
-    .minH(0);
+  });
   const main = new SplitView(foldersSlot, listOverPreview, {
     mode: "px",
     axis: "x",
@@ -225,9 +228,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     defaultPx: 140,
     min: 100,
     max: 360,
-  })
-    .grow()
-    .minH(0);
+  });
 
   // ── statusbar (identity) ─────────────────────────────────────────────────────
   const idValue = new Span()

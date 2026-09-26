@@ -16,7 +16,7 @@ import { saveClusterOpenState } from "./windows/internal/cluster.ts";
 import { confirmDialog } from "./dialog.ts";
 import { isMobile } from "./environment/internal/mobile.ts";
 import { emit as busEmit } from "./bus.ts";
-import { closeEffect, fxEnabled } from "./appearance/internal/window-effects.ts";
+import { closeEffect, cyberFx, fxEnabled } from "./appearance/internal/window-effects.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import { WindowHandle } from "../platform/window.ts";
 import {
@@ -26,15 +26,15 @@ import {
   nativeWindowHandle,
   semanticWindowForHandle,
 } from "./windows/internal/semantic-window.ts";
-import { clearWindowAnimationState, windowAnimationState } from "./windows/internal/window-state.ts";
+import {
+  clearWindowAnimationState,
+  windowAnimationState,
+} from "./windows/internal/window-state.ts";
 import { getWindowClosePrompt } from "./windows/internal/window-policy-state.ts";
 import { desktopWindows } from "./windows/internal/browser-desktop-window-system.ts";
 import type { DesktopWindowCloseOperation } from "./windows/internal/desktop-window-system.ts";
 import { windowEffects } from "../platform/renderer/window-effects.ts";
-import type {
-  WindowEffectsHost,
-  WindowEffectRect,
-} from "../platform/renderer/window-effects.ts";
+import type { WindowEffectsHost, WindowEffectRect } from "../platform/renderer/window-effects.ts";
 import type { Window } from "../gui/toolkit.ts";
 import type { MenuItem } from "../gui/menu.ts";
 import { TOPIC_BEFORE_CLOSE } from "./windows/internal/window-system-events.ts";
@@ -46,6 +46,8 @@ const CLOSE_MS = 250;
 export const TOPIC_BEFORE_MINIMIZE = "yore.window.before-minimize";
 export { TOPIC_BEFORE_CLOSE };
 export { TOPIC_WINDOW_CLOSED } from "./windows/internal/window-close-events.ts";
+export const TOPIC_WINDOW_RESTORED = "yore.window.restored";
+export const TOPIC_WINDOW_REVEALED = "yore.window.revealed";
 
 type WindowIdentity = WindowHandle | Window;
 
@@ -99,13 +101,15 @@ export function showWindowGroup(
 }
 
 /**
- * The arrival animation — the close fade's tilt in reverse — for windows
- * that just became visible (a fresh mount, or a re-show). Under hosts the
- * effects host plays it from a snapshot; elsewhere the frame's own
- * `.fade-in` transition already draws the same picture, so this is a no-op.
+ * The arrival animation — the close fade's tilt in reverse, or the
+ * interlaced bands while Cyber FX is on — for windows that just became
+ * visible (a fresh mount, or a re-show). Under hosts the effects host plays
+ * it from a snapshot; elsewhere the frame's own `.fade-in` transition
+ * already draws the plain arrival, so this is a no-op.
  * Sheets and genie restores own their own arrival and must not call this.
  */
 export function playRevealEffect(values: readonly WindowIdentity[]): void {
+  if (values.length) busEmit(TOPIC_WINDOW_REVEALED, values);
   if (!values.length || isMobile()) {
     if (values.length) revealDbg("policy-skip", { mobile: isMobile() });
     return;
@@ -116,7 +120,10 @@ export function playRevealEffect(values: readonly WindowIdentity[]): void {
     return;
   }
   revealDbg("policy-play", { n: values.length });
-  void host.reveal(values.map((value) => native(value)));
+  void host.reveal(
+    values.map((value) => native(value)),
+    cyberFx() ? "interlace" : "fade",
+  );
 }
 
 export function requestAttention(value: WindowIdentity): void {
@@ -134,7 +141,11 @@ function clusterHasDirty(win: WindowHandle): boolean {
 }
 
 function confirmDiscardChanges(win: WindowHandle): Promise<boolean> {
+  // The canonical sheet: a question about ONE window's unsaved work, attached
+  // to that window so every other window stays usable while it's up. (Off
+  // screen — quitApp on a minimized window — openDialog falls back to modal.)
   return confirmDialog(`"${win.label()}" has unsaved changes. Close anyway?`, {
+    parent: win,
     title: "Unsaved changes",
     okLabel: "Close",
     cancelLabel: "Cancel",
@@ -331,6 +342,7 @@ export function restoreWindow(value: string | WindowIdentity): void {
       ? listWindowHandles().find((candidate) => candidate.minId() === value)
       : native(value);
   if (!win || win.flag("animating")) return;
+  busEmit(TOPIC_WINDOW_RESTORED, win);
   {
     const host = effects();
     const members = clusterMembers(win).filter((member) => !member.flag("userClosed"));
@@ -392,8 +404,7 @@ export function maximizeWindow(value: WindowIdentity): void {
   };
   {
     const host = effects();
-    if (host.hostsEnabled() && !isMobile())
-      void host.morphResize(win, apply).then(() => bringToFront(win));
+    if (!isMobile()) void host.morphResize(win, apply).then(() => bringToFront(win));
     else {
       apply();
       bringToFront(win);
@@ -410,7 +421,7 @@ export function unmaximizeWindow(value: WindowIdentity): void {
   };
   {
     const host = effects();
-    if (host.hostsEnabled() && !isMobile()) void host.morphResize(win, apply);
+    if (!isMobile()) void host.morphResize(win, apply);
     else apply();
   }
 }

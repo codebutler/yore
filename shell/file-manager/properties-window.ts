@@ -13,7 +13,7 @@
 
 import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
-import { restoreFromTrash, isSharedPath, readBlob, vfs as browserVfs } from "../../sdk/system/files.ts";
+import { restoreFromTrash, isSharedPath, readBlob } from "../../sdk/system/files.ts";
 import { closeWindow } from "../../sdk/system/windows.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
@@ -31,7 +31,6 @@ type PropsEntry = {
   label?: string;
   name?: string;
   size?: number;
-  blob?: { size?: number };
   body?: unknown;
   _resolvedSize?: number;
 };
@@ -105,14 +104,14 @@ function formatBytes(n: number) {
 }
 
 // Best-effort byte count for an entry. OS-dropped files carry an explicit
-// `size`; inline records (notes, data-URL images) report their blob/body
-// length. Static `file:`-backed entries (bundled PDFs, etc.) carry none of
+// `size` (the VFS fills it in for any byte-backed file); inline records
+// (notes, data-URL images) report their body length. Static `file:`-backed
+// entries (bundled PDFs, etc.) carry none of
 // these, so showProperties resolves their size by reading the blob and
 // stashes it on `_resolvedSize` for the row below.
 function entrySize(entry: PropsEntry) {
   if (typeof entry._resolvedSize === "number") return entry._resolvedSize;
   if (typeof entry.size === "number") return entry.size;
-  if (entry.blob && typeof entry.blob.size === "number") return entry.blob.size;
   if (typeof entry.body === "string") return entry.body.length;
   return null;
 }
@@ -379,3 +378,5 @@ export async function showProperties(entry: PropsEntry) {
   // Drop the subscription when the window leaves the desktop.
   win.own(unfollow);
 }
+
+import * as browserVfs from "../../sdk/system/files.ts";

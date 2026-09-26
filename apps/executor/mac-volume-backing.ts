@@ -27,12 +27,11 @@
 // as vfsSyncBacking. DOM-free: registered in tsconfig.nodom.json.
 
 import { normPath } from "../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
+import { vfsSyncBacking, type VfsSyncBacking, type VfsBackingApi } from "../../sdk/lib/wasm-fs.ts";
 import {
-  vfsSyncBacking,
-  type VfsSyncBacking,
-  type VfsBackingApi,
-} from "../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
-import { encodeFInfo, decodeFInfo } from "../../sdk/system/files/internal/plugins/classic-mac/basilisk-sidecars.ts";
+  encodeFInfo,
+  decodeFInfo,
+} from "../../sdk/system/files/internal/plugins/classic-mac/basilisk-sidecars.ts";
 
 /** Debounce before a guest-written sidecar folds into the owning record — long
  * enough to coalesce a chunked fork write into one `vfs.patch` (one version),
@@ -51,7 +50,7 @@ export interface MacRecord {
   forks?: Record<string, Blob | undefined> | null;
 }
 
-/** The slice of sdk/system/files/internal this backing drives: the `VfsBackingApi` vfsSyncBacking
+/** The slice of js/vfs this backing drives: the `VfsBackingApi` vfsSyncBacking
  * needs, widened so `stat`/`list` surface the Mac xattr fields, plus `patch`
  * (used to fold a sidecar write into the owning record's xattrs/forks). */
 export interface MacVfsApi extends VfsBackingApi {

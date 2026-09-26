@@ -3,7 +3,7 @@
 // probe) live in js/network.js — apps just await network.ensureOnline()
 // and then call network.getTrystero() to join rooms.
 
-import { loadOrCreate as loadIdentity } from "../system/identity.ts";
+import { loadOrCreate as loadIdentity } from "../system/identity/internal/keys.ts";
 import { ensureOnline, getTrystero, noteActivity, SELF } from "../system/yorenet.ts";
 import { sign, verify, newMsgId } from "./chat/internal/protocol.ts";
 import type {
@@ -25,7 +25,7 @@ const APP_ID = "yore-buzz";
 // pairs — this module (and its callers in presence.ts / the buzz app)
 // only ever touch these members, so a narrow local interface (rather
 // than importing Trystero's full generic Room type) is the right level
-// of typing here, same reasoning as js/beacon/net.ts's BeaconRoom.
+// of typing here, same reasoning as apps/beacon/service/net.ts's BeaconRoom.
 // A send target is either a real Trystero peerId or the SELF loopback
 // sentinel (sdk/system/yorenet.js) that routes a send back to our own
 // recv handler — buzz's own-tab IMs/read-receipts use it.

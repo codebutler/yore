@@ -5,7 +5,7 @@ Reviewed by Eric before any phase code lands (epic decision 4, review-before-cod
 
 ## Context
 
-`sdk/lib/cards/` (~1,100 lines, 9 modules) is a shared library with a DOM
+`js/card-engine/` (~1,100 lines, 9 modules) is a shared library with a DOM
 half and a pure half. The DOM half — `card-el.ts`, `pile.ts`, `dnd.ts`,
 `anim.ts`, plus one `HTMLElement` field in `types.ts` — is what keeps 8 app
 files fenced in `tsconfig.drivers.json`: the two hearts drivers and the six
@@ -16,7 +16,7 @@ storage seam and stays.
 Today's structure also has a **backwards type leak**: `deck.ts`, `card-el.ts`,
 `dnd.ts`, and `persist.ts` all import their types from
 `apps/solitaire/games/types.ts` (an app file), which itself re-exports from
-`sdk/lib/cards/types.ts` and layers `DndOpts`/`CardsMeta` on top. The port
+`js/card-engine/types.ts` and layers `DndOpts`/`CardsMeta` on top. The port
 untangles this: all shared vocabulary lives in the engine/widget, apps import
 downward only.
 
@@ -170,17 +170,17 @@ its rendering/interaction half maps onto the same widget calls as solitaire.
   pyramid-status) become fluent widget styles in the views — app-level CSS
   stays zero.
 
-## Decision 6 — the pure half stays in `sdk/lib/cards/`, cleaned
+## Decision 6 — the pure half stays in `js/card-engine/`, cleaned
 
 `deck.ts`, `history.ts`, `persist.ts`, `sfx.ts` stay where they are — they're
 app-domain services (RNG, undo stacks, save slots, sounds), not toolkit
 material, and Solitaire + Hearts share them. Three cleanups ride along:
 
-1. **Type direction fixed**: `sdk/lib/cards/types.ts` becomes the single
+1. **Type direction fixed**: `js/card-engine/types.ts` becomes the single
    pure vocabulary (Card/Suit/PileType — `Pile.el` and the `Pile` interface's
    DOM-era shape are gone; pile identity is the string id). The engine modules
-   and `games/types.ts` import from it; nothing in `sdk/lib/cards/` imports
-   from `apps/` anymore (`CardsMeta` moves into `persist.ts`, its natural
+   and `games/types.ts` import from it; nothing in `js/card-engine/` imports
+   from `js/apps/` anymore (`CardsMeta` moves into `persist.ts`, its natural
    home).
 2. **`sfx.ts` loses `window.AudioContext`**: it routes through the shared
    `js/audio` seam (`getAudioCtx`/`ensureAudio`), which is both the project
@@ -198,12 +198,12 @@ material, and Solitaire + Hearts share them. Three cleanups ride along:
 |---|---|
 | `sdk/gui/card-table.ts` | **new** — the widget (absorbs card-el/pile/dnd/anim) |
 | `sdk/gui/internal/card-table-geom.ts` (+ `.test.ts`) | **new** — pure slot/fan/hit math, bun-tested |
-| `sdk/lib/cards/{card-el,pile,dnd,anim}.ts` | **deleted** |
-| `sdk/lib/cards/types.ts` | pure vocabulary only (no `el`, no `HTMLElement`) |
-| `sdk/lib/cards/{deck,history,persist,sfx}.ts` | stay; import-direction + `window.AudioContext` cleanups |
+| `js/card-engine/{card-el,pile,dnd,anim}.ts` | **deleted** |
+| `js/card-engine/types.ts` | pure vocabulary only (no `el`, no `HTMLElement`) |
+| `js/card-engine/{deck,history,persist,sfx}.ts` | stay; import-direction + `window.AudioContext` cleanups |
 | `apps/solitaire/games/{klondike,freecell,spider,pyramid}.ts` | ported to `CardTable`; → `tsconfig.nodom.json` |
 | `apps/solitaire/games/types.ts` | GameModule contract v2, DOM-free; → nodom |
-| `apps/solitaire/solitaire-window.ts`, `apps/hearts/hearts-window.ts` | **deleted** (merged into index/view/store) |
+| `js/apps/solitaire/solitaire-window.ts`, `js/apps/hearts/hearts-window.ts` | **deleted** (merged into index/view/store) |
 | `apps/hearts/hearts.ts` | rules survive verbatim, rendering → widget calls; → nodom |
 | `tsconfig.drivers.json` | −8 entries, same commit (final-state rule 2) |
 

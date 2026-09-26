@@ -1,7 +1,7 @@
 // settings-yorenet — lifecycle; UI in ./view.ts
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildYoreNetSettingsView, type YoreNetSettingsView } from "./view.ts";
 
 export function create(context: AppFactoryContext) {

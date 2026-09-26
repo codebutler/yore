@@ -6,7 +6,7 @@
 // in board coordinates as the widget's children. Zero app CSS.
 
 import { CardTable } from "../../sdk/gui/card-table.ts";
-import { signal, computed } from "../../sdk/gui/reactive.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -114,7 +114,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
   const passBtn = new Button()
     .text("Pass")
     .minW(0)
-    .mono()
+    .uiFont()
     .size(16)
     .padY(4)
     .padX(16)
@@ -165,7 +165,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .bg(bgWindow())
     .border(accent(0.5))
     .shadow(rgb(0, 0, 0, 0.4), 0, 8, 24)
-    .mono()
+    .uiFont()
     .color(fg())
     .align("center")
     .child(
@@ -199,7 +199,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
           new Button()
             .text("New Match")
             .minW(0)
-            .mono()
+            .uiFont()
             .size(16)
             .padY(6)
             .padX(18)

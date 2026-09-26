@@ -1,0 +1,49 @@
+// Tab routing trace — who claims a Tab press, and what the kernel did with it.
+//
+//   localStorage["yore.focus.tabDebug"] = "1"   // then press Tab
+//
+// Every layer the key crosses logs one `[focus-tab]` line in order, so a
+// "Tab does nothing in the editor" report is answered by reading the log
+// rather than by guessing which layer ate it:
+//
+//   broker   — the window-capture kernel route: focused widget, its kind,
+//              the declared Tab ownership, and the branch taken.
+//   traverse — shared focus traversal actually executed (stop list + target).
+//   dom      — the renderer's bubble-phase listener, with defaultPrevented.
+//   cm       — CodeMirror's own contentDOM handler (i.e. the key survived
+//              capture and reached the editor at all).
+//
+// Kept in tree on purpose: this is the instrument that distinguishes
+// "never fired" from "fired and was overridden".
+
+import { readPersistentValue } from "./renderer/persistent-storage.ts";
+
+const FLAG = "yore.focus.tabDebug";
+
+export function tabRoutingDebugEnabled(): boolean {
+  return readPersistentValue(FLAG) === "1";
+}
+
+/** Log one routing step. Callers gate on the key being Tab/Escape first so
+ *  the storage read never runs on ordinary typing. */
+export function tabDbg(stage: string, detail: Record<string, unknown>): void {
+  if (!tabRoutingDebugEnabled()) return;
+  console.log(`[focus-tab] ${stage} ${JSON.stringify(detail)}`);
+}
+
+// Key-route trace — every key, not just Tab.
+//
+//   localStorage["yore.focus.keyDebug"] = "1"   // then press any key
+//
+// Logs one `[focus-key] <route>` line each time a physical key enters an
+// input-routing scope: `broker` for the environment's window-capture handler,
+// `direct` for a renderer's own tree listener. One press should produce ONE
+// line per phase; two lines for the same keydown is a double-routed key.
+// Read per key (a string lookup), so it adds nothing while the flag is off.
+
+const KEY_FLAG = "yore.focus.keyDebug";
+
+export function keyDbg(route: string, detail: Record<string, unknown>): void {
+  if (readPersistentValue(KEY_FLAG) !== "1") return;
+  console.log(`[focus-key] ${route} ${JSON.stringify(detail)}`);
+}

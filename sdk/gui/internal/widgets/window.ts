@@ -1,7 +1,12 @@
-import type { Dispose, MountedWidgetTree, WidgetId, WidgetMountOptions } from "../../widget-kernel.ts";
+import type {
+  Dispose,
+  MountedWidgetTree,
+  WidgetId,
+  WidgetMountOptions,
+} from "../../widget-kernel.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { WidgetRenderer } from "../../../platform/renderer/types.ts";
-import { computed, signal, type ReadSignal } from "../../reactive.ts";
+import { computed, signal, type ReadSignal } from "../../../std/signal.ts";
 import { buildApplicationWindow } from "../window-frame/application-window.ts";
 import type { WindowFrameNode } from "../window-frame/frame-node.ts";
 import { WindowFramePolicyController } from "../window-frame/policy-controller.ts";
@@ -30,7 +35,14 @@ import type {
   WindowFrameTitleEdit,
 } from "../../../platform/renderer/window-frame-contract.ts";
 import type { Rect } from "../../../platform/renderer/types.ts";
+import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
 import { WindowBody } from "./window-body.ts";
+import { windowColor, type Widget } from "./widget.ts";
+import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
+import { windowPresenter } from "../window-presenter.ts";
+
+/** Frame names for windows built in code: unique within the page. */
+let codeWindows = 0;
 
 export interface WindowOptions {
   readonly frame: WindowFrameOptions;
@@ -83,15 +95,26 @@ export class Window extends WindowBody {
   #independentStack = false;
   #icon: string | null = null;
   #iconImage: string | null = null;
+  #iconPixels: CanvasPixels | null = null;
   #taskLabel: string | null = null;
+  // Bumped when the title or an icon changes, so a reader in an effect (a
+  // taskbar button) follows them.
+  readonly #presentation = signal(0);
   readonly #frameStateTick = signal(0);
   #frameStatePublication = 0;
   #lifecyclePublication = 0;
   #disposingFrame = false;
   #deferredReveal: { active: boolean } | null = null;
 
-  constructor(options: WindowOptions) {
+  /**
+   * Makes a window. With no options it is a window built in code: give it a
+   * title and content, then `show()` it.
+   */
+  constructor(options?: WindowOptions) {
     super();
+    // Built in code: a window's own background, like any app window's.
+    if (!options) this.bg(windowColor());
+    options ??= { frame: { name: `window-${++codeWindows}` } };
     validateWindowFrameInitialGeometry(options.frame);
     const frame = Object.freeze({ ...options.frame });
     validateWindowFrameInitialGeometry(frame);
@@ -159,11 +182,43 @@ export class Window extends WindowBody {
     return this;
   }
 
+  /** Sets the title in the window's titlebar (null: its name). */
   title(value: string | null): this {
-    if (value !== null) this.#label = value;
-    this.#command({ type: "set-title", title: value });
+    if (value !== null && value !== this.#label) {
+      this.#label = value;
+      this.#presentation.set(this.#presentation.get() + 1);
+    }
+    // Before it is shown the title waits for the frame (show() carries it).
+    if (this.#frame.lifecycle !== "detached") this.#command({ type: "set-title", title: value });
     return this;
   }
+
+  /** The title in the window's titlebar. */
+  getTitle(): string {
+    return this.#label;
+  }
+
+  /**
+   * Shows the window. The first time, it goes on the desktop as a window of
+   * the program `owner` belongs to (a script's own window, supplied for it);
+   * after that it comes back where it was.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Window, Label
+   * Window.new().title("Hello").setBodySize(240, 80).children([Label.new("Hi!")]).show()
+   * ```
+   */
+  show(owner: Window | null = null): this {
+    if (this.#frame.lifecycle === "mounted") return this.setVisibility(true).activate();
+    if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
+    const presenter = windowPresenter();
+    if (!presenter) throw new Error("there is no desktop to show the window on");
+    presenter.present(this, { owner, title: this.#label, bodySize: this.#pendingBodySize });
+    return this;
+  }
+
+  #pendingBodySize: { width: number; height: number } | null = null;
 
   /** Semantic identity helpers used by application policy code. */
   name(): string {
@@ -171,6 +226,7 @@ export class Window extends WindowBody {
   }
 
   label(): string {
+    this.#presentation.get();
     return this.#label;
   }
 
@@ -218,14 +274,23 @@ export class Window extends WindowBody {
   }
 
   icon(): string | null {
+    this.#presentation.get();
     return this.#icon;
   }
 
   iconImage(): string | null {
+    this.#presentation.get();
     return this.#iconImage;
   }
 
+  /** The window's own icon as pixels, when a program supplied one. */
+  iconPixels(): CanvasPixels | null {
+    this.#presentation.get();
+    return this.#iconPixels;
+  }
+
   taskLabel(): string | null {
+    this.#presentation.get();
     return this.#taskLabel;
   }
 
@@ -302,6 +367,7 @@ export class Window extends WindowBody {
     return this;
   }
 
+  /** Whether this is the window the user is working in. */
   isActive(): boolean {
     return this.frameState().active;
   }
@@ -310,10 +376,12 @@ export class Window extends WindowBody {
     return this.frameState().closed;
   }
 
+  /** Whether the window is minimized to the taskbar. */
   isMinimized(): boolean {
     return this.frameState().minimized;
   }
 
+  /** Whether the window is showing. */
   isVisible(): boolean {
     return this.frameState().visible;
   }
@@ -366,7 +434,15 @@ export class Window extends WindowBody {
     if (appearance.groupLead !== undefined) this.#groupLead = appearance.groupLead;
     if (appearance.icon !== undefined) this.#icon = appearance.icon;
     if (appearance.iconImage !== undefined) this.#iconImage = appearance.iconImage;
+    if (appearance.iconPixels !== undefined) this.#iconPixels = appearance.iconPixels;
     if (appearance.taskLabel !== undefined) this.#taskLabel = appearance.taskLabel;
+    if (
+      appearance.icon !== undefined ||
+      appearance.iconImage !== undefined ||
+      appearance.iconPixels !== undefined ||
+      appearance.taskLabel !== undefined
+    )
+      this.#presentation.set(this.#presentation.get() + 1);
     this.#command({ type: "set-appearance", appearance });
     return this;
   }
@@ -377,6 +453,11 @@ export class Window extends WindowBody {
 
   setIconImage(imageUrl: string | null | undefined): this {
     return this.appearance({ iconImage: imageUrl ?? null });
+  }
+
+  /** Show these pixels as the window's icon (its taskbar button); null restores the app's. */
+  setIconPixels(pixels: CanvasPixels | null): this {
+    return this.appearance({ iconPixels: pixels });
   }
 
   setTaskLabel(label: string | null): this {
@@ -472,6 +553,7 @@ export class Window extends WindowBody {
     return result.type === "dispose" ? result.dispose : () => {};
   }
 
+  /** Shows (true) or hides (false) the window, keeping it. */
   setVisibility(visible: boolean): this {
     this.applyFrameState({ visible });
     return this;
@@ -488,9 +570,49 @@ export class Window extends WindowBody {
     return this;
   }
 
+  /** Size the frame so this window's BODY content box is exactly width × height.
+   *  The window system measures its own chrome; callers never add an allowance. */
+  /** Sizes the window so its content area is width × height pixels. */
   setBodySize(width: number, height: number): this {
     validateWindowFrameBodySize(width, height);
-    this.#command({ type: "set-body-size", width, height });
+    // Before it is shown the size waits for the frame (show() carries it).
+    // (Its frame, not its content: content can leave a mounted frame.)
+    if (this.#frame.lifecycle === "detached") this.#pendingBodySize = { width, height };
+    else this.#command({ type: "set-body-size", width, height });
+    return this;
+  }
+
+  /**
+   * Size the frame so `target` — a descendant widget of this window — measures
+   * exactly width × height.
+   *
+   * `setBodySize` is the special case where the target is the whole body. Use
+   * this one when a fixed-size picture lives BELOW the body root, under bands
+   * the app itself composes (a play bar, a toolbar + statusbar): everything
+   * between the frame edge and the target — window chrome AND those sibling
+   * bands — is measured here, never assumed. Hand-added `+16`/`+44` allowances
+   * are what this replaces; they silently rot when either side changes.
+   *
+   * Best effort: converges in one pass for the usual "fixed bands + one
+   * flexible target" layout, and settles at the closest realizable frame when
+   * a resize floor or the target's own minimum prevents an exact fit.
+   */
+  sizeToContent(target: Widget, width: number, height: number): this {
+    validateWindowFrameBodySize(width, height);
+    for (let pass = 0; pass < 4; pass++) {
+      // Layout metrics, not a visual box: a window mid-reveal carries a scale
+      // transform, and getBoundingClientRect would feed that scale straight
+      // back into the frame size. `frame()` reads authored geometry for the
+      // same reason, so both sides of the delta are transform-free.
+      const box = target.measureLayout();
+      if (contentFitted(box, { width, height })) return this;
+      const frame = this.frame();
+      const next = nextFrameSizeForContent(frame, box, { width, height });
+      if (!next) return this;
+      this.setGeometry(next);
+      const settled = this.frame();
+      if (settled.width === frame.width && settled.height === frame.height) return this;
+    }
     return this;
   }
 

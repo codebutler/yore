@@ -7,6 +7,7 @@
 // file-opener.js — an unknown double-click now asks instead of downloading.
 
 import { APPS, type AppManifest } from "../../sdk/system/apps.ts";
+import { type DialogParent } from "../../sdk/system/dialog.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import {
   openEntryWith,
@@ -15,9 +16,10 @@ import {
 } from "../../sdk/system/files/internal/file-opener.ts";
 import {
   Box,
+  Label,
   Span,
-  Bold,
   Icon,
+  run,
   signal,
   computed,
   accentColor as accent,
@@ -71,7 +73,12 @@ async function saveToDisk(entry: Pick<OpenableEntry, "path" | "origName" | "name
 // to the top and the first is pre-selected; every other file-capable app
 // follows, alphabetically. OK opens with the selection; "Save to Disk"
 // downloads; Cancel/Escape does nothing.
-export async function openWithDialog(entry: FileOpenerEntry): Promise<void> {
+// `parent` is the window the file was opened from (a Filer folder); a desktop
+// double-click has no window and keeps the centered screen modal.
+export async function openWithDialog(
+  entry: FileOpenerEntry,
+  parent: DialogParent = null,
+): Promise<void> {
   if (!entry || entry.path == null) return;
   // Past the guard, `path` is concrete — narrow to the dialog's local shape.
   const withPath = entry as OpenableEntry;
@@ -85,15 +92,15 @@ export async function openWithDialog(entry: FileOpenerEntry): Promise<void> {
     .sort((a, b) => a.label.localeCompare(b.label));
   const apps = [...candidates.map((c) => ({ id: c.id, label: c.label, icon: c.icon })), ...rest];
 
-  const intro = new Box()
-    .flexRow()
-    .flexWrap("wrap")
+  const intro = new Label(
+    "There’s no app set to open ",
+    run(entryName(entry)).bold(),
+    ". Choose an application to open it with:",
+  )
     .mB(10)
     .maxW(320)
     .lineHeight(1.35)
-    .child(new Span("There’s no app set to open "))
-    .child(new Bold(entryName(entry)).wordBreak("break-all"))
-    .child(new Span(". Choose an application to open it with:"));
+    .wordBreak("break-word");
 
   const list = new Box().maxH(260).scrollY().border(fg(0.25)).bg(bgInput());
   const body = new Box().child(intro).child(list);
@@ -131,20 +138,21 @@ export async function openWithDialog(entry: FileOpenerEntry): Promise<void> {
   }
 
   const dialog = customDialog({
+    parent,
     title: "Open With",
     body,
     okLabel: "Open",
     extraButtons: [{ label: "Save to Disk", value: "__save" }],
     windowClass: "yore-open-with",
-    // customDialog defaults to a centered modal — correct here: this is a
-    // system "which app?" prompt, not a sheet about the active window.
+    // Sheets onto the folder window the file was opened from; a desktop or URL
+    // open passes no parent and this stays a centered screen modal.
   });
-  acceptDialog = dialog.primary.accept;
-  const result = await dialog;
+  acceptDialog = () => dialog.accept();
+  const result = await dialog.result();
 
   if (result === "__save") return saveToDisk(withPath);
   const selected = selectedId.get();
   if (result === true && selected) {
-    await openEntryWith(selected, entry);
+    await openEntryWith(selected, entry, parent);
   }
 }

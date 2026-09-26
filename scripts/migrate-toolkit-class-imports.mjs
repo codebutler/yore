@@ -969,6 +969,24 @@ function migrateWidgetSource(path, text) {
   if (isToolkitModule(path)) edits.push(...toolkitExportChanges(source, text));
   return { text: applyEdits(text, edits), changes: edits, unsupported };
 }
+// Every LanguageService below compiles with the same settings and the same
+// default lib. Without a shared registry each one re-parses ~10 MB of
+// lib.*.d.ts: a test that builds eight small programs spent 3.0 s of its 3.6 s
+// doing exactly that, and hit bun's 5 s default timeout on a busy machine.
+// Sharing the registry is only safe if versions track content — several tests
+// reuse a path (sdk/gui/toolkit.ts) with different fixture text — so in-memory
+// sources are versioned by their text and on-disk files, which nothing here
+// rewrites mid-process, stay at "0".
+const documentRegistry = ts.createDocumentRegistry();
+const scriptVersions = new Map();
+function scriptVersion(path, text) {
+  const entry = scriptVersions.get(path);
+  if (entry && entry.text === text) return entry.version;
+  const version = String((entry ? Number(entry.version) : 0) + 1);
+  scriptVersions.set(path, { text, version });
+  return version;
+}
+
 function createLanguageService(path, source) {
   const fileName = resolve(root, path);
   const host = {
@@ -981,7 +999,8 @@ function createLanguageService(path, source) {
       allowSyntheticDefaultImports: true,
     }),
     getScriptFileNames: () => [fileName],
-    getScriptVersion: () => "0",
+    getScriptVersion: (name) =>
+      resolve(name) === fileName ? scriptVersion(fileName, source) : "0",
     getScriptSnapshot: (name) => {
       if (resolve(name) === fileName) return ts.ScriptSnapshot.fromString(source);
       if (!ts.sys.fileExists(name)) return undefined;
@@ -993,7 +1012,7 @@ function createLanguageService(path, source) {
     readFile: ts.sys.readFile,
     readDirectory: ts.sys.readDirectory,
   };
-  return { fileName, service: ts.createLanguageService(host) };
+  return { fileName, service: ts.createLanguageService(host, documentRegistry) };
 }
 function sdkGuiFiles() {
   const result = [];
@@ -1016,7 +1035,9 @@ function isWidgetSourcePath(path) {
   const rel = relative(root, resolve(root, path));
   return rel.startsWith("sdk/gui/internal/widgets/") && /\.(?:ts|tsx)$/.test(rel);
 }
-function createProjectLanguageService(sources) {
+// Only in-memory fixture programs share the registry: a whole-project program
+// would pin ~2800 parsed trees (and their text) for the life of the process.
+function createProjectLanguageService(sources, { shareLib = false } = {}) {
   const fileNames = [...sources.keys()];
   const host = {
     getCompilationSettings: () => ({
@@ -1028,7 +1049,10 @@ function createProjectLanguageService(sources) {
       allowSyntheticDefaultImports: true,
     }),
     getScriptFileNames: () => fileNames,
-    getScriptVersion: () => "0",
+    getScriptVersion: (name) => {
+      const path = resolve(name);
+      return shareLib && sources.has(path) ? scriptVersion(path, sources.get(path)) : "0";
+    },
     getScriptSnapshot: (name) => {
       const path = resolve(name);
       if (sources.has(path)) return ts.ScriptSnapshot.fromString(sources.get(path));
@@ -1041,7 +1065,7 @@ function createProjectLanguageService(sources) {
     readFile: (name) => sources.get(resolve(name)) ?? ts.sys.readFile(name),
     readDirectory: ts.sys.readDirectory,
   };
-  return ts.createLanguageService(host);
+  return ts.createLanguageService(host, shareLib ? documentRegistry : undefined);
 }
 
 function trackedProjectFiles() {
@@ -1173,19 +1197,19 @@ export function migrateKernelTerminologySources(overrides = new Map(), options =
   const moduleRenames = options.moduleRenames ?? null;
   const tracked = options.tracked !== false;
   const { sources, selected } = kernelTerminologySources(overrides, options);
-  const parsed = new Map();
-  for (const [path, text] of sources)
-    parsed.set(
-      path,
-      ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, projectSourceKind(path)),
-    );
-  const language = createProjectLanguageService(sources);
+  const language = createProjectLanguageService(sources, { shareLib: !tracked });
   const program = language.getProgram();
   if (!program) throw new MigrationError("cannot create TypeScript program for kernel terminology");
   const checker = program.getTypeChecker();
-  for (const path of sources.keys()) {
-    const programSource = program.getSourceFile(path);
-    if (programSource) parsed.set(path, programSource);
+  // The language service already parses the whole project. Reuse its trees;
+  // only parse directly if the compiler omitted a source from the program.
+  const parsed = new Map();
+  for (const [path, text] of sources) {
+    parsed.set(
+      path,
+      program.getSourceFile(path) ??
+        ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, projectSourceKind(path)),
+    );
   }
   const declarations = [];
   const declarationSymbols = new Map();
@@ -1550,7 +1574,11 @@ export function migrateWidgetInternalsSources(overrides) {
         after: "",
       });
   }
-  const language = createProjectLanguageService(sources);
+  // Every call reads the same ~180 sdk/gui sources, so the per-case tests
+  // that each build one of these programs share the parsed trees (and the
+  // lib) instead of re-parsing them; overrides are text-versioned, so a
+  // fixture that reuses a path still gets a fresh tree.
+  const language = createProjectLanguageService(sources, { shareLib: true });
   for (const record of declarations) {
     const fileName = resolve(record.path);
     const renameInfo = language.getRenameInfo(fileName, record.name.getStart(), {
@@ -1887,7 +1915,7 @@ export function migrateReactiveHelpersSources(overrides = new Map()) {
       path,
       ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, projectSourceKind(path)),
     );
-  const language = createProjectLanguageService(sources);
+  const language = createProjectLanguageService(sources, { shareLib: true });
   const program = language.getProgram();
   if (!program) throw new MigrationError("cannot create TypeScript program for reactive helpers");
   const checker = program.getTypeChecker();

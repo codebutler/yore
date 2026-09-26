@@ -24,7 +24,7 @@
 // '/Apps/Accessories/Hearts.app') or mount-relative — the backend strips the
 // mount prefix before handing them back to the dispatcher.
 
-import type { VfsEntry } from "./entries.ts";
+import type { FileEntry } from "./entries.ts";
 
 function basename(path: string) {
   if (path === "/" || path === "") return "";
@@ -45,7 +45,7 @@ export function staticFs({
   xattrs = {},
 }: {
   mountPath: string;
-  subtree: Record<string, () => VfsEntry[] | Promise<VfsEntry[]>>;
+  subtree: Record<string, () => FileEntry[] | Promise<FileEntry[]>>;
   xattrs?: StaticXattrs;
 }) {
   function toSub(path: string) {
@@ -55,14 +55,14 @@ export function staticFs({
     return path;
   }
 
-  function stampId(entry: VfsEntry): VfsEntry {
+  function stampId(entry: FileEntry): FileEntry {
     if (entry.id) return entry;
     const sub = entry.path || "/";
     const full = mountPath + (sub === "/" ? "" : sub);
     return { ...entry, id: "listing:" + full };
   }
 
-  function relativize(entries: VfsEntry[]) {
+  function relativize(entries: FileEntry[]) {
     return entries.map((e) => stampId({ ...e, path: toSub(e.path || "/") }));
   }
 

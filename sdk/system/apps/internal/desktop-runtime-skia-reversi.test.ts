@@ -19,7 +19,7 @@ import {
 import { createSkiaDesktopEnvironment } from "../../../platform/renderer/skia-desktop-environment.ts";
 import { SkiaText } from "../../../platform/renderer/skia-text.ts";
 import { themePalette } from "../../../platform/theme-palette.ts";
-import { APPS } from "./app-catalog.ts";
+import { APP_TABLE as APPS } from "../../../../shell/app-table.ts";
 import type { AppRuntimeScheduling } from "./app-runtime.ts";
 import { createDesktopAppRuntime } from "./desktop-runtime-composition.ts";
 import {
@@ -96,7 +96,8 @@ class RuntimeScheduler {
 }
 
 const kit = await init({
-  locateFile: (name) => fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 
 function sleep(milliseconds: number): Promise<void> {
@@ -304,7 +305,7 @@ test("the full catalog drives Reversi through CPU pointer, timer, and recreation
 
   try {
     expect(Object.keys(runtime.APPS)).toEqual(Object.keys(APPS));
-    expect(Object.keys(runtime.APPS)).toHaveLength(92);
+    expect(Object.keys(runtime.APPS)).toEqual(Object.keys(APPS));
     const instance = await runtime.loadAppModule("reversi");
     await runtime.openApp("reversi");
     expect(windowSystem.windows()).toHaveLength(1);

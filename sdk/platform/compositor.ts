@@ -28,10 +28,14 @@ import { occludedFlags, type OcclusionEntry } from "./renderer/occlusion.ts";
 import { installFrameClockDebug } from "./frame-clock-debug.ts";
 import {
   clipHostedCanvasBlit,
+  compositedOpacity,
+  cssColorPaints,
   intersectBlitRect,
   overflowClientBlitRect,
   type BlitRect,
   type CanvasBlit,
+  snapBlitRect,
+  snapshotHidePlan,
 } from "./hosted-canvas-clip.ts";
 
 const SCREEN_HOST_CLASS = "yore-screen-host";
@@ -61,6 +65,14 @@ const WINDOW_FADE_OUT_MS = 250;
 type DrawElementCtx = CanvasRenderingContext2D & {
   drawElementImage(el: Element, x: number, y: number): DOMMatrix | void;
   drawElementImage(el: Element, x: number, y: number, w: number, h: number): DOMMatrix | void;
+};
+
+/** The html-in-canvas geometry API (Chromium ~156+). Only the no-options
+ *  call is used: it registers the element for hit testing and leaves its
+ *  canvas transform at identity, so the CSS transform drawChild writes stays
+ *  the one source of the element's DOM position. */
+type GeometryCanvas = HTMLCanvasElement & {
+  updateElementGeometry?(el: Element): void;
 };
 
 type HostCanvas = HTMLCanvasElement & {
@@ -113,6 +125,10 @@ type HostCanvas = HTMLCanvasElement & {
   _cbOpaque?: boolean;
   /** Bumped on every host paint — part of the occlusion signature. */
   _cbPaintGen?: number;
+  /** Descendant canvases this host has hidden from its DOM snapshot (see
+   *  `paintDescendantCanvases`); released when they leave the window or the
+   *  host is torn down. */
+  _cbSnapshotHidden?: Set<HTMLCanvasElement>;
   onpaint: ((ev?: Event) => void) | null;
   requestPaint?: () => void;
 };
@@ -434,6 +450,16 @@ function drawChild(ctx: DrawElementCtx, el: Element, x: number, y: number) {
     const next = t.toString();
     if (el.style.transform !== next) el.style.transform = next;
   }
+  // Newer Chromium (Canary 156) no longer hit-tests a canvas child just
+  // because it is laid out: a child is hit-testable only once
+  // `updateElementGeometry` has been called for it, and the draw's automatic
+  // update does not register it. Without this every click landed on the host
+  // canvas itself — the whole desktop took every click and no window,
+  // taskbar button, or menu could be reached. Each call also moves the child
+  // to the top of the canvas's hit-test order, so calling it in draw order
+  // keeps hit order in step with paint order. Older builds lack the method
+  // and hit-test children by layout.
+  (ctx.canvas as GeometryCanvas).updateElementGeometry?.(el);
 }
 
 /**
@@ -575,9 +601,10 @@ function notePresented(host: HostCanvas) {
  * measured (no pixel readback at runtime), and conservative — measured on real
  * windows before writing this: an active Filer/Calc/Text bitmap is alpha 255
  * throughout; every INACTIVE window composites at 0.92 and bakes alpha into
- * its bitmap; Terminal, Brush and Clock have holes where their canvases sit,
- * because `paintDescendantCanvases` punches each canvas box out and blits it
- * with its own alpha. So: full composite alpha, an opaque solid background,
+ * its bitmap; Terminal, Brush and Clock can have holes where their canvases
+ * sit: `paintDescendantCanvases` draws each canvas with its own alpha, and
+ * the first frame after a canvas appears clears its box. So: full composite
+ * alpha, an opaque solid background,
  * square corners, no filter beyond `opacity(1)`, no mask/clip/transform, and no
  * descendant canvas at all.
  */
@@ -600,8 +627,10 @@ function hostOpaque(host: HostCanvas, alpha: number): boolean {
       (cs.maskImage === "none" || !cs.maskImage) &&
       (cs.clipPath === "none" || !cs.clipPath) &&
       (cs.transform === "none" || cs.transform === IDENTITY_TRANSFORM);
-    // A canvas box is punched out of the window and blitted with the canvas's
-    // own alpha, so each one is a hole unless it has promised to be opaque.
+    // Each canvas is drawn with its own alpha (and its box is cleared for the
+    // frame it first appears), so it counts as a hole unless it has promised to
+    // be opaque. Conservative: opaque DOM beneath a transparent canvas would
+    // cover it, but that is not proven here.
     let holes = 0;
     if (solid && square && plain) {
       eachDescendantCanvas(win, (canvas) => {
@@ -705,10 +734,8 @@ function paintWindowHost(host: HostCanvas) {
   ctx.reset();
   try {
     drawChild(ctx, win, 0, 0);
-    // drawElementImage rasterizes a descendant <canvas> as a replaced
-    // element and flattens its transparent pixels onto black. GTK CSD
-    // drop shadows (and any other buffer-alpha chrome) become a solid
-    // blob. Punch the CSS box out and blit the live bitmap with alpha.
+    // The snapshot cannot draw a descendant <canvas> correctly; draw each one
+    // ourselves over the DOM beneath it (see paintDescendantCanvases).
     paintDescendantCanvases(ctx, host, win);
     host._cbPaintRetry = 0;
     host._cbOpaque = undefined;
@@ -787,47 +814,149 @@ function canvasOverflowClip(canvas: HTMLCanvasElement, root: HTMLElement): BlitR
   return visible;
 }
 
+/**
+ * The inline style that removes a canvas from its window's DOM snapshot while
+ * leaving layout, hit-testing, computed opacity and the canvas's own bitmap
+ * untouched. Owned by the compositor: set only on canvases inside a hosted
+ * window, removed when they leave it or the host goes away, so nothing changes
+ * when hosts are off.
+ */
+const SNAPSHOT_HIDE_MASK = "linear-gradient(transparent, transparent)";
+/** The canvas's own inline `mask-image` before we replaced it. */
+const _maskBefore = new WeakMap<HTMLCanvasElement, string>();
+
+/** Returns whether the mask was applied now (false: already masked, e.g. a
+ *  canvas that moved in from another host, which the paint record omits). */
+function hideFromSnapshot(canvas: HTMLCanvasElement): boolean {
+  if (canvas.style.maskImage === SNAPSHOT_HIDE_MASK) return false;
+  _maskBefore.set(canvas, canvas.style.maskImage);
+  canvas.style.maskImage = SNAPSHOT_HIDE_MASK;
+  return true;
+}
+
+function showInSnapshot(canvas: HTMLCanvasElement) {
+  if (canvas.style.maskImage !== SNAPSHOT_HIDE_MASK) return;
+  canvas.style.maskImage = _maskBefore.get(canvas) ?? "";
+  _maskBefore.delete(canvas);
+}
+
+/** Unmask a canvas this host hid, unless it has moved into another hosted
+ *  window: that host owns the mask now and would never re-hide it. */
+function releaseHiddenCanvas(host: HostCanvas, canvas: HTMLCanvasElement) {
+  const other = canvas.isConnected ? hostOfDescendant(canvas) : null;
+  if (!other || other === host) showInSnapshot(canvas);
+}
+
+function releaseSnapshotHidden(host: HostCanvas) {
+  if (!host._cbSnapshotHidden) return;
+  for (const canvas of host._cbSnapshotHidden) releaseHiddenCanvas(host, canvas);
+  host._cbSnapshotHidden = undefined;
+}
+
+/** The canvas's alpha as the DOM would have composited it: its own computed
+ *  opacity times each ancestor's below the window root (the root's opacity
+ *  is the host alpha, applied by the screen composite). */
+function canvasCompositeAlpha(canvas: HTMLCanvasElement, root: HTMLElement): number {
+  const opacities: number[] = [];
+  for (let node: Element | null = canvas; node && node !== root; node = parentOrHost(node, root)) {
+    opacities.push(parseFloat(getComputedStyle(node).opacity));
+  }
+  return compositedOpacity(opacities);
+}
+
+/**
+ * Draw every descendant canvas of a hosted window over the window's DOM
+ * snapshot, in DOM order, with its composited alpha.
+ *
+ * Chrome 153's drawElementImage does not draw a descendant canvas at its CSS
+ * box: it paints the bitmap at one bitmap pixel per device pixel, from the
+ * origin of the canvas's paint layer, clipped to the box
+ * (docs/repros/html-canvas-descendant-geometry.html). Only a canvas whose
+ * backing is exactly box x dpr AND sits at its layer origin comes out right.
+ * So the compositor hides every descendant canvas from the snapshot with an
+ * inline mask and draws the bitmap itself (source-over). Nothing is cleared:
+ * DOM beneath a canvas survives and shows through its transparent pixels.
+ *
+ * Known limitation: the blit lands on top of the whole snapshot, so DOM that
+ * CSS stacks ABOVE a canvas is covered wherever that canvas has non-transparent
+ * pixels (docs/repros/html-canvas-interleaved.html). Ancestor transforms,
+ * filters, masks, clip-paths and rounded clips are not applied to the blit
+ * either; overflow clips are. Delete this pass once the geometry repro draws
+ * every row at its box.
+ */
 function paintDescendantCanvases(ctx: DrawElementCtx, host: HostCanvas, root: HTMLElement) {
+  const canvases: HTMLCanvasElement[] = [];
+  eachDescendantCanvas(root, (canvas) => canvases.push(canvas));
+  const hidden = host._cbSnapshotHidden ?? new Set<HTMLCanvasElement>();
+  const plan = snapshotHidePlan(hidden, canvases);
+  for (const canvas of plan.release) {
+    hidden.delete(canvas);
+    releaseHiddenCanvas(host, canvas);
+  }
+  // A canvas masked during THIS paint is still in the paint record Chromium
+  // captured before onpaint, mis-drawn. Clear its box for this one frame; the
+  // style change makes Chromium record and paint the host once more (measured:
+  // exactly one follow-up paint, none while idle). A canvas that arrived
+  // already masked is absent from the record, so the DOM under it is kept.
+  const fresh = new Set<HTMLCanvasElement>();
+  for (const canvas of plan.hide) {
+    if (hideFromSnapshot(canvas)) fresh.add(canvas);
+    hidden.add(canvas);
+  }
+  host._cbSnapshotHidden = hidden.size ? hidden : undefined;
+
   const dpr = dprNow();
   const origin = host.getBoundingClientRect();
-  // Two passes: punch out EVERY canvas box first, then blit every bitmap in
-  // DOM (paint) order. Clearing and drawing per canvas wiped any canvas a
-  // later one overlaps — Brush stacks a transparent preview canvas on the
-  // exact box of its white paper, so the paper composited as a hole showing
-  // whatever window sat behind it.
-  //
   // getBoundingClientRect is the unclipped border box. An overflow:auto
-  // ancestor (Brush's paper wrap) must constrain the punch and the blit or
-  // the paper paints over that wrap's scrollbars and every sibling below it
-  // (palette, statusbar). Clip to each overflow client box, then to the host.
+  // ancestor (Brush's paper wrap) must constrain the blit or the paper paints
+  // over that wrap's scrollbars and every sibling below it (palette,
+  // statusbar). Clip to each overflow client box, then to the host.
   const hostClip: BlitRect = { x: 0, y: 0, w: host.width, h: host.height };
-  const blits: Array<{ canvas: HTMLCanvasElement } & CanvasBlit> = [];
-  eachDescendantCanvas(root, (canvas) => {
-    if (!canvas.width || !canvas.height) return;
+  const blits: Array<
+    { canvas: HTMLCanvasElement; alpha: number; smooth: boolean; bg: string | null } & CanvasBlit
+  > = [];
+  for (const canvas of canvases) {
+    if (!canvas.width || !canvas.height) continue;
+    const cs = getComputedStyle(canvas);
+    if (cs.visibility !== "visible") continue;
     const box = canvas.getBoundingClientRect();
-    const dest: BlitRect = {
+    const dest = snapBlitRect({
       x: (box.left - origin.left) * dpr,
       y: (box.top - origin.top) * dpr,
       w: box.width * dpr,
       h: box.height * dpr,
-    };
-    if (!(dest.w > 0) || !(dest.h > 0)) return;
+    });
+    if (!(dest.w > 0) || !(dest.h > 0)) continue;
     const overflow = canvasOverflowClip(canvas, root);
-    if (!overflow) return;
-    const overflowHost: BlitRect = {
+    if (!overflow) continue;
+    // Snapped like `dest`: the overflow walk starts from the canvas's own
+    // unsnapped box, and intersecting with that would undo the dest snap.
+    const overflowHost = snapBlitRect({
       x: (overflow.x - origin.left) * dpr,
       y: (overflow.y - origin.top) * dpr,
       w: overflow.w * dpr,
       h: overflow.h * dpr,
-    };
+    });
     const blit = clipHostedCanvasBlit(dest, [overflowHost, hostClip], canvas.width, canvas.height);
-    if (!blit) return;
-    blits.push({ canvas, ...blit });
-  });
-  for (const b of blits) ctx.clearRect(b.dx, b.dy, b.dw, b.dh);
+    if (!blit) continue;
+    if (fresh.has(canvas)) ctx.clearRect(blit.dx, blit.dy, blit.dw, blit.dh);
+    const alpha = canvasCompositeAlpha(canvas, root);
+    if (!(alpha > 0)) continue;
+    const smooth = cs.imageRendering !== "pixelated" && cs.imageRendering !== "crisp-edges";
+    // The snapshot mask hides the canvas element's own CSS background along
+    // with its bitmap (Amp's viz tints its canvas `accent(0.05)`), so paint it
+    // back under the bitmap, as CSS would.
+    const bg = cssColorPaints(cs.backgroundColor) ? cs.backgroundColor : null;
+    blits.push({ canvas, alpha, smooth, bg, ...blit });
+  }
   for (const b of blits) {
     ctx.save();
-    ctx.imageSmoothingEnabled = b.canvas.style.imageRendering !== "pixelated";
+    ctx.globalAlpha = b.alpha;
+    ctx.imageSmoothingEnabled = b.smooth;
+    if (b.bg) {
+      ctx.fillStyle = b.bg;
+      ctx.fillRect(b.dx, b.dy, b.dw, b.dh);
+    }
     ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, b.dx, b.dy, b.dw, b.dh);
     ctx.restore();
   }
@@ -1554,6 +1683,7 @@ function tearDownHost(host: HostCanvas) {
   host._cbGeomUnbind?.();
   host._cbGeomUnbind = undefined;
   host._cbHostChild = undefined;
+  releaseSnapshotHidden(host);
   host.remove();
   if (_screenHost) requestHostPaint(_screenHost);
 }
@@ -1969,5 +2099,6 @@ export const windowEffectsCompositor: WindowEffectsCompositor = {
   skip: (handle, skipped, options) =>
     setWindowHostSkipped(handle._platformElement(), skipped, options),
   shadow: (handle) => windowShadow(handle._platformElement()),
+  onHostPainted: (handle, fn) => onWindowHostPainted(handle._platformElement(), fn),
   animationDuration: (baseMs) => animationDurationProvider(baseMs),
 };

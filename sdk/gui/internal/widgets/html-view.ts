@@ -1,6 +1,9 @@
 // Retained trusted HtmlView widget (#950).
 
-import type { HtmlDocumentPopover, HtmlDocumentResource } from "../../../platform/renderer/types.ts";
+import type {
+  HtmlDocumentPopover,
+  HtmlDocumentResource,
+} from "../../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
 
 export type { HtmlDocumentPopover, HtmlDocumentResource };
@@ -8,12 +11,6 @@ export type { HtmlDocumentPopover, HtmlDocumentResource };
 export interface HtmlIntent {
   readonly name: string;
   readonly value: string;
-}
-
-export interface HtmlWord {
-  readonly word: string;
-  readonly x: number;
-  readonly y: number;
 }
 
 /** Isolated trusted HTML with value-only navigation and data intents. */
@@ -58,20 +55,6 @@ export class HtmlView extends Widget {
   onIntent(handler: (intent: HtmlIntent) => void): this {
     return this.onHtmlIntentEvent((event) => {
       handler(event.intent);
-      return { type: "consume" };
-    });
-  }
-
-  onWordDoubleClick(handler: (sample: HtmlWord) => void): this {
-    return this.onHtmlWordEvent((event) => {
-      handler({ word: event.word, x: event.x, y: event.y });
-      return { type: "consume" };
-    });
-  }
-
-  onLink(handler: (href: string) => void): this {
-    return this.onLinkEvent((event) => {
-      handler(event.href);
       return { type: "consume" };
     });
   }

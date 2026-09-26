@@ -4,8 +4,8 @@
 // panel, not a short-lived dialog, so the compact 14px bar read as wrong.
 // onShow re-reads vnet config/status so reopening reflects live state.
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildNetworkView, type NetworkView } from "./view.ts";
 
 export function create(context: AppFactoryContext) {

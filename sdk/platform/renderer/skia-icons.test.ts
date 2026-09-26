@@ -1,18 +1,29 @@
 import { Glyph } from "../../gui/internal/widgets/glyph.ts";
 import { glyphBadge } from "./glyph-layout.ts";
-import { compositeGlyphFixture, compositeGlyphGeometry } from "../../gui/internal/fixtures/glyph.ts";
+import {
+  compositeGlyphFixture,
+  compositeGlyphGeometry,
+} from "../../gui/internal/fixtures/glyph.ts";
 import { glyphIconLayers } from "./glyph-layout.ts";
 import { Column } from "../../gui/internal/widgets/column.ts";
 import { Icon } from "../../gui/internal/widgets/icon.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import type { ColorFilter, Paint, Path } from "../../../vendor/canvaskit/canvaskit.cjs";
 import { ICON_ASSETS } from "./icon-assets.ts";
 import { SkiaIcons } from "./skia-icons.ts";
+
+// Real CanvasKit software rendering, one shared kit per file. Measured on a
+// loaded laptop (load avg ~35) at up to 4.3s for the heaviest case; the
+// 2-vCPU CI runner took 5-13s for the same tests and tripped bun's 5s default
+// on main and on every open PR (Sep 22). The cost is the assertion's own
+// raster work, so the timeout covers it rather than the test shrinking.
+setDefaultTimeout(30_000);
+
 const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),

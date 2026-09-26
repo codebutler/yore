@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { toolLabel, pathLabel, clampDim, TOOLS, SIZES, TOOL_KEYS } from "./brush-model.ts";
+import { toolLabel, toolStepLabel, pathLabel, TOOLS, SIZES, TOOL_KEYS } from "./brush-model.ts";
 
 test("toolLabel maps known tools and falls back", () => {
   expect(toolLabel("pencil")).toBe("Pencil");
@@ -14,13 +14,6 @@ test("pathLabel strips folder + extension", () => {
   expect(pathLabel("")).toBe("Brush");
 });
 
-test("clampDim clamps to [8, 4000] and rounds", () => {
-  expect(clampDim(0)).toBe(8);
-  expect(clampDim(4)).toBe(8);
-  expect(clampDim(500.6)).toBe(501);
-  expect(clampDim(99999)).toBe(4000);
-});
-
 test("catalogs are internally consistent", () => {
   expect(TOOLS).toHaveLength(8);
   // Every single-key shortcut points at a real tool.
@@ -30,4 +23,12 @@ test("catalogs are internally consistent", () => {
   // Sizes ascend.
   const sizes = SIZES.map((s) => s.size);
   expect(sizes).toEqual([...sizes].sort((a, b) => a - b));
+});
+
+test("toolStepLabel names a history step after the tool, with its icon", () => {
+  expect(toolStepLabel("pencil")).toEqual({ label: "Pencil stroke", icon: "pencil-hn" });
+  expect(toolStepLabel("eraser").label).toBe("Eraser stroke");
+  expect(toolStepLabel("fill")).toEqual({ label: "Fill", icon: "fill-half" });
+  expect(toolStepLabel("rect").label).toBe("Rectangle");
+  expect(toolStepLabel("bogus")).toEqual({ label: "Brush" });
 });

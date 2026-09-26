@@ -16,9 +16,9 @@ import { mountGuestScreen } from "./screen.ts";
 import { startBasiliskEngine } from "../../../sdk/lib/emulator/internal/basilisk-host.ts";
 import { DISK_BLOCK_SIZE } from "../../../sdk/lib/emulator/internal/basilisk-protocol.ts";
 import { collectExtfsSeed } from "../../../sdk/lib/emulator/internal/basilisk-extfs-seed.ts";
-import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
+import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten.ts";
 import { createActivityEmitter } from "./device-activity.ts";
-import { applyDiskOverlay, packDiskOverlay } from "../disk-overlay.ts";
+import { applyDiskOverlay, packDiskOverlay } from "../../../sdk/lib/emulator/disk-overlay.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../sdk/system/vnet.ts";
@@ -30,7 +30,10 @@ import {
   mkdir as vfsMkdir,
 } from "../../../sdk/system/files.ts";
 import { ensureAudio } from "../../../sdk/platform/audio.ts";
-import { getClipboardText as getPcClipboardText, readSystemClipboard } from "../../../sdk/system/clipboard.ts";
+import {
+  getClipboardText as getPcClipboardText,
+  readSystemClipboard,
+} from "../../../sdk/system/clipboard.ts";
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
 
 const ENGINE_URL = new URL("../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url).href;

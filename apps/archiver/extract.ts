@@ -3,7 +3,7 @@
 // (manifest `fileActions` → runFileAction; see sdk/system/files/internal/file-actions.js).
 //
 // DOM-free (same posture as store.ts): the engine touches only Worker/
-// Blob, and pickPath/alertDialog/promptDialog are UI-primitive services,
+// Blob, and the file pickers/alertDialog/promptDialog are UI-primitive services,
 // not element construction. The pure top-level heuristic lives in tree.ts
 // (topLevelNames) so it stays bun-testable; everything here needs the
 // Worker-backed engine, so it can't run headless.
@@ -19,7 +19,8 @@ import {
   stat as vfsStat,
   uniqueName,
 } from "../../sdk/system/files.ts";
-import { alertDialog, promptDialog, progressDialog } from "../../sdk/system/dialog.ts";
+import { progressDialog, alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import { recordForFile } from "../../shell/file-manager/external-drop.ts";
 import { openArchive } from "./engine.ts";
 import { segs, topLevelNames, baseNameNoExt, isRealOsType, type ArchiveEntry } from "./tree.ts";
@@ -104,21 +105,31 @@ export async function buildExtractRecord(
 
 // List an archive's entries, prompting for a password when even the
 // headers are encrypted (so the listing itself is locked).
-export async function listWithPassword(handle: ArchiveHandle): Promise<ArchiveEntry[]> {
+export async function listWithPassword(
+  handle: ArchiveHandle,
+  parent: Window | null,
+): Promise<ArchiveEntry[]> {
   try {
     return await handle.list();
   } catch (err) {
     if (await handle.hasEncryptedData()) {
-      if (await promptForPassword(handle)) return handle.list();
+      if (await promptForPassword(handle, parent)) return handle.list();
     }
     throw err;
   }
 }
 
 // Loop a password prompt until the archive unlocks or the user cancels.
-export async function promptForPassword(handle: ArchiveHandle): Promise<boolean> {
+// `parent` is the Archiver window the archive is open in, so the prompt is a
+// sheet on it; the Filer "Extract Here" path (no window at all) passes null and
+// gets the centered screen modal.
+export async function promptForPassword(
+  handle: ArchiveHandle,
+  parent: Window | null,
+): Promise<boolean> {
   for (;;) {
     const pw = await promptDialog("This archive is password-protected. Enter password:", {
+      parent,
       title: "Encrypted archive",
       okLabel: "Unlock",
     });
@@ -128,19 +139,26 @@ export async function promptForPassword(handle: ArchiveHandle): Promise<boolean>
       await handle.list();
       return true;
     } catch {
-      await alertDialog("Wrong password — try again.", { title: "Encrypted archive" });
+      await alertDialog("Wrong password — try again.", {
+        parent,
+        title: "Encrypted archive",
+      });
     }
   }
 }
 
 // Extract one entry, prompting for a password if the bytes are encrypted
 // and we haven't unlocked yet.
-export async function unlockedExtract(handle: ArchiveHandle, entry: ArchiveEntry): Promise<File> {
+export async function unlockedExtract(
+  handle: ArchiveHandle,
+  entry: ArchiveEntry,
+  parent: Window | null,
+): Promise<File> {
   try {
     return await handle.extractFile(entry);
   } catch (err) {
     if (await handle.hasEncryptedData()) {
-      if (await promptForPassword(handle)) return handle.extractFile(entry);
+      if (await promptForPassword(handle, parent)) return handle.extractFile(entry);
     }
     throw err;
   }
@@ -178,6 +196,8 @@ export interface ExtractResult {
 //     existing file/folder is never clobbered.
 // Reads/writes go through the VFS, whose change notifications refresh Filer
 // and the Desktop automatically — no explicit re-render needed.
+// Filer's "Extract Here" file action: no Archiver window is involved, so every
+// dialog below is deliberately a centered screen modal (no `parent`).
 export async function extractArchiveInPlace(path: string): Promise<ExtractResult | null> {
   const entry = await vfsStat(path).catch(() => null);
   if (!entry) {
@@ -211,7 +231,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
 
   try {
     try {
-      entries = await listWithPassword(handle);
+      entries = await listWithPassword(handle, null);
     } catch (err) {
       console.warn("[archiver] extract: list failed", err);
       await alertDialog(`Can't read the contents of "${name}".`, { title: "Extract" });
@@ -253,12 +273,8 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
     // paints (its own settled-teardown), so small extracts don't flash.
     let cancelled = false;
     const total = entries.length;
-    const prog = progressDialog({
-      title: "Extract",
-      message: `Extracting “${name}”…`,
-      onCancel: () => {
-        cancelled = true;
-      },
+    const prog = progressDialog({ title: "Extract", message: `Extracting “${name}”…` }, () => {
+      cancelled = true;
     });
     prog.setProgress(0);
 
@@ -268,7 +284,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
       for (const e of entries) {
         if (cancelled) break;
         try {
-          const file = await unlockedExtract(handle, e);
+          const file = await unlockedExtract(handle, e, null);
           const { dirSegs, name: outName } = targetFor(root, e, topRename);
           const dirAbs = await ensureDirChain(root, dirSegs);
           const record = await buildExtractRecord(handle, e, file);

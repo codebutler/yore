@@ -8,11 +8,18 @@ import {
   remove as vfsRemove,
   resolveAlias,
   mkAlias as vfsMkAlias,
-  subscribe as vfsSubscribe,
+  watch as vfsWatch,
+  type FileRecord,
 } from "../../sdk/system/files.ts";
+
+/** A pinned launcher alias: an alias record with its place in the strip. */
+export interface LauncherRecord extends FileRecord {
+  /** Sort key along the strip (gaps of 100). */
+  ordinal?: number;
+}
 import { APPS, loadAppModule, openApp } from "../../sdk/system/apps.ts";
 import { openEntry, type OpenableEntry } from "../../sdk/system/files/internal/file-opener.ts";
-import { glyphForEntry, glyphForApp } from "../../sdk/system/icons.ts";
+import { glyphForEntry, glyphForApp, fileIconForGlyph } from "../../sdk/system/icons.ts";
 import type { GlyphSpec } from "../../sdk/system/icons.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
@@ -104,12 +111,12 @@ async function reorder(srcPath: string, refPath: string, after: boolean): Promis
     order.splice(insertIdx, 0, entries[srcIdx]);
     let n = 100;
     for (const entry of order) {
-      await vfsPatch(entry.path, { ordinal: n });
+      await vfsPatch<LauncherRecord>(entry.path, { ordinal: n });
       n += 100;
     }
     return;
   }
-  await vfsPatch(srcPath, { ordinal: newOrd });
+  await vfsPatch<LauncherRecord>(srcPath, { ordinal: newOrd });
 }
 
 // Check whether any pin already resolves to (or directly aliases) a target.
@@ -149,9 +156,9 @@ export async function pinToQuickLaunch(spec: {
   }
   const maxOrd = entries.reduce((m, e) => Math.max(m, e.ordinal ?? 0), 0);
   try {
-    await vfsMkAlias(PIN_DIR + "/" + name, target, {
+    await vfsMkAlias<LauncherRecord>(PIN_DIR + "/" + name, target, {
       ordinal: maxOrd + 100,
-      icon: spec.icon || null,
+      icon: fileIconForGlyph(spec.icon || null),
     });
   } catch (err) {
     console.error("[quick-launch] pin failed:", err);
@@ -411,7 +418,8 @@ export function createQuickLaunch(onLaunch: () => void): Box {
   );
   host.child(stripHost);
   host.own(onMediaConditionChange("(max-width: 640px)", (matches) => narrowViewport.set(matches)));
-  host.own(vfsSubscribe(PIN_DIR, () => void rebuild()));
+  const pinWatch = vfsWatch(PIN_DIR, () => void rebuild());
+  host.own(() => pinWatch.cancel());
   host.own(() => {
     disposed = true;
     revision++;

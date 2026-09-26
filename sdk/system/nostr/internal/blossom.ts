@@ -2,7 +2,8 @@
 // Appends to the local audit log on success. Settings → YoreNet Delete calls
 // blossomDelete().
 
-import { loadOrCreate, requireCurrent, bytesToHex, signBytes, hexToBytes } from "../../identity.ts";
+import { loadOrCreate, requireCurrent, signBytes } from "../../identity/internal/keys.ts";
+import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 import { recordUpload, markUploadDeleted, getUpload, type UploadAuditRow } from "./audit.ts";
 import { DEFAULT_BLOSSOM_SERVERS } from "./relays.ts";
 import { isMockNostrEnabled } from "./mock.ts";

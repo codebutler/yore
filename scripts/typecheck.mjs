@@ -9,7 +9,7 @@
 // sub-second and several share walk-the-tree work that isn't worth forking.
 
 import { spawn } from "node:child_process";
-import { cpus } from "node:os";
+import { availableParallelism } from "node:os";
 
 /** @param {string} cmd @param {string[]} args */
 function run(cmd, args) {
@@ -56,6 +56,7 @@ const heavy = [
 const light = [
   ["bun", ["scripts/check-calculator-imports.mjs"]],
   ["bun", ["scripts/build-theme-colors.mjs", "--check"]],
+  ["bun", ["scripts/build-wren-bindings.mjs", "--check"]],
   ["bun", ["scripts/check-toyshell-dom.mjs"]],
   ["bun", ["scripts/check-gui-dom.mjs"]],
   ["bun", ["scripts/check-toolkit-purity.mjs"]],
@@ -65,6 +66,7 @@ const light = [
   ["bun", ["scripts/check-classic-path.mjs"]],
   ["bun", ["scripts/check-widget-docs.mjs"]],
   ["bun", ["scripts/check-icon-contract.mjs"]],
+  ["bun", ["scripts/check-no-native-color-input.mjs"]],
   ["bun", ["scripts/check-ts-import-extensions.mjs"]],
   ["bun", ["scripts/check-no-inline-type-imports.mjs"]],
   ["bun", ["scripts/check-window-policy-dom.mjs"]],
@@ -78,9 +80,17 @@ const light = [
   ["bun", ["scripts/check-sharedjs-dom.mjs"]],
   ["bun", ["scripts/check-vnet-route-names.mjs"]],
   ["bun", ["scripts/check-workflow-paths.mjs"]],
+  // The TypeScript tree reorganization (docs/superpowers/plans/2026-09-24-ts-tree-reorg.md).
+  ["bun", ["scripts/check-public-imports.mjs"]],
+  ["bun", ["scripts/check-layer-direction.mjs"]],
+  ["bun", ["scripts/migrate-tree.mjs", "--check"]],
 ];
 
-const concurrency = Math.max(1, cpus().length);
+// availableParallelism() honours container CPU quotas and affinity; cpus()
+// lists every CPU on the host, which ran 8 tsc processes inside a 1.5-CPU CI
+// runner. Capped at 4 because each tsc is memory-hungry and CI runners have a
+// 4.5 GB limit.
+const concurrency = Math.max(1, Math.min(availableParallelism(), 4));
 const heavyResults = await pool(heavy, concurrency);
 
 let failed = false;

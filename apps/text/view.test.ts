@@ -36,6 +36,7 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     initialDoc: "hello",
     language: "markdown",
     readOnly: false,
+    wrap: false,
     onChange: (value) => calls.push(`change:${value}`),
     onUserEdit: () => calls.push("user-edit"),
     onSelectionChange: ({ line, col }) => calls.push(`selection:${line}:${col}`),
@@ -51,6 +52,29 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     document: "hello",
     language: "markdown",
     readOnly: false,
+    lineNumbers: false,
+    // Word Wrap is off until the user turns it on (Text's titlebar menu).
+    wrap: false,
+    completions: null,
+    diagnostics: [],
+    separators: [],
+    // Text never debugs: no breakpoint gutter, no execution line.
+    breakpoints: null,
+    executionLine: null,
+    dataTips: false,
+    dataTip: null,
+    // …and never folds: no fold gutter.
+    foldRanges: null,
+    // No language service: no signature help, no symbol highlights.
+    signatureHelp: null,
+    highlights: [],
+    // …no semantic colouring and no inlay hints…
+    semanticTokens: [],
+    inlayHints: [],
+    // …and no code actions: no lightbulb gutter.
+    codeActions: null,
+    commandLine: false,
+    placeholder: null,
     collaboration: null,
   });
   expect(preview?.state.content.webSandbox).toBe("");

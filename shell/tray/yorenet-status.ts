@@ -171,7 +171,7 @@ function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
     .padX(10)
     .bg(accent(0.04))
     .border(accent(0.2))
-    .font('"Geist Mono", monospace')
+    .mono()
     .size(12)
     .color(fg(0.85))
     .children([

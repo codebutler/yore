@@ -9,12 +9,21 @@ import {
   type SheetPosition,
   type SheetSelection,
 } from "../../sdk/gui/toolkit.ts";
+import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
 import { createHistory } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { readById, writeById, isWritablePath } from "../../sdk/system/files.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { recalc } from "./formula.ts";
 import type { SheetViewHandle } from "./view.ts";
+import {
+  applyStructureEdit,
+  structureEditLabel,
+  structureShortcut,
+  STRUCTURE_COMMANDS,
+  type SheetAxis,
+  type SheetStructureKind,
+} from "./structure.ts";
 import {
   cellRef,
   colLetter,
@@ -82,6 +91,8 @@ export interface SheetDriver {
   ready: Promise<void>;
   applyStyle(cmd: string): void;
   applyFmt(fmt: string): void;
+  /** Insert/delete as many rows or columns as the selection spans, at it. */
+  editStructure(axis: SheetAxis, kind: SheetStructureKind): void;
   insertClipart(): void;
   insertFancyText(): void;
   flushSave(): Promise<unknown> | void;
@@ -95,6 +106,20 @@ export interface SheetDriver {
   dispose(): void;
   applyCollab(): void;
 }
+
+// History panel step names for the toolbar's style toggles and image edits.
+const STYLE_LABELS: Record<string, string> = {
+  bold: "Bold",
+  italic: "Italic",
+  alignLeft: "Align Left",
+  alignCenter: "Align Center",
+  alignRight: "Align Right",
+};
+const IMAGE_ACTION_LABELS: Record<"move" | "resize" | "delete", string> = {
+  move: "Move image",
+  resize: "Resize image",
+  delete: "Delete image",
+};
 
 function selectionFor(entry: SheetEntry): SheetSelection | null {
   const s = entry.selection;
@@ -173,6 +198,16 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     }
   }
 
+  // "B3", or "B3:C5" for a range — the History panel's step names.
+  function rangeRef(c0: number, r0: number, c1: number, r1: number): string {
+    const a = cellRef(c0, r0);
+    return c0 === c1 && r0 === r1 ? a : `${a}:${cellRef(c1, r1)}`;
+  }
+  function selectedRef(): string {
+    const r = activeRange();
+    return rangeRef(r.c0, r.r0, r.c1, r.r1);
+  }
+
   function setCellValue(col: number, row: number, rawText: string): void {
     if (!entry.writable) return;
     const ref = cellRef(col, row);
@@ -182,7 +217,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
       (trimmed === "" && !existing) ||
       (!!existing &&
         (existing.f === trimmed || (existing.f == null && String(existing.v ?? "") === trimmed)));
-    if (!same) entry.history?.record();
+    if (!same) entry.history?.record(`${trimmed ? "Edit" : "Clear"} ${ref}`);
     if (!trimmed) delete entry.state.cells[ref];
     else if (trimmed.startsWith("=")) entry.state.cells[ref] = { ...existing, f: trimmed, v: 0 };
     else {
@@ -213,7 +248,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
       }
     });
     if (!changed) return;
-    entry.history?.record();
+    entry.history?.record(`Clear ${selectedRef()}`);
     for (const ref of refs) delete entry.state.cells[ref];
     try {
       recalc(entry.state);
@@ -232,7 +267,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     const r0 = Math.min(selection.start.row, selection.end.row);
     const r1 = Math.max(selection.start.row, selection.end.row);
     const sourceCell = entry.state.cells[cellRef(source.col, source.row)];
-    entry.history?.record();
+    entry.history?.record(`Fill ${rangeRef(c0, r0, c1, r1)}`);
     for (let row = r0; row <= r1; row++) {
       for (let col = c0; col <= c1; col++) {
         if (col === source.col && row === source.row) continue;
@@ -251,9 +286,9 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     updateStatus();
   }
 
-  function applyCellMutation(fn: (cell: SheetCell) => void): void {
+  function applyCellMutation(label: string, fn: (cell: SheetCell) => void): void {
     if (!entry.writable) return;
-    entry.history?.record();
+    entry.history?.record(label);
     eachSelected((col, row) => {
       const ref = cellRef(col, row);
       const cell = { ...entry.state.cells[ref] };
@@ -286,13 +321,93 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
         cell.align = cell.align === "right" ? undefined : "right";
       },
     };
-    if (mutators[cmd]) applyCellMutation(mutators[cmd]);
+    if (mutators[cmd]) applyCellMutation(STYLE_LABELS[cmd] ?? cmd, mutators[cmd]);
   }
 
   function applyFmt(fmt: string): void {
-    applyCellMutation((cell) => {
+    applyCellMutation(`Format ${fmt}`, (cell) => {
       cell.fmt = cell.fmt === fmt ? undefined : (fmt as SheetCell["fmt"]);
     });
+  }
+
+  // Insert above/left of the selection, or delete the rows/columns it spans —
+  // as many as it covers. One history step; a refused insert changes nothing.
+  function editStructure(axis: SheetAxis, kind: SheetStructureKind): void {
+    if (!entry.writable) return;
+    const range = activeRange();
+    const edit = {
+      axis,
+      kind,
+      at: axis === "row" ? range.r0 : range.c0,
+      count: axis === "row" ? range.r1 - range.r0 + 1 : range.c1 - range.c0 + 1,
+    };
+    const result = applyStructureEdit(entry.state, edit);
+    if (!result.ok) {
+      notify(
+        `There is no room to insert ${axis === "row" ? "rows" : "columns"}: it would push data off the sheet.`,
+        { title: "Sheet", timeout: 5000 },
+      );
+      return;
+    }
+    entry.history?.record(structureEditLabel(edit));
+    entry.state = result.state;
+    if (!entry.state.images.some((image) => image.id === entry.selectedImageId)) {
+      entry.selectedImageId = null;
+    }
+    try {
+      recalc(entry.state);
+    } catch {
+      // Preserve malformed formula display.
+    }
+    void syncSurface();
+    scheduleSave();
+    updateStatus();
+  }
+
+  function contextMenuItems(): MenuItem[] {
+    const range = activeRange();
+    const rows = range.r1 - range.r0 + 1;
+    const cols = range.c1 - range.c0 + 1;
+    const locked = !entry.writable;
+    const history = entry.history;
+    const plural = (n: number, one: string) => (n === 1 ? one : `${n} ${one}s`);
+    return [
+      {
+        label: "Undo",
+        iconName: "undo",
+        shortcut: "Ctrl+Z",
+        disabled: locked || !history?.isEnabled() || !history.canUndo(),
+        action: () => history?.undo(),
+      },
+      {
+        label: "Redo",
+        iconName: "redo",
+        shortcut: "Ctrl+Y",
+        disabled: locked || !history?.isEnabled() || !history.canRedo(),
+        action: () => history?.redo(),
+      },
+      { separator: true },
+      ...STRUCTURE_COMMANDS.map(({ axis, kind, icon: iconName, shortcut }) => ({
+        label:
+          kind === "insert"
+            ? axis === "row"
+              ? `Insert ${plural(rows, "row")} above`
+              : `Insert ${plural(cols, "column")} left`
+            : `Delete ${plural(axis === "row" ? rows : cols, axis === "row" ? "row" : "column")}`,
+        iconName,
+        shortcut,
+        disabled: locked,
+        action: () => editStructure(axis, kind),
+      })),
+      { separator: true },
+      {
+        label: "Clear contents",
+        iconName: "close",
+        shortcut: "Del",
+        disabled: locked,
+        action: () => clearCells(),
+      },
+    ];
   }
 
   function applyImageAction(action: SheetImageAction): void {
@@ -302,9 +417,9 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     }
     if (!entry.writable) return;
     if (action.type === "edit-request") {
-      void editFancyTextById(entry.state.images, action.imageId).then((images) => {
+      void editFancyTextById(entry.state.images, action.imageId, entry.win).then((images) => {
         if (!images || disposed) return;
-        entry.history?.record();
+        entry.history?.record("Edit Fancy Text");
         entry.state.images = images;
         void syncSurface();
         scheduleSave();
@@ -313,7 +428,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     }
     const index = entry.state.images.findIndex((image) => image.id === action.imageId);
     if (index < 0) return;
-    entry.history?.record();
+    entry.history?.record(IMAGE_ACTION_LABELS[action.type]);
     const image = entry.state.images[index];
     if (action.type === "delete") {
       entry.state.images.splice(index, 1);
@@ -367,17 +482,19 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
       entry.saveTimer = null;
     }
     if (!entry.id || !entry.writable) return;
-    return writeById(entry.id, { type: "sheet", creator: "sheet", body: serializeBody() }).catch(
-      (err: { code?: string } | null) => {
-        const label = entry.path ? entry.path.slice(entry.path.lastIndexOf("/") + 1) : "Sheet";
-        notify(
-          err?.code === "EROFS"
-            ? `"${label}" is read-only — changes not saved.`
-            : `Could not save "${label}".`,
-          { title: "Sheet", timeout: 5000 },
-        );
-      },
-    );
+    return writeById(
+      entry.id,
+      { type: "sheet", creator: "sheet", body: serializeBody() },
+      { window: entry.win },
+    ).catch((err: { code?: string } | null) => {
+      const label = entry.path ? entry.path.slice(entry.path.lastIndexOf("/") + 1) : "Sheet";
+      notify(
+        err?.code === "EROFS"
+          ? `"${label}" is read-only — changes not saved.`
+          : `Could not save "${label}".`,
+        { title: "Sheet", timeout: 5000 },
+      );
+    });
   }
 
   function scheduleSave(): void {
@@ -428,7 +545,11 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
   );
   sheet.onCellResize((resize) => {
     if (!entry.writable) return;
-    entry.history?.record();
+    entry.history?.record(
+      resize.axis === "column"
+        ? `Resize column ${colLetter(resize.index)}`
+        : `Resize row ${resize.index + 1}`,
+    );
     if (resize.axis === "column") {
       const letter = colLetter(resize.index);
       if (resize.size === DEFAULT_COL_WIDTH) delete entry.state.cols[letter];
@@ -440,6 +561,16 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     }
     void syncSurface();
     scheduleSave();
+  });
+  sheet.onRightClick((sample) => {
+    openContextMenu(sample.x, sample.y, contextMenuItems(), sheet.requireEnvironment());
+  });
+  sheet.onKeyStroke((key) => {
+    if (key.kind !== "down" || key.inText) return;
+    const command = structureShortcut(key);
+    if (!command) return;
+    editStructure(command[0], command[1]);
+    return { type: "consume" };
   });
   sheet.onImageAction(applyImageAction);
   sheet.onClear(clearCells);
@@ -484,10 +615,10 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     entry.history!.sync();
   })();
 
-  const addImage = (promise: Promise<SheetState["images"][number] | null>) =>
+  const addImage = (label: string, promise: Promise<SheetState["images"][number] | null>) =>
     void promise.then((image) => {
       if (!image || !entry.writable || disposed) return;
-      entry.history?.record();
+      entry.history?.record(label);
       entry.state.images.push(image);
       entry.selectedImageId = image.id;
       void syncSurface();
@@ -498,8 +629,17 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     ready,
     applyStyle,
     applyFmt,
-    insertClipart: () => addImage(insertClipart(() => positionOf(entry))),
-    insertFancyText: () => addImage(insertFancyText(() => positionOf(entry))),
+    editStructure,
+    insertClipart: () =>
+      addImage(
+        "Insert Clipart",
+        insertClipart(() => positionOf(entry), entry.win),
+      ),
+    insertFancyText: () =>
+      addImage(
+        "Insert Fancy Text",
+        insertFancyText(() => positionOf(entry), entry.win),
+      ),
     flushSave,
     scheduleSave,
     applyWritability,

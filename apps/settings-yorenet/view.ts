@@ -8,7 +8,7 @@
 // in from the retired Sharing app), and ./server-view.ts (folded in from the
 // retired Server app — the Web Site tab).
 
-import { signal, computed, type ReadSignal } from "../../sdk/gui/reactive.ts";
+import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -115,17 +115,9 @@ function yoreNetSettingsView(
   const root = cx.window;
   root.fill().clip().size(16).color(fg(0.9));
   root
-    .child(tabs)
-    .child(
-      new Box()
-        .grow()
-        .minH(0)
-        .flexCol()
-        .child(status.widget)
-        .child(sharingTabs.fileSharingWidget)
-        .child(serverTab.widget)
-        .child(sharingTabs.remoteShellWidget),
-    )
+    // Inset from the window edge, so the tab frame does not double the
+    // window's own border (a classic property sheet).
+    .child(new Box().flexCol().grow().minH(0).p(8).child(tabs).child(tabs.panes))
     .child(
       new StatusBar().flexNone().wFull().selectable().child(new Span().bindText(statusBarText)),
     );

@@ -27,7 +27,7 @@ import {
   inspectDiskOverlayStream,
   splitDiskOverlayStream,
   TINYEMU_BLOCK_SIZE,
-} from "../../../../apps/machines/disk-overlay.ts";
+} from "../../emulator/disk-overlay.ts";
 import type { LinuxMode } from "./mode.ts";
 import {
   applyLinuxStateBaseline,
@@ -63,7 +63,7 @@ export type LinuxState = {
   updatedAt?: string;
 };
 
-/** Minimal VFS surface this module needs (real sdk/system/files/internal or a test fake). */
+/** Minimal VFS surface this module needs (real js/vfs or a test fake). */
 export type LinuxStoreVfs = {
   stat(path: string): Promise<{ type?: string; size?: number } | null | undefined>;
   mkdir(path: string, opts?: { icon?: unknown }): Promise<unknown>;
@@ -134,12 +134,17 @@ async function emptyTree(v: LinuxStoreVfs, path: string): Promise<void> {
   }
 }
 
-/** Lazy so bun tests can inject a fake without loading sdk/system/files/internal (DOM/keyboard). */
+/** Lazy so bun tests can inject a fake without loading js/vfs (DOM/keyboard). */
 let cachedDefaultVfs: LinuxStoreVfs | null = null;
 async function vfsOf(v?: LinuxStoreVfs): Promise<LinuxStoreVfs> {
   if (v) return v;
   if (!cachedDefaultVfs) {
-    cachedDefaultVfs = (await import("../../../system/files.ts")) as unknown as LinuxStoreVfs;
+    // The VFS plus the mode-isolated chunk store the production hooks use.
+    const [vfs, chunks] = await Promise.all([
+      import("../../../system/files.ts"),
+      import("../../../system/files/internal/disk-journal-store.ts"),
+    ]);
+    cachedDefaultVfs = { ...vfs, ...chunks } as unknown as LinuxStoreVfs;
   }
   return cachedDefaultVfs;
 }

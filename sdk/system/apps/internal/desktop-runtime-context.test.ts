@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { recordingEnvironment } from "../../../gui/test-environment.ts";
@@ -428,7 +430,7 @@ describe("process-owned desktop application context", () => {
   });
 
   test("awaits an admitted VFS save before retiring its exact process scope", async () => {
-    const rootDirectory = mkdtempSync("/private/tmp/yore-app-vfs-lifecycle-");
+    const rootDirectory = mkdtempSync(join(tmpdir(), "yore-app-vfs-lifecycle-"));
     const ownedVfs = createNativeVfs({
       rootDirectory,
       catalog: { probe: { label: "Context Probe", kind: "app", category: "tool" } },
@@ -505,7 +507,7 @@ describe("process-owned desktop application context", () => {
   });
 
   test("a recreated same-id process cannot reuse the retired VFS capability", async () => {
-    const rootDirectory = mkdtempSync("/private/tmp/yore-app-vfs-recreate-");
+    const rootDirectory = mkdtempSync(join(tmpdir(), "yore-app-vfs-recreate-"));
     const ownedVfs = createNativeVfs({
       rootDirectory,
       catalog: { probe: { label: "Context Probe", kind: "app", category: "tool" } },
@@ -519,7 +521,7 @@ describe("process-owned desktop application context", () => {
     try {
       const retired = owned.context.vfs;
       const retiredEvents: unknown[] = [];
-      retired.subscribe("/Home/Documents", (event) => retiredEvents.push(event));
+      retired.watch("/Home/Documents", (event) => retiredEvents.push(event));
       await retired.write("/Home/Documents/generation.txt", {
         type: "file",
         body: "first",

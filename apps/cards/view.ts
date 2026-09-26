@@ -436,9 +436,7 @@ function cardsView(cx: ViewCx): {
     min: 120,
     max: 360,
     defaultPx: 180,
-  })
-    .grow()
-    .minH(0);
+  });
 
   const win = cx.window;
   win.fill().bg(bgWindow()).color(fg()).child(toolbar).child(split);

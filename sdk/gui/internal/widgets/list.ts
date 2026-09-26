@@ -1,7 +1,7 @@
 // Retained List widget (#950).
 
 import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
-import { effect, root as ownerRoot, signal, type ReadSignal } from "../../reactive.ts";
+import { effect, root as ownerRoot, signal, type ReadSignal } from "../../../std/signal.ts";
 import { KeyedChildren, WidgetNode, type Dispose } from "../../widget-kernel.ts";
 import { ListRow } from "./list-row.ts";
 import { SelectionModel } from "./selection-model.ts";

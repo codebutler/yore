@@ -40,6 +40,13 @@ export type {
 export const DOC_VERSION = 1;
 
 export const DEFAULT_WIDTH = 480;
+/** The document size the Artboard's handles and the Width/Height rows allow. */
+export const DOC_MIN_SIZE = 16;
+export const DOC_MAX_SIZE = 8192;
+
+export function clampDocSize(n: number): number {
+  return Math.max(DOC_MIN_SIZE, Math.min(DOC_MAX_SIZE, Math.round(n)));
+}
 export const DEFAULT_HEIGHT = 360;
 
 /**
@@ -834,4 +841,40 @@ export function addStyle(doc: BurstDoc, style: BurstStyle): BurstStyle {
   if (i >= 0) doc.styles[i] = style;
   else doc.styles.push(style);
   return style;
+}
+
+// ── History panel step names ──
+
+const KIND_NAMES: Record<string, string> = {
+  rect: "Rectangle",
+  ellipse: "Ellipse",
+  line: "Line",
+  path: "Path",
+  text: "Text",
+  bitmap: "Image",
+  group: "Group",
+  instance: "Symbol",
+};
+
+/** An object's name in a history step: its own name, else its kind. */
+export function objectStepName(obj: { kind: string; name?: string | null }): string {
+  return obj.name || KIND_NAMES[obj.kind] || "Object";
+}
+
+/** …for a selection: the one object's name, or "3 objects". */
+export function objectsStepName(objs: readonly { kind: string; name?: string | null }[]): string {
+  if (objs.length === 1) return objectStepName(objs[0]!);
+  return `${objs.length} objects`;
+}
+
+const REORDER_NAMES: Record<string, string> = {
+  front: "Bring to Front",
+  back: "Send to Back",
+  up: "Bring Forward",
+  down: "Send Backward",
+};
+
+/** Step name for a z-order change (`reorder`'s `where`). */
+export function reorderStepName(where: string): string {
+  return REORDER_NAMES[where] ?? "Reorder";
 }

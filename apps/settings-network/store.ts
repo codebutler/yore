@@ -4,7 +4,14 @@
 // plain strings in and reads plain strings out, so this stays reviewable
 // without knowing a widget exists and headless-testable (store.test.ts).
 
-import { getConfig, setConfig, enable, disable, isEnabled, getStatus } from "../../sdk/system/vnet.ts";
+import {
+  getConfig,
+  setConfig,
+  enable,
+  disable,
+  isEnabled,
+  getStatus,
+} from "../../sdk/system/vnet.ts";
 import {
   validateConfig,
   parseCidr,

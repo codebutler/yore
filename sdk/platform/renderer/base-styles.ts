@@ -2,7 +2,7 @@ import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
 import { PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
 import { CHECK_CONTROL_DEFAULTS } from "./check-control-defaults.ts";
 import { GLYPH_DEFAULTS, GLYPH_BADGE_ASSETS, GLYPH_SYNC_PERIOD_MS } from "./glyph-layout.ts";
-import { ICON_LAYOUT_DEFAULTS } from "./widget-defaults.ts";
+import { ICON_LAYOUT_DEFAULTS, MENU_CARET, MENU_CARET_TRAILING } from "./widget-defaults.ts";
 import { ICON_ASSETS, LUMINANCE_ICONS } from "./icon-assets.ts";
 // Toolkit-owned base layer — the reset/utility-class library (base.css), the
 // .px-* glyph library (icons.css), and the custom webkit scrollbar look
@@ -408,6 +408,36 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 input[type="range"]:disabled {
   opacity: ${SLIDER_DEFAULTS.disabledOpacity};
   cursor: var(--cursor-${SLIDER_DEFAULTS.disabledCursor});
+}
+/* Vertical range — a native vertical control, not a rotated horizontal one:
+   vertical writing mode lays the track out top-to-bottom and direction:rtl
+   puts min at the BOTTOM, so layout, hit testing, keys (Up/Right increase)
+   and the focus ring all follow the real axis. The rules below only
+   transpose the horizontal box, track and thumb above. */
+input[type="range"][data-yore-orientation="vertical"] {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: ${SLIDER_DEFAULTS.height}px;
+  height: ${SLIDER_DEFAULTS.width}px;
+  margin: ${SLIDER_DEFAULTS.margin}px 0;
+}
+input[type="range"][data-yore-orientation="vertical"]::-webkit-slider-runnable-track {
+  width: ${SLIDER_DEFAULTS.trackHeight}px;
+  height: auto;
+}
+input[type="range"][data-yore-orientation="vertical"]::-moz-range-track {
+  width: ${SLIDER_DEFAULTS.trackHeight}px;
+  height: auto;
+}
+input[type="range"][data-yore-orientation="vertical"]::-webkit-slider-thumb {
+  width: ${SLIDER_DEFAULTS.thumbHeight}px;
+  height: ${SLIDER_DEFAULTS.thumbWidth}px;
+  margin-top: 0;
+  margin-left: ${(SLIDER_DEFAULTS.trackHeight - SLIDER_DEFAULTS.thumbHeight) / 2 - 1}px;
+}
+input[type="range"][data-yore-orientation="vertical"]::-moz-range-thumb {
+  width: ${SLIDER_DEFAULTS.thumbHeight}px;
+  height: ${SLIDER_DEFAULTS.thumbWidth}px;
 }
 
 /* Buttons get a sensible default; the yore-window apps that want a
@@ -1121,6 +1151,48 @@ const ICONS_CSS = `
   height: 22px;
 }
 
+/* Menu caret — an icon-only tool button whose press opens a menu
+   (aria-haspopup, from ToolButton.menu()) draws a small down-arrow in its
+   bottom-right corner (clear of the centred icon), in the button's own
+   colour, so hover/disabled follow the button. The open menu holds the
+   button down. data-yore-menu-caret="none" (a ⋯ glyph, which already says
+   "menu") withholds it. */
+[data-yore-recipe="tool-button"][aria-haspopup="menu"] { position: relative; }
+[data-yore-recipe="tool-button"][aria-haspopup="menu"]:not([data-yore-menu-caret="none"]):has(> .px-icon)::after {
+  content: "";
+  position: absolute;
+  right: ${MENU_CARET.right}px;
+  bottom: ${MENU_CARET.bottom}px;
+  width: ${MENU_CARET.width}px;
+  height: ${MENU_CARET.height}px;
+  background-color: currentColor;
+  mask: url(../${ICON_ASSETS[MENU_CARET.icon]}) center/contain no-repeat;
+  -webkit-mask: url(../${ICON_ASSETS[MENU_CARET.icon]}) center/contain no-repeat;
+  pointer-events: none;
+}
+/* Trailing caret — a labeled button that picks a value from a menu
+   (paint.menuCaret, ToolButton.dropdown()) draws the caret after its label,
+   vertically centred in the right padding the widget reserves. */
+[data-yore-menu-caret="trailing"] { position: relative; }
+[data-yore-menu-caret="trailing"]::after {
+  content: "";
+  position: absolute;
+  right: ${MENU_CARET_TRAILING.right}px;
+  top: calc(50% - ${MENU_CARET_TRAILING.height / 2}px);
+  width: ${MENU_CARET_TRAILING.width}px;
+  height: ${MENU_CARET_TRAILING.height}px;
+  background-color: currentColor;
+  mask: url(../${ICON_ASSETS[MENU_CARET_TRAILING.icon]}) center/contain no-repeat;
+  -webkit-mask: url(../${ICON_ASSETS[MENU_CARET_TRAILING.icon]}) center/contain no-repeat;
+  pointer-events: none;
+}
+/* !important: the icon face's transparent background/border are authored
+   inline (ToolButton.icon()), as the disabled-icon rule also overrides. */
+[data-yore-recipe="tool-button"][aria-haspopup="menu"][aria-expanded="true"] {
+  background: rgb(var(--c-accent) / 0.22) !important;
+  border-color: rgb(var(--c-accent) / 0.7) !important;
+}
+
 ${Object.entries(ICON_ASSETS)
   .map(
     ([name, path]) =>
@@ -1241,17 +1313,30 @@ export const SCROLLBAR_CSS = `
 
 /* Semantic small-scrollbar variant. The renderer stamps this finite marker
    for Widget.thinScrollbar(), preserving the custom WebKit face while using
-   the same compact 10px gutter and buttons as the classic implementation. */
-[data-yore-scrollbar="thin"]::-webkit-scrollbar {
+   the same compact 10px gutter and buttons as the classic implementation.
+   Widget.thinScrollbarScope() stamps data-yore-scrollbars on a box, and the
+   same variant then applies to it and to every scroller inside it (a dock
+   panel's content). */
+[data-yore-scrollbar="thin"]::-webkit-scrollbar,
+[data-yore-scrollbars="thin"]::-webkit-scrollbar,
+[data-yore-scrollbars="thin"] ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
 }
 [data-yore-scrollbar="thin"]::-webkit-scrollbar-button:vertical:start:decrement,
-[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:vertical:end:increment {
+[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:vertical:end:increment,
+[data-yore-scrollbars="thin"]::-webkit-scrollbar-button:vertical:start:decrement,
+[data-yore-scrollbars="thin"]::-webkit-scrollbar-button:vertical:end:increment,
+[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:vertical:start:decrement,
+[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:vertical:end:increment {
     height: 10px;
 }
 [data-yore-scrollbar="thin"]::-webkit-scrollbar-button:horizontal:start:decrement,
-[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:horizontal:end:increment {
+[data-yore-scrollbar="thin"]::-webkit-scrollbar-button:horizontal:end:increment,
+[data-yore-scrollbars="thin"]::-webkit-scrollbar-button:horizontal:start:decrement,
+[data-yore-scrollbars="thin"]::-webkit-scrollbar-button:horizontal:end:increment,
+[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:horizontal:start:decrement,
+[data-yore-scrollbars="thin"] ::-webkit-scrollbar-button:horizontal:end:increment {
     width: 10px;
 }
 [data-yore-scrollbar="none"]::-webkit-scrollbar {

@@ -222,7 +222,7 @@ async function handleEvent(payload: unknown, peerId: string | typeof SELF) {
   const { folderNameForPubkey } = await import("../../neighbors.ts");
   const folderName = folderNameForPubkey(sender.pubkey);
   if (!folderName) return;
-  const { invalidate: vfsInvalidate } = await import("../../files.ts");
+  const { invalidate: vfsInvalidate } = await import("../../files/internal/changes.ts");
   vfsInvalidate("/Neighbors/" + folderName + (event.dir === "/" ? "" : event.dir), {
     kind: "remote-change",
   });

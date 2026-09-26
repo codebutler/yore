@@ -1,7 +1,12 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { CORE_FONT_ASSETS, CORE_FONT_FACES, requireNativeFontRoles } from "./font-assets.ts";
+import {
+  CORE_FONT_ASSETS,
+  CORE_FONT_FACES,
+  requireNativeFontRoles,
+  MONO_FONT_STACK,
+} from "./font-assets.ts";
 
 test("core renderer font roles resolve the same faces as the DOM font stylesheet", () => {
   const css = readFileSync(new URL("../../css/fonts.css", import.meta.url), "utf8");
@@ -24,7 +29,9 @@ test("core font bytes match the inspected provenance record", () => {
   for (const asset of Object.values(CORE_FONT_FACES)) {
     const record = metadata.find((entry) => entry.path === asset.path);
     expect(record).toBeDefined();
-    expect(record!.names["1"]).toBe(asset.family);
+    // A variable font's name 1 is its default instance ("Monaspace Krypton
+    // Var ExLight"); its typographic family (16) is the family proper.
+    expect(record!.names["16"] ?? record!.names["1"]).toStartWith(asset.family);
     const bytes = readFileSync(new URL(`../../${asset.path}`, import.meta.url));
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(record!.sha256);
   }
@@ -32,7 +39,10 @@ test("core font bytes match the inspected provenance record", () => {
 
 test("core roles expose explicit ordered fallback stacks", () => {
   expect(CORE_FONT_ASSETS.ui.map(({ id }) => id)).toEqual(["core-vt323", "core-noto-symbols"]);
-  expect(CORE_FONT_ASSETS.mono.map(({ id }) => id)).toEqual(["core-vt323", "core-noto-symbols"]);
+  expect(CORE_FONT_ASSETS.mono.map(({ id }) => id)).toEqual([
+    "core-monaspace-krypton",
+    "core-noto-symbols",
+  ]);
   expect(CORE_FONT_ASSETS.display.map(({ id }) => id)).toEqual([
     "core-bitcount",
     "core-vt323",
@@ -53,4 +63,9 @@ test("native host readiness reads role stacks and rejects an unregistered role",
   expect(() => requireNativeFontRoles(fonts, ["technical"])).toThrow(
     "Font technical is unavailable in this host",
   );
+});
+
+test("the CSS --font-mono token spells MONO_FONT_STACK", () => {
+  const tokens = readFileSync(new URL("../../css/tokens.css", import.meta.url), "utf8");
+  expect(tokens).toContain(`--font-mono: ${MONO_FONT_STACK};`);
 });

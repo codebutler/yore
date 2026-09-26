@@ -1,9 +1,9 @@
-import type { VfsEntry } from "./entries.ts";
+import type { FileEntry } from "./entries.ts";
 
 /** Stable logical root of every user filesystem backend. */
 export const USER_FS_ROOT_ID = "__root__";
 
-export type UserRecord = VfsEntry & {
+export type UserRecord = FileEntry & {
   id: string;
   parentId: string | null;
   name: string;

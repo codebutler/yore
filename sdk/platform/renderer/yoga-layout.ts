@@ -15,6 +15,7 @@ import Yoga, {
   type Node,
 } from "../../../vendor/yoga/yoga.mjs";
 import type { LayoutState, Length, PaintState, Rect } from "./types.ts";
+import { plainClone, plainEqual } from "./plain-equal.ts";
 
 export interface LayoutMetrics {
   readonly viewportWidth: number;
@@ -125,6 +126,7 @@ const alignment = {
   stretch: Align.Stretch,
   baseline: Align.Baseline,
 };
+const VERTICAL_ALIGNMENT = { top: "start", middle: "center", bottom: "end" } as const;
 const justification = {
   start: Justify.FlexStart,
   center: Justify.Center,
@@ -160,6 +162,16 @@ export class YogaLayoutBox {
   #parent: YogaLayoutBox | null = null;
   #disposed = false;
   #hasMeasure = false;
+  /**
+   * The last input `update()` applied, reduced to what it reads. Re-applying
+   * equal values is not free in Yoga: some setters mark the node dirty
+   * unconditionally, which re-measures a text leaf on every flush.
+   */
+  #applied: {
+    readonly layout: LayoutState;
+    readonly borders: readonly (number | undefined)[];
+    readonly metrics: LayoutMetrics;
+  } | null = null;
 
   #assertLive(): void {
     if (this.#disposed) throw new Error("Layout box is disposed");
@@ -167,6 +179,31 @@ export class YogaLayoutBox {
 
   update(layout: LayoutState, paint: PaintState, metrics: LayoutMetrics): void {
     this.#assertLive();
+    // Paint contributes only its border widths to layout; colours and the
+    // rest may change (a hover) without touching Yoga.
+    const borders = [
+      paint.border?.width,
+      paint.borderTop?.width,
+      paint.borderRight?.width,
+      paint.borderBottom?.width,
+      paint.borderLeft?.width,
+    ];
+    const last = this.#applied;
+    if (
+      last &&
+      plainEqual(last.borders, borders) &&
+      plainEqual(last.layout, layout) &&
+      plainEqual(last.metrics, metrics)
+    )
+      return;
+    // Cleared first so an input that throws part-way is never mistaken for
+    // an applied one.
+    this.#applied = null;
+    this.#applyStyle(layout, paint, metrics);
+    this.#applied = { layout: plainClone(layout), borders, metrics: plainClone(metrics) };
+  }
+
+  #applyStyle(layout: LayoutState, paint: PaintState, metrics: LayoutMetrics): void {
     const node = this.#node;
     if (layout.mode === "stack") throw new Error("Stack layout is not implemented yet");
     const autoFillWidth = layout.autoFillColumnWidth ?? layout.autoColumnsMin;
@@ -206,7 +243,17 @@ export class YogaLayoutBox {
     node.setAlignSelf(
       layout.alignSelf && layout.alignSelf !== "auto" ? alignment[layout.alignSelf] : Align.Auto,
     );
-    node.setJustifyContent(justification[layout.justify ?? "start"]);
+    // A block box's content alignment is its (column) main axis here.
+    const blockContent =
+      layout.verticalAlignment !== undefined &&
+      layout.mode !== "row" &&
+      layout.mode !== "column" &&
+      layout.mode !== "grid";
+    node.setJustifyContent(
+      blockContent
+        ? justification[VERTICAL_ALIGNMENT[layout.verticalAlignment!]]
+        : justification[layout.justify ?? "start"],
+    );
     node.setAlignContent(
       layout.contentAlign === "between"
         ? Align.SpaceBetween

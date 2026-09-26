@@ -1,3 +1,5 @@
+import type * as Files from "../../files.ts";
+import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 // VFS facade + mount table. One mount table here; one dispatcher;
 // every op flows through this module.
 //
@@ -15,7 +17,7 @@
 import { YoreError } from "../../../std/errors.ts";
 import type { VersionListRow, VersionRow, UserFsBackend } from "./user-fs-contract.ts";
 import { staticFs } from "./static-fs.ts";
-import { appEntries, wpEntry, saverEntry, type VfsEntry } from "./entries.ts";
+import { appEntries, wpEntry, saverEntry, type FileEntry } from "./entries.ts";
 import {
   createWriter,
   type LiveWriterRegistry,
@@ -23,9 +25,9 @@ import {
   coalesceBlob,
   storedPartsPayload,
   type OpenWriteOpts,
-  type VfsWriter,
+  type FileWriter,
 } from "./open-write.ts";
-export type { OpenWriteOpts, VfsWriter } from "./open-write.ts";
+export type { OpenWriteOpts, FileWriter } from "./open-write.ts";
 export {
   recordParts,
   coalesceBlob,
@@ -103,7 +105,7 @@ function staticAppsByCategory(catalog: VfsCatalog, category: string) {
 // before dispatch (the non-null assertions at those call sites are the
 // type-level restatement of that invariant). Records come back as
 // `object` (each backend keeps its own record type); reshape() is the
-// single place they're widened to VfsEntry.
+// single place they're widened to FileEntry.
 export type BackendFs = {
   name?: string;
   readOnly?: boolean;
@@ -308,7 +310,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 
   // Xattrs for the synthesized root listing (`/`) — which has no mount of
   // its own, just the four mount-point rows under it.
-  const ROOT_XATTRS = { icon: "px-computer" };
+  const ROOT_XATTRS = { icon: { base: "px-computer" } };
 
   // Folder xattrs for `sub` on `mount`. Checks the mount entry's direct
   // xattrs map first, then falls back to the backend's own xattrsFor() —
@@ -325,7 +327,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // isWritablePath (e.g. netFS — only one-segment-deep files inside each
   // peer's shared folder are writable).
 
-  function listMounts() {
+  function listMounts(): Files.MountInfo[] {
     return MOUNTS.map((m) => {
       const backend = m.fs.name || "(backend)";
       if (m.fs.readOnly) return { path: m.path, backend, writable: "no" };
@@ -345,10 +347,12 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     options.broadcast?.((event) => notifyChange(event.path, event, true)) ?? null;
   const postBroadcast = (event: VfsBroadcastEvent) => broadcastOwner?.post(event);
 
-  function subscribe(prefix: string, fn: VfsListener) {
+  function watch(prefix: string, fn: VfsListener, options: WatchOptions = {}) {
     const entry = { prefix, fn };
     subscribers.add(entry);
-    return () => subscribers.delete(entry);
+    return vfsWatch(() => {
+      subscribers.delete(entry);
+    }, options.signal);
   }
 
   // External hook for backend-driven changes (e.g. netFS's peer roster
@@ -443,7 +447,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 
   function derivedFolders(path: string) {
     const prefix = path === "/" ? "/" : path + "/";
-    const seen = new Map<string, VfsEntry>();
+    const seen = new Map<string, FileEntry>();
     for (const m of mountsUnder(path)) {
       const firstSeg = m.path.slice(prefix.length).split("/")[0];
       if (!seen.has(firstSeg)) {
@@ -461,7 +465,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return [...seen.values()];
   }
 
-  function mergeDerived(path: string, ownChildren: VfsEntry[]) {
+  function mergeDerived(path: string, ownChildren: FileEntry[]) {
     const subs = derivedFolders(path);
     if (subs.length === 0) return ownChildren;
     const names = new Set(ownChildren.map((e) => e.name));
@@ -505,7 +509,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return records.map((r0) => {
       // Backend records always carry a sub-path (the null in list()'s
       // element type is a legacy-backend concession, never seen here).
-      const r = r0 as VfsEntry & { path: string };
+      const r = r0 as FileEntry & { path: string };
       const sub = r.path;
       const writable = checker ? !!checker(sub) : true;
       const fullPath = backend.path + (r.path === "/" ? "" : r.path);
@@ -527,7 +531,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // Return only the keys of `overlay` that `r` doesn't already declare —
   // i.e. the xattrs we should fill in from the mount-level config without
   // stomping anything the backend record already stamped.
-  function overlayMissing(r: VfsEntry, overlay: Xattrs) {
+  function overlayMissing(r: FileEntry, overlay: Xattrs) {
     let out: Xattrs | null = null;
     for (const k of Object.keys(overlay)) {
       if (r[k] != null) continue;
@@ -540,7 +544,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // Synthetic / staticFs entries never carry a persistent id — stamp one.
   // They're read-only by definition; set writable:false unless an upstream
   // caller already provided it.
-  function withListingId(e: VfsEntry) {
+  function withListingId(e: FileEntry) {
     if (!e) return e;
     const next = e.id ? e : { ...e, id: listingId(e.path) };
     return next.writable === undefined ? { ...next, writable: false } : next;
@@ -566,7 +570,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     return derivedFolders(path).map(withListingId);
   }
 
-  async function stat(path: string): Promise<VfsEntry | null> {
+  async function stat(path: string): Promise<FileEntry | null> {
     path = normalize(path);
     if (path === "/") {
       return {
@@ -694,7 +698,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
    * Progressive writes default to `versioning: false` so chunked downloads
    * don't snapshot gigabytes into the versions store.
    */
-  async function openWrite(path: string, opts: OpenWriteOpts = {}): Promise<VfsWriter> {
+  async function openWrite(path: string, opts: OpenWriteOpts = {}): Promise<FileWriter> {
     path = normalize(path);
     writableBackend("openWrite", path); // EROFS check up front
     const mime = opts.mime;
@@ -766,7 +770,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     // backfill a caller icon onto sub "/" — mkdirp loops over "/Home/…" used
     // to do that, and the old userFS.write("/") path minted a phantom
     // empty-named child under ROOT (blank Filer row / Home>Home tree).
-    if (opts?.icon && sub !== "/" && !(result as VfsEntry | null)?.icon) {
+    if (opts?.icon && sub !== "/" && !(result as FileEntry | null)?.icon) {
       result = await backend.fs.patch!(sub, { icon: opts.icon });
     }
     const entry = reshape(backend, [result])[0];
@@ -882,7 +886,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   // mp3. The dispatch is centralized here so apps never reach into
   // record fields directly.
 
-  function bodyToBlob(record: VfsEntry) {
+  function bodyToBlob(record: FileEntry) {
     const body = record.body || "";
     if (typeof body !== "string") return new Blob([]);
     if (body.startsWith("data:")) {
@@ -1018,7 +1022,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const backend = writableBackend("remove", path);
     const sub = subPathFor(backend, path);
     // Capture id before delete so subscribers can identify the gone record.
-    const rec = (await backend.fs.stat(sub)) as VfsEntry | null;
+    const rec = (await backend.fs.stat(sub)) as FileEntry | null;
     const id = rec?.id;
     await backend.fs.remove!(sub);
     notifyChange(path, { kind: "remove", id });
@@ -1113,7 +1117,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     const backend = backendForId(id);
     if (!backend) return;
     // Capture path before delete so subscribers know what's gone.
-    const rec = (await backend.fs.statById!(id)) as VfsEntry | null;
+    const rec = (await backend.fs.statById!(id)) as FileEntry | null;
     if (!rec) return;
     const path = backend.path + (rec.path === "/" ? "" : rec.path);
     await backend.fs.removeById!(id);
@@ -1129,7 +1133,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     if (isListingId(id)) erofs("renameById", id);
     const backend = backendForId(id);
     if (!backend) throw new Error("ENOENT: id " + id);
-    const before = (await backend.fs.statById!(id)) as VfsEntry | null;
+    const before = (await backend.fs.statById!(id)) as FileEntry | null;
     if (!before) throw new Error("ENOENT: id " + id);
     const beforePath = backend.path + (before.path === "/" ? "" : before.path);
     const after = await backend.fs.renameById!(id, { name, parentId });
@@ -1401,7 +1405,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     moveToTrash,
     restoreFromTrash,
     emptyTrash,
-    subscribe,
+    watch,
     invalidate,
     // Id-keyed: editors hold these across renames.
     statById,
@@ -1480,7 +1484,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     restoreFromTrash: live(vfs.restoreFromTrash),
     emptyTrash: live(vfs.emptyTrash),
     uniqueName: live(uniqueName),
-    subscribe: live(vfs.subscribe),
+    watch: live(vfs.watch),
     invalidate: live(vfs.invalidate),
     statById: live(vfs.statById),
     readById: live(vfs.readById),
@@ -1542,12 +1546,59 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 }
 
 export type VfsInstance = ReturnType<typeof createVfsInstance>;
-export type AppVfs = Omit<VfsInstance, "init" | "dispose">;
+export type AppVfs = Pick<
+  typeof Files,
+  | "list"
+  | "stat"
+  | "read"
+  | "readBlob"
+  | "readURL"
+  | "readFork"
+  | "isWritablePath"
+  | "isSharedPath"
+  | "listMounts"
+  | "isEjectable"
+  | "write"
+  | "openWrite"
+  | "storageQuotaShortfall"
+  | "mkdir"
+  | "patch"
+  | "move"
+  | "rename"
+  | "remove"
+  | "copy"
+  | "mkAlias"
+  | "resolveAlias"
+  | "moveToTrash"
+  | "restoreFromTrash"
+  | "emptyTrash"
+  | "uniqueName"
+  | "watch"
+  | "statById"
+  | "readById"
+  | "writeById"
+  | "patchById"
+  | "removeById"
+  | "renameById"
+  | "pathFor"
+  | "listVersions"
+  | "listVersionsById"
+  | "readVersionById"
+  | "restoreVersionById"
+  | "deleteVersionById"
+>;
 
 /** Project the existing VFS vocabulary into the app-facing capability. The
  * owning composition retains init/dispose; those properties do not exist on
  * the returned object (this is not merely a TypeScript omission). */
 export function applicationVfs(instance: VfsInstance): AppVfs {
-  const { init: _init, dispose: _dispose, ...operations } = instance;
+  const {
+    init: _init,
+    dispose: _dispose,
+    mount: _mount,
+    unmount: _unmount,
+    invalidate: _invalidate,
+    ...operations
+  } = instance;
   return Object.freeze(operations);
 }

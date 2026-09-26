@@ -5,8 +5,8 @@
 // subtree owned by the DOM-free pinball-window.ts driver. Mirrors the Tux Racer
 // toolkit port. The window is fixed-size (noResize/noMaximize).
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildPinballView, type PinballView } from "./view.ts";
 import { createPinballDriver, type PinballDriver } from "./pinball-window.ts";
 

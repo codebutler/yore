@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Stickies — desktop-layer floating sticky notes, each a yore-window with
 // `sticky` + `noTaskButton` so a pinned note sits in the band between the
 // wallpaper and normal windows. Those two flags stay paired on pin/unpin
@@ -14,7 +14,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // Pure logic (paper palette, path/placement math, VFS migration) lives in
 // store.ts. The body widgets (banner + textarea) live in view.ts.
 
-import { signal } from "../../sdk/gui/reactive.ts";
+import { signal } from "../../sdk/std/signal.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
@@ -28,15 +28,15 @@ import {
   appFolderIcon,
   moveToTrash as vfsMoveToTrash,
   renameById as vfsRenameById,
-  subscribe as vfsSubscribe,
+  watch as vfsWatch,
+  type FileWatch,
   isWritablePath,
-  vfs as browserVfs,
 } from "../../sdk/system/files.ts";
-import type { VfsEntry } from "../../sdk/system/files/internal/entries.ts";
+import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
-import * as tray from "../../shell/taskbar/tray.ts";
+import * as tray from "../../sdk/system/tray.ts";
 import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
 import { confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { buildStickyBody } from "./view.ts";
@@ -55,6 +55,7 @@ import {
   nextStickyName,
   pickPlacement,
   migrateLegacyNotes,
+  type StickyRecord,
 } from "./store.ts";
 import {
   liveStickyWindows,
@@ -160,7 +161,7 @@ export function create() {
   let pageHideBound = false;
   let unbindPageHide: (() => void) | null = null;
   let unwireDarkMode: (() => void) | null = null;
-  let unsubscribeDir: (() => void) | null = null;
+  let unsubscribeDir: FileWatch | null = null;
   let syncTimer: ReturnType<typeof setTimeout> | null = null;
   let trayRegistered = false;
   const instances = new WeakMap<Window, StickyEntry>();
@@ -177,7 +178,7 @@ export function create() {
     });
     unwireDarkMode = wireDarkModeSync();
     if (!unsubscribeDir) {
-      unsubscribeDir = vfsSubscribe(STICKIES_DIR, () => {
+      unsubscribeDir = vfsWatch(STICKIES_DIR, () => {
         if (syncTimer) return;
         syncTimer = setTimeout(() => {
           syncTimer = null;
@@ -289,7 +290,7 @@ export function create() {
     if (entry.focusTimer) clearTimeout(entry.focusTimer);
     entry.focusTimer = setTimeout(() => {
       entry.focusTimer = null;
-      patchById(entry.id, { lastFocused: Date.now() }).catch((e: unknown) => {
+      patchById<StickyRecord>(entry.id, { lastFocused: Date.now() }).catch((e: unknown) => {
         console.error("[stickies] focus save failed:", e);
       });
     }, SAVE_DEBOUNCE_MS);
@@ -300,7 +301,7 @@ export function create() {
     entry.colorId = color || "yellow";
     applyColor(entry.win, color);
     try {
-      await patchById(entry.id, { color });
+      await patchById<StickyRecord>(entry.id, { color });
     } catch (e) {
       console.error("[stickies] color save failed:", e);
     }
@@ -308,14 +309,16 @@ export function create() {
   async function setPinned(entry: StickyEntry, pinned: boolean): Promise<void> {
     applyPinned(entry.win, pinned);
     try {
-      await patchById(entry.id, { pinned });
+      await patchById<StickyRecord>(entry.id, { pinned });
     } catch (e) {
       console.error("[stickies] pin save failed:", e);
     }
   }
   async function renameSticky(entry: StickyEntry): Promise<void> {
     const current = pathLabel(entry.path);
+    // Renaming/deleting a sticky is a question about THAT note's window.
     const result = await promptDialog("", {
+      parent: entry.win,
       title: "Rename sticky",
       defaultValue: current,
       okLabel: "Rename",
@@ -404,7 +407,7 @@ export function create() {
     const id = entryStat.id!;
     // The sticky record's app-owned payload fields, beyond the base entry.
     const rec = (await readById(id).catch(() => entryStat)) as
-      | (VfsEntry & { w?: number; h?: number; pinned?: boolean; color?: string })
+      | (FileEntry & { w?: number; h?: number; pinned?: boolean; color?: string })
       | null;
     const finiteOr = (v: number | undefined, fallback: number) =>
       Number.isFinite(v) ? (v as number) : fallback;
@@ -502,6 +505,7 @@ export function create() {
       return;
     }
     const ok = await confirmDialog(`Move "${name}" to the Trash?`, {
+      parent: win,
       title: "Delete Sticky",
       okLabel: "Move to Trash",
       cancelLabel: "Cancel",
@@ -664,7 +668,7 @@ export function create() {
     unwireDarkMode = null;
     pageHideBound = false;
     if (unsubscribeDir) {
-      unsubscribeDir();
+      unsubscribeDir.cancel();
       unsubscribeDir = null;
     }
     if (syncTimer) {
@@ -710,7 +714,7 @@ export function create() {
     }> = [];
     for (const it of await listStickyRecords()) {
       const rec = (await readById(it.id).catch(() => null)) as
-        | (VfsEntry & { color?: string; pinned?: boolean })
+        | (FileEntry & { color?: string; pinned?: boolean })
         | null;
       out.push({
         path: it.path,
@@ -736,3 +740,5 @@ export function create() {
     notes,
   };
 }
+
+import * as browserVfs from "../../sdk/system/files.ts";

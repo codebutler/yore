@@ -14,7 +14,7 @@
 // crosses the shadow boundary — no app stylesheet at all (the window window
 // rides the system paper skin in sdk/gui/window-surface.ts's FRAME_CSS).
 
-import { computed, type ReadSignal } from "../../sdk/gui/reactive.ts";
+import { computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { Label, TextArea, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";

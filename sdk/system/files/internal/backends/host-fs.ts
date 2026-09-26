@@ -6,7 +6,7 @@
 
 import { mimeForName, iconForMime } from "../mime.ts";
 import { YoreError } from "../../../../std/errors.ts";
-import type { VfsEntry } from "../entries.ts";
+import type { FileEntry } from "../entries.ts";
 import {
   hostDirectoryOperations,
   HostDirectoryError,
@@ -88,14 +88,14 @@ export function createHostFs({
 }) {
   const idPrefix = "host:" + key + ":";
 
-  function recordFor(node: HostDirectoryNode, path: string): VfsEntry {
+  function recordFor(node: HostDirectoryNode, path: string): FileEntry {
     if (node.kind === "directory") {
       return {
         id: idPrefix + path,
         type: "folder",
         name: path === "/" ? rootName : node.name,
         path,
-        ...(path === "/" ? { icon } : {}),
+        ...(path === "/" && icon ? { icon: { base: icon } } : {}),
       };
     }
     const mime = mimeForName(node.name);
@@ -109,7 +109,7 @@ export function createHostFs({
       mime,
       ...(node.size === undefined ? {} : { size: node.size }),
       ...(node.modifiedAt === undefined ? {} : { modifiedAt: node.modifiedAt }),
-      ...(glyph ? { icon: glyph } : {}),
+      ...(glyph ? { icon: { base: glyph } } : {}),
     };
   }
 

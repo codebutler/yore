@@ -8,7 +8,7 @@
 // code path that touches a peer-supplied path (xfReq handler, lsReq
 // handler, resume on the uploader side).
 
-import { list as vfsList, read as vfsRead, subscribe as vfsSubscribe } from "../../sdk/system/files.ts";
+import { list as vfsList, read as vfsRead, watch as vfsWatch } from "../../sdk/system/files.ts";
 import * as settings from "./settings.ts";
 import { sniffMagic } from "../../sdk/system/files/internal/magic.ts";
 import { extractMeta } from "./meta.ts";
@@ -117,7 +117,7 @@ let lastScanAt = 0;
 let scanning = false;
 let scanToken = 0;
 let progress: { seen: number; root: string | null } = { seen: 0, root: null };
-let watcherUnsubs: (() => boolean)[] = [];
+let watcherUnsubs: (() => void)[] = [];
 const subs = new Set<() => void>();
 
 function notify() {
@@ -488,8 +488,8 @@ export function installWatchers() {
     } catch {}
   watcherUnsubs = [];
   for (const root of settings.getShareRoots()) {
-    const unsub = vfsSubscribe(root, () => onRootChange(root));
-    watcherUnsubs.push(unsub);
+    const rootWatch = vfsWatch(root, () => onRootChange(root));
+    watcherUnsubs.push(() => rootWatch.cancel());
   }
 }
 

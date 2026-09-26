@@ -34,32 +34,7 @@
 
 import { createVM } from "../../sdk/wren/index.ts";
 import { beep } from "../../sdk/system/audio.ts";
-
-// The `Slide` API authors write against, defined as pure Wren over the VM's
-// generic Host.call(name, arg) bridge — no C, no foreign declarations beyond
-// the one Host primitive the runtime provides. Args/returns cross as strings;
-// count/index parse back to numbers. Interpreted into the VM before the script.
-const SLIDE_PRELUDE = `
-class Slide {
-  static goTo(n) { Host.call("goTo", n.toString) }
-  static count { Num.fromString(Host.call("count", "")) }
-  static index { Num.fromString(Host.call("index", "")) }
-  static answer(message) { Host.call("answer", message.toString) }
-  static beep() { Host.call("beep", "") }
-  static wait(seconds) { Host.call("wait", seconds.toString) }
-  static openUrl(url) { Host.call("openUrl", url.toString) }
-  static openFile(path) { Host.call("openFile", path.toString) }
-
-  static current { index + 1 }
-  static go(n) { goTo(n - 1) }
-  static next() { goTo(index + 1) }
-  static previous() { goTo(index - 1) }
-  static prev() { previous() }
-  static first() { goTo(0) }
-  static last() { goTo(count - 1) }
-}
-var G = {}
-`;
+import { SLIDE_PRELUDE } from "./script-prelude.ts";
 
 /**
  * A persistent script session for one Play / Present run. The VM is built
@@ -97,6 +72,9 @@ export function createScriptSession(api: {
     beep: () => beep(),
     wait: (seconds: string) => sleep(Number(seconds) * 1000),
     answer: async (message: string) => {
+      // Screen modal, deliberately: a script's Slide.answer() usually runs
+      // during a presentation, where the deck is a body-mounted full-screen
+      // overlay rather than a window a sheet could attach to.
       const { alertDialog } = await import("../../sdk/system/dialog.ts");
       await alertDialog(String(message));
     },

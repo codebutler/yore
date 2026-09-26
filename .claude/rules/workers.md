@@ -18,7 +18,7 @@ entire point of the off-thread emulator epics (#280).
 synchronous wasm export) still blocks the main thread. Only a Worker actually
 moves the compute.
 
-## The pattern (reference: `sdk/system/speech/internal/voices/macintalk{,-worker}.js`)
+## The pattern (reference: `sdk/system/speech/internal/voices/macintalk{,-worker}.ts`)
 
 Split into a **thin async client** (main thread) + a **module worker** that
 owns the heavy state:
@@ -42,13 +42,13 @@ A worker spawned without `{ type: "module" }` is parsed as a classic script,
 and the browser rejects a runtime `import … from` in one: "Cannot use import
 statement outside a module". `tsc` accepts the file and `bun test` never loads
 it as a classic script, so nothing but the browser notices. #971 introduced
-exactly this in three engines at once — BoxedWine, Executor and Machines' v86
-— and all three were dead on production for two weeks.
+exactly this in three engines at once — BoxedWine (since removed), Executor and
+Machines' v86 — and all three were dead on production for two weeks.
 
 - `import type` is fine: the transpiler erases it.
 - A worker that must stay classic (it `importScripts()` a vendored glue) loads
   its ESM platform adapter with a dynamic `import(new URL(…, self.location.href))`
-  and holds messages until it resolves (`scummvm-worker.ts`, `boxed-worker.ts`).
+  and holds messages until it resolves (`scummvm-worker.ts`).
 - A BLOB worker has no usable base URL, so even that fails: the page must pass
   the adapter's ABSOLUTE URL in the first message (`v86-worker.ts`).
 - If the engine loads with `import()` and never `importScripts()`, just spawn a
@@ -58,14 +58,14 @@ exactly this in three engines at once — BoxedWine, Executor and Machines' v86
 
 ## Existing off-thread homes (reuse, don't reinvent)
 
-- `sdk/system/speech/internal/voices/macintalk-worker.js` — wasm speech synthesis.
+- `sdk/system/speech/internal/voices/macintalk-worker.ts` — wasm speech synthesis.
 - `sdk/lib/emulator/internal/` — the Machines emulator harness (worker + SAB frames).
 - TIC-80 (`apps/tic80/`) — prebuilt engine in a Worker with
   OffscreenCanvas + AudioContext bridges.
 - DOOM/ScummVM — emscripten `PROXY_TO_PTHREAD` (the engine's own thread);
   see `.claude/rules/sdl-emscripten.md` § off-thread.
-- `apps/wine/rootless-paint-worker.ts` — BoxedWine rootless guest surfaces
-  (`transferControlToOffscreen` + BGRA→RGBA + `putImageData`; #859).
+- `sdk/system/files/internal/chunk-worker.ts` — VFS version chunking (FastCDC +
+  SHA-256 + deflate-raw) for the content-addressed version store.
 
 ## A worker that draws into a canvas must COMMIT, and be paced by the display
 
@@ -103,12 +103,41 @@ Not presented also covers a window on another virtual desktop and one that is
 opaque. Opacity is derived and conservative (`hostOpaque` in
 `sdk/platform/compositor.ts`; geometry in `renderer/occlusion.ts`): full
 composite alpha, an opaque solid background, square corners, and no descendant
-canvas, because every canvas box is punched out and blitted with its own
-alpha. A canvas that truly presents only opaque pixels (a WebGL context made
+canvas, because every canvas is drawn with its own alpha (see below). A canvas that truly presents only opaque pixels (a WebGL context made
 with `alpha: false`, an emulator framebuffer) says so with `Canvas.opaque()`.
 It is a promise: a false claim freezes windows that are still visible. Inactive windows composite at 0.92, so in practice only the active
 window occludes. A surface shown only in a taskbar thumbnail gets callbacks on
 every other display frame.
+
+### How the compositor draws a canvas inside a window (and its known gap)
+
+Chrome 153's `drawElementImage` cannot draw a descendant `<canvas>` at its CSS
+box. It paints the bitmap at one bitmap pixel per device pixel, from the origin
+of the canvas's paint layer, clipped to the box. Only a canvas whose backing is
+exactly box × dpr and that sits at its layer origin comes out right. So
+`paintDescendantCanvases` hides every descendant canvas of a hosted window from
+the window's DOM snapshot with an inline `mask-image`. The compositor sets that
+mask on the canvases it enumerates and removes it when they leave the window or
+the host goes away. The mask keeps layout, hit-testing, computed opacity and
+worker transfer intact. The compositor then draws each bitmap itself, source-over
+in DOM order. The blit is snapped to device pixels, carries the product of the
+canvas's and its ancestors' computed opacity, and respects visibility and
+`image-rendering`.
+
+**Known limitation:** the blits land on top of the whole snapshot, so DOM that
+CSS stacks *above* a canvas is covered wherever that canvas has non-transparent
+pixels (a Slide background-layer stroke paints over background objects and card
+text). DOM *below* a canvas is always kept.
+
+The blit also does not apply ancestor transforms, filters, masks, clip-paths or
+rounded clips (overflow clips are applied). Opacity is applied per canvas rather
+than to the flattened group, so a canvas overlapping other content inside a
+translucent ancestor blends slightly differently.
+
+`docs/repros/html-canvas-descendant-geometry.html` shows every row at
+`40,20 200x120` once Chromium draws descendant canvases correctly. At that
+point, delete the mask and the blit outright and let the snapshot own painter
+order. `docs/repros/html-canvas-interleaved.html` compares the alternatives.
 
 Never fix a stale worker canvas with a compositor-side pump — that is the
 idle every-frame repaint loop PR #978 removed. `apps/teapot/` is the
@@ -117,7 +146,7 @@ reference.
 **Push-driven engines commit only.** An emulator or guest draws when its guest
 flushes and cannot be paced, so it sends commits and ignores frame callbacks.
 Our own worker posts an explicit message AFTER the pixels are uploaded, never
-when the work is merely queued (BoxedWine's `rootless-paint-worker.ts`). A
+when the work is merely queued. A
 vendored engine that owns its context cannot be asked to, so
 `watchCanvasCommits` (`sdk/platform/worker-canvas-commits.ts`) wraps the
 context's pixel-producing calls and reports one commit per turn (ScummVM, the

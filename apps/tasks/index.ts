@@ -5,15 +5,16 @@
 // windowing goes through toolkitApp, the rest through the store (see the
 // no-DOM gate, tsconfig.nodom.json).
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { toggleAppVisibility } from "../../sdk/system/apps.ts";
 import { loadAll, getAllSync, getTask, createTask, setDone } from "./store.ts";
-import { ensureTray } from "./tray.ts";
+import { createTasksTray } from "./tray.ts";
 import { buildTasksView, type TasksView } from "./view.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 
 export function create(context: AppFactoryContext) {
+  const tray = createTasksTray({ onClick: () => toggleAppVisibility("tasks") });
   const win = toolkitApp<TasksView>(
     context,
     {
@@ -27,15 +28,19 @@ export function create(context: AppFactoryContext) {
       minWidth: 300,
       minHeight: 260,
       hideOnClose: true, // tray-resident: × hides so reminders keep firing
+      titleMenu: true, // Print… lives here, not on the toolbar (see view.ts)
     },
     (window) => buildTasksView(window),
     {
       async onShow(view) {
-        ensureTray({ onClick: () => toggleAppVisibility("tasks") });
+        tray.ensure();
         await loadAll();
         view.focusInput();
       },
-      onQuit: (view) => view.dispose(),
+      onQuit: (view) => {
+        tray.dispose();
+        view.dispose();
+      },
     },
   );
 

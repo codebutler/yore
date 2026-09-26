@@ -20,10 +20,10 @@ import {
   effect,
   signal,
 } from "../../sdk/gui/toolkit.ts";
-import type { Dispose } from "../../sdk/gui/reactive.ts";
+import type { Dispose } from "../../sdk/std/signal.ts";
 import type { ReadSignal } from "../../sdk/gui/toolkit.ts";
 import { list as vfsList, stat as vfsStat, isSharedPath } from "../../sdk/system/files.ts";
-import { APPS } from "../../sdk/system/apps.ts";
+import { APPS, appContextItems } from "../../sdk/system/apps.ts";
 import { glyphForEntry, glyphFromName } from "../../sdk/system/icons.ts";
 import type { GlyphSpec } from "../../sdk/system/icons.ts";
 import { openEntry, type OpenableEntry } from "../../sdk/system/files/internal/file-opener.ts";
@@ -32,7 +32,7 @@ import { showLogOffDialog } from "../boot-session.ts";
 import { TOPIC_META_TAP } from "../meta-tracker.ts";
 import { isAppInputCaptured, onGlobalKeys } from "../../sdk/platform/input.ts";
 import type { KeySample } from "../../sdk/platform/input.ts";
-import { on as busOn } from "../../sdk/system/bus.ts";
+import { emit as busEmit, on as busOn } from "../../sdk/system/bus.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { getEdge } from "./edge.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
@@ -45,13 +45,20 @@ import {
 } from "./quick-launch.ts";
 import { openRunDialog } from "../run-dialog.ts";
 import { DROPLETS_DIR } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
-import { SafeZone, jumpToLetter, isMenuTarget } from "../../sdk/gui/menu.ts";
-import { mediaConditionMatches } from "../../sdk/platform/preferences.ts";
+import {
+  SafeZone,
+  jumpToLetter,
+  isMenuTarget,
+  openContextMenu,
+  type MenuItem,
+} from "../../sdk/gui/menu.ts";
+import { mediaConditionMatches, prefersReducedMotion } from "../../sdk/platform/preferences.ts";
+import { cyberFx } from "../../sdk/system/appearance/internal/window-effects.ts";
 import { controlBounds } from "../../sdk/platform/display.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { onStartMenuCloseRequest } from "../../sdk/platform/shell-state.ts";
 
-interface VfsEntry {
+interface FileEntry {
   type?: string;
   name?: string;
   label?: string;
@@ -68,7 +75,7 @@ interface StartMenuItem {
   submenuItems?: () => StartMenuItem[] | Promise<StartMenuItem[]>;
   openOnClick?: boolean;
   activate?: () => void;
-  vfsEntry?: VfsEntry;
+  vfsEntry?: FileEntry;
 }
 interface AppInfo {
   label?: string;
@@ -171,6 +178,9 @@ function wireStartMenuKeyboard(
     unregister?.();
   };
 }
+
+/** Emitted each time the Start menu opens (Cyber FX plays its click on it). */
+export const TOPIC_START_MENU_OPENED = "yore.startmenu.opened";
 
 const openState = signal(false);
 export const startMenuOpen: ReadSignal<boolean> = computed(() => openState.get());
@@ -300,7 +310,7 @@ export function positionQuickLaunchRoot(root: Box): Dispose {
   };
 }
 
-function glyphWidget(spec: GlyphSpec | null | undefined, entry?: VfsEntry): Glyph {
+function glyphWidget(spec: GlyphSpec | null | undefined, entry?: FileEntry): Glyph {
   const size = isMobile() ? 22 : 16;
   const resolved = spec || "px-file";
   const glyph = new Glyph(resolved, {
@@ -316,7 +326,7 @@ function glyphWidget(spec: GlyphSpec | null | undefined, entry?: VfsEntry): Glyp
   return glyph;
 }
 
-function pinTargetForEntry(e: VfsEntry | undefined) {
+function pinTargetForEntry(e: FileEntry | undefined) {
   if (
     !e?.type ||
     !new Set(["folder", "alias", "shortcut", "app", "game", "wallpaper", "saver", "webpage"]).has(
@@ -327,7 +337,7 @@ function pinTargetForEntry(e: VfsEntry | undefined) {
   return e.type === "alias" ? e.target || e.path : e.path;
 }
 
-function hasSubItems(entry: VfsEntry) {
+function hasSubItems(entry: FileEntry) {
   const app = entry.appId ? appsById[entry.appId] : undefined;
   return !!app && typeof app.subItems === "function";
 }
@@ -337,7 +347,7 @@ function hasStartMenuDroplets() {
 }
 
 async function folderShortcut(path: string, label: string): Promise<StartMenuItem> {
-  const entry = (await vfsStat(path).catch(() => null)) as VfsEntry | null;
+  const entry = (await vfsStat(path).catch(() => null)) as FileEntry | null;
   return {
     label,
     icon: entry?.icon || "px-folder",
@@ -351,7 +361,7 @@ async function buildItems(
   path: string,
   opts: { openOnClick?: boolean } = {},
 ): Promise<StartMenuItem[]> {
-  const entries = (await vfsList(path)) as VfsEntry[];
+  const entries = (await vfsList(path)) as FileEntry[];
   entries.sort((a, b) => {
     const af = a.type === "folder" || hasSubItems(a);
     const bf = b.type === "folder" || hasSubItems(b);
@@ -683,34 +693,40 @@ function buildRow(
   });
   const pinEntry = item.vfsEntry;
   const target = pinTargetForEntry(pinEntry);
-  if (target && pinEntry)
+  // The app's own right-click verbs (manifest `contextItems`) follow Pin.
+  const appItems = appContextItems(pinEntry?.appId);
+  if (pinEntry && (target || appItems.length))
     row.onRightClick((event) => {
-      void isQlPinned(target).then((pinned) =>
-        import("../../sdk/gui/menu.ts").then((m) =>
-          m.openContextMenu(
-            event.x,
-            event.y,
-            [
-              {
-                label: pinned ? "Unpin from Taskbar" : "Pin to Taskbar",
-                action: async () => {
-                  if (pinned) {
-                    const pin = await findPinByTarget(target);
-                    if (pin) unpinFromQuickLaunch(pin);
-                  } else {
-                    pinToQuickLaunch({
-                      name: pinEntry.label || pinEntry.name,
-                      target,
-                      icon: pinEntry.icon || null,
-                    });
-                  }
-                },
-              },
-            ],
-            desktopEnvironment(),
-          ),
-        ),
-      );
+      void (target ? isQlPinned(target) : Promise.resolve(false)).then((pinned) => {
+        const items: MenuItem[] = [];
+        if (target)
+          items.push({
+            label: pinned ? "Unpin from Taskbar" : "Pin to Taskbar",
+            action: async () => {
+              if (pinned) {
+                const pin = await findPinByTarget(target);
+                if (pin) unpinFromQuickLaunch(pin);
+              } else {
+                pinToQuickLaunch({
+                  name: pinEntry.label || pinEntry.name,
+                  target,
+                  icon: pinEntry.icon || null,
+                });
+              }
+            },
+          });
+        if (target && appItems.length) items.push({ separator: true });
+        for (const extra of appItems)
+          items.push({
+            label: extra.label,
+            ...(extra.icon ? { iconName: extra.icon } : {}),
+            action: () => {
+              closeMenus();
+              void extra.action();
+            },
+          });
+        openContextMenu(event.x, event.y, items, desktopEnvironment());
+      });
     });
   const kb: StartMenuKeyboardRow = {
     row,
@@ -838,6 +854,7 @@ export async function toggleStartMenu() {
   surface.open(desktopEnvironment());
   main = surface;
   openState.set(true);
+  busEmit(TOPIC_START_MENU_OPENED);
   const placeMainSurface = () => {
     if (mobile) return;
     const r = controlBounds("yore-start-button");
@@ -891,6 +908,17 @@ export async function toggleStartMenu() {
   mainKbOff = wireStartMenuKeyboard(kbItems, closeMenus);
   outsideOff = wireOutside(surface);
   surface.enter(rootSlideTransform(), 180);
+  if (cyberFx() && !prefersReducedMotion()) {
+    // CRT "power-on" blink as the slide lands. The slide transitions
+    // transform only, so these opacity steps are instant, not faded.
+    setTimeout(() => {
+      if (main !== surface) return;
+      surface.opacity(0.35);
+      setTimeout(() => {
+        if (main === surface) surface.opacity(1);
+      }, 45);
+    }, 180);
+  }
 }
 
 export function initStartMenu(trigger: Box): Dispose {

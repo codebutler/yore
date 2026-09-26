@@ -33,7 +33,7 @@
 //
 // Scripts call declared verbs via the synthesized per-app classes:
 //
-//   Mail.compose({"to": "alice"})  // ≡ App.tell("mail", "compose", {...})
+//   Mail.compose({"to": "alice"})  // ≡ Apps.tell("mail", "compose", {...})
 //
 // At boot, synthesizeAppClasses() walks every registered manifest with
 // `verbs:` and produces a single Wren source string defining the per-app
@@ -43,7 +43,22 @@ const _PRIMITIVE_TYPES = new Set(["string", "int", "num", "bool", "list", "recor
 
 // A normalized arg/return type spec (`type` may be absent on malformed
 // manifest input — typeMatches falls through to its default: reject).
-export type TypeSpec = { type?: string; optional?: boolean; default?: unknown };
+// Manifests use the primitive words; the Wren binding descriptors
+// (sdk/wren/bindings/types.ts) extend the same shape with the richer kinds
+// below, so one validator serves both.
+export type TypeSpec = {
+  type?: string;
+  optional?: boolean;
+  default?: unknown;
+  /** `list`: the element type. */
+  of?: TypeSpec;
+  /** `record`/`value`: the declared fields (absent = any record). */
+  fields?: Readonly<Record<string, TypeSpec>>;
+  /** `enum`: the allowed strings. */
+  options?: readonly string[];
+  /** `oneOf`: the alternatives. */
+  anyOf?: readonly TypeSpec[];
+};
 type RawSpec = string | TypeSpec;
 
 // The shapes manifests declare (loose: manifest verb/event blocks are
@@ -164,11 +179,32 @@ export function listEventTopics(apps: AppsMap) {
 
 // ── Validation ──────────────────────────────────────────────────────────
 
-function typeMatches(spec: TypeSpec, value: unknown) {
-  if (value == null) return !!spec.optional || spec.type === "any";
+function typeMatches(spec: TypeSpec, value: unknown): boolean {
+  // `text` (a Wren binding kind) takes any value as its text, null included.
+  if (value == null) return !!spec.optional || spec.type === "any" || spec.type === "text";
   switch (spec.type) {
+    case "text":
+      return true;
     case "string":
+    case "path":
+    case "color":
       return typeof value === "string";
+    case "bytes":
+      return typeof value === "string" || value instanceof Uint8Array;
+    case "enum":
+      return typeof value === "string" && (spec.options ?? []).includes(value);
+    case "oneOf":
+      return (spec.anyOf ?? []).some((alt) => typeMatches(alt, value));
+    // A handle crosses the wire as {"__ref": [className, id]}.
+    case "handle": {
+      const ref = (value as { __ref?: unknown }).__ref;
+      return Array.isArray(ref) && ref.length === 2 && ref.every((p) => typeof p === "string");
+    }
+    // A callback crosses as the VM-side Callbacks_ id.
+    case "fn":
+      return Number.isInteger(value);
+    case "value":
+      return fieldsMatch(spec, value);
     case "int":
       return Number.isInteger(value);
     case "num":
@@ -176,9 +212,9 @@ function typeMatches(spec: TypeSpec, value: unknown) {
     case "bool":
       return typeof value === "boolean";
     case "list":
-      return Array.isArray(value);
+      return Array.isArray(value) && (!spec.of || value.every((v) => typeMatches(spec.of!, v)));
     case "record":
-      return typeof value === "object" && !Array.isArray(value);
+      return fieldsMatch(spec, value);
     case "any":
       return true;
     case "void":
@@ -186,6 +222,15 @@ function typeMatches(spec: TypeSpec, value: unknown) {
     default:
       return false;
   }
+}
+
+// A record: any object when no fields are declared, else every declared field
+// present-or-optional and matching (undeclared extra keys are allowed).
+function fieldsMatch(spec: TypeSpec, value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  if (!spec.fields) return true;
+  const rec = value as Record<string, unknown>;
+  return Object.entries(spec.fields).every(([k, f]) => typeMatches(f, rec[k]));
 }
 
 /**
@@ -212,11 +257,22 @@ export function validateArgs(decl: { args?: Record<string, TypeSpec> }, args: un
     }
     const value = provided[name];
     if (!typeMatches(spec, value)) {
-      fail("BAD_ARGS", `${ctx}: arg "${name}" expected ${spec.type}, got ${describeKind(value)}`);
+      fail(
+        "BAD_ARGS",
+        `${ctx}: arg "${name}" expected ${specLabel(spec)}, got ${describeKind(value)}`,
+      );
     }
     out[name] = value;
   }
   return out;
+}
+
+/** A type spec as a validation message says it: `list of num`, `one of a, b`. */
+function specLabel(spec: TypeSpec): string {
+  if (spec.type === "list" && spec.of) return `list of ${specLabel(spec.of)}`;
+  if (spec.type === "enum") return `one of ${(spec.options ?? []).join(", ")}`;
+  if (spec.type === "oneOf") return (spec.anyOf ?? []).map(specLabel).join(" or ");
+  return String(spec.type);
 }
 
 function describeKind(v: unknown) {
@@ -254,7 +310,7 @@ export function pascalCaseLabel(
   return out || "App";
 }
 
-export function scriptClassFor(apps: AppsMap, appId: string) {
+export function scriptClassFor<T extends DictionaryApp>(apps: Record<string, T>, appId: string) {
   const entry = apps[appId];
   if (!entry) return null;
   return entry.scriptClass || pascalCaseLabel(entry.label, appId);
@@ -285,7 +341,7 @@ export function assertNoClassCollisions(apps: AppsMap) {
 // Standard Suite verbs every synthesized class also gets — same set
 // the dispatcher's standardCall implements (sdk/wren/app-dispatch.js#
 // STANDARD_VERBS). Listed by (name, isNoOp) so the synthesizer can emit
-// the right App.<verb>(id) sugar.
+// the right Apps.<verb>(id) sugar.
 const STANDARD_SUITE_PROXIES = [
   "launch",
   "activate",
@@ -301,11 +357,11 @@ const STANDARD_SUITE_PROXIES = [
 
 /**
  * Generate the Wren source for every app's synthesized class. One class
- * per app with verbs declared; methods route through App.tell. Verb
+ * per app with verbs declared; methods route through Apps.tell. Verb
  * overloads cover the no-arg, with-arg, and with-arg-plus-opts cases
- * (opts: {"timeout": ms} — see App.tell). Every synthesized class
+ * (opts: {"timeout": ms} — see Apps.tell). Every synthesized class
  * ALSO carries the Standard Suite (launch/activate/quit/show/hide/...)
- * forwarded to App.<verb>(id) so scripts can stay inside the per-app
+ * forwarded to Apps.<verb>(id) so scripts can stay inside the per-app
  * class (e.g. `Calc.activate(); Calc.press(...)`) without switching to
  * the generic App namespace mid-flow.
  *
@@ -328,20 +384,20 @@ export function synthesizeAppClasses(apps: AppsMap) {
     const declared = new Set(Object.keys(entry.verbs));
     for (const verb of declared) {
       parts.push(
-        `  static ${verb}() { App.tell(${JSON.stringify(appId)}, ${JSON.stringify(verb)}) }`,
+        `  static ${verb}() { Apps.tell(${JSON.stringify(appId)}, ${JSON.stringify(verb)}) }`,
       );
       parts.push(
-        `  static ${verb}(args) { App.tell(${JSON.stringify(appId)}, ${JSON.stringify(verb)}, args) }`,
+        `  static ${verb}(args) { Apps.tell(${JSON.stringify(appId)}, ${JSON.stringify(verb)}, args) }`,
       );
       parts.push(
-        `  static ${verb}(args, opts) { App.tell(${JSON.stringify(appId)}, ${JSON.stringify(verb)}, args, opts) }`,
+        `  static ${verb}(args, opts) { Apps.tell(${JSON.stringify(appId)}, ${JSON.stringify(verb)}, args, opts) }`,
       );
     }
     // Standard Suite forwarders — only those NOT already declared (so
     // an app that legitimately defines its own `launch` verb wins).
     for (const verb of STANDARD_SUITE_PROXIES) {
       if (declared.has(verb)) continue;
-      parts.push(`  static ${verb}() { App.${verb}(${JSON.stringify(appId)}) }`);
+      parts.push(`  static ${verb}() { Apps.${verb}(${JSON.stringify(appId)}) }`);
     }
     parts.push(`}`);
   }
@@ -365,7 +421,7 @@ export function synthesizeAppClasses(apps: AppsMap) {
  *   events: Record<string, ReturnType<typeof normalizeEvent>>,
  * }>
  */
-export function listDictionaries(apps: AppsMap) {
+export function listDictionaries<T extends DictionaryApp>(apps: Record<string, T>) {
   const out = [];
   for (const [appId, entry] of Object.entries(apps)) {
     const verbs: Record<string, ReturnType<typeof normalizeVerb>> = {};
@@ -403,10 +459,12 @@ export function verbSnippet(
   verb: string,
   decl: { args?: Record<string, TypeSpec> },
 ) {
+  // An app's class lives in the "apps" module (sdk/wren/stdlib.ts).
+  const head = `import "apps" for ${className}\n`;
   const args = Object.entries(decl.args || {});
-  if (args.length === 0) return { text: `${className}.${verb}()`, cursorOffset: null };
+  if (args.length === 0) return { text: `${head}${className}.${verb}()`, cursorOffset: null };
   const fields = args.map(([name, spec]) => `"${name}": ${argPlaceholder(spec)}`).join(", ");
-  const text = `${className}.${verb}({${fields}})`;
+  const text = `${head}${className}.${verb}({${fields}})`;
   // Position cursor between the first pair of "" for strings, or at the
   // first 0/[] otherwise. Simple find — works for the literal we emit.
   const firstQuote = text.indexOf('""');
@@ -441,7 +499,7 @@ function argPlaceholder(spec: TypeSpec) {
 export function eventSnippet(topic: string, decl: { payload?: Record<string, TypeSpec> }) {
   const sample = Object.keys(decl.payload || {})[0] || null;
   const handlerBody = sample ? `  System.print(e["${sample}"])` : `  System.print(e)`;
-  const text = `Bus.on("${topic}", Fn.new {|e|\n${handlerBody}\n})`;
+  const text = `import "system/scripting/bus" for Bus\nBus.on("${topic}") {|e|\n${handlerBody}\n}`;
   // Cursor at the System.print line.
   const lineStart = text.indexOf("System.print");
   return {

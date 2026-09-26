@@ -118,13 +118,13 @@ everyday file manager; the Browser is opt-in via the Start menu.
 The linchpin (Eric's call). In frameless (rootless) mode each instance's menubar
 strip becomes that app's **primary window**, doing triple duty:
 
-- **Liveness anchor.** `keepsRunning()` (`sdk/system/apps.js:428`) keeps an app
+- **Liveness anchor.** `keepsRunning()` (`sdk/system/apps.ts:428`) keeps an app
   alive while it has a live window. The strip is a live window, so an app with
   every document window closed stays running — *menubar only* — like a real Mac
   app. This is the answer to the zero-window case: no new taskbar primitive, the
   strip is the handle.
 - **The single taskbar entry.** Task buttons come from group-leads
-  (`shell/taskbar/task-buttons.js:69-70`: a window shows a button iff it has no
+  (`shell/taskbar/task-buttons.ts:69-70`: a window shows a button iff it has no
   `group` or is `group-lead`). Make the strip `group-lead` of
   `group="executor-<instanceId>"` and every content window a *subordinate* member
   of that group → exactly one button per app, content windows folded in. Today
@@ -144,7 +144,7 @@ already one window per instance = one task button natively.
 
 ### The registry: one "executor" app, a manager of N engines
 
-`sdk/system/apps.js` keys processes by app id (one instance per id), so we do
+`sdk/system/apps.ts` keys processes by app id (one instance per id), so we do
 **not** register N app ids. Instead the single `executor` registry process
 becomes a **manager**: `create()` returns an instance that holds a
 `Map<instanceId, EngineInstance>` where each `EngineInstance` = `{ driver,

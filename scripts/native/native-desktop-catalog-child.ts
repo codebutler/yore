@@ -24,10 +24,10 @@ import {
   type NativeGeometryBinding,
   type NativeInputBatch,
 } from "../../sdk/platform/native/native-desktop-value-adapter.ts";
-import { APPS } from "../../sdk/system/apps/internal/app-catalog.ts";
+import { APP_TABLE as APPS } from "../../shell/app-table.ts";
 import type { AppRuntimeScheduling } from "../../sdk/system/apps/internal/app-runtime.ts";
 import { createDesktopAppRuntime } from "../../sdk/system/apps/internal/desktop-runtime-composition.ts";
-import { installSemanticDocumentPolicy } from "../../sdk/system/documents/internal/document-policy.ts";
+import { installSemanticDocumentPolicy } from "../../sdk/system/documents/model.ts";
 import {
   createSemanticWindowMounts,
   environmentDesktopWindowComposition,

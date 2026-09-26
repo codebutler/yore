@@ -4,7 +4,7 @@
 **Date:** 2026-07-24
 **Plan:** [yore6 Guest Proxy — Implementation Plan](../plans/2026-07-24-yore6-proxy-plugins.md)
 **Related:** [Guest networking](./2026-06-21-guest-networking-design.md),
-vnet dual-stack / RAs (#744), `sdk/system/web/internal/` (Surf), `sdk/system/vnet/internal/wan/` (wan0 Wisp)
+vnet dual-stack / RAs (#744), `js/net-web/` (Surf), `sdk/system/vnet/internal/wan/` (wan0 Wisp)
 
 > **Addendum (2026-08-04):** the follow-on plan
 > [Keyed host address + LAN prefix](../plans/2026-08-04-keyed-host-address-lan-prefix.md)
@@ -201,7 +201,7 @@ Surf site on a public gateway” product, not the guest-LAN story.
    Prefix divert / TCP terminate for the yore6 ULA; decode dest →
    `{ identity, pubkey }`; look up `(identity, port)` in the **plugin
    table** built from app manifests; hand the accepted stream to that
-   plugin. **Does not** import `sdk/system/web/internal/`, `sdk/system/mail/internal/`, `sdk/system/neighbors/internal/`,
+   plugin. **Does not** import `js/net-web/`, `js/mail/`, `js/net-fs/`,
    etc. — same seam as “no cross-app imports”: discovery via the
    registry, load via thunk.
 
@@ -329,12 +329,12 @@ lint / typecheck gate, like overlapping `openExts`).
 ### Example: Server (P2P websites / net-web)
 
 Server is the control panel for the live site; net-web already lives at
-`sdk/system/web/internal/` (hoisted — Surf browses, Server inspects, Weave publishes).
+`js/net-web/` (hoisted — Surf browses, Server inspects, Weave publishes).
 The **HTTP guest binding** is declared on Server and implemented next to
 net-web so the gateway never `import`s Surf or Server UI.
 
 ```ts
-// apps/server/manifest.ts
+// js/apps/server/manifest.ts
 export const manifest = {
   label: "Server",
   kind: "app",
@@ -413,7 +413,7 @@ Same identity family, different port — guests talk 9P to `[v6]:564`
 instead of only the host’s local VFS export.
 
 ```ts
-// apps/settings-sharing/manifest.ts (sketch)
+// js/apps/settings-sharing/manifest.ts (sketch)
 export const manifest = {
   label: "Sharing",
   kind: "app",
@@ -454,7 +454,7 @@ never collide in the same v6 (prefix nibble or separate /48s).
 - **Server** = operator of the live site / natural home for “this machine
   speaks net-web to the network.”
 - The guest gateway is acting as a **net-web client toward peers** (same
-  path Surf’s `fetchPage` uses); the module lives in `sdk/system/web/internal/`, the
+  path Surf’s `fetchPage` uses); the module lives in `js/net-web/`, the
   **declaration** lives on Server so discovery stays manifest-driven and
   UI code stays out of the load path.
 
@@ -481,7 +481,7 @@ their own `proxy:` blocks. Candidates:
 | **Sharing** | `js/net-fs/proxy.ts` | net-fs | 9P :564 | M8; peer export; host :564 stays local VFS |
 | **Mail** | `js/mail/proxy.ts` | ed25519 | SMTP / IMAP-ish | M8; needs identity namespace |
 
-| **Buzz** | `sdk/system/chat-proxy/internal/` | buzz (Nostr secp) | IRC :6667 + OSCAR :5190 | See [Buzz IRC/OSCAR design](./2026-07-26-buzz-irc-oscar-proxy-design.md); gateway-first, classic AIM |
+| **Buzz** | `js/buzz/proxy/` | buzz (Nostr secp) | IRC :6667 + OSCAR :5190 | See [Buzz IRC/OSCAR design](./2026-07-26-buzz-irc-oscar-proxy-design.md); gateway-first, classic AIM |
 | **Chirp** | under chirp / feed svc | feed keys | ActivityPub / RSS | GET-friendly |
 | **Text / Paint / …** | collab gateway | invite + host key | HTTP bounce / WS later | invite URLs stay primary |
 | **Wire / Beacon** | under those apps | room keys | HTTP / WS status | ops |

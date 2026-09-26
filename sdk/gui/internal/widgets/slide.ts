@@ -1,29 +1,18 @@
-// Semantic Slide card-editor widget.
-//
-// The renderer owns card realization and native interaction. Applications
-// provide value-shaped documents and receive semantic edits, so no DOM node,
-// selector, or browser editing object crosses the toolkit boundary.
+// Semantic Slide player widget: in-window Play, the Present overlay and PDF
+// export over a value-shaped document. Authoring is the DesignSurface
+// composition (SlideObjectView + SlidePaintLayer); no DOM node, selector or
+// browser object crosses the toolkit boundary here either.
 
 import type {
   RenderResult,
   SlideAction,
   SlideDocument,
-  SlideHistoryAction,
-  SlideImageRequest,
-  SlideLayer,
   SlideMode,
-  SlideObjectChange,
-  SlideObjectEditRequest,
-  SlidePaintChange,
-  SlidePaintTool,
   SlidePlayLink,
   SlidePlayNavigation,
   SlidePlayStop,
   SlideResult,
-  SlideSelectionChange,
   SlideState,
-  SlideTextEdit,
-  SlideTool,
 } from "../../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
 
@@ -32,24 +21,18 @@ export type {
   SlideBackground,
   SlideCard,
   SlideDocument,
-  SlideHistoryAction,
-  SlideImageRequest,
   SlideLayer,
   SlideMode,
   SlideObject,
-  SlideObjectChange,
-  SlideObjectEditRequest,
   SlidePaintChange,
   SlidePaintTool,
   SlidePlayLink,
   SlidePlayNavigation,
   SlidePlayStop,
   SlideResult,
-  SlideSelectionChange,
   SlideState,
   SlideTextEdit,
   SlideTextRun,
-  SlideTool,
 } from "../../../platform/renderer/types.ts";
 
 const EMPTY_DOCUMENT: SlideDocument = {
@@ -90,29 +73,9 @@ export class Slide extends Widget {
 
   constructor(document: SlideDocument = EMPTY_DOCUMENT) {
     super("slide");
-    this.#state = {
-      document: copyDocument(document),
-      card: 0,
-      layer: "card",
-      mode: "author",
-      tool: "pointer",
-      paintTool: "pencil",
-      paintColor: "#000000",
-      paintSize: 1,
-      selectedId: null,
-      editable: true,
-    };
+    this.#state = { document: copyDocument(document), card: 0, mode: "author" };
     this.content({ slide: this.#state });
     this.grow().flexCol().minW(0).minH(0);
-
-    this.onSlideSelectionChangeEvent((event) => {
-      this.#state = {
-        ...this.#state,
-        selectedId: event.change.id,
-        layer: event.change.layer,
-      };
-      this.content({ slide: this.#state });
-    });
   }
 
   #setState(changes: Partial<SlideState>): this {
@@ -145,36 +108,8 @@ export class Slide extends Widget {
     return this.#setState({ card: Math.max(0, Math.min(next, last)) });
   }
 
-  layer(layer: SlideLayer): this {
-    return this.#setState({ layer });
-  }
-
   mode(mode: SlideMode): this {
     return this.#setState({ mode });
-  }
-
-  tool(tool: SlideTool): this {
-    return this.#setState({ tool });
-  }
-
-  paintTool(paintTool: SlidePaintTool): this {
-    return this.#setState({ paintTool });
-  }
-
-  paintColor(paintColor: string): this {
-    return this.#setState({ paintColor });
-  }
-
-  paintSize(paintSize: number): this {
-    return this.#setState({ paintSize: Number.isFinite(paintSize) ? Math.max(1, paintSize) : 1 });
-  }
-
-  selection(selectedId: string | null): this {
-    return this.#setState({ selectedId });
-  }
-
-  editable(editable: boolean): this {
-    return this.#setState({ editable });
   }
 
   override focus(): this {
@@ -201,36 +136,6 @@ export class Slide extends Widget {
     const result = this.#result({ type: "export-pdf", document: copyDocument(document) });
     if (result.type !== "bytes-task") throw new Error("renderer returned no Slide PDF task");
     return result.value;
-  }
-
-  onSelectionChange(handler: (change: SlideSelectionChange) => void): this {
-    return this.onSlideSelectionChangeEvent((event) => handler(event.change));
-  }
-
-  onObjectChange(handler: (change: SlideObjectChange) => void): this {
-    return this.onSlideObjectChangeEvent((event) => handler(event.change));
-  }
-
-  onImageRequest(handler: (request: SlideImageRequest) => void): this {
-    return this.onSlideImageRequestEvent((event) => handler(event.request));
-  }
-
-  onObjectEditRequest(handler: (request: SlideObjectEditRequest) => void): this {
-    return this.onSlideObjectEditRequestEvent((event) => handler(event.request));
-  }
-
-  onTextEdit(handler: (edit: SlideTextEdit) => void): this {
-    return this.onSlideTextEditEvent((event) => handler(event.edit));
-  }
-
-  onPaintChange(handler: (change: SlidePaintChange) => void): this {
-    return this.onSlidePaintChangeEvent((event) => handler(event.change));
-  }
-
-  onHistory(handler: (action: SlideHistoryAction) => boolean): this {
-    return this.onSlideHistoryEvent((event) =>
-      handler(event.action) ? { type: "prevent-default" } : undefined,
-    );
   }
 
   onPlayLink(handler: (link: SlidePlayLink) => void): this {

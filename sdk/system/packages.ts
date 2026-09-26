@@ -370,7 +370,7 @@ function makeMkdirp(vfs: typeof VfsModule) {
     for (const p of parts) {
       cur += "/" + p;
       if (!(await vfs.stat(cur))) {
-        await vfs.mkdir(cur, cur === dir ? { icon: "px-folder" } : undefined);
+        await vfs.mkdir(cur, cur === dir ? { icon: { base: "px-folder" } } : undefined);
       }
     }
   };
@@ -444,7 +444,7 @@ async function wireDeps() {
   const { loadAppModule } = await import("./apps.ts");
   const installer = await loadAppModule("installer");
   const deps: InstallDeps = {
-    // The vfs module's stat/write return the optional-field VfsEntry;
+    // The vfs module's stat/write return the optional-field FileEntry;
     // installed-disc records satisfy DiscRecord's required fields.
     stat: vfs.stat as InstallDeps["stat"],
     mkdirp: await makeMkdirp(vfs),

@@ -19,6 +19,8 @@ export interface KeyInput {
   readonly meta: boolean;
   readonly inText: boolean;
   readonly inLocalControl?: boolean;
+  /** In a multi-line text control, where Enter types a new line. */
+  readonly inMultilineText?: boolean;
   readonly composing: boolean;
   preventDefault(): void;
   /** Stop delivery to lower broker layers without suppressing the host default. */
@@ -28,7 +30,9 @@ export interface KeyInput {
 
 /** Context selected with the initial key-down route. Later samples retain this
  * value even if the browser focus/path changes before repeat or key-up. */
-export type KeyInputContext = Readonly<Pick<KeyInput, "inText" | "inLocalControl">>;
+export type KeyInputContext = Readonly<
+  Pick<KeyInput, "inText" | "inLocalControl" | "inMultilineText">
+>;
 
 /** Closed disposition for one keyboard sample. */
 export interface KeyDispatchResult {

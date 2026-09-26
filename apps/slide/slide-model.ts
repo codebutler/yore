@@ -13,6 +13,12 @@ export const UNDO_MAX = 100;
 export const DEFAULT_W = 640;
 export const DEFAULT_H = 400;
 
+// Stack size bounds for the author view's resize handles (HyperCard's Stack
+// Info ▸ Resize). Proposals snap to the desktop's 10px cell.
+export const STACK_MIN = { width: 160, height: 120 };
+export const STACK_MAX = { width: 1920, height: 1200 };
+export const STACK_SNAP = 10;
+
 export interface ToolSpec {
   id: string;
   glyph: string;
@@ -27,21 +33,23 @@ export interface ToolSpec {
 export const TOOLS: ToolSpec[] = [
   { id: "pointer", glyph: "cursor", label: "Pointer" },
   { id: "text", glyph: "text-box", label: "Text" },
-  { id: "button", glyph: "square", label: "Button" },
+  { id: "button", glyph: "square-cursor", label: "Button" },
   { id: "image", glyph: "image", label: "Image" },
   { id: "shape", glyph: "shapes", label: "Shape" },
   { id: "paint", glyph: "edit", label: "Paint" },
 ];
 
-// The 7 paint sub-tools (data-ptool in the classic template), in order.
+// The 7 paint sub-tools (data-ptool in the classic template), in order. They
+// share one palette with TOOLS, so no glyph repeats across the two lists; the
+// paint glyphs are Brush's, so the same tool reads the same in both apps.
 export const PAINT_TOOLS: ToolSpec[] = [
-  { id: "pencil", glyph: "pencil", label: "Pencil" },
-  { id: "brush", glyph: "brush", label: "Brush" },
-  { id: "eraser", glyph: "delete", label: "Eraser" },
-  { id: "line", glyph: "edit", label: "Line" },
+  { id: "pencil", glyph: "pencil-hn", label: "Pencil" },
+  { id: "brush", glyph: "paint-brush", label: "Brush" },
+  { id: "eraser", glyph: "paint-eraser", label: "Eraser" },
+  { id: "line", glyph: "paint-line", label: "Line" },
   { id: "rect", glyph: "square", label: "Rect" },
   { id: "ellipse", glyph: "circle", label: "Ellipse" },
-  { id: "fill", glyph: "zap", label: "Fill" },
+  { id: "fill", glyph: "fill-half", label: "Fill" },
 ];
 
 // The window title = the file's basename (no extension stripping — Slide
@@ -63,4 +71,25 @@ export function stripSlideNav(json: string): string {
 export function truncate(s: unknown, n: number): string {
   const str = String(s).replace(/\s+/g, " ").trim();
   return str.length > n ? str.slice(0, n - 1) + "…" : str;
+}
+
+const OBJECT_KIND_NAMES: Record<string, string> = {
+  text: "Text",
+  button: "Button",
+  image: "Image",
+  shape: "Shape",
+};
+
+// The History panel's name for one card object: "Button “Next”", "Shape".
+export function slideObjectName(object: { kind: string; label?: string }): string {
+  const kind = OBJECT_KIND_NAMES[object.kind] ?? "Object";
+  const label = object.kind === "button" ? truncate(object.label ?? "", 16) : "";
+  // A new button's label is "Button" — naming it twice says nothing.
+  return label && label !== kind ? `${kind} “${label}”` : kind;
+}
+
+// …and for a selection: the one object's name, or "3 objects".
+export function slideObjectsName(objects: readonly { kind: string; label?: string }[]): string {
+  if (objects.length === 1) return slideObjectName(objects[0]!);
+  return `${objects.length} objects`;
 }

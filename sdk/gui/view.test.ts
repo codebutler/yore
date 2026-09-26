@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "./widget-kernel.ts";
-import { effect, signal } from "./reactive.ts";
-import { mountView, type ViewCx } from "./view.ts";
+import { effect, signal } from "../std/signal.ts";
+import { formatShortcut, mountView, type ViewCx } from "./view.ts";
 import { Box } from "./internal/widgets/box.ts";
 import { Label } from "./internal/widgets/label.ts";
 import { Window } from "./internal/widgets/window.ts";
@@ -49,4 +49,46 @@ test("disposing a view keeps the window mounted and a second view builds into it
   expect(second.label.state.content.text).toBe("1");
   first.dispose(); // idempotent, and never disturbs the second generation
   expect(second.label.lifecycle).toBe("mounted");
+});
+
+test("a shortcut hint is the keymap's own chord, as display text", () => {
+  expect(formatShortcut("f5")).toBe("F5");
+  expect(formatShortcut("shift+f5")).toBe("Shift+F5");
+  expect(formatShortcut("mod+shift+z")).toBe("Ctrl+Shift+Z");
+  expect(formatShortcut("ctrl+pause")).toBe("Ctrl+Break");
+  expect(formatShortcut("+")).toBe("+");
+  expect(formatShortcut("delete")).toBe("Delete");
+
+  const renderer = new RecordingRenderer();
+  const window = new Window({ frame: { name: "keys" } });
+  window.mount(renderer, "desktop");
+  const view = mountView(window, (cx) => {
+    cx.action("find", () => {});
+    cx.bindKeys({ "mod+f": "find", f3: "find" });
+    return { root: cx.window, cx };
+  });
+  expect(view.cx.shortcut("find")).toBe("Ctrl+F");
+  expect(view.cx.shortcut("missing")).toBeNull();
+});
+
+test("labeled actions are palette commands, their hints from the keymap", () => {
+  const renderer = new RecordingRenderer();
+  const window = new Window({ frame: { name: "commands" } });
+  window.mount(renderer, "desktop");
+  const log: string[] = [];
+  const view = mountView(window, (cx) => {
+    cx.action("find", () => log.push("find"), { label: "Find…", icon: "search" });
+    cx.action("tidy", () => log.push("tidy"), { label: "Tidy Up", shortcut: "F9" });
+    cx.action("internal", () => log.push("internal"));
+    cx.bindKeys({ "mod+f": "find" });
+    return { root: cx.window, commands: () => cx.commands() };
+  });
+  const commands = view.commands();
+  expect(commands.map((c) => [c.label, c.shortcut, c.icon])).toEqual([
+    ["Find…", "Ctrl+F", "search"],
+    ["Tidy Up", "F9", undefined],
+  ]);
+  commands[1]!.run();
+  expect(log).toEqual(["tidy"]);
+  view.dispose();
 });

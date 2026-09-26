@@ -17,6 +17,7 @@ import { setDevHook } from "../../../platform/dev-hooks.ts";
 import { onGlobalKeys, onWindowBlur } from "../../../platform/input.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import { setAnimationDurationProvider } from "../../../platform/compositor.ts";
+import { prefersReducedMotion } from "../../../platform/preferences.ts";
 
 const STORE_KEY = "yore.anim.scale";
 const SHIFT_FACTOR = 6; // how much Shift-held slows things
@@ -49,8 +50,11 @@ export function shiftSlow() {
 }
 
 // The one call effects make: base duration → scaled by the global multiplier
-// and (if Shift is down right now) the slow-motion factor.
+// and (if Shift is down right now) the slow-motion factor. Reduced motion
+// makes every effect complete on its next frame: 1 ms, not 0 — the dissolve
+// engine divides by the duration and 0/0 never finishes.
 export function animDuration(baseMs: number) {
+  if (prefersReducedMotion()) return 1;
   return baseMs * scale * (shiftHeld ? SHIFT_FACTOR : 1);
 }
 

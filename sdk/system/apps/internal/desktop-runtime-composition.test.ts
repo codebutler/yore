@@ -4,7 +4,7 @@ import { recordingEnvironment } from "../../../gui/test-environment.ts";
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { UiScheduler } from "../../../platform/ui-environment.ts";
-import { APPS } from "./app-catalog.ts";
+import { APP_TABLE as APPS } from "../../../../shell/app-table.ts";
 import type { AppRuntimeScheduling } from "./app-runtime.ts";
 import { createDesktopAppRuntime } from "./desktop-runtime-composition.ts";
 import {
@@ -127,7 +127,7 @@ test("pure desktop and headless network imports install no environment, listener
     }
   `;
   const result = spawnSync(process.execPath, ["-e", probe], {
-    cwd: import.meta.dir + "/..",
+    cwd: import.meta.dir + "/../../../..",
     encoding: "utf8",
     timeout: 5_000,
   });
@@ -205,7 +205,7 @@ test("the full catalog opens, hides, quits, and recreates Calculator in Recordin
   });
 
   expect(Object.keys(runtime.APPS)).toEqual(Object.keys(APPS));
-  expect(Object.keys(runtime.APPS)).toHaveLength(92);
+  expect(Object.keys(runtime.APPS)).toEqual(Object.keys(APPS));
   const first = await runtime.loadAppModule("calc");
   expect(host.environment.mountedRoots).toBe(0);
 

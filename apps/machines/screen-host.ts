@@ -12,6 +12,7 @@
 
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
+import { effect } from "../../sdk/std/signal.ts";
 import type { Box, Window } from "../../sdk/gui/toolkit.ts";
 import type { BootProgress, GuestDisplay, VmHandle } from "./backends/backend-types.ts";
 
@@ -48,16 +49,58 @@ export function findManagerWindow(): Window | null {
 // vm-window.js. `win` is an opaque yore-window handle, resized through
 // `win.setGeometry(...)`; guest geometry comes from the backend's
 // value-only GuestDisplay channel.
-function fitWindowToGuest(win: Window, display: GuestDisplay): void {
-  const CHROME_W = 6; // borders
-  const CHROME_H = 58; // toolbar + statusbar + borders
-  const apply = ({ width: gw, height: gh }: { width: number; height: number }) => {
+function fitWindowToGuest(win: Window, host: Box, display: GuestDisplay): void {
+  let latest: { width: number; height: number } | null = null;
+  let waiting: (() => void) | null = null;
+  let disposed = false;
+
+  const place = () => {
+    if (!latest) return;
+    const { width: gw, height: gh } = latest;
     if (!gw || !gh) return;
+    // Ask for the screen host itself to BE the guest resolution: the window
+    // system measures everything around it — its own titlebar/borders plus the
+    // app's toolbar, statusbar and console split. Those used to be a pair of
+    // hand-counted constants (6 / 58) that no chrome change would update.
+    win.sizeToContent(host, gw, gh);
+    // Then cap the whole window to the viewport; the letterbox sizing in
+    // backends/screen.ts scales the guest to fit whatever room is left.
     const vp = viewport();
-    const w = Math.min(gw + CHROME_W, Math.round(vp.width * 0.95));
-    const h = Math.min(gh + CHROME_H, Math.round(vp.height * 0.92));
-    win.setGeometry({ width: w, height: h });
+    const frame = win.frame();
+    const w = Math.min(frame.width, Math.round(vp.width * 0.95));
+    const h = Math.min(frame.height, Math.round(vp.height * 0.92));
+    if (w !== frame.width || h !== frame.height) win.setGeometry({ width: w, height: h });
   };
+
+  // A minimized frame is display:none, so measureLayout() is 0 and
+  // sizeToContent would add the guest size on every pass. Wait until the
+  // window is shown; the microtask runs after showWindowGroup settles.
+  const apply = (size: { width: number; height: number }) => {
+    if (!size.width || !size.height) return;
+    latest = size;
+    if (!win.isMinimized()) {
+      place();
+      return;
+    }
+    if (waiting) return;
+    waiting = effect(() => {
+      const hidden = win.suspended.get() || win.isMinimized();
+      if (hidden) return;
+      queueMicrotask(() => {
+        if (disposed || !waiting) return;
+        const stop = waiting;
+        waiting = null;
+        stop();
+        place();
+      });
+    });
+  };
+
+  win.own(() => {
+    disposed = true;
+    waiting?.();
+    waiting = null;
+  });
   apply(display.size());
   display.onSizeChange(apply);
 }
@@ -83,6 +126,6 @@ export async function bootGuestScreen(
     onProgress,
     diskOverlay,
   );
-  if (handle.display) fitWindowToGuest(winEl, handle.display);
+  if (handle.display) fitWindowToGuest(winEl, host, handle.display);
   return handle;
 }

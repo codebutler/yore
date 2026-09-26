@@ -1,42 +1,84 @@
-// Burst body view — the toolkit tree for one Burst window. The left toolbox,
-// vector canvas, Properties/Layers rail, symbol-edit banner, and status bar
-// are ordinary widgets composed fluently in a resizable SplitView. The canvas
+// Burst body view — the toolkit tree for one Burst window. Tools, Properties
+// and Layers are DockLayout panels the user can re-dock, tab, auto-hide to an
+// edge strip (the header pushpin), float, close and reopen (View, in the
+// document menu) — a tool palette is a dock panel in an app that already has
+// dock panels. Burst uses no named dock modes: symbol editing wants
+// the same two panels as the document, so a second arrangement would only be
+// a demo. The document sits on the toolkit `Artboard` (Brush's sunken,
+// scrolling client area with right/bottom/corner handles); its size is the
+// model's, and a handle drag reports proposals the driver commits. The canvas
 // accepts closed SVG scene values and emits semantic interaction samples; its
 // native SVG and text editor stay private to the renderer.
 
 import {
+  Artboard,
   Label,
   Button,
   Box,
-  IconButton,
-  SplitView,
+  DockLayout,
+  closePanel,
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
   StatusBar,
   ShareStatus,
+  ToolPalette,
   VectorCanvas,
   signal,
   computed,
   accentColor as accent,
-  accentColor,
   autoLength,
   foregroundColor as fg,
   windowColor as bgWindow,
-  buttonColor as bgButton,
+  type ArtboardResize,
   type ShareStatusInfo,
+  type ToolPaletteTool,
+  type Widget,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
 
-// Tool ids match the classic data-tool values / setTool names. Glyphs are BARE
-// px- names (IconButton prepends `px-`), same sprites the classic template used.
-const TOOLS = [
-  { id: "select", glyph: "cursor", label: "Select (V)" },
-  { id: "rect", glyph: "square", label: "Rectangle (R)" },
-  { id: "ellipse", glyph: "circle", label: "Ellipse (O)" },
-  { id: "line", glyph: "minus", label: "Line (L)" },
-  { id: "pen", glyph: "pen-square", label: "Pen (P)" },
-  { id: "subselect", glyph: "node", label: "Edit points (A)" },
-  { id: "text", glyph: "text-box", label: "Text (T)" },
-  { id: "slice", glyph: "scissors", label: "Slice (web export region)" },
+// Tool ids match the classic data-tool values / setTool names. Icons are bare
+// px- names, the same sprites the classic template used. The shortcuts are
+// bound in burst-window.ts's onKey; the palette only shows them.
+const TOOLS: ToolPaletteTool[] = [
+  { id: "select", icon: "cursor", label: "Select", shortcut: "V" },
+  { id: "rect", icon: "square", label: "Rectangle", shortcut: "R" },
+  { id: "ellipse", icon: "circle", label: "Ellipse", shortcut: "O" },
+  { id: "line", icon: "minus", label: "Line", shortcut: "L" },
+  { id: "pen", icon: "pen-square", label: "Pen", shortcut: "P" },
+  { id: "subselect", icon: "node", label: "Edit points", shortcut: "A" },
+  { id: "text", icon: "text-box", label: "Text", shortcut: "T" },
+  { id: "slice", icon: "scissors", label: "Slice (web export region)" },
 ];
+
+// Today's arrangement: the tool palette in a narrow left column (wide enough
+// for its header — title, ⋯, pushpin, close — which fits the icon view's
+// 3-up grid), and a 200px rail right of
+// the canvas, Properties over Layers. Properties used to be content-sized; a
+// dock slot cannot be, so the 1:2 weights put the Layers band where it sat
+// (y=171 of 514) for an empty selection at the default window size. The
+// boundary is now a divider. A layout stored before Tools was a panel gets it
+// back here: DockLayout reconciles a newly declared panel into its default
+// spot.
+const TOOLS_COLUMN_PX = 112;
+// History (the shared document History panel) is a tab-mate of Layers that
+// starts CLOSED: the default arrangement looks exactly as it did before it
+// existed, and View ▸ History (or the document menu's History) opens it there.
+const BURST_DEFAULT_LAYOUT = closePanel(
+  dockLayout(
+    dockSplit(
+      "x",
+      [
+        dockTabs(["tools"]),
+        dockCenter(),
+        dockSplit("y", [dockTabs(["props"]), dockTabs(["layers", "history"])], [1, 2]),
+      ],
+      [TOOLS_COLUMN_PX, 1, 200],
+    ),
+  ),
+  "history",
+);
 
 export interface BurstViewOpts {
   onToolPick: (tool: string) => void;
@@ -44,18 +86,33 @@ export interface BurstViewOpts {
   onPlace: () => void;
   onExitSymbol: () => void;
   onShareStatusClick: () => void;
+  /** An Artboard handle drag — preview/commit/cancel of a new document size. */
+  onDocResize: (change: ArtboardResize) => void;
+  /** Bounds for the handles (the model's). */
+  docMin: number;
+  docMax: number;
+  /** The document History panel for this window (a dock panel here). */
+  historyPanel: (window: Window) => Widget;
 }
 
 export interface BurstViewHandle {
   root: Window;
   canvas: VectorCanvas;
-  railHost: Box;
+  dock: DockLayout;
+  /** Filled by the driver once the panels exist (it is built after the view). */
+  propsHost: Box;
+  layersHost: Box;
+  layerToolsHost: Box;
   setActiveTool(tool: string): void;
   setSnap(on: boolean): void;
   setStatus(text: string): void;
   setCoords(text: string): void;
   /** null clears the banner; a symbol name shows "Editing symbol: <name>". */
   setEditBanner(name: string | null): void;
+  /** The document's size — places the artboard and its handles. */
+  setDocSize(width: number, height: number): void;
+  /** A read-only (peer) window shows no resize handles. */
+  setDocResizable(on: boolean): void;
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
 }
@@ -66,48 +123,38 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   const statusText = signal("Ready");
   const coordsText = signal("");
   const editName = signal("");
+  const docSize = signal({ width: 480, height: 320 });
 
-  const activeStyle: Parameters<IconButton["selected"]>[1] = (s) => {
-    s.border(accentColor(0.6));
-    s.bg(accentColor(0.15));
-  };
-
-  // ── Left tool toolbox (vertical) ──────────────────────────────────────────
-  const toolButton = (t: { id: string; glyph: string; label: string }) =>
-    new IconButton(t.glyph, t.label)
-      .w(32)
-      .h(32)
-      .selected(
-        computed(() => activeTool.get() === t.id),
-        activeStyle,
-      )
-      .onClick(() => opts.onToolPick(t.id));
-
-  const sep = () => new Box().flexNone().h(1).bg(fg(0.15));
-
-  const placeBtn = new IconButton("image", "Place image…")
-    .w(32)
-    .h(32)
-    .onClick(() => opts.onPlace());
-  const snapBtn = new IconButton("grid-2x2", "Snap to pixel grid")
-    .w(32)
-    .h(32)
-    .selected(snap, activeStyle)
-    .onClick(() => opts.onSnapToggle());
-
-  const toolbox = new Box()
-    .flexNone()
-    .flexCol()
-    .gap(2)
-    .padX(4)
-    .padY(4)
-    .borderRight(fg(0.15))
-    .bg(bgButton())
-    .children(TOOLS.map(toolButton))
-    .child(sep())
-    .child(placeBtn)
-    .child(sep())
-    .child(snapBtn);
+  // ── Tool palette (the Tools panel): the tools, then Place image + Snap ────
+  const toolbox = new ToolPalette({
+    label: "Tools",
+    groups: [
+      TOOLS,
+      [
+        {
+          kind: "action",
+          id: "place",
+          icon: "image",
+          label: "Place image…",
+          onPress: () => opts.onPlace(),
+        },
+        {
+          kind: "toggle",
+          id: "snap",
+          // Not grid-2x2: that glyph is the palette's Icons view row.
+          icon: "wrench-align-grid",
+          label: "Snap to pixel grid",
+          pressed: snap,
+          onToggle: () => opts.onSnapToggle(),
+        },
+      ],
+    ],
+    value: activeTool,
+    onPick: (tool) => opts.onToolPick(tool),
+    views: { persistKey: "burst.tools" },
+  })
+    .grow()
+    .minH(0);
 
   // ── Symbol-edit banner ────────────────────────────────────────────────────
   const banner = new Box()
@@ -130,43 +177,84 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     )
     .bindVisible(computed(() => Boolean(editName.get())));
 
-  // ── Canvas stage (pane A) + rail (pane B) ─────────────────────────────────
+  // ── Center (the artboard) and the dockable panels ─────────────────────────
   const canvas = new VectorCanvas();
-  const railHost = new Box().minH(0);
-  const split = new SplitView(canvas, railHost, {
-    fixedPane: "b",
-    defaultPx: 200,
-    min: 150,
-    max: 420,
-    persistKey: "burst.rail",
-  })
+  const host = () => new Box().flexCol().items("stretch").grow().minH(0);
+  const propsHost = host();
+  const layersHost = host();
+  const layerToolsHost = new Box().inlineFlex();
+
+  // The backdrop keeps Burst's old workspace tint and the document a 1px edge
+  // (a spread shadow — no layout change): a white page on the light theme's
+  // window colour would otherwise have no visible border.
+  canvas.shadow(fg(0.35), 0, 0, 0, 1);
+  let resizable = false;
+  const artboard = new Artboard()
+    .bg(fg(0.06))
+    .surface(canvas)
+    .bindSize(docSize)
+    .onSurfaceResize((change) => opts.onDocResize(change));
+
+  const dock = new DockLayout({ persistKey: "burst.dock", defaultLayout: BURST_DEFAULT_LAYOUT })
+    .panel({
+      id: "tools",
+      title: "Tools",
+      minWidth: TOOLS_COLUMN_PX,
+      content: () => new Box().flexCol().grow().minH(0).child(toolbox),
+      menuItems: () => toolbox.viewMenuItems(),
+    })
+    .panel({ id: "props", title: "Properties", minWidth: 150, content: () => propsHost })
+    .panel({
+      id: "layers",
+      title: "Layers",
+      minWidth: 150,
+      content: () => layersHost,
+      headerTools: () => [layerToolsHost],
+    })
+    .panel({
+      id: "history",
+      title: "History",
+      icon: "clock",
+      minWidth: 150,
+      content: () => opts.historyPanel(window),
+    })
+    .center(artboard)
     .grow()
     .minW(0)
     .minH(0);
-
-  // flexRow() sets align-items:center — force stretch so the toolbox + the
-  // SplitView (and thus the scrollable rail) fill the full body height instead
-  // of collapsing to content height and centering (which clips the rail).
-  const workspace = new Box().flexRow().items("stretch").grow().minH(0).child(toolbox).child(split);
 
   // ── Statusbar ─────────────────────────────────────────────────────────────
   const status = new Label().bindText(statusText);
   const coords = new Label().bindText(coordsText).mL(autoLength()).tabularNums().selectable();
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
+  // Panels▾ ends the status bar, as in every dock app (the document menu's
+  // View has the same list).
   const statusbar = new StatusBar().items("center").child(status).child(coords);
-  statusbar.child(shareStatus);
+  statusbar.child(shareStatus).child(dock.panelsButton());
 
   const root = window;
-  root.flexCol().fill().bg(bgWindow()).color(fg()).children([banner, workspace, statusbar]);
+  root.flexCol().fill().bg(bgWindow()).color(fg()).children([banner, dock, statusbar]);
   return {
     root,
     canvas,
-    railHost,
+    dock,
+    propsHost,
+    layersHost,
+    layerToolsHost,
     setActiveTool: (tool) => activeTool.set(tool),
     setSnap: (on) => snap.set(on),
     setStatus: (text) => statusText.set(text),
     setCoords: (text) => coordsText.set(text),
     setEditBanner: (name) => editName.set(name ? `Editing symbol: ${name}` : ""),
+    setDocResizable: (on) => {
+      if (on === resizable) return;
+      resizable = on;
+      artboard.resizable(on ? { min: opts.docMin, max: opts.docMax } : false);
+    },
+    setDocSize: (width, height) => {
+      const current = docSize.get();
+      if (current.width !== width || current.height !== height) docSize.set({ width, height });
+    },
     setShareStatus: (info) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
   };

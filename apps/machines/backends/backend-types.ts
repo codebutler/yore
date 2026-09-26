@@ -52,7 +52,7 @@
 //   window's status bar. `savedState` is a Blob previously produced by THIS
 //   backend's saveState(); a backend must tolerate a stale/incompatible
 //   snapshot by rejecting cleanly (not hanging). `diskOverlay` is an OPTIONAL
-//   sparse dirty-block Blob (CBHD from store.ts / disk-overlay.ts) previously
+//   sparse dirty-block Blob (CBHD from store.ts / sdk/lib/emulator/disk-overlay.ts) previously
 //   produced by THIS backend's saveDisk(); applied onto the pristine shared
 //   base image so guest disk writes persist across power cycles and survive
 //   discarding the RAM snapshot (e.g. after a hardware Settings change).
@@ -114,7 +114,7 @@
 //
 // serial(uart) is OPTIONAL: a byte channel ({ write(bytes), onData(cb) }) to
 // an emulated serial port, or null when that uart isn't bridged. Channel 1 is
-// the qemu-guest-agent transport by contract (#436; js/apps/machines/guest-agent/qga.js):
+// the qemu-guest-agent transport by contract (#436; apps/machines/guest-agent/qga.js):
 // v86 bridges uart 1 (COM2 → guest /dev/ttyS1, COM1 stays free for a guest
 // serial console); qemu maps it to the org.qemu.guest_agent.0 virtio-serial
 // port. Backends without serial hardware (Mini vMac) simply omit the method —

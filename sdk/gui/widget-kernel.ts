@@ -4,8 +4,10 @@
 // ordering live here. This module has no DOM imports and no renderer-shaped
 // string protocol.
 
+import { flagLog, perfPhase } from "../platform/perf-debug.ts";
 import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
+import { keyDbg, tabDbg } from "../platform/tab-routing-debug.ts";
 import { validateGridAutoFillLayout } from "../platform/renderer/layout-contract.ts";
 import { RENDERER_SNAPSHOT_ADMISSION } from "../platform/renderer/renderer-admission.ts";
 import type {
@@ -29,10 +31,12 @@ import {
   InputRoutingScope,
   type KeyOperationJournal,
   type KeyOperationReceipt,
+  routeTrace,
   type KeyRoutingResult,
   type RootKeyRoute,
 } from "./internal/input-routing-scope.ts";
 import type { FocusChange, FocusRequest } from "./internal/focus-scope.ts";
+import { resolveSizing, type SizingContext, type WidgetSizing } from "./sizing.ts";
 import {
   createMountedGroupRoot,
   createSemanticGroupScope,
@@ -67,6 +71,7 @@ import type {
   InteractionState,
   LayoutState,
   PaintState,
+  PrintOptions,
   Rect,
   WidgetEvent,
   WidgetEventResponse,
@@ -115,6 +120,7 @@ export type {
   InteractionState,
   LayoutState,
   PaintState,
+  PrintOptions,
   Rect,
   WidgetEvent,
   WidgetEventResponse,
@@ -134,7 +140,30 @@ export type {
   FileDropTarget,
 } from "../platform/renderer/types.ts";
 
+// Shared with the Tree's selection trace (sdk/gui/internal/widgets/tree.ts).
+const SELECT_DEBUG = "yore.tree.selectDebug";
+
 export type WidgetLifecycle = "detached" | "mounted" | "disposed";
+
+/** Keys that neither arm nor disarm the Escape-then-Tab traversal window.
+ *  A bare modifier must stay transparent or a Shift+Tab escape could never be
+ *  typed (Shift's own keydown would cancel the window), and the placeholder
+ *  keys a browser reports for composition or for a key it cannot name are not
+ *  user intent either. */
+const TAB_ESCAPE_TRANSPARENT: ReadonlySet<string> = new Set([
+  "Shift",
+  "Control",
+  "Alt",
+  "Meta",
+  "AltGraph",
+  "CapsLock",
+  "NumLock",
+  "ScrollLock",
+  "Dead",
+  "Process",
+  "Unidentified",
+]);
+
 export interface WidgetMountOptions {
   readonly semanticGroupScope?: SemanticGroupScope;
 }
@@ -337,12 +366,21 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "rich-text-paste") return "richTextPaste";
   if (type === "rich-text-selection") return "richTextSelection";
   if (type === "rich-text-link") return "richTextLink";
+  if (type === "rich-text-context-menu") return "richTextContextMenu";
   if (type === "rich-text-embed") return "richTextEmbed";
   if (type === "rich-text-embed-geometry") return "richTextEmbedGeometry";
   if (type === "rich-text-url-policy") return "richTextUrlPolicy";
   if (type === "code-editor-change") return "codeEditorChange";
   if (type === "code-editor-selection") return "codeEditorSelection";
   if (type === "code-editor-focus") return "codeEditorFocus";
+  if (type === "code-editor-breakpoint") return "codeEditorBreakpoint";
+  if (type === "code-editor-breakpoints-moved") return "codeEditorBreakpointsMoved";
+  if (type === "code-editor-hover") return "codeEditorHover";
+  if (type === "code-editor-data-tip-link") return "codeEditorDataTipLink";
+  if (type === "code-editor-completion") return "codeEditorCompletion";
+  if (type === "code-editor-code-action") return "codeEditorCodeAction";
+  if (type === "code-editor-submit") return "codeEditorSubmit";
+  if (type === "code-editor-history") return "codeEditorHistory";
   if (type === "web-view-navigation") return "webViewNavigation";
   if (type === "web-view-load") return "webViewLoad";
   if (type === "web-view-message") return "webViewMessage";
@@ -352,7 +390,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "file-drag-prepare" || type === "file-drag-start" || type === "file-drag-end")
     return "fileDragSource";
   if (type === "html-intent") return "htmlIntent";
-  if (type === "html-word") return "htmlWord";
+  if (type === "word") return "word";
   if (type === "html-popover-dismiss") return "htmlPopoverDismiss";
   if (type === "engine-surface-status") return "engineSurfaceStatus";
   if (type === "engine-surface-location") return "engineSurfaceLocation";
@@ -378,13 +416,8 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "sheet-clear") return "sheetClear";
   if (type === "sheet-fill") return "sheetFill";
   if (type === "sheet-history") return "sheetHistory";
-  if (type === "slide-selection-change") return "slideSelectionChange";
-  if (type === "slide-object-change") return "slideObjectChange";
-  if (type === "slide-image-request") return "slideImageRequest";
-  if (type === "slide-object-edit-request") return "slideObjectEditRequest";
   if (type === "slide-text-edit") return "slideTextEdit";
-  if (type === "slide-paint-change") return "slidePaintChange";
-  if (type === "slide-history") return "slideHistory";
+  if (type === "slide-paint-layer-change") return "slidePaintLayerChange";
   if (type === "slide-play-link") return "slidePlayLink";
   if (type === "slide-play-navigation") return "slidePlayNavigation";
   if (type === "slide-play-stop") return "slidePlayStop";
@@ -405,6 +438,10 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   return type;
 }
 
+/**
+ * The root of every widget: a node of the retained tree the renderer draws.
+ * Its own members are the renderer's; a script uses its subclasses'.
+ */
 export class WidgetNode {
   readonly id = widgetId();
   readonly childNodes: WidgetNode[] = [];
@@ -420,11 +457,17 @@ export class WidgetNode {
   #mountedActions: Array<() => void> = [];
   #cancelMountedActions: Dispose | null = null;
   #fileDragSource: FileDragSource | null = null;
+  /** While `replaceChildren` runs: its child-list and membership updates,
+   *  done once at the end instead of once per insert and removal. */
+  #childBatch: { queued: boolean; membership: boolean } | null = null;
   #fileDropTarget: FileDropTarget | null = null;
   #fileDragExport: FileDragExport | null = null;
   #fileDragPrepared = false;
   #fileDragPreparing = false;
   #fileDragGeneration = 0;
+  /** Per-axis sizing (sizing.ts): resolved against the container whenever
+   *  either changes, so it survives a re-parent or a direction change. */
+  #sizing: WidgetSizing | null = null;
   #handlers = new Map<
     WidgetEvent["type"],
     { capture: WidgetEventHandler[]; bubble: WidgetEventHandler[] }
@@ -465,7 +508,45 @@ export class WidgetNode {
 
   layout(changes: Partial<LayoutState>): this {
     validateGridAutoFillLayout(changes);
-    return this.#update("layout", changes);
+    this.#update("layout", changes);
+    // What this box is to its children (a row, a column, positioned) and
+    // to itself (positioned or in flow) decides what their sizing means.
+    if ("position" in changes) this.#resolveSizing();
+    if ("mode" in changes || "align" in changes)
+      for (const child of this.childNodes) child.#resolveSizing();
+    return this;
+  }
+
+  /** Set one axis's sizing (or both); `undefined` leaves an axis as it is. */
+  sizing(value: WidgetSizing): this {
+    this.#sizing = { ...this.#sizing, ...value };
+    this.#resolveSizing();
+    // A child that Fills an axis this box now Hugs Hugs too.
+    for (const child of this.childNodes) child.#resolveSizing();
+    return this;
+  }
+
+  /** The sizing last set, per axis (null: never set). */
+  get sizingValue(): WidgetSizing | null {
+    return this.#sizing;
+  }
+
+  #resolveSizing(): void {
+    if (!this.#sizing || this.lifecycle === "disposed") return;
+    this.#update("layout", resolveSizing(this.#sizing, this.#sizingContext()));
+  }
+
+  #sizingContext(): SizingContext {
+    const own = this.state.layout.position;
+    if (own === "absolute" || own === "fixed") return { container: "absolute" };
+    const parent = this.parent;
+    if (!parent) return { container: "block" };
+    const { mode, align } = parent.state.layout;
+    return {
+      container: mode === "row" || mode === "column" ? mode : "block",
+      ...(align !== undefined ? { align } : {}),
+      ...(parent.#sizing ? { containerSizing: parent.#sizing } : {}),
+    };
   }
 
   paint(changes: Partial<PaintState>): this {
@@ -473,6 +554,9 @@ export class WidgetNode {
   }
 
   content(changes: Partial<ContentState>): this {
+    // Plain text replaces styled text: its ranges index the old text.
+    if ("text" in changes && !("styledText" in changes) && this.state.content.styledText)
+      changes = { ...changes, styledText: undefined };
     return this.#update("content", changes);
   }
 
@@ -586,11 +670,11 @@ export class WidgetNode {
     return this.#on("html-intent", handler, phase);
   }
 
-  onHtmlWordEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "html-word" }>>,
+  onWordEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "word" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
-    return this.#on("html-word", handler, phase);
+    return this.#on("word", handler, phase);
   }
 
   onHtmlPopoverDismissEvent(
@@ -626,6 +710,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-link", handler, phase);
+  }
+
+  onRichTextContextMenuEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-context-menu" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("rich-text-context-menu", handler, phase);
   }
 
   onRichTextEmbedEvent(
@@ -668,6 +759,62 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-focus", handler, phase);
+  }
+
+  onCodeEditorBreakpointEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-breakpoint" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-breakpoint", handler, phase);
+  }
+
+  onCodeEditorBreakpointsMovedEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-breakpoints-moved" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-breakpoints-moved", handler, phase);
+  }
+
+  onCodeEditorHoverEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-hover" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-hover", handler, phase);
+  }
+
+  onCodeEditorDataTipLinkEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-data-tip-link" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-data-tip-link", handler, phase);
+  }
+
+  onCodeEditorSubmitEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-submit" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-submit", handler, phase);
+  }
+
+  onCodeEditorHistoryEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-history" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-history", handler, phase);
+  }
+
+  onCodeEditorCompletionEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-completion" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-completion", handler, phase);
+  }
+
+  onCodeEditorCodeActionEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-code-action" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-code-action", handler, phase);
   }
 
   onWebViewNavigationEvent(
@@ -985,34 +1132,6 @@ export class WidgetNode {
     return this.#on("sheet-history", handler, phase);
   }
 
-  onSlideSelectionChangeEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-selection-change" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-selection-change", handler, phase);
-  }
-
-  onSlideObjectChangeEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-object-change" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-object-change", handler, phase);
-  }
-
-  onSlideImageRequestEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-image-request" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-image-request", handler, phase);
-  }
-
-  onSlideObjectEditRequestEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-object-edit-request" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-object-edit-request", handler, phase);
-  }
-
   onSlideTextEditEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-text-edit" }>>,
     phase: WidgetEventPhase = "bubble",
@@ -1020,18 +1139,11 @@ export class WidgetNode {
     return this.#on("slide-text-edit", handler, phase);
   }
 
-  onSlidePaintChangeEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-paint-change" }>>,
+  onSlidePaintLayerChangeEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-paint-layer-change" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
-    return this.#on("slide-paint-change", handler, phase);
-  }
-
-  onSlideHistoryEvent(
-    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "slide-history" }>>,
-    phase: WidgetEventPhase = "bubble",
-  ): this {
-    return this.#on("slide-history", handler, phase);
+    return this.#on("slide-paint-layer-change", handler, phase);
   }
 
   onSlidePlayLinkEvent(
@@ -1100,10 +1212,12 @@ export class WidgetNode {
     merge(this.state.control, changes);
   }
 
+  /** Puts a widget inside this one, after its other children. */
   append(child: WidgetNode): this {
     return this.insert(child, this.childNodes.length);
   }
 
+  /** Puts a widget inside this one at an index (0: first). */
   insert(child: WidgetNode, index: number): this {
     if (!live(this) || !live(child)) return this;
     if (child === this || child.contains(this)) throw new Error("widget cycle");
@@ -1148,6 +1262,7 @@ export class WidgetNode {
     const at = Math.max(0, Math.min(index, this.childNodes.length));
     this.childNodes.splice(at, 0, child);
     child.parent = this;
+    if (oldParent !== this) child.#resolveSizing();
 
     if (oldParent !== this) bumpAttachmentGeneration(child);
 
@@ -1165,6 +1280,9 @@ export class WidgetNode {
     return this;
   }
 
+  /**
+   * Makes a list of widgets this one's children, in order; the others leave (they are not disposed).
+   */
   replaceChildren(children: readonly WidgetNode[]): this {
     if (!live(this)) return this;
     const keep = new Set(children);
@@ -1177,11 +1295,32 @@ export class WidgetNode {
       // Reject the complete proposed list before removing any accepted child.
       this._root.admitSubtrees(children);
     }
-    for (const child of this.childNodes.slice()) if (!keep.has(child)) this.remove(child);
-    children.forEach((child, index) => this.insert(child, index));
+    // The list it already has: nothing moves, so nothing is queued (a Tree
+    // re-rendering its rows for a selection change re-realized every row).
+    if (
+      children.length === this.childNodes.length &&
+      children.every((child, index) => child === this.childNodes[index])
+    )
+      return this;
+    // One child-list patch and one membership pass for the whole list: per
+    // insert, each walked the window's tree, which made an N-row rebuild
+    // (a code outline on every keystroke) quadratic.
+    const outer = this.#childBatch;
+    const batch = outer ?? { queued: false, membership: false };
+    this.#childBatch = batch;
+    try {
+      for (const child of this.childNodes.slice()) if (!keep.has(child)) this.remove(child);
+      children.forEach((child, index) => this.insert(child, index));
+    } finally {
+      if (!outer) {
+        this.#childBatch = null;
+        if (batch.queued) this.#queueChildren(batch.membership);
+      }
+    }
     return this;
   }
 
+  /** Takes a child out of this widget; true when it was one. */
   remove(child: WidgetNode): boolean {
     if (!live(this)) return false;
     const index = this.childNodes.indexOf(child);
@@ -1201,12 +1340,14 @@ export class WidgetNode {
     return true;
   }
 
+  /** Takes every child out of this widget. */
   clearChildren(): this {
     if (!live(this)) return this;
     for (const child of this.childNodes.slice()) if (child.parent === this) this.remove(child);
     return this;
   }
 
+  /** Whether a widget is this one or inside it. */
   contains(candidate: WidgetNode): boolean {
     for (let current: WidgetNode | null = candidate; current; current = current.parent) {
       if (current === this) return true;
@@ -1352,6 +1493,7 @@ export class WidgetNode {
     return this._root.whenReady(this.id);
   }
 
+  /** Gives the widget the keyboard focus (it must be on screen). */
   focus(preventScroll = false): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1359,6 +1501,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** Takes the keyboard focus away from the widget. */
   blur(): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1373,6 +1516,7 @@ export class WidgetNode {
     return this;
   }
 
+  /** Where the widget is on the screen and how big, in pixels (it must be on screen). */
   measure(): Rect {
     if (!live(this)) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
     if (!this._root) throw new Error("widget is not mounted");
@@ -1389,6 +1533,9 @@ export class WidgetNode {
     return result.rect;
   }
 
+  /**
+   * Scrolls the widget's containers until it shows: "nearest" (the least scrolling), "start", "center" or "end".
+   */
   scrollIntoView(block: "nearest" | "start" | "center" | "end" = "nearest"): this {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
@@ -1443,6 +1590,20 @@ export class WidgetNode {
     if (!live(this)) return this;
     if (!this._root) throw new Error("widget is not mounted");
     this._root.command({ type: "write-clipboard", id: this.id, text });
+    return this;
+  }
+
+  /** Print this widget and everything under it (roadmap I15).
+   *
+   *  The renderer masks the rest of the desktop and paginates this subtree
+   *  where it already stands, so what prints is what the widget shows —
+   *  including a field's current value and a list that scrolled past its
+   *  window. The live UI is untouched: the masking rules exist only inside
+   *  `@media print`. */
+  print(options: PrintOptions = {}): this {
+    if (!live(this)) return this;
+    if (!this._root) throw new Error("widget is not mounted");
+    this._root.command({ type: "print", id: this.id, options });
     return this;
   }
 
@@ -1528,6 +1689,9 @@ export class WidgetNode {
     return new MountedWidgetTree(root);
   }
 
+  /**
+   * Takes the widget off the screen for good and releases what it holds; a disposed widget cannot come back.
+   */
   dispose(): void {
     if (this.lifecycle === "disposed") return;
     const root = this._root ?? this._detachedRoot;
@@ -1562,6 +1726,15 @@ export class WidgetNode {
     if (this._root?.updateSliderState(this, area, changes)) return this;
     if (this._root?.updateCheckState(this, area, changes)) return this;
     merge(this.state[area], changes);
+    if (area === "semantics" && "selected" in changes)
+      flagLog(
+        SELECT_DEBUG,
+        "tree-select",
+        "queue selected",
+        this.id,
+        changes.selected,
+        this._root ? "mounted" : "no root",
+      );
     this._root?.queue({ type: area, id: this.id, changes } as RenderPatch);
     this._root?.checkEligibilityChanged(this, area, changes);
     return this;
@@ -1664,8 +1837,8 @@ export class WidgetNode {
         if (target) {
           const result =
             event.drop.type === "internal"
-              ? target.onDrop(event.drop.paths)
-              : target.onExternalDrop?.(event.drop.files);
+              ? target.onDrop(event.drop.paths, event.point)
+              : target.onExternalDrop?.(event.drop.files, event.point);
           if (result instanceof Promise) void result.catch((error: unknown) => console.warn(error));
           response = strongerEventResponse(response, { type: "stop-propagation" });
         }
@@ -1675,11 +1848,13 @@ export class WidgetNode {
   }
 
   #queueChildren(reconcileChecks = true): void {
-    this._root?.queue({
-      type: "children",
-      id: this.id,
-      children: this.childNodes.map((child) => child.snapshot()),
-    });
+    const batch = this.#childBatch;
+    if (batch) {
+      batch.queued = true;
+      batch.membership ||= reconcileChecks;
+      return;
+    }
+    this._root?.queueChildren(this);
     if (reconcileChecks) {
       this._root?.updateCheckMembership();
       this._root?.updateSliderMembership();
@@ -1689,6 +1864,7 @@ export class WidgetNode {
 
 class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   static readonly MAX_FLUSH_GENERATIONS = 100;
+  #childrenSources = new Map<WidgetId, WidgetNode>();
   #tree!: TTree;
   #started = false;
   #stopped = false;
@@ -1812,6 +1988,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     }
     if (inputConfig?.keyboardDelivery === "broker") {
       if (!this.environment) throw new Error("Broker keyboard delivery requires a UI environment");
+      inputRoutingScopeFor(this.environment).claimDelivery("broker");
       this.#inputScope = installInputRouting(
         this.environment,
         this.environment.services.keyboard.pushRoute,
@@ -1823,6 +2000,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         : this.options.semanticGroupScope
           ? inputRoutingScopeFor(this.semanticGroupScope)
           : new InputRoutingScope();
+      this.#inputScope.claimDelivery("direct");
     }
     const eventSink = (event: WidgetEvent): WidgetEventResponse => {
       return this.#dispatch(event);
@@ -1884,7 +2062,11 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
             : actual?.root === request.owner.root && actual.id === request.owner.id,
         );
       },
-      key: (sample) => this.#inputScope?.dispatch(sample) ?? this.#keyResult(),
+      key: (sample) => {
+        const routed = this.#inputScope?.dispatch(sample) ?? this.#keyResult();
+        keyDbg("direct", { root: this.node.kind, ...routeTrace(sample, routed) });
+        return routed;
+      },
       heldKeyOperations: (id) => this.#heldKeyOperations(id),
       button: (input) => this.#receiveButton(input),
       beginButtonOperation: () => ++this.#buttonOperations,
@@ -2167,6 +2349,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
               node.kind === "checkbox" ||
               node.kind === "radio" ||
               node.kind === "slider" ||
+              node.state.control.focusStop === true ||
               legacy.has(node.id))
           )
             candidates.push({
@@ -2424,15 +2607,34 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
 
   updateSliderMembership(): void {
     if (!this.#started || this.#stopped) return;
-    const hasSlider = (node: WidgetNode): boolean =>
-      node.kind === "slider" || node.childNodes.some(hasSlider);
-    if (!this.#sliders.size && !hasSlider(this.node)) return;
+    // Ordinary siblings do not change slider admission. Flushing on every
+    // sibling insertion/removal defeats patch coalescing (and repeatedly
+    // realizes partially rebuilt child lists). Only a changed slider set or
+    // attachment generation needs the synchronous admission barrier.
+    let count = 0;
+    let changed = false;
+    const visit = (node: WidgetNode): void => {
+      if (node.kind === "slider") {
+        count++;
+        const entry = this.#sliders.get(node.id);
+        if (
+          !entry ||
+          entry.node !== node ||
+          entry.generation !== node._attachmentGeneration ||
+          node._root !== this
+        )
+          changed = true;
+      }
+      for (const child of node.childNodes) visit(child);
+    };
+    visit(this.node);
+    if (!changed && count === this.#sliders.size) return;
     if (this.#flushing) {
       this.#sliderAdmissionPending = true;
       return;
     }
     // Structural realization occurs before callback-free Slider preparation.
-    this.flush();
+    perfPhase("slider-membership-flush", () => this.flush());
     if (!this.#stopped) this.#syncSliders();
   }
 
@@ -2655,7 +2857,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     const becameUnavailable =
       (area === "control" && (changes as Partial<ControlState>).enabled === false) ||
       (area === "semantics" &&
-        ((changes as Partial<SemanticsState>).disabled === true ||
+        ((changes as Partial<SemanticsState>).inert === true ||
+          (changes as Partial<SemanticsState>).disabled === true ||
           (changes as Partial<SemanticsState>).hidden === true)) ||
       (area === "layout" && (changes as Partial<LayoutState>).hidden === true) ||
       (area === "paint" && (changes as Partial<PaintState>).visibility === "hidden");
@@ -2687,9 +2890,33 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         });
   }
 
+  /** Queue `parent`'s child list. The snapshots are taken again at flush:
+   *  a renderer re-applies every child's state from them, and one captured
+   *  now would undo a state write made later in the same batch whose patch
+   *  was coalesced into an earlier slot (a Tree row's `selected`, set by an
+   *  effect that runs after the rows were re-parented). */
+  queueChildren(parent: WidgetNode): void {
+    if (this.#stopped) return;
+    this.#childrenSources.set(parent.id, parent);
+    // Deep snapshots are taken when the patch is read, not here: a live
+    // parent's are taken again at flush anyway, and snapshotting every
+    // child's subtree per queued change made building a long list
+    // quadratic. The list itself is this moment's.
+    const queued = parent.childNodes.slice();
+    let taken: RenderSnapshot[] | null = null;
+    this.queue({
+      type: "children",
+      id: parent.id,
+      get children() {
+        return (taken ??= queued.map((child) => child.snapshot()));
+      },
+    });
+  }
+
   queue(patch: RenderPatch): void {
     if (this.#stopped) return;
     if (patch.type === "dispose") {
+      this.#childrenSources.delete(patch.id);
       this.#buttonStates.delete(patch.id);
       this.#buttonKeyOperations.delete(patch.id);
       for (const key of this.#coalesced.keys()) {
@@ -2760,12 +2987,32 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         }
         const coalesced = this.#coalesced;
         const ordered = this.#ordered;
+        for (const [key, patch] of coalesced) {
+          if (patch.type !== "children") continue;
+          const parent = this.#childrenSources.get(patch.id);
+          this.#childrenSources.delete(patch.id);
+          // A parent that has since left this root keeps what it queued.
+          if (!parent || parent._root !== this || parent.lifecycle === "disposed") continue;
+          coalesced.set(key, {
+            type: "children",
+            id: patch.id,
+            children: parent.childNodes.map((child) => child.snapshot()),
+          });
+        }
         this.#coalesced = new Map();
         this.#ordered = [];
         // The detached batch is handed to the renderer exactly once. If apply
         // throws, it may be partially realized and is deliberately not replayed;
         // independently queued reentrant work remains in the fresh queues.
-        this.renderer.apply(this.#tree, [...coalesced.values(), ...ordered]);
+        const batch = [...coalesced.values(), ...ordered];
+        const selected = batch.flatMap((patch) =>
+          patch.type === "semantics" && "selected" in patch.changes
+            ? [`${patch.id}=${patch.changes.selected}`]
+            : [],
+        );
+        if (selected.length)
+          flagLog(SELECT_DEBUG, "tree-select", "apply batch", selected.join(" "));
+        this.renderer.apply(this.#tree, batch);
       }
     } finally {
       this.#flushing = false;
@@ -2853,6 +3100,10 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   }
 
   focusLost = (id: WidgetId): void => {
+    if (this.#tabEscapeArmed === id) {
+      tabDbg("disarm", { reason: "focus-lost", focused: id });
+      this.#tabEscapeArmed = null;
+    }
     // Direct delivery has no broker-owned sequence receipt yet. Broker roots
     // retire exact journaled operations after every stale route is invalidated.
     if (this.renderer.inputConfig.keyboardDelivery === "direct") {
@@ -3127,6 +3378,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         current.lifecycle !== "mounted" ||
         current.state.control.enabled === false ||
         current.state.layout.hidden === true ||
+        current.state.semantics.inert === true ||
         current.state.paint.visibility === "hidden" ||
         projectedHidden
       )
@@ -3170,6 +3422,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     let prevented = false;
     const handled = this.#keyHandler({
       key: input.key,
+      code: input.code,
       ctrl: input.ctrl,
       meta: input.meta,
       alt: input.alt,
@@ -3187,6 +3440,20 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         : { type: "ignored" };
   };
 
+  /** Set by Escape while a control that declares `tabKey: "input"` holds
+   *  focus: the next unmodified Tab traverses instead of reaching the
+   *  control. This is the keyboard escape route that keeps such a control
+   *  from trapping focus. Cleared by that Tab, by any other key, and by a
+   *  focus change. */
+  #tabEscapeArmed: WidgetId | null = null;
+
+  /** Whether the focused control declared that it executes an unmodified Tab
+   *  itself. A chord always belongs to traversal. */
+  #controlConsumesTab(id: WidgetId, input: KeyInput): boolean {
+    if (input.ctrl || input.meta || input.alt) return false;
+    return this.#find(id)?.state.control.tabKey === "input";
+  }
+
   rendererDefault = (
     id: WidgetId,
     input: KeyInput,
@@ -3195,7 +3462,29 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     journal: KeyOperationJournal,
   ): KeyRoutingResult => {
     if (!this.ownsFocus(id)) return this.#keyResult();
+    if (input.kind === "down" && input.key !== "Tab" && !TAB_ESCAPE_TRANSPARENT.has(input.key)) {
+      const armed = input.key === "Escape" && this.#controlConsumesTab(id, input) ? id : null;
+      if (armed !== null || this.#tabEscapeArmed !== null)
+        tabDbg("arm", { key: input.key, focused: id, armed });
+      this.#tabEscapeArmed = armed;
+    }
     if (input.key === "Tab") {
+      tabDbg("broker", {
+        phase: input.kind,
+        armed: this.#tabEscapeArmed,
+        root: this.node.kind,
+        rootId: this.node.id,
+        focused: id,
+        kind: this.#find(id)?.kind ?? null,
+        shift: input.shift,
+        ctrl: input.ctrl,
+        alt: input.alt,
+        meta: input.meta,
+        inText: input.inText,
+        inLocalControl: input.inLocalControl ?? false,
+        appResponse: response.type,
+        tabExecutor: this.renderer.inputConfig.tabExecutor,
+      });
       if (
         input.kind !== "down" ||
         input.composing ||
@@ -3209,6 +3498,12 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         );
       if (this.renderer.inputConfig.tabExecutor === "native-peer")
         return this.#keyResult(response.type !== "ignored", "allow", response);
+      const escaping = this.#tabEscapeArmed === id;
+      this.#tabEscapeArmed = null;
+      if (!escaping && this.#controlConsumesTab(id, input)) {
+        tabDbg("control-input", { focused: id, shift: input.shift });
+        return this.#keyResult(false, "allow", response);
+      }
       return this.#tabDefault(id, input, response);
     }
     const target = this.#find(id);
@@ -3377,6 +3672,8 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
 
   noFocusDefault = (input: KeyInput, response: WidgetEventResponse): KeyRoutingResult => {
     if (!this.#windowRootInputAvailable()) return this.#keyResult();
+    if (input.key === "Tab")
+      tabDbg("broker-nofocus", { phase: input.kind, shift: input.shift, node: this.node.kind });
     if (input.key !== "Tab" || input.kind !== "down" || input.composing)
       return this.#keyResult(response.type !== "ignored", "allow", response);
     if (this.renderer.inputConfig.tabExecutor === "native-peer")
@@ -3406,6 +3703,14 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         : current - 1
       : (current + 1) % stops.length;
     const requested = stops[next].root.requestFocus(stops[next].id, () => {});
+    tabDbg("traverse", {
+      from: currentId,
+      fromIndex: current,
+      to: stops[next].id,
+      toIndex: next,
+      stops: stops.length,
+      requested,
+    });
     return this.#keyResult(requested, requested ? "suppress" : "allow", response);
   }
 
@@ -3733,6 +4038,13 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   #dispatch(event: WidgetEvent, updateFromRenderer = true): WidgetEventResponse {
     const target = this.#find(event.id);
     if (!target || this.#stopped || target._root !== this) return { type: "ignored" };
+    // A press is a new intent: it closes any Escape-armed traversal window,
+    // even when it lands inside the control that armed it and so never
+    // changes focus.
+    if (this.#tabEscapeArmed !== null && event.type === "pointer" && event.phase === "down") {
+      tabDbg("disarm", { reason: "pointer-down", focused: this.#tabEscapeArmed });
+      this.#tabEscapeArmed = null;
+    }
     if (
       updateFromRenderer &&
       target.kind === "slider" &&
@@ -3803,6 +4115,16 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
           ? strongerEventResponse(response, { type: "prevent-default" })
           : response;
       if (stopsPropagation(response)) return response;
+    }
+    // A styled-text link nobody handled opens through the desktop's URL
+    // handler (sdk/gui/styled-text.ts `Run.link`).
+    if (
+      event.type === "link" &&
+      response.type === "ignored" &&
+      target.state.content.styledText?.links.some((link) => link.href === event.href)
+    ) {
+      target.environment?.services.links.open(event.href);
+      return { type: "consume" };
     }
     return response;
   }

@@ -16,7 +16,7 @@ import {
   foregroundColor as fg,
 } from "../../sdk/gui/toolkit.ts";
 import { StatTile } from "../../sdk/gui/toolkit.ts";
-import { signal, computed, type ReadSignal, type Signal } from "../../sdk/gui/reactive.ts";
+import { signal, computed, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import {
   peerStatsProp,
   getConnections,
@@ -303,16 +303,12 @@ function buildMessagesSub(
   // `defaultPx: 320` reproduces the classic `.yore-detail-split` grid's
   // resolved `minmax(220px, 320px)` column on a fresh/unpersisted profile.
   const split = new ListDetail(list, detail, {
-    mode: "px",
     fixedPane: "b",
     min: 220,
     max: 320,
     defaultPx: 320,
     persistKey: "internals.network.messages.split",
-    detailBg: "none",
-  })
-    .grow()
-    .minH(0);
+  });
 
   return new Box().flexCol().grow().minH(0).child(toolbar).child(split);
 }

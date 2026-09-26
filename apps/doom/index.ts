@@ -11,8 +11,8 @@
 // SDL glue is shared with ScummVM/TIC-80, so boot claims the emscripten slot
 // (see sdk/lib/emscripten/internal/emscripten-slot.js) — enforced in the driver.
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildDoomView } from "./view.ts";
 import { createDoomDriver, type DoomDriver } from "./doom-window.ts";
 

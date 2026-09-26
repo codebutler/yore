@@ -71,7 +71,7 @@ export interface ViewerViewHandle {
   pages: PdfPages;
   thumbnails: PdfThumbnails;
 
-  sidebarCollapsed: Signal<boolean>;
+  sidebarShown: Signal<boolean>;
   activeTab: Signal<string>;
   outlineNodes: Signal<TreeNode[]>;
   outlineExpanded: Signal<Set<string>>;
@@ -103,7 +103,7 @@ export interface ViewerViewHandle {
 }
 
 function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
-  const sidebarCollapsed = signal(false);
+  const sidebarShown = signal(true);
   const activeTab = signal("thumbs");
   const outlineNodes = signal<TreeNode[]>([]);
   const outlineExpanded = signal<Set<string>>(new Set());
@@ -263,22 +263,8 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   // Each pane is `bindVisible`-toggled by `tabbedPane.pane()` above — only
   // one is ever in flow, so a plain flex column (not the classic's
   // absolute-inset stack) is enough; ordinary layout, no positioning needed.
-  const panesWrap = new Box()
-    .grow()
-    .minH(0)
-    .flexCol()
-    .child(thumbsPane)
-    .child(outlinePane)
-    .child(searchPane);
 
-  // 223, not 224: the classic sidebar's declared 224px border-box WIDTH
-  // included its own 1px borderRight, so the visible content area was
-  // really 223px. SplitView's divider is a separate 1px sibling (not a
-  // border baked into pane A's box, and it defaults to the same fg(0.18)
-  // fill the classic border used), so pane A's own width drops by that
-  // 1px to keep the total sidebar-column width pixel-identical to the
-  // classic layout (same recipe as help's leftPane -1px).
-  const sidebar = new Box().flexCol().minH(0).w(223).flexNone().child(tabbedPane).child(panesWrap);
+  const sidebar = new Box().flexCol().minH(0).child(tabbedPane).child(tabbedPane.panes);
 
   // ── Page scroll area (real DOM owned by render-engine.ts) ────────────────
   const pages = new PdfPages().grow().relative().scrollY().bg(fg(0.1));
@@ -322,17 +308,17 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
 
   // Resizable collapsible rail (gui-apps.md: "sidebars … MUST be a resizable
   // SplitView … never a fixed-width Box + a show/hide toggle"). bindShowA
-  // hides pane A AND the divider together, wired to the existing
-  // sidebarCollapsed signal (inverted — bindShowA takes a "show" signal, and
-  // sidebarCollapsed's true means hidden).
+  // hides pane A AND the divider together, and persists whether it is shown
+  // next to the width the divider already stores.
+  // `slotPx` is the classic sidebar's declared 224px border-box width, whose
+  // own 1px borderRight the divider replaces (it even defaults to the same
+  // fg(0.18) fill).
   const main = new SplitView(sidebar, scrollWrap, {
     persistKey: "viewer.sidebar.w",
+    slotPx: 224,
     min: 150,
     max: 420,
-  })
-    .grow()
-    .minH(0)
-    .bindShowA(computed(() => !sidebarCollapsed.get()));
+  }).bindShowA(sidebarShown, { persist: true });
 
   // ── Status bar ───────────────────────────────────────────────────
   const status = new StatusBar()
@@ -347,7 +333,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     root,
     pages,
     thumbnails,
-    sidebarCollapsed,
+    sidebarShown,
     activeTab,
     outlineNodes,
     outlineExpanded,

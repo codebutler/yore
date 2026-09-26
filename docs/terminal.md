@@ -13,7 +13,7 @@ process.
 
 **Layered on top of:** the registry's process/service model (`getProc`,
 `registerService`, `listRunningProcesses`, Internals' Processes tab), the VFS
-(`sdk/system/files/internal/`), `mountWindow` (`sdk/system/windows/mount.js`), and the already-vendored
+(`sdk/system/files/internal/`), `mountWindow` (`sdk/system/windows/mount.ts`), and the already-vendored
 `@bjorn3/browser_wasi_shim` (`vendor/flite/flite.mjs`, proven by the Flite
 voice running a real WASI CLI binary in-browser today).
 
@@ -99,7 +99,7 @@ voice running a real WASI CLI binary in-browser today).
   option (§15), not a goal of the JS shell.
 - **No networking sockets from WASI programs (v1).** WASI preview1 sockets
   are out of scope; net access stays in JS-land via the existing
-  `js/network/` surface if a builtin ever needs it.
+  `sdk/system/yorenet.ts` surface if a builtin ever needs it.
 - **Not multi-user / no real uid-gid.** WASI has no users; `whoami`-style
   data comes from `identity.js`, not a passwd file.
 
@@ -112,7 +112,7 @@ voice running a real WASI CLI binary in-browser today).
 Three existing subsystems make this tractable without inventing a kernel from
 scratch:
 
-### 2.1 The process/service substrate (`sdk/system/apps.js`)
+### 2.1 The process/service substrate (`sdk/system/apps.ts`)
 
 - **`ProcessRecord` + `getProc(id)`** (registry lines ~318–396) — a per-owner
   handle whose `setInterval` / `setTimeout` / `rAF` / `addListener` / `onBus` /
@@ -121,7 +121,7 @@ scratch:
 - **Services** (registry lines ~723–754) — `registerService(id, { label,
   isActive(), quit() })`, surfaced by Internals' Processes tab as a distinct
   "service" row with a Stop button. Existing examples:
-  `sdk/system/neighbors/internal/bootstrap.js` (`sharing`), `sdk/system/web/internal/bootstrap.js`
+  `sdk/system/neighbors/internal/bootstrap.ts` (`sharing`), `sdk/system/web/internal/bootstrap.ts`
   (`web-server`).
 - **`listRunningProcesses()`** (registry lines ~704–721) — the data Internals
   renders; emits on `TOPIC_PROCESSES_CHANGED`.
@@ -129,12 +129,12 @@ scratch:
 The kernel service plugs into exactly this: `registerService('kernel', …)`,
 and (Phase 3+) the kernel's process table can feed a richer Internals view.
 
-### 2.2 A working WASI runtime (`vendor/flite/`, `sdk/system/speech/internal/voices/flite.js`)
+### 2.2 A working WASI runtime (`vendor/flite/`, `sdk/system/speech/internal/voices/flite.ts`)
 
 The Flite voice **already runs a real `wasm32-wasi` CLI binary in-browser**:
 
 ```js
-// sdk/system/speech/internal/voices/flite.js (paraphrased)
+// sdk/system/speech/internal/voices/flite.ts (paraphrased)
 const { WASI, WASIProcExit, File, OpenFile, PreopenDirectory, ConsoleStdout }
   = await import("../../../../vendor/flite/flite.mjs");
 const root = new PreopenDirectory(".", new Map());
@@ -292,8 +292,8 @@ vendor/file/            file/libmagic wasm32-wasi + embedded magic db (§23.9)
 vendor/vim/             Vim 9.2 TUI wasm32-wasi (`vim`, not BusyBox `vi`) (§23.5)
 ```
 
-`sdk/system/kernel/internal/tty/`, `sdk/system/kernel/internal/`, `sdk/lib/sh/internal/` are **service dirs** (like `js/network/`,
-`sdk/net/yorelink/internal/`) — shared, importable, outliving any single window. The terminal
+`sdk/system/kernel/internal/tty/`, `sdk/system/kernel/internal/`, `sdk/lib/sh/internal/` are **service dirs** (like `sdk/system/yorenet.ts`,
+`sdk/net/yorelink/`) — shared, importable, outliving any single window. The terminal
 app is just one client; a second terminal window is a second pty + shell on
 the same kernel.
 
@@ -385,7 +385,7 @@ or app to act, not just parse — are wired as follows:
 | **Hyperlink** OSC 8 | vendor patch (`vendor/patches/ghostty-web@<ver>.patch`) routes link activation to a per-terminal `onLinkActivate` hook → `onLink` (instead of ghostty's hardcoded `window.open`); a Ctrl/⌘-click reaches the desktop URL dispatcher. Ghostty's bare-URL auto-detection routes the same way. **Resolving the OSC 8 URI needs the ghostty-web prerelease** (see §22.3): stable 0.4.0 stubs `getHyperlinkUri` to `null`, so only bare-URL detection worked there. | `linkHandler` → `onLink` → desktop URL dispatcher (Surf / scheme apps) |
 | **Dynamic colors** OSC 10/11/12, 4/104, 110-112 | **wrapper-owned** (`term-colors.js`): the WASM drops these (built without the allocator they need — `OSC 10 requires an allocator, but none was provided`), so the byte scanner feeds a set/query/reset state machine. Sets re-theme the Canvas renderer (`setTheme` + a draw-time `rgbToCSS` remap of construction-theme colors, since the wasm RGB-resolves cells against its construction config) + full redraw; queries answer `rgb:rrrr/gggg/bbbb` with the requester's BEL/ST terminator. | same `term-colors.js` state machine via the scanner; the parser-level handlers just *consume* these OSCs so xterm's native machinery doesn't double-apply/answer. Sets land via `options.theme`. |
 | **Theme** (base colors) | both renderers build their startup theme from the desktop tokens (`sdk/platform/vendors/terminal-theme.ts` reads `--bg-input` / `--c-fg` / `--c-accent`; ANSI-16 hand-tuned per scheme) and re-apply on a light/dark flip — program overrides (the row above) survive the flip, and OSC 104/110-112 reset back to the OS base. | same |
-| **Shell integration** OSC 133 (A/C/D prompt marks) | byte scanner queues marks; resolved to absolute buffer lines after the (synchronous) `term.write` — accurate because the shell flushes `133;A` in the same chunk as the prompt. Surfaced as the app's gutter overlay (exit-status dots; amber = nonzero) + jump-to-prompt (⌘/Ctrl+Shift+↑/↓, click a dot). Marks can drift once the 2000-line scrollback cap trims (absolute coordinates freeze). | parser-level OSC handler + `registerMarker(0)` — exact lines, trim-tracked (markers self-dispose). Same gutter/navigation UI. The JS shell emits A/C/D;status (`sdk/lib/sh.js`); ash/sh.wasm emits none → no gutter. |
+| **Shell integration** OSC 133 (A/C/D prompt marks) | byte scanner queues marks; resolved to absolute buffer lines after the (synchronous) `term.write` — accurate because the shell flushes `133;A` in the same chunk as the prompt. Surfaced as the app's gutter overlay (exit-status dots; amber = nonzero) + jump-to-prompt (⌘/Ctrl+Shift+↑/↓, click a dot). Marks can drift once the 2000-line scrollback cap trims (absolute coordinates freeze). | parser-level OSC handler + `registerMarker(0)` — exact lines, trim-tracked (markers self-dispose). Same gutter/navigation UI. The JS shell emits A/C/D;status (`sdk/lib/sh.ts`); ash/sh.wasm emits none → no gutter. |
 | **Synchronized output** 2026 | engine-internal | native batch |
 | **Cursor shape** DECSCUSR | engine-internal | native |
 | OSC 52 **read**, kitty/Sixel/iTerm2 **graphics**, kitty **keyboard** | not supported (OSC 52 read is refused by design; the canvas renderers are text-only — no image path) | same |
@@ -527,7 +527,7 @@ The kernel also owns a tiny **devfs** (`/dev/null`, `/dev/stdin|stdout|stderr`,
 ### 8.3 As a service
 
 ```js
-// sdk/system/kernel/internal/bootstrap.js
+// sdk/system/kernel/internal/bootstrap.ts
 import { registerService, notifyServicesChanged } from "../app-registry.js";
 let kernel = null;
 export function getKernel() {
@@ -930,7 +930,7 @@ they mutate state that lives outside the process:
 
 `open <app|path>` / `quit <app>` started here but are NOT shell intrinsics
 anymore: they touch the desktop, not shell scope, so they moved to the shared
-**host-command registry** (`sdk/system/commands.js`, #106 item 5). They run as
+**host-command registry** (`sdk/system/commands.ts`, #106 item 5). They run as
 kernel JS builtins — resolved by exec.js's ordinary kernel.spawn miss path in
 the JS shell, and by the ash tab's spawn callbacks before the wasm applet map
 (§12, §23.6). Same desktop handoff (the registry, never a WASI sandbox),
@@ -954,13 +954,13 @@ error, real policy.
 "Run an app" is just a command, going through the **registry**, never a
 cross-app import (per the no-cross-app-imports rule). As built (#106 item 5):
 the command table is the pure factory `createHostCommands(desktop)` in
-`sdk/system/commands.js` (entries match the kernel/runner command contract,
+`sdk/system/commands.ts` (entries match the kernel/runner command contract,
 `{ argv, env, cwd, stdin, stdout, stderr } → exitCode`); the `desktop`
 handoff object (`openApp`/`quitApp` via the app registry) lives in
-`apps/terminal/desktop.js`:
+`js/apps/terminal/desktop.js`:
 
 ```js
-// apps/terminal/desktop.js
+// js/apps/terminal/desktop.js
 import { openApp, quitApp, APPS } from "../../app-registry.js";
 
 export const desktop = {
@@ -987,7 +987,7 @@ path), and the ash tab's spawn callbacks check it before the wasm applet map
 
 The registry also carries the **volume verbs** (PR #409 follow-up) — same
 contract, same dual-shell reach. The command names NO volume type: it
-dispatches over the **mounter catalog** (`sdk/system/files/internal/mounters.js`, one entry
+dispatches over the **mounter catalog** (`sdk/system/files/internal/mounters.ts`, one entry
 per mountable volume kind with lazy import thunks — the app-registry
 idiom), which also routes the icon menu's Eject. Adding a new volume kind
 (zip archives, …) means one catalog entry; the shell's dispatch, usage
@@ -1316,11 +1316,15 @@ programs* it spawns interactive- and stream-capable from v1, not just filters.
 
 An **sdk/gui toolkit app** (`apps/terminal/`, all-TypeScript — ported off the
 classic template.html/style.css path), factory pattern, shadow-DOM isolated.
-The chrome (tab strip + "+" button) is toolkit widgets in `view.ts` over the
-reactive tab model in `store.ts`; the irreducibly-DOM/WebGL half (renderer
-screens, WASI sessions, keyboard focus, the OSC-133 gutter, the visual bell)
-lives behind ONE `.hostEl()` panes host in the `terminal-window.ts` driver — the
-same cam/machines seam. Pure metadata + the defaults parser are the bun-tested
+The chrome is the toolkit's **`DocumentTabs`** widget (`sdk/gui/widgets/
+document-tabs.ts`) in `view.ts` over the reactive tab model in `store.ts`: the
+widget owns the strip AND the panes it hosts, so the app supplies a
+`pane(tab => Widget)` factory and never parents a screen itself. The
+irreducibly-DOM/WebGL half (renderer screens, WASI sessions, keyboard focus,
+the OSC-133 gutter, the visual bell) lives inside those panes, behind the
+`TerminalSurface` capability. Tabs, the tab list and the panes carry real
+`tab`/`tablist`/`tabpanel` semantics, which the pre-`DocumentTabs` strip did
+not expose at all. Pure metadata + the defaults parser are the bun-tested
 `terminal-model.ts`. Per the app model:
 
 - **Manifest** (`manifest.js`): `{ label: "Terminal", kind: "app", category:
@@ -1330,15 +1334,17 @@ same cam/machines seam. Pure metadata + the defaults parser are the bun-tested
 - **Caching:** *no* singleton/instanceKey — each launch opens a **new**
   terminal window (its own tab set), via `mountToolkitWindow`, like Filer's
   new-folder-per-launch. Multiple terminals are independent sessions.
-- **Tabs drag within a window and BETWEEN windows.** The strip rides the shared
-  toolkit primitive (`sdk/gui/drag-reorder.ts`, `Widget.reorderable()` /
-  `.reorderItem()`); every Terminal window's strip passes the same drag mime
+- **Tabs drag within a window and BETWEEN windows.** `DocumentTabs` rides the
+  shared toolkit primitive (`sdk/gui/drag-reorder.ts`, `Widget.reorderable()` /
+  `.reorderItem()`) internally; every Terminal window's strip passes the same drag mime
   (`application/x-yore-terminal-tab`) plus an `onAdopt` handler, so a drop whose
   drag started in another window is a cross-window MOVE instead of a reorder —
   dropped on a tab it lands on that half, dropped on the strip's empty space it
   appends. The move TRANSFERS THE LIVE TAB, it does not re-spawn:
-  `driver.detachTab(id)` unmounts only the screen element (the shell session and
-  renderer keep running, scrollback intact) and `driver.adoptTab()` re-mounts it
+  `driver.detachTab(id)` hands the LIVE pane back out of the well via
+  `tabs.releaseContent(id)` (the shell session and renderer keep running,
+  scrollback intact — the widget disposes a pane only when its id leaves the
+  list, never when it is merely hidden) and `driver.adoptTab()` re-mounts it
   in the receiving window, which raises itself (`chrome.activate()`) and focuses
   the tab. Emptying the source window closes it, browser-style. Tab ids are
   therefore minted per-store with a window prefix (`w<seq>t<n>`, the prefix
@@ -1352,6 +1358,23 @@ same cam/machines seam. Pure metadata + the defaults parser are the bun-tested
   shortcuts are re-bound to the receiving driver — and a tab detached while its
   shell is still opening finishes wiring in its new home instead of being killed
   by the donor's continuation (`rec.closed` distinguishes "left" from "closed").
+- **A pane refits from its OWN box settling, not from the well's.** Each tab's
+  screen carries an `onResize` that fits that tab's `TerminalSurface`
+  (`terminal-window.ts`). This is the only cue that is honest about when a
+  measurement is meaningful: `activate()` also fits synchronously, which is
+  right for a pane already laid out but a tick early for one that was just
+  (re)parented — the cross-window adopt path, where an unrefitted pane keeps
+  the 1-cell backing store it measured while detached and renders as a blur.
+  The handler skips zero-size reports (a hidden or in-flight pane) and tolerates
+  a throw, because a pane mid-move sits between renderer attachments and its
+  landing produces the resize that fits it. Its guards are **rec-owned**
+  (`rec.closed` / `rec.isActive()`, re-pointed by `bindOwner`) rather than
+  driver-owned: an adopted pane outlives the driver that built it, so a
+  `disposed` check there would silently kill the refit of a tab whose origin
+  window closed behind it. There is deliberately NO well-level resize→fit — it
+  fires for the same window resizes but cannot tell a pane that is merely
+  between attachments from one that is ready, and an unguarded fit from there
+  BSODs the desktop the first time a new tab is opened.
 - **`create()`** (in the DOM-free `index.ts`) returns `{ show, hide, isVisible,
   onQuit, openWith }`:
   - `show()` → `mountToolkitWindow({ app:"terminal", width:720, height:440 },
@@ -1406,19 +1429,19 @@ same cam/machines seam. Pure metadata + the defaults parser are the bun-tested
 Following the repo split (pure logic → `bun test`; DOM/visual → Playwright):
 
 - **`bun test` (pure, headless, dependency-light):**
-  - `sdk/lib/sh/internal/parser.test.js` — AST shape for pipelines/redirection/`$()`/
+  - `sdk/lib/sh/internal/parser.test.ts` — AST shape for pipelines/redirection/`$()`/
     subshells/control-flow; incomplete-input detection (§10.1).
-  - `sdk/lib/sh/internal/expand.test.js` — the expansion pipeline (§10.2): `$VAR`/params/
+  - `sdk/lib/sh/internal/expand.test.ts` — the expansion pipeline (§10.2): `$VAR`/params/
     specials, **word-splitting on `$IFS`** (quoted vs unquoted), glob-match core
     (glob via injected pure dir-lister), quote removal.
-  - `sdk/lib/sh/internal/exec.test.js` — pipeline wiring, redirection + fd-dup (`2>&1`),
+  - `sdk/lib/sh/internal/exec.test.ts` — pipeline wiring, redirection + fd-dup (`2>&1`),
     `&&`/`||`/`;` on exit status, `if`/`for`/`while`, functions, `$()` capture
     (kernel/streams stubbed).
-  - `sdk/lib/sh/internal/readline.test.js` — history nav, completion candidate generation,
+  - `sdk/lib/sh/internal/readline.test.ts` — history nav, completion candidate generation,
     `^R` search, kill/yank, `PS2` continuation (pure editor core).
-  - `sdk/system/kernel/internal/tty/line-discipline.test.js` — cooked-mode editing, control-char →
+  - `sdk/system/kernel/internal/tty/line-discipline.test.ts` — cooked-mode editing, control-char →
     signal mapping, echo policy.
-  - `sdk/system/kernel/internal/stream.test.js` — EOF, backpressure, async iteration, pipe
+  - `sdk/system/kernel/internal/stream.test.ts` — EOF, backpressure, async iteration, pipe
     fan-out.
   - `js/kernel/wasi/vfs-bridge.test.js` — the snapshot/diff tree algorithm
     (pure part), no IDB.
@@ -1456,7 +1479,7 @@ No JS-only milestone — coreutils are real WASI from the first runnable build.
 **Phase 1 — the real substrate (steps 1–5 testable in-session; 6–7 need artifacts):**
 1. `vendor/wasi/` — decouple the bjorn3 shim from flite into its own
    subvendor (no new dep; reuse `vendor/package.json`).
-2. `sdk/system/kernel/internal/stream.js` + `sdk/system/kernel/internal/tty/` (pty + line discipline) + `bun` tests.
+2. `sdk/system/kernel/internal/stream.ts` + `sdk/system/kernel/internal/tty/` (pty + line discipline) + `bun` tests.
 3. `sdk/system/kernel/internal/` process model + `spawn` (intrinsic **and** WASI paths) +
    `pipe` + **devfs** (`/dev/null`…) + service registration; surface in
    Internals.
@@ -1559,11 +1582,11 @@ in-session; the artifacts (uutils, Ghostty) gate only the final wiring.
 - **Pipes to/from apps** — e.g. `cat note.txt | open -a notes`, or an app
   publishing a stdin sink, bridging the CLI and GUI worlds.
 - **Networking** — any networked CLI capability rides **YoreNet**
-  (`js/network/` / trystero), never external sockets/relays (pc stays
+  (`sdk/system/yorenet.ts` / trystero), never external sockets/relays (pc stays
   self-contained). Well past v1.
 - **Remote terminals over the internal network stack** (no SSH, no relay — pc
   stays self-contained on YoreNet). A **`RemoteSession`** `TerminalSession`
-  backend (§16) over a **WebRTC data channel** (trystero, `js/network/`) to a
+  backend (§16) over a **WebRTC data channel** (trystero, `sdk/system/yorenet.ts`) to a
   peer's shell server: your Ed25519 **identity *is* the key**, the Buddies roster
   is known-hosts, DTLS encrypts, and it's consent-gated like an incoming IM. It
   reuses the session seam + identity + network stack, gives you the peer's shell
@@ -1796,7 +1819,7 @@ The work spans these PRs off `main`:
 | PR / branch | Item | State |
 |----|------|-------|
 | **#94** | `grep`/`sed`/`awk` → `vendor/busybox/busybox.wasm` (multicall, mounted on `/bin`) | ✅ shipped |
-| **#95** | `sdk/platform/make-worker.js` — module workers that load under `coi-serviceworker` COEP | ✅ shipped |
+| **#95** | `sdk/platform/make-worker.ts` — module workers that load under `coi-serviceworker` COEP | ✅ shipped |
 | **#102** | real BusyBox `ash` (`vendor/busybox/sh.wasm`) via the `yore_spawn` host bridge (= §10.0 option B) | ✅ M2a/M2b/M2c/M3a/M3b/M4/M4c/M5 shipped |
 | **#143** | ash `cd` propagates to spawned externals — `yore_spawn` bridge carries ash's cwd (M4c) | ✅ shipped |
 | **#167** | concurrent streaming pipelines in the ash tab (M5, #106 item 3) | ✅ shipped |
@@ -1811,7 +1834,7 @@ The work spans these PRs off `main`:
 | `claude/sh-wasm-m2b` | full-screen `vi` — raw mode + `poll()` shim (§23.5), #91 item 3 | ✅ works in the ash + JS-shell (default) + Ghostty tabs; arrow keys land via `yore.poll_stdin` (#112); resize-mid-edit reflows live via `yore.get_winsize` + NUL wake-up (#119) |
 | `add-vim-yore-shell` | real Vim 9.2 TUI (`vendor/vim/vim.wasm`) on the same ABI; BusyBox `vi` stays `vi` (§23.5) | ✅ `vim` applet; `VIMINIT` clears WASI `'readonly'`; no `:!` / `$VIMRUNTIME` yet |
 
-### 23.0 The multicall-*package* seam (`sdk/system/kernel/internal/wasi/coreutils.js`)
+### 23.0 The multicall-*package* seam (`sdk/system/kernel/internal/wasi/coreutils.ts`)
 
 §14 mounts uutils as one multicall binary; Phase 3 needs a *second* toolbox
 (BusyBox). So the WASI runner was generalised from "the coreutils module" to a
@@ -1829,7 +1852,7 @@ list of **packages**, each `{ argv0, module, applets, multicall }` with its own
   (`packageArgv()`).
 
 This is the seam that makes "add another wasm toolbox" cheap; it's shared by the
-JS-shell backend (`apps/terminal/session.js`) **and** the ash backend
+JS-shell backend (`apps/terminal/session.ts`) **and** the ash backend
 (`sh-session.js`) — both load `[coreutils, busybox, file, curl, vim]`.
 
 ### 23.1 `grep`/`sed`/`awk` via BusyBox wasm — #94
@@ -1853,7 +1876,7 @@ link (BusyBox's `trylink` is GNU-ld-shaped and emits an empty wasm under
 **`vendor/busybox/SOURCE.md`**. Anything that shells out (`awk "cmd" | getline`,
 `system()`, `sed s///e`) is out — WASI has no subprocess.
 
-### 23.2 The module-worker COEP fix — #95 (`sdk/platform/make-worker.js`)
+### 23.2 The module-worker COEP fix — #95 (`sdk/platform/make-worker.ts`)
 
 The §15 / §20.1 worker+SAB substrate needs cross-origin isolation. In production
 (GitHub Pages can't send headers) that isolation comes from
@@ -1900,9 +1923,9 @@ B's "~4-import syscall table," here distilled to two imports):
   and `~` all work. `sh.wasm` therefore imports a `cb` module in addition to
   `wasi_snapshot_preview1` (`build.sh`'s import check allows this for `sh.wasm`
   only).
-- **The wire** (`sdk/system/kernel/futex.js`): two new futex ops, `OP.SPAWN` (9) and
+- **The wire** (`sdk/system/kernel/futex.ts`): two new futex ops, `OP.SPAWN` (9) and
   `OP.SPAWN_PIPELINE` (10), with pure codecs + servicer branches.
-- **The servicer** (`apps/terminal/sh-session.js`): `spawnApplet` /
+- **The servicer** (`js/apps/terminal/sh-session.js`): `spawnApplet` /
   `spawnPipeline` run the applet(s) through the *same* `makeWorkerBinRunner` the
   JS shell uses (§23.0) — exactly the "our own syscall table, consumed from wasm
   instead of from JS" relocation §10.0 predicted. Pipelines run all stages
@@ -1999,7 +2022,7 @@ WASI build:
   outbuf, &status)` (`$(shell-code)` — stdout comes back as a buffer into
   ash's `backcmd.buf`, **no pipe at all**), and `yore.fork_pipeline(blocks)`
   (M6b: one serialized block per non-external pipeline stage, joined by the
-  M5 pipe queues). Serviced as futex OPs 15–17 (`sdk/system/kernel/futex.js`).
+  M5 pipe queues). Serviced as futex OPs 15–17 (`sdk/system/kernel/futex.ts`).
 - **Child**: the host boots a **fresh sh.wasm worker** with `argv ["sh",
   "--fs"]`; `forkshell_init()` fetches the block via `yore.fork_block`,
   **relocates** every marked pointer by the base delta, installs the state
@@ -2008,7 +2031,7 @@ WASI build:
   `chdir()`s to the serialized `curdir` (M4 parity), clears traps (POSIX),
   and evaluates the node. Child stdio is wired by the host: terminal for
   subshells, the capture buffer for `$()`, pipe queues for pipeline stages.
-- **Host** (`apps/terminal/sh-session.js`): `makeSpawnEnv(emit, stdinRead)`
+- **Host** (`js/apps/terminal/sh-session.js`): `makeSpawnEnv(emit, stdinRead)`
   builds the spawn/fork servicer callbacks for ONE shell process, and
   `runForkChild` boots children with their own SAB + servicer from the same
   factory — so externals, pipelines, `$()` and **further forks inside the
@@ -2133,12 +2156,12 @@ readline in front of ash:
   delivered to ash's signal cell (traps, M7b) and `^Z` is dropped (no
   foreground job). The `read` builtin at top level reads through the same
   readline (cosmetic quirk: a `$ ` prompt paints before the answer line).
-- `apps/terminal/index.js`: tabs carry independent `{renderer, shell}`
+- `apps/terminal/index.ts`: tabs carry independent `{renderer, shell}`
   axes (the coupled "kind" is gone). The "+" button opens a tab with the
   saved defaults immediately; RIGHT-clicking it opens a settings menu with
   two radio groups (renderer: Ghostty/xterm.js, shell: ash/JS shell) that
   persist in localStorage (`yore.term.defaults`). Picking a radio keeps the
-  menu open — `js/menu.js` grew opt-in `keepOpen`/`radioGroup` item flags
+  menu open — `sdk/gui/menu.ts` grew opt-in `keepOpen`/`radioGroup` item flags
   for exactly this (the pick updates `is-current` across the group in
   place). Ctrl/⌘+T also opens a defaults tab. `openShSession` honors `cwd`
   (Filer's "open terminal here"). The `#!/bin/sh` droplet /
@@ -2148,7 +2171,7 @@ readline in front of ash:
 ### 23.8 Session providers — Terminal owns ALL terminal windows (✅ shipped)
 
 The tab "shell" axis (§23.7) is generalized to a **session provider** table in
-`apps/terminal/index.js` (`PROVIDERS`): `ash` (`openShSession`, labeled
+`apps/terminal/index.ts` (`PROVIDERS`): `ash` (`openShSession`, labeled
 **Yore Shell**), `js` (`openSession`, "JS shell (legacy)"), and `linux` — each
 `{ id, label, menu, cwd, open(opts) }`. The "Default Shell" radio group, tab
 tooltips, and cwd inheritance (`cwd` is passed only when `provider.cwd`) all
@@ -2192,7 +2215,7 @@ stdin. The fix is a two-pass `yes "" | make oldconfig` (each pass in a
 takes each new symbol's default non-interactively; a `grep -q '^CONFIG_VI=y'`
 guard then asserts vi actually landed. `applets.json` now lists `vi`.
 
-**Raw mode** (`apps/terminal/sh-session.js`). A module-level
+**Raw mode** (`js/apps/terminal/sh-session.js`). A module-level
 `FULLSCREEN = new Set(["vi"])` marks applets that take over the screen. When
 `spawnApplet` runs one it flips the §7.2 `LineDiscipline` to **raw** mode
 (`ld.setMode("raw")` inside a `try` / `finally ld.setMode("canonical")`), so
@@ -2254,7 +2277,7 @@ busybox.wasm (and still asserts `sh.wasm`'s `yore.spawn*` set). The host provide
 `yore.poll_stdin` for every applet worker (`wasi-worker.js` →
 `client.pollStdin()`); the other multicall binaries simply don't import it.
 
-**The JS-shell default tab** (`sdk/lib/sh.js` + `sdk/lib/sh/internal/exec.js`). vi works
+**The JS-shell default tab** (`sdk/lib/sh.ts` + `sdk/lib/sh/internal/exec.ts`). vi works
 in the **default** tab too, not just the ash tab. That tab drives input through
 its own readline (§10.7), not the `LineDiscipline`, so it gets its own raw path:
 `exec`'s external-command spawn calls `ctx.tty.enterForeground(argv)`; the shell
@@ -2339,13 +2362,13 @@ ash already routes every non-builtin argv through `yore_spawn` to the host with
 full arg expansion, so the host just resolves them BEFORE the wasm applet
 map. No new bridge ops, no `sh.wasm` change.
 
-- `sdk/system/commands.js` — `createHostCommands(desktop)`, a pure factory over
+- `sdk/system/commands.ts` — `createHostCommands(desktop)`, a pure factory over
   an injected `desktop` (headless under `bun test` with a fake), entries in
   the kernel/runner command contract; `installHostCommands(kernel, desktop)`
   registers them as kernel JS builtins.
-- `apps/terminal/desktop.js` — the `desktop` handoff (registry
+- `js/apps/terminal/desktop.js` — the `desktop` handoff (registry
   `openApp`/`quitApp`; hoisted out of session.js, shared by both backends).
-- JS shell: `open`/`quit` are no longer intrinsics (`sdk/lib/sh/internal/intrinsics.js`
+- JS shell: `open`/`quit` are no longer intrinsics (`sdk/lib/sh/internal/intrinsics.ts`
   dropped them + the `desktop` dep) — they resolve via exec.js's ordinary
   kernel.spawn miss path, exactly the seam exec.js documented for them.
 - ash tab: `sh-session.js` wraps its runner — host command hit → run the JS
@@ -2390,7 +2413,7 @@ in `wasi-compat/file_wasi_shim.c` and dropped by `--gc-sections`. That shim also
 carries the `chdir(getenv("PWD"))` startup constructor (the same trick as
 coreutils/busybox's `wasi-pwd-chdir.patch`) so `file relative/path` resolves
 against the shell cwd. Full provenance + the WASI gotchas: `vendor/file/SOURCE.md`.
-Headless coverage: `sdk/system/kernel/internal/wasi/file-magic.test.js` runs the real `file.wasm`
+Headless coverage: `sdk/system/kernel/internal/wasi/file-magic.test.ts` runs the real `file.wasm`
 over a MemVfs and checks PNG/GIF/PDF/shell/JSON identification.
 
 ### 23.10 Network utils — the WASI net bridge + real `curl` (M11)
@@ -2407,17 +2430,17 @@ Wisp stream (`sdk/system/vnet/internal/wan/`). One network, one router, one upli
 same the Internet control panel and every guest use. The TLS handshake happens
 *inside* the wasm (mbedTLS), so the relay only ever sees ciphertext.
 
-**The futex ops** (`sdk/system/kernel/futex.js`, alongside the §15 VFS ops and the
+**The futex ops** (`sdk/system/kernel/futex.ts`, alongside the §15 VFS ops and the
 §23.3 spawn ops): `OP.SOCK_CONNECT`/`SEND`/`RECV`/`CLOSE`/`POLL` + `OP.RESOLVE`.
 Blocking `recv`/`poll` **await** on the servicer while the worker parks in
 `Atomics.wait` — exactly like `OP.SPAWN` and `OP.READ_STDIN` (the terminal
 worker has no freeze watchdog, so an unbounded park is fine). The servicer's
-socket-table state machine is a headless module, `sdk/system/kernel/internal/wasi/net-bridge.js`
+socket-table state machine is a headless module, `sdk/system/kernel/internal/wasi/net-bridge.ts`
 (`createNetBridge`) — a per-worker `fd → stream` map with optimistic connect
 (Wisp has no connect-ack, so an unreachable host surfaces as a reset on first
 recv — the same model as the Wine winsock bridge), nonblocking recv, and a
 blocking-with-timeout poll for curl's event loop. It's driven by an injected
-async `NetBackend`; the live one (`sdk/system/kernel/internal/wasi/net-backend.js`) holds NO
+async `NetBackend`; the live one (`sdk/system/kernel/internal/wasi/net-backend.ts`) holds NO
 socket of its own — it delegates `connect`→`vnet.hostConnect` and
 `resolve`→`vnet.hostResolve` (bringing the stack up on first use), so name
 resolution rides the gateway resolver and the on-demand "Connect to the

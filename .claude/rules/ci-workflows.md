@@ -31,7 +31,7 @@ expensive way to find out).
           node-version: "22" # LTS; satisfies wrangler's >=22 floor
       - uses: oven-sh/setup-bun@v2 # if also using bun
         with:
-          bun-version: 1.3.11
+          bun-version: 1.4.2
 ```
 
 Put `setup-node` right after `checkout`, before `setup-bun`. Pin the **major**
@@ -66,6 +66,13 @@ long-hold heavy jobs can never block the PR path:
 
 (`namespace-profile-xl` — 32 / 64 — exists as headroom for a future very heavy
 build; nothing routes to it yet.)
+
+**Correction (measured 2026-09-24, #1098):** `ci.yml`'s two check jobs now
+run on the self-hosted lima pool (`runs-on: [self-hosted, linux, ARM64,
+lima]`), not Namespace. The `xs`/`xxs` in `check (checks, xs)` is only a name.
+They share the lima VM's CPUs with the e2e emulator jobs, so a unit test's
+wall time there can be several times its time on an idle 2-CPU box. Size
+test timeouts for that (see the Wren tests' comments).
 
 **Queue depth on a shared profile matters more than any individual job's
 runtime.** `lint`/`typecheck`/`test` used to be three separate matrix jobs all
@@ -132,7 +139,8 @@ Pinned to Node 22 (have ambient-node `run:` steps):
 
 No pin needed (no ambient-node step):
 - `ci.yml` (bun-only jobs: `format` (oxfmt), `checks` (lint+typecheck+test)),
-  `rebuild-catalogs.yml` (bun builders), `deploy.yml` (JS action),
+  `rebuild-catalogs.yml` (bun builders), `regenerate-wren-bindings.yml`
+  (bun + the repo's native oxfmt), `deploy.yml` (JS action),
   `pr-preview.yml` (rclone + JS action), `preview-base-sync.yml` (rclone),
   `busybox-rebuild.yml` (no node), `sync-linux-engine.yml` (git/grep +
   `peter-evans/create-pull-request` JS action).
@@ -171,6 +179,21 @@ This job pushes directly to main. The Default Rules ruleset therefore has to:
    `pull_request` / `pull_request_target` — it only ever executes
    already-merged main.
 
+## Wren bindings regeneration
+
+`regenerate-wren-bindings.yml` is the same shape as the catalog rebuild, for
+the committed Wren bindings (`sdk/wren/generated/`, `docs/wren/SIGNATURES.md`):
+on `push` to `main` **and** `wrench-integration` (plus manual dispatch), one
+job per branch (concurrency group `regenerate-wren-bindings-<branch>`,
+`cancel-in-progress: true`), `bun run build:wren-bindings`, and a
+`chore: regenerate wren bindings` commit pushed back to that branch only when
+the output changed. Unlike the catalogs, PRs DO commit the generated tree and
+`bun run typecheck` fails when it is stale; this job only repairs the case of
+two PRs that each regenerated correctly and then merged. It pushes with the
+same `CATALOG_DEPLOY_KEY` deploy key, so the ruleset protecting each branch
+it pushes to needs the deploy-keys bypass (the Default Rules ruleset has it
+for `main`; add it to any ruleset covering `wrench-integration`).
+
 ## apt-package availability — don't assume; the runner is Ubuntu 22.04 (jammy)
 
 The Namespace runners are **Ubuntu 22.04 (jammy)** (every profile). Before adding
@@ -193,9 +216,14 @@ needs the cross toolchain: `gcc-i686-linux-gnu libc6-dev-i386-cross`, invoked as
 pushing with `docker run --platform linux/arm64 ubuntu:24.04` (match the release
 the job log shows) — that reproduces the runner's apt view.
 
-`e2e.yml` runs on `pull_request_target`, so a PR executes the BASE branch's
-workflow file with the PR head's scripts. A fix to a script is tested by the
-PR; a fix to `e2e.yml` itself is NOT exercised until it merges — watch the
+`e2e.yml` runs on `pull_request_target`, so a PR executes the **default
+branch's (`main`'s)** workflow file with the PR head's scripts, whatever the
+PR's base is. Measured on #1132: base `wrench-integration`, whose e2e.yml
+already carried new job settings, yet the run received `main`'s job list.
+Anything a PR must control goes in a checked-out file, not the workflow
+(run-parallel's memory estimates live in `scripts/e2e/memory-estimates.mjs`
+for this reason). A fix to a script is tested by the
+PR; a fix to `e2e.yml` itself is NOT exercised until it reaches `main` — watch the
 push-to-`main` run afterwards. A job that only runs when a shared path changes
 (`dev-server.py`, `package.json`) can stay broken on `main` for weeks unseen,
 which is how this one did.
@@ -208,7 +236,7 @@ add the `setup-node@v4` pin and update this audit list.**
 `dorny/paths-filter`'s default predicate is `some`: a file matches a filter if it
 matches **any** rule. A rule like `!shell/tray/yorenet.ts` therefore matches
 *every file that isn't that path* — blog markdown, CSS, docs, the lot. Combined
-with a real glob (`js/network/**`), the filter still lights up for unrelated
+with a real glob (`sdk/system/**`), the filter still lights up for unrelated
 changes because the negated rule alone is enough.
 
 That bug kept E2E `guest-services` running on essentially every PR after #843
@@ -216,7 +244,7 @@ added `!tray` / `!status-window` exclusions (meant to skip YoreNet chrome). Fix
 is either:
 
 1. **Prefer explicit positives** when the keep-list is small (what `e2e.yml`'s
-   `guest` filter does now: `sdk/system/yorenet.ts` + `presence.ts`), or
+   `guest` filter does now: `sdk/system/yorenet.ts` + `sdk/system/presence/internal/protocol.ts`), or
 2. Set `predicate-quantifier: some-with-excludes` on the paths-filter step so
    `!` rules actually exclude.
 
@@ -239,6 +267,60 @@ serially once. Two rules came out of building it:
   timeout at `--jobs 4`.
 - **Keep it in ONE job, not a matrix.** A runner job per scenario would pay the
   `namespace-profile-md` queue wait (40s–3min, measured) eleven times over.
+- **Every job is bounded** (`--job-timeout`, default 300s). The scripts await
+  page work with no timeout of their own, so one wedged guest used to hold its
+  slot until the workflow's 15-minute limit cancelled everything: no retry, no
+  summary, and the hung job's buffered output never printed (#1098 lost three
+  runs to the wall that way). A job past the bound is killed with its process group and
+  reported with what it printed. Don't raise the bound to make a slow job pass.
+- **Wait on the guest's own signal, never on a quiet screen or a timer.**
+  The runner shares a Mac with every local agent (host load average ~75
+  measured during #1132), so any fixed sleep or "screen stopped changing"
+  probe eventually loses. A QEMU guest runs qemu-guest-agent: boot is done
+  when it answers a resync, and commands go through guest-exec
+  (qemu-audio.mjs, qemu-vnet.mjs). A console v86 guest has no agent: use
+  `scripts/e2e/lib/guest-console.mjs` — `waitForShell()` retries one
+  idempotent command until its result reaches the host over the 9p
+  automount, then every other command is typed ONCE and reports completion
+  through a file it writes to `/mnt/Home`. Never re-type a non-idempotent
+  command on a timer: the extra copies run later (v86-clipboard's
+  `GOT:GOT:GOT:GOT:clip-out-…` was exactly that).
+- **"Passes alone, fails in parallel" is a race, not load.** Contention only
+  widens a window that is already there. keyed-prefix-slaac's `Error: rst` was
+  `vnet.enable()`/`disable()` overlapping boot's `restore()`, which left the
+  :80 listener on a dead stack (`sdk/system/vnet/internal/enable-reentry.test.ts`). To reproduce
+  CI locally, run the suite in `docker run --platform linux/arm64 --cpus=3`
+  on the Playwright noble image. A roomy local machine never hits it.
+- **The e2e runner shares a host, and each job gets 4500 MiB.** `runs-on:
+  [self-hosted, linux, ARM64, lima]` is a Docker container that
+  `gha-scheduler` starts per job inside the `gha` lima VM (8 CPUs, 14 GiB)
+  on the same 32 GB, 10-core Mac that runs Docker's VM and every local
+  agent's test runs. Each container is capped at `RUNNER_MEMORY=4500m` (a
+  memcg, no swap), with up to `MAX_RUNNERS=6` of them sharing the VM's CPUs
+  (`/etc/gha-runners/env` in the VM; that sizing is Eric's call). When the
+  host is busy (load average 30+, swap nearly full, measured during #1119),
+  CI's "parallel load" is really host contention. Don't run a local docker
+  replica while a CI e2e job is running; it skews both.
+- **Budget memory, not just cores.** A job past the container's cap is killed
+  by the memcg OOM killer; `sudo dmesg -T` in the VM (`limactl shell gha`)
+  names the victim. The GitHub runner gives step processes
+  `oom_score_adj=500`, so after a renderer the next victim is often the
+  step's own `bash`: exit 137, no retry, no summary (#1098). Four scenarios
+  at once needed ~6 GB. run-parallel now reads `memory.max` and starts a job
+  only while the running jobs' estimates fit (measured peaks, rounded up, in
+  `scripts/e2e/memory-estimates.mjs` by label; 1000 MB when absent). On Linux it samples each job's
+  process-tree RSS and prints the peak per job, warning when one outgrows
+  its estimate. QEMU scenarios are ~2 GB each, v86 ~0.9, TinyEMU ~0.7.
+  Replica: `docker run --memory=4500m --memory-swap=4500m --shm-size=2g`
+  on `mcr.microsoft.com/playwright:<version>-noble` (arm64).
+- **A destroyed emulator keeps its memory after `destroy()` resolves.** A
+  QEMU worker holds its ~1.6 GB for ~2.3 s after `destroy()` resolves and
+  the VM's Web Lock is released. That tail is Chromium's worker teardown;
+  terminating the pthreads first does not shorten it. A scenario that boots
+  a second VM in the same page right away holds both (qemu-vnet's step 5:
+  one 2.8 GB renderer). That was the "step 5 loses the whole browser" flake
+  in #1119. Give the second VM a fresh page: closing the page ends the
+  renderer process and frees the memory at once.
 
 **The boot-window race this exposed** (`scripts/e2e/lib/quiet-desktop.mjs`):
 the machines/vnet scripts killed the Tip of the Day + welcome sticky windows

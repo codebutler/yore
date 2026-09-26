@@ -1,3 +1,4 @@
+import type { ObjectModelClass } from "../../scripting/internal/object-model-doc.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { Dispose } from "../../../gui/widget-kernel.ts";
 import type { FileActionSpec } from "../../files/internal/file-handlers.ts";
@@ -170,7 +171,15 @@ export interface AppManifest {
   verbs?: Record<string, unknown>;
   events?: Record<string, unknown>;
   scripting?: () => Promise<unknown>;
+  objectModel?: () => Promise<readonly ObjectModelClass[]>;
+  contextItems?: () => readonly AppContextItem[];
   scriptClass?: string;
   proxy?: ProxyManifest;
   _dynamic?: boolean;
+}
+
+export interface AppContextItem {
+  readonly label: string;
+  readonly icon?: string;
+  readonly action: () => void | Promise<void>;
 }

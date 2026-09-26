@@ -3,7 +3,12 @@
 
 import { toIpv6, IDENTITY_YORE } from "../../vnet/internal/yore6-addr.ts";
 import { formatProxyNodeUrl } from "../../vnet/internal/proxy/dns.ts";
-import { parseCidr, parseCidr6, resolveGatewayCidr6, DEFAULT_CONFIG } from "../../vnet/internal/config.ts";
+import {
+  parseCidr,
+  parseCidr6,
+  resolveGatewayCidr6,
+  DEFAULT_CONFIG,
+} from "../../vnet/internal/config.ts";
 
 export interface DirectoryServer {
   hostname: string;

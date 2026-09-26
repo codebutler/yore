@@ -10,10 +10,8 @@
 // can choose to materialize a local copy on Accept (organizer's id is
 // preserved so future RSVPs reach the right calendar).
 
-import { sendEnvelope } from "../../sdk/system/mail.ts";
+import { sendEnvelope, TOPIC_RECEIVED, type SignedMailEnvelope } from "../../sdk/system/mail.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
-import { TOPIC_RECEIVED } from "../../sdk/system/mail/internal/net.ts";
-import type { SignedMailEnvelope } from "../../sdk/system/mail/internal/protocol.ts";
 import {
   getEvent,
   updateEvent,
@@ -21,17 +19,14 @@ import {
   type CalendarEventRecord,
   type Attendee,
 } from "./store.ts";
-import {
-  requireCurrent as currentMailIdentity,
-  loadOrCreate as loadMailIdentity,
-} from "../../sdk/system/identity.ts";
+import { publicIdentity } from "../../sdk/system/identity.ts";
 
 const INVITE_KIND = "calendar-invite";
 const RSVP_KIND = "calendar-rsvp";
 
 // The subset of system identity invites.ts needs.
 interface InviteIdentity {
-  signingPubkey: string;
+  pubkey: string;
   screenName: string | null;
 }
 
@@ -86,8 +81,7 @@ export async function sendInvite(
   event: CalendarEventRecord,
   attendees: { pubkey: string; name: string }[],
 ) {
-  await loadMailIdentity();
-  const me = currentMailIdentity();
+  const me = await publicIdentity();
   // Stamp the organizer + ensure the local copy carries the attendees
   // list so RSVPs can be reconciled.
   const updatedEvent = await ensureOrganizer(event, me);
@@ -116,7 +110,7 @@ async function ensureOrganizer(
 ): Promise<CalendarEventRecord> {
   if (event.organizer && event.organizerName) return event;
   return updateEvent(event.id, {
-    organizer: me.signingPubkey,
+    organizer: me.pubkey,
     organizerName: me.screenName || "",
   });
 }
@@ -140,7 +134,7 @@ export async function respondToInvite(
       body: JSON.stringify({
         eventId: payload.eventId,
         status,
-        respondent: { pubkey: me.signingPubkey, name: me.screenName || "" },
+        respondent: { pubkey: me.pubkey, name: me.screenName || "" },
       }),
       kind: RSVP_KIND,
     });
@@ -167,13 +161,13 @@ export async function respondToInvite(
         recur: payload.recur || null,
         organizer: payload.organizer?.pubkey || "",
         organizerName: payload.organizer?.name || "",
-        attendees: [{ pubkey: me.signingPubkey, name: me.screenName || "", rsvp: "accepted" }],
+        attendees: [{ pubkey: me.pubkey, name: me.screenName || "", rsvp: "accepted" }],
       });
     } else {
       const next: Attendee[] = [...(existing.attendees || [])].filter(
-        (a) => a.pubkey !== me.signingPubkey,
+        (a) => a.pubkey !== me.pubkey,
       );
-      next.push({ pubkey: me.signingPubkey, name: me.screenName || "", rsvp: "accepted" });
+      next.push({ pubkey: me.pubkey, name: me.screenName || "", rsvp: "accepted" });
       await updateEvent(payload.eventId, { attendees: next });
     }
   }

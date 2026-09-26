@@ -5,7 +5,12 @@
 //   telnet <gateway>
 // Wine's telnet.exe against the gateway works the same way.
 
-import { registerService, setServiceHandler, connSurface, type TcpConn } from "../../vnet/internal/services.ts";
+import {
+  registerService,
+  setServiceHandler,
+  connSurface,
+  type TcpConn,
+} from "../../vnet/internal/services.ts";
 import { acceptConnection } from "./sessions.ts";
 import { TELNET_PORT, wrapTelnetSurface } from "./telnet.ts";
 import { getServingEnabledSync } from "../config.ts";

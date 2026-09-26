@@ -8,8 +8,9 @@
 // app. So this file only ever calls typed, DOM-free platform seams and
 // toolkit/gui widgets. Checked with the no-DOM lib by tsconfig.nodom.json.
 
-import { alertDialog, confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
-import { current, setScreenName } from "../../sdk/system/identity.ts";
+import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
+import { customDialog } from "../../sdk/system/dialog.ts";
+import { currentIdentity as current, setScreenName } from "../../sdk/system/identity.ts";
 import { identiconSvg } from "../../sdk/std/identicon.ts";
 import { pickLocalFile } from "../../sdk/platform/files.ts";
 import { attachInlineCompletion } from "../../sdk/gui/inline-completion.ts";
@@ -40,13 +41,13 @@ import {
   DEFAULT_RELAYS,
 } from "../../sdk/system/nostr/internal/relays.ts";
 import { ensureNostr } from "../../sdk/system/nostr/internal/ensure.ts";
-import { buildRelayList } from "../../js/chirp/nip.ts";
-import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "../../js/chirp/media.ts";
-import { getMedia, hasMedia, putMedia } from "../../js/chirp/store.ts";
+import { buildRelayList } from "./service/nip.ts";
+import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "./service/media.ts";
+import { getMedia, hasMedia, putMedia } from "./service/store.ts";
 import {
   publishProfile as netPublishProfile,
   requestMedia as netRequestMedia,
-} from "../../js/chirp/net.ts";
+} from "./service/net.ts";
 
 // Structural slices of the chirp protocol payloads this driver reads
 // (payload typing across chirp is a separate burn-down).
@@ -107,7 +108,7 @@ export interface EditProfileDeps {
 export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
   const me = current();
   if (!me) return;
-  const myPk = me.signingPubkey;
+  const myPk = me.pubkey;
   const prof = deps.profile as ProfileSlice | undefined;
 
   const form = new Box().flexCol().gap(10).minW(280);
@@ -159,6 +160,10 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
         hasCustomAvatar = true;
         preview.src(stagedUrl);
       } catch (err) {
+        // Deliberately a screen modal, NOT a sheet on the Chirp window: this
+        // fires from inside the Edit Profile SHEET, and openDialog cancels the
+        // existing sheet when a second one opens on the same parent — which
+        // would destroy the half-filled profile form to show an error about it.
         if (err instanceof MediaTooLargeError) {
           await alertDialog(
             `That image is too large. The limit is ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB.`,
@@ -236,7 +241,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     okLabel: "Save",
     cancelLabel: "Cancel",
     parent: deps.parentWin,
-  });
+  }).result();
   if (stagedUrl) URL.revokeObjectURL(stagedUrl);
   if (!ok) return;
 
@@ -494,6 +499,8 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
 
   async function onDelete(row: UploadAuditRow): Promise<void> {
     if (row.deletedAt) return;
+    // Screen modal on purpose — raised from inside the Chirp Settings sheet;
+    // a second sheet on the same parent would tear that settings window down.
     const ok = await confirmDialog(
       "Ask the Blossom server to delete this blob?\n\n" +
         "This only removes the copy on that server. Other servers and notes " +
@@ -537,5 +544,5 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
     okLabel: "Close",
     cancel: false,
     parent: deps.parentWin ?? null,
-  });
+  }).result();
 }

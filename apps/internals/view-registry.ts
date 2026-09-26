@@ -7,7 +7,7 @@
 import {
   Box,
   Label,
-  TextArea,
+  CodeEditor,
   EmptyState,
   Tree,
   ListDetail,
@@ -20,6 +20,7 @@ import {
   foregroundColor as fg,
   autoLength,
   type Widget,
+  type Window,
 } from "../../sdk/gui/toolkit.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { readAllKeys, getItem, setItem, removeItem, onStorageChange } from "./sys-driver.ts";
@@ -29,12 +30,18 @@ import {
   toTreeViewNodes,
   ancestorPathIds,
   registryValuePreview,
+  registryValueLanguage,
+  jsonFoldRanges,
+  REGISTRY_LARGE_THRESHOLD,
 } from "./store.ts";
 import { monBtn, monToolbar } from "./chrome.ts";
 
 type Selection = { kind: "leaf"; key: string } | { kind: "branch"; path: string } | null;
 
-export function buildRegistryTab(): Box {
+// `win` is Internals' own window: the registry's save/create/delete dialogs
+// are questions about what this window is showing, so they open as sheets on
+// it rather than blocking the whole desktop.
+export function buildRegistryTab(win: Window): Box {
   const keys = signal<string[]>(readAllKeys());
   const tree = computed(() => buildRegTree(keys.get()));
   const selection = signal<Selection>(null);
@@ -106,18 +113,13 @@ export function buildRegistryTab(): Box {
 
   // .mon-reg-panes — a resizable master/detail split (was a fixed-220px
   // Box pair): `defaultPx: 220` matches the classic rail width on a
-  // fresh/unpersisted profile; `detailBg: "none"` since the classic detail
-  // pane painted no background of its own.
+  // fresh/unpersisted profile.
   const panes = new ListDetail(treeView, detail, {
-    mode: "px",
     min: 160,
     max: 400,
     defaultPx: 220,
     persistKey: "internals.registry.split",
-    detailBg: "none",
-  })
-    .grow()
-    .minH(0);
+  });
 
   const root = new Box().flexCol().fill().minH(0).child(toolbar).child(panes);
 
@@ -173,6 +175,16 @@ export function buildRegistryTab(): Box {
     return wrap;
   }
 
+  function valueEditor(raw: string, text: string): CodeEditor {
+    return new CodeEditor()
+      .language(registryValueLanguage(raw))
+      .lineNumbers()
+      .doc(text)
+      .foldRanges(jsonFoldRanges(text))
+      .bg(accent(0.03))
+      .grow();
+  }
+
   function renderLeafDetail(key: string): Widget {
     const raw = getItem(key);
     const wrap = new Box().flexCol().gap(8).grow().minH(0);
@@ -185,18 +197,9 @@ export function buildRegistryTab(): Box {
 
     if (editing.get()) {
       // .mon-reg-edit
-      const ta = new TextArea()
-        .value(raw)
-        .size(13)
-        .padY(6)
-        .padX(8)
-        .border(accent(0.4))
-        .bg(accent(0.03))
-        .color(fg(0.95))
-        .resize("vertical")
-        .minH(120)
-        .grow()
-        .spellcheck(false);
+      // A code editor: JSON values highlight, match brackets and fold.
+      const ta = valueEditor(raw, raw).border(accent(0.4)).minH(120);
+      ta.onChange((text) => void ta.foldRanges(jsonFoldRanges(text)));
       queueMicrotask(() => void ta.focus());
       const actions = new Box()
         .flexRow()
@@ -209,7 +212,10 @@ export function buildRegistryTab(): Box {
             try {
               setItem(key, ta.getValue());
             } catch (err) {
-              await alertDialog(`Failed to save: ${(err as Error).message}`, { title: "Error" });
+              await alertDialog(`Failed to save: ${(err as Error).message}`, {
+                parent: win,
+                title: "Error",
+              });
               return;
             }
             editing.set(false);
@@ -221,21 +227,21 @@ export function buildRegistryTab(): Box {
       return wrap;
     }
 
-    // .mon-reg-value
+    // .mon-reg-value — read-only, pretty-printed; a large value is a note.
+    const preview = registryValuePreview(raw);
     wrap.child(
-      new Label()
-        .size(13)
-        .padY(6)
-        .padX(8)
-        .border(accent(0.25))
-        .bg(accent(0.03))
-        .scroll()
-        .pre()
-        .grow()
-        .minH(60)
-        .color(fg(0.9))
-        .selectable()
-        .text(registryValuePreview(raw)),
+      raw.length > REGISTRY_LARGE_THRESHOLD
+        ? new Label()
+            .size(13)
+            .padY(6)
+            .padX(8)
+            .border(accent(0.25))
+            .bg(accent(0.03))
+            .grow()
+            .minH(60)
+            .color(fg(0.9))
+            .text(preview)
+        : valueEditor(raw, preview).readOnly(true).border(accent(0.25)).minH(60),
     );
     wrap.child(
       new Box()
@@ -251,19 +257,25 @@ export function buildRegistryTab(): Box {
 
   async function onNewKey(): Promise<void> {
     const trimmed = await promptDialog("New key (full path):", {
+      parent: win,
       title: "New key",
       okLabel: "Create",
     });
     if (!trimmed) return;
     if (
       getItem(trimmed) != null &&
-      !(await confirmDialog(`Key "${trimmed}" already exists. Overwrite with empty value?`))
+      !(await confirmDialog(`Key "${trimmed}" already exists. Overwrite with empty value?`, {
+        parent: win,
+      }))
     )
       return;
     try {
       setItem(trimmed, "");
     } catch (err) {
-      await alertDialog(`Failed to create key: ${(err as Error).message}`, { title: "Error" });
+      await alertDialog(`Failed to create key: ${(err as Error).message}`, {
+        parent: win,
+        title: "Error",
+      });
       return;
     }
     refresh();
@@ -277,6 +289,7 @@ export function buildRegistryTab(): Box {
     if (sel?.kind !== "leaf") return;
     if (
       !(await confirmDialog(`Delete key "${sel.key}"? This cannot be undone.`, {
+        parent: win,
         title: "Delete key",
         okLabel: "Delete",
       }))
@@ -285,7 +298,10 @@ export function buildRegistryTab(): Box {
     try {
       removeItem(sel.key);
     } catch (err) {
-      await alertDialog(`Failed to delete: ${(err as Error).message}`, { title: "Error" });
+      await alertDialog(`Failed to delete: ${(err as Error).message}`, {
+        parent: win,
+        title: "Error",
+      });
       return;
     }
     selection.set(null);

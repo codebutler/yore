@@ -6,6 +6,7 @@
 
 import type {
   RichTextAction,
+  RichTextContextMenuSample,
   RichTextEmbedInfo,
   RichTextInputSample,
   RichTextPasteSample,
@@ -16,6 +17,8 @@ import type {
 } from "./rich-text-contract.ts";
 import type {
   CodeEditorAction,
+  CodeEditorBounds,
+  CodeEditorHover,
   CodeEditorResult,
   CodeEditorSelection,
   CodeEditorState,
@@ -70,17 +73,14 @@ import type {
   SheetState,
 } from "./sheet-contract.ts";
 import type {
+  SlideObjectViewState,
+  SlidePaintLayerState,
+  SlidePaintLayerChange,
   SlideAction,
-  SlideHistoryAction,
-  SlideImageRequest,
-  SlideObjectChange,
-  SlideObjectEditRequest,
-  SlidePaintChange,
   SlidePlayLink,
   SlidePlayNavigation,
   SlidePlayStop,
   SlideResult,
-  SlideSelectionChange,
   SlideState,
   SlideTextEdit,
 } from "./slide-contract.ts";
@@ -162,6 +162,7 @@ export type {
 
 export type {
   RichTextAction,
+  RichTextContextMenuSample,
   RichTextEmbedInfo,
   RichTextFormatCommand,
   RichTextFormatState,
@@ -178,10 +179,31 @@ export type {
 export type {
   CodeEditorAction,
   CodeEditorCollaborationId,
+  CodeEditorCompletionMember,
+  CodeEditorCompletionScope,
+  CodeEditorCompletionSymbol,
+  CodeEditorCompletionType,
+  CodeEditorDataTip,
+  CodeEditorDiagnostic,
+  CodeEditorFoldRange,
+  CodeEditorHighlight,
+  CodeEditorInlayHint,
+  CodeEditorSemanticModifier,
+  CodeEditorSemanticToken,
+  CodeEditorSemanticType,
+  CodeEditorSignature,
+  CodeEditorSignatureHelp,
+  CodeEditorSignatureParameter,
+  CodeEditorHistory,
+  CodeEditorHistoryStep,
+  CodeEditorHover,
   CodeEditorLanguage,
   CodeEditorResult,
+  CodeEditorBounds,
   CodeEditorSelection,
+  CodeEditorSelectionRange,
   CodeEditorState,
+  CodeEditorTextEdit,
 } from "./code-editor-contract.ts";
 export type {
   SheetAction,
@@ -201,28 +223,25 @@ export type {
   SheetState,
 } from "./sheet-contract.ts";
 export type {
+  SlideObjectViewState,
+  SlidePaintLayerState,
+  SlidePaintLayerChange,
   SlideAction,
   SlideBackground,
   SlideCard,
   SlideDocument,
-  SlideHistoryAction,
-  SlideImageRequest,
   SlideLayer,
   SlideMode,
   SlideObject,
-  SlideObjectChange,
-  SlideObjectEditRequest,
   SlidePaintChange,
   SlidePaintTool,
   SlidePlayLink,
   SlidePlayNavigation,
   SlidePlayStop,
   SlideResult,
-  SlideSelectionChange,
   SlideState,
   SlideTextEdit,
   SlideTextRun,
-  SlideTool,
 } from "./slide-contract.ts";
 export type {
   VectorCanvasAction,
@@ -232,6 +251,7 @@ export type {
   VectorCanvasEffect,
   VectorCanvasHit,
   VectorCanvasHitKind,
+  VectorCanvasColor,
   VectorCanvasModifiers,
   VectorCanvasNode,
   VectorCanvasPointerSample,
@@ -344,6 +364,8 @@ export type WidgetKind =
   | "menu"
   | "dialog"
   | "sheet"
+  | "slide-object"
+  | "slide-paint-layer"
   | "slide"
   | "popover"
   | "tooltip"
@@ -361,8 +383,14 @@ export type WidgetKind =
   | "wasm4-console"
   | "vector-canvas";
 
+/** A length: pixels, ems, characters, a percentage of the parent, a share of the viewport, a fraction of a grid, or a keyword (auto, fill, content). */
 export type Length =
-  | { readonly unit: "px"; readonly value: number }
+  | {
+      /** The length's unit ("px", "em", "percent"…) or keyword ("auto", "fill"). */
+      readonly unit: "px";
+      /** The number of units. */
+      readonly value: number;
+    }
   | { readonly unit: "em"; readonly value: number }
   | { readonly unit: "character"; readonly value: number }
   | { readonly unit: "percent"; readonly value: number }
@@ -371,12 +399,16 @@ export type Length =
   | { readonly unit: "fraction"; readonly value: number }
   | {
       readonly unit: "calculation";
+      /** A calculation's first length. */
       readonly left: Length;
+      /** A calculation's "add" or "subtract". */
       readonly operator: "add" | "subtract";
+      /** A calculation's second length. */
       readonly right: Length;
     }
   | {
       readonly unit: "environment";
+      /** The safe-area inset an environment length names. */
       readonly name:
         | "safe-area-inset-top"
         | "safe-area-inset-right"
@@ -447,6 +479,9 @@ export interface LayoutState {
   readonly intrinsicWidth?: number;
   readonly intrinsicHeight?: number;
   readonly containLayout?: boolean;
+  /** Start this box on a new printed page (fragmentation only: no effect on
+   *  screen). A printed document's second and later pages. */
+  readonly pageBreakBefore?: boolean;
   readonly resize?: "none" | "horizontal" | "vertical" | "both";
   readonly tableLayout?: "auto" | "fixed";
   readonly borderCollapse?: boolean;
@@ -454,13 +489,22 @@ export interface LayoutState {
   readonly aspectRatio?: number;
   readonly zIndex?: number;
   readonly stickyTop?: number;
-  /** Named table/inline alignment, or an em offset for baseline-tuned glyphs. */
-  readonly verticalAlign?: "top" | "middle" | "bottom" | number;
+  /** Where an inline box sits on its line, or a table cell's content in its
+   *  row (CSS vertical-align): named, or an em offset for baseline-tuned
+   *  glyphs. Not a box's content alignment — that is `verticalAlignment`. */
+  readonly lineAlign?: "top" | "middle" | "bottom" | number;
+  /** Where a box's content — its text and inline pieces — sits between its
+   *  top and bottom edges (Figma's vertical text alignment). Horizontal is
+   *  the typography's `align`. A row/column box arranges its children with
+   *  `align`/`justify` instead. */
+  readonly verticalAlignment?: "top" | "middle" | "bottom";
   readonly hidden?: boolean;
 }
 
 export interface RgbColor {
+  /** Red, green and blue, each from 0 to 255. */
   readonly rgb: readonly [number, number, number];
+  /** How opaque, from 0 to 1. */
   readonly opacity: number;
 }
 
@@ -477,8 +521,10 @@ export interface WindowFramePaperAppearance {
   readonly palette: WindowFramePaperPalette;
 }
 
+/** A colour a widget paints: a theme token (accent, foreground…, with an opacity), a mix of two, a light/dark pair, or a fixed RGB. */
 export type ThemeColor =
   | {
+      /** The theme colour's name ("accent", "foreground", "window"…). */
       readonly token:
         | "accent"
         | "background"
@@ -487,15 +533,28 @@ export type ThemeColor =
         | "success"
         | "danger"
         | "share";
+      /** How opaque, from 0 to 1. */
       readonly opacity: number;
     }
   | { readonly token: "window" | "button" | "input" | "inherit" }
   | {
+      /** The two colours a mix blends. */
       readonly mix: readonly [ThemeColor, ThemeColor];
       /** Fraction contributed by the first color, from 0 through 1. */
       readonly ratio: number;
     }
+  | AdaptiveColor
   | RgbColor;
+
+/** A colour that differs by appearance: `light` paints in light mode, `dark`
+ *  in dark mode. The renderer picks the half when it paints, so a mode switch
+ *  repaints it without the widget being told. Neither half is `inherit`. */
+export interface AdaptiveColor {
+  /** The colour in light mode. */
+  readonly light: ThemeColor;
+  /** The colour in dark mode. */
+  readonly dark: ThemeColor;
+}
 
 /** Renderer-neutral gradient values. The renderer creates native gradients
  * only while realizing these retained scene values. */
@@ -957,11 +1016,13 @@ export interface TypographyState {
     | "workbench"
     | "technical"
     | "chat"
-    | "handwriting";
+    | "handwriting"
+    /** Long-form reading text: documents, articles (Cairo). */
+    | "prose";
   readonly size?: number | Length | "inherit";
   readonly weight?: "normal" | "medium" | "bold" | number;
   readonly lineHeight?: number | Length | "normal";
-  readonly align?: "left" | "center" | "right";
+  readonly align?: "left" | "center" | "right" | "justify";
   readonly uppercase?: boolean;
   readonly nowrap?: boolean;
   readonly strike?: boolean;
@@ -976,6 +1037,8 @@ export interface TypographyState {
   readonly preWrap?: boolean;
   readonly wordBreak?: "normal" | "break-all" | "break-word";
   readonly tabularNumbers?: boolean;
+  /** Lines run top to bottom (a sideways tab label on a vertical strip). */
+  readonly vertical?: boolean;
   readonly textShadow?: Omit<ShadowState, "spread" | "inset">;
 }
 
@@ -1004,6 +1067,9 @@ export type PaintRecipe =
   | "tab"
   | "tabs-subtle"
   | "tab-subtle"
+  | "tabs-connected"
+  | "tab-connected"
+  | "tab-panel"
   | "taskbar-start"
   | "status-bar"
   | "throbber"
@@ -1057,7 +1123,17 @@ export interface PaintState {
   readonly visibility?: "visible" | "hidden";
   readonly brightness?: number;
   readonly backdropBlur?: number;
+  /** Paint this subtree as the desktop would in `light` or `dark` mode —
+   *  theme tokens and light/dark pairs resolve for that mode, in the user's
+   *  current accent — whatever mode the desktop is in (a designer's
+   *  preview). Absent: the desktop's own mode. */
+  readonly colorScheme?: "light" | "dark";
   readonly texture?: "felt" | "checkerboard";
+  /** A labeled button that opens a menu of choices draws a caret after its
+   *  label (`MENU_CARET_TRAILING`, in the padding the widget reserves). An
+   *  icon-only menu button gets its corner caret from `hasPopup` instead;
+   *  `"none"` withholds it where the glyph already says "menu" (a ⋯). */
+  readonly menuCaret?: "trailing" | "none";
   readonly typography?: TypographyState;
   readonly cursor?:
     | "default"
@@ -1076,6 +1152,7 @@ export interface PaintState {
     | "row-resize"
     | "ew-resize"
     | "ns-resize"
+    | "nesw-resize"
     | "nwse-resize"
     | {
         readonly image: string;
@@ -1090,6 +1167,9 @@ export interface PaintState {
   readonly willChange?: "transform";
   readonly maskImage?: string;
   readonly scrollbar?: "auto" | "thin" | "none";
+  /** Every scroller in this subtree (this box included) uses the compact
+   *  scrollbar. A scope, where `scrollbar` is one element's own. */
+  readonly scrollbars?: "thin";
   readonly recipe?: PaintRecipe;
 }
 
@@ -1111,6 +1191,52 @@ export interface HtmlDocumentPopover {
   readonly width: number;
 }
 
+/** How one range of a widget's styled text differs from the widget's own
+ *  typography. Every field is optional: an absent field inherits the
+ *  widget's. `scale` multiplies the widget's font size; mixed sizes on one
+ *  line share a baseline and the line is as tall as its tallest range. */
+export interface TextRangeFormat {
+  readonly weight?: "normal" | "bold";
+  readonly italic?: boolean;
+  readonly underline?: boolean;
+  readonly underlineStyle?: "dotted";
+  readonly strike?: boolean;
+  readonly foreground?: ThemeColor;
+  readonly background?: ThemeColor;
+  /** Pad and round the background into a chip (inline code). */
+  readonly chip?: boolean;
+  readonly scale?: number;
+  readonly family?: TypographyState["family"];
+  readonly opacity?: number;
+  readonly baseline?: "super" | "sub";
+}
+
+/** A link inside styled text: where it goes and how it looks while the
+ *  pointer is over it. Ranges refer to it by index. */
+export interface TextLinkState {
+  readonly href: string;
+  readonly hover?: TextRangeFormat;
+}
+
+/** One range of styled text. `start`/`end` are UTF-16 offsets into
+ *  `StyledTextState.text`. An icon range covers exactly one U+FFFC and draws
+ *  the named pixel icon in its place, sized to the text. */
+export interface TextRangeState {
+  readonly start: number;
+  readonly end: number;
+  readonly format: TextRangeFormat;
+  readonly link?: number;
+  readonly icon?: string;
+}
+
+/** A widget's text as plain text plus sorted, non-overlapping styled
+ *  ranges. Text outside every range is drawn in the widget's own style. */
+export interface StyledTextState {
+  readonly text: string;
+  readonly ranges: readonly TextRangeState[];
+  readonly links: readonly TextLinkState[];
+}
+
 export interface ContentState {
   /** Renderer-owned frame configuration for a semantic application window. */
   readonly windowFrame?: WindowFrameOptions;
@@ -1119,6 +1245,9 @@ export interface ContentState {
   /** Renderer-owned body surface configuration. */
   readonly surface?: SurfaceState;
   readonly text?: string;
+  /** Styled ranges over `text` (runs, inline icons, links). Absent for
+   *  plain text, which every renderer draws exactly as before. */
+  readonly styledText?: StyledTextState;
   /** Leading title text, kept separate from semantic suffix children. */
   readonly windowTitleLabel?: string;
   /** Marks a document-title pill whose double-click is reserved for rename. */
@@ -1144,7 +1273,6 @@ export interface ContentState {
   readonly webSandbox?: string;
   readonly webReferrerPolicy?: "no-referrer";
   readonly htmlDocument?: string;
-  readonly htmlProfile?: "markdown";
   readonly htmlStyles?: string;
   readonly htmlMobile?: boolean;
   readonly htmlResources?: readonly HtmlDocumentResource[];
@@ -1159,6 +1287,8 @@ export interface ContentState {
   readonly assistantCharacter?: AssistantCharacterState;
   readonly sheet?: SheetState;
   readonly slide?: SlideState;
+  readonly slideObject?: SlideObjectViewState;
+  readonly slidePaintLayer?: SlidePaintLayerState;
   readonly vectorCanvas?: VectorCanvasState;
 }
 
@@ -1204,11 +1334,15 @@ export interface TextSelection {
 export interface ControlState {
   readonly value?: string;
   readonly buttonType?: "button" | "submit" | "reset";
+  /** No `"color"`: the toolkit's own `ColorPicker` replaced the native colour
+   *  input everywhere (roadmap I9), and leaving the value in this union is the
+   *  only thing that could let it back in. Deleting it makes the compiler the
+   *  gate — `scripts/check-no-native-color-input.mjs` covers the raw-text
+   *  routes a type cannot see. */
   readonly inputType?:
     | "text"
     | "search"
     | "url"
-    | "color"
     | "date"
     | "time"
     | "number"
@@ -1231,7 +1365,44 @@ export interface ControlState {
   readonly min?: number;
   readonly max?: number;
   readonly step?: number;
+  /** Slider only: how far PageUp/PageDown move the value. Omitted, a page is
+   *  a tenth of the range (never less than one step). */
+  readonly pageStep?: number;
+  /** Slider only: the axis its track runs along. "horizontal" (the default)
+   *  maps min to the left edge; "vertical" maps min to the BOTTOM edge, as a
+   *  volume fader reads. Keys are axis-independent — Up/Right increase,
+   *  Down/Left decrease — so only geometry (layout, hit testing, thumb
+   *  placement) reads this. There is no inverted flag: a top-is-min slider has
+   *  no caller yet, and adding one means keys that follow the thumb. */
+  readonly orientation?: "horizontal" | "vertical";
   readonly progress?: number | null;
+  /** Who executes a plain Tab / Shift+Tab press while this control holds
+   *  focus.
+   *
+   *  "traverse" (the default) — shared focus policy moves focus to the next
+   *  tab stop, the classic form-control behaviour.
+   *
+   *  "input" — the control consumes Tab as INPUT: a text-editing surface that
+   *  indents, dedents, or accepts a completion with it. Shared focus policy
+   *  then does not execute traversal for an unmodified Tab, so the control's
+   *  own executor is the only one that acts on the key. Escape-then-Tab is
+   *  the guaranteed keyboard escape route back to traversal, so focus is
+   *  never trapped. A chord (Ctrl/Alt/Meta + Tab) always traverses.
+   *
+   *  This is a declared property of the control, never a guess about what
+   *  kind of widget it is: the kernel reads the declaration and knows nothing
+   *  about editors. */
+  readonly tabKey?: "traverse" | "input";
+  /** This control is a sequential focus stop in shared traversal.
+   *
+   *  For a capability widget whose focusable native peer (an editor's
+   *  content element, a terminal's input) is created privately below the
+   *  renderer, so the renderer cannot report it as a native tab stop. Shared
+   *  policy admits the declared stop in document order; a focus request for
+   *  it is forwarded by the renderer to the capability's native peer, and the
+   *  peer's focus gained/lost is reported back as an ordinary focus
+   *  observation on this control. */
+  readonly focusStop?: boolean;
 }
 
 export interface SemanticsState {
@@ -1254,18 +1425,22 @@ export interface SemanticsState {
     | "progressbar"
     | "radio"
     | "radiogroup"
+    | "row"
     | "search"
     | "separator"
     | "slider"
     | "status"
     | "tab"
     | "tablist"
+    | "tabpanel"
     | "toolbar"
     | "textbox"
     | "tree"
     | "treeitem";
   readonly label?: string;
   readonly description?: string;
+  /** Exclude the whole subtree from focus, hit testing and accessibility. */
+  readonly inert?: boolean;
   readonly focusable?: boolean;
   readonly tabIndex?: number;
   readonly orientation?: "horizontal" | "vertical";
@@ -1275,9 +1450,14 @@ export interface SemanticsState {
   readonly disabled?: boolean;
   readonly busy?: boolean;
   readonly expanded?: boolean;
+  /** Pressing this control opens a menu (`aria-haspopup`). A tool button
+   *  with it draws the menu caret; the widget never draws one itself. */
+  readonly hasPopup?: "menu";
   readonly pressed?: boolean;
   readonly checked?: boolean;
   readonly selected?: boolean;
+  /** A tree/listbox/grid whose rows select as a set (`aria-selected` each). */
+  readonly multiselectable?: boolean;
   readonly current?: boolean;
   readonly hidden?: boolean;
   readonly capturesInput?: boolean;
@@ -1309,18 +1489,28 @@ export interface InteractionState {
   readonly imageLoad?: boolean;
   readonly imageError?: boolean;
   readonly htmlIntent?: boolean;
-  readonly htmlWord?: boolean;
+  /** Report the word under a double-click (any text widget). */
+  readonly word?: boolean;
   readonly htmlPopoverDismiss?: boolean;
   readonly richTextInput?: boolean;
   readonly richTextPaste?: boolean;
   readonly richTextSelection?: boolean;
   readonly richTextLink?: boolean;
+  readonly richTextContextMenu?: boolean;
   readonly richTextEmbed?: boolean;
   readonly richTextEmbedGeometry?: boolean;
   readonly richTextUrlPolicy?: boolean;
   readonly codeEditorChange?: boolean;
   readonly codeEditorSelection?: boolean;
   readonly codeEditorFocus?: boolean;
+  readonly codeEditorBreakpoint?: boolean;
+  readonly codeEditorBreakpointsMoved?: boolean;
+  readonly codeEditorHover?: boolean;
+  readonly codeEditorDataTipLink?: boolean;
+  readonly codeEditorCompletion?: boolean;
+  readonly codeEditorCodeAction?: boolean;
+  readonly codeEditorSubmit?: boolean;
+  readonly codeEditorHistory?: boolean;
   readonly webViewNavigation?: boolean;
   readonly webViewLoad?: boolean;
   readonly webViewMessage?: boolean;
@@ -1359,13 +1549,8 @@ export interface InteractionState {
   readonly sheetClear?: boolean;
   readonly sheetFill?: boolean;
   readonly sheetHistory?: boolean;
-  readonly slideSelectionChange?: boolean;
-  readonly slideObjectChange?: boolean;
-  readonly slideImageRequest?: boolean;
-  readonly slideObjectEditRequest?: boolean;
   readonly slideTextEdit?: boolean;
-  readonly slidePaintChange?: boolean;
-  readonly slideHistory?: boolean;
+  readonly slidePaintLayerChange?: boolean;
   readonly slidePlayLink?: boolean;
   readonly slidePlayNavigation?: boolean;
   readonly slidePlayStop?: boolean;
@@ -1429,13 +1614,31 @@ export type RenderPatch =
   | { readonly type: "release"; readonly id: WidgetId; readonly preserve: true }
   | { readonly type: "dispose"; readonly id: WidgetId };
 
+/** A rectangle in pixels: its left and top, its width and height. */
 export interface Rect {
+  /** The left edge, in pixels. */
   readonly left: number;
+  /** The top edge, in pixels. */
   readonly top: number;
+  /** The right edge, in pixels. */
   readonly right: number;
+  /** The bottom edge, in pixels. */
   readonly bottom: number;
+  /** The width, in pixels. */
   readonly width: number;
+  /** The height, in pixels. */
   readonly height: number;
+}
+
+/** Closed page setup for `Widget.print()` (roadmap I15).
+ *
+ *  Everything is optional: with no preference expressed the browser's own
+ *  print defaults apply. `title` becomes the document title for the duration
+ *  of the print — the browser's page header and its "Save as PDF" filename. */
+export interface PrintOptions {
+  readonly title?: string;
+  readonly orientation?: "portrait" | "landscape";
+  readonly margin?: "normal" | "narrow" | "none";
 }
 
 export type RenderCommand =
@@ -1461,6 +1664,11 @@ export type RenderCommand =
       readonly top: number;
     }
   | { readonly type: "scroll-to-end"; readonly id: WidgetId }
+  | {
+      readonly type: "print";
+      readonly id: WidgetId;
+      readonly options: PrintOptions;
+    }
   | { readonly type: "read-text-selection"; readonly id: WidgetId }
   | {
       readonly type: "set-text-selection";
@@ -1568,6 +1776,8 @@ export type RenderCommand =
 
 export type RenderResult =
   | { readonly type: "none" }
+  /** Whether a scroll command changed an offset. False means no scroll event will follow. */
+  | { readonly type: "scrolled"; readonly moved: boolean }
   | { readonly type: "window-frame"; readonly result: WindowFrameCommandResult }
   | { readonly type: "rect"; readonly rect: Rect }
   | {
@@ -1601,10 +1811,15 @@ export type RenderResult =
   | { readonly type: "slide"; readonly result: SlideResult }
   | { readonly type: "pdf-viewer-surface"; readonly surface: PdfViewerSurface };
 
+/** The modifier keys held during an event: shift, ctrl, alt and meta. */
 export interface EventModifiers {
+  /** Whether Shift was held. */
   readonly shift: boolean;
+  /** Whether Alt (Option) was held. */
   readonly alt: boolean;
+  /** Whether Control was held. */
   readonly ctrl: boolean;
+  /** Whether Meta (Command) was held. */
   readonly meta: boolean;
 }
 
@@ -1615,14 +1830,23 @@ export type WidgetEvent =
       readonly event: WindowFrameEvent;
     }
   | {
+      /** The kind of event. */
       readonly type: "press";
+      /** The widget's id. */
       readonly id: WidgetId;
+      /** Which mouse button: 0 the main one, 1 the middle, 2 the secondary. */
       readonly button: number;
+      /** Where the pointer was, in pixels from the left of the window. */
       readonly clientX: number;
+      /** Where the pointer was, in pixels from the top of the window. */
       readonly clientY: number;
+      /** How many clicks in a row this one completes (2 for a double-click). */
       readonly clickCount: number;
+      /** What pointed: "mouse", "pen" or "touch". */
       readonly pointerType?: "mouse" | "touch" | "pen" | "unknown";
+      /** The widget's rectangle when it happened. */
       readonly bounds: Rect;
+      /** The modifier keys held. */
       readonly modifiers: EventModifiers;
     }
   | {
@@ -1651,16 +1875,27 @@ export type WidgetEvent =
     }
   | { readonly type: "submit"; readonly id: WidgetId }
   | {
+      /** The kind of event. */
       readonly type: "key";
+      /** The widget's id. */
       readonly id: WidgetId;
+      /** Whether the key went "down" or "up". */
       readonly kind: "down" | "up";
+      /** The key's value ("a", "Enter", "ArrowUp"). */
       readonly key: string;
+      /** The physical key ("KeyA", "Enter"), whatever the layout. */
       readonly code: string;
+      /** The key's number (65 for A), 0 when the platform has none. */
       readonly keyCode?: number;
+      /** Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2 right, 3 keypad. */
       readonly location?: number;
+      /** Whether the focus is in a text field. */
       readonly inText?: boolean;
+      /** Whether the key is repeating because it is held down. */
       readonly repeat: boolean;
+      /** Whether an input method is composing text. */
       readonly composing: boolean;
+      /** The modifier keys held. */
       readonly modifiers: EventModifiers;
     }
   | { readonly type: "focus"; readonly id: WidgetId; readonly focused: boolean }
@@ -1695,6 +1930,8 @@ export type WidgetEvent =
   | {
       readonly type: "file-drop";
       readonly id: WidgetId;
+      /** Where it was dropped, in client coordinates. */
+      readonly point: { readonly x: number; readonly y: number };
       readonly drop:
         | { readonly type: "internal"; readonly paths: readonly string[] }
         | {
@@ -1708,7 +1945,7 @@ export type WidgetEvent =
       readonly intent: { readonly name: string; readonly value: string };
     }
   | {
-      readonly type: "html-word";
+      readonly type: "word";
       readonly id: WidgetId;
       readonly word: string;
       readonly x: number;
@@ -1734,6 +1971,11 @@ export type WidgetEvent =
       readonly type: "rich-text-link";
       readonly id: WidgetId;
       readonly href: string;
+    }
+  | {
+      readonly type: "rich-text-context-menu";
+      readonly id: WidgetId;
+      readonly sample: RichTextContextMenuSample;
     }
   | {
       readonly type: "rich-text-embed";
@@ -1762,6 +2004,52 @@ export type WidgetEvent =
       readonly selection: CodeEditorSelection;
     }
   | { readonly type: "code-editor-focus"; readonly id: WidgetId }
+  | { readonly type: "code-editor-breakpoint"; readonly id: WidgetId; readonly line: number }
+  /** An edit moved breakpoint lines (they follow the text): the new set. */
+  | {
+      readonly type: "code-editor-breakpoints-moved";
+      readonly id: WidgetId;
+      readonly lines: readonly number[];
+    }
+  /** With dataTips on: the pointer rests on an expression, or left it (null). */
+  | {
+      readonly type: "code-editor-hover";
+      readonly id: WidgetId;
+      readonly hover: CodeEditorHover | null;
+    }
+  /** The link in the data tip for this 1-based place was clicked. */
+  | {
+      readonly type: "code-editor-data-tip-link";
+      readonly id: WidgetId;
+      readonly line: number;
+      readonly col: number;
+    }
+  /** The completion list opened or closed. */
+  | {
+      readonly type: "code-editor-completion";
+      readonly id: WidgetId;
+      readonly open: boolean;
+    }
+  /** A lightbulb was clicked: its 1-based line, and where it is drawn in
+   *  the page's client coordinates (a menu opens under it). */
+  | {
+      readonly type: "code-editor-code-action";
+      readonly id: WidgetId;
+      readonly line: number;
+      readonly bounds: CodeEditorBounds;
+    }
+  /** A command line's Enter: the document as submitted. */
+  | {
+      readonly type: "code-editor-submit";
+      readonly id: WidgetId;
+      readonly document: string;
+    }
+  /** A command line's Up on its first line or Down on its last. */
+  | {
+      readonly type: "code-editor-history";
+      readonly id: WidgetId;
+      readonly direction: "previous" | "next";
+    }
   | {
       readonly type: "web-view-navigation";
       readonly id: WidgetId;
@@ -1949,39 +2237,14 @@ export type WidgetEvent =
       readonly action: SheetHistoryAction;
     }
   | {
-      readonly type: "slide-selection-change";
-      readonly id: WidgetId;
-      readonly change: SlideSelectionChange;
-    }
-  | {
-      readonly type: "slide-object-change";
-      readonly id: WidgetId;
-      readonly change: SlideObjectChange;
-    }
-  | {
-      readonly type: "slide-image-request";
-      readonly id: WidgetId;
-      readonly request: SlideImageRequest;
-    }
-  | {
-      readonly type: "slide-object-edit-request";
-      readonly id: WidgetId;
-      readonly request: SlideObjectEditRequest;
-    }
-  | {
       readonly type: "slide-text-edit";
       readonly id: WidgetId;
       readonly edit: SlideTextEdit;
     }
   | {
-      readonly type: "slide-paint-change";
+      readonly type: "slide-paint-layer-change";
       readonly id: WidgetId;
-      readonly change: SlidePaintChange;
-    }
-  | {
-      readonly type: "slide-history";
-      readonly id: WidgetId;
-      readonly action: SlideHistoryAction;
+      readonly change: SlidePaintLayerChange;
     }
   | {
       readonly type: "slide-play-link";
@@ -2022,9 +2285,13 @@ export type WidgetEvent =
       readonly height: number;
     }
   | {
+      /** The kind of event. */
       readonly type: "resize";
+      /** The widget's id. */
       readonly id: WidgetId;
+      /** The width, in pixels. */
       readonly width: number;
+      /** The height, in pixels. */
       readonly height: number;
     }
   | {
@@ -2053,14 +2320,23 @@ export type WidgetEvent =
       readonly modifiers: EventModifiers;
     }
   | {
+      /** The kind of event. */
       readonly type: "wheel";
+      /** The widget's id. */
       readonly id: WidgetId;
+      /** How far the wheel scrolled sideways. */
       readonly deltaX: number;
+      /** How far the wheel scrolled up or down. */
       readonly deltaY: number;
+      /** The length's unit ("px", "em", "percent"…) or keyword ("auto", "fill"). */
       readonly unit: "pixel" | "line" | "page";
+      /** Where the pointer was, in pixels from the left of the window. */
       readonly clientX: number;
+      /** Where the pointer was, in pixels from the top of the window. */
       readonly clientY: number;
+      /** The widget's rectangle when it happened. */
       readonly bounds: Rect;
+      /** The modifier keys held. */
       readonly modifiers: EventModifiers;
     }
   | {

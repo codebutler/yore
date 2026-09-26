@@ -115,6 +115,8 @@ export async function dispatchUrl(raw: string) {
   if (!parsed) return false;
   const appId = appForScheme(parsed.scheme);
   if (!appId) {
+    // Screen modal: a yore: URL can be dispatched from anywhere (a link, a
+    // script, the Run box) — there is no owning window.
     alertDialog(`No app handles “${parsed.scheme}:” URLs.`, { title: "Can’t open" });
     return false;
   }

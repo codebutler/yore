@@ -21,16 +21,15 @@
 // only global input seam left here is mouse-up, so a drag released outside the
 // canvas cannot leave a guest button stuck.
 
-import { ensureVfsDir } from "../../sdk/lib/wasm-fs.ts";
+import { ensureVfsDir, vfsSyncBacking } from "../../sdk/lib/wasm-fs.ts";
 import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
-import { vfsSyncBacking } from "../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../sdk/platform/audio.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { onGlobalPointerStream, type PointerSample } from "../../sdk/platform/input.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/platform/canvas.ts";
-import { BootCancelledError, createBootGate, type BootAttempt } from "../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
+import { BootCancelledError, createBootGate, type BootAttempt } from "../../sdk/lib/emscripten.ts";
 
 // The VFS folder that backs the persistent C: drive.
 const DOS_DIR = "/Home/Library/DOS";
@@ -112,11 +111,10 @@ export async function bootEngine({
       servicer = createServicer(sab, backing);
       // Evict the read-cache when /Home/Library/DOS changes under us (a file
       // dropped in Filer); the guest's own writes stay self-consistent.
-      cleanups.push(
-        vfs.subscribe(DOS_DIR, (e) => {
-          if (e.path) backing.invalidatePath(e.path);
-        }),
-      );
+      const dosWatch = vfs.watch(DOS_DIR, (e) => {
+        if (e.path) backing.invalidatePath(e.path);
+      });
+      cleanups.push(() => dosWatch.cancel());
     }
 
     // ── main-thread audio: schedule the worker's PCM gaplessly on master gain ──

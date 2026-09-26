@@ -25,9 +25,17 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { Signal, Window } from "../../sdk/gui/toolkit.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
-import { listSemanticWindows, TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
+import {
+  listSemanticWindows,
+  TOPIC_WINDOWS_CHANGED,
+} from "../../sdk/system/windows/internal/index.ts";
 import { isDesktopSwitching } from "../../sdk/system/desktops.ts";
-import { closeWindow, minimizeWindow, restoreWindow, toggleMaximize } from "../../sdk/system/windows.ts";
+import {
+  closeWindow,
+  minimizeWindow,
+  restoreWindow,
+  toggleMaximize,
+} from "../../sdk/system/windows.ts";
 import { APPS, appPath } from "../../sdk/system/apps.ts";
 import { glyphForApp, glyphFromName } from "../../sdk/system/icons.ts";
 import type { GlyphSpec } from "../../sdk/system/icons.ts";
@@ -78,6 +86,8 @@ function titleFor(win: Window) {
 function glyphForWindow(win: Window): GlyphSpec | null {
   const iconImg = win.iconImage();
   if (iconImg) return { avatarImg: iconImg };
+  const pixels = win.iconPixels();
+  if (pixels) return { pixels };
   const icon = win.icon();
   return (icon && glyphFromName(icon)) || glyphForApp(win.app() ?? "");
 }
@@ -193,6 +203,14 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
       glyph.spec(model.glyph.get());
     }),
   );
+  // A program retitling its window, or giving it a new icon, reaches its
+  // button at once: the Window's title and icon getters are reactive.
+  glyph.own(
+    effect(() => {
+      model.title.set(titleFor(model.win));
+      model.glyph.set(glyphForWindow(model.win));
+    }),
+  );
   const button = new Box()
     .relative()
     .flexRow()
@@ -243,6 +261,9 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
   button.onClick(() => clickButton(model));
   button.onRightClick((e) => {
     void openButtonContextMenu(e.x, e.y, model);
+    // Same sequence race as tray icons: the bar's menu opens on the bubble
+    // and replaces this button's menu unless the click stops here.
+    return { type: "consume" };
   });
   button.own(effect(() => button.ariaLabel(model.title.get())));
   if (canPreview()) attachPreview(button, () => model.win);

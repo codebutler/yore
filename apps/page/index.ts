@@ -11,27 +11,37 @@
 // shared `entry`. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
+import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
 import {
   stat as vfsStat,
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
-  vfs as browserVfs,
 } from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
-import { mountToolkitInstanceWindow, mountToolkitWindow, onAppWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import {
+  mountToolkitInstanceWindow,
+  mountToolkitWindow,
+  onAppWindowClose,
+} from "../../sdk/system/windows/toolkit-app.ts";
 import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { buildPageView, type PageViewHandle, type PageViewOpts } from "./view.ts";
 import { createPageDriver, pageWindowInstanceKey, type PageEntry, type PageWin } from "./driver.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
-import { getWindowInstance, setWindowInstance } from "../../sdk/system/windows/internal/window-instance.ts";
-import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/internal/window-policy-state.ts";
+import {
+  getWindowInstance,
+  setWindowInstance,
+} from "../../sdk/system/windows/internal/window-instance.ts";
+import {
+  setWindowHistory,
+  setWindowRevert,
+} from "../../sdk/system/windows/internal/window-policy-state.ts";
 import { pathLabel } from "./page-model.ts";
-import { clearDocumentContext } from "../../sdk/system/awareness/internal/awareness-state.ts";
-import type { DocumentCfg } from "../../sdk/system/documents.ts";
+import { clearDocumentContext } from "../../sdk/system/awareness.ts";
+import { type DocumentCfg } from "../../sdk/system/documents.ts";
 import type * as ShareModule from "./share.ts";
 
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
@@ -118,7 +128,7 @@ export function create() {
           return new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
         }
         const { toHtmlDocument, toMarkdown } = await import("./export.ts");
-        if (format === "html") return toHtmlDocument(entry.path, surface.getHtml());
+        if (format === "html") return toHtmlDocument(entry.path, surface.getStandaloneHtml());
         // A plain-data read-only view of the content tree — no DOM node
         // crosses, so no cast is needed (this call carried an
         // `as unknown as Parameters<typeof toMarkdown>[0]` bridge until
@@ -129,6 +139,12 @@ export function create() {
     extraMenuItems: (win) => {
       const entry = getWindowInstance(win, pageWindowInstanceKey);
       return [
+        { separator: true },
+        {
+          label: "Print…",
+          shortcut: standardShortcut("print"),
+          action: () => entry?.driver?.print(),
+        },
         { separator: true },
         {
           label: entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
@@ -157,8 +173,8 @@ export function create() {
       onFancyText: () => getEntry()?.driver?.insertFancyText(),
       onClipart: () => getEntry()?.driver?.insertClipart(),
       onFind: () => getEntry()?.driver?.openFind(false),
-      onPrint: () => getEntry()?.driver?.print(),
       onColor: (v) => getEntry()?.driver?.setColor(v),
+      onColorOpen: () => getEntry()?.driver?.beginColor(),
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
     };
   }
@@ -433,3 +449,5 @@ export function create() {
 
   return { show, hide, isVisible, openFile, openUrl, onQuit };
 }
+
+import * as browserVfs from "../../sdk/system/files.ts";

@@ -1,9 +1,10 @@
+import { vfsWatch } from "./internal/file-watch.ts";
 import { expect, test } from "bun:test";
 
 import { followById } from "./follow.ts";
 
 type FollowVfs = Parameters<typeof followById>[0];
-type FollowListener = Parameters<FollowVfs["subscribe"]>[1];
+type FollowListener = Parameters<FollowVfs["watch"]>[1];
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -22,11 +23,11 @@ test("unsubscribe suppresses an admitted delayed stat completion", async () => {
   });
   const changes: unknown[] = [];
   const vfs = {
-    subscribe(_prefix: string, next: FollowListener) {
+    watch(_prefix: string, next: FollowListener) {
       listener = next;
-      return () => {
+      return vfsWatch(() => {
         listener = null;
-      };
+      });
     },
     async statById() {
       statStarted();
@@ -50,11 +51,11 @@ test("move callback unsubscribe prevents the follow-up stat from starting", asyn
   let statCalls = 0;
   let unsubscribe = () => {};
   const vfs = {
-    subscribe(_prefix: string, next: FollowListener) {
+    watch(_prefix: string, next: FollowListener) {
       listener = next;
-      return () => {
+      return vfsWatch(() => {
         listener = null;
-      };
+      });
     },
     async statById() {
       statCalls++;
@@ -79,9 +80,11 @@ test("an old completion cannot affect a replacement subscription", async () => {
   const oldChanges: unknown[] = [];
   const newChanges: unknown[] = [];
   const vfs = {
-    subscribe(_prefix: string, listener: FollowListener) {
+    watch(_prefix: string, listener: FollowListener) {
       listeners.add(listener);
-      return () => listeners.delete(listener);
+      return vfsWatch(() => {
+        listeners.delete(listener);
+      });
     },
     statById() {
       return stats[statIndex++].promise;
@@ -116,11 +119,11 @@ test("a newer delivery receipt suppresses an older delayed stat result", async (
   let statIndex = 0;
   const changes: unknown[] = [];
   const vfs = {
-    subscribe(_prefix: string, next: FollowListener) {
+    watch(_prefix: string, next: FollowListener) {
       listener = next;
-      return () => {
+      return vfsWatch(() => {
         listener = null;
-      };
+      });
     },
     statById() {
       return stats[statIndex++].promise;

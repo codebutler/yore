@@ -11,7 +11,7 @@ import {
   rgbColor as rgb,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { signal, computed, type Signal } from "../../sdk/gui/reactive.ts";
+import { signal, computed, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
 export type CcState = "idle" | "ready" | "error";

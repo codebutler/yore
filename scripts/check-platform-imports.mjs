@@ -38,114 +38,131 @@
 import ts from "typescript-api";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = process.cwd();
-const platformDir = join(root, "sdk/platform");
+// Keep the CLI and fixture tests on the same path without reloading TypeScript
+// in a fresh process for each import form.
+export function runPlatformImportsGate(root, { log = console.log, error = console.error } = {}) {
+  const platformDir = join(root, "sdk/platform");
 
-const files = [];
-const walk = (p) => {
-  for (const e of readdirSync(p)) {
-    const full = join(p, e);
-    if (statSync(full).isDirectory()) walk(full);
-    else if (/\.(ts|tsx|js|mjs)$/.test(full)) files.push(full);
-  }
-};
-walk(platformDir);
+  const files = [];
+  const walk = (p) => {
+    for (const e of readdirSync(p)) {
+      const full = join(p, e);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (/\.(ts|tsx|js|mjs)$/.test(full)) files.push(full);
+    }
+  };
+  walk(platformDir);
 
-const findings = [];
-for (const file of files) {
-  const rel = relative(root, file);
-  const src = ts.createSourceFile(rel, readFileSync(file, "utf8"), ts.ScriptTarget.ES2022, true);
+  const findings = [];
+  for (const file of files) {
+    const rel = relative(root, file);
+    const src = ts.createSourceFile(rel, readFileSync(file, "utf8"), ts.ScriptTarget.ES2022, true);
 
-  /** @param {ts.Node} node @param {string} spec */
-  const check = (node, spec, kind = "runtime") => {
-    // Relative specifiers resolve against the importing file; root-relative
-    // ones ("/js/…", "/sdk/…") resolve against the repo root (the served
-    // tree's root). Bare specifiers are node built-ins or devDeps, which
-    // don't ship (tsconfig path aliases would also land here unresolved —
-    // the project defines none).
-    let resolved;
-    if (spec.startsWith(".")) resolved = resolve(dirname(file), spec);
-    else if (spec.startsWith("/")) resolved = join(root, spec);
-    else return;
-    const inJs = resolved === join(root, "js") || resolved.startsWith(join(root, "js") + "/");
-    const inGui =
-      resolved === join(root, "sdk/gui") || resolved.startsWith(join(root, "sdk/gui") + "/");
-    if (inJs || (inGui && !rel.endsWith(".test.ts") && kind === "runtime")) {
-      const { line } = src.getLineAndCharacterOfPosition(node.getStart());
-      findings.push(
-        `${rel}:${line + 1}: imports ${spec} (resolves into ${inJs ? "js/**" : "sdk/gui/**"})`,
+    /** @param {ts.Node} node @param {string} spec */
+    const check = (node, spec, kind = "runtime") => {
+      // Relative specifiers resolve against the importing file; root-relative
+      // ones ("/js/…", "/sdk/…") resolve against the repo root (the served
+      // tree's root). Bare specifiers are node built-ins or devDeps, which
+      // don't ship (tsconfig path aliases would also land here unresolved —
+      // the project defines none).
+      let resolved;
+      if (spec.startsWith(".")) resolved = resolve(dirname(file), spec);
+      else if (spec.startsWith("/")) resolved = join(root, spec);
+      else return;
+      // Program code above the platform: the apps and the shell.
+      const inJs = ["js", "apps", "shell"].some(
+        (d) => resolved === join(root, d) || resolved.startsWith(join(root, d) + "/"),
       );
-    }
-  };
+      const inGui =
+        resolved === join(root, "sdk/gui") || resolved.startsWith(join(root, "sdk/gui") + "/");
+      if (inJs || (inGui && !rel.endsWith(".test.ts") && kind === "runtime")) {
+        const { line } = src.getLineAndCharacterOfPosition(node.getStart());
+        findings.push(
+          `${rel}:${line + 1}: imports ${spec} (resolves into ${inJs ? "js/**" : "sdk/gui/**"})`,
+        );
+      }
+    };
 
-  const visit = (node) => {
-    if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-      node.moduleSpecifier &&
-      ts.isStringLiteral(node.moduleSpecifier)
-    ) {
-      const typeOnly = ts.isImportDeclaration(node)
-        ? node.importClause?.isTypeOnly === true ||
-          (!node.importClause?.name &&
-            node.importClause?.namedBindings &&
-            ts.isNamedImports(node.importClause.namedBindings) &&
-            node.importClause.namedBindings.elements.length > 0 &&
-            node.importClause.namedBindings.elements.every((element) => element.isTypeOnly))
-        : node.isTypeOnly === true ||
-          (node.exportClause &&
-            ts.isNamedExports(node.exportClause) &&
-            node.exportClause.elements.length > 0 &&
-            node.exportClause.elements.every((element) => element.isTypeOnly));
-      check(node, node.moduleSpecifier.text, typeOnly ? "type" : "runtime");
-    }
-    if (
-      ts.isImportEqualsDeclaration(node) &&
-      ts.isExternalModuleReference(node.moduleReference) &&
-      ts.isStringLiteralLike(node.moduleReference.expression)
-    ) {
-      check(node, node.moduleReference.expression.text, node.isTypeOnly ? "type" : "runtime");
-    }
-    if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.arguments.length &&
-      ts.isStringLiteralLike(node.arguments[0])
-    ) {
-      check(node, node.arguments[0].text, "runtime");
-    }
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === "require" &&
-      node.arguments.length &&
-      ts.isStringLiteralLike(node.arguments[0])
-    ) {
-      check(node, node.arguments[0].text, "runtime");
-    }
-    // `import("…")` in a TYPE position (import type via typeof import(...)).
-    if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
-      const lit = node.argument.literal;
-      if (ts.isStringLiteral(lit)) check(node, lit.text, "type");
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(src);
+    const visit = (node) => {
+      if (
+        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      ) {
+        const typeOnly = ts.isImportDeclaration(node)
+          ? node.importClause?.isTypeOnly === true ||
+            (!node.importClause?.name &&
+              node.importClause?.namedBindings &&
+              ts.isNamedImports(node.importClause.namedBindings) &&
+              node.importClause.namedBindings.elements.length > 0 &&
+              node.importClause.namedBindings.elements.every((element) => element.isTypeOnly))
+          : node.isTypeOnly === true ||
+            (node.exportClause &&
+              ts.isNamedExports(node.exportClause) &&
+              node.exportClause.elements.length > 0 &&
+              node.exportClause.elements.every((element) => element.isTypeOnly));
+        check(node, node.moduleSpecifier.text, typeOnly ? "type" : "runtime");
+      }
+      if (
+        ts.isImportEqualsDeclaration(node) &&
+        ts.isExternalModuleReference(node.moduleReference) &&
+        ts.isStringLiteralLike(node.moduleReference.expression)
+      ) {
+        check(node, node.moduleReference.expression.text, node.isTypeOnly ? "type" : "runtime");
+      }
+      if (
+        ts.isCallExpression(node) &&
+        node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+        node.arguments.length &&
+        ts.isStringLiteralLike(node.arguments[0])
+      ) {
+        check(node, node.arguments[0].text, "runtime");
+      }
+      if (
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "require" &&
+        node.arguments.length &&
+        ts.isStringLiteralLike(node.arguments[0])
+      ) {
+        check(node, node.arguments[0].text, "runtime");
+      }
+      // `import("…")` in a TYPE position (import type via typeof import(...)).
+      if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+        const lit = node.argument.literal;
+        if (ts.isStringLiteral(lit)) check(node, lit.text, "type");
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(src);
+  }
+
+  if (findings.length) {
+    error(
+      "✗ platform-imports gate: sdk/platform has upward imports into js/** or runtime sdk/gui/** (#627/#950).\n",
+    );
+    for (const f of findings) error("  " + f);
+    error(
+      `\n${findings.length} upward import(s). Platform is the bottom layer — hoist the ` +
+        "shared leaf module down into sdk/ (e.g. sdk/platform/vendors/term/), or invert " +
+        "the dependency behind a platform-declared interface. Explicit erased type-only " +
+        "dependencies into sdk/gui are allowed; dependencies into js always fail.",
+    );
+    return 1;
+  }
+  log(
+    `✓ platform-imports gate: ${files.length} sdk/platform files have no js/** or runtime sdk/gui/** imports.`,
+  );
+
+  return 0;
 }
 
-if (findings.length) {
-  console.error(
-    "✗ platform-imports gate: sdk/platform has upward imports into js/** or runtime sdk/gui/** (#627/#950).\n",
-  );
-  for (const f of findings) console.error("  " + f);
-  console.error(
-    `\n${findings.length} upward import(s). Platform is the bottom layer — hoist the ` +
-      "shared leaf module down into sdk/ (e.g. sdk/platform/vendors/term/), or invert " +
-      "the dependency behind a platform-declared interface. Explicit erased type-only " +
-      "dependencies into sdk/gui are allowed; dependencies into js always fail.",
-  );
-  process.exit(1);
-}
-console.log(
-  `✓ platform-imports gate: ${files.length} sdk/platform files have no js/** or runtime sdk/gui/** imports.`,
-);
+// Run as a CLI (bun scripts/check-platform-imports.mjs), importable as a function from tests.
+// `import.meta.main` is bun/node-24+ only; the argv comparison keeps the gate
+// from silently exiting 0 on an older runtime.
+const invokedDirectly =
+  import.meta.main ??
+  (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1]));
+if (invokedDirectly) process.exitCode = runPlatformImportsGate(process.cwd());

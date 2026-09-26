@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // index.ts — the Terminal app lifecycle + orchestration. DOM-free (the no-DOM
 // gate): every yore-window handle it touches is an opaque value. Each Start/dock
 // launch opens a FRESH window (its own tab set) — like Filer's new-folder-per-
@@ -7,7 +7,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // new-tab / defaults menus, the multi-tab close prompt, per-window teardown
 // (SIGHUP the shells + dispose renderers on close), and the published
 // openWith() intent the Linux app calls. All the DOM/renderer/session work is
-// in the typed driver (terminal-window.ts) behind the view's panes host; the
+// in the typed driver (terminal-window.ts) behind the view's tab well; the
 // reactive tab metadata is in store.ts; the window widgets are in view.ts.
 
 import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
@@ -69,7 +69,7 @@ export function create() {
                   // Always a chooser — never dial a discovered peer implicitly.
                   void (async () => {
                     const { pickRemoteServer } = await import("./remote-picker.ts");
-                    const peer = await pickRemoteServer();
+                    const peer = await pickRemoteServer(win);
                     if (peer) await driver.newTab({ shell: "remote", peer });
                   })();
                   return;
@@ -125,13 +125,12 @@ export function create() {
       (window) => {
         store = createTerminalStore(`w${++windowSeq}`);
         const view = buildTerminalView(window, store, {
-          onActivate: (id) => driver.activate(id),
           onCloseTab: (id) => driver.closeTab(id),
           onAdoptTab: (srcId, targetId, after) => adoptTab(driver, srcId, targetId, after),
           onNewTab: openNewTabMenu,
           onNewTabDefaults: openDefaultsMenu,
         });
-        driver = createTerminalDriver(view.panesHost, store, { onEmpty: () => closeWindow(win) });
+        driver = createTerminalDriver(view.tabs, store, { onEmpty: () => closeWindow(win) });
         return { driver, store };
       },
     );
@@ -147,6 +146,7 @@ export function create() {
       if (n <= 1) return true;
       return Boolean(
         await confirmDialog(`Close this terminal? ${n} tabs will be closed.`, {
+          parent: win,
           title: "Close Terminal",
           okLabel: "Close",
         }),

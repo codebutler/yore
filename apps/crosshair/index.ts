@@ -10,8 +10,7 @@
 // target before its FLIP morph kicks off.
 
 import { CELL, getResizingWindow } from "../../sdk/system/windows/internal/state.ts";
-import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper/internal/canvas-grid.ts";
-import { getObstacleRects } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
+import { registerLayer, type GridDrawState, getObstacleRects } from "../../sdk/system/wallpaper.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import { TOPIC_BEFORE_MINIMIZE } from "../../sdk/system/windows.ts";

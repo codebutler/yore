@@ -4,8 +4,8 @@
 // (toolkitApp without `singleton` mounts a new yore-window per show()).
 // Scripting verbs act on the frontmost window via `active()`.
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { ensureNetworkForBrowse } from "../../sdk/system/web.ts";
 import { buildSurfView, type SurfView } from "./view.ts";

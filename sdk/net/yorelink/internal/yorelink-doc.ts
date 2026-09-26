@@ -30,8 +30,12 @@
 import { Y, awarenessProtocol } from "../../../../vendor/yjs/yjs.mjs";
 import { joinSession } from "../../yorelink.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../invite.ts";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../../system/identity.ts";
+import {
+  current as currentIdentity,
+  loadOrCreate as loadIdentity,
+} from "../../../system/identity/internal/keys.ts";
 import { networkState } from "../../../system/yorenet.ts";
+import { cursorColorForPubkey } from "../../../system/appearance/internal/cursor-colors.ts";
 import type { WindowHandle } from "../../../platform/window.ts";
 
 interface DocBinding {
@@ -102,10 +106,13 @@ export function createYoreLink<TEntry extends object>({
 
   function setLocalAwarenessUser(awareness: awarenessProtocol.Awareness) {
     const id = currentIdentity();
+    const pubkey = id?.signingPubkey || "anon";
     awareness.setLocalState({
       user: {
-        pubkey: id?.signingPubkey || "anon",
+        pubkey,
         name: id?.screenName || "Anonymous",
+        // y-codemirror paints remote carets in the user's colour (as Text).
+        color: cursorColorForPubkey(pubkey),
       },
     });
   }

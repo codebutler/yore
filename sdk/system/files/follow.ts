@@ -37,7 +37,7 @@ export interface FollowCallbacks {
 }
 
 export function followById(
-  vfs: Pick<AppVfs, "subscribe" | "statById">,
+  vfs: Pick<AppVfs, "watch" | "statById">,
   id: string | null | undefined,
   { onPath, onGone, onChange }: FollowCallbacks = {},
 ) {
@@ -69,11 +69,11 @@ export function followById(
     const entry = await vfs.statById(id).catch(() => null);
     if (isCurrent(receipt)) onChange(entry);
   };
-  const unsubscribe = vfs.subscribe("/", handler as Parameters<typeof vfs.subscribe>[1]);
+  const unsubscribe = vfs.watch("/", handler as Parameters<typeof vfs.watch>[1]);
   return () => {
     if (!active) return;
     active = false;
     latestDelivery = null;
-    unsubscribe();
+    unsubscribe.cancel();
   };
 }

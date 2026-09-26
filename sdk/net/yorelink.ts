@@ -25,7 +25,10 @@ import {
 } from "../../vendor/yjs/yjs.mjs";
 import { ensureOnline, getTrystero, networkState } from "../system/yorenet.ts";
 import { installPresenceProtocol } from "../system/presence/internal/protocol.ts";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "../system/identity.ts";
+import {
+  current as currentIdentity,
+  loadOrCreate as loadIdentity,
+} from "../system/identity/internal/keys.ts";
 import { signRoomNonce, verifyRoomNonce, randomNonce } from "./yorelink/invite.ts";
 
 // Connection state surfaced to the app via onStatusChange:
@@ -48,7 +51,7 @@ const CONNECT_TIMEOUT_MS = 8000;
  *   ydoc: Y.Doc,
  *   awareness: awarenessProtocol.Awareness,
  *   hooks?: {
- *     onStatusChange?: (s: { state: string, memberCount: number, role: string, hostName: string, hostDocName: string, participants: Array<{ name: string, role: string, isSelf: boolean }> }) => void,
+ *     onStatusChange?: (s: { state: string, memberCount: number, role: string, hostName: string, hostDocName: string, participants: Array<{ name: string, role: string, isSelf: boolean, pubkey?: string }> }) => void,
  *     onTeardown?: () => void,
  *   },
  * }} opts
@@ -69,7 +72,7 @@ export async function joinSession(opts: {
       role: string;
       hostName: string;
       hostDocName: string;
-      participants: Array<{ name: string; role: string; isSelf: boolean }>;
+      participants: Array<{ name: string; role: string; isSelf: boolean; pubkey?: string }>;
     }) => void;
     onTeardown?: () => void;
   };
@@ -124,13 +127,20 @@ export async function joinSession(opts: {
   // remote member de-duped by pubkey (a peer in two tabs = one person).
   const participants = () => {
     const id = currentIdentity();
-    const list = [{ name: id?.screenName || "You", role, isSelf: true }];
+    const list: Array<{ name: string; role: string; isSelf: boolean; pubkey?: string }> = [
+      { name: id?.screenName || "You", role, isSelf: true, pubkey: id?.signingPubkey },
+    ];
     const seen = new Set();
     if (id?.signingPubkey) seen.add(id.signingPubkey);
     for (const m of members.values()) {
       if (m.pubkey && seen.has(m.pubkey)) continue;
       if (m.pubkey) seen.add(m.pubkey);
-      list.push({ name: m.screenName || "Anonymous", role: m.role || "peer", isSelf: false });
+      list.push({
+        name: m.screenName || "Anonymous",
+        role: m.role || "peer",
+        isSelf: false,
+        pubkey: m.pubkey || undefined,
+      });
     }
     return list;
   };

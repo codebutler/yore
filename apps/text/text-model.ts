@@ -10,6 +10,9 @@ import type { CodeEditorLanguage } from "../../sdk/platform/renderer/types.ts";
 // adapts to window resizes. Shared across all preview windows (the SplitView
 // ratio persistKey).
 export const SPLIT_KEY = "yore.text.previewSplit";
+/** Word Wrap (the titlebar menu's check row): one setting for every Text
+ *  window, off until the user turns it on — Notepad's default. */
+export const WORD_WRAP_KEY = "yore.text.wordWrap";
 export const SPLIT_MIN = 0.2;
 export const SPLIT_MAX = 0.8;
 export const SPLIT_DEFAULT = 0.5;
@@ -39,10 +42,14 @@ export function previewKindForPath(path: string | null | undefined): PreviewKind
 
 // Editor language (CodeEditor's `language`) keyed off the file extension —
 // mirrors previewKindForPath so the editor highlights what the preview pane
-// renders. null = plain text.
+// renders, plus the code files Text opens without a preview (.json, .wren).
+// null = plain text.
 export function languageForPath(path: string | null | undefined): CodeEditorLanguage {
   const kind = previewKindForPath(path);
-  return kind === "md" ? "markdown" : kind === "html" ? "html" : null;
+  if (kind === "md") return "markdown";
+  if (kind === "html") return "html";
+  const ext = /\.([a-z0-9]+)$/i.exec(path ?? "")?.[1]?.toLowerCase();
+  return ext === "json" ? "json" : ext === "wren" ? "wren" : null;
 }
 
 // Render the editor's text into the sandboxed preview iframe's srcdoc. Both

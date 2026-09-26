@@ -42,7 +42,9 @@ try {
   const snap = win.getByRole("checkbox", { name: "Snap windows to grid", exact: true });
   await snap.click();
   await page.waitForFunction(() =>
-    import("/sdk/system/windows/internal/window-snap-prefs.ts").then((prefs) => prefs.snapEnabled() === false),
+    import("/sdk/system/windows/internal/window-snap-prefs.ts").then(
+      (prefs) => prefs.snapEnabled() === false,
+    ),
   );
 
   await win.locator(".yore-close").click();

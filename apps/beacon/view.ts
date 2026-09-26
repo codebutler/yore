@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Beacon view (sdk/gui toolkit, DOM-free) — a feed reader with two backends.
 // P2P feeds: a "feed" is a peer's pubkey; subscribing means following that
 // pubkey, posts are signed events broadcast to online followers and
@@ -14,7 +14,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // render in sandboxed iframes because they come from untrusted peers.
 //
 // The feed filtering/counting/discovery/backfill data model lives in
-// js/beacon/feed-store.js (issue #438 W3 "views are UI-only" cleanup) — this
+// apps/beacon/service/feed-store.ts (issue #438 W3 "views are UI-only" cleanup) — this
 // file keeps only the mutable `knownEvents`/`backfilled` state (tightly
 // wired to the network callbacks + dataTick bump) and thin wrappers that
 // hand that state to the pure feed-store functions.
@@ -52,7 +52,7 @@ import {
   transparentColor as transparent,
   type ContextPressSample,
 } from "../../sdk/gui/toolkit.ts";
-import { signal, computed, effect, untrack } from "../../sdk/gui/reactive.ts";
+import { signal, computed, effect, untrack } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
@@ -60,14 +60,14 @@ import {
   stop as netStop,
   post as netPost,
   backfillFrom as netBackfillFrom,
-} from "../../js/beacon/net.ts";
+} from "./service/net.ts";
 import {
   getSubs,
   subscribe as doSubscribe,
   unsubscribe as doUnsubscribe,
   TOPIC_SUBS_CHANGED,
   type Subscription,
-} from "../../js/beacon/subs.ts";
+} from "./service/subs.ts";
 import {
   getSeen,
   getReadIds,
@@ -78,7 +78,7 @@ import {
   markUnread as storeMarkUnread,
   markManyRead,
   deleteMyEvent,
-} from "../../js/beacon/store.ts";
+} from "./service/store.ts";
 import {
   parseFollowTarget as parseFollowTargetPure,
   eventsForFeed as eventsForFeedPure,
@@ -89,17 +89,17 @@ import {
   refreshAll as refreshAllPure,
   searchEvents,
   isPeerFeedId,
-} from "../../js/beacon/feed-store.ts";
-import { fetchRssFeed, looksLikeFeedUrl } from "../../js/beacon/rss.ts";
-import { promptDialog, alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
+} from "./service/feed-store.ts";
+import { fetchRssFeed, looksLikeFeedUrl } from "./service/rss.ts";
+import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
 import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../sdk/lib/markdown.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
-import { current } from "../../sdk/system/identity.ts";
+import { currentIdentity as current } from "../../sdk/system/identity.ts";
 import { now } from "../../sdk/std/time.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
 import { toExternalLink } from "../../sdk/system/urls.ts";
-import * as tray from "../../shell/taskbar/tray.ts";
+import * as tray from "../../sdk/system/tray.ts";
 
 const TRAY_ID = "beacon";
 
@@ -117,7 +117,7 @@ const TRAY_ID = "beacon";
 // inherit the sandbox flags and cannot re-enable scripting.
 const ARTICLE_SANDBOX = "allow-same-origin";
 
-import type { BeaconEvent } from "../../js/beacon/feed-store.ts";
+import type { BeaconEvent } from "./service/feed-store.ts";
 interface RosterPeer {
   pubkey: string;
   screenName?: string;
@@ -130,7 +130,7 @@ export interface BeaconView {
 }
 
 // Re-exported for API compatibility — the implementation moved to
-// js/beacon/feed-store.js.
+// apps/beacon/service/feed-store.ts.
 export function parseFollowTarget(raw: string | null | undefined): string | null {
   return parseFollowTargetPure(raw ?? "");
 }
@@ -139,6 +139,8 @@ function beaconView(
   cx: ViewCx,
   hooks: { requestShow(): void },
 ): { root: Window; openUrl(url: string): Promise<void>; refreshTray(): void; cleanup(): void } {
+  // Every dialog Beacon raises is about this window's own feed/post — sheets,
+  // not desktop-wide modals.
   const knownEvents = new Map<string, BeaconEvent>();
   const backfilled = new Set<string>();
 
@@ -165,12 +167,12 @@ function beaconView(
   // ---- identity / naming helpers ------------------------------------
   function myPubkey(): string | null {
     const c = current();
-    return c ? c.signingPubkey : null;
+    return c ? c.pubkey : null;
   }
   const shortPubkey = (pk: string) => (pk ? pk.slice(0, 8) : "????????");
   function nameForAuthor(feedId: string): string {
     const me = current();
-    if (me && me.signingPubkey === feedId) return me.screenName || "You";
+    if (me && me.pubkey === feedId) return me.screenName || "You";
     const r = rosterRef.find((x) => x.pubkey === feedId);
     if (r && r.screenName) return r.screenName;
     const s = subs.find((x) => x.id === feedId);
@@ -179,7 +181,7 @@ function beaconView(
     return isPeerFeedId(feedId) ? shortPubkey(feedId) : feedId;
   }
   function relTime(ts: number): string {
-    const secs = Math.max(0, Math.round((now().getTime() - ts) / 1000));
+    const secs = Math.max(0, Math.round((now() - ts) / 1000));
     if (secs < 60) return `${secs}s`;
     if (secs < 3600) return `${Math.floor(secs / 60)}m`;
     if (secs < 86400) return `${Math.floor(secs / 3600)}h`;
@@ -276,9 +278,13 @@ function beaconView(
     const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
     try {
       await nav.clipboard!.writeText(link);
-      alertDialog("A link to this post has been copied to the clipboard.", { title: "Copy Link" });
+      alertDialog("A link to this post has been copied to the clipboard.", {
+        parent: cx.window,
+        title: "Copy Link",
+      });
     } catch {
       await promptDialog("Copy this link to share the post:", {
+        parent: cx.window,
         title: "Copy Link",
         defaultValue: link,
       });
@@ -288,7 +294,7 @@ function beaconView(
   async function deletePost(ev: BeaconEvent): Promise<void> {
     const ok = await confirmDialog(
       "Delete this post? It's removed from your device, but peers who already received it keep their copy.",
-      { title: "Delete Post", okLabel: "Delete" },
+      { parent: cx.window, title: "Delete Post", okLabel: "Delete" },
     );
     if (!ok) return;
     await deleteMyEvent(ev.id);
@@ -423,6 +429,7 @@ function beaconView(
 
   async function promptFollow(): Promise<void> {
     const raw = await promptDialog("Paste a feed's pubkey, a Beacon follow link, or an RSS URL:", {
+      parent: cx.window,
       title: "Follow Feed",
       okLabel: "Follow",
     });
@@ -436,12 +443,13 @@ function beaconView(
     const pubkey = parseFollowTarget(raw);
     if (!pubkey) {
       alertDialog("That doesn't look like a feed pubkey, follow link, or RSS URL.", {
+        parent: cx.window,
         title: "Follow Feed",
       });
       return;
     }
     if (pubkey === myPubkey()) {
-      alertDialog("That's your own feed.", { title: "Follow Feed" });
+      alertDialog("That's your own feed.", { parent: cx.window, title: "Follow Feed" });
       return;
     }
     await subscribeTo(pubkey);
@@ -454,9 +462,13 @@ function beaconView(
     const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
     try {
       await nav.clipboard!.writeText(link);
-      alertDialog("A link to your feed has been copied to the clipboard.", { title: "Share Feed" });
+      alertDialog("A link to your feed has been copied to the clipboard.", {
+        parent: cx.window,
+        title: "Share Feed",
+      });
     } catch {
       await promptDialog("Copy this link to share your feed:", {
+        parent: cx.window,
         title: "Share Feed",
         defaultValue: link,
       });
@@ -537,6 +549,7 @@ function beaconView(
           label: "Unsubscribe",
           action: async () => {
             const ok = await confirmDialog(`Unsubscribe from “${nameForAuthor(value)}”?`, {
+              parent: cx.window,
               title: "Unsubscribe",
             });
             if (!ok) return;
@@ -572,7 +585,7 @@ function beaconView(
     const name = new Span().clip().ellipsis().nowrap();
     if (f.online) {
       name.child(
-        new Dot(6).inlineFlex().mR(5).vAlign("middle").bg(accent(1)).tooltip("online now"),
+        new Dot(6).inlineFlex().mR(5).lineAlign("middle").bg(accent(1)).tooltip("online now"),
       );
     }
     name.child(new Span(nameForAuthor(f.pubkey)));
@@ -983,26 +996,20 @@ function beaconView(
 
   // ---- assembly ---------------------------------------------------------
   // Two nested SplitViews (rail outer, list inner) replace the classic's
-  // fixed 3-column grid ("180px 240px 1fr"). Each pane's default width is
-  // 1px less than its old grid-track width — the SplitView's 1px divider
-  // makes up the difference, so the list|reader boundary lands at the same
-  // x as before; the divider replaces each border-right, not adds to it.
-  const listSlot = list.flexNone().w(239).minW(0);
-  const listSplit = new SplitView(listSlot, reader, {
+  // fixed 3-column grid ("180px 240px 1fr"); `slotPx` is each old grid track,
+  // divider included.
+  const listSplit = new SplitView(list, reader, {
     persistKey: "beacon.list.w",
+    slotPx: 240,
     min: 180,
     max: 520,
-  })
-    .grow()
-    .minH(0);
-  const railSlot = sidebar.flexNone().w(179).minW(0);
-  const mainSplit = new SplitView(railSlot, listSplit, {
+  });
+  const mainSplit = new SplitView(sidebar, listSplit, {
     persistKey: "beacon.sidebar.w",
+    slotPx: 180,
     min: 140,
     max: 340,
-  })
-    .grow()
-    .minH(0);
+  });
 
   const root = cx.window;
   root.fill();

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { signal } from "../../sdk/gui/reactive.ts";
+import { signal } from "../../sdk/std/signal.ts";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
 import { Window } from "../../sdk/gui/toolkit.ts";
@@ -39,11 +39,8 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
     buddiesVersion: signal(0),
     identityVersion: signal(0),
     selfStatus: signal("available"),
-    me: () => ({
-      signingPubkey: "self-key",
-      screenName: "Gordon",
-      prefs: { shareActivity: false },
-    }),
+    me: () => ({ pubkey: "self-key", screenName: "Gordon", profile: "" }),
+    shareActivity: () => false,
     identiconUri: async (pubkey: string) => `data:image/svg+xml,${pubkey}`,
     isBuddy: (pubkey: string) => pubkey !== "alyx-key",
     warnLevelFor: async (pubkey: string) => (pubkey === "alyx-key" ? 20 : 0),
@@ -73,7 +70,6 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
       onOpenIm: call("im"),
       onOpenRoom: call("room"),
       onOpenJoinChat: call("join"),
-      onOpenPrefs: call("prefs"),
       onOpenGetInfo: call("info"),
       onWarn: call("warn"),
       onAddBuddy: call("add"),
@@ -109,10 +105,10 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
   const status = nodes.find((node) => node.state.paint.recipe === "select");
   renderer.emit({ type: "change", id: status!.id, value: "away", checked: null });
   const join = nodes.find((node) => node.state.content.tooltip === "Join a Chat");
-  const prefs = nodes.find((node) => node.state.content.tooltip === "Preferences");
   renderer.emit(press(join!.id));
-  renderer.emit(press(prefs!.id));
-  expect(calls).toEqual(["im:alyx-key", "away:", "join:", "prefs:"]);
+  expect(calls).toEqual(["im:alyx-key", "away:", "join:"]);
+  // Preferences moved to the titlebar menu (the toolbar rule).
+  expect(nodes.some((node) => node.state.content.tooltip === "Preferences")).toBe(false);
 
   view.dispose();
   view.dispose();

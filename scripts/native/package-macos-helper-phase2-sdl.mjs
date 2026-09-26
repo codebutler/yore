@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
+import { CORE_FONT_FACES } from "../../sdk/platform/font-assets.ts";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import {
@@ -137,7 +138,10 @@ const canvasKitManifest = JSON.parse(
 assert.equal(canvasKitManifest.version, "0.42.0");
 for (const name of ["canvaskit.wasm", "manifest.json", "LICENSE"])
   await copyFile(resolve(repository, "vendor/canvaskit", name), resolve(canvasKit, name));
-const fontPaths = ["gf-22.woff2", "gf-02.woff2", "NotoSansSymbols-Regular.ttf"];
+const fontPaths = Object.values(CORE_FONT_FACES).map(({ path }) => {
+  assert.match(path, /^fonts\/[^/]+$/, "Core font must be a bundled font asset");
+  return path.slice("fonts/".length);
+});
 for (const name of fontPaths)
   await copyFile(resolve(repository, "fonts", name), resolve(assetFonts, name));
 await copyFile(
@@ -292,7 +296,9 @@ const evidence = {
               resolve(repository, "scripts/native/native-desktop-input-acceptance.ts"),
             ),
           ),
-          appCatalogSourceSha256: sha256(await readFile(resolve(repository, "sdk", "system", "apps", "internal", "app-catalog.ts"))),
+          appCatalogSourceSha256: sha256(
+            await readFile(resolve(repository, "shell", "app-table.ts")),
+          ),
         }
       : {}),
     canvasKitGlueSha256,

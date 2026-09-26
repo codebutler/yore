@@ -97,33 +97,24 @@ function createProcessVfs(scope: AppProcessScope, source: AppVfs): AppVfs {
       );
     };
   }
-  const processSubscribe: AppVfs["subscribe"] = (path, listener) => {
+  const processWatch: AppVfs["watch"] = (path, listener, options) => {
     assertCurrent();
-    let active = true;
-    const unsubscribe = source.subscribe(path, (event) => {
-      if (!active || !scope.current()) return;
-      listener(event);
-    });
-    const retire = () => {
-      if (!active) return;
-      active = false;
-      unsubscribe();
-    };
-    let releaseOwnership: () => void;
+    const watch = source.watch(
+      path,
+      (event) => {
+        if (scope.current()) listener(event);
+      },
+      options,
+    );
     try {
-      releaseOwnership = scope.own(retire);
+      scope.own(() => watch.cancel());
     } catch (error) {
-      retire();
+      watch.cancel();
       throw error;
     }
-    return () => {
-      if (!active) return false;
-      active = false;
-      releaseOwnership();
-      return unsubscribe();
-    };
+    return watch;
   };
-  projected.subscribe = processSubscribe as (...args: unknown[]) => unknown;
+  projected.watch = processWatch as (...args: unknown[]) => unknown;
   return Object.freeze(projected) as AppVfs;
 }
 

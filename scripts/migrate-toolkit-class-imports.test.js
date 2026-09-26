@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { resolve } from "node:path";
 import {
   migrateSource,
@@ -8,6 +8,32 @@ import {
   parseArgs,
   routeLegacyWidgetImportsSource,
 } from "./migrate-toolkit-class-imports.mjs";
+
+// Most cases here build a real TypeScript program. The widget-internals ones
+// read all ~180 sdk/gui sources into it, so they cost seconds, not
+// milliseconds, and bun's 5 s default timed them out on a busy machine
+// (7.7-10 s were seen at load average ~45). This timeout is per-file; it does
+// not leak into other test files. Explicit per-test timeouts below still win.
+//
+// Measured on an M-series laptop. No idle machine was available: the load
+// average was 44-53 throughout, from other agents. "file" is two runs of
+// the whole file. "+4 hogs" adds four `yes` processes on top of that (one run;
+// the before column ran just these cases).
+//
+//   case                                   before sharing     after sharing
+//                                          file / +4 hogs     file / +4 hogs
+//   renames widget internals                3.2-8.2 / 7.7      5.4-5.6 / 6.6
+//   preserves toolkit compatibility aliases 2.4-7.8 / 6.7      2.1-3.2 / 1.3
+//   removes redundant natural type aliases  2.3-5.0 / 8.5      1.5-2.9 / 1.2
+//   rejects reactive helper collisions      5.1-6.9 / 3.4      0.6-1.4 / 0.8
+//   flips core retained imports             0.7-3.3 / 3.0      1.9-3.9 / 4.0
+//
+// "Sharing" is migrateWidgetInternalsSources reusing the parsed sdk/gui trees
+// through the shared document registry. It cut the warm cases to 1-3 s. The
+// first case to build a program still pays the cold parse (5-7 s under
+// load), so the timeout is needed as well: 30 s is about 3.5x the worst case
+// seen before sharing and 4.5x the worst after.
+setDefaultTimeout(30_000);
 
 describe("migrate-toolkit-class-imports", () => {
   test("flips core retained imports and compiler-renames unaliased references", () => {
@@ -572,7 +598,8 @@ describe("migrate-toolkit-class-imports", () => {
       "const REORDER_DRAG_VISUAL = 1;",
     ].join("\n");
     expect(
-      migrateSource("sdk/gui/internal/widgets/fixture.ts", source, { renameWidgetInternals: true }).text,
+      migrateSource("sdk/gui/internal/widgets/fixture.ts", source, { renameWidgetInternals: true })
+        .text,
     ).toBe(
       [
         "export class Widget {}",
@@ -627,7 +654,8 @@ describe("migrate-toolkit-class-imports", () => {
       'const value: RThing = { value: "ok" };',
     ].join("\n");
     expect(
-      migrateSource("sdk/gui/internal/widgets/fixture.ts", source, { renameWidgetInternals: true }).text,
+      migrateSource("sdk/gui/internal/widgets/fixture.ts", source, { renameWidgetInternals: true })
+        .text,
     ).toBe(
       [
         "export interface Thing { value: string; }",
@@ -721,11 +749,19 @@ describe("migrate-toolkit-class-imports", () => {
     expect(results.get(resolve("consumer.mjs")).text).toContain("const { WidgetNode }");
   });
 
+  // The only whole-project case: it builds a TypeScript program over every
+  // tracked source (~2400 files) and asserts the codemod is a no-op. That cost
+  // is inherent to the assertion, so the timeout has to cover it rather than
+  // shrink it. Measured in isolation on an M-series laptop: 15.3-16.5 s before
+  // the redundant pre-parse was removed from migrateKernelTerminologySources
+  // (which is why a 15 s timeout flaked even on an idle machine), 9.6-10.1 s
+  // after. With every core saturated: 30.6 s (timed out) before, 14.9-20.7 s
+  // after. 60 s keeps a loaded laptop or a 2-vCPU CI runner off the timeout.
   test("is idempotent against an already-migrated tracked project", () => {
     const results = migrateKernelTerminologySources();
     const changes = [...results.values()].flatMap((result) => result.changes);
     expect(changes).toHaveLength(0);
-  }, 15_000);
+  }, 60_000);
 
   test("rejects unresolved shapes and collisions", () => {
     expect(() =>

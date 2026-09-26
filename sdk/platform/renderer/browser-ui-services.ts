@@ -2,6 +2,7 @@ import type { UiEnvironmentServices } from "../ui-environment.ts";
 import { ACCENT_IDS, themePalette, type AccentId } from "../theme-palette.ts";
 import { DomUiScheduler } from "./dom-ui-scheduler.ts";
 import type { BrowserKeyboardBinding } from "./browser-keyboard-composition.ts";
+import { openLink } from "../link-opener.ts";
 
 /** Browser service ownership shared by explicit DOM and canvas hosts.
  * Font readiness and key context are supplied by the chosen renderer host. */
@@ -109,6 +110,7 @@ export function createBrowserUiServices(
           }
         },
       },
+      links: { open: (href) => openLink(href) },
       fonts: {
         ready: async (families) => {
           assertLive();

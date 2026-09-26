@@ -14,14 +14,17 @@ import {
   isWritablePath,
   isUserReadOnly,
   isEjectable,
+  stat as vfsStat,
+  type FileIcon,
 } from "../../sdk/system/files.ts";
 import { isHostEntryId } from "../../sdk/system/files/internal/host-mount.ts";
-import { confirmDialog } from "../../sdk/system/dialog.ts";
+import { type DialogParent, confirmDialog } from "../../sdk/system/dialog.ts";
 import { showProperties } from "./properties-window.ts";
-import { creatableFiles } from "../../sdk/system/apps.ts";
+import { appContextItems, creatableFiles } from "../../sdk/system/apps.ts";
+import { dropletIdForEntry } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
 import { candidateAppsFor, openEntryWith } from "../../sdk/system/files/internal/file-opener.ts";
 import { collectFileActions, runFileAction } from "../../sdk/system/files/internal/file-actions.ts";
-import { glyphForEntry, type GlyphSpec } from "../../sdk/system/icons.ts";
+import { fileIconForGlyph, glyphForEntry } from "../../sdk/system/icons.ts";
 import { createFile } from "../../sdk/system/files/internal/file-creator.ts";
 import { openQuickLook } from "./quick-look.ts";
 import { openVersionHistory } from "./version-history.ts";
@@ -49,9 +52,12 @@ export type IconEntry = {
   path: string;
   label?: string;
   name?: string;
-  icon?: GlyphSpec | string | null;
+  icon?: FileIcon | null;
   target?: string;
   writable?: boolean;
+  /** A registry `.app` entry's app id; a record's creator stamp. */
+  appId?: string;
+  creator?: string;
 };
 
 const TRASH_PREFIX = "/Home/Trash/";
@@ -105,7 +111,7 @@ async function makeAlias(entry: IconEntry) {
     // falls back to the registry's type→fileIcon mapping. Same
     // pattern as moveToTrash.
     await vfsMkAlias(targetDir + "/" + name, entry.path, {
-      icon: glyphForEntry(entry),
+      icon: fileIconForGlyph(glyphForEntry(entry)),
     });
   } catch (err) {
     console.error("[icon-menu] makeAlias failed:", err);
@@ -162,6 +168,17 @@ function pinTargetFor(entry: IconEntry) {
   return entry.path;
 }
 
+// The app an icon stands for: an /Apps entry's app, a droplet's own file,
+// or the target of a shortcut to either. Null for documents and folders.
+async function ownAppId(entry: IconEntry): Promise<string | null> {
+  const self =
+    entry.type === "alias" && typeof entry.target === "string"
+      ? ((await vfsStat(entry.target).catch(() => null)) as IconEntry | null)
+      : entry;
+  if (!self) return null;
+  return typeof self.appId === "string" ? self.appId : dropletIdForEntry(self);
+}
+
 // onOpen: callback that opens the entry (caller supplies — usually
 // passes desktop's or Filer's openEntry).
 export async function openIconMenu(
@@ -171,9 +188,13 @@ export async function openIconMenu(
   {
     onOpen,
     onRename,
+    parent = null,
   }: {
     onOpen?: (entry?: unknown) => void;
     onRename?: (onCommit: (next: string) => void | Promise<void>) => void;
+    /** The window this menu was opened in (a Filer folder). Its dialogs sheet
+     *  onto that window; the desktop passes nothing and keeps screen modals. */
+    parent?: DialogParent;
   } = {},
 ) {
   // Host-mount entries are plain host files/folders — writable whatever
@@ -224,7 +245,7 @@ export async function openIconMenu(
         items: candidates.map((c) => ({
           label: c.isDefault ? `${c.label} (default)` : c.label,
           icon: c.icon ? new Icon(c.icon.slice(3)) : undefined,
-          action: () => openEntryWith(c.id, entry),
+          action: () => openEntryWith(c.id, entry, parent),
         })),
       }
     : null;
@@ -269,6 +290,11 @@ export async function openIconMenu(
         }
       : null;
 
+  // The app's own right-click verbs (manifest `contextItems`, e.g. a made
+  // app's "Open in Wrench") — on the app's /Apps entry, on a droplet's file
+  // (a script or made app IS its app), and on a shortcut to either.
+  const appItems = inTrash ? [] : appContextItems(await ownAppId(entry));
+
   // "Eject" — mounted removable volumes. The volume root folder is the
   // ejectable thing; entries inside it are not. The mounter catalog
   // routes to whichever mount service owns the volume.
@@ -286,6 +312,11 @@ export async function openIconMenu(
   const items = [
     { label: "Open", action: () => onOpen?.(entry) },
     ...(runItem ? [runItem] : []),
+    ...appItems.map((item) => ({
+      label: item.label,
+      ...(item.icon ? { icon: new Icon(item.icon) } : {}),
+      action: () => void item.action(),
+    })),
     ...(ejectItem ? [ejectItem] : []),
     ...(openWithItem ? [openWithItem] : []),
     ...actionItems,
@@ -312,7 +343,7 @@ export async function openIconMenu(
               const name = entry.label || entry.name || "this item";
               const ok = await confirmDialog(
                 `Delete “${name}” from the host folder? This deletes the real file and can’t be undone.`,
-                { title: "Delete", okLabel: "Delete" },
+                { parent, title: "Delete", okLabel: "Delete" },
               );
               if (!ok) return;
               try {
@@ -329,7 +360,7 @@ export async function openIconMenu(
       ? [
           {
             label: "Version History",
-            action: () => openVersionHistory({ ...entry, id: entry.id || entry.path }),
+            action: () => openVersionHistory({ ...entry, id: entry.id || entry.path }, parent),
           },
         ]
       : []),

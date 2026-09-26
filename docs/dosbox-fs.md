@@ -12,7 +12,7 @@ The persistent C: drive is an in-memory (MEMFS) copy of `/Home/Library/DOS`,
 kept live-synchronized in **both** directions:
 
 - **Boot:** the folder is read recursively and seeded onto C: before DOS
-  starts (`loadFolder` in `apps/dosbox/index.js`).
+  starts (`loadFolder` in `apps/dosbox/index.ts`).
 - **Outbound (DOS → VFS):** the emscripten `FS.trackingDelegate` reports every
   write/delete/rename; changes are coalesced and flushed to the VFS on a
   600 ms debounce, plus a final capture-and-flush on reboot/quit.
@@ -82,7 +82,7 @@ build the real driver instead.
 
 ## Pointers
 
-- `apps/dosbox/engine.js` — boot, trackingDelegate, inbound mutation
+- `apps/dosbox/engine.ts` — boot, trackingDelegate, inbound mutation
   helpers (`writeCFile` / `mkdirC` / `removeCPath`, tracking-suppressed).
-- `apps/dosbox/index.js` — seed, outbound flush, inbound subscription
+- `apps/dosbox/index.ts` — seed, outbound flush, inbound subscription
   (`installInboundSync` / `applyInbound`), echo suppression.

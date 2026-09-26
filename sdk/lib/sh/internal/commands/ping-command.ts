@@ -10,7 +10,12 @@
 // DOM-free at module load: the pure argv parser + target resolver are leaf
 // exports (bun-tested); runPing dynamic-imports vnet / net-fs / network.
 
-import { IDENTITY_YORE, isYore6Address, isKeyedLanAddress, toIpv6 } from "../../../../system/vnet/internal/yore6-addr.ts";
+import {
+  IDENTITY_YORE,
+  isYore6Address,
+  isKeyedLanAddress,
+  toIpv6,
+} from "../../../../system/vnet/internal/yore6-addr.ts";
 import { resolveOverlayDestination } from "../../../../system/vnet/internal/overlay/routing.ts";
 import { buildNameIndex, listingPeers } from "../../../../system/neighbors/internal/peer-names.ts";
 import { parseIpv6Text, formatIp } from "../../../../system/vnet/internal/wan/codecs.ts";

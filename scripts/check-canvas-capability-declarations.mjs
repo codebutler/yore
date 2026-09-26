@@ -19,7 +19,8 @@ function walk(directory) {
   }
 }
 
-walk(join(root, "js"));
+walk(join(root, "apps"));
+walk(join(root, "shell"));
 walk(join(root, "sdk"));
 sources.push(join(root, "scripts/e2e/retained-canvas.mjs"));
 
@@ -63,7 +64,7 @@ for (const path of sources.sort()) {
           ? node.arguments[0]
           : null;
     if (
-      file.startsWith("js/") &&
+      file.startsWith("apps/") &&
       file !== "apps/brush/strokes.ts" &&
       moduleSpecifier &&
       ts.isStringLiteralLike(moduleSpecifier) &&

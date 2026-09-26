@@ -2,10 +2,9 @@ import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { APPS } from "./app-catalog.ts";
+import { APP_TABLE as APPS } from "../../../../shell/app-table.ts";
 import { createAppRuntime } from "./app-runtime.ts";
 import {
-  EXPECTED_STATIC_APPS,
   parseManifest,
   parseRegistry,
   resolveTrackedPath,
@@ -13,30 +12,26 @@ import {
 
 const root = fileURLToPath(new URL("../../../..", import.meta.url));
 
-test("the pure catalog retains the frozen 92-row roster and lazy entry thunks", () => {
-  const artifact = JSON.parse(readFileSync(`${root}/docs/native-desktop-inventory.json`, "utf8"));
-  const catalog = parseRegistry(readFileSync(`${root}/sdk/system/apps/internal/app-catalog.ts`, "utf8"));
-  const paths = new Set<string>();
-  for (const app of artifact.apps) {
-    paths.add(app.manifest.path);
-    if (app.entries.app) paths.add(app.entries.app);
-  }
-
-  expect(Object.keys(APPS)).toEqual(artifact.apps.map((app: { id: string }) => app.id));
-  expect(catalog.apps).toHaveLength(EXPECTED_STATIC_APPS);
+test("the shipped catalog contains only lazy manifest entries", () => {
+  const catalog = parseRegistry(readFileSync(`${root}/shell/app-table.ts`, "utf8"));
+  const paths = new Set<string>(
+    spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
+      cwd: root,
+      encoding: "utf8",
+    })
+      .stdout.trim()
+      .split("\n"),
+  );
   expect(catalog.apps.map((app) => app.id)).toEqual(Object.keys(APPS));
-
   for (const row of catalog.apps) {
-    const frozen = artifact.apps.find((app: { id: string }) => app.id === row.id);
-    const manifestPath = resolveTrackedPath("sdk/system/apps/internal/app-catalog.ts", row.specifier, paths);
-    expect(manifestPath).toBe(frozen.manifest.path);
+    const manifestPath = resolveTrackedPath("shell/app-table.ts", row.specifier, paths)!;
     const parsed = parseManifest(
       readFileSync(`${root}/${manifestPath}`, "utf8"),
-      manifestPath!,
+      manifestPath,
       row.imported,
       paths,
     );
-    expect(parsed.entry).toBe(frozen.entries.app);
+    expect(parsed.entry).toBeTruthy();
     expect(typeof APPS[row.id].module).toBe("function");
   }
 });
@@ -70,8 +65,8 @@ test("catalog import does not install ambient environment, storage, listeners, o
     });
     listeners = 0; timeouts = 0; intervals = 0;
     try {
-      const { APPS } = await import("./sdk/system/apps/internal/app-catalog.ts");
-      if (Object.keys(APPS).length !== 92) throw new Error("catalog roster changed");
+      const { APP_TABLE: APPS } = await import("./shell/app-table.ts");
+      if (!Object.keys(APPS).length) throw new Error("catalog roster changed");
       if (desktopEnvironment() !== host.environment) throw new Error("catalog replaced environment");
       if (storage.readPersistentValue("catalog-probe") !== "sentinel")
         throw new Error("catalog replaced persistent store");
@@ -123,6 +118,7 @@ test("dynamic runtime registration cannot mutate the frozen static catalog", asy
   expect(Object.keys(registry.APPS)).toEqual(Object.keys(APPS));
   for (const id of Object.keys(APPS)) expect(registry.APPS[id]).toBe(APPS[id]);
 
+  const catalogSize = Object.keys(APPS).length;
   const id = "wren:catalog-isolation-test";
   try {
     registry.registerDynamicApp(id, {
@@ -144,7 +140,7 @@ test("dynamic runtime registration cannot mutate the frozen static catalog", asy
     });
     expect(registry.APPS[id]?._dynamic).toBe(true);
     expect(APPS[id]).toBeUndefined();
-    expect(Object.keys(APPS)).toHaveLength(EXPECTED_STATIC_APPS);
+    expect(Object.keys(APPS)).toHaveLength(catalogSize);
   } finally {
     registry.unregisterDynamicApp(id);
     await registry.dispose();

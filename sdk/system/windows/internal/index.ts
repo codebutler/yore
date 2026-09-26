@@ -272,9 +272,9 @@ export function bindWindowFrame(
       if (event.intent.type === "collapse") semanticWindow.toggleCollapse();
     }
     if (event.type === "drag-start" && fxEnabled("wobbly"))
-      wobble = windowEffects().wobble(frame, event.gesture.pointer);
+      wobble = windowEffects().wobble(dragCompanions?.(frame) ?? [frame], event.gesture.pointer);
     if (event.type === "resize-start" && fxEnabled("wobbly"))
-      wobble = windowEffects().wobble(frame, null);
+      wobble = windowEffects().wobble([frame], null);
     if (event.type === "drag-end" || event.type === "resize-end") endWobble();
     if (event.type === "geometry-settled") frame.emitGeomSettled();
   });
@@ -367,3 +367,8 @@ registerDesktopPointerBridge(() => {
   desktopWindows.deactivateDesktop();
 });
 setDialogWorkingAreaProvider(workingArea);
+
+let dragCompanions: ((frame: WindowHandle) => readonly WindowHandle[]) | null = null;
+export function registerDragCompanions(fn: (frame: WindowHandle) => readonly WindowHandle[]): void {
+  dragCompanions = fn;
+}

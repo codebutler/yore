@@ -29,17 +29,22 @@ import {
   stat as vfsStat,
   patch as vfsPatch,
   resolveAlias,
-  subscribe as vfsSubscribe,
+  watch as vfsWatch,
   remove as vfsRemove,
   moveToTrash as vfsMoveToTrash,
   emptyTrash,
   isWritablePath,
   isSharedPath,
   isUserReadOnly,
+  type FileIcon,
 } from "../../sdk/system/files.ts";
 import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { isGameActive } from "../../sdk/system/apps.ts";
-import { glyphForEntry, glyphForPath, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
+import {
+  glyphForEntry,
+  glyphForPath,
+  upgradeGlyphSpecWhenDetected,
+} from "../../sdk/system/icons.ts";
 import {
   desktopIconSurface,
   type DesktopIconModel,
@@ -77,7 +82,7 @@ type DesktopEntry = {
   type?: string;
   path: string;
   target?: string;
-  icon?: string;
+  icon?: FileIcon | null;
   label?: string;
   name?: string;
   x?: number | null;
@@ -276,6 +281,7 @@ async function vfsEntryToSpec(entry: DesktopEntry): Promise<IconSpec> {
   };
 }
 
+// Screen modal: About is about the SYSTEM, not any one window.
 function showAboutPC() {
   alertDialog("Yore\n\n© 2026 Eric Butler", { title: "About Yore" });
 }
@@ -391,16 +397,8 @@ async function openQuickLookForIcon(id: string) {
 }
 
 function showBrokenAliasToast(entry: DesktopEntry) {
-  notify(`"${nameOf(entry)}" could not be found.`, {
-    timeout: 5000,
-    actions: [
-      {
-        label: "Remove",
-        onClick: () => {
-          vfsRemove(entry.path).catch(() => {});
-        },
-      },
-    ],
+  notify(`"${nameOf(entry)}" could not be found.`, { timeout: 5000, actions: ["Remove"] }, () => {
+    vfsRemove(entry.path).catch(() => {});
   });
 }
 
@@ -586,8 +584,8 @@ export async function initDesktop() {
     },
     { tier: "global" },
   );
-  vfsSubscribe("/Home/Desktop", rerender);
+  vfsWatch("/Home/Desktop", rerender);
   // Trash glyph + drop-target hit-testing depend on /Home/Trash contents.
-  vfsSubscribe("/Home/Trash", rerender);
+  vfsWatch("/Home/Trash", rerender);
   await restoreWallpaper();
 }

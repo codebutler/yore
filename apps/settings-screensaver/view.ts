@@ -5,7 +5,7 @@
 // Config reads/writes flow through the orchestrator (`getConfig`/`setConfig`/
 // `previewSaver`), which owns persistence — this window is a view onto it.
 
-import { signal, computed } from "../../sdk/gui/reactive.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -24,7 +24,7 @@ import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS, eligibleSaverIds } from "../../sdk/system/apps.ts";
 import { glyphForApp } from "../../sdk/system/icons.ts";
 import { getConfig, setConfig, previewSaver } from "../../sdk/system/screensaver.ts";
-import { saverOptedOut } from "../../sdk/system/environment/internal/boot-flags.ts";
+import { saverOptedOut } from "../../sdk/system/environment.ts";
 
 // The registry/orchestrator are inferred-typed .js modules keyed by dynamic app
 // ids — widen once at the boundary instead of casting at every lookup.

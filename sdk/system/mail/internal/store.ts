@@ -1,4 +1,4 @@
-import { MailEnvelope } from "../../../../apps/mail/mail-model.js";
+import { MailEnvelope } from "./mail-model.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import {
   list as vfsList,
@@ -160,8 +160,7 @@ export async function findInboxMsgIds(): Promise<Set<string>> {
 const SEED_FLAG_KEY = "mail.seeded";
 
 export async function seedDefaultsIfNeeded(identity: {
-  signingPubkey: string;
-  signingPrivateKey?: Uint8Array;
+  pubkey: string;
   screenName: string | null;
 }) {
   try {
@@ -176,7 +175,7 @@ export async function seedDefaultsIfNeeded(identity: {
     msgId: "yore-welcome-" + Date.now(),
     from: undefined,
     fromName: "Yore",
-    to: identity?.signingPubkey || undefined,
+    to: identity?.pubkey || undefined,
     toName: identity?.screenName || "",
     subject: "Welcome to Yore Mail",
     sentAt: Date.now() - 60_000,

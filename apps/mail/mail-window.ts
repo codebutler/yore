@@ -5,7 +5,7 @@
 
 import { getPreviewRenderer } from "../../sdk/system/mail/previews.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
-import { Box, Input, Checkbox, Span } from "../../sdk/gui/toolkit.ts";
+import { Box, Input, Checkbox, Span, type Window } from "../../sdk/gui/toolkit.ts";
 
 // The slice of a mail envelope this driver reads (the full protocol shape
 // lives in sdk/system/mail/internal/protocol.js; payload typing is a separate burn-down).
@@ -48,7 +48,11 @@ export function createMailPreview(host: Box): MailPreview {
 
 // The "Add recipient by pubkey" dialog: a hex field + an optional
 // "save to Address Book as <name>" row. Resolves the entered values or null.
-export async function pubkeyDialog(): Promise<{ hex: string; saveName: string } | null> {
+// `parent` is the mailbox window these forms are raised from, so they open as
+// sheets on it rather than blocking the whole desktop.
+export async function pubkeyDialog(
+  parent: Window | null,
+): Promise<{ hex: string; saveName: string } | null> {
   // Toolkit widgets — the classic `.mail-compose-paste-input` class was
   // never actually styled by any stylesheet (dead CSS; inline cssText did
   // all the work), so the bare widget defaults reproduce exactly what
@@ -77,11 +81,12 @@ export async function pubkeyDialog(): Promise<{ hex: string; saveName: string } 
 
   setTimeout(() => inputWidget.focus(), 0);
   const ok = await customDialog({
+    parent,
     title: "Add recipient by pubkey",
     body,
     okLabel: "Add",
     cancelLabel: "Cancel",
-  });
+  }).result();
   if (!ok) return null;
   const hex = inputWidget.getValue().trim().toLowerCase();
   const saveName = cbWidget.isChecked() ? nameInputWidget.getValue().trim() : "";
@@ -90,7 +95,11 @@ export async function pubkeyDialog(): Promise<{ hex: string; saveName: string } 
 
 // The "Save this sender to the Address Book?" dialog (clicking a preview's From
 // link for an unknown pubkey). Resolves the entered name or null on cancel.
-export async function newCardDialog(prompt: string, defaultName: string): Promise<string | null> {
+export async function newCardDialog(
+  prompt: string,
+  defaultName: string,
+  parent: Window | null,
+): Promise<string | null> {
   const body = new Box();
   body.child(new Box().text(prompt));
   const nameRow = new Box().mT(8);
@@ -102,11 +111,12 @@ export async function newCardDialog(prompt: string, defaultName: string): Promis
   body.child(nameRow);
   setTimeout(() => nameInputWidget.focus(), 0);
   const ok = await customDialog({
+    parent,
     title: "New card",
     body,
     okLabel: "Open Card",
     cancelLabel: "Cancel",
-  });
+  }).result();
   if (!ok) return null;
   return nameInputWidget.getValue().trim();
 }

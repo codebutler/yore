@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
-import { Box } from "../../../gui/toolkit.ts";
+import { Box, Window } from "../../../gui/toolkit.ts";
 import { recordingEnvironment } from "../../../gui/test-environment.ts";
-import type { Window } from "../../../gui/toolkit.ts";
 import type { AppProcessScope } from "../../apps/internal/app-registry-types.ts";
 import {
   createSemanticWindowMounts,
@@ -364,4 +363,35 @@ test("composition disposal during awaited presentation completion skips setup an
     system.dispose();
     host.environment.dispose();
   }
+});
+
+test("a prebuilt window keeps its exact identity and body through presentation", async () => {
+  const host = fixture();
+  const owner = processScope("probe");
+  const body = new Box();
+  const win = new Window().title("Built in code").child(body);
+  try {
+    const mounted = await host.mounts.mountWindow(
+      {
+        app: "probe",
+        title: win.name(),
+        label: win.getTitle(),
+        contentWidth: 320,
+        contentHeight: 180,
+      },
+      owner.scope,
+      win,
+    );
+    expect(mounted).toBe(win);
+    expect(owner.scope.ownsWindow(win)).toBe(true);
+    expect(win.childNodes).toContain(body);
+    expect(win.getTitle()).toBe("Built in code");
+    expect(host.environment.mountedRoots).toBe(1);
+  } finally {
+    host.mounts.dispose();
+    host.system.dispose();
+    host.environment.dispose();
+  }
+  expect(win.lifecycle).toBe("disposed");
+  expect(host.environment.mountedRoots).toBe(0);
 });

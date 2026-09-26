@@ -186,8 +186,9 @@ await page.evaluate(async (screenName) => {
       import("/vendor/noble-secp/noble-secp.mjs"),
       import("/sdk/system/identity.ts"),
       import("/sdk/system/neighbors/identity.ts"),
-      // A baseline revision from before the Weave → Spin rename only has the old path.
-      import("/apps/spin/store.ts").catch(() => import("/js/apps/weave/store.ts")),
+      // (A baseline from before the Weave → Spin rename also predates the tree
+      // reorganization, whose paths every import here now uses.)
+      import("/apps/spin/store.ts"),
       import("/sdk/system/files.ts"),
     ]);
   const nostrPrivKey = new Uint8Array(32).fill(1);
@@ -754,7 +755,7 @@ for (const { id } of apps) {
       .evaluate(async (i) => {
         const [r, tray] = await Promise.all([
           import("/sdk/system/apps.ts"),
-          import("/shell/taskbar/tray.ts"),
+          import("/sdk/system/tray.ts"),
         ]);
         tray.remove(i);
         try {
@@ -864,7 +865,10 @@ const SCENES = [
     name: "sys-file-picker",
     shoot: ".yore-window.yore-file-picker-dialog",
     open: async () => {
-      (await import("/sdk/system/dialog/internal/file-picker.ts")).pickPath({ title: "Choose a file", startPath: "/Home" });
+      (await import("/sdk/system/dialog/internal/file-picker.ts")).pickPath({
+        title: "Choose a file",
+        startPath: "/Home",
+      });
     },
   },
   {
@@ -1091,7 +1095,9 @@ const SCENES = [
       // split out of the fabric (#843). run.sh serves an OLD worktree while
       // running the CURRENT script, so fall back to the pre-split home or every
       // cross-ref baseline of this window silently goes missing.
-      const n = await import("/shell/tray/yorenet.ts").catch(() => import("/sdk/system/yorenet.ts"));
+      const n = await import("/shell/tray/yorenet.ts").catch(
+        () => import("/sdk/system/yorenet.ts"),
+      );
       await n.openNetworkStatus();
       const w = /** @type {any} */ (document.querySelector('.yore-window[app="network"]'));
       if (w) {

@@ -1,29 +1,51 @@
-import { add as addTray, update as updateTray } from "../../shell/taskbar/tray.ts";
-import { setMailUnread } from "../../sdk/system/awareness/internal/awareness-state.ts";
+// Mail tray icon — an attention dot while the Inbox has unread mail. The tray
+// belongs to one app instance: create() makes it and onQuit disposes it, so
+// relaunching after a quit or killApp puts the icon back.
 
-let registered = false;
-let lastCount = 0;
+import {
+  add as addTray,
+  remove as removeTray,
+  update as updateTray,
+} from "../../sdk/system/tray.ts";
+import { setMailUnread } from "../../sdk/system/awareness.ts";
 
-/** @param {{ onClick?: () => void }} [opts] */
-export function ensureTray({ onClick }: { onClick?: () => void } = {}) {
-  if (registered) return;
-  registered = true;
-  addTray({
-    id: "mail",
-    label: "Mail",
-    icon: "px-mail",
-    onClick: onClick || (() => {}),
-  });
-  updateTray("mail", { attention: lastCount > 0 });
-  setMailUnread(lastCount);
+export interface MailTray {
+  /** Put the icon in the tray (once per instance), showing the last count. */
+  ensure(): void;
+  /** Record the Inbox's unread count; shown on the icon while it is up. */
+  updateUnread(count: number): void;
+  /** Take the icon out. */
+  dispose(): void;
 }
 
-export function updateUnread(count: number) {
-  lastCount = count;
-  setMailUnread(count);
-  if (!registered) return;
-  updateTray("mail", {
-    attention: count > 0,
-    label: count > 0 ? `Mail — ${count} unread` : "Mail",
-  });
+export function createMailTray({ onClick }: { onClick: () => void }): MailTray {
+  let installed = false;
+  let lastCount = 0;
+
+  function paint(): void {
+    updateTray("mail", {
+      attention: lastCount > 0,
+      label: lastCount > 0 ? `Mail — ${lastCount} unread` : "Mail",
+    });
+  }
+
+  return {
+    ensure() {
+      if (installed) return;
+      installed = true;
+      addTray({ id: "mail", label: "Mail", icon: "px-mail", onClick });
+      paint();
+      setMailUnread(lastCount);
+    },
+    updateUnread(count) {
+      lastCount = count;
+      setMailUnread(count);
+      if (installed) paint();
+    },
+    dispose() {
+      if (!installed) return;
+      installed = false;
+      removeTray("mail");
+    },
+  };
 }

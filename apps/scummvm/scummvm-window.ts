@@ -16,9 +16,14 @@
 // its backing-store resolution, and the result displays here scaled to the
 // canvas's CSS box — "external" sizing.
 
+import { getProc } from "../../sdk/system/apps.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
-import { acquireSlot, releaseSlot, EngineBusyError } from "../../sdk/lib/emscripten/internal/emscripten-slot.ts";
-import { isBootCancelled } from "../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
+import {
+  acquireSlot,
+  releaseSlot,
+  EngineBusyError,
+  isBootCancelled,
+} from "../../sdk/lib/emscripten.ts";
 import { bootEngine, shutdownEngine } from "./engine.ts";
 import {
   Box,
@@ -170,6 +175,8 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
         await alertDialog(`Only one emulator can run at a time. Quit ${e.holderLabel} first.`, {
           title: "Can't start ScummVM",
           parent: null, // centered screen modal, not a sheet on the running emulator
+          // Goes with the app when it is killed or quit.
+          signal: getProc("scummvm").signal,
         });
         return false;
       }

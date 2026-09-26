@@ -2,7 +2,7 @@
 // #627/#807: mounting via mountToolkitInstanceWindow (instanceKey = folder
 // inode id, reuse-by-content across windows exactly like the classic
 // openFiler), adopting the shared shell/file-manager/path-bar.ts and shell/file-manager/folder-view.ts
-// elements into the view's host boxes, followById/vfsSubscribe wiring, the
+// elements into the view's host boxes, followById/vfsWatch wiring, the
 // window key handler (arrow nav / Enter / Space / Quick Look / Ctrl-F), and
 // the recursive Find walk driving the toolkit SearchField. view.ts builds
 // the reactive chrome; this file is the only place that creates/destroys
@@ -19,15 +19,18 @@
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import {
-  subscribe as vfsSubscribe,
+  watch as vfsWatch,
   stat as vfsStat,
   moveToTrash as vfsMoveToTrash,
-  vfs as browserVfs,
 } from "../../sdk/system/files.ts";
 import { showWindowGroup, minimizeAllWindows } from "../../sdk/system/windows.ts";
 import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
-import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../shell/file-manager/quick-look.ts";
+import {
+  openQuickLook,
+  closeQuickLook,
+  isQuickLookOpen,
+} from "../../shell/file-manager/quick-look.ts";
 import { glyphForPath } from "../../sdk/system/icons.ts";
 import { createFolderView } from "../../shell/file-manager/folder-view.ts";
 import type { FolderViewHandle } from "../../shell/file-manager/folder-view.ts";
@@ -102,7 +105,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
   let state: FilerWindowState | null = null;
   let view: ReturnType<typeof buildFilerView> | null = null;
 
-  const tree = createTreeStore({ onChange: () => refreshTree() });
+  const tree = createTreeStore({ onChange: () => refreshTree(), parent: () => win });
 
   // followById tracks the CURRENT folder's inode; rebound on every
   // navigation that lands on a new id (onNavigate's `changed` flag).
@@ -195,7 +198,9 @@ export async function openFiler(path = "/"): Promise<unknown> {
   // `tile._tileOpen()` DOM expando call).
   async function openEntryTile(entry: FilerEntry): Promise<void> {
     if (entry.type === "folder") return nav.navigate(entry.path);
-    openFileEntry(entry);
+    // Pass this folder window so the "Open With" chooser and any can't-open
+    // notice sheet onto it instead of blocking the desktop.
+    openFileEntry(entry, win);
   }
 
   function selectedPath(): string | undefined {
@@ -204,7 +209,11 @@ export async function openFiler(path = "/"): Promise<unknown> {
   }
   function selectedEntry(): FilerEntry | undefined {
     const p = selectedPath();
-    return p ? lastEntries.find((e) => e.path === p) : undefined;
+    if (!p) return undefined;
+    // Column mode selects below the current folder, outside lastEntries.
+    return (
+      (folderView?.getEntry(p) as FilerEntry | undefined) ?? lastEntries.find((e) => e.path === p)
+    );
   }
 
   // refresh() is async and reachable from the VFS subscription, tree clicks
@@ -238,30 +247,43 @@ export async function openFiler(path = "/"): Promise<unknown> {
     });
     v.pathBarBox.replaceChildren([pathBar]);
 
-    folderView?.destroy();
-    const findOpen = v.findVisible.get() && !!v.findQuery.get().trim();
-    const findEntries = findOpen ? lastFindResults || [] : null;
-    folderView = createFolderView({
-      path,
-      viewMode: v.viewMode.get(),
-      multi: true,
-      selection: selectedPaths,
-      entries: findEntries,
-      onOpen: openEntryTile,
-      onSelectionChange: (paths: Set<string>) => {
-        filer.selectedPaths = paths;
-      },
-      onListChange: (entries: unknown[]) => {
-        lastEntries = entries as FilerEntry[];
-        const showingResults = v.findVisible.get() && !!v.findQuery.get().trim();
-        const noun = showingResults ? "match" : "item";
-        v.statusText.set(
-          entries.length + " " + noun + (entries.length === 1 ? "" : noun === "match" ? "es" : "s"),
-        );
-      },
-    });
-    v.bodyHost.clearChildren();
-    folderView.mountInto(v.bodyHost);
+    // Same folder (a VFS change inside it): re-list in place, which keeps a
+    // column view's drill and scroll offsets. A new folder rebuilds.
+    if (folderView && folderView.currentPath() === path) {
+      folderView.refresh();
+    } else {
+      // Opening a folder from the list keeps the keys in the list.
+      const focusList = folderView?.listHasFocus() ?? false;
+      folderView?.destroy();
+      const findOpen = v.findVisible.get() && !!v.findQuery.get().trim();
+      const findEntries = findOpen ? lastFindResults || [] : null;
+      folderView = createFolderView({
+        path,
+        parent: win,
+        viewMode: v.viewMode.get(),
+        multi: true,
+        focusList,
+        selection: selectedPaths,
+        entries: findEntries,
+        onOpen: openEntryTile,
+        onSelectionChange: (paths: Set<string>) => {
+          filer.selectedPaths = paths;
+        },
+        onListChange: (entries: unknown[]) => {
+          lastEntries = entries as FilerEntry[];
+          const showingResults = v.findVisible.get() && !!v.findQuery.get().trim();
+          const noun = showingResults ? "match" : "item";
+          v.statusText.set(
+            entries.length +
+              " " +
+              noun +
+              (entries.length === 1 ? "" : noun === "match" ? "es" : "s"),
+          );
+        },
+      });
+      v.bodyHost.clearChildren();
+      folderView.mountInto(v.bodyHost);
+    }
 
     v.root.title(pathLabel(path));
     v.findScopeText.set("in " + pathLabel(path));
@@ -416,7 +438,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
 
   // Broad VFS subscription for child updates inside the visible folder —
   // move events on the current folder itself are handled by followById.
-  const unsub = vfsSubscribe("/", async (evt: { path?: string; kind?: string; id?: string }) => {
+  const folderWatch = vfsWatch("/", async (evt) => {
     if (!live()) return;
     const filer = state!;
     const current = filer.currentPath;
@@ -428,7 +450,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
 
   win.own(() => {
     unfollow?.();
-    unsub();
+    folderWatch.cancel();
     tree.destroy();
     clearFilerWindowState(win!);
   });
@@ -444,3 +466,5 @@ export const moveToTrash = vfsMoveToTrash;
 export async function showDesktop(): Promise<void> {
   minimizeAllWindows();
 }
+
+import * as browserVfs from "../../sdk/system/files.ts";

@@ -30,7 +30,7 @@
 
 import { ensureOnline, getTrystero } from "../../sdk/system/yorenet.ts";
 import { installPresenceProtocol } from "../../sdk/system/presence/internal/protocol.ts";
-import { current as currentIdentity } from "../../sdk/system/identity.ts";
+import { currentIdentity } from "../../sdk/system/identity.ts";
 import { syncBuzzRoom } from "./buzz-bridge.ts";
 
 const APP_ID = "yore-doom";
@@ -49,7 +49,7 @@ const DOOM_WSS_URL = "ws://router/";
 // Loose structural shape of the Trystero room + its action pairs — this
 // module only ever calls these members, so a narrow local interface (rather
 // than importing Trystero's full types) is the right level of typing here
-// (same convention as js/beacon/net.ts, js/chirp/net.ts, sdk/system/mail/internal/net.ts).
+// (same convention as apps/beacon/service/net.ts, apps/chirp/service/net.ts, sdk/system/mail/internal/net.ts).
 type DoomAction<T = unknown> = [
   (data: T, peerId?: string) => void,
   (fn: (data: T, peerId: string) => void) => void,
@@ -390,7 +390,7 @@ function startAnnouncingMatch(matchId: string) {
       const id = currentIdentity();
       return {
         matchId,
-        hostPubkey: id?.signingPubkey || null,
+        hostPubkey: id?.pubkey || null,
         label: id?.screenName ? id.screenName + "'s game" : "DOOM match",
         currentPlayers: 1,
         maxPlayers: 4,
@@ -446,7 +446,7 @@ export async function joinLobby() {
       const id = currentIdentity();
       if (!id) return null;
       return {
-        pubkey: id.signingPubkey,
+        pubkey: id.pubkey,
         screenName: id.screenName,
         inMatch: match != null,
         ts: Date.now(),

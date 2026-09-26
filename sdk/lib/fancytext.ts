@@ -1,6 +1,7 @@
 // FancyText picker and semantic renderer entry points shared by document apps.
 // Native SVG realization lives in sdk/platform/renderer/fancy-text.ts.
 
+import { type DialogParent } from "../system/dialog.ts";
 import { customDialog } from "../system/dialog.ts";
 import { Box, Button, Input, Span, VectorCanvas } from "../gui/toolkit.ts";
 import {
@@ -23,10 +24,12 @@ interface FancyTextPickerOptions {
   readonly initialStyle?: number | string | null;
 }
 
-export async function openFancyTextPicker({
-  initialText = "",
-  initialStyle = null,
-}: FancyTextPickerOptions = {}): Promise<{ text: string; styleId: number } | null> {
+// `parent` is the document window the insert was requested from, so the picker
+// opens as a sheet on it; omit it for the centered screen modal.
+export async function openFancyTextPicker(
+  { initialText = "", initialStyle = null }: FancyTextPickerOptions = {},
+  parent: DialogParent = null,
+): Promise<{ text: string; styleId: number } | null> {
   const wrap = new Box().controlId("ft-picker").block().w(406);
   const label = new Span("Your Text").controlId("ft-label");
   const input = new Input()
@@ -55,7 +58,7 @@ export async function openFancyTextPicker({
       .controlId(`ft-tile-${style.id}`)
       .tooltip(style.name)
       .minW(0)
-      .vAlign("top");
+      .lineAlign("top");
     tile.child(canvas);
     tile.onPress(() => selectTile(style.id));
     canvas.onVectorDoubleClick(() => {
@@ -83,9 +86,9 @@ export async function openFancyTextPicker({
     }
   });
 
-  const dialog = customDialog({ title: "Insert FancyText", body: wrap });
-  acceptDialog = dialog.primary.accept;
-  const ok = await dialog;
+  const dialog = customDialog({ parent, title: "Insert FancyText", body: wrap });
+  acceptDialog = () => dialog.accept();
+  const ok = await dialog.result();
   if (!ok) return null;
   return { text: input.getValue() || DEFAULT_TEXT, styleId: selectedId };
 }

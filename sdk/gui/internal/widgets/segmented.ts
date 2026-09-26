@@ -1,6 +1,6 @@
 // Segmented widget infrastructure (#950).
 
-import type { ReadSignal, Signal } from "../../reactive.ts";
+import type { ReadSignal, Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 

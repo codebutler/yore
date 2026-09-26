@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // map-canvas.ts — Atlas's one DOM-owning module: the <canvas>, pan/zoom
 // pointer handling, the road/tile/overlay renderer, pushpin persistence, city
 // search, and the edition/layers menu. This is the "map-rendering machinery"
@@ -16,6 +16,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // data-source.js (checkJs:false) are typed structurally at the seam below.
 
 import { promptDialog } from "../../sdk/system/dialog.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import {
@@ -153,7 +154,8 @@ export interface AtlasEngine {
  * `state` (store.ts's AtlasState signals). Returns the plain-function handle
  * view.ts's toolbar calls drive.
  */
-export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
+export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): AtlasEngine {
+  // The pushpin-label prompt is about this map — a sheet on Atlas's window.
   const canvasEl = new Canvas("scene").wFull().hFull().cursor("grab").touchAction("none");
   host.child(canvasEl);
 
@@ -658,6 +660,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
     const [lon, lat] = unproject(sx, sy);
     if (mode() === "pin") {
       const label = await promptDialog("Pushpin label", {
+        parent: win,
         title: "Drop Pushpin",
         defaultValue: "",
         okLabel: "Drop",

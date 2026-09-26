@@ -41,7 +41,7 @@ raised before writing code.
    staying in `js/`. ~1,732 lines of WebGL with **no policy in them** — the
    programs keep deciding *whether* and *what target*.
 3. **A new gate, `scripts/check-window-policy-dom.mjs`** — not a widening of
-   `check-app-nodom.mjs`'s `^apps/` filter (Decision 7). The reason is the
+   `check-app-nodom.mjs`'s `^js/apps/` filter (Decision 7). The reason is the
    important half and belongs up front: **there is no DOM gate on shared `js/`
    at all today.** Without a new ratchet, this phase's central claim — "the
    policy half is DOM-free" — is unverifiable on merge day and unenforceable
@@ -92,7 +92,7 @@ on. Real footprint is ~9,900 lines across 23 files.
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
 | **In the ticket** | | | | | | | | |
 | `sdk/system/windows.ts` | 964 | 8 | 2 | 38 | 41 | 27 | 5 | 0 |
-| `sdk/system/windows/internal/dialog-host.ts` | 946 | 21 | 0 | 10 | 0 | 24 | 46 | 1 |
+| `js/window-manager/dialog-host.ts` | 946 | 21 | 0 | 10 | 0 | 24 | 46 | 1 |
 | `sdk/system/windows/internal/index.ts` | 804 | 21 | 5 | 15 | 2 | 4 | 6 | 1 |
 | `sdk/system/windows/mount.ts` | 793 | 2 | 2 | 7 | 7 | 1 | 13 | 1 |
 | `sdk/system/windows/internal/cluster.ts` | 464 | 2 | 0 | 2 | 32 | 28 | 13 | 0 |
@@ -100,7 +100,7 @@ on. Real footprint is ~9,900 lines across 23 files.
 | `sdk/system/windows/toolkit-app.ts` | 358 | 7 | 3 | 2 | 1 | 3 | 23 | 1 |
 | `js/window-frame.ts` | 245 | 1 | 0 | 1 | 0 | 15 | 17 | 0 |
 | `sdk/system/desktops.ts` | 244 | 3 | 0 | 2 | 5 | 0 | 2 | 0 |
-| `sdk/system/windows/internal/window-el.ts` | 88 | 0 | 0 | 4 | 2 | 0 | 8 | 0 |
+| `js/window-manager/window-el.ts` | 88 | 0 | 0 | 4 | 2 | 0 | 8 | 0 |
 | `js/windows.ts` | 23 | 1 | 0 | 1 | 1 | 0 | 1 | 0 |
 | **Effects (ticket: "decide in the design doc")** | | | | | | | | |
 | `js/window-effects/wobbly.ts` | 498 | 1 | 0 | 1 | 0 | 2 | 6 | 0 |
@@ -248,7 +248,7 @@ type and defeat it.
 >
 > 96 program-layer call sites (plus 3 inside `sdk/platform/window.ts` itself,
 > 1 in `sdk/platform/dom.ts`, and 20 in `window.test.ts`). The heaviest are
-> `sdk/system/windows/internal/dialog-host.ts` (26), `sdk/system/windows.ts` (16),
+> `js/window-manager/dialog-host.ts` (26), `sdk/system/windows.ts` (16),
 > `sdk/system/windows/internal/index.ts` (13), `sdk/gui/window-surface.ts` (11),
 > `apps/stickies/stickies-window.ts` (11), and **`sdk/system/windows/mount.ts` (9)** —
 > app-mount coerces nine times because it holds `WindowEl extends HTMLElement`
@@ -532,7 +532,7 @@ change removes the largest upward dependency in the file and is what lets
 | From | To | Why |
 |---|---|---|
 | `js/window-frame.ts` (245) | `sdk/platform/window.ts` (geometry half of the handle) | 100% element/style/`getBoundingClientRect` manipulation plus the hosted-canvas indirection. The four subtly-different reads (`readFramePx` / `readFrameComputedPx` / `readFrameScreenRect` / `frameScreenRectFromStyle`) exist *because* callers must know about hosting; behind the handle they become `frame()/liveFrame()/screenRect()/styleRect()` and the hosting distinction stops leaking. The two `…Of(win: unknown)` shims are deleted. `formatZIndex` + its test move with the file. |
-| `sdk/system/windows/internal/window-el.ts` (88) | absorbed into `sdk/platform/window.ts` — **but NOT in W1; see below** | `WINDOW_SEL` becomes platform-private; `closestWindow`/`isWindowEl` become `El.closestWindow()`/`windowAt()`; `isWindowMinimized`/`isWindowClosed` become `handle.flags()` reads. The `WindowEl` expando interface dissolves (Decision 4). |
+| `js/window-manager/window-el.ts` (88) | absorbed into `sdk/platform/window.ts` — **but NOT in W1; see below** | `WINDOW_SEL` becomes platform-private; `closestWindow`/`isWindowEl` become `El.closestWindow()`/`windowAt()`; `isWindowMinimized`/`isWindowClosed` become `handle.flags()` reads. The `WindowEl` expando interface dissolves (Decision 4). |
 
 **`window-el.ts` cannot be deleted in W1 — its importers are the whole tree.**
 The file is 88 lines, which makes it look like a W1-sized bite. It is not: **30
@@ -556,7 +556,7 @@ name.
   `sdk/wren/app-dispatch.ts`, `js/wasm-canvas.ts`.
 - **App drivers:** `apps/filer/filer-window.ts`, `apps/scribe/index.ts`,
   `apps/terminal/index.ts`, `apps/chopper/chopper-window.ts`,
-  `apps/tic80/tic80-driver.ts`, and the toy games (snake, arkanoid,
+  `js/apps/tic80/tic80-driver.ts`, and the toy games (snake, arkanoid,
   asteroids, chomp, invaders, mines, tetris, walls).
 
 **Every importer is under `js/`; nothing in `sdk/` imports it** — and that is
@@ -588,9 +588,9 @@ the staging depends on.
 | `sdk/system/windows/internal/cluster.ts` (464) | the whole file, essentially unchanged in shape | `queryMembers`'s `document.querySelectorAll` → registry query; `parseFloat(el.style.left)` → `handle.frame()`; `child.style.left = …` → `handle.setFrame()`; `dataset.dockTo/dockSide/dockAlign` → typed dock fields on the handle |
 | `sdk/system/windows/mount.ts` (793) | the manifest type; the singleton/instanceKey cache incl. the pending-promise concurrency guard; `cacheKey`/`persistKey`; geom load/save; cascade + `center` placement; the `DEFAULT_WIDTH` warn; APPS-gated registration; the `document:` wiring; `setWindowIcon` | frame construction stays delegated (already is); `setAttribute`/`classList`/`dataset` → handle state; the raw `body:` node + `El.raw` unwrap → `handle.appendBodyNode`; `document.getElementById("content")`+`fonts-loaded` → `platform.desktopFontsReady()`; the centering `ResizeObserver` → `handle.onResize`; `win.querySelector("yore-titlebar > .yore-title")` + `addEventListener("click")` → `handle.onTitleClick` |
 | `sdk/system/windows/toolkit-app.ts` (358) | `toolkitApp` / `mountToolkitInstanceWindow` / `mountToolkitWindow` / `onWindowClose`; the hooks contract; `active()` | the three copies of the `document.createElement("div").yore-mount` dance → one `handle.contentMount()`; `windowChrome`'s `MutationObserver` → `handle.onFlagsChange` driving the `visible` signal; `CbWindow` → `WindowHandle`; the `KeyboardEvent`+`isTextInput` translation → `handle.onKey`; `document.adoptedStyleSheets` push → `platform.adoptDocumentSheet`; every `as unknown as Element` / `as WindowManifest` cast deleted (final-state rule 1) |
-| `sdk/system/desktops.ts` (244) | membership, ring math, the reveal hook, the Ctrl+Alt keybinding | `dataset.workspace` → handle field; cube orchestration → effects host; **the taskbar buzz widget** (`buzzEl`/`renderBuzz`, ~50 lines of `document.createElement` into `yore-taskbar .yore-desktop-buzz`) splits out to `shell/taskbar/desktop-buzz.ts` and belongs to **#876**, not here |
+| `sdk/system/desktops.ts` (244) | membership, ring math, the reveal hook, the Ctrl+Alt keybinding | `dataset.workspace` → handle field; cube orchestration → effects host; **the taskbar buzz widget** (`buzzEl`/`renderBuzz`, ~50 lines of `document.createElement` into `yore-taskbar .yore-desktop-buzz`) splits out to `js/taskbar/desktop-buzz.ts` and belongs to **#876**, not here |
 | `shell/window-shortcuts.ts` (365) | ~70 lines: the Cmd+H/M/`` ` `` handler over registry reads | **the ~290-line keyboard-help overlay** (its own `Surface` + `attachShadow` + `addEventListener` + `panel.el`) splits out to `js/shell/keyboard-help.ts` and belongs to **#876** |
-| `sdk/system/windows/internal/dialog-host.ts` (946) | sheet placement math (`place`, the working-area clamp, `neckTarget`, `sheetBox`), the slide schedule, dismissal semantics, the parent-gone watch (→ `handle.onDisconnect`) → `sdk/system/windows/internal/sheet.ts` | the modal half → `sdk/platform/modal-host.ts`; the genie choreography → effects host; `titlebarH(winEl)`'s `querySelector("yore-titlebar")` → `handle.titlebarHeight()` |
+| `js/window-manager/dialog-host.ts` (946) | sheet placement math (`place`, the working-area clamp, `neckTarget`, `sheetBox`), the slide schedule, dismissal semantics, the parent-gone watch (→ `handle.onDisconnect`) → `js/window-manager/sheet.ts` | the modal half → `sdk/platform/modal-host.ts`; the genie choreography → effects host; `titlebarH(winEl)`'s `querySelector("yore-titlebar")` → `handle.titlebarHeight()` |
 | `js/window-effects/{prefs,wobbly-model}.ts` (328) | both stay — `wobbly-model` is spring physics with a real bun test and is genuinely DOM-free | `prefs.ts` is **not** DOM-free (see below): 3 bare `localStorage` calls → `sdk/platform/storage.ts`; the `window.yoreFx` console hook (`:57`) → the dev-hook seam |
 | `js/window-{geom-store,snap-prefs}.ts`, `sdk/system/appearance/internal/anim-speed.ts` (180) | all stay as policy **files**, but none of the three is DOM-free today | `geom-store` has 2 bare `localStorage` calls (`:19`, `:27`); `snap-prefs` has 2 (`:19`, `:35`) **plus** the `window.yoreSnap` console hook (`:43`) — both route through `sdk/platform/storage.ts` + the dev-hook seam; `anim-speed.ts` has 3 `window.addEventListener` for the Shift-slowmo hotkey → `platform.onGlobalKeys` |
 
@@ -649,10 +649,10 @@ them — this is where a silent regression would otherwise hide:
 
 | New module | From | What |
 |---|---|---|
-| `sdk/system/windows/internal/stacking.ts` | `window-manager/index.ts` | `shadowFallsOn` + `orderByShadowDependency` (Kahn's algorithm over shadow overlap) + `clampToViewport`. Pure over rects. |
-| `sdk/system/windows/internal/dock-layout.ts` | `cluster.ts` | `placeDocked`, `markEdgeCoverage`, `columnMembersFor`, `fitColumnHeight`, `findDockTarget`, `collectDockSubtree`, `isDescendantOf`. 464 lines of untested geometry whose only visible consumer is Amp. |
-| `sdk/system/windows/internal/sheet-geom.ts` | `dialog-host.ts` | `place`'s clamp, `neckTarget`, `sheetBox`. |
-| `sdk/system/windows/internal/snap-geom.ts` | `window-manager/index.ts` | `snapRectFor` + `workingArea` strut folding. |
+| `js/window-manager/stacking.ts` | `window-manager/index.ts` | `shadowFallsOn` + `orderByShadowDependency` (Kahn's algorithm over shadow overlap) + `clampToViewport`. Pure over rects. |
+| `js/window-manager/dock-layout.ts` | `cluster.ts` | `placeDocked`, `markEdgeCoverage`, `columnMembersFor`, `fitColumnHeight`, `findDockTarget`, `collectDockSubtree`, `isDescendantOf`. 464 lines of untested geometry whose only visible consumer is Amp. |
+| `js/window-manager/sheet-geom.ts` | `dialog-host.ts` | `place`'s clamp, `neckTarget`, `sheetBox`. |
+| `js/window-manager/snap-geom.ts` | `window-manager/index.ts` | `snapRectFor` + `workingArea` strut folding. |
 
 ## Decision 4 — retiring `js/types/globals.d.ts`
 
@@ -825,15 +825,15 @@ The other entries are untouched by this leg. `sdk/gui/toolkit.ts`'s entry is
 
 **This is the biggest honest gap in the design, and the reason the decision
 went the way it did.** `scripts/check-app-nodom.mjs`
-filters diagnostics to `^apps/` (`:61`) and `scripts/check-appjs-dom.mjs`
-walks `apps/**/*.js` only. **Nothing gates shared `js/` at all.** So "the
+filters diagnostics to `^js/apps/` (`:61`) and `scripts/check-appjs-dom.mjs`
+walks `js/apps/**/*.js` only. **Nothing gates shared `js/` at all.** So "the
 policy half is DOM-free" would be an unverifiable claim on merge day and would
 rot within weeks — exactly the failure mode #723 documented when the no-DOM
 gate passed vacuously for months. Without a ratchet, this phase's central
 final-state rule is a promise, not an invariant.
 
 **Decided: add a new gate rather than widen the existing one.**
-`check-app-nodom.mjs`'s `^apps/` diagnostic filter stays as it is; a
+`check-app-nodom.mjs`'s `^js/apps/` diagnostic filter stays as it is; a
 separate script is additive and cannot break the gate that is already green,
 and #878 folds it into the repo-wide gate and deletes it when the allowlist
 mechanisms go.
@@ -841,7 +841,7 @@ mechanisms go.
 This leg therefore ships its own ratchet: **`scripts/check-window-policy-dom.mjs`**,
 modelled on `check-toyshell-dom.mjs` (AST, no free DOM-global reference, no DOM
 *type name*, no `.raw` read), with an explicit file list —
-`sdk/system/windows/internal/**`, `sdk/system/windows.ts`, `shell/window-shortcuts.ts`,
+`js/window-manager/**`, `sdk/system/windows.ts`, `shell/window-shortcuts.ts`,
 `sdk/system/desktops.ts`, `sdk/system/windows/mount.ts`, `sdk/system/windows/toolkit-app.ts`,
 `js/window-{geom-store,snap-prefs}.ts`, `js/window-effects/{prefs,wobbly-model}.ts`
 — wired into `bun run typecheck`. Files join the list as their PR lands; the
@@ -871,12 +871,12 @@ reading pinned in the header's numbering note), the same posture as the Phase
 
 | # | PR | Contents | Gate/ledger delta |
 |---|---|---|---|
-| **W1** | **platform window handle + geometry** | New `sdk/platform/window.ts`: the interned `WindowHandle`, the flags model (incl. `snapRegion`), geometry (absorbs all of `js/window-frame.ts`), `onDisconnect`, `onResize`, `beginTitleEdit`'s signature, `desktopRoot()`, `onDesktopPointerDown`. `El.closestWindow()` retyped to `WindowHandle`. The 11 `host*(win: unknown)` free functions in `dom.ts` deleted, call sites (stickies, filer, machines, wine) moved to methods. `setDevHook` widened to `(name: string, fn: unknown)` so W3/W4 can route their console hooks. `js/window-frame.test.ts` moves and grows. **`sdk/system/windows/internal/window-el.ts` is NOT deleted here** — 30 files import it, most outside this leg (see Decision 3). **No behavior change, no policy touched.** | new gate file added (empty list); `check-gui-dom` unchanged |
+| **W1** | **platform window handle + geometry** | New `sdk/platform/window.ts`: the interned `WindowHandle`, the flags model (incl. `snapRegion`), geometry (absorbs all of `js/window-frame.ts`), `onDisconnect`, `onResize`, `beginTitleEdit`'s signature, `desktopRoot()`, `onDesktopPointerDown`. `El.closestWindow()` retyped to `WindowHandle`. The 11 `host*(win: unknown)` free functions in `dom.ts` deleted, call sites (stickies, filer, machines, wine) moved to methods. `setDevHook` widened to `(name: string, fn: unknown)` so W3/W4 can route their console hooks. `js/window-frame.test.ts` moves and grows. **`js/window-manager/window-el.ts` is NOT deleted here** — 30 files import it, most outside this leg (see Decision 3). **No behavior change, no policy touched.** | new gate file added (empty list); `check-gui-dom` unchanged |
 | **W2** | **invert `window-surface.ts`** | Intent events + gesture value events (Decision 2); the six `js/` imports deleted; policy injected. `window-manager`/`window-actions`/`cluster` bind the intents at mount. `yore-window-geom-changed` deleted, all 6 listeners → `onGeomSettled`. `beginTitleEdit` **implemented** here (the titlebar label DOM is this file's). **`check-gui-dom.mjs`'s `window-surface.ts` allowlist entry deleted.** | **allowlist 11 → 10 entries; window-surface 5 globals → 0** |
 | **W3** | **window-manager + cluster → policy** | `index.ts` and `cluster.ts` onto handles; 12 `querySelectorAll` → registry reads; `MutationObserver` → `onFlagsChange`; `registerReflowCluster` deleted; `snapRectFor` retyped to `SnapRegion` and `reapplyMaximized` reads `flags().snapRegion`. Extract + bun-test `stacking.ts`, `dock-layout.ts`, `snap-geom.ts`. `windows.ts` deleted. **Route `window-{geom-store,snap-prefs}.ts` through `sdk/platform/storage.ts` + the widened `setDevHook` before enrolling them.** | +3 files on the new gate (+2 pref files once routed) |
 | **W4** | **effects host** | `js/html-canvas.ts` → `sdk/platform/compositor.ts`; the five effect modules → `sdk/platform/window-effects.ts`; `wobbly-model` stays as-is; `prefs` stays but is **routed** through `sdk/platform/storage.ts` + `setDevHook` first. `window-actions`'s FLIP moves in. | +2 files on the new gate (+`prefs` once routed) |
-| **W5** | **window-actions + shortcuts + virtual-desktops → policy** | Depends on W3+W4. 38 `classList` + 41 `dataset` writes → `setFlags`; `setMinimizeTargetResolver` lands and the taskbar registers it. Help overlay split to `js/shell/keyboard-help.ts`; buzz widget split to `shell/taskbar/desktop-buzz.ts` (both handed to #876 as-is, still DOM-touching — **stated plainly, not hidden**). | +3 files on the new gate |
-| **W6** | **app-mount + gui-app + dialog-host + `globals.d.ts`** | The mount/cache/document-window policy; `gui-app`'s casts and MutationObserver deleted; `dialog-host` split into `sdk/platform/modal-host.ts` + `sdk/system/windows/internal/sheet.ts` + bun-tested `sheet-geom.ts`; `window-state.ts` WeakMaps land; every `win._*` call site across the app tree converted; `globals.d.ts` deleted, split into `js/types/ambient.d.ts` + `sdk/platform/dev-hooks.ts` + `sdk/platform/types/`. | **`tsconfig.drivers.json` 26 → 25** (`globals.d.ts` line deleted in the same commit); +4 files on the new gate; **#877 item 3 unblocked** |
+| **W5** | **window-actions + shortcuts + virtual-desktops → policy** | Depends on W3+W4. 38 `classList` + 41 `dataset` writes → `setFlags`; `setMinimizeTargetResolver` lands and the taskbar registers it. Help overlay split to `js/shell/keyboard-help.ts`; buzz widget split to `js/taskbar/desktop-buzz.ts` (both handed to #876 as-is, still DOM-touching — **stated plainly, not hidden**). | +3 files on the new gate |
+| **W6** | **app-mount + gui-app + dialog-host + `globals.d.ts`** | The mount/cache/document-window policy; `gui-app`'s casts and MutationObserver deleted; `dialog-host` split into `sdk/platform/modal-host.ts` + `js/window-manager/sheet.ts` + bun-tested `sheet-geom.ts`; `window-state.ts` WeakMaps land; every `win._*` call site across the app tree converted; `globals.d.ts` deleted, split into `js/types/ambient.d.ts` + `sdk/platform/dev-hooks.ts` + `sdk/platform/types/`. | **`tsconfig.drivers.json` 26 → 25** (`globals.d.ts` line deleted in the same commit); +4 files on the new gate; **#877 item 3 unblocked** |
 
 **Ratchet across every wave (2026-08-13 correction, see Decision 1).** No wave
 may add a `windowHandle(<element>)` call site; **W3, W4 and W5 hold the count at
@@ -893,7 +893,7 @@ platform cannot name a type it needs, the type belongs in platform
 **Honest accounting on the ledger.** The ticket's final-state rule 2 is about
 the `check-gui-dom.mjs` allowlist, and that is where this leg pays: one whole
 entry deleted, 5 globals to 0. The `tsconfig.drivers.json` ledger moves by
-exactly **−1** (26 → 25), because that ledger only covers `apps/**` plus
+exactly **−1** (26 → 25), because that ledger only covers `js/apps/**` plus
 two `.d.ts` files — no shared-`js/` window file has ever been on it. Anyone
 expecting a big ledger number from this phase will be disappointed; the
 deliverable is the seam and the new gate, and what it *unblocks* (#876's 15
@@ -924,7 +924,7 @@ ticket, and both **shrink W1** — which is the right outcome, not a
 disappointment: an independently type-clean W1 is what the whole staging rests
 on.
 
-- **`sdk/system/windows/internal/window-el.ts` is not W1's to delete.** 30 files import
+- **`js/window-manager/window-el.ts` is not W1's to delete.** 30 files import
   it and a third of them are #876 shell files; final-state rule 1 forbids the
   re-export bridge that would otherwise make a W1 deletion tractable. W1 builds
   the handle *beside* it and leaves it alone; its removal is scoped separately,
@@ -1106,7 +1106,7 @@ labelled links** (`[before](url)` / `[after](url)`) — never `![`, never
   to `Set<WindowHandle>` is a small, mechanical part of W6; the rest of the
   file (services, tray ownership, packages, scripting) stays for #876.
 - wine ×3 and `chopper-window.ts` — active dev / documented residue.
-- **`sdk/platform/vendors/xterm-terminal.ts` imports up into `apps/` — a
+- **`sdk/platform/vendors/xterm-terminal.ts` imports up into `js/apps/` — a
   layering inversion, and NOT this leg's to fix.** Noted here because it was
   found while auditing `window-el`'s importers and is easy to miss. The file
   has three imports from an app:
@@ -1152,7 +1152,7 @@ Stated because the epic's numbers have already been found stale once.
    none ever was. The ledger-shaped deliverable here is the
    `check-gui-dom.mjs` allowlist entry (deleted) plus a *new* gate.
 3. **There is no gate on shared `js/` today.** `check-app-nodom.mjs` filters
-   to `^apps/`; `check-appjs-dom.mjs` walks `apps/**/*.js`. The ticket's
+   to `^js/apps/`; `check-appjs-dom.mjs` walks `js/apps/**/*.js`. The ticket's
    final-state rule 4 ("no `localStorage`/`document`/`window` left in the
    ported program files") is currently unenforceable. Decision 7 adds the
    enforcement; without it the rule is a promise, not a ratchet.
@@ -1192,7 +1192,7 @@ alternatives — and why each lost — are not lost with them.
    line.
 3. **New gate → `scripts/check-window-policy-dom.mjs`, a new script** with an
    explicit growing file list (Decision 7), *not* a widening of
-   `check-app-nodom.mjs`'s `^apps/` filter. The deciding fact: **no gate
+   `check-app-nodom.mjs`'s `^js/apps/` filter. The deciding fact: **no gate
    covers shared `js/` today at all**, so the phase's final-state rule is
    unenforceable without one, and an additive script cannot break the gate
    that is already green. #878 folds it in and deletes it.

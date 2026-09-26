@@ -5,7 +5,7 @@
 // installerUI() controller in index.ts; the view renders state and resolves
 // footer clicks, nothing more.
 
-import { signal, computed, effect, type Signal } from "../../sdk/gui/reactive.ts";
+import { signal, computed, effect, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -23,7 +23,7 @@ import {
   em,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 
 class InstallerPage extends Box {
   constructor(kind: "welcome" | "finish" | "progress" | "components") {

@@ -2,7 +2,7 @@
 // is dynamic-imported inside scan() (it pulls in app-registry and friends),
 // so this module stays importable headless alongside usage-model.ts.
 
-import { signal } from "../../sdk/gui/reactive.ts";
+import { signal } from "../../sdk/std/signal.ts";
 import type { UsageNode } from "./usage-model.ts";
 
 export interface ScanRoot {
@@ -24,13 +24,12 @@ export const scannedFolders = signal(0);
 export const scanError = signal<string | null>(null);
 
 // Minimal structural view of a VFS directory entry (sdk/system/files.js list()).
-interface VfsEntry {
+interface FileEntry {
   path: string;
   name: string;
   type: string;
   size?: number;
   modifiedAt?: number;
-  blob?: { size?: number };
   body?: string;
   file?: string;
 }
@@ -44,9 +43,8 @@ const MAX_BLOB_RESOLVES = 400;
 // Best-effort byte count — the same ladder properties-window.js uses. Static
 // read-only entries (bundled app rows etc.) carry none of these and count 0;
 // resolving them would mean a readBlob per file, which isn't worth it here.
-function entrySize(e: VfsEntry): number {
+function entrySize(e: FileEntry): number {
   if (typeof e.size === "number") return e.size;
-  if (e.blob && typeof e.blob.size === "number") return e.blob.size;
   if (typeof e.body === "string") return e.body.length;
   return 0;
 }
@@ -67,7 +65,7 @@ export async function scan(rootPath: string): Promise<void> {
     const vfs = await import("../../sdk/system/files.ts");
     let folders = 0;
     let blobResolves = 0;
-    const resolveSize = async (e: VfsEntry): Promise<number> => {
+    const resolveSize = async (e: FileEntry): Promise<number> => {
       const direct = entrySize(e);
       if (direct > 0 || typeof e.file !== "string" || blobResolves >= MAX_BLOB_RESOLVES) {
         return direct;
@@ -81,9 +79,9 @@ export async function scan(rootPath: string): Promise<void> {
       }
     };
     const walk = async (path: string, name: string, depth: number): Promise<UsageNode> => {
-      let entries: VfsEntry[] = [];
+      let entries: FileEntry[] = [];
       try {
-        entries = (await vfs.list(path)) as VfsEntry[];
+        entries = (await vfs.list(path)) as FileEntry[];
       } catch {
         // Unreadable folder — report it as empty rather than failing the scan.
       }
@@ -123,7 +121,7 @@ export async function scan(rootPath: string): Promise<void> {
     };
     const rootName = SCAN_ROOTS.find((r) => r.value === rootPath)?.label ?? rootPath;
     const tree = await walk(rootPath, rootName, 0);
-    const rootStat = (await vfs.stat(rootPath).catch(() => null)) as VfsEntry | null;
+    const rootStat = (await vfs.stat(rootPath).catch(() => null)) as FileEntry | null;
     tree.modifiedAt = rootStat?.modifiedAt ?? null;
     if (seq !== scanSeq) return;
     scannedFolders.set(folders);

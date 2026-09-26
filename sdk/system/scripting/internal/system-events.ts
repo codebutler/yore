@@ -14,12 +14,13 @@
 // — not implemented here, but the data shape is forward-compatible.
 
 import { on as busOn, emit as busEmit } from "../../bus.ts";
-import { subscribe as vfsSubscribe } from "../../files.ts";
+import { watch as vfsWatch, TRASH } from "../../files.ts";
 import { TOPIC_WINDOW_CLOSED, TOPIC_BEFORE_MINIMIZE } from "../../windows.ts";
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
-import { APPS } from "../../apps/internal/app-catalog.ts";
+import { APPS } from "../../apps.ts";
 import { TOPIC_PROCESSES_CHANGED } from "../../apps/internal/app-runtime-events.ts";
 import { listOwnedTopics } from "../dictionary.ts";
+import { vfsScriptEvents } from "./vfs-script-events.ts";
 import { windowAt } from "../../../platform/window.ts";
 import { TOPIC_WINDOW_OPENED } from "../../windows/internal/index.ts";
 import type { Window } from "../../../gui/toolkit.ts";
@@ -53,21 +54,28 @@ export const PUBLIC_TOPICS = {
     payload: { path: "string", id: "string" },
   },
   "vfs.itemRemoved": {
-    description: "A file or folder was moved to Trash or otherwise removed.",
+    description: "A file or folder was moved to the Trash or deleted.",
     payload: { path: "string", id: "string" },
   },
 };
 
 // Subscription gate. Returns true for:
-//   - Curated public system/app events (PUBLIC_TOPICS keys)
+//   - Curated public system events (PUBLIC_TOPICS keys)
+//   - Events an app declares in its manifest `events:` block, whatever
+//     their topic name. Some keep an existing internal name
+//     (`yore.tasks.changed`); declaring it is what makes it script API
+//     (docs/cross-app-scripting.md §16(3): "Apps add their own via
+//     `events:`"), and the bridge sanitizes every payload.
 //   - Any non-`yore.`-prefixed topic name (the script-public namespace —
 //     scripts use this for script-to-script messaging)
-// Returns false for `yore.*` (internal topics with JS-only payloads that
-// can wedge the close-flow control path if a script subscriber throws).
+// Returns false for every other `yore.*` topic (internal topics with
+// JS-only payloads that can wedge the close-flow control path if a
+// script subscriber throws).
 export function isPublicTopic(topic: string) {
   if (typeof topic !== "string" || !topic) return false;
   if (Object.prototype.hasOwnProperty.call(PUBLIC_TOPICS, topic)) return true;
-  return !topic.startsWith("yore.");
+  if (!topic.startsWith("yore.")) return true;
+  return listOwnedTopics(APPS).has(topic);
 }
 
 // True when scripts are forbidden from emitting on this topic. Per
@@ -101,14 +109,6 @@ function snapshotSemanticWindow(appWindow: Window) {
     group: appWindow.group() || null,
   };
 }
-
-// The VFS conversion typed subscribe's callback as the union of every
-// existing subscriber; the runtime contract is "called with the change
-// event (sometimes absent)". Local structural seam.
-const subscribeVfs = vfsSubscribe as unknown as (
-  prefix: string,
-  fn: (evt: { path?: string; id?: unknown; kind?: string } | null | undefined) => void,
-) => () => void;
 
 let installed = false;
 const unsubs: Array<() => void> = [];
@@ -151,29 +151,16 @@ export function installScriptingBridges() {
     }),
   );
 
-  // vfs.* — bridge the existing path-prefix subscribe API. `kind: 'remove'`
-  // distinguishes deletes; otherwise the event is an add or change. Since
-  // VFS doesn't carry "is this an add or update" today we fold both into
-  // itemChanged for now, with an extra hint: writes against an existing
-  // path arrive as `vfs.itemChanged`; the `vfs.itemAdded` fires when a
-  // path's first write completes (heuristic: id wasn't seen before).
+  // vfs.* — bridge the existing path-prefix subscribe API. The mapping
+  // (first-seen id → itemAdded, Trash moves → itemRemoved / itemAdded, …)
+  // lives in vfs-script-events.ts.
   const seenIds = new Set<unknown>();
-  unsubs.push(
-    subscribeVfs("/", (evt) => {
-      const { path, id, kind } = evt || {};
-      if (kind === "remove") {
-        if (id != null) seenIds.delete(id);
-        busEmit("vfs.itemRemoved", { path, id: id == null ? null : String(id) });
-        return;
-      }
-      if (id != null && !seenIds.has(id)) {
-        seenIds.add(id);
-        busEmit("vfs.itemAdded", { path, id: String(id) });
-      } else {
-        busEmit("vfs.itemChanged", { path, id: id == null ? null : String(id) });
-      }
-    }),
-  );
+  const w = vfsWatch("/", (evt) => {
+    for (const { topic, payload } of vfsScriptEvents(evt, seenIds, TRASH)) {
+      busEmit(topic, payload);
+    }
+  });
+  unsubs.push(() => w.cancel());
 }
 
 // Test escape hatch — drops every bridge installed so tests can run

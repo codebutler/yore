@@ -6,7 +6,7 @@
 // wrapper and its construction/adoption helpers must not return.
 
 import ts from "typescript-api";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 
 const LEGACY_IDENTIFIERS = new Set(["El", "ElRoot", "createEl", "wrapEl"]);
@@ -27,7 +27,10 @@ function collectSourceFiles(directory) {
   return files;
 }
 
-const files = [join(root, "js"), join(root, "sdk")].flatMap(collectSourceFiles);
+const files = ["sdk", "shell", "apps"]
+  .map((dir) => join(root, dir))
+  .filter((dir) => existsSync(dir))
+  .flatMap(collectSourceFiles);
 const findings = [];
 
 for (const file of files) {

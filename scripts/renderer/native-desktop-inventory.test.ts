@@ -5,9 +5,7 @@ import { spawnSync } from "node:child_process";
 import {
   BASELINE,
   EXPECTED_STATIC_APPS,
-  FROZEN_REGISTRY_PATH,
   REGISTRY_PATH,
-  REVIEWED_REGISTRY_RELOCATIONS,
   compareFrozenInventory,
   parseManifest,
   parseRegistry,
@@ -33,7 +31,6 @@ function reviewedDriftFixture() {
     readFileSync(`${root}/docs/native-desktop-inventory.json`, "utf8"),
   ) as Inventory;
   const current = structuredClone(frozen);
-  current.baseline.registry = structuredClone(REVIEWED_REGISTRY_RELOCATIONS[0].to);
   const beforeApp = frozen.apps[0];
   const afterApp = current.apps[0];
   const sourcePath = beforeApp.entries.app;
@@ -110,7 +107,7 @@ function addEvidence(
   fixture.current.apps[0].evidence.push(id);
 }
 
-test("the AST roster discovery and generated artifact cover exactly the frozen 92 IDs", () => {
+test("the AST roster discovery and generated artifact cover exactly the frozen current catalog", () => {
   const registry = parseRegistry(readFileSync(`${root}/${REGISTRY_PATH}`, "utf8"), REGISTRY_PATH);
   const artifact = JSON.parse(readFileSync(`${root}/docs/native-desktop-inventory.json`, "utf8"));
   expect(registry.apps).toHaveLength(EXPECTED_STATIC_APPS);
@@ -129,7 +126,7 @@ test("TSX scanning separates type-only edges, availability, observed use, and wo
       "apps/example/index.tsx",
       `import type { Model } from "./types.ts";
        export type { Other } from "./types.ts";
-       import { Canvas, TerminalSurface } from "../../../sdk/gui/toolkit.ts";
+       import { Canvas, TerminalSurface } from "../../sdk/gui/toolkit.ts";
        const first = second;
        const second = first;
        const workerUrl = new URL("./worker.ts", import.meta.url);
@@ -176,9 +173,12 @@ test("exact scan metadata preserves same-shaped evidence at distinct source path
   const files = new Map([
     [
       "apps/example/index.ts",
-      'import "./child.ts"; import "../../gui-app.ts"; export const value = 1;',
+      'import "./child.ts"; import "../../sdk/system/windows/toolkit-app.ts"; export const value = 1;',
     ],
-    ["apps/example/child.ts", 'import "../../gui-app.ts"; export const child = 1;'],
+    [
+      "apps/example/child.ts",
+      'import "../../sdk/system/windows/toolkit-app.ts"; export const child = 1;',
+    ],
     ["sdk/system/windows/toolkit-app.ts", "export {};"],
   ]);
   const graph = scanAppGraph({
@@ -186,7 +186,9 @@ test("exact scan metadata preserves same-shaped evidence at distinct source path
     paths: new Set(files.keys()),
     read: (path: string) => files.get(path)!,
   });
-  expect(graph.evidence.filter((item) => item.target === "sdk/system/windows/toolkit-app.ts")).toHaveLength(1);
+  expect(
+    graph.evidence.filter((item) => item.target === "sdk/system/windows/toolkit-app.ts"),
+  ).toHaveLength(1);
   expect(
     graph.normalizedEvidence
       .filter((item) => item.target === "sdk/system/windows/toolkit-app.ts")
@@ -251,22 +253,16 @@ test("frozen comparison fails missing entries, changed manifests, and new worker
   );
 });
 
-test("only the reviewed legacy-registry to pure-catalog relocation bypasses source hash drift", () => {
+test("catalog source or location drift requires a new explicit inventory review", () => {
   const frozen = JSON.parse(readFileSync(`${root}/docs/native-desktop-inventory.json`, "utf8"));
-  const relocated = structuredClone(frozen);
-  const review = REVIEWED_REGISTRY_RELOCATIONS[0];
-  expect(review.from.path).toBe(FROZEN_REGISTRY_PATH);
-  expect(review.to.path).toBe(REGISTRY_PATH);
-  const catalogSource = readFileSync(`${root}/${REGISTRY_PATH}`, "utf8");
-  expect(sha256(catalogSource)).toBe(review.to.sha256);
-  relocated.baseline.registry = structuredClone(review.to);
-  expect(compareFrozenInventory(frozen, relocated)).toEqual([]);
-
-  const changedAfterRelocation = structuredClone(relocated);
-  changedAfterRelocation.baseline.registry.sha256 = sha256(
-    `${catalogSource}\n// unreviewed drift\n`,
+  const changed = structuredClone(frozen);
+  changed.baseline.registry.sha256 = sha256("unreviewed source");
+  expect(compareFrozenInventory(frozen, changed).join("\n")).toContain(
+    "app registry changed from frozen baseline",
   );
-  expect(compareFrozenInventory(frozen, changedAfterRelocation).join("\n")).toContain(
+  const moved = structuredClone(frozen);
+  moved.baseline.registry.path = "shell/unreviewed-catalog.ts";
+  expect(compareFrozenInventory(frozen, moved).join("\n")).toContain(
     "app registry changed from frozen baseline",
   );
 });
@@ -415,12 +411,12 @@ test("review records for unknown apps and stale source hashes fail closed", () =
   ).toContain("reviewed source identity is stale");
 });
 
-test("the regular checker regenerates the baseline and accepts the current tree", () => {
+test("the regular checker validates the current tree without historical git objects", () => {
   const run = spawnSync(process.execPath, ["scripts/renderer/check-native-desktop-inventory.mjs"], {
     cwd: root,
     encoding: "utf8",
   });
   expect(run.stderr).toBe("");
   expect(run.status).toBe(0);
-  expect(run.stdout).toContain("92 frozen apps");
+  expect(run.stdout).toContain("94 apps");
 });

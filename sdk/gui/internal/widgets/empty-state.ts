@@ -7,7 +7,7 @@ export type EmptyStateVariant = "inline" | "overlay" | "padded-overlay";
 
 export class EmptyState extends Label {
   constructor(text?: string, opts: { overlay?: boolean; variant?: EmptyStateVariant } = {}) {
-    super(text);
+    super(...(text === undefined ? [] : [text]));
     const variant =
       opts.variant ?? (opts.overlay ? "overlay" : text === undefined ? "padded-overlay" : "inline");
     this.italic().textAlign("center").noPointer();

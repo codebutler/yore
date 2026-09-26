@@ -25,7 +25,7 @@ import { captureDesktopHost, hostsEnabled } from "../platform/compositor.ts";
 import { windowHandle, type WindowHandle } from "../platform/window.ts";
 import { scheduleIdle } from "../platform/dom.ts";
 import type { MenuItem } from "../gui/menu.ts";
-import { computed, effect, signal, type Signal } from "../gui/reactive.ts";
+import { computed, effect, signal, type Signal } from "../std/signal.ts";
 import { Box, accentColor as accent, foregroundColor as fg } from "../gui/toolkit.ts";
 import { applyFrameStateFor } from "./windows/internal/semantic-window.ts";
 
@@ -278,6 +278,9 @@ export function createDesktopBuzz(): Box {
         }
         openContextMenu(event.x, event.y, items, desktopEnvironment());
       });
+      // The switcher sits in the taskbar. Leaving this click to bubble lets
+      // the bar's menu replace the desktop list.
+      return { type: "consume" };
     });
   renderedBuzz = root;
   buzzActive = active;

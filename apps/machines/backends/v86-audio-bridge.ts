@@ -44,7 +44,7 @@
 // replacement bookkeeping (now owned by the bus).
 
 import { createDacToneBus, type DacToneBus } from "../../../sdk/platform/audio.ts";
-import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+import { audioDbg as machinesAudioDbg } from "./mouse-debug.ts";
 
 // Persistent instrumentation (CLAUDE.md's debugging rule, the mouse-debug.ts
 // shape): flip localStorage["yore.machines.audioDebug"]="1" and the bridge
@@ -52,9 +52,7 @@ import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 // scheduled blocks (sampled) — prefixed [machines-audio], so "no sound in the
 // guest" is diagnosable from pasted log lines (and assertable by the e2e).
 function audioDbg(): (...args: unknown[]) => void {
-  const on = readLocalStorage("yore.machines.audioDebug") === "1";
-  if (!on) return () => {};
-  return (...args: unknown[]) => console.log("[machines-audio]", ...args);
+  return machinesAudioDbg() ?? (() => {});
 }
 
 /** PIT input clock (Hz) — 1.193182 MHz, the constant since the 5150. */

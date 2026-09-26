@@ -1,4 +1,3 @@
-import { semanticWindowHandle } from "../sdk/system/windows/internal/semantic-window.ts";
 // Run dialog — keyboard-driven launcher. Type an app name, VFS path, or
 // URL; Enter dispatches to launchApp / openEntry / Browser. Live
 // autocomplete uses the toolkit's retained typeahead-listbox primitive —
@@ -15,8 +14,12 @@ import { semanticWindowHandle } from "../sdk/system/windows/internal/semantic-wi
 import { pushHandler, isTextInput } from "../sdk/system/keyboard.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import type { ListboxHandle, Window } from "../sdk/gui/toolkit.ts";
-import type { GlyphIcon, GlyphSpec, glyphForEntry as glyphForEntryFn } from "../sdk/system/icons.ts";
-import type { VfsEntry } from "../sdk/system/files/internal/entries.ts";
+import type {
+  GlyphIcon,
+  GlyphSpec,
+  glyphForEntry as glyphForEntryFn,
+} from "../sdk/system/icons.ts";
+import type { FileEntry } from "../sdk/system/files/internal/entries.ts";
 import { mountWindow } from "../sdk/system/windows/mount.ts";
 import { APPS, openApp, loadAppModule } from "../sdk/system/apps.ts";
 import { stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
@@ -30,7 +33,7 @@ const MAX_SUGGESTIONS = 8;
 
 // One autocomplete row: a VFS path match or a windowed-app match.
 type Suggestion =
-  | { kind: "path"; entry: VfsEntry; label?: string; icon: GlyphSpec | null }
+  | { kind: "path"; entry: FileEntry; label?: string; icon: GlyphSpec | null }
   | { kind?: undefined; id: string; label: string; icon: GlyphIcon | null };
 
 // The toolkit Input widget — RunState/activeInput hold this widget handle
@@ -161,7 +164,7 @@ async function matchPath(q: string) {
   if (slash < 0) return [];
   const dir = slash === 0 ? "/" : q.slice(0, slash);
   const prefix = q.slice(slash + 1).toLowerCase();
-  let entries: VfsEntry[];
+  let entries: FileEntry[];
   try {
     entries = await vfsList(dir);
   } catch {
@@ -169,7 +172,7 @@ async function matchPath(q: string) {
   }
   const out: Suggestion[] = [];
   for (const e of entries) {
-    // VfsEntry carries `label` through its index signature — narrow it.
+    // FileEntry carries `label` through its index signature — narrow it.
     const rawLabel = typeof e.label === "string" ? e.label : "";
     const name = (e.name || "").toLowerCase();
     const label = rawLabel.toLowerCase();
@@ -382,7 +385,7 @@ export async function openRunDialog(initialValue = "") {
       );
     }
     row.child(icoBox);
-    row.child(new engine.Span(s.label).flexNone().nowrap());
+    row.child(new engine.Span(s.label ?? "").flexNone().nowrap());
     if (s.kind === "path" && s.entry?.path) {
       row.child(
         new engine.Span(s.entry.path).grow().align("right").opacity(0.55).size(13).ellipsis(),
@@ -515,21 +518,21 @@ export async function openRunDialog(initialValue = "") {
     // The DOM renderer supplies the universal layered base for this toolkit body.
     body: [bodyBox, btnsBox],
     onClose: () => close(),
+    // Anchor bottom-left, just above the taskbar. setup runs synchronously
+    // inside mountWindow, before the reveal effect reads the window's rect two
+    // frames later. Placing it after mountWindow resolved (behind an await)
+    // could lose that race: the reveal played at the cascade seed, then the
+    // window snapped to the corner.
+    setup: (frame) => {
+      const h = frame.frame().height || 121;
+      frame.setGeometry({
+        left: 16,
+        // Preserve main's 56px bottom offset explicitly.
+        top: Math.max(8, viewport().height - h - 56),
+      });
+    },
   });
   activeWin = win;
-  // Anchor bottom-left, just above the taskbar. Under permanent compositor
-  // hosts, left/top live on the host — styling the semantic window is a no-op
-  // (and mountWindow may already have cascaded a top-left seed).
-  {
-    const frame = semanticWindowHandle(win);
-    if (!frame) throw new Error("Run window has no native host peer");
-    const h = frame.offsetSize().height || 121;
-    frame.setFrame({
-      left: 16,
-      // Preserve main's 56px bottom offset explicitly.
-      top: Math.max(8, viewport().height - h - 56),
-    });
-  }
   // Run is a normal window for focus purposes: bring it to the front + make it
   // active on open (and it activates on click like any window). Browse opens
   // the picker with an explicit `parent`, so Run no longer needs to stay out of
@@ -556,11 +559,18 @@ export async function openRunDialog(initialValue = "") {
 }
 
 export function initRunDialog() {
-  pushHandler("run-dialog-launcher", (e) => {
-    if (e.key !== "F2") return false;
-    if (e.meta || e.ctrl || e.alt || e.shift) return false;
-    if (isTextInput(e)) return false;
-    openRunDialog();
-    return true;
-  });
+  // The GLOBAL tier: a desktop shortcut yields to the focused widget, so a
+  // control that gives F2 a meaning of its own (PropertyGrid's "edit value")
+  // keeps it; F2 anywhere else still opens Run.
+  pushHandler(
+    "run-dialog-launcher",
+    (e) => {
+      if (e.key !== "F2") return false;
+      if (e.meta || e.ctrl || e.alt || e.shift) return false;
+      if (isTextInput(e)) return false;
+      openRunDialog();
+      return true;
+    },
+    { tier: "global" },
+  );
 }

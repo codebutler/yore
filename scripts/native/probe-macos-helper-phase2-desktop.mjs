@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
+import { APP_TABLE } from "../../shell/app-table.ts";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
@@ -379,7 +380,7 @@ try {
   assert.equal(child.catalog.directCalculatorImport, false);
   const live = child.catalog.live;
   const final = child.catalog.final;
-  assert.equal(live.catalogSize, 92);
+  assert.equal(live.catalogSize, Object.keys(APP_TABLE).length);
   assert.equal(live.windows, brushMode ? 1 : 2);
   assert.equal(live.roots, brushMode ? 1 : 2);
   if (brushMode) assert.equal(live.buttonCounts.length, 1);

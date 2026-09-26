@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // vm-view.ts — the per-running-VM window: a bare icon toolbar (pause/reset/
 // power off), the guest screen host, and a status bar. The guest's actual
 // display is a retained Canvas or TerminalSurface that the backend composes
@@ -21,7 +21,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // IO via `onActivity`, the matching glyph flashes (same
 // brightness-pop cadence as the network tray modem).
 
-import { computed, effect, signal, type Signal } from "../../sdk/gui/reactive.ts";
+import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import {
   Box,
@@ -300,13 +300,10 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
     max: 600,
     persistKey: "machines.debug-console-h",
   })
-    // Fill the window between toolbar and status bar — the SplitView doesn't
-    // self-grow, so without this it collapses to content height (0 for the
-    // absolute-positioned guest screen) and the canvas renders zero-size /
-    // "hidden". Mirrors the flex the old bare screen host carried, and every
-    // other SplitView caller (filer/mail/…).
-    .grow()
-    .minH(0)
+    // The height persists; whether the drawer is OPEN does not. The Debug
+    // Console button is gated on `hasMonitor`, which only QEMU sets, so a
+    // restored open drawer on a v86 VM would be an empty console with no
+    // control to close it. Per-backend state, not a user rail preference.
     .bindShowB(monitorOpen);
 
   // A single passive indicator glyph (hard disk, network, …). Flashes when

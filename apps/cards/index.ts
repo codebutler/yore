@@ -4,8 +4,8 @@
 // toolkitApp, everything else through store.ts (see the no-DOM gate,
 // tsconfig.nodom.json).
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { buildCardsView, type CardsView } from "./view.ts";
 import {

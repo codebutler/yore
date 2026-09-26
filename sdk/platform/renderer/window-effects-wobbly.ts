@@ -6,7 +6,7 @@
 //   • the window's permanent html-in-canvas host is dropped from the desktop
 //     composite (`setWindowHostSkipped(win, true, { hide: false })`) — it keeps
 //     painting, it just stops being drawn, so we own the pixels;
-//   • the host's warm bitmap is re-uploaded as a texture EVERY frame, so a
+//   • the host's bitmap is re-uploaded as a texture on EVERY host paint, so a
 //     wobbling window is live, not a frozen screenshot — a clock keeps ticking
 //     and a video keeps playing while it jiggles, exactly like Compiz;
 //   • the lattice is evaluated as a bicubic Bézier patch onto a 16×16 mesh and
@@ -36,10 +36,11 @@ import {
 import {
   anchorIndexFor,
   createModel,
-  evaluateMesh,
+  evaluateSubMesh,
   GRID,
   isSettled,
   MIDDLE_ANCHOR,
+  rangeWithin,
   type Rect,
   restPoint,
   setAnchor,
@@ -175,20 +176,31 @@ export type WobbleHandle = {
   cancel(): void;
 };
 
-type WobbleRun = {
+/**
+ * One window drawn from the shared lattice. A docked cluster (Amp's main
+ * window + its attached panes) moves as one rigid body, so it wobbles as one:
+ * a single lattice spans the members' bounding box and each member samples
+ * its own slice of the patch.
+ */
+type WobbleMember = {
   win: ReturnType<typeof windowHandle>;
   host: HTMLCanvasElement;
-  model: WobbleModel;
   tex: WebGLTexture;
-  /** Backing-store size of the last upload — see the resize note in `draw`. */
-  texW: number;
-  texH: number;
-  /** Debug counters: frames uploaded vs. frames the texture was held. */
-  uploads: number;
-  heldFrames: number;
+  /** Unsubscribes the host-paint upload — see `onHostPainted`. */
+  unwatchPaint: () => void;
   positions: Float32Array;
   /** The window's CSS drop shadow, drawn as a second (offset, flat) pass. */
   shadow: ReturnType<typeof windowEffectsCompositor.shadow>;
+  /** Frame rect this frame (union-relative slice is derived from it). */
+  rect: Rect;
+};
+
+type WobbleRun = {
+  /** The grabbed window first, then everything moving rigidly with it. */
+  members: WobbleMember[];
+  model: WobbleModel;
+  /** Debug counter: texture uploads (one per member host paint). */
+  uploads: number;
   raf: number;
   last: number;
   carry: number;
@@ -201,6 +213,30 @@ type WobbleRun = {
 // One pointer, one wobble. A second `beginWobble` (or a close mid-wobble)
 // finishes the previous run rather than leaving two overlays fighting.
 let _run: WobbleRun | null = null;
+
+/** Bounding box of the members' frames — the lattice's rect. */
+function unionRect(members: readonly WobbleMember[]): Rect {
+  let l = Infinity,
+    t = Infinity,
+    r = -Infinity,
+    b = -Infinity;
+  for (const m of members) {
+    l = Math.min(l, m.rect.left);
+    t = Math.min(t, m.rect.top);
+    r = Math.max(r, m.rect.left + m.rect.width);
+    b = Math.max(b, m.rect.top + m.rect.height);
+  }
+  return { left: l, top: t, width: r - l, height: b - t };
+}
+
+/**
+ * Stacking order, lowest first — members draw back to front like the desktop.
+ * With hosts on, a window's z-index lives on its host canvas (the desktop
+ * composite sorts hosts by it), not on the window element.
+ */
+function zOf(m: WobbleMember) {
+  return Number.parseInt(m.host.style.zIndex, 10) || 0;
+}
 
 function sameRect(a: Rect, b: Rect) {
   return (
@@ -225,120 +261,164 @@ function maxLag(model: WobbleModel) {
   return worst;
 }
 
+/**
+ * Live pixels: a member's host is skipped from the desktop composite but still
+ * painting, so its bitmap is the window's current content (DPR-sized, so
+ * already device resolution). Upload it from the host's paint callback — the
+ * only moment it is guaranteed current. Sampling it from rAF instead races
+ * resize: the backing store is resized (which CLEARS it) after the frame's
+ * paint and repainted after the next rAF, so during a resize drag rAF almost
+ * always sees a blank canvas. Holding the texture on those frames left the
+ * wobble scaling a stale picture for the whole drag, then snapping on release.
+ * Redraw immediately so the new pixels don't wait a frame for the next rAF.
+ */
+function onHostPainted(run: WobbleRun, m: WobbleMember) {
+  if (run.done || !run.members.includes(m)) return;
+  const st = _stage;
+  if (!st || !(m.host.width > 0) || !(m.host.height > 0)) return;
+  try {
+    updateTexture(st.gl, m.tex, m.host);
+    run.uploads++;
+    draw(run);
+  } catch (err) {
+    console.warn("[wobbly] upload failed:", (err as Error).message);
+    finish(run);
+  }
+}
+
 function draw(run: WobbleRun) {
   const st = stage();
   if (!st) return;
   const { gl } = st;
   const { vw, vh } = sizeStage(st);
 
-  // Live pixels: the host is skipped from the desktop composite but still
-  // painting, so its bitmap is this frame's window content. The backing store
-  // is DPR-sized, so this is already device resolution.
-  //
-  // EXCEPT on the frame its backing store was just resized: assigning
-  // `canvas.width` CLEARS the canvas, and the host repaints later in the same
-  // frame — after rAF. Uploading then means a blank texture for one frame,
-  // which is the flicker while resizing a window. The size change is an exact
-  // tell, so hold the previous texture and pick the new pixels up next frame
-  // (one frame of a slightly stretched texture, instead of a hole).
-  const hw = run.host.width;
-  const hh = run.host.height;
-  if (hw > 0 && hh > 0) {
-    if (hw === run.texW && hh === run.texH) {
-      updateTexture(gl, run.tex, run.host);
-      run.uploads++;
-    } else {
-      run.texW = hw;
-      run.texH = hh;
-      run.heldFrames++;
-    }
-  }
-
-  evaluateMesh(run.model, MESH, MESH, run.positions);
-  for (let i = 0; i < run.positions.length; i += 2) {
-    run.positions[i] = ((run.positions[i] as number) / vw) * 2 - 1;
-    run.positions[i + 1] = 1 - ((run.positions[i + 1] as number) / vh) * 2;
-  }
-
   gl.bindBuffer(gl.ARRAY_BUFFER, st.uvBuf);
   gl.enableVertexAttribArray(st.loc.uv);
   gl.vertexAttribPointer(st.loc.uv, 2, gl.FLOAT, false, 0, 0);
-  gl.bindBuffer(gl.ARRAY_BUFFER, st.clipBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, run.positions, gl.DYNAMIC_DRAW);
-  gl.enableVertexAttribArray(st.loc.clip);
-  gl.vertexAttribPointer(st.loc.clip, 2, gl.FLOAT, false, 0, 0);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, st.idxBuf);
 
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
 
-  // Shadow first, offset and flat; then the window over it. Blending is
-  // premultiplied (ONE, ONE_MINUS_SRC_ALPHA), so premultiply the fill.
-  //
-  // Critical: punch the unshifted silhouette out of the solid before the
-  // textured pass. paintWindowShadow does the same with an even-odd clip —
-  // CSS drop shadows never paint *under* the border box. Drawing the full
-  // solid mesh and relying on the texture to cover it tinted every
-  // anti-aliased edge (and any translucent chrome) for the length of the
-  // drag: the 1px just inside the border went from body (242,246,250) at
-  // rest to a muddy (235,240,246) while wobbling. ZERO,ZERO writes
-  // transparent into the window region regardless of the fragment colour.
-  const sh = run.shadow;
-  if (sh) {
-    const [r, g, b, a] = sh.rgba;
-    gl.uniform2f(st.loc.shift, (sh.dx / vw) * 2, (-sh.dy / vh) * 2);
-    gl.uniform4f(st.loc.solid, r * a, g * a, b * a, a);
-    gl.drawElements(gl.TRIANGLES, st.idxCount, gl.UNSIGNED_SHORT, 0);
+  const union = run.model.rect;
+  const ordered = [...run.members].sort((a, b) => zOf(a) - zOf(b));
+  for (const m of ordered) {
+    evaluateSubMesh(run.model, rangeWithin(union, m.rect), MESH, MESH, m.positions);
+    for (let i = 0; i < m.positions.length; i += 2) {
+      m.positions[i] = ((m.positions[i] as number) / vw) * 2 - 1;
+      m.positions[i + 1] = 1 - ((m.positions[i + 1] as number) / vh) * 2;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, st.clipBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, m.positions, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(st.loc.clip);
+    gl.vertexAttribPointer(st.loc.clip, 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, m.tex);
 
-    gl.blendFunc(gl.ZERO, gl.ZERO);
+    // Shadow first, offset and flat; then the window over it. Blending is
+    // premultiplied (ONE, ONE_MINUS_SRC_ALPHA), so premultiply the fill.
+    //
+    // Critical: punch the unshifted silhouette out of the solid before the
+    // textured pass. paintWindowShadow does the same with an even-odd clip —
+    // CSS drop shadows never paint *under* the border box. Drawing the full
+    // solid mesh and relying on the texture to cover it tinted every
+    // anti-aliased edge (and any translucent chrome) for the length of the
+    // drag: the 1px just inside the border went from body (242,246,250) at
+    // rest to a muddy (235,240,246) while wobbling. ZERO,ZERO writes
+    // transparent into the window region regardless of the fragment colour.
+    const sh = m.shadow;
+    if (sh) {
+      const [r, g, b, a] = sh.rgba;
+      gl.uniform2f(st.loc.shift, (sh.dx / vw) * 2, (-sh.dy / vh) * 2);
+      gl.uniform4f(st.loc.solid, r * a, g * a, b * a, a);
+      gl.drawElements(gl.TRIANGLES, st.idxCount, gl.UNSIGNED_SHORT, 0);
+
+      gl.blendFunc(gl.ZERO, gl.ZERO);
+      gl.uniform2f(st.loc.shift, 0, 0);
+      gl.drawElements(gl.TRIANGLES, st.idxCount, gl.UNSIGNED_SHORT, 0);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    }
     gl.uniform2f(st.loc.shift, 0, 0);
+    gl.uniform4f(st.loc.solid, 0, 0, 0, 0);
     gl.drawElements(gl.TRIANGLES, st.idxCount, gl.UNSIGNED_SHORT, 0);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
-  gl.uniform2f(st.loc.shift, 0, 0);
-  gl.uniform4f(st.loc.solid, 0, 0, 0, 0);
-  gl.drawElements(gl.TRIANGLES, st.idxCount, gl.UNSIGNED_SHORT, 0);
 }
 
 /**
- * Stop a run. `restore` hands the pixels back — the live host rejoins the
+ * Stop a run. `restore` hands the pixels back — each live host rejoins the
  * desktop composite exactly where the (untouched) frame geometry always said
  * it was. Pass false when ANOTHER effect has taken the window over (genie,
  * burn): un-skipping there would flash the live window under their overlay.
+ * `keep` names one member whose restore is decided by `restore` while every
+ * other member is handed back regardless — an effect taking over one window
+ * of a cluster must not leave its siblings invisible.
  */
-function finish(run: WobbleRun, restore = true) {
+function finish(run: WobbleRun, restore = true, keep: WobbleMember | null = null) {
   if (run.done) return;
   run.done = true;
   if (run.raf) cancelAnimationFrame(run.raf);
   run.raf = 0;
   const st = _stage;
-  if (st) {
-    st.gl.deleteTexture(run.tex);
-    releaseStage(st);
+  for (const m of run.members) {
+    m.unwatchPaint();
+    if (st) st.gl.deleteTexture(m.tex);
+    if (keep ? m !== keep || restore : restore) handBack(m);
   }
-  if (restore) windowEffectsCompositor.skip(run.win, false);
+  if (st) releaseStage(st);
   if (_run === run) _run = null;
+}
+
+/**
+ * Clear this run's skip on a member's host. Only the host the run skipped is
+ * ours to clear: a window that was re-hosted mid-gesture had that canvas torn
+ * down with it, and a disconnected window has none left.
+ */
+function handBack(m: WobbleMember) {
+  const compositor = windowEffectsCompositor;
+  if (compositor.windowHost(m.win) === m.host) compositor.skip(m.win, false);
+}
+
+/**
+ * The window stopped being a desktop window mid-gesture: disconnected,
+ * re-hosted, minimized, closed, or switched to another workspace. There is
+ * nothing to draw for it any more. An effect that takes a window over (genie,
+ * burn) calls `cancelWobble` before it skips the host, so by the time a flag
+ * shows up here the host's skip is ours alone and is safe to hand back.
+ */
+function memberGone(m: WobbleMember) {
+  const compositor = windowEffectsCompositor;
+  return (
+    !m.win.isConnected() ||
+    compositor.windowHost(m.win) !== m.host ||
+    m.win.flag("minimized") ||
+    m.win.flag("closed") ||
+    m.win.flag("offDesktop")
+  );
+}
+
+/** Drop a member from the run and hand its host back to the composite. */
+function dropMember(run: WobbleRun, m: WobbleMember) {
+  run.members = run.members.filter((x) => x !== m);
+  m.unwatchPaint();
+  _stage?.gl.deleteTexture(m.tex);
+  handBack(m);
 }
 
 function frame(run: WobbleRun, now: number) {
   run.raf = 0;
   if (run.done) return;
-  // The window went away mid-gesture (closed, workspace switch).
   const compositor = windowEffectsCompositor;
-  if (
-    !compositor.hostsEnabled() ||
-    !run.win.isConnected() ||
-    compositor.windowHost(run.win) !== run.host
-  ) {
+  if (!compositor.hostsEnabled()) {
     finish(run, false);
     return;
   }
-  // Minimize (or any other effect) took the window: drop the overlay and
-  // leave the composite state exactly as they set it.
-  if (run.win.flag("minimized") || run.win.flag("closed")) {
-    finish(run, false);
+  const grabbed = run.members[0];
+  if (!grabbed || memberGone(grabbed)) {
+    // The dragged window itself went away — nothing left to wobble. Hand
+    // every host back (see `memberGone` for why that's safe).
+    finish(run);
     return;
   }
+  for (const m of run.members.slice(1)) if (memberGone(m)) dropMember(run, m);
 
   // rAF's timestamp is the frame START, which can predate the `performance.now()`
   // stamped in beginWobble — clamp, or the first step integrates backwards.
@@ -348,7 +428,10 @@ function frame(run: WobbleRun, now: number) {
   const dt = Math.min(200, Math.max(0, now - run.last)) / compositor.animationDuration(1);
   run.last = now;
 
-  const rect = run.win.styleRect();
+  // A skipped host stops getting paint, so its hit-test transform — hence
+  // `getBoundingClientRect` — goes stale: read the authored rect instead.
+  for (const m of run.members) m.rect = m.win.styleRect();
+  const rect = unionRect(run.members);
   const moved = rect.width > 0 && rect.height > 0 && !sameRect(rect, run.model.rect);
   if (moved) setRect(run.model, rect);
 
@@ -358,12 +441,13 @@ function frame(run: WobbleRun, now: number) {
   if (dbgOn()) {
     dbg(moved ? "move" : "step", {
       dt: Math.round(dt),
+      members: run.members.length,
       rect: `${Math.round(rect.left)},${Math.round(rect.top)} ${Math.round(rect.width)}×${Math.round(rect.height)}`,
       lag: Math.round(maxLag(run.model)),
       releasing: run.releasing,
-      // uploads vs held: a "held" frame is one where the host's backing store
-      // had just been resized (and therefore cleared) — see draw().
-      tex: `${run.uploads}up/${run.heldFrames}held`,
+      // Host paints uploaded so far. During a resize drag this should climb
+      // about once per frame; a flat count means paints are not landing.
+      uploads: run.uploads,
     });
   }
 
@@ -385,60 +469,79 @@ function frame(run: WobbleRun, now: number) {
 }
 
 /**
- * Start wobbling `win`, pinned at `grab` (viewport coordinates — the nearest
- * control point becomes immobile). Pass `null` to pin the TOP-LEFT corner
- * instead: that's a resize, where the far corner is what the user is pulling
- * and the origin corner must stay put.
+ * Start wobbling `wins` as one body, pinned at `grab` (viewport coordinates —
+ * the nearest control point of the group's bounding box becomes immobile).
+ * `wins[0]` is the window being dragged/resized; the rest are windows that
+ * move rigidly with it (a docked cluster), which share its lattice. Pass
+ * `null` to pin the TOP-LEFT corner instead: that's a resize, where the far
+ * corner is what the user is pulling and the origin corner must stay put.
  *
  * Returns null — meaning "no wobble, carry on" — when the hosts are off or
- * the window isn't wrapped. The wobbly pref is a policy check (the effects
- * host is only asked to run when `fxEnabled("wobbly")`). Callers must treat
- * null as the normal case: this is decoration, never a prerequisite.
+ * the grabbed window isn't wrapped. A companion that can't be wobbled just
+ * moves rigidly. The wobbly pref is a policy check (the effects host is only
+ * asked to run when `fxEnabled("wobbly")`). Callers must treat null as the
+ * normal case: this is decoration, never a prerequisite.
  */
 export function beginWobble(
-  win: HTMLElement,
+  wins: readonly HTMLElement[],
   grab: { x: number; y: number } | null,
 ): WobbleHandle | null {
   const compositor = windowEffectsCompositor;
   if (!compositor.hostsEnabled()) return null;
-  if (!win || !win.isConnected) return null;
-  const handle = windowHandle(win);
-  const host = compositor.windowHost(handle);
-  if (!host) return null;
-  // Desktop windows only. A modal's host hangs off `.yore-modal-host` in
-  // <body>, so it paints ITSELF rather than through the desktop composite —
-  // skipping it there wouldn't hide anything and the overlay would just draw
-  // a second copy on top. Dialogs open centred and are rarely dragged; no
-  // wobble is the right answer for them.
-  if (host.parentElement !== compositor.screenHost()) return null;
-  const rect = handle.styleRect();
-  if (!(rect.width > 0) || !(rect.height > 0)) return null;
+
+  const eligible: Array<{ el: HTMLElement; host: HTMLCanvasElement; rect: Rect }> = [];
+  for (const [i, el] of wins.entries()) {
+    const ok = (() => {
+      if (!el || !el.isConnected) return null;
+      const handle = windowHandle(el);
+      if (handle.flag("minimized") || handle.flag("closed")) return null;
+      const host = compositor.windowHost(handle);
+      if (!host) return null;
+      // Desktop windows only. A modal's host hangs off `.yore-modal-host` in
+      // <body>, so it paints ITSELF rather than through the desktop composite —
+      // skipping it there wouldn't hide anything and the overlay would just
+      // draw a second copy on top. Dialogs open centred and are rarely
+      // dragged; no wobble is the right answer for them.
+      if (host.parentElement !== compositor.screenHost()) return null;
+      const rect = handle.styleRect();
+      if (!(rect.width > 0) || !(rect.height > 0)) return null;
+      return { el, host, rect };
+    })();
+    if (ok) eligible.push(ok);
+    else if (i === 0) return null;
+  }
 
   if (_run) finish(_run);
 
   const st = stage();
   if (!st) return null;
 
-  // Skip the host from the desktop composite but leave it visible, paintable
-  // and CLICKABLE — `hide: true` would freeze the bitmap (paintWindowHost
-  // refuses to draw a hidden tree) so the wobble would show a stale window,
-  // and a non-interactive host swallows every click for the length of the
-  // settle (it ate the resize drag that followed a drag).
-  compositor.skip(handle, true, { hide: false, interactive: true });
+  const members: WobbleMember[] = eligible.map(({ el, host, rect }) => {
+    const handle = windowHandle(el);
+    // Skip the host from the desktop composite but leave it visible,
+    // paintable and CLICKABLE — `hide: true` would freeze the bitmap
+    // (paintWindowHost refuses to draw a hidden tree) so the wobble would
+    // show a stale window, and a non-interactive host swallows every click
+    // for the length of the settle (it ate the resize drag after a drag).
+    compositor.skip(handle, true, { hide: false, interactive: true });
+    return {
+      win: handle,
+      host,
+      // Seeded from the host's warm bitmap; every host paint re-uploads it.
+      tex: textureFromCanvas(st.gl, host.width > 0 && host.height > 0 ? host : blankSource()),
+      unwatchPaint: () => {},
+      positions: new Float32Array((MESH + 1) * (MESH + 1) * 2),
+      shadow: compositor.shadow(handle),
+      rect,
+    };
+  });
 
-  const model = createModel(rect, grab ? anchorIndexFor(rect, grab.x, grab.y) : 0);
+  const union = unionRect(members);
+  const model = createModel(union, grab ? anchorIndexFor(union, grab.x, grab.y) : 0);
   const run: WobbleRun = {
-    win: handle,
-    host,
+    members,
     model,
-    // Seeded from the host's warm bitmap; `draw` re-uploads it every frame.
-    tex: textureFromCanvas(st.gl, host.width > 0 && host.height > 0 ? host : blankSource()),
-    texW: host.width,
-    texH: host.height,
     uploads: 0,
-    heldFrames: 0,
-    positions: new Float32Array((MESH + 1) * (MESH + 1) * 2),
-    shadow: compositor.shadow(handle),
     raf: 0,
     last: performance.now(),
     carry: 0,
@@ -447,9 +550,11 @@ export function beginWobble(
     done: false,
   };
   _run = run;
+  for (const m of members)
+    m.unwatchPaint = compositor.onHostPainted(m.win, () => onHostPainted(run, m));
 
   // Draw the first frame synchronously so the overlay is up in the same task
-  // the host left the composite — otherwise the window blinks out for a frame.
+  // the hosts left the composite — otherwise the windows blink out for a frame.
   st.canvas.style.display = "block";
   try {
     draw(run);
@@ -479,16 +584,23 @@ export function beginWobble(
   };
 }
 
+function memberFor(win: HTMLElement) {
+  const handle = windowHandle(win);
+  return _run && !_run.done ? (_run.members.find((m) => m.win === handle) ?? null) : null;
+}
+
 /**
- * Abort any wobble on `win` — close/minimize taking over the pixels. Pass
- * `restore: false` when the caller is about to own the composite itself
- * (burn does: it skips the host and draws the fire from a snapshot).
+ * Abort any wobble involving `win` — close/minimize taking over the pixels.
+ * Pass `restore: false` when the caller is about to own `win`'s composite
+ * itself (burn does: it skips the host and draws the fire from a snapshot);
+ * the rest of a wobbling cluster is handed back either way.
  */
 export function cancelWobble(win: HTMLElement, restore = true) {
-  if (_run && _run.win === windowHandle(win)) finish(_run, restore);
+  const m = memberFor(win);
+  if (_run && m) finish(_run, restore, m);
 }
 
 /** True while `win` is being wobbled — other effects must not fight for it. */
 export function isWobbling(win: HTMLElement) {
-  return !!_run && _run.win === windowHandle(win) && !_run.done;
+  return !!memberFor(win);
 }

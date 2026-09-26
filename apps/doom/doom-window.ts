@@ -20,8 +20,9 @@
 // fires when the user clicks Host/Join (or enters the join sub-screen,
 // which begins scanning). Single-player never touches the network.
 
+import { getProc } from "../../sdk/system/apps.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
-import { acquireSlot, releaseSlot, EngineBusyError } from "../../sdk/lib/emscripten/internal/emscripten-slot.ts";
+import { acquireSlot, releaseSlot, EngineBusyError } from "../../sdk/lib/emscripten.ts";
 import {
   Box,
   Button,
@@ -368,6 +369,8 @@ export function createDoomDriver(container: Box): DoomDriver {
         await alertDialog(`Only one emulator can run at a time. Quit ${e.holderLabel} first.`, {
           title: "Can't start DOOM",
           parent: null, // centered screen modal, not a sheet on the running emulator
+          // Goes with the app when it is killed or quit.
+          signal: getProc("doom").signal,
         });
         return null;
       }

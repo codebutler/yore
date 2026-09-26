@@ -4,17 +4,45 @@
 // fluent methods (`.bg(accentColor(.12))`, `.padX(12)`, `.rounded()`), GPUI-style.
 // Pseudo-states (hover / press / focus / selected) are style refinements
 // composed in TypeScript and resolved by the renderer.
-// Reactivity is the TC39-shaped signal seam (reactive.ts), re-exported so apps
+// Reactivity is the TC39-shaped signal seam (sdk/std/signal.ts), re-exported so apps
 // import only the toolkit. Model: Solid-style fine-grained + persistent tree.
 //
 // Widgets own a semantic tree, never a native element. The renderer owns DOM
 // mechanics, and the semantic Window owns typed title, key, and frame commands.
 
-export { signal, computed, effect, untrack } from "./reactive.ts";
-export type { Signal, ReadSignal } from "./reactive.ts";
+/**
+ * The toolkit's widgets: build a window's content from the same fluent
+ * classes a TypeScript app uses.
+ *
+ * Every widget is a class (`Button`, `Column`, `Label`…) made with `new`;
+ * its setters return the widget, so a tree reads as one chain, and
+ * `children([…])` puts other widgets inside it. Events are blocks:
+ * `button.onClick { |e| … }`.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Button, Label
+ * var ok = Button.new("OK")
+ * System.print(ok.text) //> OK
+ * ```
+ *
+ * @wren-service
+ */
+export { signal, computed, effect, untrack } from "../std/signal.ts";
+export type { Signal, ReadSignal } from "../std/signal.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
-export { RichTextEditor } from "./internal/widgets/rich-text-editor.ts";
+export {
+  RichTextEditor,
+  type RichTextContextMenuRequest,
+} from "./internal/widgets/rich-text-editor.ts";
+export {
+  Console,
+  type ConsoleEntry,
+  type ConsoleEntryKind,
+  type ConsoleSubmission,
+  type ConsoleOptions,
+} from "./internal/widgets/console.ts";
 export { CodeEditor } from "./internal/widgets/code-editor.ts";
 export { Sheet } from "./internal/widgets/sheet.ts";
 export { Slide } from "./internal/widgets/slide.ts";
@@ -48,7 +76,11 @@ export { Article } from "./internal/widgets/article.ts";
 export { StatusToggle } from "./internal/widgets/status-toggle.ts";
 export { StatTile } from "./internal/widgets/stat-tile.ts";
 export { Radio } from "./internal/widgets/radio.ts";
-export { NavGroup, type NavGroupAction, type NavGroupOptions } from "./internal/widgets/nav-group.ts";
+export {
+  NavGroup,
+  type NavGroupAction,
+  type NavGroupOptions,
+} from "./internal/widgets/nav-group.ts";
 export { Notice } from "./internal/widgets/notice.ts";
 export { Badge } from "./internal/widgets/badge.ts";
 export { Dot } from "./internal/widgets/dot.ts";
@@ -63,6 +95,8 @@ export { bindKeyed } from "./internal/bind-keyed.ts";
 export { bindWidget } from "./internal/bind-widget.ts";
 export { each } from "./each.ts";
 export { Widget } from "./internal/widgets/widget.ts";
+export { Sizing, effectiveMode } from "./sizing.ts";
+export type { AxisSizing, AxisBounds, SizingMode, WidgetSizing } from "./sizing.ts";
 export { Surface, type SurfaceOptions } from "./internal/widgets/surface.ts";
 export { Overlay, type OverlayOptions } from "./internal/widgets/overlay.ts";
 export { DesktopIconLabel } from "./internal/widgets/desktop-icon-label.ts";
@@ -70,11 +104,16 @@ export { SelectionMarquee } from "./internal/widgets/selection-marquee.ts";
 export { PreviewStamp } from "./internal/widgets/preview-stamp.ts";
 export { ScreensaverBackdrop } from "./internal/widgets/screensaver-backdrop.ts";
 export { Box } from "./internal/widgets/box.ts";
+export { Column } from "./internal/widgets/column.ts";
+export { Row } from "./internal/widgets/row.ts";
 export { Button } from "./internal/widgets/button.ts";
 export { Canvas, type CanvasPointer, type CanvasSize } from "./internal/widgets/canvas.ts";
 export { VectorCanvas } from "./internal/widgets/vector-canvas.ts";
 export { Checkbox } from "./internal/widgets/checkbox.ts";
+export { CheckControl } from "./internal/widgets/check-control.ts";
+export { TextControl, type TextControlKeySample } from "./internal/widgets/text-control.ts";
 export { CodeBlock } from "./internal/widgets/code-block.ts";
+export { PrintHost } from "./internal/widgets/print-host.ts";
 export {
   DataTable,
   type DataTableBackgroundContextMenuInfo,
@@ -92,17 +131,91 @@ export {
   type GlyphOptions,
   type GlyphSpec,
 } from "./internal/widgets/glyph.ts";
-export { HtmlDocument } from "./internal/widgets/html-document.ts";
+export { FileTile, type FileTileBadges, type FileTileSync } from "./internal/widgets/file-tile.ts";
 export { Icon } from "./internal/widgets/icon.ts";
 export { Image } from "./internal/widgets/image.ts";
 export { Img } from "./internal/widgets/img.ts";
-export { IconGrid, type IconGridKeyInput, type IconGridTileOptions } from "./internal/widgets/icon-grid.ts";
+export {
+  IconGrid,
+  type IconGridKeyInput,
+  type IconGridTileOptions,
+} from "./internal/widgets/icon-grid.ts";
 export { IconGridLabel } from "./internal/widgets/icon-grid-label.ts";
 export { Link } from "./internal/widgets/link.ts";
 export { LcdDevice, type LcdDeviceAction } from "./internal/widgets/lcd-device.ts";
-export { ListDetail, type ListDetailOptions, type ListDetailOpts } from "./internal/widgets/list-detail.ts";
+export {
+  ListDetail,
+  type ListDetailOptions,
+  type ListDetailOpts,
+} from "./internal/widgets/list-detail.ts";
 export { MediaPlayer } from "./internal/widgets/media-player.ts";
 export { Panel } from "./internal/widgets/panel.ts";
+export { ColorPicker } from "./internal/widgets/color-picker.ts";
+export { Color, type ColorMode, type ColorToken } from "../std/color.ts";
+export {
+  ColorPickerPanel,
+  COLOR_PICKER_PALETTE,
+  COLOR_PICKER_THEME_TOKENS,
+  COLOR_PICKER_TRIGGER,
+  recentColors,
+  resolveColorHex,
+  type ColorChange,
+  type ColorPickerPanelOptions,
+  type ColorPickerPhase,
+  type ColorPickerThemeEntry,
+} from "./internal/widgets/color-picker-panel.ts";
+export {
+  PropertyGrid,
+  type BooleanPropertySpec,
+  type ColorPropertySpec,
+  type EnumPropertySpec,
+  type FontPropertySpec,
+  type ListPropertySpec,
+  type MultilinePropertySpec,
+  type PathPropertySpec,
+  type NumberPropertySpec,
+  type PropertyEdit,
+  type PropertySection,
+  type PropertySpec,
+  type PropertyValue,
+  type PropertyValues,
+  type ReadonlyPropertySpec,
+  type TextPropertySpec,
+} from "./internal/widgets/property-grid.ts";
+export {
+  DEFAULT_PROPERTY_FONT,
+  describePropertyFont,
+  describePropertyList,
+  formatPropertyFont,
+  parsePropertyFont,
+  type PropertyFont,
+} from "./property-font.ts";
+export {
+  ToolPalette,
+  type ToolPaletteAction,
+  type ToolPaletteGroup,
+  type ToolPaletteItem,
+  type ToolPaletteOptions,
+  type ToolPaletteTool,
+  type ToolPaletteToggle,
+} from "./internal/widgets/tool-palette.ts";
+export {
+  EMPTY_HISTORY_SAVED,
+  HISTORY_BASE_LABEL,
+  HistoryPanel,
+  type HistoryPanelOptions,
+  type HistoryPanelSaved,
+  type HistoryPanelSession,
+  type HistoryPanelVersion,
+} from "./internal/widgets/history-panel.ts";
+export {
+  EMPTY_HISTORY_TIMELINE,
+  UNLABELED_HISTORY_STEP,
+  historyLabelParts,
+  type HistoryLabel,
+  type HistoryTimeline,
+  type HistoryTimelineStep,
+} from "./internal/history-timeline.ts";
 export { Paragraph as Para, Paragraph } from "./internal/widgets/paragraph.ts";
 export { SearchField } from "./internal/widgets/search-field.ts";
 export { SectionHeader } from "./internal/widgets/section-header.ts";
@@ -123,6 +236,7 @@ export { TableHead } from "./internal/widgets/table-head.ts";
 export { TableHeaderCell } from "./internal/widgets/table-header-cell.ts";
 export { TableRow } from "./internal/widgets/table-row.ts";
 export { Tabs } from "./internal/widgets/tabs.ts";
+export { DocumentTabs, type DocumentTab } from "./internal/widgets/document-tabs.ts";
 export { TextArea } from "./internal/widgets/text-area.ts";
 export { ToolButton } from "./internal/widgets/tool-button.ts";
 export { Tree, treeBranchIds, type TreeNode } from "./internal/widgets/tree.ts";
@@ -133,6 +247,31 @@ export {
 } from "./internal/widgets/view-toggle.ts";
 export { Window, type WindowOptions } from "./internal/widgets/window.ts";
 export { Label } from "./internal/widgets/label.ts";
+export {
+  Run,
+  run,
+  icon,
+  markdown,
+  plainText,
+  type RunFont,
+  type StyledContent,
+} from "./styled-text.ts";
+export {
+  markdownDocument,
+  styledDocument,
+  documentText,
+  type Block,
+  type ListItem,
+  type ColumnAlign,
+  type BlockSpacing,
+  type StyledDocument,
+} from "./styled-document.ts";
+export {
+  MarkdownView,
+  DOCUMENT_LOOK,
+  type DocumentLook,
+  type DocumentResource,
+} from "./internal/widgets/markdown-view.ts";
 export { Span } from "./internal/widgets/span.ts";
 export { GhostButton } from "./internal/widgets/ghost-button.ts";
 export { Input } from "./internal/widgets/input.ts";
@@ -144,6 +283,13 @@ export {
   type ListboxHandle,
   type ListboxOptions,
 } from "./internal/widgets/listbox.ts";
+export {
+  openQuickOpen,
+  type QuickOpenItem,
+  type QuickOpenMode,
+  type QuickOpenOptions,
+} from "./internal/widgets/quick-open.ts";
+export { fuzzyFilter, fuzzyMatch, type FuzzyMatch } from "../std/fuzzy.ts";
 export {
   Popover,
   openPopover,
@@ -164,14 +310,43 @@ export { MenuButton } from "./internal/widgets/menu-button.ts";
 export { IconButton } from "./internal/widgets/icon-button.ts";
 export { StatusBar } from "./internal/widgets/status-bar.ts";
 export { ListRow } from "./internal/widgets/list-row.ts";
-export { SplitView, type SplitViewOptions, type SplitViewOpts } from "./internal/widgets/split-view.ts";
+export {
+  SplitView,
+  type SplitViewOptions,
+  type SplitViewOpts,
+} from "./internal/widgets/split-view.ts";
+export {
+  DOCK_DEFAULT_MODE,
+  DockLayout,
+  type DockFloatHost,
+  type DockFloatRequest,
+  type DockLayoutOptions,
+  type DockPanelSpec,
+} from "./internal/widgets/dock-layout.ts";
+export {
+  DockPanelFrame,
+  type DockPanelFrameItem,
+  type DockPanelGrip,
+} from "./internal/widgets/dock-panel-frame.ts";
+export {
+  closePanel,
+  dockCenter,
+  dockLayout,
+  dockSplit,
+  dockTabs,
+  floatPanel,
+  pinPanel,
+  type DockFloatRect,
+  type DockLayoutValue,
+  type DockSide,
+  type DockTree,
+} from "./internal/dock-layout-model.ts";
 export { VirtualList, type VirtualListOptions } from "./internal/widgets/virtual-list.ts";
 export {
   HtmlView,
   type HtmlDocumentPopover,
   type HtmlDocumentResource,
   type HtmlIntent,
-  type HtmlWord,
 } from "./internal/widgets/html-view.ts";
 export { Bold } from "./internal/widgets/bold.ts";
 export { Sidebar, type SidebarGroup, type SidebarItemSpec } from "./internal/widgets/sidebar.ts";
@@ -188,6 +363,7 @@ export {
   accentColor,
   backgroundColor,
   buttonColor,
+  colorPaint,
   dangerColor,
   foregroundColor,
   hexColor,
@@ -202,10 +378,13 @@ export {
   warningColor,
   windowColor,
   type ContextPressSample,
+  type WordSample,
   type DragSample,
   type HoverSample,
+  type KeyStrokeSample,
   type PointerPressSample,
   type PressSample,
+  type RightClickSample,
 } from "./internal/widgets/widget.ts";
 export type {
   CanvasDither,
@@ -232,6 +411,7 @@ export type {
   CanvasPrimitive,
   VectorCanvasAction,
   VectorCanvasBounds,
+  VectorCanvasColor,
   VectorCanvasColorStop,
   VectorCanvasDoubleClick,
   VectorCanvasEffect,
@@ -247,8 +427,29 @@ export type {
   VectorCanvasTextEditor,
   VectorCanvasTransform,
   CodeEditorCollaborationId,
+  CodeEditorCompletionMember,
+  CodeEditorCompletionScope,
+  CodeEditorCompletionSymbol,
+  CodeEditorCompletionType,
+  CodeEditorDataTip,
+  CodeEditorDiagnostic,
+  CodeEditorFoldRange,
+  CodeEditorHighlight,
+  CodeEditorInlayHint,
+  CodeEditorSemanticModifier,
+  CodeEditorSemanticToken,
+  CodeEditorSemanticType,
+  CodeEditorSignature,
+  CodeEditorSignatureHelp,
+  CodeEditorSignatureParameter,
+  CodeEditorHistory,
+  CodeEditorHistoryStep,
+  CodeEditorHover,
   CodeEditorLanguage,
+  CodeEditorBounds,
   CodeEditorSelection,
+  CodeEditorSelectionRange,
+  CodeEditorTextEdit,
   DoomBootPolicy,
   DoomMode,
   DoomSurfaceController,
@@ -294,25 +495,61 @@ export type {
   SlideBackground,
   SlideCard,
   SlideDocument,
-  SlideHistoryAction,
   SlideLayer,
   SlideMode,
   SlideObject,
-  SlideObjectChange,
   SlidePaintChange,
   SlidePaintTool,
   SlideResult,
-  SlideSelectionChange,
   SlideState,
   SlideTextEdit,
   SlideTextRun,
-  SlideTool,
   ExternalDropFile,
   FileDragExport,
   FileDragSource,
   FileDropTarget,
   ThemeColor,
+  EventModifiers,
+  Length,
+  Rect,
 } from "../platform/renderer/types.ts";
 export type { WindowFrameKeyInfo as WindowKeyInfo } from "../platform/renderer/types.ts";
+export type { PrintOptions } from "../platform/renderer/types.ts";
 export { applyReorder } from "./drag-reorder.ts";
 export type { ReorderableOpts } from "./drag-reorder.ts";
+
+export {
+  Artboard,
+  type ArtboardEdge,
+  type ArtboardInsets,
+  type ArtboardResize,
+  type ArtboardResizeOptions,
+  type ArtboardSize,
+} from "./internal/widgets/artboard.ts";
+export { DesignSurface } from "./internal/widgets/design-surface.ts";
+export {
+  WindowFramePreview,
+  windowFrameFlags,
+  windowFrameInsets,
+  type WindowFrameBorder,
+  type WindowFrameClientSize,
+  type WindowFrameFlags,
+  type WindowFrameInsets,
+  type WindowFrameLook,
+} from "./internal/widgets/window-frame-preview.ts";
+export type {
+  DesignItem,
+  DesignSize,
+  DesignRect,
+  DesignTool,
+  DesignChange,
+  DesignHandle,
+  DesignContextMenu,
+} from "./internal/widgets/design-surface.ts";
+export { SlideObjectView } from "./internal/widgets/slide-object-view.ts";
+export { nudge as nudgeDesignItems } from "./design-surface-geom.ts";
+export { SlidePaintLayer } from "./internal/widgets/slide-paint-layer.ts";
+export type {
+  SlidePaintLayerState,
+  SlidePaintLayerChange,
+} from "./internal/widgets/slide-paint-layer.ts";

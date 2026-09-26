@@ -17,7 +17,6 @@ import {
   mkdir as vfsMkdir,
   readBlob as vfsReadBlob,
   isWritablePath,
-  vfs as browserVfs,
 } from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
@@ -31,8 +30,13 @@ import {
   onAppWindowClose,
 } from "../../sdk/system/windows/toolkit-app.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
-import { markDocumentEdited, type DocWin, type DocumentCfg } from "../../sdk/system/documents.ts";
-import { clearDocumentContext, setDocumentContext } from "../../sdk/system/awareness/internal/awareness-state.ts";
+import {
+  markDocumentEdited,
+  noteDocumentParticipants,
+  type DocWin,
+  type DocumentCfg,
+} from "../../sdk/system/documents.ts";
+import { clearDocumentContext, setDocumentContext } from "../../sdk/system/awareness.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
 import * as share from "./share.ts";
 import {
@@ -56,6 +60,8 @@ import {
   setWindowHistory,
   setWindowRevert,
 } from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { editorHistory } from "../../sdk/lib/history.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
 import {
   SAVE_DEBOUNCE_MS,
@@ -65,6 +71,7 @@ import {
   languageForPath,
   previewHtml,
   statusCounts,
+  WORD_WRAP_KEY,
 } from "./text-model.ts";
 
 // Opaque yore-window handle this DOM-free file touches (checked under
@@ -88,6 +95,8 @@ interface TextEntry {
   previewTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   shareInfo: ReturnType<typeof makeShareInfo> | null;
+  /** CodeMirror's own undo stack, named, for the document menu + History. */
+  history?: ReturnType<typeof editorHistory>;
 }
 
 const textWindowInstanceKey = createWindowInstanceKey<TextEntry>("text");
@@ -130,6 +139,15 @@ interface VoiceEngineGroup {
 }
 
 export function create() {
+  // Word Wrap: one setting for every Text window, persisted.
+  let wordWrap = storage.getBool(WORD_WRAP_KEY, false);
+  function setWordWrap(on: boolean): void {
+    wordWrap = on;
+    storage.setBool(WORD_WRAP_KEY, on);
+    for (const win of liveTexts())
+      getWindowInstance(win, textWindowInstanceKey)?.editor.lineWrap(on);
+  }
+
   const textDocumentCfg: DocumentCfg = {
     type: "txt",
     appLabel: "Text",
@@ -149,6 +167,13 @@ export function create() {
     extraMenuItems: (win: WinHandle): MenuItem[] => {
       const entry = getWindowInstance(win, textWindowInstanceKey);
       return [
+        { separator: true },
+        {
+          label: "Word Wrap",
+          indicator: "check",
+          current: wordWrap,
+          action: () => setWordWrap(!wordWrap),
+        },
         { separator: true },
         {
           label: speakingEntry === entry ? "Stop Speaking" : "Speak",
@@ -337,9 +362,11 @@ export function create() {
       initialDoc: "",
       language: null,
       readOnly: false,
+      wrap: wordWrap,
       onChange: () => {
         const e = getEntry();
         if (!e) return;
+        e.history?.changed();
         scheduleSave(e);
         updateStatus(e);
         schedulePreview(e);
@@ -371,19 +398,12 @@ export function create() {
     // Seed the editor's language/read-only for the loaded file.
     entry.view.editor.language(languageForPath(entry.path));
 
-    // Document menu Undo/Redo route through the window history policy. Disabled during a
-    // share session — Y.UndoManager owns undo then (reachable via Mod-Z), and a
-    // whole-doc CM undo would clobber remote peers.
-    setWindowHistory(entry.win, {
-      canUndo: () => !isSharing(entry) && entry.view.editor.canUndo(),
-      canRedo: () => !isSharing(entry) && entry.view.editor.canRedo(),
-      undo: () => {
-        if (!isSharing(entry)) entry.view.editor.undo();
-      },
-      redo: () => {
-        if (!isSharing(entry)) entry.view.editor.redo();
-      },
-    });
+    // Document menu Undo/Redo and the History panel route through the window
+    // history policy, over CodeMirror's own (named) undo stack. Disabled during
+    // a share session — Y.UndoManager owns undo then (reachable via Mod-Z), and
+    // a whole-doc CM undo would clobber remote peers.
+    entry.history = editorHistory(entry.view.editor, () => !isSharing(entry));
+    setWindowHistory(entry.win, entry.history);
 
     // Document menu "Revert to ▸" (VFS version history). Disabled while collab
     // is live. setValue suppresses onChange, so applying the restored body
@@ -394,6 +414,8 @@ export function create() {
       apply: async () => {
         const body = await readFileBody(entry.id, entry.path);
         entry.view.editor.setValue(body);
+        // setValue suppresses onChange — tell the History panel directly.
+        entry.history?.changed();
         updateStatus(entry);
         renderPreview(entry);
       },
@@ -507,7 +529,11 @@ export function create() {
     if (entry.isPeer) return; // peer windows don't own the file
     if (!isWritablePath(entry.path!)) return;
     const body = share.currentText(entry) ?? entry.view.editor.getValue();
-    return writeById(entry.id!, { type: "txt", creator: "text", body }).catch((e: unknown) => {
+    return writeById(
+      entry.id!,
+      { type: "txt", creator: "text", body },
+      { window: entry.win },
+    ).catch((e: unknown) => {
       console.error("[text] save failed:", e);
     }) as Promise<void>;
   }
@@ -543,6 +569,7 @@ export function create() {
     memberCount: number;
     hostName: string;
     hostDocName: string;
+    participants?: Array<{ name: string; role: string; isSelf: boolean; pubkey?: string }>;
   }
 
   // Drive window from a session status update. Host stays editable; a peer is
@@ -552,6 +579,13 @@ export function create() {
     const { role, state, memberCount, hostName, hostDocName } = s;
     entry.view.setShareStatus({ role, state, memberCount, hostName });
     entry.shareInfo?.update(s);
+    // The file's history records who took part in this editing session.
+    if (role === "host" && s.participants?.length) {
+      noteDocumentParticipants(
+        entry.win,
+        s.participants.map((p) => ({ name: p.name, pubkey: p.pubkey })),
+      );
+    }
     if (role !== "peer") return;
     if (hostDocName && entry.path !== hostDocName) {
       entry.win.title(hostDocName);
@@ -835,3 +869,5 @@ export function create() {
     save,
   };
 }
+
+import * as browserVfs from "../../sdk/system/files.ts";

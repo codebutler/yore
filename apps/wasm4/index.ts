@@ -8,8 +8,8 @@
 // wasm4.org and boots it in the vendored <wasm4-app> Lit runtime. "Open from
 // Files" (toolbar + file-opener) loads any .wasm from the VFS instead.
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildWasm4View } from "./view.ts";
 import { createWasm4Driver, type Wasm4Driver } from "./wasm4-window.ts";
 
@@ -27,10 +27,11 @@ export function create(context: AppFactoryContext) {
       title: "WASM-4",
       singleton: true,
       // Lock body to 1:1 so the 160×160 canvas fills it uniformly. 3× native
-      // (480×480 body) + yore-window window (borders + titlebar).
+      // (480×480 body), stated as the body itself — the old 484×505 frame
+      // constants made it 482×484, neither 480 nor square.
       aspectBody: "1/1",
-      width: 484,
-      height: 505,
+      contentWidth: 480,
+      contentHeight: 480,
       minWidth: 164,
       minHeight: 185,
     },

@@ -22,12 +22,17 @@ import {
   stat as vfsStat,
   listMounts,
   isEjectable,
-  subscribe as vfsSubscribe,
+  watch as vfsWatch,
 } from "../../sdk/system/files.ts";
-import type { VfsEntry } from "../../sdk/system/files/internal/entries.ts";
+import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
 import { glyphForEntry } from "../../sdk/system/icons.ts";
-import { supportsHostMounts, mountHostFolder, isHostMount } from "../../sdk/system/files/internal/host-mount.ts";
+import {
+  supportsHostMounts,
+  mountHostFolder,
+  isHostMount,
+} from "../../sdk/system/files/internal/host-mount.ts";
 import { Icon } from "../../sdk/gui/toolkit.ts";
+import type { DialogParent } from "../../sdk/system/dialog.ts";
 
 export interface TreeNodeData {
   id: string;
@@ -109,7 +114,14 @@ export interface TreeStoreController {
   destroy(): void;
 }
 
-export function createTreeStore(opts: { onChange: () => void }): TreeStoreController {
+export function createTreeStore(opts: {
+  onChange: () => void;
+  /** The window this tree is shown in, read lazily — a host mounts its tree
+   *  before its own window resolves. Forwarded to the icon menu so its dialogs
+   *  sheet onto that window, matching the folder body's menu. The file picker
+   *  passes nothing (its own dialog is already a sheet). */
+  parent?: () => DialogParent;
+}): TreeStoreController {
   const rootNode: TreeNodeData = {
     id: "/",
     label: "Yore Computer",
@@ -150,7 +162,7 @@ export function createTreeStore(opts: { onChange: () => void }): TreeStoreContro
   }
 
   async function fetchChildren(path: string): Promise<TreeNodeData[]> {
-    let items: VfsEntry[] = [];
+    let items: FileEntry[] = [];
     try {
       items = await vfsList(path);
     } catch {
@@ -342,7 +354,10 @@ export function createTreeStore(opts: { onChange: () => void }): TreeStoreContro
     const { openIconMenu } = await import("./icon-menu.ts");
     if (typeof entry !== "object" || entry === null) return;
     const value = entry as { id: string; type: string; path: string };
-    await openIconMenu(x, y, value, { onOpen: () => onOpen(value.path) });
+    await openIconMenu(x, y, value, {
+      onOpen: () => onOpen(value.path),
+      parent: opts.parent?.() ?? null,
+    });
   }
 
   let reloadTimer: ReturnType<typeof setTimeout> | null = null;
@@ -354,30 +369,27 @@ export function createTreeStore(opts: { onChange: () => void }): TreeStoreContro
     }, 120);
   }
 
-  const unsub = vfsSubscribe(
-    "/",
-    async (evt: { kind: string; path?: string; from?: string; to?: string }) => {
-      if (destroyed) return;
-      // Mounts/unmounts change the top-level root forest — always rebuild,
-      // regardless of whether the (possibly-synthetic) parent is loaded.
-      if (evt.kind === "mount" || evt.kind === "unmount") {
-        scheduleReload();
-        return;
-      }
-      const paths = evt.kind === "move" ? [evt.from, evt.to] : [evt.path];
-      if (!paths.some((p) => p && loaded.has(parentOf(p)))) return;
-      if (evt.kind === "move" || evt.kind === "remove") {
-        scheduleReload();
-        return;
-      }
-      try {
-        const s = evt.path ? await vfsStat(evt.path) : null;
-        if (s && s.type === "folder") scheduleReload();
-      } catch {
-        /* ignore */
-      }
-    },
-  );
+  const treeWatch = vfsWatch("/", async (evt) => {
+    if (destroyed) return;
+    // Mounts/unmounts change the top-level root forest — always rebuild,
+    // regardless of whether the (possibly-synthetic) parent is loaded.
+    if (evt.kind === "mount" || evt.kind === "unmount") {
+      scheduleReload();
+      return;
+    }
+    const paths = evt.kind === "move" ? [evt.from, evt.to] : [evt.path];
+    if (!paths.some((p) => p && loaded.has(parentOf(p)))) return;
+    if (evt.kind === "move" || evt.kind === "remove") {
+      scheduleReload();
+      return;
+    }
+    try {
+      const s = evt.path ? await vfsStat(evt.path) : null;
+      if (s && s.type === "folder") scheduleReload();
+    } catch {
+      /* ignore */
+    }
+  });
 
   function destroy(): void {
     destroyed = true;
@@ -385,7 +397,7 @@ export function createTreeStore(opts: { onChange: () => void }): TreeStoreContro
       clearTimeout(reloadTimer);
       reloadTimer = null;
     }
-    unsub?.();
+    treeWatch.cancel();
   }
 
   // Initial population — build PC + promoted roots, expand PC.

@@ -270,6 +270,7 @@ export function createAppRuntime({
   // on kill, even if the module's onQuit() is missing, broken, or no-ops.
 
   class ProcessRecord {
+    readonly controller = new AbortController();
     id: string;
     entry: AppManifest | undefined;
     module: AppModule | null;
@@ -525,6 +526,9 @@ export function createAppRuntime({
     // it's already been swept the delete is a harmless no-op.
     return {
       id,
+      get signal() {
+        return ensureRecord(id).controller.signal;
+      },
       get record() {
         return ensureRecord(id);
       },
@@ -885,6 +889,11 @@ export function createAppRuntime({
           error,
         );
     };
+    try {
+      rec.controller.abort();
+    } catch (error) {
+      cleanupFailed("abort", error);
+    }
     for (const win of owned.windows) {
       try {
         // dispose() owns the complete semantic mount. Window.detach() is only

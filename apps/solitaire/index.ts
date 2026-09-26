@@ -6,9 +6,9 @@
 // the resume toast. (The old solitaire-window.ts DOM driver is absorbed —
 // the widget owns every element.)
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
-import { notify } from "../../sdk/system/notify.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import { notify, type Notification } from "../../sdk/system/notify.ts";
 import { makeHistory } from "../../sdk/lib/cards/history.ts";
 import { isMuted, setMuted, play as sfx } from "../../sdk/lib/cards/sfx.ts";
 import {
@@ -41,7 +41,7 @@ export function create(context: AppFactoryContext) {
   let view: SolitaireView | null = null;
   let activeGameId: string | null = null;
   let activeHandle: GameHandle | null = null;
-  let resumeToast: (() => void) | null = null;
+  let resumeToast: Notification | null = null;
 
   function statsRows(): StatsRow[] {
     const stats = getMeta().stats || {};
@@ -117,25 +117,17 @@ export function create(context: AppFactoryContext) {
 
   function showResumeToast(): void {
     dismissResumeToast();
-    resumeToast = notify("Resumed last game", {
-      timeout: 5000,
-      actions: [
-        {
-          label: "New deal",
-          onClick: (): void => {
-            if (activeHandle) {
-              activeHandle.newGame();
-              saveActive();
-              refreshChrome();
-            }
-          },
-        },
-      ],
+    resumeToast = notify("Resumed last game", { timeout: 5000, actions: ["New deal"] }, () => {
+      if (activeHandle) {
+        activeHandle.newGame();
+        saveActive();
+        refreshChrome();
+      }
     });
   }
   function dismissResumeToast(): void {
     if (resumeToast) {
-      resumeToast();
+      resumeToast.dismiss();
       resumeToast = null;
     }
   }

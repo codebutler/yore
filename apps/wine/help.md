@@ -12,7 +12,7 @@ Launching **Wine** from the Start menu opens a catalog of classic Windows 98
 programs — games, accessories, screensavers, and DirectX samples from the
 wine-assembly demo collection. From here you can:
 
-- **Browse by category** in the left rail, or sort the table by name/status/engine.
+- **Browse by category** in the left rail, or sort the table by name/category/status.
 - **Double-click a program** (or select it and press **Run**): the first run
   downloads its files into `/Home/Library/Wine/Programs/`, then launches it.
   After that it runs offline from your disk.
@@ -26,8 +26,7 @@ wine-assembly demo collection. From here you can:
   DOS-era programs are detected by their header and handed to DOSBox instead,
   so the right machine always starts.
 - **Double-click a `.hlp`** (classic WinHelp) — Wine opens it with Microsoft's
-  `winhlp32.exe` under wine-assembly (always assembly for help, even if the
-  catalog engine is set to BoxedWine).
+  `winhlp32.exe`.
 - Everything sitting next to the `.exe` in its folder is mapped into the
   program's `C:\` drive, so data files, level packs, and DLLs it needs are
   found as long as they live beside it.
@@ -49,35 +48,11 @@ Notepad, Calculator, Solitaire, FreeCell, Minesweeper, SkiFree,
 Space Cadet Pinball, **PuTTY** (SSH/Telnet), and **mIRC** (IRC — connect to
 `irc.buzz.internal:6667` for Buzz). Screensavers launch straight into their preview.
 
-## Engines
-
-The catalog toolbar **Engine** menu chooses the backend (persisted as
-`yore.wine.engine`). Both engines can run catalog programs and Open…:
-
-- **Assembly** (default) — wine-assembly, light Win32 interpreter, rootless
-  windows.
-- **BoxedWine** — real 32-bit Wine under a usermode x86 shim. The exe folder is
-  packed into a zip and mounted as `C:\files`. SkiFree / PuTTY use vendored
-  zips (★ in the Engine column) and skip download. Rootless windows use the
-  guest `wineyore.drv` (one pc window per top-level HWND); TCP/UDP use the
-  desktop vnet stack; PCM audio goes through the system master gain. Overlay
-  dirs live under `/Home/Library/Wine/Boxed/<instance>/` (SyncVfs host ready;
-  guest drive map waits on the FS bridge).
-
-See `docs/boxedwine-integration-report.md` for the full plan (`wineyore.drv`,
-`/dev/yorewm`, mounts, hardening).
-
 ## Limits
 
-- The guest desktop is 640×480 (assembly / managed mode).
+- The guest desktop is 640×480 (managed mode).
 - Programs run in a sandboxed C: drive — files they save stay in that session
-  unless the exe folder is writable (then saves write through — assembly).
-  BoxedWine app zips are a snapshot; overlay + Z: SyncVfs SABs are prepared on
-  the host for the next FS bridge.
+  unless the exe folder is writable (then saves write through).
 - wine-assembly is an interpreter, not a full Windows: most era-typical
   programs work, some of the ambitious ones (big game demos, installers) are
   experiments.
-- BoxedWine rootless windows use the guest `wineyore.drv` PE (sources under
-  `vendor/boxedwine/wineyore/`), shipped in the default Wine 11 FS zip.
-- Only one BoxedWine session by default (memory cap); override with
-  `localStorage["yore.wine.boxedAllowMulti"]="1"`.

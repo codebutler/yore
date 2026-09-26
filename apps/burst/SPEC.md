@@ -50,14 +50,14 @@ multi-page documents, master pages. These are noted as future work in §10.
   `instanceKey: <inode>` so each file gets one cached window and survives
   rename. Same lifecycle family as Paint/Page/Sheet.
 - **App id / scheme:** `burst` (implicitly claims the `burst:` URL scheme via
-  `sdk/system/urls.js`; used later for collab invites — see §9).
+  `sdk/system/urls.ts`; used later for collab invites — see §9).
 - **Directory:** `apps/burst/` with `manifest.js`, `index.js`,
   `template.html`, `style.css`, plus internal modules (§6). Per the SDK rules:
   no cross-app imports, shadow-DOM isolation, `importCss(import.meta.url, …)`,
   query through the shadow `root`, retitle via `win.setTitle`, tooltips via
   `tooltip()`, all chrome from `yore-*` components and `px-*` glyphs.
 
-### Manifest (`apps/burst/manifest.js`)
+### Manifest (`apps/burst/manifest.ts`)
 
 ```javascript
 export const manifest = {
@@ -229,7 +229,7 @@ Left toolbox (one `px-*` glyph each, all distinct per the icon rules):
 
 Interaction rules:
 
-- **Keyboard** goes through `sdk/system/keyboard.js` (capture broker). Arrows nudge 1px
+- **Keyboard** goes through `sdk/system/keyboard.ts` (capture broker). Arrows nudge 1px
   (Shift = 10px); Cmd/Ctrl+Z/Y → `historyKeydown`; Delete removes selection;
   Cmd+G / Cmd+Shift+G group/ungroup; Cmd+] / Cmd+[ raise/lower; Cmd+A select all;
   Esc cancels the active draw / clears selection.
@@ -288,7 +288,7 @@ save format — the bug-prone parts — without a browser.
 Mirrors Paint's wiring exactly (the research grounded this):
 
 - **Mount** with `instanceKey: stat.id`, `document: burstDocumentCfg`,
-  `styles: [styleSheet]`, `body: () => loadTemplate("apps/burst/template.html", "tpl-burst")`,
+  `styles: [styleSheet]`, `body: () => loadTemplate("js/apps/burst/template.html", "tpl-burst")`,
   `setup(win, root)` → build `entry`, register it by the window handle, wire canvas.
 - **Save** (debounced ~600ms): `markDocumentEdited(win)` on first mutation, then
   `writeById(entry.id, { type: "burst", creator: "burst", body: serialize(entry.doc) })`.
@@ -333,7 +333,7 @@ single `BitmapObj`) and for `.svg` files (best-effort SVG→scene-graph import i
 ## 9. Collaboration (phase 2, optional)
 
 The scene graph is a structured doc, so it slots into the existing
-host/server Yjs model (`sdk/net/yorelink/internal/`) the same way Text/Paint do: map the doc to
+host/server Yjs model (`sdk/net/yorelink/`) the same way Text/Paint do: map the doc to
 a Y.Map of layers/objects, route invites through `burst:join?s=…&k=…`. **Out of
 scope for v1** — but the data model is chosen to make it additive, not a rewrite
 (no module-level mutable state; doc is serializable; ids are stable).

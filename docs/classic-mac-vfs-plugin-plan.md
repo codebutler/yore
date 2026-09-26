@@ -49,12 +49,12 @@ What the single-record model buys (verified against the code):
 
 - **Mutations are atomic by construction.** Move/copy/rename/trash touch
   one record — no companion machinery anywhere.
-- `copy()` in `sdk/system/files.js` already spreads the whole record minus
+- `copy()` in `sdk/system/files.ts` already spreads the whole record minus
   inode fields — fork + type/creator ride a copy with **zero changes**.
 - Version history snapshots the full prior record, so forks are covered.
   One one-liner needed: add `"forks"` to `CONTENT_FIELDS` in
-  `sdk/system/files/internal/versions-policy.js` so a fork-only write *triggers* a snapshot.
-- The Info window (`shell/file-manager/properties-window.js`) auto-renders unknown record
+  `sdk/system/files/internal/versions-policy.ts` so a fork-only write *triggers* a snapshot.
+- The Info window (`shell/file-manager/properties-window.ts`) auto-renders unknown record
   fields, so the metadata surfaces for free.
 - Nothing is ever hidden — Filer shows one file because there *is* one.
 
@@ -79,14 +79,14 @@ What dropping AppleDouble costs (accepted):
   natively understands both AppleDouble `%` siblings and BasiliskII-style
   `.rsrc`/`.finf` folders (`apps/executor/help.md`,
   `vendor/executor/SOURCE.md`). The host VFS knows nothing of either.
-- **Type/creator is already pc's open model.** `sdk/system/files/internal/file-opener.js` resolves
+- **Type/creator is already pc's open model.** `sdk/system/files/internal/file-opener.ts` resolves
   `entry.creator` → `opens`/`openMimes`/`openExts` — the classic Mac model,
   minus actual OSType codes. Wine already claims `.exe`/`.scr`, DOSBox
   `.com`/`.bat`.
-- **Progressive async metadata already exists** — `sdk/system/files/internal/type-detect.js`
+- **Progressive async metadata already exists** — `sdk/system/files/internal/type-detect.ts`
   sniffs unknown `file` entries with wasm libmagic (off-thread,
   session-cached by `id:size`, never persisted) and
-  `upgradeGlyphWhenDetected()` in `sdk/system/icons.js` repaints the icon when
+  `upgradeGlyphWhenDetected()` in `sdk/system/icons.ts` repaints the icon when
   detection lands. This is exactly the channel plugin metadata needs — it's
   just not pluggable yet (hard-wired to libmagic, and it can only pick from
   five mime-family glyphs, not supply a raster icon).
@@ -140,13 +140,13 @@ heavy half (`inspect`/`foldIngest`).
 
 ### Hook points in core (the complete list)
 
-1. **The `forks` record convention** — `sdk/system/files/internal/user-fs.js` documents it in
+1. **The `forks` record convention** — `sdk/system/files/internal/user-fs.ts` documents it in
    the record-shape comment; `versions-policy.js` adds `"forks"` to
    `CONTENT_FIELDS`. Optionally a `readFork(path, name)` helper beside
    `readBlob` so consumers don't reach into record fields (per the storage
    abstraction rule). No dispatcher logic changes — schemaless records
    already carry it through write/copy/patch.
-2. **The metadata channel: generalize `sdk/system/files/internal/type-detect.js`** into a
+2. **The metadata channel: generalize `sdk/system/files/internal/type-detect.ts`** into a
    provider chain. `detectEntry(entry)` becomes: for each plugin whose
    `claims()` passes → `inspect()`; libmagic stays as the built-in
    terminal provider. Cache exactly as today (`id:size` key, in-flight
@@ -154,11 +154,11 @@ heavy half (`inspect`/`foldIngest`).
    unknown-file card, `upgradeGlyphWhenDetected`, file-opener's sniff
    fallback — inherits plugin results with **no changes to their call
    sites**.
-3. **Ingest seams call `foldIngest`** — `shell/file-manager/external-drop.js` (OS drops)
+3. **Ingest seams call `foldIngest`** — `shell/file-manager/external-drop.ts` (OS drops)
    and Archiver's extraction path offer each incoming file to the plugins;
    a fold replaces that one file's write with the plan's record. Single
    file in, single record out.
-4. **Icon pipeline, two small changes in `sdk/system/icons.js`**:
+4. **Icon pipeline, two small changes in `sdk/system/icons.ts`**:
    - `paintGlyph` grows one glyph kind: `{ fileImg }` — a raster icon
      rendered as-is (like `avatarImg`) plus `image-rendering: pixelated`
      (a 32×32 ICN# or ICO must upscale chunky, not blurry).
@@ -174,7 +174,7 @@ heavy half (`inspect`/`foldIngest`).
    after `appForMime`. The Mac plugin returns `openWith: "executor"` for
    Mac apps/documents; the PE plugin returns nothing (Wine's `openExts`
    already routes `.exe`).
-6. **Info window** — `shell/file-manager/properties-window.js` renders `inspection.fields`
+6. **Info window** — `shell/file-manager/properties-window.ts` renders `inspection.fields`
    as its own titled section ("Classic Mac", "Windows Executable") when
    the metadata channel has (or lazily produces) a result for the entry.
    One generic section renderer; labels come from the plugin.
@@ -244,7 +244,7 @@ the ISO builder), plus one or two real freeware binaries checked in under
 - **The Mac folder relocates: `/Home/Mac` → `/Home/Library/Mac`**
   (decided). Matches the app-managed-location pattern
   (`/Home/Library/Discs`, `/Home/Library/Machines`). Mechanics: add
-  `/Home/Library/Mac` to `USER_WRITABLE_EXCEPTIONS` in `sdk/system/files.js`
+  `/Home/Library/Mac` to `USER_WRITABLE_EXCEPTIONS` in `sdk/system/files.ts`
   (drops into it via Filer must keep working), change `USER_DIR` in
   `executor-window.ts` (+ `DISKS_DIR`), one-time boot migration that
   moves an existing `/Home/Mac`'s contents, and update
@@ -344,7 +344,7 @@ real caller, not speculatively.)
 ## Compute & caching discipline
 
 - **All parsing off-thread** (`.claude/rules/workers.md`): one shared
-  `sdk/system/files/internal/plugins/inspect-worker.ts` module-worker hosting the pure
+  `js/vfs/plugins/inspect-worker.ts` module-worker hosting the pure
   parsers; the thin client posts `{ id, pluginId, head bytes / fork bytes }`
   and gets `{ id, inspection }` back, transferring pixel buffers. Lazy
   spawn on first `inspect`, macintalk-style death handling. Plugins read

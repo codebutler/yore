@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import init from "../../vendor/canvaskit/canvaskit.cjs";
-import { Box, Canvas, Window } from "../../sdk/gui/toolkit.ts";
+import { Artboard, Canvas, Window } from "../../sdk/gui/toolkit.ts";
 import { themePalette } from "../../sdk/platform/theme-palette.ts";
 import { CORE_FONT_ASSETS, CORE_FONT_FACES } from "../../sdk/platform/font-assets.ts";
 import { SkiaWidgetRenderer } from "../../sdk/platform/renderer/skia-renderer.ts";
@@ -11,11 +11,10 @@ import { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
 import { encodeBrushSurface, pickBrushColor, readBrushPixels } from "./strokes.ts";
 import { createBrushDriver, type BrushEntry } from "./brush-window.ts";
 import type { BrushViewHandle } from "./view.ts";
-import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
+import type { AppVfs } from "../../sdk/system/files.ts";
 
 const kit = await init({
-  locateFile: (name) =>
-    fileURLToPath(new URL(`../../vendor/canvaskit/${name}`, import.meta.url)),
+  locateFile: (name) => fileURLToPath(new URL(`../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 
 function deferred<T>() {
@@ -48,7 +47,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     ),
   });
   const renderer = new SkiaWidgetRenderer();
-  const canvasHost = new Box().relative().w(520).h(380).scroll();
+  const canvasHost = new Artboard().w(520).h(380);
   const win = new Window({ frame: { name: "Brush", width: 580, height: 440 } })
     .w(580)
     .h(440)
@@ -145,7 +144,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   win.reveal(false);
   win.flush();
   const tree = renderer.tree(win.frameId());
-  const skiaCanvases = canvasHost.childNodes.filter(
+  const skiaCanvases = canvasHost.childNodes[0]!.childNodes[0]!.childNodes.filter(
     (child): child is Canvas =>
       child instanceof Canvas && child.state.content.canvasSurface?.profile === "skia",
   );
@@ -268,7 +267,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     expect(readBrushPixels(preview.skiaSurface()).data.every((value) => value === 0)).toBe(true);
   }
 
-  const outline = canvasHost.childNodes[2]!;
+  const outline = canvasHost.childNodes[1]!;
   const cornerHandle = canvasHost.childNodes.at(-1)!;
   const exposeCornerHandle = (id: number) => {
     win.flush();

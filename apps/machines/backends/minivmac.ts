@@ -18,7 +18,7 @@ import { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { MINIVMAC_PROFILES } from "./minivmac-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
 import { startEngine } from "../../../sdk/lib/emulator.ts";
-import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
+import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 

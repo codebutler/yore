@@ -98,6 +98,21 @@ export class InputRoutingScope {
   #lead: RootKeyRoute | null = null;
   #leadRevision = 0;
   readonly #routes = new Set<SequenceRoute>();
+  #delivery: "broker" | "direct" | null = null;
+
+  /** Record how physical keys enter this scope. A scope has exactly ONE
+   *  dispatcher: either the environment broker's capture-phase handler, or
+   *  the renderers' own tree listeners — never both. Mixing them routes every
+   *  key the first pass does not consume a second time, so a single Tab ran
+   *  traversal twice and every keyup reached widgets twice (#1022). */
+  claimDelivery(delivery: "broker" | "direct"): void {
+    if (this.#delivery !== null && this.#delivery !== delivery)
+      throw new Error(
+        `Input routing scope already receives keys by ${this.#delivery} delivery; ` +
+          `a ${delivery} root would dispatch every key a second time`,
+      );
+    this.#delivery = delivery;
+  }
 
   selectLead(root: RootKeyRoute, selected = true): void {
     if (selected) {
@@ -383,6 +398,17 @@ export class InputRoutingScope {
     if (result.response.type === "stop-propagation") input.stopPropagation?.();
     if (result.response.type === "consume") input.consume();
   }
+}
+
+/** One `[focus-key]` trace line's detail for a routed key. */
+export function routeTrace(input: KeyInput, routed: KeyRoutingResult): Record<string, unknown> {
+  return {
+    kind: input.kind,
+    key: input.key,
+    handled: routed.handled,
+    response: routed.response.type,
+    nativeDefault: routed.nativeDefault,
+  };
 }
 
 const environmentScopes = new WeakMap<object, InputRoutingScope>();

@@ -29,7 +29,11 @@ import { getIdentity, getIdentitySync } from "./neighbors/identity.ts";
 import { formatIp, parseIpv6Text } from "./vnet/internal/wan/codecs.ts";
 import type { VnetConfig } from "./vnet/internal/config.ts";
 import { makeSlot } from "./vnet/internal/tap-pool.ts";
-import { createAddrLearner, type AddrLearner, type AddrLearnEntry } from "./vnet/internal/addr-learn.ts";
+import {
+  createAddrLearner,
+  type AddrLearner,
+  type AddrLearnEntry,
+} from "./vnet/internal/addr-learn.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 import { resolveVmLabel } from "./vnet/internal/vm-names.ts";
 import { adaptByteStream, type HostSocket } from "./vnet/internal/host-socket.ts";
@@ -56,12 +60,15 @@ import {
   WAN_DNS_UPSTREAM,
 } from "./vnet/wan/config.ts";
 import { getProvider, type ResolvedProvider } from "./vnet/internal/wan/providers.ts";
-import { encodeQuery, parseFirstA, parseFirstAAAA, DNS_TYPE_A, DNS_TYPE_AAAA } from "./vnet/internal/wan/dns.ts";
+import {
+  encodeQuery,
+  parseFirstA,
+  parseFirstAAAA,
+  DNS_TYPE_A,
+  DNS_TYPE_AAAA,
+} from "./vnet/internal/wan/dns.ts";
 import { dbg } from "./vnet/internal/wan/debug.ts";
 import { attachYoreNetTun, type YoreNetTunHandle } from "./vnet/internal/yorenet-tun.ts";
-
-export { registerService, registerUdpService } from "./vnet/internal/services.ts";
-export type { HostSocket } from "./vnet/internal/host-socket.ts";
 
 /** A paired readable/writable of ethernet frames (a tap) or bytes (a TCP conn). */
 type StreamPair = { readable: ReadableStream; writable: WritableStream };
@@ -204,6 +211,21 @@ let routeHandles: RouteHandle[] = [];
 // still comes up when the uplink can't; a failed uplink is non-fatal.
 let wanError: string | null = null;
 let enabled = false;
+// enable() and disable() are long async sequences, and `enabled` flips partway
+// through enable() — before its guest services and host-service listeners are
+// attached. Callers overlap them: boot's restore() is fire-and-forget, VM boots
+// enable transiently, setConfig() and the uplink consent re-cycle the stack.
+// Overlapped, a disable()+enable() landing in an earlier enable()'s tail left
+// that tail attaching every listener to the DEAD stack and marking it
+// listening, so the fresh stack's attachAll skipped them and guests got a RST
+// (keyed-prefix-slaac under CI load); two concurrent enable()s built two
+// stacks. Every transition runs to completion, in call order, on this chain.
+let lifecycle: Promise<void> = Promise.resolve();
+function serializeLifecycle(step: () => Promise<void>): Promise<void> {
+  const run = lifecycle.then(step);
+  lifecycle = run.catch(() => {});
+  return run;
+}
 const ports = new Map<string, PortRecord>();
 let nextPortId = 1;
 
@@ -335,8 +357,12 @@ export async function setConfig(next: VnetConfig) {
  *   user's enabled-preference so it auto-restores on reboot; a transient
  *   guest-boot auto-enable passes persist:false to leave the preference alone.
  */
-export async function enable({ persist: persistPref = true }: { persist?: boolean } = {}) {
+export function enable({ persist: persistPref = true }: { persist?: boolean } = {}): Promise<void> {
   if (persistPref) persistEnabled(true);
+  return serializeLifecycle(enableNow);
+}
+
+async function enableNow() {
   if (enabled) return;
   const { ip: gw, prefix } = parseCidr(config.gatewayCidr);
 
@@ -547,8 +573,14 @@ export async function enable({ persist: persistPref = true }: { persist?: boolea
  * @param {{ persist?: boolean }} [opts] persist (default true) clears the saved
  *   enabled-preference. See enable() for the persist:false case.
  */
-export async function disable({ persist: persistPref = true }: { persist?: boolean } = {}) {
+export function disable({
+  persist: persistPref = true,
+}: { persist?: boolean } = {}): Promise<void> {
   if (persistPref) persistEnabled(false);
+  return serializeLifecycle(disableNow);
+}
+
+async function disableNow() {
   if (!enabled) return;
 
   for (const p of ports.values()) {

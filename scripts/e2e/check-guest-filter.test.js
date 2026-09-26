@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { matchesSome, parseGuestRules } from "./check-guest-filter.mjs";
+import { matchesSome, parseGuestRules, staleProbes } from "./check-guest-filter.mjs";
 import { minimatch } from "./lib/minimatch-lite.mjs";
 
 describe("minimatch-lite", () => {
   test("exact and ** globs", () => {
-    expect(minimatch("sdk/system/vnet.ts", "js/vnet/**")).toBe(true);
-    expect(minimatch("sdk/system/vnet.ts", "js/network/**")).toBe(false);
+    expect(minimatch("sdk/system/vnet/internal/stack.ts", "sdk/system/vnet/internal/**")).toBe(
+      true,
+    );
+    expect(minimatch("sdk/system/vnet.ts", "sdk/system/yorenet/**")).toBe(false);
     expect(minimatch("package.json", "package.json")).toBe(true);
     expect(minimatch("scripts/e2e/lib/quiet-desktop.mjs", "scripts/e2e/lib/**")).toBe(true);
   });
@@ -18,10 +20,14 @@ describe("guest paths-filter", () => {
     expect(rules.filter((r) => r.startsWith("!"))).toEqual([]);
   });
 
-  test("lists fabric files, not js/network/**", () => {
+  test("lists fabric files, not the whole of sdk/system", () => {
     expect(rules).toContain("sdk/system/yorenet.ts");
     expect(rules).toContain("sdk/system/presence/internal/protocol.ts");
-    expect(rules.some((r) => r === "js/network/**" || r.startsWith("js/network/**"))).toBe(false);
+    expect(rules.some((r) => r === "sdk/system/**" || r === "sdk/**")).toBe(false);
+  });
+
+  test("every probe path is a real file", () => {
+    expect(staleProbes()).toEqual([]);
   });
 
   test("does not match unrelated / dropped paths", () => {
@@ -33,7 +39,6 @@ describe("guest paths-filter", () => {
       "shell/tray/yorenet-status.ts",
       "sdk/system/neighbors/internal/peer-names.ts",
       "sdk/lib/emulator.ts",
-      "js/wasm-canvas.ts",
     ]) {
       expect(matchesSome(p, rules), p).toBe(false);
     }
@@ -46,6 +51,7 @@ describe("guest paths-filter", () => {
       "sdk/system/vnet/internal/yorenet-tun.ts",
       "sdk/system/neighbors/identity.ts",
       "sdk/system/neighbors/internal/overlay.ts",
+      "sdk/system/neighbors/internal/hello.ts",
       "sdk/system/neighbors/internal/lobby.ts",
       "sdk/system/neighbors/internal/protocol.ts",
       "sdk/system/web/internal/proxy.ts",

@@ -289,7 +289,7 @@ export async function ensureLinuxImage(
   // resolveLinuxChannel. Without this, production calls (no args) have
   // deps.stat === undefined and offline boot can never recover.
   // The module satisfies LinuxVfs at runtime; the cast bridges the vfs
-  // module's optional-field VfsEntry to the narrower DiscRecord shape.
+  // module's optional-field FileEntry to the narrower DiscRecord shape.
   const vfs: LinuxVfs = deps.vfs || ((await import("../../files.ts")) as unknown as LinuxVfs);
   const resolve = deps._resolve || resolveLinuxChannel;
   const fetchImpl = deps.fetchImpl || fetch;
@@ -339,7 +339,9 @@ export async function ensureLinuxImage(
   // Load iso-mount unless BOTH are injected (tests pass both/neither) — guarding
   // on only mountIso would null `isoMount` yet still deref it for ejectBySourceId.
   const isoMount =
-    deps.mountIso && deps.ejectBySourceId ? null : await import("../../files/internal/iso-mount.ts");
+    deps.mountIso && deps.ejectBySourceId
+      ? null
+      : await import("../../files/internal/iso-mount.ts");
   // Always defined by construction: either deps.mountIso was passed, or
   // isoMount was just loaded (the ternary above only skips loading it when
   // deps.mountIso already is set) — TS can't see that cross-branch invariant.

@@ -4,8 +4,8 @@
 // Single-instance window. Opening another movie retargets the existing
 // window — same pattern as Player's main window.
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildFlickView, type FlickEntry, type FlickView } from "./view.ts";
 
 export function create(context: AppFactoryContext) {

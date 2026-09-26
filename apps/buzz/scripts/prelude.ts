@@ -1,6 +1,6 @@
 // Wren prelude adopted into every script VM after the pc stdlib and
 // before user source runs. Defines the Chat / Sys namespaces (the old
-// Win.flash moved to Chat.flash — the stdlib reserves Win for its
+// Win.flash moved to Chat.flash — the stdlib's AppWindow is the
 // window-snapshot class);
 // Buzz-specific host methods use the stdlib's Host.callJSON convention
 // (dotted "chat.*" names, JSON-encoded args/results — see
@@ -19,6 +19,9 @@
 // the chan + parsed args carried in the payload.
 
 export const PRELUDE = `
+import "system/scripting/bus" for Bus as ChatBus_
+import "std/json" for JSON
+
 class Chat {
   static msg(chan, text) { Host.callJSON("chat.msg", {"chan": chan, "text": text}) }
   static action(chan, text) { Host.callJSON("chat.action", {"chan": chan, "text": text}) }
@@ -27,7 +30,7 @@ class Chat {
 
   static on(event, fn) { Chat.on(event, "*", fn) }
   static on(event, pattern, fn) {
-    Bus.on("buzz.%(event)") {|e|
+    ChatBus_.on("buzz.%(event)") {|e|
       if (pattern == "*" || pattern == e["chan"]) {
         __e = e
         fn.call()

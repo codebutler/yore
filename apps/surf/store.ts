@@ -170,7 +170,7 @@ function isSelfPubkey(pubkey: string): boolean {
 
 // ── Local (file://) page loading ────────────────────────────────────────
 
-export interface VfsEntry {
+export interface FileEntry {
   type?: string;
   title?: string;
   name?: string;
@@ -193,9 +193,9 @@ export async function loadLocalPage(
   onLabel?: (label: string | null) => void,
 ): Promise<LocalLoadResult> {
   let vfsPath = vfsPathIn;
-  let entry: VfsEntry | null = null;
+  let entry: FileEntry | null = null;
   try {
-    entry = ((await resolveAlias(vfsPath)) ?? (await vfsStat(vfsPath))) as VfsEntry | null;
+    entry = ((await resolveAlias(vfsPath)) ?? (await vfsStat(vfsPath))) as FileEntry | null;
   } catch {
     /* fall through */
   }
@@ -232,10 +232,10 @@ export async function loadLocalPage(
   return { kind: "not-found" };
 }
 
-async function resolveLocalHome(folderPath: string): Promise<VfsEntry | null> {
-  let entries: VfsEntry[] = [];
+async function resolveLocalHome(folderPath: string): Promise<FileEntry | null> {
+  let entries: FileEntry[] = [];
   try {
-    entries = (await vfsList(folderPath)) as VfsEntry[];
+    entries = (await vfsList(folderPath)) as FileEntry[];
   } catch {
     return null;
   }
@@ -244,7 +244,7 @@ async function resolveLocalHome(folderPath: string): Promise<VfsEntry | null> {
   const pick = idx || pages[0];
   if (!pick || !pick.path) return null;
   try {
-    return (await vfsStat(pick.path)) as VfsEntry;
+    return (await vfsStat(pick.path)) as FileEntry;
   } catch {
     return null;
   }
@@ -414,11 +414,14 @@ export function aboutFlagsDoc(geckoOn: boolean): string {
   const stateColor = geckoOn ? "#1a7f37" : "#8a5010";
   const toggleHref = geckoOn ? "about:flags?gecko=0" : "about:flags?gecko=1";
   const toggleLabel = geckoOn ? "Disable" : "Enable";
-  // Same token-literal constraint as messageDoc (srcdoc iframe, no :root vars).
+  // Same token-literal constraint as messageDoc (srcdoc iframe, no :root
+  // vars) — except the font, which comes from the linked sheets as there.
   return `<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/fonts.css">
 <style>
   body {
-    font-family: 'Geist Mono', monospace;
+    font-family: var(--font-mono);
     padding: 28px 36px 40px;
     color: rgb(40 60 120 / 0.9);
     background: #f2f6fa;
@@ -523,9 +526,10 @@ export function messageDoc(heading: string, html: string): string {
   // they give these status pages the same custom scrollbar as real content.
   return `<!doctype html><html><head><meta charset="utf-8">
     <link rel="stylesheet" href="css/tokens.css">
+    <link rel="stylesheet" href="css/fonts.css">
     <style>${SCROLLBAR_CSS}</style>
     <style>
-    body { font-family: 'Geist Mono', monospace; padding: 32px 40px; color: rgb(40 60 120 / 0.75); background: #f2f6fa; line-height: 1.5; max-width: 640px; }
+    body { font-family: var(--font-mono); padding: 32px 40px; color: rgb(40 60 120 / 0.75); background: #f2f6fa; line-height: 1.5; max-width: 640px; }
     h2 { font-weight: 600; margin: 0 0 12px; }
     code { background: rgb(40 70 140 / 0.08); padding: 2px 6px; border-radius: 2px; }
     @media (prefers-color-scheme: dark) {

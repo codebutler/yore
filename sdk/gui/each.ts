@@ -1,4 +1,4 @@
-import type { ReadSignal } from "./reactive.ts";
+import type { ReadSignal } from "../std/signal.ts";
 import { type WidgetNode } from "./widget-kernel.ts";
 import { bindKeyed } from "./internal/bind-keyed.ts";
 import { Box } from "./internal/widgets/box.ts";

@@ -12,14 +12,7 @@
 // flat yore-* keys consistently and changing them would invalidate the
 // user's saved state for no clear win.
 
-import { PetRecord } from "../../../apps/egg/graveyard";
-import { EggState } from "../../../apps/egg/state";
-import { GrooveState } from "../../../apps/groove/store";
-import {
-  readLocalStorage,
-  removeLocalStorage,
-  writeLocalStorage,
-} from "../../platform/storage.ts";
+import { readLocalStorage, removeLocalStorage, writeLocalStorage } from "../../platform/storage.ts";
 
 function safeGet(k: string) {
   try {
@@ -41,6 +34,9 @@ function safeRemove(k: string) {
   } catch {}
 }
 
+/** The typed localStorage accessors apps use (desktop and app settings
+ *  under their own flat keys). Scripts keep their values with Prefs
+ *  (sdk/system/prefs.ts). */
 export const storage = {
   // Raw string accessors — return defaultValue if the key is absent.
   get(key: string, defaultValue = null) {
@@ -86,7 +82,7 @@ export const storage = {
       return defaultValue;
     }
   },
-  setJson(key: string, value: GrooveState | number[] | EggState | PetRecord[]) {
+  setJson(key: string, value: object) {
     safeSet(key, JSON.stringify(value));
   },
 };

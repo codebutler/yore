@@ -3,7 +3,7 @@
 // lifecycle (spawn, transfer, resize, teardown) lives in index.ts.
 
 import { Canvas, EmptyState, windowColor, type Window } from "../../sdk/gui/toolkit.ts";
-import { effect } from "../../sdk/gui/reactive.ts";
+import { effect } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 
 export interface TeapotViewOpts {

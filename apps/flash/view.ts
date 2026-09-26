@@ -5,7 +5,7 @@
 // retained FlashConsole. Native catalog/player realization stays private to
 // the renderer.
 
-import { signal } from "../../sdk/gui/reactive.ts";
+import { signal } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {

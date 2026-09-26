@@ -20,7 +20,7 @@
 import { serveCtlTcp } from "../../../lib/emulator/internal/guest-ctl/tcp.ts";
 import { CTL_PORT, type CtlSeams } from "../../../lib/emulator/internal/guest-ctl/protocol.ts";
 import { serveNinePTcp, NINEP_TCP_PORT } from "./ninep-tcp.ts";
-import { APPS } from "../../apps/internal/app-catalog.ts";
+import { APPS } from "../../apps.ts";
 import { unregisterService } from "./services.ts";
 
 let registered = false;

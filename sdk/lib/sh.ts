@@ -11,7 +11,13 @@
 // ^D → EOF on its stdin).
 
 import { initParser, tryParse } from "./sh/internal/parser.ts";
-import { exec, makeScope, type Kernel as ExecKernel, type ShellVfs, type Stream } from "./sh/internal/exec.ts";
+import {
+  exec,
+  makeScope,
+  type Kernel as ExecKernel,
+  type ShellVfs,
+  type Stream,
+} from "./sh/internal/exec.ts";
 import { createReadline } from "./sh/internal/readline.ts";
 import { createIntrinsics } from "./sh/internal/intrinsics.ts";
 
@@ -34,7 +40,7 @@ const enc = new TextEncoder();
 const FULLSCREEN = new Set(["vi", "vim"]);
 
 /** Adapt a VFS to exec's hook (read whole-file / write+truncate / append /
- * list). The terminal app passes the real sdk/system/files/internal; tests pass a MemVfs adapter. */
+ * list). The terminal app passes the real js/vfs; tests pass a MemVfs adapter. */
 function defaultVfsHook(vfs: ShellVfs) {
   return vfs;
 }

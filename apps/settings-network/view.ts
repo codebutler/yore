@@ -5,7 +5,7 @@
 // (Wisp uplink) tabs, enable checkbox, OK / Cancel / Apply row, and a live
 // status bar driven by the vnet bus topic.
 
-import { signal, computed } from "../../sdk/gui/reactive.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -24,7 +24,7 @@ import {
   FormRow,
   Button,
   Checkbox,
-  Tabs,
+  TabbedPane,
   Input,
   TextArea,
   Icon,
@@ -373,7 +373,6 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .padT(8)
     .padX(12)
     .padB(0)
-    .bindVisible(computed(() => tab.get() === "general"))
     .child(
       new FieldLabel()
         .flexRow()
@@ -596,7 +595,6 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .padT(8)
     .padX(12)
     .padB(0)
-    .bindVisible(computed(() => tab.get() === "lan"))
     .child(
       groupBox("DHCP server")
         .child(checkRow(dhcpServerCheck, "Enable DHCP Server"))
@@ -629,14 +627,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
 
   // ── Services tab (TCP/IP listeners on this desktop) ──
 
-  const yorenetPanel = new Box()
-    .flexCol()
-    .grow()
-    .padT(8)
-    .padX(12)
-    .padB(8)
-    .bindVisible(computed(() => tab.get() === "yorenet"))
-    .child(servicesTable);
+  const yorenetPanel = new Box().flexCol().grow().padT(8).padX(12).padB(8).child(servicesTable);
 
   // ── Internet tab (wan0 Wisp uplink) ──
 
@@ -749,7 +740,6 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     .padT(8)
     .padX(12)
     .padB(0)
-    .bindVisible(computed(() => tab.get() === "internet"))
     .child(
       new FieldLabel()
         .flexRow()
@@ -838,13 +828,13 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
 
   // ── button row + status bar ──
 
+  // Under the tab frame, aligned with its edges (a classic property sheet).
   const btnRow = new Box()
     .flexRow()
     .justify("end")
     .gap(6)
-    .padY(8)
-    .padX(12)
-    .borderTop(accent(0.15))
+    .padB(8)
+    .padX(8)
     .flexNone()
     .child(
       // Inline validation banner — Notice bakes the info tone (accent border-
@@ -899,26 +889,23 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
 
   const root = cx.window;
   root.title("TCP/IP").fill().clip().size(16).color(fg(0.9));
+  const tabs = new TabbedPane(
+    [
+      { value: "general", label: "General" },
+      { value: "lan", label: "LAN" },
+      { value: "yorenet", label: "Services" },
+      { value: "internet", label: "Internet" },
+    ],
+    tab,
+  )
+    .pane("general", generalPanel)
+    .pane("lan", lanPanel)
+    .pane("yorenet", yorenetPanel)
+    .pane("internet", internetPanel);
   root
-    .child(
-      new Tabs(
-        [
-          { value: "general", label: "General" },
-          { value: "lan", label: "LAN" },
-          { value: "yorenet", label: "Services" },
-          { value: "internet", label: "Internet" },
-        ],
-        tab,
-      )
-        .flexNone()
-        .padT(8)
-        .padX(12)
-        .padB(0),
-    )
-    .child(generalPanel)
-    .child(lanPanel)
-    .child(yorenetPanel)
-    .child(internetPanel)
+    // Inset from the window edge, so the tab frame does not double the
+    // window's own border.
+    .child(new Box().flexCol().grow().minH(0).p(8).child(tabs).child(tabs.panes))
     .child(btnRow)
     .child(new StatusBar().flexNone().wFull().child(new Span().bindText(statusBarText)));
 

@@ -1,6 +1,6 @@
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { Window } from "../../../gui/toolkit.ts";
-import type { DocumentCfg } from "../../documents/internal/document-policy.ts";
+import type { DocumentCfg } from "../../documents/model.ts";
 
 type BodyPart = WidgetNode | null | undefined;
 type BodyNode = BodyPart | BodyPart[];
@@ -38,6 +38,9 @@ export interface WindowManifest {
   exactInitialSize?: boolean;
   minWidth?: number | "content";
   minHeight?: number | "content";
+  titleMenu?: boolean;
+  contentWidth?: number | null;
+  contentHeight?: number | null;
   width?: number | null;
   height?: number | null;
   center?: boolean;

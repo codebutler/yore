@@ -2,9 +2,9 @@
 // native catalog and Ruffle player; this file owns VFS loading, recents,
 // dialogs, and menu actions.
 
-import { alertDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts";
-import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { readBlob, stat } from "../../sdk/system/files.ts";
 import type { FlashConsole, FlashConsoleState } from "../../sdk/gui/toolkit.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
@@ -55,7 +55,13 @@ function isMovieFilename(name: string): boolean {
   return MOVIE_EXTS.some((extension) => lower.endsWith("." + extension));
 }
 
-export function createFlashDriver(player: FlashConsole, sink: FlashSink): FlashDriver {
+export function createFlashDriver(
+  player: FlashConsole,
+  sink: FlashSink,
+  parentWindow: Window,
+): FlashDriver {
+  // Every alert here answers "what happened to the movie THIS window tried to
+  // open" — a sheet on that window, not a desktop-wide modal.
   let state: FlashConsoleState = { name: null, started: false };
 
   function rememberRecent(path: string): void {
@@ -73,6 +79,7 @@ export function createFlashDriver(player: FlashConsole, sink: FlashSink): FlashD
     const name = entry.origName || entry.label || entry.name || "movie";
     if (!isMovieFilename(entryFilename(entry))) {
       alertDialog(`“${name}” isn’t a Flash movie Flash recognises. Supported: .swf .spl`, {
+        parent: parentWindow,
         title: "Unknown movie type",
       });
       return;
@@ -86,18 +93,13 @@ export function createFlashDriver(player: FlashConsole, sink: FlashSink): FlashD
         `Couldn’t read “${name}”: ${String(
           (error as { message?: unknown } | null)?.message || error,
         )}`,
-        { title: "Flash" },
+        { parent: parentWindow, title: "Flash" },
       );
     }
   }
 
   async function openMoviePicker(): Promise<void> {
-    const path = await pickPath({
-      title: "Open Movie",
-      mode: "file",
-      startPath: "/Home",
-      okLabel: "Open",
-    });
+    const path = await openFileDialog({ title: "Open Movie", folder: "/Home", okLabel: "Open" });
     if (!path) return;
     const entry = await stat(path);
     if (entry) await loadMovie(entry);
@@ -112,7 +114,10 @@ export function createFlashDriver(player: FlashConsole, sink: FlashSink): FlashD
     }
     if (!entry) {
       saveRecents(loadRecents().filter((recent) => recent !== path));
-      alertDialog(`“${path}” is gone — removed from Recent Movies.`, { title: "Flash" });
+      alertDialog(`“${path}” is gone — removed from Recent Movies.`, {
+        parent: parentWindow,
+        title: "Flash",
+      });
       return;
     }
     await loadMovie(entry);
@@ -155,7 +160,7 @@ export function createFlashDriver(player: FlashConsole, sink: FlashSink): FlashD
               "Browse the Internet Archive’s curated Flash Games collection, or " +
               "open your own .swf files.\n\n" +
               "Powered by Ruffle (vendored), a Flash Player emulator.",
-            { title: "About Flash" },
+            { parent: parentWindow, title: "About Flash" },
           ),
       },
     ];

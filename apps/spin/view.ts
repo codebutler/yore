@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Spin view (sdk/gui toolkit, DOM-free) — the authoring side of the
 // in-world web. Edits the pages of your one site (/Home/Site, served by
 // net-web) as Markdown, with `<?wren ?>` script blocks supported. Surf is
@@ -9,7 +9,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // Edits auto-save. A live preview runs the page through the same renderer
 // the host uses, so scripts (e.g. the hit counter) execute as a visitor
 // sees. The editor is the toolkit's `CodeEditor` widget (CodeMirror,
-// lazily mounted); the New Page dialog is `textFieldDialog` (sdk/system/dialog.js);
+// lazily mounted); the New Page dialog is a `customDialog` (sdk/system/dialog.ts);
 // the preview iframe's form/link interception is owned by the retained
 // WebView capability, so this app receives only typed navigation values. The
 // pages/preview splitters and the
@@ -52,11 +52,11 @@ import {
   windowColor as bgWindow,
   type Widget,
 } from "../../sdk/gui/toolkit.ts";
-import { signal, computed, effect } from "../../sdk/gui/reactive.ts";
+import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { storage } from "../../sdk/system/prefs/app-state.ts";
-import { promptDialog, confirmDialog, alertDialog, textFieldDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
+import { customDialog } from "../../sdk/system/dialog.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { openApp } from "../../sdk/system/apps.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
@@ -83,10 +83,12 @@ import {
   renderPreviewSource,
   type PageRef,
   type ConsoleEntry,
-  type VfsEntry,
+  type FileEntry,
 } from "./store.ts";
 
 const PREVIEW_DEBOUNCE_MS = 250;
+// Pre-widget key: the split now persists tree visibility itself and reads
+// this once to carry an existing preference over.
 const TREE_SHOWN_KEY = "yore.spin.treeShown";
 
 export interface SpinView {
@@ -95,6 +97,7 @@ export interface SpinView {
 }
 
 function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(): void } {
+  // Spin edits the site in THIS window — every prompt/confirm is a sheet.
   let pages: PageRef[] = [];
   let currentPath: string | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -114,7 +117,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   let treeSel: string | null = null; // mirrors yore-tree's selection for keyboard ops
 
   const previewingSig = signal(false);
-  const treeShown = signal(storage.get(TREE_SHOWN_KEY) !== "0");
+  const treeShown = signal(true);
   const statusText = signal("");
   const devView = signal("preview");
   const consoleEntries = signal<ConsoleEntry[]>([]);
@@ -201,7 +204,11 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
         .child(storeBtn("Refresh", "reload", () => storeTick.set(storeTick.get() + 1)))
         .child(
           storeBtn("Clear all", "trash", async () => {
-            if (await confirmDialog("Clear the preview store? (The live store is untouched.)")) {
+            if (
+              await confirmDialog("Clear the preview store? (The live store is untouched.)", {
+                parent: cx.window,
+              })
+            ) {
               previewStore.clear();
               schedulePreview();
             }
@@ -225,7 +232,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
     const table = new Table().wFull().borderCollapse();
     for (const k of keys) {
-      const td = () => new TableCell().borderBottom(fg(0.1)).padY(4).padX(6).vAlign("top");
+      const td = () => new TableCell().borderBottom(fg(0.1)).padY(4).padX(6).lineAlign("top");
       const tr = new TableRow()
         .child(td().weight(600).nowrap().color(accent(1)).text(k))
         .child(
@@ -239,6 +246,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
             .tooltip("Click to edit")
             .onClick(async () => {
               const next = await promptDialog(`Value for "${k}"`, {
+                parent: cx.window,
                 defaultValue: String(snap[k]),
               });
               if (next == null) return;
@@ -381,22 +389,8 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       if (value === "store") storeTick.set(storeTick.get() + 1);
     });
 
-  const previewPane = new Box()
-    .flexCol()
-    .grow()
-    .minW(0)
-    .child(devtabs)
-    .child(
-      new Box()
-        .grow()
-        .minH(0)
-        .flexRow()
-        .items("stretch")
-        .child(previewFrame)
-        .child(storePane)
-        .child(requestPane)
-        .child(consolePane),
-    );
+  devtabs.panes.flexRow().items("stretch");
+  const previewPane = new Box().flexCol().grow().minW(0).child(devtabs).child(devtabs.panes);
 
   // ── Pages tree ──────────────────────────────────────────────────────
   const tree = new Tree().flexNone().w(168).minW(0).dnd();
@@ -422,7 +416,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (key === "Delete" || key === "Backspace") {
       preventDefault();
       loadPageRecord(sel)
-        .then((rec: VfsEntry | null) => deleteItem(sel, rec?.type === "folder"))
+        .then((rec: FileEntry | null) => deleteItem(sel, rec?.type === "folder"))
         .catch(() => {});
     } else if (key === "F2") {
       preventDefault();
@@ -430,7 +424,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     } else if (key === "Enter") {
       preventDefault();
       loadPageRecord(sel)
-        .then((rec: VfsEntry | null) => {
+        .then((rec: FileEntry | null) => {
           if (rec && rec.type === "folder") {
             expanded.add(sel);
             void renderPageList();
@@ -465,7 +459,6 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     tipOn: "Hide pages",
     tipOff: "Show pages",
   }).mR(6);
-  treeToggle.own(effect(() => storage.set(TREE_SHOWN_KEY, treeShown.get() ? "1" : "0")));
   const previewToggle = new StatusToggle(previewingSig, {
     icon: (on) => (on ? "eye" : "eye-off"),
     tipOn: "Hide preview",
@@ -491,19 +484,13 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     persistKey: "yore.spin.previewSplit",
     min: 0.2,
     max: 0.8,
-  })
-    .grow()
-    .minW(0)
-    .bindShowB(previewingSig);
+  }).bindShowB(previewingSig);
 
   const main = new SplitView(tree, edit, {
     persistKey: "spin.tree.w",
     min: 120,
     max: 360,
-  })
-    .grow()
-    .minH(0)
-    .bindShowA(treeShown);
+  }).bindShowA(treeShown, { persist: true, legacyKey: TREE_SHOWN_KEY });
   const root = cx.window;
   root.fill().minW(360).minH(240).child(toolbar).child(main).child(status);
 
@@ -572,7 +559,9 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     treeSel = path;
     const rec = await loadPageRecord(path);
     editor.setValue(rec && typeof rec.body === "string" ? rec.body : "");
-    editor.language(isHtmlPath(path) ? "html" : "markdown");
+    // HTML pages are code (with nested CSS, JS and <?wren ?>): line numbers.
+    // Markdown pages are prose and read better without a gutter.
+    editor.language(isHtmlPath(path) ? "html" : "markdown").lineNumbers(isHtmlPath(path));
     editor.readOnly(false);
     // Page-specific simulator state doesn't apply to the new page — reset so
     // the preview starts as a plain GET of it.
@@ -603,23 +592,30 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   }
 
   async function newPage(dir = SITE_ROOT): Promise<void> {
-    const res = await textFieldDialog({
-      title: "New Page",
-      label: "Page title",
-      okLabel: "Create",
-      extraField: {
-        label: "Format",
-        defaultValue: "md",
-        options: [
-          { value: "md", label: "Markdown" },
-          { value: "html", label: "HTML" },
-        ],
-      },
-    });
-    if (!res) return;
-    const ext: ".md" | ".html" = res.extra === "html" ? ".html" : ".md";
+    // Page title, and its format beside it.
+    const titleField = new Input({ bare: true }).flat().w("100%").boxBorder();
+    const format = new Select([
+      { value: "md", label: "Markdown" },
+      { value: "html", label: "HTML" },
+    ]).value("md");
+    const body = new Box()
+      .child(new Label().text("Page title"))
+      .child(titleField)
+      .child(new Box().flexRow().gap(8).mT(10).child(new Span("Format")).child(format));
+    if (
+      !(await customDialog({
+        parent: cx.window,
+        title: "New Page",
+        body,
+        okLabel: "Create",
+      }).result())
+    ) {
+      return;
+    }
+    const ext: ".md" | ".html" = format.getValue() === "html" ? ".html" : ".md";
+    const title = titleField.getValue().trim();
     await doSave();
-    const created = await createPage(dir, res.value, ext);
+    const created = await createPage(dir, title, ext);
     if (!created) return;
     if (dir !== SITE_ROOT) expanded.add(dir);
     await renderPageList();
@@ -640,6 +636,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
   async function newFolder(dir = SITE_ROOT): Promise<void> {
     const name = await promptDialog("Folder name", {
+      parent: cx.window,
       title: "New Folder",
       okLabel: "Create",
       trim: true,
@@ -661,6 +658,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     const slash = path.lastIndexOf("/");
     const oldName = path.slice(slash + 1);
     const next = await promptDialog("New name", {
+      parent: cx.window,
       title: "Rename",
       defaultValue: oldName,
       okLabel: "Rename",
@@ -670,7 +668,9 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     const result = await renamePath(path, next, doSave);
     if (result.kind === "no-op" || result.kind === "error") return;
     if (result.kind === "conflict") {
-      await alertDialog(`"${result.to.split("/").pop()}" already exists here.`);
+      await alertDialog(`"${result.to.split("/").pop()}" already exists here.`, {
+        parent: cx.window,
+      });
       return;
     }
     // Keep the open page / expansion pointed at the new path.
@@ -698,6 +698,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       isFolder
         ? `Move folder "${name}" and everything in it to the Trash?`
         : `Move "${name}" to the Trash?`,
+      { parent: cx.window },
     );
     if (!ok) return;
     if (!(await deletePath(path))) return;
@@ -726,7 +727,9 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     const result = await movePath(sourceId, targetId, doSave);
     if (result.kind === "no-op" || result.kind === "error") return;
     if (result.kind === "conflict") {
-      await alertDialog(`"${result.to.split("/").pop()}" already exists there.`);
+      await alertDialog(`"${result.to.split("/").pop()}" already exists there.`, {
+        parent: cx.window,
+      });
       return;
     }
     currentPath = reparentPath(currentPath, sourceId, result.to);

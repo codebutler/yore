@@ -26,7 +26,7 @@ import {
   type CodeEditorSelection,
   type ShareStatusInfo,
 } from "../../sdk/gui/toolkit.ts";
-import { signal, computed } from "../../sdk/gui/reactive.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import {
@@ -44,6 +44,8 @@ export interface TextViewOpts {
   initialDoc: string;
   language: CodeEditorLanguage;
   readOnly: boolean;
+  /** Soft-wrap long lines (Word Wrap); off, they scroll horizontally. */
+  wrap: boolean;
   onChange: (value: string) => void;
   onUserEdit: () => void;
   onSelectionChange: (sel: CodeEditorSelection) => void;
@@ -96,6 +98,7 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     .doc(opts.initialDoc)
     .language(opts.language)
     .readOnly(opts.readOnly)
+    .lineWrap(opts.wrap)
     .onChange(opts.onChange)
     .onUserEdit(opts.onUserEdit)
     .onSelectionChange(opts.onSelectionChange);
@@ -110,10 +113,7 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     min: SPLIT_MIN,
     max: SPLIT_MAX,
     defaultRatio: SPLIT_DEFAULT,
-  })
-    .grow()
-    .minH(0)
-    .bindShowB(previewVisible);
+  }).bindShowB(previewVisible);
 
   // ── Statusbar ─────────────────────────────────────────────────────────
   const lineCol = new Label().text("Line 1, Col 1").tabularNums();

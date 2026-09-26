@@ -2,13 +2,13 @@
 // (layer ③ of docs/vfs-sync-api-plan.md). `createServicer` (the futex bridge,
 // sdk/system/kernel/futex.ts) services each guest FS request against an async,
 // promise-returning object shaped like SyncVfs; this is that object, mapping
-// the seven+one ops onto sdk/system/files/internal. Because writes land through the ordinary
+// the seven+one ops onto js/vfs. Because writes land through the ordinary
 // `vfs.write`, version history + trash + the EROFS/read-only policy all keep
 // working with no extra code.
 //
 // Dependency-injected: the `vfs` API is passed in (not imported), so this
 // module loads cleanly headless — a caller in the browser passes the real
-// sdk/system/files/internal, a `bun test` passes a fake — per the leaf-module rule in CLAUDE.md.
+// js/vfs, a `bun test` passes a fake — per the leaf-module rule in CLAUDE.md.
 // The SyncVfs interface + VfsError/ERRNO it imports live in sdk/system/kernel/internal/wasi/
 // (sync-vfs.ts) and stay there: they're the WASI kernel's synchronous FS
 // contract — `host.ts` codes against `SyncVfs`, `futex.ts` marshals its errno
@@ -64,7 +64,7 @@ export interface VfsSyncBacking extends AsyncSyncVfs {
   invalidateAll(): void;
 }
 
-/** The slice of sdk/system/files/internal this adapter drives. `stat` returns the loose VfsEntry
+/** The slice of js/vfs this adapter drives. `stat` returns the loose FileEntry
  * (only `type`/`size` are read here); the rest mirror the real signatures. */
 export interface VfsBackingApi {
   stat(path: string): Promise<{ type?: string; size?: number } | null>;
@@ -76,8 +76,8 @@ export interface VfsBackingApi {
   move(src: string, dst: string): Promise<unknown>;
 }
 
-/** Re-throw a sdk/system/files/internal error as a VfsError carrying a POSIX `.code` the servicer
- * can map to an errno. sdk/system/files/internal codes that are also SyncVfs errnos (EROFS,
+/** Re-throw a js/vfs error as a VfsError carrying a POSIX `.code` the servicer
+ * can map to an errno. js/vfs codes that are also SyncVfs errnos (EROFS,
  * EEXIST, EISDIR, …) pass through; a message-only ENOENT (readBlob throws
  * `Error("ENOENT: …")` with no `.code`) is recognized; everything else is EIO. */
 function wrap(e: unknown, path: string): never {

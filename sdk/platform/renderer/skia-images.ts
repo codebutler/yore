@@ -1,5 +1,9 @@
 import type { CanvasKit, Image } from "../../../vendor/canvaskit/canvaskit.cjs";
+import type { CanvasPixels } from "./canvas-values-contract.ts";
 import type { WidgetId } from "./types.ts";
+
+/** A URL the host reads and decodes, or pixels (straight RGBA) used as they are. */
+export type SkiaImageSource = string | CanvasPixels;
 
 export type SkiaImageResult =
   | { readonly state: "ready"; readonly width: number; readonly height: number }
@@ -7,7 +11,7 @@ export type SkiaImageResult =
   | { readonly state: "cancelled" };
 
 interface ImageEntry {
-  readonly source: string;
+  readonly source: SkiaImageSource;
   readonly abort: AbortController;
   readonly done: Promise<SkiaImageResult>;
   readonly finish: (result: SkiaImageResult) => void;
@@ -35,7 +39,7 @@ export class SkiaImages {
     return this.#entries.get(id)?.image ?? null;
   }
 
-  set(id: WidgetId, source: string): Promise<SkiaImageResult> {
+  set(id: WidgetId, source: SkiaImageSource): Promise<SkiaImageResult> {
     if (this.#disposed) throw new Error("Skia images are disposed");
     const current = this.#entries.get(id);
     if (current?.source === source) return current.done;
@@ -59,11 +63,29 @@ export class SkiaImages {
 
   async #load(id: WidgetId, entry: ImageEntry): Promise<void> {
     try {
-      const bytes = await this.read(entry.source, entry.abort.signal);
-      // A provider may ignore abort; stale completions must never decode or publish.
-      if (this.#entries.get(id) !== entry) return;
-      const image = this.kit.MakeImageFromEncoded(bytes);
-      if (!image) throw new Error(`Could not decode image: ${entry.source}`);
+      const source = entry.source;
+      let image: Image | null;
+      if (typeof source === "string") {
+        const bytes = await this.read(source, entry.abort.signal);
+        // A provider may ignore abort; stale completions must never decode or publish.
+        if (this.#entries.get(id) !== entry) return;
+        image = this.kit.MakeImageFromEncoded(bytes);
+        if (!image) throw new Error(`Could not decode image: ${source}`);
+      } else {
+        const kit = this.kit;
+        image = kit.MakeImage(
+          {
+            width: source.width,
+            height: source.height,
+            alphaType: kit.AlphaType.Unpremul,
+            colorType: kit.ColorType.RGBA_8888,
+            colorSpace: kit.ColorSpace.SRGB,
+          },
+          source.data,
+          source.width * 4,
+        );
+        if (!image) throw new Error(`Could not make a ${source.width}x${source.height} image`);
+      }
       entry.image = image;
       entry.pending = false;
       entry.finish({ state: "ready", width: image.width(), height: image.height() });

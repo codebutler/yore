@@ -7,34 +7,40 @@
 // `yore-context-menu` host class; new retained floaters should use the
 // `popover` kind instead of inventing another host class.
 //
-// Stacking is entirely z-band based: windowBase < alwaysOnTop < modal <
-// taskbar < dialog < menu. There is no native <dialog> top layer. Escape is
+// Stacking is entirely z-band based: windowBase < alwaysOnTop < dockGuide <
+// modal < taskbar < dialog < menu, numbered by the one desktop table in
+// sdk/platform/z-bands.ts. There is no native <dialog> top layer. Escape is
 // independently arbitrated by sdk/system/keyboard.ts's LIFO broker, so a transient
 // floater opened from a dialog consumes the first Escape and the dialog gets
 // the next one.
 
+import { Z_LAYERS } from "../../platform/z-bands.ts";
+
+/** The bands a toolkit floating layer may sit in. */
 export type ZBand =
   | "desktop"
   | "sticky"
   | "windowBase"
   | "alwaysOnTop"
+  | "dockGuide"
   | "modal"
   | "taskbar"
   | "dialog"
   | "menu";
 
-export const Z_BANDS: Record<ZBand, number> = {
-  desktop: 10,
-  sticky: 50,
-  windowBase: 100,
-  alwaysOnTop: 700,
-  modal: 800,
-  taskbar: 1000,
-  // Above the boot curtain; below menus opened from a modal dialog.
-  dialog: 100500,
-  // Above every dialog host; shared by menus and standalone listboxes.
-  menu: 110000,
-};
+/** The toolkit's view of the desktop z table — numbers come from
+ *  `Z_LAYERS`, never from here. */
+export const Z_BANDS: Readonly<Record<ZBand, number>> = Object.freeze({
+  desktop: Z_LAYERS.desktop,
+  sticky: Z_LAYERS.sticky,
+  windowBase: Z_LAYERS.windowBase,
+  alwaysOnTop: Z_LAYERS.alwaysOnTop,
+  dockGuide: Z_LAYERS.dockGuide,
+  modal: Z_LAYERS.modal,
+  taskbar: Z_LAYERS.taskbar,
+  dialog: Z_LAYERS.dialog,
+  menu: Z_LAYERS.menu,
+});
 
 export const EDGE_MARGIN = 8;
 

@@ -22,6 +22,10 @@ export {
   Annotation,
   EditorSelection,
   RangeSet,
+  // Signature help's popup: a CodeMirror tooltip (so it flips/shrinks inside
+  // the editor like completion), held in a state field.
+  StateField,
+  StateEffect,
 } from "@codemirror/state";
 export {
   EditorView,
@@ -31,10 +35,17 @@ export {
   rectangularSelection,
   crosshairCursor,
   highlightActiveLine,
+  lineNumbers,
+  highlightActiveLineGutter,
+  // Breakpoint gutter for code editors that debug.
+  gutter,
+  GutterMarker,
   // Used by y-codemirror.next (redirected here as its external @codemirror/view).
   ViewPlugin,
   WidgetType,
   Decoration,
+  tooltips,
+  showTooltip,
 } from "@codemirror/view";
 export {
   history,
@@ -57,8 +68,32 @@ export {
   HighlightStyle,
   bracketMatching,
   indentOnInput,
+  // Code folding over app-supplied ranges (CodeEditor.foldRanges).
+  foldService,
+  foldGutter,
+  codeFolding,
+  foldKeymap,
+  foldAll,
+  foldEffect,
+  unfoldAll,
+  foldedRanges,
 } from "@codemirror/language";
 export { tags, Tag } from "@lezer/highlight";
 export { parseMixed } from "@lezer/common";
 export { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 export { html, htmlLanguage } from "@codemirror/lang-html";
+export { json, jsonLanguage } from "@codemirror/lang-json";
+export {
+  search,
+  searchKeymap,
+  openSearchPanel,
+  findNext,
+  findPrevious,
+} from "@codemirror/search";
+export {
+  closeBrackets,
+  closeBracketsKeymap,
+  autocompletion,
+  completionKeymap,
+} from "@codemirror/autocomplete";
+export { linter, lintGutter, setDiagnostics } from "@codemirror/lint";

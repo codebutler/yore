@@ -80,7 +80,7 @@ test("Tool, Tint, and Ghost project their portable measured geometry and paint",
       },
       paint: {
         background: { token: "button" },
-        typography: { family: "mono", size: 14, lineHeight: { unit: "px", value: 14 } },
+        typography: { family: "ui", size: 14, lineHeight: { unit: "px", value: 14 } },
       },
     });
     expect(host.style(tint)).toMatchObject({

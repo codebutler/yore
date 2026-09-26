@@ -212,7 +212,7 @@ describe("application runtime ownership", () => {
       process.exit(timers === 0 && listeners === 0 ? 0 : 1);
     `;
     const result = spawnSync(process.execPath, ["-e", probe], {
-      cwd: import.meta.dir + "/..",
+      cwd: import.meta.dir + "/../../../..",
       encoding: "utf8",
       timeout: 5_000,
     });

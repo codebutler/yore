@@ -21,7 +21,7 @@ import {
   removeById,
   mkdir as vfsMkdir,
   appFolderIcon,
-  subscribe as vfsSubscribe,
+  watch as vfsWatch,
 } from "../../sdk/system/files.ts";
 import { emit as busEmit, on as busOn } from "../../sdk/system/bus.ts";
 
@@ -233,7 +233,7 @@ let watchInstalled = false;
 export function watchVfs() {
   if (watchInstalled) return;
   watchInstalled = true;
-  vfsSubscribe(ROOT, async (evt: { path?: string } | null) => {
+  vfsWatch(ROOT, async (evt: { path?: string } | null) => {
     if (!evt?.path?.startsWith(ROOT)) return;
     await syncFromVfs();
     busEmit(TOPIC_TASKS_CHANGED, { kind: "reload" });

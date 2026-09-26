@@ -97,14 +97,14 @@ export function createPermissionGate({
 export function createScriptPermissionGate() {
   return createPermissionGate({
     load: async () => {
-      const identity = await import("../../identity.ts");
+      const identity = await import("../../identity/internal/keys.ts");
       // The prefs store's declared value type predates object-valued prefs.
       return (await identity.loadOrCreate()).prefs[PERMISSIONS_PREF_KEY] as unknown as
         | PermissionsMap
         | undefined;
     },
     save: async (map: PermissionsMap) => {
-      const identity = await import("../../identity.ts");
+      const identity = await import("../../identity/internal/keys.ts");
       await identity.setPref(
         PERMISSIONS_PREF_KEY,
         // setPref's value type predates object-valued prefs; the pref store
@@ -114,20 +114,16 @@ export function createScriptPermissionGate() {
     },
     ask: async (appId: string, label: string) => {
       const { customDialog } = await import("../../dialog.ts");
-      const { Box, Bold, Span, Label: TextLabel } = await import("../../../gui/toolkit.ts");
+      const { Box, Label: TextLabel, run } = await import("../../../gui/toolkit.ts");
       const body = new Box()
-        .child(
-          new Box().children([
-            new Span("Allow scripts to control "),
-            new Bold(label),
-            new Span("?"),
-          ]),
-        )
+        .child(new TextLabel("Allow scripts to control ", run(label).bold(), "?"))
         .child(
           new TextLabel()
             .text("“Always” and “Never” are remembered — change them later in Security settings.")
             .dialogNote(),
         );
+      // Screen modal by design: a script's permission request is a system-level
+      // grant, and the script may be running with no window of its own at all.
       // Esc / × resolve false → fall through to dismissal (deny once).
       return await customDialog({
         title: "Script Permission",
@@ -138,7 +134,37 @@ export function createScriptPermissionGate() {
           { label: "Never", value: "never" },
           { label: "Once", value: "once" },
         ],
-      }).then((v) => (v === true ? "always" : v));
+      })
+        .result()
+        .then((v) => (v === true ? "always" : v));
     },
   });
+}
+
+/** A saved permission choice ("ask" is the absence of one). */
+export type SavedPermission = "always" | "never";
+
+/** The saved choices, sorted by app id: the Security panel's rows. */
+export async function loadPermissions(): Promise<Array<{ appId: string; value: SavedPermission }>> {
+  const { loadOrCreate } = await import("../../identity/internal/keys.ts");
+  const map = ((await loadOrCreate()).prefs[PERMISSIONS_PREF_KEY] || {}) as Record<
+    string,
+    SavedPermission
+  >;
+  return Object.keys(map)
+    .sort()
+    .map((appId) => ({ appId, value: map[appId] }));
+}
+
+/** Saves one app's choice; "ask" forgets the saved one. */
+export async function setPermission(appId: string, value: SavedPermission | "ask"): Promise<void> {
+  const { loadOrCreate, setPref } = await import("../../identity/internal/keys.ts");
+  const cur = {
+    ...((await loadOrCreate()).prefs[PERMISSIONS_PREF_KEY] as
+      | Record<string, SavedPermission>
+      | undefined),
+  };
+  if (value === "ask") delete cur[appId];
+  else cur[appId] = value;
+  await setPref(PERMISSIONS_PREF_KEY, cur);
 }

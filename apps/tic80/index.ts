@@ -13,8 +13,8 @@
 // is shared with DOOM/ScummVM, so boot claims the emscripten slot (see
 // sdk/lib/emscripten/internal/emscripten-slot.js) — enforced in the driver's boot().
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildTic80View } from "./view.ts";
 import { createTic80Driver, type Tic80Driver } from "./tic80-window.ts";
 
@@ -35,11 +35,11 @@ export function create(context: AppFactoryContext) {
       singleton: true,
       // Body is locked to TIC-80's full 256×144 frame ratio (aspectBody) so the
       // picture always fills it edge to edge — freeform height would letterbox
-      // or squash. Default 3× (768×432) + yore-window window (2px borders, 21px
-      // titlebar).
+      // or squash. Default 3× (768×432) stated as the body itself, so the
+      // window system measures the chrome around it.
       aspectBody: "256/144",
-      width: 770,
-      height: 453,
+      contentWidth: 768,
+      contentHeight: 432,
       minWidth: 258,
       minHeight: 165,
     },

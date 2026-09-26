@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment.ts";
 // Month view — 7×6 grid of day cells built as toolkit widgets. Each cell
 // shows the day number + up to N event chips, with "+ K more" overflow.
 // Click a chip to edit; click empty space in a cell to create on that day.
@@ -69,7 +69,7 @@ export function buildMonthView(opts: MonthViewOpts): Widget {
   }
 
   const focusMonth = startOfMonth(focusDate).getMonth();
-  const today = now();
+  const today = new Date(now());
   const byDay = bucketEventsByDay(events, days);
 
   for (const day of days) {

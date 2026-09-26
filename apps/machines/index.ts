@@ -13,14 +13,19 @@
 // entirely through focused platform and semantic-window helpers. The reactive
 // window lives in view.ts/gallery-view.ts/vm-view.ts.
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { mountToolkitWindow, mountToolkitInstanceWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import {
+  mountToolkitWindow,
+  mountToolkitInstanceWindow,
+  onWindowClose,
+} from "../../sdk/system/windows/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
-import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
+import { confirmDialog, alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
 import { acquireResourceLock, type ResourceLock } from "../../sdk/system/locks.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import {
   listVms,
   deleteVm,
@@ -37,7 +42,7 @@ import {
   normalizeOverrides,
   dedupeName,
 } from "./store.ts";
-import { createQgaClient } from "../../js/apps/machines/guest-agent/qga.ts";
+import { createQgaClient } from "./guest-agent/qga.ts";
 import { BACKEND_LABELS, GALLERY_BACKEND_IDS, getBackend } from "./backends/registry.ts";
 import { buildMachinesView, type MachinesViewHandle, type Profile } from "./view.ts";
 import { buildGalleryView, type GalleryEntry } from "./gallery-view.ts";
@@ -75,6 +80,15 @@ import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
 import { createMonitorParser } from "./monitor-text.ts";
 import type { VmHandle } from "./backends/backend-types.ts";
+
+// localStorage["yore.machines.teardownDebug"]="1" traces each stage of a VM's
+// final flush + teardown (disk, snapshot, destroy, lock release) with timings,
+// as `[machines-teardown]`. qemu-vnet enables it: a CI run once hung for five
+// minutes between Power Off and the lock release with nothing in the log.
+const teardownDbg = (...args: unknown[]) => {
+  if (readLocalStorage("yore.machines.teardownDebug") === "1")
+    console.log("[machines-teardown]", ...args);
+};
 
 // How long a clean guest-shutdown gets to halt the guest before the hard stop
 // (snapshot + destroy) proceeds. v86 has no ACPI power-off event to observe,
@@ -179,9 +193,13 @@ export function createMachines(context: AppFactoryContext) {
       }
       return;
     }
+    const t0 = performance.now();
+    const ms = () => `${Math.round(performance.now() - t0)}ms`;
+    teardownDbg(id, "persist start", opts.mode, opts.destroy ? "destroy" : "");
     if (handle.saveDisk) {
       try {
         const disk = await handle.saveDisk();
+        teardownDbg(id, "saveDisk", disk.size, "bytes", ms());
         // Autosave: skip empty so a no-op flush never deletes a prior overlay.
         // Final: empty clears (same posture as saveSnapshot for diskless backends).
         if (disk.size > 0) {
@@ -198,7 +216,9 @@ export function createMachines(context: AppFactoryContext) {
     if (opts.mode === "final") {
       try {
         const blob = await handle.saveState();
+        teardownDbg(id, "saveState", blob.size, "bytes", ms());
         await saveSnapshot(id, blob);
+        teardownDbg(id, "snapshot stored", ms());
       } catch (err) {
         console.error("[machines] snapshot failed", err);
       }
@@ -206,11 +226,13 @@ export function createMachines(context: AppFactoryContext) {
     if (opts.destroy) {
       try {
         await handle.destroy();
+        teardownDbg(id, "destroyed", ms());
       } catch (err) {
         console.error("[machines] destroy failed", err);
       }
       try {
         await opts.lock?.release();
+        teardownDbg(id, "lock released", ms());
       } catch {
         /* ignore */
       }
@@ -514,6 +536,11 @@ export function createMachines(context: AppFactoryContext) {
       // hard-disk overlay is kept — disk ≠ RAM snapshot.
       const hwChanged = JSON.stringify(overrides ?? {}) !== JSON.stringify(vm.overrides ?? {});
       if (hwChanged && (await loadSnapshot(vmId))) {
+        // Screen modal on purpose: this is raised from inside the per-VM
+        // Settings window, which is itself hand-mounted as a sheet on the
+        // manager (`mountWindow({ sheet: managerWin })`). Parenting here would
+        // stack a second sheet on that same manager window — untested, and the
+        // shell has no nested-sheet pattern.
         const ok = await confirmDialog(
           "Changing hardware settings discards this machine's saved state (the hard disk is kept). Continue?",
         );
@@ -527,6 +554,7 @@ export function createMachines(context: AppFactoryContext) {
     }
 
     async function resetDisk(): Promise<void> {
+      // Screen modal — raised from inside the per-VM Settings sheet (see above).
       const ok = await confirmDialog(
         "Reset this machine's hard disk to the pristine image and discard its saved state? Installed software and files inside the guest will be lost.",
       );
@@ -585,7 +613,7 @@ export function createMachines(context: AppFactoryContext) {
       // Quota guard: refuse to commit to a multi-GB download that can't fit.
       const shortfall = await quotaShortfall(asset.size - have);
       if (shortfall) {
-        await alertDialog(shortfall);
+        await alertDialog(shortfall, { parent: findManagerWindow() });
         return false;
       }
       if (!(await runImageDownload(asset, have))) return false;
@@ -688,6 +716,7 @@ export function createMachines(context: AppFactoryContext) {
     );
     const reload = async () => imagesView?.rows.set(await listInstalledImages());
     async function remove(row: InstalledImageRow): Promise<void> {
+      // Screen modal — raised from inside the Disk Images sheet (see above).
       const ok = await confirmDialog(
         `Remove the downloaded image “${row.name}”? A machine that needs it will offer the download again.`,
       );
@@ -719,6 +748,7 @@ export function createMachines(context: AppFactoryContext) {
     if (!lock) {
       await alertDialog(
         `"${vm.name}" is already running in another browser tab.\n\nPower it off there before starting it here.`,
+        { parent: findManagerWindow() },
       );
       return;
     }
@@ -837,11 +867,9 @@ export function createMachines(context: AppFactoryContext) {
     const insertCdImage = async (): Promise<void> => {
       if (!handle?.insertCd) return;
       try {
-        const { pickPath } = await import("../../sdk/system/dialog/internal/file-picker.ts");
-        const path = await pickPath({
+        const path = await openFileDialog({
           title: "Insert CD Image",
-          mode: "file",
-          startPath: "/Home",
+          folder: "/Home",
           okLabel: "Insert",
           parent: win,
         });
@@ -1045,6 +1073,7 @@ export function createMachines(context: AppFactoryContext) {
     if (!id || running.has(id)) return;
     const ok = await confirmDialog(
       "Remove this virtual machine, its hard disk, and its saved state from Library/Machines?",
+      { parent: findManagerWindow() },
     );
     if (!ok) return;
     await deleteVm(id);

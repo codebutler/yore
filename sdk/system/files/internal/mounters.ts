@@ -24,7 +24,7 @@ import { canPickHostDirectory } from "../../../platform/files.ts";
 
 // A VFS file record — only the fields the mounters below read (matches
 // sdk/system/files/internal/iso-mount.ts's MountableEntry, the shape stat()/list() entries
-// carry throughout sdk/system/files/internal).
+// carry throughout js/vfs).
 export interface VfsFileLike {
   id?: string;
   type?: string;

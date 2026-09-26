@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  acquireResourceLock,
-  createMemoryLockManager,
-  resourceLocksSupported,
-} from "./locks.ts";
+import { acquireResourceLock, createMemoryLockManager, resourceLocksSupported } from "./locks.ts";
 
 describe("resourceLocksSupported", () => {
   test("false with no navigator.locks and no injection", () => {

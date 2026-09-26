@@ -4,7 +4,7 @@ import { rebuildProxyTable, listProxyBindings, resetProxyRegistryForTests } from
 import { dispatchProxyConnection, yore6ActiveConnections } from "./dispatch.ts";
 import { registerService } from "../services.ts";
 import type { ProxyBinding, ProxyManifest } from "./types.ts";
-import { APPS } from "../../../apps/internal/app-catalog.ts";
+import { APPS } from "../../../apps.ts";
 
 export type { ProxyManifest, ProxyModule, ProxyConn, ProxyBinding } from "./types.ts";
 export {

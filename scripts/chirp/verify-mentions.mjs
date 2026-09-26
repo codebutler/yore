@@ -110,12 +110,12 @@ await win.screenshot({ path: "/tmp/chirp-mentions-linkify.png" });
 // ── Part B: autocomplete ──────────────────────────────────────────────────────
 // Seed a roster entry directly into net.js's roster Map so autocomplete has a candidate.
 await page.evaluate(async () => {
-  await import("/js/chirp/net.ts"); // load for its module-level wiring only
+  await import("/apps/chirp/service/net.ts"); // load for its module-level wiring only
   // Inject a fake peer into the roster so resolveMention + getPopoverCandidates can find "Alice"
   // Access the internal roster map via a test shim:
   // The roster is module-private but getRoster() returns its values. We can't add directly.
   // Workaround: follow "Alice" in the follow list so followsRef has her.
-  const { follow } = await import("/js/chirp/lists.ts");
+  const { follow } = await import("/apps/chirp/service/lists.ts");
   const fakeAlicePk = "a".repeat(64);
   await follow(fakeAlicePk, "Alice");
 });

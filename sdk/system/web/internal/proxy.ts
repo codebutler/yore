@@ -19,7 +19,12 @@ import {
   isYore6Address,
 } from "../../vnet/internal/yore6-addr.ts";
 import { listProxyDnsZones } from "../../vnet/internal/proxy/registry.ts";
-import { parseCidr, parseCidr6, resolveGatewayCidr6, DEFAULT_CONFIG } from "../../vnet/internal/config.ts";
+import {
+  parseCidr,
+  parseCidr6,
+  resolveGatewayCidr6,
+  DEFAULT_CONFIG,
+} from "../../vnet/internal/config.ts";
 import { readHttpRequest, writeHttpResponse } from "./proxy-http.ts";
 import {
   hostLooksLikeAddress,

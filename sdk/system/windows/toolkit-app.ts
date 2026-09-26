@@ -6,11 +6,18 @@
 
 import type { WindowManifest } from "./internal/browser-window-mounts.ts";
 import type { DocumentCfg } from "../documents.ts";
-import { TOPIC_BEFORE_CLOSE } from "../windows.ts";
+import {
+  destroyWindowGroup,
+  hideSingleWindow,
+  showSingleWindow,
+  TOPIC_BEFORE_CLOSE,
+} from "../windows.ts";
 import { on as busOn, emit as busEmit } from "../bus.ts";
 import { captureProcessScope } from "../apps.ts";
-import { frontmostWindow } from "./internal/index.ts";
-import type { Window } from "../../gui/toolkit.ts";
+import { activateWindow, frontmostWindow } from "./internal/index.ts";
+import { floatOwnerFollow } from "./internal/float-owner-follow.ts";
+import type { DockFloatHost, Window } from "../../gui/toolkit.ts";
+import { effect, untrack } from "../../std/signal.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
 import { windowAt } from "../../platform/window.ts";
 import { semanticWindowHandle, semanticWindowForHandle } from "./internal/semantic-window.ts";
@@ -28,13 +35,14 @@ import { createLazyWindowMountBridge } from "./internal/window-mount-bridge.ts";
 
 setPersistentValueStore(browserPersistentValueStore());
 
-const mountWindow = createLazyWindowMountBridge(
-  captureProcessScope,
-  () => import("./mount.ts"),
-);
+const mountWindow = createLazyWindowMountBridge(captureProcessScope, () => import("./mount.ts"));
 
 export { toolkitApp } from "./internal/toolkit-app.ts";
-export type { ToolkitAppDevelopment, ToolkitAppHooks, ToolkitWindowOpts } from "./internal/toolkit-app.ts";
+export type {
+  ToolkitAppDevelopment,
+  ToolkitAppHooks,
+  ToolkitWindowOpts,
+} from "./internal/toolkit-app.ts";
 
 // ── Instance-keyed multi-window bridge (Stickies' shape) ──
 //
@@ -249,6 +257,7 @@ export interface ToolkitAdHocWindowOpts {
   noClose?: boolean;
   noMinimize?: boolean;
   noMaximize?: boolean;
+  noCollapse?: boolean;
   noTitlebar?: boolean;
   dragAnywhere?: boolean;
   noActivate?: boolean;
@@ -267,6 +276,9 @@ export interface ToolkitAdHocWindowOpts {
   minHeight?: number | "content";
   width?: number | null;
   height?: number | null;
+  /** Initial size stated as the BODY's content box — see ToolkitWindowOpts. */
+  contentWidth?: number | null;
+  contentHeight?: number | null;
   center?: boolean;
   startClosed?: boolean;
   userClosed?: boolean;
@@ -282,6 +294,9 @@ export interface ToolkitAdHocWindowOpts {
   onClose?: (win: Window) => void | Promise<void>;
   isolated?: boolean;
   document?: DocumentCfg | null;
+  /** Title click opens a menu that is not the document menu. Paints the
+   *  disclosure chevron. Pair with `installAuxiliaryTitleMenu`. */
+  titleMenu?: boolean;
   singleton?: boolean;
   instanceKey?: string | number | null;
   rememberGeom?: boolean;
@@ -302,3 +317,88 @@ export async function mountToolkitWindow<T>(
   const appWindow = await mountWindow(windowManifest);
   return { win: appWindow, value };
 }
+
+// ── Floating dock panels (DockLayout D2) ──
+//
+// A DockLayout floats a panel by asking its shell for a tool window;
+// `sdk/gui` cannot mount one itself. This is that shell: a compact utility
+// window (no taskbar button, no minimize or maximize) of the owner's app,
+// OWNED by the DockLayout's window through typed window ownership — so the
+// window manager keeps it stacked above the owner — hidden while the owner is
+// minimized, hidden, or on another desktop, and destroyed when the owner
+// closes. The DockLayout fills the window with the panel's live content and
+// owns everything about its arrangement; this seam knows nothing about which
+// app or panel it is hosting. Wire it with `dock.floatHost(floatDockPanel)`.
+
+const floatTeardown = new WeakMap<Window, () => void>();
+let floatSerial = 0;
+
+export const floatDockPanel: DockFloatHost = {
+  async open(request) {
+    const { owner, rect } = request;
+    const { win } = await mountToolkitWindow(
+      {
+        app: owner.app() ?? "dock",
+        // The frame name must be unique per app; the visible label is the panel's.
+        title: `dock-float:${request.panel}:${++floatSerial}`,
+        label: request.title,
+        utility: true,
+        noMinimize: true,
+        noMaximize: true,
+        noTaskButton: true,
+        minimized: true,
+        isolated: true,
+        width: rect.width,
+        height: rect.height,
+        minWidth: 120,
+        minHeight: 80,
+        onClose: () => request.onClose(),
+      },
+      (tool) => tool,
+    );
+    win.owner(owner);
+    win.setGeometry({ left: rect.x, top: rect.y, width: rect.width, height: rect.height });
+
+    const ownerHandle = semanticWindowHandle(owner);
+    const focus = request.focus !== false;
+    let first = true;
+    const stopFollowing = effect(() => {
+      const away = owner.suspended.get();
+      untrack(() => {
+        if (win.lifecycle !== "mounted") return;
+        const action = floatOwnerFollow(first, away, focus);
+        if (action === "hide") hideSingleWindow(win);
+        else if (action === "show" || action === "show-and-restore-owner") {
+          showSingleWindow(win);
+          // Restoring a saved float, and coming back with the owner, must not
+          // leave the tool window active. Raising the owner keeps the window
+          // it owns above it.
+          if (action === "show-and-restore-owner" && ownerHandle) activateWindow(ownerHandle);
+        }
+        first = false;
+      });
+    });
+    const stopOwnerClose = busOn(TOPIC_BEFORE_CLOSE, (closing: unknown) => {
+      if (!(ownerHandle && windowAt(closing) === ownerHandle)) return;
+      // Owner teardown destroys this window without going through the
+      // DockLayout's float close. Drop the shell first so the close action
+      // cannot dock the panel and persist that.
+      request.onOwnerClose?.();
+      floatDockPanel.close(win);
+    });
+    floatTeardown.set(win, () => {
+      stopFollowing();
+      stopOwnerClose();
+    });
+    return win;
+  },
+  close(win) {
+    const teardown = floatTeardown.get(win);
+    if (!teardown) return;
+    floatTeardown.delete(win);
+    teardown();
+    // A later closeWindow must not run the float's dock-on-close action.
+    semanticWindowHandle(win)?.setCloseAction(null);
+    if (win.lifecycle === "mounted") destroyWindowGroup(win);
+  },
+};

@@ -3,22 +3,8 @@ import { createHash } from "node:crypto";
 import { extname, posix } from "node:path";
 
 export const BASELINE = "6fe6311af71d3d4efd64d452409b8ba7cf7c9bf2";
-export const REGISTRY_PATH = "sdk/system/apps/internal/app-catalog.ts";
-export const FROZEN_REGISTRY_PATH = "sdk/system/apps.ts";
-export const EXPECTED_STATIC_APPS = 92;
-export const REVIEWED_REGISTRY_RELOCATIONS = Object.freeze([
-  Object.freeze({
-    from: {
-      path: FROZEN_REGISTRY_PATH,
-      sha256: "920dbc7a0821c0f001ee6b17077b0f30d13a1780d5b50e61529106f9a56fd5b9",
-    },
-    to: {
-      path: REGISTRY_PATH,
-      sha256: "bf7c1278fbe8e3721529f9be71eb219888fb0d4ed9558532e0cf5f9e07d521cc",
-    },
-    review: "A1 pure static catalog extraction",
-  }),
-]);
+export const REGISTRY_PATH = "shell/app-table.ts";
+export const EXPECTED_STATIC_APPS = 94;
 
 const MANIFEST_FIELDS = [
   "opens",
@@ -104,7 +90,7 @@ const ASSET_EXTENSIONS = new Set([
   ".zip",
 ]);
 const GRAPH_BOUNDARIES = new Map([
-  [FROZEN_REGISTRY_PATH, "runtime-selected application catalog"],
+  ["sdk/system/apps.ts", "runtime-selected application catalog"],
   [REGISTRY_PATH, "pure static application catalog"],
   ["sdk/system/windows/toolkit-app.ts", "shared application mount/composition root"],
   ["sdk/gui/toolkit.ts", "toolkit export barrel"],
@@ -266,7 +252,7 @@ export function parseRegistry(text, path = REGISTRY_PATH) {
         evidence: location(source, statement, path),
       });
   }
-  let initializer = exportedInitializer(source, "APPS");
+  let initializer = exportedInitializer(source, "APP_TABLE") ?? exportedInitializer(source, "APPS");
   if (
     initializer &&
     ts.isCallExpression(initializer) &&
@@ -655,11 +641,14 @@ function implicitSchemes(id, declared) {
   return [...new Set([id, ...explicit])];
 }
 
-export function buildInventory({ read, paths, sourceRevision = BASELINE }) {
-  // The frozen commit predates the pure-catalog extraction. Selecting by the
-  // tracked graph keeps the baseline artifact reproducible while current scans
-  // read the actual catalog rather than the runtime registry re-export.
-  const registryPath = paths.has(REGISTRY_PATH) ? REGISTRY_PATH : FROZEN_REGISTRY_PATH;
+export function buildInventory({ read: readSource, paths, sourceRevision = BASELINE }) {
+  const sourceHashes = {};
+  const read = (path) => {
+    const source = readSource(path);
+    sourceHashes[path] = sha256(source);
+    return source;
+  };
+  const registryPath = REGISTRY_PATH;
   const registryText = read(registryPath);
   const registry = parseRegistry(registryText, registryPath);
   const apps = [];
@@ -793,6 +782,7 @@ export function buildInventory({ read, paths, sourceRevision = BASELINE }) {
     },
     evidence,
     apps,
+    sourceHashes,
   };
 }
 
@@ -1045,16 +1035,9 @@ export function compareFrozenInventory(frozen, current, options = {}) {
   for (const id of reviewed.keys())
     if (!consumedReviews.has(id) && !errors.some((error) => error.startsWith(`${id}:`)))
       errors.push(`${id}: review ledger entry was not consumed`);
-  const reviewedCatalogRelocation = REVIEWED_REGISTRY_RELOCATIONS.some(
-    ({ from, to }) =>
-      frozen.baseline?.registry?.path === from.path &&
-      frozen.baseline?.registry?.sha256 === from.sha256 &&
-      current.baseline?.registry?.path === to.path &&
-      current.baseline?.registry?.sha256 === to.sha256,
-  );
   if (
-    frozen.baseline?.registry?.sha256 !== current.baseline.registry.sha256 &&
-    !reviewedCatalogRelocation
+    frozen.baseline?.registry?.sha256 !== current.baseline.registry.sha256 ||
+    frozen.baseline?.registry?.path !== current.baseline.registry.path
   )
     errors.push("app registry changed from frozen baseline");
   return [...new Set(errors)];

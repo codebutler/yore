@@ -37,7 +37,7 @@ import {
   latin1Decode,
   latin1Encode,
   normalizeNewlines,
-  loadExeBytes,
+  seedExeImage,
   importSiblings,
   resolveDllSet,
   orderDllsByDeps,
@@ -46,16 +46,7 @@ import {
 import { wrapLiveFs, type LiveGuestFs, type LiveFsHandle } from "../live-fs.ts";
 import { SyncVfsClient } from "../../../sdk/system/kernel/futex.ts";
 import { watchCanvasCommits } from "../../../sdk/platform/worker-canvas-commits.ts";
-import {
-  SyncSockClient,
-  FIONBIO,
-  INVALID_SOCKET,
-  SOCKET_ERROR,
-  WSA,
-  FD,
-  dottedToAddr,
-} from "./winsock.ts";
-import { createWs2Api, writeHostent } from "./ws2-api.ts";
+import { createUplink, ROOM_LOCAL_IP, type Uplink } from "./uplink.ts";
 import { installWorkerShim } from "./shim.ts";
 import { createWorkerAudio } from "./audio.ts";
 import {
@@ -64,6 +55,7 @@ import {
   type CanvasMessage,
   type InputMessage,
   type MainToWorker,
+  type TrayIconState,
   type WorkerToMain,
   type WineRunMode,
 } from "./protocol.ts";
@@ -100,7 +92,26 @@ interface GuestWin {
   wasm?: { exports: WineExports } | null;
   wasmMemory?: unknown;
   _backCanvas?: OffscreenCanvas;
-  _dxFrameLayer?: { canvas: OffscreenCanvas } | null;
+  /** A shaped window's region (SetWindowRgn), as window-local bands. */
+  region?: { rects?: Array<{ x: number; y: number; w: number; h: number }> } | null;
+}
+
+/** lib/surface.js's browser surface: the renderer's pixel-level drawing
+ *  contract over a 2D context. */
+interface CanvasSurface {
+  canvas: OffscreenCanvas;
+  pushClip(
+    rects:
+      | { x: number; y: number; w: number; h: number }
+      | Array<{ x: number; y: number; w: number; h: number }>,
+  ): void;
+  popClip(): void;
+  clear(x: number, y: number, w: number, h: number): void;
+}
+
+interface MenuGeometry {
+  win: GuestWin;
+  rects: Array<{ x: number; y: number; w: number; h: number }>;
 }
 
 interface Renderer {
@@ -114,49 +125,66 @@ interface Renderer {
   wasmMemory: unknown;
   _repaintOnce(): void;
   _syncWindowStyle(win: GuestWin): void;
+  _compareTopLevelZ(a: GuestWin, b: GuestWin): number;
   drawWindow(win: GuestWin): void;
-  _menuBarPos(win: GuestWin): { barX: number; barY: number; barH: number };
   _modalDialogHwnd(): number;
   _draggingWin: { win: GuestWin; pendingX: number; pendingY: number } | null;
   /** Live resize-edge drag — win.x/y/w/h update in place each move. */
   _resizingWin: { win: GuestWin } | null;
-  _activeChildDraw: {
-    canvas: OffscreenCanvas;
-    ctx: OffscreenCanvasRenderingContext2D;
-    ox: number;
-    oy: number;
-    hwnd: number;
-  } | null;
+  /** Win98 rubber-band resize feedback (guest-screen rect) while sizing. */
+  _resizeOutline?: { x: number; y: number; w: number; h: number } | null;
   repaint(): void;
-  /** The renderer's own composite target. compose() retargets this per view. */
-  ctx?: OffscreenCanvasRenderingContext2D;
-  /** Blits child windows that own their surface (Button / TreeView / ListView)
-   *  onto `ctx`, mapping guest-screen coords through `transform`. The vendored
-   *  _repaintOnce calls this after each window's back-canvas; compose() replaces
-   *  _repaintOnce, so it must call it too or those controls never reach screen. */
-  _compositeChildSurfaces?(
-    parent: GuestWin,
-    transform?: {
-      srcX: number;
-      srcY: number;
-      srcW: number;
-      srcH: number;
-      dstX: number;
-      dstY: number;
-      dstW: number;
-      dstH: number;
-    },
-  ): void;
-  /** Guest-screen origin of a window (walks the parent chain for children). */
-  _windowOriginForComposite?(win: GuestWin): { x: number; y: number };
+  /** The renderer's composite target and the surface over it. compose()
+   *  retargets both per view. */
+  surface: CanvasSurface | null;
+  ctx: OffscreenCanvasRenderingContext2D | null;
+  _flushCanonicalCanvas(canvas: OffscreenCanvas): boolean;
+  _blitSurface(canvas: OffscreenCanvas, dx: number, dy: number, dw: number, dh: number): void;
+  _overlayFrameLayer(win: GuestWin): { canvas: OffscreenCanvas } | null;
+  /** Blits the window's own-surface children (Button / TreeView / ListView)
+   *  onto `surface` at guest-screen coordinates. */
+  _compositeChildSurfaces(parent: GuestWin): void;
+  _openMenuGeometry(): MenuGeometry | null;
+  /** Paints the open dropdown (and submenu) onto `ctx` at guest-screen coords. */
+  _menuPaintDropdown(): void;
+  _paintCaretOverlay(): void;
+  _paintResizeOutline(): void;
   invalidate(hwnd: number): void;
   handleMouseDown(x: number, y: number, button: number, opts?: { doubleClick?: boolean }): void;
+  /** Receives one line per routing decision the renderer makes for a press. */
+  onInputTrace?: (what: string) => void;
+  /** The guest owner of a top-level window (GWL_HWNDPARENT), or 0. */
+  _windowOwnerHwnd?(win: GuestWin): number;
   handleMouseMove(x: number, y: number): void;
+  /** Menu tracking for a move: highlights the row under the point, opens
+   *  cascades and switches menu-bar items while a menu is open. */
+  handleMenuHover(x: number, y: number): void;
   handleMouseUp(x: number, y: number, button: number): void;
   handleWheel(x: number, y: number, deltaY: number): void;
   handleKeyDown(vk: number): void;
   handleKeyUp(vk: number): void;
   handleKeyPress(charCode: number): void;
+  /** Physical key state (high bit = down) and its setter. */
+  peekKeyDownState(vk: number): number;
+  pokeKeyDownState(vk: number, down: boolean): void;
+  /** Shell_NotifyIcon state, per owning process then by "hwnd:id". */
+  _notifyIcons: Map<unknown, Map<string, NotifyIcon>>;
+  /** Called after every notify-icon change (the renderer's own DOM tray). */
+  updateNotificationArea(): void;
+  /** Queue the icon's callback message carrying this mouse message. */
+  _notifyIconMessage(icon: NotifyIcon, mouseMessage: number): void;
+  _mouseX?: number;
+  _mouseY?: number;
+}
+
+interface NotifyIcon {
+  hwnd: number;
+  id: number;
+  flags: number;
+  hIcon: number;
+  tip: string;
+  /** The shell's copy of the icon (lib/host-imports.js snapshotNotifyIcon). */
+  pixels?: { width: number; height: number; data: Uint8ClampedArray } | null;
 }
 
 interface WineInstance {
@@ -170,14 +198,21 @@ interface WineInstance {
   _exeBytes?: Uint8Array;
   _exeName?: string;
   _exeUrl?: string;
-  _extraArgs?: string;
   readString(ptr: number): string;
   logToUI(msg: string): void;
   init(canvas?: unknown): Promise<void>;
+  loadExe(url: string, opts: { bytes: Uint8Array; args?: string }): Promise<number>;
   loadDlls(dlls: Array<{ name: string; bytes: Uint8Array }>): Promise<void>;
   run(stepsPerSlice?: number): void;
-  /** Yore-local: host.js calls this between inner run chunks (freeze watchdog). */
-  onSliceHeartbeat?: () => void;
+  stop(options?: unknown): void;
+  /** The name GetComputerName / gethostname answer with. */
+  computerName?: string;
+  /** Attach the process to a virtual LAN wire at this room address. */
+  joinVlan(wire: Uplink["wire"], ip: string): unknown;
+  /** Optional route out of the room (see uplink.ts). */
+  netUplink?: Uplink["netUplink"];
+  /** Run the next slice now instead of at the end of a parked sleep. */
+  _wakeStep?(): void;
 }
 
 interface HostImports {
@@ -191,6 +226,8 @@ interface WineAssemblyCtor {
   /** Upstream's session-wide compiled-module cache — pre-seeding it makes
    *  init()'s getWasmModule() a cache hit (never a main-loop compile). */
   _wasmModulePromise?: Promise<WebAssembly.Module>;
+  /** Fetch + compile build/wine-assembly(.compat).wasm (session-cached). */
+  getWasmModule(): Promise<WebAssembly.Module>;
   prototype: {
     getImports(this: unknown, opts?: unknown): HostImports;
   };
@@ -206,12 +243,7 @@ interface DllLoaderApi {
 declare const WineAssembly: WineAssemblyCtor;
 declare const DllLoader: DllLoaderApi;
 declare const Win98Renderer: new (canvas: OffscreenCanvas) => Renderer;
-// lib/compile-wat.js (worker-only, loaded on a cold cache miss).
-declare const compileWat: (
-  loadSource: (f: string) => Promise<string>,
-  opts: { tailCalls: boolean; sourceVersion: string },
-) => Promise<Uint8Array<ArrayBuffer>>;
-
+declare const surfaceLib: { CanvasSurface: new (canvas: OffscreenCanvas) => CanvasSurface };
 // One transferred Yore-window canvas presenting one guest top-level window.
 interface View {
   hwnd: number;
@@ -223,12 +255,19 @@ interface View {
   /** The transferred bitmap has been sized at least once. */
   sized: boolean;
   lastTitle: string | null;
+  /** The HICON last narrated as this window's taskbar icon (0 = none). */
+  lastIcon: number | null;
   lastX: number | null;
   lastY: number | null;
   /** The guest window is minimized (its Yore window is in the taskbar). Kept so
    *  the minimize/restore edges are each narrated to the shell exactly once. */
   minimized: boolean;
+  /** The renderer surface over `canvas`, built on first paint. */
+  surface?: CanvasSurface;
 }
+
+/** A taskbar button's icon size (Win98's small icon). */
+const SHELL_ICON_PX = 16;
 
 export function createGuestMain(scope: unknown): (data: unknown) => void {
   const ws = scope as WorkerScope;
@@ -278,6 +317,11 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // dialog (Help → About) re-paints both captions (survivor goes active again).
   let lastFrontHwnd = 0;
   const views = new Map<number, View>();
+  // The renderer's own guest-screen surface. Nothing presents it; compose()
+  // retargets r.surface/r.ctx per view and falls back to these when no view
+  // owns what is being drawn.
+  let screenSurface: CanvasSurface | null = null;
+  let screenCtx: OffscreenCanvasRenderingContext2D | null = null;
 
   // The dropdown float surface (transferred at boot) + its last narrated
   // state — anchorX/Y is the guest-desktop coord of the box's top-left (the
@@ -302,23 +346,34 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // exit/shutdown. See live-fs.ts.
   let liveFs: LiveFsHandle | null = null;
 
-  // Wine usermode socket egress: winsock (ws2_32) → Wisp. Present only when the
-  // Internet uplink was enabled at launch; the WAT's sock_* host imports (below)
-  // are ALWAYS installed and fail cleanly when this is null. See winsock.ts.
-  let sockClient: SyncSockClient | null = null;
-  /** WSAAsyncSelect interest: fd → {hwnd, msg, events}. */
-  const asyncSelect = new Map<number, { hwnd: number; msg: number; events: number }>();
-
-  function postSockEvent(fd: number, event: number, err = 0): void {
-    const reg = asyncSelect.get(fd);
-    if (!reg || !(reg.events & event)) return;
-    const ex = exports();
-    if (!ex?.post_message_q) return;
-    // lParam = (error << 16) | FD_*  (WSAGETSELECTEVENT / WSAGETSELECTERROR)
-    ex.post_message_q(reg.hwnd, reg.msg, fd, ((err & 0xffff) << 16) | (event & 0xffff));
-  }
+  // The guest's way out of its virtual LAN room (see uplink.ts): the engine's
+  // own Winsock carries every connection as vln/1 frames; this terminates the
+  // ones leaving the room and relays them through the shell's network seam.
+  let uplink: Uplink | null = null;
 
   const exports = (): WineExports | null => wine?.instance?.exports ?? null;
+
+  // A guest HICON as SHELL_ICON_PX² straight RGBA (a fresh, transferable
+  // buffer), rasterized by the engine into one scratch block of guest memory.
+  let iconScratch = 0;
+  function rasterizeIcon(hIcon: number): ArrayBuffer | null {
+    const ex = exports();
+    const mem = wine?.memory;
+    if (
+      !ex?.icon_rasterize_rgba ||
+      !ex.guest_alloc ||
+      !ex.get_image_base ||
+      !ex.get_guest_base ||
+      !mem
+    )
+      return null;
+    const bytes = SHELL_ICON_PX * SHELL_ICON_PX * 4;
+    if (!iconScratch) iconScratch = ex.guest_alloc(bytes) >>> 0;
+    if (!iconScratch) return null;
+    const wa = (iconScratch - ex.get_image_base() + ex.get_guest_base()) >>> 0;
+    if (!ex.icon_rasterize_rgba(hIcon, SHELL_ICON_PX, wa)) return null;
+    return new Uint8Array(mem.buffer, wa, bytes).slice().buffer;
+  }
 
   // Clipboard bridge (worker half). The system EDIT control keeps ONE in-guest
   // plaintext buffer (patches/clipboard-exports.patch exposes it) shared by
@@ -533,184 +588,6 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     liveFs = wrapLiveFs(vfs, { exe, host });
   }
 
-  // ── Winsock → Wisp host imports ─────────────────────────────────────────────
-
-  /** Install the ws2_32 host functions the patched WAT winsock handlers call
-   *  (patches/winsock-wisp.patch). They always exist so the module instantiates;
-   *  each fails cleanly (INVALID_SOCKET / SOCKET_ERROR) when no uplink is wired
-   *  (`sockClient` null). Buffer args are `$g2w`-converted wasm offsets into the
-   *  shared guest memory; we read/write it fresh each call (memory.grow detaches
-   *  a cached view). See winsock.ts for the blocking-recv/heartbeat contract. */
-  function installSocketImports(im: HostImports): void {
-    const u8 = (): Uint8Array => new Uint8Array(wine!.memory!.buffer);
-    const dv = (): DataView => new DataView(wine!.memory!.buffer);
-    // Read a NUL-terminated ASCII string from a wasm offset. `.slice` (a copy),
-    // NOT `.subarray`: guest memory is a SharedArrayBuffer and TextDecoder
-    // rejects a shared-backed view ("must not be shared") — so a real EXE
-    // calling inet_addr/gethostbyname would otherwise fail to start (#711; the
-    // winsock WAN half was only ever proven at the servicer level, so no real
-    // guest string ever reached this decode before).
-    const cstr = (wa: number): string => {
-      const mem = u8();
-      let end = wa;
-      while (end < mem.length && mem[end] !== 0) end++;
-      return new TextDecoder().decode(mem.slice(wa, end));
-    };
-
-    im.host.sock_socket = (af: number, type: number, proto: number): number =>
-      sockClient ? sockClient.socket(af, type, proto) : INVALID_SOCKET;
-
-    im.host.sock_connect = (fd: number, sockaddrWa: number, _namelen: number): number => {
-      if (!sockClient) return SOCKET_ERROR;
-      const mem = u8();
-      // sockaddr_in: sin_port @2 (network order / big-endian), sin_addr @4.
-      const port = (mem[sockaddrWa + 2] << 8) | mem[sockaddrWa + 3];
-      const sAddr =
-        (mem[sockaddrWa + 4] |
-          (mem[sockaddrWa + 5] << 8) |
-          (mem[sockaddrWa + 6] << 16) |
-          (mem[sockaddrWa + 7] << 24)) >>>
-        0;
-      const host = sockClient.hostForAddr(sAddr);
-      // Win32: WSAAsyncSelect puts the socket in non-blocking mode; connect()
-      // returns WSAEWOULDBLOCK and completion arrives as FD_CONNECT. Parking
-      // the interpreter on hostConnect (ash spawn) otherwise freezes the guest.
-      const reg = asyncSelect.get(fd);
-      if (reg && reg.events & FD.CONNECT) {
-        post({ type: "sock-connect-async", fd, host, port });
-        sockClient.setLastError(WSA.EWOULDBLOCK);
-        return SOCKET_ERROR;
-      }
-      return sockClient.connect(fd, host, port);
-    };
-
-    im.host.sock_send = (fd: number, bufWa: number, len: number): number => {
-      if (!sockClient) return SOCKET_ERROR;
-      return sockClient.send(fd, u8().slice(bufWa, bufWa + len));
-    };
-
-    im.host.sock_recv = (fd: number, bufWa: number, len: number): number => {
-      if (!sockClient) return SOCKET_ERROR;
-      const { status, bytes } = sockClient.recv(fd, len);
-      if (status < 0) return SOCKET_ERROR;
-      if (bytes.length) u8().set(bytes, bufWa);
-      return status; // byte count, 0 = graceful EOF
-    };
-
-    im.host.sock_close = (fd: number): number => {
-      sockClient?.close(fd);
-      asyncSelect.delete(fd);
-      return 0;
-    };
-
-    // gethostbyname: JS assigns a synthetic address and fills the hostent the
-    // WAT pre-allocated (bufGuest = its guest address, bufWa = the same as a
-    // wasm offset). Internal pointers are guest addresses (bufGuest + offset);
-    // the struct writer is shared with gethostbyaddr (see ws2-api.ts).
-    im.host.sock_gethostbyname = (nameWa: number, bufWa: number, bufGuest: number): number => {
-      if (!sockClient) return 0;
-      const name = cstr(nameWa);
-      const sAddr = sockClient.assignAddr(name);
-      if (!sAddr) return 0;
-      writeHostent(wine!.memory!.buffer, bufWa, bufGuest, name, sAddr);
-      return 1;
-    };
-
-    // Everything else in ws2_32 (issue #798) — gethostname, getsockopt,
-    // FD_ISSET, getservby*/getprotoby*, gethostbyaddr, getaddrinfo, sendto/
-    // recvfrom, the byte-order and last-error helpers — arrives through ONE
-    // op-coded import so the hand-written WAT stays mechanical. All of the
-    // logic (and its tests) live in ws2-api.ts.
-    const ws2 = createWs2Api({
-      mem: () => wine!.memory!.buffer,
-      sock: () => sockClient,
-      hostname: () => hostname,
-    });
-    im.host.sock_api = (
-      op: number,
-      a0: number,
-      a1: number,
-      a2: number,
-      a3: number,
-      a4: number,
-    ): number => ws2(op, a0, a1, a2, a3, a4);
-
-    im.host.sock_inet_addr = (cpWa: number): number => dottedToAddr(cstr(cpWa));
-
-    im.host.sock_ioctl = (fd: number, cmd: number, argpWa: number): number => {
-      if (!sockClient) return SOCKET_ERROR;
-      // FIONBIO: *argp != 0 → non-blocking. Other commands accepted (no-op).
-      if (cmd >>> 0 === FIONBIO >>> 0)
-        sockClient.setNonblocking(fd, dv().getUint32(argpWa, true) !== 0);
-      return 0;
-    };
-
-    im.host.sock_last_error = (): number => (sockClient ? sockClient.lastError() : 0);
-
-    // WSAAsyncSelect(s, hWnd, wMsg, lEvent) — register interest; events=0 clears.
-    // Real Winsock also forces non-blocking mode (PuTTY's FD_READ recv path
-    // expects WSAEWOULDBLOCK when the buffer is empty).
-    im.host.sock_async_select = (fd: number, hwnd: number, msg: number, events: number): number => {
-      if (!sockClient) return SOCKET_ERROR;
-      if (!events) {
-        asyncSelect.delete(fd);
-        return 0;
-      }
-      asyncSelect.set(fd, { hwnd: hwnd >>> 0, msg: msg >>> 0, events: events >>> 0 });
-      sockClient.setNonblocking(fd, true);
-      return 0;
-    };
-
-    // Post FD_* after a sync connect (called from WAT handle_connect).
-    im.host.sock_post_event = (fd: number, event: number, err: number): void => {
-      postSockEvent(fd, event >>> 0, err >>> 0);
-    };
-
-    // select: poll each readfd (a closed socket counts readable so recv returns
-    // EOF); writable sockets are always ready. Blocks up to the timeval (NULL =
-    // forever), yielding without CPU spin via the client's heartbeated idleWait.
-    im.host.sock_select = (
-      readWa: number,
-      writeWa: number,
-      exceptWa: number,
-      timevalWa: number,
-    ): number => {
-      if (!sockClient) return SOCKET_ERROR;
-      const readFds = readWa ? readFdSet(readWa) : [];
-      const writeFds = writeWa ? readFdSet(writeWa) : [];
-      let deadline = Infinity;
-      if (timevalWa) {
-        const t = dv();
-        deadline =
-          performance.now() +
-          t.getInt32(timevalWa, true) * 1000 +
-          t.getInt32(timevalWa + 4, true) / 1000;
-      }
-      for (;;) {
-        const readReady = readFds.filter((fd) => (sockClient!.poll(fd) & 1) !== 0);
-        if (readReady.length || writeFds.length || performance.now() >= deadline) {
-          if (readWa) writeFdSet(readWa, readReady);
-          if (exceptWa) writeFdSet(exceptWa, []);
-          return readReady.length + writeFds.length;
-        }
-        sockClient.idleWait(50);
-      }
-    };
-
-    function readFdSet(wa: number): number[] {
-      const t = dv();
-      const count = Math.min(t.getUint32(wa, true), 64);
-      const fds: number[] = [];
-      for (let i = 0; i < count; i++) fds.push(t.getUint32(wa + 4 + i * 4, true));
-      return fds;
-    }
-    function writeFdSet(wa: number, fds: number[]): void {
-      const t = dv();
-      t.setUint32(wa, fds.length, true);
-      for (let i = 0; i < fds.length; i++) t.setUint32(wa + 4 + i * 4, fds[i], true);
-    }
-  }
-
   // ── Exit narration (port of wine-window.ts exitReason) ───────────────────
 
   function buildExitReason(): string | null {
@@ -732,7 +609,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   function compose(r: Renderer): void {
     const wins = Object.values(r.windows)
       .filter((w) => w.visible && !w.isChild && w.w > 0 && w.h > 0)
-      .sort((a, b) => (a.zOrder || 0) - (b.zOrder || 0));
+      .sort((a, b) => r._compareTopLevelZ(a, b));
 
     const live = new Set<number>(wins.map((w) => w.hwnd));
     for (const win of wins) {
@@ -752,6 +629,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           zombiePrimary.hwnd = win.hwnd;
           zombiePrimary.sized = false;
           zombiePrimary.lastTitle = null;
+          zombiePrimary.lastIcon = null;
           zombiePrimary.lastX = null;
           zombiePrimary.lastY = null;
           zombiePrimary.crop = contentCrop(win, mode);
@@ -771,16 +649,19 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             crop,
             sized: false,
             lastTitle: null,
+            lastIcon: null,
             lastX: null,
             lastY: null,
             minimized: false,
           };
           primaryAssigned = true;
           views.set(win.hwnd, view);
+          const ownerHwnd = r._windowOwnerHwnd?.(win) ?? 0;
           post({
             type: "view-open",
             hwnd: win.hwnd,
             primary: view.primary,
+            owner: ownerHwnd ? topLevelOf(ownerHwnd) : 0,
             w: crop.w,
             h: crop.h,
             x: win.x,
@@ -834,61 +715,19 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         view.lastTitle = t;
         post({ type: "view-title", hwnd: win.hwnd, title: t });
       }
-
-      // Paint: context-switch the renderer to this window's owner instance,
-      // let drawWindow refresh the WAT-owned menu bar into the back-canvas,
-      // then blit the crop. (imageSmoothingEnabled is reset by any bitmap
-      // resize, so re-pin it per paint.)
-      r.wasm = win.wasm || wine?.instance || null;
-      r.wasmMemory = win.wasmMemory || wine?.memory;
-      r.drawWindow(win);
-      if (win._backCanvas) {
-        view.ctx.imageSmoothingEnabled = false;
-        view.ctx.drawImage(win._backCanvas, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
-        if (win._dxFrameLayer?.canvas) {
-          view.ctx.drawImage(
-            win._dxFrameLayer.canvas,
-            crop.x,
-            crop.y,
-            crop.w,
-            crop.h,
-            0,
-            0,
-            crop.w,
-            crop.h,
-          );
-        }
+      // The taskbar button shows the window's own icon, as Win98's does. The
+      // HICON changes when the program sets a new one, so compare handles.
+      const icon = exports()?.window_shell_icon?.(win.hwnd) ?? 0;
+      if (icon !== view.lastIcon) {
+        view.lastIcon = icon;
+        const rgba = icon ? rasterizeIcon(icon) : null;
+        post(
+          { type: "view-icon", hwnd: win.hwnd, width: SHELL_ICON_PX, height: SHELL_ICON_PX, rgba },
+          rgba ? [rgba] : undefined,
+        );
       }
 
-      // Child controls that own their surface (Button — incl. radios and
-      // group-box frames — plus TreeView and ListView) do NOT paint into the
-      // parent's back-canvas: the renderer keeps a separate canvas per control
-      // so a parent repaint can't erase them, and its own _repaintOnce blits
-      // them afterwards via _compositeChildSurfaces. compose() replaces
-      // _repaintOnce wholesale, so without this call every such control is
-      // silently missing on screen (a PuTTY config dialog renders its labels,
-      // edits and listbox but loses the category tree, both radio groups and
-      // every push button). The renderer draws into its own `ctx`, so point it
-      // at this view and describe the crop as a 1:1 guest-screen → view map.
-      if (r._compositeChildSurfaces) {
-        const origin = r._windowOriginForComposite?.(win) ?? { x: win.x, y: win.y };
-        const prevCtx = r.ctx;
-        r.ctx = view.ctx;
-        try {
-          r._compositeChildSurfaces(win, {
-            srcX: (origin.x | 0) + crop.x,
-            srcY: (origin.y | 0) + crop.y,
-            srcW: crop.w,
-            srcH: crop.h,
-            dstX: 0,
-            dstY: 0,
-            dstW: crop.w,
-            dstH: crop.h,
-          });
-        } finally {
-          r.ctx = prevCtx;
-        }
-      }
+      paintView(r, win, view, crop);
     }
 
     // Views whose guest window dropped out of the visible set. A MINIMIZED
@@ -922,6 +761,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           view.hwnd = successor.hwnd;
           view.sized = false;
           view.lastTitle = null;
+          view.lastIcon = null;
           view.lastX = null;
           view.lastY = null;
           views.set(view.hwnd, view);
@@ -946,6 +786,85 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
     }
 
     composeDropdown(r);
+    paintOverlays(r);
+  }
+
+  // One guest top-level into its view. The renderer composites through
+  // `r.surface` (a CanvasSurface over `r.ctx`) in guest-screen coordinates, so
+  // point both at this view, translated so the crop's top-left lands on the
+  // canvas origin, and run the steps the vendored _repaintOnce runs for one
+  // window: its chrome (drawWindow refreshes the WAT-owned menu bar into the
+  // back-canvas), the canonical back-canvas, any DirectX frame layer, and the
+  // child controls that own a surface (Button — incl. radios and group-box
+  // frames — TreeView and ListView), which never paint into the parent's
+  // back-canvas. compose() replaces _repaintOnce wholesale, so leaving out any
+  // of these silently drops that whole class from the screen (PR #802: a PuTTY
+  // config dialog with labels and edits but no tree, radios or buttons).
+  function paintView(r: Renderer, win: GuestWin, view: View, crop: View["crop"]): void {
+    const ctx = view.ctx!;
+    if (!view.surface || view.surface.canvas !== view.canvas) {
+      view.surface = new surfaceLib.CanvasSurface(view.canvas!);
+    }
+    const surface = view.surface;
+    const ox = win.x + crop.x;
+    const oy = win.y + crop.y;
+    // Canvas state survives until the next bitmap resize, so the caret blink
+    // (which XORs straight into r.ctx) keeps landing in the right place.
+    ctx.setTransform(1, 0, 0, 1, -ox, -oy);
+    ctx.imageSmoothingEnabled = false;
+    r.surface = surface;
+    r.ctx = ctx;
+    r.wasm = win.wasm || wine?.instance || null;
+    r.wasmMemory = win.wasmMemory || wine?.memory;
+    surface.clear(ox, oy, crop.w, crop.h);
+    const shaped = win.region?.rects;
+    surface.pushClip(
+      shaped
+        ? shaped.map((b) => ({ x: win.x + b.x, y: win.y + b.y, w: b.w, h: b.h }))
+        : { x: ox, y: oy, w: crop.w, h: crop.h },
+    );
+    try {
+      r.drawWindow(win);
+      const back = win._backCanvas;
+      if (back) {
+        r._flushCanonicalCanvas(back);
+        r._blitSurface(back, win.x, win.y, back.width, back.height);
+        const layer = r._overlayFrameLayer(win);
+        if (layer)
+          r._blitSurface(layer.canvas, win.x, win.y, layer.canvas.width, layer.canvas.height);
+      }
+      r._compositeChildSurfaces(win);
+    } finally {
+      surface.popClip();
+    }
+  }
+
+  // What the vendored _repaintOnce draws over every window: the caret (a XOR
+  // in place, so it goes into the view of the window that owns it, and r.ctx
+  // is LEFT on that view for the blink timer) and the resize rubber band (the
+  // window being sized, in native mode where the guest draws its own frame).
+  function paintOverlays(r: Renderer): void {
+    const viewFor = (hwnd: number): View | undefined => {
+      const v = hwnd ? views.get(topLevelOf(hwnd)) : undefined;
+      return v?.ctx && v.surface ? v : undefined;
+    };
+    const target = (v: View | undefined): void => {
+      r.surface = v?.surface ?? screenSurface;
+      r.ctx = v?.ctx ?? screenCtx;
+    };
+    if (r._resizeOutline && r._resizingWin) {
+      target(viewFor(r._resizingWin.win.hwnd));
+      r._paintResizeOutline();
+    }
+    const ex = exports();
+    let caretHwnd = 0;
+    try {
+      if (ex?.get_caret_visible?.()) caretHwnd = (ex.get_caret_hwnd?.() ?? 0) >>> 0;
+    } catch {
+      caretHwnd = 0;
+    }
+    target(viewFor(caretHwnd));
+    r._paintCaretOverlay();
   }
 
   function hideDropdown(): void {
@@ -959,51 +878,48 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // dropdownCanvas and tell the shell where to float it — dx/dy relative to
   // the OWNER view's canvas origin so the shell can map through that canvas's
   // client rect. Repaints of an unchanged box need no message.
+  //
+  // The renderer's own _menuPaintDropdown paints the open menu (and its open
+  // submenu) onto `r.ctx` at guest-screen coordinates, so point `r.ctx` at the
+  // float translated by the menu's bounding box.
   function composeDropdown(r: Renderer): void {
-    const ex = exports();
-    if (!ex?.menu_open_hwnd || !ex.menu_paint_dropdown || !ex.menu_bar_item_x) {
-      return hideDropdown();
-    }
-    const hwnd = ex.menu_open_hwnd() | 0;
-    if (!hwnd) return hideDropdown();
-    const win = r.windows[hwnd];
-    const ownerHwnd = topLevelOf(hwnd);
+    const geom = r._openMenuGeometry();
+    if (!geom || !geom.rects.length || !dropdownCanvas || !dropdownCtx) return hideDropdown();
+    const ownerHwnd = topLevelOf(geom.win.hwnd);
     const view = views.get(ownerHwnd);
     const owner = view ? r.windows[ownerHwnd] : undefined;
-    if (!win || !view?.canvas || !owner || !dropdownCanvas || !dropdownCtx) {
-      return hideDropdown();
+    if (!view?.canvas || !owner) return hideDropdown();
+
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const rect of geom.rects) {
+      x0 = Math.min(x0, rect.x);
+      y0 = Math.min(y0, rect.y);
+      x1 = Math.max(x1, rect.x + rect.w);
+      y1 = Math.max(y1, rect.y + rect.h);
     }
-    const top = (ex.menu_open_top?.() ?? -1) | 0;
-    if (top < 0) return hideDropdown();
-    const hover = (ex.menu_open_hover?.() ?? 0) | 0;
-
-    // Guest-desktop anchor of the dropdown box — MUST match the WAT's own
-    // hittest anchor (bar item x, just below the bar) so forwarded clicks land.
-    const { barX, barY, barH } = r._menuBarPos(win);
-    const gx = barX + (ex.menu_bar_item_x(hwnd, top) | 0);
-    const gy = barY + barH;
-
-    // Full, unclipped dropdown size (width is fixed at 180 in the WAT paint).
-    const dw = 180;
-    const dh = Math.max(1, (ex.menu_dropdown_height?.(hwnd, top) ?? 0) | 0);
+    const dw = Math.max(1, x1 - x0);
+    const dh = Math.max(1, y1 - y0);
     if (dropdownCanvas.width !== dw) dropdownCanvas.width = dw;
     if (dropdownCanvas.height !== dh) dropdownCanvas.height = dh;
-
-    // Paint at the float's own origin (anchor 0,0, no child offset).
+    dropdownCtx.setTransform(1, 0, 0, 1, 0, 0);
     dropdownCtx.clearRect(0, 0, dw, dh);
-    r.wasm = win.wasm || wine?.instance || null;
-    r.wasmMemory = win.wasmMemory || wine?.memory;
-    r._activeChildDraw = { canvas: dropdownCanvas, ctx: dropdownCtx, ox: 0, oy: 0, hwnd };
+    dropdownCtx.setTransform(1, 0, 0, 1, -x0, -y0);
+    dropdownCtx.imageSmoothingEnabled = false;
+    const prevCtx = r.ctx;
+    r.ctx = dropdownCtx;
     try {
-      ex.menu_paint_dropdown(hwnd, top, 0, 0, hover);
+      r._menuPaintDropdown();
     } finally {
-      r._activeChildDraw = null;
+      r.ctx = prevCtx;
     }
 
-    dropdown.anchorX = gx;
-    dropdown.anchorY = gy;
-    const dx = gx - (owner.x + view.crop.x);
-    const dy = gy - (owner.y + view.crop.y);
+    dropdown.anchorX = x0;
+    dropdown.anchorY = y0;
+    const dx = x0 - (owner.x + view.crop.x);
+    const dy = y0 - (owner.y + view.crop.y);
     if (
       !dropdown.visible ||
       dropdown.ownerHwnd !== ownerHwnd ||
@@ -1027,6 +943,24 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // device px (or absolute guest coords in native mode); we add the owning
   // window's origin + crop, apply Win32 modal blocking + activation-raise,
   // and feed the renderer's handlers.
+
+  // Bring the guest's Shift/Ctrl/Alt down state in line with the flags the
+  // browser reported on this key event, for a modifier whose own key-down was
+  // never seen. A key message's own modifier (the Shift key itself) is left to
+  // its handler.
+  function syncModifiers(r: Renderer, msg: InputMessage): void {
+    const mods = msg.mods;
+    if (!mods) return;
+    const pairs: Array<[number, boolean]> = [
+      [0x10, mods.shift],
+      [0x11, mods.ctrl],
+      [0x12, mods.alt],
+    ];
+    for (const [vk, down] of pairs) {
+      if (vk === msg.vk) continue;
+      if (((r.peekKeyDownState(vk) & 0x8000) !== 0) !== down) r.pokeKeyDownState(vk, down);
+    }
+  }
 
   function applyInput(msg: InputMessage): void {
     const r = renderer;
@@ -1081,8 +1015,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         break;
       case "move": {
         if (!isDropdown) trackHoverHit(r, gx, gy);
-        // Menu hover/bar-switch lives inside the vendored handleMouseMove
-        // (menu mode owns moves when a popup is open — see renderer-input.js).
+        // Menu tracking is its own renderer entry point. Upstream's page shell
+        // calls it on every move before handleMouseMove, which relies on it:
+        // with a menu open, handleMouseMove only records the point. Without
+        // this, no menu row -- menu bar dropdown or TrackPopupMenu -- ever
+        // highlighted under the pointer.
+        r.handleMenuHover(gx, gy);
         r.handleMouseMove(gx, gy);
         // Native live window-move (port of syncLiveDrag): the guest only
         // commits win.x/y on mouseup, so mirror the pending drag position to
@@ -1109,14 +1047,66 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         r.handleWheel(gx, gy, msg.deltaY ?? 0);
         break;
       case "keydown":
+        syncModifiers(r, msg);
         r.handleKeyDown(msg.vk ?? 0);
         break;
       case "keyup":
+        syncModifiers(r, msg);
         r.handleKeyUp(msg.vk ?? 0);
         break;
       case "keypress":
         r.handleKeyPress(msg.ch ?? 0);
         break;
+    }
+  }
+
+  // ── Notification area (Shell_NotifyIcon) ────────────────────────────────
+  // The renderer keeps each process's notify icons (with the shell's own
+  // pixel copy, taken at NIM_ADD/NIM_MODIFY) and calls
+  // updateNotificationArea() after every change; its own implementation
+  // builds DOM buttons, and a worker has no document. Replace it with a
+  // snapshot for the shell, which shows the icons in Yore's tray and sends
+  // clicks back as tray-mouse.
+  let trayScheduled = false;
+
+  function postTrayIcons(r: Renderer): void {
+    trayScheduled = false;
+    const icons: TrayIconState[] = [];
+    for (const perProcess of r._notifyIcons.values()) {
+      for (const [key, icon] of perProcess) {
+        const px = icon.pixels;
+        icons.push({
+          key,
+          tip: icon.flags & 0x04 ? icon.tip : "",
+          width: px?.width ?? 0,
+          height: px?.height ?? 0,
+          rgba: px ? px.data.slice().buffer : null,
+        });
+      }
+    }
+    post({ type: "tray-icons", icons });
+  }
+
+  function installTrayBridge(r: Renderer): void {
+    r.updateNotificationArea = () => {
+      if (trayScheduled) return;
+      trayScheduled = true;
+      setTimeout(() => postTrayIcons(r), 0);
+    };
+  }
+
+  function onTrayMouse(key: string, mouseMessage: number, x: number, y: number): void {
+    const r = renderer;
+    if (!r) return;
+    for (const perProcess of r._notifyIcons.values()) {
+      const icon = perProcess.get(key);
+      if (!icon) continue;
+      // The callback's reader asks GetCursorPos where the click was (that is
+      // where a tray menu opens), so the guest cursor goes there first.
+      r._mouseX = x;
+      r._mouseY = y;
+      r._notifyIconMessage(icon, mouseMessage);
+      return;
     }
   }
 
@@ -1140,6 +1130,16 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       });
 
       post({ type: "status", text: "Loading runtime…" });
+      // The runtime names its own assets relative to its root (build/*.wasm,
+      // src/api_table.json, fonts/*.fon, lib/*.json) the way its page does;
+      // in this worker a relative URL would resolve against apps/wine/worker/.
+      // Resolve those against the vendored tree instead. The cache key rides
+      // WINE_SOURCE_VERSION (host.js appends ?v= to every asset it fetches).
+      const g = globalThis as unknown as { WINE_SOURCE_VERSION?: string; fetch: typeof fetch };
+      g.WINE_SOURCE_VERSION = "yore";
+      const baseFetch = g.fetch.bind(globalThis);
+      g.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+        baseFetch(typeof input === "string" ? new URL(input, msg.vendorBase).href : input, init);
       ws.importScripts(...WORKER_RUNTIME_SCRIPTS.map((f) => msg.vendorBase + f));
 
       const W = WineAssembly;
@@ -1147,23 +1147,11 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // Session-cached on main from a previous boot's `compiled` message.
         W._wasmModulePromise = Promise.resolve(msg.wasmModule);
       } else {
-        // Cold cache: compile the WAT here (same flow as wat-worker.js — we
-        // ARE off the main thread already) and post the module back so the
-        // shell caches it for the session.
+        // Cold cache: compile the prebuilt engine here (we ARE off the main
+        // thread already) and post the module back so the shell caches it for
+        // the session.
         post({ type: "status", text: "Compiling x86 interpreter…" });
-        ws.importScripts(msg.vendorBase + "lib/compile-wat.js");
-        const loadSource = (f: string): Promise<string> =>
-          fetch(msg.vendorBase + "src/" + f).then((r) => {
-            if (!r.ok) throw new Error("fetch src/" + f + ": HTTP " + r.status);
-            return r.text();
-          });
-        const bytes = await compileWat(loadSource, {
-          tailCalls: W.supportsWasmTailCalls(),
-          sourceVersion: "yore",
-        });
-        const module = await WebAssembly.compile(bytes);
-        post({ type: "compiled", module });
-        W._wasmModulePromise = Promise.resolve(module);
+        post({ type: "compiled", module: await W.getWasmModule() });
       }
 
       dropdownCanvas = msg.dropdownCanvas;
@@ -1178,6 +1166,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       r.transparentDesktop = true;
       r._repaintOnce = () => compose(r);
       renderer = r;
+      installTrayBridge(r);
+      screenSurface = r.surface;
+      screenCtx = r.ctx;
 
       // Bridge the guest Open/Save dialog's Upload/Download buttons to the
       // main thread (host.js's own overrides use document.createElement —
@@ -1206,16 +1197,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         // theme token and let the shell style the view canvases (deduped —
         // the guest re-posts WM_SETCURSOR on every mouse move).
         im.host.set_cursor = (hcur: number) => onGuestSetCursor(hcur);
-        // Caption active bit: host-app focused AND this hwnd is the guest's
-        // frontmost top-level. Vendored default only checks zOrder; we also
-        // gate on hostAppActive so another Yore app unhilites every Wine window.
-        im.host.is_window_active = (hwnd: number): number => {
-          if (!hostAppActive) return 0;
-          const top = topLevelOf(hwnd >>> 0);
-          const front = frontTopLevelHwnd();
-          if (!front) return 1;
-          return front === top ? 1 : 0;
-        };
+        // Foreground window: while another Yore app is frontmost, no Wine
+        // window is the foreground one — its caption goes inactive and
+        // GetForegroundWindow answers NULL, as on a desktop where another
+        // program has the focus.
+        const origForeground = im.host.foreground_window as () => number;
+        im.host.foreground_window = (): number => (hostAppActive ? origForeground() : 0);
         // Download: read the guest file and hand the bytes to the shell,
         // which asks for a Yore folder and writes it there.
         im.host.file_download = (pathWa: number) => {
@@ -1252,7 +1239,6 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           origCrash(namePtr, esp, eip, ebp);
           post({ type: "unimplemented", api: wine?.hostCtx?.lastUnimplemented ?? "" });
         };
-        installSocketImports(im);
         return im;
       };
 
@@ -1274,9 +1260,26 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       post({ type: "status", text: "Booting…" });
       await w.init(undefined);
 
+      // localStorage["yore.wine.userTrace"] (settings.ts wineUserTrace): the
+      // renderer's routing of each press, then USER's handling of it.
+      if (msg.userTrace) {
+        r.onInputTrace = (what) => console.log("[wine-input]", what);
+        w.instance?.exports.set_user_trace?.(msg.userTrace);
+      }
+
       post({ type: "status", text: "Loading PE…" });
-      loadExeBytes(w, msg.bytes, msg.name);
       importSiblings(w, msg.siblings);
+      seedExeImage(w, msg.bytes, msg.name);
+      w.computerName = hostname;
+      uplink = createUplink({
+        request: (req) => post(req),
+        wake: () => w._wakeStep?.(),
+      });
+      w.netUplink = uplink.netUplink;
+      w.joinVlan(uplink.wire, ROOM_LOCAL_IP);
+      // The exe's own folder is the guest C:\ (siblings above), so the engine
+      // sees it launched from there.
+      await w.loadExe("c:\\" + msg.name.toLowerCase(), { bytes: msg.bytes, args: msg.args });
 
       // #660: the exe's folder IS the guest C:\ (importSiblings bulk-seeds it as
       // a one-shot RO import; the fragile vendored read path — findFirstFile
@@ -1290,24 +1293,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           hostSab: msg.hostSab,
         });
       }
-      // Wine usermode socket egress: wire the winsock→Wisp client when the
-      // Internet uplink was enabled at launch (the shell only sends netSab then).
-      if (msg.netSab) {
-        sockClient = new SyncSockClient(msg.netSab, {
-          onGo: () => post({ type: "go", drive: "net" }),
-          heartbeat: () => post({ type: "heartbeat" }),
-        });
-      }
-
       const ex = w.instance!.exports;
       if (msg.winver && ex.set_winver) ex.set_winver(msg.winver);
-      if (msg.args && ex.set_extra_cmdline) {
-        w._extraArgs = msg.args;
-        const argBytes = new TextEncoder().encode(msg.args);
-        const stagingPtr = ex.get_staging();
-        new Uint8Array(w.memory!.buffer).set(argBytes, stagingPtr);
-        ex.set_extra_cmdline(stagingPtr, argBytes.length);
-      }
 
       // DLLs: union of the import table's needs and the caller's list, from
       // sibling files + the bundled VC6/MFC4.2 runtime fallback (recursing
@@ -1341,10 +1328,6 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       if (dllConfigs.length) post({ type: "status", text: `Loading ${dllConfigs.length} DLL(s)…` });
       await w.loadDlls(dllConfigs);
 
-      // host.js budgets each step to ~100ms (z-run-slice-budget); also pulse a
-      // heartbeat between inner chunks so a single TextOut-heavy WM_PAINT can't
-      // starve the shell's freeze watchdog under software GL.
-      w.onSliceHeartbeat = () => post({ type: "heartbeat" });
       w.run();
       post({ type: "running" });
       post({ type: "status", text: `Starting ${msg.name}…` });
@@ -1416,7 +1399,13 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
   function doShutdown(): void {
     stopIntervals();
-    if (wine) wine.running = false; // stops the setTimeout run loop
+    if (wine) {
+      try {
+        wine.stop(); // stops the run loop and releases its timers
+      } catch {
+        wine.running = false;
+      }
+    }
     liveFs?.flush();
     post({ type: "shutdown-done" });
   }
@@ -1482,9 +1471,11 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         clipHostText = normalizeNewlines(msg.text);
         syncClipboardOnce();
         break;
-      case "sock-notify":
-        // Main-thread stream got data/close — deliver WM_NETEVENT to the guest.
-        postSockEvent(msg.fd, msg.event, msg.err ?? 0);
+      case "uplink-event":
+        uplink?.deliver(msg);
+        break;
+      case "tray-mouse":
+        onTrayMouse(msg.key, msg.msg, msg.x, msg.y);
         break;
       case "debug-hang":
         // TEST ONLY: pin the event loop forever. Heartbeats stop because the

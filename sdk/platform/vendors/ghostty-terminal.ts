@@ -54,6 +54,7 @@ import {
   mouseTrackingMode,
 } from "./term/term-protocol.ts";
 import { ANSI_KEYS, createDynamicColors } from "./term/term-colors.ts";
+import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "../font-assets.ts";
 import { createPromptMarks, parseOsc133 } from "./term/term-marks.ts";
 import { currentTheme, onThemeChange } from "./terminal-theme.ts";
 import { keySampleFrom, type KeySample } from "../dom.ts";
@@ -248,8 +249,8 @@ export async function createGhosttyRenderer(): Promise<TerminalRenderer> {
 
   const initialTheme = currentTheme();
   const term = new Terminal({
-    fontFamily: "'VT323', monospace",
-    fontSize: 17,
+    fontFamily: MONO_FONT_STACK,
+    fontSize: TERMINAL_FONT_SIZE,
     cursorBlink: true,
     theme: initialTheme,
     scrollback: 2000,

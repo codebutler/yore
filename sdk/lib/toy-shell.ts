@@ -65,14 +65,7 @@ import {
   type PointerStreamOpts,
 } from "../platform/dom.ts";
 import type { CanvasSurface, CanvasBox } from "../platform/canvas.ts";
-import {
-  accentColor,
-  Box,
-  Canvas,
-  foregroundColor,
-  StatusBar,
-  Toolbar,
-} from "../gui/toolkit.ts";
+import { accentColor, Box, Canvas, foregroundColor, StatusBar, Toolbar } from "../gui/toolkit.ts";
 import type { WindowFrameKeyInfo } from "../platform/renderer/window-frame-contract.ts";
 import { prefersDark } from "../gui/color-scheme.ts";
 import { pushHandler } from "../system/keyboard.ts";

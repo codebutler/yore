@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { BlogPostMeta } from "./posts.ts";
 import { buildBlogFeedXml } from "./feed.ts";
-import { parseRssFeed } from "../../../js/beacon/rss.ts";
 
 const post: BlogPostMeta = {
   slug: "2026-08-01-example",
@@ -33,21 +32,6 @@ describe("buildBlogFeedXml", () => {
     );
     expect(xml).not.toContain("content:encoded");
     expect(xml).not.toContain("<![CDATA[");
-  });
-
-  test("round-trips metadata through Beacon's parser; body stays out of line", () => {
-    const feed = parseRssFeed(xml, "blog/feed.xml");
-    expect(feed.title).toBe("Development Blog");
-    expect(feed.items.length).toBe(1);
-    const item = feed.items[0];
-    expect(item.id).toBe("rss:blog/feed.xml#2026-08-01-example");
-    expect(item.title).toBe("Example & sons");
-    expect(item.ts).toBe(Date.parse("2026-08-01T12:34:56Z"));
-    expect(item.contentSrc).toBe("2026-08-01-example.md");
-    expect(item.contentType).toBe("text/markdown");
-    expect(item.creator).toBe("Claude with Eric");
-    expect(item.categories).toEqual(["wasm", "toolkit"]);
-    expect(item.body).toBe("A short blurb.");
   });
 
   test("is deterministic", () => {

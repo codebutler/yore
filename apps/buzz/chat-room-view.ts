@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // chat-room-view.ts — a chat-room window (toolkit). Resizable two-pane layout:
 // message log + composer on the left, live member list on the right. Topic in
 // the header; right-click a member (or a name in the log) for IM / Get Info /
@@ -17,7 +17,8 @@ import {
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
-  hexColor as hex,
+  Color,
+  colorPaint,
   windowColor as bgWindow,
   signal,
   type Signal,
@@ -26,11 +27,12 @@ import {
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
 import { alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
-import { current as currentIdentity } from "../../sdk/system/identity.ts";
+import { currentIdentity } from "../../sdk/system/identity.ts";
 import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.ts";
 import { createComposer } from "./buzz-window.ts";
 import { clockLabel, containsMentionOf, messageTokens } from "./buzz-model.ts";
-import type { Body, BuzzStore, RoomMsg } from "./store.ts";
+import type { BuzzStore, RoomMsg } from "./store.ts";
+import type { Body } from "../../sdk/net/chat/internal/protocol.ts";
 
 export interface RoomViewCallbacks {
   onOpenIm: (pubkey: string) => void;
@@ -61,6 +63,7 @@ interface Internal {
 }
 
 function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
+  // Topic prompt / permission alert belong to this room's window.
   void cx;
   const { store, slug, cb } = opts;
   const convo = store.roomConvo(slug);
@@ -68,14 +71,14 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
   const bold = signal(false);
   const italic = signal(false);
   const underline = signal(false);
-  const color = signal("#000000");
+  const color = signal(Color.hex("#000000"));
 
   function currentStyle(): Body["style"] {
     const s: Body["style"] = {};
     if (bold.get()) s.bold = true;
     if (italic.get()) s.italic = true;
     if (underline.get()) s.underline = true;
-    if (color.get() && color.get() !== "#000000") s.color = color.get();
+    if (!color.get().equals(Color.hex("#000000"))) s.color = color.get().toString();
     return s;
   }
 
@@ -111,8 +114,8 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
   function memberMenuItems(pubkey: string, _screenName?: string): MenuItem[] {
     const id = currentIdentity();
     if (!id) return [];
-    const isSelf = pubkey === id.signingPubkey;
-    const canKick = !isSelf && isOwnerOrOpOf(slug, id.signingPubkey);
+    const isSelf = pubkey === id.pubkey;
+    const canKick = !isSelf && isOwnerOrOpOf(slug, id.pubkey);
     const items: MenuItem[] = [
       { label: "Send IM", action: () => cb.onOpenIm(pubkey) },
       { label: "Get Info", action: () => cb.onOpenGetInfo(pubkey) },
@@ -128,9 +131,9 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     const span = new Span();
     for (const tok of messageTokens(text, selfName)) {
       if (tok.kind === "smiley") {
-        // vAlign takes EM for a number (-0.2em ≈ the classic -3px nudge at
+        // lineAlign takes EM for a number (-0.2em ≈ the classic -3px nudge at
         // 13px type) — a bare -3 reads as -3em and drops the glyph a line down.
-        span.child(new Img().src(tok.src).w(16).h(16).inlineFlex().vAlign(-0.2));
+        span.child(new Img().src(tok.src).w(16).h(16).inlineFlex().lineAlign(-0.2));
       } else if (tok.kind === "mention") {
         const m = new Span()
           .weight(600)
@@ -163,8 +166,8 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     const row = new Box().marginY(2).wrapAnywhere();
     if (mentionsMe) row.bg(accent(0.06)).borderLeft(accent(0.8), 2).padL(6).mL(-8);
     if (m.fromPubkey) {
-      // -0.2 is EM (vAlign's number overload), not px — see bodyRun above.
-      const av = new Img().w(16).h(16).inlineFlex().vAlign(-0.2).mR(4);
+      // -0.2 is EM (lineAlign's number overload), not px — see bodyRun above.
+      const av = new Img().w(16).h(16).inlineFlex().lineAlign(-0.2).mR(4);
       store.identiconUri(m.fromPubkey, 16).then((uri) => {
         av.src(uri);
       });
@@ -197,7 +200,10 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
         if (st.bold) tx.weight(700);
         if (st.italic) tx.italic();
         if (st.underline) tx.underline();
-        if (st.color) tx.color(hex(st.color));
+        // A peer's colour text: a theme colour paints in this reader's theme;
+        // anything unreadable is ignored rather than trusted.
+        const color = st.color ? Color.parse(st.color) : null;
+        if (color) tx.color(colorPaint(color));
       }
       row.child(tx);
     }
@@ -286,7 +292,9 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .bindWeight(computed(() => (bold.get() ? 700 : 400)))
     .bindItalic(italic)
     .bindUnderline(underline)
-    .bindForeground(computed(() => (color.get() === "#000000" ? fg() : hex(color.get()))));
+    .bindForeground(
+      computed(() => (color.get().equals(Color.hex("#000000")) ? fg() : colorPaint(color.get()))),
+    );
   const sendBtn = new Button().text("Send").onClick(() => void doSend());
   const inputRow = new Box()
     .flexRow()
@@ -339,7 +347,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       openContextMenu(e.x, e.y, memberMenuItems(m.pubkey, m.screenName), desktopEnvironment());
     });
     row.onDoubleClick(() => {
-      if (m.pubkey !== currentIdentity()?.signingPubkey) cb.onOpenIm(m.pubkey);
+      if (m.pubkey !== currentIdentity()?.pubkey) cb.onOpenIm(m.pubkey);
     });
     return row;
   }
@@ -379,9 +387,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     defaultPx: 140,
     min: 90,
     persistKey: "buzz-room-members",
-  })
-    .grow()
-    .minH(0);
+  });
 
   // ── header ───────────────────────────────────────────────────────────────
   const topicBtn = new Button()
@@ -394,12 +400,13 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     .text("Topic")
     .onClick(async () => {
       const id = currentIdentity();
-      if (!id || !isOwnerOrOpOf(slug, id.signingPubkey)) {
-        await alertDialog("Only the room owner or an op can set the topic.");
+      if (!id || !isOwnerOrOpOf(slug, id.pubkey)) {
+        await alertDialog("Only the room owner or an op can set the topic.", { parent: cx.window });
         return;
       }
       const cur = roomTopic(slug) || "";
       const next = await promptDialog("Set room topic:", {
+        parent: cx.window,
         title: "Topic",
         defaultValue: cur,
         trim: false,

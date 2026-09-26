@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Settings → YoreNet — Web Site tab (folded in from the retired Server app).
 // A service-header band (globe icon tile, name, one-line description, LED,
 // labeled "Serving" checkbox — the ONE switch, collapsing Sharing's old Web
@@ -9,7 +9,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // header LED/checkbox reflect the on/off state. Model ops live in
 // ./server-store.ts; this file is widgets + signals only.
 
-import { signal, computed, type ReadSignal } from "../../sdk/gui/reactive.ts";
+import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
   Box,
   Span,
@@ -58,7 +58,12 @@ import {
   kvRestore,
   TOPIC_KV_CHANGED,
 } from "../../sdk/system/web/storage.ts";
-import { getLog, getStats, clearLog, subscribe as subLog } from "../../sdk/system/web/request-log.ts";
+import {
+  getLog,
+  getStats,
+  clearLog,
+  subscribe as subLog,
+} from "../../sdk/system/web/request-log.ts";
 import { KIND_INFO, KIND_GET, KIND_POST } from "../../sdk/system/web/protocol.ts";
 import { buildFileNodes, loadKvRows } from "./server-store.ts";
 import { serviceHeader } from "./sharing-view.ts";
@@ -115,6 +120,7 @@ export interface ServerTabOpts {
 }
 
 export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle {
+  // Live-KV edits are about the server shown in THIS window.
   const sub = signal<"overview" | "kv" | "files" | "log">("overview");
   const serving = signal(getServingEnabledSync());
   const hostname = signal("—");
@@ -324,7 +330,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   function kvTable(rows: { k: string; val: string; deleted: boolean }[]): Widget {
     const table = new Table().wFull().borderCollapse().size(13);
     for (const row of rows) {
-      const td = () => new TableCell().borderBottom(fg(0.1)).padY(4).padX(6).vAlign("top");
+      const td = () => new TableCell().borderBottom(fg(0.1)).padY(4).padX(6).lineAlign("top");
       const tdKey = td()
         .weight("bold")
         .nowrap()
@@ -345,7 +351,10 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
           .text(row.val)
           .tooltip("Click to edit")
           .onClick(async () => {
-            const next = await promptDialog(`Value for "${row.k}"`, { defaultValue: row.val });
+            const next = await promptDialog(`Value for "${row.k}"`, {
+              parent: cx.window,
+              defaultValue: row.val,
+            });
             if (next == null) return;
             const n = Number(next);
             const val = next !== "" && !Number.isNaN(n) && String(n) === next ? n : next;
@@ -385,7 +394,11 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
         .child(new Button().icon("reload", "Refresh").onClick(() => void refreshKv()))
         .child(
           new Button().icon("trash", "Clear all").onClick(async () => {
-            if (await confirmDialog("Clear the entire live store? Visitors lose all data.")) {
+            if (
+              await confirmDialog("Clear the entire live store? Visitors lose all data.", {
+                parent: cx.window,
+              })
+            ) {
               await kvClear();
             }
           }),

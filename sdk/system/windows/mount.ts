@@ -4,14 +4,24 @@
 
 import type { Window as SemanticWindow } from "../../gui/toolkit.ts";
 import type { AppProcessScope } from "../apps/internal/app-registry-types.ts";
-import { desktopUi } from "../../../shell/bootstrap-ui.ts";
+import { captureProcessScope } from "../apps.ts";
+import type { BrowserWindowMounts } from "./internal/browser-window-mounts.ts";
+let mountedOwner: BrowserWindowMounts | null = null;
+export function bindWindowMounts(owner: BrowserWindowMounts): void {
+  if (mountedOwner) throw new Error("Window mounts already bound");
+  mountedOwner = owner;
+}
+function mounts(): BrowserWindowMounts {
+  if (!mountedOwner) throw new Error("Window mounts have not been composed");
+  return mountedOwner;
+}
 import type { WindowManifest } from "./internal/browser-window-mounts.ts";
 
 export type { WindowManifest } from "./internal/browser-window-mounts.ts";
 export { setWindowIcon } from "./internal/browser-window-mounts.ts";
 
 export function mountWindow(manifest: WindowManifest): Promise<SemanticWindow> {
-  const processScope = desktopUi.apps.captureProcessScope(manifest.app);
+  const processScope = captureProcessScope(manifest.app);
   return mountWindowOwned(manifest, processScope);
 }
 
@@ -20,29 +30,29 @@ export function mountWindowOwned(
   manifest: WindowManifest,
   processScope: AppProcessScope | null,
 ): Promise<SemanticWindow> {
-  return desktopUi.windowMounts.mountWindow(manifest, processScope);
+  return mounts().mountWindow(manifest, processScope);
 }
 
 export function getInstanceWindow(
   appId: string,
   instanceKey?: string | number | null,
 ): SemanticWindow | null {
-  return desktopUi.windowMounts.getInstanceWindow(appId, instanceKey);
+  return mounts().getInstanceWindow(appId, instanceKey);
 }
 
 export function getSingletonWindow(appId: string): SemanticWindow | null {
-  return desktopUi.windowMounts.getSingletonWindow(appId);
+  return mounts().getSingletonWindow(appId);
 }
 
 export function clearInstanceCache(appId: string, instanceKey?: string | number | null): void {
-  desktopUi.windowMounts.clearInstanceCache(appId, instanceKey);
+  mounts().clearInstanceCache(appId, instanceKey);
 }
 
 export function getAllInstanceWindows(appId: string): SemanticWindow[] {
-  return desktopUi.windowMounts.getAllInstanceWindows(appId);
+  return mounts().getAllInstanceWindows(appId);
 }
 
 /** Complete deferred launch reveals once desktop typography is ready. */
 export function revealFontReadyWindows(): void {
-  desktopUi.windowMounts.revealFontReadyWindows();
+  mounts().revealFontReadyWindows();
 }

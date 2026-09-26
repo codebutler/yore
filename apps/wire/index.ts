@@ -1,5 +1,5 @@
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Wire — P2P file sharing (Napster/LimeWire-style). DOM-free lifecycle over the
 // sdk/gui toolkit: view.ts builds the widgets, store.ts owns the reactive domain
 // model bridging the sibling `apps/wire/*.js` services, browse-window.ts is
@@ -11,8 +11,8 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // Tray-resident: the × hides so the network + library + in-flight transfers
 // persist in the background; only quit() tears them down.
 
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
-import * as tray from "../../shell/taskbar/tray.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import * as tray from "../../sdk/system/tray.ts";
 import { quitApp } from "../../sdk/system/apps.ts";
 import { createWireStore } from "./store.ts";
 import { buildWireView, type WireViewHandle } from "./view.ts";

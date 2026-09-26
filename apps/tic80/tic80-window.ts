@@ -22,13 +22,18 @@
 // into /Home/TIC-80 (Filer deletes then stick). Engine config is diverted to a
 // hidden /Home/Library/TIC-80 by the servicer's path routing.
 
+import { getProc } from "../../sdk/system/apps.ts";
 import { write, readBlob } from "../../sdk/system/files.ts";
 import { readVfsTree, ensureVfsDir } from "../../sdk/lib/wasm-fs.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
-import { acquireSlot, releaseSlot, EngineBusyError } from "../../sdk/lib/emscripten/internal/emscripten-slot.ts";
+import {
+  acquireSlot,
+  releaseSlot,
+  EngineBusyError,
+  isBootCancelled,
+} from "../../sdk/lib/emscripten.ts";
 import { Box, Canvas, Icon, Span, hexColor as hex } from "../../sdk/gui/toolkit.ts";
 import { bootEngine, shutdownEngine, getInstance, typeCommand } from "./engine.ts";
-import { isBootCancelled } from "../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
 
 // The VFS folder that IS TIC-80's filesystem, and the hidden folder its engine
 // config is diverted to (must exist before boot so config writes have a parent).
@@ -188,6 +193,8 @@ export function createTic80Driver(host: Box): Tic80Driver {
         await alertDialog(`Only one emulator can run at a time. Quit ${e.holderLabel} first.`, {
           title: "Can't start TIC-80",
           parent: null, // centered screen modal, not a sheet on the running emulator
+          // Goes with the app when it is killed or quit.
+          signal: getProc("tic80").signal,
         });
         return false;
       }

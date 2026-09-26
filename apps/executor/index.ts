@@ -84,7 +84,8 @@ async function foldRawMacBinary(
   try {
     const blob = await vfs.readBlob(path);
     const bytes = new Uint8Array(await blob.arrayBuffer());
-    const { foldIngest } = await import("../../sdk/system/files/internal/plugins/classic-mac/index.ts");
+    const { foldIngest } =
+      await import("../../sdk/system/files/internal/plugins/classic-mac/index.ts");
     return foldIngest(path.slice(path.lastIndexOf("/") + 1), bytes);
   } catch {
     return null;
@@ -109,6 +110,8 @@ async function bringFileToMac(entry: {
     const destDir = diskImage ? MAC_DISKS_DIR : MAC_DIR;
     const movable = vfs.isWritablePath(path) && !vfs.isUserReadOnly(path);
     const displayName = entry.label || entry.name || "this file";
+    // Screen modal on purpose: this runs on an open-file intent that can come
+    // from Filer or the desktop, before Executor has a window of its own.
     const ok = await confirmDialog(
       movable
         ? `Move “${displayName}” into the Mac and open it there?`
@@ -171,14 +174,15 @@ async function bringFileToMac(entry: {
 // if the user cancels a restart confirm).
 async function switchDecorations(
   mode: ExecutorDecorations,
-  opts?: { hasRunningEngine?: boolean },
+  opts?: { hasRunningEngine?: boolean; from?: Window | null },
 ): Promise<ExecutorDecorations> {
   const current = executorDecorations();
   if (mode === current) return mode;
   if (opts?.hasRunningEngine) {
+    // Raised from the hub window's Settings — a sheet on that window.
     const ok = await confirmDialog(
       "Switching the window mode restarts the Mac. Unsaved work in Mac programs will be lost. Restart now?",
-      { title: "Executor", okLabel: "Restart", cancelLabel: "Cancel" },
+      { parent: opts.from ?? null, title: "Executor", okLabel: "Restart", cancelLabel: "Cancel" },
     );
     if (!ok) return current;
   }
@@ -406,7 +410,8 @@ function createManager() {
         const res = await fetch(url);
         if (!res.ok) throw new Error(`fetch ${res.status}`);
         const bytes = new Uint8Array(await res.arrayBuffer());
-        const { foldIngest } = await import("../../sdk/system/files/internal/plugins/classic-mac/index.ts");
+        const { foldIngest } =
+          await import("../../sdk/system/files/internal/plugins/classic-mac/index.ts");
         const plan = foldIngest(app.name, bytes);
         if (!plan) throw new Error("not MacBinary");
         for (const dir of ["/Home/Library", MAC_DIR]) await vfs.mkdir(dir).catch(() => {});
@@ -449,7 +454,7 @@ function createManager() {
     await seedDefaultApps(vfs);
     const apps = signal<HubApp[]>(await scanApps(vfs));
     // Keep the list live as Mac apps arrive/leave under /Home/Library/Mac.
-    const unsub = vfs.subscribe(MAC_DIR + "/", () => {
+    const macWatch = vfs.watch(MAC_DIR + "/", () => {
       void scanApps(vfs).then((a) => apps.set(a));
     });
     const { win } = await mountToolkitWindow(
@@ -471,12 +476,13 @@ function createManager() {
           onPrefs: (patch: Partial<ExecutorPrefs>) => {
             setExecutorPrefs(patch);
           },
-          onSwitchMode: (mode) => switchDecorations(mode, { hasRunningEngine: instances.size > 0 }),
+          onSwitchMode: (mode) =>
+            switchDecorations(mode, { hasRunningEngine: instances.size > 0, from: window }),
         }),
     );
     onWindowClose(win, () => {
       hubWin = null;
-      unsub();
+      macWatch.cancel();
     });
     return { win };
   }
@@ -521,6 +527,7 @@ function createManager() {
       result = await bringFileToMac(entry as Parameters<typeof bringFileToMac>[0]);
     } catch (err) {
       console.warn("[executor] openFile move failed:", err);
+      // Same as the placement confirm above — no Executor window to sheet onto.
       const { alertDialog } = await import("../../sdk/system/dialog.ts");
       await alertDialog("Couldn’t move the file into the Mac.", { title: "Executor" });
       return;

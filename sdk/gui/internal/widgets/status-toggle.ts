@@ -1,6 +1,6 @@
 // Retained StatusToggle widget (#950).
 
-import { effect, type Signal } from "../../reactive.ts";
+import { effect, type Signal } from "../../../std/signal.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";
 import { accentColor, foregroundColor, transparentColor } from "./widget.ts";

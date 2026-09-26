@@ -3,8 +3,8 @@
 // the view builds (the old hearts-window.ts DOM driver is absorbed); this
 // file wires the game to the view's overlay window and owns persistence.
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { makeHistory } from "../../sdk/lib/cards/history.ts";
 import { play as sfx } from "../../sdk/lib/cards/sfx.ts";
 import { getState, setState, recordWin, recordLoss } from "../../sdk/lib/cards/persist.ts";

@@ -3,11 +3,16 @@
 // presence within the room), the latest topic, room-meta (founder + ops),
 // password (for private rooms), and an event bus for the view layer.
 
-import { joinChatRoom, leaveChatRoom, sign, verify, newMsgId } from "../../sdk/net/chat.ts";
+import { joinChatRoom, leaveChatRoom, verify, newMsgId } from "../../sdk/net/chat.ts";
 import type { Signed } from "../../sdk/net/chat/internal/protocol.ts";
-import { current as currentIdentity } from "../../sdk/system/identity.ts";
+import { currentIdentity } from "../../sdk/system/identity.ts";
 import { addMessage, messagesFor, getRoomMeta, setRoomMeta } from "./storage.ts";
-import { passwordKey, encryptWithKey, decryptWithKey } from "../../sdk/net/chat/internal/protocol.ts";
+import {
+  passwordKey,
+  encryptWithKey,
+  decryptWithKey,
+  signAsMe,
+} from "../../sdk/net/chat/internal/protocol.ts";
 import type { InvitePayload } from "../../sdk/net/chat/internal/protocol.ts";
 import { isCurated, curatedOwner } from "./curated-rooms.ts";
 import { setRoomList } from "../../sdk/system/presence.ts";
@@ -294,11 +299,11 @@ export async function joinRoom(slug: string, password: string | null = null) {
     build: async () => {
       const id = currentIdentity()!;
       const payload = {
-        pubkey: id.signingPubkey,
+        pubkey: id.pubkey,
         screenName: id.screenName,
         ts: Date.now(),
       };
-      const sig = await sign(payload, id.signingPrivateKey);
+      const sig = await signAsMe(payload);
       return { ...payload, sig };
     },
   });
@@ -334,12 +339,12 @@ export async function leaveRoom(slug: string) {
 async function broadcastRoomPresence(state: RoomState, leaving = false) {
   const id = currentIdentity()!;
   const payload = {
-    pubkey: id.signingPubkey,
+    pubkey: id.pubkey,
     screenName: id.screenName,
     ts: Date.now(),
     leaving: leaving || undefined,
   };
-  const sig = await sign(payload, id.signingPrivateKey);
+  const sig = await signAsMe(payload);
   try {
     await state.entry.actions.sendPresence({ ...payload, sig });
   } catch {}
@@ -350,8 +355,8 @@ async function requestBackfill(state: RoomState) {
   const sc = scopeFor(state.slug);
   const msgs = await messagesFor(sc, { limit: 1 });
   const sinceTs = msgs.length > 0 ? msgs[msgs.length - 1].ts : 0;
-  const payload = { sinceTs, requesterPubkey: id.signingPubkey, ts: Date.now() };
-  const sig = await sign(payload, id.signingPrivateKey);
+  const payload = { sinceTs, requesterPubkey: id.pubkey, ts: Date.now() };
+  const sig = await signAsMe(payload);
   try {
     await state.entry.actions.sendBackfillReq({ ...payload, sig });
   } catch {}
@@ -361,11 +366,11 @@ async function maybeClaimFounder(state: RoomState) {
   if (state.meta.founderPubkey) return; // somebody answered
   const id = currentIdentity()!;
   const payload = {
-    founderPubkey: id.signingPubkey,
-    ops: [id.signingPubkey],
+    founderPubkey: id.pubkey,
+    ops: [id.pubkey],
     createdTs: Date.now(),
   };
-  const sig = await sign(payload, id.signingPrivateKey);
+  const sig = await signAsMe(payload);
   const rec = { ...payload, sig };
   state.meta = { ...state.meta, ...payload };
   await setRoomMeta(state.slug, state.meta);
@@ -570,7 +575,7 @@ async function handleKick(state: RoomState, payload: unknown) {
   await setRoomMeta(state.slug, state.meta);
   emit(state, "kick", inner);
   const id = currentIdentity()!;
-  if (inner.targetPubkey === id.signingPubkey) {
+  if (inner.targetPubkey === id.pubkey) {
     emit(state, "kicked-self", inner);
   }
 }
@@ -740,11 +745,11 @@ export async function sendChatMessage(slug: string, text: string, style: ChatSty
   const inner: RoomChatInner = {
     msgId,
     ts,
-    fromPubkey: id.signingPubkey,
+    fromPubkey: id.pubkey,
     screenName: id.screenName!,
     body,
   };
-  const sig = await sign(inner, id.signingPrivateKey);
+  const sig = await signAsMe(inner);
   const signed: RoomChatPayload = { ...inner, sig };
   let payload: RoomChatPayload | InvitePayload = signed;
   if (state.password) {
@@ -755,12 +760,12 @@ export async function sendChatMessage(slug: string, text: string, style: ChatSty
   await addMessage(sc, ts, {
     msgId,
     direction: "out",
-    fromPubkey: id.signingPubkey,
+    fromPubkey: id.pubkey,
     body,
     screenName: id.screenName!,
   });
   emit(state, "message", {
-    fromPubkey: id.signingPubkey,
+    fromPubkey: id.pubkey,
     screenName: id.screenName!,
     body,
     ts,
@@ -789,13 +794,13 @@ export async function localEcho(slug: string, text: string) {
   await addMessage(sc, ts, {
     msgId,
     direction: "out",
-    fromPubkey: id.signingPubkey,
+    fromPubkey: id.pubkey,
     body,
     screenName: id.screenName!,
     local: true,
   });
   emit(state, "message", {
-    fromPubkey: id.signingPubkey,
+    fromPubkey: id.pubkey,
     screenName: id.screenName!,
     body,
     ts,
@@ -809,9 +814,9 @@ export async function setTopic(slug: string, text: string) {
   const state = rooms.get(slug);
   if (!state) return false;
   const id = currentIdentity()!;
-  if (!isOwnerOrOp(state.meta, id.signingPubkey)) return false;
-  const inner = { text, ts: Date.now(), setterPubkey: id.signingPubkey };
-  const sig = await sign(inner, id.signingPrivateKey);
+  if (!isOwnerOrOp(state.meta, id.pubkey)) return false;
+  const inner = { text, ts: Date.now(), setterPubkey: id.pubkey };
+  const sig = await signAsMe(inner);
   state.meta.latestTopic = text;
   await setRoomMeta(state.slug, state.meta);
   emit(state, "topic", inner);
@@ -825,9 +830,9 @@ export async function kickFromRoom(slug: string, targetPubkey: string, reason = 
   const state = rooms.get(slug);
   if (!state) return false;
   const id = currentIdentity()!;
-  if (!isOwnerOrOp(state.meta, id.signingPubkey)) return false;
-  const inner = { targetPubkey, reason, ts: Date.now(), signerPubkey: id.signingPubkey };
-  const sig = await sign(inner, id.signingPrivateKey);
+  if (!isOwnerOrOp(state.meta, id.pubkey)) return false;
+  const inner = { targetPubkey, reason, ts: Date.now(), signerPubkey: id.pubkey };
+  const sig = await signAsMe(inner);
   state.meta.mutedPubkeys = [...new Set([...(state.meta.mutedPubkeys || []), targetPubkey])];
   await setRoomMeta(state.slug, state.meta);
   emit(state, "kick", inner);

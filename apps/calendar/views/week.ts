@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment.ts";
 // Week/day timeline view — a 7- (or 1-) column hourly grid built as toolkit
 // widgets. Timed events are absolutely positioned blocks; all-day events sit
 // in a header strip above the timeline. Clicking empty space in a column
@@ -57,7 +57,7 @@ export function buildTimelineView(
   const start = cols === 7 ? startOfWeek(focusDate) : startOfDay(focusDate);
   const days: Date[] = [];
   for (let i = 0; i < cols; i++) days.push(addDays(start, i));
-  const today = now();
+  const today = new Date(now());
   const winStart = start.getTime();
   const winEnd = addDays(start, cols).getTime();
   const events = expandEvents(rawEvents, { start: winStart, end: winEnd }) as CalEvent[];

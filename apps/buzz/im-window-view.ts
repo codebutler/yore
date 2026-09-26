@@ -5,7 +5,7 @@
 // + send). One window per peer pubkey (mounted instance-keyed by index.ts).
 
 import { each } from "../../sdk/gui/each.ts";
-import { computed, effect, signal, type Signal } from "../../sdk/gui/reactive.ts";
+import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import {
   Box,
@@ -16,14 +16,16 @@ import {
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
-  hexColor as hex,
+  Color,
+  colorPaint,
   transparentColor as transparent,
   windowColor as bgWindow,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { createComposer } from "./buzz-window.ts";
 import { receiptGlyph, smileyTokens } from "./buzz-model.ts";
-import type { Body, ImMsg, BuzzStore } from "./store.ts";
+import type { ImMsg, BuzzStore } from "./store.ts";
+import type { Body } from "../../sdk/net/chat/internal/protocol.ts";
 
 export interface ImViewCallbacks {
   onWarn: (pubkey: string) => void;
@@ -56,9 +58,9 @@ function bodySpan(body: Body): Span {
   const span = new Span();
   for (const tok of smileyTokens(body.text || "")) {
     if (tok.kind === "smiley") {
-      // vAlign's number overload is EM — a bare -3 would sink the smiley a
+      // lineAlign's number overload is EM — a bare -3 would sink the smiley a
       // whole line below its text run.
-      span.child(new Img().src(tok.src).w(16).h(16).inlineFlex().vAlign(-0.2));
+      span.child(new Img().src(tok.src).w(16).h(16).inlineFlex().lineAlign(-0.2));
     } else {
       span.child(new Span().text(tok.text));
     }
@@ -68,7 +70,8 @@ function bodySpan(body: Body): Span {
     if (st.bold) span.weight(700);
     if (st.italic) span.italic();
     if (st.underline) span.underline();
-    if (st.color) span.color(hex(st.color));
+    const color = st.color ? Color.parse(st.color) : null;
+    if (color) span.color(colorPaint(color));
   }
   return span;
 }
@@ -86,14 +89,14 @@ function imView(window: Window, opts: ImViewOpts): Internal {
   const bold = signal(false);
   const italic = signal(false);
   const underline = signal(false);
-  const color = signal("#000000");
+  const color = signal(Color.hex("#000000"));
 
   function currentStyle(): Body["style"] {
     const s: Body["style"] = {};
     if (bold.get()) s.bold = true;
     if (italic.get()) s.italic = true;
     if (underline.get()) s.underline = true;
-    if (color.get() && color.get() !== "#000000") s.color = color.get();
+    if (!color.get().equals(Color.hex("#000000"))) s.color = color.get().toString();
     return s;
   }
 
@@ -243,7 +246,9 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .bindWeight(computed(() => (bold.get() ? 700 : 400)))
     .bindItalic(italic)
     .bindUnderline(underline)
-    .bindForeground(computed(() => (color.get() === "#000000" ? fg() : hex(color.get()))));
+    .bindForeground(
+      computed(() => (color.get().equals(Color.hex("#000000")) ? fg() : colorPaint(color.get()))),
+    );
   const inputRow = new Box()
     .flexRow()
     .gap(6)

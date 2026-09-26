@@ -5,7 +5,7 @@
 // DOM-free: all presentation / openApp / tray / LLM calls go through deps
 // injected by index.ts.
 
-import { awarenessProp, type AwarenessSnapshot } from "../../sdk/system/awareness/internal/awareness-state.ts";
+import { awarenessProp, type AwarenessSnapshot } from "../../sdk/system/awareness.ts";
 import {
   buildProactiveSystemPrompt,
   buildProactiveUserContent,

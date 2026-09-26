@@ -16,8 +16,10 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const artifactPath = join(root, "docs/native-desktop-inventory.json");
 const reviewPath = join(root, "docs/native-desktop-inventory-review.json");
 const args = new Set(process.argv.slice(2));
-if ([...args].some((arg) => arg !== "--write"))
-  throw new Error("Usage: bun scripts/renderer/check-native-desktop-inventory.mjs [--write]");
+if ([...args].some((arg) => arg !== "--write" && arg !== "--verify-baseline"))
+  throw new Error(
+    "Usage: bun scripts/renderer/check-native-desktop-inventory.mjs [--write] [--verify-baseline]",
+  );
 
 function git(args, options = {}) {
   const run = spawnSync("git", args, {
@@ -51,7 +53,9 @@ function worktreeProvider() {
 
 function baselineProvider() {
   const directory = mkdtempSync(join(tmpdir(), "yore-native-inventory-"));
-  const archive = git(["archive", "--format=tar", BASELINE, "js", "sdk"], { binary: true });
+  const archive = git(["archive", "--format=tar", BASELINE, "apps", "sdk", "shell"], {
+    binary: true,
+  });
   const extract = spawnSync("tar", ["-xf", "-", "-C", directory], {
     input: archive,
     encoding: "utf8",
@@ -84,68 +88,61 @@ function canonical(value) {
     .join(",\n")}\n}\n`;
 }
 
-const baseline = baselineProvider();
-try {
-  const generated = buildInventory({
-    read: baseline.read,
-    paths: baseline.paths,
-    sourceRevision: BASELINE,
-  });
-  if (generated.apps.length !== EXPECTED_STATIC_APPS)
-    throw new Error(
-      `baseline scanner found ${generated.apps.length} static apps, expected ${EXPECTED_STATIC_APPS}`,
-    );
-  if (args.has("--write")) {
-    writeFileSync(artifactPath, canonical(generated));
-    console.log(
-      `Wrote docs/native-desktop-inventory.json: ${generated.apps.length} apps, ${generated.evidence.length} evidence records`,
-    );
-  } else {
-    if (!existsSync(artifactPath))
-      throw new Error("docs/native-desktop-inventory.json is missing; run with --write");
-    const frozen = JSON.parse(readFileSync(artifactPath, "utf8"));
-    if (canonical(frozen) !== canonical(generated))
-      throw new Error(
-        "generated baseline artifact drifted; regenerate and review docs/native-desktop-inventory.json",
-      );
-    const currentProvider = worktreeProvider();
-    const current = buildInventory({
-      read: currentProvider.read,
-      paths: currentProvider.paths,
-      sourceRevision: BASELINE,
-    });
-    if (!existsSync(reviewPath))
-      throw new Error("docs/native-desktop-inventory-review.json is missing");
-    const reviewLedger = JSON.parse(readFileSync(reviewPath, "utf8"));
-    const reviewedSourcePaths = new Set(
-      (reviewLedger.reviews ?? []).flatMap((review) =>
-        (review.apps ?? []).flatMap((app) =>
-          (Array.isArray(app.sources) ? app.sources : [app.source])
-            .map((source) => source?.path)
-            .filter((path) => typeof path === "string"),
-        ),
-      ),
-    );
-    const baselineSourceHashes = new Map(
-      [...reviewedSourcePaths].map((path) => [path, sha256(baseline.read(path))]),
-    );
-    const currentSourceHashes = new Map(
-      [...reviewedSourcePaths].map((path) => [path, sha256(currentProvider.read(path))]),
-    );
-    const errors = compareFrozenInventory(generated, current, {
-      reviewLedger,
-      baselineSourceHashes,
-      currentSourceHashes,
-    });
-    if (errors.length) throw new Error(`native desktop inventory drift:\n- ${errors.join("\n- ")}`);
-    const reviewedApps = (reviewLedger.reviews ?? []).reduce(
-      (count, review) => count + (review.apps?.length ?? 0),
-      0,
-    );
-    console.log(
-      `Native desktop inventory OK: ${frozen.apps.length} frozen apps, ${frozen.evidence.length} evidence records, ${reviewedApps} exact reviewed app deltas, dynamic Wren tracked separately`,
-    );
+// Normal checks are self-contained in shallow CI checkouts. The committed
+// inventory carries exact scanned-source hashes; --verify-baseline additionally
+// regenerates it from its historical git revision when auditing that revision.
+const currentProvider = worktreeProvider();
+const current = buildInventory({
+  read: currentProvider.read,
+  paths: currentProvider.paths,
+  sourceRevision: BASELINE,
+});
+if (args.has("--write")) {
+  if (current.apps.length !== EXPECTED_STATIC_APPS)
+    throw new Error("Unexpected shipped catalog size");
+  writeFileSync(artifactPath, canonical(current));
+  console.log(
+    `Wrote inventory: ${current.apps.length} apps, ${current.evidence.length} evidence records`,
+  );
+} else {
+  const frozen = JSON.parse(readFileSync(artifactPath, "utf8"));
+  if (args.has("--verify-baseline")) {
+    const baseline = baselineProvider();
+    try {
+      const generated = buildInventory({
+        read: baseline.read,
+        paths: baseline.paths,
+        sourceRevision: BASELINE,
+      });
+      if (canonical(frozen) !== canonical(generated))
+        throw new Error("Frozen baseline does not reproduce from its git revision");
+    } finally {
+      baseline.dispose();
+    }
   }
-} finally {
-  baseline.dispose();
+  const reviewLedger = JSON.parse(readFileSync(reviewPath, "utf8"));
+  const reviewedSourcePaths = new Set(
+    (reviewLedger.reviews ?? []).flatMap((review) =>
+      (review.apps ?? []).flatMap((app) =>
+        (Array.isArray(app.sources) ? app.sources : [app.source])
+          .map((source) => source?.path)
+          .filter((path) => typeof path === "string"),
+      ),
+    ),
+  );
+  const baselineSourceHashes = new Map(
+    [...reviewedSourcePaths].map((path) => [path, frozen.sourceHashes?.[path]]),
+  );
+  const currentSourceHashes = new Map(
+    [...reviewedSourcePaths].map((path) => [path, sha256(currentProvider.read(path))]),
+  );
+  const errors = compareFrozenInventory(frozen, current, {
+    reviewLedger,
+    baselineSourceHashes,
+    currentSourceHashes,
+  });
+  if (errors.length) throw new Error(`native desktop inventory drift:\n- ${errors.join("\n- ")}`);
+  console.log(
+    `Native desktop inventory OK: ${frozen.apps.length} apps, ${frozen.evidence.length} evidence records`,
+  );
 }

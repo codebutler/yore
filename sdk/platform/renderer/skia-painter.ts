@@ -11,9 +11,15 @@ import {
   GLYPH_SYNC_PERIOD_MS,
 } from "./glyph-layout.ts";
 import { SkiaIcons } from "./skia-icons.ts";
+import { drawsMenuCaret, MENU_CARET, MENU_CARET_TRAILING } from "./widget-defaults.ts";
 import { roundedBox, paddingBoxRect, type RoundedBox } from "./box-geometry.ts";
 import type { Canvas, CanvasKit, Image, Paint } from "../../../vendor/canvaskit/canvaskit.cjs";
-import { FRAME_EDGE, FRAME_CONTROL_PATHS, FRAME_CONTROL_RULE } from "./frame-defaults.ts";
+import {
+  FRAME_CONTROL_PATHS,
+  FRAME_CONTROL_RULE,
+  FRAME_EDGE,
+  FRAME_RESIZE_GRIP_MARKS,
+} from "./frame-defaults.ts";
 import type {
   BorderState,
   Rect,
@@ -35,11 +41,19 @@ export function resolveThemeColor(
   value: ThemeColor,
   palette: ThemePalette,
   inherited: RgbColor,
+  scheme: "light" | "dark" = "light",
 ): RgbColor {
   if ("rgb" in value) return value;
+  if ("light" in value)
+    return resolveThemeColor(
+      scheme === "dark" ? value.dark : value.light,
+      palette,
+      inherited,
+      scheme,
+    );
   if ("mix" in value) {
-    const a = resolveThemeColor(value.mix[0], palette, inherited),
-      b = resolveThemeColor(value.mix[1], palette, inherited);
+    const a = resolveThemeColor(value.mix[0], palette, inherited, scheme),
+      b = resolveThemeColor(value.mix[1], palette, inherited, scheme);
     const weight = Math.max(0, Math.min(1, value.ratio));
     const alpha = a.opacity * weight + b.opacity * (1 - weight);
     const component = (i: number) =>
@@ -61,6 +75,9 @@ export class SkiaPainter {
   #progressTilePixels = 0;
   readonly #spins = new Map<WidgetId, number>();
   #progressAnimating = false;
+  /** The styled-text link the pointer is over in a widget, if any; the
+   *  renderer's hit testing keeps it current. */
+  hoveredLink: (id: WidgetId) => number | null = () => null;
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating;
   }
@@ -76,6 +93,36 @@ export class SkiaPainter {
     readonly canvasImage?: (id: WidgetId) => Image | null,
   ) {
     this.#icons = new SkiaIcons(kit);
+  }
+
+  /** The grip marks every realized `window-resize` part carries — the DOM
+   *  renderer paints the same `FRAME_RESIZE_GRIP_MARKS` as a centred,
+   *  contain-fitted background image. */
+  #resizeGrip(canvas: Canvas, rect: Rect, paint: Paint): void {
+    const marks = FRAME_RESIZE_GRIP_MARKS;
+    const extent = Math.min(rect.width, rect.height);
+    if (extent <= 0) return;
+    const path = this.kit.Path.MakeFromSVGString(marks.path);
+    if (!path) throw new Error("Invalid resize grip path");
+    const { rgb, opacity } = marks[this.colorScheme()];
+    canvas.save();
+    try {
+      canvas.translate(
+        rect.left + (rect.width - extent) / 2,
+        rect.top + (rect.height - extent) / 2,
+      );
+      canvas.scale(extent / marks.size, extent / marks.size);
+      paint.setColor(this.kit.Color(rgb[0], rgb[1], rgb[2], opacity));
+      paint.setStyle(this.kit.PaintStyle.Stroke);
+      paint.setStrokeWidth(marks.strokeWidth);
+      paint.setAntiAlias(true);
+      canvas.drawPath(path, paint);
+    } finally {
+      paint.setAntiAlias(false);
+      paint.setStyle(this.kit.PaintStyle.Fill);
+      canvas.restore();
+      path.delete();
+    }
   }
 
   #themePalette(): ThemePalette {
@@ -187,11 +234,16 @@ export class SkiaPainter {
 
   #glyphColor(opacity: number): RgbColor {
     const palette = this.#themePalette();
-    return resolveThemeColor({ token: "accent", opacity }, palette, palette.foreground);
+    return resolveThemeColor(
+      { token: "accent", opacity },
+      palette,
+      palette.foreground,
+      this.colorScheme(),
+    );
   }
 
   #color(value: ThemeColor, inherited: RgbColor): Float32Array {
-    const result = resolveThemeColor(value, this.#themePalette(), inherited);
+    const result = resolveThemeColor(value, this.#themePalette(), inherited, this.colorScheme());
     return this.kit.Color(...result.rgb, result.opacity);
   }
 
@@ -343,8 +395,8 @@ export class SkiaPainter {
       const sameBorder = (a: BorderState | undefined, b: BorderState | undefined) => {
         if (!a || !b) return a === b;
         const palette = this.#themePalette();
-        const colorA = resolveThemeColor(a.color, palette, inherited);
-        const colorB = resolveThemeColor(b.color, palette, inherited);
+        const colorA = resolveThemeColor(a.color, palette, inherited, this.colorScheme());
+        const colorB = resolveThemeColor(b.color, palette, inherited, this.colorScheme());
         return (
           a.width === b.width &&
           a.pattern === b.pattern &&
@@ -547,7 +599,7 @@ export class SkiaPainter {
       const rect = item.rect,
         content = item.contentRect;
       const foreground = style.foreground
-        ? resolveThemeColor(style.foreground, this.#themePalette(), inherited)
+        ? resolveThemeColor(style.foreground, this.#themePalette(), inherited, this.colorScheme())
         : inherited;
       if (style.texture || style.maskImage)
         throw new Error(`Unsupported Skia paint feature on ${id}`);
@@ -613,7 +665,7 @@ export class SkiaPainter {
           ) {
             const geometry = radialGeometry(style.radialGradient, paddingBoxRect(rect, style));
             const ramp = radialRamp(style.radialGradient.stops, (value) =>
-              resolveThemeColor(value, this.#themePalette(), foreground),
+              resolveThemeColor(value, this.#themePalette(), foreground, this.colorScheme()),
             );
             const shader = this.kit.Shader.MakeRadialGradient(
               [0, 0],
@@ -851,11 +903,15 @@ export class SkiaPainter {
             }
           }
           if (node.kind === "slider" && !pendingSliders?.has(node.id)) {
-            const { track, thumb } = sliderGeometry(item.contentRect, {
-              min: node.state.control.min!,
-              max: node.state.control.max!,
-              value: Number(node.state.control.value),
-            });
+            const { track, thumb } = sliderGeometry(
+              item.contentRect,
+              {
+                min: node.state.control.min!,
+                max: node.state.control.max!,
+                value: Number(node.state.control.value),
+              },
+              node.state.control.orientation,
+            );
             paint.setAntiAlias(false);
             paint.setColor(this.#color({ token: "input" }, foreground));
             canvas.drawRect(this.#rect(track), paint);
@@ -1007,6 +1063,27 @@ export class SkiaPainter {
                 textRect.top,
                 textRect.width,
                 paint,
+                item.styledText
+                  ? { state: item.styledText, hoverLink: this.hoveredLink(item.id) }
+                  : null,
+                item.styledText
+                  ? {
+                      color: (value) => this.#color(value, foreground),
+                      icon: (name, rect, color) => {
+                        const [r, g, b, a] = color as Float32Array;
+                        this.#icons.draw(
+                          canvas,
+                          name,
+                          {
+                            ...rect,
+                            right: rect.left + rect.width,
+                            bottom: rect.top + rect.height,
+                          },
+                          { rgb: [r * 255, g * 255, b * 255], opacity: a },
+                        );
+                      },
+                    }
+                  : null,
               );
             } finally {
               canvas.restore();
@@ -1039,6 +1116,54 @@ export class SkiaPainter {
                 canvas.restore();
               }
             } else visit(child, foreground);
+          }
+          if (
+            drawsMenuCaret(
+              node.state.paint.recipe,
+              node.state.semantics.hasPopup,
+              node.children.some((child) => {
+                const candidate = scene.get(child);
+                return candidate.kind === "icon" && Boolean(candidate.state.content.icon);
+              }),
+              node.state.paint.menuCaret,
+            )
+          ) {
+            // Inside the border, as the DOM's absolutely placed caret is.
+            const inset = style.border?.width ?? 0;
+            const right = rect.right - inset - MENU_CARET.right;
+            const bottom = rect.bottom - inset - MENU_CARET.bottom;
+            this.#icons.draw(
+              canvas,
+              MENU_CARET.icon,
+              {
+                left: right - MENU_CARET.width,
+                top: bottom - MENU_CARET.height,
+                right,
+                bottom,
+                width: MENU_CARET.width,
+                height: MENU_CARET.height,
+              },
+              foreground,
+            );
+          }
+          if (node.state.paint.menuCaret === "trailing") {
+            // In the right padding the widget reserves, as the DOM's is.
+            const inset = style.border?.width ?? 0;
+            const right = rect.right - inset - MENU_CARET_TRAILING.right;
+            const top = (rect.top + rect.bottom) / 2 - MENU_CARET_TRAILING.height / 2;
+            this.#icons.draw(
+              canvas,
+              MENU_CARET_TRAILING.icon,
+              {
+                left: right - MENU_CARET_TRAILING.width,
+                top,
+                right,
+                bottom: top + MENU_CARET_TRAILING.height,
+                width: MENU_CARET_TRAILING.width,
+                height: MENU_CARET_TRAILING.height,
+              },
+              foreground,
+            );
           }
           if (item.hovered && node.kind.startsWith("window-")) {
             const rule = FRAME_CONTROL_RULE;
@@ -1094,6 +1219,7 @@ export class SkiaPainter {
                 );
             }
           }
+          if (node.kind === "window-resize") this.#resizeGrip(canvas, rect, paint);
           if (node.kind === "application-window" && !item.frameCollapsed) {
             const directBodies = node.children
               .map((child) => scene.get(child))

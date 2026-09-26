@@ -2,7 +2,6 @@
 // a semantic profile and answer custom-link policy queries; native selectors,
 // CSS, sanitizer mechanics, and persisted embed recognition stop here.
 
-import { printDocument } from "../print.ts";
 import type { HtmlPolicy, RichTextOpts } from "../rich-text.ts";
 import type { RichTextProfile } from "./rich-text-contract.ts";
 
@@ -42,7 +41,8 @@ const WORD_PROCESSOR_CSS = `
   padding: 8px 10px;
   background: rgb(var(--c-accent) / 0.06);
   border: 1px solid rgb(var(--c-accent) / 0.3);
-  font-family: 'Geist Mono', Menlo, monospace;
+  font-family: var(--font-mono);
+  letter-spacing: 0;
   font-size: 13px;
   white-space: pre-wrap;
 }
@@ -53,33 +53,21 @@ svg.fancytext { margin: 0 2px; max-width: 100%; }
 svg.fancytext.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset: 2px; border-radius: 2px; }
 img.clipart { display: inline-block; vertical-align: middle; max-width: 160px; max-height: 120px; margin: 0 2px; }
 img.clipart.selected { outline: 2px dashed rgb(var(--c-accent)); outline-offset: 2px; border-radius: 2px; }
+/* Page's printed typography. The rest of the masking — hiding the window
+   chrome, the desktop and every sibling of the printed subtree — is the shared
+   job of sdk/platform/print-styles.ts, keyed on \`.yore-print-target\`; only
+   the black-on-white 12pt body belongs to this profile. (CLAUDE.md's one
+   sanctioned hard-coded-colour exception is a print stylesheet.) */
 @media print {
-  :host(.printing) [data-yore-recipe="status-bar"],
-  :host(.printing) [role="search"],
-  :host(.printing) [role="status"] { display: none !important; }
-  :host(.printing) .write-editor {
+  .yore-print-target [role="search"] { display: none !important; }
+  .write-editor.yore-print-target,
+  .yore-print-target .write-editor {
     position: static !important; width: auto !important; height: auto !important;
     max-height: none !important; overflow: visible !important; padding: 0 !important;
     background: #fff !important; color: #000 !important; font-size: 12pt; line-height: 1.5;
   }
-  :host(.printing) .write-editor a { color: #000 !important; text-decoration: underline !important; }
-}`;
-
-const WORD_PROCESSOR_PRINT_CSS = `
-@media print {
-  html.write-printing, html.write-printing body { background: #fff !important; overflow: visible !important; }
-  html.write-printing body > *:not(.yore-window), html.write-printing .yore-window:not(.printing) { display: none !important; }
-  html.write-printing .yore-window.printing {
-    position: static !important; width: auto !important; height: auto !important;
-    max-width: none !important; max-height: none !important; box-shadow: none !important;
-    border: none !important; background: #fff !important; overflow: visible !important; transform: none !important;
-  }
-  html.write-printing .yore-window.printing .yore-titlebar { display: none !important; }
-  html.write-printing .yore-window.printing .yore-window-body {
-    display: block !important; position: static !important; width: auto !important; height: auto !important;
-    max-height: none !important; overflow: visible !important; background: #fff !important;
-  }
-  @page { margin: 0.75in; }
+  .write-editor.yore-print-target a,
+  .yore-print-target .write-editor a { color: #000 !important; text-decoration: underline !important; }
 }`;
 
 function allowedClipartSource(src: string | null): boolean {
@@ -123,18 +111,5 @@ export function richTextOptions(
         ],
         spellcheck: false,
       };
-  }
-}
-
-export function printRichText(profile: RichTextProfile, host: HTMLElement): void {
-  switch (profile) {
-    case "word-processor":
-      printDocument({
-        host,
-        docCss: WORD_PROCESSOR_PRINT_CSS,
-        styleId: "yore-word-processor-print-style",
-        docClass: "write-printing",
-        printingClass: "printing",
-      });
   }
 }

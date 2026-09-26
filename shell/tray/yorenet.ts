@@ -15,7 +15,7 @@ import {
   add as addTray,
   update as updateTray,
   flashActivity as flashTrayActivity,
-} from "../taskbar/tray.ts";
+} from "../../sdk/system/tray.ts";
 import { notify, notifyProgress } from "../../sdk/system/notify.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
@@ -157,10 +157,9 @@ function dismissConnectToast() {
 
 function beginConnectToast() {
   dismissConnectToast();
-  connectToast = notifyProgress("Connecting…", {
-    title: "YoreNet",
-    actions: [{ label: "Cancel", onClick: () => cancelConnect() }],
-  });
+  connectToast = notifyProgress("Connecting…", { title: "YoreNet", actions: ["Cancel"] }, () =>
+    cancelConnect(),
+  );
 }
 
 function onProgress({ text, frac }: NetworkProgress) {
@@ -184,11 +183,9 @@ function onStateChange(next: string) {
   const err = getLastError();
   // Status already shows the error + a Retry button, so don't double up.
   if (err && !statusIsRequested()) {
-    notify(err.message || err.code, {
-      title: "YoreNet",
-      timeout: 8000,
-      actions: [{ label: "Retry", onClick: () => ensureOnline().catch(() => {}) }],
-    });
+    notify(err.message || err.code, { title: "YoreNet", timeout: 8000, actions: ["Retry"] }, () =>
+      ensureOnline().catch(() => {}),
+    );
   }
 }
 

@@ -35,7 +35,11 @@ import { join, relative } from "node:path";
 const ROOT = new URL("..", import.meta.url).pathname;
 
 /** Policy files proven DOM-free. Append as each wave lands; never remove. */
-const POLICY_FILES = ["sdk/system/desktops.ts", "shell/window-shortcuts.ts", "sdk/system/windows.ts"];
+const POLICY_FILES = [
+  "sdk/system/desktops.ts",
+  "shell/window-shortcuts.ts",
+  "sdk/system/windows.ts",
+];
 
 const DOM_GLOBALS = new Set([
   "document",

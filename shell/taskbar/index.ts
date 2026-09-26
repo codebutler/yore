@@ -32,7 +32,7 @@ import {
   toggleStartMenu,
 } from "./start-menu.ts";
 import { createTaskButtons } from "./task-buttons.ts";
-import { createTray, flushPending as flushTray } from "./tray.ts";
+import { createTray } from "./tray.ts";
 import { initVolume } from "./volume.ts";
 import { installDomStyles } from "../../sdk/platform/renderer/dom-styles.ts";
 import { hostsEnabled, setHostedTaskbarDock } from "../../sdk/platform/compositor.ts";
@@ -64,7 +64,7 @@ export function initTaskbar(): Widget {
       { color: accentColor(0.05), position: px(1) },
       { color: accentColor(0.05), position: px(2) },
     ])
-    .mono()
+    .uiFont()
     .letterSpacing(0.05)
     .color(foregroundColor(0.85))
     .size(mobile ? 18 : 15);
@@ -204,7 +204,6 @@ export function initTaskbar(): Widget {
   root.own(initEdge(root));
   initTaskbarContextMenu(root);
   root.own(initVolume());
-  flushTray();
 
   if (!mobile) {
     let dragging = false;

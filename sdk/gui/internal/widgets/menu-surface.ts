@@ -12,6 +12,10 @@ export class MenuSurface extends Surface {
     this.controlId(`yore-context-menu-${nextMenuSurfaceId++}`);
     this.fixed().z(Z_BANDS.modal);
     this.semantics({ role: "menu" });
+    // A right-click on an open menu is not a request for the browser's own
+    // menu. A row or content with its own context press still wins (the
+    // route looks innermost-first); anything else stops here.
+    this.onContextPress(() => ({ type: "consume" }));
   }
 
   band(band: ZBand): this {

@@ -19,7 +19,7 @@ import {
   type CanvasPrimitive,
   type DragSample,
 } from "../../sdk/gui/toolkit.ts";
-import { computed, effect } from "../../sdk/gui/reactive.ts";
+import { computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { TamaStore, type TamaFrame } from "./store.ts";
@@ -156,7 +156,7 @@ export interface TamaView {
 }
 
 function tamaView(cx: ViewCx): TamaView {
-  const store = new TamaStore();
+  const store = new TamaStore(cx.window);
   void store.boot();
 
   cx.action("btn-a", () => store.tap(0));

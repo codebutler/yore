@@ -4,7 +4,7 @@
 **Date:** 2026-07-26  
 **Plan:** [Buzz IRC/OSCAR Proxy — Implementation Plan](../plans/2026-07-26-buzz-irc-oscar-proxy.md)  
 **Related:** [Surf / yore6 guest proxy](./2026-07-24-surf-ipv6-p2p-bridge-design.md),
-[yore6 plan](../plans/2026-07-24-yore6-proxy-plugins.md), `sdk/net/chat/internal/`, `sdk/system/vnet/internal/proxy/`
+[yore6 plan](../plans/2026-07-24-yore6-proxy-plugins.md), `js/buzz/`, `sdk/system/vnet/internal/proxy/`
 
 ## Goal
 
@@ -103,7 +103,7 @@ sdk/system/chat-proxy/internal/index.ts    demux by port/protocol
 sdk/system/chat-proxy.ts        ensureBuzzService() — headless lobby + presence
         │
         ▼
-sdk/net/chat/internal/{net,presence,protocol}.ts → Trystero yore-buzz-*
+js/buzz/{net,presence,protocol}.ts → Trystero yore-buzz-*
 ```
 
 ### Manifest sketch
@@ -124,7 +124,7 @@ proxy: {
 },
 ```
 
-Declaration on Buzz; implementation under `sdk/net/chat/internal/` so the module loads
+Declaration on Buzz; implementation under `js/buzz/` so the module loads
 without `create()` / DOM (same rule as Server → `sdk/system/web/internal/proxy.ts`).
 
 ### Headless service

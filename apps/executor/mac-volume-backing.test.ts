@@ -16,7 +16,10 @@ import {
   OP,
   DATA_OFFSET,
 } from "../../sdk/system/kernel/futex.ts";
-import { encodeFInfo, decodeFInfo } from "../../sdk/system/files/internal/plugins/classic-mac/basilisk-sidecars.ts";
+import {
+  encodeFInfo,
+  decodeFInfo,
+} from "../../sdk/system/files/internal/plugins/classic-mac/basilisk-sidecars.ts";
 
 const enc = (s) => new TextEncoder().encode(s);
 const dec = (b) => new TextDecoder().decode(b);

@@ -222,6 +222,7 @@ export class UiKeyboard {
       context: Object.freeze({
         inText: event.inText,
         inLocalControl: event.inLocalControl,
+        inMultilineText: event.inMultilineText,
       }),
       routes: [],
       state: "provisional",

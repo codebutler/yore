@@ -22,9 +22,14 @@ import {
   getByPubkey,
 } from "../../presence.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
-import { ensureBuzzService, releaseBuzzService, getLobbyActions, resolvePeer } from "../../chat-proxy.ts";
+import {
+  ensureBuzzService,
+  releaseBuzzService,
+  getLobbyActions,
+  resolvePeer,
+} from "../../chat-proxy.ts";
 import { SELF } from "../../yorenet.ts";
-import { current as hostIdentity } from "../../identity.ts";
+import { current as hostIdentity } from "../../identity/internal/keys.ts";
 import type { PeerTarget } from "../../../net/chat.ts";
 import type { PresencePayload } from "../../../net/chat/internal/protocol.ts";
 import type { GuestIdentity } from "./guest-identity.ts";

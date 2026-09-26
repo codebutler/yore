@@ -19,7 +19,7 @@ node, or a function closure; only JSON-able data crosses.
 
 This is the natural conclusion of two threads already in the codebase:
 
-- The **cross-app scripting layer** (`sdk/wren/app-dispatch.js`) — already a
+- The **cross-app scripting layer** (`sdk/wren/app-dispatch.ts`) — already a
   serializing, validating, gated message bus (`tell(id, verb, args)`), today
   used only by Wren scripts and Butler.
 - The **capability-style toolkit** (`sdk/gui/`, the `WindowChrome` seam) — app
@@ -46,7 +46,7 @@ There are two cross-app mechanisms today; this spec collapses them to one.
 
 | Mechanism | Where | Used by | Gating | Validation | Serialized |
 |---|---|---|---|---|---|
-| `dispatch.tell(id, verb, args)` | `sdk/wren/app-dispatch.js` | Wren (`App.tell`), Butler | yes (opt-in) | yes | yes |
+| `dispatch.tell(id, verb, args)` | `sdk/wren/app-dispatch.ts` | Wren (`Apps.tell`), Butler | yes (opt-in) | yes | yes |
 | `loadAppModule(id).method(args)` | app code | ~12 sites (see §6) | no | no | no |
 
 The direct path is a parallel API that bypasses everything the bus provides and
@@ -108,7 +108,7 @@ verbs: { compose: { description: "Open a new compose window…" } },  // name + 
 ## 4. Validation & types (Zod)
 
 **Decision:** arg validation is **Zod**, declared next to the handler; the
-hand-rolled `validateArgs`/`typeMatches` (`sdk/system/scripting/dictionary.js`) is
+hand-rolled `validateArgs`/`typeMatches` (`sdk/system/scripting/dictionary.ts`) is
 retired once every app is migrated.
 
 ### Verb shape: `verb(input, output, run)`
@@ -151,7 +151,7 @@ self-validating callable.
   key") stay in `run`/app logic, so the schema never duplicates app data (e.g.
   calc's `LAYOUT`).
 - **Returns** are both validated (`output`) and serializable per
-  `sdk/system/scripting/internal/safe-jsonable.js` (already the contract).
+  `sdk/system/scripting/internal/safe-jsonable.ts` (already the contract).
 - The verb's **name + description** stay in the manifest (the Wren codegen
   `synthesizeAppClasses` and the Scribe Dictionary read those at boot); the arg
   + return **schemas** live in the `verb()` record. A `zodToArgMeta` adapter
@@ -179,7 +179,7 @@ The wrapper splits into two layers, both sandbox-safe:
 **Decision: code-gen the clients** (over a hand-written `client.ts` per app).
 The wrappers are mechanically derivable from the verb list + Zod schemas we
 already write, so hand-writing duplicates the schema and drifts. A
-`scripts/build-app-clients.mjs` emits a committed `apps/clients.ts` (typed
+`scripts/build-app-clients.mjs` emits a committed `js/apps/clients.ts` (typed
 per-app objects: `Mail.compose`, `Surf.openUrl`, …) with a `check:app-clients`
 CI gate — exactly the pattern of `synthesizeAppClasses` (Wren) and
 `build-help-index` (`sdk-index.json`).
@@ -240,7 +240,7 @@ Three buckets:
 - **Intent** → becomes a declared verb (handler+schema in `scripting.ts`); caller
   uses `tellApp`.
 - **Lifecycle** (`show`/`isVisible`) → already Standard Suite verbs (§7); caller
-  uses `tellApp`/`App.<verb>`.
+  uses `tellApp`/`Apps.<verb>`.
 - **Live-object handoff** → the genuine exception. None obviously return live
   objects (all pass strings/records, return ids/void), but each must be
   confirmed during migration. `terminal.openConsole` is the one to verify
@@ -254,7 +254,7 @@ Three buckets:
 
 `launch`/`activate`/`quit`/`kill`/`show`/`hide`/`isVisible`/`isRunning`/
 `windows`/`windowCount` are already dispatcher-implemented Standard Suite verbs
-(`sdk/wren/app-dispatch.js` `STANDARD_VERBS`, `standardCall`). Direct lifecycle
+(`sdk/wren/app-dispatch.ts` `STANDARD_VERBS`, `standardCall`). Direct lifecycle
 calls (`mod.show()`, `mod.isVisible()`) fold into these — no per-app handler
 needed.
 
@@ -263,7 +263,7 @@ needed.
 ## 8. Gating
 
 `createAppDispatcher` takes an optional `checkPermission(id, verb, label)` hook,
-wired only for Wren today (`sdk/system/scripting/internal/permissions.js`); Butler and a JS
+wired only for Wren today (`sdk/system/scripting/internal/permissions.ts`); Butler and a JS
 `tellApp` can omit it. **Open question:** is an app-originated `tell`
 permission-gated like a user script, or is app-origin trusted? Likely a
 distinct policy (apps are first-party; user scripts are not) — define the

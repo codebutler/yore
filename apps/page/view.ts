@@ -12,7 +12,8 @@
 
 import {
   Box,
-  Input,
+  Color,
+  ColorPicker,
   Label,
   Toolbar,
   ToolButton,
@@ -29,7 +30,7 @@ import {
   type ShareStatusInfo,
   type Widget,
 } from "../../sdk/gui/toolkit.ts";
-import { signal, computed } from "../../sdk/gui/reactive.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
@@ -97,8 +98,10 @@ export interface PageViewOpts {
   onFancyText: () => void;
   onClipart: () => void;
   onFind: () => void;
-  onPrint: () => void;
-  onColor: (value: string) => void;
+  onColor: (color: Color) => void;
+  /** Fires as the picker opens, so the driver can save the editor selection
+   *  that focus moving into the popover would otherwise collapse. */
+  onColorOpen: () => void;
   onShareStatusClick: () => void;
 }
 
@@ -159,17 +162,19 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .onChange((v) => opts.onFontFamily(v));
   const sizeSel = new Select(SIZE_OPTS).value("3").onChange((v) => opts.onFontSize(v));
 
-  // Color swatch — a native picker, which the toolkit deliberately doesn't
-  // wrap yet (CLAUDE.md § "Known gaps"). `bare: true` + the classic metrics
-  // reproduce what the driver's own `<input type=color>` painted.
-  const colorInput = new Input({ bare: true })
-    .type("color")
-    .value("#000000")
+  // Color swatch — the toolkit's `ColorPicker`, at the metrics the native
+  // `<input type=color>` it replaced painted. Only a COMMIT reaches the
+  // document: `foreColor` goes through `execCommand`, so previewing every
+  // hovered swatch would pile that many entries into the editor's own undo
+  // stack for a colour the user may never choose.
+  const colorInput = new ColorPicker(Color.hex("#000000"))
     .w(30)
     .h(22)
-    .p(1)
     .tooltip("Color")
-    .onInput((v) => opts.onColor(v));
+    .onOpen(() => opts.onColorOpen())
+    .onChange((change) => {
+      if (change.phase === "commit") opts.onColor(change.value);
+    });
 
   const toolbar1 = new Toolbar()
     .flexWrap("wrap")
@@ -190,12 +195,11 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .child(plainButton("link", "Insert / edit link", () => opts.onLink()))
     .child(plainButton("sparkles", "Insert FancyText", () => opts.onFancyText()))
     .child(plainButton("image", "Insert Clipart", () => opts.onClipart()))
-    .child(new ToolbarSeparator())
-    .child(plainButton("undo", "Undo", () => opts.onCmd("undo")))
-    .child(plainButton("redo", "Redo", () => opts.onCmd("redo")))
+    // Undo/Redo, History and Print are not toolbar buttons (gui-apps.md's
+    // toolbar rule): they live in the titlebar document menu and on
+    // Ctrl/⌘+Z / Ctrl/⌘+Y / Ctrl/⌘+P.
     .child(new Spacer())
-    .child(plainButton("search", "Find & replace (Ctrl/⌘+F)", () => opts.onFind()))
-    .child(plainButton("printer", "Print (Ctrl/⌘+P)", () => opts.onPrint()));
+    .child(plainButton("search", "Find & replace (Ctrl/⌘+F)", () => opts.onFind()));
 
   const banner = new Label()
     .statusRegion()

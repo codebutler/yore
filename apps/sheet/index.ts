@@ -13,15 +13,24 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
-  vfs as browserVfs,
 } from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
-import { mountToolkitInstanceWindow, mountToolkitWindow, onAppWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import {
+  mountToolkitInstanceWindow,
+  mountToolkitWindow,
+  onAppWindowClose,
+} from "../../sdk/system/windows/toolkit-app.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
-import { getWindowInstance, setWindowInstance } from "../../sdk/system/windows/internal/window-instance.ts";
-import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/internal/window-policy-state.ts";
+import {
+  getWindowInstance,
+  setWindowInstance,
+} from "../../sdk/system/windows/internal/window-instance.ts";
+import {
+  setWindowHistory,
+  setWindowRevert,
+} from "../../sdk/system/windows/internal/window-policy-state.ts";
 import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { buildSheetView, type SheetViewHandle, type SheetViewOpts } from "./view.ts";
@@ -33,7 +42,7 @@ import {
 } from "./sheet-window.ts";
 import { pathLabel, emptyBody, emptyBodyJson, toCsv } from "./sheet-model.ts";
 import type * as ShareModule from "./share.ts";
-import type { DocumentCfg } from "../../sdk/system/documents.ts";
+import { type DocumentCfg } from "../../sdk/system/documents.ts";
 
 // The yore-window handle this DOM-free lifecycle drives is sheet-window.ts's
 // `SheetWin` (itself the shared `DocWin` shape plus Sheet's own members) — no
@@ -149,6 +158,12 @@ export function create() {
     return {
       onCmd: (cmd) => getEntry()?.driver?.applyStyle(cmd),
       onFmt: (fmt) => getEntry()?.driver?.applyFmt(fmt),
+      // Back to the grid afterwards, so Ctrl/⌘+Z undoes the edit just made.
+      onStructure: (axis, kind) => {
+        const driver = getEntry()?.driver;
+        driver?.editStructure(axis, kind);
+        driver?.focus();
+      },
       onClipart: () => getEntry()?.driver?.insertClipart(),
       onFancyText: () => getEntry()?.driver?.insertFancyText(),
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
@@ -432,3 +447,5 @@ export function create() {
 
   return { show, hide, isVisible, openFile, openUrl, onQuit };
 }
+
+import * as browserVfs from "../../sdk/system/files.ts";

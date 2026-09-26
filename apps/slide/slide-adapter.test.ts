@@ -1,12 +1,18 @@
+import { parseStack } from "./model.ts";
 import { describe, expect, test } from "bun:test";
 import {
+  createSlideItemsOf,
+  parseSlideObjectSurfaceId,
+  slideAuthorKeyCommand,
+  slideModelSelectionId,
+  slideObjectSurfaceId,
   isAllowedImageSource,
   isAllowedShapeColor,
   mapSlideDocument,
   mapSlideObject,
   mapSlideState,
 } from "./slide-adapter.ts";
-import type { SlideStack } from "./slide-types.ts";
+import type { SlideObj, SlideStack } from "./slide-types.ts";
 
 const svg = (source: string) =>
   "data:image/svg+xml;base64," + Buffer.from(source, "utf8").toString("base64");
@@ -110,29 +116,9 @@ describe("Slide adapter", () => {
     });
   });
 
-  test("maps transient state and converts the background layer name", () => {
-    expect(
-      mapSlideState(stack, {
-        layer: "bg",
-        mode: "present",
-        tool: "paint",
-        paintTool: "ellipse",
-        paintColor: "#ff00ff",
-        paintSize: 5,
-        selectedId: "bg-text",
-        editable: false,
-      }),
-    ).toMatchObject({
-      card: 1,
-      layer: "background",
-      mode: "present",
-      tool: "paint",
-      paintTool: "ellipse",
-      paintColor: "#ff00ff",
-      paintSize: 5,
-      selectedId: "bg-text",
-      editable: false,
-    });
+  test("maps the player state", () => {
+    expect(mapSlideState(stack, "present")).toMatchObject({ card: 1, mode: "present" });
+    expect(mapSlideState(stack).mode).toBe("author");
   });
 
   test("rejects remote, active, malformed, and external-reference image data", () => {
@@ -172,6 +158,9 @@ describe("Slide adapter", () => {
     expect(isAllowedShapeColor("none")).toBe(true);
     expect(isAllowedShapeColor("url(https://example.com/x)")).toBe(false);
     expect(isAllowedShapeColor("red")).toBe(false);
+    expect(isAllowedShapeColor("accent")).toBe(true);
+    expect(isAllowedShapeColor("#336699/#88aadd")).toBe(true);
+    expect(isAllowedShapeColor("accent;background:url(x)")).toBe(false);
 
     expect(
       mapSlideObject({
@@ -210,5 +199,207 @@ describe("Slide adapter", () => {
       ],
     });
     expect(document.cards[0].objects.map((object) => object.id)).toEqual(["text", "button"]);
+  });
+});
+
+test("duplicate and missing object ids keep distinct stable surface keys", () => {
+  const duplicate: SlideStack = {
+    version: 2,
+    width: 100,
+    height: 80,
+    current: 0,
+    backgrounds: [{ id: "bg", objects: [] }],
+    cards: [
+      {
+        id: "c",
+        bgId: "bg",
+        transition: "none",
+        objects: [
+          { kind: "text", x: 0, y: 0, w: 10, h: 10, content: "A" } as SlideObj,
+          { id: "object", kind: "text", x: 0, y: 0, w: 10, h: 10, content: "A" },
+          {
+            id: "bad",
+            kind: "image",
+            x: 0,
+            y: 0,
+            w: 1,
+            h: 1,
+            src: "https://example.com/x.png",
+          },
+          { id: "t", kind: "text", x: 4, y: 4, w: 10, h: 10, content: "B" },
+        ],
+      },
+    ],
+  };
+  const itemsOf = createSlideItemsOf();
+  const first = itemsOf(duplicate, "card").filter((item) => item.kind === "object");
+  const again = itemsOf(duplicate, "card").filter((item) => item.kind === "object");
+  expect(first.map((item) => item.id)).toEqual([
+    slideObjectSurfaceId("card", 0, "object"),
+    slideObjectSurfaceId("card", 1, "object"),
+    slideObjectSurfaceId("card", 3, "t"),
+  ]);
+  expect(new Set(first.map((item) => item.id)).size).toBe(3);
+  expect(first[0]).not.toBe(first[1]);
+  expect(again[0]).toBe(first[0]);
+  expect(again[1]).toBe(first[1]);
+  expect(parseSlideObjectSurfaceId(first[1].id)).toEqual({
+    layer: "card",
+    index: 1,
+    objectId: "object",
+  });
+  expect(parseSlideObjectSurfaceId("t")).toBeNull();
+});
+
+test("author items preserve identity across unchanged mutable-model syncs", () => {
+  const stack = parseStack(
+    JSON.stringify({
+      version: 2,
+      width: 640,
+      height: 400,
+      backgrounds: [{ id: "bg", objects: [] }],
+      cards: [
+        {
+          id: "c",
+          bgId: "bg",
+          objects: [{ id: "t", kind: "text", x: 20, y: 20, w: 100, h: 30, content: "Hello" }],
+        },
+      ],
+      current: 0,
+    }),
+  );
+  const itemsOf = createSlideItemsOf();
+  const first = itemsOf(stack, "card");
+  const next = itemsOf(stack, "card");
+  expect(next.every((item, index) => item === first[index])).toBe(true);
+  stack.cards[0].objects[0].x += 10;
+  const moved = itemsOf(stack, "card");
+  expect(moved[0]).toBe(first[0]);
+  expect(moved[1]).toBe(first[1]);
+  expect(moved[2]).not.toBe(first[2]);
+  expect(itemsOf(stack, "background")[2].selectable).toBe(false);
+});
+
+test("locking a read-only peer freezes objects without remounting the paint layer", () => {
+  const stack = parseStack(
+    JSON.stringify({
+      version: 2,
+      width: 640,
+      height: 400,
+      backgrounds: [{ id: "bg", objects: [] }],
+      cards: [
+        {
+          id: "c",
+          bgId: "bg",
+          paint: "data:image/png;base64,AA==",
+          objects: [{ id: "t", kind: "text", x: 20, y: 20, w: 100, h: 30, content: "Hello" }],
+        },
+      ],
+      current: 0,
+    }),
+  );
+  const itemsOf = createSlideItemsOf();
+  const open = itemsOf(stack, "card");
+  const locked = itemsOf(stack, "card", { locked: true });
+  const again = itemsOf(stack, "card", { locked: true });
+  const object = (items: readonly { kind: string; locked?: boolean }[]) =>
+    items.find((item) => item.kind === "object");
+  const paint = (items: readonly { kind: string; layer?: string }[]) =>
+    items.find((item) => item.kind === "paint" && item.layer === "card");
+  expect(object(open)?.locked).toBeUndefined();
+  expect(object(locked)?.locked).toBe(true);
+  expect(object(locked)).not.toBe(object(open));
+  expect(object(again)).toBe(object(locked));
+  expect(paint(locked)).toBe(paint(open));
+  const unlocked = itemsOf(stack, "card");
+  expect(object(unlocked)?.locked).toBeUndefined();
+  expect(paint(unlocked)).toBe(paint(open));
+});
+
+test("a finished stroke keeps the paint item and publishes the new bitmap", () => {
+  const base: SlideStack = { ...stack, current: 0 };
+  const itemsOf = createSlideItemsOf();
+  const before = itemsOf(base, "card");
+  const cardPaint = before.find((item) => item.kind === "paint" && item.layer === "card");
+  const backgroundPaint = before.find(
+    (item) => item.kind === "paint" && item.layer === "background",
+  );
+  expect(cardPaint?.paint).toBe("data:image/png;base64,AA==");
+  const stroked: SlideStack = {
+    ...base,
+    cards: [{ ...base.cards[0], paint: "data:image/png;base64,BB==" }, ...base.cards.slice(1)],
+  };
+  const after = itemsOf(stroked, "card");
+  const nextCard = after.find((item) => item.kind === "paint" && item.layer === "card");
+  const nextBackground = after.find((item) => item.kind === "paint" && item.layer === "background");
+  expect(nextCard).toBe(cardPaint);
+  expect(nextCard?.paint).toBe("data:image/png;base64,BB==");
+  expect(nextBackground).toBe(backgroundPaint);
+  expect(nextBackground?.paint).toBe("data:image/png;base64,AA==");
+});
+
+test("an out-of-range current keeps paint and objects on the same card", () => {
+  const past: SlideStack = {
+    ...stack,
+    current: 9,
+    cards: [stack.cards[0], { ...stack.cards[1], paint: "data:image/png;base64,CC==" }],
+  };
+  const items = createSlideItemsOf()(past, "card");
+  const cardPaint = items.find((item) => item.kind === "paint" && item.layer === "card");
+  const objects = items.filter((item) => item.kind === "object" && item.layer === "card");
+  expect(cardPaint?.paint).toBe("data:image/png;base64,CC==");
+  expect(objects.map((item) => parseSlideObjectSurfaceId(item.id)?.objectId)).toEqual(["image"]);
+  expect(items.some((item) => item.id.includes(":text"))).toBe(false);
+});
+
+test("play selection is the model id inside a surface key", () => {
+  expect(slideModelSelectionId(slideObjectSurfaceId("card", 0, "text"))).toBe("text");
+  expect(slideModelSelectionId("paint:card:card-one")).toBeNull();
+  expect(slideModelSelectionId(null)).toBeNull();
+});
+
+describe("author keyboard commands", () => {
+  const key = (key: string, mods: Partial<Parameters<typeof slideAuthorKeyCommand>[0]> = {}) =>
+    slideAuthorKeyCommand({
+      key,
+      ctrl: false,
+      meta: false,
+      alt: false,
+      shift: false,
+      inText: false,
+      ...mods,
+    });
+  test("history chords on either platform modifier", () => {
+    expect(key("z", { ctrl: true })).toEqual({ type: "undo" });
+    expect(key("Z", { meta: true, shift: true })).toEqual({ type: "redo" });
+    expect(key("y", { ctrl: true })).toEqual({ type: "redo" });
+    expect(key("z")).toBeNull();
+  });
+  test("Ctrl/⌘+D duplicates the card", () => {
+    expect(key("d", { ctrl: true })).toEqual({ type: "duplicate-card" });
+    expect(key("D", { meta: true })).toEqual({ type: "duplicate-card" });
+    expect(key("d")).toBeNull();
+    expect(key("d", { ctrl: true, inText: true })).toBeNull();
+  });
+  test("delete and arrows follow the geometry leaf's nudge rules", () => {
+    expect(key("Delete")).toEqual({ type: "delete" });
+    expect(key("Backspace")).toEqual({ type: "delete" });
+    expect(key("ArrowLeft")).toEqual({ type: "nudge", dx: -1, dy: 0, resize: false, fine: false });
+    expect(key("ArrowDown", { shift: true, ctrl: true })).toEqual({
+      type: "nudge",
+      dx: 0,
+      dy: 1,
+      resize: true,
+      fine: true,
+    });
+  });
+  test("typing, local controls and unrelated chords are never taken", () => {
+    expect(key("Backspace", { inText: true })).toBeNull();
+    expect(key("z", { ctrl: true, inText: true })).toBeNull();
+    expect(key("ArrowRight", { inLocalControl: true })).toBeNull();
+    expect(key("ArrowRight", { alt: true })).toBeNull();
+    expect(key("ArrowRight", { meta: true })).toBeNull();
+    expect(key("Delete", { ctrl: true })).toBeNull();
+    expect(key("a")).toBeNull();
   });
 });

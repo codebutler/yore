@@ -132,6 +132,33 @@ describe("pruneVersions", () => {
     expect(pruneVersions([v(9, now - 1000, 5000)], now, { byteBudget: 100 })).toEqual([]);
   });
 
+  test("named versions are never pruned and do not count toward the budget", () => {
+    const named = { vid: 1, ts: now - 30 * DAY, size: 5000, label: "Sent to Ada" };
+    const versions = [
+      named,
+      { vid: 2, ts: now - 30 * DAY + 1000, size: 10 }, // same day bucket as vid 1
+      v(3, now - 60 * 1000, 600),
+      v(4, now - 1000, 600),
+    ];
+    // vid 2 is its day's keeper (the named one does not take a bucket slot).
+    expect(pruneVersions(versions, now, { byteBudget: 1300 })).toEqual([]);
+    expect(pruneVersions(versions, now, { byteBudget: 1000 })).toEqual([2, 3]);
+    // Un-named, it is an ordinary version again: its day bucket keeps one.
+    const plain = [{ ...named, label: null }, { vid: 2, ts: named.ts + 1, size: 1 }, v(5, now)];
+    expect(pruneVersions(plain, now)).toEqual([2]);
+  });
+
+  test("protected versions survive thinning and go last under budget pressure", () => {
+    const base = now - 3 * HOUR;
+    const versions = [v(1, base + 1000), v(2, base + 2000), v(3, base + 3000), v(9, now - 1000)];
+    // vid 2 is a session boundary: kept though its bucket's keeper is vid 1.
+    expect(pruneVersions(versions, now, { protectedVids: new Set([2]) })).toEqual([3]);
+    // Under a tight budget the unprotected vid 1 goes before the protected vid 2.
+    expect(
+      pruneVersions(versions, now, { protectedVids: new Set([2]), byteBudget: 20 }).sort(),
+    ).toEqual([1, 3]);
+  });
+
   test("default budget is generous", () => {
     expect(DEFAULT_BYTE_BUDGET).toBeGreaterThan(1024 * 1024);
   });

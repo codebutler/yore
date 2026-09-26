@@ -1,7 +1,7 @@
 // view.ts — Scribe's UI: toolbar, editor/REPL vertical split, Dictionary
 // sidebar (a SplitView, per the toolkit-app-porting rule), statusbar. Widget
-// construction + signal wiring only — the VM/REPL/save lifecycle lives in
-// index.ts, the Dictionary panel's data model in store.ts. The editor is the
+// construction + signal wiring only — VM/REPL state lives in store.ts,
+// document/save lifecycle in index.ts, and the Dictionary model in sdk/system/scripting/internal/dictionary-model.ts. The editor is the
 // toolkit's own `CodeEditor` widget (CodeMirror wrapped, DOM-free from this
 // file's point of view) — no app-local DOM driver needed.
 
@@ -13,13 +13,18 @@ import {
   ToolButton,
   Icon,
   Button,
-  Input,
+  Console,
+  type ConsoleEntryKind,
   StatusBar,
+  StatusToggle,
+  GhostButton,
   Spacer,
   SplitView,
+  TabbedPane,
   EmptyState,
   CodeEditor,
-  each,
+  DataTable,
+  ToolbarSeparator,
   accentColor as accent,
   foregroundColor as fg,
   warningColor as warn,
@@ -27,47 +32,78 @@ import {
   inputColor as bgInput,
   transparentColor as transparent,
   percent,
+  type CodeEditorDiagnostic,
   type Widget,
 } from "../../sdk/gui/toolkit.ts";
-import {
-  signal,
-  computed,
-  effect,
-  type Signal,
-  type ReadSignal,
-} from "../../sdk/gui/reactive.ts";
+import { signal, computed, effect, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { ThemeColor } from "../../sdk/platform/renderer/types.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
-  buildDictionaryTree,
   DICT_MIN_PX,
   DICT_DEFAULT_PX,
   SPLIT_MIN,
   SPLIT_MAX,
   SPLIT_DEFAULT,
+  stackRows,
+  variableRows,
+  type ScribeDebugState,
+  type StackRow,
+  type VariableRow,
+} from "./store.ts";
+import type { WrenDebugAction, WrenDebugPause } from "../../sdk/wren/index.ts";
+import {
+  buildDictionaryTree,
   type DictGroup,
   type DictItem,
   type Snippet,
-  type AppsRegistry,
-} from "./store.ts";
+} from "../../sdk/system/scripting.ts";
 import { APPS } from "../../sdk/system/apps.ts";
-
-export type OutputKind = "in" | "out" | "err" | "info";
-interface OutputLine {
-  readonly text: string;
-  readonly kind: OutputKind;
-}
+import type { MenuItem } from "../../sdk/gui/menu.ts";
+import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
+import {
+  FIND_REFERENCES_CHORD,
+  NEXT_PROBLEM_CHORD,
+  PREVIOUS_PROBLEM_CHORD,
+  RENAME_SYMBOL_CHORD,
+  wireCodeLanguage,
+} from "../../sdk/wren/language/editor.ts";
+import { createReferencesView } from "../../sdk/wren/language/refactor-view.ts";
+import { createProblemsView, problemsSummary } from "../../sdk/wren/language/problems-view.ts";
+import { editorEdits } from "../../sdk/wren/language/edits.ts";
+import { formatShortcut } from "../../sdk/gui/shortcuts.ts";
+import { goToDefinition } from "../../sdk/wren/language/declaration-window.ts";
+import { openWrenHelp, wrenLibrary } from "../../sdk/wren/language/desktop.ts";
+import type { HelpRef } from "../../sdk/wren/language/types.ts";
+import {
+  bookmarkCommands,
+  findMenuItems,
+  foldCommands,
+} from "../../sdk/gui/code-editor-commands.ts";
+import { foldRegions, outline, separatorLines } from "../../sdk/wren/outline.ts";
+import { codeOutlineTree } from "../../sdk/wren/code-outline-view.ts";
 
 export interface ScribeViewOpts {
   onRun(): void;
+  onStop(): void;
   onResetVm(): void;
   onClearOutput(): void;
   onReplSubmit(line: string): void;
-  onHistoryUp(): string | null;
-  onHistoryDown(): string | null;
   onEditorChange(value: string): void;
   onEditorUserEdit(): void;
+  onToggleBreakpoint(line: number): void;
+  /** An edit moved the breakpoint marks; `lines` is the new set. */
+  onBreakpointsMoved(lines: readonly number[]): void;
+  onDebugResume(action: WrenDebugAction): void;
+  onDebugPause(): void;
+  /** While stopped: a data tip's text for an expression in the selected
+   *  frame, or null for none. */
+  dataTip(expression: string, frame: number): Promise<string | null>;
+  /** Ctrl+S: save now (formatted first when Format on Save is on). */
+  onSave(): void;
+  /** Scribe's Format on Save setting (every Scribe window shares it). */
+  readonly formatOnSave: ReadSignal<boolean>;
+  setFormatOnSave(on: boolean): void;
 }
 
 // ── Dictionary panel ─────────────────────────────────────────────────────
@@ -150,7 +186,7 @@ function dictGroupView(group: DictGroup, onInsert: (s: Snippet) => void): Box {
 }
 
 function dictionaryPaneView(onInsert: (s: Snippet) => void): Box {
-  const tree = buildDictionaryTree(APPS as AppsRegistry);
+  const tree = buildDictionaryTree(APPS);
   const list = new Box().grow().minH(0).scrollY().thinScrollbar();
   for (const group of tree) list.child(dictGroupView(group, onInsert));
   if (tree.length <= 1) {
@@ -190,37 +226,343 @@ function dictToggleButton(open: Signal<boolean>, onClick: () => void): ToolButto
     .onClick(() => onClick());
 }
 
-// ── REPL output ──────────────────────────────────────────────────────────
+function debugButton(icon: string, tip: string, onClick: () => void): ToolButton {
+  return new ToolButton()
+    .child(new Icon(icon))
+    .tooltip(tip)
+    .semantics({ label: tip })
+    .onClick(() => onClick());
+}
 
-function outputLineView(line: OutputLine): Box {
-  const box = new Box().text(line.text);
-  if (line.kind === "in") box.color(accent(1));
-  else if (line.kind === "out") box.color(fg(0.95));
-  else if (line.kind === "err") box.color(warn(1));
-  else box.color(fg(0.55)).italic();
-  return box;
+// ── Debugger pane: Call Stack over Locals ────────────────────────────────
+
+/** The language service's id for the one script a Scribe window edits. */
+const SCRIPT_UNIT = "script";
+/** The Console's prompt: a scratch unit that sees the script. */
+const REPL_UNIT = "repl";
+const OUTLINE_MIN_PX = 120;
+const OUTLINE_DEFAULT_PX = 180;
+const DEBUG_MIN_PX = 220;
+const DEBUG_DEFAULT_PX = 300;
+
+function debugPaneView(
+  pause: Signal<WrenDebugPause | null>,
+  selectedFrame: Signal<number>,
+  running: () => boolean,
+): Widget {
+  const stack = new DataTable<StackRow>()
+    .columns([
+      { id: "function", header: "Function", accessor: (row) => row.label, width: 230 },
+      {
+        id: "line",
+        header: "Line",
+        accessor: (row) => row.line ?? "",
+        width: 56,
+        align: "right",
+      },
+    ])
+    .bindData(computed(() => (pause.get() ? stackRows(pause.get()!) : [])))
+    .rowClass((row) => (row.frame === selectedFrame.get() ? "is-selected" : null))
+    .configureRow((row, _index, widget) => {
+      if (row.frame < 0) widget.opacity(0.55);
+    })
+    .onRowClick((row) => {
+      if (row.frame >= 0) selectedFrame.set(row.frame);
+    });
+  const locals = new DataTable<VariableRow>()
+    .columns([
+      { id: "name", header: "Name", accessor: (row) => row.name, width: 72 },
+      { id: "value", header: "Value", accessor: (row) => row.value, width: 110 },
+      { id: "type", header: "Type", accessor: (row) => row.type, width: 60 },
+      { id: "scope", header: "Scope", accessor: (row) => row.scope, width: 52 },
+    ])
+    .bindData(
+      computed(() => {
+        const current = pause.get();
+        return current ? variableRows(current, selectedFrame.get()) : [];
+      }),
+    );
+  // rowClass is read at render time: repaint the highlight on a new selection.
+  effect(() => {
+    selectedFrame.get();
+    stack.refresh();
+  });
+  const section = (title: string, table: Widget) =>
+    new Box()
+      .flexCol()
+      .grow()
+      .minH(0)
+      .child(new SectionHeader(title).padX(10).padY(6).divider())
+      .child(new Box().grow().minH(0).scrollY().thinScrollbar().child(table));
+  const split = new SplitView(section("Call Stack", stack), section("Locals", locals), {
+    axis: "y",
+    mode: "ratio",
+    min: 0.15,
+    max: 0.85,
+    defaultRatio: 0.35,
+    persistKey: "scribe.debugSplit",
+    dividerPx: 5,
+    dividerColor: fg(0.15),
+    dividerHoverColor: accent(0.4),
+  });
+  // Values from the last stop stay readable while the program runs on, dimmed.
+  return new Box()
+    .flexCol()
+    .flexNone()
+    .w(DEBUG_DEFAULT_PX)
+    .minW(DEBUG_MIN_PX)
+    .maxW(percent(60))
+    .bg(bgWindow())
+    .borderLeft(fg(0.15))
+    .clip()
+    .bindOpacity(computed(() => (running() ? 0.55 : 1)))
+    .child(split.grow().minH(0));
 }
 
 // ── Assembly ─────────────────────────────────────────────────────────────
 
 function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   const dictOpen = signal(false);
+  const busy = signal(false);
   const vmLabel = signal("VM idle");
   const vmState = signal<"running" | "error" | null>(null);
-  const promptCont = signal(false);
   const statusLineText = signal("Line 1, Col 1");
-  const outputLines = signal<OutputLine[]>([]);
+  const debugState = signal<ScribeDebugState>("idle");
+  const pause = signal<WrenDebugPause | null>(null);
+  const selectedFrame = signal(0);
+  // Opens at the first stop of a Run and stays for its steps.
+  const debugOpen = signal(false);
+  const outlineOpen = signal(false);
+  // The editor's text and caret, for the outline, folds and separators.
+  const source = signal("");
+  const caretLine = signal(1);
+  const structure = computed(() => outline(source.get()));
 
   const editor = new CodeEditor()
     .grow()
     .minH(0)
     .language("wren")
-    .onChange((v) => opts.onEditorChange(v))
+    .lineNumbers()
+    .breakpoints([])
+    .onToggleBreakpoint((line) => opts.onToggleBreakpoint(line))
+    .onBreakpointsMoved((lines) => opts.onBreakpointsMoved(lines))
+    .onChange((v) => {
+      source.set(v);
+      opts.onEditorChange(v);
+    })
     .onUserEdit(() => opts.onEditorUserEdit())
-    .onSelectionChange(({ line, col }) => statusLineText.set(`Line ${line}, Col ${col}`));
+    .onSelectionChange(({ line, col }) => {
+      caretLine.set(line);
+      statusLineText.set(`Line ${line}, Col ${col}`);
+    });
+
+  // Every class and member folds; a rule sits above each later member.
+  effect(() => {
+    const tree = structure.get();
+    editor.foldRanges(foldRegions(tree));
+    editor.separators(separatorLines(tree, source.get()));
+  });
+
+  // Code intelligence: hover docs with Open in Help, completion, and Go to
+  // Definition (F12, right-click) from the shared Wren language service. The
+  // program is this one script; `import "random" for Random` names library
+  // classes the service already knows. A stopped program's values win over
+  // docs while hovering (data tips in the selected frame).
+  // What is typed at the Console's prompt, for the service. A plain value,
+  // not a signal: typing at the prompt must not re-run the script editor's
+  // language effects (the prompt asks the service itself).
+  let replSource = "";
+  const language = createWrenLanguageService({
+    library: () => wrenLibrary().get(),
+    provider: {
+      units: () => [
+        { id: SCRIPT_UNIT, source: source.get(), label: "this script" },
+        { id: REPL_UNIT, source: replSource, label: "the Console", scratch: true },
+      ],
+    },
+  });
+  const navigation = {
+    app: "scribe",
+    service: language,
+    goTo: (place: { line: number; col: number }) => {
+      editor.setSelection({ line: place.line, col: place.col });
+      editor.focus();
+    },
+    openHelp: (help: HelpRef) => void openWrenHelp(help, "scribe"),
+  };
+  // The editor has already moved the caret to the pressed place.
+  const commandItem = (c: { icon: string; label: string; run(): void }): MenuItem => ({
+    label: c.label,
+    iconName: c.icon,
+    action: () => c.run(),
+  });
+  // Find All References lists into the References tab under the editor (the
+  // Console's neighbour); a rename is one step in this script's history.
+  const bottomTab = signal<"console" | "references" | "problems">("console");
+  const referencesUsed = signal(false);
+  // The compiler's marks and a Run's error (index.ts), shown with the
+  // language service's own.
+  const compiled = signal<readonly CodeEditorDiagnostic[]>([]);
+  const references = createReferencesView({
+    unitLabel: () => "this script",
+    reveal(ref, focus) {
+      editor.setSelection({ line: ref.line, col: ref.col });
+      caretLine.set(ref.line);
+      if (focus) editor.focus();
+    },
+    query: (symbol) => language.referencesOf(symbol),
+  });
+  // An edit or an undo re-asks a shown list, so its rows keep their lines.
+  editor.onChange(() => references.programChanged());
+  const code = wireCodeLanguage(editor, {
+    service: language,
+    unit: SCRIPT_UNIT,
+    window: cx.window,
+    externalDiagnostics: compiled,
+    goTo: (definition) => void goToDefinition(definition, navigation),
+    openHelp: navigation.openHelp,
+    showReferences(result) {
+      // The tab first: a tree filled while hidden measures its rows at zero.
+      referencesUsed.set(true);
+      bottomTab.set("references");
+      references.show(result);
+    },
+    rename: {
+      unitLabel: () => "this script",
+      apply(plan) {
+        const mine = plan.units.find((u) => u.unit === SCRIPT_UNIT);
+        if (mine) editor.applyEdits(editorEdits(mine.edits), plan.label);
+        return null;
+      },
+    },
+    values: {
+      paused: computed(() => debugState.get() === "paused"),
+      tip: (expression) => opts.dataTip(expression, selectedFrame.get()),
+    },
+    unitLabel: () => "this script",
+    formatOnSave: opts.formatOnSave,
+    save: () => opts.onSave(),
+    moreMenuItems: () => [
+      { separator: true },
+      {
+        label: "Toggle Breakpoint",
+        iconName: "circle",
+        shortcut: "F9",
+        action: () => opts.onToggleBreakpoint(caretLine.get()),
+      },
+      { separator: true },
+      ...bookmarkCommands(editor).map(commandItem),
+      { separator: true },
+      ...foldCommands(editor).map(commandItem),
+      { separator: true },
+      ...findMenuItems(() => editor),
+    ],
+  });
+
+  // The Problems tab: this script's, the compiler's with the service's.
+  const problemsView = createProblemsView({
+    unitLabel: () => "this script",
+    reveal(p, focus) {
+      editor.setSelection({ line: p.line, col: p.col });
+      caretLine.set(p.line);
+      if (focus) editor.focus();
+    },
+  });
+  const problemsText = computed(() => problemsSummary(code.problems.get()));
+  effect(() =>
+    problemsView.show(
+      code.problems.get().map((d) => ({
+        unit: SCRIPT_UNIT,
+        line: d.line,
+        col: d.col ?? 1,
+        severity: d.severity,
+        message: d.message,
+      })),
+    ),
+  );
+  function showProblems(): void {
+    referencesUsed.set(true);
+    bottomTab.set("problems");
+  }
+
+  // F9 toggles the caret line's breakpoint, F12 goes to the definition of
+  // what the caret is on, Shift+F12 finds its references and F2 renames it
+  // (VB6 and Visual Studio's keys); Alt+F8 / Alt+Shift+F8 go to the next /
+  // previous problem.
+  // Ctrl+. code actions, Shift+Alt+F Format Document, Ctrl+T / Ctrl+Shift+O
+  // Go to Symbol, Ctrl+S save (wren/language/keys.ts).
+  editor.onKeyStroke((key) => {
+    if (key.kind === "down" && !key.composing && code.handleKey(key)) return { type: "consume" };
+    if (key.kind === "down" && key.alt && !key.ctrl && !key.meta && key.key === "F8") {
+      code.goToProblem(!key.shift);
+      return { type: "consume" };
+    }
+    if (key.kind !== "down" || key.ctrl || key.alt || key.meta) return;
+    if (key.shift) {
+      if (key.key !== "F12") return;
+      code.findReferences();
+      return { type: "consume" };
+    }
+    if (key.key === "F9") opts.onToggleBreakpoint(caretLine.get());
+    else if (key.key === "F12") code.goToDefinition();
+    else if (key.key === "F2") code.renameSymbol();
+    else return;
+    return { type: "consume" };
+  });
+  /** The titlebar menu's Code submenu. */
+  function codeMenuItems(): MenuItem[] {
+    return [
+      {
+        label: "Go to Definition",
+        iconName: "arrow-right",
+        shortcut: "F12",
+        action: () => void code.goToDefinition(),
+      },
+      {
+        label: "Find All References",
+        iconName: "bulletlist",
+        shortcut: formatShortcut(FIND_REFERENCES_CHORD),
+        action: () => void code.findReferences(),
+      },
+      {
+        label: "Rename Symbol…",
+        iconName: "pencil",
+        shortcut: formatShortcut(RENAME_SYMBOL_CHORD),
+        action: () => code.renameSymbol(),
+      },
+      { separator: true },
+      {
+        label: "Next Problem",
+        iconName: "arrow-down",
+        shortcut: formatShortcut(NEXT_PROBLEM_CHORD),
+        action: () => void code.goToProblem(true),
+      },
+      {
+        label: "Previous Problem",
+        iconName: "arrow-up",
+        shortcut: formatShortcut(PREVIOUS_PROBLEM_CHORD),
+        action: () => void code.goToProblem(false),
+      },
+      { label: "Problems", iconName: "warning-diamond", action: showProblems },
+      { separator: true },
+      ...code.commandMenuItems(),
+      {
+        label: "Format on Save",
+        indicator: "check",
+        current: opts.formatOnSave.get(),
+        action: () => opts.setFormatOnSave(!opts.formatOnSave.get()),
+      },
+    ];
+  }
 
   cx.action("run", () => opts.onRun());
+  cx.action("stop", () => opts.onStop());
   cx.action("reset-vm", () => opts.onResetVm());
+  cx.action("debug-continue", () => opts.onDebugResume("continue"));
+  cx.action("debug-pause", () => opts.onDebugPause());
+  cx.action("debug-step-over", () => opts.onDebugResume("stepOver"));
+  cx.action("debug-step-into", () => opts.onDebugResume("stepInto"));
+  cx.action("debug-step-out", () => opts.onDebugResume("stepOut"));
   cx.action("clear-output", () => opts.onClearOutput());
   cx.action("toggle-dictionary", () => {
     const opening = !dictOpen.get();
@@ -233,13 +575,48 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   });
   cx.bindKeys({ "mod+r": "run" });
 
+  const notPaused = computed(() => debugState.get() !== "paused");
   const toolbar = new Toolbar()
-    .child(toolButton("play", "Run", "Run editor source (Ctrl-R)", () => cx.dispatch("run")))
+    .child(
+      toolButton("play", "Run", "Run editor source (Ctrl-R)", () =>
+        cx.dispatch("run"),
+      ).bindDisabled(busy),
+    )
+    .child(
+      toolButton("stop", "Stop", "Stop the script and reset its VM", () =>
+        cx.dispatch("stop"),
+      ).bindDisabled(computed(() => !busy.get())),
+    )
     .child(
       toolButton("reload", "Reset VM", "Reset the VM (clears all defined vars and classes)", () =>
         cx.dispatch("reset-vm"),
+      ).bindDisabled(busy),
+    )
+    .child(new ToolbarSeparator())
+    .child(
+      debugButton("next", "Continue", () => cx.dispatch("debug-continue")).bindDisabled(notPaused),
+    )
+    .child(
+      debugButton("pause", "Pause", () => cx.dispatch("debug-pause")).bindDisabled(
+        computed(() => debugState.get() !== "running"),
       ),
     )
+    .child(
+      debugButton("redo", "Step Over", () => cx.dispatch("debug-step-over")).bindDisabled(
+        notPaused,
+      ),
+    )
+    .child(
+      debugButton("arrow-bar-down", "Step Into", () => cx.dispatch("debug-step-into")).bindDisabled(
+        notPaused,
+      ),
+    )
+    .child(
+      debugButton("arrow-bar-up", "Step Out", () => cx.dispatch("debug-step-out")).bindDisabled(
+        notPaused,
+      ),
+    )
+    .child(new ToolbarSeparator())
     .child(toolButton("trash", "Clear", "Clear the REPL output", () => cx.dispatch("clear-output")))
     .child(dictToggleButton(dictOpen, () => cx.dispatch("toggle-dictionary")));
 
@@ -249,97 +626,137 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // the same rule); the CodeEditor widget's flex/min-height above is enough,
   // no extra wrapper needed.
   const editorPane = new Box().flexCol().grow().minH(60).clip().child(editor);
-
-  const output = each(
-    outputLines as ReadSignal<OutputLine[]>,
-    outputLineView,
-    new Box()
-      .grow()
-      .minH(0)
-      .scrollY()
-      .padX(10)
-      .padY(8)
-      .codeFont()
-      .size(13)
-      .lineHeight(1.5)
-      .preWrap()
-      .wordBreak("break-word")
-      .color(fg(1)),
-  );
-  output.own(
-    effect(() => {
-      const n = outputLines.get().length;
-      if (n > 0) output.childNodes.at(-1)?.scrollIntoView();
-    }),
-  );
-
-  const promptSpan = new Span()
-    .codeFont()
-    .size(13)
-    .bindText(computed(() => (promptCont.get() ? "…" : ">")))
-    .bindForeground(computed(() => (promptCont.get() ? fg(0.45) : accent(1))));
-
-  // `.scribe-input`'s OWN authored rules (transparent bg, no border, Geist
-  // Mono) never actually painted in the classic — `input[type="text"]`'s
-  // global base.css rule (0-1-1 specificity) beat the app's class (0-1-0),
-  // so the REPL input rendered as an ordinary form field: the Input widget's
-  // default window IS that base.css recipe, so only the few properties base
-  // Input sets DIFFERENTLY need overriding (confirmed against the classic's
-  // getComputedStyle rather than its dead stylesheet).
-  const replInput = new Input()
+  // The code Outline: the script's classes and members, left of the text.
+  const outlinePane = new Box()
+    .flexCol()
+    .bg(bgWindow())
+    .borderRight(fg(0.15))
+    .clip()
+    .child(
+      // Collapse All / Expand All fold the text the outline lists.
+      new Box()
+        .flexRow()
+        .items("center")
+        .flexNone()
+        .borderBottom(fg(0.15))
+        .child(new SectionHeader("Outline").grow().padX(10).padY(6))
+        .children(
+          foldCommands(editor).map((c) =>
+            new GhostButton()
+              .child(new Icon(c.icon).w(14).h(14))
+              .tooltip(c.label)
+              .ariaLabel(c.label)
+              .mR(4)
+              .onClick(() => {
+                c.run();
+                editor.focus();
+              }),
+          ),
+        ),
+    )
+    .child(
+      new Box()
+        .grow()
+        .minH(0)
+        .scrollY()
+        .thinScrollbar()
+        .child(
+          codeOutlineTree({
+            source,
+            caretLine,
+            reveal(line, focus) {
+              editor.setSelection({ line, col: 1 });
+              caretLine.set(line);
+              if (focus) editor.focus();
+            },
+          }),
+        ),
+    );
+  const codePane = new SplitView(outlinePane, editorPane, {
+    axis: "x",
+    mode: "px",
+    fixedPane: "a",
+    min: OUTLINE_MIN_PX,
+    defaultPx: OUTLINE_DEFAULT_PX,
+    persistKey: "scribe.outlineWidth",
+    dividerPx: 5,
+    dividerColor: fg(0.15),
+    dividerHoverColor: accent(0.4),
+  })
     .grow()
     .minW(0)
-    .h(24)
-    .padX(6)
-    .padY(4)
-    .color(fg(0.9))
-    .size(14)
-    .letterSpacing(0.03)
-    .focusStyle((s) => s.outline(accent(0.6), 1, -1))
-    .placeholder("Type a Wren expression…")
-    .onEnter((line) => {
-      replInput.clear();
-      opts.onReplSubmit(line);
-    })
-    .onKey((event) => {
-      if (event.kind !== "down") return;
-      if (event.key === "ArrowUp") {
-        const prev = opts.onHistoryUp();
-        if (prev != null) {
-          replInput.value(prev);
-          return { type: "consume" };
-        }
-      } else if (event.key === "ArrowDown") {
-        const next = opts.onHistoryDown();
-        if (next != null) {
-          replInput.value(next);
-          return { type: "consume" };
-        }
-      }
-    });
-
-  const promptRow = new Box()
-    .flexRow()
-    .items("center")
-    .gap(6)
-    .padT(4)
-    .padX(10)
-    .padB(6)
-    .borderTop(fg(0.12), 1, "dashed")
-    .bg(fg(0.03))
-    .child(promptSpan)
-    .child(replInput);
-
-  const replPane = new Box()
-    .flexCol()
-    .grow()
     .minH(60)
-    .clip()
-    .borderTop(fg(0.15))
-    .child(output)
-    .child(promptRow);
+    .bindShowA(outlineOpen, { persist: true });
+  const editorArea = new SplitView(
+    codePane,
+    debugPaneView(pause, selectedFrame, () => debugState.get() === "running"),
+    {
+      axis: "x",
+      mode: "px",
+      fixedPane: "b",
+      min: DEBUG_MIN_PX,
+      defaultPx: DEBUG_DEFAULT_PX,
+      persistKey: "scribe.debugWidth",
+      dividerPx: 5,
+      dividerColor: fg(0.15),
+      dividerHoverColor: accent(0.4),
+    },
+  )
+    .grow()
+    .minW(0)
+    .minH(60)
+    .bindShowB(debugOpen);
 
-  const verticalSplit = new SplitView(editorPane, replPane, {
+  const replPane = new Console({
+    prompt: { placeholder: "Type a Wren expression…", language: "wren" },
+  })
+    .minH(60)
+    .borderTop(fg(0.15))
+    .onSubmit(({ line }) => opts.onReplSubmit(line));
+  // The prompt is a Wren editor on the same service as the script: hover,
+  // completion, signature help and diagnostics; Go to Definition lands in
+  // the script.
+  const replLanguage = wireCodeLanguage(replPane.promptEditor()!, {
+    service: language,
+    unit: REPL_UNIT,
+    window: cx.window,
+    goTo: (definition) => void goToDefinition(definition, navigation),
+    openHelp: navigation.openHelp,
+    commandLine: true,
+  });
+  // Ctrl+. (the prompt's quick fixes) and Ctrl+T (the script's symbols).
+  replPane
+    .promptEditor()!
+    .onKeyStroke((key) =>
+      key.kind === "down" && !key.composing && replLanguage.handleKey(key)
+        ? { type: "consume" }
+        : undefined,
+    );
+  replPane.onPromptChange((text, replaced) => {
+    replSource = text;
+    if (replaced) replLanguage.documentReplaced();
+  });
+
+  // The Console alone until Find All References or the Problems list is
+  // first asked for; then a Console | References | Problems strip.
+  const bottomTabs = new TabbedPane(
+    [
+      { value: "console", label: "Console" },
+      { value: "references", label: "References" },
+      { value: "problems", label: "Problems" },
+    ],
+    bottomTab,
+    { variant: "subtle" },
+  )
+    .flexNone()
+    .borderTop(fg(0.15))
+    .bindVisible(referencesUsed)
+    .pane("console", replPane.grow().minH(0))
+    .pane("references", references.root.bg(bgInput()))
+    .pane("problems", problemsView.root.bg(bgInput()));
+  const bottomPane = new Box().flexCol().grow().minH(60).child(bottomTabs).child(bottomTabs.panes);
+
+  const verticalSplit = new SplitView(editorArea, bottomPane, {
     axis: "y",
     mode: "ratio",
     min: SPLIT_MIN,
@@ -349,11 +766,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     dividerPx: 5,
     dividerColor: fg(0.15),
     dividerHoverColor: accent(0.4),
-  })
-    .grow()
-    .minW(0)
-    .minH(0)
-    .bg(bgInput());
+  }).bg(bgInput());
 
   const dictPane = dictionaryPaneView((snippet) => {
     editor.insertAtEnd(snippet.text, snippet.cursorOffset);
@@ -368,24 +781,42 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     dividerPx: 5,
     dividerColor: fg(0.15),
     dividerHoverColor: accent(0.4),
-  })
-    .grow()
-    .minH(0)
-    .bindShowB(dictOpen);
+  }).bindShowB(dictOpen, { persist: true });
 
+  const outlineToggle = new StatusToggle(outlineOpen, {
+    icon: "sidebar",
+    tipOn: "Hide the Outline",
+    tipOff: "Show the Outline",
+  }).mR(6);
   const statusBar = new StatusBar()
+    .child(outlineToggle)
     .child(new Span().bindText(vmLabel).bindForeground(computed(() => statusColor(vmState.get()))))
     .child(new Span("·").mL(8).mR(8).opacity(0.4))
-    .child(new Span().bindText(statusLineText));
+    .child(new Span().bindText(statusLineText))
+    // The script's problems, counted; a click opens the Problems tab.
+    .child(
+      new GhostButton()
+        .mL(8)
+        .padX(4)
+        .child(new Span().bindText(problemsText))
+        .bindVisible(computed(() => code.problems.get().length > 0))
+        .tooltip("Problems")
+        .onClick(showProblems),
+    );
 
   const root = cx.window;
   root.fill().child(toolbar).child(mainSplit).child(statusBar);
 
   return {
     root,
+    editor,
+    codeMenuItems,
     mountEditor(doc: string, readOnly: boolean) {
       editor.setValue(doc);
+      source.set(doc);
       editor.readOnly(readOnly);
+      // A load is no edit: ask the language service about the new text.
+      code.refreshDiagnostics();
     },
     getEditorValue(): string {
       return editor.getValue();
@@ -399,18 +830,43 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     destroyEditor() {
       editor.dispose();
     },
+    setDiagnostics(list: readonly CodeEditorDiagnostic[]) {
+      compiled.set(list);
+    },
+    setBreakpoints(lines: readonly number[]) {
+      editor.breakpoints(lines);
+    },
+    setDebugState(state: ScribeDebugState) {
+      debugState.set(state);
+      if (state === "idle") {
+        debugOpen.set(false);
+        pause.set(null);
+      }
+    },
+    showPause(next: WrenDebugPause | null) {
+      editor.executionLine(next ? next.line : null);
+      if (!next) return;
+      // The innermost frame is always the caller's own line.
+      selectedFrame.set(0);
+      pause.set(next);
+      debugOpen.set(true);
+    },
+    setVmBusy(value: boolean) {
+      busy.set(value);
+      replPane.recordHistory(!value);
+    },
     setVmStatus(label: string, state: "running" | "error" | null) {
       vmLabel.set(label);
       vmState.set(state);
     },
-    appendOutput(text: string, kind: OutputKind) {
-      outputLines.set([...outputLines.get(), { text, kind }]);
+    appendOutput(text: string, kind: ConsoleEntryKind) {
+      replPane.appendEntries({ text, kind });
     },
     clearOutput() {
-      outputLines.set([]);
+      replPane.clear();
     },
     setPromptCont(cont: boolean) {
-      promptCont.set(cont);
+      replPane.continuation(cont);
     },
   };
 }

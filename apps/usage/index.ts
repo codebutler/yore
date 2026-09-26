@@ -1,8 +1,8 @@
 // Disk Usage — lifecycle only (DOM-free): a singleton toolkit window over
 // the analyzer view. The scanner lives in store.ts, the UI in view.ts.
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { rootNode, scanning } from "./store.ts";
 import { buildUsageView, type UsageView } from "./view.ts";
 

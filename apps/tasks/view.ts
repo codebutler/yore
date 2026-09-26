@@ -1,9 +1,10 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment, isMobile } from "../../sdk/system/environment.ts";
 // Tasks view — the to-do UI built on the sdk/gui toolkit (no template.html, no
 // style.css). The model stays in store.ts / dates.ts; this file bridges the
 // store's change callback to signals and renders fluent widgets against them.
 
-import { signal, computed } from "../../sdk/gui/reactive.ts";
+import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -24,6 +25,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { ThemeColor } from "../../sdk/platform/renderer/types.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
+import { installAuxiliaryTitleMenu } from "../../sdk/system/documents.ts";
 
 import {
   getAllSync,
@@ -41,7 +43,6 @@ import { toDateStr, addDays, formatDue, dueClass } from "./dates.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { promptDate } from "../../sdk/system/dialog.ts";
 import { now } from "../../sdk/std/time.ts";
-import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 
 type Filter = "all" | "active" | "done";
 const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [
@@ -107,6 +108,16 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   // and scripting all dispatch.
   cx.action("add-task", addFromInput);
   cx.action("clear-completed", () => void clearCompleted().catch(log("clear")));
+  // Print the LIST, not the window: the toolbar, the filter tabs and the
+  // status bar are desktop chrome that has no business on paper. `print()` is
+  // the generic toolkit capability (roadmap I15) — Tasks supplies no print
+  // stylesheet of its own, and the rows paginate because the renderer
+  // un-clamps the scroll region rather than capturing its viewport.
+  cx.action("print-list", () => {
+    if (visible.get().length === 0) return;
+    const scope = FILTERS.find((entry) => entry.id === filter.get())?.label ?? "All";
+    listWrap.print({ title: `Tasks — ${scope}`, margin: "normal" });
+  });
 
   function commitEdit(id: string, value: string): void {
     if (editing.get() !== id) return; // already handled (e.g. blur after rebuild)
@@ -125,7 +136,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   function openDueMenu(id: string, at: PressSample): void {
     const t = getTask(id) as Task | undefined;
     if (!t) return;
-    const today = now();
+    const today = new Date(now());
     const menu: Array<{ label?: string; action?: () => void; separator?: boolean }> = [
       { label: "Today", action: () => setDue(id, toDateStr(today)) },
       { label: "Tomorrow", action: () => setDue(id, toDateStr(addDays(today, 1))) },
@@ -142,7 +153,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     const t = getTask(id) as Task | undefined;
     const picked = await promptDate({
       title: "Due Date",
-      defaultValue: t?.due || toDateStr(now()),
+      defaultValue: t?.due || toDateStr(new Date(now())),
       okLabel: "Set",
     });
     if (picked != null) setDue(id, picked || null);
@@ -169,6 +180,19 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     .bindDisabled(computed(() => draft.get().trim() === ""))
     .onClick(cx.listener(() => cx.dispatch("add-task")));
   const toolbar = new Box().flexRow().gap(6).p(6).child(addInput.grow()).child(addBtn);
+  // Print is not a toolbar button (gui-apps.md's toolbar rule): it lives in
+  // the titlebar menu and on Ctrl/⌘+P.
+  cx.bindKeys({ "mod+p": "print-list" });
+  onCleanup(
+    installAuxiliaryTitleMenu(cx.window, () => [
+      {
+        label: "Print…",
+        shortcut: standardShortcut("print"),
+        disabled: visible.get().length === 0,
+        action: () => void cx.dispatch("print-list"),
+      },
+    ]),
+  );
 
   const filterBar = new Segmented(
     FILTERS.map(({ id, label }) => ({ value: id, label })),
@@ -287,7 +311,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   }
 
   function dueView(t: Task): Button {
-    const today = toDateStr(now());
+    const today = toDateStr(new Date(now()));
     const [bgC, fgC] = t.due ? dueColors(dueClass(t.due, today)) : [transparent(), fg(0.7)];
     // The click carries its own bounds (GPUI-style), so the menu anchors from
     // the event — no held element reference.

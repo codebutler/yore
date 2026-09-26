@@ -34,7 +34,16 @@
 // The pure helpers (path normalization, change coalescing) live in
 // ./paths.js so they stay bun-testable; this module touches the VFS.
 
-import { readBlob, list, stat, mkdir, write, remove, subscribe } from "../system/files.ts";
+import {
+  readBlob,
+  list,
+  stat,
+  mkdir,
+  write,
+  remove,
+  watch as vfsWatch,
+  type FileWatch,
+} from "../system/files.ts";
 import {
   toRel,
   isUserPath,
@@ -59,15 +68,10 @@ interface MirrorBridge {
 // tree-walking, type to tell folder from file).
 type VfsListEntry = { type: string; name: string; path: string };
 
-// vfs/index.ts's inferred signatures are off for two seams we use: mkdir's
-// `opts` arg is inferred required (it's optional at runtime), and subscribe's
-// handler type is an intersection of every observed callback. Retype locally
-// until that module's own conversion lands.
+// vfs/index.ts's inferred mkdir signature takes `opts` as required (it's
+// optional at runtime). Retype locally until that module's own conversion
+// lands.
 const vfsMkdir = mkdir as unknown as (path: string) => Promise<unknown>;
-const vfsSubscribe = subscribe as unknown as (
-  prefix: string,
-  fn: (evt: { path?: string } | null | undefined) => void,
-) => () => void;
 
 // mkdir -p for a VFS folder path (each segment statted, created when
 // missing). Mutations only succeed under /Home — the VFS throws EROFS
@@ -407,7 +411,7 @@ export function createVfsMirror({
 
   // Inbound state. selfEcho holds VFS paths we are mutating ourselves
   // so the subscription ignores their notifications.
-  let unsubInbound: (() => void) | null = null;
+  let unsubInbound: FileWatch | null = null;
   const inboundPending = new Set<string>();
   let inboundTimer: number | null = null;
   const selfEcho = new Set<string>();
@@ -446,7 +450,7 @@ export function createVfsMirror({
 
   function install() {
     uninstall();
-    unsubInbound = vfsSubscribe(vfsDir, (evt) => {
+    unsubInbound = vfsWatch(vfsDir, (evt) => {
       const p = evt?.path;
       if (!p || p === vfsDir || selfEcho.has(p)) return;
       inboundPending.add(p);
@@ -455,7 +459,7 @@ export function createVfsMirror({
   }
 
   function uninstall() {
-    unsubInbound?.();
+    unsubInbound?.cancel();
     unsubInbound = null;
     inboundPending.clear();
     if (inboundTimer) {
@@ -536,3 +540,8 @@ export function createVfsMirror({
     },
   };
 }
+
+// Also for programs, from the implementation:
+export { vfsSyncBacking } from "./wasm-fs/internal/vfs-backing.ts";
+export type { VfsBackingApi, VfsSyncBacking } from "./wasm-fs/internal/vfs-backing.ts";
+export { routeByTopSegment } from "./wasm-fs/internal/route-backing.ts";

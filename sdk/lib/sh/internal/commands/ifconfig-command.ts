@@ -18,7 +18,11 @@
 // (bun-tested in ifconfig-command.test.ts); runIfconfig dynamic-imports the
 // vnet / net-fs state and hands the renderer a snapshot.
 
-import { IDENTITY_YORE, toIpv6, hostLanAddress } from "../../../../system/vnet/internal/yore6-addr.ts";
+import {
+  IDENTITY_YORE,
+  toIpv6,
+  hostLanAddress,
+} from "../../../../system/vnet/internal/yore6-addr.ts";
 
 const enc = new TextEncoder();
 

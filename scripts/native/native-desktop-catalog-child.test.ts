@@ -16,7 +16,7 @@ import { ManualUiScheduler } from "../../sdk/platform/ui-scheduler.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
-import { APPS } from "../../sdk/system/apps/internal/app-catalog.ts";
+import { APP_TABLE as APPS } from "../../shell/app-table.ts";
 import {
   NATIVE_DESKTOP_ACCEPTANCE_POINTS,
   inspectNativeDesktopCalcAcceptance,

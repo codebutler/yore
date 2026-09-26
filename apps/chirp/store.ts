@@ -1,29 +1,23 @@
 // store.ts — Chirp's reactive domain model. DOM-free (no-DOM gate): it owns the
 // in-memory event/profile caches, the follow/block/mute sets, and the derived
-// feed/notification/count selectors as Solid signals, and it bridges the shared
-// `js/chirp/` services (net, store, lists, interactions, notifications). The
+// feed/notification/count selectors as Solid signals, and it bridges the
+// `service/` modules (net, store, lists, interactions, notifications). The
 // toolkit view (view.ts) wraps these selectors in `each()`/`bindText` bindings;
 // index.ts drives ingest from the net subscriptions.
 //
 // No module-level mutable state: `createChirpStore()` builds a fresh instance
 // per app launch (the factory-closure rule), so a re-launch starts clean.
 
-import { computed, type ReadSignal, signal, type Signal } from "../../sdk/gui/reactive.ts";
-import { current } from "../../sdk/system/identity.ts";
+import { computed, type ReadSignal, signal, type Signal } from "../../sdk/std/signal.ts";
+import { currentIdentity as current } from "../../sdk/system/identity.ts";
 import { now } from "../../sdk/std/time.ts";
 import { identiconSvg } from "../../sdk/std/identicon.ts";
-import {
-  likedBy,
-  likesFor,
-  repliesTo,
-  repostsFor,
-  topLevelPosts,
-} from "../../js/chirp/interactions.ts";
-import { notificationsFor, unreadCount } from "../../js/chirp/notifications.ts";
-import { matchesQuery, parseHashtags } from "../../js/chirp/protocol.ts";
-import { getAllProfiles, getLastReadTs, getMedia, getSeen, hasMedia } from "../../js/chirp/store.ts";
-import { getBlocks, getFollows, getMutes } from "../../js/chirp/lists.ts";
-import { requestMedia as netRequestMedia } from "../../js/chirp/net.ts";
+import { likedBy, likesFor, repliesTo, repostsFor, topLevelPosts } from "./service/interactions.ts";
+import { notificationsFor, unreadCount } from "./service/notifications.ts";
+import { matchesQuery, parseHashtags } from "./service/protocol.ts";
+import { getAllProfiles, getLastReadTs, getMedia, getSeen, hasMedia } from "./service/store.ts";
+import { getBlocks, getFollows, getMutes } from "./service/lists.ts";
+import { requestMedia as netRequestMedia } from "./service/net.ts";
 
 export interface ChirpEvent {
   id: string;
@@ -71,7 +65,7 @@ export interface ChirpStore {
   lastReadTs: Signal<number>;
 
   knownEvents: Map<string, ChirpEvent>;
-  me(): { signingPubkey: string; screenName?: string | null } | null;
+  me(): { pubkey: string; screenName?: string | null } | null;
 
   ingestEvent(ev: ChirpEvent): void;
   ingestProfile(ev: ProfileEvent): void;
@@ -151,7 +145,7 @@ export function createChirpStore(): ChirpStore {
     rosterVersion.get();
     profilesVersion.get();
     const m = me();
-    if (m && m.signingPubkey === pk) return m.screenName || "";
+    if (m && m.pubkey === pk) return m.screenName || "";
     const r = roster.find((x) => x.pubkey === pk);
     if (r && r.screenName) return r.screenName;
     const p = profiles.get(pk);
@@ -226,7 +220,7 @@ export function createChirpStore(): ChirpStore {
     filtersVersion.get();
     const m = me();
     if (!m) return [];
-    return notificationsFor(allEvents(), m.signingPubkey, m.screenName || "").filter(
+    return notificationsFor(allEvents(), m.pubkey, m.screenName || "").filter(
       (n: Notification) => !feedHidden(n.event.author),
     );
   }
@@ -337,7 +331,7 @@ export function createChirpStore(): ChirpStore {
     likedByMe(id) {
       eventsVersion.get();
       const m = me();
-      return !!(m && likedBy(allEvents(), id, m.signingPubkey));
+      return !!(m && likedBy(allEvents(), id, m.pubkey));
     },
 
     nameForAuthor,
@@ -373,7 +367,8 @@ export function createChirpStore(): ChirpStore {
         let url = avatarUrlCache.get(picture);
         if (url) return url;
         try {
-          const { resolveMediaDisplayUrl } = await import("../../sdk/system/nostr/internal/media-url.ts");
+          const { resolveMediaDisplayUrl } =
+            await import("../../sdk/system/nostr/internal/media-url.ts");
           url = await resolveMediaDisplayUrl(picture);
           avatarUrlCache.set(picture, url);
           return url;
@@ -411,7 +406,7 @@ export function createChirpStore(): ChirpStore {
 
 // A stable "now in ms" for relative-time labels (mockable display clock).
 export function nowMs(): number {
-  return now().getTime();
+  return now();
 }
 
 // Re-export computed so view/index can build derived signals without a second

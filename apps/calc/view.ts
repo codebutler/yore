@@ -4,7 +4,7 @@
 // retained). No CSS anywhere; the app talks to its window only through the
 // Window seam.
 
-import { computed } from "../../sdk/gui/reactive.ts";
+import { computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Label,

@@ -37,10 +37,10 @@ import {
   transparentColor as transparent,
   windowColor as bgWindow,
 } from "../../sdk/gui/toolkit.ts";
-import { computed, signal } from "../../sdk/gui/reactive.ts";
+import { computed, signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import {
   LETTERS,
   buildSections,
@@ -264,9 +264,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .child(vlist);
 
   // ── Reader pane ─────────────────────────────────────────────────────
-  // content.ts owns the HtmlView + empty-placeholder pane; this view only
-  // composes it and gives reader-host.ts value-only resource and dictionary
-  // work; the renderer owns image realization, word hit-testing, and popovers.
+  // content.ts owns the article MarkdownView, the splash HtmlView and the
+  // empty placeholder; this view only composes it and gives reader-host.ts
+  // value-only resource and dictionary work.
   let host!: ReturnType<typeof createReaderHost>;
   const content = createOmniaContent({
     onSection: (key: string) => void selectSection(key),
@@ -274,7 +274,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     onXref: (title: string) => void openXref(title),
     onInstallFigures: () => void host.installFigures(reqToken),
   });
-  host = createReaderHost(content.webview, {
+  host = createReaderHost(content, {
     lookup: (word: string) => byKey.get("dictionary")!.lookup!(word),
     isCurrent: (token: number) => token === reqToken,
     activeKey: () => active.key,
@@ -303,10 +303,6 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
       .child(listCol)
       .child(content.pane);
   } else {
-    // 169 (not 170) + the SplitView's 1px divider = the classic's 170px rail
-    // column, so the list|reader boundary lands at the same x as before —
-    // the divider replaces the rail's border-right, not adds to it.
-    const railPane = sidebar.flexNone().w(169).minW(0);
     const restPane = new Box()
       .grow()
       .minW(0)
@@ -314,13 +310,13 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
       .bindGridTracks(computed(() => (isHome.get() ? [px(0), fr(1)] : [px(240), fr(1)])))
       .child(listCol)
       .child(content.pane);
-    main = new SplitView(railPane, restPane, {
+    // `slotPx` is the classic's 170px rail column, divider included.
+    main = new SplitView(sidebar, restPane, {
       persistKey: "omnia.sidebar.w",
+      slotPx: 170,
       min: 120,
       max: 320,
-    })
-      .grow()
-      .minH(0);
+    });
   }
 
   const statusbar = new StatusBar().flexNone().child(new Label().bindText(status));
@@ -379,8 +375,8 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     const token = ++reqToken;
     const { title, html } = await active.loadEntry(entry);
     if (token !== reqToken) return; // superseded
-    const document = host.prepareEntry(html);
-    content.loadEntry(title, document.html, document.resources);
+    const document = host.prepareEntry(title, html);
+    content.loadEntry(document);
     host.hydrateEntry(token, document);
     recordView({ type: "entry", sectionKey: active.key, entry });
   }

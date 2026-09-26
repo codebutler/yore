@@ -1,7 +1,8 @@
 // Slide body view — the toolkit window for ONE stack window: the authoring
-// toolbar (tool buttons + card ops + play/present), the play bar (shown while
-// a windowed Play run is live), the paint sub-toolbar (shown while the Paint
-// tool is active), the card stage host, and the yore-statusbar (prev/next nav, a
+// toolbar (background toggle + card ops + play/present), the play bar (shown
+// while a windowed Play run is live), the left tool palette (the authoring
+// tools, plus the paint sub-tools, colour and size while Paint is active), the
+// card stage host, and the yore-statusbar (prev/next nav, a
 // clickable card-label that opens the jump menu, a background-layer chip, and
 // the collab share-status chip). The public Slide widget owns the card surface
 // and reports semantic edits to slide-window.ts; file load/save, history,
@@ -18,6 +19,7 @@ import {
   Slider,
   StatusBar,
   ShareStatus,
+  ToolPalette,
   signal,
   computed,
   accentColor,
@@ -28,6 +30,7 @@ import {
   type Window,
   Slide,
 } from "../../sdk/gui/toolkit.ts";
+import { buildSlideDesignView, type SlideDesignView } from "./slide-design-view.ts";
 import { Box } from "../../sdk/gui/toolkit.ts";
 import { TOOLS, PAINT_TOOLS } from "./slide-model.ts";
 
@@ -37,7 +40,6 @@ export interface SlideViewOpts {
   onBgToggle: () => void;
   onNewCard: () => void;
   onNewBg: () => void;
-  onDupCard: () => void;
   onDeleteCard: () => void;
   onPlay: () => void;
   onPresent: () => void;
@@ -54,6 +56,7 @@ export interface SlideViewOpts {
 export interface SlideViewHandle {
   root: Window;
   stageHost: Slide;
+  author: SlideDesignView;
   paintColorHost: ToolbarBox;
   setActiveTool(tool: string): void;
   setActivePaintTool(tool: string): void;
@@ -62,8 +65,16 @@ export interface SlideViewHandle {
   setBgActive(active: boolean): void;
   setCardLabel(text: string): void;
   setLayerChip(text: string): void;
+  /** The proposed stack size while a resize handle drags; null hides it. */
+  setSizeReadout(text: string | null): void;
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
+  /** null hides the read-only / session banner; a string shows it. */
+  setBanner(text: string | null): void;
+  /** Tool palette and card editing commands. A read-only peer's palette stays
+   *  visible, inert, and dimmed. Play, Present, navigation and the background
+   *  view toggle stay available. */
+  setAuthoringEnabled(enabled: boolean): void;
 }
 
 export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
@@ -74,22 +85,81 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   const bgActive = signal(false);
   const cardLabel = signal("Card 1 of 1");
   const layerChip = signal("");
+  const sizeReadout = signal<string | null>(null);
+  const bannerText = signal<string | null>(null);
+  const authoringButtons: ToolButton[] = [];
+  const authoringEnabled = signal(true);
 
-  // ── Authoring toolbar ─────────────────────────────────────────────────────
-  const toolButton = (t: { id: string; glyph: string; label: string }) =>
-    new ToolButton()
-      .icon(t.glyph)
-      .tooltip(t.label)
-      .selected(
-        computed(() => activeTool.get() === t.id),
-        (s) => s.bg(accentColor(0.25)),
-      )
-      .onClick(() => opts.onToolPick(t.id));
+  // Read-only / shared-session banner. Null hides it. Same narration as Text.
+  const banner = new Box()
+    .flexNone()
+    .padX(10)
+    .padY(4)
+    .bg(foregroundColor(0.06))
+    .borderBottom(foregroundColor(0.2))
+    .size(13)
+    .lineHeight(1.3)
+    .bindText(computed(() => bannerText.get() ?? ""))
+    .bindHidden(computed(() => bannerText.get() == null));
+
+  // ── Tool palette (left) + authoring toolbar ─────────────────────────────
+  // The authoring tools and Insert Clipart live in the shared ToolPalette.
+  // Paint's sub-tools are a second selection set in the same palette, shown
+  // only while Paint is the tool, with the brush colour and size under them.
+  const asTool = (t: { id: string; glyph: string; label: string }) => ({
+    id: t.id,
+    icon: t.glyph,
+    label: t.label,
+  });
+  // Parked host for the brush colour: slide-window.ts fills it with the
+  // toolkit `ColorPicker` once the paint tools exist.
+  const paintColorHost = new ToolbarBox().w(28).h(22).tooltip("Color");
+  const paintSize = new Slider({ min: 1, max: 12 })
+    .value(1)
+    .m(0)
+    .w("100%")
+    .tooltip("Size")
+    .onInput((v) => opts.onPaintSize(v));
+  const paintOptions = new Box().flexCol().gap(6).children([paintColorHost, paintSize]);
+  const palette = new ToolPalette({
+    groups: [
+      TOOLS.map(asTool),
+      [
+        {
+          kind: "action",
+          id: "clipart",
+          icon: "images",
+          label: "Insert Clipart",
+          onPress: () => opts.onClipart(),
+        },
+      ],
+      {
+        items: PAINT_TOOLS.map(asTool),
+        value: activePaintTool,
+        onPick: (tool) => opts.onPaintToolPick(tool),
+        visible: paintActive,
+      },
+    ],
+    value: activeTool,
+    onPick: (tool) => opts.onToolPick(tool),
+  })
+    .options(paintOptions, { visible: paintActive })
+    .m(6)
+    .bindVisible(computed(() => !playActive.get()))
+    // A read-only peer keeps the palette in view. Inert takes the tools,
+    // Insert Clipart and paint options out of pointer and focus input, and
+    // the dimming shows why.
+    .bindInert(computed(() => !authoringEnabled.get()))
+    .bindOpacity(computed(() => (authoringEnabled.get() ? 1 : 0.45)));
 
   const actionButton = (glyph: string, tip: string, fn: () => void) =>
     new ToolButton().icon(glyph).tooltip(tip).onClick(fn);
+  const authoringAction = (glyph: string, tip: string, fn: () => void) => {
+    const button = actionButton(glyph, tip, fn);
+    authoringButtons.push(button);
+    return button;
+  };
 
-  const clipartBtn = actionButton("images", "Insert Clipart", () => opts.onClipart());
   const bgToggleBtn = new ToolButton()
     .icon("section-copy")
     .tooltip("Edit Background")
@@ -99,18 +169,15 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   // Visibility is driven via `display` (not `bindHidden`): the `hidden`
   // attribute's UA `display:none` is overridden by these widgets' explicit
   // inline/CSS `display:flex`, so we toggle display directly.
-  const toolbar = new Toolbar()
-    .children(TOOLS.filter((t) => t.id !== "paint").map(toolButton))
-    .child(clipartBtn)
-    .child(toolButton(TOOLS.find((t) => t.id === "paint")!));
-  toolbar.child(new ToolbarSeparator());
-  toolbar.child(bgToggleBtn);
+  const toolbar = new Toolbar().child(bgToggleBtn);
   toolbar.child(new ToolbarSeparator());
   toolbar
-    .child(actionButton("plus", "New Card", () => opts.onNewCard()))
-    .child(actionButton("section-plus", "New Background", () => opts.onNewBg()))
-    .child(actionButton("copy", "Duplicate Card", () => opts.onDupCard()))
-    .child(actionButton("trash", "Delete Card", () => opts.onDeleteCard()));
+    .child(authoringAction("plus", "New Card", () => opts.onNewCard()))
+    .child(authoringAction("section-plus", "New Background", () => opts.onNewBg()))
+    // Duplicate Card is not a toolbar button (gui-apps.md's toolbar rule):
+    // it lives in the card's right-click menu, the titlebar menu's Card
+    // submenu and on Ctrl/⌘+D, like Undo/Redo/History.
+    .child(authoringAction("trash", "Delete Card", () => opts.onDeleteCard()));
   toolbar.child(new ToolbarSeparator());
   toolbar
     .child(actionButton("play", "Play", () => opts.onPlay()))
@@ -139,33 +206,14 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     )
     .bindVisible(playActive);
 
-  // ── Paint sub-toolbar (visible only while the Paint tool is active) ───────
-  const paintToolButton = (t: { id: string; glyph: string; label: string }) =>
-    new ToolButton()
-      .icon(t.glyph)
-      .tooltip(t.label)
-      .selected(
-        computed(() => activePaintTool.get() === t.id),
-        (s) => s.bg(accentColor(0.25)),
-      )
-      .onClick(() => opts.onPaintToolPick(t.id));
-
-  // Color picker is expressed through the ordinary Input widget API.
-  const paintColorHost = new ToolbarBox().w(28).h(22).tooltip("Color");
-  const paintSize = new Slider({ min: 1, max: 12 })
-    .value(1)
-    .w(90)
-    .tooltip("Size")
-    .onInput((v) => opts.onPaintSize(v));
-
-  const paintToolbar = new Toolbar()
-    .children(PAINT_TOOLS.map(paintToolButton))
-    .child(paintColorHost);
-  paintToolbar.child(paintSize);
-  paintToolbar.bindVisible(computed(() => paintActive.get() && !playActive.get()));
-
   // ── Semantic card editor ──────────────────────────────────────────────────
   const stageHost = new Slide().grow().minH(0).flexCol();
+  const author = buildSlideDesignView(playActive);
+  const stage = new Box()
+    .grow()
+    .minH(0)
+    .flexCol()
+    .children([author.root, stageHost.bindVisible(playActive)]);
 
   // ── Statusbar ─────────────────────────────────────────────────────────────
   const prevBtn = new ToolButton()
@@ -195,12 +243,19 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .border(accentColor(0.5))
     .bindText(layerChip)
     .bindHidden(computed(() => layerChip.get() === ""));
+  const readout = new ToolbarBox()
+    .size(12)
+    .mR(6)
+    .color(foregroundColor(0.75))
+    .bindText(computed(() => sizeReadout.get() ?? ""))
+    .bindHidden(computed(() => sizeReadout.get() == null));
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
 
   const statusbar = new StatusBar()
     .items("center")
     .child(prevBtn)
     .child(label)
+    .child(readout)
     .child(chip)
     .child(nextBtn);
   statusbar.child(shareStatus);
@@ -212,10 +267,17 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .fill()
     .bg(windowColor())
     .color(foregroundColor())
-    .children([toolbar, playBar, paintToolbar, stageHost, statusbar]);
+    .children([
+      banner,
+      toolbar,
+      playBar,
+      new Box().flexRow().items("stretch").grow().minH(0).children([palette, stage]),
+      statusbar,
+    ]);
   return {
     root,
     stageHost,
+    author,
     paintColorHost,
     setActiveTool: (tool) => activeTool.set(tool),
     setActivePaintTool: (tool) => activePaintTool.set(tool),
@@ -224,7 +286,13 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     setBgActive: (active) => bgActive.set(active),
     setCardLabel: (text) => cardLabel.set(text),
     setLayerChip: (text) => layerChip.set(text),
+    setSizeReadout: (text) => sizeReadout.set(text),
     setShareStatus: (info) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
+    setBanner: (text) => bannerText.set(text),
+    setAuthoringEnabled: (enabled) => {
+      for (const button of authoringButtons) button.disabled(!enabled);
+      authoringEnabled.set(enabled);
+    },
   };
 }

@@ -70,8 +70,7 @@ const LIBFLUIDSYNTH_URL = new URL(
   "../../vendor/js-synthesizer/libfluidsynth-2.4.6-with-libsndfile.js",
   import.meta.url,
 ).href;
-const JS_SYNTH_URL = new URL("../../vendor/js-synthesizer/js-synthesizer.js", import.meta.url)
-  .href;
+const JS_SYNTH_URL = new URL("../../vendor/js-synthesizer/js-synthesizer.js", import.meta.url).href;
 const JS_SYNTH_WORKLET_URL = new URL(
   "../../vendor/js-synthesizer/js-synthesizer.worklet.js",
   import.meta.url,

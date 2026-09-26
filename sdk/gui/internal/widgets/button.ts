@@ -1,6 +1,6 @@
 // Retained Button widget (#950).
 
-import { effect, type ReadSignal } from "../../reactive.ts";
+import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Icon } from "./icon.ts";
 import { Span } from "./span.ts";
 import { Widget, accentColor, buttonColor, foregroundColor } from "./widget.ts";
@@ -24,7 +24,11 @@ function isButtonRecipe(value: string): value is ButtonRecipe {
   );
 }
 
+/**
+ * A push button: the user clicks it (or presses Enter or Space on it) to act.
+ */
 export class Button extends Widget {
+  /** Makes a button with a label. */
   constructor(labelOrRecipe?: string) {
     const recipe = labelOrRecipe && isButtonRecipe(labelOrRecipe) ? labelOrRecipe : "button";
     super("button", recipe);
@@ -32,18 +36,22 @@ export class Button extends Widget {
     if (labelOrRecipe !== undefined && !isButtonRecipe(labelOrRecipe)) this.text(labelOrRecipe);
   }
 
+  /** Sets what the button does in a form: "button" (nothing more), "submit" or "reset". */
   type(value: "button" | "submit" | "reset"): this {
     return this.control({ buttonType: value });
   }
 
+  /** Follows a signal with whether the button is greyed out. */
   bindDisabled(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.control({ enabled: !value.get() })));
+    return this.own(effect(() => this.disabled(value.get())));
   }
 
+  /** Greys the button out so it cannot be clicked (or, given false, enables it again). */
   disabled(value = true): this {
     return this.control({ enabled: !value });
   }
 
+  /** Whether the button is greyed out. */
   isDisabled(): boolean {
     return this.state.control.enabled === false;
   }
@@ -52,10 +60,12 @@ export class Button extends Widget {
     return this.own(effect(() => this.semantics({ pressed: value.get() })));
   }
 
+  /** Gives the button the tinted face of a secondary action. */
   tint(): this {
     return this.paint({ recipe: "tint-button" });
   }
 
+  /** Gives the button a dialog's button face; `primary` marks the one Enter presses. */
   dialog(opts: { primary?: boolean; mobile?: boolean } = {}): this {
     this.font("inherit")
       .size(15)
@@ -86,6 +96,7 @@ export class Button extends Widget {
     return this;
   }
 
+  /** Puts an icon (and a label, if given) on the button. */
   icon(name: string, label?: string): this {
     this.tint().flexRow().gap(6);
     this.child(new Icon(name));

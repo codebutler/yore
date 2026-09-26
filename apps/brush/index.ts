@@ -11,9 +11,15 @@
 // strokes.ts. Mirrors the document-editor spine (see .claude/rules/gui-apps.md
 // § "Porting a file-backed document editor").
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { getWindowInstance, setWindowInstance } from "../../sdk/system/windows/internal/window-instance.ts";
-import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/internal/window-policy-state.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import {
+  getWindowInstance,
+  setWindowInstance,
+} from "../../sdk/system/windows/internal/window-instance.ts";
+import {
+  setWindowHistory,
+  setWindowRevert,
+} from "../../sdk/system/windows/internal/window-policy-state.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { buildBrushView, type BrushViewHandle, type BrushViewOpts } from "./view.ts";
@@ -30,7 +36,7 @@ import {
   markDocumentEdited,
   restoreDrafts,
   type DocumentCfg,
-} from "../../sdk/system/documents/internal/document-policy.ts";
+} from "../../sdk/system/documents/model.ts";
 
 // Connection descriptor for a joining peer: yorelink/invite.ts's
 // parseJoinParams() result plus the room id derived from its secret.
@@ -363,8 +369,9 @@ export function create(context: AppFactoryContext) {
       flush: async () => {
         await entry.driver?.flushSave();
       },
+      // The shared chrome records the restore as one named step before this
+      // runs (document-window.ts restoreDocumentVersion).
       apply: async () => {
-        entry.driver?.pushUndo();
         await entry.driver?.loadInto();
       },
     });

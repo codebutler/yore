@@ -71,6 +71,14 @@ import {
   adoptElementWhenRooted,
 } from "./dom.ts";
 import type { CompositionSample, InputSample, TextRange, TextSelection } from "./text-input.ts";
+import type { ThemeColor } from "./renderer/types.ts";
+import { cssColor } from "./renderer/css-color.ts";
+
+/** `foreColor` only takes a literal colour, so a theme colour goes in as this
+ *  one and is rewritten before anyone sees the edit (see `textColor`). */
+const THEME_COLOR_SENTINEL = "#fe01fd";
+
+const LIVE_COLOR = /var\(|light-dark\(/;
 
 export type { TextRange, TextSelection, InputSample, CompositionSample };
 
@@ -160,6 +168,24 @@ export interface HtmlNode {
   readonly children: readonly HtmlNode[];
   readonly attrs: Readonly<Record<string, string>>;
   readonly outerHTML: string;
+}
+
+/** A context-menu request over the editor, flattened. The caret has already
+ *  been moved to the pressed place when that fell outside the selection. */
+export interface ContextMenuSample {
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly modifiers: {
+    readonly shift: boolean;
+    readonly alt: boolean;
+    readonly ctrl: boolean;
+    readonly meta: boolean;
+  };
+  readonly selection: TextSelection | null;
+  readonly selectedText: string;
+  readonly link: LinkInfo | null;
+  readonly embed: EmbedInfo | null;
+  readonly editable: boolean;
 }
 
 export interface RichTextOpts {
@@ -256,7 +282,15 @@ function asDomNode(n: OffsetNode): Node {
 
 export class RichTextSurface {
   private readonly editor: HTMLElement;
-  private readonly root: SelectionRoot;
+  // Resolved on every read, never cached: the renderer builds the surface
+  // before its host is rooted in the window's shadow root, so the root at
+  // construction is the document — and a document selection is retargeted to
+  // the shadow host once the browser itself moves it (a click, a drag,
+  // execCommand), which made `selection()` read null.
+  private get root(): SelectionRoot {
+    const rootNode = this.editor.getRootNode();
+    return rootNode instanceof ShadowRoot ? rootNode : document;
+  }
   private readonly policy: HtmlPolicy;
   private readonly rules: readonly EmbedRule[];
   private readonly embedSelector: string;
@@ -301,8 +335,6 @@ export class RichTextSurface {
     hostNode.appendChild(editor);
     this.editor = editor;
 
-    const rootNode = hostNode.getRootNode();
-    this.root = rootNode instanceof ShadowRoot ? rootNode : document;
     if (!adoptMicroSheet(host, opts.contentCss))
       this.disposers.push(adoptElementWhenRooted(host, opts.contentCss));
 
@@ -432,6 +464,24 @@ export class RichTextSurface {
     return clone.innerHTML;
   }
 
+  /** The markup for a file that leaves the desktop (HTML export): every
+   *  theme colour — a `var()` or `light-dark()` in an inline `color` — is
+   *  written as the colour it paints now, since nothing outside can resolve
+   *  it. The live content keeps the token. */
+  getStandaloneHtml(): string {
+    const live = [...this.editor.querySelectorAll<HTMLElement>("[style]")].filter((el) =>
+      LIVE_COLOR.test(el.style.color),
+    );
+    if (!live.length) return this.getHtml();
+    const saved = live.map((el) => el.style.color);
+    try {
+      for (const el of live) el.style.color = getComputedStyle(el).color;
+      return this.getHtml();
+    } finally {
+      live.forEach((el, index) => (el.style.color = saved[index]));
+    }
+  }
+
   /** Replace the content. Sanitizes with `policy` (or the surface's default),
    *  and re-mints every embed identity. */
   setHtml(html: string, policy?: HtmlPolicy): void {
@@ -517,6 +567,36 @@ export class RichTextSurface {
     document.execCommand(cmd, false, value);
   }
 
+  /** Colour the selection. A fixed colour is plain `foreColor`. A theme
+   *  colour or a light/dark pair is stored as an inline `color` that stays a
+   *  `var()` / `light-dark()`, so the text follows the accent and mode: the
+   *  command runs with a sentinel literal, and a capture listener rewrites it
+   *  before the editor's own `input` listeners run — the undo snapshot, save
+   *  and collab payload all see the final markup. */
+  textColor(color: ThemeColor): void {
+    if ("rgb" in color && color.opacity >= 1) {
+      const hex = color.rgb.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("");
+      this.format("foreColor", `#${hex}`);
+      return;
+    }
+    const css = cssColor(color);
+    const rewrite = () => {
+      for (const font of this.editor.querySelectorAll<HTMLElement>(
+        `font[color="${THEME_COLOR_SENTINEL}"]`,
+      )) {
+        font.removeAttribute("color");
+        font.style.color = css;
+      }
+    };
+    this.editor.addEventListener("input", rewrite, { capture: true });
+    try {
+      this.format("foreColor", THEME_COLOR_SENTINEL);
+    } finally {
+      this.editor.removeEventListener("input", rewrite, { capture: true });
+      rewrite();
+    }
+  }
+
   formatState(cmds: readonly string[]): { active: Set<string>; block: string } {
     const active = new Set<string>();
     for (const cmd of cmds) {
@@ -565,6 +645,28 @@ export class RichTextSurface {
     range.deleteContents();
     range.insertNode(frag);
     range.collapse(false);
+    this.applyRange(range);
+  }
+
+  /** Paste-shaped plain-text insert over `at`: each line break becomes a
+   *  `<br>` (a bare `\n` in a text node would render as a space), and the
+   *  caret lands after the text. Like `insertHtml`, it fires no `input`. */
+  pasteText(text: string, at: TextRange): void {
+    const frag = document.createDocumentFragment();
+    text
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .forEach((line, i) => {
+        if (i > 0) frag.appendChild(document.createElement("br"));
+        if (line) frag.appendChild(document.createTextNode(line));
+      });
+    const last = frag.lastChild;
+    const range = this.rangeFor(this.map(), at);
+    if (!range || !last) return;
+    range.deleteContents();
+    range.insertNode(frag);
+    range.setStartAfter(last);
+    range.collapse(true);
     this.applyRange(range);
   }
 
@@ -972,6 +1074,75 @@ export class RichTextSurface {
       if (fn(href)) {
         evt.preventDefault();
         evt.stopImmediatePropagation();
+      }
+    });
+  }
+
+  /** The flat offset of the caret position under a client point, or null
+   *  when the point is not over the editor's text. Shadow roots between the
+   *  document and the editor are passed along so the hit test can see in. */
+  private offsetAtPoint(x: number, y: number): number | null {
+    const shadowRoots: ShadowRoot[] = [];
+    for (let root = this.editor.getRootNode(); root instanceof ShadowRoot; ) {
+      shadowRoots.push(root);
+      root = root.host.getRootNode();
+    }
+    const doc = this.editor.ownerDocument;
+    let node: Node | null = null;
+    let offset = 0;
+    const position = doc.caretPositionFromPoint?.(x, y, { shadowRoots });
+    if (position) {
+      node = position.offsetNode;
+      offset = position.offset;
+    } else {
+      const range = doc.caretRangeFromPoint?.(x, y);
+      if (range) {
+        node = range.startContainer;
+        offset = range.startOffset;
+      }
+    }
+    if (!node || !this.editor.contains(node)) return null;
+    return this.map().offsetOf(asOffsetNode(node), offset);
+  }
+
+  /** A context-menu request (right-click or the menu key) inside the editor.
+   *  A press outside the current selection first moves the caret there, so the
+   *  menu acts on what was clicked (as CodeEditor does). `true` means the
+   *  program showed its own menu: the browser's is suppressed. */
+  onContextMenu(fn: (sample: ContextMenuSample) => boolean): Dispose {
+    return this.listen(this.editor, "contextmenu", (evt) => {
+      const e = evt as MouseEvent;
+      const target = e.target instanceof Element ? e.target : null;
+      const embedEl = this.embedSelector ? target?.closest(this.embedSelector) : null;
+      // A keyboard-invoked menu reports (0, 0) or the focus point; only a
+      // pointer press moves the caret.
+      const fromPointer = e.button === 2 || e.detail > 0 || e.clientX !== 0 || e.clientY !== 0;
+      if (fromPointer && !embedEl) {
+        const at = this.offsetAtPoint(e.clientX, e.clientY);
+        const current = this.selection();
+        const inside =
+          current != null &&
+          current.from !== current.to &&
+          at != null &&
+          at >= Math.min(current.from, current.to) &&
+          at <= Math.max(current.from, current.to);
+        if (at != null && !inside) this.select({ from: at, to: at });
+      }
+      const selection = this.selection();
+      const caret = selection ? Math.min(selection.from, selection.to) : null;
+      const handled = fn({
+        clientX: e.clientX,
+        clientY: e.clientY,
+        modifiers: { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey, meta: e.metaKey },
+        selection,
+        selectedText: this.selectedText(),
+        link: caret == null ? null : this.linkAt(caret),
+        embed: embedEl ? this.infoFor(embedEl, this.offsetOfEmbed(embedEl)) : null,
+        editable: this.editor.getAttribute("contenteditable") === "true",
+      });
+      if (handled) {
+        e.preventDefault();
+        e.stopPropagation();
       }
     });
   }

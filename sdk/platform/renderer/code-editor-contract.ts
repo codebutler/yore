@@ -2,12 +2,238 @@
 // Documents, languages, selections, and editing operations cross this seam;
 // CodeMirror views, extensions, DOM nodes, CSS, and browser events do not.
 
-export type CodeEditorLanguage = "markdown" | "html" | "wren" | null;
+export type CodeEditorLanguage = "markdown" | "html" | "wren" | "json" | null;
 export type CodeEditorCollaborationId = string & {
   readonly __codeEditorCollaborationId: unique symbol;
 };
 
+/** One named step of the editor's undo history (the History panel). */
+export interface CodeEditorHistoryStep {
+  readonly id: number;
+  readonly label: string;
+}
+
+export interface CodeEditorHistory {
+  /** Applied events, oldest first. */
+  readonly undo: readonly CodeEditorHistoryStep[];
+  /** Undone events, the next redo first. */
+  readonly redo: readonly CodeEditorHistoryStep[];
+}
+
 export interface CodeEditorSelection {
+  readonly line: number;
+  readonly col: number;
+}
+
+/** The main selection's extent, 1-based, `from` before `to` whichever way
+ *  it was made; equal when nothing is selected (the caret). */
+export interface CodeEditorSelectionRange {
+  readonly from: CodeEditorSelection;
+  readonly to: CodeEditorSelection;
+}
+
+/** One completable member of a symbol — what an editor offers after
+ *  `<Symbol>.`. Pure data: the renderer never asks the app to compute a
+ *  completion list, so no parsing or app knowledge crosses this seam. */
+export interface CodeEditorCompletionMember {
+  readonly name: string;
+  readonly kind: "property" | "method" | "event";
+  readonly detail?: string;
+  /** Documentation shown beside the list while this row is highlighted. */
+  readonly info?: string;
+  /** The scope `types` entry whose members follow `<chain>.<name>.` —
+   *  `Forms.Card.` offers Card's members. None: the chain stops here. */
+  readonly type?: string;
+}
+
+/** A top-level completable name — what an editor offers on a bare word. */
+export interface CodeEditorCompletionSymbol {
+  readonly name: string;
+  readonly kind: "object" | "class" | "function";
+  readonly detail?: string;
+  /** Documentation shown beside the list while this row is highlighted. */
+  readonly info?: string;
+  readonly members: readonly CodeEditorCompletionMember[];
+  /** A `types` entry whose members `<name>.` offers instead of `members`. */
+  readonly type?: string;
+  /** Only visible on these 1-based lines (a local, a parameter, `this` in
+   *  one class). A scoped symbol shadows an unscoped one of its name. */
+  readonly lines?: { readonly from: number; readonly to: number };
+  /** Edits made with the name when it is accepted, in the document as the
+   *  scope was computed (a class's `import` line). They must not overlap
+   *  the word being completed. */
+  readonly additionalEdits?: readonly CodeEditorTextEdit[];
+}
+
+/** Members shared by every name of one class, so a scope names them once. */
+export interface CodeEditorCompletionType {
+  readonly name: string;
+  readonly members: readonly CodeEditorCompletionMember[];
+  /** The `types` entry a subscript gives (`list[0].` offers a
+   *  `List<Control>`'s Control members). None: a subscript stops the chain. */
+  readonly element?: string;
+}
+
+export interface CodeEditorCompletionScope {
+  readonly symbols: readonly CodeEditorCompletionSymbol[];
+  readonly types?: readonly CodeEditorCompletionType[];
+}
+
+/** A marker in the gutter plus a squiggle under a span of one line, its
+ *  message shown when the pointer rests on either. `line` is 1-BASED (Wren's
+ *  convention, and every compiler's); `col`/`endCol` (1-based, end exclusive)
+ *  narrow the squiggle to a span of it — absent, it underlines the line's
+ *  text. The renderer converts to character offsets and CLAMPS to the live
+ *  document, so a diagnostic left over from a run against longer source can
+ *  never address past the end. */
+export interface CodeEditorDiagnostic {
+  readonly line: number;
+  readonly col?: number;
+  readonly endCol?: number;
+  readonly message: string;
+  readonly severity: "error" | "warning" | "info";
+}
+
+/** A value shown beside an expression the pointer rests on (a debugger's
+ *  data tip). `line`/`col` are the 1-based start of the expression the
+ *  editor reported in its hover; a tip for any other place is not shown. */
+export interface CodeEditorDataTip {
+  readonly line: number;
+  readonly col: number;
+  readonly text: string;
+  /** A second paragraph under `text` (documentation under a signature). */
+  readonly detail?: string;
+  /** A link at the foot of the tip, by its label ("Open in Help"). A click
+   *  reports a data-tip-link event; the app knows which tip it showed. */
+  readonly link?: string;
+}
+
+/** One parameter of a signature: where it is written in the label
+ *  (`[start, end)` string offsets), so the one being typed can be marked. */
+export interface CodeEditorSignatureParameter {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** One way to call something: `every(ms: num, fn: Fn) → TimerHandle`. */
+export interface CodeEditorSignature {
+  readonly label: string;
+  readonly parameters: readonly CodeEditorSignatureParameter[];
+  /** A paragraph under the list while this signature is the active one. */
+  readonly documentation?: string;
+}
+
+/** Signature help: the ways to call what the caret is inside (every
+ *  overload), which one the arguments written so far match, and the
+ *  parameter being typed. The app decides all three; the renderer only
+ *  draws them, in a popup that hangs from `line`/`col` (1-based — the
+ *  call's opening parenthesis) and, like completion's list, stays inside
+ *  the editor's box. */
+export interface CodeEditorSignatureHelp {
+  readonly line: number;
+  readonly col: number;
+  readonly signatures: readonly CodeEditorSignature[];
+  readonly active: number;
+  /** In the active signature; -1 when the argument is past its last. */
+  readonly activeParameter: number;
+}
+
+/** One occurrence of the symbol under the caret (document highlight):
+ *  1-based line and columns, the end exclusive. A `declaration` is drawn
+ *  differently from a use; a `write` is an assignment. */
+export interface CodeEditorHighlight {
+  readonly line: number;
+  readonly col: number;
+  readonly endCol: number;
+  readonly kind: "declaration" | "write" | "read";
+}
+
+/** What a classified name is (semantic colouring). */
+export type CodeEditorSemanticType =
+  | "class"
+  | "method"
+  | "property"
+  | "field"
+  | "parameter"
+  | "variable"
+  | "object"
+  | "module";
+
+/** How a classified name is drawn beyond its type: its declaration, the
+ *  class side, the library's, the host's (a generated binding, a `foreign`
+ *  member), imported, deprecated. */
+export type CodeEditorSemanticModifier =
+  | "declaration"
+  | "static"
+  | "library"
+  | "binding"
+  | "imported"
+  | "deprecated";
+
+/** One classified name: 1-based line and columns, the end exclusive. The
+ *  renderer draws it over the syntax colouring; the app decides what it is. */
+export interface CodeEditorSemanticToken {
+  readonly line: number;
+  readonly col: number;
+  readonly endCol: number;
+  readonly type: CodeEditorSemanticType;
+  readonly modifiers: readonly CodeEditorSemanticModifier[];
+}
+
+/** A label drawn in the text that is not part of it, at a 1-based place:
+ *  a parameter's name before an argument (`parameter`, `path:`), a
+ *  variable's class after its name (`type`, `: Date`). It never becomes
+ *  text: copying, the caret and the document skip it. */
+export interface CodeEditorInlayHint {
+  readonly line: number;
+  readonly col: number;
+  readonly kind: "parameter" | "type";
+  readonly label: string;
+}
+
+/** A replacement of one span of the document, 1-BASED lines and columns
+ *  (the end is exclusive). A rename's edits are a list of these. */
+export interface CodeEditorTextEdit {
+  readonly line: number;
+  readonly col: number;
+  readonly endLine: number;
+  readonly endCol: number;
+  readonly text: string;
+}
+
+/** A document with `edits` applied (spans of the ORIGINAL text; they must
+ *  not overlap). Pure: the unmounted editor's state and tests use it. */
+export function applyCodeEditorEdits(
+  document: string,
+  edits: readonly CodeEditorTextEdit[],
+): string {
+  const starts = [0];
+  for (let i = 0; i < document.length; i++) if (document.charCodeAt(i) === 10) starts.push(i + 1);
+  const offset = (line: number, col: number) => {
+    const at = starts[Math.max(0, Math.min(line, starts.length) - 1)] ?? 0;
+    return Math.min(document.length, at + Math.max(0, col - 1));
+  };
+  const spans = edits
+    .map((e) => ({ from: offset(e.line, e.col), to: offset(e.endLine, e.endCol), text: e.text }))
+    .sort((a, b) => b.from - a.from);
+  let out = document;
+  for (const s of spans) out = out.slice(0, s.from) + s.text + out.slice(s.to);
+  return out;
+}
+
+/** A foldable region: `from` is the line that stays visible (a member's
+ *  header), `to` its last line, both 1-BASED. A last line that ends in a
+ *  closing bracket keeps that bracket visible (`foo() {…}`). */
+export interface CodeEditorFoldRange {
+  readonly from: number;
+  readonly to: number;
+}
+
+/** The expression under the pointer: a name or a dotted chain of names up to
+ *  the word the pointer is on (`text1.text`, `this.count`, `_total`), with
+ *  the 1-based line and column it starts at. */
+export interface CodeEditorHover {
+  readonly expression: string;
   readonly line: number;
   readonly col: number;
 }
@@ -16,12 +242,79 @@ export interface CodeEditorState {
   readonly document: string;
   readonly language: CodeEditorLanguage;
   readonly readOnly: boolean;
+  /** Show the line-number gutter. Off by default: prose editors (Text, Weave's
+   * Markdown pages) read better without it; code editors opt in. */
+  readonly lineNumbers: boolean;
+  /** Soft-wrap long lines at the editor's width. Off by default: a code
+   *  editor scrolls long lines horizontally, as every IDE does; an editor
+   *  that shows prose (Text's Word Wrap) opts in. */
+  readonly wrap: boolean;
+  /** Completion vocabulary, or null for no completion at all. */
+  readonly completions: CodeEditorCompletionScope | null;
+  /** Current markers. Empty (the default) shows no lint gutter at all, so an
+   *  editor that never diagnoses is pixel-identical to one without them. */
+  readonly diagnostics: readonly CodeEditorDiagnostic[];
+  /** 1-based lines that get a thin rule drawn above them (procedure
+   *  separators). Clamped to the live document like diagnostics; empty (the
+   *  default) draws nothing. */
+  readonly separators: readonly number[];
+  /** 1-based lines carrying a breakpoint, or null for no breakpoint gutter at
+   *  all (the default: an editor that never debugs stays pixel-identical).
+   *  An empty list shows the gutter with no marks, so lines can be clicked. */
+  readonly breakpoints: readonly number[] | null;
+  /** 1-based line where a stopped program will resume, highlighted in the
+   *  text and marked in the breakpoint gutter; null when none. Clamped to the
+   *  live document like diagnostics. */
+  readonly executionLine: number | null;
+  /** Report the expression the pointer rests on (hover events), so an app
+   *  can answer with a data tip. Off by default. */
+  readonly dataTips: boolean;
+  /** The tip to show for the last reported hover, or null for none. */
+  readonly dataTip: CodeEditorDataTip | null;
+  /** Regions that can be folded, or null for no fold gutter at all (the
+   *  default: an editor that never folds stays pixel-identical). Clamped to
+   *  the live document; a range of one line folds nothing. */
+  readonly foldRanges: readonly CodeEditorFoldRange[] | null;
+  /** The signature popup, or null (the default: none). */
+  readonly signatureHelp: CodeEditorSignatureHelp | null;
+  /** Marked occurrences of the symbol under the caret. Empty (the default)
+   *  draws nothing. Marks follow the text until the next list replaces
+   *  them; offsets clamp to the live document. */
+  readonly highlights: readonly CodeEditorHighlight[];
+  /** Classified names, drawn over the syntax colouring. Empty (the
+   *  default) draws nothing, so an editor without a language service stays
+   *  pixel-identical. Like highlights, they follow edits until the next
+   *  list replaces them; offsets clamp to the live document. */
+  readonly semanticTokens: readonly CodeEditorSemanticToken[];
+  /** Inlay hints. Empty (the default) draws nothing; they follow edits
+   *  until the next list replaces them. */
+  readonly inlayHints: readonly CodeEditorInlayHint[];
+  /** 1-based lines with a lightbulb (code actions are offered there), or
+   *  null for no lightbulb gutter at all (the default: an editor without
+   *  code actions stays pixel-identical). An empty list keeps the gutter
+   *  with no marks, so the text does not shift as lightbulbs come and go. */
+  readonly codeActions: readonly number[] | null;
+  /** A command line (a REPL prompt): Enter reports a submit instead of
+   *  breaking the line (Shift+Enter breaks it), and Up on the first line or
+   *  Down on the last reports a history step instead of moving the caret.
+   *  An open completion list keeps Enter and the arrows. Off by default. */
+  readonly commandLine: boolean;
+  /** Text shown while the document is empty, or null (the default). */
+  readonly placeholder: string | null;
   readonly collaboration: CodeEditorCollaborationId | null;
 }
 
 export type CodeEditorAction =
   | { readonly type: "read-document" }
   | { readonly type: "read-selection" }
+  /** The main selection's extent (`range` result). */
+  | { readonly type: "read-selection-range" }
+  /** The selected text when it is on one line, else the expression at the
+   *  caret (as a hover reports one); "" when there is none. */
+  | { readonly type: "read-expression" }
+  /** Where the caret is drawn, in the page's client coordinates (what a
+   *  right-click reports), or null while it is not laid out. */
+  | { readonly type: "read-caret-bounds" }
   | { readonly type: "set-document"; readonly document: string }
   | { readonly type: "insert-at-cursor"; readonly text: string }
   | {
@@ -31,13 +324,55 @@ export type CodeEditorAction =
     }
   | { readonly type: "append-line"; readonly text: string }
   | { readonly type: "replace-all"; readonly text: string }
+  /** Replace spans of the document in ONE transaction — one undo step
+   *  (named `label` in the history), counted as the user's edit. The caret,
+   *  bookmarks, folds and breakpoints follow the text, as with typing. */
+  | {
+      readonly type: "apply-edits";
+      readonly edits: readonly CodeEditorTextEdit[];
+      readonly label: string | null;
+    }
   | { readonly type: "can-undo" }
+  /** The undo history's step names, applied and undone (History panel). */
+  | { readonly type: "read-history" }
+  /** Name the history step of the next document change. */
+  | { readonly type: "label-next-edit"; readonly label: string }
   | { readonly type: "can-redo" }
   | { readonly type: "undo" }
   | { readonly type: "redo" }
-  | { readonly type: "focus" };
+  | { readonly type: "focus" }
+  /** Put the caret at a 1-based line/column (clamped) and scroll it into
+   *  view. Applied once the editor exists if it has not mounted yet. */
+  | { readonly type: "set-selection"; readonly line: number; readonly col: number }
+  /** Bookmarks live with the editor's text and follow its edits; replacing
+   *  the whole document clears them. */
+  | { readonly type: "toggle-bookmark" }
+  | { readonly type: "next-bookmark" }
+  | { readonly type: "previous-bookmark" }
+  | { readonly type: "clear-bookmarks" }
+  | { readonly type: "count-bookmarks" }
+  /** Fold every innermost foldable range, or unfold everything. */
+  | { readonly type: "fold-all" }
+  | { readonly type: "unfold-all" }
+  /** Close the completion list; true when one was open. */
+  | { readonly type: "close-completion" }
+  | { readonly type: "open-search" }
+  | { readonly type: "find-next" }
+  | { readonly type: "find-previous" };
 
 export type CodeEditorResult =
   | { readonly type: "string"; readonly value: string }
   | { readonly type: "boolean"; readonly value: boolean }
-  | { readonly type: "selection"; readonly value: CodeEditorSelection };
+  | { readonly type: "number"; readonly value: number }
+  | { readonly type: "selection"; readonly value: CodeEditorSelection }
+  | { readonly type: "range"; readonly value: CodeEditorSelectionRange }
+  | { readonly type: "history"; readonly value: CodeEditorHistory }
+  | { readonly type: "bounds"; readonly value: CodeEditorBounds | null };
+
+/** A box in the page's client coordinates. */
+export interface CodeEditorBounds {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}

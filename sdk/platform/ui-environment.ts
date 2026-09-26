@@ -35,6 +35,8 @@ export interface UiEnvironmentServices {
     ready(families: readonly NonNullable<TypographyState["family"]>[]): Promise<void>;
   };
   readonly keyboard: KeyboardRegistrationPort;
+  /** Opens a link selected from styled content. */
+  readonly links: { open(href: string): void };
 }
 
 /** Host-owned services and root mounting. Native targets stay in the mount closure. */

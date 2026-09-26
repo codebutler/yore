@@ -15,7 +15,10 @@
 // accept→handshake→mount→drop→unmount lifecycle runs headless under
 // `bun test` with a fake device looped to the vendored ninep server.
 
-import { createNinePClient, createGuest9pFs } from "../../../system/files/internal/backends/guest-9p.ts";
+import {
+  createNinePClient,
+  createGuest9pFs,
+} from "../../../system/files/internal/backends/guest-9p.ts";
 
 // The well-known vsock port the guest's ninepd dials (CTL_PORT is 1024; this
 // is the next system port up). Guest side pins the same number.

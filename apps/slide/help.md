@@ -14,6 +14,31 @@ show.
   starts a fresh background.
 - The paint toolbar (pencil, brush, eraser, line, rectangle, ellipse, fill,
   color, size) draws directly onto the card.
+- Double-click a button to edit it. With **Link to: Run script…** its Wren
+  script editor has the same code help as Scribe and Wrench: hover a name,
+  `F12` to its definition, `Shift+F12` for its references, `F2` to rename,
+  signature help when you type `(` or `,` (`Escape` closes the help, not the
+  dialog), and the caret's name highlighted wherever else it is used.
+  Problems are squiggled as you type (`Slide.nxt()`, with **Did you mean**
+  `next`; a call with the wrong number of arguments) and counted under the
+  editor; `Alt+F8` goes to the next one. With the completion list open,
+  `Escape` closes the list, not the dialog.
+
+## Stack size
+
+- Every card in a stack shares one size (640 × 400 for a new stack). The card
+  sits on a sunken, scrollable backdrop; a card bigger than the window
+  scrolls.
+- Move the pointer near the card's right edge, bottom edge or bottom-right
+  corner to show its resize handles, then drag one to resize the whole stack.
+  A dashed outline shows the new size, and the status bar reads it out while
+  you drag. Sizes snap to 10 pixels, from 160 × 120 up to 1920 × 1200.
+- A resize is one Undo step. Objects keep their positions: anything that ends
+  up past the new edge is clipped, and comes back if the card grows again.
+  Paint past the edge comes back too, until you next paint on that card —
+  a stroke saves the paint at the card's current size.
+- Play and Present use the new size. In a shared session only the host can
+  resize.
 
 ## Playing
 

@@ -10,7 +10,8 @@ import { DesktopInputRouter } from "./desktop-input-router.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 
 const kit = await init({
-  locateFile: (name) => fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 
 function key(kind: "down" | "up") {

@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import { APP_TABLE } from "../../shell/app-table.ts";
 import { expect, test } from "bun:test";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -69,7 +71,7 @@ async function runChild(
 }
 
 test("full catalog Brush draws through the CPU router and reopens one SQLite inode in a fresh process", async () => {
-  const rootDirectory = await mkdtemp("/private/tmp/yore-native-brush-cpu-");
+  const rootDirectory = await mkdtemp(resolve(tmpdir(), "yore-native-brush-cpu-"));
   const drawn = await runChild("draw", rootDirectory);
   const reopened = await runChild("reopen", rootDirectory);
   const evidence = {
@@ -84,8 +86,8 @@ test("full catalog Brush draws through the CPU router and reopens one SQLite ino
   );
 
   expect(drawn.pid).not.toBe(reopened.pid);
-  expect(drawn.catalogApps).toBe(92);
-  expect(reopened.catalogApps).toBe(92);
+  expect(drawn.catalogApps).toBe(Object.keys(APP_TABLE).length);
+  expect(reopened.catalogApps).toBe(Object.keys(APP_TABLE).length);
   expect(drawn.canvasProfile).toBe("skia");
   expect(reopened.canvasProfile).toBe("skia");
   expect(drawn.pointerClassification).toBe("synthetic-router");

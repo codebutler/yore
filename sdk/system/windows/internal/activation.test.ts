@@ -159,6 +159,23 @@ describe("DesktopWindowSystem", () => {
     b.environment.dispose();
   });
 
+  test("an independently stacked owner remains below its owned window", () => {
+    const system = new DesktopWindowSystem(new ManualUiScheduler(), callbacks().value);
+    const owner = fakeWindow({ app: "guest", group: "guest", independentStack: true });
+    const dialog = fakeWindow({ app: "guest", group: "guest", independentStack: true });
+    system.register(owner.window);
+    system.register(dialog.window);
+    system.setOwner(dialog.window, owner.window);
+    try {
+      system.bringToFront(dialog.window);
+      system.bringToFront(owner.window);
+      expect(owner.zIndex()).toBeLessThan(dialog.zIndex()!);
+      expect(owner.state().active).toBe(true);
+    } finally {
+      system.dispose();
+    }
+  });
+
   test("group activation raises an owner below the group and selects only its lead", () => {
     const scheduler = new ManualUiScheduler();
     const events = callbacks();

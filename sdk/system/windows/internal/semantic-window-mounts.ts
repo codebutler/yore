@@ -11,7 +11,7 @@ import {
 } from "./window-policy-state.ts";
 import { WindowMountCache } from "./window-mount-cache.ts";
 import type { WindowManifest } from "./window-mount-contract.ts";
-import type { DocumentCfg } from "../../documents/internal/document-policy.ts";
+import type { DocumentCfg } from "../../documents/model.ts";
 
 export interface DesktopRootHost {
   /** The sole host responsibility: realize one semantic root. Browser
@@ -32,6 +32,8 @@ export interface NormalWindowPresentationRequest {
   readonly title: string;
   readonly width: number | null;
   readonly height: number | null;
+  readonly contentWidth: number | null;
+  readonly contentHeight: number | null;
   readonly noResize: boolean;
   readonly exactInitialSize: boolean;
   readonly aspectBody: boolean;
@@ -60,7 +62,11 @@ export interface DesktopWindowComposition {
 }
 
 export interface SemanticWindowMounts {
-  mountWindow(manifest: WindowManifest, processScope: AppProcessScope | null): Promise<Window>;
+  mountWindow(
+    manifest: WindowManifest,
+    processScope: AppProcessScope | null,
+    existingWindow?: Window,
+  ): Promise<Window>;
   get(appId: string, instanceKey?: string | number | null): Window | null;
   clear(appId: string, instanceKey?: string | number | null): void;
   values(appId?: string): Window[];
@@ -91,7 +97,10 @@ export function environmentDesktopWindowComposition(
     }),
     presentation: Object.freeze({
       mobile: false,
-      completeWindowMount: () => {},
+      completeWindowMount: (appWindow: Window, request: NormalWindowPresentationRequest) => {
+        if (request.contentWidth !== null && request.contentHeight !== null)
+          appWindow.setBodySize(request.contentWidth, request.contentHeight);
+      },
       isWindowMounted: (appWindow: Window) => appWindow.lifecycle === "mounted",
     }),
     ...(documents ? { documents } : {}),
@@ -113,6 +122,8 @@ function presentationRequest(manifest: WindowManifest): NormalWindowPresentation
     title: manifest.title,
     width: manifest.width ?? null,
     height: manifest.height ?? null,
+    contentWidth: manifest.contentWidth ?? null,
+    contentHeight: manifest.contentHeight ?? null,
     noResize: manifest.noResize === true,
     exactInitialSize: manifest.exactInitialSize === true,
     aspectBody: !!manifest.aspectBody,
@@ -159,6 +170,9 @@ const MANIFEST_KEYS = new Set<keyof WindowManifest>([
   "exactInitialSize",
   "minWidth",
   "minHeight",
+  "contentWidth",
+  "contentHeight",
+  "titleMenu",
   "width",
   "height",
   "center",
@@ -219,6 +233,7 @@ export function createSemanticWindowMounts(
   const mountWindow = async (
     manifest: WindowManifest,
     processScope: AppProcessScope | null,
+    existingWindow?: Window,
   ): Promise<Window> => {
     if (disposed) throw new Error("Semantic window mounts have been disposed");
     if (!manifest.app) throw new Error("Window app identity is required");
@@ -237,51 +252,56 @@ export function createSemanticWindowMounts(
         existing.dispose();
       }
     }
-    const create = () => createWindow(manifest, processScope);
+    if (existingWindow && key) throw new Error("An existing window cannot use a mount cache key");
+    const create = () => createWindow(manifest, processScope, existingWindow);
     return key ? cache.mount(key, create) : cache.run(create);
   };
 
   const createWindow = async (
     manifest: WindowManifest,
     processScope: AppProcessScope | null,
+    existingWindow?: Window,
   ): Promise<Window> => {
-    const appWindow = new Window({
-      frame: {
-        name: manifest.title,
-        label: manifest.label,
-        labelSuffix: manifest.labelSuffix,
-        group: manifest.group,
-        groupLead: manifest.groupLead,
-        independentClose: manifest.independentClose,
-        mobileClusterSeparator: manifest.mobileClusterSeparator,
-        minId: manifest.minId,
-        dockTo: manifest.dockTo,
-        dockSide: manifest.dockSide,
-        dockAlign: manifest.dockAlign,
-        dockFitHeight: manifest.dockFitHeight,
-        dockFitWidth: manifest.dockFitWidth,
-        noResize: manifest.noResize,
-        resizeY: manifest.resizeY,
-        noClose: manifest.noClose,
-        noMinimize: manifest.noMinimize,
-        noMaximize: manifest.noMaximize,
-        noCollapse: manifest.noCollapse,
-        noTitlebar: manifest.noTitlebar,
-        dragAnywhere: manifest.dragAnywhere,
-        noActivate: manifest.noActivate,
-        noTaskButton: manifest.noTaskButton,
-        utility: manifest.utility,
-        compact: manifest.compact,
-        paper: manifest.paper,
-        sticky: manifest.sticky,
-        alwaysOnTop: manifest.alwaysOnTop,
-        minWidth: manifest.minWidth,
-        minHeight: manifest.minHeight,
-        aspectBody: manifest.aspectBody,
-        mobile: composition.presentation.mobile,
-        minimized: manifest.minimized,
-      },
-    });
+    const appWindow =
+      existingWindow ??
+      new Window({
+        frame: {
+          name: manifest.title,
+          label: manifest.label,
+          labelSuffix: manifest.labelSuffix,
+          group: manifest.group,
+          groupLead: manifest.groupLead,
+          independentClose: manifest.independentClose,
+          mobileClusterSeparator: manifest.mobileClusterSeparator,
+          minId: manifest.minId,
+          dockTo: manifest.dockTo,
+          dockSide: manifest.dockSide,
+          dockAlign: manifest.dockAlign,
+          dockFitHeight: manifest.dockFitHeight,
+          dockFitWidth: manifest.dockFitWidth,
+          noResize: manifest.noResize,
+          resizeY: manifest.resizeY,
+          noClose: manifest.noClose,
+          noMinimize: manifest.noMinimize,
+          noMaximize: manifest.noMaximize,
+          noCollapse: manifest.noCollapse,
+          noTitlebar: manifest.noTitlebar,
+          dragAnywhere: manifest.dragAnywhere,
+          noActivate: manifest.noActivate,
+          noTaskButton: manifest.noTaskButton,
+          utility: manifest.utility,
+          compact: manifest.compact,
+          paper: manifest.paper,
+          sticky: manifest.sticky,
+          alwaysOnTop: manifest.alwaysOnTop,
+          minWidth: manifest.minWidth,
+          minHeight: manifest.minHeight,
+          aspectBody: manifest.aspectBody,
+          mobile: composition.presentation.mobile,
+          minimized: manifest.minimized,
+          titleMenu: manifest.titleMenu,
+        },
+      });
     let uiMount: UiMount | null = null;
     let releaseOwnership: (() => void) | null = null;
     let unregister: (() => void) | null = null;

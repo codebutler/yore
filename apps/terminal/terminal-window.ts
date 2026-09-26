@@ -1,7 +1,7 @@
 // Terminal window policy and session wiring. The app composes ordinary
 // widgets; xterm/Ghostty and all browser objects stay below sdk/platform.
 
-import { signal } from "../../sdk/gui/reactive.ts";
+import { signal } from "../../sdk/std/signal.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
 import { dispatchUrl, isInternalUrl } from "../../sdk/system/urls.ts";
 import { notify } from "../../sdk/system/notify.ts";
@@ -9,6 +9,7 @@ import { beep } from "../../sdk/system/audio.ts";
 import {
   Box,
   Button,
+  DocumentTabs,
   Label,
   TerminalSurface,
   accentColor,
@@ -22,10 +23,20 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { openSession } from "./session.ts";
 import { openShSession } from "../../sdk/lib/sh/internal/ash/sh-session.ts";
-import { providerById, type RendererKind } from "./terminal-model.ts";
+import { providerById, rendererLabel, tabGlyph, type RendererKind } from "./terminal-model.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
 
 const enc = new TextEncoder();
+
+// Refit tracing, off unless asked for: localStorage["yore.terminal.fitDebug"]="1".
+// A pane is fitted from three places (activation, the well's resize, the pane's
+// own box settling), and "my terminal came back the wrong size" is only
+// diagnosable if which of them ran — and whether it threw — is observable.
+const fitDebug = readLocalStorage("yore.terminal.fitDebug") === "1";
+function fitDbg(...parts: unknown[]): void {
+  if (fitDebug) console.log("[terminal-fit]", ...parts);
+}
 
 interface ShellSession {
   kill(): void;
@@ -41,7 +52,8 @@ interface OpenerOpts {
 }
 
 async function openRemoteTab(opts: OpenerOpts): Promise<ShellSession> {
-  const { openRemoteSession } = await import("../../sdk/system/shell-server/internal/p2p-client.ts");
+  const { openRemoteSession } =
+    await import("../../sdk/system/shell-server/internal/p2p-client.ts");
   if (!opts.peer) throw new Error("remote: peer pubkey required");
   return openRemoteSession({ pubkey: opts.peer, winsize: opts.winsize });
 }
@@ -113,12 +125,17 @@ interface TabHeavy {
 }
 
 export function createTerminalDriver(
-  host: Box,
+  tabs: DocumentTabs<TerminalTab>,
   store: TerminalStore,
   callbacks: TerminalDriverCallbacks,
 ): TerminalDriver {
   const heavy = new Map<string, TabHeavy>();
   let disposed = false;
+
+  // The tab well hosts each pane: it parents the screen the first time its tab
+  // is activated, hides it while another tab is active (the shell keeps
+  // running), and disposes it when the id leaves the store's list.
+  tabs.pane((tab) => heavy.get(tab.id)?.screen ?? new Box().absolute().inset(0));
 
   function killHeavy(rec: TabHeavy): void {
     if (rec.closed) return;
@@ -127,14 +144,16 @@ export function createTerminalDriver(
     rec.screen.dispose();
   }
 
+  // Setting the active id shows that tab's pane (the well's binding runs
+  // synchronously), so the fit/focus below measures a visible terminal.
   function activate(id: string): void {
     const rec = heavy.get(id);
     if (!rec) return;
     store.activeId.set(id);
-    for (const [tabId, tab] of heavy) tab.screen.display(tabId === id ? "block" : "none");
     rec.terminal.fit();
     rec.terminal.focusTerminal();
   }
+  tabs.onActivate(activate);
 
   function focusActive(): void {
     const id = store.activeId.get();
@@ -151,7 +170,6 @@ export function createTerminalDriver(
   function removeTab(rec: TabHeavy, closeWindow: () => void): void {
     const index = store.ids().indexOf(rec.id);
     const wasActive = store.activeId.get() === rec.id;
-    if (rec.screen.parent === host) host.remove(rec.screen);
     heavy.delete(rec.id);
     store.removeTab(rec.id);
     if (store.count() === 0) {
@@ -179,6 +197,9 @@ export function createTerminalDriver(
     const rec = heavy.get(id);
     const tab = store.getTab(id);
     if (!rec || !tab) return null;
+    // Take the pane out of the well ALIVE — the tab is moving to another
+    // window, not closing, so it must not be disposed with the id.
+    tabs.releaseContent(id);
     removeTab(rec, () => queueMicrotask(() => callbacks.onEmpty()));
     return { tab, heavy: rec };
   }
@@ -193,7 +214,6 @@ export function createTerminalDriver(
       killHeavy(detached.heavy);
       return;
     }
-    host.child(detached.heavy.screen);
     heavy.set(detached.tab.id, detached.heavy);
     bindOwner(detached.heavy);
     if (store.tabs.get().some((tab) => tab.n === detached.tab.n)) {
@@ -385,7 +405,15 @@ export function createTerminalDriver(
       .child(terminal)
       .child(gutter)
       .child(error);
-    const tab: TerminalTab = { id, n, shell, rendererKind, title: signal(String(n)) };
+    const tab: TerminalTab = {
+      id,
+      n,
+      shell,
+      rendererKind,
+      title: signal(String(n)),
+      icon: tabGlyph(shell),
+      tooltip: `${providerById(shell)?.label ?? shell} · ${rendererLabel(rendererKind)}`,
+    };
     const rec: TabHeavy = {
       id,
       terminal,
@@ -399,6 +427,35 @@ export function createTerminalDriver(
       isActive: () => false,
     };
     bindOwner(rec);
+
+    // A pane's own box settling is the only honest cue that a fit will measure
+    // something real. `activate()` fits synchronously, which is right for a
+    // pane that is already laid out but a tick too early for one that was just
+    // (re)parented — the cross-window adopt path, where the pane moves into
+    // another window's well and would otherwise keep the 1-cell backing store
+    // it measured while detached.
+    //
+    // The guards are rec-owned on purpose. An adopted pane outlives the driver
+    // that built it, so a `disposed` check here would silently kill the refit
+    // of a tab whose origin window closed behind it; `bindOwner` re-points
+    // `isActive` at whichever driver owns the tab now.
+    screen.onResize((size) => {
+      if (rec.closed || !rec.isActive()) return;
+      // A pane in flight between windows reports a 0-size resize on its way
+      // out, and its renderer attachment is gone until it lands again.
+      if (!size.width || !size.height || screen.lifecycle !== "mounted") {
+        fitDbg("skip", rec.id, `${size.width}x${size.height}`, screen.lifecycle);
+        return;
+      }
+      try {
+        const fitted = rec.terminal.fit();
+        fitDbg("fit", rec.id, `${size.width}x${size.height}`, `${fitted.cols}x${fitted.rows}`);
+      } catch (error) {
+        // Mid-move: the pane sits between renderer attachments. The resize that
+        // follows its landing is the one that fits it.
+        fitDbg("threw", rec.id, (error as { message?: unknown } | null)?.message ?? error);
+      }
+    });
 
     terminal
       .onData((bytes) => rec.session?.write(bytes))
@@ -430,7 +487,6 @@ export function createTerminalDriver(
 
     heavy.set(id, rec);
     store.addTab(tab);
-    host.child(screen);
     activate(id);
   }
 
@@ -441,14 +497,14 @@ export function createTerminalDriver(
     heavy.clear();
   }
 
-  host.onPointerPress(() => {
+  tabs.onPointerPress(() => {
     if (!disposed) focusActive();
   });
-  host.onResize(() => {
-    if (disposed) return;
-    const id = store.activeId.get();
-    if (id) heavy.get(id)?.terminal.fit();
-  });
+  // No well-level resize->fit here on purpose. Every pane refits from its OWN
+  // box settling (see the `screen.onResize` above), which fires for the same
+  // window resizes, measures the box the terminal actually fills, and — unlike
+  // a fit driven off the well — can tell a pane that is merely between renderer
+  // attachments from one that is ready to be measured.
 
   return {
     newTab,

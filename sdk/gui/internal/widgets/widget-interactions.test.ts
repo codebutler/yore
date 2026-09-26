@@ -1,7 +1,7 @@
 import { recordingEnvironment } from "../../test-environment.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
-import { signal } from "../../reactive.ts";
+import { signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { accentColor, fr, maxContentLength, px } from "./widget.ts";
 

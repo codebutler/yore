@@ -40,11 +40,7 @@ import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../sdk/system/vnet.ts";
 import { registerVmName } from "../../../sdk/system/vnet/internal/vm-names.ts";
 import { createAsyncOperationQueue } from "../media-ops.ts";
-import {
-  onGlobalKeys,
-  type KeySample,
-  type PointerSample,
-} from "../../../sdk/platform/input.ts";
+import { onGlobalKeys, type KeySample, type PointerSample } from "../../../sdk/platform/input.ts";
 import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import type {
   Backend,
@@ -55,7 +51,7 @@ import type {
   VmHandle,
 } from "./backend-types.ts";
 import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
-import { packFromV86State, unpackToV86State } from "../disk-overlay.ts";
+import { packFromV86State, unpackToV86State } from "../../../sdk/lib/emulator/disk-overlay.ts";
 
 // Distinct tap-port MAC per booted v86 guest, in the project's
 // 52:54:00:cb:00:NN range (the Linux guest owns :02). Incremented per boot so
@@ -464,7 +460,8 @@ export const v86Backend: Backend = {
     // boot shouldn't load), placed AFTER worker.onmessage is assigned so the
     // await can't open a gap where early worker messages are dropped.
     if (config.pc_vfs_9p || config.pc_vfs_9p_extra) {
-      const { getNinePServer, allocCid } = await import("../../../sdk/system/vnet/internal/guest-services.ts");
+      const { getNinePServer, allocCid } =
+        await import("../../../sdk/system/vnet/internal/guest-services.ts");
       const server = getNinePServer();
       const makeBridge = (dev: number) =>
         ninepBridges.set(

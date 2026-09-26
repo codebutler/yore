@@ -8,7 +8,7 @@
 // the browser Cache API instead of an .iso: status comes from filesStatus()
 // and Remove drops the cached files rather than trashing a disc.
 
-import { signal, type ReadSignal } from "../../sdk/gui/reactive.ts";
+import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -25,7 +25,12 @@ import {
   inputColor as bgInput,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { loadPackageRows, type Pkg, type DiscRec, type Row } from "../../sdk/system/packages/internal/status.ts";
+import {
+  loadPackageRows,
+  type Pkg,
+  type DiscRec,
+  type Row,
+} from "../../sdk/system/packages/internal/status.ts";
 import {
   ownerLabel,
   runningOwner,
@@ -55,6 +60,7 @@ export interface PackagesView {
 }
 
 function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispose"> {
+  // Remove-package confirms belong to this control panel's window.
   const rows = signal<Row[]>([]);
   const busy = signal(false);
   const status = signal("");
@@ -95,6 +101,7 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
           ? `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} of downloaded files will be deleted.`
           : `Remove ${pkg.title}? Its ${fmtSize(pkg.bytes)} disc image will be moved to the Trash.`,
       {
+        parent: cx.window,
         title: "Remove Package",
         okLabel: owner ? "Shut Down & Remove" : "Remove",
         cancelLabel: "Cancel",

@@ -23,7 +23,7 @@ import {
   rgbColor as rgb,
   transparentColor as transparent,
 } from "../../sdk/gui/toolkit.ts";
-import { computed, signal, type Signal } from "../../sdk/gui/reactive.ts";
+import { computed, signal, type Signal } from "../../sdk/std/signal.ts";
 import type { Rect } from "../../sdk/platform/renderer/types.ts";
 import type { PageEntry } from "./driver.ts";
 

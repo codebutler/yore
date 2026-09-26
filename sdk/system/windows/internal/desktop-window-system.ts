@@ -183,9 +183,16 @@ export class DesktopWindowSystem {
     const group = this.members(win);
     if (!ownsOperation()) return null;
     let ordered: Window[];
-    if (group.some((member) => member.usesIndependentStack()))
-      ordered = [...group.filter((member) => member !== win), win];
-    else if (group.length < 2) ordered = [...group];
+    if (group.some((member) => member.usesIndependentStack())) {
+      const ownedInGroup = new Set(
+        this.#ownedDescendants(win).filter((owned) => group.includes(owned)),
+      );
+      ordered = [
+        ...group.filter((member) => member !== win && !ownedInGroup.has(member)),
+        win,
+        ...group.filter((member) => ownedInGroup.has(member)),
+      ];
+    } else if (group.length < 2) ordered = [...group];
     else {
       const frames = new Map<Window, ReturnType<Window["frame"]>>();
       for (const member of group) {

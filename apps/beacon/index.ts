@@ -1,8 +1,8 @@
 // Beacon — P2P feed reader (sdk/gui toolkit). Lifecycle-only; the reader UI,
 // network wiring, and tray badge live in view.ts.
 
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildBeaconView, type BeaconView } from "./view.ts";
 
 export function create(context: AppFactoryContext) {

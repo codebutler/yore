@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // view.ts — Wire's toolkit UI. The window window (5-tab strip) and every pane
 // (Search, Hot List, Library, Transfer, Lobby) are toolkit widgets driven by
 // the reactive store (store.ts). Search results, the shared-folder roots table,
@@ -9,7 +9,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // through the toolkit's value-only right-click coordinates.
 
 import { each } from "../../sdk/gui/each.ts";
-import { computed, effect, signal } from "../../sdk/gui/reactive.ts";
+import { computed, effect, signal } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   Box,
@@ -33,8 +33,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
-import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
-import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
+import { alertDialog, confirmDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
 import { openBrowse } from "./browse-window.ts";
 import { countLabel, fmtBytes, fmtSpeed, fmtTime, statusLabel } from "./wire-model.ts";
@@ -71,6 +70,7 @@ export function buildWireView(window: Window, opts: WireViewOpts): WireViewHandl
 }
 
 function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
+  // Shared-folder warnings belong to Wire's own window.
   const store = opts.store;
 
   // ---- Peer context menu (shared: results user cell + hot list rows) --------
@@ -509,10 +509,14 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         cell: (r) =>
           smallBtn("Remove", async () => {
             if (store.rootCount() <= 1) {
-              await alertDialog("You must share at least one folder.", { title: "Wire" });
+              await alertDialog("You must share at least one folder.", {
+                parent: cx.window,
+                title: "Wire",
+              });
               return;
             }
             const ok = await confirmDialog(`Remove ${r.path} from your shared folders?`, {
+              parent: cx.window,
               title: "Stop sharing?",
             });
             if (ok) store.removeShareRoot(r.path);
@@ -522,15 +526,17 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .bindData(computed(() => store.shareRoots()));
 
   async function addFolder(): Promise<void> {
-    const path = await pickPath({
+    const path = await openFolderDialog({
       title: "Add Folder to Share",
-      mode: "directory",
-      startPath: "/Home",
+      folder: "/Home",
       okLabel: "Share",
     });
     if (!path) return;
     if (!path.startsWith("/Home/")) {
-      await alertDialog("Shared folders must live under /Home.", { title: "Wire" });
+      await alertDialog("Shared folders must live under /Home.", {
+        parent: cx.window,
+        title: "Wire",
+      });
       return;
     }
     store.addShareRoot(path);

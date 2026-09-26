@@ -22,6 +22,7 @@ import {
   moveToTrash,
   remove as vfsRemove,
   appFolderIcon,
+  type FileIcon,
 } from "../../sdk/system/files.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { SITE_ROOT, PUBLIC_ROOT } from "../../sdk/system/web/config.ts";
@@ -54,11 +55,11 @@ export interface ConsoleEntry {
   type?: number;
   line?: number;
 }
-export interface VfsEntry {
+export interface FileEntry {
   type?: string;
   name: string;
   path: string;
-  icon?: string;
+  icon?: FileIcon | null;
   body?: unknown;
 }
 
@@ -147,7 +148,7 @@ export async function ensureSite(): Promise<void> {
       /* keep default */
     }
     const body = starterIndex(hostname);
-    const rec = { type: "webpage", icon: "px-file-text", title: "Home", body };
+    const rec = { type: "webpage", icon: { base: "px-file-text" }, title: "Home", body };
     try {
       await vfsWrite(indexPath, rec);
     } catch (e) {
@@ -182,9 +183,9 @@ export interface TreeBuildResult {
 // order the classic loop discovered them (depth-first per folder, then this
 // dir's own files).
 export async function buildSiteTree(dir: string): Promise<TreeBuildResult> {
-  let entries: VfsEntry[] = [];
+  let entries: FileEntry[] = [];
   try {
-    entries = (await vfsList(dir)) as VfsEntry[];
+    entries = (await vfsList(dir)) as FileEntry[];
   } catch {
     /* unreadable dir → empty */
   }
@@ -209,9 +210,9 @@ export async function buildSiteTree(dir: string): Promise<TreeBuildResult> {
 }
 
 // Read a page's record (for the editor to load) — null if missing.
-export async function loadPageRecord(path: string): Promise<VfsEntry | null> {
+export async function loadPageRecord(path: string): Promise<FileEntry | null> {
   try {
-    return (await vfsStat(path)) as VfsEntry;
+    return (await vfsStat(path)) as FileEntry;
   } catch {
     return null;
   }
@@ -271,7 +272,12 @@ export async function createPage(
   const name = pageNameFromPath(path);
   const starter = newPageStarter(name, ext);
   try {
-    await vfsWrite(path, { type: "webpage", icon: "px-file-text", title: name, body: starter });
+    await vfsWrite(path, {
+      type: "webpage",
+      icon: { base: "px-file-text" },
+      title: name,
+      body: starter,
+    });
   } catch (e) {
     console.warn("[spin] new page failed:", e);
     return null;
@@ -409,12 +415,12 @@ export async function movePath(
 }
 
 // Walk a tree, returning Map<relPath, entry>. Relative paths start with "/".
-export async function collectTree(rootDir: string): Promise<Map<string, VfsEntry>> {
-  const out = new Map<string, VfsEntry>();
+export async function collectTree(rootDir: string): Promise<Map<string, FileEntry>> {
+  const out = new Map<string, FileEntry>();
   async function walk(dir: string): Promise<void> {
-    let entries: VfsEntry[] = [];
+    let entries: FileEntry[] = [];
     try {
-      entries = (await vfsList(dir)) as VfsEntry[];
+      entries = (await vfsList(dir)) as FileEntry[];
     } catch {
       return;
     }
@@ -445,7 +451,7 @@ export async function mirrorTree(
     const dstPath = dstRoot + rel;
     if (entry.type === "folder") {
       if (!dstMap.has(rel)) {
-        await mkdir(dstPath, { icon: entry.icon || "px-folder" }).catch(() => {});
+        await mkdir(dstPath, { icon: entry.icon || { base: "px-folder" } }).catch(() => {});
       }
       continue;
     }

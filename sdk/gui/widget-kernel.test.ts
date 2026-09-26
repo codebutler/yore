@@ -16,6 +16,7 @@ import {
   WidgetNode,
   resetWidgetIdsForTest,
 } from "./widget-kernel.ts";
+import type { KeyInput } from "../platform/keyboard.ts";
 import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import { Grid } from "./internal/widgets/grid.ts";
@@ -48,6 +49,34 @@ class DomainAdmissionRecordingRenderer extends RecordingRenderer<string> {
 }
 
 describe("widget kernel", () => {
+  test("a children patch realizes the children as they are at flush, not when it was queued", () => {
+    // A renderer re-applies every child's state from a children snapshot, so a
+    // snapshot taken before a later state write would undo that write when a
+    // child's earlier-queued state patch is applied first (Tree rows written
+    // from an app effect showed the previous selection).
+    const renderer = new RecordingRenderer();
+    const parent = new WidgetNode("column");
+    const child = new WidgetNode("row");
+    parent.append(child).mount(renderer, "window");
+    renderer.batches.length = 0;
+    child.semantics({ label: "row" });
+    parent.replaceChildren([child]);
+    child.semantics({ selected: true });
+    parent.flush();
+    const realized = new Map<WidgetId, boolean | undefined>();
+    const realize = (snapshot: RenderSnapshot): void => {
+      realized.set(snapshot.id, snapshot.state.semantics.selected);
+      for (const next of snapshot.children) realize(next);
+    };
+    for (const batch of renderer.batches)
+      for (const patch of batch) {
+        if (patch.type === "semantics" && "selected" in patch.changes)
+          realized.set(patch.id, patch.changes.selected);
+        if (patch.type === "children") for (const next of patch.children) realize(next);
+      }
+    expect(realized.get(child.id)).toBe(true);
+  });
+
   test("Grid auto-fill admission is atomic before detached or mounted layout mutation", () => {
     const root = new WidgetNode("column").layout({
       mode: "grid",
@@ -524,6 +553,7 @@ describe("widget kernel", () => {
 
     root.append(child);
 
+    mounted.flush();
     expect(child.snapshots).toBe(1);
     mounted.dispose();
   });
@@ -1069,6 +1099,7 @@ describe("widget kernel", () => {
   test("routes file paths and external bytes through the file transfer contract", async () => {
     const renderer = new RecordingRenderer();
     const drops: string[][] = [];
+    const points: { x: number; y: number }[] = [];
     const external: Uint8Array[] = [];
     const ancestorDrops: string[][] = [];
     let started: readonly string[] = [];
@@ -1090,9 +1121,16 @@ describe("widget kernel", () => {
     const target = {
       accepts: (paths: readonly string[]) => paths.every((path) => path.startsWith("/Home/")),
       dropEffect: "move" as const,
-      onDrop: (paths: readonly string[]) => drops.push([...paths]),
-      onExternalDrop: (files: readonly { bytes: Uint8Array }[]) => {
+      onDrop: (paths: readonly string[], point: { x: number; y: number }) => {
+        drops.push([...paths]);
+        points.push(point);
+      },
+      onExternalDrop: (
+        files: readonly { bytes: Uint8Array }[],
+        point: { x: number; y: number },
+      ) => {
         external.push(...files.map((file) => file.bytes));
+        points.push(point);
       },
     };
     const widget = new WidgetNode("box")
@@ -1149,6 +1187,7 @@ describe("widget kernel", () => {
       renderer.emit({
         type: "file-drop",
         id: widget.id,
+        point: { x: 12, y: 34 },
         drop: { type: "internal", paths: ["/Home/readme.txt"] },
       }),
     ).toEqual({ type: "stop-propagation" });
@@ -1156,6 +1195,7 @@ describe("widget kernel", () => {
       renderer.emit({
         type: "file-drop",
         id: widget.id,
+        point: { x: 56, y: 78 },
         drop: {
           type: "external",
           files: [{ name: "note.txt", mime: "text/plain", bytes: new Uint8Array([7, 8]) }],
@@ -1164,6 +1204,11 @@ describe("widget kernel", () => {
     ).toEqual({ type: "stop-propagation" });
     await Promise.resolve();
     expect(drops).toEqual([["/Home/readme.txt"]]);
+    // The drop point reaches the target with the paths (client coordinates).
+    expect(points).toEqual([
+      { x: 12, y: 34 },
+      { x: 56, y: 78 },
+    ]);
     expect(external).toHaveLength(1);
     expect([...external[0]]).toEqual([7, 8]);
     expect(ancestorDrops).toEqual([]);
@@ -1929,6 +1974,320 @@ describe("widget kernel", () => {
     renderer.mounts[0].inputs.observeFocus({ id: check.id, focused: true });
     tab(true);
     expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: first.id });
+    mounted.dispose();
+  });
+
+  // A control may declare `tabKey: "input"` — it consumes an unmodified Tab
+  // as editing input (indent / accept a completion) — and shared focus policy
+  // then does not execute traversal while it holds focus. Escape-then-Tab is
+  // the escape route that keeps focus from being trapped.
+  const tabKeyFixture = () => {
+    const renderer = new RecordingRenderer();
+    const editor = new WidgetNode("code-editor").control({ tabKey: "input" });
+    const first = new WidgetNode("button");
+    const last = new WidgetNode("button");
+    const root = new WidgetNode("column").append(editor).append(first).append(last);
+    const mounted = root.mount(renderer, "desktop");
+    mounted.selectInputLead(true);
+    const press = (key: string, options: { shift?: boolean; ctrl?: boolean } = {}) =>
+      renderer.mounts[0].inputs.key({
+        kind: "down",
+        key,
+        code: key === "Tab" ? "Tab" : key,
+        keyCode: key === "Tab" ? 9 : 0,
+        location: 0,
+        repeat: false,
+        shift: options.shift ?? false,
+        alt: false,
+        ctrl: options.ctrl ?? false,
+        meta: false,
+        inText: true,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+    renderer.mounts[0].inputs.observeFocus({ id: editor.id, focused: true });
+    return { renderer, editor, first, last, mounted, press };
+  };
+
+  test("a control declaring tabKey input keeps shared Tab traversal from running", () => {
+    const { renderer, mounted, press } = tabKeyFixture();
+    const before = renderer.commands.length;
+    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(press("Tab", { shift: true })).toMatchObject({ handled: false, nativeDefault: "allow" });
+    // No focus command was issued: the key belongs to the control's own executor.
+    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("Escape then Tab is the escape route out of a tabKey input control", () => {
+    const { renderer, first, mounted, press } = tabKeyFixture();
+    press("Escape");
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: first.id });
+    mounted.dispose();
+  });
+
+  test("the escape route is spent by one Tab and is not disarmed by a modifier", () => {
+    const { renderer, first, mounted, press } = tabKeyFixture();
+    press("Escape");
+    // Shift's own keydown must stay transparent or a Shift+Tab escape could
+    // never be typed.
+    press("Shift");
+    expect(press("Tab", { shift: true })).toMatchObject({ nativeDefault: "suppress" });
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus" });
+    renderer.mounts[0].inputs.observeFocus({ id: first.id, focused: false });
+    const spent = renderer.commands.length;
+    // Focus never actually left, so the control still owns the key — and the
+    // window closed with the Tab that used it.
+    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(renderer.commands.slice(spent).filter((c) => c.type === "focus")).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("an ordinary keypress closes the escape window", () => {
+    const { renderer, mounted, press } = tabKeyFixture();
+    press("Escape");
+    press("a");
+    const before = renderer.commands.length;
+    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("a press closes the escape window even without a focus change", () => {
+    const { renderer, editor, mounted, press } = tabKeyFixture();
+    press("Escape");
+    renderer.mounts[0].events({
+      type: "pointer",
+      id: editor.id,
+      phase: "down",
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: 1,
+      clientX: 0,
+      clientY: 0,
+      movementX: 0,
+      movementY: 0,
+      pressure: 0.5,
+      bounds: { left: 0, top: 0, right: 1, bottom: 1, width: 1, height: 1 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+    const before = renderer.commands.length;
+    expect(press("Tab")).toMatchObject({ handled: false, nativeDefault: "allow" });
+    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([]);
+    mounted.dispose();
+  });
+
+  test("a Tab chord always traverses, even out of a tabKey input control", () => {
+    const { renderer, first, mounted, press } = tabKeyFixture();
+    expect(press("Tab", { ctrl: true })).toMatchObject({ nativeDefault: "suppress" });
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: first.id });
+    mounted.dispose();
+  });
+
+  test("controls that do not declare tabKey input traverse as before", () => {
+    const renderer = new RecordingRenderer();
+    const editor = new WidgetNode("code-editor");
+    const first = new WidgetNode("button");
+    const last = new WidgetNode("button");
+    const root = new WidgetNode("column").append(editor).append(first).append(last);
+    const mounted = root.mount(renderer, "desktop");
+    mounted.selectInputLead(true);
+    renderer.mounts[0].inputs.observeFocus({ id: first.id, focused: true });
+    const result = renderer.mounts[0].inputs.key({
+      kind: "down",
+      key: "Tab",
+      code: "Tab",
+      keyCode: 9,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+    expect(result).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: last.id });
+    mounted.dispose();
+  });
+
+  test("a tabKey input control does not widen its root's traversal ring", () => {
+    // Modal containment: each mounted root traverses only its own stops, and
+    // declaring tabKey input on one control must not change that.
+    const rendererA = new RecordingRenderer();
+    const rendererB = new RecordingRenderer();
+    const outside = new WidgetNode("button");
+    const rootA = new WidgetNode("column").append(outside);
+    const editor = new WidgetNode("code-editor").control({ tabKey: "input" });
+    const insideFirst = new WidgetNode("button");
+    const insideLast = new WidgetNode("button");
+    const rootB = new WidgetNode("column").append(editor).append(insideFirst).append(insideLast);
+    const mountA = rootA.mount(rendererA, "desktop");
+    const mountB = rootB.mount(rendererB, "modal");
+    mountB.selectInputLead(true);
+    rendererB.mounts[0].inputs.observeFocus({ id: editor.id, focused: true });
+    const tab = () =>
+      rendererB.mounts[0].inputs.key({
+        kind: "down",
+        key: "Tab",
+        code: "Tab",
+        keyCode: 9,
+        location: 0,
+        repeat: false,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        inText: true,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      });
+    rendererB.mounts[0].inputs.key({
+      kind: "down",
+      key: "Escape",
+      code: "Escape",
+      keyCode: 27,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: true,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+    tab();
+    expect(rendererB.commands.at(-1)).toMatchObject({ type: "focus", id: insideFirst.id });
+    expect(rendererA.commands.filter((c) => c.type === "focus")).toEqual([]);
+    mountB.dispose();
+    mountA.dispose();
+  });
+
+  // One physical key must reach shared policy exactly once. #972 mounted app
+  // windows with a "direct" renderer into the desktop environment whose
+  // broker already routes every key into the same scope, so a key the broker
+  // pass did not consume was routed a second time by the renderer's own tree
+  // listener (one Tab advanced two stops; every keyup reached widgets twice).
+  const brokerRenderer = () =>
+    new RecordingRenderer({ ...new RecordingRenderer().inputConfig, keyboardDelivery: "broker" });
+  const physicalKey = (key: string, kind: "down" | "up" = "down"): KeyInput => ({
+    kind,
+    key,
+    code: key,
+    keyCode: key === "Tab" ? 9 : 0,
+    location: 0,
+    repeat: false,
+    shift: false,
+    alt: false,
+    ctrl: false,
+    meta: false,
+    inText: false,
+    composing: false,
+    preventDefault() {},
+    consume() {},
+  });
+
+  test("one physical Tab through the environment broker traverses exactly one stop", () => {
+    const { environment, keyboard } = recordingEnvironment();
+    const renderer = brokerRenderer();
+    const first = new WidgetNode("button");
+    const second = new WidgetNode("button");
+    const third = new WidgetNode("button");
+    const root = new WidgetNode("column").append(first).append(second).append(third);
+    const mounted = root.mount(renderer, "window", environment);
+    mounted.selectInputLead(true);
+    renderer.mounts[0].inputs.observeFocus({ id: first.id, focused: true });
+    const before = renderer.commands.length;
+    keyboard.dispatch(physicalKey("Tab"));
+    keyboard.dispatch(physicalKey("Tab", "up"));
+    expect(renderer.commands.slice(before).filter((c) => c.type === "focus")).toEqual([
+      expect.objectContaining({ type: "focus", id: second.id }),
+    ]);
+    mounted.dispose();
+    environment.dispose();
+  });
+
+  test("a direct-delivery root cannot share a broker-routed environment", () => {
+    const { environment } = recordingEnvironment();
+    const brokered = new WidgetNode("column").mount(brokerRenderer(), "desktop", environment);
+    // A second dispatcher into the same scope would route every key twice.
+    expect(() =>
+      new WidgetNode("column").mount(new RecordingRenderer(), "window", environment),
+    ).toThrow("would dispatch every key a second time");
+    brokered.dispose();
+    environment.dispose();
+  });
+
+  test("a broker root cannot join an environment already delivered directly", () => {
+    const { environment } = recordingEnvironment();
+    const direct = environment.mount(new WidgetNode("column"));
+    expect(() => new WidgetNode("column").mount(brokerRenderer(), "desktop", environment)).toThrow(
+      "would dispatch every key a second time",
+    );
+    direct.dispose();
+    environment.dispose();
+  });
+
+  // A capability widget whose focusable native peer is private to the
+  // renderer (a code editor's content element) declares itself a focus stop
+  // in shared policy; the renderer does not report it as a legacy stop.
+  const focusStopFixture = () => {
+    const renderer = new RecordingRenderer();
+    const before = new WidgetNode("button");
+    const editor = new WidgetNode("code-editor").control({ focusStop: true, tabKey: "input" });
+    const after = new WidgetNode("button");
+    const root = new WidgetNode("column").append(before).append(editor).append(after);
+    const mounted = root.mount(renderer, "desktop");
+    mounted.selectInputLead(true);
+    const press = (key: string, shift = false) =>
+      renderer.mounts[0].inputs.key({ ...physicalKey(key), shift, inText: key !== "Tab" });
+    return { renderer, before, editor, after, mounted, press };
+  };
+
+  test("a declared focus stop is reached by Tab and Shift+Tab in document order", () => {
+    const { renderer, before, editor, after, mounted, press } = focusStopFixture();
+    expect(renderer.legacyTabStops()).not.toContain(editor.id);
+    renderer.mounts[0].inputs.observeFocus({ id: before.id, focused: true });
+    expect(press("Tab")).toMatchObject({ handled: true, nativeDefault: "suppress" });
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: editor.id });
+    renderer.mounts[0].inputs.observeFocus({ id: after.id, focused: true });
+    press("Tab", true);
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: editor.id });
+    mounted.dispose();
+  });
+
+  test("a focus observation on a declared stop moves logical focus there", () => {
+    // Clicking into the editor is observed, not requested: the next
+    // Escape-then-Tab must leave from the editor to its neighbour.
+    const { renderer, editor, after, mounted, press } = focusStopFixture();
+    renderer.mounts[0].inputs.observeFocus({ id: editor.id, focused: true });
+    press("Escape");
+    press("Tab");
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: after.id });
+    mounted.dispose();
+  });
+
+  test("an undeclared capability widget is not a traversal stop", () => {
+    const renderer = new RecordingRenderer();
+    const before = new WidgetNode("button");
+    const surface = new WidgetNode("code-editor");
+    const after = new WidgetNode("button");
+    const root = new WidgetNode("column").append(before).append(surface).append(after);
+    const mounted = root.mount(renderer, "desktop");
+    mounted.selectInputLead(true);
+    renderer.mounts[0].inputs.observeFocus({ id: before.id, focused: true });
+    renderer.mounts[0].inputs.key(physicalKey("Tab"));
+    expect(renderer.commands.at(-1)).toMatchObject({ type: "focus", id: after.id });
     mounted.dispose();
   });
 

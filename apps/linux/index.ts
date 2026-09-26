@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // apps/linux/index.js — the Linux app (ticket #74, V2, docs/linux.md §13.1).
 //
 // The app IS the kernel service: launching it (or first use of the Terminal
@@ -16,18 +16,26 @@ import { loadAppModule, registerService, quitApp, openApp, APPS } from "../../sd
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { Icon } from "../../sdk/gui/toolkit.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
-import * as tray from "../../shell/taskbar/tray.ts";
+import * as tray from "../../sdk/system/tray.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { openEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
 import { notify, notifyProgress } from "../../sdk/system/notify.ts";
 import { createKernelService } from "../../sdk/lib/linux.ts";
 import { presentLinuxBootProgress } from "../../sdk/lib/linux/internal/boot-progress.ts";
-import { collectApplications, groupApplications } from "../../sdk/lib/linux/internal/desktop-entries.ts";
+import {
+  collectApplications,
+  groupApplications,
+} from "../../sdk/lib/linux/internal/desktop-entries.ts";
 import { GUEST_FS_MOUNT } from "../../sdk/lib/linux/internal/guest-fs.ts";
 import { HVC_CONSOLES } from "../../vendor/linux-wasm/runtime/index.js";
 import { confirmDialog } from "../../sdk/system/dialog.ts";
-import { linuxModeLabel, loadLinuxMode, saveLinuxMode, type LinuxMode } from "../../sdk/lib/linux/internal/mode.ts";
+import {
+  linuxModeLabel,
+  loadLinuxMode,
+  saveLinuxMode,
+  type LinuxMode,
+} from "../../sdk/lib/linux/internal/mode.ts";
 
 const TRAY_ID = "linux";
 
@@ -97,6 +105,8 @@ export function create() {
     kernel.flushCachedDiskOnPageHide();
   });
 
+  // Linux has no window of its own — it lives in the tray, and these confirms
+  // are raised from the tray menu, so they stay centered screen modals.
   async function selectMode(mode: LinuxMode) {
     if (mode === selectedMode) return;
     if (kernel.isStarting()) {

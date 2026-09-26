@@ -8,6 +8,7 @@
 
 import { test, expect, beforeAll, afterEach } from "bun:test";
 import type * as Vnet from "../../vnet.ts";
+import type * as Sockets from "../../../net/socket.ts";
 
 // The vendored-bundle node-loader dodge (identical to pool-exhaustion.test.ts /
 // tap-pool.test.ts): index.ts statically imports vendor/tcpip/tcpip.mjs, which
@@ -17,11 +18,13 @@ import type * as Vnet from "../../vnet.ts";
 // (services/tap-pool/wan0) that run later in the same process. Deleting the key
 // before the (dynamic, never top-level) import keeps tcpip in browser mode.
 let vnet: typeof Vnet;
+let sockets: typeof Sockets;
 beforeAll(async () => {
   const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
   delete (process.versions as { node?: string }).node;
   try {
     vnet = await import("../../vnet.ts");
+    sockets = await import("../../../net/socket.ts");
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
   }
@@ -35,11 +38,11 @@ test("hostConnect rejects when the network is down", async () => {
   // The module starts disabled; the seam must refuse rather than silently
   // no-op (a caller awaiting a dead socket would hang otherwise).
   expect(vnet.isEnabled()).toBe(false);
-  await expect(vnet.hostConnect("10.0.2.1", 7788)).rejects.toThrow(/network is down/);
+  await expect(sockets.hostConnect("10.0.2.1", 7788)).rejects.toThrow(/network is down/);
 });
 
 async function expectServiceBanner(host: string, port: number, banner: Uint8Array) {
-  const sock = await vnet.hostConnect(host, port);
+  const sock = await sockets.hostConnect(host, port);
   const got = await new Promise<Uint8Array>((resolve, reject) => {
     const t = setTimeout(() => reject(new Error("timeout waiting for service banner")), 5000);
     sock.onData = (b) => {
@@ -61,7 +64,7 @@ test(
     await vnet.enable({ persist: false });
     const port = 17923;
     const banner = new TextEncoder().encode("hello-from-service");
-    const handle = vnet.registerService({
+    const handle = sockets.registerService({
       port,
       label: "hostConnect self-connect probe",
       onConnection(conn) {
@@ -86,7 +89,7 @@ test(
     await vnet.enable({ persist: false });
     const port = 17924;
     const banner = new TextEncoder().encode("hello-via-loopback");
-    const handle = vnet.registerService({
+    const handle = sockets.registerService({
       port,
       label: "hostConnect loopback probe",
       onConnection(conn) {

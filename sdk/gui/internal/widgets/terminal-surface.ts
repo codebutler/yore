@@ -27,6 +27,16 @@ export class TerminalSurface extends Widget {
     super("terminal-surface");
     this.content({ terminalSurface: options });
     this.grow().minW(0).minH(0).relative().clip();
+    // Tab belongs to the guest shell (completion), not to focus traversal.
+    // xterm forwards it regardless of a suppressed default, so before this
+    // declaration completion still worked while shared traversal quietly
+    // stole focus out of the terminal and every later keystroke was lost.
+    // Escape-then-Tab is the escape route; the app's own Ctrl+Tab tab-cycle
+    // chord is unaffected, since a chord always belongs to traversal.
+    this.tabKey("input");
+    // A Tab stop in its own right: its focusable input is private to the
+    // renderer, which forwards traversal focus there.
+    this.focusStop();
   }
 
   #command(action: TerminalSurfaceAction): RenderResult | undefined {
@@ -112,7 +122,7 @@ export class TerminalSurface extends Widget {
     return this.onTerminalNotificationEvent((event) => handler(event.notification));
   }
 
-  onLink(handler: (url: string) => void): this {
+  override onLink(handler: (url: string) => void): this {
     return this.onTerminalLinkEvent((event) => handler(event.url));
   }
 

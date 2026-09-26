@@ -5,7 +5,7 @@
 // grid so the rendering reads as the same pixel-art idiom as the rest of
 // the desktop.
 //
-import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper.ts";
 import { rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const STAR_COUNT = 220;

@@ -8,9 +8,10 @@
 // different dump via "Open With ▸ Tama" on a .b file (installRomFrom), which
 // persists to /Home/Library/Tama/ and takes precedence over the bundled ROM.
 
-import { signal } from "../../sdk/gui/reactive.ts";
+import { signal } from "../../sdk/std/signal.ts";
 import { readBlob, mkdir, write } from "../../sdk/system/files.ts";
 import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import { plausibleRomSize } from "./rom.ts";
 
 const LIB_DIR = "/Home/Library/Tama";
@@ -54,6 +55,10 @@ interface GainNode {
 }
 
 export class TamaStore {
+  /** The Tama window these dialogs belong to — ROM errors and the reset
+   *  confirm are questions about THIS device, so they open as sheets on it. */
+  readonly #win: Window | null;
+
   readonly status = signal<TamaStatus>("booting");
   readonly error = signal("");
   readonly frame = signal<TamaFrame | null>(null);
@@ -64,6 +69,10 @@ export class TamaStore {
   #freq = -1;
   #saveWaiters: (() => void)[] = [];
   #disposed = false;
+
+  constructor(win: Window | null) {
+    this.#win = win;
+  }
 
   /** Cold boot: load the ROM (a user-swapped dump if present, else the
    *  bundled one) and resume from the last snapshot. */
@@ -108,13 +117,13 @@ export class TamaStore {
     try {
       bytes = new Uint8Array(await (await readBlob(path)).arrayBuffer());
     } catch {
-      await alertDialog(`Couldn't read ${path}.`, { title: "Tama" });
+      await alertDialog(`Couldn't read ${path}.`, { parent: this.#win, title: "Tama" });
       return;
     }
     if (!plausibleRomSize(bytes.byteLength)) {
       await alertDialog(
         `That file doesn't look like a Tamagotchi P1 ROM (expected a 12,288-byte tama.b dump; got ${bytes.byteLength} bytes).`,
-        { title: "Tama" },
+        { parent: this.#win, title: "Tama" },
       );
       return;
     }
@@ -136,7 +145,7 @@ export class TamaStore {
     if (this.status.get() !== "running") return;
     const ok = await confirmDialog(
       "Reset the Tamagotchi? The current pet and its progress are lost — a new egg appears.",
-      { title: "Tama", okLabel: "Reset" },
+      { parent: this.#win, title: "Tama", okLabel: "Reset" },
     );
     if (!ok) return;
     const rom = await this.#loadRom();

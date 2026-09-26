@@ -44,7 +44,7 @@ export interface ScriptsStorage {
 
 // vfs.list()'s entries, narrowed to the fields this module actually reads —
 // vfs/index.js is untyped JS, so this is a local, honest interface for that
-// boundary (same posture as surf/store.ts's own VfsEntry).
+// boundary (same posture as surf/store.ts's own FileEntry).
 interface WrenFileEntry {
   type: string;
   name: string;

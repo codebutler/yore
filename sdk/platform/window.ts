@@ -413,18 +413,18 @@ export class WindowHandle {
   }
 
   // ── geometry ────────────────────────────────────────────────────────────
-  /** The authored frame in CSS px, falling back to the frame's layout box for
-   *  a dimension that was never authored. The layout coordinates every drag,
-   *  clamp, cascade, and dock computation works in. */
+  /** The authored frame in CSS px. A dimension that was never written inline
+   *  falls back to the layout box (`offsetWidth` / `offsetHeight`), which
+   *  ignores CSS transforms. `getBoundingClientRect` would fold a mid-reveal
+   *  scale into the size `sizeToContent` treats as authored geometry. */
   frame(): FrameRect {
     const box = this.frameEl();
     const style = box.style;
-    const r = box.getBoundingClientRect();
     return {
       left: parseFloat(style.left) || 0,
       top: parseFloat(style.top) || 0,
-      width: parseFloat(style.width) || r.width || 0,
-      height: parseFloat(style.height) || r.height || 0,
+      width: parseFloat(style.width) || box.offsetWidth || 0,
+      height: parseFloat(style.height) || box.offsetHeight || 0,
     };
   }
 
@@ -581,6 +581,105 @@ export class WindowHandle {
     });
   }
 
+  /**
+   * Animate a frame to geometry authored by `apply`, keeping the real window
+   * live throughout. Width and height transition on both the outer host and
+   * its DOM child, so content reflows and canvas surfaces repaint instead of
+   * stretching a frozen snapshot during maximize/restore.
+   */
+  runFrameResizeAnimation(apply: () => void, durationMs: number): Promise<void> {
+    if (durationMs <= 0) {
+      apply();
+      return Promise.resolve();
+    }
+
+    const frame = this.frameEl();
+    const hosted = frame !== this.win;
+    const property = (element: HTMLElement, name: string) => ({
+      value: element.style.getPropertyValue(name),
+      priority: element.style.getPropertyPriority(name),
+    });
+    const restore = (
+      element: HTMLElement,
+      name: string,
+      snapshot: { readonly value: string; readonly priority: string },
+    ) => {
+      if (snapshot.value) element.style.setProperty(name, snapshot.value, snapshot.priority);
+      else element.style.removeProperty(name);
+    };
+    const computedGeometry = (element: HTMLElement) => {
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return {
+        left: style.left === "auto" ? `${rect.left}px` : style.left,
+        top: style.top === "auto" ? `${rect.top}px` : style.top,
+        width: `${rect.width}px`,
+        height: `${rect.height}px`,
+      };
+    };
+
+    const startFrame = computedGeometry(frame);
+    const startWindow = hosted ? computedGeometry(this.win) : null;
+    const oldFrameTransition = property(frame, "transition");
+    const oldWindowTransition = hosted ? property(this.win, "transition") : null;
+
+    apply();
+
+    const targetFrame = computedGeometry(frame);
+    const targetWindow = hosted ? computedGeometry(this.win) : null;
+    const authoredFrame = Object.fromEntries(
+      ["left", "top", "width", "height"].map((name) => [name, property(frame, name)]),
+    ) as Record<string, { readonly value: string; readonly priority: string }>;
+    const authoredWindow = hosted
+      ? (Object.fromEntries(
+          ["width", "height"].map((name) => [name, property(this.win, name)]),
+        ) as Record<string, { readonly value: string; readonly priority: string }>)
+      : null;
+
+    frame.style.transition = "none";
+    for (const name of ["left", "top", "width", "height"] as const)
+      frame.style.setProperty(name, startFrame[name]);
+    if (hosted && startWindow) {
+      this.win.style.transition = "none";
+      this.win.style.width = startWindow.width;
+      this.win.style.height = startWindow.height;
+    }
+    this.forceFrameLayout();
+
+    const easing = "cubic-bezier(0.2, 0.85, 0.3, 1)";
+    frame.style.transition = ["left", "top", "width", "height"]
+      .map((name) => `${name} ${durationMs}ms ${easing}`)
+      .join(", ");
+    if (hosted)
+      this.win.style.transition = ["width", "height"]
+        .map((name) => `${name} ${durationMs}ms ${easing}`)
+        .join(", ");
+    for (const name of ["left", "top", "width", "height"] as const)
+      frame.style.setProperty(name, targetFrame[name]);
+    if (hosted && targetWindow) {
+      this.win.style.width = targetWindow.width;
+      this.win.style.height = targetWindow.height;
+    }
+
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        frame.style.transition = "none";
+        if (hosted) this.win.style.transition = "none";
+        for (const name of ["left", "top", "width", "height"])
+          restore(frame, name, authoredFrame[name]!);
+        if (hosted && authoredWindow) {
+          restore(this.win, "width", authoredWindow.width!);
+          restore(this.win, "height", authoredWindow.height!);
+        }
+        this.forceFrameLayout();
+        restore(frame, "transition", oldFrameTransition);
+        if (hosted && oldWindowTransition) restore(this.win, "transition", oldWindowTransition);
+        if (frame instanceof HTMLCanvasElement) requestHostPaints(frame);
+        resolve();
+      }, durationMs);
+    });
+  }
+
   /** Set the outer frame height used by desktop maximize/snap policy. */
   applyHeight(height: number): void {
     this.setFrame({ height });
@@ -672,6 +771,32 @@ export class WindowHandle {
   /** Set the semantic title through the frame owner's installed title hook. */
   setTitle(title: string): void {
     (this.win as HTMLElement & { setTitle?: (value: string) => void }).setTitle?.(title);
+  }
+
+  /**
+   * Guest content-box size limits for the resize grip (xdg_toplevel min/max).
+   * A 0 on an axis means unbounded. The frame adds its own chrome on top.
+   */
+  setContentSizeLimits(
+    limits: {
+      minWidth: number;
+      minHeight: number;
+      maxWidth: number;
+      maxHeight: number;
+    } | null,
+  ): void {
+    (
+      this.win as HTMLElement & {
+        setContentSizeLimits?: (
+          value: {
+            minWidth: number;
+            minHeight: number;
+            maxWidth: number;
+            maxHeight: number;
+          } | null,
+        ) => void;
+      }
+    ).setContentSizeLimits?.(limits);
   }
 
   /** Toggle the guest-client decoration mode used by Wayland surfaces. */

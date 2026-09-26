@@ -3,7 +3,7 @@
 Applies to any app that runs an emscripten-compiled SDL engine in a
 yore-window (`apps/doom/`, `apps/scummvm/`, `apps/tic80/`;
 shared engine capability in `sdk/platform/engine-host.ts`, VFS helpers in
-`sdk/lib/wasm-fs/internal/`). Most of this
+`sdk/lib/wasm-fs.ts`). Most of this
 was diagnosed in PR #196/#201 (DOOM shadow-DOM port), PR #209 (ScummVM
 display / close-crash / resize), and PR #205 (TIC-80 sizing / input /
 relaunch). Read this BEFORE porting a new engine or debugging one.
@@ -121,7 +121,7 @@ is a window property, shared by ALL emscripten apps. Consequences:
   loaded its glue since, the globals are theirs. Two engines running
   concurrently share `Module`/`Browser`/`ABORT`/`JSEvents` and trample
   each other — so DOOM, ScummVM, and TIC-80 are mutually exclusive at
-  runtime. `sdk/lib/emscripten/internal/emscripten-slot.js` enforces this: each app
+  runtime. `sdk/lib/emscripten/internal/emscripten-slot.ts` enforces this: each app
   `acquireSlot(id, label)` synchronously at its boot entry (before any
   await), and a busy slot throws `EngineBusyError` → the app shows a
   "quit X first" dialog instead of booting a second engine on top of the
@@ -154,7 +154,7 @@ is a window property, shared by ALL emscripten apps. Consequences:
   `Module.callMain(args)` yourself (`-sEXPORTED_RUNTIME_METHODS=FS,callMain`).
 - Preload game/data files by fetching up front and writing into MEMFS
   in `preRun` (`FS.createDataFile`); user VFS files go through
-  `sdk/lib/wasm-fs/internal/` (`readVfsTree` → `writeTree`).
+  `sdk/lib/wasm-fs.ts` (`readVfsTree` → `writeTree`).
 - Persistent state: mount IDBFS in `preRun`, hold the runtime with
   `addRunDependency` until `FS.syncfs(true, …)` restores, and do
   first-run seeding *inside* that callback so existing state wins.
@@ -177,7 +177,7 @@ is a window property, shared by ALL emscripten apps. Consequences:
   engine's "default" size, track the canvas instead).
 - DOOM takes the opposite approach to resize coupling: it no-ops
   `wasmImports.emscripten_set_resize_callback_on_thread` so SDL never
-  reacts to browser resizes at all (`apps/doom/engine.js`). Valid
+  reacts to browser resizes at all (baked into the glue by `vendor/doom/patch-offthread-glue.mjs`). Valid
   when the window must be fixed; ScummVM's external-sizing wiring is
   the pattern when it shouldn't.
 

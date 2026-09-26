@@ -5,19 +5,19 @@
 
 import type { KeySample, PointerSample } from "../../sdk/platform/input.ts";
 import {
+  Artboard,
   Box,
   Canvas,
   type Window,
-  accentColor as accent,
-  windowColor as bgWindow,
-  foregroundColor as fg,
+  signal,
+  type ArtboardResize,
 } from "../../sdk/gui/toolkit.ts";
 import type {
   CanvasKitSurfaceReceipt,
   CanvasPixels,
 } from "../../sdk/platform/renderer/canvas-values-contract.ts";
-import { createHistory, historyKeydown } from "../../sdk/lib/history.ts";
-import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
+import { createHistory, historyKeydown, type HistoryLabel } from "../../sdk/lib/history.ts";
+import type { AppVfs } from "../../sdk/system/files.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
 import {
   applyStroke,
@@ -35,14 +35,13 @@ import type { BrushViewHandle } from "./view.ts";
 import type { BrushShareState } from "./share.ts";
 import {
   toolLabel,
-  clampDim,
+  toolStepLabel,
   SAVE_DEBOUNCE_MS,
   UNDO_LIMIT,
   SHARE_W,
   SHARE_H,
-  CANVAS_INSET,
-  HANDLE_HALF,
-  HANDLE_NEAR_PX,
+  MIN_CANVAS_DIM,
+  MAX_CANVAS_DIM,
   TOOL_KEYS,
 } from "./brush-model.ts";
 
@@ -127,7 +126,7 @@ export interface BrushDriver {
   flushSave(): Promise<void>;
   scheduleSave(): void;
   loadInto(): Promise<void>;
-  pushUndo(): void;
+  pushUndo(label?: HistoryLabel): void;
   /** PNG data URL of the current base canvas (collab baseline + exports). */
   snapshot(): Promise<string>;
   /** The base canvas's backing-store size in pixels (PDF export page size). */
@@ -168,7 +167,7 @@ const browserSaveClock: BrushSaveClock = {
 
 // Build the canvas widgets into the view's canvas-wrap and return the driver.
 export function createBrushDriver(
-  wrap: Box,
+  wrap: Artboard,
   entry: BrushEntry,
   vfs: AppVfs,
   saveClock: BrushSaveClock = browserSaveClock,
@@ -177,7 +176,7 @@ export function createBrushDriver(
   const view = entry.view;
 
   const mkCanvas = (profile: "skia" | "scene"): Canvas =>
-    new Canvas(profile).backing(480, 320).w(480).h(320).absolute().top(1).left(1).pixelated();
+    new Canvas(profile).backing(480, 320).w(480).h(320).absolute().top(0).left(0).pixelated();
   const base = mkCanvas("skia").cursor("crosshair").touchAction("none");
   const preview = mkCanvas("skia").pointerEvents("none");
   const cursors = mkCanvas("scene").pointerEvents("none").setHidden(true);
@@ -196,79 +195,50 @@ export function createBrushDriver(
     return previewSurface;
   }
 
-  const outline = new Box()
-    .absolute()
-    .top(1)
-    .left(1)
-    .border(accent(), 1, "dashed")
-    .boxBorder()
-    .pointerEvents("none")
-    .z(4)
-    .setHidden(true);
+  // The artwork's size, in pixels (1 backing px == 1 CSS px). The artboard
+  // positions its handles from it; a handle drag proposes a new one, applied
+  // by preserveResize on commit.
+  const artSize = signal({ width: 480, height: 320 });
+  const artwork = new Box().children([base, preview]);
+  wrap
+    .surface(artwork)
+    .bindSize(artSize)
+    .resizable({ min: MIN_CANVAS_DIM, max: MAX_CANVAS_DIM })
+    .onSurfaceResize((change: ArtboardResize) => {
+      // Preview shows the proposed size. Cancel carries the size the drag
+      // started from — the canvas never moved — so the status bar has to
+      // follow it or it keeps the abandoned proposal.
+      if (change.phase === "preview" || change.phase === "cancel")
+        view.setCoords(`${change.width}, ${change.height}`);
+      else if (
+        change.phase === "commit" &&
+        (change.width !== backingWidth || change.height !== backingHeight)
+      )
+        try {
+          preserveResize(change.width, change.height);
+        } catch (error) {
+          if (!(error instanceof BrushResizeRejectedError)) throw error;
+          view.setStatus("Resize unavailable — canvas unchanged");
+        }
+    });
 
-  const HANDLE_CURSOR = {
-    right: "ew-resize",
-    bottom: "ns-resize",
-    corner: "nwse-resize",
-  } as const;
-  const HANDLE_TIP = {
-    right: "Resize width",
-    bottom: "Resize height",
-    corner: "Resize canvas",
-  };
-  const handles = (["right", "bottom", "corner"] as const).map((edge) => {
-    const widget = new Box()
-      .absolute()
-      .w(7)
-      .h(7)
-      .bg(fg(0.85))
-      .border(bgWindow())
-      .boxContent()
-      .z(5)
-      .touchAction("none")
-      .opacity(0)
-      .pointerEvents("none")
-      .motion(["opacity"], 80, "linear")
-      .cursor(HANDLE_CURSOR[edge])
-      .tooltip(HANDLE_TIP[edge]);
-    return { edge, widget };
-  });
-
-  wrap.children([base, preview, outline, ...handles.map(({ widget }) => widget)]);
   entry.baseSurface = null;
 
   // ── geometry ────────────────────────────────────────────────────────────
-  function positionHandles(): void {
-    const w = backingWidth;
-    const h = backingHeight;
-    for (const { edge, widget } of handles) {
-      if (edge === "right") {
-        widget.left(CANVAS_INSET + w - HANDLE_HALF);
-        widget.top(CANVAS_INSET + Math.round(h / 2) - HANDLE_HALF);
-      } else if (edge === "bottom") {
-        widget.left(CANVAS_INSET + Math.round(w / 2) - HANDLE_HALF);
-        widget.top(CANVAS_INSET + h - HANDLE_HALF);
-      } else {
-        widget.left(CANVAS_INSET + w - HANDLE_HALF);
-        widget.top(CANVAS_INSET + h - HANDLE_HALF);
-      }
-    }
-  }
-
   // Keep the three stacked canvases' ON-SCREEN boxes equal to the artwork's
   // pixel dimensions (1 backing px == 1 CSS px — the classic invariant, where
   // writing the ELEMENT's width/height moved the layout box in the same task).
   // Control here is transferred offscreen, so the placeholder element's
   // intrinsic size only catches up to the renderer-owned bitmap at the NEXT frame
-  // commit; anything that reads geometry in the meantime (positionHandles, the
-  // resize outline, px()'s pointer→pixel mapping) would see a stale box for a
+  // commit; anything that reads geometry in the meantime (px()'s pointer→pixel
+  // mapping) would see a stale box for a
   // frame. Writing the CSS size makes it track synchronously again, and stops
   // the box depending on placeholder-propagation behaviour at all.
   function setCanvasBox(w: number, h: number): void {
     for (const canvas of [base, preview, cursors]) canvas.w(w).h(h);
   }
 
-  function resizeCanvas(w: number, h: number): void {
+  function resizeCanvas(w: number, h: number, reason: HistoryLabel = "Resize canvas"): void {
     if (w === backingWidth && h === backingHeight) return;
     // A multi-surface resize is one Brush transaction even though each host
     // surface allocates independently. Snapshot the two current generations,
@@ -359,118 +329,18 @@ export function createBrushDriver(
     backingWidth = w;
     backingHeight = h;
     setCanvasBox(w, h);
-    entry.history?.clear();
-    positionHandles();
+    entry.history?.clear(reason);
+    artSize.set({ width: w, height: h });
   }
 
   function preserveResize(w: number, h: number): void {
     if (entry.readOnly) return;
-    pushUndo();
+    pushUndo("Resize canvas");
     const stash = readBrushPixels(currentBase());
     resizeCanvas(w, h);
     fillBrushSurface(currentBase(), entry.bg);
     writeBrushPixels(currentBase(), stash);
     scheduleSave();
-  }
-
-  function showOutline(w: number, h: number): void {
-    outline.setHidden(false).w(w).h(h);
-  }
-
-  // True while a handle drag is in flight — pauses the proximity toggling
-  // (the classic `resizing` flag; reset in the drag's own up/cancel, which
-  // pointer capture makes reliable — the classic window-level pointerup
-  // listener existed only as belt-and-braces for the same condition).
-  let resizing = false;
-
-  function wireResize(): void {
-    for (const { edge, widget } of handles) {
-      let drag: {
-        pointerId: number;
-        button: number;
-        startW: number;
-        startH: number;
-        startX: number;
-        startY: number;
-        newW: number;
-        newH: number;
-      } | null = null;
-      const end = (ev: PointerSample): void => {
-        if (!drag || ev.pointerId !== drag.pointerId || ev.button !== drag.button) return;
-        outline.setHidden(true);
-        for (const handle of handles) handle.widget.opacity(0);
-        const { startW, startH, newW, newH } = drag;
-        drag = null;
-        resizing = false;
-        if (newW !== startW || newH !== startH)
-          try {
-            preserveResize(newW, newH);
-          } catch (error) {
-            if (!(error instanceof BrushResizeRejectedError)) throw error;
-            view.setStatus("Resize unavailable — canvas unchanged");
-          }
-      };
-      const cancel = (ev: PointerSample): void => {
-        if (!drag || ev.pointerId !== drag.pointerId) return;
-        outline.setHidden(true);
-        for (const handle of handles) handle.widget.opacity(0);
-        drag = null;
-        resizing = false;
-      };
-      widget.onPointerStream({
-        capture: true,
-        onDown(p: PointerSample) {
-          if (drag) return;
-          p.preventDefault();
-          entry.win.activate();
-          resizing = true;
-          drag = {
-            pointerId: p.pointerId,
-            button: p.button,
-            startW: backingWidth,
-            startH: backingHeight,
-            startX: p.clientX,
-            startY: p.clientY,
-            newW: backingWidth,
-            newH: backingHeight,
-          };
-          for (const handle of handles) handle.widget.opacity(1);
-          showOutline(drag.newW, drag.newH);
-        },
-        onMove(p: PointerSample) {
-          if (!drag || p.pointerId !== drag.pointerId) return;
-          const dx = p.clientX - drag.startX;
-          const dy = p.clientY - drag.startY;
-          if (edge === "right" || edge === "corner") drag.newW = clampDim(drag.startW + dx);
-          if (edge === "bottom" || edge === "corner") drag.newH = clampDim(drag.startH + dy);
-          showOutline(drag.newW, drag.newH);
-          view.setCoords(`${drag.newW}, ${drag.newH}`);
-        },
-        onUp: end,
-        onCancel: cancel,
-      });
-    }
-  }
-
-  // Show a handle only when the pointer comes within HANDLE_NEAR_PX of it —
-  // replaces the classic `.paint-handle.is-near` CSS with an inline toggle.
-  function wireProximity(): void {
-    wrap.onPointerStream({
-      onMove(p) {
-        if (resizing) return;
-        for (const { widget } of handles) {
-          const r = widget.rect();
-          const dx = p.clientX - (r.left + r.width / 2);
-          const dy = p.clientY - (r.top + r.height / 2);
-          const near = dx * dx + dy * dy < HANDLE_NEAR_PX * HANDLE_NEAR_PX;
-          widget.opacity(near ? 1 : 0).pointerEvents(near ? "auto" : "none");
-        }
-      },
-    });
-    wrap.onPointer((event) => {
-      if (event.phase !== "leave") return;
-      for (const { widget } of handles) widget.opacity(0).pointerEvents("none");
-    });
   }
 
   // ── persistence ───────────────────────────────────────────────────────
@@ -590,13 +460,13 @@ export function createBrushDriver(
   }
 
   // ── undo ────────────────────────────────────────────────────────────────
-  function pushUndo(): void {
-    entry.history?.record();
+  function pushUndo(label?: HistoryLabel): void {
+    entry.history?.record(label);
     scheduleSave();
   }
   function clearAll(): void {
     if (entry.readOnly) return;
-    pushUndo();
+    pushUndo("Clear image");
     fillBrushSurface(currentBase(), entry.bg);
     if (entry.share && entry.shareMod) {
       entry.shareMod.broadcastStroke(entry, {
@@ -654,7 +524,7 @@ export function createBrushDriver(
       return;
     }
     if (entry.tool === "fill") {
-      pushUndo();
+      pushUndo(toolStepLabel("fill"));
       floodBrushSurface(currentBase(), x, y, color);
       entry.drawing = false;
       drawingPointer = null;
@@ -880,7 +750,7 @@ export function createBrushDriver(
 
   function onShareStart(mod: BrushShareModule): void {
     cursors.scene([]);
-    if (cursors.parent !== wrap) wrap.child(cursors);
+    if (cursors.parent !== artwork) artwork.child(cursors);
     mod.startCursorLoop(entry, cursors);
   }
   function onShareStop(mod: BrushShareModule): void {
@@ -897,7 +767,9 @@ export function createBrushDriver(
       try {
         entry.win.setVisibility(false);
       } catch {}
-      import("../../sdk/system/windows.ts").then(({ hideWindowGroup }) => hideWindowGroup(entry.win));
+      import("../../sdk/system/windows.ts").then(({ hideWindowGroup }) =>
+        hideWindowGroup(entry.win),
+      );
     } else {
       scheduleSave();
     }
@@ -929,9 +801,6 @@ export function createBrushDriver(
     onCancel: onPointerCancel,
     onContextMenu: (p) => p.preventDefault(),
   });
-  wireResize();
-  wireProximity();
-  positionHandles();
   // The semantic Window already owns the active-window key route. Adapt its
   // narrower key value to Brush's shared history sample without crossing back
   // to a native event or an opaque DOM handle.

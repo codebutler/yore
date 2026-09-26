@@ -1,4 +1,4 @@
-import { effect } from "../reactive.ts";
+import { effect } from "../../std/signal.ts";
 import { WidgetNode } from "../widget-kernel.ts";
 import { Box } from "./widgets/box.ts";
 

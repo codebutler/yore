@@ -11,7 +11,7 @@
 // app's own URL scheme, see sdk/system/urls.js) so a boot-time launch lands in
 // openUrl() — same as Stickies. system-defaults.js seeds it on first run.
 
-import { signal, computed } from "../../sdk/gui/reactive.ts";
+import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -44,7 +44,7 @@ interface Hooks {
 function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "dispose"> {
   // Open on today's tip — deterministic per calendar day, identical for
   // everyone. Next Tip advances from there.
-  const tipIndex = signal(tipIndexForDate(now(), TIPS.length));
+  const tipIndex = signal(tipIndexForDate(new Date(now()), TIPS.length));
   const startup = signal(false);
 
   function nextTip(): void {

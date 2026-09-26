@@ -1,9 +1,13 @@
 // sdk/system/nostr/internal/ensure.ts — NDK singleton (or mock pool). Lazy; not at desktop boot.
 
-import { loadOrCreate, requireCurrent, bytesToHex, signBytes, hexToBytes } from "../../identity.ts";
+import { loadOrCreate, requireCurrent, signBytes } from "../../identity/internal/keys.ts";
+import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 import { userRelays } from "./relays.ts";
 import { createMockPool, isMockNostrEnabled, type MockPool, type MockNostrEvent } from "./mock.ts";
-import { nip19 as nip19Raw, nip21 as nip21Raw } from "../../../../vendor/nostr-tools/nostr-tools.mjs";
+import {
+  nip19 as nip19Raw,
+  nip21 as nip21Raw,
+} from "../../../../vendor/nostr-tools/nostr-tools.mjs";
 
 const nip19 = nip19Raw as {
   npubEncode: (hex: string) => string;

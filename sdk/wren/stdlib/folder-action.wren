@@ -1,20 +1,20 @@
-// FolderAction — folder-action sugar over Bus.on("vfs.*"). The
-// AppleScript-equivalent ergonomic of `on adding folder items to`.
-// See docs/cross-app-scripting.md §17.
+// FolderAction — folder-action sugar over the script bus (Bus.on("vfs.*")):
+// the AppleScript-equivalent of `on adding folder items to`. See
+// docs/cross-app-scripting.md §17. A module of its own,
+// `import "wren/stdlib/folder-action" for FolderAction` (named after this
+// file's path, like every generated module), which imports the bus.
 //
 //   var fa = FolderAction.watch("/Home/Inbox", {
 //     "onAdd":    Fn.new {|e| ... },   // vfs.itemAdded
 //     "onRemove": Fn.new {|e| ... },   // vfs.itemRemoved
 //     "onChange": Fn.new {|e| ... },   // vfs.itemChanged
 //   })
-//   fa.stop()   // unsubscribes every wrapped Bus.on
+//   fa.stop()   // cancels every wrapped Bus.on
 //
-// Pure-Wren sugar — internally up to three Bus.on calls, each filtered
-// by path prefix before the handler fires. Events are the same payload
-// maps Bus delivers ({"path": ..., "id": ...}); the watch matches any
-// item at or below the folder (prefix match, trailing slash normalized).
-// All handler keys are optional; unknown keys abort with a clear error
-// rather than being silently ignored.
+// Up to three Bus.on subscriptions, each filtered by path prefix before the
+// handler fires. Events are the payload maps the bus delivers ({"path": …,
+// "id": …}); the watch matches any item at or below the folder. Unknown
+// handler keys abort with a clear error rather than being ignored.
 
 class FolderAction {
   static watch(path, handlers) {
@@ -32,27 +32,27 @@ class FolderAction {
       Ensure.fn(handlers[key], 1, key)
     }
     var prefix = path.endsWith("/") ? path : path + "/"
-    var ids = []
+    var subs = []
     for (key in handlers.keys) {
       var fn = handlers[key]
-      ids.add(Bus.on(topics[key], Fn.new {|e|
+      subs.add(Bus.on(topics[key]) {|e|
         if (e is Map && e["path"] is String && e["path"].startsWith(prefix)) fn.call(e)
-      }))
+      })
     }
-    return FolderActionHandle_.new_(ids)
+    return FolderActionHandle_.new_(subs)
   }
 }
 
-// Subscription handle — `.stop()` unsubscribes the wrapped Bus.on ids.
+// What watch returns — `.stop()` cancels the wrapped subscriptions.
 // Trailing underscore: internal, not for direct construction.
 class FolderActionHandle_ {
-  construct new_(ids) {
-    _ids = ids
+  construct new_(subs) {
+    _subs = subs
   }
 
   stop() {
-    if (_ids == null) return
-    for (id in _ids) Bus.off(id)
-    _ids = null
+    if (_subs == null) return
+    for (s in _subs) s.cancel()
+    _subs = null
   }
 }

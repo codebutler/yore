@@ -8,7 +8,7 @@
 // Items snap to pixel coords on render (sharp pixels, no blur) but
 // motion is at sub-pixel precision so it stays smooth.
 //
-import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper.ts";
 import { hexColor, rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const SPAWN_RATE_HZ = 0.9; // expected items per second

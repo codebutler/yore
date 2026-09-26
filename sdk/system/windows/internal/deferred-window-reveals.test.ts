@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { RecordingRenderer } from "../../../gui/widget-kernel.ts";
-import { effect } from "../../../gui/reactive.ts";
+import { effect } from "../../../std/signal.ts";
 import { Window } from "../../../gui/toolkit.ts";
 import { drainPendingWindowReveals, type PendingWindowReveal } from "./deferred-window-reveals.ts";
 

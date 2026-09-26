@@ -25,7 +25,6 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
-  vfs as browserVfs,
 } from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
@@ -37,41 +36,56 @@ import {
   type DocumentCfg,
   type DocWin,
 } from "../../sdk/system/documents.ts";
-import { createVM } from "../../sdk/wren/index.ts";
-import { needsMore, buildInterpretSource, createHistory } from "../../sdk/wren/repl.ts";
+import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
+import { loadStdlibSource } from "../../sdk/wren/stdlib.ts";
+import { notRespondingSheet } from "../../sdk/wren/not-responding.ts";
 import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { findMenuItems } from "../../sdk/gui/code-editor-commands.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
-import { pathLabel } from "./store.ts";
+import {
+  pathLabel,
+  createScribeDiagnostics,
+  createWrenErrorPrinter,
+  type ScribeRuntimeState,
+  runEditor,
+  stopVM,
+  releaseVM,
+  resetVM,
+  submitReplLine,
+  toggleBreakpoint,
+  moveBreakpoints,
+  debugResume,
+  debugPause,
+  debugDataTip,
+} from "./store.ts";
 import {
   createWindowInstanceKey,
   getWindowInstance,
   setWindowInstance,
 } from "../../sdk/system/windows/internal/window-instance.ts";
+import { setWindowHistory } from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { editorHistory } from "../../sdk/lib/history.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
+import { signal } from "../../sdk/gui/toolkit.ts";
 
 const SAVE_DEBOUNCE_MS = 400;
-
-type WrenVM = Awaited<ReturnType<typeof createVM>>;
-type History = ReturnType<typeof createHistory>;
 
 // The window handle as Scribe uses it — a DOM-free structural interface
 // (never HTMLElement) naming only the members this file actually reads/
 // writes off the opaque handle `mountToolkitWindow` hands back.
 interface ScribeWin extends DocWin {}
 
-interface ScribeEntry {
+interface ScribeEntry extends ScribeRuntimeState {
   win: ScribeWin;
   view: ScribeView;
   id: string;
   path: string;
   creator: string | null;
-  vm: WrenVM | null;
-  vmBusy: boolean;
-  replBuffer: string;
-  replCounter: number;
-  history: History;
   saveTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   ready: Promise<void> | null;
+  /** The editor's own undo stack, named, for the document menu + History. */
+  history?: ReturnType<typeof editorHistory>;
 }
 
 const scribeWindowInstanceKey = createWindowInstanceKey<ScribeEntry>("scribe");
@@ -96,7 +110,11 @@ async function ensureParentFolders(path: string): Promise<void> {
   }
 }
 
+/** Format on Save, for every Scribe window (off until turned on). */
+const FORMAT_ON_SAVE_KEY = "yore.scribe.formatOnSave";
+
 export function create() {
+  const formatOnSave = signal(storage.getBool(FORMAT_ON_SAVE_KEY));
   function liveScribes(): ScribeWin[] {
     return getAllInstanceWindows("scribe");
   }
@@ -112,6 +130,13 @@ export function create() {
     // Droplets/ and register it as a launchable pseudo-app (issue #60). The
     // move is inode-preserving, so this window follows via followById.
     extraMenuItems: (win: DocWin) => [
+      { separator: true },
+      {
+        label: "Code",
+        iconName: "script",
+        items: () => getWindowInstance(win, scribeWindowInstanceKey)?.view.codeMenuItems() ?? [],
+      },
+      ...findMenuItems(() => getWindowInstance(win, scribeWindowInstanceKey)?.view.editor),
       { separator: true },
       {
         label: "Save as Droplet",
@@ -148,12 +173,8 @@ export function create() {
         clearTimeout(entry.saveTimer);
         entry.saveTimer = null;
       }
-      try {
-        entry.vm?.dispose();
-      } catch {
-        /* already gone */
-      }
-      entry.vm = null;
+      releaseVM(entry);
+      entry.diagnostics.dispose();
       entry.view.destroyEditor();
     });
   }
@@ -193,35 +214,77 @@ export function create() {
       (window) =>
         buildScribeView(window, {
           onRun: () => entry && runEditor(entry),
+          onStop: () => entry && stopVM(entry),
           onResetVm: () => entry && resetVM(entry),
           onClearOutput: () => entry?.view.clearOutput(),
           onReplSubmit: (line) => entry && submitReplLine(entry, line),
-          onHistoryUp: () => entry?.history.prev() ?? null,
-          onHistoryDown: () => entry?.history.next() ?? null,
-          onEditorChange: () => entry && scheduleSave(entry),
-          onEditorUserEdit: () => entry && markDocumentEdited(entry.win),
+          onEditorChange: (source) => {
+            if (!entry) return;
+            entry.history?.changed();
+            scheduleSave(entry);
+            entry.diagnostics.edit(source);
+          },
+          onEditorUserEdit: () => {
+            if (!entry) return;
+            markDocumentEdited(entry.win);
+          },
+          onToggleBreakpoint: (line) => entry && toggleBreakpoint(entry, line),
+          onBreakpointsMoved: (lines) => entry && moveBreakpoints(entry, lines),
+          onDebugResume: (action) => entry && debugResume(entry, action),
+          onDebugPause: () => entry && debugPause(entry),
+          dataTip: (expression, frame) =>
+            entry ? debugDataTip(entry, expression, frame) : Promise.resolve(null),
+          onSave: () => entry && flushSave(entry),
+          formatOnSave,
+          setFormatOnSave(on) {
+            formatOnSave.set(on);
+            storage.setBool(FORMAT_ON_SAVE_KEY, on);
+          },
         }),
     );
-    // `mountToolkitWindow` only calls `build()` (above) on a fresh mount —
-    // a cache hit (same instanceKey already mounted) skips it, so `view` is
-    // `undefined` and there's nothing new to wire (matches the pre-toolkit
-    // behavior of the raw `mountWindow` instanceKey cache this seam wraps).
+    // `mountToolkitWindow` only calls `build()` on a fresh mount. A cache hit
+    // (same instanceKey) skips it, so `view` is undefined and the window is
+    // already wired — but the open still has to raise that window. Text and
+    // Sheet do the same on their instanceKey cache.
     const mountedWin = win;
-    if (!view) return;
+    if (!view) {
+      showWindowGroup(mountedWin);
+      setTimeout(
+        () => getWindowInstance(mountedWin, scribeWindowInstanceKey)?.view.focusEditor(),
+        80,
+      );
+      return;
+    }
     const created: ScribeEntry = {
       win: mountedWin,
+      callerWindow: mountedWin,
       view,
       id,
       path: entryStat.path!,
       creator: (entryStat.creator as string | undefined) || null,
       vm: null,
       vmBusy: false,
+      vmEpoch: 0,
       replBuffer: "",
       replCounter: 0,
-      history: createHistory(),
       saveTimer: null,
       unfollow: null,
       ready: null,
+      runErrors: null,
+      breakpoints: [],
+      debugState: "idle",
+      // A runaway script gets a Not Responding sheet on this window (W3).
+      watchdog: notRespondingSheet({
+        parent: () => mountedWin,
+        title: "Scribe",
+        name: () => pathLabel(entry?.path ?? entryStat.path),
+      }),
+      diagnostics: createScribeDiagnostics({
+        checker: createWrenChecker(loadStdlibSource),
+        publish: (list) => view.setDiagnostics(list),
+        onFailure: (error) => console.warn("[scribe] compile check unavailable:", error),
+      }),
+      errorPrinter: createWrenErrorPrinter(),
     };
     entry = created;
     setWindowInstance(mountedWin, scribeWindowInstanceKey, created);
@@ -250,6 +313,12 @@ export function create() {
   async function wireScribeWindow(entry: ScribeEntry): Promise<void> {
     const initial = await readFileBody(entry);
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
+    // Loading the file is no edit, so check it now: its problems show on open.
+    entry.diagnostics.edit(initial);
+    // Named undo steps (Typing, Paste…) for the document menu's Undo/Redo
+    // and its History panel, from the editor's own history.
+    entry.history = editorHistory(entry.view.editor, () => true);
+    setWindowHistory(entry.win, entry.history);
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
 
     entry.unfollow = followById(browserVfs, entry.id, {
@@ -301,102 +370,7 @@ export function create() {
     );
   }
 
-  async function ensureVM(entry: ScribeEntry): Promise<WrenVM> {
-    if (entry.vm) return entry.vm;
-    entry.view.setVmStatus("VM starting…", "running");
-    entry.vm = await createVM({
-      stdlib: true,
-      write: (s: string) => {
-        const trimmed = s.replace(/\n$/, "");
-        if (trimmed) entry.view.appendOutput(trimmed, "out");
-      },
-      onError: (_type: number, module: string, line: number, message: string) => {
-        entry.view.appendOutput(`${module || "main"}:${line}: ${message}`, "err");
-      },
-    });
-    entry.view.setVmStatus("VM ready", null);
-    return entry.vm;
-  }
-
-  async function runEditor(entry: ScribeEntry): Promise<void> {
-    if (entry.vmBusy) return;
-    const source = entry.view.getEditorValue();
-    if (!source.trim()) return;
-    entry.vmBusy = true;
-    entry.view.setVmStatus("Running…", "running");
-    try {
-      const vm = await ensureVM(entry);
-      entry.view.appendOutput("// Run", "info");
-      const result = await vm.interpret(source);
-      entry.view.setVmStatus(
-        result === 0 ? "VM ready" : "Run finished with errors",
-        result === 0 ? null : "error",
-      );
-    } catch (e) {
-      entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "err");
-      entry.view.setVmStatus("VM error", "error");
-    } finally {
-      entry.vmBusy = false;
-    }
-  }
-
-  async function resetVM(entry: ScribeEntry): Promise<void> {
-    if (entry.vmBusy) return;
-    if (entry.vm) {
-      try {
-        entry.vm.dispose();
-      } catch {
-        /* already gone */
-      }
-      entry.vm = null;
-    }
-    entry.replBuffer = "";
-    entry.replCounter = 0;
-    entry.view.setPromptCont(false);
-    entry.view.appendOutput("// VM reset", "info");
-    entry.view.setVmStatus("VM idle", null);
-  }
-
-  async function submitReplLine(entry: ScribeEntry, line: string): Promise<void> {
-    if (entry.vmBusy) {
-      entry.view.appendOutput(line, "in");
-      entry.view.appendOutput("// VM busy, ignoring", "info");
-      return;
-    }
-    entry.history.push(line);
-    entry.history.reset();
-
-    // Multi-line buffer: append, then decide whether to dispatch or wait for
-    // more. The prompt switches to `…` while the buffer is open.
-    entry.replBuffer += (entry.replBuffer ? "\n" : "") + line;
-    entry.view.appendOutput((entry.replBuffer === line ? "> " : "… ") + line, "in");
-
-    if (needsMore(entry.replBuffer)) {
-      entry.view.setPromptCont(true);
-      return;
-    }
-
-    const source = entry.replBuffer;
-    entry.replBuffer = "";
-    entry.view.setPromptCont(false);
-
-    entry.vmBusy = true;
-    entry.view.setVmStatus("Running…", "running");
-    try {
-      const vm = await ensureVM(entry);
-      const toRun = buildInterpretSource(source, entry.replCounter++);
-      const result = await vm.interpret(toRun);
-      entry.view.setVmStatus(
-        result === 0 ? "VM ready" : "Last statement failed",
-        result === 0 ? null : "error",
-      );
-    } catch (e) {
-      entry.view.appendOutput(String((e as { message?: string } | undefined)?.message ?? e), "err");
-      entry.view.setVmStatus("VM error", "error");
-    } finally {
-      entry.vmBusy = false;
-    }
-  }
-
   return { show, hide, isVisible, openFile };
 }
+
+import * as browserVfs from "../../sdk/system/files.ts";

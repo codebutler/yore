@@ -1,13 +1,15 @@
 // Retained Slider widget (#950).
 
-import { effect, type ReadSignal } from "../../reactive.ts";
+import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Widget } from "./widget.ts";
 import type { ControlState } from "../../../platform/renderer/types.ts";
 import { sliderState } from "../slider-model.ts";
 
+/**
+ * A slider: the user drags its thumb (or uses the arrow keys) to pick a number in a range.
+ */
 export class Slider extends Widget {
-  constructor(opts?: { min: number; max: number; step?: number });
-  constructor(value?: number, min?: number, max?: number, step?: number);
+  /** Makes a slider at a value, between min and max, moving in steps of step. */
   constructor(
     valueOrOpts: number | { min: number; max: number; step?: number } = 0,
     min = 0,
@@ -35,8 +37,34 @@ export class Slider extends Widget {
     });
   }
 
+  /** Stand the slider up: the track runs bottom (min) to top (max). The
+   *  declared axis is shared state — renderers realize genuinely vertical
+   *  geometry, hit testing and focus from it — and it is announced as
+   *  `aria-orientation`. Keys mean the same in both axes (Up/Right increase,
+   *  Down/Left decrease, PageUp/PageDown, Home/End). */
+  vertical(on = true): this {
+    return this.orientation(on ? "vertical" : "horizontal");
+  }
+
+  /** How far PageUp/PageDown move the value (a scroll bar's LargeChange).
+   *  Omitted, a page is a tenth of the range. */
+  pageStep(step: number): this {
+    return this.control({ pageStep: step });
+  }
+
+  /** Sets which way the track runs: "horizontal" or "vertical" (min at the bottom). */
+  orientation(orientation: "horizontal" | "vertical"): this {
+    return this.control({ orientation }).semantics({ orientation });
+  }
+
+  /** Moves the thumb to a value. */
   value(value: number): this {
     return this.control({ value: String(value) });
+  }
+
+  /** The value the slider shows. */
+  getValue(): number {
+    return Number(this.state.control.value ?? 0);
   }
 
   override control(changes: Partial<ControlState>): this {
@@ -54,10 +82,12 @@ export class Slider extends Widget {
     this.semantics({ valueNow: range.value, valueMin: range.min, valueMax: range.max });
   }
 
+  /** Follows a signal with the slider's value. */
   bindValue(value: ReadSignal<number>): this {
     return this.own(effect(() => this.value(value.get())));
   }
 
+  /** The user moved the thumb: the new value. */
   onInput(handler: (value: number) => void): this {
     return this.onInputEvent((event) => handler(Number(event.value)));
   }

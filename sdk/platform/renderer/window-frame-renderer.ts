@@ -44,13 +44,12 @@ import {
   WINDOW_BODY_HOST_SELECTOR,
   WINDOW_CONTROL_HOST_SELECTOR,
 } from "./host-classes.ts";
+import { Z_LAYERS } from "../z-bands.ts";
 
 export { WINDOW_BODY_HOST_CLASS, WINDOW_BODY_HOST_SELECTOR } from "./host-classes.ts";
 
 const frameMask = (path: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${path}"/></svg>`)}`;
-
-const FRAME_Z_BANDS = { sticky: 50, windowBase: 100, alwaysOnTop: 700 } as const;
 
 /** Native descendants that always own pointer interaction instead of starting
  * a window drag. Document titles deliberately are not in this list: their
@@ -234,6 +233,13 @@ export const WINDOW_FRAME_CSS = `
 .yore-window.collapsed .yore-resize,
 .yore-window.maximized .yore-resize {
   display: none;
+}
+.yore-window.maximized {
+  border-width: 0 !important;
+  box-shadow: none !important;
+}
+.yore-window.maximized > ${WINDOW_BODY_HOST_SELECTOR}::after {
+  content: none;
 }
 
 /* Accepted frame state derives the generic hidden/muted part presentation
@@ -455,6 +461,25 @@ html.yore-window-dragging * {
   min-width: 280px;
   max-width: 440px;
   max-height: calc(100vh - 32px);
+}
+
+/* A resizable dialog (customDialog's \`resize\` option) opens at the size it
+ * asked for and keeps whatever the grip gives it: no alert-sized cap, and a
+ * body that lays out as a column so its content can fill the frame. */
+.yore-window.yore-dialog.yore-dialog-resizable {
+  max-width: none;
+  max-height: calc(100vh - 32px);
+}
+.yore-window.yore-dialog-resizable .yore-window-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+html.mobile .yore-window.yore-dialog.yore-dialog-resizable {
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
 }
 
 /* No roll-up affordance on a dialog — the frame always stamps a
@@ -773,7 +798,9 @@ function paintBodyBottomEdge(body: HTMLElement, hidden: boolean): void {
   body.style.setProperty("--yore-frame-edge-width", hidden ? "0px" : `${FRAME_EDGE.width}px`);
 }
 
-function paintResizeGrip(handle: HTMLElement): void {
+/** The grip marks on every realized `window-resize` part — a live frame's
+ *  handle and a `WindowFramePreview`'s alike. */
+export function paintResizeGrip(handle: HTMLElement): void {
   handle.style.backgroundRepeat = "no-repeat";
   handle.style.backgroundPosition = "center";
   handle.style.backgroundImage = `light-dark(${FRAME_RESIZE_GRIP.light}, ${FRAME_RESIZE_GRIP.dark})`;
@@ -820,7 +847,16 @@ export class DomWindowFrameAttachment {
   private resizeMetrics: {
     minWidth: number;
     minHeight: number;
+    maxWidth: number;
+    maxHeight: number;
     aspect: { ratio: number; chromeWidth: number; chromeHeight: number } | null;
+  } | null = null;
+  /** Guest content-box limits (xdg min/max). 0 on an axis means unbounded. */
+  private contentSizeLimits: {
+    minWidth: number;
+    minHeight: number;
+    maxWidth: number;
+    maxHeight: number;
   } | null = null;
   private frameProjectionIssuedRevision = 0;
   private frameProjectionAcceptedRevision = 0;
@@ -835,6 +871,13 @@ export class DomWindowFrameAttachment {
     private readonly eventSink: WindowFrameEventSink,
   ) {
     ensureFrameStyles();
+    (
+      element as HTMLElement & {
+        setContentSizeLimits?: (limits: DomWindowFrameAttachment["contentSizeLimits"]) => void;
+      }
+    ).setContentSizeLimits = (limits) => {
+      this.contentSizeLimits = limits;
+    };
     element.classList.add("yore-window", "fade-in", "grid-highlight");
     element.setAttribute("name", options.name);
     element.setAttribute("label", options.label ?? options.name);
@@ -919,7 +962,7 @@ export class DomWindowFrameAttachment {
     element.style.background = `var(--bg-${FRAME_DEFAULTS.paint.background.token})`;
     element.style.boxShadow = `${FRAME_SHADOW.offsetX}px ${FRAME_SHADOW.offsetY}px ${FRAME_SHADOW.blur}px rgb(var(--c-accent) / ${FRAME_SHADOW.color.opacity})`;
     const band = options.alwaysOnTop ? "alwaysOnTop" : "windowBase";
-    element.style.zIndex = String(FRAME_Z_BANDS[band]);
+    element.style.zIndex = String(Z_LAYERS[band]);
     setGeometry(element, {
       left: options.left,
       top: options.top,
@@ -968,7 +1011,6 @@ export class DomWindowFrameAttachment {
       if (this.options.mobile) this.bodyHost.setAttribute("mobile", "");
       paintBodyBottomEdge(this.bodyHost, frameHidesBodyEdge(this.element, this.options));
     }
-    if (this.resizeHandle) paintResizeGrip(this.resizeHandle);
     if (!this.options.noActivate) {
       this.listen(this.element, "pointerdown", (event) => {
         const target = event.target as Element;
@@ -1170,10 +1212,21 @@ export class DomWindowFrameAttachment {
       const pointer = event as PointerEvent;
       this.resize = { x: pointer.clientX, y: pointer.clientY, frame: layoutFrameOf(this.element) };
       const content = this.measureContentMin();
-      const minWidth =
+      let minWidth =
         this.options.minWidth === "content" ? content.width : (this.options.minWidth ?? 220);
-      const minHeight =
+      let minHeight =
         this.options.minHeight === "content" ? content.height : (this.options.minHeight ?? 60);
+      let maxWidth = Number.POSITIVE_INFINITY;
+      let maxHeight = Number.POSITIVE_INFINITY;
+      const limits = this.contentSizeLimits;
+      if (limits) {
+        const chromeWidth = this.resize.frame.width - (this.bodyHost?.offsetWidth ?? 0);
+        const chromeHeight = this.resize.frame.height - (this.bodyHost?.offsetHeight ?? 0);
+        if (limits.minWidth > 0) minWidth = Math.max(minWidth, limits.minWidth + chromeWidth);
+        if (limits.minHeight > 0) minHeight = Math.max(minHeight, limits.minHeight + chromeHeight);
+        if (limits.maxWidth > 0) maxWidth = limits.maxWidth + chromeWidth;
+        if (limits.maxHeight > 0) maxHeight = limits.maxHeight + chromeHeight;
+      }
       let aspect: { ratio: number; chromeWidth: number; chromeHeight: number } | null = null;
       if (this.options.aspectBody && !this.options.resizeY) {
         const [width, height] = this.options.aspectBody.split("/").map(Number);
@@ -1184,7 +1237,7 @@ export class DomWindowFrameAttachment {
             chromeHeight: this.resize.frame.height - (this.bodyHost?.offsetHeight ?? 0),
           };
       }
-      this.resizeMetrics = { minWidth, minHeight, aspect };
+      this.resizeMetrics = { minWidth, minHeight, maxWidth, maxHeight, aspect };
       this.eventSink({ type: "resize-start", gesture: { frame: this.resize.frame } });
       handle.setPointerCapture?.(pointer.pointerId);
       event.preventDefault();
@@ -1202,11 +1255,14 @@ export class DomWindowFrameAttachment {
       const dy = cell
         ? snapWithElastic(pointer.clientY - this.resize.y, cell).eased
         : pointer.clientY - this.resize.y;
-      const width = Math.max(metrics.minWidth, this.resize.frame.width + dx);
+      const width = Math.min(
+        metrics.maxWidth,
+        Math.max(metrics.minWidth, this.resize.frame.width + dx),
+      );
       const height = metrics.aspect
         ? Math.round((width - metrics.aspect.chromeWidth) * metrics.aspect.ratio) +
           metrics.aspect.chromeHeight
-        : Math.max(metrics.minHeight, this.resize.frame.height + dy);
+        : Math.min(metrics.maxHeight, Math.max(metrics.minHeight, this.resize.frame.height + dy));
       setGeometry(this.element, { width, height });
       if (this.options.resizeY && this.bodyHost)
         this.bodyHost.style.height = `${height - (this.titlebar?.offsetHeight ?? 0)}px`;

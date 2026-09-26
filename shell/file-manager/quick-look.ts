@@ -30,7 +30,13 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // and backdrop hit testing. Unlike a popover, it doubles as the dimmed,
 // full-viewport backdrop (flex-centering its content).
 
-import { readById, readBlob, readURL, list as vfsList, resolveAlias } from "../../sdk/system/files.ts";
+import {
+  readById,
+  readBlob,
+  readURL,
+  list as vfsList,
+  resolveAlias,
+} from "../../sdk/system/files.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
 // Type-only (erased at compile time — no runtime toolkit import, so the
 // lazy-load boot-graph note above still holds): the render widgets are
@@ -375,11 +381,9 @@ function buildDocBox(tk: Engine, text: string) {
     .text(text);
 }
 
-const MONO_FONT = "'Geist Mono', 'VT323', monospace";
-
 function buildMetaLine(tk: Engine, text: string) {
   const { Box, fg } = tk;
-  return new Box().alignSelf("end").size(13).color(fg(0.55)).font(MONO_FONT).text(text);
+  return new Box().alignSelf("end").size(13).color(fg(0.55)).mono().text(text);
 }
 
 function buildPreviewImg(tk: Engine, url: string) {
@@ -576,7 +580,7 @@ async function renderPage(entry: QlEntry, tk: Engine) {
       pre.preWrap();
       pre.wordBreak("break-word");
       pre.lineHeight(1.45);
-      pre.font(MONO_FONT);
+      pre.mono();
       pre.size(14);
       pre.color(fg(0.92));
       pre.maxH("60vh");

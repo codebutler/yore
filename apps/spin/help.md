@@ -20,6 +20,12 @@ site, which other people can read in Surf.
 - The preview tabs let you inspect the page's data store, simulate a request,
   and read the console output of its scripts.
 
+## Keyboard
+
+- `Tab` indents in the editor and `Shift-Tab` dedents.
+- Because `Tab` types into the editor, use **`Escape` then `Tab`** to move
+  focus out of it to the next control.
+
 ## Publishing
 
 - The **Publish** button pushes your work to the live site so visitors get the

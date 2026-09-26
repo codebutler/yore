@@ -1,3 +1,6 @@
+import { notifyChange } from "./changes.ts";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 
@@ -16,8 +19,8 @@ const catalog = Object.freeze({
 }) satisfies VfsCatalog;
 
 test("two native VFS instances isolate mounts, records, subscriptions, and disposal", async () => {
-  const firstRoot = mkdtempSync("/private/tmp/yore-vfs-instance-a-");
-  const secondRoot = mkdtempSync("/private/tmp/yore-vfs-instance-b-");
+  const firstRoot = mkdtempSync(join(tmpdir(), "yore-vfs-instance-a-"));
+  const secondRoot = mkdtempSync(join(tmpdir(), "yore-vfs-instance-b-"));
   const first = createNativeVfs({ rootDirectory: firstRoot, catalog });
   const second = createNativeVfs({ rootDirectory: secondRoot, catalog });
   const firstEvents: unknown[] = [];
@@ -28,8 +31,8 @@ test("two native VFS instances isolate mounts, records, subscriptions, and dispo
     expect(second.listMounts().map(({ path }) => path)).toEqual(["/Home", "/Apps", "/System"]);
     expect((await first.list("/Apps")).map(({ name }) => name)).toContain("Fixture.app");
 
-    first.subscribe("/Home", (event) => firstEvents.push(event));
-    second.subscribe("/Home", (event) => secondEvents.push(event));
+    first.watch("/Home", (event) => firstEvents.push(event));
+    second.watch("/Home", (event) => secondEvents.push(event));
     const firstRecord = await first.write("/Home/Documents/isolation.txt", {
       type: "file",
       body: "first",
@@ -80,14 +83,14 @@ test("two native VFS instances isolate mounts, records, subscriptions, and dispo
 });
 
 test("browser compatibility exports remain bound to the permanent browser instance", async () => {
-  const browser = await import("../../files.ts");
+  const browser = { ...(await import("../../files.ts")), ...(await import("./browser-files.ts")) };
   expect(browser.list).toBe(browser.vfs.list);
   expect(browser.writeById).toBe(browser.vfs.writeById);
   expect({
-    frozen: Object.isFrozen(browser.appVfs),
-    hasInit: "init" in browser.appVfs,
-    hasDispose: "dispose" in browser.appVfs,
-    statIdentity: browser.appVfs.stat === browser.vfs.stat,
+    frozen: Object.isFrozen(browser.vfs),
+    hasInit: "init" in browser.vfs,
+    hasDispose: "dispose" in browser.vfs,
+    statIdentity: browser.vfs.stat === browser.vfs.stat,
   }).toEqual({ frozen: true, hasInit: false, hasDispose: false, statIdentity: true });
   expect(browser.listMounts()).toEqual([
     { path: "/Home", backend: "userFS", writable: "yes" },
@@ -96,14 +99,14 @@ test("browser compatibility exports remain bound to the permanent browser instan
     { path: "/Neighbors", backend: "netFS", writable: "partial" },
   ]);
   const events: unknown[] = [];
-  const unsubscribe = browser.subscribe("/Home", (event) => events.push(event));
-  browser.invalidate("/Home/Desktop", { kind: "browser-regression" });
-  unsubscribe();
+  const unsubscribe = browser.watch("/Home", (event) => events.push(event));
+  notifyChange("/Home/Desktop", { kind: "browser-regression" });
+  unsubscribe.cancel();
   expect(events).toEqual([{ path: "/Home/Desktop", kind: "browser-regression" }]);
 });
 
 test("dispose drains an admitted readURL before revoking its late object URL", async () => {
-  const rootDirectory = mkdtempSync("/private/tmp/yore-vfs-instance-late-url-");
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-instance-late-url-"));
   const baseUserFs = createNativeSqliteUserFs({ rootDirectory });
   let delayStat = false;
   let statEntered!: () => void;
@@ -148,7 +151,7 @@ test("dispose drains an admitted readURL before revoking its late object URL", a
 });
 
 test("a notification may dispose reentrantly without losing an accepted mount owner", async () => {
-  const rootDirectory = mkdtempSync("/private/tmp/yore-vfs-instance-reentrant-");
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-instance-reentrant-"));
   const instance = createNativeVfs({ rootDirectory, catalog });
   let backendDisposals = 0;
   const backend: BackendFs = {
@@ -166,7 +169,7 @@ test("a notification may dispose reentrantly without losing an accepted mount ow
   let reentrantDisposal: Promise<void> | null = null;
   try {
     await instance.init();
-    instance.subscribe("/Fixture", () => {
+    instance.watch("/Fixture", () => {
       reentrantDisposal = instance.dispose();
     });
     instance.mount("/Fixture", backend);

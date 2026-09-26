@@ -2,7 +2,12 @@
 
 import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
-import { statusProp, type TransferRow, type ShareStatusView, type ConflictRow } from "../../sdk/system/sync/internal/status.ts";
+import {
+  statusProp,
+  type TransferRow,
+  type ShareStatusView,
+  type ConflictRow,
+} from "../../sdk/system/sync/internal/status.ts";
 import { openApp } from "../../sdk/system/apps.ts";
 import { Box, Button, Label, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
 

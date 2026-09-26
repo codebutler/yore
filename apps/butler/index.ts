@@ -1,5 +1,5 @@
-import type { AppFactoryContext } from "../../sdk/system/apps/internal/app-registry-types.ts";
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import type { AppFactoryContext } from "../../sdk/system/apps.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // index.ts — Butler's DOM-free orchestrator (toolkit). Owns the app lifecycle
 // (a tray-resident singleton companion window), the persisted-for-context
 // conversation, the LLM turn orchestration (plain streamText + the grammar/
@@ -18,10 +18,10 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // module-level mutable state — create() builds a fresh instance per launch.
 
 import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
-import { toolkitApp } from "../../sdk/system/windows/internal/toolkit-app.ts";
+import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
-import * as tray from "../../shell/taskbar/tray.ts";
+import * as tray from "../../sdk/system/tray.ts";
 import {
   toggleAppVisibility,
   quitApp,
@@ -32,7 +32,7 @@ import {
 import { installProactive, type ProactiveHandle } from "./proactive.ts";
 import type { ProactiveMode, TipChoice, TipPresentation } from "./proactive-tips.ts";
 import type { ButlerProactiveMode } from "./store.ts";
-import { getAwareness } from "../../sdk/system/awareness/internal/awareness-state.ts";
+import { getAwareness } from "../../sdk/system/awareness.ts";
 import {
   MODELS,
   DEFAULT_MODEL_ID,
@@ -849,7 +849,7 @@ export function create(context: AppFactoryContext) {
   // Single hard-coded system prompt (not user-editable). The year is pinned to
   // 2003 via time.js so the model can't drift out of the 2000s-era PC framing.
   function buildSystemContent(): string {
-    const date = now().toLocaleDateString(undefined, {
+    const date = new Date(now()).toLocaleDateString(undefined, {
       weekday: "long",
       year: "numeric",
       month: "long",

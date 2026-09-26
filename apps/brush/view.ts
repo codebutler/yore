@@ -1,19 +1,19 @@
 // Brush body view — the toolkit window for ONE brush window: the left toolbox
-// (8-tool grid + 4 size pips), the fg/bg swatch stack + 28-color palette, and
+// (the shared ToolPalette: 8 tools 2-up, 4 size pips in its options slot), the fg/bg swatch stack + 28-color palette, and
 // the yore-statusbar (tool name, coords, collab share-status chip). The center
-// canvas-wrap is an empty `Box` owned by the view. brush-window.ts composes
-// Canvas and Box widgets into it for the artwork, preview, cursors, and resize
-// handles. Everything else about a brush window (drawing, undo, file
+// is the toolkit Artboard; brush-window.ts composes the artwork, preview, and
+// cursor canvases into it and owns the size its resize handles propose. Everything else about a brush window (drawing, undo, file
 // load/save, collab, peer windows, followById) is lifecycle in index.ts over
 // the driver. Zero app CSS: fluent styles + token colors only (dark mode flips
 // for free); the Win95 bevels are inset box-shadows off the accent token, same
 // values the old style.css used.
 
 import {
+  Artboard,
   Box,
   Label,
-  Icon,
   StatusBar,
+  ToolPalette,
   Spacer,
   ShareStatus,
   signal,
@@ -42,7 +42,7 @@ export interface BrushViewOpts {
 
 export interface BrushViewHandle {
   root: Window;
-  canvasHost: Box;
+  canvasHost: Artboard;
   setActiveTool(tool: string): void;
   setActiveSize(size: number): void;
   setFg(hex: string): void;
@@ -53,15 +53,6 @@ export interface BrushViewHandle {
   clearShareStatus(): void;
 }
 
-// Win95 faux-3D bevel — top-left highlight, bottom-right shadow. The active
-// tool keeps the bevel and washes accent over it (box-shadow isn't a
-// hover/selected refinement key, so the pressed-in inversion drops — the bg
-// wash is the dominant active cue anyway).
-const BEVEL = [
-  { color: accent(0.05), offsetX: 1, offsetY: 1, blur: 0, spread: 0, inset: true },
-  { color: accent(0.3), offsetX: -1, offsetY: -1, blur: 0, spread: 0, inset: true },
-] as const;
-
 function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
   const activeTool = signal("pencil");
   const activeSize = signal(1);
@@ -70,40 +61,10 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
   const statusText = signal(toolLabel("pencil"));
   const coordsText = signal("");
 
-  // ── Toolbox: 2-col tool grid + size pips ────────────────────────────────
-  const toolGrid = new Box()
-    .gridCols(2)
-    .gap(2)
-    .children(
-      TOOLS.map((t) =>
-        new Box()
-          .w(32)
-          .h(32)
-          .boxBorder()
-          .flexRow()
-          .items("center")
-          .justify("center")
-          .bg(bgButton())
-          .border(accent(0.4))
-          .shadows(BEVEL)
-          .color(fg(0.85))
-          .cursor("pointer")
-          .tooltip(t.label)
-          .child(new Icon(t.glyph.replace(/^px-/, "")).w(22).h(22).flexNone())
-          .hover((s) => s.bg(accent(0.1)))
-          .selected(
-            computed(() => activeTool.get() === t.id),
-            (s) => s.bg(accent(0.22)),
-          )
-          .onClick(() => opts.onToolPick(t.id)),
-      ),
-    );
-
+  // ── Toolbox: the shared tool palette, size pips in its options slot ────
   const sizePips = new Box()
     .flexCol()
     .gap(2)
-    .borderTop(accent(0.18))
-    .padT(4)
     .children(
       SIZES.map((sz) =>
         new Box()
@@ -125,28 +86,15 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
       ),
     );
 
-  const toolbox = new Box()
-    .w(76)
-    .flexCol()
-    .gap(6)
-    .border(accent(0.4))
-    .bg(bgButton())
-    .p(4)
-    .children([toolGrid, sizePips]);
+  const toolbox = new ToolPalette({
+    groups: [TOOLS],
+    value: activeTool,
+    onPick: (tool) => opts.onToolPick(tool),
+  }).options(sizePips);
 
-  // ── Canvas host (driver-owned) — the sunken Win95 client area ───────────
-  const canvasHost = new Box()
-    .grow()
-    .minW(0)
-    .minH(0)
-    .relative()
-    .scroll()
-    .borderTop(accent(0.55))
-    .borderLeft(accent(0.55))
-    .borderRight(accent(0.15))
-    .borderBottom(accent(0.15))
-    .shadow(accent(0.25), 1, 1, 0, 0, true)
-    .bg(bgWindow());
+  // ── Canvas host: the toolkit Artboard (sunken backdrop, resize handles);
+  // brush-window.ts fills it with the stacked canvases and owns the size ────
+  const canvasHost = new Artboard();
 
   // ── Palette row: fg/bg swatch stack + 28-color grid ─────────────────────
   const swatchStyle = (b: Box) =>

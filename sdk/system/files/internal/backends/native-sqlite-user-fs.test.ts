@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { afterAll, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -14,7 +16,7 @@ import {
   createNativeSqliteUserFsStorage,
 } from "./native-sqlite-user-fs.ts";
 
-const artifactRoot = mkdtempSync("/private/tmp/yore-native-sqlite-user-fs-tests-");
+const artifactRoot = mkdtempSync(join(tmpdir(), "yore-native-sqlite-user-fs-tests-"));
 let rootSequence = 0;
 
 function newRoot(label: string) {

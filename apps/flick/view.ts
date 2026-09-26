@@ -19,14 +19,14 @@ import {
   windowColor as bgWindow,
   rgbColor as rgb,
 } from "../../sdk/gui/toolkit.ts";
-import { computed, signal } from "../../sdk/gui/reactive.ts";
+import { computed, signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import { createSeekBar } from "../../sdk/gui/seek-bar.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { readURL as vfsReadURL } from "../../sdk/system/files.ts";
-import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import { FRAME_ROWS } from "./asciimation.ts";
 import { createAsciimationBackend } from "./asciimation-backend.ts";
 import { createVideoBackend } from "./video-backend.ts";

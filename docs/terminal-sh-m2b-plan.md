@@ -10,9 +10,9 @@ reviewing session handles PRs with the user.
 
 **Read first:** `docs/terminal-sh-m2-plan.md` (M2a infra: yore_spawn, futex
 `OP.SPAWN`, the ash `CMDUNKNOWN` patch, sh-session/sh-worker), `vendor/busybox/SOURCE.md`,
-`CLAUDE.md`. The M2a code you're extending: `apps/terminal/sh-session.js`,
-`apps/terminal/sh-worker.js`, `sdk/system/kernel/futex.js` (`OP.SPAWN`),
-`sdk/system/kernel/internal/wasi/coreutils.js` (`makeWorkerBinRunner`), `vendor/busybox/wasi-compat/`
+`CLAUDE.md`. The M2a code you're extending: `js/apps/terminal/sh-session.js`,
+`js/apps/terminal/sh-worker.js`, `sdk/system/kernel/futex.ts` (`OP.SPAWN`),
+`sdk/system/kernel/internal/wasi/coreutils.ts` (`makeWorkerBinRunner`), `vendor/busybox/wasi-compat/`
 (`ash-yore-spawn.patch`, `yore_spawn.c`).
 
 ## Scope (land in this order, commit each)

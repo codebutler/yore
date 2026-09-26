@@ -6,12 +6,13 @@ import { getLobbyActions } from "../net/chat.ts";
 import type { LobbyRoom } from "../net/chat.ts";
 import { sign, verify } from "../net/chat/internal/protocol.ts";
 import type { PresencePayload, PresenceEnvelope } from "../net/chat/internal/protocol.ts";
-import { current as currentIdentity } from "./identity.ts";
+import { current as currentIdentity } from "./identity/internal/keys.ts";
 import { log, dbg, warn, shortPub } from "../net/chat/internal/debug.ts";
 import { doorOpen, doorSlam } from "../net/chat/internal/sounds.ts";
 import { activityProp } from "./awareness/internal/activity.ts";
 import { emit as busEmit } from "./bus.ts";
 import { onUserActivity } from "../platform/input.ts";
+import { getAppValue } from "./prefs.ts";
 
 export const TOPIC_PRESENCE_CHANGED = "yore.buzz.presence.changed";
 /** Fired when a Trystero lobby peer's data channel opens — payload `{ peerId }`. */
@@ -264,10 +265,9 @@ export async function broadcastPresence(targetPeerId?: string): Promise<void> {
     dbg("broadcastPresence: no identity yet");
     return;
   }
-  // shareActivity defaults to true — pre-existing identities won't have
-  // this pref recorded yet, so treat anything other than an explicit
-  // `false` as opted-in.
-  const shareActivity = id.prefs?.shareActivity !== false;
+  // Buzz's Preferences keep "share what I'm playing" under Prefs ("buzz");
+  // anything but an explicit false is opted in.
+  const shareActivity = getAppValue("buzz", "shareActivity") !== false;
   const payload: PresencePayload = {
     pubkey: id.signingPubkey,
     ecdhPubkey: id.ecdhPubkey,

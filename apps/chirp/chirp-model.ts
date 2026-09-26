@@ -1,8 +1,8 @@
 // chirp-model.ts — pure, view-agnostic helpers for the Chirp microblog. No
 // DOM / storage / network imports so it stays bun-testable (chirp-model.test.ts)
 // and loads cleanly headless. The reactive store (store.ts) and the toolkit
-// view (view.ts) consume these; the real feed/protocol logic lives in the
-// shared `js/chirp/` service dir.
+// view (view.ts) consume these; the real feed/protocol logic lives in
+// `service/`.
 
 /** Max characters in a chirp (matches the classic composer's maxlength). */
 export const MAX_CHARS = 280;

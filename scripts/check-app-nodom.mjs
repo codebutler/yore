@@ -1,17 +1,21 @@
 #!/usr/bin/env bun
 // Compile every app TypeScript file without DOM libraries. This is the final
-// app boundary: there is no DOM-driver allowlist or exemption ledger.
+// app boundary: there is no DOM-driver allowlist or exemption ledger. The
+// Wrench runtime (sdk/wren/runtime/) is app code that more than one app
+// runs — the Wrench IDE and every made app — so it is held to the same line.
 
 import { spawnSync } from "node:child_process";
 import { compilerFailure } from "./compiler-result.mjs";
 import ts from "typescript-api";
 import { existsSync, readFileSync } from "node:fs";
 
+const APP_ROOTS = ["apps", "sdk/wren/runtime"];
+
 const forbiddenCanvasCasts = spawnSync(
   "rg",
   [
     "\\bas\\s+(?:OffscreenCanvasRenderingContext2D|CanvasRenderingContext2D|ImageData|ImageBitmap|CanvasPattern|CanvasGradient)",
-    "apps",
+    ...APP_ROOTS,
     "-g",
     "*.ts",
     "-g",
@@ -49,11 +53,8 @@ const nativeCanvasNames = new Set([
   "OffscreenCanvasRenderingContext2D",
 ]);
 const implementationPath = (file) =>
-  file.includes("/worker/") ||
-  file.endsWith("-worker.ts") ||
-  file.endsWith("-worker.tsx") ||
-  file.includes("/engines/boxed/boxed-worker.ts");
-const listed = spawnSync("git", ["ls-files", "apps"], { encoding: "utf8" });
+  file.includes("/worker/") || file.endsWith("-worker.ts") || file.endsWith("-worker.tsx");
+const listed = spawnSync("git", ["ls-files", ...APP_ROOTS], { encoding: "utf8" });
 if (listed.error || listed.status !== 0) {
   console.error("No-DOM file discovery failed:", listed.error || listed.stderr);
   process.exit(1);
@@ -98,7 +99,9 @@ if (failure) {
   process.exit(1);
 }
 
-const appErrors = output.split("\n").filter((line) => /^js\/apps\/.*error TS/.test(line));
+const appErrors = output
+  .split("\n")
+  .filter((line) => /^(apps|sdk\/wren\/runtime)\/.*error TS/.test(line));
 
 if (appErrors.length) {
   console.error("✗ no-DOM gate: app source failed the no-DOM compile.\n");

@@ -1,7 +1,7 @@
 // Retained SearchField widget (#950).
 
 import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
-import type { Signal } from "../../reactive.ts";
+import type { Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { Icon } from "./icon.ts";

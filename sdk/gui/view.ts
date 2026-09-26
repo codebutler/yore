@@ -13,12 +13,16 @@
 // without the immediate-mode redraw that would blow away live DOM state.
 
 import type { WindowFrameKeyInfo } from "../platform/renderer/window-frame-contract.ts";
-import { signal, root as ownerRoot, untrack, type Dispose } from "./reactive.ts";
+import { signal, root as ownerRoot, untrack, type Dispose } from "../std/signal.ts";
 import type { Window } from "./internal/widgets/window.ts";
+import type { Command } from "./commands.ts";
+import { formatShortcut, parseChord, type Chord } from "./shortcuts.ts";
+
+export { formatShortcut } from "./shortcuts.ts";
 
 // Re-exported for apps building under a View's ownership scope: register a
 // cleanup (a store subscription, a timer) that runs when the View disposes.
-export { onCleanup } from "./reactive.ts";
+export { onCleanup } from "../std/signal.ts";
 
 // ── Entity — GPUI's model (cx.new + entity.update) ──
 // Owned reactive state. `read()` subscribes the surrounding effect/computed;
@@ -62,13 +66,26 @@ export function entity<T>(value: T): Entity<T> {
 
 // ── ViewContext (cx) ──
 // The seam handed to a view setup and, via cx.listener, to handlers.
+/** What a palette shows for an action (`cx.action`'s third argument). */
+export interface ActionMeta {
+  readonly label: string;
+  readonly icon?: string;
+  /** The key hint, when the keys are not bound through `bindKeys`. */
+  readonly shortcut?: string | null;
+}
+
 export interface ViewCx {
   /** The owning semantic application window. */
   readonly window: Window;
   /** Create an owned model/entity — GPUI's `cx.new(...)`. */
   new: <T>(value: T) => Entity<T>;
-  /** Register a named action handler — GPUI's `on_action`. */
-  action(name: string, run: () => void): void;
+  /** Register a named action handler — GPUI's `on_action`. A `label` makes
+   *  it a command a palette lists (`commands()`); give one to commands no
+   *  menu row carries — a menu's rows are listed from the menu. */
+  action(name: string, run: () => void, meta?: ActionMeta): void;
+  /** The labeled actions as palette commands, their key hints from
+   *  `bindKeys` (or the label's own `shortcut` for an app key table). */
+  commands(): Command[];
   /** Run a registered action by name; false if none. Buttons dispatch on click,
    *  the keymap dispatches on keydown, scripting can dispatch programmatically. */
   dispatch(name: string): boolean;
@@ -81,6 +98,10 @@ export interface ViewCx {
    *  wins — while modifier chords do; special plain keys (arrows, home/end)
    *  additionally require shift-free presses so shift-selection stays native. */
   bindKeys(map: Record<string, string>): void;
+  /** The first chord bound to `action` through `bindKeys`, as display text
+   *  ("Ctrl+F", "F5") — a toolbar tooltip's or menu row's hint, derived from
+   *  the keymap instead of written twice. Null when nothing is bound. */
+  shortcut(action: string): string | null;
   /** Wrap a handler as a view listener — GPUI's `cx.listener(|this, e, cx|)`.
    *  `this` is the view via the enclosing closure; the handler additionally gets
    *  the event and cx. A single seam for cross-cutting handler behavior. */
@@ -92,30 +113,6 @@ export interface ViewCx {
 // component — a function, not a class with render().
 export type ViewRoot = Window;
 export type ViewSetup<H extends { root: ViewRoot }> = (cx: ViewCx) => H;
-
-// One parsed keymap chord. `mod` means ctrl-or-meta (the cross-platform
-// accelerator); a chord with any of ctrl/meta/mod set is a "modifier chord".
-interface Chord {
-  key: string;
-  ctrl: boolean;
-  meta: boolean;
-  alt: boolean;
-  shift: boolean;
-  mod: boolean;
-}
-const MODIFIER_NAMES = new Set(["ctrl", "meta", "alt", "shift", "mod"]);
-
-// Parse `[modifier+]*key`. If any `+`-separated prefix is NOT a known modifier,
-// the whole string is a literal key — so bindings for "+" or "-" themselves work.
-function parseChord(chord: string): Chord {
-  const out: Chord = { key: chord, ctrl: false, meta: false, alt: false, shift: false, mod: false };
-  const parts = chord.toLowerCase().split("+");
-  if (parts.length > 1 && parts.slice(0, -1).every((p) => MODIFIER_NAMES.has(p))) {
-    for (const p of parts.slice(0, -1)) out[p as "ctrl" | "meta" | "alt" | "shift" | "mod"] = true;
-    out.key = parts[parts.length - 1] || "+"; // trailing "+" ("mod++") is the plus key
-  }
-  return out;
-}
 
 function chordMatches(c: Chord, e: WindowFrameKeyInfo): boolean {
   if (c.key !== e.key.toLowerCase()) return false;
@@ -143,13 +140,29 @@ export function mountView<H extends { root: ViewRoot }>(
   setup: ViewSetup<H>,
 ): H & { dispose: Dispose } {
   const actions = new Map<string, () => void>();
-  const bindings: Array<{ chord: Chord; action: string }> = [];
+  const labels = new Map<string, ActionMeta>();
+  const bindings: Array<{ chord: Chord; action: string; source: string }> = [];
   let keysBound = false;
 
   const cx: ViewCx = {
     window,
     new: <T>(value: T) => entity<T>(value),
-    action: (name, run) => void actions.set(name, run),
+    action: (name, run, meta) => {
+      actions.set(name, run);
+      if (meta) labels.set(name, meta);
+      else labels.delete(name);
+    },
+    commands: () =>
+      [...labels].map(([name, meta]) => {
+        const shortcut = meta.shortcut ?? cx.shortcut(name);
+        return {
+          label: meta.label,
+          path: "",
+          ...(shortcut ? { shortcut } : {}),
+          ...(meta.icon ? { icon: meta.icon } : {}),
+          run: () => void cx.dispatch(name),
+        };
+      }),
     dispatch: (name) => {
       const run = actions.get(name);
       if (!run) return false;
@@ -160,7 +173,7 @@ export function mountView<H extends { root: ViewRoot }>(
     },
     bindKeys: (map) => {
       for (const [chord, action] of Object.entries(map)) {
-        bindings.push({ chord: parseChord(chord), action });
+        bindings.push({ chord: parseChord(chord), action, source: chord });
       }
       if (keysBound) return;
       keysBound = true;
@@ -170,6 +183,10 @@ export function mountView<H extends { root: ViewRoot }>(
         }
         return false;
       });
+    },
+    shortcut: (action) => {
+      const binding = bindings.find((b) => b.action === action);
+      return binding ? formatShortcut(binding.source) : null;
     },
     listener:
       <E>(fn: (event: E, cx: ViewCx) => void) =>

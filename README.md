@@ -57,35 +57,33 @@ they all share the same canvas behind the windows.
 ## How it's organized
 
 ```
-index.html          single entry — mounts <yore-desktop>, loads shell/main.js
+index.html          single entry — mounts <yore-desktop>, loads shell/main.ts
 vite.config.mts     development-only native-ESM server and app HMR boundary
 dev-server.py       production-shaped no-cache static server
-js/
-  app-registry.js   single source of truth for every launchable thing
-  main.js           boot
-  apps/<name>/      one folder per app
-  vfs/              virtual filesystem (mount table at sdk/system/files.js)
-  network/          Trystero wrapper + connect toast / Status window
-  windows.js        yore-window primitive + layout
-  dialog.js         alertDialog / confirmDialog / customDialog
-  tooltip.js        delegated tooltip manager
-  menu.js           context menus
-templates/<name>.html   per-app window template, fetched at runtime
-css/yore-<name>.css       per-app styles, scoped via @scope
-img/icons/              pixelarticons (primary), hackernoon, noun-project
-img/clipart/            hand-drawn SVG clipart bundle (Write picker)
-vendor/                 checked-in third-party builds (doom, trystero, tanstack-table, web-llm)
+sdk/
+  std/              pure library: signals, time, fuzzy search, JSON
+  gui/              the widget toolkit
+  system/           system services: apps, windows, files, dialogs, YoreNet, …
+  net/, lib/        objects a program creates: YoreLink, chat, history, engines
+  wren/             the Wren VM, language service and generated bindings
+  platform/         private browser realization (renderer, vendors)
+apps/<name>/        one folder per app
+shell/              the desktop session: boot, desktop, taskbar, file manager
+css/                system chrome CSS: tokens, cursors, fonts
+img/icons/          pixelarticons (primary), hackernoon, noun-project
+img/clipart/        hand-drawn SVG clipart bundle (Write picker)
+vendor/             checked-in third-party builds (doom, trystero, tanstack-table, web-llm)
 content/, music/, movies/, notes/, pages/, soundfonts/
-                        static content served as-is
+                    static content served as-is
 ```
 
 Apps are lazy. Registry entries are `() => import(...)` thunks; an app's
 module is only fetched the first time you launch it. App registration,
 file-type handlers, dock/menu/taskbar listings, and the Apps folder
-listings all read from `sdk/system/apps.js` — nothing about an app is
+listings all read from `sdk/system/apps.ts` — nothing about an app is
 hard-coded outside its own folder.
 
-The VFS mount table lives in `sdk/system/files.js`. `/Home` is the only
+The VFS mount table lives in `sdk/system/files.ts`. `/Home` is the only
 writable mount (IndexedDB-backed); `/Apps`, `/System`, `/Neighbors` are
 synthesized read-only listings.
 
@@ -93,7 +91,7 @@ synthesized read-only listings.
 
 Peer-to-peer over WebRTC via [Trystero](https://github.com/dmotz/trystero),
 vendored under `vendor/trystero/`. Apps call `await ensureOnline()` then
-`getTrystero().joinRoom(...)` — the central proxy in `sdk/system/yorenet.js`
+`getTrystero().joinRoom(...)` — the central proxy in `sdk/system/yorenet.ts`
 adds shared TURN config and shows a connect toast when offline. There
 is no central server; rooms are joined via BitTorrent trackers.
 

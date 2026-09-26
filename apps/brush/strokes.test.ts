@@ -12,8 +12,7 @@ import {
 } from "./strokes.ts";
 
 const kit = await init({
-  locateFile: (name) =>
-    fileURLToPath(new URL(`../../vendor/canvaskit/${name}`, import.meta.url)),
+  locateFile: (name) => fileURLToPath(new URL(`../../vendor/canvaskit/${name}`, import.meta.url)),
 });
 
 function surface(width = 16, height = 12) {

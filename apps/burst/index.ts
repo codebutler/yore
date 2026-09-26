@@ -17,12 +17,20 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
-  vfs as browserVfs,
 } from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
-import { mountToolkitInstanceWindow, mountToolkitWindow, onAppWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import {
+  floatDockPanel,
+  mountToolkitInstanceWindow,
+  mountToolkitWindow,
+  onAppWindowClose,
+} from "../../sdk/system/windows/toolkit-app.ts";
+import {
+  buildDocumentHistoryPanel,
+  setDocumentHistoryHost,
+} from "../../sdk/system/documents/internal/document-history.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
@@ -37,9 +45,16 @@ import {
 } from "./burst-window.ts";
 import type { BurstShareStatus, BurstShareEntry } from "./share.ts";
 import type * as Share from "./share.ts";
-import { getWindowInstance, setWindowInstance } from "../../sdk/system/windows/internal/window-instance.ts";
-import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/internal/window-policy-state.ts";
-import type { DocumentCfg } from "../../sdk/system/documents.ts";
+import {
+  getWindowInstance,
+  setWindowInstance,
+} from "../../sdk/system/windows/internal/window-instance.ts";
+import {
+  setWindowHistory,
+  setWindowRevert,
+} from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { installAuxiliaryTitleMenu, type DocumentCfg } from "../../sdk/system/documents.ts";
+import { DOC_MAX_SIZE, DOC_MIN_SIZE } from "./model.ts";
 
 // burst-window.ts's `BurstShareModule`/`BurstEntry` and share.ts's own
 // module-namespace/`BurstShareEntry` are each narrower, independently-typed
@@ -114,7 +129,15 @@ function newEntry(path: string | null, win: BurstWin, view: BurstViewHandle): Bu
 // Bind the controller to the view's vector canvas and rail, then load the
 // document and initialize panels/history.
 function attachDriver(entry: BurstEntry): Promise<void> {
-  entry.driver = createBurstDriver({ canvas: entry.view.canvas, rail: entry.view.railHost }, entry);
+  entry.driver = createBurstDriver(
+    {
+      canvas: entry.view.canvas,
+      props: entry.view.propsHost,
+      layers: entry.view.layersHost,
+      layerTools: entry.view.layerToolsHost,
+    },
+    entry,
+  );
   return entry.driver.ready;
 }
 
@@ -140,6 +163,8 @@ export function create() {
       const entry = getWindowInstance(win, burstWindowInstanceKey);
       return [
         { separator: true },
+        { label: "View", items: () => entry?.view.dock.viewMenuItems() ?? [] },
+        { separator: true },
         {
           label: entry?.share ? "Stop YoreLink" : "YoreLink…",
           action: () => entry && onShareClick(entry),
@@ -164,6 +189,10 @@ export function create() {
       onPlace: () => getEntry()?.driver?.placeImage(),
       onExitSymbol: () => getEntry()?.driver?.exitSymbolEdit(),
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
+      onDocResize: (change) => getEntry()?.driver?.resizeDoc(change),
+      docMin: DOC_MIN_SIZE,
+      docMax: DOC_MAX_SIZE,
+      historyPanel: (window) => buildDocumentHistoryPanel(window),
     };
   }
 
@@ -240,6 +269,7 @@ export function create() {
         width: 760,
         height: 560,
         isolated: true,
+        titleMenu: true,
       },
       (window) =>
         buildBurstView(
@@ -248,10 +278,16 @@ export function create() {
         ),
     );
     const view = value as BurstViewHandle;
+    view.dock.floatHost(floatDockPanel);
+    // History is a dock panel here: the document menu shows it in place.
+    setDocumentHistoryHost(win, () => view.dock.show("history"));
     const entry = newEntry(null, win, view);
     entry.isPeer = true;
     entry.readOnly = true;
     setWindowInstance(win, burstWindowInstanceKey, entry);
+    installAuxiliaryTitleMenu(win, () => [
+      { label: "View", items: () => entry.view.dock.viewMenuItems() },
+    ]);
     entryRef = entry;
     entry.ready = attachDriver(entry)
       .then(async () => {
@@ -354,6 +390,10 @@ export function create() {
         ),
     );
     const mountedWin = win;
+    // Properties and Layers can float in tool windows owned by this one.
+    view.dock.floatHost(floatDockPanel);
+    // History is a dock panel here: the document menu shows it in place.
+    setDocumentHistoryHost(win, () => view.dock.show("history"));
     if (!getWindowInstance(mountedWin, burstWindowInstanceKey)) {
       const entry = newEntry(startPath, mountedWin, view);
       entry.id = id;
@@ -435,3 +475,5 @@ export function create() {
 
   return { show, hide, isVisible, openFile, openUrl, onQuit };
 }
+
+import * as browserVfs from "../../sdk/system/files.ts";

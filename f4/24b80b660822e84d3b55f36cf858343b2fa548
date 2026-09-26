@@ -1,0 +1,14 @@
+shell/boot-session.ts
+  h_74fbce6cd3ee90 218
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f424b80b660822e84d3b55f36cf858343b2fa548",
+  "prompts": {},
+  "humans": {
+    "h_74fbce6cd3ee90": {
+      "author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

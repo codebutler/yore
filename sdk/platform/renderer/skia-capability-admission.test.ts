@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { WidgetNode } from "../../gui/widget-kernel.ts";
+import { Canvas } from "../../gui/widgets/canvas.ts";
 import { admitSkiaSnapshots, type SkiaUnsupportedDomainKind } from "./skia-capability-admission.ts";
 
 const unsupportedKinds = [
@@ -55,4 +56,17 @@ test("every bounded unsupported domain kind has a closed disposition", () => {
     expect(result.type).toBe("rejected");
     if (result.type === "rejected") expect(result.issue.widget).toEqual({ id: node.id, kind });
   }
+});
+
+test("Skia admits only the explicitly claimed fixed CanvasKit surface profile", () => {
+  const pixels = new Canvas("skia").backing(8, 6);
+  expect(admitSkiaSnapshots([pixels.snapshot()], "initial-snapshot")).toEqual({
+    type: "admitted-for-current-checks",
+  });
+
+  const scene = new Canvas("scene").scene([]);
+  const blit = new Canvas("blit");
+  const unfixedPixels = new Canvas("skia");
+  for (const canvas of [scene, blit, unfixedPixels])
+    expect(admitSkiaSnapshots([canvas.snapshot()], "initial-snapshot").type).toBe("rejected");
 });

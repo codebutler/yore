@@ -319,6 +319,26 @@ test("an exact source-hashed dependency review admits only its recorded delta", 
   expect(compareFrozenInventory(fixture.frozen, fixture.current, fixture.options)).toEqual([]);
 });
 
+test("a reviewed dependency delta can bind every changed source without wildcarding hashes", () => {
+  const fixture = reviewedDriftFixture();
+  const entry = fixture.appReview.source;
+  const secondary = {
+    path: `${entry.path.slice(0, entry.path.lastIndexOf("/") + 1)}view.ts`,
+    beforeSha256: "d".repeat(64),
+    afterSha256: "e".repeat(64),
+  };
+  Object.assign(fixture.appReview, { sources: [entry, secondary] });
+  delete (fixture.appReview as { source?: typeof entry }).source;
+  fixture.options.baselineSourceHashes.set(secondary.path, secondary.beforeSha256);
+  fixture.options.currentSourceHashes.set(secondary.path, secondary.afterSha256);
+  expect(compareFrozenInventory(fixture.frozen, fixture.current, fixture.options)).toEqual([]);
+
+  fixture.options.currentSourceHashes.set(secondary.path, "f".repeat(64));
+  expect(
+    compareFrozenInventory(fixture.frozen, fixture.current, fixture.options).join("\n"),
+  ).toContain("reviewed source identity is stale");
+});
+
 test("a reviewed migration does not admit an extra shared import", () => {
   const fixture = reviewedDriftFixture();
   const entry = "js/apps/fixture/index.ts";

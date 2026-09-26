@@ -124,7 +124,7 @@ export function create() {
   }
 
   function buildCanvas() {
-    canvas = new Canvas()
+    canvas = new Canvas("blit")
       .fixed()
       .inset()
       .w("100vw")

@@ -125,6 +125,8 @@ export function dataUrlFromPixels(data: CanvasPixels): string {
 
 /** Decode an image source into a renderer-neutral image value. */
 export function decodeImage(src: string): Promise<CanvasImage> {
+  if (typeof Image === "undefined")
+    return Promise.reject(new Error("decodeImage: source requires a browser image decoder"));
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () =>

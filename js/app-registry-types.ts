@@ -3,6 +3,7 @@ import type { Dispose } from "../sdk/gui/widget-kernel.ts";
 import type { FileActionSpec } from "./file-handlers.ts";
 import type { ProxyManifest } from "./vnet/proxy/types.ts";
 import type { WindowManifest } from "./window-mount-contract.ts";
+import type { AppVfs } from "./vfs/vfs-instance.ts";
 
 /** Finite window lifecycle bound to one exact process record. */
 export interface AppWindowContext {
@@ -15,13 +16,69 @@ export interface AppWindowContext {
   onBeforeClose(appWindow: Window, callback: () => void): Dispose;
 }
 
+export interface AppCatalogVerbArgumentMetadata {
+  readonly type?: string;
+}
+
+export interface AppCatalogVerbMetadata {
+  readonly description?: string;
+  readonly args?: Readonly<Record<string, AppCatalogVerbArgumentMetadata>>;
+  readonly returns?: AppCatalogVerbArgumentMetadata;
+}
+
+/** Safe metadata projected from the runtime-local catalog. Module loaders,
+ * scripting hooks, and mutable manifest objects are intentionally absent. */
+export interface AppCatalogMetadata {
+  readonly id: string;
+  readonly label: string;
+  readonly kind: string;
+  readonly category?: string;
+  readonly description?: string;
+  readonly help?: string;
+  readonly dynamic: boolean;
+  readonly verbs?: Readonly<Record<string, AppCatalogVerbMetadata>>;
+}
+
+export interface AppCatalogContext {
+  list(): readonly AppCatalogMetadata[];
+}
+
+export interface AppContentContext {
+  readText(path: string, signal?: AbortSignal): Promise<string>;
+}
+
+export type AppUrlIntentResult =
+  | Readonly<{ disposition: "opened"; target: "in-process-content" }>
+  | Readonly<{ disposition: "delegated"; target: "external-os" }>
+  | Readonly<{
+      disposition: "unavailable";
+      reason: "web-content-unavailable" | "policy-denied";
+    }>;
+
+export interface AppUrlIntentContext {
+  openHttp(url: string): Promise<AppUrlIntentResult>;
+}
+
+export interface AppLifecycleContext {
+  /** Composition-owned suspend/page-hide notification. Native desktop
+   * shutdown durability is additionally owned by awaited `onQuit`. */
+  onSuspend(callback: () => void): Dispose;
+}
+
 /** Public identity shared by every factory instance in one exact process record.
- * Concrete window and persistence services join this finite contract when the
- * browser composition owns their real implementations; no ambient fallback is
- * installed here. */
+ * Concrete window, catalog, content, and URL services join this finite contract
+ * when the desktop composition owns their real implementations; no ambient
+ * fallback is installed here. */
 export interface AppFactoryContext {
   readonly appId: string;
   readonly windows: AppWindowContext;
+  /** Existing VFS operations scoped to this exact process record. Runtime
+   * initialization and desktop-owned disposal are physically absent. */
+  readonly vfs: AppVfs;
+  readonly catalog: AppCatalogContext;
+  readonly content: AppContentContext;
+  readonly urls: AppUrlIntentContext;
+  readonly lifecycle: AppLifecycleContext;
 }
 
 /** Composition-only ownership for one exact process-record generation. App
@@ -29,6 +86,9 @@ export interface AppFactoryContext {
 export interface AppProcessScope {
   readonly appId: string;
   current(): boolean;
+  /** True only while this exact process-record generation owns the exact
+   * mounted Window acquisition. Retained hidden state does not end ownership. */
+  ownsWindow(semanticWindow: Window): boolean;
   windows(): readonly Window[];
   /** Acquire one mounted Window for this exact record. A duplicate live
    * acquisition is rejected; after releasing its receipt, it may be acquired
@@ -51,7 +111,7 @@ export interface AppInstance {
   isActive?(): boolean;
   openFile?(entry: unknown): unknown;
   openUrl?(url: string | URL, params?: unknown): unknown;
-  onQuit?(): void;
+  onQuit?(): void | Promise<void>;
   development?: {
     readonly instance: object;
     owns(win: Window): boolean;

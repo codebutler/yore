@@ -25,6 +25,14 @@ import {
   disposeBrowserDesktopWindows,
 } from "./window-manager/browser-desktop-window-system.ts";
 import { semanticWindowForHandle, semanticWindowHandle } from "./window-manager/semantic-window.ts";
+import type { AppUrlIntentResult } from "./app-registry-types.ts";
+import { appVfs } from "./vfs/index.ts";
+import { onPageHide } from "../sdk/platform/lifecycle.ts";
+
+async function openBrowserHttp(url: string): Promise<AppUrlIntentResult> {
+  await browserAppRuntime.openApp("surf", { url });
+  return Object.freeze({ disposition: "opened", target: "in-process-content" });
+}
 
 const host = bootstrapDomUi();
 const uninstall = installDesktopEnvironment(host.environment);
@@ -33,9 +41,11 @@ const windowMounts = createBrowserWindowMounts({
   windowSystem: desktopWindows,
   geometry: { load: loadGeom, save: saveGeom },
   desktopRoot,
+  loadCanvasKit: host.loadCanvasKit,
 });
 export const browserAppRuntime = createDesktopAppRuntime({
   catalog: STATIC_APPS,
+  vfs: appVfs,
   events: {
     processesChanged: () => busEmit(TOPIC_PROCESSES_CHANGED),
     servicesChanged: () => busEmit(TOPIC_SERVICES_CHANGED),
@@ -51,6 +61,11 @@ export const browserAppRuntime = createDesktopAppRuntime({
   windows: {
     showHideMilliseconds: SHOW_HIDE_MS,
     close: closeWindow,
+  },
+  appContext: {
+    assets: host.environment.services.assets,
+    openHttp: openBrowserHttp,
+    onSuspend: onPageHide,
   },
   appWindows: {
     mounts: windowMounts,

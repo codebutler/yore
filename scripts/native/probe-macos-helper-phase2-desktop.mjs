@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 
 import { selectVerifiedNativeDesktopPackage } from "./native-desktop-package-record.mjs";
 
@@ -17,6 +17,21 @@ const packageSelection = await selectVerifiedNativeDesktopPackage({
     : {}),
 });
 const desktopInputAcceptance = process.env.YORE_NATIVE_DESKTOP_INPUT_FIXTURE === "1";
+const brushMode = process.env.YORE_NATIVE_DESKTOP_BRUSH_MODE;
+assert.ok(
+  brushMode === undefined || brushMode === "draw" || brushMode === "reopen",
+  "YORE_NATIVE_DESKTOP_BRUSH_MODE must be draw or reopen",
+);
+assert.ok(!(desktopInputAcceptance && brushMode), "Brush and Calculator fixtures are exclusive");
+const brushVfsRoot = process.env.YORE_NATIVE_DESKTOP_BRUSH_VFS_ROOT;
+if (brushMode) {
+  assert.ok(
+    typeof brushVfsRoot === "string" &&
+      isAbsolute(brushVfsRoot) &&
+      brushVfsRoot.startsWith("/private/tmp/"),
+    "Brush fixture requires an absolute /private/tmp VFS root",
+  );
+}
 const { bundle, packaged, actual: bundledBinaryHashes } = packageSelection;
 const outputDirectory =
   process.env.YORE_NATIVE_DESKTOP_OUTPUT ??
@@ -26,11 +41,19 @@ const childEvidencePath = resolve(outputDirectory, "desktop-child.json");
 const capturePath = resolve(outputDirectory, "desktop-native-surface.bmp");
 const handoffPath = resolve(outputDirectory, "desktop-handoff.json");
 const probeEvidencePath = resolve(outputDirectory, "probe-desktop.json");
+const fixtureSidecarPath = `${childEvidencePath}.fixture.json`;
 const lifetimeMilliseconds = 20_000;
 const stageMilliseconds = 17_000;
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 await mkdir(outputDirectory, { recursive: true });
+if (!brushMode) await mkdir(resolve(outputDirectory, "vfs"), { recursive: true });
+if (brushMode) await mkdir(brushVfsRoot, { recursive: true });
+if (brushMode)
+  await writeFile(
+    fixtureSidecarPath,
+    `${JSON.stringify({ schema: 1, kind: "brush", mode: brushMode, vfsRoot: brushVfsRoot }, null, 2)}\n`,
+  );
 
 function processAlive(pid) {
   try {
@@ -279,14 +302,17 @@ try {
   const child = JSON.parse(
     await bounded(scenario, readFile(childEvidencePath, "utf8"), "child evidence"),
   );
-  const capture = await bounded(scenario, readFile(capturePath), "native surface bitmap");
+  let capture = null;
+  try {
+    capture = await bounded(scenario, readFile(capturePath), "native surface bitmap");
+  } catch {}
   const slotsAfter = await slotFiles();
   await persistHandoff({
     stage: "natural-exit-evidence-collected",
     exitCode,
     result,
     child,
-    captureBytes: capture.byteLength,
+    captureBytes: capture?.byteLength ?? null,
     slotsBefore,
     slotsAfter,
   });
@@ -294,6 +320,7 @@ try {
   assert.equal(exitCode, 0);
   assert.ok(result, `Missing PHASE2_RESULT; stderr: ${scenario.stderr.lines.join("\n")}`);
   assert.equal(result.classification, "graceful-bgra-session-shutdown");
+  assert.ok(capture, "Native surface bitmap was not produced");
   assert.equal(result.surfaceOffers, 2);
   assert.equal(result.surfaceRejections, 0);
   assert.equal(result.surfaceRetirements, 2);
@@ -344,17 +371,22 @@ try {
   assert.equal(child.pid, scenario.childPid);
   assert.equal(child.parentPid, scenario.helperPid);
   assert.equal(child.catalog.composition, "APPS/createDesktopAppRuntime semantic multi-root");
-  assert.deepEqual(child.catalog.acceptanceFixture, { appId: "calc", instances: 2 });
+  assert.deepEqual(
+    child.catalog.acceptanceFixture,
+    brushMode ? { appId: "brush", instances: 1, mode: brushMode } : { appId: "calc", instances: 2 },
+  );
+  assert.equal(child.catalog.directAppImport, false);
   assert.equal(child.catalog.directCalculatorImport, false);
   const live = child.catalog.live;
   const final = child.catalog.final;
   assert.equal(live.catalogSize, 92);
-  assert.equal(live.windows, 2);
-  assert.equal(live.roots, 2);
-  assert.deepEqual(live.buttonCounts, [19, 19]);
+  assert.equal(live.windows, brushMode ? 1 : 2);
+  assert.equal(live.roots, brushMode ? 1 : 2);
+  if (brushMode) assert.equal(live.buttonCounts.length, 1);
+  else assert.deepEqual(live.buttonCounts, [19, 19]);
   assert.equal(live.processes.length, 1);
-  assert.equal(live.processes[0].id, "calc");
-  assert.equal(live.processes[0].windowCount, 2);
+  assert.equal(live.processes[0].id, brushMode ? "brush" : "calc");
+  assert.equal(live.processes[0].windowCount, brushMode ? 1 : 2);
   assert.equal(live.keyObservationsUnavailable, 0);
   if (desktopInputAcceptance) {
     assert.ok(live.pointerBatches > 0);
@@ -383,6 +415,21 @@ try {
       "delivered-to-router-unhandled-by-calculator-no-scrolling-claim",
     );
   } else assert.equal(child.catalog.inputAcceptance, null);
+  if (brushMode) {
+    const brush = child.catalog.brushAcceptance;
+    assert.equal(brush.mode, brushMode);
+    assert.equal(brush.pointerClassification, brushMode === "draw" ? "synthetic-router" : "none");
+    assert.ok(brush.canvasCount >= 2);
+    if (brushMode === "draw") {
+      assert.notEqual(brush.beforeCanvasPngSha256, brush.canvasPngSha256);
+      assert.equal(brush.routeResults.length, 3);
+    } else assert.equal(brush.routeResults.length, 0);
+    assert.ok(brush.inode);
+    assert.equal(brush.path, "/Home/Library/Brush/Drafts/Draft");
+    assert.equal(brush.recordType, "image");
+    assert.ok(brush.bodySha256);
+    assert.equal(brush.bodyPngSha256, brush.canvasPngSha256);
+  } else assert.equal(child.catalog.brushAcceptance, null);
   assert.equal(live.failed, false);
   assert.equal(live.disposed, false);
   assert.ok(live.peakCanvasKitBytes <= child.memory.maximumCanvasKitBytes);
@@ -439,8 +486,14 @@ try {
 
   evidence = {
     schema: 1,
-    classification: "partial-native-catalog-desktop-sdl-pass",
-    inputAcceptance: desktopInputAcceptance ? "synthetic" : "not-requested",
+    classification: brushMode
+      ? "partial-native-brush-sdl-pass"
+      : "partial-native-catalog-desktop-sdl-pass",
+    inputAcceptance: desktopInputAcceptance
+      ? "synthetic-sdl"
+      : brushMode === "draw"
+        ? "synthetic-router"
+        : "not-requested",
     launchMode: "direct-bundle-main-executable",
     watchdogMilliseconds: lifetimeMilliseconds,
     helperPid: scenario.helperPid,
@@ -457,6 +510,7 @@ try {
       packagedOutputCount: packaged.catalogBuild.outputs.length,
       bundledBinaryHashes,
       sourceHashes,
+      ...(brushMode ? { fixtureSidecarPath, brushVfsRoot } : {}),
     },
     nativeSurfaceBitmap: {
       path: capturePath,
@@ -476,7 +530,9 @@ try {
     exclusions: [
       "No physical pointer, key, live-resize, IME, accessibility, or VoiceOver proof",
       "No window-server screenshot claim",
-      "Two Calculator instances are a real catalog/runtime acceptance fixture, not full application capability coverage",
+      brushMode
+        ? "Brush uses a private synthetic shared-router stroke; it is not physical input proof"
+        : "Two Calculator instances are a real catalog/runtime acceptance fixture, not full application capability coverage",
     ],
   };
   await bounded(

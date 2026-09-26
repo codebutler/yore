@@ -94,13 +94,18 @@ import type {
 } from "./vector-canvas-contract.ts";
 import type { WindowFrameOptions, WindowFrameRendererContract } from "./window-frame-contract.ts";
 import type { KeyInput } from "../keyboard.ts";
-import type { CanvasImage, CanvasPixels, CanvasWorkerTransfer } from "./canvas-values-contract.ts";
+import type {
+  CanvasImage,
+  CanvasKitSurfaceReceipt,
+  CanvasPixels,
+  CanvasWorkerTransfer,
+} from "./canvas-values-contract.ts";
 export type {
   CanvasDither,
   CanvasCameraSurface,
   CanvasImage,
+  CanvasKitSurfaceReceipt,
   CanvasPixels,
-  CanvasPixelEditor,
   CanvasWorkerTransfer,
 } from "./canvas-values-contract.ts";
 import type {
@@ -707,7 +712,13 @@ export interface CanvasSceneState {
 /** Native-canvas configuration that stays value-only in retained state. The
  * renderer owns the actual element and drawing surface; imperative callers
  * request that surface through CanvasSurfaceAction. */
+export type CanvasSurfaceProfile = "scene" | "blit" | "skia" | "worker" | "mirror" | "camera";
+
 export interface CanvasSurfaceState {
+  /** Closed realization family claimed before the widget enters a renderer.
+   * A backend may admit individual profiles without claiming Canvas/WebGL
+   * parity. */
+  readonly profile: CanvasSurfaceProfile;
   readonly width?: number;
   readonly height?: number;
   readonly fixed: boolean;
@@ -796,54 +807,7 @@ export type CanvasSurfaceAction =
     }
   | { readonly type: "camera-snapshot" }
   | { readonly type: "camera-mask"; readonly mask: DrawableFrame }
-  | {
-      readonly type: "pixel-resize";
-      readonly width: number;
-      readonly height: number;
-    }
-  | { readonly type: "pixel-clear" }
-  | { readonly type: "pixel-fill"; readonly color: string }
-  | {
-      readonly type: "pixel-stamp-line";
-      readonly x0: number;
-      readonly y0: number;
-      readonly x1: number;
-      readonly y1: number;
-      readonly color: string;
-      readonly size: number;
-    }
-  | {
-      readonly type: "pixel-stroke-rect";
-      readonly x0: number;
-      readonly y0: number;
-      readonly x1: number;
-      readonly y1: number;
-      readonly color: string;
-      readonly size: number;
-    }
-  | {
-      readonly type: "pixel-stroke-ellipse";
-      readonly x0: number;
-      readonly y0: number;
-      readonly x1: number;
-      readonly y1: number;
-      readonly color: string;
-      readonly size: number;
-    }
-  | {
-      readonly type: "pixel-flood-fill";
-      readonly x: number;
-      readonly y: number;
-      readonly color: string;
-    }
-  | {
-      readonly type: "pixel-pick-color";
-      readonly x: number;
-      readonly y: number;
-    }
-  | { readonly type: "pixel-read" }
-  | { readonly type: "pixel-overlay"; readonly pixels: CanvasPixels }
-  | { readonly type: "pixel-snapshot" }
+  | { readonly type: "borrow-skia-surface" }
   | { readonly type: "request-pointer-lock" }
   | { readonly type: "exit-pointer-lock" };
 
@@ -1626,6 +1590,7 @@ export type RenderResult =
   | { readonly type: "canvas-pixels"; readonly pixels: CanvasPixels }
   | { readonly type: "canvas-color"; readonly color: string }
   | { readonly type: "canvas-image"; readonly image: CanvasImage }
+  | { readonly type: "canvas-skia-surface"; readonly receipt: CanvasKitSurfaceReceipt }
   | { readonly type: "camera-frame"; readonly frame: CameraFrame }
   | {
       readonly type: "vector-canvas-measure";

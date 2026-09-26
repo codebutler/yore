@@ -76,7 +76,7 @@ function surfaceFor(canvas: Canvas): WaylandSurfaceView {
 
 export const waylandWindowHost: WaylandWindowHost = {
   async mountToplevel(options): Promise<WaylandMountedWindow> {
-    const canvas = new Canvas()
+    const canvas = new Canvas("blit")
       .backing(1, 1)
       .display("block")
       .pixelated()

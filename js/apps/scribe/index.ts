@@ -25,6 +25,7 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
+  vfs as browserVfs,
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
@@ -251,7 +252,7 @@ export function create() {
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
 
-    entry.unfollow = followById(entry.id, {
+    entry.unfollow = followById(browserVfs, entry.id, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;

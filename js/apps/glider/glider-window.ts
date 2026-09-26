@@ -58,7 +58,7 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
     .h(H)
     .bg(rgb(0, 0, 0));
   container.child(stage);
-  const canvasEl = new Canvas().w(W).h(H).pixelated().bg(hex("#fff"));
+  const canvasEl = new Canvas("scene").w(W).h(H).pixelated().bg(hex("#fff"));
   stage.child(canvasEl);
   canvasEl.setBacking(W, H);
   // Rendering is retained by game.ts; no native canvas capability crosses this driver.

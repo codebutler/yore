@@ -10,7 +10,7 @@ import { Label } from "./label.ts";
 export type LcdDeviceAction = "A" | "B" | "C";
 
 export class LcdDevice extends Box {
-  readonly #screen = new Canvas().absolute().inset().fill().pixelated().backing(48, 32);
+  readonly #screen = new Canvas("scene").absolute().inset().fill().pixelated().backing(48, 32);
   #action: ((action: LcdDeviceAction) => void) | null = null;
 
   constructor() {

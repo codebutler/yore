@@ -5,16 +5,23 @@ import type {
   CanvasClientBox,
   CanvasPrimitive,
   CanvasSurfaceAction,
+  CanvasSurfaceProfile,
   CanvasSurfaceState,
   Rect,
   RenderResult,
 } from "../../platform/renderer/types.ts";
+import {
+  CanvasBackingCommittedError,
+  validateCanvasSceneState,
+  validateCanvasSurfaceAction,
+  validateCanvasSurfaceState,
+} from "../../platform/renderer/canvas-surface-contract.ts";
 import type {
   CanvasImage,
+  CanvasKitSurfaceReceipt,
   CanvasPixels,
   CanvasWorkerTransfer,
   CanvasCameraSurface,
-  CanvasPixelEditor,
 } from "../../platform/renderer/canvas-values-contract.ts";
 import { effect, type ReadSignal } from "../reactive.ts";
 import type { WidgetId } from "../widget-kernel.ts";
@@ -41,8 +48,6 @@ export interface CanvasBlitTarget {
   blitImage(image: CanvasImage, x: number, y: number): void;
 }
 
-type CanvasMode = "unset" | "scene" | "blit" | "pixel" | "worker" | "mirror";
-
 export class Canvas extends Widget {
   #width = 300;
   #height = 150;
@@ -52,14 +57,15 @@ export class Canvas extends Widget {
   #opaque = false;
   #resolution: "fixed" | "device" = "fixed";
   #primitives: readonly CanvasPrimitive[] = [];
-  #mode: CanvasMode = "unset";
+  readonly #profile: CanvasSurfaceProfile;
   #blit: CanvasBlitTarget | null = null;
   #pointerLocked = false;
   #camera: CanvasCameraSurface | null = null;
-  #pixel: CanvasPixelEditor | null = null;
+  #workerTransfer: "available" | "transferring" | "transferred" | "terminal-failure" = "available";
 
-  constructor() {
+  constructor(profile: CanvasSurfaceProfile) {
     super("canvas");
+    this.#profile = profile;
     this.#commitSurface();
     this.imageRendering("auto");
     this.onCanvasPointerLockEvent((event) => {
@@ -68,18 +74,66 @@ export class Canvas extends Widget {
   }
 
   backing(width: number, height: number): this {
-    this.#width = Math.max(1, Math.floor(width));
-    this.#height = Math.max(1, Math.floor(height));
-    this.#fixed = true;
-    this.#commitSurface();
-    if (this.#mode === "scene") this.#commitScene();
-    if (this.lifecycle === "mounted" && this.#mode === "blit") {
-      this.#write({ type: "set-backing", width: this.#width, height: this.#height });
+    const nextWidth = Math.max(1, Math.floor(width));
+    const nextHeight = Math.max(1, Math.floor(height));
+    if (this.#profile === "worker" && this.#workerTransfer !== "available")
+      throw new Error("Canvas: transferred worker backing is owned by the worker");
+    if (this.#fixed && this.#width === nextWidth && this.#height === nextHeight) return this;
+
+    const previous = { width: this.#width, height: this.#height, fixed: this.#fixed };
+    const resize =
+      this.lifecycle !== "mounted" || (this.#profile !== "skia" && this.#profile !== "blit")
+        ? null
+        : ({ type: "set-backing", width: nextWidth, height: nextHeight } as const);
+
+    // Renderer allocation commits first. A rejected candidate therefore cannot
+    // leave the toolkit's dimensions describing pixels the renderer never took.
+    // Old-generation cleanup is later and may fail after that commit; retain
+    // that exact outcome so toolkit state still describes the live generation.
+    let committedCleanupFailure: CanvasBackingCommittedError | null = null;
+    if (resize) {
+      try {
+        this.#expectNone(this.#write(resize));
+      } catch (error) {
+        if (
+          !(error instanceof CanvasBackingCommittedError) ||
+          error.width !== nextWidth ||
+          error.height !== nextHeight
+        )
+          throw error;
+        committedCleanupFailure = error;
+      }
     }
-    if (this.lifecycle === "mounted" && this.#mode === "pixel") {
-      this.#write({ type: "pixel-resize", width: this.#width, height: this.#height });
+    try {
+      this.#width = nextWidth;
+      this.#height = nextHeight;
+      this.#fixed = true;
+      this.#commitSurface();
+      if (this.#profile === "scene") this.#commitScene();
+      if (committedCleanupFailure) throw committedCleanupFailure;
+      return this;
+    } catch (error) {
+      if (error === committedCleanupFailure) throw error;
+      this.#width = previous.width;
+      this.#height = previous.height;
+      this.#fixed = previous.fixed;
+      if (!resize) throw error;
+      const failures: unknown[] = [error];
+      try {
+        this.#expectNone(
+          this.#write({
+            type: resize.type,
+            width: previous.width,
+            height: previous.height,
+          }),
+        );
+      } catch (rollback) {
+        failures.push(rollback);
+      }
+      throw failures.length === 1
+        ? error
+        : new AggregateError(failures, "Canvas backing rollback failed", { cause: error });
     }
-    return this;
   }
 
   setBacking(width: number, height: number): this {
@@ -90,13 +144,13 @@ export class Canvas extends Widget {
     this.#pixelated = value;
     this.imageRendering(value ? "pixelated" : "auto");
     this.#commitSurface();
-    if (this.#mode === "scene") this.#commitScene();
+    if (this.#profile === "scene") this.#commitScene();
     return this;
   }
 
   resolution(value: "fixed" | "device"): this {
     this.#resolution = value;
-    if (this.#mode === "scene") this.#commitScene();
+    if (this.#profile === "scene") this.#commitScene();
     return this;
   }
 
@@ -116,14 +170,22 @@ export class Canvas extends Widget {
   }
 
   scene(primitives: readonly CanvasPrimitive[], width = this.#width, height = this.#height): this {
-    if (this.#mode === "blit" || this.#mode === "worker") {
-      throw new Error("Canvas: a pixel or worker surface cannot become a retained scene");
+    this.#expectProfile("scene");
+    const previous = { primitives: this.#primitives, width: this.#width, height: this.#height };
+    const nextWidth = Math.max(1, Math.floor(width));
+    const nextHeight = Math.max(1, Math.floor(height));
+    try {
+      this.#primitives = primitives;
+      this.#width = nextWidth;
+      this.#height = nextHeight;
+      this.#commitSurface();
+      return this.#commitScene();
+    } catch (error) {
+      this.#primitives = previous.primitives;
+      this.#width = previous.width;
+      this.#height = previous.height;
+      throw error;
     }
-    this.#mode = "scene";
-    this.#primitives = primitives;
-    this.#width = Math.max(1, Math.floor(width));
-    this.#height = Math.max(1, Math.floor(height));
-    return this.#commitScene();
   }
 
   bindScene(primitives: ReadSignal<readonly CanvasPrimitive[]>): this {
@@ -131,14 +193,28 @@ export class Canvas extends Widget {
   }
 
   transferToWorker(width: number, height: number): CanvasWorkerTransfer {
-    if (this.#mode !== "unset") throw new Error("Canvas: rendering control was already claimed");
-    const result = this.#write({ type: "transfer-to-worker", width, height });
-    if (result.type !== "canvas-transfer") throw new Error("renderer returned no canvas transfer");
-    this.#mode = "worker";
-    this.#fixed = true;
-    this.#width = width;
-    this.#height = height;
-    return result.transfer;
+    this.#expectProfile("worker");
+    if (this.#workerTransfer !== "available")
+      throw new Error("Canvas: worker transfer ownership is terminal");
+    this.backing(width, height);
+    this.#workerTransfer = "transferring";
+    try {
+      const result = this.#write({
+        type: "transfer-to-worker",
+        width: this.#width,
+        height: this.#height,
+      });
+      if (result.type !== "canvas-transfer")
+        throw new Error("renderer returned no canvas transfer");
+      this.#workerTransfer = "transferred";
+      return result.transfer;
+    } catch (error) {
+      // transferControlToOffscreen is irreversible. Once dispatch begins the
+      // renderer may already have transferred ownership even if a later step
+      // throws, so this surface fails closed and is never offered for reuse.
+      this.#workerTransfer = "terminal-failure";
+      throw error;
+    }
   }
 
   /** The worker that owns this surface finished drawing a frame. A worker's
@@ -147,17 +223,16 @@ export class Canvas extends Widget {
    *  polling stands in for it — a worker that draws nothing costs nothing.
    *  A late report from a worker outliving its unmounted canvas is dropped. */
   workerFrameCommitted(): void {
-    if (this.#mode !== "worker") throw new Error("Canvas: not a worker surface");
+    this.#expectProfile("worker");
+    if (this.#workerTransfer !== "transferred")
+      throw new Error("Canvas: worker surface has not transferred ownership");
     if (this.lifecycle !== "mounted") return;
     this.#expectNone(this.#write({ type: "worker-frame-committed" }));
   }
 
   blitTarget(): CanvasBlitTarget {
-    if (this.#mode !== "unset" && this.#mode !== "blit") {
-      throw new Error("Canvas: rendering control was already claimed");
-    }
-    this.#mode = "blit";
-    return {
+    this.#expectProfile("blit");
+    return (this.#blit ??= {
       blitPixels: (data, x, y, dirty, dest) => {
         this.#expectNone(
           this.#write({
@@ -173,7 +248,7 @@ export class Canvas extends Widget {
       blitImage: (image, x, y) => {
         this.#expectNone(this.#write({ type: "blit-image", image, x, y }));
       },
-    };
+    });
   }
 
   /** Write a complete semantic pixel frame without exposing a drawing API. */
@@ -186,60 +261,21 @@ export class Canvas extends Widget {
     (this.#blit ??= this.blitTarget()).blitPixels(data, x, y, dirty);
   }
 
-  /** Claim a renderer-owned pixel editor for semantic brush operations. */
-  pixelEditor(): CanvasPixelEditor {
-    if (this.#mode !== "unset" && this.#mode !== "pixel")
-      throw new Error("Canvas: rendering control was already claimed");
-    this.#mode = "pixel";
-    const width = () => this.#width;
-    const height = () => this.#height;
-    this.#pixel ??= {
-      get width() {
-        return width();
-      },
-      get height() {
-        return height();
-      },
-      resize: (w, h) => this.backing(w, h),
-      clear: () => this.#expectNone(this.#write({ type: "pixel-clear" })),
-      fill: (color) => this.#expectNone(this.#write({ type: "pixel-fill", color })),
-      stampLine: (x0, y0, x1, y1, color, size) =>
-        this.#expectNone(this.#write({ type: "pixel-stamp-line", x0, y0, x1, y1, color, size })),
-      strokeRect: (x0, y0, x1, y1, color, size) =>
-        this.#expectNone(this.#write({ type: "pixel-stroke-rect", x0, y0, x1, y1, color, size })),
-      strokeEllipse: (x0, y0, x1, y1, color, size) =>
-        this.#expectNone(
-          this.#write({ type: "pixel-stroke-ellipse", x0, y0, x1, y1, color, size }),
-        ),
-      floodFill: (x, y, color) =>
-        this.#expectNone(this.#write({ type: "pixel-flood-fill", x, y, color })),
-      pickColor: (x, y) => {
-        const result = this.#write({ type: "pixel-pick-color", x, y });
-        if (result.type !== "canvas-color") throw new Error("renderer returned no pixel color");
-        return result.color;
-      },
-      readPixels: () => {
-        const result = this.#write({ type: "pixel-read" });
-        if (result.type !== "canvas-pixels") throw new Error("renderer returned no pixel data");
-        return result.pixels;
-      },
-      writePixels: (pixels) =>
-        this.#expectNone(this.#write({ type: "blit-pixels", data: pixels, x: 0, y: 0 })),
-      overlayPixels: (pixels) => this.#expectNone(this.#write({ type: "pixel-overlay", pixels })),
-      blitImage: (image, x, y) =>
-        this.#expectNone(this.#write({ type: "blit-image", image, x, y })),
-      snapshot: () => {
-        const result = this.#write({ type: "pixel-snapshot" });
-        if (result.type !== "canvas-image") throw new Error("renderer returned no pixel image");
-        return result.image;
-      },
-    };
-    return this.#pixel;
+  /**
+   * Borrow the host-owned real CanvasKit surface for this mounted generation.
+   * The host retains surface ownership; the caller must delete its own native
+   * Paint/Image/Path values and reacquire after every successful resize.
+   */
+  skiaSurface(): CanvasKitSurfaceReceipt {
+    this.#expectProfile("skia");
+    const result = this.#write({ type: "borrow-skia-surface" });
+    if (result.type !== "canvas-skia-surface")
+      throw new Error("renderer returned no CanvasKit surface");
+    return result.receipt;
   }
 
   cameraSurface(): CanvasCameraSurface {
-    if (this.#mode === "worker" || this.#mode === "blit")
-      throw new Error("Canvas: rendering control was already claimed");
+    this.#expectProfile("camera");
     const width = () => this.#width;
     const height = () => this.#height;
     this.#camera ??= {
@@ -275,7 +311,27 @@ export class Canvas extends Widget {
         this.#expectNone(this.#write({ type: "camera-mask", mask }));
       },
       scene: (primitives, width, height) => {
-        this.scene(primitives, width, height);
+        this.#expectProfile("camera");
+        const previous = { primitives: this.#primitives, width: this.#width, height: this.#height };
+        try {
+          this.#primitives = primitives;
+          this.#width = Math.max(1, Math.floor(width));
+          this.#height = Math.max(1, Math.floor(height));
+          this.#commitSurface();
+          this.#commitScene();
+        } catch (error) {
+          this.#primitives = previous.primitives;
+          this.#width = previous.width;
+          this.#height = previous.height;
+          try {
+            this.#commitSurface();
+          } catch (rollback) {
+            throw new AggregateError([error, rollback], "Canvas camera scene rollback failed", {
+              cause: error,
+            });
+          }
+          throw error;
+        }
       },
     };
     return this.#camera;
@@ -305,12 +361,9 @@ export class Canvas extends Widget {
     maxWidth: number,
     maxHeight: number,
   ): { width: number; height: number } | null {
-    if (this.#mode !== "unset" && this.#mode !== "mirror") {
-      throw new Error("Canvas: rendering control was already claimed");
-    }
+    this.#expectProfile("mirror");
     const result = this.#write({ type: "mirror-window", frameId, maxWidth, maxHeight });
     if (result.type !== "canvas-mirror") throw new Error("renderer returned no canvas mirror");
-    this.#mode = "mirror";
     if (!(result.width > 0) || !(result.height > 0)) return null;
     this.w(result.width).h(result.height);
     return { width: result.width, height: result.height };
@@ -318,7 +371,8 @@ export class Canvas extends Widget {
 
   /** Release the mirrored window. A minimized one drops out of layout again. */
   stopMirror(): void {
-    if (this.#mode !== "mirror" || this.lifecycle !== "mounted") return;
+    this.#expectProfile("mirror");
+    if (this.lifecycle !== "mounted") return;
     this.#expectNone(this.#write({ type: "stop-mirror" }));
   }
 
@@ -330,6 +384,7 @@ export class Canvas extends Widget {
    *  others (measured on a busy desktop: 60 commits/s, 43 shown). No callback
    *  arrives while the page is not producing frames, so drawing stops too. */
   onWorkerFrameDue(handler: () => void): this {
+    this.#expectProfile("worker");
     return this.onCanvasWorkerFrameEvent(() => handler());
   }
 
@@ -389,6 +444,7 @@ export class Canvas extends Widget {
 
   #commitSurface(): this {
     const surface: CanvasSurfaceState = {
+      profile: this.#profile,
       width: this.#fixed ? this.#width : undefined,
       height: this.#fixed ? this.#height : undefined,
       fixed: this.#fixed,
@@ -396,22 +452,29 @@ export class Canvas extends Widget {
       refocusWithinWindow: this.#refocusWithinWindow,
       opaque: this.#opaque,
     };
+    validateCanvasSurfaceState(surface);
     return this.content({ canvasSurface: surface });
   }
 
+  #expectProfile(expected: CanvasSurfaceProfile): void {
+    if (this.#profile !== expected)
+      throw new Error(`Canvas: ${this.#profile} surface cannot be used as ${expected}`);
+  }
+
   #commitScene(): this {
-    return this.content({
-      canvasScene: {
-        width: this.#width,
-        height: this.#height,
-        pixelated: this.#pixelated,
-        resolution: this.#resolution,
-        primitives: this.#primitives,
-      },
-    });
+    const scene = {
+      width: this.#width,
+      height: this.#height,
+      pixelated: this.#pixelated,
+      resolution: this.#resolution,
+      primitives: this.#primitives,
+    } as const;
+    validateCanvasSceneState(this.#profile, scene);
+    return this.content({ canvasScene: scene });
   }
 
   #write(action: CanvasSurfaceAction): RenderResult {
+    validateCanvasSurfaceAction(this.#profile, action);
     if (this.lifecycle !== "mounted") throw new Error("Canvas: surface is not mounted");
     return this.invokeRenderer({ type: "canvas-surface", id: this.id, action });
   }

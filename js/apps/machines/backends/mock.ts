@@ -39,7 +39,7 @@ export const mockBackend: Backend = {
     ];
   },
   async boot(container: Box, profile, _savedState, _onProgress, diskOverlay): Promise<VmHandle> {
-    const cv = new Canvas();
+    const cv = new Canvas("scene");
     cv.setBacking(320, 200);
     const screen = mountGuestScreen(container, cv, { width: 320, height: 200 });
 

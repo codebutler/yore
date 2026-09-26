@@ -73,6 +73,7 @@ export class SkiaPainter {
     readonly now?: () => number,
     readonly reducedMotion: () => boolean | undefined = () => undefined,
     readonly rasterScale: () => number = () => 1,
+    readonly canvasImage?: (id: WidgetId) => Image | null,
   ) {
     this.#icons = new SkiaIcons(kit);
   }
@@ -723,7 +724,12 @@ export class SkiaPainter {
             }
           }
           const rasterGlyph = node.kind === "glyph" ? glyphRaster(node.state.content.glyph) : null;
-          const raster = node.kind === "image" || rasterGlyph ? this.images?.get(id) : null;
+          const raster =
+            node.kind === "canvas"
+              ? (this.canvasImage?.(id) ?? null)
+              : node.kind === "image" || rasterGlyph
+                ? this.images?.get(id)
+                : null;
           if (raster && content.width > 0 && content.height > 0) {
             const width = raster.width(),
               height = raster.height();
@@ -755,7 +761,8 @@ export class SkiaPainter {
                 raster,
                 this.kit.LTRBRect(0, 0, width, height),
                 this.kit.LTRBRect(left, top, left + width * scaleX, top + height * scaleY),
-                rasterGlyph ||
+                node.kind === "canvas" ||
+                  rasterGlyph ||
                   style.imageRendering === "pixelated" ||
                   style.imageRendering === "crisp-edges"
                   ? this.kit.FilterMode.Nearest

@@ -138,7 +138,7 @@ export const basiliskiiBackend: Backend = {
       const config = profile.config as unknown as BasiliskConfig;
       const [sw, sh] = config.screen ?? [640, 480];
 
-      const canvas = new Canvas().backing(sw, sh);
+      const canvas = new Canvas("blit").backing(sw, sh);
       const screen = mountGuestScreen(container, canvas, { width: sw, height: sh });
 
       const romBytes = await bytesOf(config.rom);

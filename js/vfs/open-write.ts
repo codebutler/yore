@@ -128,19 +128,24 @@ export function asBlob(data: BufferSource | Blob): Blob {
 /** In-flight `openWrite` handles, including deferred 9P copies. `stat()` must
  * report `writer.size` — IndexedDB still holds the last flush.
  * Lives on globalThis so Vite HMR cannot split the map from the writers. */
-type LiveWriterMap = Map<string, VfsWriter>;
-function liveWriterMap(): LiveWriterMap {
+export type LiveWriterRegistry = Map<string, VfsWriter>;
+export function defaultLiveWriterRegistry(): LiveWriterRegistry {
   const g = globalThis as typeof globalThis & { __yoreLiveWriters?: LiveWriterMap };
   return (g.__yoreLiveWriters ??= new Map());
 }
 
+type LiveWriterMap = LiveWriterRegistry;
+
 export function liveWriteSize(path: string): number | undefined {
-  const writer = liveWriterMap().get(path);
+  const writer = defaultLiveWriterRegistry().get(path);
   return writer ? writer.size : undefined;
 }
 
 export function liveWriteSizes(): Array<{ path: string; size: number }> {
-  return [...liveWriterMap().entries()].map(([path, writer]) => ({ path, size: writer.size }));
+  return [...defaultLiveWriterRegistry().entries()].map(([path, writer]) => ({
+    path,
+    size: writer.size,
+  }));
 }
 
 /** Persist / load surface used by createWriter — vfs/index wires real I/O. */
@@ -153,6 +158,7 @@ export async function createWriter(
   path: string,
   store: OpenWriteStore,
   opts: OpenWriteOpts = {},
+  registry: LiveWriterRegistry = defaultLiveWriterRegistry(),
 ): Promise<VfsWriter> {
   const versioning = opts.versioning === true;
   const deferPersistence = opts.deferPersistence === true;
@@ -225,7 +231,7 @@ export async function createWriter(
         closed = false;
         throw error;
       }
-      if (liveWriterMap().get(path) === writer) liveWriterMap().delete(path);
+      if (registry.get(path) === writer) registry.delete(path);
     },
     async abort() {
       if (closed) return;
@@ -236,10 +242,10 @@ export async function createWriter(
         closed = false;
         throw error;
       }
-      if (liveWriterMap().get(path) === writer) liveWriterMap().delete(path);
+      if (registry.get(path) === writer) registry.delete(path);
       // Leave durable bytes as-is for append-resume.
     },
   };
-  liveWriterMap().set(path, writer);
+  registry.set(path, writer);
   return writer;
 }

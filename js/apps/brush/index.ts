@@ -1,7 +1,7 @@
 // Brush — MS-Paint-style pixel editor on the sdk/gui toolkit. One window per
 // open image, keyed by VFS inode (survives renames via followById). This file
 // is the DOM-free lifecycle (the no-DOM gate): every yore-window uses
-// `BrushWin`, the shared DocWin-based semantic policy handle. The
+// `BrushWin`, the shared semantic Window policy handle. The
 // toolbox/palette/status window is toolkit widgets (view.ts); the base/
 // preview/cursor canvases + drawing + undo + load/save + collab canvas prep
 // live in brush-window.ts as toolkit Canvas/Box composition. Pure logic is in
@@ -11,19 +11,9 @@
 // strokes.ts. Mirrors the document-editor spine (see .claude/rules/gui-apps.md
 // § "Porting a file-backed document editor").
 
-import {
-  stat as vfsStat,
-  mkdir as vfsMkdir,
-  write as vfsWrite,
-  isWritablePath,
-} from "../../vfs/index.ts";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
-import { getAllInstanceWindows } from "../../app-mount.ts";
-import { mountToolkitInstanceWindow, mountToolkitWindow, onAppWindowClose } from "../../gui-app.ts";
-import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
 import { getWindowInstance, setWindowInstance } from "../../window-manager/window-instance.ts";
 import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
-import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { followById } from "../../follow-by-id.ts";
 import { buildBrushView, type BrushViewHandle, type BrushViewOpts } from "./view.ts";
@@ -35,7 +25,12 @@ import {
 } from "./brush-window.ts";
 import { pathLabel } from "./brush-model.ts";
 import type * as ShareModule from "./share.ts";
-import type { DocumentCfg } from "../../document-window.ts";
+import {
+  createDraft,
+  markDocumentEdited,
+  restoreDrafts,
+  type DocumentCfg,
+} from "../../document-policy.ts";
 
 // Connection descriptor for a joining peer: yorelink/invite.ts's
 // parseJoinParams() result plus the room id derived from its secret.
@@ -45,14 +40,14 @@ interface PeerDescriptor {
   hostPubkey: string;
 }
 
-async function ensureParentFolders(path: string): Promise<void> {
+async function ensureParentFolders(vfs: AppFactoryContext["vfs"], path: string): Promise<void> {
   const parts = path.split("/").slice(1, -1);
   let cur = "";
   for (const seg of parts) {
     cur += "/" + seg;
     if (cur === "/Home") continue;
     try {
-      await vfsMkdir(cur);
+      await vfs.mkdir(cur);
     } catch (err) {
       const code = (err as { code?: string } | undefined)?.code;
       if (code !== "EEXIST" && code !== "EISDIR") throw err;
@@ -60,9 +55,6 @@ async function ensureParentFolders(path: string): Promise<void> {
   }
 }
 
-function liveBrushWindows(): BrushWin[] {
-  return getAllInstanceWindows("brush");
-}
 function isWinVisible(win: BrushWin): boolean {
   return !win.isMinimized() && !win.isClosed();
 }
@@ -74,7 +66,8 @@ function newEntry(path: string | null, win: BrushWin, view: BrushViewHandle): Br
     driver: null,
     id: null,
     path,
-    baseEditor: null,
+    markEdited: () => markDocumentEdited(win),
+    baseSurface: null,
     tool: "pencil",
     size: 1,
     fg: "#000000",
@@ -99,19 +92,28 @@ function newEntry(path: string | null, win: BrushWin, view: BrushViewHandle): Br
 
 // Build the driver over the view's canvas Box + run its ready (loadInto +
 // history).
-function attachDriver(entry: BrushEntry): Promise<void> {
-  entry.driver = createBrushDriver(entry.view.canvasHost, entry);
+function attachDriver(entry: BrushEntry, vfs: AppFactoryContext["vfs"]): Promise<void> {
+  entry.driver = createBrushDriver(entry.view.canvasHost, entry, vfs);
   return entry.driver.ready;
 }
 
-export function create() {
+export function create(context: AppFactoryContext) {
+  const { vfs } = context;
+  const liveBrushWindows = (): readonly BrushWin[] => context.windows.windows();
   const brushDocumentCfg: DocumentCfg = {
+    vfs,
     type: "image",
     appLabel: "Brush",
     fileIcon: "px-image",
     folderIcon: "px-paint-brush",
     draftBody: { type: "image", creator: "brush", body: "" },
     open: (p: string) => show(p),
+    beforeClose: async (win) => {
+      const entry = getWindowInstance(win, brushWindowInstanceKey);
+      if (!entry) return;
+      await entry.driver?.flushSave();
+      if (entry.share && entry.shareMod) await entry.shareMod.stopSharing(entry);
+    },
     exporter: {
       formats: ["pdf", "png"],
       async build(win, format: string) {
@@ -167,6 +169,7 @@ export function create() {
     }
     const link = await beginSharingHost(entry);
     if (link) {
+      const { makeShareInfo } = await import("../../yorelink/share-dialogs.ts");
       entry.shareInfo = makeShareInfo({
         app: "brush",
         role: "host",
@@ -179,7 +182,7 @@ export function create() {
   }
 
   async function beginSharingHost(entry: BrushEntry): Promise<string | null> {
-    entry.driver?.prepCanvas();
+    await entry.driver?.prepCanvas();
     const mod = await shareModule();
     entry.shareMod = mod;
     const link = await mod.startHost(entry, {
@@ -201,7 +204,7 @@ export function create() {
   }
 
   async function beginSharingPeer(entry: BrushEntry, descriptor: PeerDescriptor): Promise<void> {
-    entry.driver?.prepCanvas();
+    await entry.driver?.prepCanvas();
     const mod = await shareModule();
     entry.shareMod = mod;
     await mod.startPeer(entry, descriptor, {
@@ -221,30 +224,31 @@ export function create() {
   async function mountPeerWindow(descriptor: PeerDescriptor): Promise<void> {
     bindLifecycleListeners();
     let entryRef: BrushEntry | undefined;
-    const { win, value } = await mountToolkitWindow(
-      {
-        app: "brush",
-        title: "brush-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
-        label: "Connecting…",
-        minimized: true,
-        minWidth: 360,
-        minHeight: 260,
-        width: 580,
-        height: 440,
-        isolated: true,
-      },
-      (window) =>
-        buildBrushView(
+    let view: BrushViewHandle | null = null;
+    const win = await context.windows.mount({
+      app: "brush",
+      title: "brush-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
+      label: "Connecting…",
+      minimized: true,
+      minWidth: 360,
+      minHeight: 260,
+      width: 580,
+      height: 440,
+      isolated: true,
+      setup(window) {
+        view = buildBrushView(
           window,
           brushViewOpts(() => entryRef),
-        ),
-    );
-    const view = value as BrushViewHandle;
+        );
+      },
+    });
+    if (!view) throw new Error("Brush peer view was not constructed");
     const entry = newEntry(null, win, view);
     entry.isPeer = true;
     entry.readOnly = true;
     setWindowInstance(win, brushWindowInstanceKey, entry);
     entryRef = entry;
+    const { makeShareInfo } = await import("../../yorelink/share-dialogs.ts");
     entry.shareInfo = makeShareInfo({
       app: "brush",
       role: "peer",
@@ -256,10 +260,11 @@ export function create() {
       }),
       onStop: () => entry.shareMod?.stopSharing(entry),
     });
-    entry.ready = attachDriver(entry)
+    entry.ready = attachDriver(entry, vfs)
       .then(() => beginSharingPeer(entry, descriptor))
       .catch((e) => console.error("[brush] peer join failed:", e));
-    showWindowGroup(win);
+    bindWindowLifecycle(entry);
+    context.windows.show(win);
   }
 
   async function openUrl(url: unknown): Promise<void> {
@@ -271,25 +276,26 @@ export function create() {
     await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
   }
 
-  let beforeCloseUnsub: (() => void) | null = null;
-  let unbindPageHide: (() => void) | null = null;
+  let unbindSuspend: (() => void) | null = null;
 
   function bindLifecycleListeners(): void {
-    if (beforeCloseUnsub) return;
-    beforeCloseUnsub = onAppWindowClose("brush", (w) => {
-      const entry = getWindowInstance(w, brushWindowInstanceKey);
-      if (!entry) return;
-      if (entry.share && entry.shareMod) entry.shareMod.stopSharing(entry);
-      entry.driver?.flushSave();
+    if (unbindSuspend) return;
+    unbindSuspend = context.lifecycle.onSuspend(() => {
+      for (const win of liveBrushWindows()) {
+        const save = getWindowInstance(win, brushWindowInstanceKey)?.driver?.flushSave();
+        if (save) void save.catch((error) => console.error("[brush] suspend save failed:", error));
+      }
+    });
+  }
+
+  function bindWindowLifecycle(entry: BrushEntry): void {
+    context.windows.onBeforeClose(entry.win, () => {
       entry.unfollow?.();
+      entry.unfollow = null;
       if (entry.saveTimer) {
         clearTimeout(entry.saveTimer);
         entry.saveTimer = null;
       }
-    });
-    unbindPageHide = onPageHide(() => {
-      for (const win of liveBrushWindows())
-        getWindowInstance(win, brushWindowInstanceKey)?.driver?.flushSave();
     });
   }
 
@@ -297,55 +303,55 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
-      const { restoreDrafts, createDraft } = await import("../../document-window.ts");
-      if (getAllInstanceWindows("brush").length === 0) {
+      if (liveBrushWindows().length === 0) {
         const opened = await restoreDrafts(brushDocumentCfg);
         if (opened > 0) return;
       }
       target = await createDraft(brushDocumentCfg);
     }
-    let entryStat = await vfsStat(target).catch(() => null);
+    let entryStat = await vfs.stat(target).catch(() => null);
     if (!entryStat) {
-      if (!isWritablePath(target)) {
+      if (!vfs.isWritablePath(target)) {
         console.warn("[brush] cannot open missing read-only file:", target);
         return;
       }
-      await ensureParentFolders(target).catch(() => null);
-      entryStat = await vfsWrite(target, { type: "image", creator: "brush", body: "" });
+      await ensureParentFolders(vfs, target).catch(() => null);
+      entryStat = await vfs.write(target, { type: "image", creator: "brush", body: "" });
     }
     const id = entryStat.id!;
     const startPath = entryStat.path!;
     let entryRef: BrushEntry | undefined;
-    const { win, value: view } = await mountToolkitInstanceWindow(
-      {
-        app: "brush",
-        instanceKey: id,
-        title: "brush:" + id,
-        label: pathLabel(startPath),
-        document: brushDocumentCfg,
-        minimized: true,
-        minWidth: 360,
-        minHeight: 260,
-        width: 580,
-        height: 440,
-        isolated: true,
-      },
-      (window) =>
-        buildBrushView(
+    let createdView: BrushViewHandle | null = null;
+    const mountedWin = await context.windows.mount({
+      app: "brush",
+      instanceKey: id,
+      title: "brush:" + id,
+      label: pathLabel(startPath),
+      document: brushDocumentCfg,
+      minimized: true,
+      minWidth: 360,
+      minHeight: 260,
+      width: 580,
+      height: 440,
+      isolated: true,
+      setup(window) {
+        createdView = buildBrushView(
           window,
           brushViewOpts(() => entryRef),
-        ),
-    );
-    const mountedWin = win;
+        );
+      },
+    });
     if (!getWindowInstance(mountedWin, brushWindowInstanceKey)) {
-      const entry = newEntry(startPath, mountedWin, view);
+      if (!createdView) throw new Error("Brush document view was not constructed");
+      const entry = newEntry(startPath, mountedWin, createdView);
       entry.id = id;
       setWindowInstance(mountedWin, brushWindowInstanceKey, entry);
       entryRef = entry;
-      await attachDriver(entry);
+      await attachDriver(entry, vfs);
       wireOwnerWindow(entry);
+      bindWindowLifecycle(entry);
     }
-    showWindowGroup(mountedWin);
+    context.windows.show(mountedWin);
   }
 
   // Owner-window wiring (not peer windows): the document menu's Undo/Redo +
@@ -353,7 +359,7 @@ export function create() {
   function wireOwnerWindow(entry: BrushEntry): void {
     setWindowHistory(entry.win, entry.history);
     setWindowRevert(entry.win, {
-      enabled: () => !entry.share && isWritablePath(entry.path!),
+      enabled: () => !entry.share && vfs.isWritablePath(entry.path!),
       flush: async () => {
         await entry.driver?.flushSave();
       },
@@ -362,7 +368,7 @@ export function create() {
         await entry.driver?.loadInto();
       },
     });
-    entry.unfollow = followById(entry.id as string, {
+    entry.unfollow = followById(vfs, entry.id as string, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
@@ -370,7 +376,8 @@ export function create() {
       },
       onGone: () => {
         entry.unfollow?.();
-        hideWindowGroup(entry.win);
+        entry.unfollow = null;
+        context.windows.hide(entry.win);
       },
     });
   }
@@ -378,8 +385,9 @@ export function create() {
   function hide(): void {
     for (const win of liveBrushWindows()) {
       if (isWinVisible(win)) {
-        getWindowInstance(win, brushWindowInstanceKey)?.driver?.flushSave();
-        hideWindowGroup(win);
+        const save = getWindowInstance(win, brushWindowInstanceKey)?.driver?.flushSave();
+        if (save) void save.catch((error) => console.error("[brush] hide save failed:", error));
+        context.windows.hide(win);
       }
     }
   }
@@ -395,30 +403,34 @@ export function create() {
     return entry?.path ? show(entry.path) : Promise.resolve();
   }
 
-  function onQuit(): void {
+  async function onQuit(): Promise<void> {
+    const failures: unknown[] = [];
     for (const win of liveBrushWindows()) {
       const entry = getWindowInstance(win, brushWindowInstanceKey);
       if (!entry) continue;
-      if (entry.saveTimer) {
-        clearTimeout(entry.saveTimer);
-        entry.saveTimer = null;
+      try {
+        await entry.driver?.flushSave();
+      } catch (error) {
+        failures.push(error);
       }
-      if (entry.share && entry.shareMod) {
-        try {
-          entry.shareMod.stopSharing(entry);
-        } catch {
-          /* ignore */
-        }
+      try {
+        if (entry.share && entry.shareMod) await entry.shareMod.stopSharing(entry);
+      } catch (error) {
+        failures.push(error);
+      }
+      try {
+        entry.unfollow?.();
+      } catch (error) {
+        failures.push(error);
       }
     }
     try {
-      beforeCloseUnsub?.();
-    } catch {
-      /* ignore */
+      unbindSuspend?.();
+    } catch (error) {
+      failures.push(error);
     }
-    beforeCloseUnsub = null;
-    unbindPageHide?.();
-    unbindPageHide = null;
+    unbindSuspend = null;
+    if (failures.length) throw new AggregateError(failures, "Brush lifecycle cleanup failed");
   }
 
   return { show, hide, isVisible, openFile, openUrl, onQuit };

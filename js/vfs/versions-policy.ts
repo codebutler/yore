@@ -8,8 +8,8 @@
 // (b) how big a snapshot's payload is, and (c) which versions to drop
 // at prune time.
 
-import { UserRecord } from "./user-fs.ts";
-import { VfsEntry } from "./entries.ts";
+import type { VfsEntry } from "./entries.ts";
+import type { UserRecord } from "./user-fs-contract.ts";
 
 // Fields that constitute a record's *content* (vs metadata like name,
 // parentId, icon, x/y, originalPath — none of which warrant a version).

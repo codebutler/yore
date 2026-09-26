@@ -1,4 +1,5 @@
 import type { RenderSnapshot, WidgetId, WidgetKind } from "./types.ts";
+import { validateCanvasSurfaceState } from "./canvas-surface-contract.ts";
 
 export type SkiaUnsupportedDomainKind =
   | "assistant-character"
@@ -118,7 +119,36 @@ export function admitSkiaSnapshots(
   phase: SkiaAdmissionPhase,
 ): SkiaAdmissionResult {
   const visit = (snapshot: RenderSnapshot): SkiaAdmissionIssue | null => {
-    const requirement = unsupportedRequirement(snapshot.kind);
+    const canvas = snapshot.state.content.canvasSurface;
+    const canvasBytes = (canvas?.width ?? 0) * (canvas?.height ?? 0) * 4;
+    let validCanvasState = true;
+    if (snapshot.kind === "canvas" && canvas)
+      try {
+        validateCanvasSurfaceState(canvas);
+      } catch {
+        validCanvasState = false;
+      }
+    if (
+      snapshot.kind === "canvas" &&
+      (!validCanvasState ||
+        canvas?.profile !== "skia" ||
+        canvas.fixed !== true ||
+        !Number.isInteger(canvas.width) ||
+        !Number.isInteger(canvas.height) ||
+        (canvas?.width ?? 0) < 1 ||
+        (canvas?.height ?? 0) < 1 ||
+        !Number.isSafeInteger(canvasBytes))
+    )
+      return {
+        type: "unsupported-renderer-capability",
+        renderer: "skia",
+        phase,
+        widget: { id: snapshot.id, kind: "canvas" },
+        operation: { type: "realize-widget", kind: "canvas" },
+        required: "canvas-surface",
+        owner: "native-renderer:canvas",
+      };
+    const requirement = snapshot.kind === "canvas" ? null : unsupportedRequirement(snapshot.kind);
     if (requirement)
       return {
         type: "unsupported-renderer-capability",

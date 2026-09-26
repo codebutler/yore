@@ -5,7 +5,9 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE,
   type DesktopInputFrameReceipt,
+  type DesktopPointerSample,
 } from "../../sdk/platform/desktop-input-routing.ts";
+import type { Rect } from "../../sdk/platform/renderer/types.ts";
 import type { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
 import {
   createSkiaDesktopEnvironment,
@@ -25,6 +27,7 @@ import {
 import { APPS } from "../../js/app-catalog.ts";
 import type { AppRuntimeScheduling } from "../../js/app-runtime.ts";
 import { createDesktopAppRuntime } from "../../js/desktop-runtime-composition.ts";
+import { installSemanticDocumentPolicy } from "../../js/document-policy.ts";
 import {
   createSemanticWindowMounts,
   environmentDesktopWindowComposition,
@@ -33,6 +36,7 @@ import {
 import type { WindowClosedSettlement } from "../../js/window-close-events.ts";
 import { DesktopInputRouter } from "../../js/window-manager/desktop-input-router.ts";
 import { DesktopWindowSystem } from "../../js/window-manager/desktop-window-system.ts";
+import type { AppVfs } from "../../js/vfs/vfs-instance.ts";
 import {
   NativeDesktopFramePublisher,
   type NativeDesktopFrameIdentity,
@@ -110,12 +114,29 @@ export interface NativeDesktopAllocatedSurface {
   readonly dispose: Dispose;
 }
 
+export interface NativeDesktopCatalogAcceptanceCanvas {
+  readonly windowIndex: number;
+  readonly canvasIndex: number;
+  readonly rect: Rect;
+  /** Immutable PNG bytes copied while the exact CanvasKit receipt is current. */
+  readonly png: Uint8Array;
+}
+
+/** Private acceptance-only value seam. It exposes neither native descriptors
+ * nor renderer handles and is absent from normal catalog composition. */
+export interface NativeDesktopCatalogAcceptanceContext {
+  readonly windows: readonly Window[];
+  snapshotSkiaCanvases(windowIndex: number): readonly NativeDesktopCatalogAcceptanceCanvas[];
+  routePointer(samples: readonly DesktopPointerSample[]): readonly boolean[];
+}
+
 export interface NativeDesktopCatalogChildOptions {
   readonly kit: CanvasKit;
   readonly scheduler: ManualUiScheduler;
   readonly text: SkiaDesktopResource<SkiaText>;
   readonly services: SkiaDesktopResource<Omit<UiEnvironmentServices, "geometry">>;
   readonly transport: NativeDesktopCatalogTransport;
+  readonly vfs: AppVfs;
   readonly maximumCanvasKitBytes: number;
   readonly maximumSnapshotBytes: number;
   readonly allocateSurface: (
@@ -128,6 +149,11 @@ export interface NativeDesktopCatalogChildOptions {
     arrange?: (windows: readonly Window[]) => void;
     /** Private fault/acceptance seam; production callers omit it. */
     open?: (openCatalogApp: () => Promise<void>, index: number) => Promise<void>;
+    /** Runs after the real catalog app's async show has completed, while the
+     * bootstrap renderer tree is live but before the offered frame is
+     * accepted. Acceptance callers may inspect copied values and route finite
+     * semantic pointer samples; generic composition never names an app. */
+    afterOpen?: (context: NativeDesktopCatalogAcceptanceContext) => void | Promise<void>;
     /** Synchronously snapshots closed semantic fixture state in the same
      * postDraw callback as its immutable pixels. */
     checkpoint?: (windows: readonly Window[]) => NativeDesktopCatalogCheckpointSemantic | null;
@@ -777,30 +803,47 @@ export class NativeDesktopCatalogChild {
       );
       this.#assertLifetime(lifetime);
       runtimeScheduler = new RuntimeScheduler(this.#options.scheduler);
+      const publishBeforeClose = (window: Window) => {
+        const callbacks = this.#beforeClose.get(window);
+        this.#beforeClose.delete(window);
+        const failures: unknown[] = [];
+        for (const callback of callbacks ?? []) {
+          try {
+            callback();
+          } catch (error) {
+            failures.push(error);
+          }
+        }
+        if (failures.length === 1) throw failures[0];
+        if (failures.length > 1)
+          throw new AggregateError(failures, "Native accepted-close callbacks failed");
+      };
       windows = new DesktopWindowSystem(this.#options.scheduler, {
         windowsChanged: () => {},
         windowOpened: () => {},
-        windowClosing: () => {},
+        windowClosing: publishBeforeClose,
         windowClosed: (settlement) => {
           for (const callback of this.#closedListeners) callback(settlement);
         },
       });
       mounts = createSemanticWindowMounts(
-        environmentDesktopWindowComposition(host.environment),
+        environmentDesktopWindowComposition(host.environment, {
+          install: (window, config) =>
+            installSemanticDocumentPolicy(window, config, {
+              confirmDeleteDraft: async () => "unavailable",
+              reportError: (error) => void this.#fail(error),
+            }),
+        }),
         windows,
         (error) => {
           void this.#fail(error);
         },
       );
       const ownedWindows = windows;
-      const close = async (window: Window) => {
-        const callbacks = this.#beforeClose.get(window);
-        this.#beforeClose.delete(window);
-        for (const callback of callbacks ?? []) callback();
-        return ownedWindows.close(window);
-      };
+      const close = (window: Window) => ownedWindows.close(window);
       runtime = createDesktopAppRuntime({
         catalog: APPS,
+        vfs: this.#options.vfs,
         events: {
           processesChanged: () => {},
           servicesChanged: () => {},
@@ -811,6 +854,14 @@ export class NativeDesktopCatalogChild {
         },
         scheduling: runtimeScheduler.scheduling,
         windows: { showHideMilliseconds: 500, close },
+        appContext: {
+          assets: host.environment.services.assets,
+          openHttp: async () =>
+            Object.freeze({
+              disposition: "unavailable" as const,
+              reason: "web-content-unavailable" as const,
+            }),
+        },
         appWindows: {
           mounts,
           windowSystem: windows,
@@ -886,6 +937,7 @@ export class NativeDesktopCatalogChild {
     if (!fixture || !runtime || !windows) return;
     if (!Number.isSafeInteger(fixture.instances) || fixture.instances <= 0 || fixture.instances > 8)
       throw new Error("Native desktop fixture instance count is invalid");
+    let opened = false;
     while (this.#fixtureInstancesOpened < fixture.instances) {
       this.#assertLifetime(lifetime);
       if (!this.#offerCurrent(offer)) return;
@@ -900,10 +952,86 @@ export class NativeDesktopCatalogChild {
       if (runtime !== this.#runtime || windows !== this.#windows)
         throw new NativeDesktopLifetimeEnded();
       this.#fixtureInstancesOpened++;
+      opened = true;
       if (!this.#offerCurrent(offer)) return;
     }
+    if (!opened) return;
     fixture.arrange?.(windows.windows());
     this.#assertLifetime(lifetime);
+    if (fixture.afterOpen)
+      await this.#awaitLifetime(
+        Promise.resolve(fixture.afterOpen(this.#acceptanceContext(lifetime))),
+        lifetime,
+      );
+    this.#assertLifetime(lifetime);
+    if (runtime !== this.#runtime || windows !== this.#windows)
+      throw new NativeDesktopLifetimeEnded();
+  }
+
+  #acceptanceContext(lifetime: number): NativeDesktopCatalogAcceptanceContext {
+    const host = this.#host;
+    const windows = this.#windows;
+    const router = this.#router;
+    if (!host || !windows || !router)
+      throw new Error("Native desktop acceptance context is unavailable");
+    const exactWindows = Object.freeze([...windows.windows()]);
+    const current = () =>
+      this.#lifetimeCurrent(lifetime) &&
+      this.#host === host &&
+      this.#windows === windows &&
+      this.#router === router;
+    return Object.freeze({
+      windows: exactWindows,
+      snapshotSkiaCanvases: (windowIndex: number) => {
+        this.#assertLifetime(lifetime);
+        if (
+          !Number.isSafeInteger(windowIndex) ||
+          windowIndex < 0 ||
+          windowIndex >= exactWindows.length
+        )
+          throw new Error("Native desktop acceptance window index is invalid");
+        const window = exactWindows[windowIndex]!;
+        if (!windows.windows().includes(window))
+          throw new Error("Native desktop acceptance window receipt is stale");
+        const tree = host.renderer.tree(window.frameId());
+        const canvases: NativeDesktopCatalogAcceptanceCanvas[] = [];
+        tree.scene.walk((node) => {
+          if (node.kind !== "canvas" || node.state.content.canvasSurface?.profile !== "skia")
+            return;
+          const receipt = tree.canvasSurface(node.id).receipt();
+          if (!receipt.current())
+            throw new Error("Native desktop acceptance canvas receipt is stale");
+          const image = receipt.surface.makeImageSnapshot();
+          try {
+            const encoded = image.encodeToBytes();
+            if (!encoded) throw new Error("Native desktop acceptance canvas PNG encoding failed");
+            canvases.push(
+              Object.freeze({
+                windowIndex,
+                canvasIndex: canvases.length,
+                rect: Object.freeze({ ...tree.visualRect(node.id) }),
+                png: new Uint8Array(encoded),
+              }),
+            );
+          } finally {
+            image.delete();
+          }
+        });
+        if (!current()) throw new NativeDesktopLifetimeEnded();
+        return Object.freeze(canvases);
+      },
+      routePointer: (samples: readonly DesktopPointerSample[]) => {
+        this.#assertLifetime(lifetime);
+        const admission = Object.freeze({ current });
+        const results: boolean[] = [];
+        for (const sample of samples) {
+          if (!current()) throw new NativeDesktopLifetimeEnded();
+          results.push(router.pointer(Object.freeze({ ...sample }), admission));
+        }
+        if (!current()) throw new NativeDesktopLifetimeEnded();
+        return Object.freeze(results);
+      },
+    });
   }
 
   #flushPrecompositionBatches(adapter: NativeDesktopValueAdapter, lifetime: number): void {

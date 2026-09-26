@@ -219,15 +219,24 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
     result.detail = "Native input fixture modes are mutually exclusive";
     return result;
   }
-  if (options.fixture.framesPerGeneration == 0 ||
-      !options.fixture.resizeAfterFirstGeneration ||
-      options.fixture.resizedLogicalWidth == 0 ||
-      options.fixture.resizedLogicalHeight == 0 ||
-      options.fixture.resizeTargetRetryLimit > 4 ||
-      !options.fixture.captureAfterSecondGeneration ||
-      !options.fixture.shutdownAfterCapture ||
-      (options.fixture.invalidateAfterLiveIdle !=
-       (options.fixture.liveIdleObservationMilliseconds > 0))) {
+  const bool completeBoundedFixture =
+      options.fixture.framesPerGeneration != 0 &&
+      options.fixture.resizeAfterFirstGeneration &&
+      options.fixture.resizedLogicalWidth != 0 &&
+      options.fixture.resizedLogicalHeight != 0 &&
+      options.fixture.resizeTargetRetryLimit <= 4 &&
+      options.fixture.captureAfterSecondGeneration &&
+      options.fixture.shutdownAfterCapture &&
+      (options.fixture.invalidateAfterLiveIdle ==
+       (options.fixture.liveIdleObservationMilliseconds > 0));
+  if ((!options.interactiveUntilStop && !completeBoundedFixture) ||
+      (options.interactiveUntilStop &&
+       (options.fixture.framesPerGeneration != 0 ||
+        options.fixture.resizeAfterFirstGeneration ||
+        options.fixture.captureAfterSecondGeneration ||
+        options.fixture.shutdownAfterCapture ||
+        options.shutdownDeadlineMilliseconds < 500 ||
+        options.shutdownDeadlineMilliseconds > 30000))) {
     result.detail = "Incomplete bounded BGRA session fixture";
     return result;
   }
@@ -297,6 +306,10 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
   bool inputFixtureRequested = false;
   bool inputFixtureFinished = false;
   bool hostFocused = false;
+  bool interactiveStartupComplete = false;
+  bool interactiveStoppedBeforeStartup = false;
+  bool interactiveShutdownStarted = false;
+  std::optional<Clock::time_point> interactiveShutdownDeadline;
   uint64_t liveIdlePresentedFramesStart = 0;
   uint64_t liveIdleVerifiedFramesStart = 0;
   std::optional<Clock::time_point> liveIdleStartedAt;
@@ -641,7 +654,8 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
   };
 
   auto ensureLatestPool = [&]() {
-    if (!pendingGeometry || fatal || resizeRetryCancelled)
+    if (!pendingGeometry || fatal || resizeRetryCancelled ||
+        interactiveShutdownStarted)
       return;
     const uint64_t revision = pendingGeometry->revision;
     for (const auto &[generation, value] : pools) {
@@ -1524,6 +1538,8 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
         return;
       }
       found->second->installedFrames++;
+      if (options.interactiveUntilStop)
+        interactiveStartupComplete = true;
       currentInstalledCheckpointFrame =
           acceptance::CatalogFixtureFrameIdentity{
               event.commit.surfaceGeneration,
@@ -1714,15 +1730,46 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       fail("presentation-error", event.detail);
   };
 
-  const auto deadline =
+  const auto startupOrFixtureDeadline =
       startedAt + std::chrono::milliseconds(options.deadlineMilliseconds);
-  while (!fatal && Clock::now() < deadline && !(eof && childReaped)) {
+  auto sessionTimedOut = [&]() {
+    const auto now = Clock::now();
+    if (!options.interactiveUntilStop)
+      return now >= startupOrFixtureDeadline;
+    if (interactiveShutdownDeadline)
+      return now >= *interactiveShutdownDeadline;
+    return !interactiveStartupComplete && now >= startupOrFixtureDeadline;
+  };
+  while (!fatal && !sessionTimedOut() && !(eof && childReaped)) {
     PresentationStopReason stopReason = PresentationStopReason::None;
     if (options.presentation->StopRequested(&stopReason)) {
-      result.stopRequested = true;
-      result.stopReason = StopReasonName(stopReason);
-      fail("presentation-closed", result.stopReason);
-      break;
+      if (!options.interactiveUntilStop) {
+        result.stopRequested = true;
+        result.stopReason = StopReasonName(stopReason);
+        fail("presentation-closed", result.stopReason);
+        break;
+      }
+      if (!interactiveShutdownStarted) {
+        interactiveStoppedBeforeStartup = !interactiveStartupComplete;
+        result.stopRequested = true;
+        result.stopReason = StopReasonName(stopReason);
+        interactiveShutdownStarted = true;
+        interactiveShutdownDeadline =
+            Clock::now() + std::chrono::milliseconds(
+                               options.shutdownDeadlineMilliseconds);
+        pendingGeometry.reset();
+        if (!clearRequested) {
+          MainCommand clear;
+          clear.kind = MainCommandKind::ClearImages;
+          if (queueMain(std::move(clear),
+                        "Could not queue interactive image teardown"))
+            clearRequested = true;
+        }
+        for (auto &[generation, value] : pools) {
+          if (!value->retireRequested && !value->retireIntent)
+            requestRetire(generation, RetireReason::Shutdown);
+        }
+      }
     }
     if (options.presentation->inputOverflowed()) {
       fail("native-input-ingress-overflow",
@@ -1732,6 +1779,8 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
     input::integration::RawValue rawInput;
     for (size_t count = 0;
          count < 64 && options.presentation->TakeInput(&rawInput); count++) {
+      if (interactiveShutdownStarted)
+        continue;
       if (!acceptRawInput(rawInput))
         break;
       rawInput = {};
@@ -1846,6 +1895,13 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
     drainSurfaceOutbound();
     queueReadyRetires();
     drainSurfaceOutbound();
+    if (options.interactiveUntilStop && interactiveShutdownStarted &&
+        result.imagesCleared && pools.empty() && !result.shutdownRequested) {
+      std::array<uint8_t, 4> payload{};
+      wire::StoreU32(payload, 0, 1);
+      if (queueControl(kShutdownRequest, payload))
+        result.shutdownRequested = true;
+    }
     if (fatal)
       break;
 
@@ -1859,7 +1915,7 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       requested |= POLLOUT;
     pollfd descriptor{child.socket, requested, 0};
     int polled = -1;
-    for (size_t interrupted = 0; interrupted < 16 && Clock::now() < deadline;
+    for (size_t interrupted = 0; interrupted < 16 && !sessionTimedOut();
          interrupted++) {
       polled = poll(&descriptor, 1, 10);
       if (polled >= 0 || errno != EINTR)
@@ -1910,8 +1966,13 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
 
-  if (!fatal && Clock::now() >= deadline)
-    fail("deadline", "BGRA surface session deadline expired");
+  if (!fatal && sessionTimedOut())
+    fail(options.interactiveUntilStop && interactiveShutdownStarted
+             ? "shutdown-deadline"
+             : "deadline",
+         options.interactiveUntilStop && interactiveShutdownStarted
+             ? "Interactive desktop shutdown drain expired"
+             : "BGRA surface session deadline expired");
 
   if (!result.imagesCleared) {
     MainCommand clear;
@@ -1989,7 +2050,22 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
           ? result.surfaceRetirements + result.surfaceRejections ==
                 result.surfaceOffers
           : result.surfaceRetirements == result.surfaceOffers;
-  if (!fatal && result.helloAck && result.verifiedFrames == accountedFrames &&
+  const bool completeInteractiveSession =
+      options.interactiveUntilStop && !fatal && result.helloAck &&
+      (interactiveStartupComplete || interactiveStoppedBeforeStartup) &&
+      result.verifiedFrames == accountedFrames &&
+      result.checksumMismatches == 0 &&
+      result.frameReleases == result.verifiedFrames &&
+      (interactiveStoppedBeforeStartup || result.surfaceOffers >= 1) &&
+      expectedLifecycleCounts &&
+      result.installationFailures == 0 && result.displayTicks > 0 &&
+      result.geometryChanges >= 1 && result.initialScale > 0 &&
+      result.imagesCleared && result.stopRequested && result.shutdownRequested &&
+      result.shutdownAck && result.cleanEof && exitedNormally;
+  if (completeInteractiveSession) {
+    result.classification = "graceful-interactive-desktop-shutdown";
+    result.detail.clear();
+  } else if (!fatal && result.helloAck && result.verifiedFrames == accountedFrames &&
       result.checksumMismatches == 0 &&
       result.frameReleases == result.verifiedFrames &&
       result.surfaceOffers >= 2 && expectedLifecycleCounts &&

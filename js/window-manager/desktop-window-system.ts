@@ -459,8 +459,9 @@ export class DesktopWindowSystem {
     if (!authorization?.current()) return null;
     const action = getWindowCloseAction(win);
     if (action) {
-      await action(win);
-      return { kind: "handled" };
+      const result = await action(win);
+      if (!authorization.current()) return null;
+      if (result !== "continue-default") return { kind: "handled" };
     }
     if (win.group() !== null && !win.isGroupLead()) {
       if (!authorization.current()) return null;

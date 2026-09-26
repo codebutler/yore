@@ -12,6 +12,7 @@ import {
   type AppRuntimeOptions,
 } from "./app-runtime.ts";
 import type {
+  AppCatalogContext,
   AppFactoryContext,
   AppInstance,
   AppManifest,
@@ -19,6 +20,7 @@ import type {
   AppProcessScope,
 } from "./app-registry-types.ts";
 import type { WindowClosedSettlement } from "./window-close-events.ts";
+import type { AppVfs } from "./vfs/vfs-instance.ts";
 import {
   createLazyWindowMountBridge,
   type ProcessOwnedWindowMounts,
@@ -26,6 +28,7 @@ import {
 } from "./window-mount-bridge.ts";
 
 type Timer = ReturnType<typeof setTimeout>;
+const unusedVfs = Object.freeze({}) as AppVfs;
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -97,7 +100,7 @@ function emptyDevelopmentHost(): AppRuntimeDevelopmentHost {
   };
 }
 
-function factoryContext(scope: AppProcessScope): AppFactoryContext {
+function factoryContext(scope: AppProcessScope, catalog: AppCatalogContext): AppFactoryContext {
   const windows: AppFactoryContext["windows"] = Object.freeze({
     mount: async () => {
       throw new Error("No window host in the runtime unit harness");
@@ -109,7 +112,24 @@ function factoryContext(scope: AppProcessScope): AppFactoryContext {
     close: async () => true,
     onBeforeClose: () => () => {},
   });
-  return Object.freeze({ appId: scope.appId, windows });
+  return Object.freeze({
+    appId: scope.appId,
+    windows,
+    vfs: unusedVfs,
+    catalog,
+    content: Object.freeze({
+      readText: async () => {
+        throw new Error("No content assets in the runtime unit harness");
+      },
+    }),
+    urls: Object.freeze({
+      openHttp: async () =>
+        Object.freeze({
+          disposition: "unavailable" as const,
+          reason: "web-content-unavailable" as const,
+        }),
+    }),
+  });
 }
 
 function harness(
@@ -119,7 +139,10 @@ function harness(
     development?: AppRuntimeDevelopmentHost | (() => Promise<AppRuntimeDevelopmentHost>);
     processChanged?: () => void;
     close?: (window: Window) => Promise<boolean>;
-    createFactoryContext?: (scope: AppProcessScope) => AppFactoryContext;
+    createFactoryContext?: (
+      scope: AppProcessScope,
+      catalog: AppCatalogContext,
+    ) => AppFactoryContext;
   } = {},
 ) {
   const scheduler = options.scheduler ?? new ManualScheduler();
@@ -206,15 +229,15 @@ describe("application runtime ownership", () => {
       probe: manifest(async () => ({ create: () => ({ generation: ++creates }) as AppInstance })),
     };
     const a = harness(catalog, {
-      createFactoryContext: (scope) => {
+      createFactoryContext: (scope, catalogContext) => {
         scopeA = scope;
-        return factoryContext(scope);
+        return factoryContext(scope, catalogContext);
       },
     });
     const b = harness(catalog, {
-      createFactoryContext: (scope) => {
+      createFactoryContext: (scope, catalogContext) => {
         scopeB = scope;
-        return factoryContext(scope);
+        return factoryContext(scope, catalogContext);
       },
     });
     let teardownA = 0;
@@ -277,9 +300,9 @@ describe("application runtime ownership", () => {
         })),
       },
       {
-        createFactoryContext: (scope) => {
+        createFactoryContext: (scope, catalogContext) => {
           scopes.push(scope);
-          return factoryContext(scope);
+          return factoryContext(scope, catalogContext);
         },
       },
     );
@@ -367,9 +390,9 @@ describe("application runtime ownership", () => {
         })),
       },
       {
-        createFactoryContext: (scope) => {
+        createFactoryContext: (scope, catalogContext) => {
           scopes.push(scope);
-          return factoryContext(scope);
+          return factoryContext(scope, catalogContext);
         },
         processChanged: () => {
           if (!replaceOnNotification) return;
@@ -408,9 +431,9 @@ describe("application runtime ownership", () => {
     const owned = harness(
       { probe: manifest(async () => ({ create: () => ({}) })) },
       {
-        createFactoryContext: (value) => {
+        createFactoryContext: (value, catalogContext) => {
           scope = value;
-          return factoryContext(value);
+          return factoryContext(value, catalogContext);
         },
         processChanged: () => {
           if (throwOnNotification) throw failure;
@@ -446,9 +469,9 @@ describe("application runtime ownership", () => {
     owned = harness(
       { probe: manifest(async () => ({ create: () => ({}) })) },
       {
-        createFactoryContext: (value) => {
+        createFactoryContext: (value, catalogContext) => {
           scope = value;
-          return factoryContext(value);
+          return factoryContext(value, catalogContext);
         },
         processChanged: () => {
           if (!replaceOnNotification) return;
@@ -465,6 +488,7 @@ describe("application runtime ownership", () => {
     replaceOnNotification = true;
     expect(() => scope.ownWindow(fixture.semantic)).toThrow(failure);
     expect(scope.windows()).toEqual([fixture.semantic]);
+    expect(scope.ownsWindow(fixture.semantic)).toBe(true);
     expect(fixture.semantic.lifecycle).toBe("mounted");
     expect(await owned.runtime.loadAppModule("probe")).toBe(instance);
 
@@ -480,9 +504,9 @@ describe("application runtime ownership", () => {
     const owned = harness(
       { probe: manifest(async () => ({ create: () => ({}) })) },
       {
-        createFactoryContext: (value) => {
+        createFactoryContext: (value, catalogContext) => {
           scope = value;
-          return factoryContext(value);
+          return factoryContext(value, catalogContext);
         },
       },
     );
@@ -494,6 +518,7 @@ describe("application runtime ownership", () => {
     owned.runtime.registerWindow("probe", fixture.semantic);
     staleRelease();
     expect(scope.windows()).toEqual([fixture.semantic]);
+    expect(scope.ownsWindow(fixture.semantic)).toBe(true);
 
     owned.runtime.unregisterWindow("probe", fixture.semantic);
     expect(scope.windows()).toEqual([]);
@@ -508,9 +533,9 @@ describe("application runtime ownership", () => {
     const owned = harness(
       { probe: manifest(async () => ({ create: () => ({}) })) },
       {
-        createFactoryContext: (value) => {
+        createFactoryContext: (value, catalogContext) => {
           scope = value;
-          return factoryContext(value);
+          return factoryContext(value, catalogContext);
         },
       },
     );
@@ -518,11 +543,14 @@ describe("application runtime ownership", () => {
     const fixture = windowFixture("probe", false);
 
     const firstWindowRelease = scope.ownWindow(fixture.semantic);
+    expect(scope.ownsWindow(fixture.semantic)).toBe(true);
     expect(() => scope.ownWindow(fixture.semantic)).toThrow(AppRuntimeDuplicateOwnershipError);
     firstWindowRelease();
+    expect(scope.ownsWindow(fixture.semantic)).toBe(false);
     const secondWindowRelease = scope.ownWindow(fixture.semantic);
     firstWindowRelease();
     expect(scope.windows()).toEqual([fixture.semantic]);
+    expect(scope.ownsWindow(fixture.semantic)).toBe(true);
 
     const teardown = () => teardowns++;
     const firstTeardownRelease = scope.own(teardown);
@@ -532,11 +560,75 @@ describe("application runtime ownership", () => {
     firstTeardownRelease();
 
     secondWindowRelease();
+    expect(scope.ownsWindow(fixture.semantic)).toBe(false);
     await owned.runtime.dispose();
     expect(teardowns).toBe(1);
     secondTeardownRelease();
     fixture.semantic.dispose();
     fixture.environment.dispose();
+  });
+
+  test("window ownership is mounted-record identity independent of retained visibility", async () => {
+    let scope!: AppProcessScope;
+    const owned = harness(
+      { probe: manifest(async () => ({ create: () => ({}) })) },
+      {
+        createFactoryContext: (value, catalogContext) => {
+          scope = value;
+          return factoryContext(value, catalogContext);
+        },
+      },
+    );
+    await owned.runtime.loadAppModule("probe");
+    const fixture = windowFixture("probe", false);
+
+    const firstRelease = scope.ownWindow(fixture.semantic);
+    fixture.semantic.applyFrameState({ closed: true, visible: false });
+    expect(scope.windows()).toEqual([]);
+    expect(scope.ownsWindow(fixture.semantic)).toBe(true);
+
+    firstRelease();
+    expect(scope.ownsWindow(fixture.semantic)).toBe(false);
+    const secondRelease = scope.ownWindow(fixture.semantic);
+    expect(scope.ownsWindow(fixture.semantic)).toBe(true);
+    fixture.semantic.dispose();
+    expect(scope.ownsWindow(fixture.semantic)).toBe(false);
+    secondRelease();
+
+    await owned.runtime.dispose();
+    fixture.environment.dispose();
+  });
+
+  test("same-id process recreation cannot alias old window ownership", async () => {
+    const scopes: AppProcessScope[] = [];
+    const owned = harness(
+      { probe: manifest(async () => ({ create: () => ({}) })) },
+      {
+        createFactoryContext: (scope, catalogContext) => {
+          scopes.push(scope);
+          return factoryContext(scope, catalogContext);
+        },
+      },
+    );
+    await owned.runtime.loadAppModule("probe");
+    const first = windowFixture("probe", false);
+    scopes[0].ownWindow(first.semantic);
+    expect(scopes[0].ownsWindow(first.semantic)).toBe(true);
+
+    owned.runtime.killApp("probe");
+    await owned.runtime.loadAppModule("probe");
+    const replacement = windowFixture("probe", false);
+    scopes[1].ownWindow(replacement.semantic);
+
+    expect(scopes[0].current()).toBe(false);
+    expect(scopes[0].ownsWindow(first.semantic)).toBe(false);
+    expect(scopes[0].ownsWindow(replacement.semantic)).toBe(false);
+    expect(scopes[1].ownsWindow(first.semantic)).toBe(false);
+    expect(scopes[1].ownsWindow(replacement.semantic)).toBe(true);
+
+    await owned.runtime.dispose();
+    first.environment.dispose();
+    replacement.environment.dispose();
   });
 
   test("factory-context construction failure sweeps owned resources and permits retry", async () => {
@@ -546,11 +638,11 @@ describe("application runtime ownership", () => {
     const owned = harness(
       { probe: manifest(async () => ({ create: () => ({}) })) },
       {
-        createFactoryContext: (scope) => {
+        createFactoryContext: (scope, catalogContext) => {
           scopes.push(scope);
           scope.own(() => cleanups++);
           if (++attempts === 1) throw new Error("context failed");
-          return factoryContext(scope);
+          return factoryContext(scope, catalogContext);
         },
       },
     );
@@ -580,14 +672,14 @@ describe("application runtime ownership", () => {
       { probe: manifest(async () => ({ create: () => ({}) })) },
       {
         processChanged: () => notificationsBefore++,
-        createFactoryContext: (scope) => {
+        createFactoryContext: (scope, catalogContext) => {
           scopes.push(scope);
           // Reentrant legacy resource acquisition resolves the exact record
           // currently constructing its context rather than starting a second
           // context or attaching to a later same-id record.
           runtime.getProc(scope.appId).registerTeardown(() => cleanups++);
           if (++attempts === 1) runtime.killApp("probe");
-          return factoryContext(scope);
+          return factoryContext(scope, catalogContext);
         },
       },
     );
@@ -616,11 +708,11 @@ describe("application runtime ownership", () => {
     const owned = harness(
       { probe: manifest(async () => ({ create: () => ({}) })) },
       {
-        createFactoryContext: (value) => {
+        createFactoryContext: (value, catalogContext) => {
           scope = value;
           scope.own(() => cleanup++);
           void runtime.dispose();
-          return factoryContext(scope);
+          return factoryContext(scope, catalogContext);
         },
       },
     );
@@ -714,6 +806,117 @@ describe("application runtime ownership", () => {
       serviceQuit,
       listeners: owned.listenerCount(),
     }).toEqual({ scheduler: 0, teardown: 1, serviceQuit: 1, listeners: 0 });
+  });
+
+  test("dispose independently attempts lifecycle and every owned cleanup while preserving falsey failures", async () => {
+    const scheduler = new ManualScheduler();
+    let stopped = 0;
+    let windowAttempts = 0;
+    let trayAttempts = 0;
+    let intervalAttempts = 0;
+    let timeoutAttempts = 0;
+    let frameAttempts = 0;
+    let teardownAttempts = 0;
+    let serviceAttempts = 0;
+    const frameFailure = new Error("frame cleanup failed");
+    const teardownFailure = Symbol("teardown cleanup failed");
+    Object.assign(scheduler.scheduling, {
+      clearInterval: () => {
+        intervalAttempts++;
+        throw "";
+      },
+      clearTimeout: () => {
+        timeoutAttempts++;
+        throw Number.NaN;
+      },
+      scheduleFrame: () => () => {
+        frameAttempts++;
+        throw frameFailure;
+      },
+    });
+    const owned = harness(
+      {
+        probe: manifest(
+          async () => ({
+            create: () => ({
+              onQuit: () => Promise.reject(undefined),
+              stop: () => {
+                stopped++;
+                throw null;
+              },
+            }),
+          }),
+          "game",
+        ),
+      },
+      { scheduler },
+    );
+    await owned.runtime.loadAppModule("probe");
+    owned.runtime.registerWindow("probe", {
+      dispose: () => {
+        windowAttempts++;
+        throw 0;
+      },
+    } as Window);
+    owned.runtime.registerTrayIcon("probe", {}, () => {
+      trayAttempts++;
+      throw false;
+    });
+    const proc = owned.runtime.getProc("probe");
+    proc.setInterval(() => {}, 10);
+    proc.setTimeout(() => {}, 10);
+    proc.scheduleFrame(() => {});
+    proc.registerTeardown(() => {
+      teardownAttempts++;
+      throw teardownFailure;
+    });
+    owned.runtime.registerService("failing-service", {
+      isActive: () => true,
+      quit: () => {
+        serviceAttempts++;
+        return Promise.reject(false);
+      },
+    });
+
+    let failure: unknown;
+    try {
+      await owned.runtime.dispose();
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toBeInstanceOf(AggregateError);
+    expect((failure as AggregateError).errors).toEqual([
+      undefined,
+      null,
+      0,
+      false,
+      "",
+      Number.NaN,
+      frameFailure,
+      teardownFailure,
+      false,
+    ]);
+    expect({
+      stopped,
+      windowAttempts,
+      trayAttempts,
+      intervalAttempts,
+      timeoutAttempts,
+      frameAttempts,
+      teardownAttempts,
+      serviceAttempts,
+      processes: owned.runtime.listRunningProcesses(),
+    }).toEqual({
+      stopped: 1,
+      windowAttempts: 1,
+      trayAttempts: 1,
+      intervalAttempts: 1,
+      timeoutAttempts: 1,
+      frameAttempts: 1,
+      teardownAttempts: 1,
+      serviceAttempts: 1,
+      processes: [],
+    });
   });
 });
 
@@ -1073,9 +1276,9 @@ describe("development replacement ownership", () => {
         })),
       },
       {
-        createFactoryContext: (value) => {
+        createFactoryContext: (value, catalogContext) => {
           scope = value;
-          return factoryContext(value);
+          return factoryContext(value, catalogContext);
         },
       },
     );
@@ -1145,9 +1348,9 @@ describe("development replacement ownership", () => {
         })),
       },
       {
-        createFactoryContext: (scope) => {
+        createFactoryContext: (scope, catalogContext) => {
           scopes.push(scope);
-          return factoryContext(scope);
+          return factoryContext(scope, catalogContext);
         },
       },
     );

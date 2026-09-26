@@ -39,6 +39,7 @@ struct Options {
   bool phase2Pattern = false;
   bool phase2Calc = false;
   bool phase2Desktop = false;
+  bool interactiveDesktop = false;
   bool injectResizePreparationFailure = false;
   bool injectUpdateFailure = false;
   bool injectCloseWhilePreparePending = false;
@@ -87,6 +88,8 @@ bool ParseOptions(int argc, char **argv, Options *options, std::string *error) {
       options->phase2Calc = true;
     } else if (argument == "--phase2-desktop") {
       options->phase2Desktop = true;
+    } else if (argument == "--phase2-desktop-interactive") {
+      options->interactiveDesktop = true;
     } else if (argument == "--phase2-view-png" && index + 1 < argc) {
       options->capturePath = argv[++index];
     } else if (argument ==
@@ -160,6 +163,16 @@ bool ParseOptions(int argc, char **argv, Options *options, std::string *error) {
     *error = "Only one native input fixture may be selected";
     return false;
   }
+  if (options->interactiveDesktop && !options->phase2Desktop) {
+    *error = "--phase2-desktop-interactive requires --phase2-desktop";
+    return false;
+  }
+  if (options->interactiveDesktop &&
+      (options->desktopCatalogInputFixture || options->nativeInputFixture ||
+       !options->capturePath.empty())) {
+    *error = "Interactive desktop mode does not accept fixture input or capture options";
+    return false;
+  }
   return true;
 }
 
@@ -180,8 +193,10 @@ void Finish(AppState *state) {
   if (!state->complete.load(std::memory_order_acquire)) {
     state->presentation->RequestStop(
         yore::native::phase2::helper::PresentationStopReason::AppQuit);
-    const auto deadline = std::chrono::steady_clock::now() +
-                          std::chrono::milliseconds(3500);
+    const auto deadline =
+        std::chrono::steady_clock::now() +
+        std::chrono::milliseconds(state->options.interactiveDesktop ? 6000
+                                                                    : 3500);
     while (!state->complete.load(std::memory_order_acquire) &&
            std::chrono::steady_clock::now() < deadline) {
       if (state->surface)
@@ -290,7 +305,9 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
   if (state->options.phase2Calc)
     surfaceOptions.title = "Yore Calculator — Native SDL Gate";
   else if (state->options.phase2Desktop)
-    surfaceOptions.title = "Yore Desktop — Native SDL Gate";
+    surfaceOptions.title = state->options.interactiveDesktop
+                               ? "Yore Desktop"
+                               : "Yore Desktop — Native SDL Gate";
   if (state->options.phase2Desktop) {
     surfaceOptions.initialLogicalWidth = 960;
     surfaceOptions.initialLogicalHeight = 640;
@@ -322,6 +339,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
       yore::native::phase2::helper::BgraSurfaceSessionOptions options;
       options.childEvidence = raw->options.childEvidence;
       options.deadlineMilliseconds = raw->options.deadlineMilliseconds;
+      options.interactiveUntilStop = raw->options.interactiveDesktop;
       options.childTerminalHoldMilliseconds =
           raw->options.childTerminalHoldMilliseconds;
       options.presentation = raw->presentation;
@@ -346,19 +364,21 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
         raw->result = yore::native::phase2::helper::RunPatternSupervisor(
             pattern, bunPath, scriptPath, addonPath);
       } else {
-        options.fixture.verifyDeterministicPattern = false;
-        options.fixture.framesPerGeneration = 1;
-        options.fixture.resizeAfterFirstGeneration = true;
-        options.fixture.resizedLogicalWidth =
-            raw->options.phase2Desktop ? 1024 : 384;
-        options.fixture.resizedLogicalHeight =
-            raw->options.phase2Desktop ? 720 : 544;
-        options.fixture.resizeTargetRetryLimit = 2;
-        options.fixture.captureAfterSecondGeneration = true;
-        options.fixture.shutdownAfterCapture = true;
-        if (raw->options.phase2Calc) {
-          options.fixture.liveIdleObservationMilliseconds = 250;
-          options.fixture.invalidateAfterLiveIdle = true;
+        if (!raw->options.interactiveDesktop) {
+          options.fixture.verifyDeterministicPattern = false;
+          options.fixture.framesPerGeneration = 1;
+          options.fixture.resizeAfterFirstGeneration = true;
+          options.fixture.resizedLogicalWidth =
+              raw->options.phase2Desktop ? 1024 : 384;
+          options.fixture.resizedLogicalHeight =
+              raw->options.phase2Desktop ? 720 : 544;
+          options.fixture.resizeTargetRetryLimit = 2;
+          options.fixture.captureAfterSecondGeneration = true;
+          options.fixture.shutdownAfterCapture = true;
+          if (raw->options.phase2Calc) {
+            options.fixture.liveIdleObservationMilliseconds = 250;
+            options.fixture.invalidateAfterLiveIdle = true;
+          }
         }
         raw->result = yore::native::phase2::helper::RunBgraSurfaceSession(
             options, bunPath, scriptPath, addonPath);
@@ -395,7 +415,9 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
           state->result.classification ==
               "graceful-bgra-session-shutdown" ||
           state->result.classification ==
-              "graceful-bgra-resize-rejected-shutdown")
+              "graceful-bgra-resize-rejected-shutdown" ||
+          state->result.classification ==
+              "graceful-interactive-desktop-shutdown")
              ? SDL_APP_SUCCESS
              : SDL_APP_FAILURE;
 }

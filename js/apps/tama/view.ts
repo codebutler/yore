@@ -111,7 +111,7 @@ function lcdScene(frame: TamaFrame | null): readonly CanvasPrimitive[] {
 }
 
 function lcdView(store: TamaStore): Canvas {
-  return new Canvas()
+  return new Canvas("scene")
     .backing(BW, BH)
     .pixelated()
     .w(BW * 2)

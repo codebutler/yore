@@ -13,7 +13,7 @@
 
 import { mountWindow } from "./app-mount.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
-import { restoreFromTrash, isSharedPath, readBlob } from "./vfs/index.ts";
+import { restoreFromTrash, isSharedPath, readBlob, vfs as browserVfs } from "./vfs/index.ts";
 import { closeWindow } from "./window-actions.ts";
 import { followById } from "./follow-by-id.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "./icon-glyph.ts";
@@ -365,7 +365,7 @@ export async function showProperties(entry: PropsEntry) {
     return;
   }
 
-  const unfollow = followById(entry.id, {
+  const unfollow = followById(browserVfs, entry.id, {
     onChange: async (fresh: unknown) => {
       if (!fresh) return;
       const next = fresh as PropsEntry;

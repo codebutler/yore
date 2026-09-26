@@ -248,6 +248,7 @@ import {
   type NormalWindowPresentationRequest,
   type SemanticWindowMounts,
 } from "./semantic-window-mounts.ts";
+import type { CanvasKitLoader } from "../sdk/platform/renderer/canvas-presentation.ts";
 
 export type { WindowGeometryStore, WindowManifest } from "./window-mount-contract.ts";
 
@@ -259,6 +260,7 @@ export interface BrowserWindowMountDependencies {
   readonly windowSystem: DesktopWindowSystem;
   readonly geometry: WindowGeometryStore;
   readonly desktopRoot: () => ReturnType<typeof desktopRoot>;
+  readonly loadCanvasKit: CanvasKitLoader;
 }
 
 export interface BrowserWindowMounts {
@@ -414,7 +416,7 @@ async function mountWindow(
   if (key) {
     const cached = state.cache.get(key);
     if (cached) {
-      if (!processScope || processScope.windows().includes(cached)) return cached;
+      if (!processScope || processScope.ownsWindow(cached)) return cached;
       state.cache.clear(key);
       cached.dispose();
     }
@@ -509,7 +511,12 @@ async function mountBrowserNormalWindow(state: BrowserWindowMountState, appWindo
   const { DomWidgetRenderer } = await import("../sdk/platform/renderer/dom-renderer.ts");
   if (state.disposed) throw new Error("Browser window mounts have been disposed");
   const environment = state.dependencies.environment;
-  const renderer = new DomWidgetRenderer(undefined, "direct", environment.services.preferences);
+  const renderer = new DomWidgetRenderer(
+    undefined,
+    "direct",
+    environment.services.preferences,
+    state.dependencies.loadCanvasKit,
+  );
   const mounted = environment.ownMount(
     appWindow,
     appWindow.mount(renderer, state.dependencies.desktopRoot(), environment),
@@ -721,6 +728,7 @@ async function doMountSpecialWindow(
       undefined,
       "direct",
       environment.services.preferences,
+      state.dependencies.loadCanvasKit,
     );
     const mounted = environment.ownMount(
       appWindow,

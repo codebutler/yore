@@ -1,5 +1,8 @@
 import type { Window } from "../sdk/gui/toolkit.ts";
 import type {
+  AppCatalogContext,
+  AppCatalogMetadata,
+  AppCatalogVerbMetadata,
   AppFactoryContext,
   AppInstance,
   AppManifest,
@@ -46,7 +49,10 @@ export interface AppRuntimeOptions {
   readonly events: AppRuntimeEvents;
   readonly scheduling: AppRuntimeScheduling;
   readonly windows: TransitionalWindowPolicy;
-  readonly createFactoryContext: (scope: AppProcessScope) => AppFactoryContext;
+  readonly createFactoryContext: (
+    scope: AppProcessScope,
+    catalog: AppCatalogContext,
+  ) => AppFactoryContext;
   readonly loadDevelopmentHost: () => Promise<AppRuntimeDevelopmentHost>;
 }
 
@@ -83,6 +89,62 @@ export function createAppRuntime({
   loadDevelopmentHost,
 }: AppRuntimeOptions) {
   const APPS: Record<string, AppManifest> = { ...catalog };
+
+  const projectVerbs = (
+    verbs: AppManifest["verbs"],
+  ): Readonly<Record<string, AppCatalogVerbMetadata>> | undefined => {
+    if (!verbs) return undefined;
+    const projected: Record<string, AppCatalogVerbMetadata> = Object.create(null);
+    for (const [name, value] of Object.entries(verbs)) {
+      if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+      const source = value as Record<string, unknown>;
+      const argsSource = source.args;
+      let args: Readonly<Record<string, Readonly<{ type?: string }>>> | undefined;
+      if (argsSource && typeof argsSource === "object" && !Array.isArray(argsSource)) {
+        const projectedArgs: Record<string, Readonly<{ type?: string }>> = Object.create(null);
+        for (const [argName, argValue] of Object.entries(argsSource)) {
+          if (!argValue || typeof argValue !== "object" || Array.isArray(argValue)) continue;
+          const type = (argValue as Record<string, unknown>).type;
+          projectedArgs[argName] = Object.freeze(typeof type === "string" ? { type } : {});
+        }
+        args = Object.freeze(projectedArgs);
+      }
+      const returnsSource = source.returns;
+      const returns =
+        returnsSource && typeof returnsSource === "object" && !Array.isArray(returnsSource)
+          ? Object.freeze(
+              typeof (returnsSource as Record<string, unknown>).type === "string"
+                ? { type: (returnsSource as Record<string, unknown>).type as string }
+                : {},
+            )
+          : undefined;
+      projected[name] = Object.freeze({
+        ...(typeof source.description === "string" ? { description: source.description } : {}),
+        ...(args ? { args } : {}),
+        ...(returns ? { returns } : {}),
+      });
+    }
+    return Object.freeze(projected);
+  };
+
+  const projectCatalog = (): readonly AppCatalogMetadata[] =>
+    Object.freeze(
+      Object.entries(APPS).map(([id, manifest]) => {
+        const verbs = projectVerbs(manifest.verbs);
+        return Object.freeze({
+          id,
+          label: manifest.label,
+          kind: manifest.kind,
+          ...(typeof manifest.category === "string" ? { category: manifest.category } : {}),
+          ...(typeof manifest.description === "string"
+            ? { description: manifest.description }
+            : {}),
+          ...(typeof manifest.help === "string" ? { help: manifest.help } : {}),
+          dynamic: manifest._dynamic === true,
+          ...(verbs ? { verbs } : {}),
+        });
+      }),
+    );
   let disposed = false;
   let generation = 1;
   let disposePromise: Promise<void> | null = null;
@@ -304,6 +366,11 @@ export function createAppRuntime({
     promise: Promise<AppInstance>;
   }
   const pendingLoads = new Map<string, PendingLoad>();
+  // Runtime disposal closes public admission immediately, but published
+  // onQuit hooks retain their exact record scope until their returned promise
+  // settles. This is the only disposed-state exception: no replacement record
+  // can be created while these captured records quiesce.
+  const quiescingRecords = new Set<ProcessRecord>();
   // Vite-only module overrides. Production never populates this map; in
   // development an accepted app update lands here so the next factory instance
   // comes from the revised native-ESM graph rather than the manifest thunk's
@@ -312,7 +379,7 @@ export function createAppRuntime({
 
   function recordScopeCurrent(rec: ProcessRecord): boolean {
     return (
-      !disposed &&
+      (!disposed || quiescingRecords.has(rec)) &&
       !rec.tearingDown &&
       (processes.get(rec.id) === rec || constructingRecords.get(rec.id) === rec)
     );
@@ -325,6 +392,21 @@ export function createAppRuntime({
     return Object.freeze({
       appId: rec.id,
       current: () => recordScopeCurrent(rec),
+      ownsWindow: (semanticWindow: Window) => {
+        if (!recordScopeCurrent(rec)) return false;
+        const acquisition = rec.windows.get(semanticWindow);
+        if (!acquisition || semanticWindow.lifecycle !== "mounted") return false;
+        // Lifecycle/ownership reads are kept behind exact record and
+        // acquisition checks so a same-id relaunch or release/reacquire cannot
+        // make an old scope observe a replacement acquisition as its own.
+        return (
+          recordScopeCurrent(rec) &&
+          rec.windows.get(semanticWindow) === acquisition &&
+          semanticWindow.lifecycle === "mounted" &&
+          recordScopeCurrent(rec) &&
+          rec.windows.get(semanticWindow) === acquisition
+        );
+      },
       windows: () =>
         [...rec.windows.keys()].filter(
           (semanticWindow) => semanticWindow.lifecycle === "mounted" && !semanticWindow.isClosed(),
@@ -386,11 +468,20 @@ export function createAppRuntime({
     rec.scope = processScope(rec);
     constructingRecords.set(id, rec);
     try {
-      const context = createFactoryContext(rec.scope);
-      if (!recordScopeCurrent(rec)) {
-        if (disposed) throw disposedError();
-        throw new AppRuntimeStaleOperationError(id);
-      }
+      const catalogContext: AppCatalogContext = Object.freeze({
+        list: () => {
+          if (!recordScopeCurrent(rec)) throw new AppRuntimeStaleOperationError(id);
+          const projected = projectCatalog();
+          if (!recordScopeCurrent(rec)) throw new AppRuntimeStaleOperationError(id);
+          return projected;
+        },
+      });
+      const context = createFactoryContext(rec.scope, catalogContext);
+      // Quiescing records deliberately remain scope-current for an existing
+      // instance's onQuit hook; that exception must never let a reentrant
+      // context construction publish after runtime admission closed.
+      if (disposed) throw disposedError();
+      if (!recordScopeCurrent(rec)) throw new AppRuntimeStaleOperationError(id);
       rec.factoryContext = context;
       constructingRecords.delete(id);
       processes.set(id, rec);
@@ -604,7 +695,11 @@ export function createAppRuntime({
         if (!instance || published || cleaned) return;
         cleaned = true;
         try {
-          instance.onQuit?.();
+          const completion = instance.onQuit?.();
+          if (completion && typeof completion.then === "function")
+            void completion.catch((error) =>
+              console.error("[registry] unpublished instance onQuit rejected:", id, error),
+            );
         } catch (error) {
           console.error("[registry] unpublished instance onQuit threw:", id, error);
         }
@@ -667,14 +762,17 @@ export function createAppRuntime({
     rec: ProcessRecord,
     instance: AppInstance | null = rec.instance,
     invokeLifecycle = true,
+    cleanupFailures?: unknown[],
   ) {
-    if (rec.tearingDown) return;
+    if (rec.tearingDown || quiescingRecords.has(rec)) return;
     const wasPublished = processes.get(id) === rec;
     rec.tearingDown = true;
     rec.operationRevision++;
     if (invokeLifecycle) {
       try {
-        instance?.onQuit?.();
+        const completion = instance?.onQuit?.();
+        if (completion && typeof completion.then === "function")
+          void completion.catch((error) => console.error("[registry] onQuit rejected:", id, error));
       } catch (e) {
         console.error("[registry] onQuit threw:", id, e);
       }
@@ -689,7 +787,7 @@ export function createAppRuntime({
     if (wasPublished) processes.delete(id);
     rec.instance = null;
     rec.instanceOwner = null;
-    sweepRecord(rec, id);
+    sweepRecord(rec, id, cleanupFailures);
     if (!disposed && wasPublished) notifyProcessesChanged();
   }
 
@@ -763,7 +861,7 @@ export function createAppRuntime({
   // (forceful — runs even if mod.onQuit() threw). The owned collections are
   // intentionally walked individually so one failing teardown doesn't
   // skip the rest.
-  function sweepRecord(rec: ProcessRecord, id: string) {
+  function sweepRecord(rec: ProcessRecord, id: string, cleanupFailures?: unknown[]) {
     const owned = {
       windows: [...rec.windows.keys()],
       tray: [...rec.tray.values()],
@@ -778,41 +876,58 @@ export function createAppRuntime({
     rec.timeouts.clear();
     rec.frames.clear();
     rec.teardowns.clear();
+    const cleanupFailed = (kind: string, error: unknown) => {
+      if (cleanupFailures) cleanupFailures.push(error);
+      else if (kind === "frame" || kind === "teardown")
+        console.error(
+          `[registry] ${kind} ${kind === "frame" ? "cancellation " : ""}threw:`,
+          id,
+          error,
+        );
+    };
     for (const win of owned.windows) {
       try {
         // dispose() owns the complete semantic mount. Window.detach() is only
         // a renderer command and Recording intentionally records it without
         // retiring the MountedWidgetTree.
         win.dispose();
-      } catch {}
+      } catch (error) {
+        cleanupFailed("window", error);
+      }
     }
     for (const onOwnerTeardown of owned.tray) {
       try {
         onOwnerTeardown?.();
-      } catch {}
+      } catch (error) {
+        cleanupFailed("tray", error);
+      }
     }
     for (const tid of owned.intervals) {
       try {
         scheduling.clearInterval(tid);
-      } catch {}
+      } catch (error) {
+        cleanupFailed("interval", error);
+      }
     }
     for (const tid of owned.timeouts) {
       try {
         scheduling.clearTimeout(tid);
-      } catch {}
+      } catch (error) {
+        cleanupFailed("timeout", error);
+      }
     }
     for (const cancel of owned.frames) {
       try {
         cancel();
-      } catch (e) {
-        console.error("[registry] frame cancellation threw:", id, e);
+      } catch (error) {
+        cleanupFailed("frame", error);
       }
     }
     for (const fn of owned.teardowns) {
       try {
         fn();
-      } catch (e) {
-        console.error("[registry] teardown threw:", id, e);
+      } catch (error) {
+        cleanupFailed("teardown", error);
       }
     }
   }
@@ -1555,55 +1670,84 @@ export function createAppRuntime({
       resolveDispose = resolve;
       rejectDispose = reject;
     });
-    disposed = true;
-    generation++;
-
-    const failures: unknown[] = [];
-    try {
-      unsubscribeWindowClosed();
-    } catch (error) {
-      failures.push(error);
-    }
-    for (const operation of pendingOperations) operation.cancel(disposedError());
-    for (const timer of scheduledOperations) {
-      try {
-        scheduling.clearTimeout(timer);
-      } catch (error) {
-        failures.push(error);
-      }
-    }
-    scheduledOperations.clear();
-    for (const reject of pendingDelayRejectors.values()) {
-      try {
-        reject(disposedError());
-      } catch (error) {
-        failures.push(error);
-      }
-    }
-    pendingDelayRejectors.clear();
-
     // Snapshot first: lifecycle hooks may mutate the map, but disposal owns
     // only the records present when this generation began shutting down.
     const recordsToDispose = [
       ...Array.from(processes),
       ...Array.from(constructingRecords).filter(([id, rec]) => processes.get(id) !== rec),
     ];
-    for (const [id, rec] of recordsToDispose) discardRecord(id, rec);
-    constructingRecords.clear();
-    pendingLoads.clear();
-    developmentModules.clear();
+    for (const [, rec] of recordsToDispose) quiescingRecords.add(rec);
+    disposed = true;
+    generation++;
 
-    const serviceQuits = [...services.values()].map(async (service) => {
-      if (!service.quit) return;
-      await service.quit();
-    });
-    services.clear();
-    void Promise.allSettled(serviceQuits).then((results) => {
-      for (const result of results) if (result.status === "rejected") failures.push(result.reason);
+    void (async () => {
+      const failures: unknown[] = [];
+      try {
+        unsubscribeWindowClosed();
+      } catch (error) {
+        failures.push(error);
+      }
+      for (const operation of pendingOperations) operation.cancel(disposedError());
+      for (const timer of scheduledOperations) {
+        try {
+          scheduling.clearTimeout(timer);
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+      scheduledOperations.clear();
+      for (const reject of pendingDelayRejectors.values()) {
+        try {
+          reject(disposedError());
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+      pendingDelayRejectors.clear();
+
+      // Every lifecycle hook runs while its captured record and process VFS
+      // are still current. Only after all accepted asynchronous saves settle
+      // do we invalidate scopes and release windows/teardowns.
+      const lifecycleFailures = await Promise.all(
+        recordsToDispose.map(async ([, rec]) => {
+          const recordFailures: unknown[] = [];
+          try {
+            await rec.instance?.onQuit?.();
+          } catch (error) {
+            recordFailures.push(error);
+          }
+          if (VISUAL_KINDS.has(rec.entry?.kind ?? ""))
+            try {
+              rec.instance?.stop?.();
+            } catch (error) {
+              recordFailures.push(error);
+            }
+          return recordFailures;
+        }),
+      );
+      for (const recordFailures of lifecycleFailures) failures.push(...recordFailures);
+
+      for (const [id, rec] of recordsToDispose) {
+        quiescingRecords.delete(rec);
+        discardRecord(id, rec, rec.instance, false, failures);
+      }
+      quiescingRecords.clear();
+      constructingRecords.clear();
+      pendingLoads.clear();
+      developmentModules.clear();
+
+      const serviceQuits = [...services.values()].map(async (service) => {
+        if (!service.quit) return;
+        await service.quit();
+      });
+      services.clear();
+      const serviceResults = await Promise.allSettled(serviceQuits);
+      for (const result of serviceResults)
+        if (result.status === "rejected") failures.push(result.reason);
       if (failures.length)
         rejectDispose(new AggregateError(failures, "Application runtime disposal failed"));
       else resolveDispose();
-    });
+    })().catch(rejectDispose);
     return disposePromise;
   }
 

@@ -135,7 +135,7 @@ export function createBoxedWineDriver(
   // canvas whenever the boot window size didn't match the guest HWND.
   host.relative().wFull().hFull().minH(0).bg(transparentColor()).clip();
 
-  const canvas = new Canvas()
+  const canvas = new Canvas("worker")
     .backing(800, 600)
     .display("block")
     .wFull()

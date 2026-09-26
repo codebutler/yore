@@ -23,7 +23,7 @@ export function createAppWindowContext(
   dependencies: AppWindowContextDependencies,
 ): AppWindowContext {
   const assertWindow = (appWindow: Window): void => {
-    if (!processScope.current() || !processScope.windows().includes(appWindow))
+    if (!processScope.ownsWindow(appWindow))
       throw new Error(`Window is not owned by the current ${processScope.appId} process`);
   };
   return Object.freeze({
@@ -40,7 +40,9 @@ export function createAppWindowContext(
     frontmost: () => {
       if (!processScope.current()) return null;
       const appWindow = dependencies.windowSystem.frontmost(processScope.appId);
-      return appWindow && processScope.windows().includes(appWindow) ? appWindow : null;
+      // DesktopWindowSystem.frontmost supplies the visibility policy; the
+      // process scope contributes only exact generation/acquisition ownership.
+      return appWindow && processScope.ownsWindow(appWindow) ? appWindow : null;
     },
     show: (appWindow: Window) => {
       assertWindow(appWindow);

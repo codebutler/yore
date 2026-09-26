@@ -18,13 +18,14 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function processScope(appId: string) {
+function processScope(appId: string, { openOnly = false }: { openOnly?: boolean } = {}) {
   let live = true;
   const windows = new Map<Window, object>();
   const scope: AppProcessScope = {
     appId,
     current: () => live,
-    windows: () => [...windows.keys()],
+    ownsWindow: (window) => live && windows.has(window) && window.lifecycle === "mounted",
+    windows: () => [...windows.keys()].filter((window) => !openOnly || !window.frameState().closed),
     ownWindow: (window) => {
       if (!live) throw new Error("stale process");
       if (windows.has(window)) throw new Error("duplicate window");
@@ -38,6 +39,37 @@ function processScope(appId: string) {
   };
   return { scope, retire: () => (live = false) };
 }
+
+test("a hidden singleton remains cached for its exact process scope", async () => {
+  const host = fixture();
+  const owner = processScope("probe", { openOnly: true });
+  const replacement = processScope("probe", { openOnly: true });
+  const manifest = { app: "probe", title: "Retained", singleton: true, body: new Box() } as const;
+  try {
+    const first = await host.mounts.mountWindow(manifest, owner.scope);
+    host.system.show(first);
+    host.system.hide(first);
+    expect(first.frameState()).toMatchObject({ closed: true, visible: false });
+    expect(owner.scope.windows()).toEqual([]);
+    expect(owner.scope.ownsWindow(first)).toBe(true);
+
+    const shownAgain = await host.mounts.mountWindow(manifest, owner.scope);
+    expect(shownAgain).toBe(first);
+    expect(first.lifecycle).toBe("mounted");
+    expect(host.environment.mountedRoots).toBe(1);
+
+    const relaunched = await host.mounts.mountWindow(manifest, replacement.scope);
+    expect(relaunched).not.toBe(first);
+    expect(first.lifecycle).toBe("disposed");
+    expect(owner.scope.ownsWindow(first)).toBe(false);
+    expect(replacement.scope.ownsWindow(relaunched)).toBe(true);
+    expect(host.environment.mountedRoots).toBe(1);
+  } finally {
+    host.mounts.dispose();
+    host.system.dispose();
+    host.environment.dispose();
+  }
+});
 
 function fixture() {
   const host = recordingEnvironment();
@@ -157,6 +189,21 @@ test("normal admission rejects unknown and unavailable host semantics before bod
         owner.scope,
       ),
     ).rejects.toThrow("Desktop window composition does not provide: rememberGeom");
+    await expect(
+      host.mounts.mountWindow(
+        {
+          app: "probe",
+          title: "Document",
+          instanceKey: "inode",
+          document: { appLabel: "Probe", open: () => {} },
+          body: () => {
+            bodies++;
+            return new Box();
+          },
+        },
+        owner.scope,
+      ),
+    ).rejects.toThrow("does not provide document policy");
     expect(bodies).toBe(0);
     expect(host.environment.mountedRoots).toBe(0);
     expect(host.system.windows()).toEqual([]);

@@ -1,0 +1,531 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+
+import { defineUserFsConformance } from "../user-fs-conformance.test.ts";
+import {
+  USER_FS_ROOT_ID,
+  UserFsTransactionInactiveError,
+  type UserFsReadTransaction,
+} from "../user-fs-contract.ts";
+import {
+  NATIVE_SQLITE_USER_FS_DATABASE_FILE,
+  createNativeSqliteUserFs,
+  createNativeSqliteUserFsStorage,
+} from "./native-sqlite-user-fs.ts";
+
+const artifactRoot = mkdtempSync("/private/tmp/yore-native-sqlite-user-fs-tests-");
+let rootSequence = 0;
+
+function newRoot(label: string) {
+  const root = `${artifactRoot}/${String(++rootSequence).padStart(2, "0")}-${label}`;
+  mkdirSync(root);
+  return root;
+}
+
+function databasePath(root: string) {
+  return `${root}/${NATIVE_SQLITE_USER_FS_DATABASE_FILE}`;
+}
+
+async function rejectionReason(operation: Promise<unknown>) {
+  const missing = Symbol("missing rejection");
+  let reason: unknown = missing;
+  try {
+    await operation;
+  } catch (error) {
+    reason = error;
+  }
+  expect(reason).not.toBe(missing);
+  return reason;
+}
+
+afterAll(() => {
+  console.info(`native SQLite userFS artifacts preserved at ${artifactRoot}`);
+});
+
+defineUserFsConformance("native SQLite", () =>
+  createNativeSqliteUserFs({ rootDirectory: newRoot("conformance") }),
+);
+
+describe("native SQLite userFS codec", () => {
+  test("round-trips finite plain values, arrays, undefined, negative zero, and Blob metadata", async () => {
+    const root = newRoot("codec-values");
+    const fs = createNativeSqliteUserFs({ rootDirectory: root });
+    try {
+      await fs.init();
+      await fs.write("/value", {
+        type: "file",
+        body: "text",
+        options: {
+          enabled: true,
+          missing: undefined,
+          empty: null,
+          negativeZero: -0,
+          values: [1, "two", false],
+        },
+        blob: new Blob([new Uint8Array([5, 4, 3])], { type: "application/x-yore-test" }),
+      });
+      const record = await fs.read("/value");
+      const options = record.options as Record<string, unknown>;
+      expect(options).toEqual({
+        enabled: true,
+        missing: undefined,
+        empty: null,
+        negativeZero: -0,
+        values: [1, "two", false],
+      });
+      expect(Object.is(options.negativeZero, -0)).toBe(true);
+      const blob = record.blob as Blob;
+      expect(blob.type).toBe("application/x-yore-test");
+      expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([5, 4, 3]);
+    } finally {
+      await fs.dispose();
+    }
+  });
+
+  test("rejects unsupported values and cyclic or shared graphs explicitly", async () => {
+    const root = newRoot("codec-rejections");
+    const fs = createNativeSqliteUserFs({ rootDirectory: root });
+    try {
+      await fs.init();
+      await expect(fs.write("/date", { type: "file", value: new Date() })).rejects.toThrow(
+        "does not support a non-plain object",
+      );
+      await expect(
+        fs.write("/buffer", { type: "file", value: new ArrayBuffer(2) }),
+      ).rejects.toThrow("does not support a non-plain object");
+      await expect(fs.write("/nan", { type: "file", value: Number.NaN })).rejects.toThrow(
+        "does not support a non-finite number",
+      );
+      const cyclic: Record<string, unknown> = {};
+      cyclic.self = cyclic;
+      await expect(fs.write("/cycle", { type: "file", value: cyclic })).rejects.toThrow(
+        "does not support a cyclic or shared object graph",
+      );
+      const shared = { value: 1 };
+      await expect(fs.write("/shared", { type: "file", a: shared, b: shared })).rejects.toThrow(
+        "does not support a cyclic or shared object graph",
+      );
+      expect(await fs.list("/")).toEqual([]);
+    } finally {
+      await fs.dispose();
+    }
+  });
+
+  test("rejects array accessors, subclasses, and custom properties without invoking them", async () => {
+    const root = newRoot("array-shapes");
+    const fs = createNativeSqliteUserFs({ rootDirectory: root });
+    try {
+      await fs.init();
+      let getterCalls = 0;
+      const accessor: unknown[] = [];
+      Object.defineProperty(accessor, "0", {
+        enumerable: true,
+        configurable: true,
+        get() {
+          getterCalls++;
+          return "observed";
+        },
+      });
+      accessor.length = 1;
+      await expect(fs.write("/accessor", { type: "file", value: accessor })).rejects.toThrow(
+        "does not support an accessor",
+      );
+      expect(getterCalls).toBe(0);
+
+      class ArraySubclass extends Array<number> {}
+      await expect(
+        fs.write("/subclass", { type: "file", value: new ArraySubclass(1, 2) }),
+      ).rejects.toThrow("does not support an Array subclass");
+
+      let customMethodCalls = 0;
+      const custom = [1] as number[] & { map: () => never };
+      Object.defineProperty(custom, "map", {
+        enumerable: true,
+        value: () => {
+          customMethodCalls++;
+          throw new Error("custom map was invoked");
+        },
+      });
+      await expect(fs.write("/custom", { type: "file", value: custom })).rejects.toThrow(
+        "does not support symbolic or non-index array properties",
+      );
+      expect(customMethodCalls).toBe(0);
+    } finally {
+      await fs.dispose();
+    }
+  });
+
+  test("captures the complete metadata graph before awaiting Blob bytes", async () => {
+    const root = newRoot("prepare-snapshot");
+    const fs = createNativeSqliteUserFs({ rootDirectory: root });
+    try {
+      await fs.init();
+      const input = {
+        type: "file",
+        metadata: { label: "before", values: [1, 2] },
+        blob: new Blob([new Uint8Array([7, 8, 9])]),
+      };
+      const writing = fs.write("/snapshot", input);
+      input.metadata.label = "after";
+      input.metadata.values[0] = 99;
+      input.metadata.values.push(3);
+      const written = await writing;
+      expect(written.metadata).toEqual({ label: "before", values: [1, 2] });
+      expect((await fs.read("/snapshot")).metadata).toEqual({
+        label: "before",
+        values: [1, 2],
+      });
+    } finally {
+      await fs.dispose();
+    }
+  });
+
+  test("reuses decoded append parts without rereading or rewriting old bytes", async () => {
+    const root = newRoot("append-reuse");
+    const first = createNativeSqliteUserFs({ rootDirectory: root });
+    await first.init();
+    const created = await first.write("/parts.bin", {
+      type: "file",
+      blobs: [new Blob([new Uint8Array([1, 2])], { type: "application/octet-stream" })],
+      mime: "application/octet-stream",
+      size: 2,
+    });
+    await first.dispose();
+
+    const initialDatabase = new Database(databasePath(root), { readonly: true, strict: true });
+    const initialBlob = initialDatabase.query("SELECT id, bytes FROM blobs").get() as {
+      id: string;
+      bytes: Uint8Array;
+    };
+    expect([...initialBlob.bytes]).toEqual([1, 2]);
+    initialDatabase.close();
+
+    const reopened = createNativeSqliteUserFs({ rootDirectory: root });
+    try {
+      await reopened.init();
+      const before = await reopened.readById(created.id);
+      const oldPart = (before.blobs as Blob[])[0];
+      Object.defineProperty(oldPart, "arrayBuffer", {
+        value: () => {
+          throw new Error("existing append part was reread");
+        },
+      });
+      await reopened.patchById(created.id, {
+        blobs: [oldPart, new Blob([new Uint8Array([3, 4])])],
+        size: 4,
+      });
+      const after = await reopened.readById(created.id);
+      expect([...new Uint8Array(await new Blob(after.blobs as Blob[]).arrayBuffer())]).toEqual([
+        1, 2, 3, 4,
+      ]);
+    } finally {
+      await reopened.dispose();
+    }
+
+    const finalDatabase = new Database(databasePath(root), { readonly: true, strict: true });
+    const rows = finalDatabase.query("SELECT id, bytes FROM blobs ORDER BY id").all() as Array<{
+      id: string;
+      bytes: Uint8Array;
+    }>;
+    expect(rows).toHaveLength(2);
+    expect(rows.some((row) => row.id === initialBlob.id)).toBe(true);
+    expect(rows.map((row) => [...row.bytes]).sort()).toEqual([
+      [1, 2],
+      [3, 4],
+    ]);
+    expect(finalDatabase.query("PRAGMA integrity_check").get()).toEqual({
+      integrity_check: "ok",
+    });
+    finalDatabase.close();
+  });
+
+  test("keeps held decoded Blobs valid after committed, same-transaction, and queued GC", async () => {
+    const root = newRoot("blob-lifetime");
+    const storage = createNativeSqliteUserFsStorage({ rootDirectory: root });
+    await storage.ready();
+    try {
+      const firstPrepared = await storage.prepareInput({
+        blob: new Blob([new Uint8Array([10, 11, 12])], { type: "application/x-held" }),
+      });
+      await storage.write((transaction) =>
+        transaction.putRecord({
+          ...firstPrepared,
+          id: "source",
+          parentId: USER_FS_ROOT_ID,
+          name: "source",
+          type: "file",
+          modifiedAt: 1,
+        }),
+      );
+      const held = (await storage.read((transaction) => transaction.getRecord("source")))
+        ?.blob as Blob;
+
+      await storage.write((transaction) => transaction.deleteRecord("source"));
+      const afterCommittedGc = await storage.prepareInput({ blob: held });
+      await storage.write((transaction) =>
+        transaction.putRecord({
+          ...afterCommittedGc,
+          id: "same-tx-source",
+          parentId: USER_FS_ROOT_ID,
+          name: "same-tx-source",
+          type: "file",
+          modifiedAt: 2,
+        }),
+      );
+
+      const liveBeforeVersion = await storage.read((transaction) =>
+        transaction.getRecord("same-tx-source"),
+      );
+      if (!liveBeforeVersion) throw new Error("same-tx source disappeared");
+      const versionId = await storage.write(async (transaction) => {
+        const vid = await transaction.addVersionSnapshot({
+          recordId: liveBeforeVersion.id,
+          ts: liveBeforeVersion.modifiedAt,
+          size: 3,
+          snapshot: liveBeforeVersion,
+        });
+        const { blob: _removedBlob, ...withoutBlob } = liveBeforeVersion;
+        await transaction.putRecord(withoutBlob);
+        return vid;
+      });
+      const heldForSameTransaction = (
+        await storage.read((transaction) => transaction.getVersion(versionId))
+      )?.snapshot.blob as Blob;
+      const sameTransactionPrepared = await storage.prepareInput({
+        blob: heldForSameTransaction,
+      });
+      await storage.write(async (transaction) => {
+        await transaction.purgeVersions("same-tx-source");
+        await transaction.putRecord({
+          ...sameTransactionPrepared,
+          id: "queued-source",
+          parentId: USER_FS_ROOT_ID,
+          name: "queued-source",
+          type: "file",
+          modifiedAt: 3,
+        });
+      });
+
+      const heldForQueuedGc = (
+        await storage.read((transaction) => transaction.getRecord("queued-source"))
+      )?.blob as Blob;
+      const queuedPrepared = await storage.prepareInput({ blob: heldForQueuedGc });
+      const queuedDelete = storage.write((transaction) =>
+        transaction.deleteRecord("queued-source"),
+      );
+      const queuedRestore = storage.write((transaction) =>
+        transaction.putRecord({
+          ...queuedPrepared,
+          id: "restored",
+          parentId: USER_FS_ROOT_ID,
+          name: "restored",
+          type: "file",
+          modifiedAt: 4,
+        }),
+      );
+      await Promise.all([queuedDelete, queuedRestore]);
+
+      const restored = await storage.read((transaction) => transaction.getRecord("restored"));
+      const restoredBlob = restored?.blob as Blob;
+      expect(restoredBlob.type).toBe("application/x-held");
+      expect([...new Uint8Array(await restoredBlob.arrayBuffer())]).toEqual([10, 11, 12]);
+    } finally {
+      await storage.dispose();
+    }
+  });
+});
+
+describe("native SQLite userFS transaction and connection ownership", () => {
+  test("preserves falsey operation failures after rollback", async () => {
+    const storage = createNativeSqliteUserFsStorage({ rootDirectory: newRoot("falsey") });
+    await storage.ready();
+    try {
+      for (const [label, thrown] of [
+        ["undefined", undefined],
+        ["null", null],
+        ["zero", 0],
+      ] as const) {
+        const id = `rollback-${label}`;
+        const reason = await rejectionReason(
+          storage.write(async (transaction) => {
+            await transaction.putRecord({
+              id,
+              parentId: USER_FS_ROOT_ID,
+              name: id,
+              type: "file",
+              modifiedAt: 1,
+            });
+            throw thrown;
+          }),
+        );
+        expect(Object.is(reason, thrown)).toBe(true);
+        expect(await storage.read((transaction) => transaction.getRecord(id))).toBeNull();
+      }
+    } finally {
+      await storage.dispose();
+    }
+  });
+
+  test("serializes admitted work, drains it on stable disposal, and rejects new work", async () => {
+    const storage = createNativeSqliteUserFsStorage({ rootDirectory: newRoot("dispose") });
+    await storage.ready();
+    const order: string[] = [];
+    const write = storage.write(async (transaction) => {
+      order.push("write:start");
+      await transaction.putRecord({
+        id: "accepted",
+        parentId: USER_FS_ROOT_ID,
+        name: "accepted",
+        type: "file",
+        modifiedAt: 1,
+      });
+      await Promise.resolve();
+      order.push("write:end");
+      return "written";
+    });
+    const read = storage.read(async (transaction) => {
+      order.push("read:start");
+      const record = await transaction.getRecord("accepted");
+      order.push("read:end");
+      return record;
+    });
+    const firstDispose = storage.dispose();
+    expect(storage.dispose()).toBe(firstDispose);
+    await expect(storage.read((transaction) => transaction.getRecord("accepted"))).rejects.toThrow(
+      "disposed",
+    );
+    expect(await write).toBe("written");
+    expect((await read)?.id).toBe("accepted");
+    await firstDispose;
+    expect(order).toEqual(["write:start", "write:end", "read:start", "read:end"]);
+  });
+
+  test("rejects escaped transaction methods after callback settlement", async () => {
+    const storage = createNativeSqliteUserFsStorage({ rootDirectory: newRoot("stale-tx") });
+    await storage.ready();
+    let escaped: UserFsReadTransaction | null = null;
+    await storage.read(async (transaction) => {
+      escaped = transaction;
+      return transaction.getRecord(USER_FS_ROOT_ID);
+    });
+    const stale = escaped as unknown as UserFsReadTransaction;
+    await expect(stale.getRecord(USER_FS_ROOT_ID)).rejects.toBeInstanceOf(
+      UserFsTransactionInactiveError,
+    );
+    await storage.dispose();
+  });
+
+  test("enforces record constraints atomically", async () => {
+    const storage = createNativeSqliteUserFsStorage({ rootDirectory: newRoot("constraints") });
+    await storage.ready();
+    try {
+      await expect(
+        storage.write((transaction) =>
+          transaction.putRecord({
+            id: "",
+            parentId: USER_FS_ROOT_ID,
+            name: "bad",
+            type: "file",
+            modifiedAt: 1,
+          }),
+        ),
+      ).rejects.toThrow("Invalid record id");
+      await expect(
+        storage.write((transaction) =>
+          transaction.putRecord({
+            id: "bad-parent",
+            parentId: null,
+            name: "bad-parent",
+            type: "file",
+            modifiedAt: 1,
+          }),
+        ),
+      ).rejects.toThrow("Only the userFS root may have a null parent");
+      expect(
+        await storage.read((transaction) => transaction.listChildren(USER_FS_ROOT_ID)),
+      ).toEqual([]);
+    } finally {
+      await storage.dispose();
+    }
+  });
+});
+
+describe("native SQLite userFS schema and root ownership", () => {
+  test("reopens committed data and isolates explicit roots", async () => {
+    const leftRoot = newRoot("isolation-left");
+    const rightRoot = newRoot("isolation-right");
+    const left = createNativeSqliteUserFs({ rootDirectory: leftRoot });
+    const right = createNativeSqliteUserFs({ rootDirectory: rightRoot });
+    await Promise.all([left.init(), right.init()]);
+    await left.write("/same", { type: "file", body: "left" });
+    await right.write("/same", { type: "file", body: "right" });
+    await Promise.all([left.dispose(), right.dispose()]);
+
+    const reopenedLeft = createNativeSqliteUserFs({ rootDirectory: leftRoot });
+    const reopenedRight = createNativeSqliteUserFs({ rootDirectory: rightRoot });
+    try {
+      await Promise.all([reopenedLeft.init(), reopenedRight.init()]);
+      expect((await reopenedLeft.read("/same")).body).toBe("left");
+      expect((await reopenedRight.read("/same")).body).toBe("right");
+    } finally {
+      await Promise.all([reopenedLeft.dispose(), reopenedRight.dispose()]);
+    }
+  });
+
+  test("requires an existing explicit absolute directory", async () => {
+    expect(() => createNativeSqliteUserFsStorage({ rootDirectory: "relative" })).toThrow(
+      "explicit absolute root",
+    );
+    const missing = `${artifactRoot}/missing-root`;
+    const missingStorage = createNativeSqliteUserFsStorage({ rootDirectory: missing });
+    await expect(missingStorage.ready()).rejects.toThrow("ENOENT");
+    await missingStorage.dispose();
+
+    const filePath = `${artifactRoot}/not-a-directory`;
+    writeFileSync(filePath, "not a directory");
+    const fileStorage = createNativeSqliteUserFsStorage({ rootDirectory: filePath });
+    await expect(fileStorage.ready()).rejects.toThrow("root is not a directory");
+    await fileStorage.dispose();
+  });
+
+  test("rejects an unknown codec version without rewriting it", async () => {
+    const root = newRoot("codec-version");
+    const storage = createNativeSqliteUserFsStorage({ rootDirectory: root });
+    await storage.ready();
+    await storage.dispose();
+    const database = new Database(databasePath(root), { strict: true });
+    database.query("UPDATE metadata SET value = '999' WHERE key = 'codec_version'").run();
+    database.close();
+
+    const incompatible = createNativeSqliteUserFsStorage({ rootDirectory: root });
+    await expect(incompatible.ready()).rejects.toThrow("codec version mismatch");
+    await incompatible.dispose();
+    const unchanged = new Database(databasePath(root), { readonly: true, strict: true });
+    expect(unchanged.query("SELECT value FROM metadata WHERE key = 'codec_version'").get()).toEqual(
+      {
+        value: "999",
+      },
+    );
+    unchanged.close();
+  });
+
+  test("rejects an unrelated database before changing its persistent journal mode", async () => {
+    const root = newRoot("foreign-database");
+    const database = new Database(databasePath(root), { create: true, strict: true });
+    database.exec("CREATE TABLE foreign_owner(value TEXT)");
+    expect(database.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "delete" });
+    database.close();
+
+    const storage = createNativeSqliteUserFsStorage({ rootDirectory: root });
+    await expect(storage.ready()).rejects.toThrow("application id mismatch");
+    await storage.dispose();
+
+    const unchanged = new Database(databasePath(root), { readonly: true, strict: true });
+    expect(unchanged.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "delete" });
+    expect(unchanged.query("SELECT name FROM sqlite_master WHERE type = 'table'").all()).toEqual([
+      { name: "foreign_owner" },
+    ]);
+    unchanged.close();
+  });
+});

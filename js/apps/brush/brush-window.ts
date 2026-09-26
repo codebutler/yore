@@ -1,31 +1,36 @@
 // brush-window.ts — Brush's canvas driver. The stacked artwork, preview, and
 // cursor canvases plus resize affordances are regular toolkit widgets composed
-// into the view's canvas Box. Drawing uses the renderer-owned pixel editor
-// capability and pointer capture stays inside Widget.onPointerStream.
-//
-// Save/snapshot uses a renderer-owned image value; native bitmap realization
-// never crosses this driver.
+// into the view's canvas Box. Artwork uses the host-owned real CanvasKit
+// Surface; Brush owns and disposes only the Paint/Image values it creates.
 
 import type { KeySample, PointerSample } from "../../../sdk/platform/input.ts";
 import {
   Box,
   Canvas,
-  type CanvasPixelEditor,
+  type Window,
   accentColor as accent,
   windowColor as bgWindow,
   foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
-import { decodeImage } from "../../../sdk/platform/canvas.ts";
 import type {
-  CanvasImage,
+  CanvasKitSurfaceReceipt,
   CanvasPixels,
 } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { createHistory, historyKeydown } from "../../undo-history.ts";
-import { markDocumentEdited, type DocWin } from "../../document-window.ts";
-import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
-import { activateWindow } from "../../window-manager/index.ts";
+import type { AppVfs } from "../../vfs/vfs-instance.ts";
 import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
-import { newStrokeId } from "./strokes.ts";
+import {
+  applyStroke,
+  clearBrushSurface,
+  decodeBrushImage,
+  encodeBrushSurface,
+  fillBrushSurface,
+  floodBrushSurface,
+  newStrokeId,
+  pickBrushColor,
+  readBrushPixels,
+  writeBrushPixels,
+} from "./strokes.ts";
 import type { BrushViewHandle } from "./view.ts";
 import type { BrushShareState } from "./share.ts";
 import {
@@ -41,12 +46,10 @@ import {
   TOOL_KEYS,
 } from "./brush-model.ts";
 
-// The yore-window handle as Brush uses it — the shared document-window shape
-// (js/document-window.ts's DocWin carries document policy state externally; no local
-// redeclaration) plus the members Brush drives that DocWin leaves optional or
-// doesn't model Brush's per-window application record; that record lives in
-// the handle-keyed window instance registry.
-export interface BrushWin extends DocWin {}
+// The semantic window handle as Brush uses it. Document policy state is
+// supplied by the app/runtime rather than redeclared here; Brush's per-window
+// application record lives in the handle-keyed window instance registry.
+export type BrushWin = Window;
 
 // Structural slice of the lazily-imported collab module (./share.ts) the
 // driver calls through — index.ts stashes the module on entry.shareMod.
@@ -77,15 +80,17 @@ export interface BrushDraft {
 }
 
 // The shared mutable per-window record. share.ts reads/writes
-// .baseEditor/.share/.win off this same object (its own structural slice).
+// .baseSurface/.share/.win off this same object (its own structural slice).
 export interface BrushEntry {
   win: BrushWin;
   view: BrushViewHandle;
   driver: BrushDriver | null;
   id: string | null;
   path: string | null;
-  /** Renderer-owned pixel editor used for local and remote stroke replay. */
-  baseEditor: CanvasPixelEditor | null;
+  /** App lifecycle callback; keeps this graphics driver free of document-host imports. */
+  markEdited(): void;
+  /** Host-owned CanvasKit surface receipt used for local and remote replay. */
+  baseSurface: CanvasKitSurfaceReceipt | null;
   tool: string;
   size: number;
   fg: string;
@@ -119,31 +124,77 @@ export interface BrushDriver {
   swapColors(): void;
   clearAll(): void;
   onKey(k: KeySample): boolean;
-  flushSave(): Promise<unknown> | void;
+  flushSave(): Promise<void>;
   scheduleSave(): void;
   loadInto(): Promise<void>;
   pushUndo(): void;
-  /** PNG data URL of the current base canvas (collab baseline + exports).
-   *  Async: the bitmap is snapshotted at call time, encoded off a Blob. */
+  /** PNG data URL of the current base canvas (collab baseline + exports). */
   snapshot(): Promise<string>;
   /** The base canvas's backing-store size in pixels (PDF export page size). */
   canvasSize(): { width: number; height: number };
   /** Collab: normalize to the shared board size, keep the artist's pixels. */
-  prepCanvas(): void;
+  prepCanvas(): Promise<void>;
   onShareStart(mod: BrushShareModule): void;
   onShareStop(mod: BrushShareModule): void;
   onShareStatus(s: unknown): void;
 }
 
+interface BrushSaveClock {
+  setTimeout(callback: () => void, delayMs: number): ReturnType<typeof setTimeout>;
+  clearTimeout(timer: ReturnType<typeof setTimeout>): void;
+}
+
+type BrushSaveEncoder = (surface: CanvasKitSurfaceReceipt) => string;
+
+class BrushResizeRejectedError extends Error {
+  constructor(cause: unknown) {
+    super("Brush canvas resize was rejected", { cause });
+    this.name = "BrushResizeRejectedError";
+  }
+}
+
+function isExpectedCanvasAllocationRejection(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.message === "CanvasKit surface allocation failed" ||
+      error.message === "Unable to create canvas presentation surface")
+  );
+}
+
+const browserSaveClock: BrushSaveClock = {
+  setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+  clearTimeout: (timer) => clearTimeout(timer),
+};
+
 // Build the canvas widgets into the view's canvas-wrap and return the driver.
-export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
+export function createBrushDriver(
+  wrap: Box,
+  entry: BrushEntry,
+  vfs: AppVfs,
+  saveClock: BrushSaveClock = browserSaveClock,
+  encodeSave: BrushSaveEncoder = encodeBrushSurface,
+): BrushDriver {
   const view = entry.view;
 
-  const mkCanvas = (): Canvas =>
-    new Canvas().backing(480, 320).w(480).h(320).absolute().top(1).left(1).pixelated();
-  const base = mkCanvas().cursor("crosshair").touchAction("none");
-  const preview = mkCanvas().pointerEvents("none");
-  const cursors = mkCanvas().pointerEvents("none").setHidden(true);
+  const mkCanvas = (profile: "skia" | "scene"): Canvas =>
+    new Canvas(profile).backing(480, 320).w(480).h(320).absolute().top(1).left(1).pixelated();
+  const base = mkCanvas("skia").cursor("crosshair").touchAction("none");
+  const preview = mkCanvas("skia").pointerEvents("none");
+  const cursors = mkCanvas("scene").pointerEvents("none").setHidden(true);
+  let baseSurface: CanvasKitSurfaceReceipt | null = null;
+  let previewSurface: CanvasKitSurfaceReceipt | null = null;
+  let backingWidth = 480;
+  let backingHeight = 320;
+
+  function currentBase(): CanvasKitSurfaceReceipt {
+    if (!baseSurface?.current()) throw new Error("Brush base surface is not ready");
+    return baseSurface;
+  }
+
+  function currentPreview(): CanvasKitSurfaceReceipt {
+    if (!previewSurface?.current()) throw new Error("Brush preview surface is not ready");
+    return previewSurface;
+  }
 
   const outline = new Box()
     .absolute()
@@ -183,20 +234,13 @@ export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
     return { edge, widget };
   });
 
-  wrap.children([base, preview, cursors, outline, ...handles.map(({ widget }) => widget)]);
-
-  const baseEditor = base.pixelEditor();
-  const previewEditor = preview.pixelEditor();
-  entry.baseEditor = baseEditor;
-
-  // White ground so saves/picks see solid pixels; replaced by loadInto if the
-  // file already has bytes.
-  baseEditor.fill(entry.bg);
+  wrap.children([base, preview, outline, ...handles.map(({ widget }) => widget)]);
+  entry.baseSurface = null;
 
   // ── geometry ────────────────────────────────────────────────────────────
   function positionHandles(): void {
-    const w = baseEditor.width;
-    const h = baseEditor.height;
+    const w = backingWidth;
+    const h = backingHeight;
     for (const { edge, widget } of handles) {
       if (edge === "right") {
         widget.left(CANVAS_INSET + w - HANDLE_HALF);
@@ -225,11 +269,95 @@ export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
   }
 
   function resizeCanvas(w: number, h: number): void {
-    // Guarded per-dimension writes (a canvas dimension write CLEARS the
-    // bitmap, so a same-size write must stay a no-op — the classic guards).
-    baseEditor.resize(w, h);
-    previewEditor.resize(w, h);
-    cursors.setBacking(w, h);
+    if (w === backingWidth && h === backingHeight) return;
+    // A multi-surface resize is one Brush transaction even though each host
+    // surface allocates independently. Snapshot the two current generations,
+    // then restore every generation that committed if a later surface fails.
+    const oldWidth = backingWidth;
+    const oldHeight = backingHeight;
+    const oldBase = readBrushPixels(currentBase());
+    const oldPreview = readBrushPixels(currentPreview());
+    let previewChanged = false;
+    let baseChanged = false;
+    let cursorChanged = false;
+    let phase: "base" | "preview" | "cursor" = "base";
+    try {
+      base.backing(w, h);
+      baseChanged = true;
+      baseSurface = base.skiaSurface();
+      phase = "preview";
+      preview.backing(w, h);
+      previewChanged = true;
+      previewSurface = preview.skiaSurface();
+      phase = "cursor";
+      cursors.setBacking(w, h);
+      cursorChanged = true;
+    } catch (error) {
+      const rollbackFailures: unknown[] = [];
+      if (phase !== "cursor") {
+        try {
+          const attempted = (phase === "base" ? base : preview).skiaSurface();
+          const committed = attempted.surface.width() === w && attempted.surface.height() === h;
+          if (phase === "base") baseChanged = committed;
+          else previewChanged = committed;
+        } catch (ownershipReadFailure) {
+          rollbackFailures.push(ownershipReadFailure);
+        }
+      }
+      const restore = (
+        canvas: Canvas,
+        changed: boolean,
+        pixels: CanvasPixels | null,
+      ): CanvasKitSurfaceReceipt => {
+        if (changed) {
+          try {
+            canvas.backing(oldWidth, oldHeight);
+          } catch (rollback) {
+            rollbackFailures.push(rollback);
+          }
+        }
+        let receipt: CanvasKitSurfaceReceipt;
+        try {
+          receipt = canvas.skiaSurface();
+        } catch (rollback) {
+          rollbackFailures.push(rollback);
+          throw rollback;
+        }
+        if (pixels) {
+          try {
+            writeBrushPixels(receipt, pixels);
+          } catch (rollback) {
+            rollbackFailures.push(rollback);
+          }
+        }
+        return receipt;
+      };
+      try {
+        baseSurface = restore(base, baseChanged, baseChanged ? oldBase : null);
+      } catch {}
+      try {
+        previewSurface = restore(preview, previewChanged, previewChanged ? oldPreview : null);
+      } catch {}
+      if (cursorChanged) {
+        try {
+          cursors.setBacking(oldWidth, oldHeight);
+        } catch (rollback) {
+          rollbackFailures.push(rollback);
+        }
+      }
+      entry.baseSurface = baseSurface;
+      if (rollbackFailures.length)
+        throw new AggregateError(
+          [error, ...rollbackFailures],
+          "Brush canvas resize rollback failed",
+          { cause: error },
+        );
+      if (isExpectedCanvasAllocationRejection(error)) throw new BrushResizeRejectedError(error);
+      throw error;
+    }
+    entry.baseSurface = baseSurface;
+    backingWidth = w;
+    backingHeight = h;
     setCanvasBox(w, h);
     entry.history?.clear();
     positionHandles();
@@ -238,10 +366,10 @@ export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
   function preserveResize(w: number, h: number): void {
     if (entry.readOnly) return;
     pushUndo();
-    const stash = baseEditor.readPixels();
+    const stash = readBrushPixels(currentBase());
     resizeCanvas(w, h);
-    baseEditor.fill(entry.bg);
-    baseEditor.writePixels(stash);
+    fillBrushSurface(currentBase(), entry.bg);
+    writeBrushPixels(currentBase(), stash);
     scheduleSave();
   }
 
@@ -259,6 +387,7 @@ export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
     for (const { edge, widget } of handles) {
       let drag: {
         pointerId: number;
+        button: number;
         startW: number;
         startH: number;
         startX: number;
@@ -267,29 +396,43 @@ export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
         newH: number;
       } | null = null;
       const end = (ev: PointerSample): void => {
-        if (!drag || ev.pointerId !== drag.pointerId) return;
+        if (!drag || ev.pointerId !== drag.pointerId || ev.button !== drag.button) return;
         outline.setHidden(true);
         for (const handle of handles) handle.widget.opacity(0);
         const { startW, startH, newW, newH } = drag;
         drag = null;
         resizing = false;
-        if (newW !== startW || newH !== startH) preserveResize(newW, newH);
+        if (newW !== startW || newH !== startH)
+          try {
+            preserveResize(newW, newH);
+          } catch (error) {
+            if (!(error instanceof BrushResizeRejectedError)) throw error;
+            view.setStatus("Resize unavailable — canvas unchanged");
+          }
+      };
+      const cancel = (ev: PointerSample): void => {
+        if (!drag || ev.pointerId !== drag.pointerId) return;
+        outline.setHidden(true);
+        for (const handle of handles) handle.widget.opacity(0);
+        drag = null;
+        resizing = false;
       };
       widget.onPointerStream({
         capture: true,
         onDown(p: PointerSample) {
           if (drag) return;
           p.preventDefault();
-          activateWindow(entry.win);
+          entry.win.activate();
           resizing = true;
           drag = {
             pointerId: p.pointerId,
-            startW: baseEditor.width,
-            startH: baseEditor.height,
+            button: p.button,
+            startW: backingWidth,
+            startH: backingHeight,
             startX: p.clientX,
             startY: p.clientY,
-            newW: baseEditor.width,
-            newH: baseEditor.height,
+            newW: backingWidth,
+            newH: backingHeight,
           };
           for (const handle of handles) handle.widget.opacity(1);
           showOutline(drag.newW, drag.newH);
@@ -304,7 +447,7 @@ export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
           view.setCoords(`${drag.newW}, ${drag.newH}`);
         },
         onUp: end,
-        onCancel: end,
+        onCancel: cancel,
       });
     }
   }
@@ -334,60 +477,116 @@ export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
   async function loadInto(): Promise<void> {
     let body = "";
     try {
-      const rec = await readById(entry.id!);
+      const rec = await vfs.readById(entry.id!);
       body = rec.body || "";
     } catch {
       body = "";
     }
     if (!body) return;
-    let img: CanvasImage;
+    const target = currentBase();
+    let image;
     try {
-      img = await decodeImage(body);
+      // CanvasKit performs the actual decode before any published canvas
+      // dimension or pixel changes. There is intentionally no browser Image
+      // fallback with different validation semantics.
+      image = decodeBrushImage(target.kit, body);
     } catch {
       return; // same silence as the classic img.onerror path
     }
     try {
-      resizeCanvas(img.width, img.height);
-      baseEditor.fill(entry.bg);
-      baseEditor.blitImage(img, 0, 0);
+      const width = image.width();
+      const height = image.height();
+      resizeCanvas(width, height);
+      const resized = currentBase();
+      fillBrushSurface(resized, entry.bg);
+      resized.surface.getCanvas().drawImage(image, 0, 0);
+      resized.present();
     } catch (err) {
       console.error("[brush] draw failed:", err);
     } finally {
-      // Release any renderer-owned decode resources.
+      image.delete();
     }
   }
 
-  function flushSave(): Promise<unknown> | void {
+  let saveRevision = 0;
+  let acceptedSaveRevision = 0;
+  let saveTail: Promise<void> = Promise.resolve();
+  let saveFailure: { revision: number; error: unknown } | null = null;
+
+  function recordSaveFailure(revision: number, error: unknown): void {
+    if (!saveFailure || saveFailure.revision <= revision) saveFailure = { revision, error };
+  }
+
+  function acceptPendingSave(): Promise<void> {
+    if (acceptedSaveRevision >= saveRevision) return saveTail;
+    const revision = saveRevision;
+    acceptedSaveRevision = revision;
+    if (!entry.path || !entry.id || !vfs.isWritablePath(entry.path) || entry.share) return saveTail;
+    const id = entry.id;
+    let body: string;
+    try {
+      // Snapshot and CanvasKit PNG encoding complete synchronously before the
+      // window can release its host-owned surface. The immutable body is then
+      // serialized behind every previously accepted write.
+      body = encodeSave(currentBase());
+    } catch (error) {
+      // Capturing a newer immutable snapshot failed, but every older accepted
+      // write still owns the VFS until it settles. Chain the exact capture
+      // failure after that tail instead of replacing it; an older write's
+      // eventual rejection cannot overwrite this newer revision's failure.
+      recordSaveFailure(revision, error);
+      const failed = saveTail.then(
+        () => {
+          throw error;
+        },
+        () => {
+          throw error;
+        },
+      );
+      void failed.catch(() => {});
+      saveTail = failed;
+      return failed;
+    }
+    const previous = saveTail.catch(() => {});
+    const accepted = previous
+      .then(async () => {
+        await vfs.writeById(id, { type: "image", creator: "brush", body });
+      })
+      .then(
+        () => {
+          if (saveFailure && saveFailure.revision <= revision) saveFailure = null;
+        },
+        (error: unknown) => {
+          recordSaveFailure(revision, error);
+          throw error;
+        },
+      );
+    // Debounce callbacks cannot return their promise to the timer host. Keep
+    // the exact rejection on saveTail for close/quit while observing it here
+    // so it never becomes an ambient unhandled rejection.
+    void accepted.catch(() => {});
+    saveTail = accepted;
+    return accepted;
+  }
+
+  async function flushSave(): Promise<void> {
     if (entry.saveTimer) {
-      clearTimeout(entry.saveTimer);
+      saveClock.clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
     }
-    if (!entry.path || !entry.id) return;
-    if (!isWritablePath(entry.path)) return;
-    if (entry.share) return;
-    // convertToBlob copies the bitmap synchronously at call time (so a
-    // resize right after this call can't leak into the saved bytes) and
-    // encodes async — the body persisted is the same PNG data URL the
-    // classic toDataURL path wrote. Known consequence, called from the
-    // `pagehide` flush: the IDB write is now kicked off an encode later
-    // instead of inside the lifecycle callback, so a reload landing inside
-    // the 600 ms save debounce can drop the last edit. The classic path
-    // started the write synchronously but never guaranteed it committed
-    // either; closing the gap properly needs a pre-encoded payload kept
-    // current on every scheduleSave, which is a save-path restructure, not
-    // a patch — left as a disclosed limitation.
-    return Promise.resolve(baseEditor.snapshot().src)
-      .then((body) => writeById(entry.id!, { type: "image", creator: "brush", body }))
-      .catch((err: unknown) => {
-        console.error("[brush] save failed:", err);
-      });
+    await acceptPendingSave();
+    if (saveFailure) throw saveFailure.error;
   }
 
   function scheduleSave(): void {
     if (entry.share) return;
-    markDocumentEdited(entry.win);
-    if (entry.saveTimer) clearTimeout(entry.saveTimer);
-    entry.saveTimer = setTimeout(() => flushSave(), SAVE_DEBOUNCE_MS);
+    entry.markEdited();
+    saveRevision++;
+    if (entry.saveTimer) saveClock.clearTimeout(entry.saveTimer);
+    entry.saveTimer = saveClock.setTimeout(() => {
+      entry.saveTimer = null;
+      void acceptPendingSave();
+    }, SAVE_DEBOUNCE_MS);
   }
 
   // ── undo ────────────────────────────────────────────────────────────────
@@ -398,7 +597,7 @@ export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
   function clearAll(): void {
     if (entry.readOnly) return;
     pushUndo();
-    baseEditor.fill(entry.bg);
+    fillBrushSurface(currentBase(), entry.bg);
     if (entry.share && entry.shareMod) {
       entry.shareMod.broadcastStroke(entry, {
         strokeId: newStrokeId(),
@@ -409,15 +608,15 @@ export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
     }
   }
   function clearPreview(): void {
-    previewEditor.clear();
+    clearBrushSurface(currentPreview());
   }
 
   // ── pointer drawing ──────────────────────────────────────────────────────
   function px(p: PointerSample): { x: number; y: number } {
     const r = base.rect();
     return {
-      x: Math.floor(((p.clientX - r.left) * baseEditor.width) / r.width),
-      y: Math.floor(((p.clientY - r.top) * baseEditor.height) / r.height),
+      x: Math.floor(((p.clientX - r.left) * backingWidth) / r.width),
+      y: Math.floor(((p.clientY - r.top) * backingHeight) / r.height),
     };
   }
   function activeColor(): string {
@@ -431,11 +630,15 @@ export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
     if (entry.share && entry.shareMod) entry.shareMod.broadcastStroke(entry, draft);
   }
 
+  let drawingPointer: { pointerId: number; button: number } | null = null;
+
   function onPointerDown(p: PointerSample, capture: () => void): void {
     if (entry.readOnly) return;
     if (p.button !== 0 && p.button !== 2) return;
+    if (entry.drawing || drawingPointer) return;
     capture();
     entry.drawing = true;
+    drawingPointer = { pointerId: p.pointerId, button: p.button };
     entry.button = p.button;
     const { x, y } = px(p);
     entry.startX = entry.lastX = x;
@@ -443,24 +646,35 @@ export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
     const color = activeColor();
 
     if (entry.tool === "picker") {
-      const c = baseEditor.pickColor(x, y);
+      const c = pickBrushColor(currentBase(), x, y);
       if (entry.button === 2) setBg(c);
       else setFg(c);
       entry.drawing = false;
+      drawingPointer = null;
       return;
     }
     if (entry.tool === "fill") {
       pushUndo();
-      baseEditor.floodFill(x, y, color);
+      floodBrushSurface(currentBase(), x, y, color);
       entry.drawing = false;
+      drawingPointer = null;
       if (entry.share) broadcastDraft({ tool: "fill", color, size: 1, point: { x, y } });
       return;
     }
-    pushUndo();
     if (entry.tool === "pencil" || entry.tool === "brush" || entry.tool === "eraser") {
+      pushUndo();
       const size = entry.tool === "pencil" ? 1 : entry.size;
       const c = entry.tool === "eraser" ? entry.bg : color;
-      baseEditor.stampLine(x, y, x, y, c, size);
+      applyStroke(
+        {
+          tool: entry.tool === "eraser" ? "brush" : entry.tool,
+          color: c,
+          size,
+          points: [{ x, y }],
+        },
+        currentBase(),
+      );
+      scheduleSave();
       if (entry.share) {
         entry.draft = startDraft(entry.tool, entry.tool === "eraser" ? "#ffffff" : color, size);
         entry.draft!.points = [{ x, y }];
@@ -481,12 +695,25 @@ export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
     view.setCoords(`${x}, ${y}`);
     if (entry.share && entry.shareMod) entry.shareMod.broadcastCursor(entry, x, y);
     if (!entry.drawing) return;
+    if (!drawingPointer || p.pointerId !== drawingPointer.pointerId) return;
     const color = activeColor();
 
     if (entry.tool === "pencil" || entry.tool === "brush" || entry.tool === "eraser") {
       const size = entry.tool === "pencil" ? 1 : entry.size;
       const c = entry.tool === "eraser" ? entry.bg : color;
-      baseEditor.stampLine(entry.lastX, entry.lastY, x, y, c, size);
+      applyStroke(
+        {
+          tool: entry.tool === "eraser" ? "brush" : entry.tool,
+          color: c,
+          size,
+          points: [
+            { x: entry.lastX, y: entry.lastY },
+            { x, y },
+          ],
+        },
+        currentBase(),
+      );
+      scheduleSave();
       if (entry.draft) entry.draft.points!.push({ x, y });
       entry.lastX = x;
       entry.lastY = y;
@@ -494,24 +721,88 @@ export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
     }
     clearPreview();
     if (entry.tool === "line") {
-      previewEditor.stampLine(entry.startX, entry.startY, x, y, color, entry.size);
+      applyStroke(
+        {
+          tool: "line",
+          color,
+          size: entry.size,
+          start: { x: entry.startX, y: entry.startY },
+          end: { x, y },
+        },
+        currentPreview(),
+      );
     } else if (entry.tool === "rect") {
-      previewEditor.strokeRect(entry.startX, entry.startY, x, y, color, entry.size);
+      applyStroke(
+        {
+          tool: "rect",
+          color,
+          size: entry.size,
+          start: { x: entry.startX, y: entry.startY },
+          end: { x, y },
+        },
+        currentPreview(),
+      );
     } else if (entry.tool === "ellipse") {
-      previewEditor.strokeEllipse(entry.startX, entry.startY, x, y, color, entry.size);
+      applyStroke(
+        {
+          tool: "ellipse",
+          color,
+          size: entry.size,
+          start: { x: entry.startX, y: entry.startY },
+          end: { x, y },
+        },
+        currentPreview(),
+      );
     }
+    entry.lastX = x;
+    entry.lastY = y;
     if (entry.draft) entry.draft.end = { x, y };
   }
 
-  function onPointerUp(): void {
-    if (!entry.drawing) return;
+  function onPointerUp(p: PointerSample): void {
+    if (
+      !entry.drawing ||
+      !drawingPointer ||
+      p.pointerId !== drawingPointer.pointerId ||
+      p.button !== drawingPointer.button
+    )
+      return;
+    drawingPointer = null;
     entry.drawing = false;
     // (pointer capture is auto-released by the stream on up/cancel)
     if (entry.tool === "line" || entry.tool === "rect" || entry.tool === "ellipse") {
-      baseEditor.overlayPixels(previewEditor.readPixels());
+      pushUndo();
+      applyStroke(
+        {
+          tool: entry.tool,
+          color: activeColor(),
+          size: entry.size,
+          start: { x: entry.startX, y: entry.startY },
+          end: { x: entry.lastX, y: entry.lastY },
+        },
+        currentBase(),
+      );
       clearPreview();
       scheduleSave();
     }
+    if (entry.draft) {
+      broadcastDraft(entry.draft);
+      entry.draft = null;
+    }
+  }
+
+  function onPointerCancel(p: PointerSample): void {
+    if (!entry.drawing || !drawingPointer || p.pointerId !== drawingPointer.pointerId) return;
+    drawingPointer = null;
+    entry.drawing = false;
+    if (entry.tool === "line" || entry.tool === "rect" || entry.tool === "ellipse") {
+      clearPreview();
+      entry.draft = null;
+      return;
+    }
+    // Freehand pixels are committed as they are drawn. Preserve them and make
+    // this exact terminal state visible to the serialized save queue.
+    scheduleSave();
     if (entry.draft) {
       broadcastDraft(entry.draft);
       entry.draft = null;
@@ -568,26 +859,28 @@ export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
 
   // ── collab canvas prep (share.ts drives status through these) ────────────
   function snapshot(): Promise<string> {
-    return Promise.resolve(baseEditor.snapshot().src);
+    return Promise.resolve(encodeBrushSurface(currentBase()));
   }
   function canvasSize(): { width: number; height: number } {
-    return { width: baseEditor.width, height: baseEditor.height };
+    return { width: backingWidth, height: backingHeight };
   }
 
-  function prepCanvas(): void {
-    flushSave();
-    const stash = baseEditor.readPixels();
+  async function prepCanvas(): Promise<void> {
+    await flushSave();
+    const stash = readBrushPixels(currentBase());
     resizeCanvas(SHARE_W, SHARE_H);
-    baseEditor.fill("#ffffff");
-    baseEditor.writePixels(stash);
+    fillBrushSurface(currentBase(), "#ffffff");
+    writeBrushPixels(currentBase(), stash);
     clearPreview();
     setBg("#ffffff");
     // Re-assert (and clear) the cursor layer at the board size; its CSS box is
     // already the board's, set by the resizeCanvas above via setCanvasBox.
-    cursors.backing(baseEditor.width, baseEditor.height).setHidden(false);
+    cursors.backing(backingWidth, backingHeight).setHidden(false);
   }
 
   function onShareStart(mod: BrushShareModule): void {
+    cursors.scene([]);
+    if (cursors.parent !== wrap) wrap.child(cursors);
     mod.startCursorLoop(entry, cursors);
   }
   function onShareStop(mod: BrushShareModule): void {
@@ -628,12 +921,12 @@ export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
   // ── wire pointer + keyboard, seed defaults, build undo, load ─────────────
   base.onPointerStream({
     onDown(p, ctl) {
-      activateWindow(entry.win);
+      entry.win.activate();
       onPointerDown(p, () => ctl.capture());
     },
     onMove: onPointerMove,
     onUp: onPointerUp,
-    onCancel: onPointerUp,
+    onCancel: onPointerCancel,
     onContextMenu: (p) => p.preventDefault(),
   });
   wireResize();
@@ -662,11 +955,20 @@ export function createBrushDriver(wrap: Box, entry: BrushEntry): BrushDriver {
   );
 
   const ready = (async () => {
+    // Mount completion makes both host-owned CanvasKit surfaces borrowable.
+    // Every resize below invalidates the prior receipt, so the driver always
+    // reacquires before drawing again.
+    await Promise.all([base.whenReady(), preview.whenReady()]);
+    baseSurface = base.skiaSurface();
+    previewSurface = preview.skiaSurface();
+    entry.baseSurface = baseSurface;
+    fillBrushSurface(baseSurface, entry.bg);
+    clearBrushSurface(previewSurface);
     if (!entry.isPeer) await loadInto();
     entry.history = createHistory({
-      snapshot: () => baseEditor.readPixels(),
+      snapshot: () => readBrushPixels(currentBase()),
       restore: (img: CanvasPixels) => {
-        baseEditor.writePixels(img);
+        writeBrushPixels(currentBase(), img);
         clearPreview();
         scheduleSave();
       },

@@ -249,7 +249,7 @@ export const qemuBackend: Backend = {
       files[name] = vendorUrl(name);
     }
 
-    const cv = new Canvas();
+    const cv = new Canvas("blit");
     let curW = 720;
     let curH = 400;
     cv.setBacking(curW, curH).tabIndex(0);

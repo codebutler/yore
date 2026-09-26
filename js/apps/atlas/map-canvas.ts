@@ -154,7 +154,7 @@ export interface AtlasEngine {
  * view.ts's toolbar calls drive.
  */
 export function mountAtlasEngine(host: Box, state: AtlasState): AtlasEngine {
-  const canvasEl = new Canvas().wFull().hFull().cursor("grab").touchAction("none");
+  const canvasEl = new Canvas("scene").wFull().hFull().cursor("grab").touchAction("none");
   host.child(canvasEl);
 
   // The view is built before its retained root mounts. Claim the imperative

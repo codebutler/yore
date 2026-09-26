@@ -1,4 +1,5 @@
 import type { UiEnvironment, UiMount } from "../sdk/platform/ui-environment.ts";
+import type { Dispose } from "../sdk/gui/widget-kernel.ts";
 import { Window } from "../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 import type { AppProcessScope } from "./app-registry-types.ts";
@@ -10,6 +11,7 @@ import {
 } from "./window-manager/window-policy-state.ts";
 import { WindowMountCache } from "./window-mount-cache.ts";
 import type { WindowManifest } from "./window-mount-contract.ts";
+import type { DocumentCfg } from "./document-policy.ts";
 
 export interface DesktopRootHost {
   /** The sole host responsibility: realize one semantic root. Browser
@@ -50,6 +52,11 @@ export interface DesktopWindowComposition {
       request: NormalWindowPresentationRequest,
     ): void | Promise<void>;
   };
+  /** Optional finite document policy. Browser-only title chrome remains in the
+   * browser adapter; native compositions explicitly install what they own. */
+  readonly documents?: {
+    install(appWindow: Window, config: DocumentCfg): Dispose;
+  };
 }
 
 export interface SemanticWindowMounts {
@@ -64,6 +71,7 @@ export interface SemanticWindowMounts {
  * and persistence requests are rejected before body construction or mount. */
 export function environmentDesktopWindowComposition(
   environment: UiEnvironment,
+  documents?: DesktopWindowComposition["documents"],
 ): DesktopWindowComposition {
   return Object.freeze({
     host: Object.freeze({
@@ -86,6 +94,7 @@ export function environmentDesktopWindowComposition(
       completeWindowMount: () => {},
       isWindowMounted: (appWindow: Window) => appWindow.lifecycle === "mounted",
     }),
+    ...(documents ? { documents } : {}),
   });
 }
 
@@ -174,12 +183,19 @@ const MANIFEST_KEYS = new Set<keyof WindowManifest>([
   "setup",
 ]);
 
-export function assertNormalWindowManifest(manifest: WindowManifest): void {
+export function assertNormalWindowManifest(
+  manifest: WindowManifest,
+  options: { readonly documents: boolean } = { documents: false },
+): void {
   for (const key of Object.keys(manifest))
     if (!MANIFEST_KEYS.has(key as keyof WindowManifest))
       throw new Error(`Unsupported normal-window manifest capability: ${key}`);
-  if (manifest.modal || manifest.sheet || manifest.document)
+  if (manifest.modal || manifest.sheet)
     throw new Error("This desktop window composition admits normal application windows only");
+  if (manifest.document && !options.documents)
+    throw new Error("This desktop window composition does not provide document policy");
+  if (manifest.document && manifest.onClose)
+    throw new Error("Document windows cannot also install an independent close action");
 }
 
 /** Renderer-neutral normal-window mount/cache owner. Concrete root placement
@@ -210,13 +226,13 @@ export function createSemanticWindowMounts(
       throw new Error(`Window mount owner ${processScope.appId} does not match ${manifest.app}`);
     if (processScope && !processScope.current())
       throw new Error("Window mount ownership became stale");
-    assertNormalWindowManifest(manifest);
+    assertNormalWindowManifest(manifest, { documents: composition.documents !== undefined });
     composition.admission.admitWindow(admissionRequest(manifest));
     const key = cacheKey(manifest);
     if (key) {
       const existing = cache.get(key);
       if (existing) {
-        if (!processScope || processScope.windows().includes(existing)) return existing;
+        if (!processScope || processScope.ownsWindow(existing)) return existing;
         cache.clear(key);
         existing.dispose();
       }
@@ -321,18 +337,22 @@ export function createSemanticWindowMounts(
         clearWindowPolicyState(appWindow);
         registration.unregister();
       });
+      if (manifest.document) {
+        const disposeDocumentPolicy = composition.documents!.install(appWindow, manifest.document);
+        appWindow.own(disposeDocumentPolicy);
+      }
       await composition.presentation.completeWindowMount(appWindow, presentationRequest(manifest));
       if (
         disposed ||
         !registration.current() ||
-        (processScope && (!processScope.current() || !processScope.windows().includes(appWindow)))
+        (processScope && !processScope.ownsWindow(appWindow))
       )
         throw new Error("Window mount ownership became stale");
       await manifest.setup?.(appWindow);
       if (
         disposed ||
         !registration.current() ||
-        (processScope && (!processScope.current() || !processScope.windows().includes(appWindow)))
+        (processScope && !processScope.ownsWindow(appWindow))
       )
         throw new Error("Window mount ownership became stale");
       return appWindow;

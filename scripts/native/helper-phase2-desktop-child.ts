@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 
 import {
@@ -15,9 +16,13 @@ import { themePalette } from "../../sdk/platform/theme-palette.ts";
 import type { UiEnvironmentServices } from "../../sdk/platform/ui-environment.ts";
 import { UiKeyboard } from "../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../sdk/platform/ui-scheduler.ts";
+import { APPS } from "../../js/app-catalog.ts";
+import { createNativeVfs } from "../../js/vfs/native-vfs.ts";
+import { applicationVfs, type VfsInstance } from "../../js/vfs/vfs-instance.ts";
 import initCanvasKit from "../../vendor/canvaskit/canvaskit.cjs";
 import {
   NativeDesktopCatalogChild,
+  type NativeDesktopCatalogAcceptanceContext,
   type NativeDesktopCatalogEvent,
   type NativeDesktopCatalogTransport,
   type NativeDesktopSurfaceOffer,
@@ -63,6 +68,33 @@ interface ChildOptions {
   addon: string;
   evidence: string;
   terminalHoldMilliseconds: number;
+}
+
+type AcceptanceFixture =
+  | Readonly<{ kind: "calc" }>
+  | Readonly<{
+      kind: "brush";
+      mode: "draw" | "reopen";
+      vfsRoot: string;
+    }>
+  | Readonly<{
+      kind: "manual";
+      appId: keyof typeof APPS;
+      vfsRoot: string;
+    }>;
+
+interface BrushAcceptanceEvidence {
+  readonly mode: "draw" | "reopen";
+  readonly pointerClassification: "synthetic-router" | "none";
+  readonly canvasCount: number;
+  readonly beforeCanvasPngSha256: string;
+  readonly canvasPngSha256: string;
+  readonly routeResults: readonly boolean[];
+  readonly inode?: string;
+  readonly path?: string;
+  readonly recordType?: string;
+  readonly bodySha256?: string;
+  readonly bodyPngSha256?: string;
 }
 
 const options: ChildOptions = { addon: "", evidence: "", terminalHoldMilliseconds: 0 };
@@ -129,12 +161,118 @@ async function writeEvidence(path: string, value: unknown): Promise<void> {
   await rename(temporary, path);
 }
 
+function failureDetail(value: unknown): string {
+  if (typeof value === "object" && value && "stack" in value)
+    return String((value as { stack?: unknown }).stack);
+  return String(value);
+}
+
+async function readAcceptanceFixture(evidencePath: string): Promise<AcceptanceFixture> {
+  const path = `${evidencePath}.fixture.json`;
+  let source: string;
+  try {
+    source = await readFile(path, "utf8");
+  } catch (error) {
+    if ((error as { code?: unknown }).code === "ENOENT") return Object.freeze({ kind: "calc" });
+    throw error;
+  }
+  const value = JSON.parse(source) as Record<string, unknown>;
+  if (value.schema === 1 && value.kind === "manual") {
+    const profileRoot = resolve(homedir(), "Library/Application Support/Yore Native Test");
+    if (
+      typeof value.appId !== "string" ||
+      !Object.hasOwn(APPS, value.appId) ||
+      typeof value.vfsRoot !== "string" ||
+      !isAbsolute(value.vfsRoot)
+    )
+      throw new TypeError("Native desktop manual fixture sidecar is invalid");
+    const fromProfileRoot = relative(profileRoot, resolve(value.vfsRoot));
+    if (
+      fromProfileRoot === ".." ||
+      fromProfileRoot.startsWith(`..${sep}`) ||
+      isAbsolute(fromProfileRoot)
+    )
+      throw new TypeError("Native desktop manual profile escaped Yore Native Test");
+    return Object.freeze({
+      kind: "manual",
+      appId: value.appId as keyof typeof APPS,
+      vfsRoot: resolve(value.vfsRoot),
+    });
+  }
+  if (
+    value.schema !== 1 ||
+    value.kind !== "brush" ||
+    (value.mode !== "draw" && value.mode !== "reopen") ||
+    typeof value.vfsRoot !== "string" ||
+    !isAbsolute(value.vfsRoot) ||
+    !value.vfsRoot.startsWith("/private/tmp/")
+  )
+    throw new TypeError("Native desktop acceptance fixture sidecar is invalid");
+  return Object.freeze({ kind: "brush", mode: value.mode, vfsRoot: value.vfsRoot });
+}
+
+function snapshotBrushCanvas(context: NativeDesktopCatalogAcceptanceContext): Readonly<{
+  canvasCount: number;
+  pngSha256: string;
+  rect: Readonly<{ left: number; top: number; width: number; height: number }>;
+}> {
+  const canvases = context.snapshotSkiaCanvases(0);
+  if (canvases.length < 2)
+    throw new Error("Native Brush acceptance expected base and preview Skia canvases");
+  const base = canvases[0]!;
+  return Object.freeze({
+    canvasCount: canvases.length,
+    pngSha256: sha256(base.png),
+    rect: Object.freeze({
+      left: base.rect.left,
+      top: base.rect.top,
+      width: base.rect.width,
+      height: base.rect.height,
+    }),
+  });
+}
+
+async function collectBrushPersistence(
+  vfs: VfsInstance,
+  evidence: BrushAcceptanceEvidence,
+): Promise<BrushAcceptanceEvidence> {
+  const drafts = (await vfs.list("/Home/Library/Brush/Drafts")) as readonly Readonly<{
+    id?: string;
+    path?: string;
+  }>[];
+  if (drafts.length !== 1 || !drafts[0]?.id || !drafts[0]?.path)
+    throw new Error("Native Brush acceptance expected exactly one durable draft inode");
+  const record = (await vfs.readById(drafts[0].id)) as Readonly<{
+    id?: string;
+    path?: string;
+    type?: string;
+    body?: unknown;
+  }>;
+  if (typeof record.body !== "string" || !record.body.startsWith("data:image/png;base64,"))
+    throw new Error("Native Brush acceptance did not persist a PNG data URL");
+  const png = Uint8Array.from(
+    Buffer.from(record.body.slice("data:image/png;base64,".length), "base64"),
+  );
+  const bodyPngSha256 = sha256(png);
+  if (bodyPngSha256 !== evidence.canvasPngSha256)
+    throw new Error("Native Brush persisted PNG differs from the rendered CanvasKit surface");
+  return Object.freeze({
+    ...evidence,
+    inode: record.id,
+    path: record.path,
+    recordType: record.type,
+    bodySha256: sha256(record.body),
+    bodyPngSha256,
+  });
+}
+
 const cleanupErrors: unknown[] = [];
 let transport: NativeDesktopSessionTransport | null = null;
 let child: NativeDesktopCatalogChild | null = null;
 let scheduler: ManualUiScheduler | null = null;
 let keyboard: UiKeyboard | null = null;
 let text: SkiaText | null = null;
+let nativeVfs: VfsInstance | null = null;
 let resourcesTransferred = false;
 let helloReceived = false;
 let helloAckSent = false;
@@ -150,10 +288,14 @@ let liveCompositionEvidence: NativeDesktopCatalogChild["evidence"] | null = null
 let classification = "child-error";
 let hasRunError = false;
 let runError: unknown;
+let vfsDisposedBeforeShutdownAck = false;
 const inputDisplayHistory: (readonly [string, string])[] = [];
 let latestInputAcceptance: NativeDesktopCalcAcceptanceState | null = null;
+let acceptanceFixture: AcceptanceFixture = Object.freeze({ kind: "calc" });
+let brushAcceptance: BrushAcceptanceEvidence | null = null;
 
 try {
+  acceptanceFixture = await readAcceptanceFixture(options.evidence);
   const manifest = JSON.parse(
     await readFile(resolve(canvasKitDirectory, "manifest.json"), "utf8"),
   ) as { version: string; sha256: Record<string, string> };
@@ -202,6 +344,17 @@ try {
     fonts: { ready: async (roles) => requireNativeFontRoles(fonts, roles) },
   };
 
+  // The acceptance helper owns an explicit persistent root beside its
+  // evidence. Native profile policy is intentionally not guessed here.
+  nativeVfs = createNativeVfs({
+    rootDirectory:
+      acceptanceFixture.kind === "brush" || acceptanceFixture.kind === "manual"
+        ? acceptanceFixture.vfsRoot
+        : resolve(dirname(options.evidence), "vfs"),
+    catalog: APPS,
+  });
+  await nativeVfs.init();
+
   const require = createRequire(import.meta.url);
   const addon = require(options.addon) as {
     openPhase2PatternTransport(): NativeDesktopSessionTransport;
@@ -212,6 +365,7 @@ try {
     kit,
     scheduler,
     transport,
+    vfs: applicationVfs(nativeVfs),
     maximumCanvasKitBytes,
     maximumSnapshotBytes,
     text: {
@@ -250,25 +404,98 @@ try {
         freePixels: (pixels) => kit.Free(pixels),
       });
     },
-    fixture: {
-      appId: "calc",
-      instances: 2,
-      arrange: (windows) => {
-        windows[0]?.setGeometry({ left: 20, top: 20 });
-        windows[1]?.setGeometry({ left: 500, top: 20 });
-      },
-      checkpoint: desktopInputAcceptance
-        ? (windows) =>
-            catalogFixtureCheckpointForDisplays(inspectNativeDesktopCalcDisplays(windows))
-        : undefined,
-    },
+    fixture:
+      acceptanceFixture.kind === "calc"
+        ? {
+            appId: "calc",
+            instances: 2,
+            arrange: (windows) => {
+              windows[0]?.setGeometry({ left: 20, top: 20 });
+              windows[1]?.setGeometry({ left: 500, top: 20 });
+            },
+            checkpoint: desktopInputAcceptance
+              ? (windows) =>
+                  catalogFixtureCheckpointForDisplays(inspectNativeDesktopCalcDisplays(windows))
+              : undefined,
+          }
+        : acceptanceFixture.kind === "brush"
+          ? {
+              appId: "brush",
+              instances: 1,
+              arrange: (windows) => windows[0]?.setGeometry({ left: 20, top: 20 }),
+              afterOpen: async (context: NativeDesktopCatalogAcceptanceContext) => {
+                const before = snapshotBrushCanvas(context);
+                let routeResults: readonly boolean[] = Object.freeze([]);
+                if (acceptanceFixture.kind === "brush" && acceptanceFixture.mode === "draw") {
+                  const startX = before.rect.left + Math.min(30, before.rect.width / 4);
+                  const startY = before.rect.top + Math.min(30, before.rect.height / 4);
+                  const endX = before.rect.left + Math.min(100, before.rect.width / 2);
+                  const endY = before.rect.top + Math.min(70, before.rect.height / 2);
+                  routeResults = context.routePointer([
+                    Object.freeze({
+                      type: "down" as const,
+                      x: startX,
+                      y: startY,
+                      pointerId: 41,
+                      button: 0,
+                      buttons: 1,
+                      pointerType: "mouse" as const,
+                      primary: true,
+                    }),
+                    Object.freeze({
+                      type: "move" as const,
+                      x: endX,
+                      y: endY,
+                      pointerId: 41,
+                      button: 0,
+                      buttons: 1,
+                      pointerType: "mouse" as const,
+                      primary: true,
+                    }),
+                    Object.freeze({
+                      type: "up" as const,
+                      x: endX,
+                      y: endY,
+                      pointerId: 41,
+                      button: 0,
+                      buttons: 0,
+                      pointerType: "mouse" as const,
+                      primary: true,
+                    }),
+                  ]);
+                }
+                const after = snapshotBrushCanvas(context);
+                if (
+                  acceptanceFixture.kind === "brush" &&
+                  acceptanceFixture.mode === "draw" &&
+                  before.pngSha256 === after.pngSha256
+                )
+                  throw new Error(
+                    "Native Brush synthetic router stroke changed no CanvasKit pixels",
+                  );
+                brushAcceptance = Object.freeze({
+                  mode: acceptanceFixture.mode,
+                  pointerClassification:
+                    acceptanceFixture.mode === "draw" ? "synthetic-router" : "none",
+                  canvasCount: after.canvasCount,
+                  beforeCanvasPngSha256: before.pngSha256,
+                  canvasPngSha256: after.pngSha256,
+                  routeResults,
+                });
+              },
+            }
+          : {
+              appId: acceptanceFixture.appId,
+              instances: 1,
+              arrange: (windows) => windows[0]?.setGeometry({ left: 20, top: 20 }),
+            },
   });
   resourcesTransferred = true;
 
   const deadline = startedAt + 12_000;
   let lastSchedulerAt = performance.now();
   let done = false;
-  while (!done && performance.now() < deadline) {
+  while (!done && (acceptanceFixture.kind === "manual" || performance.now() < deadline)) {
     const rawEvents = transport.poll();
     pollCalls++;
     if (rawEvents.length) pollBatches++;
@@ -349,6 +576,20 @@ try {
         );
       }
       await child.dispose();
+      if (acceptanceFixture.kind === "brush") {
+        if (!brushAcceptance)
+          throw new Error("Native Brush acceptance produced no canvas evidence");
+        brushAcceptance = await collectBrushPersistence(nativeVfs, brushAcceptance);
+      }
+      // Manual desktop shutdown acknowledges only after the process runtime
+      // (including awaited app onQuit saves) and the instance-owned VFS have
+      // both drained. Automated fixtures retain their established evidence
+      // ordering and perform VFS cleanup in the common finally block.
+      if (acceptanceFixture.kind === "manual") {
+        await nativeVfs.dispose();
+        nativeVfs = null;
+        vfsDisposedBeforeShutdownAck = true;
+      }
       transport.sendShutdownAck(heartbeat);
       classification = "graceful-native-catalog-shutdown";
       done = true;
@@ -377,6 +618,7 @@ try {
     await attempt("UI scheduler", () => scheduler?.dispose());
     await attempt("UI keyboard", () => keyboard?.dispose());
   }
+  await attempt("native VFS", () => nativeVfs?.dispose());
   const finalCompositionEvidence = child?.evidence ?? null;
   await attempt("native transport", () => transport?.dispose());
   if (hasRunError) classification = "child-error";
@@ -388,8 +630,20 @@ try {
     elapsedMilliseconds: Math.round(performance.now() - startedAt),
     catalog: {
       composition: "APPS/createDesktopAppRuntime semantic multi-root",
-      acceptanceFixture: { appId: "calc", instances: 2 },
+      acceptanceFixture:
+        acceptanceFixture.kind === "calc"
+          ? { appId: "calc", instances: 2 }
+          : acceptanceFixture.kind === "brush"
+            ? { appId: "brush", instances: 1, mode: acceptanceFixture.mode }
+            : {
+                appId: acceptanceFixture.appId,
+                instances: 1,
+                mode: "manual",
+                vfsRoot: acceptanceFixture.vfsRoot,
+              },
+      directAppImport: false,
       directCalculatorImport: false,
+      brushAcceptance,
       live: liveCompositionEvidence,
       final: finalCompositionEvidence,
       inputAcceptance: desktopInputAcceptance
@@ -404,6 +658,7 @@ try {
             wheel: "delivered-to-router-unhandled-by-calculator-no-scrolling-claim",
           }
         : null,
+      compositionFailure: child?.failed ? failureDetail(child.failure) : null,
     },
     session: {
       helloReceived,
@@ -415,6 +670,7 @@ try {
       schedulerAdvanceCalls,
       schedulerAdvancedMilliseconds,
       shutdownReason,
+      vfsDisposedBeforeShutdownAck,
       physicalKeyboardDelivery: "unavailable",
     },
     memory: { maximumCanvasKitBytes, maximumSnapshotBytes },
@@ -429,11 +685,7 @@ try {
             typeof runError === "object" && runError && "code" in runError
               ? ((runError as { code?: unknown }).code ?? null)
               : null,
-          errorMessage: String(
-            typeof runError === "object" && runError && "stack" in runError
-              ? (runError as { stack?: unknown }).stack
-              : runError,
-          ),
+          errorMessage: failureDetail(runError),
         }
       : {}),
   });

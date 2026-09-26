@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const outputDirectory =
@@ -17,6 +17,7 @@ const capturePath = resolve(outputDirectory, `${suffix}-native-surface.bmp`);
 const probeEvidence = resolve(outputDirectory, `probe-${suffix}.json`);
 const lifetimeMilliseconds = 20_000;
 const startedAt = performance.now();
+await mkdir(outputDirectory, { recursive: true });
 
 function processAlive(pid) {
   try {

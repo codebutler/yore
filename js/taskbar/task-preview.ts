@@ -94,7 +94,7 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
       .clip()
       .ellipsis();
     title = titleWidget;
-    thumbnail = new Canvas().border(foregroundColor(0.15)).bg(windowColor());
+    thumbnail = new Canvas("mirror").border(foregroundColor(0.15)).bg(windowColor());
     popover = new PreviewSurface()
       .flexCol()
       .gap(6)

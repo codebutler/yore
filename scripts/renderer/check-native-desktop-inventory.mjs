@@ -119,9 +119,11 @@ try {
     const reviewLedger = JSON.parse(readFileSync(reviewPath, "utf8"));
     const reviewedSourcePaths = new Set(
       (reviewLedger.reviews ?? []).flatMap((review) =>
-        (review.apps ?? [])
-          .map((app) => app.source?.path)
-          .filter((path) => typeof path === "string"),
+        (review.apps ?? []).flatMap((app) =>
+          (Array.isArray(app.sources) ? app.sources : [app.source])
+            .map((source) => source?.path)
+            .filter((path) => typeof path === "string"),
+        ),
       ),
     );
     const baselineSourceHashes = new Map(

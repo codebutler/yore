@@ -14,7 +14,7 @@ export function create() {
 
   function start() {
     if (game) return;
-    host = ToyShell.makeWallpaperHost({ id: "mines" });
+    host = ToyShell.makeWallpaperHost({ id: "mines", profile: "scene" });
     host.requestQuit = stop;
     game = createGame(host);
   }

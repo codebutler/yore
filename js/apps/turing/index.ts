@@ -11,7 +11,7 @@ export function create() {
 
   function start() {
     if (game) return;
-    host = makeWallpaperHost({ id: "turing" });
+    host = makeWallpaperHost({ id: "turing", profile: "blit" });
     host.requestQuit = stop;
     game = createGame(host);
   }

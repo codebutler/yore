@@ -1,6 +1,6 @@
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
-import type { DocumentCfg } from "./document-window.ts";
+import type { DocumentCfg } from "./document-policy.ts";
 
 type BodyPart = WidgetNode | null | undefined;
 type BodyNode = BodyPart | BodyPart[];

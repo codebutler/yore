@@ -275,6 +275,11 @@ const evidence = {
     calcFrameQueueSourceSha256,
     ...(desktopEntrySource
       ? {
+          interactiveHelperSources: Object.freeze({
+            "helper-sdl-main.cc": build.sources["helper-sdl-main.cc"],
+            "phase2-pattern-helper.cc": build.sources["phase2-pattern-helper.cc"],
+            "phase2-surface-session.h": build.sources["phase2-surface-session.h"],
+          }),
           desktopEntrySourceSha256: sha256(desktopEntrySource),
           desktopEntryOwnershipSourceSha256: sha256(
             await readFile(resolve(repository, "scripts/native/native-desktop-entry-ownership.ts")),
@@ -312,8 +317,8 @@ const evidence = {
     ...(catalogDesktop
       ? [
           "Preserves the pattern and direct Calculator launch modes as separate regression fixtures; their prior evidence is not catalog-mode evidence.",
-          "Includes every Bun-generated lazy chunk reachable from the actual APPS catalog; the bounded acceptance fixture opens two Calculator instances through createDesktopAppRuntime.",
-          "This source/package checkpoint proves catalog composition and provenance only; native catalog GUI execution has not yet been exercised.",
+          "Includes every Bun-generated lazy chunk reachable from the actual APPS catalog; private acceptance selection opens apps only through createDesktopAppRuntime.",
+          "Package construction alone proves composition and provenance; each app still requires its own real packaged capability gate.",
           "No claim is made for browser-only services, storage, workers, media, IME, accessibility, keyboard delivery, or complete application capability coverage.",
         ]
       : [

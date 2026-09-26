@@ -14,6 +14,7 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
+  vfs as browserVfs,
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
 import { YoreError } from "../../errors.ts";
@@ -412,7 +413,7 @@ export function create() {
         entry.history?.sync();
       },
     });
-    entry.unfollow = followById(entry.id as string, {
+    entry.unfollow = followById(browserVfs, entry.id as string, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;

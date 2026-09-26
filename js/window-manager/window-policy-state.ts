@@ -17,7 +17,10 @@ export interface WindowRevert {
 }
 
 export type WindowClosePrompt = () => Promise<boolean>;
-export type WindowCloseAction = (appWindow: Window) => void | Promise<void>;
+export type WindowCloseActionResult = void | "handled" | "continue-default";
+export type WindowCloseAction = (
+  appWindow: Window,
+) => WindowCloseActionResult | Promise<WindowCloseActionResult>;
 
 interface WindowPolicyState {
   history: WindowHistory | null;

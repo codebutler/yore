@@ -876,15 +876,24 @@ function reviewedDriftByApp(frozen, current, options, errors) {
       if (reviewed.has(id)) errors.push(`${id}: duplicate review ledger entry`);
       if (typeof appReview.migrationType !== "string" || !appReview.migrationType)
         errors.push(`${id}: review ledger migrationType is required`);
-      const source = appReview.source;
-      if (
-        !source ||
-        typeof source.path !== "string" ||
-        !source.path ||
-        !/^[0-9a-f]{64}$/.test(source.beforeSha256) ||
-        !/^[0-9a-f]{64}$/.test(source.afterSha256)
-      )
-        errors.push(`${id}: review ledger source identity is incomplete`);
+      const sources = Array.isArray(appReview.sources) ? appReview.sources : [appReview.source];
+      const sourcePaths = new Set();
+      if (sources.length === 0) errors.push(`${id}: review ledger source identity is incomplete`);
+      for (const source of sources) {
+        if (
+          !source ||
+          typeof source.path !== "string" ||
+          !source.path ||
+          !/^[0-9a-f]{64}$/.test(source.beforeSha256) ||
+          !/^[0-9a-f]{64}$/.test(source.afterSha256)
+        ) {
+          errors.push(`${id}: review ledger source identity is incomplete`);
+          continue;
+        }
+        if (sourcePaths.has(source.path))
+          errors.push(`${id}: review ledger source identity duplicates ${source.path}`);
+        sourcePaths.add(source.path);
+      }
       const typeOnlyEdges = appReview.typeOnlyEdges;
       if (
         !typeOnlyEdges ||
@@ -998,14 +1007,23 @@ export function compareFrozenInventory(frozen, current, options = {}) {
       review.appReview.typeOnlyEdges.after === found.graph.typeOnlyEdges;
     let reviewMatchesSource = false;
     if (review) {
-      const source = review.appReview.source;
-      const beforeHash = options.baselineSourceHashes?.get(source.path);
-      const afterHash = options.currentSourceHashes?.get(source.path);
+      const sources = Array.isArray(review.appReview.sources)
+        ? review.appReview.sources
+        : [review.appReview.source];
+      const entryDirectory = app.entries.app.slice(0, app.entries.app.lastIndexOf("/") + 1);
       reviewMatchesSource =
-        source.path === app.entries.app &&
-        source.path === found.entries.app &&
-        beforeHash === source.beforeSha256 &&
-        afterHash === source.afterSha256;
+        sources.length > 0 &&
+        sources.every((source) => {
+          if (!source || typeof source.path !== "string") return false;
+          const beforeHash = options.baselineSourceHashes?.get(source.path);
+          const afterHash = options.currentSourceHashes?.get(source.path);
+          return (
+            (source.path === app.entries.app || source.path.startsWith(entryDirectory)) &&
+            (source.path === found.entries.app || source.path.startsWith(entryDirectory)) &&
+            beforeHash === source.beforeSha256 &&
+            afterHash === source.afterSha256
+          );
+        });
       if (!reviewMatchesEvidence)
         errors.push(`${app.id}: reviewed dependency evidence delta is stale`);
       if (!reviewMatchesTypes) errors.push(`${app.id}: reviewed type-only edge counts are stale`);

@@ -14,6 +14,8 @@ import { themePalette } from "../../sdk/platform/theme-palette.ts";
 import { UiKeyboard } from "../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../sdk/platform/ui-scheduler.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import type { AppVfs } from "../../js/vfs/vfs-instance.ts";
 import { APPS } from "../../js/app-catalog.ts";
 import {
   NATIVE_DESKTOP_ACCEPTANCE_POINTS,
@@ -22,6 +24,7 @@ import {
 } from "./native-desktop-input-acceptance.ts";
 import {
   NativeDesktopCatalogChild,
+  type NativeDesktopCatalogAcceptanceContext,
   type NativeDesktopCatalogCheckpointSemantic,
   type NativeDesktopCatalogTransport,
   type NativeDesktopSurfaceOffer,
@@ -178,6 +181,8 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+const unusedAppVfs = Object.freeze({}) as AppVfs;
+
 interface HarnessOptions {
   readonly fontReady?: () => Promise<void>;
   readonly beforeAllocate?: (
@@ -185,6 +190,7 @@ interface HarnessOptions {
     attempt: number,
   ) => void | Promise<void>;
   readonly openFixture?: (openCatalogApp: () => Promise<void>, index: number) => Promise<void>;
+  readonly afterOpen?: (context: NativeDesktopCatalogAcceptanceContext) => void | Promise<void>;
   readonly checkpoint?: (
     windows: readonly Window[],
   ) => NativeDesktopCatalogCheckpointSemantic | null;
@@ -208,6 +214,7 @@ async function harness(options: HarnessOptions = {}) {
     kit,
     scheduler,
     transport,
+    vfs: unusedAppVfs,
     maximumCanvasKitBytes: 2 * maximumWidth * 500 * 4,
     maximumSnapshotBytes: maximumWidth * 500 * 4,
     text: {
@@ -293,6 +300,7 @@ async function harness(options: HarnessOptions = {}) {
         }
       },
       open: options.openFixture,
+      afterOpen: options.afterOpen,
       checkpoint: options.checkpoint,
     },
   });
@@ -329,6 +337,46 @@ function precompositionLoss(revision: bigint, width = 700) {
 }
 
 describe("native desktop catalog child composition", () => {
+  test("runs the private acceptance callback against real catalog roots before offered publication", async () => {
+    const routed: boolean[][] = [];
+    let afterOpenCalls = 0;
+    const fixture = await harness({
+      afterOpen: (context) => {
+        afterOpenCalls++;
+        for (const [index, window] of context.windows.entries()) {
+          let control: WidgetNode | null = null;
+          const visit = (node: WidgetNode) => {
+            if (node.kind === "button" && node.state.semantics.label === "7") control = node;
+            for (const child of node.childNodes) visit(child);
+          };
+          visit(window);
+          if (!control) throw new Error("Calculator 7 control was not mounted");
+          const rect = (control as WidgetNode).measure();
+          const x = rect.left + rect.width / 2;
+          const y = rect.top + rect.height / 2;
+          routed.push([
+            ...context.routePointer([
+              { type: "down", x, y, pointerId: 31 + index, button: 0, buttons: 1 },
+              { type: "up", x, y, pointerId: 31 + index, button: 0, buttons: 0 },
+            ]),
+          ]);
+        }
+      },
+    });
+    fixture.child.enqueue([offer(1n, 10n)]);
+    await fixture.child.drain();
+    expect(fixture.child.failure).toBeUndefined();
+    expect(routed).toHaveLength(2);
+    expect(
+      inspectNativeDesktopCalcDisplays(fixture.child.inspectAcceptanceInputRoots([]).windows),
+    ).toEqual(["7", "7"]);
+    expect(fixture.transport.surfaceTransactions[0]).toBe("accept:1");
+    fixture.child.enqueue([offer(2n, 11n, 680)]);
+    await fixture.child.drain();
+    expect(afterOpenCalls).toBe(1);
+    await fixture.child.dispose();
+  });
+
   test("retains whole precomposition geometry/focus/loss batches in FIFO order across polls", async () => {
     for (const delivery of ["separate-drain", "same-poll"] as const) {
       const fixture = await harness();

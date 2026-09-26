@@ -17,6 +17,7 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
+  vfs as browserVfs,
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
 import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
@@ -374,7 +375,7 @@ export function create() {
       flush: () => entry.driver?.flushSave(),
       apply: () => entry.driver?.revertApply(),
     });
-    entry.unfollow = followById(entry.id as string, {
+    entry.unfollow = followById(browserVfs, entry.id as string, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;

@@ -27,7 +27,7 @@ export interface TeapotViewHandle {
 
 function teapotView(cx: ViewCx, opts: TeapotViewOpts): TeapotViewHandle {
   let dragging = false;
-  const canvas = new Canvas()
+  const canvas = new Canvas("worker")
     .fill()
     .display("block")
     .tabIndex(-1)

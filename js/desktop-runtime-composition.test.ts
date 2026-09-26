@@ -13,8 +13,10 @@ import {
 } from "./semantic-window-mounts.ts";
 import type { WindowClosedSettlement } from "./window-close-events.ts";
 import { DesktopWindowSystem } from "./window-manager/desktop-window-system.ts";
+import type { AppVfs } from "./vfs/vfs-instance.ts";
 
 type RuntimeTimer = ReturnType<typeof setTimeout>;
+const unusedVfs = Object.freeze({}) as AppVfs;
 
 class RuntimeScheduler {
   readonly #scheduler: UiScheduler;
@@ -162,6 +164,7 @@ test("the full catalog opens, hides, quits, and recreates Calculator in Recordin
   };
   const runtime = createDesktopAppRuntime({
     catalog: APPS,
+    vfs: unusedVfs,
     events: {
       processesChanged: () => {},
       servicesChanged: () => {},
@@ -172,6 +175,14 @@ test("the full catalog opens, hides, quits, and recreates Calculator in Recordin
     },
     scheduling: runtimeScheduler.scheduling,
     windows: { showHideMilliseconds: 500, close },
+    appContext: {
+      assets: host.environment.services.assets,
+      openHttp: async () =>
+        Object.freeze({
+          disposition: "unavailable" as const,
+          reason: "web-content-unavailable" as const,
+        }),
+    },
     appWindows: {
       mounts,
       windowSystem,

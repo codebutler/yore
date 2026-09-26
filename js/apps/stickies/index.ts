@@ -30,6 +30,7 @@ import {
   renameById as vfsRenameById,
   subscribe as vfsSubscribe,
   isWritablePath,
+  vfs as browserVfs,
 } from "../../vfs/index.ts";
 import type { VfsEntry } from "../../vfs/entries.ts";
 import { followById } from "../../follow-by-id.ts";
@@ -367,7 +368,7 @@ export function create() {
         if (isActive) scheduleFocusSave(entry);
       },
     });
-    entry.unfollow = followById(entry.id, {
+    entry.unfollow = followById(browserVfs, entry.id, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         if (!newPath.startsWith(STICKIES_DIR + "/")) return;

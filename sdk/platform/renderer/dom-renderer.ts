@@ -85,6 +85,8 @@ import { wireIframeNav } from "../web-view-navigation.ts";
 import { EngineSurface } from "../engine-surface.ts";
 import { AssistantCharacterSurface } from "./assistant-character.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
+import type { CanvasKitLoader } from "./canvas-presentation.ts";
+import { validateCanvasSceneState } from "./canvas-surface-contract.ts";
 import { CameraSource } from "../camera-source.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "../terminal-surface.ts";
 import { DomSheetSurface } from "../sheet-surface.ts";
@@ -666,6 +668,7 @@ class DomTree {
     readonly keyboardDelivery: RendererInputConfig["keyboardDelivery"],
     readonly styleElement: HTMLStyleElement,
     readonly inputBoundary?: EventRouteRoot,
+    readonly loadCanvasKit?: CanvasKitLoader,
   ) {
     this.resizeObserver = new ResizeObserver((entries) => {
       if (this.stopped) return;
@@ -688,7 +691,7 @@ class DomTree {
   whenReady(id: WidgetId): Promise<void> {
     const attachment = this.attachments.get(id);
     if (!attachment) return Promise.reject(new Error(`widget ${id} is not realized`));
-    return Promise.resolve();
+    return attachment.canvasSurface?.whenReady() ?? Promise.resolve();
   }
 }
 
@@ -2421,7 +2424,11 @@ function selectLeadingText(element: HTMLElement): void {
   selection.addRange(range);
 }
 
-function applyContent(attachment: Attachment, changes: Partial<ContentState>): void {
+function applyContent(
+  attachment: Attachment,
+  changes: Partial<ContentState>,
+  loadCanvasKit?: CanvasKitLoader,
+): void {
   const { element, kind } = attachment;
   if ("windowPaper" in changes && kind === "application-window")
     attachment.windowFrame?.applyPaperAppearance(changes.windowPaper);
@@ -2575,11 +2582,22 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   // canvas.width to CSS pixels and clears the bitmap — Disk Usage's sunburst
   // vanished on retina because resize coalesces both keys into one patch.
   if ("canvasSurface" in changes && changes.canvasSurface && element instanceof HTMLCanvasElement) {
-    attachment.canvasSurface ??= new DomCanvasSurface(element, changes.canvasSurface);
+    attachment.canvasSurface ??= new DomCanvasSurface(
+      element,
+      changes.canvasSurface,
+      undefined,
+      undefined,
+      undefined,
+      loadCanvasKit,
+    );
     attachment.canvasSurface.update(changes.canvasSurface);
   }
-  if ("canvasScene" in changes && element instanceof HTMLCanvasElement)
+  if ("canvasScene" in changes && element instanceof HTMLCanvasElement) {
+    const profile = attachment.canvasSurface?.profile;
+    if (!profile) throw new Error("retained canvas scene requires an initial surface profile");
+    validateCanvasSceneState(profile, changes.canvasScene);
     drawCanvas(element, changes.canvasScene);
+  }
   if ("codeEditor" in changes && changes.codeEditor && attachment.codeEditor) {
     attachment.codeEditor.update(changes.codeEditor);
   }
@@ -2861,7 +2879,7 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
     );
   else applySnapshotLayout();
   applyPaint(attachment.windowContent ?? attachment.element, snapshot.state.paint);
-  applyContent(attachment, snapshot.state.content);
+  applyContent(attachment, snapshot.state.content, tree.loadCanvasKit);
   if (attachment.kind === "checkbox" || attachment.kind === "radio") {
     const { checked: _checked, ...ordinary } = snapshot.state.semantics;
     applySemantics(nativeControl(attachment), ordinary);
@@ -3327,6 +3345,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   if (snapshot.kind === "canvas" && attachment.element instanceof HTMLCanvasElement) {
     const state = snapshot.state.content.canvasSurface;
     if (!state) throw new Error("retained canvas requires initial surface state");
+    validateCanvasSceneState(state.profile, snapshot.state.content.canvasScene);
     const surface = new DomCanvasSurface(
       attachment.element,
       state,
@@ -3335,6 +3354,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       },
       () => tree.events({ type: "canvas-worker-frame", id: attachment.id }),
       (frameId) => applicationWindowElement(frameId as WidgetId),
+      tree.loadCanvasKit,
     );
     attachment.canvasSurface = surface;
     attachment.capabilityDisposers.push(() => surface.dispose());
@@ -5071,6 +5091,7 @@ export class DomWidgetRenderer
     private readonly inputBoundary?: EventRouteRoot,
     keyboardDelivery: RendererInputConfig["keyboardDelivery"] = "direct",
     private readonly preferences?: Pick<UiEnvironmentServices["preferences"], "read" | "subscribe">,
+    private readonly loadCanvasKit?: CanvasKitLoader,
   ) {
     this.inputConfig = {
       keyboardDelivery,
@@ -5121,6 +5142,7 @@ export class DomWidgetRenderer
         this.inputConfig.keyboardDelivery,
         styleElement,
         this.inputBoundary,
+        this.loadCanvasKit,
       );
       tree.reducedMotion = this.preferences?.read().reducedMotion ?? false;
       const rootAttachment = realize(tree, admittedRoot);
@@ -5697,7 +5719,7 @@ export class DomWidgetRenderer
           applyPaint(current.windowContent ?? current.element, patch.changes);
           break;
         case "content":
-          applyContent(current, patch.changes);
+          applyContent(current, patch.changes, tree.loadCanvasKit);
           if (current.kind === "surface" && "surface" in patch.changes) {
             applySurfaceStyles(current);
           }
@@ -5918,21 +5940,8 @@ export class DomWidgetRenderer
         if (!(element instanceof HTMLCanvasElement)) {
           throw new Error("canvas-surface command requires a canvas element");
         }
-        current.canvasSurface ??= new DomCanvasSurface(
-          element,
-          {
-            fixed: false,
-            pixelated: false,
-          },
-          (locked) =>
-            tree.events({
-              type: "canvas-pointer-lock",
-              id: current.id,
-              locked,
-            }),
-          () => tree.events({ type: "canvas-worker-frame", id: current.id }),
-          (frameId) => applicationWindowElement(frameId as WidgetId),
-        );
+        if (!current.canvasSurface)
+          throw new Error("canvas-surface command requires an initial Canvas profile");
         return current.canvasSurface.command(command.action);
       }
       case "media-player": {

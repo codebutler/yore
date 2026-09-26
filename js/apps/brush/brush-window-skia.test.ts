@@ -1,0 +1,491 @@
+import { expect, test } from "bun:test";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Box, Canvas, Window } from "../../../sdk/gui/toolkit.ts";
+import { themePalette } from "../../../sdk/platform/theme-palette.ts";
+import { CORE_FONT_ASSETS, CORE_FONT_FACES } from "../../../sdk/platform/font-assets.ts";
+import { SkiaWidgetRenderer } from "../../../sdk/platform/renderer/skia-renderer.ts";
+import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
+import { encodeBrushSurface, pickBrushColor, readBrushPixels } from "./strokes.ts";
+import { createBrushDriver, type BrushEntry } from "./brush-window.ts";
+import type { BrushViewHandle } from "./view.ts";
+import type { AppVfs } from "../../vfs/vfs-instance.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+test("the production Brush driver draws every tool on the CPU CanvasKit host", async () => {
+  const width = 640;
+  const height = 480;
+  const output = kit.MakeSurface(width, height)!;
+  const assetRoot = resolve(import.meta.dir, "../../..");
+  const faces = Object.fromEntries(
+    await Promise.all(
+      Object.values(CORE_FONT_FACES).map(async (asset) => [
+        asset.id,
+        new Uint8Array(await readFile(resolve(assetRoot, asset.path))).buffer,
+      ]),
+    ),
+  );
+  const text = new SkiaText(kit, {
+    faces,
+    stacks: Object.fromEntries(
+      Object.entries(CORE_FONT_ASSETS).map(([role, stack]) => [role, stack.map(({ id }) => id)]),
+    ),
+  });
+  const renderer = new SkiaWidgetRenderer();
+  const canvasHost = new Box().relative().w(520).h(380).scroll();
+  const win = new Window({ frame: { name: "Brush", width: 580, height: 440 } })
+    .w(580)
+    .h(440)
+    .child(canvasHost);
+  const mounted = win.mount(renderer, {
+    kit,
+    surface: output,
+    text,
+    palette: themePalette("light"),
+    scale: 1,
+    invalidate: () => {},
+    environment: {
+      metrics: {
+        viewportWidth: width,
+        viewportHeight: height,
+        containingWidth: width,
+        containingHeight: height,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  });
+  const viewState = { fg: "", coords: "", status: "" };
+  const view = {
+    root: win,
+    canvasHost,
+    setActiveTool: () => {},
+    setActiveSize: () => {},
+    setFg: (value: string) => (viewState.fg = value),
+    setBg: () => {},
+    setStatus: (value: string) => (viewState.status = value),
+    setCoords: (value: string) => (viewState.coords = value),
+    setShareStatus: () => {},
+    clearShareStatus: () => {},
+  } satisfies BrushViewHandle;
+  const entry: BrushEntry = {
+    win,
+    view,
+    driver: null,
+    id: null,
+    path: null,
+    markEdited: () => {},
+    baseSurface: null,
+    tool: "pencil",
+    size: 1,
+    fg: "#000000",
+    bg: "#ffffff",
+    drawing: false,
+    button: 0,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastY: 0,
+    draft: null,
+    history: null,
+    saveTimer: null,
+    share: null,
+    shareMod: null,
+    isPeer: true,
+    readOnly: false,
+    shareInfo: null,
+    unfollow: null,
+  };
+  let writeHandler: (id: string, record: object) => Promise<object> = async () => ({});
+  const vfs = {
+    isWritablePath: () => true,
+    readById: async () => ({ body: "" }),
+    writeById: (id: string, record: object) => writeHandler(id, record),
+  } as AppVfs;
+  let scheduledSave: (() => void) | null = null;
+  let captureFailure: { active: boolean; error: unknown } = { active: false, error: undefined };
+  const driver = createBrushDriver(
+    canvasHost,
+    entry,
+    vfs,
+    {
+      setTimeout(callback) {
+        scheduledSave = callback;
+        return 1 as unknown as ReturnType<typeof setTimeout>;
+      },
+      clearTimeout() {
+        scheduledSave = null;
+      },
+    },
+    (surface) => {
+      if (captureFailure.active) throw captureFailure.error;
+      return encodeBrushSurface(surface);
+    },
+  );
+  entry.driver = driver;
+  await driver.ready;
+  win.reveal(false);
+  win.flush();
+  const tree = renderer.tree(win.frameId());
+  const skiaCanvases = canvasHost.childNodes.filter(
+    (child): child is Canvas =>
+      child instanceof Canvas && child.state.content.canvasSurface?.profile === "skia",
+  );
+  const [base, preview] = skiaCanvases;
+  const rect = tree.visualRect(base.id);
+  const point = (x: number, y: number) => ({ x: rect.left + x, y: rect.top + y });
+  const pointer = (
+    type: "down" | "move" | "up",
+    at: readonly [number, number],
+    id: number,
+    button: number,
+    buttons: number,
+  ) =>
+    renderer.pointer(tree, {
+      type,
+      ...point(...at),
+      pointerId: id,
+      button,
+      buttons,
+    });
+  let pointerId = 1;
+  const stroke = (tool: string, from: readonly [number, number], to = from) => {
+    driver.setTool(tool);
+    const id = pointerId++;
+    pointer("down", from, id, 0, 1);
+    if (to !== from) pointer("move", to, id, 0, 1);
+    pointer("up", to, id, 0, 0);
+  };
+
+  driver.setFg("#cc2244");
+  stroke("pencil", [10, 10]);
+  driver.setSize(5);
+  stroke("brush", [20, 20], [40, 20]);
+  stroke("eraser", [10, 10]);
+  stroke("line", [50, 30], [90, 30]);
+  stroke("rect", [100, 40], [140, 80]);
+  stroke("ellipse", [150, 40], [190, 80]);
+  driver.setFg("#336699");
+  stroke("fill", [300, 200]);
+  driver.setFg("#ff00ff");
+  stroke("picker", [300, 200]);
+
+  expect(viewState.fg).toBe("#336699");
+  const pixels = readBrushPixels(entry.baseSurface!);
+  expect(pixels.data.some((value) => value !== 255)).toBe(true);
+  const encoded = await driver.snapshot();
+  expect(encoded.startsWith("data:image/png;base64,")).toBe(true);
+
+  entry.isPeer = false;
+  entry.path = "/Home/Documents/Brush.png";
+  entry.id = "brush-save-fixture";
+  // Accept all revisions created while exercising the tools above so the
+  // following saves describe only the pointer operation under test.
+  await driver.flushSave();
+
+  // Firing the injected debounce clock represents a stroke held longer than
+  // SAVE_DEBOUNCE_MS. A later mutation must create a newer serialized body,
+  // and shutdown/loss must synchronously capture that latest revision.
+  const longStrokeWrites: string[] = [];
+  const midStrokeWrite = deferred<void>();
+  writeHandler = async (_id, record) => {
+    longStrokeWrites.push((record as { body: string }).body);
+    if (longStrokeWrites.length === 1) midStrokeWrite.resolve();
+    return {};
+  };
+  driver.setTool("brush");
+  driver.setSize(5);
+  driver.setFg("#f43f5e");
+  pointer("down", [220, 100], 60, 0, 1);
+  pointer("move", [240, 100], 60, 0, 1);
+  const elapsedDebounce = scheduledSave;
+  expect(elapsedDebounce).not.toBeNull();
+  scheduledSave = null;
+  elapsedDebounce!();
+  await midStrokeWrite.promise;
+  pointer("move", [280, 100], 60, 0, 1);
+  const afterLateMove = await driver.snapshot();
+  await driver.flushSave();
+  expect(longStrokeWrites).toHaveLength(2);
+  expect(longStrokeWrites[0]).not.toBe(afterLateMove);
+  expect(longStrokeWrites[1]).toBe(afterLateMove);
+  renderer.cancelHostInput(tree, { type: "pointer", pointerId: 60 });
+  expect(entry.drawing).toBe(false);
+  await driver.flushSave();
+  expect(longStrokeWrites.at(-1)).toBe(afterLateMove);
+
+  // Mouse chords keep the first accepted pointer/button as the owner. The
+  // secondary down and release cannot move the origin or switch to bg color.
+  driver.setTool("line");
+  driver.setSize(1);
+  driver.setFg("#12ab34");
+  driver.setBg("#f0e1d2");
+  pointer("down", [310, 50], 61, 0, 1);
+  const chordOrigin = { x: entry.startX, y: entry.startY };
+  pointer("down", [400, 100], 61, 2, 3);
+  expect({ x: entry.startX, y: entry.startY, button: entry.button }).toEqual({
+    ...chordOrigin,
+    button: 0,
+  });
+  pointer("up", [400, 100], 61, 2, 1);
+  expect(entry.drawing).toBe(true);
+  pointer("move", [350, 50], 61, 0, 1);
+  pointer("up", [350, 50], 61, 0, 0);
+  expect(entry.drawing).toBe(false);
+  expect(pickBrushColor(entry.baseSurface!, chordOrigin.x, chordOrigin.y)).toBe("#12ab34");
+  driver.setBg("#ffffff");
+  await driver.flushSave();
+
+  // Losing capture discards every geometric preview without touching artwork.
+  for (const tool of ["line", "rect", "ellipse"] as const) {
+    const beforeCancel = readBrushPixels(entry.baseSurface!).data.slice();
+    driver.setTool(tool);
+    const id = pointerId++;
+    pointer("down", [40, 180], id, 0, 1);
+    pointer("move", [100, 230], id, 0, 1);
+    expect(readBrushPixels(preview.skiaSurface()).data.some((value) => value !== 0)).toBe(true);
+    renderer.cancelHostInput(tree, { type: "pointer", pointerId: id });
+    expect(entry.drawing).toBe(false);
+    expect(readBrushPixels(entry.baseSurface!).data).toEqual(beforeCancel);
+    expect(readBrushPixels(preview.skiaSurface()).data.every((value) => value === 0)).toBe(true);
+  }
+
+  const outline = canvasHost.childNodes[2]!;
+  const cornerHandle = canvasHost.childNodes.at(-1)!;
+  const exposeCornerHandle = (id: number) => {
+    win.flush();
+    const handle = tree.visualRect(cornerHandle.id);
+    const center = { x: handle.left + handle.width / 2, y: handle.top + handle.height / 2 };
+    renderer.pointer(tree, {
+      type: "move",
+      ...center,
+      pointerId: id,
+      button: 0,
+      buttons: 0,
+    });
+    win.flush();
+    return center;
+  };
+
+  // Resize loss removes only the outline. It never commits the candidate size.
+  const resizeStart = exposeCornerHandle(70);
+  renderer.pointer(tree, {
+    type: "down",
+    ...resizeStart,
+    pointerId: 70,
+    button: 0,
+    buttons: 1,
+  });
+  renderer.pointer(tree, {
+    type: "move",
+    x: resizeStart.x + 40,
+    y: resizeStart.y + 30,
+    pointerId: 70,
+    button: 0,
+    buttons: 1,
+  });
+  expect(outline.state.layout.hidden).toBe(false);
+  renderer.cancelHostInput(tree, { type: "pointer", pointerId: 70 });
+  expect(outline.state.layout.hidden).toBe(true);
+  expect(driver.canvasSize()).toEqual({ width: 480, height: 320 });
+
+  // A known host allocation rejection is a recoverable Brush operation. The
+  // driver reports it and keeps the rolled-back artwork live; unknown errors
+  // remain fatal and are covered by the direct prepCanvas case below.
+  const beforeRejectedHandleResize = readBrushPixels(entry.baseSurface!).data.slice();
+  const previewBackingForHandle = preview.backing.bind(preview);
+  preview.backing = (() => {
+    throw new Error("CanvasKit surface allocation failed");
+  }) as typeof preview.backing;
+  const rejectedResizeStart = exposeCornerHandle(71);
+  renderer.pointer(tree, {
+    type: "down",
+    ...rejectedResizeStart,
+    pointerId: 71,
+    button: 0,
+    buttons: 1,
+  });
+  renderer.pointer(tree, {
+    type: "move",
+    x: rejectedResizeStart.x + 20,
+    y: rejectedResizeStart.y + 20,
+    pointerId: 71,
+    button: 0,
+    buttons: 1,
+  });
+  expect(() =>
+    renderer.pointer(tree, {
+      type: "up",
+      x: rejectedResizeStart.x + 20,
+      y: rejectedResizeStart.y + 20,
+      pointerId: 71,
+      button: 0,
+      buttons: 0,
+    }),
+  ).not.toThrow();
+  preview.backing = previewBackingForHandle;
+  expect(viewState.status).toBe("Resize unavailable — canvas unchanged");
+  expect(driver.canvasSize()).toEqual({ width: 480, height: 320 });
+  expect(readBrushPixels(entry.baseSurface!).data).toEqual(beforeRejectedHandleResize);
+
+  const firstWrite = deferred<object>();
+  const secondWrite = deferred<object>();
+  const firstWriteEntered = deferred<void>();
+  const secondWriteEntered = deferred<void>();
+  const writes: Array<{ id: string; record: object }> = [];
+  writeHandler = (id, record) => {
+    writes.push({ id, record });
+    (writes.length === 1 ? firstWriteEntered : secondWriteEntered).resolve();
+    return writes.length === 1 ? firstWrite.promise : secondWrite.promise;
+  };
+  driver.scheduleSave();
+  const firstSave = driver.flushSave();
+  await firstWriteEntered.promise;
+  expect(writes).toHaveLength(1);
+  driver.scheduleSave();
+  const secondSave = driver.flushSave();
+  expect(writes).toHaveLength(1);
+  const firstFailure = new Error("first serialized save failed");
+  firstWrite.reject(firstFailure);
+  await expect(firstSave).rejects.toBe(firstFailure);
+  await secondWriteEntered.promise;
+  expect(writes).toHaveLength(2);
+  secondWrite.resolve({});
+  await secondSave;
+
+  const timerFailure = new Error("debounced save failed");
+  const timerWriteEntered = deferred<void>();
+  writeHandler = async () => {
+    timerWriteEntered.resolve();
+    throw timerFailure;
+  };
+  driver.scheduleSave();
+  const fireScheduledSave = scheduledSave;
+  expect(fireScheduledSave).not.toBeNull();
+  fireScheduledSave!();
+  await timerWriteEntered.promise;
+  await expect(driver.flushSave()).rejects.toBe(timerFailure);
+  writeHandler = async () => ({});
+  driver.scheduleSave();
+  await driver.flushSave();
+
+  const blockedWrite = deferred<object>();
+  const blockedWriteEntered = deferred<void>();
+  const olderWriteFailure = new Error("older accepted write failed");
+  writeHandler = () => {
+    blockedWriteEntered.resolve();
+    return blockedWrite.promise;
+  };
+  driver.scheduleSave();
+  const olderFlush = driver.flushSave();
+  await blockedWriteEntered.promise;
+  captureFailure = { active: true, error: undefined };
+  driver.scheduleSave();
+  const newerFlush = driver.flushSave();
+  // Brush onQuit awaits this same operation. A concurrent lifecycle waiter
+  // must retain the blocked accepted write just as the initiating flush does.
+  const quitFlush = driver.flushSave();
+  let newerSettled = false;
+  let quitSettled = false;
+  void newerFlush.then(
+    () => {
+      newerSettled = true;
+    },
+    () => {
+      newerSettled = true;
+    },
+  );
+  void quitFlush.then(
+    () => {
+      quitSettled = true;
+    },
+    () => {
+      quitSettled = true;
+    },
+  );
+  await Promise.resolve();
+  expect(newerSettled).toBe(false);
+  expect(quitSettled).toBe(false);
+  blockedWrite.reject(olderWriteFailure);
+  await expect(olderFlush).rejects.toBe(olderWriteFailure);
+  let newerFailure: unknown = Symbol("no failure");
+  try {
+    await newerFlush;
+  } catch (error) {
+    newerFailure = error;
+  }
+  expect(newerFailure).toBeUndefined();
+  let quitFailure: unknown = Symbol("no failure");
+  try {
+    await quitFlush;
+  } catch (error) {
+    quitFailure = error;
+  }
+  expect(quitFailure).toBeUndefined();
+  expect(newerSettled).toBe(true);
+  expect(quitSettled).toBe(true);
+  captureFailure = { active: false, error: undefined };
+  writeHandler = async () => ({});
+  driver.scheduleSave();
+  await driver.flushSave();
+
+  const beforeFailedResize = readBrushPixels(entry.baseSurface!);
+  const baseBeforeFailedResize = entry.baseSurface!;
+  const previewBacking = preview.backing.bind(preview);
+  preview.backing = (() => {
+    throw new Error("preview allocation failed");
+  }) as typeof preview.backing;
+  await expect(driver.prepCanvas()).rejects.toThrow("preview allocation failed");
+  preview.backing = previewBacking;
+  expect(baseBeforeFailedResize.current()).toBe(false);
+  expect(entry.baseSurface!.surface).not.toBe(baseBeforeFailedResize.surface);
+  expect(entry.baseSurface.current()).toBe(true);
+  expect(driver.canvasSize()).toEqual({ width: 480, height: 320 });
+  expect(readBrushPixels(entry.baseSurface).data).toEqual(beforeFailedResize.data);
+
+  driver.clearAll();
+  expect(readBrushPixels(entry.baseSurface!).data.every((value) => value === 255)).toBe(true);
+  expect(
+    driver.onKey({
+      kind: "down",
+      key: "z",
+      code: "KeyZ",
+      keyCode: 90,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: true,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault: () => {},
+      consume: () => {},
+    }),
+  ).toBe(true);
+  expect(readBrushPixels(entry.baseSurface!).data.some((value) => value !== 255)).toBe(true);
+
+  if (entry.saveTimer) clearTimeout(entry.saveTimer);
+  mounted.dispose();
+  expect(entry.baseSurface?.current()).toBe(false);
+  text.dispose();
+  output.dispose();
+});

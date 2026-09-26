@@ -8,9 +8,14 @@ import { shellViewport } from "../viewport.ts";
 import type { UiEnvironment } from "../ui-environment.ts";
 import { installDomWindowEffects } from "./dom-window-effects.ts";
 import { BrowserKeyboardComposition } from "./browser-keyboard-composition.ts";
+import { createBrowserCanvasKitLoader, type CanvasKitLoader } from "./canvas-presentation.ts";
 
 /** Browser startup only. Viewport compatibility goes away as shell callers migrate. */
-export function bootstrapDomUi(): { environment: UiEnvironment; dispose(): void } {
+export function bootstrapDomUi(): {
+  environment: UiEnvironment;
+  loadCanvasKit: CanvasKitLoader;
+  dispose(): void;
+} {
   adoptDesktopRendererStyles();
   adoptTaskbarRendererStyles();
   adoptStartMenuRendererStyles();
@@ -38,6 +43,7 @@ export function bootstrapDomUi(): { environment: UiEnvironment; dispose(): void 
     throw new AggregateError(failures, "DOM UI bootstrap construction failed");
   }
   const keyboardOwner = keyboard;
+  const loadCanvasKit = createBrowserCanvasKitLoader(document);
   const restoreViewport = shellViewport.install({
     read: () => environment.services.geometry.read(),
     subscribe: (listener) => environment.services.geometry.subscribe(listener),
@@ -45,6 +51,7 @@ export function bootstrapDomUi(): { environment: UiEnvironment; dispose(): void 
   });
   return {
     environment,
+    loadCanvasKit,
     dispose() {
       const failures: unknown[] = [];
       try {

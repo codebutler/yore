@@ -35,7 +35,14 @@ struct BgraSessionFixture {
 
 struct BgraSurfaceSessionOptions {
   std::string childEvidence;
+  /** Bounded time to reach the first installed frame. Automated fixtures use
+   * the same value as their whole-session deadline. */
   uint64_t deadlineMilliseconds = 8000;
+  /** Manual desktop mode has no interactive deadline. A native stop request
+   * enters the existing retire/shutdown protocol and receives this separate
+   * bounded drain. */
+  bool interactiveUntilStop = false;
+  uint64_t shutdownDeadlineMilliseconds = 5000;
   uint64_t childTerminalHoldMilliseconds = 0;
   std::shared_ptr<PatternPresentationBridge> presentation;
   PresentationOwnership presentationOwnership =

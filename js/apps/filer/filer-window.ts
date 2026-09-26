@@ -22,6 +22,7 @@ import {
   subscribe as vfsSubscribe,
   stat as vfsStat,
   moveToTrash as vfsMoveToTrash,
+  vfs as browserVfs,
 } from "../../vfs/index.ts";
 import { showWindowGroup, minimizeAllWindows } from "../../window-actions.ts";
 import { openEntry as openFileEntry } from "../../file-opener.ts";
@@ -108,7 +109,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
   let unfollow: (() => void) | null = null;
   function bindFollow(id: string): void {
     unfollow?.();
-    unfollow = followById(id, {
+    unfollow = followById(browserVfs, id, {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         if (!win) return;

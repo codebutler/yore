@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { filesToRerun, parseWorkerCrashes } from "./test-crash-report.mjs";
+import {
+  classifyFailures,
+  filesOf,
+  filesToRerun,
+  parseTestFailures,
+  parseWorkerCrashes,
+} from "./test-crash-report.mjs";
 
 // Trimmed from CI run 36126670078 (Bun 1.4.2, the FinalizationRegistry crash).
 const CRASHED = `
@@ -50,12 +56,12 @@ describe("parseWorkerCrashes", () => {
     ]);
   });
 
-  test("a crash alone is not a failing test; a failing-test line or an error count is", () => {
-    expect(parseWorkerCrashes(CRASHED).ranFailures).toBe(false);
-    expect(parseWorkerCrashes(`${CRASHED}\n(fail) Tree > selects [1.00ms]\n`).ranFailures).toBe(
-      true,
-    );
-    expect(parseWorkerCrashes(" 12 pass\n 0 fail\n 1 error\n").ranFailures).toBe(true);
+  test("a crash alone is not a failing test", () => {
+    const r = parseTestFailures(CRASHED);
+    expect(r.failures).toEqual([]);
+    // The aborted files inflate Bun's count; with a crash it is not checked.
+    expect(r.failCount).toBe(303);
+    expect(classifyFailures(r, { crashed: true }).hard).toEqual([]);
   });
 
   test("sees through ANSI colour", () => {
@@ -64,9 +70,12 @@ describe("parseWorkerCrashes", () => {
   });
 
   test("a clean run has nothing to rerun", () => {
-    const r = parseWorkerCrashes(" 12 pass\n 0 fail\nRan 12 tests across 3 files. [1.00s]\n");
-    expect(filesToRerun(r)).toEqual([]);
-    expect(r.ranFailures).toBe(false);
+    const out = " 12 pass\n 0 fail\nRan 12 tests across 3 files. [1.00s]\n";
+    expect(filesToRerun(parseWorkerCrashes(out))).toEqual([]);
+    expect(classifyFailures(parseTestFailures(out), { crashed: false })).toEqual({
+      timedOut: [],
+      hard: [],
+    });
   });
 });
 
@@ -77,6 +86,173 @@ test("filesToRerun: the crashed file first, then the aborted, each once", () => 
       aborted: ["a.test.ts", "b.test.ts", "c.test.ts"],
     }),
   ).toEqual(["b.test.ts", "a.test.ts", "c.test.ts"]);
+});
+
+// Trimmed from CI job 108301226432 (#1180's first attempt, Bun 1.4.2): two
+// tests killed by their 5 s timeout on a loaded lima runner, and the file
+// header repeated for one file, as --parallel prints it.
+const TIMED_OUT = `
+##[group]apps/wrench/semantic.test.ts:
+(pass) every sample > drag-and-drop.wrench: tokens are ordered identifiers; hints name real parameters [120.00ms]
+
+##[endgroup]
+
+##[group]apps/wrench/samples.test.ts:
+(fail) Minesweeper > the level buttons share levelClick: a bigger board adds squares, a smaller removes them [10545.22ms]
+  ^ this test timed out after 5000ms.
+(pass) Drag and Drop > fruit moves between the lists by its data; DragOver accepts; the note moves; files list [380.22ms]
+
+##[endgroup]
+
+##[group]sdk/wren/gen/gen.test.ts:
+(fail) generation never guesses > a tagged fixture module generates [7815.38ms]
+  ^ this test timed out after 5000ms.
+
+##[endgroup]
+
+##[group]apps/wrench/semantic.test.ts:
+(pass) every sample > tic-tac-toe.wrench: tokens are ordered identifiers; hints name real parameters [235.05ms]
+
+##[endgroup]
+
+2 tests failed:
+(fail) Minesweeper > the level buttons share levelClick: a bigger board adds squares, a smaller removes them [10545.22ms]
+  ^ this test timed out after 5000ms.
+(fail) generation never guesses > a tagged fixture module generates [7815.38ms]
+  ^ this test timed out after 5000ms.
+
+ 5950 pass
+ 2 fail
+ 84504 expect() calls
+Ran 5952 tests across 653 files. [147.62s]
+`;
+
+// Trimmed from CI job 108303405109 (#1182's first attempt): slow (9 s), but an
+// assertion failed; the error comes BEFORE the (fail) line and nothing after.
+const ASSERTION = `
+##[group]sdk/wren/watchdog.test.ts:
+(pass) watchdog on a worker VM > a finite loop under the budget, and a sleeping loop, are never reported [5063.28ms]
+347 |         expect(reported).toBe(false);
+                               ^
+error: expect(received).toBe(expected)
+
+Expected: false
+Received: true
+
+      at <anonymous> (/home/runner/actions-runner/_work/pc/pc/sdk/wren/watchdog.test.ts:347:26)
+
+##[error]Expected: false
+Received: true
+
+      at <anonymous> (/home/runner/actions-runner/_work/pc/pc/sdk/wren/watchdog.test.ts:347:26)
+(fail) watchdog on a worker VM > a program stopped at a breakpoint longer than the budget is not reported [9171.59ms]
+
+##[endgroup]
+
+1 tests failed:
+(fail) watchdog on a worker VM > a program stopped at a breakpoint longer than the budget is not reported [9171.59ms]
+
+ 5916 pass
+ 1 fail
+ 84379 expect() calls
+Ran 5917 tests across 651 files. [51.23s]
+`;
+
+const MINESWEEPER =
+  "Minesweeper > the level buttons share levelClick: a bigger board adds squares, a smaller removes them";
+
+describe("parseTestFailures + classifyFailures", () => {
+  test("a test killed by its timeout is retryable, in the file it ran in", () => {
+    const r = parseTestFailures(TIMED_OUT);
+    expect(r.failures).toEqual([
+      {
+        file: "apps/wrench/samples.test.ts",
+        title: MINESWEEPER,
+        ms: 10545.22,
+        timeoutMs: 5000,
+        timedOut: true,
+      },
+      {
+        file: "sdk/wren/gen/gen.test.ts",
+        title: "generation never guesses > a tagged fixture module generates",
+        ms: 7815.38,
+        timeoutMs: 5000,
+        timedOut: true,
+      },
+    ]);
+    expect(r.failCount).toBe(2);
+    const c = classifyFailures(r, { crashed: false });
+    expect(c.hard).toEqual([]);
+    expect(filesOf(c.timedOut)).toEqual([
+      "apps/wrench/samples.test.ts",
+      "sdk/wren/gen/gen.test.ts",
+    ]);
+  });
+
+  test("a slow assertion failure is not a timeout, and is never retried", () => {
+    const r = parseTestFailures(ASSERTION);
+    expect(r.failures).toHaveLength(1);
+    expect(r.failures[0]).toMatchObject({ file: "sdk/wren/watchdog.test.ts", timedOut: false });
+    expect(classifyFailures(r, { crashed: false })).toEqual({
+      timedOut: [],
+      hard: [
+        "sdk/wren/watchdog.test.ts: watchdog on a worker VM > a program stopped at a breakpoint longer than the budget is not reported",
+      ],
+    });
+  });
+
+  test("one assertion failure among timeouts fails the whole run", () => {
+    const mixed = TIMED_OUT.replace(" 2 fail\n", " 3 fail\n").replace(
+      "2 tests failed:",
+      ASSERTION.slice(0, ASSERTION.indexOf("1 tests failed:")) + "3 tests failed:",
+    );
+    const c = classifyFailures(parseTestFailures(mixed), { crashed: false });
+    expect(c.timedOut).toHaveLength(2);
+    expect(c.hard).toHaveLength(1);
+    expect(c.hard[0]).toStartWith("sdk/wren/watchdog.test.ts: ");
+  });
+
+  test("a beforeEach/afterEach hook that timed out counts as a timeout", () => {
+    const r = parseTestFailures(
+      "a.test.ts:\n(fail) x > y [5001.00ms]\n  ^ a beforeEach/afterEach hook timed out for this test.\n\n 0 pass\n 1 fail\n",
+    );
+    expect(r.failures).toEqual([
+      { file: "a.test.ts", title: "x > y", ms: 5001, timeoutMs: null, timedOut: true },
+    ]);
+  });
+
+  test("sees the timeout marker through ANSI colour, outside GitHub Actions", () => {
+    const r = parseTestFailures(
+      "\x1b[0ma.test.ts:\x1b[0m\n\x1b[31m(fail)\x1b[0m slow \x1b[2m[5003.10ms]\x1b[0m\n" +
+        "  \x1b[2m^ this test timed out after 5000ms.\x1b[0m\n 0 pass\n 1 fail\n",
+    );
+    expect(r.failures).toEqual([
+      { file: "a.test.ts", title: "slow", ms: 5003.1, timeoutMs: 5000, timedOut: true },
+    ]);
+  });
+
+  test("a failure Bun counted but this parser did not read fails the run", () => {
+    // The (fail) line only in the summary: no file section printed it.
+    const r = parseTestFailures("1 tests failed:\n(fail) lost [1.00ms]\n\n 0 pass\n 1 fail\n");
+    expect(r.failures).toEqual([]);
+    expect(classifyFailures(r, { crashed: false }).hard).toEqual([
+      "Bun counted 1 failing test(s) but 0 were read from its output",
+    ]);
+  });
+
+  test("an error outside any test fails the run", () => {
+    const c = classifyFailures(parseTestFailures(" 12 pass\n 0 fail\n 1 error\n"), {
+      crashed: false,
+    });
+    expect(c.hard).toEqual(["1 error(s) outside any test"]);
+  });
+
+  test("a test that prints counts of its own is not read as Bun's", () => {
+    const r = parseTestFailures(
+      "a.test.ts:\n 3 errors\n 2 fail\n(pass) ok [1.00ms]\n 1 pass\n 0 fail\n",
+    );
+    expect(r).toEqual({ failures: [], failCount: 0, errorCount: 0 });
+  });
 });
 
 // Bun reports each test as `(pass) <title>` / `(fail) <title>`, and a crashed

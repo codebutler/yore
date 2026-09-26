@@ -601,7 +601,14 @@ async function handleBackfillReq(state: RoomState, payload: unknown, peerId: str
       ts: m.ts,
       fromPubkey: m.fromPubkey,
       screenName: m.screenName || "",
-      body: { text: m.body.text || "", action: m.body.action, style: m.body.style },
+      // A stored line may hold a token in `color` (a build between the Color
+      // value and the hex fallback sent one); the backfill goes to peers that
+      // may paint `color` with a hex-only parser, so it leaves as a send does.
+      body: {
+        text: m.body.text || "",
+        action: m.body.action,
+        style: outgoingMessageStyle(m.body.style),
+      },
     })),
     roomMeta: state.meta.founderPubkey
       ? {

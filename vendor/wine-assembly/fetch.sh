@@ -16,7 +16,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 FORK_URL="${WINE_ASSEMBLY_FORK_URL:-https://github.com/codebutler/wine-assembly}"
-FORK_REF="565a119651cf9406f15426437bbf208b8040c655"
+FORK_REF="4f9ce6fadc79d150289a6549446b7286840a77b4"
 
 # The classic scripts the worker importScripts, in load order
 # (js/apps/wine/wine-common.ts RUNTIME_SCRIPTS mirrors this list), plus
@@ -51,8 +51,8 @@ SRC="$TMP/fork"
 echo "Building the engine (tools/build-compile-wat.js)…"
 ( cd "$SRC" && node tools/build-compile-wat.js --out="$TMP/wine-assembly.wasm" >/dev/null )
 
-rm -rf lib src build fonts
-mkdir -p lib build src fonts/subset fonts/liberation fonts/comic-relief
+rm -rf lib src build fonts icons
+mkdir -p lib build src fonts/subset fonts/liberation fonts/comic-relief icons/system
 cp "$SRC/host.js" host.js
 cp "$SRC/LICENSE" LICENSE
 for f in "${LIB_FILES[@]}"; do cp "$SRC/lib/$f" "lib/$f"; done
@@ -61,5 +61,7 @@ cp "$TMP/wine-assembly.compat.wasm" build/wine-assembly.compat.wasm
 cp "$SRC/src/api_table.json" src/api_table.json
 for f in "${FONT_FILES[@]}"; do cp "$SRC/fonts/$f" "fonts/$f"; done
 cp "$SRC"/fonts/subset/* fonts/subset/
+# Stock icons (LoadIcon(NULL, IDI_*)) init() mounts, with their provenance.
+cp "$SRC"/icons/system/*.ico "$SRC"/icons/system/UPSTREAM.md icons/system/
 
 echo "Vendored fork $FORK_REF ($(git -C "$SRC" log -1 --format='%ci %s' | cut -c1-80))."

@@ -40,7 +40,9 @@ export function wineCursorDebug(): boolean {
 // localStorage["yore.wine.userTrace"] = "1" (or a category mask) → narrate a
 // press from the renderer's routing decision ([wine-input] lines: which
 // window, which branch, which hit code) through USER inside the engine
-// ([user-trace] lines: non-client presses and system commands = 1, menus = 2).
+// ([user-trace] lines: non-client presses, system commands and icons set = 1,
+// menus = 2, every window-icon lookup = 4, a canary on the class-slot table
+// past the paint scratch ring = 8).
 // For "I clicked it and nothing happened": the two halves meet where the
 // renderer hands the press to WAT.
 export function wineUserTrace(): number {

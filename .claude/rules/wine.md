@@ -18,6 +18,12 @@ else in this area, and both were learned the expensive way (PR #802):
   `fetch.sh` used to curl). Don't "report it upstream" — fix it in the fork.
 - **Push generic fixes directly to the fork's `main`. Do NOT open PRs on the
   fork.** Commit, verify (below), push.
+- **Nothing in the fork may mention pc or Yore** — not code, comments, tests,
+  docs, commit messages or file names. The fork's work is meant to go back to
+  upstream wine-assembly, so it must read as a standalone emulator. Say "a
+  host" or "an embedder" where pc is the one meant. Before every push to the
+  fork, grep the diff and the new commit messages:
+  `git log --format=%B <old>..HEAD; git diff <old> | grep -i -E "\byore|\bpc's|\bin pc\b|codebutler/pc"`.
 - **The fork is where emulator fixes belong — never a pc-local Wine patch
   stack.** The fork owns the whole `ws2_32` surface and carries connections
   as vln/1 frames on a virtual LAN wire; its optional uplink

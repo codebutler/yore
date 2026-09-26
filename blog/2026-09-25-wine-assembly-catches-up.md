@@ -786,19 +786,52 @@ without the fix.
 
 ![mIRC on main after its About box and a double-click on Status's caption: regular-weight captions, no frame icon, the Wine glyph on the task button, nothing maximized. Below, now: bold captions, Status maximized into the frame, and mIRC's own logo in the caption and on the button](assets/wine-assembly-catches-up/mirc-caption-bold-maximize.png)
 
+## Stock icons, and the dialogs that shouldn't wear one
+
+Next on the list: `LoadIcon(NULL, IDI_APPLICATION)` returned a handle with
+nothing behind it. A window without an icon of its own drew none, its taskbar
+button kept the generic Wine glyph, and MessageBox ignored its `MB_ICON*` bits
+completely. The pixels now come from Wine's own stock icons (`oic_*.ico` from
+`dlls/user32/resources/`, LGPL like the rest of Wine), shipped in the fork
+under `icons/system/` with a provenance table. Every host mounts them at
+`C:\WINDOWS\SYSTEM\OIC_*.ICO`, and the engine decodes one the first time it is
+drawn. Each file carries 4-, 8- and 32-bit images at several sizes. The engine
+picks the 16 or 32px image at 8 bits per pixel or fewer, which is what a Win98
+display of the time would have picked. The test compared the decode against
+PIL's reading of the same file and found an exact match. The only surprise was
+mine: I expected a navy title bar, and Wine's 8-bit application icon draws it
+steel blue.
+
+MessageBox then needed only an SS_ICON static. The WAT static already paints
+any HICON it is given with `STM_SETICON`, so the box creates one at id 20 (the
+id USER's own MessageBox template uses), moves the message right of it, and
+grows by the same amount.
+
+The browser check caught what the unit tests hadn't. The default icon applies
+to any window without one, *unless* it has a modal dialog frame, and my check
+for that was "WS_EX_DLGMODALFRAME, or DS_MODALFRAME on a window with a dialog
+procedure". Notepad's Find dialog passed neither test and came up wearing the
+application icon, which Windows 98 never shows there. The engine builds its
+system dialogs (MessageBox, Open/Save, Font, Color, Find, Print and the rest)
+itself, thirteen of them, all with style `0x90C80000`, which has no
+DS_MODALFRAME. The Windows templates for every one of them do have it. They
+now carry the bit, and a top-level window of the built-in dialog procedure
+that has it counts as a modal frame. Before this, a missing icon and a missing
+style bit looked the same on screen. Once a default icon existed, the style bit
+started to matter.
+
+![Notepad's "Cannot find" box on main, with no icon and the message against the left edge. Below, now: Wine's information icon with the message beside it, and no icon in either dialog's caption](assets/wine-assembly-catches-up/notepad-messagebox-icon.png)
+
 ## What's left
 
 Honest gaps, written into `SOURCE.md`. Notepad's edit loses its initial focus
 during startup (upstream too), so its caret appears only after a click.
-Captions draw in regular weight where Win98's are bold. PuTTY's "Basic
-options" header static and the tree's dotted lines are missing. UDP doesn't
-leave the virtual LAN. Created fonts ignore `lfUnderline`.
-`TrackPopupMenu(TPM_RETURNCMD)` still returns no selection, because there is
-no nested menu loop. Stock icons (`LoadIcon(NULL, IDI_*)`) carry no pixels,
-so a window with no icon of its own shows none and MessageBox draws no icon at
-all. Strike-out is not drawn. HWND lookups still scan the window table (up to the
-high-water mark), and a thread's HWND range is a lifetime budget, because
-handles are never reused.
+PuTTY's "Basic options" header static and the tree's dotted lines are missing.
+UDP doesn't leave the virtual LAN. `TrackPopupMenu(TPM_RETURNCMD)` still
+returns no selection, because there is no nested menu loop. Strike-out is not
+drawn. MessageBox plays no sound, and `MB_USERICON` is not drawn. HWND lookups
+still scan the window table (up to the high-water mark), and a thread's HWND
+range is a lifetime budget, because handles are never reused.
 
 ## Lessons
 
@@ -874,6 +907,10 @@ handles are never reused.
 - **A gate that blocks the easy route usually knows the right one.** The
   layering rule refused a data URL in app code. The closed pixels value it
   forced is also the only form a DOM-free renderer can draw.
+- **A default changes what a missing bit means.** Thirteen dialogs lacked
+  DS_MODALFRAME for years and it showed nowhere, until a default icon made
+  "no modal frame" mean "wear the application icon". Look at a real screen
+  after adding a fallback, not only at the unit test that asked for it.
 - **Choose seams the upstream design already has.** Rebuilding the old
   socket-import bridge on the new code would have fought the virtual LAN.
   One optional hook in it gave pc real internet access with less code than

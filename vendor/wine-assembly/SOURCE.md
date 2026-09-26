@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `565a119651cf9406f15426437bbf208b8040c655` (2026-09-26).
+- **Vendored snapshot:** fork commit `4f9ce6fadc79d150289a6549446b7286840a77b4` (2026-09-26).
 - **Upstream base:** the fork's `main` merges upstream at `00a89bcf`
   (2026-09-21, "feat(vlan): the page address is the room's invite link").
 
@@ -30,6 +30,7 @@ artifacts it writes.
 | `lib/region-map.generated.js` | guest memory layout; must come from the same commit as the wasm (host.js refuses a mismatched layout hash) |
 | `src/api_table.json` | ordinal → API resolution, fetched by `init()` |
 | `fonts/` | the Win98-metric bitmap fonts `init()` mounts, and the open scalable substitutes it maps TrueType faces onto, with their licenses |
+| `icons/system/` | Wine's stock icons (`IDI_*`), which `init()` mounts at `C:\WINDOWS\SYSTEM\OIC_*.ICO`, with their provenance (`UPSTREAM.md`, LGPL-2.1) |
 
 Not vendored, on purpose: the page chrome (browser shell, touch/phone UI,
 media import, LAN lobby), the D3D/GL renderers, guest threads, the recorder,
@@ -245,6 +246,14 @@ and each verified with the fork's runner:
   probe beside it handed a WASM address to a function that writes through
   guest addresses, so its `MSG` landed somewhere else entirely. The probes
   pass no buffer now, and the pump has a 28-byte `MSG` of its own.
+- Stock icons have pixels: `LoadIcon(NULL, IDI_*)` / `LoadImage(NULL,
+  OIC_*)` draw Wine's own icons (`icons/system/`), decoded at 16 or 32px and
+  8 bits per pixel or fewer. A window without an icon wears
+  `IDI_APPLICATION` in its caption and on its taskbar button, unless it is a
+  modal dialog frame; the system's own dialogs (MessageBox, the common
+  dialogs) now carry the DS_MODALFRAME their Windows templates have.
+- MessageBox draws its `MB_ICON*` icon in an SS_ICON static (id 20), with
+  the message moved right of it.
 - A USER trace: `set_user_trace(mask)` narrates non-client presses and
   system commands (1) and menus (2) through the `user_trace` host import. In
   pc, `localStorage["yore.wine.userTrace"]="1"` turns it on together with the
@@ -263,9 +272,10 @@ and each verified with the fork's runner:
 - `lfStrikeOut` is carried but not drawn (no capture places the line yet).
 - `TrackPopupMenu(TPM_RETURNCMD)` returns no selection: there is no nested
   menu loop.
-- Stock icons (`LoadIcon(NULL, IDI_*)`) carry no pixels: a window with no
-  icon of its own shows none (in its caption or on its taskbar button, which
-  keeps the Wine glyph), and MessageBox draws no icon at all.
+- A MessageBox opened from a modeless dialog (Notepad's "Cannot find" over
+  Find) draws its caption inactive, though it has the focus.
+- MessageBox plays no sound for its icon (`MessageBeep`), and
+  `MB_USERICON` (MessageBoxIndirect's own icon) is not drawn.
 - Every HWND lookup still scans the window table, up to the high-water mark;
   Windows encodes the slot in the handle. Doing the same means handing out
   HWNDs from the table rather than from per-thread ranges, which the JS host

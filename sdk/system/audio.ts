@@ -30,7 +30,19 @@
  */
 
 import { readLocalStorage } from "../platform/storage.ts";
-import { playSystemTone } from "../platform/audio.ts";
+import {
+  audioNow,
+  createPcmPlayer,
+  ensureAudio,
+  playEncodedSound,
+  playSystemTone,
+  readFrequencyData,
+  readWaveData,
+  type SoundPlayback,
+} from "../platform/audio.ts";
+import { FluidSynthBackend } from "../platform/vendors/fluid-synth.ts";
+import { parseMidi } from "../platform/vendors/midi-parser.ts";
+import { firstNoteSec, startPlaybackLoop, unwrapRiffMidi } from "./midi.ts";
 import { mutedNow, storeMuted, storeVolume, volumeNow } from "./audio/internal/volume.ts";
 
 /**
@@ -123,6 +135,424 @@ export function beep({
   decay?: number;
 } = {}): void {
   playSystemTone({ frequency: freq, duration, volume, waveform: type, decay });
+}
+
+/**
+ * The audio clock, in seconds: the time `tone`'s `at` and `play`'s `at` are given in.
+ *
+ * It runs smoothly and exactly, however busy the program is, so a rhythm
+ * scheduled a little ahead on it keeps time where a timer would drift. 0
+ * before any sound has played.
+ *
+ * @example
+ * ```wren
+ * import "system/audio" for Audio
+ * var t = Audio.now()
+ * Audio.tone({"freq": 440, "at": t + 0.1})
+ * Audio.tone({"freq": 660, "at": t + 0.2})
+ * System.print(Audio.now() >= 0) //> true
+ * ```
+ */
+export function now(): number {
+  ensureAudio();
+  return audioNow();
+}
+
+/** How a tone sounds, and when. */
+export interface ToneOptions {
+  /** Its pitch in Hz (for noise, the high-pass cutoff), 440 when none. */
+  readonly freq?: number;
+  /** Glide (exponentially) to this pitch over the tone's length. */
+  readonly endFreq?: number;
+  /** Seconds it lasts at full volume (0.2 when none); `decay` replaces it. */
+  readonly duration?: number;
+  /** How loud, from 0 to 1 before the master volume (0.3 when none). */
+  readonly volume?: number;
+  /** The waveform; "noise" is white noise, for drums and wind. */
+  readonly type?: "sine" | "square" | "sawtooth" | "triangle" | "noise";
+  /** Seconds of smooth fade after a brief attack: a pluck or a drum hit. */
+  readonly decay?: number;
+  /** When it starts, on the `now()` clock (right away when none or past). */
+  readonly at?: number;
+}
+
+/**
+ * Plays one synthesized note on the desktop's sound, now or at a time on the `now()` clock.
+ *
+ * A step sequencer schedules each step a little ahead with `at`; a kick drum
+ * is a sine that glides down (`endFreq`) and decays, a hi-hat is short
+ * `noise` with a high cutoff.
+ *
+ * @example
+ * ```wren
+ * import "system/audio" for Audio
+ * var t = Audio.now()
+ * Audio.tone({"freq": 140, "endFreq": 45, "decay": 0.3, "type": "sine", "volume": 0.8, "at": t})
+ * Audio.tone({"freq": 7000, "decay": 0.05, "type": "noise", "at": t + 0.25})
+ * ```
+ */
+export function tone({
+  freq = 440,
+  endFreq,
+  duration = 0.2,
+  volume = 0.3,
+  type = "sine",
+  decay = 0,
+  at,
+}: ToneOptions = {}): void {
+  playSystemTone({
+    frequency: freq,
+    duration,
+    volume,
+    waveform: type,
+    decay,
+    ...(endFreq !== undefined ? { endFrequency: endFreq } : {}),
+    ...(at !== undefined ? { at } : {}),
+  });
+}
+
+/**
+ * A frequency snapshot of everything the desktop is playing: 64 levels from 0 to 255, bass first.
+ *
+ * Read it on each frame of a visualiser.
+ *
+ * @example
+ * ```wren
+ * import "system/audio" for Audio
+ * System.print(Audio.spectrum().count) //> 64
+ * ```
+ */
+export function spectrum(): number[] {
+  ensureAudio();
+  return [...(readFrequencyData() ?? [])];
+}
+
+/**
+ * A snapshot of the sound's shape (the waveform): 2048 samples from 0 to 255, silence at 128.
+ *
+ * @example
+ * ```wren
+ * import "system/audio" for Audio
+ * System.print(Audio.waveform().count) //> 2048
+ * ```
+ */
+export function waveform(): number[] {
+  ensureAudio();
+  return [...(readWaveData() ?? [])];
+}
+
+/** How a sound file plays. */
+export interface PlayOptions {
+  /** How loud, from 0 to 1 before the master volume (1 when none). */
+  readonly volume?: number;
+  /** Start over each time it ends, until stopped. */
+  readonly loop?: boolean;
+  /** Playback speed (1 when none; 2 is twice as fast and an octave up). */
+  readonly rate?: number;
+  /** When it starts, on the `now()` clock (right away when none or past). */
+  readonly at?: number;
+  /** Stops it when aborted (its program ended). */
+  readonly signal?: AbortSignal;
+}
+
+let sound: (playback: SoundPlayback) => Sound;
+
+/**
+ * A sound file `Audio.play` is playing: stop it, or hear when it ends.
+ *
+ * @example
+ * ```wren
+ * import "system/files" for Files
+ * import "system/audio" for Audio
+ * var s = Audio.play(Files.readBlob("/Home/Music/chime.wav"))
+ * s.onEnded {|e| System.print("done") }
+ * System.print(s.duration > 0) //> true
+ * s.stop()
+ * //> done
+ * ```
+ */
+export class Sound {
+  readonly #playback: SoundPlayback;
+  #playing = true;
+
+  static {
+    sound = (playback) => new Sound(playback);
+  }
+
+  private constructor(playback: SoundPlayback) {
+    this.#playback = playback;
+    void playback.ended.then(() => {
+      this.#playing = false;
+    });
+  }
+
+  /** Its length in seconds, one pass. */
+  get duration(): number {
+    return this.#playback.duration;
+  }
+
+  /** Whether it is still playing (or waiting for its `at`). */
+  get playing(): boolean {
+    return this.#playing;
+  }
+
+  /** Stops it now. */
+  stop(): void {
+    this.#playback.stop();
+  }
+
+  /** It finished, or was stopped. */
+  onEnded(handler: () => void): void {
+    void this.#playback.ended.then(handler);
+  }
+}
+
+/**
+ * Plays a sound file's bytes (WAV, MP3, OGG, FLAC, AAC) on the desktop's sound.
+ *
+ * Read the bytes with `Files.readBlob` or `Http.fetch(url).bytes()`. Bytes
+ * that are not a sound the browser can decode are an error. The sound stops
+ * when the program ends.
+ *
+ * @example
+ * ```wren
+ * import "system/files" for Files
+ * import "system/audio" for Audio
+ * var s = Audio.play(Files.readBlob("/Home/Music/chime.wav"), {"volume": 0.5})
+ * System.print(s.playing) //> true
+ * s.stop()
+ * ```
+ */
+export async function play(bytes: Uint8Array, options: PlayOptions = {}): Promise<Sound> {
+  const { signal, ...rest } = options;
+  const playback = await playEncodedSound(bytes, rest);
+  if (signal?.aborted) playback.stop();
+  else signal?.addEventListener("abort", () => playback.stop(), { once: true });
+  return sound(playback);
+}
+
+let soundStream: (sampleRate: number, channels: number, signal?: AbortSignal) => SoundStream;
+
+/**
+ * Samples a program makes itself, played one block after another with no gaps: a synthesizer, an emulator's sound.
+ *
+ * @example
+ * ```wren
+ * import "system/audio" for Audio
+ * var out = Audio.stream(8000, 1)
+ * var block = (0...800).map {|i| (i * 440 * 2 * Num.pi / 8000).sin * 0.2 }.toList
+ * out.write(block)
+ * System.print(out.channels) //> 1
+ * out.close()
+ * ```
+ */
+export class SoundStream {
+  readonly #player = createPcmPlayer();
+  readonly #rate: number;
+  readonly #channels: number;
+  #open = true;
+
+  static {
+    soundStream = (rate, channels, signal) => new SoundStream(rate, channels, signal);
+  }
+
+  private constructor(sampleRate: number, channels: number, signal?: AbortSignal) {
+    if (!(sampleRate >= 3000 && sampleRate <= 192000))
+      throw new Error("Audio.stream takes a sample rate from 3000 to 192000.");
+    if (!(channels === 1 || channels === 2))
+      throw new Error("Audio.stream takes 1 (mono) or 2 (stereo) channels.");
+    this.#rate = sampleRate;
+    this.#channels = channels;
+    signal?.addEventListener("abort", () => this.close(), { once: true });
+  }
+
+  /** Samples per second. */
+  get sampleRate(): number {
+    return this.#rate;
+  }
+
+  /** 1 for mono, 2 for stereo. */
+  get channels(): number {
+    return this.#channels;
+  }
+
+  /**
+   * Queues a block of samples, each from -1 to 1, after what is already queued.
+   *
+   * Stereo samples alternate left and right. A block that arrives when half a
+   * second is already queued is dropped, so a stream never falls behind.
+   */
+  write(samples: number[]): void {
+    if (!this.#open || !samples.length) return;
+    const n = Math.floor(samples.length / this.#channels);
+    const channels = Array.from({ length: this.#channels }, () => new Float32Array(n));
+    for (let i = 0; i < n; i++)
+      for (let c = 0; c < this.#channels; c++)
+        channels[c]![i] = Math.max(-1, Math.min(1, samples[i * this.#channels + c] ?? 0));
+    this.#player.play(this.#rate, channels);
+  }
+
+  /** Stops taking samples (what is queued still plays out). */
+  close(): void {
+    this.#open = false;
+  }
+}
+
+/**
+ * Opens a stream of samples at `sampleRate` (per second) with 1 or 2 channels; it closes when the program ends.
+ */
+export function stream(
+  sampleRate: number,
+  channels: number,
+  options: { signal?: AbortSignal } = {},
+): SoundStream {
+  return soundStream(sampleRate, channels, options.signal);
+}
+
+/** How a synthesizer plays a song. */
+export interface SongOptions {
+  /** Start over each time it ends, until stopped. */
+  readonly loop?: boolean;
+}
+
+let makeSynth: (backend: FluidSynthBackend) => Synth;
+
+/**
+ * A General MIDI synthesizer (the SoundFont Settings chose): play notes on it, or a whole MIDI song.
+ *
+ * Sixteen channels, each with one of the 128 General MIDI instruments
+ * (`program`); channel 9 is the drum kit, where each note is a drum. It
+ * stops when the program ends.
+ *
+ * @example
+ * ```wren
+ * import "system/audio" for Audio
+ * var s = Audio.synth()
+ * s.program(0, 0)         // piano
+ * s.noteOn(0, 60, 100)    // middle C
+ * s.noteOff(0, 60)
+ * s.close()
+ * ```
+ */
+export class Synth {
+  readonly #backend: FluidSynthBackend;
+  #song: { duration: number; skip: number; loop: boolean } | null = null;
+  #watch: { stop(): void } | null = null;
+  readonly #ended: (() => void)[] = [];
+
+  static {
+    makeSynth = (backend) => new Synth(backend);
+  }
+
+  private constructor(backend: FluidSynthBackend) {
+    this.#backend = backend;
+  }
+
+  /** Starts `note` (0 to 127; 60 is middle C) on `channel` (0 to 15) at `velocity` (1 to 127). */
+  noteOn(channel: number, note: number, velocity = 100): void {
+    this.#backend.noteOn(channel, note, velocity);
+  }
+
+  /** Releases `note` on `channel`. */
+  noteOff(channel: number, note: number): void {
+    this.#backend.noteOff(channel, note);
+  }
+
+  /** Gives `channel` the General MIDI instrument `program` (0 to 127: 0 piano, 24 guitar, 40 violin…). */
+  program(channel: number, program: number): void {
+    this.#backend.programChange(channel, program);
+  }
+
+  /** Releases every note on every channel. */
+  allNotesOff(): void {
+    this.#backend.allNotesOff();
+  }
+
+  /**
+   * Plays a MIDI song from its bytes (a `.mid` file), from its first note.
+   *
+   * @example
+   * ```wren
+   * import "system/files" for Files
+   * import "system/audio" for Audio
+   * var s = Audio.synth()
+   * s.playSong(Files.readBlob("/Home/Music/theme.mid"), {"loop": true})
+   * System.print(s.playing) //> true
+   * s.stopSong()
+   * ```
+   */
+  async playSong(song: Uint8Array, options: SongOptions = {}): Promise<void> {
+    const buffer = unwrapRiffMidi(new Uint8Array(song).buffer);
+    const midi = parseMidi(buffer);
+    this.#song = { duration: midi.duration, skip: firstNoteSec(midi), loop: !!options.loop };
+    await this.#backend.loadMidi(midi, buffer);
+    await this.#start();
+  }
+
+  async #start(): Promise<void> {
+    const song = this.#song;
+    if (!song) return;
+    this.#watch?.stop();
+    await this.#backend.play(song.skip);
+    this.#watch = startPlaybackLoop({
+      backend: this.#backend,
+      midi: song,
+      onEnd: () => {
+        if (this.#song?.loop) void this.#start();
+        else {
+          this.#backend.stop();
+          for (const fn of this.#ended) fn();
+        }
+      },
+    });
+  }
+
+  /** Stops the song (notes played with noteOn go on). */
+  stopSong(): void {
+    this.#watch?.stop();
+    this.#watch = null;
+    this.#song = null;
+    this.#backend.stop();
+  }
+
+  /** Whether a song is playing. */
+  get playing(): boolean {
+    return this.#backend.playing;
+  }
+
+  /** How far into the song it is, in seconds. */
+  get position(): number {
+    return this.#backend.getPositionSec();
+  }
+
+  /** The song's length in seconds (0 with none). */
+  get duration(): number {
+    return this.#song?.duration ?? 0;
+  }
+
+  /** A song played to its end (not a looping one, and not one stopped). */
+  onSongEnded(handler: () => void): void {
+    this.#ended.push(handler);
+  }
+
+  /** Stops everything and lets the synthesizer go; it cannot play after. */
+  close(): void {
+    this.#watch?.stop();
+    this.#watch = null;
+    this.#backend.dispose();
+  }
+}
+
+/**
+ * Starts a General MIDI synthesizer; loading its SoundFont takes a moment the first time.
+ */
+export async function synth(options: { signal?: AbortSignal } = {}): Promise<Synth> {
+  const backend = new FluidSynthBackend(soundFontUrl());
+  await backend.init();
+  const s = makeSynth(backend);
+  if (options.signal?.aborted) s.close();
+  else options.signal?.addEventListener("abort", () => s.close(), { once: true });
+  return s;
 }
 
 /**

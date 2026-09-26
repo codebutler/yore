@@ -25,7 +25,13 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { createTestVM, tick } from "../../sdk/wren/test-vm.ts";
 import { Color } from "../../sdk/std/color.ts";
-import { implement, stub } from "../../sdk/wren/bindings/define.ts";
+import {
+  implement,
+  stub,
+  type ServiceBinding,
+  type ServiceDesc,
+} from "../../sdk/wren/bindings/define.ts";
+import { GENERATED_BINDINGS } from "../../sdk/wren/generated/host.ts";
 import { generatedDocs } from "../../sdk/wren/reference.ts";
 import { Prefs } from "../../sdk/wren/generated/system/prefs/Prefs.ts";
 import { Clipboard } from "../../sdk/wren/generated/system/clipboard/Clipboard.ts";
@@ -34,6 +40,12 @@ import { ProgressDialog } from "../../sdk/wren/generated/system/dialog/ProgressD
 import { CustomDialog } from "../../sdk/wren/generated/system/dialog/CustomDialog.ts";
 import { setWindowPresenter } from "../../sdk/gui/internal/window-presenter.ts";
 import { Identity } from "../../sdk/wren/generated/system/identity/Identity.ts";
+import { Audio } from "../../sdk/wren/generated/system/audio/Audio.ts";
+import { Sound } from "../../sdk/wren/generated/system/audio/Sound.ts";
+import { SoundStream } from "../../sdk/wren/generated/system/audio/SoundStream.ts";
+import { Synth } from "../../sdk/wren/generated/system/audio/Synth.ts";
+import { Speech } from "../../sdk/wren/generated/system/speech/Speech.ts";
+import { Voice } from "../../sdk/wren/generated/system/speech/Voice.ts";
 import {
   generateKeypair,
   signBytes,
@@ -121,6 +133,13 @@ interface FakeEntry {
   icon?: { base: string; inside?: string };
 }
 
+/** A service's generated host implementation, to override a few members of. */
+function realImpl<D extends ServiceDesc>(desc: D): ServiceBinding<D>["impl"] {
+  const found = GENERATED_BINDINGS.find((b) => b.desc === desc);
+  if (!found) throw new Error(`no generated binding for ${desc.name}`);
+  return found.impl as ServiceBinding<D>["impl"];
+}
+
 function fakeDesktop() {
   // A window an example builds and shows goes nowhere: there is no desktop.
   setWindowPresenter({ present: () => {} });
@@ -160,6 +179,7 @@ function fakeDesktop() {
     "/Home/Documents",
     "/Home/Desktop",
     "/Home/Downloads",
+    "/Home/Music",
     "/Home/Pictures",
     "/Home/Trash",
   ])
@@ -168,6 +188,9 @@ function fakeDesktop() {
   put("/Home/Documents/todo.txt", { type: "note", body: "water the plants\nfeed the cat" });
   put("/Home/Pictures/cat.png", { type: "Image", bytes: png() });
   put("/Home/Pictures/dot.png", { type: "Image", bytes: png() });
+  // A WAV's and a MIDI file's signatures: the Audio stub plays anything.
+  put("/Home/Music/chime.wav", { type: "file", bytes: new Uint8Array([82, 73, 70, 70]) });
+  put("/Home/Music/theme.mid", { type: "file", bytes: new Uint8Array([77, 84, 104, 100]) });
   // A zip's signature: the Archive stub below lists the same two notes
   // whatever bytes it is given (the real backends need a Worker).
   put("/Home/Downloads/notes.zip", { type: "file", bytes: new Uint8Array([80, 75, 3, 4]) });
@@ -517,6 +540,93 @@ function fakeDesktop() {
     },
   });
 
+  // Sound with no speakers: the clock stands still, tones and notes go
+  // nowhere, a sound "plays" until stopped, a voice says nothing at once.
+  type Fire = (args: Record<string, unknown>) => void;
+  const sound = () => {
+    let playing = true;
+    const fires: Fire[] = [];
+    return implement(Sound, {
+      props: { duration: { get: () => 1.5 }, playing: { get: () => playing } },
+      methods: {
+        stop: () => {
+          playing = false;
+          for (const fire of fires.splice(0)) fire({ e: {} });
+        },
+      },
+      events: { Ended: (fire) => void fires.push(fire) },
+    });
+  };
+  const synth = () => {
+    let song = 0;
+    return implement(Synth, {
+      props: {
+        playing: { get: () => song > 0 },
+        position: { get: () => 0 },
+        duration: { get: () => song },
+      },
+      methods: {
+        noteOn: () => {},
+        noteOff: () => {},
+        program: () => {},
+        allNotesOff: () => {},
+        playSong: () => void (song = 60),
+        stopSong: () => void (song = 0),
+        close: () => {},
+      },
+      events: { SongEnded: () => {} },
+    });
+  };
+  const audio = stub(Audio, {
+    // The desktop's own volume, mute, beep and SoundFont answer as they do.
+    ...realImpl(Audio),
+    now: () => 0,
+    tone: () => {},
+    spectrum: () => Array.from({ length: 64 }, () => 0),
+    waveform: () => Array.from({ length: 2048 }, () => 128),
+    play: () => sound(),
+    stream: ({ sampleRate, channels }) =>
+      implement(SoundStream, {
+        props: { sampleRate: { get: () => sampleRate }, channels: { get: () => channels } },
+        methods: { write: () => {}, close: () => {} },
+      }),
+    synth: () => synth(),
+  });
+  const voice = () => {
+    let id = "espeak";
+    let rate = 1;
+    const starts: Fire[] = [];
+    return implement(Voice, {
+      props: {
+        voice: { get: () => id, set: (v) => void (id = v) },
+        rate: { get: () => rate, set: (v) => void (rate = Math.min(2, Math.max(0.5, v))) },
+        speaking: { get: () => false },
+      },
+      methods: {
+        speak: ({ text }) => {
+          for (const fire of starts) fire({ e: { duration: text.length / 12 } });
+          return text.trim() !== "";
+        },
+        unlock: () => {},
+        stop: () => {},
+        progress: () => 1,
+        waveform: () => [],
+        dispose: () => {},
+      },
+      events: {
+        Prepare: () => {},
+        Start: (fire) => void starts.push(fire),
+        End: () => {},
+      },
+    });
+  };
+  const speech = stub(Speech, {
+    // The voice list, preferences and chunking are pure: the real ones.
+    ...realImpl(Speech),
+    say: ({ text }) => text.trim() !== "",
+    createVoice: () => voice(),
+  });
+
   // The desktop's own files, served from the checkout (a relative URL is
   // the page's origin); anything else is a 404.
   const reply = (url: string) => {
@@ -580,7 +690,9 @@ function fakeDesktop() {
   const archive = stub(Archive, { open: () => zip });
 
   return {
-    hosts: { bindings: [vfs, board, dialog, prefs, identity, notify, app, http, archive] },
+    hosts: {
+      bindings: [vfs, board, dialog, prefs, identity, notify, app, http, archive, audio, speech],
+    },
   };
 }
 

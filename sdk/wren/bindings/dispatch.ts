@@ -625,7 +625,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         if (lazy && list.length === 1) {
           const e = allEvents(entry.cls).get(name)!;
           lazy((args) => {
-            const blockList = blockArgs(e.args, args ?? {}, `${entry.cls.name}.${name}`);
+            const blockList = blockArgs(
+              e.args,
+              withSource(e, args ?? {}, entry.instance),
+              `${entry.cls.name}.${name}`,
+            );
             for (const cb of entry.subs.get(name) ?? []) fireCallback(cb, blockList);
           });
         }

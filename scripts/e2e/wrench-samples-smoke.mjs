@@ -688,5 +688,19 @@ const found = await until("the search", () => {
 });
 results.push(`glyph-finder: Http.fetch lists ${all} glyphs; typing "search" leaves ${found}`);
 
+// ── G6c: Audio.tone on the audio clock, Audio.spectrum ──────────────────
+await start("beat-box.wrench");
+ab("press", "Enter"); // the Default button: Play
+await until("playing", () => /Stop/.test(window.__smokeRunText()));
+await sleep(1500);
+const audioState = evaluate(async () => {
+  const audio = await import("/sdk/platform/audio.ts");
+  return audio.audioState();
+});
+assert.doesNotMatch(evaluate(runText), /A problem has been detected/);
+ab("press", "Enter");
+await until("stopped", () => /Play/.test(window.__smokeRunText()));
+results.push(`beat-box: Play schedules the drums (audio context ${audioState}), Stop stops`);
+
 evaluate(killWrench);
 for (const line of results) console.log(`PASS ${line}`);

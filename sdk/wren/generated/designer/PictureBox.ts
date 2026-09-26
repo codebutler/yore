@@ -136,15 +136,15 @@ export const PictureBoxDesign: DesignerControl = {
   ],
   events: [
     {
+      name: "Click",
+      description: "The user clicked the widget (or pressed Enter or Space on it).",
+      sample: "PressSample",
+    },
+    {
       name: "Paint",
       description:
         "The box needs its drawing: it was first laid out, changed size, or `refresh()` was called.",
       sample: "PictureBoxPaintEvent",
-    },
-    {
-      name: "Click",
-      description: "The user clicked the widget (or pressed Enter or Space on it).",
-      sample: "PressSample",
     },
     {
       name: "DoubleClick",

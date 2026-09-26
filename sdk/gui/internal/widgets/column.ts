@@ -5,7 +5,7 @@ import { Widget, foregroundColor } from "./widget.ts";
 /**
  * A container that lays its children out top to bottom.
  *
- * @wren-control icon=wrench-column size=120x160 min=10x10 rows=gap:Spacing,padding,justify,items:Align omit=font,foreground,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur
+ * @wren-control icon=wrench-column size=120x160 min=10x10 rows=gap:Spacing,padding,justify,items:Align omit=font,foreground,tooltip,DoubleClick,KeyDown,KeyUp,Focus,Blur event=Click
  * @wren-category Layout
  * @wren-container flow
  */

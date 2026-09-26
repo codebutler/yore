@@ -1,0 +1,596 @@
+// The one generic control (plan 2026-09-25-wrench-g1.md § G1.3c-2b): a
+// Wrench control IS a toolkit widget. Its type comes from the widget's
+// generated designer metadata (`@wren-control`, `@wren-design`), and `build`
+// makes the widget and applies each stored row through the row's fluent
+// setter; `get` reads it back through the row's reader, so a value the user
+// changed (typed, ticked, picked) is live. Wrench adds only what is the
+// designer's own: its rows (WRENCH_ROWS below), where a widget sits on a
+// fixed-size form (PLACED), and the keys it replays after a held KeyDown
+// (run-bridge's M1.7).
+
+import {
+  Button,
+  Checkbox,
+  Color,
+  Column,
+  ComboBox,
+  FileList,
+  FolderList,
+  GroupBox,
+  Image,
+  Input,
+  Label,
+  Line,
+  ListBox,
+  PictureBox,
+  Progress,
+  Radio,
+  Row,
+  Shape,
+  Slider,
+  TextArea,
+  foregroundColor,
+  type KeyStrokeSample,
+  type Widget,
+} from "../../../gui/toolkit.ts";
+import { literalCaption } from "../../../gui/internal/mnemonic.ts";
+import { Font } from "../../../std/font.ts";
+import { subscribeHostEvent } from "../../bindings/dispatch.ts";
+import type { ClassDesc } from "../../bindings/define.ts";
+import type { DesignRow, DesignValue, DesignerControl } from "../../bindings/designer.ts";
+import { wrapWidget } from "../../generated/gui/toolkit/host.ts";
+import * as TK from "../../generated/gui/toolkit/index.ts";
+import { applyTextKey, textKeyDefault } from "./text-keys.ts";
+import type {
+  AnyControlInstance,
+  BuildContext,
+  ControlMode,
+  ControlType,
+  EventSpec,
+  PropSpec,
+  PropValue,
+} from "./types.ts";
+
+/** The widget classes the designer places, by name. */
+const WIDGETS: Readonly<Record<string, new () => Widget>> = {
+  Button,
+  Checkbox,
+  Column,
+  ComboBox,
+  FileList,
+  FolderList,
+  GroupBox,
+  Image,
+  Input,
+  Label,
+  Line,
+  ListBox,
+  PictureBox,
+  Progress,
+  Radio,
+  Row,
+  Shape,
+  Slider,
+  TextArea,
+};
+
+/** The design type of a widget a program made (`Button.new()`): the most
+ *  specific designer class it is an instance of, or null. */
+export function designTypeOf(widget: Widget): string | null {
+  let best: string | null = null;
+  for (const [name, cls] of Object.entries(WIDGETS)) {
+    if (!(widget instanceof cls)) continue;
+    // A subclass (TextArea of a text control) is the more specific match.
+    if (best === null || cls.prototype instanceof WIDGETS[best]!) best = name;
+  }
+  return best;
+}
+
+/** A stored value as its row's setter takes it. */
+function live(kind: PropSpec["kind"], value: PropValue): unknown {
+  if (value === null) return null;
+  if (kind === "color") return Color.parse(String(value));
+  if (kind === "font") return Font.parse(String(value)) ?? Font.parse("default 14px");
+  if (kind === "list") return String(value) === "" ? [] : String(value).split("\n");
+  return value;
+}
+
+/** A value read off a widget, as a `.wrench` file stores it. */
+function stored(value: unknown): PropValue {
+  if (value === undefined || value === null) return null;
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+    return value;
+  if (Array.isArray(value)) return value.map(String).join("\n");
+  return String(value);
+}
+
+// ── Wrench's own rows ──────────────────────────────────────────────────────
+// What the designer knows about a control that the widget does not: its
+// name, where it is and how it sizes (the form places it), its Tab order,
+// the set it belongs to, drag and drop (runtime-routed until the toolkit
+// has a drag), and a Button's Default/Cancel (the form's Enter and Escape).
+
+interface WrenchRow {
+  readonly spec: PropSpec;
+  /** Absent: a ControlSpec field, not a stored value. */
+  readonly default?: PropValue;
+}
+
+const SIZING_OPTIONS = [
+  { value: "fixed", label: "Fixed" },
+  { value: "hug", label: "Hug" },
+  { value: "fill", label: "Fill" },
+] as const;
+
+const PLACEMENT: readonly WrenchRow[] = [
+  {
+    spec: {
+      key: "name",
+      label: "(Name)",
+      kind: "text",
+      description:
+        "The identifier code uses for this control: a member of its form (button1, or Forms.Main.button1 from elsewhere). Starts with a lowercase letter; letters, digits and underscores only.",
+    },
+  },
+  {
+    spec: {
+      key: "left",
+      label: "Left",
+      kind: "number",
+      description: "Distance from the left edge of its container, in pixels.",
+    },
+  },
+  {
+    spec: {
+      key: "top",
+      label: "Top",
+      kind: "number",
+      description: "Distance from the top edge of its container, in pixels.",
+    },
+  },
+  {
+    spec: {
+      key: "width",
+      label: "Width",
+      kind: "number",
+      min: 1,
+      description: "Width of the control, in pixels.",
+    },
+  },
+  {
+    spec: {
+      key: "height",
+      label: "Height",
+      kind: "number",
+      min: 1,
+      description: "Height of the control, in pixels.",
+    },
+  },
+  {
+    spec: {
+      key: "widthSizing",
+      label: "WidthSizing",
+      kind: "enum",
+      options: SIZING_OPTIONS,
+      description:
+        'How the control\'s width is decided: "fixed" (its Width), "hug" (its content\'s width) or "fill" (its container\'s space).',
+    },
+    default: "fixed",
+  },
+  {
+    spec: {
+      key: "heightSizing",
+      label: "HeightSizing",
+      kind: "enum",
+      options: SIZING_OPTIONS,
+      description:
+        'How the control\'s height is decided: "fixed" (its Height), "hug" (its content\'s height) or "fill" (its container\'s space).',
+    },
+    default: "fixed",
+  },
+  {
+    spec: {
+      key: "group",
+      label: "Group",
+      kind: "text",
+      description:
+        'A set this control belongs to. this.group("digits") lists every control whose Group is digits, in Tab order. Blank is no group.',
+    },
+    default: "",
+  },
+];
+
+/** A control the user works (it has events): Tab order and drag and drop. */
+const INTERACTIVE: readonly WrenchRow[] = [
+  {
+    spec: {
+      key: "tabIndex",
+      label: "TabIndex",
+      kind: "number",
+      min: 0,
+      description: "The control's position in the form's Tab order.",
+    },
+  },
+  {
+    spec: {
+      key: "draggable",
+      label: "Draggable",
+      kind: "boolean",
+      description:
+        "Whether the user can drag the control at run time: press and move it. DragStart lets code say what the drag carries (e.data); DragEnd says where it went.",
+    },
+    default: false,
+  },
+  {
+    spec: {
+      key: "allowDrop",
+      label: "AllowDrop",
+      kind: "boolean",
+      description:
+        "Whether things can be dropped on the control at run time: dragged controls (DragOver, then Drop) and files from Filer (Drop, with e.paths).",
+    },
+    default: false,
+  },
+];
+
+/** A Button's form-wide switches. */
+const BUTTON: readonly WrenchRow[] = [
+  {
+    spec: {
+      key: "default",
+      label: "Default",
+      kind: "boolean",
+      exclusive: true,
+      description:
+        "Whether Enter clicks this button at run time (unless another button has the focus). One per form.",
+    },
+    default: false,
+  },
+  {
+    spec: {
+      key: "cancel",
+      label: "Cancel",
+      kind: "boolean",
+      exclusive: true,
+      description: "Whether Escape clicks this button at run time. One per form.",
+    },
+    default: false,
+  },
+];
+
+const LABEL: readonly WrenchRow[] = [
+  {
+    spec: {
+      key: "useMnemonic",
+      label: "UseMnemonic",
+      kind: "boolean",
+      description:
+        "Whether an & in the text marks an access key that moves the focus to the next control in Tab order. Off shows every & as written.",
+    },
+    default: true,
+  },
+];
+
+/** The drag and drop events, routed by the runtime (F17). */
+const DRAG_EVENTS: readonly EventSpec[] = [
+  {
+    name: "DragStart",
+    params: ["e"],
+    description:
+      "The user started dragging the control (Draggable). Set e.data to what the drag carries; e.preventDefault() stops it.",
+  },
+  {
+    name: "DragOver",
+    params: ["e"],
+    description:
+      'A drag is over the control (AllowDrop). e.state is "enter", "over" or "leave"; call e.accept() to take the drop here.',
+  },
+  {
+    name: "Drop",
+    params: ["e"],
+    description:
+      "Something was dropped on the control (AllowDrop): e.data is what the drag carried, or e.paths the files from Filer; e.x and e.y say where.",
+  },
+  {
+    name: "DragEnd",
+    params: ["e"],
+    description:
+      "A drag of the control ended. e.dropped says whether something took it, e.target what.",
+  },
+];
+
+/** The input events the run view routes itself (keys, the pointer, the
+ *  focus): Wrench decides which keys to hold and when a press is a drag. */
+export const ROUTED_EVENTS: ReadonlySet<string> = new Set([
+  "KeyDown",
+  "KeyUp",
+  "MouseDown",
+  "MouseUp",
+  "MouseMove",
+  "Focus",
+  "Blur",
+]);
+
+function wrenchRows(design: DesignerControl): readonly WrenchRow[] {
+  return [
+    ...PLACEMENT,
+    ...(design.events.length ? INTERACTIVE : []),
+    ...(design.widget === "Button" ? BUTTON : []),
+    ...(design.widget === "Label" ? LABEL : []),
+  ];
+}
+
+// ── A widget on a form ─────────────────────────────────────────────────────
+
+/** How a widget sits in a fixed-size box on a form: what its own defaults
+ *  would do differently in a flowing layout (a Button's dialog min-width,
+ *  a caption that would wrap past its box). */
+function placed(widget: Widget): void {
+  if (widget instanceof Button) widget.minW(0).minH(0).overflow("hidden").nowrap();
+  else if (widget instanceof Checkbox || widget instanceof Radio)
+    widget.overflow("hidden").nowrap();
+  else if (widget instanceof Label) widget.overflow("hidden").preWrap().lineHeight(1.2);
+  else if (widget instanceof ComboBox || widget instanceof Input) widget.minW(0);
+  else if (widget instanceof TextArea) widget.minH(0).resizable("none");
+}
+
+/** What would be invisible in the designer is outlined dashed so it can be
+ *  found and grabbed — a Row or Column without a border, an Image with no
+ *  picture (VB6 outlines an empty Image the same way). An outline takes no
+ *  space, so the layout is the running form's. */
+function designOutline(widget: Widget): void {
+  let invisible: boolean;
+  if (widget instanceof Row || widget instanceof Column) invisible = !widget.isBordered();
+  else if (widget instanceof Image) invisible = !widget.getFile();
+  else return;
+  if (invisible) widget.outline(foregroundColor(0.35), 1, -1, "dashed");
+  else widget.noOutline();
+}
+
+/** Space, and Enter too when `enter` (a Button), with no modifier held. */
+function pressKey(sample: KeyStrokeSample, enter: boolean): boolean {
+  if (sample.ctrl || sample.meta || sample.alt) return false;
+  return sample.key === " " || (enter && sample.key === "Enter");
+}
+
+/** What a widget does with a key Wrench held for a KeyDown handler, and
+ *  doing it afterwards (M1.7). */
+function keyReplay(
+  widget: Widget,
+): Pick<AnyControlInstance, "keyDefault" | "applyKey"> | Record<string, never> {
+  const press = () => {
+    if (!widget.isEnabled()) return;
+    widget.focus();
+    widget.activate();
+  };
+  if (widget instanceof Button)
+    return {
+      keyDefault: (sample) => (pressKey(sample, true) ? "replay" : "none"),
+      applyKey: press,
+    };
+  if (widget instanceof Checkbox || widget instanceof Radio)
+    return {
+      keyDefault: (sample) => (pressKey(sample, false) ? "replay" : "none"),
+      applyKey: press,
+    };
+  if (widget instanceof Input || widget instanceof TextArea) {
+    const field = widget;
+    return {
+      keyDefault: (sample) => textKeyDefault(sample, field instanceof TextArea),
+      applyKey: (sample) => {
+        if (field.isReadOnly()) return;
+        const was = field.getValue();
+        const edit = applyTextKey(sample.key, was, field.getSelection());
+        if (!edit) return;
+        const max = field.getMaxLen();
+        if (max !== null && max > 0 && edit.value.length > max && edit.value.length > was.length)
+          return;
+        field.editValue(edit.value, edit.caret);
+      },
+    };
+  }
+  return {};
+}
+
+/** A control type for one widget's designer metadata. */
+export function widgetControlType(design: DesignerControl): ControlType {
+  const Cls = WIDGETS[design.widget];
+  if (!Cls) throw new Error(`Wrench: no widget class ${design.widget}.`);
+  const desc = (TK as unknown as Record<string, ClassDesc>)[design.widget];
+  if (!desc) throw new Error(`Wrench: no generated class for ${design.widget}.`);
+  const own = wrenchRows(design);
+  const rows = new Map<string, DesignRow>(design.rows.map((row) => [row.key, row]));
+  const rowSpec = (row: DesignRow): PropSpec => {
+    const base = {
+      key: row.key,
+      label: row.label,
+      description: row.description,
+      ...(row.exclusive === "container"
+        ? { exclusive: "container" as const }
+        : row.exclusive === "form"
+          ? { exclusive: true as const }
+          : {}),
+    };
+    switch (row.kind) {
+      case "number":
+        return {
+          ...base,
+          kind: "number",
+          ...(row.min !== undefined ? { min: row.min } : {}),
+          ...(row.max !== undefined ? { max: row.max } : {}),
+          ...(row.step !== undefined ? { step: row.step } : {}),
+        };
+      case "enum":
+        return { ...base, kind: "enum", options: row.options ?? [] };
+      case "color":
+        return { ...base, kind: "color", theme: row.theme === true };
+      default:
+        return { ...base, kind: row.kind };
+    }
+  };
+  const props = [...own.map((r) => r.spec), ...design.rows.map(rowSpec)].sort((a, b) =>
+    a.label.localeCompare(b.label),
+  );
+  const events: EventSpec[] = [
+    ...design.events.map((e) => ({
+      name: e.name,
+      // A new handler's stub declares `e` when the event carries something
+      // a handler reads (a key, the pointer, a value); a click's press is
+      // rarely wanted, so button1_Click() stays bare.
+      params: e.sample !== "PressSample" && sampleCarries(e.sample) ? ["e"] : [],
+      description: e.description,
+    })),
+    ...(design.events.length ? DRAG_EVENTS : []),
+  ];
+  const kindOf = new Map(props.map((p) => [p.key, p.kind]));
+  const ownKeys = new Set(own.map((r) => r.spec.key));
+  const defaultProps = (name: string): Record<string, PropValue> => {
+    const out: Record<string, PropValue> = {};
+    for (const r of own) if (r.default !== undefined) out[r.spec.key] = r.default;
+    for (const row of design.rows) out[row.key] = designDefault(row.default, name);
+    return out;
+  };
+  /** The control over `widget`, applying `props` (stored values). */
+  const control = (
+    widget: Widget,
+    mode: ControlMode,
+    props: Readonly<Record<string, PropValue>>,
+    context?: BuildContext,
+  ): AnyControlInstance => {
+    placed(widget);
+    if (widget instanceof Radio)
+      widget.group(
+        mode === "run"
+          ? (context?.group ?? "wrench-form")
+          : `wrench-design-${Math.random().toString(36).slice(2, 10)}`,
+      );
+    const values: Record<string, PropValue> = {};
+    const methods = widget as unknown as Record<string, ((...a: unknown[]) => unknown) | undefined>;
+    const read = (row: DesignRow): PropValue => stored(methods[row.reader]!.call(widget));
+    /** A widget member that is not a Properties row (a list's selectedIndex):
+     *  its fluent setter and `get`/`is` reader, when it has them. */
+    const accessor = (key: string) => {
+      if (ownKeys.has(key)) return null;
+      const stem = key[0]!.toUpperCase() + key.slice(1);
+      const set = methods[key];
+      const get = methods[`get${stem}`] ?? methods[`is${stem}`];
+      return typeof set === "function" && typeof get === "function" ? { set, get } : null;
+    };
+    // A Label's text as written, when UseMnemonic off shows it escaped.
+    let labelRaw: string | null = null;
+    const call = (row: DesignRow, value: PropValue) => {
+      const setter = (widget as unknown as Record<string, (v: unknown) => unknown>)[row.setter];
+      setter!.call(widget, live(kindOf.get(row.key) ?? "text", value));
+    };
+    // A Label keeps its text as written: with UseMnemonic off it shows every
+    // & literally, and reading Text back still gives what was stored.
+    const labelText = (text: string) => {
+      if (!(widget instanceof Label)) return;
+      labelRaw = text;
+      widget.text(values.useMnemonic === false ? literalCaption(text) : text);
+    };
+    const put = (key: string, value: PropValue) => {
+      const row = rows.get(key);
+      // The designer always shows a control; Visible is for run time.
+      if (mode === "design" && key === "visible") values[key] = value;
+      else if (widget instanceof Label && key === "useMnemonic") {
+        values[key] = value;
+        labelText(labelRaw ?? widget.getText());
+      } else if (widget instanceof Label && key === "text") labelText(String(value ?? ""));
+      else if (row) call(row, value);
+      else {
+        const member = accessor(key);
+        if (member) member.set.call(widget, value);
+        else values[key] = value;
+      }
+    };
+    // A row already at the fresh widget's own value is left alone (setting a
+    // native button's "middle" explicitly would change how it lays out).
+    for (const [key, value] of Object.entries(props)) {
+      const row = rows.get(key);
+      if (row && !(widget instanceof Label && key === "text") && read(row) === value) continue;
+      put(key, value);
+    }
+    if (mode === "design") designOutline(widget);
+    const handle = wrapWidget.wrap(widget);
+    return {
+      widget,
+      set:
+        mode === "design"
+          ? (key, value) => {
+              put(key, value);
+              designOutline(widget);
+            }
+          : put,
+      get(key) {
+        const row = rows.get(key);
+        if (!row && !(key in values)) {
+          const member = accessor(key);
+          if (member) return stored(member.get.call(widget));
+        }
+        if (!row || key in values) return values[key] ?? null;
+        // Code may have set a Label's text itself: the widget's is current.
+        if (widget instanceof Label && key === "text" && labelRaw !== null) {
+          const shown = widget.getText();
+          return shown === literalCaption(labelRaw) ? labelRaw : shown;
+        }
+        return read(row);
+      },
+      on(event, fire) {
+        subscribeHostEvent(handle, event, fire);
+      },
+      focus: () => {
+        widget.focus();
+      },
+      focusTarget: () => widget,
+      press: () => {
+        if (widget.isEnabled()) widget.activate();
+      },
+      ...keyReplay(widget),
+      dispose: () => widget.dispose(),
+    };
+  };
+  const build = (
+    mode: ControlMode,
+    props: Readonly<Record<string, PropValue>>,
+    context?: BuildContext,
+  ): AnyControlInstance => control(new Cls(), mode, props, context);
+  const adopt = (widget: Widget, context?: BuildContext): AnyControlInstance => {
+    const own: Record<string, PropValue> = {};
+    for (const r of wrenchRows(design)) if (r.default !== undefined) own[r.spec.key] = r.default;
+    return control(widget, "run", own, context);
+  };
+  return {
+    type: design.widget,
+    desc,
+    design,
+    label: design.widget,
+    icon: design.icon,
+    namePrefix: design.widget,
+    defaultSize: design.size,
+    minSize: design.min,
+    props,
+    events,
+    ...(design.container ? { container: true } : {}),
+    ...(design.container === "flow"
+      ? { flow: design.widget === "Row" ? ("row" as const) : ("column" as const) }
+      : {}),
+    defaultProps,
+    build,
+    adopt,
+    sampleOf: (event) => design.events.find((e) => e.name === event)?.sample ?? null,
+  };
+}
+
+/** A design default: a stored value, or the control's name (`NAME`). */
+function designDefault(value: DesignRow["default"], name: string): PropValue {
+  return typeof value === "object" && value !== null ? name : (value as DesignValue);
+}
+
+/** Whether an event's sample class carries anything (a handler stub then
+ *  declares `e`). */
+function sampleCarries(sample: string): boolean {
+  const desc = (TK as unknown as Record<string, { fields?: object; allFields?: object }>)[sample];
+  const fields = desc?.allFields ?? desc?.fields;
+  return fields === undefined || Object.keys(fields).length > 0;
+}

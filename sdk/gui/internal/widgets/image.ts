@@ -7,7 +7,7 @@ import { Widget } from "./widget.ts";
 /**
  * A picture, from an address (a `/Home/…` path's URL, or a data: URL).
  *
- * @wren-control icon=image size=100x100 min=10x10 omit=KeyDown,KeyUp,Focus,Blur
+ * @wren-control icon=image size=100x100 min=10x10 omit=KeyDown,KeyUp,Focus,Blur event=Click
  * @wren-category Pictures
  */
 export class Image extends Widget {

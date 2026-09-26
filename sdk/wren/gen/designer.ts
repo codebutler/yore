@@ -97,11 +97,23 @@ export function designRows(
   // The nearest class's setter and reader; the nearest class's design tag.
   const sugar = new Map<string, PropIR>();
   const design = new Map<string, NonNullable<PropIR["design"]>>();
-  for (const k of lineage(c, classes))
+  // An override's own words describe the row on this control.
+  const described = new Map<string, string>();
+  for (const k of lineage(c, classes)) {
+    for (const [name, o] of k.designOverrides ?? []) {
+      if (!described.has(name) && o.description) described.set(name, o.description);
+      if (!design.has(name))
+        design.set(name, {
+          row: true,
+          tag: o.tag,
+          ...(o.default !== undefined ? { default: o.default } : {}),
+        });
+    }
     for (const p of k.props) {
       if (p.sugar && !sugar.has(p.name)) sugar.set(p.name, p);
       if (p.design?.row && !design.has(p.name)) design.set(p.name, p.design);
     }
+  }
   // Inherited properties that are rows only on this control (`rows=text`):
   // their own @wren-design/@wren-default still refine them where tagged.
   // `rows=text,textAlign:Alignment,value::multiline`: a label and a row
@@ -154,7 +166,7 @@ export function designRows(
     rows.push({
       key,
       label: (labels.get(key) ?? opts.get("label") ?? words(key)).replace(/_/g, " "),
-      description: p.description,
+      description: described.get(key) ?? p.description,
       kind,
       ...(options ? { options } : {}),
       ...(num("min") !== undefined ? { min: num("min")! } : {}),
@@ -236,6 +248,14 @@ export async function probeDesigner(
             e.design && !omitted(c).has(e.name) && all.findIndex((x) => x.name === e.name) === i,
         )
         .map((e) => ({ name: e.name, description: e.description, sample: e.sample }));
+      // The default event (what double-clicking the control in a designer
+      // writes a handler for) comes first: `event=` names it.
+      const first = tag.get("event");
+      if (first !== undefined) {
+        const at = events.findIndex((e) => e.name === first);
+        if (at < 0) problems.push(`${where}: event=${first} is not one of its events.`);
+        else events.unshift(...events.splice(at, 1));
+      }
       controls.push({
         widget: c.name,
         module: c.module,

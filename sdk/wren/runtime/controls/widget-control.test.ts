@@ -1,0 +1,86 @@
+// Every Toolbox control is its toolkit widget (G1.3c-2b): each type builds
+// from its defaults in both modes, every Properties row the widget answers
+// reads back what was stored, every event names a real hook, and a widget a
+// program made is recognized as its type. The generated designer metadata
+// (sdk/wren/generated/designer/) is the one source; nothing is hand-listed.
+
+import { describe, expect, test } from "bun:test";
+import { designTypeOf } from "./widget-control.ts";
+import { CONTROL_TYPES, controlType } from "./registry.ts";
+import type { PropValue } from "../form-model.ts";
+
+/** A value for a row other than its default, of the row's kind. */
+function another(
+  kind: string,
+  current: PropValue,
+  options?: readonly string[],
+): PropValue | undefined {
+  if (kind === "boolean") return !current;
+  if (kind === "number") return typeof current === "number" ? current + 1 : 7;
+  if (kind === "enum" && options?.length) return options.find((o) => o !== current);
+  if (kind === "text" || kind === "multiline") return "Changed";
+  return undefined;
+}
+
+describe("the Toolbox's controls are the toolkit widgets", () => {
+  test("every type builds from its defaults, in the designer and at run time", () => {
+    expect(CONTROL_TYPES.length).toBeGreaterThanOrEqual(19);
+    for (const kind of CONTROL_TYPES) {
+      const props = kind.defaultProps(
+        `${kind.namePrefix[0]!.toLowerCase()}${kind.namePrefix.slice(1)}1`,
+      );
+      for (const mode of ["design", "run"] as const) {
+        const instance = kind.build(mode, props);
+        expect(designTypeOf(instance.widget)).toBe(kind.type);
+        instance.dispose();
+      }
+    }
+  });
+
+  test("a row set on the control reads back as stored", () => {
+    const skipped: string[] = [];
+    for (const kind of CONTROL_TYPES) {
+      for (const spec of kind.props) {
+        if (spec.key === "name" || ["left", "top", "width", "height"].includes(spec.key)) continue;
+        // A fresh control per row: a range's min would clamp its value.
+        const instance = kind.build("run", kind.defaultProps("x1"));
+        const current = instance.get(spec.key);
+        const next = another(
+          spec.kind,
+          current,
+          "options" in spec ? spec.options.map((o) => o.value) : undefined,
+        );
+        if (next === undefined) skipped.push(`${kind.type}.${spec.key}`);
+        else {
+          instance.set(spec.key, next);
+          expect([kind.type, spec.key, instance.get(spec.key)]).toEqual([
+            kind.type,
+            spec.key,
+            next,
+          ]);
+        }
+        instance.dispose();
+      }
+    }
+    // Colours, fonts, lists, paths and sizing are exercised by their own
+    // tests (props.test.ts, the samples); nothing else is left out.
+    expect(skipped.every((s) => !/\.(text|value|checked|enabled|tag)$/.test(s))).toBe(true);
+  });
+
+  test("every event a control lists is one it can raise", () => {
+    for (const kind of CONTROL_TYPES) {
+      const instance = kind.build("run", kind.defaultProps("x1"));
+      for (const event of kind.events)
+        expect(() => instance.on(event.name, () => {})).not.toThrow();
+      instance.dispose();
+    }
+  });
+
+  test("the name stem is the widget's: button1, input1, listBox1", () => {
+    const stems = Object.fromEntries(CONTROL_TYPES.map((k) => [k.type, k.namePrefix]));
+    expect(stems.Button).toBe("Button");
+    expect(controlType("Input").events[0]?.name).toBe("Input");
+    expect(controlType("ListBox").events[0]?.name).toBe("Change");
+    expect(controlType("Button").events[0]?.name).toBe("Click");
+  });
+});

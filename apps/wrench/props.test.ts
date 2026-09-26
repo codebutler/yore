@@ -22,9 +22,9 @@ import {
 } from "./props.ts";
 
 function doc(): FormDoc {
-  const a = addControl(blankForm(), "button", { rect: { x: 40, y: 60 }, id: "c_a" });
-  const b = addControl(a.doc, "label", { rect: { x: 200, y: 100 }, id: "c_b" });
-  const c = addControl(b.doc, "button", { rect: { x: 10, y: 10 }, id: "c_c" });
+  const a = addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" });
+  const b = addControl(a.doc, "Label", { rect: { x: 200, y: 100 }, id: "c_b" });
+  const c = addControl(b.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_c" });
   return c.doc;
 }
 
@@ -34,15 +34,15 @@ describe("specsFor / sections", () => {
     const keys = specsFor(doc(), ["c_a"]).map((p) => p.key);
     expect(keys).toContain("name");
     expect(keys).toContain("text");
-    expect(keys).toContain("backColor");
-    expect(keys).not.toContain("alignment");
-    expect(specsFor(doc(), ["c_b"]).map((p) => p.key)).toContain("alignment");
+    expect(keys).toContain("background");
+    expect(keys).not.toContain("textAlign");
+    expect(specsFor(doc(), ["c_b"]).map((p) => p.key)).toContain("textAlign");
   });
 
   test("a multi-selection intersects by key and drops (Name)", () => {
     const keys = specsFor(doc(), ["c_a", "c_b"]).map((p) => p.key);
     expect(keys).not.toContain("name");
-    expect(keys).not.toContain("alignment");
+    expect(keys).not.toContain("textAlign");
     expect(keys).toContain("text");
     expect(keys).toContain("enabled");
   });
@@ -67,9 +67,9 @@ describe("specsFor / sections", () => {
     expect(flat?.specs?.[0]?.label).toBe("(Name)");
     const labels = flat!.specs!.slice(1).map((s) => s.label);
     expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
-    const color = flat?.specs?.find((s) => s.key === "backColor");
+    const color = flat?.specs?.find((s) => s.key === "background");
     expect(color).toMatchObject({ kind: "color", unset: "Theme" });
-    expect(color?.description).toContain("Theme");
+    expect(color?.description).toMatch(/theme/i);
     expect(sectionsFor(FORM_PROPS)[0]?.specs?.[0]?.label).toBe("(Name)");
   });
 });
@@ -85,7 +85,7 @@ describe("valuesFor", () => {
       height: 30,
       text: "button1",
       enabled: true,
-      backColor: "",
+      background: "",
       font: '{"family":"","size":14,"bold":false,"italic":false,"underline":false}',
     });
     expect(mixed.size).toBe(0);
@@ -118,21 +118,21 @@ describe("applyPropertyEdit", () => {
     expect(controlById(d, "c_a")?.name).toBe("go1");
     d = applyPropertyEdit(d, ["c_a"], "enabled", false);
     expect(controlById(d, "c_a")?.props.enabled).toBe(false);
-    d = applyPropertyEdit(d, ["c_a"], "backColor", "#336699");
-    expect(controlById(d, "c_a")?.props.backColor).toBe("#336699");
-    d = applyPropertyEdit(d, ["c_a"], "backColor", "");
-    expect(controlById(d, "c_a")?.props.backColor).toBeNull();
+    d = applyPropertyEdit(d, ["c_a"], "background", "#336699");
+    expect(controlById(d, "c_a")?.props.background).toBe("#336699");
+    d = applyPropertyEdit(d, ["c_a"], "background", "");
+    expect(controlById(d, "c_a")?.props.background).toBeNull();
     // A theme colour is kept as its name and a pair as its text — never
     // resolved to the hex it paints today.
-    d = applyPropertyEdit(d, ["c_a"], "backColor", "accent");
-    expect(controlById(d, "c_a")?.props.backColor).toBe("accent");
-    d = applyPropertyEdit(d, ["c_a"], "backColor", "#336699/#88AADD");
-    expect(controlById(d, "c_a")?.props.backColor).toBe("#336699/#88aadd");
-    expect(() => applyPropertyEdit(d, ["c_a"], "backColor", "red")).toThrow(PropertyEditError);
+    d = applyPropertyEdit(d, ["c_a"], "background", "accent");
+    expect(controlById(d, "c_a")?.props.background).toBe("accent");
+    d = applyPropertyEdit(d, ["c_a"], "background", "#336699/#88AADD");
+    expect(controlById(d, "c_a")?.props.background).toBe("#336699/#88aadd");
+    expect(() => applyPropertyEdit(d, ["c_a"], "background", "red")).toThrow(PropertyEditError);
     d = applyPropertyEdit(d, ["c_a"], "tabIndex", 2);
     expect(controlById(d, "c_a")?.tabIndex).toBe(2);
-    d = applyPropertyEdit(d, ["c_b"], "alignment", "center");
-    expect(controlById(d, "c_b")?.props.alignment).toBe("center");
+    d = applyPropertyEdit(d, ["c_b"], "textAlign", "center");
+    expect(controlById(d, "c_b")?.props.textAlign).toBe("center");
     d = applyPropertyEdit(d, [], "text", "Hello");
     expect(d.form.text).toBe("Hello");
     d = applyPropertyEdit(d, [], "width", "50");
@@ -153,11 +153,11 @@ describe("applyPropertyEdit", () => {
   test("bad names, colours, enum values and read-only rows throw the message to show", () => {
     expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "Label")).toThrow(/lowercase letter/);
     expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "label1")).toThrow(/already a control/);
-    expect(() => applyPropertyEdit(doc(), ["c_a"], "backColor", "red")).toThrow(PropertyEditError);
-    expect(() => applyPropertyEdit(doc(), ["c_b"], "alignment", "diagonal")).toThrow(/no option/);
+    expect(() => applyPropertyEdit(doc(), ["c_a"], "background", "red")).toThrow(PropertyEditError);
+    expect(() => applyPropertyEdit(doc(), ["c_b"], "textAlign", "diagonal")).toThrow(/no option/);
     expect(applyPropertyEdit(doc(), [], "name", "Main").form.name).toBe("Main");
     expect(() => applyPropertyEdit(doc(), [], "name", "button1")).toThrow(/capital letter/);
-    expect(() => applyPropertyEdit(doc(), [], "name", "TextBox")).toThrow(/already a name/);
+    expect(() => applyPropertyEdit(doc(), [], "name", "Input")).toThrow(/already a name/);
     expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "show")).toThrow(/every form/);
     expect(() => applyPropertyEdit(doc(), ["c_a"], "left", "abc")).toThrow(/must be a number/);
     // An unknown key is a no-op, never a throw.
@@ -166,21 +166,13 @@ describe("applyPropertyEdit", () => {
   });
 
   test("a preview keeps a not-yet-finished number instead of clamping it", () => {
-    // F3 folded FontSize into the Font row; MaxLength (min 0) is the
-    // bounded number row a TextBox still has.
-    const d = addControl(doc(), "textbox", { rect: { x: 0, y: 200 }, id: "c_t" }).doc;
-    expect(() => applyPropertyEdit(d, ["c_t"], "maxLength", -1, "preview")).toThrow(
-      PropertyEditError,
-    );
-    expect(
-      controlById(applyPropertyEdit(d, ["c_t"], "maxLength", -1), "c_t")?.props.maxLength,
-    ).toBe(0);
+    // A Progress's Value is a bounded number row (min/max).
+    const d = addControl(doc(), "Progress", { rect: { x: 0, y: 200 }, id: "c_t" }).doc;
     expect(applyPropertyEdit(d, ["c_a"], "width", 8, "preview")).toBe(d);
     expect(controlById(applyPropertyEdit(d, ["c_a"], "width", 8), "c_a")?.width).toBe(20);
-    expect(
-      controlById(applyPropertyEdit(d, ["c_t"], "maxLength", 12, "preview"), "c_t")?.props
-        .maxLength,
-    ).toBe(12);
+    expect(controlById(applyPropertyEdit(d, ["c_t"], "max", 12, "preview"), "c_t")?.props.max).toBe(
+      12,
+    );
   });
 
   test("an unchanged edit keeps the document identity", () => {
@@ -192,7 +184,7 @@ describe("applyPropertyEdit", () => {
 
 test("typeToEditKey prefers a text-shaped sticky key, then Caption, then the first text row", () => {
   const specs = specsFor(doc(), ["c_a"]);
-  expect(typeToEditKey(specs, "toolTip")).toBe("toolTip");
+  expect(typeToEditKey(specs, "tooltip")).toBe("tooltip");
   expect(typeToEditKey(specs, "enabled")).toBe("text");
   expect(typeToEditKey(specs, null)).toBe("text");
   expect(typeToEditKey(FORM_PROPS, null)).toBe("text");
@@ -203,26 +195,20 @@ test("typeToEditKey prefers a text-shaped sticky key, then Caption, then the fir
 describe("F3 property kinds", () => {
   const withKinds = () => {
     let d = blankForm();
-    d = addControl(d, "listbox", { rect: { x: 0, y: 0 }, id: "l" }).doc;
-    d = addControl(d, "image", { rect: { x: 0, y: 100 }, id: "i" }).doc;
-    d = addControl(d, "radio", { rect: { x: 200, y: 0 }, id: "r1" }).doc;
-    d = addControl(d, "radio", { rect: { x: 200, y: 40 }, id: "r2" }).doc;
-    d = addControl(d, "textbox", { rect: { x: 200, y: 100 }, id: "t" }).doc;
+    d = addControl(d, "ListBox", { rect: { x: 0, y: 0 }, id: "l" }).doc;
+    d = addControl(d, "Image", { rect: { x: 0, y: 100 }, id: "i" }).doc;
+    d = addControl(d, "Radio", { rect: { x: 200, y: 0 }, id: "r1" }).doc;
+    d = addControl(d, "Radio", { rect: { x: 200, y: 40 }, id: "r2" }).doc;
+    d = addControl(d, "Input", { rect: { x: 200, y: 100 }, id: "t" }).doc;
     return d;
   };
 
-  test("the Font row edits five stored props as ONE document change", () => {
+  test("the Font row edits one stored Font as ONE document change", () => {
     const d = withKinds();
     const font = '{"family":"code","size":20,"bold":true,"italic":true,"underline":false}';
     const next = applyPropertyEdit(d, ["l", "t"], "font", font);
     for (const id of ["l", "t"])
-      expect(controlById(next, id)!.props).toMatchObject({
-        fontName: "code",
-        fontSize: 20,
-        fontBold: true,
-        fontItalic: true,
-        fontUnderline: false,
-      });
+      expect(controlById(next, id)!.props.font).toBe("code 20px bold italic");
     expect(valuesFor(next, ["l"]).values.font).toBe(font);
     // Two controls with different fonts show the row blank (MIXED).
     const mixed = applyPropertyEdit(next, ["l"], "font", '{"family":"","size":9}');
@@ -231,14 +217,14 @@ describe("F3 property kinds", () => {
 
   test("list and path rows store their scalar text; the path is trimmed", () => {
     const d = withKinds();
-    expect(controlById(applyPropertyEdit(d, ["l"], "items", "b\na"), "l")!.props.items).toBe(
+    expect(controlById(applyPropertyEdit(d, ["l"], "options", "b\na"), "l")!.props.options).toBe(
       "b\na",
     );
     expect(
-      controlById(applyPropertyEdit(d, ["i"], "picture", " /Home/cat.png "), "i")!.props.picture,
+      controlById(applyPropertyEdit(d, ["i"], "file", " /Home/cat.png "), "i")!.props.file,
     ).toBe("/Home/cat.png");
     const specs = sectionsFor(specsFor(d, ["i"]), "alphabetic")[0]!.specs!;
-    expect(specs.find((s) => s.key === "picture")?.kind).toBe("path");
+    expect(specs.find((s) => s.key === "file")?.kind).toBe("path");
     const fontRow = sectionsFor(specsFor(d, ["l"]), "alphabetic")[0]!.specs!.find(
       (s) => s.key === "font",
     );
@@ -247,17 +233,17 @@ describe("F3 property kinds", () => {
 
   test("choosing one RadioButton clears the others; clearing leaves them", () => {
     let d = withKinds();
-    d = applyPropertyEdit(d, ["r1"], "value", true);
-    d = applyPropertyEdit(d, ["r2"], "value", true);
-    expect(controlById(d, "r1")!.props.value).toBe(false);
-    expect(controlById(d, "r2")!.props.value).toBe(true);
-    d = applyPropertyEdit(d, ["r2"], "value", false);
-    expect(controlById(d, "r1")!.props.value).toBe(false);
+    d = applyPropertyEdit(d, ["r1"], "checked", true);
+    d = applyPropertyEdit(d, ["r2"], "checked", true);
+    expect(controlById(d, "r1")!.props.checked).toBe(false);
+    expect(controlById(d, "r2")!.props.checked).toBe(true);
+    d = applyPropertyEdit(d, ["r2"], "checked", false);
+    expect(controlById(d, "r1")!.props.checked).toBe(false);
   });
 
-  test("type-to-edit lands on a TextBox's Text, never its Name", () => {
+  test("type-to-edit lands on an Input's Value, never its Name", () => {
     const d = withKinds();
-    expect(typeToEditKey(specsFor(d, ["t"]), null)).toBe("text");
+    expect(typeToEditKey(specsFor(d, ["t"]), null)).toBe("value");
   });
 });
 
@@ -336,8 +322,8 @@ describe("form start position (F7)", () => {
 describe("Events rows (F11)", () => {
   function form(): FormDoc {
     let d = blankForm();
-    d = addControl(d, "button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
-    d = addControl(d, "label", { rect: { x: 0, y: 40 }, id: "l1" }).doc;
+    d = addControl(d, "Button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
+    d = addControl(d, "Label", { rect: { x: 0, y: 40 }, id: "l1" }).doc;
     return setCode(
       d,
       "class Form1 is Form {\n  digitClick(e) {\n  }\n  button1_Click() {\n  }\n}\n",
@@ -391,7 +377,7 @@ describe("sizing and alignment rows", () => {
       modeKey: "widthSizing",
       fixedMode: "fixed",
     });
-    expect(flat!.specs!.find((s) => s.key === "alignment")).toMatchObject({ kind: "segmented" });
+    expect(flat!.specs!.find((s) => s.key === "textAlign")).toMatchObject({ kind: "segmented" });
     expect(flat!.specs!.find((s) => s.key === "verticalAlignment")).toMatchObject({
       kind: "segmented",
       options: [

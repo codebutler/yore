@@ -100,7 +100,7 @@ export const LabelDesign: DesignerControl = {
       key: "text",
       label: "Text",
       description:
-        'The widget\'s text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.',
+        "Sets the label's text: a string, or runs. A label that labels a control (`labelFor`) reads an `&` before a letter or digit as its access key: `&Name:` underlines the N, and Alt+N moves the focus to the control. `&&` is an ampersand; any other label shows its `&` as written.",
       kind: "multiline",
       setter: "text",
       reader: "getText",

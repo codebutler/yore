@@ -82,7 +82,7 @@ describe("Address Book", () => {
   });
 
   test("a control: code uses and its handler, from any form; renaming carries both", () => {
-    const refs = svc.references("f_book", at(p, "f_book", "names.items =", "names"))!;
+    const refs = svc.references("f_book", at(p, "f_book", "names.options =", "names"))!;
     expect(refs.symbol).toMatchObject({
       kind: "object",
       owner: "Book",
@@ -94,15 +94,15 @@ describe("Address Book", () => {
       "f_book:38h",
       "f_book:41",
     ]);
-    const plan = svc.rename("f_book", at(p, "f_book", "names.items =", "names"), "people");
+    const plan = svc.rename("f_book", at(p, "f_book", "names.options =", "names"), "people");
     const code = after(plan, "f_book");
-    expect(code).toContain("people.items = Contacts.all");
-    expect(code).toContain("people_DblClick() { this.editButton_Click() }");
+    expect(code).toContain("people.options = Contacts.all");
+    expect(code).toContain("people_ItemDoubleClick() { this.editButton_Click() }");
     expect(code).not.toMatch(/\bnames\b/);
   });
 
   test("M2's rules: unique on its form, lowercase, not a member", () => {
-    const pos = at(p, "f_book", "names.items =", "names");
+    const pos = at(p, "f_book", "names.options =", "names");
     expect(svc.rename("f_book", pos, "status")).toMatchObject({
       ok: false,
       error: "There is already a control named status on Book.",
@@ -111,7 +111,7 @@ describe("Address Book", () => {
     expect(svc.rename("f_book", pos, "Names")).toMatchObject({ ok: false });
     // Card's control of the same name is another symbol, on another form.
     expect(
-      svc.rename("f_card", at(p, "f_card", "nameText.text = arg", "nameText"), "names"),
+      svc.rename("f_card", at(p, "f_card", "nameText.value = arg", "nameText"), "names"),
     ).toMatchObject({
       ok: true,
     });
@@ -119,10 +119,13 @@ describe("Address Book", () => {
 
   test("a handler is renamed through its control", () => {
     expect(
-      svc.prepareRename("f_book", at(p, "f_book", "names_DblClick()", "names_DblClick")),
+      svc.prepareRename(
+        "f_book",
+        at(p, "f_book", "names_ItemDoubleClick()", "names_ItemDoubleClick"),
+      ),
     ).toEqual({
       error:
-        "names_DblClick is names's DblClick handler: rename names instead, and its handlers follow.",
+        "names_ItemDoubleClick is names's ItemDoubleClick handler: rename names instead, and its handlers follow.",
     });
   });
 
@@ -182,8 +185,8 @@ describe("Address Book", () => {
     expect(svc.prepareRename("f_book", show)).toEqual({
       error: "showDialog belongs to Form (Wrench object model), so it can't be renamed.",
     });
-    const items = at(p, "f_book", "names.items =", "items");
-    expect(svc.references("f_book", items)!.symbol.owner).toBe("ListBox");
+    const options = at(p, "f_book", "names.options =", "options");
+    expect(svc.references("f_book", options)!.symbol.owner).toBe("ListBox");
   });
 });
 
@@ -200,7 +203,7 @@ describe("Minesweeper", () => {
     const refs = svc.references(unit, at(p, unit, "  newGame() {", "newGame"))!;
     expect(refs.symbol.key).toBe("member:Minesweeper:i:newGame");
     expect(refs.references).toHaveLength(4);
-    const open = svc.references(unit, at(p, unit, "cell.onClick {|e| open(at) }", "open"))!;
+    const open = svc.references(unit, at(p, unit, "open(at)", "open"))!;
     expect(open.symbol.key).toBe("member:Minesweeper:i:open");
     expect(open.references.filter((r) => r.declaration)).toHaveLength(1);
   });

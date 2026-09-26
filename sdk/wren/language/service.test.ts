@@ -6,6 +6,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import {
+  completionChain,
   completionMembersAt,
   completionSymbolsAt,
 } from "../../platform/renderer/code-editor-completion.ts";
@@ -158,6 +159,50 @@ describe("a plain script (Scribe's shape: files only)", () => {
   });
 });
 
+describe("a widget property and its same-named fluent setter", () => {
+  // Every toolkit property is a getter plus a fluent setter of one name:
+  // reading `input.value` is a String, calling `label.text("Hi")` gives the
+  // Label back. The chain walk knows which one a step was.
+  const SOURCE = [
+    'import "gui/toolkit" for Input, Label',
+    'var label = Label.new("x")',
+    "var input = Input.new()",
+    "var trimmed = input.value.trim()",
+    'label.text("Hi").tooltip("Greets")',
+    'var same = label.text("Hi")',
+    "",
+  ].join("\n");
+  const provider: LanguageProvider = {
+    units: () => [{ id: "main", source: SOURCE, label: "main.wren" }],
+  };
+  const svc = () => createWrenLanguageService({ library: () => library, provider });
+
+  test("a read is the property's class; a called setter is the widget's", () => {
+    const s = svc();
+    expect(s.definition("main", "input.value.trim", { line: 4, col: 27 })).toMatchObject({
+      kind: "declaration",
+      className: "String",
+      member: "trim",
+    });
+    expect(s.hover("main", "trimmed", { line: 4, col: 5 })?.text).toBe(
+      "(variable) trimmed: String",
+    );
+    // A called setter gives the Label back — not the String `text` reads.
+    expect(s.hover("main", "same", { line: 6, col: 5 })?.text).toBe("(variable) same: Label");
+    expect(s.diagnostics("main")).toEqual([]);
+  });
+
+  test("completion follows the same rule, through the renderer's walk", () => {
+    const scope = svc().completionScope("main");
+    expect(completionChain('label.text("Hi")')).toEqual(["label", "text()"]);
+    expect(completionChain("input.value")).toEqual(["input", "value"]);
+    expect(completionMembersAt(scope, ["input", "value"], 5)?.map((m) => m.name)).toContain("trim");
+    expect(completionMembersAt(scope, ["label", "text()"], 5)?.map((m) => m.name)).toContain(
+      "tooltip",
+    );
+  });
+});
+
 describe("scripted objects (Slide's shape: a receiver, handlers, a model)", () => {
   const CARD: LangClass = {
     name: "Card",
@@ -179,7 +224,7 @@ describe("scripted objects (Slide's shape: a receiver, handlers, a model)", () =
     library: "Slide object model",
   };
   const provider: LanguageProvider = {
-    units: () => [{ id: "button", source: 'title.trim()\nthis.go(2)\nG["n"] = 1\n' }],
+    units: () => [{ id: "Button", source: 'title.trim()\nthis.go(2)\nG["n"] = 1\n' }],
     classes: () => [CARD],
     receiver: () => "Card",
     globals: () => [{ name: "G", type: { className: "Map" }, description: "The deck's globals." }],
@@ -189,17 +234,17 @@ describe("scripted objects (Slide's shape: a receiver, handlers, a model)", () =
 
   test("top-level code has the receiver: this and bare members", () => {
     const s = svc();
-    expect(s.hover("button", "this", { line: 2, col: 1 })?.text).toBe("this: Card");
-    expect(s.definition("button", "this.go", { line: 2, col: 6 })).toEqual({
+    expect(s.hover("Button", "this", { line: 2, col: 1 })?.text).toBe("this: Card");
+    expect(s.definition("Button", "this.go", { line: 2, col: 6 })).toEqual({
       kind: "declaration",
       className: "Card",
       member: "go",
     });
-    expect(s.definition("button", "title.trim", { line: 1, col: 7 })).toMatchObject({
+    expect(s.definition("Button", "title.trim", { line: 1, col: 7 })).toMatchObject({
       className: "String",
       member: "trim",
     });
-    expect(s.hover("button", "title", { line: 1, col: 1 })?.help).toEqual({
+    expect(s.hover("Button", "title", { line: 1, col: 1 })?.help).toEqual({
       wrenClass: "Card",
       objectModel: "slide",
     });
@@ -207,9 +252,9 @@ describe("scripted objects (Slide's shape: a receiver, handlers, a model)", () =
 
   test("globals, handler names and the model class declaration", () => {
     const s = svc();
-    expect(s.hover("button", "G", { line: 3, col: 1 })?.detail).toBe("The deck's globals.");
-    expect(s.hover("button", "mouseUp", { line: 1, col: 1 })?.text).toBe("mouseUp()");
-    const scope = s.completionScope("button");
+    expect(s.hover("Button", "G", { line: 3, col: 1 })?.detail).toBe("The deck's globals.");
+    expect(s.hover("Button", "mouseUp", { line: 1, col: 1 })?.text).toBe("mouseUp()");
+    const scope = s.completionScope("Button");
     expect(completionMembersAt(scope, ["this"], 1)?.map((m) => m.name)).toEqual(
       ["title", "go"].concat(
         completionMembersAt(scope, ["this"], 1)!

@@ -711,7 +711,7 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
 function renameText(c: ControlSpec, name: string): ControlSpec["props"] {
   const props = { ...c.props };
   const kind = CONTROL_TYPES.find((t) => t.type === c.type);
-  for (const key of kind ? nameKeys(kind.desc) : []) if (props[key] === c.name) props[key] = name;
+  for (const key of kind ? nameKeys(kind) : []) if (props[key] === c.name) props[key] = name;
   return props;
 }
 

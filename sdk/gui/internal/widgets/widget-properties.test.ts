@@ -6,6 +6,7 @@
 import { expect, test } from "bun:test";
 import { Color } from "../../../std/color.ts";
 import { Font } from "../../../std/font.ts";
+import { effect, root } from "../../../std/signal.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { ComboBox } from "./combo-box.ts";
@@ -69,6 +70,23 @@ test("ListBox and ComboBox share the string list", () => {
   const combo = new ComboBox(["S", "M", "L"]).selectedIndex(2);
   expect(combo.getSelectedOption()).toBe("L");
   expect(combo.removeOptionAt(2).getSelectedIndex()).toBeNull();
+});
+
+test("a string list's setters inside an effect do not subscribe it to their own write", () => {
+  // Wrench's designer pushes every stored property in an effect; a setter
+  // that read its state tracked re-ran that effect forever.
+  const list = new ListBox(["a"]);
+  let runs = 0;
+  const dispose = root((done) => {
+    effect(() => {
+      runs++;
+      list.options(["a", "b"]).addOption("c").selectedIndex(0).sorted(false);
+    });
+    return done;
+  });
+  expect(runs).toBe(1);
+  expect(list.getOptions()).toEqual(["a", "b", "c"]);
+  dispose();
 });
 
 test("a Window's placement before it is shown waits for the frame", () => {

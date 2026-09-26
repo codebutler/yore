@@ -10,32 +10,15 @@ test("every class and member is documented", () => {
   }
 });
 
-test("a control class lists its props, methods and events with arguments", () => {
-  const text = controlClass("textbox", "NameText");
+test("a control class is its widget's generated class", () => {
+  const text = controlClass("Input", "NameText");
   const names = text.members.map((m) => `${m.kind}:${m.signature}`);
-  expect(names).toContain("property:text");
-  // One move, its optional width and height as the longer arities.
-  expect(names).toContain("method:move(left, top)");
-  expect(names).toContain("method:move(left, top, width, height)");
-  expect(names).toContain("event:NameText_KeyDown(e)");
-  expect(names).toContain("event:NameText_Change()");
-  expect(names).toContain("method:onKeyDown(fn)");
+  expect(names).toContain("property:value");
+  expect(names).toContain("method:move(x, y, width, height)");
   expect(names).toContain("method:bringToFront()");
-  // Made at run time; taken off its form.
-  expect(names).toContain("method:new()");
-  expect(names).toContain("method:remove()");
-  expect(names).not.toContain("method:zOrder(position)");
-  expect(names.some((n) => n.includes("KeyPress"))).toBe(false);
-  // A list's items and selection.
-  const list = controlClass("listbox").members.map((m) => m.name);
-  expect(list).toEqual(expect.arrayContaining(["items", "selectedIndex", "selected"]));
-  expect(list).not.toContain("addItem");
-  // Plumbing is never documented.
-  expect(list).not.toContain("listOp_");
-  expect(list).not.toContain("tagText_");
   // A Font is one value, not five properties.
-  const font = controlClass("label").members.filter((m) => m.name.startsWith("font"));
-  expect(font.map((m) => m.name)).toEqual(["font"]);
+  const font = controlClass("Label").members.filter((m) => m.name.startsWith("font"));
+  expect([...new Set(font.map((m) => m.name))]).toEqual(["font"]);
 });
 
 test("the prelude's classes are reserved names", () => {
@@ -48,7 +31,6 @@ test("the prelude's classes are reserved names", () => {
     "Printer",
     "PrintDocument",
     "Screen",
-    "Align",
     "DragEvent",
   ]);
 });

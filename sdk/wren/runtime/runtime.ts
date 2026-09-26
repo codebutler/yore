@@ -98,7 +98,7 @@
 // and ticks through the dispatch queue (or a dialog's loop) like an event.
 
 import { colorFields, colorText } from "./controls/appearance.ts";
-import type { KeyStrokeSample, Window } from "../../gui/toolkit.ts";
+import type { KeyStrokeSample, Widget, Window } from "../../gui/toolkit.ts";
 import { Label } from "../../gui/toolkit.ts";
 import { viewport } from "../../platform/viewport.ts";
 import { getProc } from "../../system/apps.ts";
@@ -127,6 +127,9 @@ import { WATCHDOG_MESSAGE } from "../debug-protocol.ts";
 import { notRespondingSheet } from "../not-responding.ts";
 import type { WrenErrorRecord } from "../diagnostics.ts";
 import { controlType, type PropValue } from "./controls/registry.ts";
+import { ROUTED_EVENTS, designTypeOf } from "./controls/widget-control.ts";
+import { wrapWidget } from "../generated/gui/toolkit/host.ts";
+import type { HostBindings } from "../bindings/dispatch.ts";
 import { pointLabels } from "./label-targets.ts";
 import { FORM_OBJECT, findClass, handlerName, outline } from "./code-model.ts";
 import {
@@ -140,8 +143,8 @@ import {
   type EventRoute,
   closeFormSource,
   runClassName,
-  controlArg,
   formArg,
+  type ObjectRef,
   menuClickSource,
   preludeForms,
   type DragArg,
@@ -162,7 +165,6 @@ import {
 } from "./run-bridge.ts";
 import { DEFAULT_PAGE_SETUP, printerDocument, type PageSetup } from "./print-model.ts";
 import { implement, type Caller, type ClassDesc, type Instance } from "../bindings/define.ts";
-import { controlHost } from "./control-host.ts";
 import { Form } from "./model/form.ts";
 import { WRENCH_DESCRIPTORS } from "./model/index.ts";
 import { Program, Screen } from "./model/library.ts";
@@ -815,8 +817,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const listeners = new Map<string, Set<string>>();
 
   function routeOf(f: RunForm, from: RunControl | null, event: string): EventRoute | null {
-    const id = from ? from.spec.id : f.id;
-    const listen = listeners.get(id)?.has(event) === true;
+    // A control's on<Event> blocks are its widget's: the bindings deliver them.
+    const listen = !from && listeners.get(f.id)?.has(event) === true;
     const picked = from?.spec.handlers?.[event];
     let method: string | null = null;
     if (picked !== undefined) method = f.handlers.has(picked) ? picked : null;
@@ -825,43 +827,86 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (f.handlers.has(named)) method = named;
     }
     if (method === null && !listen) return null;
-    return { method, listen, sender: from ? from.spec.id : null };
+    return {
+      method,
+      arity: method === null ? 0 : (f.handlers.get(method) ?? 0),
+      listen,
+      sender: from ? widgetRef(from) : null,
+    };
+  }
+
+  // ── Controls as the widgets they are ─────────────────────────────────────
+  // A control is its toolkit widget; Wren holds the widget's generated handle,
+  // interned in the VM's own bindings (createVM's onBindings).
+  let bindings: HostBindings | null = null;
+  function widgetRef(c: RunControl): ObjectRef {
+    if (!bindings) throw new Error("The run's bindings are not ready.");
+    return bindings.ref(wrapWidget.wrap(c.instance.widget)) as ObjectRef;
+  }
+  /** A control's event as the Wren side makes its sample value of it: what
+   *  its hook fired with (`{ e: sample }`), marshalled as a block gets it. */
+  function sampleData(
+    c: RunControl,
+    event: string,
+    args: Record<string, unknown>,
+    extra: { serial?: number; press?: number } = {},
+  ): EventData {
+    const sample = controlType(c.spec.type).sampleOf(event);
+    if (!sample || !bindings) return { type: event, ...extra };
+    const [fields] = bindings.eventWire(wrapWidget.wrap(c.instance.widget), event, args);
+    return { type: event, sample_: sample, fields_: fields ?? null, ...extra };
   }
 
   // ── Controls made at run time (Button.new(), this.add, remove) ─────────────
-  /** Controls on no form: made with new() and not yet added, or removed. */
+  /** Controls on no form: made with new() and added, then removed. */
   const loose = new Map<string, RunControl>();
+  /** Every control this run knows, by its widget. */
+  const byWidget = new WeakMap<Widget, RunControl>();
   let madeSerial = 0;
 
-  function create(type: string): string {
+  /** The running control a widget Wren handed back is: one on a form, or —
+   *  a widget code made with `Button.new()` — a new one around it. */
+  function controlOfRef(ref: unknown): RunControl {
+    const instance = bindings?.resolve(ref);
+    if (!instance) throw new Error("That control no longer exists.");
+    const widget = wrapWidget.unwrap(instance);
+    const known = byWidget.get(widget);
+    if (known) return known;
+    const type = designTypeOf(widget);
+    if (!type)
+      throw new Error("Only the Toolbox's controls (Button, Label, Input …) can be put on a form.");
     const kind = controlType(type);
     const id = `rt_${serial}_${++madeSerial}`;
+    const width = widget.getWidth() || kind.defaultSize.width;
+    const height = widget.getHeight() || kind.defaultSize.height;
     const spec: ControlSpec = {
       id,
       type,
       name: "",
-      x: 0,
-      y: 0,
-      width: kind.defaultSize.width,
-      height: kind.defaultSize.height,
+      x: widget.getLeft(),
+      y: widget.getTop(),
+      width,
+      height,
       // After every designed control in Tab order, in the order code made them.
       tabIndex: 100000 + madeSerial,
-      props: kind.defaultProps(""),
+      props: {},
     };
-    loose.set(id, {
+    const c: RunControl = {
       spec,
-      instance: kind.build("run", spec.props, { name: kind.label }),
-      rect: { x: 0, y: 0, width: spec.width, height: spec.height },
-      visible: spec.props.visible !== false,
-    });
-    dbg("create", type, id);
-    return id;
+      instance: kind.adopt(widget),
+      rect: { x: spec.x, y: spec.y, width, height },
+    };
+    byWidget.set(widget, c);
+    loose.set(id, c);
+    dbg("adopt", type, id);
+    return c;
   }
 
   /** Put a control on form `formId` (inside `parent`), or — formId null —
    *  take it off the form it is on. */
-  function placeControl(id: string, formId: string | null, parent: string | null): null {
-    const c = control(id);
+  function placeControl(ref: unknown, formId: string | null, parentRef: unknown): null {
+    const c = controlOfRef(ref);
+    const id = c.spec.id;
     const from = formOfControl.get(id);
     if (from?.view?.controls.get(id)) {
       moveFocusFrom(from, c);
@@ -876,37 +921,39 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     const f = formById(formId);
     loadForm(f);
-    if (parent !== null) {
-      const container = f.view!.controls.get(parent);
-      if (!container || !controlType(container.spec.type).container)
-        throw new Error("Only a GroupBox, PictureBox, Row or Column can hold other controls.");
-      if (parent === id) throw new Error(`${nameOf(c)} cannot hold itself.`);
+    let parent: string | null = null;
+    if (parentRef !== null) {
+      const container = controlOfRef(parentRef);
+      if (formOfControl.get(container.spec.id) !== f || !controlType(container.spec.type).container)
+        throw new Error("A control goes inside a GroupBox, PictureBox, Row or Column on the form.");
+      if (container === c) throw new Error(`${nameOf(c)} cannot hold itself.`);
+      parent = container.spec.id;
     }
     loose.delete(id);
     f.view!.addControl(c, parent);
     formOfControl.set(id, f);
-    wireControl(f, c);
+    wireControl(c);
     refreshLabels(f);
     dbg("add", f.form.name, id, parent);
     return null;
   }
 
   /** `this.group(name)` (name null: `this.controls`): the controls, in Tab order. */
-  function groupOf(f: RunForm, name: string | null): Instance<ClassDesc>[] {
+  function groupOf(f: RunForm, name: string | null) {
     loadForm(f);
     return [...f.view!.controls.values()]
       .filter((c) => name === null || c.instance.get("group") === name)
       .sort((a, b) => a.spec.tabIndex - b.spec.tabIndex)
-      .map(hostOfControl);
+      .map((c) => wrapWidget.wrap(c.instance.widget));
   }
 
-  /** on<Event> {…} on a control or a form (id): a closure now listens
-   *  (true), or no longer does (false). */
+  /** on<Event> {…} on a form (id): a closure now listens (true), or no
+   *  longer does (false). A control's blocks are its widget's own. */
   function listen(id: string, event: string, on: unknown): null {
     const f = forms.get(id);
-    const events = f ? FORM_EVENTS : controlType(control(id).spec.type).events;
-    if (!events.some((e) => e.name === event))
-      throw new Error(`${f ? f.form.name : nameOf(control(id))} has no ${event} event.`);
+    if (!f) throw new Error("Only a form's events are routed by Wrench.");
+    if (!FORM_EVENTS.some((e) => e.name === event))
+      throw new Error(`${f.form.name} has no ${event} event.`);
     let set = listeners.get(id);
     if (!set) listeners.set(id, (set = new Set()));
     if (on === true) set.add(event);
@@ -919,88 +966,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function refreshLabels(f: RunForm): void {
     if (f.view) pointLabels(f.view.controls.values());
   }
-  /** One control of a type may hold an exclusive boolean — per form
-   *  (Button Default/Cancel) or per container (RadioButton Value): the
-   *  others let go without raising anything. */
-  function clearOthers(f: RunForm, c: RunControl, key: string, scope: true | "container"): void {
-    const view = f.view;
-    if (!view) return;
-    const home = view.parentOf(c.spec.id);
-    for (const other of view.controls.values())
-      if (
-        other.spec.type === c.spec.type &&
-        other.spec.id !== c.spec.id &&
-        (scope !== "container" || view.parentOf(other.spec.id) === home)
-      )
-        other.instance.set(key, false);
-  }
-
   // ── Host instances (the descriptors' implementations) ─────────────────────
-  // The generated Wren sends each member to the host by the object's id (a
-  // control's, form's or menu item's designer id): `instances` resolves it
-  // on every call, since a form loaded again rebuilds its controls under the
-  // same ids.
+  // A form's and a menu item's host id is its designer id: `instances`
+  // resolves it on every call. A control is its widget's generated handle
+  // (the VM's bindings intern it), so it is not here.
   const hostIds = new WeakMap<object, string>();
-  const controlHosts = new WeakMap<RunControl, Instance<ClassDesc>>();
   const formHosts = new Map<string, Instance<ClassDesc>>();
-
-  function hostOfControl(c: RunControl): Instance<ClassDesc> {
-    let host = controlHosts.get(c);
-    if (host) return host;
-    const kind = controlType(c.spec.type);
-    const id = c.spec.id;
-    /** The form the control is on now (none: made with new() and not added). */
-    const owner = () =>
-      formOfControl.get(id)?.view?.controls.get(id) ? formOfControl.get(id) : undefined;
-    host = controlHost(kind.desc, c.instance, {
-      name: () => nameOf(c),
-      rect: () => {
-        // A Row/Column places its children; Left/Top/Width/Height are that layout.
-        owner()?.view?.syncFlow(id);
-        return c.rect;
-      },
-      setRect: (rect) => {
-        const f = owner();
-        if (f) f.view!.setRect(id, rect);
-        else c.rect = rect;
-      },
-      visible: () => c.visible,
-      setVisible: (visible) => {
-        const f = owner();
-        if (f) f.view!.setVisible(id, visible);
-        else c.visible = visible;
-        if (f && !visible) moveFocusFrom(f, c);
-      },
-      setEnabled: (enabled) => {
-        const f = owner();
-        f?.view?.setEnabled(id, enabled);
-        if (f && !enabled) moveFocusFrom(f, c);
-      },
-      setFileDrop: (on) => owner()?.view?.setFileDrop(id, on),
-      tabIndex: () => c.spec.tabIndex,
-      focus: () => {
-        if (!canFocus(c))
-          throw new Error(
-            c.visible && c.instance.get("enabled") !== false
-              ? `${c.spec.name} can't take the focus.`
-              : `${c.spec.name}.setFocus: the control is hidden or disabled.`,
-          );
-        c.instance.focus();
-      },
-      setZ: (position) => owner()?.view?.setZ(id, position),
-      clearOthers: (key, scope) => {
-        const f = owner();
-        if (f) clearOthers(f, c, key, scope);
-      },
-      changed: () => {
-        if (kind.flow) owner()?.view?.setFlow(id);
-      },
-      sizingChanged: () => owner()?.view?.setSizing(id),
-    });
-    controlHosts.set(c, host);
-    hostIds.set(host, id);
-    return host;
-  }
 
   function hostOfForm(f: RunForm): Instance<ClassDesc> {
     let host = formHosts.get(f.id);
@@ -1065,12 +1036,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const menuHostOf = menuHosts(runMenus);
   const menuIdOf = menuHostOf.idOf;
 
-  /** The host instance an id names: a form, a menu item, or a control. */
-  function hostOf(id: string): Instance<ClassDesc> {
+  /** The host instance an id names: a form or a menu item. */
+  function hostOf(id: string): Instance<ClassDesc> | undefined {
     const f = forms.get(id);
     if (f) return hostOfForm(f);
     if (runMenus.item(id)) return menuHostOf.host(id) as unknown as Instance<ClassDesc>;
-    return hostOfControl(control(id));
+    return undefined;
   }
 
   /** `popup(menu)`: a Menu's items, or a List of Menus, at x/y in the form
@@ -1274,10 +1245,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       dragAnswer(serial, "accept", accepted),
     ),
     "wrench.form": json((id: string, what: string, arg: unknown) => formStep(id, what, arg)),
-    // Controls as objects (F11): new(), add / remove, on<Event>, groups.
-    "wrench.create": json((type: string) => create(type)),
-    "wrench.place": json((id: string, formId: string | null, parent: string | null) =>
-      placeControl(id, formId, parent),
+    // A designed control's widget, as its handle ref (a form's getter).
+    "wrench.control": json((id: string) => widgetRef(control(id))),
+    // this.add(control, container?) / this.remove(control).
+    "wrench.place": json((ref: unknown, formId: string | null, parent: unknown) =>
+      placeControl(ref, formId, parent),
     ),
     "wrench.listen": json((id: string, event: string, handler: unknown) =>
       listen(id, event, handler),
@@ -1507,7 +1479,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         if (!c) return;
         if (input.focused) f.focusedId = c.spec.id;
         else if (f.focusedId === c.spec.id) f.focusedId = null;
-        fire(f, c, input.focused ? "GotFocus" : "LostFocus");
+        {
+          const event = input.focused ? "Focus" : "Blur";
+          fire(f, c, event, sampleData(c, event, { e: {} }));
+        }
         return;
       case "key":
         // The window's handler raises it (on this control, then the form)
@@ -1531,7 +1506,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
             });
         }
         const data = mouseData(input, serial);
-        fire(f, c, data.type, data);
+        if (c) {
+          // A control hears its widget's MouseSample (what onMouseDown gives).
+          const { button, buttons, x, y, shift, ctrl, alt, meta } = data;
+          const sample = { button, buttons, x, y, shift, ctrl, alt, meta };
+          fire(
+            f,
+            c,
+            data.type,
+            sampleData(c, data.type, { e: sample }, serial === undefined ? {} : { serial }),
+          );
+        } else fire(f, null, data.type, data);
         return;
       }
       case "click":
@@ -1552,7 +1537,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return target === "" ? null : (f.view?.controls.get(target) ?? null);
   }
   function targetArg(f: RunForm, target: string) {
-    return target === "" ? formArg(f.id) : controlArg(target);
+    const c = controlOf(f, target);
+    return c ? widgetRef(c) : formArg(f.id);
   }
 
   /** Bumped on every enter/leave, so "over" moves coalesce only among themselves. */
@@ -1568,7 +1554,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return {
       drag_: kind,
       serial: s.serial,
-      source: controlArg(s.source.spec.id),
+      source: widgetRef(s.source),
       target: on === null ? null : targetArg(s.form, on),
       x: at.x,
       y: at.y,
@@ -1775,7 +1761,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  which hears every key in its window (VB6's KeyPreview, always on). */
   function raiseKey(f: RunForm, from: RunControl | null, sample: KeyStrokeSample, serial?: number) {
     const data = keyData(sample, serial);
-    if (from) fire(f, from, data.type, data);
+    // A control hears its widget's KeySample; the form, its KeyEvent.
+    if (from)
+      fire(
+        f,
+        from,
+        data.type,
+        sampleData(from, data.type, { e: sample }, serial === undefined ? {} : { serial }),
+      );
     fire(f, null, data.type, data);
   }
 
@@ -1801,14 +1794,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** Visible, enabled, and not inside a hidden or disabled container. */
   function activatable(c: RunControl): boolean {
     return canActivateControl({
-      visible: c.visible,
-      enabled: c.instance.get("enabled"),
+      visible: c.instance.widget.isVisible(),
+      enabled: c.instance.widget.isEnabled(),
       reachable: formOfControl.get(c.spec.id)?.view?.reachable(c.spec.id) ?? true,
     });
   }
   function canFocus(c: RunControl): boolean {
     const kind = controlType(c.spec.type);
-    return activatable(c) && kind.events.some((e) => e.name === "GotFocus");
+    return activatable(c) && kind.events.some((e) => e.name === "Focus");
   }
 
   /** Every key stroke in a run window, after the focused control's host
@@ -1870,8 +1863,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (sample.key === "Enter") {
       // Enter on a focused Button clicks THAT button; in a multi-line box it
       // is a new line. Anywhere else it clicks the Default button.
-      if (from && (from.spec.type === "button" || from.instance.get("multiline") === true))
-        return false;
+      if (from && (from.spec.type === "Button" || from.spec.type === "TextArea")) return false;
       return pressFlag(f, "default");
     }
     if (sample.key === "Escape") return pressFlag(f, "cancel");
@@ -1890,32 +1882,36 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   /** One control's own events → its handlers. Run
    *  again when code adds the control to a form. */
-  function wireControl(f: RunForm, c: RunControl): void {
-    for (const event of controlType(c.spec.type).events)
-      c.instance.on(event.name, () => {
+  /** A control's own events (Click, Change, Input, ItemDoubleClick…) →
+   *  the handlers of the form it is on now: subscribed once per control
+   *  (its widget's hooks cannot be taken back), through the widget's
+   *  generated adapter so the handler's `e` is what a block gets. Keys, the
+   *  pointer and the focus come through the run view instead (onInput). */
+  const wired = new WeakSet<RunControl>();
+  function wireControl(c: RunControl): void {
+    if (wired.has(c)) return;
+    wired.add(c);
+    const kind = controlType(c.spec.type);
+    for (const { name } of kind.events) {
+      if (ROUTED_EVENTS.has(name) || !kind.sampleOf(name)) continue;
+      c.instance.on(name, (args) => {
+        const f = formOfControl.get(c.spec.id);
+        if (!f?.view?.controls.get(c.spec.id)) return;
+        const click = name === "Click" || name === "DoubleClick";
         // The release that ended a drag is part of the drag, not a Click.
-        if (
-          (event.name === "Click" || event.name === "DblClick") &&
-          (swallowClicks === f || drag?.source === c)
-        )
-          return;
-        // The user chose an exclusive option (a RadioButton): the others let go.
-        for (const spec of controlType(c.spec.type).props)
-          if (spec.exclusive && c.instance.get(spec.key) === true)
-            clearOthers(f, c, spec.key, spec.exclusive);
-        const name = event.name;
-        fire(
-          f,
-          c,
-          name,
-          name === "Click" || name === "DblClick" ? clickData(c.spec.id, name) : { type: name },
-        );
+        if (click && (swallowClicks === f || drag?.source === c)) return;
+        const press = click ? presses.get(c.spec.id) : undefined;
+        fire(f, c, name, sampleData(c, name, args, press === undefined ? {} : { press }));
       });
+    }
   }
 
   function wireEvents(f: RunForm): void {
     const view = f.view!;
-    for (const c of view.controls.values()) wireControl(f, c);
+    for (const c of view.controls.values()) {
+      byWidget.set(c.instance.widget, c);
+      wireControl(c);
+    }
     view.onInput((id, input) => onInput(f, id, input));
     // The window was resized (or code set Width/Height): the form's size
     // follows its client area, and Form_Resize runs.
@@ -2390,6 +2386,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
                 return undefined;
               }
             },
+          },
+          onBindings: (made) => {
+            bindings = made;
           },
           callbacks: {
             fire: (id, json) => deliverBlock("fire", id, json),

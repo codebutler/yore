@@ -978,8 +978,20 @@ export function readProgram(
             n !== "constructor" &&
             inherited.has(n) &&
             ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Override
-          )
+          ) {
+            // Its design tags still refine the row on this class.
+            const t = tagsOf(m, "member", `${sources[i]!.file}: ${ir.name}.${n}`);
+            if (t.design !== undefined || t.default !== undefined) {
+              const overrides = new Map(ir.designOverrides ?? []);
+              overrides.set(n, {
+                description: docOf(jsDocs(m)).description,
+                tag: (t.design ?? "").trim(),
+                ...(t.default !== undefined ? { default: t.default.trim() } : {}),
+              });
+              ir.designOverrides = overrides;
+            }
             sources.splice(i, 1);
+          }
         }
         break;
       }

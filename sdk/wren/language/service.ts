@@ -715,6 +715,9 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     let base: TypeRef | undefined;
     let k = from;
     const parts: string[] = [];
+    // Which parts were called (`b.text("x")`): a property's fluent setter
+    // gives back its receiver, not the property.
+    const calls: boolean[] = [];
     if (first.kind === "number" && (t[from + 1]?.text === ".." || t[from + 1]?.text === "...")) {
       // `0...n`: a Range of numbers (nothing chains off it unparenthesized).
       return { className: "Range", element: { className: "Num" } };
@@ -758,8 +761,14 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       k = from + 1;
     }
     for (;;) {
-      if (t[k]?.text === "(" && k < to) k = skip(k);
-      if (t[k]?.text === "{" && k < to) k = skip(k);
+      if (t[k]?.text === "(" && k < to) {
+        k = skip(k);
+        if (parts.length) calls[parts.length - 1] = true;
+      }
+      if (t[k]?.text === "{" && k < to) {
+        k = skip(k);
+        if (parts.length) calls[parts.length - 1] = true;
+      }
       if (t[k]?.text === "[" && k < to) {
         k = skip(k);
         parts.push("[]");
@@ -776,26 +785,32 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (k < to && COMPARISON.has(t[k]!.text)) return undefined;
     // So may any operator; a strict answer must read the whole expression.
     if (strict && k < to) return undefined;
-    if (base) return walkType(base, parts, ctx.inferring);
+    if (base) return walkType(base, parts, ctx.inferring, calls);
     const at = contextAt(ctx.unit, first.start, ctx.inferring);
-    return resolveChain(at, parts)?.type;
+    return resolveChain(at, parts, calls)?.type;
   }
   /** The class after `.a.b` (or `[]`) from a value of class `type`. */
   function walkType(
     type: TypeRef,
     names: readonly string[],
     inferring: Set<string>,
+    calls: readonly boolean[] = [],
   ): TypeRef | undefined {
     let r: TypeRef | undefined = type;
-    for (const name of names) {
+    for (const [i, name] of names.entries()) {
       if (!r) return undefined;
-      r = step(r, name, inferring)?.type;
+      r = step(r, name, inferring, calls[i] === true)?.type;
     }
     return r;
   }
   /** One step of a chain from a value of class `via`: a member, or a
    *  subscript (`[]`) into a List's or Map's elements. */
-  function step(via: TypeRef, name: string, inferring: Set<string>): Resolution | null {
+  function step(
+    via: TypeRef,
+    name: string,
+    inferring: Set<string>,
+    called = false,
+  ): Resolution | null {
     if (name === "[]") {
       const found = memberOf(via, "[]");
       if (!via.element || via.static) return null;
@@ -808,7 +823,14 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       };
     }
     const found = memberOf(via, name);
-    return found ? asMember(found, via, inferring) : null;
+    if (!found) return null;
+    const r = asMember(found, via, inferring);
+    const m = found.member;
+    // A fluent member gives back what it was called on (a Button's
+    // `text("OK")` is the Button, not the Widget that declares it); a
+    // property of the same name reads as the property.
+    if (m.fluent && (called || m.kind === "method")) return { ...r, type: via };
+    return called && m.callReturns ? { ...r, type: m.callReturns } : r;
   }
   /** Infer once per query: `compute` runs under the cycle guard for `id`. */
   function inferOnce(
@@ -1126,13 +1148,19 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     return null;
   }
 
-  function resolveChain(ctx: Context, parts: readonly string[]): Resolution | null {
+  /** `calls[i]`: part i was called (`b.text("x")`), which only a token
+   *  walk knows; an expression as written names reads. */
+  function resolveChain(
+    ctx: Context,
+    parts: readonly string[],
+    calls: readonly boolean[] = [],
+  ): Resolution | null {
     const [head, ...rest] = parts;
     if (!head) return null;
     let r = resolveHead(ctx, head);
-    for (const name of rest) {
+    for (const [i, name] of rest.entries()) {
       if (!r?.type) return null;
-      r = step(r.type, name, ctx.inferring);
+      r = step(r.type, name, ctx.inferring, calls[i + 1] === true);
     }
     return r;
   }
@@ -1249,7 +1277,10 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     via: TypeRef,
   ): CodeEditorCompletionMember {
     const type =
-      m.kind === "constructor" ? { className: via.className } : inferMember(owner, m, new Set());
+      m.kind === "constructor" || (m.fluent && m.kind === "method")
+        ? { className: via.className }
+        : inferMember(owner, m, new Set());
+    const callType = m.fluent ? { className: via.className } : m.callReturns;
     return {
       name: m.name,
       kind:
@@ -1263,6 +1294,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         ? { info: [m.description, `${owner.name}`].filter(Boolean).join("\n\n") }
         : {}),
       ...(type ? { type: typeKey(type) } : {}),
+      ...(callType ? { callType: typeKey(callType) } : {}),
     };
   }
   function typeRows(type: TypeRef): CodeEditorCompletionType {

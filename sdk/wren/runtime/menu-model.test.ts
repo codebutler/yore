@@ -73,7 +73,7 @@ describe("naming", () => {
   });
 
   test("a taken name gets a number — the form's controls, items and code members count", () => {
-    let doc = addControl(blankForm(), "button", { rect: { x: 0, y: 0 }, id: "c_1" }).doc;
+    let doc = addControl(blankForm(), "Button", { rect: { x: 0, y: 0 }, id: "c_1" }).doc;
     doc = { ...doc, code: "class Form1 is Form {\n  help() {}\n}\n" };
     doc = addMenuItem(doc, { parent: null, index: 0, text: "button1" }).doc;
     doc = addMenuItem(doc, { parent: null, index: 1, text: "Help" }).doc;
@@ -231,7 +231,7 @@ describe("file format", () => {
   });
 
   test("a menu name used twice on a form is refused", () => {
-    const doc = addControl(fileMenu(), "button", { rect: { x: 0, y: 0 }, id: "c_1" }).doc;
+    const doc = addControl(fileMenu(), "Button", { rect: { x: 0, y: 0 }, id: "c_1" }).doc;
     const json = readFile(serializeProject(replaceForm(blankProject(), "f_1", doc)));
     json.forms[0].menus[1].name = "button1";
     expect(() => parseProject(writeYaml(json))).toThrow(/named "button1"/);

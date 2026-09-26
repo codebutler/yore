@@ -84,8 +84,8 @@ describe("the designer's renames go through the engine", () => {
     const before = codeOf("f_book");
     expect(book.renameObject("c_names", "people")).toBeNull();
     expect(book.doc.get().controls.find((c) => c.id === "c_names")!.name).toBe("people");
-    expect(codeOf("f_book")).toContain("people.items = Contacts.all");
-    expect(codeOf("f_book")).toContain("people_DblClick()");
+    expect(codeOf("f_book")).toContain("people.options = Contacts.all");
+    expect(codeOf("f_book")).toContain("people_ItemDoubleClick()");
     expect(codeOf("f_book")).not.toMatch(/\bnames\b/);
     expect(book.history.timeline().steps.at(-1)?.label).toBe("Rename names → people");
 
@@ -94,7 +94,7 @@ describe("the designer's renames go through the engine", () => {
     expect(book.doc.get().controls.find((c) => c.id === "c_names")!.name).toBe("names");
     expect(codeOf("f_book")).toBe(before);
     undo.redo();
-    expect(codeOf("f_book")).toContain("people_DblClick()");
+    expect(codeOf("f_book")).toContain("people_ItemDoubleClick()");
     // M2's rules still refuse, and nothing changes.
     expect(book.renameObject("c_names", "status")).toBe(
       "There is already a control named status on Book.",
@@ -106,7 +106,7 @@ describe("the designer's renames go through the engine", () => {
     const card = project.storeOf("f_card")!;
     card.selection.set(["c_name"]);
     expect(card.editProperty({ key: "name", value: "fullName", phase: "commit" })).toBeNull();
-    expect(codeOf("f_card")).toContain("fullName.text = arg");
+    expect(codeOf("f_card")).toContain("fullName.value = arg");
     expect(codeOf("f_card")).not.toContain("nameText");
 
     // A menu item used by code: its Click handler and uses follow its Name.
@@ -172,7 +172,7 @@ describe("F2 in a Code tab", () => {
     const unit = minesweeper.forms[0]!.id;
     const { refactor, project, codeOf } = workspace(minesweeper, [unit]);
     const code = codeOf(unit);
-    const line = code.split("\n").findIndex((l) => l.includes("levelClick(e) {")) + 1;
+    const line = code.split("\n").findIndex((l) => l.includes("levelClick(sender, e) {")) + 1;
     expect(refactor.apply(refactor.plan(unit, { line, col: 3 }, "chooseLevel"))).toBeNull();
     const handlers = project
       .storeOf(unit)!
@@ -209,8 +209,8 @@ describe("two peers (YoreLink)", () => {
         .doc.get()
         .controls.find((c) => c.id === "c_names")!.name,
     ).toBe("people");
-    expect(peerCode("f_book")).toContain("people_DblClick()");
-    expect(peerCode("f_book")).toContain("people.items");
+    expect(peerCode("f_book")).toContain("people_ItemDoubleClick()");
+    expect(peerCode("f_book")).toContain("people.options");
 
     host.linked.wrap(book.history).undo();
     expect(
@@ -220,7 +220,7 @@ describe("two peers (YoreLink)", () => {
         .controls.find((c) => c.id === "c_names")!.name,
     ).toBe("names");
     expect(peerCode("f_book")).toBe(host.codeOf("f_book"));
-    expect(peerCode("f_book")).toContain("names_DblClick()");
+    expect(peerCode("f_book")).toContain("names_ItemDoubleClick()");
     expect(peer.serialize()).toBe(host.project.serialize());
   });
 });

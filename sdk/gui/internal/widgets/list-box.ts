@@ -23,7 +23,7 @@ import { foregroundColor } from "./widget.ts";
  * System.print(fruit.selectedIndex) //> 1
  * ```
  *
- * @wren-control icon=list-box size=120x90 min=30x24
+ * @wren-control icon=list-box size=120x90 min=30x24 event=Change
  * @wren-category Lists
  */
 export class ListBox extends StringListWidget {

@@ -44,6 +44,10 @@ export interface CodeEditorCompletionMember {
   /** The scope `types` entry whose members follow `<chain>.<name>.` —
    *  `Forms.Card.` offers Card's members. None: the chain stops here. */
   readonly type?: string;
+  /** The `types` entry after `<chain>.<name>(…).` when a call gives back
+   *  something else than reading the name — a property's fluent setter
+   *  (`b.text("OK").` offers the Button's members). None: `type`. */
+  readonly callType?: string;
 }
 
 /** A top-level completable name — what an editor offers on a bare word. */

@@ -30,7 +30,7 @@ const readFile = (text: string): ReturnType<typeof JSON.parse> => readYaml(text)
 
 function twoForms(): ProjectDoc {
   let p = blankProject();
-  const withButton = addControl(p.forms[0]!.doc, "button", { rect: { x: 10, y: 10 }, id: "c_a" });
+  const withButton = addControl(p.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_a" });
   p = replaceForm(p, "f_1", withButton.doc);
   p = addForm(p, "f_2").project;
   p = addModule(p, "m_1").project;

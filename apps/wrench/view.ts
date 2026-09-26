@@ -1039,6 +1039,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .bindItems(form.items, (item: WrenchDesignItem) => {
         const kind = controlType(item.control.type);
         const instance = kind.build("design", item.control.props);
+        // The surface's wrapper carries the item's size (Fixed, or Hug to
+        // its content); the control fills it — Fill in a Hugging box Hugs.
+        instance.widget.widthSizing("fill").heightSizing("fill");
         built.set(item.id, instance);
         // Push live prop edits (the Properties window) into the retained widget.
         effect(() => {
@@ -1735,7 +1738,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // program between events (a bare expression prints its value). ──────────
   const immediate = new Console({
     prompt: {
-      placeholder: "Wren to run in the running program — e.g. Forms.Form1.text1.text",
+      placeholder: "Wren to run in the running program — e.g. Forms.Form1.input1.value",
       language: "wren",
     },
   })

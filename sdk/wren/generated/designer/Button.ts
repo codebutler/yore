@@ -73,7 +73,7 @@ export const ButtonDesign: DesignerControl = {
       key: "text",
       label: "Text",
       description:
-        'The widget\'s text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.',
+        "Sets the button's caption. An `&` before a letter or digit makes it the access key: `&Save` shows Save with the S underlined, and Alt+S presses the button. `&&` is an ampersand.",
       kind: "text",
       setter: "text",
       reader: "getText",
@@ -112,7 +112,7 @@ export const ButtonDesign: DesignerControl = {
       ],
       setter: "verticalAlignment",
       reader: "getVerticalAlignment",
-      default: "top",
+      default: "middle",
     },
     {
       key: "visible",

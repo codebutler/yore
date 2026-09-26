@@ -38,7 +38,7 @@ export const ADD_CONTROL_COMMAND = "wrench.addControl";
  *  Click, else the first type in the Toolbox that raises it. */
 export function controlTypeFor(event: string): string | null {
   const raises = (type: string) => controlType(type).events.some((e) => e.name === event);
-  if (raises("button")) return "button";
+  if (raises("Button")) return "Button";
   return CONTROL_TYPES.find((t) => t.events.some((e) => e.name === event))?.type ?? null;
 }
 
@@ -190,6 +190,15 @@ function eventTypeRef(event: string): TypeRef | null {
   return className ? { className } : null;
 }
 
+/** What a handler's `e` is: a control's own event is its widget's sample
+ *  (a PressSample, a KeySample …); a drag is Wrench's DragEvent; the form's
+ *  and a menu item's events are the Event family. */
+function handlerParamType(controlTypeName: string | null, event: string): TypeRef | null {
+  if (controlTypeName === null) return eventTypeRef(event);
+  const sample = controlType(controlTypeName).sampleOf(event);
+  return sample ? { className: sample } : eventTypeRef(event);
+}
+
 /** A Wrench project's LanguageProvider, over its current state (read on
  *  every query). */
 export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvider {
@@ -262,11 +271,12 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
     handlers(unit): LangHandler[] {
       const form = project().forms.find((f) => f.id === unit);
       if (!form) return [];
+      const typeOf = new Map(form.doc.controls.map((c) => [c.name, c.type]));
       return eventObjects(form.doc.controls, form.doc.menus).flatMap((o) =>
         o.events.map((event) => ({
           name: handlerName(o.name, event),
           params: o.params?.[event] ?? [],
-          paramTypes: [eventTypeRef(event)],
+          paramTypes: [handlerParamType(typeOf.get(o.name) ?? null, event)],
           description: `The handler for ${o.name}'s ${event} event.`,
           // A control's or menu item's handler follows its name.
           ...(o.name === FORM_OBJECT ? {} : { object: o.name }),

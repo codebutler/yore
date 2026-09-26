@@ -92,7 +92,7 @@ describe("restartReason", () => {
 
 describe("Edit and Continue on the real VM", () => {
   const TYPES = CONTROL_TYPES.map((t) => t.type);
-  const CONTROLS = [{ id: "c_btn", name: "button1", type: "button" }];
+  const CONTROLS = [{ id: "c_btn", name: "button1", type: "Button" }];
   const FORMS = [{ id: "f_1", name: "Form1", controls: CONTROLS }];
   // The form lifecycle's host call (show() loads and shows the form).
   const LIFECYCLE = { "wrench.form": () => "null" };
@@ -126,7 +126,7 @@ var Greeting = "hi"
       const rc = await vm.interpret(
         eventSource(
           "f_1",
-          { method: "button1_Click", listen: false, sender: null },
+          { method: "button1_Click", arity: 0, listen: false, sender: null },
           { type: "Click" },
         ),
         { library: true },
@@ -221,14 +221,16 @@ var Greeting = "hi"
       out.length = 0;
       expect(await vm.interpret(raise, { library: true })).toBe(0);
       expect(out.join("")).toBe("double\nnull\n");
-      // The re-swapped run class still has the form's control getters (M2).
+      // The re-swapped run class still has the form's control getters (M2):
+      // the getter asks the host for the control (this test has no host
+      // for it, so the ask fails — but the getter is there).
       out.length = 0;
       expect(
-        await vm.interpret('System.print(WrenchForms_.byId_("f_1").button1.name)', {
+        await vm.interpret('System.print(Fiber.new { WrenchForms_.byId_("f_1").button1 }.try())', {
           library: true,
         }),
       ).toBe(0);
-      expect(out.join("")).toBe("button1\n");
+      expect(out.join("")).not.toContain("does not implement");
     } finally {
       vm.dispose();
     }
@@ -239,7 +241,7 @@ var Greeting = "hi"
     const errors: { line: number; message: string }[] = [];
     const TWO = [
       ...FORMS,
-      { id: "f_2", name: "Form2", controls: [{ id: "c_b2", name: "button2", type: "button" }] },
+      { id: "f_2", name: "Form2", controls: [{ id: "c_b2", name: "button2", type: "Button" }] },
     ];
     const vm = await createVM({
       thread: "worker",
@@ -288,7 +290,7 @@ var Greeting = "hi"
         await vm.interpret(
           eventSource(
             "f_2",
-            { method: "button2_Click", listen: false, sender: null },
+            { method: "button2_Click", arity: 0, listen: false, sender: null },
             { type: "Click" },
           ),
           { library: true },

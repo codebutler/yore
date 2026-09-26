@@ -313,8 +313,9 @@ export function bindingLangClass(
   origin: LangClass["origin"] = "desktop",
 ): LangClass {
   // A property with a fluent setter of the same name (`text`, `text(v)`):
-  // the chain walk does not tell `w.text` from `w.text("x")`, so neither is
-  // typed — a wrong guess would report a member that is there.
+  // every entry of that name reads as the property and carries what a call
+  // gives back (`callReturns`) — the chain walk knows which one it is on,
+  // and member lookup keeps only the first entry of a name.
   const signatures = bindingSignatures(desc);
   const both = new Set(
     signatures
@@ -324,8 +325,13 @@ export function bindingLangClass(
   );
   const members = signatures.map((s): LangMember => {
     const name = memberName(s.display);
+    const fluent = methodDesc(desc, name, s.isStatic)?.fluent === true;
+    const callReturns: TypeRef | undefined =
+      both.has(name) && !fluent
+        ? bindingReturn(methodDesc(desc, name, s.isStatic)?.returns)
+        : undefined;
     const returns: TypeRef | undefined = both.has(name)
-      ? undefined
+      ? bindingReturn(bindingPropType(desc, name))
       : s.kind === "constructor"
         ? { className: desc.name }
         : s.kind === "method"
@@ -345,6 +351,8 @@ export function bindingLangClass(
       typed: s.typed,
       ...(description ? { description } : {}),
       ...(returns ? { returns } : {}),
+      ...(callReturns ? { callReturns } : {}),
+      ...(fluent && !s.isStatic && s.kind !== "constructor" ? { fluent } : {}),
       params: bindingParams(desc, s),
       definition: { kind: "declaration", className: desc.name, member: name, isStatic: s.isStatic },
     };

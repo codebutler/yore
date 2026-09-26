@@ -23,7 +23,7 @@ import { Widget, foregroundColor } from "./widget.ts";
  * System.print(folders.folder) //> /Home
  * ```
  *
- * @wren-control icon=wrench-dirlist size=160x120 min=30x30
+ * @wren-control icon=wrench-dirlist size=160x120 min=30x30 event=Change
  * @wren-category Lists
  */
 export class FolderList extends Widget {

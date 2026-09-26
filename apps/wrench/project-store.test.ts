@@ -28,7 +28,7 @@ describe("project store", () => {
   test("the follow store edits the active form, one undo history per form", () => {
     const store = createProjectStore(blankProject());
     const two = store.addForm();
-    store.follow.applyChange({ type: "create", token: "button", x: 10, y: 10, dragged: false });
+    store.follow.applyChange({ type: "create", token: "Button", x: 10, y: 10, dragged: false });
     // Names belong to their form (M2): each form's first button is button1.
     expect(
       store
@@ -37,7 +37,7 @@ describe("project store", () => {
         .controls.map((c) => c.name),
     ).toEqual(["button1"]);
     store.openDesign("f_1");
-    store.follow.applyChange({ type: "create", token: "button", x: 10, y: 10, dragged: false });
+    store.follow.applyChange({ type: "create", token: "Button", x: 10, y: 10, dragged: false });
     expect(
       store
         .storeOf("f_1")!
@@ -82,7 +82,7 @@ describe("project store", () => {
     const store = createProjectStore(blankProject());
     const seen: number[] = [];
     store.onEdit((p) => seen.push(p.forms.length));
-    store.follow.applyChange({ type: "create", token: "label", x: 0, y: 0, dragged: false });
+    store.follow.applyChange({ type: "create", token: "Label", x: 0, y: 0, dragged: false });
     const mod = store.addModule();
     store.setModuleCode(mod, "class Main {\n  static run() {}\n}\n");
     store.setInfo({ startup: STARTUP_MAIN, name: "Demo" });
@@ -111,7 +111,7 @@ describe("project store", () => {
       ...next,
       forms: next.forms.map((f) =>
         f.id === two
-          ? { id: f.id, doc: addControl(f.doc, "label", { rect: { x: 0, y: 0 } }).doc }
+          ? { id: f.id, doc: addControl(f.doc, "Label", { rect: { x: 0, y: 0 } }).doc }
           : f,
       ),
     };

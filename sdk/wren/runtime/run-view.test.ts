@@ -25,16 +25,16 @@ class LayoutRenderer extends RecordingRenderer {
 
 function flowForm() {
   let doc = blankForm();
-  doc = addControl(doc, "row", {
+  doc = addControl(doc, "Row", {
     rect: { x: 10, y: 10, width: 200, height: 40 },
     id: "c_row",
   }).doc;
-  doc = addControl(doc, "button", {
+  doc = addControl(doc, "Button", {
     rect: { x: 0, y: 0, width: 40, height: 24 },
     id: "c_btn",
     parent: "c_row",
   }).doc;
-  doc = addControl(doc, "label", {
+  doc = addControl(doc, "Label", {
     rect: { x: 8, y: 80, width: 60, height: 16 },
     id: "c_lbl",
   }).doc;
@@ -47,16 +47,17 @@ describe("run view flow", () => {
     const renderer = new LayoutRenderer();
     const content = view.form.parent!.parent!;
     const mounted = content.mount(renderer, "test");
+    // A Row is the flow box its controls go in.
     const rowHost = view.form.childNodes[0]!;
-    const layer = rowHost.childNodes[1]!;
+    const layer = rowHost;
     const buttonHost = layer.childNodes[0]!;
-    expect(layer.state.layout.gap).toBe(6);
+    expect(layer.state.layout.gap).toBe(0);
     expect(layer.state.layout.justify).toBe("start");
 
     const row = view.controls.get("c_row")!;
-    row.instance.set("spacing", 20);
+    row.instance.set("gap", 20);
     row.instance.set("justify", "end");
-    row.instance.set("align", "center");
+    row.instance.set("items", "center");
     view.setFlow("c_row");
     expect(layer.state.layout.gap).toBe(20);
     expect(layer.state.layout.justify).toBe("end");
@@ -89,7 +90,7 @@ describe("run view flow", () => {
     const content = view.form.parent!.parent!;
     const mounted = content.mount(renderer, "test");
     const rowHost = view.form.childNodes[0]!;
-    const buttonHost = rowHost.childNodes[1]!.childNodes[0]!;
+    const buttonHost = rowHost.childNodes[0]!;
     renderer.rects.set(buttonHost.id, { left: 16, top: 14, width: 120, height: 28 });
     renderer.rects.set(rowHost.id, { left: 0, top: 0, width: 200, height: 40 });
     const seen: string[] = [];
@@ -111,10 +112,10 @@ describe("run view placement", () => {
     expect(label.instance.widget.getLeft()).toBe(8);
     expect(label.instance.widget.getTop()).toBe(80);
     expect(label.instance.widget.getWidth()).toBe(60);
-    // A Row's controls flow in its content box, not beside its face.
+    // A Row's controls flow in the Row itself.
     const row = view.controls.get("c_row")!;
     const button = view.controls.get("c_btn")!;
-    expect(button.instance.widget.parent).toBe(row.instance.content!);
+    expect(button.instance.widget.parent).toBe(row.instance.widget);
   });
 
   test("a control's resize does not resize the form (resize bubbles)", () => {

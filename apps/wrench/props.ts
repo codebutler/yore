@@ -16,6 +16,7 @@ import type {
   PropertyValues as GridValues,
 } from "../../sdk/gui/toolkit.ts";
 import { formatPropertyFont, parsePropertyFont } from "../../sdk/gui/property-font.ts";
+import { Font } from "../../sdk/std/font.ts";
 import { COLOR_TEXT_HINT, colorText } from "../../sdk/wren/runtime/controls/appearance.ts";
 import { FONT_FAMILIES } from "../../sdk/std/font/families.ts";
 import {
@@ -99,7 +100,7 @@ const SIZING_KEYS = new Set(["widthSizing", "heightSizing"]);
 
 /** Icons for the alignment pickers (the grid's segmented rows). */
 const ALIGN_ICONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  alignment: {
+  textAlign: {
     left: "text-align-left",
     center: "text-align-center",
     right: "text-align-right",
@@ -302,15 +303,17 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
   const event = eventOfKey(key);
   if (event !== null) return control.handlers?.[event] ?? "";
   switch (key) {
-    case "font":
-      // The Font row stands for five stored props; it reads them as one value.
+    case "font": {
+      // Stored as the Font's text (`serif 18px bold`); the grid edits a record.
+      const font = Font.parse(String(control.props.font ?? "")) ?? Font.parse("default 14px")!;
       return formatPropertyFont({
-        family: String(control.props.fontName ?? ""),
-        size: Number(control.props.fontSize ?? 14),
-        bold: control.props.fontBold === true,
-        italic: control.props.fontItalic === true,
-        underline: control.props.fontUnderline === true,
+        family: font.name,
+        size: font.size,
+        bold: font.bold,
+        italic: font.italic,
+        underline: font.underline,
       });
+    }
     case "name":
       return control.name;
     case "left":
@@ -536,16 +539,9 @@ export function applyPropertyEdit(
         break;
       case "font": {
         const font = parsePropertyFont(next);
-        out = setProp(out, control.id, "fontName", font.family);
-        out = setProp(
-          out,
-          control.id,
-          "fontSize",
-          Math.max(6, Math.min(96, Math.round(font.size))),
-        );
-        out = setProp(out, control.id, "fontBold", font.bold);
-        out = setProp(out, control.id, "fontItalic", font.italic);
-        out = setProp(out, control.id, "fontUnderline", font.underline);
+        const size = Math.max(6, Math.min(96, Math.round(font.size)));
+        const text = new Font(font.family, size, font.bold, font.italic, font.underline).toString();
+        out = setProp(out, control.id, "font", text);
         break;
       }
       default:
@@ -575,7 +571,9 @@ export function typeToEditKey(specs: readonly PropSpec[], sticky: string | null)
   // Typing never renames anything: (Name) is not a type-to-edit target.
   const stickySpec = sticky === "name" ? undefined : specs.find((p) => p.key === sticky);
   if (stickySpec && textual(stickySpec)) return stickySpec.key;
-  // Text is what typing means (never the Name).
-  if (specs.some((p) => p.key === "text" && textual(p))) return "text";
+  // The control's text is what typing means (never the Name): its Text,
+  // a field's Value, a GroupBox's Title.
+  for (const key of ["text", "value", "title"])
+    if (specs.some((p) => p.key === key && textual(p))) return key;
   return specs.find(textual)?.key ?? null;
 }

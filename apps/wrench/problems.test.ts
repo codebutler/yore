@@ -36,8 +36,8 @@ beforeAll(async () => {
 /** Form1 with a button (`button1`) and a list box (`entries`), and `code`. */
 function form(code: string, edit?: (p: ProjectDoc) => ProjectDoc): ProjectDoc {
   const p = blankProject();
-  let doc = addControl(p.forms[0]!.doc, "button", { rect: { x: 10, y: 10 }, id: "c_b" }).doc;
-  doc = addControl(doc, "listbox", { rect: { x: 10, y: 60 }, id: "c_l" }).doc;
+  let doc = addControl(p.forms[0]!.doc, "Button", { rect: { x: 10, y: 10 }, id: "c_b" }).doc;
+  doc = addControl(doc, "ListBox", { rect: { x: 10, y: 60 }, id: "c_l" }).doc;
   doc = renameControl(doc, "c_l", "entries");
   const out = replaceForm(p, "f_1", setCode(doc, code));
   return edit ? edit(out) : out;
@@ -171,10 +171,10 @@ describe("Wrench's quick fixes", () => {
         .map((a) => [a.title, a.command?.args ?? a.rename?.name]);
     expect(titles("buton1_Click")).toEqual([
       ["Rename to button1_Click", "button1_Click"],
-      ["Add a Button named buton1", { unit: "f_1", type: "button", name: "buton1" }],
+      ["Add a Button named buton1", { unit: "f_1", type: "Button", name: "buton1" }],
     ]);
     expect(titles("quitNow_Click")).toEqual([
-      ["Add a Button named quitNow", { unit: "f_1", type: "button", name: "quitNow" }],
+      ["Add a Button named quitNow", { unit: "f_1", type: "Button", name: "quitNow" }],
     ]);
   });
 
@@ -185,9 +185,9 @@ describe("Wrench's quick fixes", () => {
       to: at(code, "entries"),
     });
     const titles = list.filter((a) => a.group === "Generate Event Handler").map((a) => a.title);
-    expect(titles).toContain("entries_DblClick()");
+    expect(titles).toContain("entries_ItemDoubleClick(e)");
     expect(titles).toContain("entries_KeyDown(e)");
-    const dbl = list.find((a) => a.title === "entries_DblClick()")!;
-    expect(dbl.edit!.units[0]!.after).toContain("  entries_DblClick() {\n    \n  }\n}\n");
+    const dbl = list.find((a) => a.title === "entries_ItemDoubleClick(e)")!;
+    expect(dbl.edit!.units[0]!.after).toContain("  entries_ItemDoubleClick(e) {\n    \n  }\n}\n");
   });
 });

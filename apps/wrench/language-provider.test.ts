@@ -114,16 +114,18 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   });
 
   test("a control is a member of its form (M2): its designer, typed by its class", () => {
-    const names = cell(svc, p, "f_book", "names.items =", "names");
+    const names = cell(svc, p, "f_book", "names.options =", "names");
     expect(parseControlRef((names.definition as { ref: string }).ref)).toEqual({
       formId: "f_book",
       controlId: "c_names",
     });
     expect(names.hover?.text).toBe("Book.names: ListBox");
-    expect(names.members).toEqual(expect.arrayContaining(["items", "selectedIndex", "selected"]));
+    expect(names.members).toEqual(
+      expect.arrayContaining(["options", "selectedIndex", "selectedOption"]),
+    );
     expect(names.members).not.toContain("addItem");
     // The same control through `this`, inside its form.
-    const self = svc.resolve("f_book", "this.names", at(p, "f_book", "names.items =", "names"));
+    const self = svc.resolve("f_book", "this.names", at(p, "f_book", "names.options =", "names"));
     expect(self?.definition).toEqual({ kind: "provider", ref: "control:f_book:c_names" });
     // Another form's control is reached through that form, from anywhere…
     const nameText = svc.resolve("f_book", "Forms.Card.nameText", { line: 3, col: 5 });
@@ -135,9 +137,11 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     expect(card.members).toEqual(expect.arrayContaining(["nameText", "okButton"]));
     expect(card.members).not.toContain("names");
     // …never as a bare name in another form: Book has no nameText.
-    expect(svc.resolve("f_book", "nameText", at(p, "f_book", "names.items =", "names"))).toBeNull();
+    expect(
+      svc.resolve("f_book", "nameText", at(p, "f_book", "names.options =", "names")),
+    ).toBeNull();
     // A property is typed, so the chain goes on: nameText.text.trim → String.
-    const trim = cell(svc, p, "f_card", "nameText.text.trim() ==", "nameText.text.trim");
+    const trim = cell(svc, p, "f_card", "nameText.value.trim() ==", "nameText.value.trim");
     expect(trim.definition).toEqual({
       kind: "declaration",
       className: "String",
@@ -166,7 +170,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     const contact = cell(svc, p, "f_book", "Contacts.add(contact)", "contact");
     expect(contact.definition).toMatchObject({ kind: "source", unit: "f_book", line: 20 });
     expect(contact.hover?.text).toBe("(variable) contact");
-    const arg = cell(svc, p, "f_card", "nameText.text = arg", "arg");
+    const arg = cell(svc, p, "f_card", "nameText.value = arg", "arg");
     expect(arg.definition).toEqual({ kind: "source", unit: "f_card", line: 6, col: 13 });
     expect(arg.hover?.text).toBe("(parameter) arg");
   });
@@ -220,7 +224,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     const pos = { line: 3, col: 5 };
     for (const [name, help] of [
       ["Form", { wrenClass: "Form", objectModel: "wrench" }],
-      ["Button", { wrenClass: "Button", objectModel: "wrench" }],
+      ["Button", { wrenClass: "Button" }],
       ["Event", { wrenClass: "Event", objectModel: "wrench" }],
       ["KeyEvent", { wrenClass: "KeyEvent", objectModel: "wrench" }],
       ["Files", { wrenClass: "Files" }],
@@ -271,7 +275,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("things that are not Wren resolve to nothing", () => {
     expect(
-      svc.resolve("f_book", "this.nameText", at(p, "f_book", "names.items =", "names")),
+      svc.resolve("f_book", "this.nameText", at(p, "f_book", "names.options =", "names")),
     ).toBeNull();
     expect(svc.resolve("f_book", "nothingHere", { line: 3, col: 5 })).toBeNull();
   });
@@ -338,7 +342,7 @@ describe("Bill Splitter: fields, closures and handler events", () => {
 
   test("a handler's parameter is the Event its event passes", () => {
     const e = cell(svc, p, "f_1", "if (e.key ==", "e");
-    expect(e.hover?.text).toBe("(parameter) e: KeyEvent");
+    expect(e.hover?.text).toBe("(parameter) e: KeySample");
     expect(e.members).toEqual(expect.arrayContaining(["key", "preventDefault", "shift"]));
     expect(eventClass("MouseDown")).toBe("MouseEvent");
     expect(eventClass("Drop")).toBe("DragEvent");
@@ -469,11 +473,13 @@ describe("signature help, highlights and inferred chains over the samples", () =
     expect(fromJson?.type).toEqual({ className: "Bill" });
   });
 
-  test("a form's controls are a List of Control: a subscript completes Control's members", () => {
+  test("a form's controls are a List of Widget: a subscript completes Widget's members", () => {
     const svc = serviceFor(book);
     const line = at(book, "f_book", "    refresh_()", "refresh_").line;
     const members = completionMembersAt(svc.completionScope("f_book"), ["controls", "[]"], line);
-    expect(members?.map((m) => m.name)).toEqual(expect.arrayContaining(["visible", "setFocus"]));
+    expect(members?.map((m) => m.name)).toEqual(
+      expect.arrayContaining(["visible", "focus", "enabled"]),
+    );
     const all = completionMembersAt(svc.completionScope("f_book"), ["controls"], line);
     expect(all?.map((m) => m.name)).toEqual(expect.arrayContaining(["count", "add"]));
   });
@@ -487,7 +493,7 @@ describe("signature help, highlights and inferred chains over the samples", () =
     const source = book.forms.find((f) => f.id === "f_book")!.doc.code.split("\n");
     const text = names.map((h) => source[h.line - 1]!.slice(h.col - 1, h.endCol - 1));
     expect(text.every((t) => t === "names")).toBe(true);
-    // names.items, two names.selectedIndex and names_DblClick's prefix.
+    // names.options, two names.selectedIndex and names_ItemDoubleClick's prefix.
     expect(names.length).toBe(4);
     const billSvc = serviceFor(bill);
     const field = billSvc.documentHighlights("f_1", at(bill, "f_1", "_bill = Bill.new()", "_bill"));

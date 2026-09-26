@@ -4330,7 +4330,10 @@ export class RecordingRenderer<TTarget = string> implements WidgetRenderer<
     this.unmounts.push(tree);
   }
 
-  emit(event: WidgetEvent, tree = this.mounts.at(-1)): WidgetEventResponse {
+  emit(
+    event: WidgetEvent,
+    tree: RecordingTree<TTarget> | undefined = this.mounts.at(-1),
+  ): WidgetEventResponse {
     if (!tree) throw new Error("recording renderer has no mounted tree");
     return tree.events(event);
   }

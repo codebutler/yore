@@ -6,8 +6,8 @@
 import { joinChatRoom, leaveChatRoom, verify, newMsgId } from "../../sdk/net/chat.ts";
 import type { Signed } from "../../sdk/net/chat/internal/protocol.ts";
 import {
+  outgoingMessageStyle,
   sanitizeMessageBody,
-  sanitizeMessageStyle,
   type MessageBody,
   type MessageStyle,
 } from "../../sdk/net/chat/message.ts";
@@ -738,7 +738,7 @@ export async function sendChatMessage(slug: string, text: string, opts: ChatSend
   const id = currentIdentity()!;
   const body: MessageBody = { text };
   if (opts.action) body.action = true;
-  const style = sanitizeMessageStyle(opts.style);
+  const style = outgoingMessageStyle(opts.style);
   if (style) body.style = style;
   const msgId = newMsgId();
   const ts = Date.now();

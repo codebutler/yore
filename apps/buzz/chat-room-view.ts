@@ -31,7 +31,7 @@ import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.ts";
 import { applyMessageStyle, createComposer, type ComposerFormat } from "./buzz-window.ts";
 import { clockLabel, containsMentionOf, messageTokens } from "./buzz-model.ts";
 import type { BuzzStore, RoomMsg } from "./store.ts";
-import { DEFAULT_MESSAGE_COLOR, messageStyleOf } from "../../sdk/net/chat/message.ts";
+import { DEFAULT_MESSAGE_COLOR } from "../../sdk/net/chat/message.ts";
 
 export interface RoomViewCallbacks {
   onOpenIm: (pubkey: string) => void;
@@ -98,7 +98,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     composer.clear();
     // The composer's style rides the signed room line exactly as an IM's does;
     // store.roomSend handles the /me + script transform/alias path.
-    await store.roomSend(slug, text, messageStyleOf(format()));
+    await store.roomSend(slug, text, composer.messageStyle());
   }
 
   function memberMenuItems(pubkey: string, _screenName?: string): MenuItem[] {

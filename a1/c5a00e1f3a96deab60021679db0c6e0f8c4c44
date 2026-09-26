@@ -1,0 +1,54 @@
+sdk/gui/internal/widgets/widget.ts
+  s_945b5e0a01f1e3::t_133d27f2a59786 1737-1743
+.claude/rules/gui-apps.md
+  s_945b5e0a01f1e3::t_b50550087c3c74 442-443,446-458,526,535-544
+sdk/wren/gen/g1-deferred.ts
+  s_945b5e0a01f1e3::t_133d27f2a59786 281
+sdk/platform/renderer/base-styles.test.ts
+  s_945b5e0a01f1e3::t_07125d4e48d2a2 14-24
+sdk/platform/renderer/types.ts
+  s_945b5e0a01f1e3::t_30f1fb88b2d974 1200-1202
+sdk/gui/internal/widgets/dock-layout.ts
+  s_945b5e0a01f1e3::t_5409134c4f3263 96-99,467-477,896,1202,1669-1671,1675-1676,1680-1682
+  s_945b5e0a01f1e3::t_c8b9b234f62833 68,208-209,1823,1884-1890,1948-1953
+  s_945b5e0a01f1e3::t_8736b268f65182 1677-1679
+sdk/gui/internal/widgets/tool-palette.ts
+  s_945b5e0a01f1e3::t_4b74408d60a529 22-31,41,100,120-122,144-145,180,201,215-218,220-228,285-302
+  s_945b5e0a01f1e3::t_e22757161dca36 303-304
+sdk/gui/internal/widgets/tool-palette.test.ts
+  s_945b5e0a01f1e3::t_71b9c0d12facdd 351-353,357-362,365,369-370,373,378-380,412-427,430,432,447
+sdk/platform/renderer/base-styles.ts
+  s_945b5e0a01f1e3::t_30f1fb88b2d974 1316-1321,1326-1330,1334-1338
+  s_945b5e0a01f1e3::t_133d27f2a59786 1315
+apps/wrench/view.ts
+  s_945b5e0a01f1e3::t_c1f2bdaf597825 738-739,2036
+sdk/platform/renderer/dom-renderer.ts
+  s_945b5e0a01f1e3::t_30f1fb88b2d974 2399-2401
+sdk/gui/internal/widgets/dock-layout.test.ts
+  s_945b5e0a01f1e3::t_4d5dfa8617f5ad 1445-1495
+apps/wrench/view.test.ts
+  s_945b5e0a01f1e3::t_e823ad382f8b64 247-257
+apps/burst/view.ts
+  s_945b5e0a01f1e3::t_c1f2bdaf597825 144,204
+  s_945b5e0a01f1e3::t_fffe4c609a954b 55-57,64
+sdk/gui/internal/widgets/dock-panel-frame.ts
+  s_945b5e0a01f1e3::t_fffe4c609a954b 251-253
+  s_945b5e0a01f1e3::t_3933ffddeb88cc 3,10,37-50,52,68-69,81,90,129,148,159,228-231
+  s_945b5e0a01f1e3::t_98d14650472901 232-234
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a1c5a00e1f3a96deab60021679db0c6e0f8c4c44",
+  "prompts": {},
+  "sessions": {
+    "s_945b5e0a01f1e3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4d267d9c-b7f4-495b-a514-35313b80c39a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

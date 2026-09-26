@@ -9,7 +9,7 @@
 // Mail's preview renderers), and only one alert announcement plays at a
 // time (a new alert supersedes the previous announcement).
 
-import { createVoice, preferredEngine, preferredRate } from "../../speech.ts";
+import { createVoice, preferredRate, preferredVoice } from "../../speech.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 
 const PREFS_KEY = "yore.tts.alerts";
@@ -86,8 +86,8 @@ export function announceAlert(message: string, until: Promise<unknown>, signal?:
     delayTimer = 0;
     if (token !== announceToken) return;
     if (!voice) voice = createVoice();
-    voice.setEngine(preferredEngine());
-    voice.setRate(preferredRate());
+    voice.voice = preferredVoice();
+    voice.rate = preferredRate();
     voice.speak(text).catch(() => {});
   };
   const delayMs = Math.max(0, Number(prefs.delaySeconds) || 0) * 1000;

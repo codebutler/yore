@@ -64,6 +64,9 @@ interface Refs {
   signal?: boolean;
   /** The class being defined: a self reference uses its shape. */
   readonly self: string | null;
+  /** Name handle classes (`classRef`) instead of importing them: a value's
+   *  fields, which the classes whose events carry it import. */
+  readonly handlesByName?: boolean;
 }
 
 function typeCode(t: TypeIR, refs: Refs): string {
@@ -75,10 +78,13 @@ function typeCode(t: TypeIR, refs: Refs): string {
         return `t.list(${typeCode(t.of, refs)})`;
       case "record":
         return `t.record({ ${t.fields.map((f) => `${str(f.name)}: ${typeCode(f.type, refs)}`).join(", ")} })`;
+      case "map":
+        return `t.map(${typeCode(t.of, refs)})`;
       case "value":
       case "handle":
         if (t.cls === refs.self) return `t.${t.k}(self)`;
-        if (t.byName) return `t.${t.k}(classRef(${str(t.cls)}))`;
+        if (t.byName || (refs.handlesByName && t.k === "handle"))
+          return `t.${t.k}(classRef(${str(t.cls)}))`;
         refs.used.add(t.cls);
         return `t.${t.k}(${t.cls})`;
       case "fn":
@@ -207,7 +213,7 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
   let selfDecl = "";
   if (c.kind === "value") {
     definers.add("defineValue");
-    const fields = members(c.fields, (f) => typeCode(f.type, refs));
+    const fields = members(c.fields, (f) => typeCode(f.type, { ...refs, handlesByName: true }));
     // A value cannot name itself while it is being defined: its members
     // refer to its shape (same name, module and fields).
     // The shape a self-reference names: fields empty, since they would
@@ -403,6 +409,8 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
         return coded(t.of, cx)
           ? `${e}.map((x) => ${toTs("x", { ...t.of, optional: false }, cx)})`
           : `[...${e}]`;
+      case "map":
+        return `{ ...${e} }`;
       case "record": {
         cx.helpers.add("compact");
         if (!coded(t, cx)) return `compact(${e})`;
@@ -493,8 +501,10 @@ function toHost(expr: string, t: TypeIR, cx: HostCx): string {
   };
   if (t.k === "void") return expr;
   if (!t.optional) return inner(expr);
-  cx.helpers.add("nul");
-  if (t.k !== "handle" && t.k !== "list" && t.k !== "bytes") return `nul(${expr})`;
+  if (t.k !== "handle" && t.k !== "list" && t.k !== "bytes") {
+    cx.helpers.add("nul");
+    return `nul(${expr})`;
+  }
   return `(${expr} == null ? null : ${inner(expr)})`;
 }
 

@@ -532,16 +532,33 @@ its own).
 **Kind:** annotation pass, plus the TypeScript APIs that do not exist yet
 (runtime work, named per sub-phase).
 
-**G6a — identity, fetch, formats.** Gaps S1, S3, S8. `@wren-service` +
-JSDoc on `sdk/system/identity.ts` (already in G0: adds `sign`/`verify` over
-`callBin`), a new **`js/net-fetch.ts`** (`Net.fetch(url, options)` →
-`Response` value: `status`, `text`, `json`, `bytes` — **parity with
-TypeScript apps, Decision 4**: anything the browser allows; CORS and the
-page's cross-origin isolation still apply; no per-app prompt; the
-`sdk/wren/FUTURE.md` deferral is closed), `sdk/lib/markdown.ts` (hoisted if the
-Help/Omnia renderer is not shared yet), the archive module, the image
-pixel helpers under `sdk/platform/` (wrapped as values, never a context).
-**Size: S** (one PR; JSDoc is most of it).
+**G6a — identity, fetch, formats.** Gaps S1, S3, S8. *As built:*
+`sdk/system/identity.ts` gains `sign(message)` → a hex BIP-340 signature and
+`verify(pubkey, message, signature)`; signing is **permission-gated** — a
+caller that supplies its `Program` (every Wren program does) is asked once,
+Always / Once / Never, through the same saved-decision store as app control
+(`sign:<program>` keys, sdk/system/scripting/internal/permissions.ts), while
+the desktop's own TypeScript passes no program and is not asked (Beacon and
+Chirp moved to it; `identity/internal/user-signature.ts` is deleted).
+**`sdk/net/http.ts`** is the fetch service — `Http.fetch(url, options)` /
+`Http.upload(url, bytes, options)` → an `HttpResponse` handle (`status`,
+`ok`, `url`, `header(name)`, `text()`, `json()`, `bytes()`), named by the
+basename rule rather than the `Net.fetch` this plan first wrote; **parity
+with TypeScript apps, Decision 4**: anything the browser allows; CORS and
+the page's cross-origin isolation still apply; no per-app prompt; a request
+still running when the program ends is cancelled; the `sdk/wren/FUTURE.md`
+deferral is closed. The generator learned String-keyed maps
+(`Record<string, T>` of one scalar → `t.map(of)`) for request headers.
+Formats: `sdk/lib/markdown.ts` is tagged (`Markdown.toHtml`, `page`,
+`pageDocument`, `escapeHtml`, `isHtmlPath`), and Archiver's engine is
+hoisted to **`sdk/lib/archive.ts`** (`Archive.open(bytes)` → an
+`ArchiveReader`: `entries()`, `read(path)`, `resourceFork(path)`,
+`isEncrypted()`, `unlock(password)`, `close()`), Archiver its TypeScript
+consumer. Image encoding waits: `sdk/system/images.ts`'s `ScaledImage`
+carries a Blob inside a value, which the wire cannot. Reference sample:
+`glyph-finder.wrench` (Http.fetch of the icon catalogue, search, copy);
+the Glyphs rebuild itself waits on G1's `IconGrid`/`SearchField`/`Sidebar`.
+**Size: S** (one PR).
 
 **G6b — YoreNet.** Gap S2. The runtime work is a **typed room API that
 does not exist today**: `js/network/rooms.ts` (`joinRoom(name)` → a `Room`
@@ -555,16 +572,29 @@ config, relay URLs (read-only through `Nostr.relays`). Reference: Wire
 (§ 4.1), verified on a PR preview deploy. **Size: M** (two PRs: the room
 API with a TypeScript consumer; the tags + sample).
 
-**G6c — audio, MIDI, speech.** Gap S4. `@wren-service` on `sdk/system/audio.ts`
-(`Audio`: volume/mute, `beep`) and on **new thin TypeScript homes for the
-platform buses** (`js/audio-play.ts`: `tone`, `play(path|bytes)` → `Sound`
-handle, `stream(rate, channels)` → `PcmStream` handle, `analyser()`
-snapshots — over `sdk/platform/audio.ts`'s `createDacToneBus`/
-`createPcmPlayer`/`createPcmStream`/`readFrequencyData`), `js/midi-fluidsynth.js`
-(→ `.ts`, `Midi`: `play`, `noteOn`/`noteOff`, `program`), `sdk/system/speech.ts`
-(`Speech`: `say` → handle, `voices`, `voice=`, `rate=`). Handles are swept
-when the run ends (audio must stop in `onQuit`). Reference: Groove.
-**Size: S–M.**
+**G6c — audio, MIDI, speech.** Gap S4. *As built:* no new module — the
+program-facing sound is `sdk/system/audio.ts` itself (`Audio`, beside the
+volume/mute/beep it already had): `now()` (the audio clock), `tone(options)`
+(a synthesized note or `"noise"` hit with a pitch glide and decay, scheduled
+`at` a time on that clock — what a step sequencer needs), `play(bytes)` → a
+`Sound` handle (`stop`, `playing`, `duration`, `onEnded`), `stream(rate,
+channels)` → a `SoundStream` (`write(samples)`), `spectrum()` /
+`waveform()` snapshots of the master analysers, and `synth()` → a General
+MIDI `Synth` over the FluidSynth backend (`noteOn`/`noteOff`/`program`/
+`allNotesOff`, `playSong(bytes, { loop })`, `stopSong`, `position`,
+`onSongEnded`). The Web Audio nodes stay in `sdk/platform/audio.ts`
+(`playSystemTone` grew `at` and noise; `playEncodedSound` is new) and
+`fluid-synth.ts` (note/program calls). `sdk/system/speech.ts` became
+generable: a `Voice` class (`voice`/`rate` properties, `speak`, `stop`,
+`progress`, `waveform`, `onPrepare`/`onStart`/`onEnd` events) from
+`createVoice()`, `say(text, { voice, rate })`, `voices()`/`voiceGroups()`,
+`DEFAULT_VOICE`, the preferred voice and rate, `splitIntoChunks`; Butler,
+Text, Settings ▸ Speech and the alert announcer moved to it and four
+`internal/` ledger edges are gone. Every handle stops when its program ends
+(the caller's signal). Reference sample: `beat-box.wrench` — a 4 × 8 drum
+machine on `Audio.tone` scheduled ahead on `Audio.now`, pads made with
+`Button.new()`, a `PictureBox` spectrum scope. Tetris could move off its
+ledgered FluidSynth import onto `Audio.synth` next. **Size: S–M** (one PR).
 
 **G6d — system preferences.** Gap S6. Where a settings panel's write API is
 a closure inside its `store.ts`, hoist it to `js/settings/<name>.ts` first
@@ -658,7 +688,7 @@ places them, and they slot into § 6's single sequence.
 | G3 | **Stickies** | one window per note file, `stickies:new`, `opens: ["note"]` + New ▸ Sticky Note, close-to-tray with a tray menu, `Verbs.newNote` reachable from Scribe, re-make in place |
 | G4 | **Asteroids** (windowed) | 60 fps at the measured budget (frame-clock watch shows no stall; skipped frames = 0 at rest), paths + text + groups, keys, `pixels` by a tiny mandelbrot snippet |
 | G5 | **Conway** (wallpaper) + **Starfield** (saver) + **Snake** (game) | obstacles from window rects, any-input stop, wallpaper picker + saver pool + Settings preview + Lock, Start ▸ Games — three registrations, one form-with-Canvas project shape |
-| G6a | **Glyphs** | `Net.fetch` of the icon manifest, `IconGrid` with 1 000+ tiles, `SearchField`, `Sidebar`, `Storage` recents, `Clipboard`/`Notify` |
+| G6a | **Glyphs** | `Http.fetch` of the icon manifest, `IconGrid` with 1 000+ tiles, `SearchField`, `Sidebar`, `Storage` recents, `Clipboard`/`Notify` |
 | G6b | **Wire** | `Net.online`, a `Room` with offers/chunks, `Presence` roster, tray; two browsers on a PR preview deploy |
 | G6c | **Groove** | step sequencer over `Audio` + a `Frame` visualiser |
 | G6d | **Settings ▸ Screensaver** | the pool, preview, lock |
@@ -720,7 +750,7 @@ tag its widget, and an untagged widget is a report line, not a failure.
    There is no code-only project kind and no `Layer` class (G5).
 3. **Scripting verbs** live in a dedicated `Verbs` class in a module, not on
    the startup form (G3).
-4. **`Net.fetch` has parity with TypeScript apps**: anything the browser
+4. **`Http.fetch` (first written `Net.fetch`) has parity with TypeScript apps**: anything the browser
    allows (CORS and cross-origin isolation still apply), no per-app
    permission prompt (G6a).
 5. **One phase at a time**, launched sequentially, ordered by leverage with
@@ -760,7 +790,7 @@ ambiguity; no bespoke per-API code.
 | 5 | **G4** drawing v2 + Frame | runtime + `@wren-local` | G1 | M | 27 | 2 (pinball, usage) | 11 |
 | 6 | **G5** wallpapers, savers, games | runtime | G3, G4 | S–M | 20 | 19 (every wallpaper, saver and game; asteroids, snake…) | 30 |
 | 7 | **F12** libraries | — | G3, G4 | M | — | 0 | 30 |
-| 8 | **G6a** identity, fetch, formats | annotation + `js/net-fetch.ts` | G0 | S | 13 | 7 (archiver, atlas, flick, glyphs, help, omnia, viewer) | 37 |
+| 8 | **G6a** identity, fetch, formats | annotation + `sdk/net/http.ts` | G0 | S | 13 | 7 (archiver, atlas, flick, glyphs, help, omnia, viewer) | 37 |
 | 9 | **G6b** YoreNet | `js/network/rooms.ts` + annotation | G6a | M | 10 | 7 (beacon, buzz, calendar, chirp, mail, spin, surf) | 44 |
 | 10 | **G6c** audio, MIDI, speech | annotation + thin TS homes | G0 | S–M | 8 | 6 (amp, chopper, egg, glider, groove, tetris) | 50 |
 | 11 | **G6d** system preferences | hoisted seams + annotation | G6a | M | 8 | 8 (the eight settings panels) | 58 |

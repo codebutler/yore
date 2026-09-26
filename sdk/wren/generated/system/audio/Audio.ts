@@ -3,6 +3,9 @@
 
 import { defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Sound } from "./Sound.ts";
+import { SoundStream } from "./SoundStream.ts";
+import { Synth } from "./Synth.ts";
 
 export const Audio = defineService("Audio", {
   module: "system/audio",
@@ -50,6 +53,78 @@ export const Audio = defineService("Audio", {
       {
         docs: 'With no options it is the classic flat square beep. `freq` (Hz), `duration`\n(seconds), `volume` (0 to 1, before the master volume) and `type` ("sine",\n"square", "sawtooth", "triangle") shape it; `decay` (seconds) makes a smooth\nding instead — a brief attack into an exponential fade, whose length replaces\n`duration`. It is safe before any click has unlocked audio: the browser\nholds it until the next one.\n\n```wren\nimport "system/audio" for Audio\nAudio.beep()\nAudio.beep({"freq": 440, "type": "sine", "decay": 0.4})\n```',
       },
+    ),
+    now: method(
+      {},
+      t.num,
+      "The audio clock, in seconds: the time `tone`'s `at` and `play`'s `at` are given in.",
+      {
+        docs: 'It runs smoothly and exactly, however busy the program is, so a rhythm\nscheduled a little ahead on it keeps time where a timer would drift. 0\nbefore any sound has played.\n\n```wren\nimport "system/audio" for Audio\nvar t = Audio.now()\nAudio.tone({"freq": 440, "at": t + 0.1})\nAudio.tone({"freq": 660, "at": t + 0.2})\nSystem.print(Audio.now() >= 0) //> true\n```',
+      },
+    ),
+    tone: method(
+      {
+        options: t.optional(
+          t.record({
+            freq: t.optional(t.num),
+            endFreq: t.optional(t.num),
+            duration: t.optional(t.num),
+            volume: t.optional(t.num),
+            type: t.optional(t.enum(["sine", "square", "sawtooth", "triangle", "noise"])),
+            decay: t.optional(t.num),
+            at: t.optional(t.num),
+          }),
+        ),
+      },
+      t.void,
+      "Plays one synthesized note on the desktop's sound, now or at a time on the `now()` clock.",
+      {
+        docs: 'A step sequencer schedules each step a little ahead with `at`; a kick drum\nis a sine that glides down (`endFreq`) and decays, a hi-hat is short\n`noise` with a high cutoff.\n\n```wren\nimport "system/audio" for Audio\nvar t = Audio.now()\nAudio.tone({"freq": 140, "endFreq": 45, "decay": 0.3, "type": "sine", "volume": 0.8, "at": t})\nAudio.tone({"freq": 7000, "decay": 0.05, "type": "noise", "at": t + 0.25})\n```',
+      },
+    ),
+    spectrum: method(
+      {},
+      t.list(t.num),
+      "A frequency snapshot of everything the desktop is playing: 64 levels from 0 to 255, bass first.",
+      {
+        docs: 'Read it on each frame of a visualiser.\n\n```wren\nimport "system/audio" for Audio\nSystem.print(Audio.spectrum().count) //> 64\n```',
+      },
+    ),
+    waveform: method(
+      {},
+      t.list(t.num),
+      "A snapshot of the sound's shape (the waveform): 2048 samples from 0 to 255, silence at 128.",
+      {
+        docs: '```wren\nimport "system/audio" for Audio\nSystem.print(Audio.waveform().count) //> 2048\n```',
+      },
+    ),
+    play: method(
+      {
+        bytes: t.bytes,
+        options: t.optional(
+          t.record({
+            volume: t.optional(t.num),
+            loop: t.optional(t.bool),
+            rate: t.optional(t.num),
+            at: t.optional(t.num),
+          }),
+        ),
+      },
+      t.handle(Sound),
+      "Plays a sound file's bytes (WAV, MP3, OGG, FLAC, AAC) on the desktop's sound.",
+      {
+        docs: 'Read the bytes with `Files.readBlob` or `Http.fetch(url).bytes()`. Bytes\nthat are not a sound the browser can decode are an error. The sound stops\nwhen the program ends.\n\n```wren\nimport "system/files" for Files\nimport "system/audio" for Audio\nvar s = Audio.play(Files.readBlob("/Home/Music/chime.wav"), {"volume": 0.5})\nSystem.print(s.playing) //> true\ns.stop()\n```',
+      },
+    ),
+    stream: method(
+      { sampleRate: t.num, channels: t.num },
+      t.handle(SoundStream),
+      "Opens a stream of samples at `sampleRate` (per second) with 1 or 2 channels; it closes when the program ends.",
+    ),
+    synth: method(
+      {},
+      t.handle(Synth),
+      "Starts a General MIDI synthesizer; loading its SoundFont takes a moment the first time.",
     ),
     soundFontUrl: method(
       {},

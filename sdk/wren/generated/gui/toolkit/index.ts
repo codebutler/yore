@@ -39,6 +39,10 @@ import { Rect } from "./Rect.ts";
 import { WordSample } from "./WordSample.ts";
 import { Length } from "./Length.ts";
 import { ThemeColor } from "./ThemeColor.ts";
+import { DragStartSample } from "./DragStartSample.ts";
+import { DragOverSample } from "./DragOverSample.ts";
+import { DropSample } from "./DropSample.ts";
+import { DragEndSample } from "./DragEndSample.ts";
 import { PressSample } from "./PressSample.ts";
 import { RightClickSample } from "./RightClickSample.ts";
 import { KeyStrokeSample } from "./KeyStrokeSample.ts";
@@ -117,6 +121,10 @@ export {
   WordSample,
   Length,
   ThemeColor,
+  DragStartSample,
+  DragOverSample,
+  DropSample,
+  DragEndSample,
   PressSample,
   RightClickSample,
   KeyStrokeSample,
@@ -159,7 +167,7 @@ export {
   MenuClickEvent,
 };
 
-/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Image, ComboBox, FileList, FolderList, GroupBox, ListBox, PictureBox, Line, Shape, Paragraph, SelectList, Select, Spacer, TextArea, Window, Menu, Label, Span, Input, Rect, WordSample, Length, ThemeColor, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, PageSetup, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, PictureBoxPaintEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, WindowCloseRequestEvent, MenuClickEvent` */
+/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Image, ComboBox, FileList, FolderList, GroupBox, ListBox, PictureBox, Line, Shape, Paragraph, SelectList, Select, Spacer, TextArea, Window, Menu, Label, Span, Input, Rect, WordSample, Length, ThemeColor, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, PageSetup, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, PictureBoxPaintEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, WindowCloseRequestEvent, MenuClickEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -201,6 +209,10 @@ export const MODULE = {
     WordSample,
     Length,
     ThemeColor,
+    DragStartSample,
+    DragOverSample,
+    DropSample,
+    DragEndSample,
     PressSample,
     RightClickSample,
     KeyStrokeSample,

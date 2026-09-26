@@ -64,7 +64,6 @@ import {
   loadSearchText,
   buildOutline,
   outlineToTreeNodes,
-  ancestors,
   breadcrumb,
   createHelpHistory,
   createHelpSearch,
@@ -200,7 +199,9 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
   // Reflect the active topic in the tree, the Index list, the window title,
   // and the locator.
   function syncSelection(value: string): void {
-    for (const id of ancestors(outline.parentOf, value)) expanded.add(id);
+    // The tree reveals a page it did not select itself: it opens the page's
+    // folders (onToggle above mirrors them into `expanded`) and scrolls the
+    // row in, once the Contents tab is showing.
     renderTree();
     currentSig.set(value);
     // An Overview page is named by its section (a module's is the module).

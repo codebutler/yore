@@ -1,7 +1,7 @@
 // The documentation shape of a scripting object model — the classes an app's
 // Wren programs are written against, with their members. An app publishes
 // one through its manifest's lazy `objectModel` thunk (Wrench does: its
-// forms, controls and library classes), and Help renders it as reference
+// forms, controls and menus), and Help renders it as reference
 // pages without importing the app. A type-only leaf.
 
 export interface ObjectModelMember {
@@ -20,7 +20,7 @@ export interface ObjectModelMember {
 
 export interface ObjectModelClass {
   readonly name: string;
-  readonly group: "form" | "control" | "menu" | "library";
+  readonly group: "form" | "control" | "menu";
   readonly description: string;
   readonly members: readonly ObjectModelMember[];
 }

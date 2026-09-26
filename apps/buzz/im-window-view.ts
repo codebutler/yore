@@ -24,11 +24,7 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import { applyMessageStyle, createComposer, type ComposerFormat } from "./buzz-window.ts";
 import { receiptGlyph, smileyTokens } from "./buzz-model.ts";
 import type { ImMsg, BuzzStore } from "./store.ts";
-import {
-  DEFAULT_MESSAGE_COLOR,
-  messageStyleOf,
-  type MessageBody,
-} from "../../sdk/net/chat/message.ts";
+import { DEFAULT_MESSAGE_COLOR, type MessageBody } from "../../sdk/net/chat/message.ts";
 
 export interface ImViewCallbacks {
   onWarn: (pubkey: string) => void;
@@ -104,7 +100,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     const text = composer.getText().trim();
     if (!text) return;
     composer.clear();
-    await store.sendIm(pubkey, text, messageStyleOf(format()));
+    await store.sendIm(pubkey, text, composer.messageStyle());
   }
 
   // ── message log ────────────────────────────────────────────────────────

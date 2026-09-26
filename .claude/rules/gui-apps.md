@@ -629,7 +629,20 @@ platform at boot. The document menu's Undo/Redo rows use them.
   Right expands or enters the first child, Left collapses or climbs to the
   parent, Enter does what a click does; an `onKeys` callback that calls
   `preventDefault` still wins, and a consumed arrow never reaches
-  `Window.onKey`; a row click focuses the tree. `onRename(fn)` turns on
+  `Window.onKey`; a row click focuses the tree. **A selection the app makes
+  is revealed**: when `value(id)` (or, multi-select, a `values()` change that
+  moves the focus row) names a row other than the one last established — by
+  the app or by a click/key — the tree opens its collapsed ancestors, reports
+  each through `onToggle` exactly like a twisty (an app that mirrors
+  expansion, as Help and Filer do, follows; one that pushes `expanded()` back
+  without them wins, and the reveal ends), then centres the row if it is out
+  of view (in the tree or any scrolling pane around it). A tree that is not
+  laid out yet (a hidden tab, unmounted) or does not have the node yet
+  finishes the reveal on its next resize or `nodes()`. Re-pushing the same
+  value — a refresh, or the app echoing a click — reveals nothing, so it
+  never re-opens a branch the user closed; a reveal never takes focus. Help
+  relies on this for pages opened by a link, a search or Back.
+  `onRename(fn)` turns on
   inline rename — F2 on the selected row, a double-click, or
   `beginRename(id)` — and reports a changed, trimmed name as a REQUEST (the
   row keeps the node's label until `nodes()` changes it, so a refused name

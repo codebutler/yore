@@ -547,11 +547,56 @@ await dragAt([60, 70], [265, 110]);
 await until("Banana moved to the Basket", () =>
   /Moved Banana to basket/.test(window.__smokeRunText()),
 );
-// The note (Draggable Label at 20, 222) dropped on the form's background.
+// The Fruit list let go of it (its DragEnd ran after the Basket's Drop).
+const fruitRows = evaluate(() => {
+  const found = [];
+  const walk = (node) => {
+    for (const el of node.querySelectorAll?.("*") ?? []) {
+      if (el.getAttribute("role") === "listbox") found.push(el.textContent);
+      if (el.shadowRoot) walk(el.shadowRoot);
+    }
+  };
+  walk(document.querySelector('.yore-window[name^="wrench-run"]'));
+  return found;
+});
+assert.equal(fruitRows.length >= 2, true, `the lists: ${JSON.stringify(fruitRows)}`);
+assert.doesNotMatch(fruitRows[0], /Banana/, `Fruit: ${fruitRows[0]}`);
+assert.match(fruitRows[1], /Banana/, `Basket: ${fruitRows[1]}`);
+// The note (Draggable Label at 20, 222, 110 x 30) dropped on the form's
+// background lands centred on the pointer.
+function noteAt() {
+  const win = document.querySelector('.yore-window[name^="wrench-run"]');
+  const origin = (win.querySelector(".yore-window-body") ?? win).getBoundingClientRect();
+  let note = null;
+  const walk = (node) => {
+    for (const el of node.querySelectorAll?.("*") ?? []) {
+      if (!note && el.children.length === 0 && el.textContent === "Drag me") note = el;
+      if (el.shadowRoot) walk(el.shadowRoot);
+    }
+  };
+  walk(win);
+  if (!note) return null;
+  const box = note.closest("[data-yore-widget]") ?? note;
+  const r = box.getBoundingClientRect();
+  return [Math.round(r.left - origin.left), Math.round(r.top - origin.top)];
+}
+const noteBefore = evaluate(noteAt);
 await dragAt([75, 237], [400, 285]);
 await sleep(400);
-assert.doesNotMatch(evaluate(runText), /A problem has been detected/);
-results.push("drag-and-drop: a pressed ListBox row drags to the other list; the note drags");
+const noteAfter = evaluate(noteAt);
+assert.ok(noteBefore && noteAfter, `the note: ${noteBefore} → ${noteAfter}`);
+assert.ok(
+  noteAfter[0] - noteBefore[0] > 250 && noteAfter[1] - noteBefore[1] > 30,
+  `the note moved: ${noteBefore} → ${noteAfter}`,
+);
+// A handler's crash shows a BSOD over the desktop, not in the run window.
+assert.doesNotMatch(
+  evaluate(() => document.body.innerText),
+  /A problem has been detected/,
+);
+results.push(
+  `drag-and-drop: a pressed ListBox row drags to the other list; the note drags ${noteBefore} → ${noteAfter}`,
+);
 
 // ── Bill Splitter: people, items, tip, save / new / open, the clipboard ──
 await evaluate(async () => {
@@ -627,6 +672,35 @@ await until("copied", () => /Copied the summary|Clipboard/.test(window.__smokeRu
 results.push(
   `bill-splitter: add a person (Enter), a shared item, 20% tip; ${shares.length} shares sum to the total; Save / New / Open round trip; Copy Summary (${/Copied/.test(evaluate(runText)) ? "copied" : "clipboard refused by the browser"})`,
 );
+
+// ── G6a: Http.fetch of the desktop's own icon catalogue ─────────────────
+await start("glyph-finder.wrench");
+const all = await until("the catalogue", () =>
+  Number(window.__smokeRunText().match(/(\d+) glyphs/)?.[1] ?? 0) > 1000
+    ? window.__smokeRunText().match(/(\d+) glyphs/)[1]
+    : null,
+);
+evaluate(focusField, 0);
+ab("keyboard", "type", "search");
+const found = await until("the search", () => {
+  const n = Number(window.__smokeRunText().match(/(\d+) glyphs?/)?.[1] ?? 0);
+  return n > 0 && n < 1000 ? n : null;
+});
+results.push(`glyph-finder: Http.fetch lists ${all} glyphs; typing "search" leaves ${found}`);
+
+// ── G6c: Audio.tone on the audio clock, Audio.spectrum ──────────────────
+await start("beat-box.wrench");
+ab("press", "Enter"); // the Default button: Play
+await until("playing", () => /Stop/.test(window.__smokeRunText()));
+await sleep(1500);
+const audioState = evaluate(async () => {
+  const audio = await import("/sdk/platform/audio.ts");
+  return audio.audioState();
+});
+assert.doesNotMatch(evaluate(runText), /A problem has been detected/);
+ab("press", "Enter");
+await until("stopped", () => /Play/.test(window.__smokeRunText()));
+results.push(`beat-box: Play schedules the drums (audio context ${audioState}), Stop stops`);
 
 evaluate(killWrench);
 for (const line of results) console.log(`PASS ${line}`);

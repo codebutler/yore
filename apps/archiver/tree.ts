@@ -1,7 +1,7 @@
 // Pure archive-tree helpers for the Archiver app. No DOM / Worker / Blob
-// here so it imports cleanly under `bun test` (see tree.test.ts). The
-// engine (engine.js) produces a flat list of leaf entries:
-//   { name, size, mtime, dir, path, ref }
+// here so it imports cleanly under `bun test` (see tree.test.ts). An open
+// archive (sdk/lib/archive.ts) lists a flat set of leaf entries:
+//   { name, size, mtime, dir, path, mac? }
 // where `dir` is the archive-relative folder path ("" at root, e.g.
 // "src/lib"). These helpers turn that flat list into the WinRAR-style
 // folder navigation the UI renders.
@@ -23,9 +23,6 @@ export interface ArchiveEntry {
   mtime?: number;
   dir: string;
   path: string;
-  // The engine's per-entry extractable ref — opaque here, unused by the
-  // pure tree helpers.
-  ref?: unknown;
   // Classic Mac forks/Finder info, when the archive carries them (StuffIt).
   mac?: MacForkInfo;
 }

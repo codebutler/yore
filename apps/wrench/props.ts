@@ -141,7 +141,7 @@ export const FORM_PROPS: readonly PropSpec[] = [
     label: "AllowDrop",
     kind: "boolean",
     description:
-      "Whether things can be dropped on the running form: dragged controls and files from Filer raise Form_DragOver and Form_Drop. A control with its own AllowDrop on takes what lands on it.",
+      "Whether things can be dropped on the running form: dragged controls and files from Filer raise Form_DragOver and Form_Drop. A control that allows drops (its Allow Drop and Drop Filter) takes what lands on it.",
   },
 ];
 

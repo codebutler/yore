@@ -20,6 +20,8 @@ export type TypeIR = {
   | { readonly k: "enum"; readonly options: readonly string[] }
   | { readonly k: "list"; readonly of: TypeIR }
   | { readonly k: "record"; readonly fields: readonly FieldIR[] }
+  /** A Map from String keys to one scalar type (`Record<string, string>`). */
+  | { readonly k: "map"; readonly of: TypeIR }
   /** A generated class: `value` crosses as its fields, `handle` as an id. */
   | {
       readonly k: "value" | "handle";

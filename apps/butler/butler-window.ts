@@ -83,6 +83,10 @@ export function createButlerDriver(
   const { store } = opts;
 
   const voice = createVoice();
+  // The utterance now being revealed hears its voice start (revealAndSpeak).
+  let onUtteranceStart: (() => void) | null = null;
+  voice.onPrepare(() => store.synth.set(true));
+  voice.onStart(() => onUtteranceStart?.());
   let mouthRaf = 0;
   let speaking = false;
   let replyWidgets: Widget[] = [];
@@ -261,33 +265,28 @@ export function createButlerDriver(
 
       const tick = () => {
         if (!speaking) return;
-        character.waveform(voice.getWaveform() as Uint8Array | number[] | null);
+        const wave = voice.waveform();
+        character.waveform(wave.length ? wave : null);
         revealTo(Math.round(voice.progress() * text.length));
         mouthRaf = requestAnimationFrame(tick);
       };
 
-      voice
-        .speak(text, {
-          onPrepare: () => {
-            store.synth.set(true);
-          },
-          onStart: () => {
-            store.synth.set(false);
-            speaking = true;
-            store.speaking.set(true);
-            cancelMouthLoop();
-            mouthRaf = requestAnimationFrame(tick);
-          },
-        })
-        .then(() => {
-          cancelMouthLoop();
-          revealTo(text.length);
-          store.synth.set(false);
-          speaking = false;
-          store.speaking.set(false);
-          drawMouthIdle();
-          resolve();
-        });
+      onUtteranceStart = () => {
+        store.synth.set(false);
+        speaking = true;
+        store.speaking.set(true);
+        cancelMouthLoop();
+        mouthRaf = requestAnimationFrame(tick);
+      };
+      voice.speak(text).then(() => {
+        cancelMouthLoop();
+        revealTo(text.length);
+        store.synth.set(false);
+        speaking = false;
+        store.speaking.set(false);
+        drawMouthIdle();
+        resolve();
+      });
     });
   }
 
@@ -335,8 +334,8 @@ export function createButlerDriver(
     showTipBalloon,
     setTipExpanded,
     unlockVoice: () => voice.unlock(),
-    setEngine: (id) => voice.setEngine(id),
-    currentEngineId: () => voice.currentEngineId(),
+    setEngine: (id) => void (voice.voice = id),
+    currentEngineId: () => voice.voice,
     teardown() {
       stopSpeaking();
       disposeAsleep();

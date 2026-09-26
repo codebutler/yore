@@ -50,7 +50,7 @@ export type TypeSpec = {
   type?: string;
   optional?: boolean;
   default?: unknown;
-  /** `list`: the element type. */
+  /** `list`: the element type; a `record` with no fields: every value's. */
   of?: TypeSpec;
   /** `record`/`value`: the declared fields (absent = any record). */
   fields?: Readonly<Record<string, TypeSpec>>;
@@ -228,7 +228,7 @@ function typeMatches(spec: TypeSpec, value: unknown): boolean {
 // present-or-optional and matching (undeclared extra keys are allowed).
 function fieldsMatch(spec: TypeSpec, value: unknown): boolean {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  if (!spec.fields) return true;
+  if (!spec.fields) return !spec.of || Object.values(value).every((v) => typeMatches(spec.of!, v));
   const rec = value as Record<string, unknown>;
   return Object.entries(spec.fields).every(([k, f]) => typeMatches(f, rec[k]));
 }

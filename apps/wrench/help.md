@@ -1103,11 +1103,12 @@ Typing `input1.` lists what code can use there, with a line of help, and
 hovering a name in the code describes it (see Code). The Outline lists
 your own classes and methods.
 
-Every class is in Help too: the [API Reference](help://ref:gui/toolkit)
-has a page for each control — the toolkit's own classes — with its
-properties, methods and events, and the
-[Wrench Object Model](help://wren:model:wrench) has the form, its menus and
-the library classes. New to
+Every class is in Help too, in the API Reference: each control is a
+toolkit class ([gui/toolkit](help://ref:gui/toolkit)) with its properties,
+methods and events, a menu is a [Menu](help://ref:gui/toolkit:Menu), and a
+form is a [Form](help://ref:gui/form:Form). The events' values (`e` in a
+handler) are there too: a click's [PressSample](help://ref:gui/toolkit:PressSample),
+a key's [KeySample](help://ref:gui/toolkit:KeySample). New to
 Wren itself? Start with the [Wren section](help://wren) — its
 [Language Guide](help://wren:guide:syntax) covers classes, methods, strings
 and the rest of the language your handlers are written in.

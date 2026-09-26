@@ -3,8 +3,7 @@
 // a specific page so other apps can hand off to the right help page via
 // loadAppModule("help"). A Wren class is asked for by NAME (`Files`, `Calc`,
 // `Form`); Help decides which page documents it, so the caller never
-// spells a Help topic. `objectModel` names the app whose object model the
-// class is read in (Wrench passes "wrench").
+// spells a Help topic.
 
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { APPS as APPS_RAW } from "../../sdk/system/apps.ts";
@@ -23,7 +22,6 @@ export function create() {
     topic?: string;
     app?: string;
     wrenClass?: string;
-    objectModel?: string;
   }
 
   function targetValue(opts?: ShowOptions): string | null {
@@ -36,7 +34,7 @@ export function create() {
   async function show(opts?: ShowOptions) {
     await app.show();
     const view = app.active();
-    if (opts?.wrenClass) await view?.navigateToClass(opts.wrenClass, opts.objectModel);
+    if (opts?.wrenClass) await view?.navigateToClass(opts.wrenClass);
     else await view?.navigate(targetValue(opts));
   }
 

@@ -8,8 +8,10 @@ a script pause and resume. You write Wren in three places:
   **Run**, and see what it prints. The console on the right runs one line at a
   time. See [Scribe help](help://app:scribe).
 - **Wrench** — a form designer. You draw a window, then write the Wren that
-  runs when its buttons are clicked. See [Wrench help](help://app:wrench) and
-  the [Wrench Object Model](help://wren:model:wrench).
+  runs when its buttons are clicked. See [Wrench help](help://app:wrench).
+  A form is a [Form](help://ref:gui/form:Form) and its controls are the
+  toolkit's widgets ([gui/toolkit](help://ref:gui/toolkit)), the same classes
+  any script can build a window from.
 - **Droplets** — small Wren apps that live on the desktop. A Wren script
   becomes one with Scribe's **Save as Droplet**; a Wrench project becomes one
   with Wrench's **Make App**, and then opens its forms straight from the Start
@@ -73,9 +75,12 @@ script imports what it uses, `import "system/files" for Files`: files
 ([JSON](help://ref:std/json:JSON), [Ensure](help://ref:wren/builtin:Ensure),
 [Runtime](help://ref:wren/builtin:Runtime)).
 
-**[Wrench Object Model](help://wren:model:wrench)** — the controls, menus and
-event routes a Wrench program is written against. They
-exist only inside a running Wrench project.
+**A Wrench program** is written against the same library: its forms are
+[Form](help://ref:gui/form:Form), its controls and menus the toolkit's
+[widgets](help://ref:gui/toolkit) and [Menu](help://ref:gui/toolkit:Menu).
+What Wrench adds — handlers named for a control and its event
+(`button1_Click(e)`), the designer's own properties — is in
+[Wrench help](help://app:wrench).
 
 ## How this desktop runs Wren
 

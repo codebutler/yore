@@ -399,7 +399,7 @@ export function buildIndexEntries(
 }
 
 /** Every page as `{ label, value }`. A title more than one page shares
- *  ("Overview") names its section too: "Overview (Wrench Object Model)". */
+ *  ("Overview") names its section too: "Overview (Wren)". */
 export function leafEntries(outline: Outline): IndexEntry[] {
   const count = new Map<string, number>();
   for (const l of outline.leaves) count.set(l.label, (count.get(l.label) ?? 0) + 1);

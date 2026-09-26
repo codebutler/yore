@@ -8,9 +8,9 @@
 //   Developer    — the project's reference docs (README + docs/*.md), plus
 //                  the Application Index and Scripting Reference generated
 //                  from the registry (content.js).
-//   Wren         — the Wren language guide, the core library and any app's
-//                  object model (Wrench), built by wren-store.ts from source
-//                  + authored docs/wren/ pages.
+//   Wren         — the Wren language guide, the core library and the App
+//                  Classes, built by wren-store.ts from source + authored
+//                  docs/wren/ pages.
 //   Reference    — every public module of the SDK, in TypeScript and in Wren
 //                  (a toolbar switch picks which, remembered in Prefs), from
 //                  the generated catalog sdk-index.json (reference.ts).
@@ -92,7 +92,7 @@ export interface HelpView {
   navigate(value: string | null): Promise<void>;
   /** Open the page for Wren class `name` (the Wren overview when none covers
    *  it); see WrenCatalog.classTopic. */
-  navigateToClass(name: string, objectModel?: string): Promise<void>;
+  navigateToClass(name: string): Promise<void>;
   dispose(): void;
 }
 
@@ -434,12 +434,10 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     select(value || helpHistory.current() || "welcome");
   }
 
-  async function navigateToClass(name: string, objectModel?: string): Promise<void> {
+  async function navigateToClass(name: string): Promise<void> {
     await load();
     const catalog = reference.catalog();
-    const topic = wren.classTopic(name, objectModel, (n) =>
-      catalog ? referenceClassTopic(catalog, n) : null,
-    );
+    const topic = wren.classTopic(name, (n) => (catalog ? referenceClassTopic(catalog, n) : null));
     // A Wren editor asked: show the Wren side, without storing it as the
     // reader's choice.
     if (topic && isReferencePage(topic)) language.set("wren");

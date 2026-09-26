@@ -1,9 +1,7 @@
 // The scripting system's program-facing pieces: the Dictionary's model (what
-// Scribe and Wrench list), the per-app permission preference key, the
-// object-model documentation types, and safeJsonable (a value a script may
-// receive). Implementation lives under scripting/internal/.
+// Scribe and Wrench list), the per-app permission preference key, and
+// safeJsonable (a value a script may receive). Implementation lives under scripting/internal/.
 
-export type { ObjectModelClass } from "./scripting/internal/object-model-doc.ts";
 export { buildDictionaryTree } from "./scripting/internal/dictionary-model.ts";
 export type {
   AppsRegistry,

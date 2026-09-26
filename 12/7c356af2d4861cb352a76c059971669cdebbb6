@@ -1,0 +1,50 @@
+sdk/wren/runtime/run-menus.test.ts
+  s_1b081864709a96::t_7b4254a9ba76c3 109-111
+  s_1b081864709a96::t_7dc314c98d2a2f 5,39,51-52,54-57,60-62,67-69,74-91,103,124,131-132,134,136,138
+  s_1b081864709a96::t_6d9230036ee9dd 46
+sdk/gui/internal/menu-tree.ts
+  s_1b081864709a96::t_e1df42824e6c40 31
+sdk/wren/runtime/model/events.ts
+  s_1b081864709a96::t_7b4254a9ba76c3 11
+apps/wrench/language-provider.test.ts
+  s_1b081864709a96::t_81db34f3b838c6 351
+sdk/wren/generated/gui/toolkit/Menu.ts
+  s_1b081864709a96::t_e1df42824e6c40 14
+sdk/wren/runtime/shared-handlers.test.ts
+  s_1b081864709a96::t_f9508b9f4cf841 273-274,280-281,286-287,293
+  s_1b081864709a96::t_deac4c35386bbe 295
+  s_1b081864709a96::t_009925c3b7092c 13
+sdk/wren/runtime/test-run.ts
+  s_1b081864709a96::t_ddd0f0c3390e63 926
+  s_1b081864709a96::t_d650247b8e4eef 894-895,913-917
+apps/wrench/help.md
+  s_1b081864709a96::t_c47bf196a9153d 819-821,824-826,831-833,841-843,845-847,851
+apps/wrench/samples/resizable-notes.wrench
+  s_1b081864709a96::t_0df8121d9acb6f 300-303,306-309,322,329,332-333
+  s_1b081864709a96::t_c17f0884a46a5c 227
+sdk/wren/runtime/runtime.ts
+  s_1b081864709a96::t_ddd0f0c3390e63 1061
+sdk/wren/runtime/prelude-boot.test.ts
+  s_1b081864709a96::t_37b6b524152e24 47
+apps/wrench/language-provider.ts
+  s_1b081864709a96::t_df5c644f6b52bb 183-186,194,215
+  s_1b081864709a96::t_6b6badc64da8d3 3-4,133-134
+apps/wrench/samples.test.ts
+  s_1b081864709a96::t_7b4254a9ba76c3 455-460
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "127c356af2d4861cb352a76c059971669cdebbb6",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

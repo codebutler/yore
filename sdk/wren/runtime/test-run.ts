@@ -12,7 +12,7 @@
 import type { MenuItem } from "../../gui/menu.ts";
 import { createTestVM, type TestVM } from "../test-vm.ts";
 import type { WrenDebugPause, WrenDebugger } from "../types.ts";
-import { instanceOf, stub, type ClassDesc, type Instance } from "../bindings/define.ts";
+import { instanceOf, stub, type Instance } from "../bindings/define.ts";
 import type { WrenCallback } from "../bindings/types.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
 import { Files } from "../generated/system/files/Files.ts";
@@ -26,7 +26,6 @@ import type { PrintLine } from "../../gui/printer.ts";
 import { wrapPrintDocument } from "../generated/gui/printer/host.ts";
 import type { PrintOptions } from "../../gui/toolkit.ts";
 import { Form } from "../../gui/form.ts";
-import { WRENCH_DESCRIPTORS } from "./model/index.ts";
 import { controlType, type AnyControlInstance, type PropValue } from "./controls/registry.ts";
 import { findClass, handlerName, outline } from "./code-model.ts";
 import {
@@ -34,7 +33,6 @@ import {
   formObjects,
   eventSource,
   eventTuple,
-  menuClickSource,
   preludeForms,
   preludeSource,
   startSource,
@@ -50,10 +48,11 @@ import type { CanvasPrimitive } from "../../gui/toolkit.ts";
 import { Box, PictureBox, type Widget } from "../../gui/toolkit.ts";
 import { RecordingRenderer } from "../../gui/widget-kernel.ts";
 import type { HostBindings } from "../bindings/dispatch.ts";
-import { wrapWidget } from "../generated/gui/toolkit/host.ts";
+import { wrapMenu, wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrapForm } from "../generated/gui/form/host.ts";
 import { designTypeOf } from "./controls/widget-control.ts";
-import { createRunMenus, menuHosts, menuMethod } from "./run-menus.ts";
+import { buildFormMenus, menuMethod, type FormMenus } from "./run-menus.ts";
+import { menuRows, type Menu } from "../../gui/internal/menu-tree.ts";
 
 /** One moment's local date and time, as the Date value's fields. */
 function localFields(ms: number) {
@@ -157,8 +156,8 @@ export interface TestRun {
   /** The rows the titlebar menu of `form` (the first form when none is
    *  named) would show now, or the last popup's. */
   menuRows(form?: string): MenuItem[];
-  /** Every popup code asked for: [form id, item ids, x, y]. */
-  readonly popups: unknown[][];
+  /** Every popupMenu code asked for: [form id, the menu, x, y]. */
+  readonly popups: [string, Menu, number | null, number | null][];
   /** Names of the forms whose windows are showing. */
   shown(): string[];
   loaded(): string[];
@@ -273,9 +272,14 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     return c;
   }
   const idOf = (nameOrId: string) => byName.get(nameOrId)?.id ?? nameOrId;
-  const runMenus = createRunMenus(p.forms);
-  const menuHost = menuHosts(runMenus);
-  const popups: unknown[][] = [];
+  // Each loaded form's Menu Editor items as Menus (runtime.ts's f.menus).
+  const formMenus = new Map<string, FormMenus>();
+  const menusOf = (formId: string): FormMenus => {
+    let made = formMenus.get(formId);
+    if (!made) formMenus.set(formId, (made = buildFormMenus(forms.get(formId)!.doc)));
+    return made;
+  };
+  const popups: [string, Menu, number | null, number | null][] = [];
   const loaded = new Set<string>();
   const visible = new Set<string>();
   const messages: string[] = [];
@@ -339,9 +343,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     return f.id;
   }
 
-  // ── Host instances: the descriptors' implementations over the maps ──────
-  const hostIds = new WeakMap<object, string>();
-
   /** Each form's toolkit Form (runtime.ts's hostForm): a fresh one after
    *  every unload. */
   const formHosts = new Map<string, Form>();
@@ -351,6 +352,11 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   class PrintedForm extends Form {
     constructor(readonly formId: string) {
       super();
+    }
+    // Its window never shows: a popup is recorded.
+    override popupMenu(menu: Menu, x?: number, y?: number): this {
+      popups.push([this.formId, menu, x ?? null, y ?? null]);
+      return this;
     }
     override print(options: PrintOptions = {}): this {
       formPrints.push([
@@ -372,11 +378,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   }
 
   const widgetOf = (id: string) => wrapWidget.wrap(all.get(id)!.instance.widget);
-
-  function hostOf(id: string): Instance<ClassDesc> | undefined {
-    if (runMenus.item(id)) return menuHost.host(id) as unknown as Instance<ClassDesc>;
-    return undefined;
-  }
 
   const json =
     (fn: (...args: never[]) => unknown) =>
@@ -402,7 +403,13 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     library: preludeSource(preludeForms(p.forms)),
     methods: {
       // runtime.ts's control / placeControl / listen, over the maps.
-      "wrench.control": json((id: string) => widgetRef(all.get(id)!)),
+      "wrench.control": json((id: string) => {
+        for (const menus of formMenus.values()) {
+          const item = menus.byId.get(id);
+          if (item) return bindings!.ref(wrapMenu.wrap(item));
+        }
+        return widgetRef(all.get(id)!);
+      }),
       "wrench.place": json((ref: unknown, formId: string | null, parent: unknown) => {
         const c = controlOfRef(ref);
         c.formId = formId;
@@ -420,26 +427,16 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       "wrench.group": json((id: string, name: string | null) =>
         controlsOn(id, name).map((c) => bindings!.ref(widgetOf(c))),
       ),
-      "wrench.popup": json((id: string, menu: unknown, x: unknown, y: unknown) => {
-        const idOfRef = (ref: unknown) => (ref as { __ref: readonly [string, string] }).__ref[1];
-        popups.push([
-          id,
-          Array.isArray(menu) ? menu.map(idOfRef) : runMenus.items(idOfRef(menu)),
-          typeof x === "number" ? x : null,
-          typeof y === "number" ? y : null,
-        ]);
-        return null;
-      }),
       "wrench.prevent": json((serial: number) => {
         prevented.push(serial);
         return null;
       }),
       "wrench.hostStep": json(() => null),
-      "wrench.makeMenu": json((text: string) => runMenus.create(String(text))),
       "wrench.form": json((id: string, what: string) => {
         switch (what) {
           case "load":
             loaded.add(id);
+            menusOf(id);
             return null;
           case "show":
             visible.add(id);
@@ -456,6 +453,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             dialogWaits.delete(id);
             formHosts.get(id)?.dispose();
             formHosts.delete(id);
+            // Loaded again, its menus are the Menu Editor's again.
+            formMenus.delete(id);
             // Controls code added go with the form.
             for (const c of all.values())
               if (c.formId === id && c.spec.id.startsWith("rt_")) c.formId = null;
@@ -557,19 +556,6 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           },
         }),
       ],
-      classes: WRENCH_DESCRIPTORS.filter((d) => d.kind === "class"),
-      instances: {
-        resolve: hostOf,
-        idOf: (instance) => {
-          const id = hostIds.get(instance);
-          if (id !== undefined) return id;
-          try {
-            return menuHost.idOf(instance);
-          } catch {
-            return undefined;
-          }
-        },
-      },
       onBindings: (made) => {
         bindings = made;
       },
@@ -905,24 +891,56 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     },
     popups,
     async menu(name) {
+      // A designed item by its name; a code-made one by its text in the
+      // last popup.
       const found = p.forms.flatMap((f) => f.doc.menus.map((m) => ({ f, m })));
       const hit = found.find(({ m }) => m.name === name);
-      // A code-made item is picked by its text in the last popup.
       const last = popups.at(-1);
-      const item = hit
-        ? runMenus.item(hit.m.id)!
-        : ((last?.[1] as string[] | undefined) ?? [])
-            .map((id) => runMenus.item(id)!)
-            .find((m) => m.text === name);
+      let formId: string;
+      let item: Menu | undefined;
+      if (hit) {
+        formId = hit.f.id;
+        item = menusOf(formId).byId.get(hit.m.id);
+      } else {
+        formId = last?.[0] ?? p.forms[0]!.id;
+        const search = (menu: Menu): Menu | undefined =>
+          menu.items().find((m) => m.getText() === name) ??
+          menu
+            .items()
+            .map(search)
+            .find((m) => m);
+        item = last ? search(last[1]) : undefined;
+      }
       if (!item) throw new Error(`no menu item ${name}`);
-      const formId = item.formId ?? (last?.[0] as string);
-      const method = item.formId ? menuMethod(item, handlers.get(formId)!) : null;
       currentForm = formId;
-      return vm.interpret(menuClickSource(formId, item.id, method), { library: true });
+      // runtime.ts's clickMenu: the named handler as the item's event, then
+      // the blocks code gave onClick (the bindings deliver those).
+      let rc = 0;
+      const method = hit ? menuMethod(hit.m, handlers.get(formId)!) : null;
+      if (method && hit) {
+        const [fields] = bindings!.eventWire(wrapMenu.wrap(item), "Click", {});
+        const route: EventRoute = {
+          method,
+          arity: handlers.get(formId)!.get(method) ?? 0,
+          sender: bindings!.ref(wrapMenu.wrap(item)) as ObjectRef,
+        };
+        rc = await vm.interpret(
+          eventSource(formId, route, {
+            type: "Click",
+            sample_: "MenuClickEvent",
+            fields_: fields ?? null,
+          }),
+          { library: true },
+        );
+      }
+      blockRun = Promise.resolve(0);
+      item.click();
+      const blocks = await blockRun;
+      return rc || blocks;
     },
     menuRows(form) {
       const formId = form !== undefined ? formOf(form) : p.forms[0]!.id;
-      return runMenus.rows(runMenus.top(formId), () => {});
+      return menuRows(menusOf(formId).root);
     },
     shown: () => p.forms.filter((f) => visible.has(f.id)).map((f) => f.doc.form.name),
     loaded: () => p.forms.filter((f) => loaded.has(f.id)).map((f) => f.doc.form.name),

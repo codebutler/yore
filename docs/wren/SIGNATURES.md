@@ -825,12 +825,60 @@ The semantic application window: the program-facing content root, plus the typed
 - `getPageSetup()` → `gui/toolkit.Window.getPageSetup` — `getPageSetup() → PageSetup`. The page prints from this window start from (pageSetup's).
 - `printContent(_)` → `gui/toolkit.Window.printContent` — `printContent(content: WidgetNode)`. Prints `content` without ever showing it — a report, a listing, pages composed only for paper — on this window's page setup. The window must be showing. It keeps the content until the next print.
 - `printContent(_,_)` → `gui/toolkit.Window.printContent` — `printContent(content: WidgetNode, options: {title: string?, orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}?)`. Prints `content` without ever showing it — a report, a listing, pages composed only for paper — on this window's page setup. The window must be showing. It keeps the content until the next print.
+- `popupMenu(_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
+- `popupMenu(_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu, x: num?)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
+- `popupMenu(_,_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu, x: num?, y: num?)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was.
 - `isActive()` → `gui/toolkit.Window.isActive` — `isActive() → bool`. Whether this is the window the user is working in.
 - `isMinimized()` → `gui/toolkit.Window.isMinimized` — `isMinimized() → bool`. Whether the window is minimized to the taskbar.
 - `setVisibility(_)` → `gui/toolkit.Window.setVisibility` — `setVisibility(visible: bool)`. Shows (true) or hides (false) the window, keeping it.
 - `setBodySize(_,_)` → `gui/toolkit.Window.setBodySize` — `setBodySize(width: num, height: num)`. Sizes the window so its content area is width × height pixels.
 - `onCloseRequest(_)` → `gui/toolkit.Window.onCloseRequest` — `onCloseRequest(fn: Fn(e))`. Takes over the close box: pressing it calls the handler instead of closing the window, which stays until the handler closes it (a form runs its Unload first). The latest handler wins. Set it before the window is shown.
+
+## Menu (class, import "gui/toolkit")
+
+A menu item — and, through its items, a menu: text, a check mark, a shortcut, a submenu. Click handlers run when the user picks it (or presses its shortcut). Build one in code and pop it up with a window's `popupMenu(menu)`.
+
+- `static new()` (Wren) — `new()`. A new item showing `text`. `Menu.new()` makes one to use as a separator or a menu that is only its items.
+- `static new(_)` (Wren) — `new(text: string?)`. A new item showing `text`. `Menu.new()` makes one to use as a separator or a menu that is only its items.
+- `toString` → `gui/toolkit.Menu.toString` — `toString: string (read-only)`. The item, as text: what it shows.
+- `text` (Wren) — `text: text`. Sets what the item shows.
+- `text=(_)` (Wren) — `text=(value: text)`. Sets what the item shows.
+- `checked` (Wren) — `checked: bool`. Shows or clears the item's check mark.
+- `checked=(_)` (Wren) — `checked=(value: bool)`. Shows or clears the item's check mark.
+- `enabled` (Wren) — `enabled: bool`. Lets the item be picked, or greys it out (its shortcut does nothing).
+- `enabled=(_)` (Wren) — `enabled=(value: bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
+- `visible` (Wren) — `visible: bool`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
+- `visible=(_)` (Wren) — `visible=(value: bool)`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
+- `shortcut` (Wren) — `shortcut: string?`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
+- `shortcut=(_)` (Wren) — `shortcut=(value: string?)`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
+- `tag` (Wren) — `tag: any`. Keeps any value with the item (a file's path on a Recent item).
+- `tag=(_)` (Wren) — `tag=(value: any)`. Keeps any value with the item (a file's path on a Recent item).
+- `separator` (Wren) — `separator: bool`. Makes the item a separator line (it has no text, check mark or items).
+- `separator=(_)` (Wren) — `separator=(value: bool)`. Makes the item a separator line (it has no text, check mark or items).
+- `text(_)` → `gui/toolkit.Menu.text` — `text(value: text)`. Sets what the item shows.
+- `getText()` → `gui/toolkit.Menu.getText` — `getText() → string`. What the item shows.
+- `checked(_)` → `gui/toolkit.Menu.checked` — `checked(value: bool)`. Shows or clears the item's check mark.
+- `isChecked()` → `gui/toolkit.Menu.isChecked` — `isChecked() → bool`. Whether the item shows a check mark.
+- `enabled(_)` → `gui/toolkit.Menu.enabled` — `enabled(value: bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
+- `isEnabled()` → `gui/toolkit.Menu.isEnabled` — `isEnabled() → bool`. Whether the item can be picked.
+- `visible(_)` → `gui/toolkit.Menu.visible` — `visible(value: bool)`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
+- `isVisible()` → `gui/toolkit.Menu.isVisible` — `isVisible() → bool`. Whether the item is in its menu.
+- `shortcut()` → `gui/toolkit.Menu.shortcut` — `shortcut()`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
+- `shortcut(_)` → `gui/toolkit.Menu.shortcut` — `shortcut(value: string?)`. Sets the key that picks the item while its window has the focus: "Ctrl+S", "F5", "Alt+Shift+N"; null for none. A key other than F1–F24 needs Ctrl or Alt (the window's text boxes need the rest).
+- `getShortcut()` → `gui/toolkit.Menu.getShortcut` — `getShortcut() → string?`. The item's shortcut ("Ctrl+S"), or null.
+- `tag(_)` → `gui/toolkit.Menu.tag` — `tag(value: any)`. Keeps any value with the item (a file's path on a Recent item).
+- `getTag()` → `gui/toolkit.Menu.getTag` — `getTag() → any`. The value kept with the item.
+- `separator()` → `gui/toolkit.Menu.separator` — `separator()`. Makes the item a separator line (it has no text, check mark or items).
+- `separator(_)` → `gui/toolkit.Menu.separator` — `separator(on: bool?)`. Makes the item a separator line (it has no text, check mark or items).
+- `isSeparator()` → `gui/toolkit.Menu.isSeparator` — `isSeparator() → bool`. Whether the item is a separator line.
+- `items()` → `gui/toolkit.Menu.items` — `items() → List<Menu>`. The item's own items (its submenu), in order.
+- `add(_)` → `gui/toolkit.Menu.add` — `add(item: Menu)`. Puts `item` in this item's submenu — at the end, or at `index` — taking it from wherever it was.
+- `add(_,_)` → `gui/toolkit.Menu.add` — `add(item: Menu, index: num?)`. Puts `item` in this item's submenu — at the end, or at `index` — taking it from wherever it was.
+- `remove(_)` → `gui/toolkit.Menu.remove` — `remove(item: Menu)`. Takes `item` out of this item's submenu.
+- `clear()` → `gui/toolkit.Menu.clear` — `clear()`. Empties this item's submenu.
+- `click()` → `gui/toolkit.Menu.click` — `click()`. Picks the item from code: its Click handlers run.
+- `onClick(_)` → `gui/toolkit.Menu.onClick` — `onClick(fn: Fn(e))`. The item was picked, or its shortcut pressed.
 
 ## Label (class is Widget, import "gui/toolkit")
 
@@ -1226,6 +1274,11 @@ What a Select's Change event carries.
 ## WindowCloseRequestEvent (value, import "gui/toolkit")
 
 What a Window's CloseRequest event carries.
+
+
+## MenuClickEvent (value, import "gui/toolkit")
+
+What a Menu's Click event carries.
 
 
 ## WidgetNode (class, import "gui/widget-kernel")
@@ -1804,9 +1857,9 @@ A subscription `Bus.on` or `Bus.onAny` made: cancel it to stop listening.
 
 ## Event (value)
 
-What a menu item's Click handler and on<Event> block receive (e.sender is the item), and what a DragEvent is. A control's and a form's events are their widget's samples instead (a PressSample, a KeySample …).
+What a form's Load and Unload handlers receive (e.sender is the form), and what a DragEvent is. A control's, a form's other and a menu item's events are their toolkit object's samples instead (a PressSample, a KeySample, a MenuClickEvent …).
 
-- `sender` — `sender: Widget | Form | Menu`. The control, form or menu item the event happened to.
+- `sender` — `sender: Widget | Form`. The control or form the event happened to.
 - `type` — `type: string`. The event's name: "Click", "KeyDown", "MouseMove" …
 - `defaultPrevented` (Wren) — `defaultPrevented: bool (read-only)`. Whether preventDefault() was called.
 - `toString` (Wren) — `toString: string (read-only)`. The event and its sender, as text.
@@ -1823,32 +1876,6 @@ The one event object every drag and drop handler receives — an Event (sender, 
 - `data` (Wren) — `data: any`. What the drag carries: the dragged control, unless DragStart set something else (any value). For files from Filer, their paths.
 - `data=(_)` (Wren) — `data=(value: any)`. What the drag carries: the dragged control, unless DragStart set something else (any value). For files from Filer, their paths.
 - `dropped` (Wren) — `dropped: bool (read-only)`. DragEnd: whether a Drop handler took the drag.
-- `target` (Wren) — `target: (Widget | Form | Menu)? (read-only)`. DragEnd: the control or form it was dropped on (null when nothing took it).
+- `target` (Wren) — `target: (Widget | Form)? (read-only)`. DragEnd: the control or form it was dropped on (null when nothing took it).
 - `accept()` (Wren) — `accept()`. DragOver: take the drop here (the outline lights up). A target with a DragOver handler takes nothing it does not accept; one with none takes whatever AllowDrop lets in.
 - `preventDefault()` (Wren) — `preventDefault()`. DragStart: do not drag after all. DragOver: the same as accept(), as in a browser.
-
-## Menu (class)
-
-A menu item: one from the Menu Editor (a variable by its name, like a control), or one made in code with Menu.new(text) — Menu.new(text) {|e| … } handles its Click. Add made items to a submenu, or pass them to popup.
-
-- `static new(_)` (Wren) — `new(text: text)`. A new item made in code (Menu.new("Open") {|e| … } handles its Click).
-- `static new(_,_)` (Wren) — `new(text: text, fn: Fn(e)?)`. A new item made in code (Menu.new("Open") {|e| … } handles its Click).
-- `name` (Wren) — `name: string? (read-only)`. The item's name (null if made in code).
-- `text` → `menu.text` — `text: text`. What the menu shows.
-- `text=(_)` → `menu.text=` — `text=(value: text)`. What the menu shows.
-- `checked` → `menu.checked` — `checked: bool`. Whether the item shows a check mark.
-- `checked=(_)` → `menu.checked=` — `checked=(value: bool)`. Whether the item shows a check mark.
-- `enabled` → `menu.enabled` — `enabled: bool`. Whether the item can be clicked (a disabled item is greyed, its shortcut ignored).
-- `enabled=(_)` → `menu.enabled=` — `enabled=(value: bool)`. Whether the item can be clicked (a disabled item is greyed, its shortcut ignored).
-- `visible` → `menu.visible` — `visible: bool`. Whether the item is in the menu. popup still shows a hidden item's own items.
-- `visible=(_)` → `menu.visible=` — `visible=(value: bool)`. Whether the item is in the menu. popup still shows a hidden item's own items.
-- `shortcut` → `menu.shortcut` — `shortcut: string?`. The key that clicks it while the form is focused: "Ctrl+S", "F5"; null for none.
-- `shortcut=(_)` → `menu.shortcut=` — `shortcut=(value: string?)`. The key that clicks it while the form is focused: "Ctrl+S", "F5"; null for none.
-- `tag` (Wren) — `tag: any`. Any value your code keeps with the item; it starts as the Menu Editor's text.
-- `tag=(_)` (Wren) — `tag=(value: any)`. Any value your code keeps with the item; it starts as the Menu Editor's text.
-- `items` → `menu.items` — `items: List<Menu> (read-only)`. The item's own items (its submenu), as a List of Menus.
-- `add(_)` → `menu.add` — `add(item: Menu) → Menu`. Adds a Menu to this item's submenu — at the end, or at index — and returns it.
-- `add(_,_)` → `menu.add` — `add(item: Menu, index: int?) → Menu`. Adds a Menu to this item's submenu — at the end, or at index — and returns it.
-- `remove(_)` → `menu.remove` — `remove(item: Menu)`. Takes a Menu out of this item's submenu.
-- `clear()` → `menu.clear` — `clear()`. Empties this item's submenu.
-- `onClick(_)` (Wren) — `onClick(fn: Fn(e))`. The user picked the item (or pressed its shortcut). e.sender is the item, so one handler can serve several. Item.onClick {|e| … } runs after the item's named handler, if it has one; null takes it off.

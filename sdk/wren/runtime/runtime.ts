@@ -72,14 +72,14 @@
 //           breakpoint, a step, Break): an IDE run with none costs nothing
 //           (vendor/wren/wren_host.c). A made app (mode "app") has no
 //           debugger at all; its errors get End / Continue.
-//   menus   A form with menu items gets a titlebar menu (the chevron the
-//           designer drew), built from run-menus.ts's live state each time
-//           it opens; `popup` opens the same rows at the mouse. A pick, or
-//           an item's shortcut while its form is focused, runs
-//           WrenchHost_.menuClick_: the item's closure, else its named
-//           handler on the item's own form, with an Event whose sender is
-//           the item. It always enters the VM — a closure has no handler
-//           name the host could check first.
+//   menus   A form's Menu Editor items are toolkit Menus (run-menus.ts),
+//           built each time it loads. A form with items gets a titlebar menu
+//           (the chevron the designer drew), read from them each time it
+//           opens. A pick, or an item's shortcut while its form is focused,
+//           clicks the Menu: a designed item's named handler runs on its
+//           form as an event (its MenuClickEvent; two parameters get
+//           (sender, e)), and blocks code gave onClick run through the
+//           bindings, after it. `menu.popup()` is the toolkit's.
 //   end     End / Restart / the designer closing / Program.end(): dispose the
 //           VM immediately (never waiting on a handler that may never
 //           return), close every window. Closing a form's window itself runs
@@ -104,8 +104,9 @@ import { getProc } from "../../system/apps.ts";
 import { presentToolkitWindow } from "../../system/windows/toolkit-app.ts";
 import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-store.ts";
 import { installAuxiliaryTitleMenu } from "../../system/documents.ts";
-import { openMenu } from "../../gui/menu.ts";
-import { createRunMenus, menuHosts, menuMethod, type RunMenu } from "./run-menus.ts";
+import { buildFormMenus, menuMethod, type FormMenus } from "./run-menus.ts";
+import { menuForShortcut, menuRows, type Menu } from "../../gui/internal/menu-tree.ts";
+import { wrapMenu } from "../generated/gui/toolkit/host.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
 import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../../system/windows.ts";
@@ -144,7 +145,6 @@ import {
   runClassName,
   formArg,
   type ObjectRef,
-  menuClickSource,
   preludeForms,
   type DragArg,
   preludeSource,
@@ -163,9 +163,8 @@ import {
 } from "./run-bridge.ts";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
 import { makeProgram } from "../../system/program/internal/program.ts";
-import type { Caller, ClassDesc, Instance } from "../bindings/define.ts";
+import type { Caller } from "../bindings/define.ts";
 import { Form } from "../../gui/form.ts";
-import { WRENCH_DESCRIPTORS } from "./model/index.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
@@ -180,7 +179,7 @@ import {
   pointerDragAction,
   type DragStep,
 } from "./drag-session.ts";
-import { type ControlSpec, type FormDoc, type FormSpec } from "./form-model.ts";
+import { type ControlSpec, type FormDoc, type FormSpec, type MenuItemSpec } from "./form-model.ts";
 import {
   STARTUP_MAIN,
   hasMainRun,
@@ -407,9 +406,11 @@ interface RunForm {
   /** Which control's host a key stroke came up through (set by the control's
    *  own report, read by the window's handler for the same stroke). */
   keyFrom: RunControl | null;
-  /** Where the pointer last was over the form, in form coordinates
-   *  (`popup` with no position opens there). */
+  /** Where the pointer last was over the form, in form coordinates (a
+   *  click on the form itself is reported there). */
   pointer: { x: number; y: number } | null;
+  /** Its Menu Editor items as Menus, while it is loaded. */
+  menus: FormMenus | null;
 }
 
 /** A control being dragged (F17). One at a time, on the source's form. */
@@ -501,6 +502,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       focusedId: null,
       keyFrom: null,
       pointer: null,
+      menus: null,
     };
     forms.set(id, f);
     for (const c of doc.controls) formOfControl.set(c.id, f);
@@ -516,8 +518,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** A press on a Draggable control that has not moved far enough yet. */
   let pressed: { form: RunForm; source: RunControl; at: { x: number; y: number } } | null = null;
   let dragSerial = 0;
-  /** Every menu item's live state (the Menu Editor's and code's). */
-  const runMenus = createRunMenus(project.forms);
   /** The form whose event is being dispatched (a runtime error's sheet). */
   let current: RunForm | null = null;
   // Edit and Continue: the code each form and module runs (moves forward
@@ -608,6 +608,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (f.view) return;
     dbg("load", f.form.name);
     f.view = buildRunView(f.doc);
+    f.menus = buildFormMenus(f.doc);
+    for (const [item, spec] of f.menus.specOf)
+      if (!spec.separator) item.onClick(() => clickMenu(f, item, spec));
     wireEvents(f);
   }
 
@@ -677,7 +680,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (f.doc.menus.length)
       installAuxiliaryTitleMenu(win, () =>
         // A modal form elsewhere blocks this one's menu too.
-        activeModalBlocks(f) ? [] : runMenus.rows(runMenus.top(f.id), (item) => clickMenu(f, item)),
+        activeModalBlocks(f) || !f.menus ? [] : menuRows(f.menus.root),
       );
     if (!sheet && placed) {
       // A resizable form's remembered size comes back too.
@@ -757,7 +760,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // A form loaded again starts where the designer put it, menus included.
     f.lastFrame = null;
     f.pointer = null;
-    runMenus.reset(f.id);
+    f.menus = null;
     Object.assign(f.form, f.doc.form);
   }
 
@@ -1040,76 +1043,28 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function refreshLabels(f: RunForm): void {
     if (f.view) pointLabels(f.view.controls.values());
   }
-  // ── Host instances (the descriptors' implementations) ─────────────────────
-  // A form's and a menu item's host id is its designer id: `instances`
-  // resolves it on every call. A control is its widget's generated handle
-  // (the VM's bindings intern it), so it is not here.
-  const hostIds = new WeakMap<object, string>();
-
-  const menuHostOf = menuHosts(runMenus);
-  const menuIdOf = menuHostOf.idOf;
-  /** A menu item a ref from Wren names ({"__ref": ["Menu", id]}). */
-  function menuOfRef(ref: unknown): string {
-    const id = (ref as { __ref?: readonly [string, string] } | null)?.__ref?.[1];
-    if (typeof id !== "string" || !runMenus.item(id)) throw new Error("That is not a menu item.");
-    return id;
+  // ── Menus ─────────────────────────────────────────────────────────────────
+  /** A menu item, as its generated handle ref (a sender, a getter). */
+  function menuRef(item: Menu): ObjectRef {
+    if (!bindings) throw new Error("The run's bindings are not ready.");
+    return bindings.ref(wrapMenu.wrap(item)) as ObjectRef;
   }
 
-  /** The host instance an id names: a menu item. (A form is its toolkit
-   *  Form, a control its widget: the bindings' own handles.) */
-  function hostOf(id: string): Instance<ClassDesc> | undefined {
-    if (runMenus.item(id)) return menuHostOf.host(id) as unknown as Instance<ClassDesc>;
-    return undefined;
-  }
-
-  /** `popup(menu)`: a Menu's items, or a List of Menus, at x/y in the form
-   *  (else where the pointer last was over it). It returns at once; a pick
-   *  runs as the next event. */
-  function popup(f: RunForm, ids: readonly string[], x: number | null, y: number | null): void {
-    const view = f.view;
-    const win = f.win;
-    if (!view || !win) throw new Error(`${f.form.name} is not showing, so it can't pop up a menu.`);
-    const at =
-      x !== null && y !== null
-        ? { x, y }
-        : (f.pointer ?? { x: f.form.width / 2, y: f.form.height / 2 });
-    const box = view.form.rect();
-    openMenu(
-      {
-        x: box.left + at.x,
-        y: box.top + at.y,
-        items: () => runMenus.rows(ids, (item) => clickMenu(f, item)),
-      },
-      win.requireEnvironment(),
-    );
-  }
-
-  /** A menu item was picked (or its shortcut pressed) on form `f`. */
-  function clickMenu(f: RunForm, item: RunMenu): void {
+  /** A designed menu item was picked (or its shortcut pressed) on form `f`:
+   *  its named handler, if the form's code has one, runs as the item's
+   *  event. Blocks code gave the item's onClick run through the bindings. */
+  function clickMenu(f: RunForm, item: Menu, spec: MenuItemSpec): void {
     if (state !== "running") return;
-    // A Menu Editor item's handler is on its own form's class; an item code
-    // made belongs to the form that showed it.
-    const target = (item.formId ? forms.get(item.formId) : undefined) ?? f;
-    const method = item.formId === target.id ? menuMethod(item, target.handlers) : null;
-    dbg("menu", f.form.name, item.name ?? item.text, method ?? "(closure or nothing)");
-    const loop = activeModal();
-    if (loop) {
-      deliverModal(loop, [target.id, "menu", item.id, method]);
-      return;
-    }
-    enqueue(async () => {
-      if (state !== "running") return;
-      current = target;
-      runningHandler = `${target.form.name}.${method ?? `${item.name ?? "Menu"}.onClick`}`;
-      try {
-        const { rc, reports } = await interpret(menuClickSource(target.id, item.id, method), true);
-        if (rc !== 2) return;
-        const runtime = reports.find((r) => r.kind === "runtime");
-        if (runtime) await runtimeError(runtime, ` in ${runningHandler}`);
-      } finally {
-        runningHandler = null;
-      }
-    });
+    const method = menuMethod(spec, f.handlers);
+    dbg("menu", f.form.name, spec.name, method ?? "(no handler)");
+    if (!method || !f.view || !bindings) return;
+    const [fields] = bindings.eventWire(wrapMenu.wrap(item), "Click", {});
+    const route: EventRoute = {
+      method,
+      arity: f.handlers.get(method) ?? 0,
+      sender: menuRef(item),
+    };
+    send(f, route, method, { type: "Click", sample_: "MenuClickEvent", fields_: fields ?? null });
   }
 
   /** A form's lifecycle step, from the prelude's Form class. */
@@ -1254,7 +1209,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     ),
     "wrench.form": json((id: string, what: string, arg: unknown) => formStep(id, what, arg)),
     // A designed control's widget, as its handle ref (a form's getter).
-    "wrench.control": json((id: string) => widgetRef(control(id))),
+    // A designed control's widget, or menu item's Menu, as its handle ref
+    // (the form's getter for it).
+    "wrench.control": json((id: string) => {
+      for (const f of forms.values()) {
+        const item = f.menus?.byId.get(id);
+        if (item) return menuRef(item);
+      }
+      return widgetRef(control(id));
+    }),
     // this.add(control, container?) / this.remove(control).
     "wrench.place": json((ref: unknown, formId: string | null, parent: unknown) =>
       placeControl(ref, formId, parent),
@@ -1271,18 +1234,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const b = bindings;
       return groupOf(formById(id), name).map((w) => b.ref(w));
     }),
-    // popup(menu, x?, y?): a Menu (its items) or a List of Menus.
-    "wrench.popup": json((id: string, menu: unknown, x: unknown, y: unknown) => {
-      popup(
-        formById(id),
-        Array.isArray(menu) ? menu.map(menuOfRef) : runMenus.items(menuOfRef(menu)),
-        typeof x === "number" ? x : null,
-        typeof y === "number" ? y : null,
-      );
-      return null;
-    }),
-    // Menu.new(text): a new item, placed nowhere.
-    "wrench.makeMenu": json((text: string) => runMenus.create(String(text))),
     // A dialog's showDialog waits, parked, for its events (prelude wait_).
     "wrench.modalWait": (arg: string) => modalWait(String(JSON.parse(arg))),
     // The held block a waiting dialog's entries run through (listen_).
@@ -1430,7 +1381,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (!route || state !== "running" || !f.view) return;
     const what = route.method ?? `${from ? nameOf(from) : FORM_OBJECT}.on${event}`;
     const key = coalesceKey ?? `${f.id}:${from?.spec.id ?? ""}:${event}`;
-    const coalesce = coalesceKey !== undefined || COALESCE.has(event);
+    send(f, route, what, data, coalesceKey !== undefined || COALESCE.has(event) ? key : undefined);
+  }
+
+  /** Run `route`'s handler on form `f` with `data`: next in the queue, or in
+   *  the waiting dialog's loop. With `coalesce`, a newer event with that key
+   *  replaces one still queued. */
+  function send(
+    f: RunForm,
+    route: EventRoute,
+    what: string,
+    data: EventData,
+    coalesceKey?: string,
+  ): void {
+    const key = coalesceKey ?? "";
+    const coalesce = coalesceKey !== undefined;
     // A dialog's loop is waiting in a handler: the queue is blocked behind
     // it, so the event goes to the loop.
     const loop = activeModal();
@@ -1890,9 +1855,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  Cancel button. True when it did something (the key goes no further). */
   function windowDefault(f: RunForm, from: RunControl | null, sample: KeyStrokeSample): boolean {
     if (sample.kind === "down" && !sample.repeat && !activeModalBlocks(f)) {
-      const item = runMenus.shortcutTarget(f.id, sample);
+      const item = f.menus ? menuForShortcut(f.menus.root, sample) : null;
       if (item) {
-        clickMenu(f, item);
+        item.click();
         return true;
       }
     }
@@ -2417,19 +2382,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         hosts: {
           bindings: [],
           caller,
-          classes: WRENCH_DESCRIPTORS.filter((d) => d.kind === "class"),
-          instances: {
-            resolve: hostOf,
-            idOf: (instance) => {
-              const id = hostIds.get(instance);
-              if (id !== undefined) return id;
-              try {
-                return menuIdOf(instance);
-              } catch {
-                return undefined;
-              }
-            },
-          },
           onBindings: (made) => {
             bindings = made;
           },

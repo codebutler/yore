@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Menu } from "./Menu.ts";
 import { PageSetup } from "./PageSetup.ts";
 import { Widget } from "./Widget.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
@@ -128,6 +129,15 @@ export const Window = defineClass("Window", {
       {
         fluent: true,
         docs: '```wren\nimport "gui/toolkit" for Label, Window\nvar win = Window.new()\nif (false) win.printContent(Label.new("Only on paper"))\n```',
+      },
+    ),
+    popupMenu: method(
+      { menu: t.handle(Menu), x: t.optional(t.num), y: t.optional(t.num) },
+      t.void,
+      "Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Menu, Window\nvar edit = Menu.new().add(Menu.new("Cut")).add(Menu.new("Paste"))\nvar win = Window.new()\nif (false) win.popupMenu(edit, 10, 20)\n```',
       },
     ),
     show: method(

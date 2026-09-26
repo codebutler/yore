@@ -1423,6 +1423,9 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       printContent: (a, _c) => {
         o.printContent(wrapWidgetNode.unwrap(a.content), ((r) => ({ ...compact(r) }))(a.options));
       },
+      popupMenu: (a, _c) => {
+        o.popupMenu(wrapMenu.unwrap(a.menu), opt(a.x), opt(a.y));
+      },
       show: (_a, c) => {
         o.show(c.window);
       },
@@ -1446,6 +1449,68 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
   };
 };
 export const wrapWindow = handleClass(D.Window, M.Window, membersWindow);
+export const membersMenu = (o: M.Menu): ClassImpl<typeof D.Menu> => {
+  return {
+    props: { toString: { get: () => o.toString() } },
+    methods: {
+      text: (a, _c) => {
+        o.text(a.value);
+      },
+      getText: (_a, _c) => o.getText(),
+      checked: (a, _c) => {
+        o.checked(a.value);
+      },
+      isChecked: (_a, _c) => o.isChecked(),
+      enabled: (a, _c) => {
+        o.enabled(a.value);
+      },
+      isEnabled: (_a, _c) => o.isEnabled(),
+      visible: (a, _c) => {
+        o.visible(a.value);
+      },
+      isVisible: (_a, _c) => o.isVisible(),
+      shortcut: (a, _c) => {
+        o.shortcut(nul(a.value));
+      },
+      getShortcut: (_a, _c) => {
+        const r = o.getShortcut();
+        return nul(r);
+      },
+      tag: (a, _c) => {
+        o.tag(a.value);
+      },
+      getTag: (_a, _c) => o.getTag(),
+      separator: (a, _c) => {
+        o.separator(opt(a.on));
+      },
+      isSeparator: (_a, _c) => o.isSeparator(),
+      items: (_a, _c) => {
+        const r = o.items();
+        return r.map((x) => wrapMenu.wrap(x));
+      },
+      add: (a, _c) => {
+        o.add(wrapMenu.unwrap(a.item), opt(a.index));
+      },
+      remove: (a, _c) => {
+        o.remove(wrapMenu.unwrap(a.item));
+      },
+      clear: (_a, _c) => {
+        o.clear();
+      },
+      click: (_a, _c) => {
+        o.click();
+      },
+    },
+    events: {
+      Click: (fire) => {
+        o.onClick(() => {
+          fire({ e: {} });
+        });
+      },
+    },
+  };
+};
+export const wrapMenu = handleClass(D.Menu, M.Menu, membersMenu);
 export const membersLabel = (o: M.Label): ClassImpl<typeof D.Label> => {
   const base = membersWidget(o);
   return {
@@ -1593,6 +1658,7 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
+  constructorsOf(D.Menu, { new: (a, _c) => wrapMenu.wrap(new M.Menu(opt(a.text))) }),
   constructorsOf(D.Label, {
     new: (a, _c) =>
       wrapLabel.wrap(

@@ -1,7 +1,7 @@
-// Wrench's own events, until the toolkit has them: a menu item's Click is an
-// Event (`e.sender`, `e.type`), a drag a DragEvent (the toolkit's drag slice
-// replaces it). A control's and a form's events are their widget's samples.
-// Pure descriptors.
+// Wrench's own events, until the toolkit has them: a form's Load and Unload
+// are an Event (`e.sender`, `e.type`), a drag a DragEvent (the toolkit's drag
+// slice replaces both). A control's, a form's other and a menu item's events
+// are their toolkit object's samples. Pure descriptors.
 //
 // The host sends an event's data as a Map (the runtime's EventData, with the
 // sender as a handle ref); `Event.of_` makes the right class of it. Nothing
@@ -9,7 +9,6 @@
 // the prelude's WrenchHost_ glue, which these VM members call.
 
 import {
-  classRef,
   defineValue,
   event,
   method,
@@ -20,16 +19,15 @@ import { t, type Params } from "../../bindings/types.ts";
 import { Widget } from "../../generated/gui/toolkit/Widget.ts";
 import { Form as FormDesc } from "../../generated/gui/form/Form.ts";
 
-/** What an event can happen to: a control (a toolkit widget), a form or a
- *  menu item. */
-export const SENDER = t.oneOf(t.handle(Widget), t.handle(FormDesc), t.handle(classRef("Menu")));
+/** What an event can happen to: a control (a toolkit widget) or a form. */
+export const SENDER = t.oneOf(t.handle(Widget), t.handle(FormDesc));
 
 export const Event = defineValue("Event", {
   description:
-    "What a menu item's Click handler and on<Event> block receive (e.sender is the item), and what a DragEvent is. A control's and a form's events are their widget's samples instead (a PressSample, a KeySample …).",
+    "What a form's Load and Unload handlers receive (e.sender is the form), and what a DragEvent is. A control's, a form's other and a menu item's events are their toolkit object's samples instead (a PressSample, a KeySample, a MenuClickEvent …).",
   fields: { sender: SENDER, type: t.string },
   fieldDocs: {
-    sender: "The control, form or menu item the event happened to.",
+    sender: "The control or form the event happened to.",
     type: 'The event\'s name: "Click", "KeyDown", "MouseMove" …',
   },
   props: {

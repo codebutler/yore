@@ -19,7 +19,7 @@ import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { eventSpecs } from "./controls/types.ts";
 import { nameStem } from "./form-model.ts";
 import { DragEvent, Event } from "./model/events.ts";
-import { Menu } from "./model/menu.ts";
+import { Menu } from "../generated/gui/toolkit/Menu.ts";
 
 export type ModelClass = ObjectModelClass;
 export type ModelMember = ObjectModelMember;

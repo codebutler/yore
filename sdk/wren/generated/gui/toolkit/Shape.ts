@@ -31,11 +31,11 @@ export const Shape = defineClass("Shape", {
       { wren: { get: "return this.getFigure()", set: "this.figure(value)" } },
     ),
     fillColor: prop(
-      t.value(Color),
+      t.optional(t.value(Color)),
       "Fills the inside with a colour (null: the inside stays transparent).",
       { wren: { get: "return this.getFillColor()", set: "this.fillColor(value)" } },
     ),
-    strokeColor: prop(t.value(Color), "Sets the outline's colour (null: no outline).", {
+    strokeColor: prop(t.optional(t.value(Color)), "Sets the outline's colour (null: no outline).", {
       wren: { get: "return this.getStrokeColor()", set: "this.strokeColor(value)" },
     }),
     strokeWidth: prop(t.num, "Sets the outline's width, in pixels (at least 1).", {

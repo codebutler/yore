@@ -67,7 +67,7 @@ export const Window = defineClass("Window", {
     ),
   },
   props: {
-    title: prop(t.string, "Sets the title in the window's titlebar (null: its name).", {
+    title: prop(t.optional(t.string), "Sets the title in the window's titlebar (null: its name).", {
       wren: { get: "return this.getTitle()", set: "this.title(value)" },
     }),
   },
@@ -90,7 +90,6 @@ export const Window = defineClass("Window", {
     ),
     isActive: method({}, t.bool, "Whether this is the window the user is working in."),
     isMinimized: method({}, t.bool, "Whether the window is minimized to the taskbar."),
-    isVisible: method({}, t.bool, "Whether the window is showing."),
     setVisibility: method(
       { visible: t.bool },
       t.void,

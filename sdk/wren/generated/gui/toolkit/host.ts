@@ -14,6 +14,7 @@ import {
 import * as M from "../../../../gui/toolkit.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
+import { Font as T_Font } from "../../../../std/font.ts";
 import type { AxisSizing as U_AxisSizing } from "../../../../gui/sizing.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
 import type { SelectEntry as U_SelectEntry } from "../../../../gui/internal/widgets/select-types.ts";
@@ -60,6 +61,14 @@ export const membersProgress = (o: M.Progress): ClassImpl<typeof D.Progress> => 
       value: (a, _c) => {
         o.value(nul(a.value));
       },
+      min: (a, _c) => {
+        o.min(a.value);
+      },
+      getMin: (_a, _c) => o.getMin(),
+      max: (a, _c) => {
+        o.max(a.value);
+      },
+      getMax: (_a, _c) => o.getMax(),
       chunky: (_a, _c) => {
         o.chunky();
       },
@@ -88,6 +97,19 @@ export const membersSlider = (o: M.Slider): ClassImpl<typeof D.Slider> => {
       orientation: (a, _c) => {
         o.orientation(a.orientation);
       },
+      min: (a, _c) => {
+        o.min(a.value);
+      },
+      getMin: (_a, _c) => o.getMin(),
+      max: (a, _c) => {
+        o.max(a.value);
+      },
+      getMax: (_a, _c) => o.getMax(),
+      step: (a, _c) => {
+        o.step(a.value);
+      },
+      getStep: (_a, _c) => o.getStep(),
+      getPageStep: (_a, _c) => o.getPageStep(),
       value: (a, _c) => {
         o.value(a.value);
       },
@@ -133,6 +155,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       tooltip: (a, _c) => {
         o.tooltip(a.value);
       },
+      getTooltip: (_a, _c) => o.getTooltip(),
       tabKey: (a, _c) => {
         o.tabKey(a.mode);
       },
@@ -189,6 +212,20 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       flex: (a, _c) => {
         o.flex(a.value);
       },
+      top: (a, _c) => {
+        o.top(
+          typeof a.value === "object" && a.value !== null
+            ? variant<U_Length>(compact(a.value))
+            : a.value,
+        );
+      },
+      left: (a, _c) => {
+        o.left(
+          typeof a.value === "object" && a.value !== null
+            ? variant<U_Length>(compact(a.value))
+            : a.value,
+        );
+      },
       w: (a, _c) => {
         o.w(
           typeof a.value === "object" && a.value !== null
@@ -202,6 +239,25 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
             ? variant<U_Length>(compact(a.value))
             : a.value,
         );
+      },
+      move: (a, _c) => {
+        o.move(a.x, a.y, opt(a.width), opt(a.height));
+      },
+      width: (a, _c) => {
+        o.width(a.value);
+      },
+      height: (a, _c) => {
+        o.height(a.value);
+      },
+      getLeft: (_a, _c) => o.getLeft(),
+      getTop: (_a, _c) => o.getTop(),
+      getWidth: (_a, _c) => o.getWidth(),
+      getHeight: (_a, _c) => o.getHeight(),
+      bringToFront: (_a, _c) => {
+        o.bringToFront();
+      },
+      sendToBack: (_a, _c) => {
+        o.sendToBack();
       },
       minW: (a, _c) => {
         o.minW(
@@ -234,6 +290,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       gap: (a, _c) => {
         o.gap(a.value);
       },
+      getGap: (_a, _c) => o.getGap(),
       p: (a, _c) => {
         o.p(a.value);
       },
@@ -319,11 +376,13 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.codeFont();
       },
       font: (a, _c) => {
-        o.font(a.value);
+        o.font(typeof a.value === "object" && a.value !== null ? revive(T_Font, a.value) : a.value);
       },
+      getFont: (_a, _c) => o.getFont(),
       textAlign: (a, _c) => {
         o.textAlign(a.value);
       },
+      getTextAlign: (_a, _c) => o.getTextAlign(),
       align: (a, _c) => {
         o.align(a.value);
       },
@@ -356,6 +415,24 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       },
       hidden: (a, _c) => {
         o.hidden(opt(a.value));
+      },
+      visible: (a, _c) => {
+        o.visible(opt(a.value));
+      },
+      isVisible: (_a, _c) => o.isVisible(),
+      background: (a, _c) => {
+        o.background(a.value == null ? null : revive(T_Color, a.value));
+      },
+      getBackground: (_a, _c) => {
+        const r = o.getBackground();
+        return nul(r);
+      },
+      foreground: (a, _c) => {
+        o.foreground(a.value == null ? null : revive(T_Color, a.value));
+      },
+      getForeground: (_a, _c) => {
+        const r = o.getForeground();
+        return nul(r);
       },
       setHidden: (a, _c) => {
         o.setHidden(opt(a.value));
@@ -601,6 +678,7 @@ export const membersTextControl = (o: M.TextControl): ClassImpl<typeof D.TextCon
       maxLen: (a, _c) => {
         o.maxLen(a.value);
       },
+      getMaxLen: (_a, _c) => o.getMaxLen(),
       autocomplete: (a, _c) => {
         o.autocomplete(a.value);
       },
@@ -613,6 +691,7 @@ export const membersTextControl = (o: M.TextControl): ClassImpl<typeof D.TextCon
       readOnly: (a, _c) => {
         o.readOnly(opt(a.value));
       },
+      isReadOnly: (_a, _c) => o.isReadOnly(),
       inputMode: (a, _c) => {
         o.inputMode(literal(a.value, ["numeric"] as const));
       },
@@ -727,6 +806,7 @@ export const membersImage = (o: M.Image): ClassImpl<typeof D.Image> => {
       fit: (a, _c) => {
         o.fit(a.value);
       },
+      getFit: (_a, _c) => o.getFit(),
     },
     events: {
       ...base.events,
@@ -744,6 +824,64 @@ export const membersImage = (o: M.Image): ClassImpl<typeof D.Image> => {
   };
 };
 export const wrapImage = handleClass(D.Image, M.Image, membersImage);
+export const membersComboBox = (o: M.ComboBox): ClassImpl<typeof D.ComboBox> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      options: (a, _c) => {
+        o.options([...a.options]);
+      },
+      getOptions: (_a, _c) => o.getOptions(),
+      getOptionCount: (_a, _c) => o.getOptionCount(),
+      getOption: (a, _c) => o.getOption(a.index),
+      indexOfOption: (a, _c) => o.indexOfOption(a.option),
+      addOption: (a, _c) => {
+        o.addOption(a.option);
+      },
+      insertOption: (a, _c) => {
+        o.insertOption(a.index, a.option);
+      },
+      setOption: (a, _c) => {
+        o.setOption(a.index, a.option);
+      },
+      removeOptionAt: (a, _c) => {
+        o.removeOptionAt(a.index);
+      },
+      clearOptions: (_a, _c) => {
+        o.clearOptions();
+      },
+      sorted: (a, _c) => {
+        o.sorted(opt(a.value));
+      },
+      isSorted: (_a, _c) => o.isSorted(),
+      selectedIndex: (a, _c) => {
+        o.selectedIndex(nul(a.index));
+      },
+      getSelectedIndex: (_a, _c) => {
+        const r = o.getSelectedIndex();
+        return nul(r);
+      },
+      selectedOption: (a, _c) => {
+        o.selectedOption(nul(a.option));
+      },
+      getSelectedOption: (_a, _c) => {
+        const r = o.getSelectedOption();
+        return nul(r);
+      },
+    },
+    events: {
+      ...base.events,
+      Change: (fire) => {
+        o.onChange((p0) => {
+          fire({ e: { selectedIndex: nul(p0) } });
+        });
+      },
+    },
+  };
+};
+export const wrapComboBox = handleClass(D.ComboBox, M.ComboBox, membersComboBox);
 export const membersFileList = (o: M.FileList): ClassImpl<typeof D.FileList> => {
   const base = membersWidget(o);
   return {
@@ -831,6 +969,69 @@ export const membersGroupBox = (o: M.GroupBox): ClassImpl<typeof D.GroupBox> => 
   };
 };
 export const wrapGroupBox = handleClass(D.GroupBox, M.GroupBox, membersGroupBox);
+export const membersListBox = (o: M.ListBox): ClassImpl<typeof D.ListBox> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      options: (a, _c) => {
+        o.options([...a.options]);
+      },
+      getOptions: (_a, _c) => o.getOptions(),
+      getOptionCount: (_a, _c) => o.getOptionCount(),
+      getOption: (a, _c) => o.getOption(a.index),
+      indexOfOption: (a, _c) => o.indexOfOption(a.option),
+      addOption: (a, _c) => {
+        o.addOption(a.option);
+      },
+      insertOption: (a, _c) => {
+        o.insertOption(a.index, a.option);
+      },
+      setOption: (a, _c) => {
+        o.setOption(a.index, a.option);
+      },
+      removeOptionAt: (a, _c) => {
+        o.removeOptionAt(a.index);
+      },
+      clearOptions: (_a, _c) => {
+        o.clearOptions();
+      },
+      sorted: (a, _c) => {
+        o.sorted(opt(a.value));
+      },
+      isSorted: (_a, _c) => o.isSorted(),
+      selectedIndex: (a, _c) => {
+        o.selectedIndex(nul(a.index));
+      },
+      getSelectedIndex: (_a, _c) => {
+        const r = o.getSelectedIndex();
+        return nul(r);
+      },
+      selectedOption: (a, _c) => {
+        o.selectedOption(nul(a.option));
+      },
+      getSelectedOption: (_a, _c) => {
+        const r = o.getSelectedOption();
+        return nul(r);
+      },
+    },
+    events: {
+      ...base.events,
+      ItemDoubleClick: (fire) => {
+        o.onItemDoubleClick((p0) => {
+          fire({ e: { index: p0 } });
+        });
+      },
+      Change: (fire) => {
+        o.onChange((p0) => {
+          fire({ e: { selectedIndex: nul(p0) } });
+        });
+      },
+    },
+  };
+};
+export const wrapListBox = handleClass(D.ListBox, M.ListBox, membersListBox);
 export const membersPictureBox = (o: M.PictureBox): ClassImpl<typeof D.PictureBox> => {
   const base = membersWidget(o);
   return {
@@ -1101,7 +1302,6 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       },
       isActive: (_a, _c) => o.isActive(),
       isMinimized: (_a, _c) => o.isMinimized(),
-      isVisible: (_a, _c) => o.isVisible(),
       setVisibility: (a, _c) => {
         o.setVisibility(a.visible);
       },
@@ -1187,6 +1387,7 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Image, {
     new: (a, _c) => wrapImage.wrap(new M.Image(opt(a.source), opt(a.alt))),
   }),
+  constructorsOf(D.ComboBox, { new: (a, _c) => wrapComboBox.wrap(new M.ComboBox(opt(a.options))) }),
   constructorsOf(D.FileList, {
     new: (a, _c) => wrapFileList.wrap(new M.FileList(opt(a.folder), opt(a.pattern))),
   }),
@@ -1194,6 +1395,7 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) => wrapFolderList.wrap(new M.FolderList(opt(a.folder))),
   }),
   constructorsOf(D.GroupBox, { new: (a, _c) => wrapGroupBox.wrap(new M.GroupBox(opt(a.title))) }),
+  constructorsOf(D.ListBox, { new: (a, _c) => wrapListBox.wrap(new M.ListBox(opt(a.options))) }),
   constructorsOf(D.PictureBox, { new: (_a, _c) => wrapPictureBox.wrap(new M.PictureBox()) }),
   constructorsOf(D.Line, { new: (a, _c) => wrapLine.wrap(new M.Line(opt(a.direction))) }),
   constructorsOf(D.Shape, { new: (a, _c) => wrapShape.wrap(new M.Shape(opt(a.figure))) }),

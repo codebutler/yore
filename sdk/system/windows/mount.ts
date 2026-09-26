@@ -1002,7 +1002,7 @@ export function setWindowIcon(win: WindowHandle | null | undefined, imageUrl?: s
 // window of the program their owner belongs to, sized by the body size set
 // before `show()` (or the default), titled by what `title()` said.
 setWindowPresenter({
-  present(win, { owner, title, bodySize }) {
+  present(win, { owner, title, bodySize, position }) {
     const app = owner?.app() ?? "system";
     void doMountWindow(
       {
@@ -1019,6 +1019,7 @@ setWindowPresenter({
         // Its frame was made before it knew its title (and the title may
         // have changed while it was being mounted).
         win.title(win.getTitle());
+        if (position) win.setGeometry(position);
       },
       (error: unknown) =>
         console.warn("[mountWindow] a window built in code failed to show:", error),

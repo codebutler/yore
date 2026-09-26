@@ -4,6 +4,8 @@
 import { defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { AxisSizing } from "../sizing/AxisSizing.ts";
+import { Color } from "../../std/color/Color.ts";
+import { Font } from "../../std/font/Font.ts";
 import { KeyStrokeSample } from "./KeyStrokeSample.ts";
 import { Length } from "./Length.ts";
 import { PressSample } from "./PressSample.ts";
@@ -34,10 +36,69 @@ export const Widget = defineClass("Widget", {
         docs: '```wren\nimport "gui/toolkit" for Label\nimport "gui/styled-text" for Run\nimport "std/color" for Color\nvar status = Label.new("")\nstatus.text = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]\nSystem.print(status.text) //> Saved report.txt — 3 warnings\n```',
       },
     ),
+    tooltip: prop(t.string, "Sets the text shown when the pointer rests on the widget.", {
+      wren: { get: "return this.getTooltip()", set: "this.tooltip(value)" },
+    }),
+    top: prop(
+      t.oneOf(t.string, t.num, t.value(Length)),
+      "Sets the top offset (which places a positioned widget): pixels, or a Length.",
+      { wren: { get: "return this.getTop()", set: "this.top(value)" } },
+    ),
+    left: prop(
+      t.oneOf(t.string, t.num, t.value(Length)),
+      "Sets the left offset (which places a positioned widget): pixels, or a Length.",
+      { wren: { get: "return this.getLeft()", set: "this.left(value)" } },
+    ),
+    width: prop(t.num, "Makes the width Fixed at this many pixels (keeping its min and max).", {
+      wren: {
+        get: 'Signal.live_(this, "width") {|fn| this.onResize(fn) }\nreturn this.getWidth()',
+        set: "this.width(value)",
+      },
+    }),
+    height: prop(t.num, "Makes the height Fixed at this many pixels (keeping its min and max).", {
+      wren: {
+        get: 'Signal.live_(this, "height") {|fn| this.onResize(fn) }\nreturn this.getHeight()',
+        set: "this.height(value)",
+      },
+    }),
+    gap: prop(t.num, "Sets the space between the children, in pixels.", {
+      wren: { get: "return this.getGap()", set: "this.gap(value)" },
+    }),
+    font: prop(
+      t.oneOf(t.string, t.value(Font)),
+      "Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.",
+      {
+        wren: { get: "return this.getFont()", set: "this.font(value)" },
+        docs: '```wren\nimport "gui/toolkit" for Label\nimport "std/font" for Font\nvar title = Label.new("Hi").font(Font.new("serif", 24).withBold(true))\nSystem.print(title.font) //> serif 24px bold\n```',
+      },
+    ),
+    textAlign: prop(
+      t.enum(["center", "left", "right", "justify"]),
+      'Sets how the text lines up: "left", "center", "right" or "justify".',
+      { wren: { get: "return this.getTextAlign()", set: "this.textAlign(value)" } },
+    ),
     hidden: prop(
       t.bool,
       "Hides the widget (or shows it again, given false). A hidden widget takes no space.",
       { wren: { get: "return this.isHidden()", set: "this.hidden(value)" } },
+    ),
+    visible: prop(
+      t.bool,
+      "Shows the widget (or, given false, hides it: a hidden widget takes no space).",
+      { wren: { get: "return this.isVisible()", set: "this.visible(value)" } },
+    ),
+    background: prop(
+      t.optional(t.value(Color)),
+      "Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.",
+      {
+        wren: { get: "return this.getBackground()", set: "this.background(value)" },
+        docs: '```wren\nimport "gui/toolkit" for Label\nimport "std/color" for Color\nvar light = Label.new("Wait").background(Color.red)\nSystem.print(light.background) //> #ff0000\nlight.background = null\nSystem.print(light.background) //> null\n```',
+      },
+    ),
+    foreground: prop(
+      t.optional(t.value(Color)),
+      "Paints the widget's text a colour (null: its own default again).",
+      { wren: { get: "return this.getForeground()", set: "this.foreground(value)" } },
     ),
     enabled: prop(
       t.bool,
@@ -104,6 +165,7 @@ export const Widget = defineClass("Widget", {
       "Sets the text shown when the pointer rests on the widget.",
       { fluent: true },
     ),
+    getTooltip: method({}, t.string, 'The tooltip text ("" for none).'),
     tabKey: method(
       { mode: t.enum(["traverse", "input"]) },
       t.void,
@@ -208,6 +270,18 @@ export const Widget = defineClass("Widget", {
       "CSS-compatible shorthand kept at the semantic API boundary for existing fluent app code. The renderer still receives closed layout values.",
       { fluent: true },
     ),
+    top: method(
+      { value: t.oneOf(t.string, t.num, t.value(Length)) },
+      t.void,
+      "Sets the top offset (which places a positioned widget): pixels, or a Length.",
+      { fluent: true },
+    ),
+    left: method(
+      { value: t.oneOf(t.string, t.num, t.value(Length)) },
+      t.void,
+      "Sets the left offset (which places a positioned widget): pixels, or a Length.",
+      { fluent: true },
+    ),
     w: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
@@ -222,6 +296,48 @@ export const Widget = defineClass("Widget", {
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
       "Sets the height: a number of pixels, or a Length.",
+      { fluent: true },
+    ),
+    move: method(
+      { x: t.num, y: t.num, width: t.optional(t.num), height: t.optional(t.num) },
+      t.void,
+      "Places the widget at x, y in its container — its left and top offsets, which place a positioned (absolute) widget — and, given a width or height, makes that axis Fixed at it.",
+      { fluent: true },
+    ),
+    width: method(
+      { value: t.num },
+      t.void,
+      "Makes the width Fixed at this many pixels (keeping its min and max).",
+      { fluent: true },
+    ),
+    height: method(
+      { value: t.num },
+      t.void,
+      "Makes the height Fixed at this many pixels (keeping its min and max).",
+      { fluent: true },
+    ),
+    getLeft: method({}, t.num, "The left offset, in pixels (0 when it has none)."),
+    getTop: method({}, t.num, "The top offset, in pixels (0 when it has none)."),
+    getWidth: method(
+      {},
+      t.num,
+      "The width, in pixels: a Fixed width, else as laid out on screen (0 until it is).",
+    ),
+    getHeight: method(
+      {},
+      t.num,
+      "The height, in pixels: a Fixed height, else as laid out on screen (0 until it is).",
+    ),
+    bringToFront: method(
+      {},
+      t.void,
+      "Paints the widget in front of every other widget in its container.",
+      { fluent: true },
+    ),
+    sendToBack: method(
+      {},
+      t.void,
+      "Paints the widget behind every other widget in its container. (Its container should be a stacking context — `z(0)` — so the widget stays in front of the container's own background.)",
       { fluent: true },
     ),
     minW: method(
@@ -251,6 +367,7 @@ export const Widget = defineClass("Widget", {
     gap: method({ value: t.num }, t.void, "Sets the space between the children, in pixels.", {
       fluent: true,
     }),
+    getGap: method({}, t.num, "The space between the children, in pixels."),
     p: method({ value: t.num }, t.void, "Sets the padding on all four sides, in pixels.", {
       fluent: true,
     }),
@@ -394,16 +511,29 @@ export const Widget = defineClass("Widget", {
       fluent: true,
     }),
     font: method(
-      { value: t.string },
+      { value: t.oneOf(t.string, t.value(Font)) },
       t.void,
-      "Compatibility spelling for fluent callers that previously supplied a CSS font stack. Map known stacks to semantic renderer families.",
-      { fluent: true },
+      "Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Label\nimport "std/font" for Font\nvar title = Label.new("Hi").font(Font.new("serif", 24).withBold(true))\nSystem.print(title.font) //> serif 24px bold\n```',
+      },
+    ),
+    getFont: method(
+      {},
+      t.value(Font),
+      "The font, as a `Font` value (the default face at 14 pixels where none was set).",
     ),
     textAlign: method(
       { value: t.enum(["center", "left", "right", "justify"]) },
       t.void,
       'Sets how the text lines up: "left", "center", "right" or "justify".',
       { fluent: true },
+    ),
+    getTextAlign: method(
+      {},
+      t.enum(["center", "left", "right", "justify"]),
+      'How the text lines up ("left" where none was set).',
     ),
     align: method(
       { value: t.enum(["center", "left", "right", "justify"]) },
@@ -467,6 +597,38 @@ export const Widget = defineClass("Widget", {
       t.void,
       "Hides the widget (or shows it again, given false). A hidden widget takes no space.",
       { fluent: true },
+    ),
+    visible: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Shows the widget (or, given false, hides it: a hidden widget takes no space).",
+      { fluent: true },
+    ),
+    isVisible: method({}, t.bool, "Whether the widget is shown (its own setting)."),
+    background: method(
+      { value: t.optional(t.value(Color)) },
+      t.void,
+      "Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.",
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Label\nimport "std/color" for Color\nvar light = Label.new("Wait").background(Color.red)\nSystem.print(light.background) //> #ff0000\nlight.background = null\nSystem.print(light.background) //> null\n```',
+      },
+    ),
+    getBackground: method(
+      {},
+      t.optional(t.value(Color)),
+      "The background colour set with `background`, or null for the default.",
+    ),
+    foreground: method(
+      { value: t.optional(t.value(Color)) },
+      t.void,
+      "Paints the widget's text a colour (null: its own default again).",
+      { fluent: true },
+    ),
+    getForeground: method(
+      {},
+      t.optional(t.value(Color)),
+      "The text colour set with `foreground`, or null for the default.",
     ),
     setHidden: method(
       { value: t.optional(t.bool) },

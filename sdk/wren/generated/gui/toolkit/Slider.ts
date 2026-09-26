@@ -28,6 +28,20 @@ export const Slider = defineClass("Slider", {
     ),
   },
   props: {
+    pageStep: prop(
+      t.num,
+      "How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.",
+      { wren: { get: "return this.getPageStep()", set: "this.pageStep(value)" } },
+    ),
+    min: prop(t.num, "Sets the smallest value.", {
+      wren: { get: "return this.getMin()", set: "this.min(value)" },
+    }),
+    max: prop(t.num, "Sets the largest value.", {
+      wren: { get: "return this.getMax()", set: "this.max(value)" },
+    }),
+    step: prop(t.num, "Sets how far one arrow key moves the value.", {
+      wren: { get: "return this.getStep()", set: "this.step(value)" },
+    }),
     value: prop(t.num, "Moves the thumb to a value.", {
       wren: {
         get: 'Signal.live_(this, "value") {|fn| this.onInput(fn) }\nreturn this.getValue()',
@@ -53,6 +67,19 @@ export const Slider = defineClass("Slider", {
       t.void,
       'Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).',
       { fluent: true },
+    ),
+    min: method({ value: t.num }, t.void, "Sets the smallest value.", { fluent: true }),
+    getMin: method({}, t.num, "The smallest value."),
+    max: method({ value: t.num }, t.void, "Sets the largest value.", { fluent: true }),
+    getMax: method({}, t.num, "The largest value."),
+    step: method({ value: t.num }, t.void, "Sets how far one arrow key moves the value.", {
+      fluent: true,
+    }),
+    getStep: method({}, t.num, "How far one arrow key moves the value."),
+    getPageStep: method(
+      {},
+      t.num,
+      "How far PageUp/PageDown move the value (a tenth of the range where none was set).",
     ),
     value: method({ value: t.num }, t.void, "Moves the thumb to a value.", { fluent: true }),
     getValue: method({}, t.num, "The value the slider shows."),

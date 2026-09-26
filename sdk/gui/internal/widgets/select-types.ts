@@ -1,7 +1,7 @@
 // Retained Select value contract (#950).
 
 export interface SelectOption {
-  /** The number of units. */
+  /** The value the option stands for. */
   readonly value: string;
   /** The text the option shows. */
   readonly label: string;

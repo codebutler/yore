@@ -27,6 +27,12 @@ export const TextControl = defineClass("TextControl", {
         set: "this.value(value)",
       },
     }),
+    maxLen: prop(t.num, "Sets the most characters the field takes (0: no limit).", {
+      wren: { get: "return this.getMaxLen()", set: "this.maxLen(value)" },
+    }),
+    readOnly: prop(t.bool, "Makes the text read-only (or, given false, editable again).", {
+      wren: { get: "return this.isReadOnly()", set: "this.readOnly(value)" },
+    }),
   },
   methods: {
     value: method({ value: t.string }, t.void, "Sets the text in the field.", { fluent: true }),
@@ -43,9 +49,13 @@ export const TextControl = defineClass("TextControl", {
       "Sets the grey text shown while the field is empty.",
       { fluent: true },
     ),
-    maxLen: method({ value: t.num }, t.void, "Sets the most characters the field takes.", {
-      fluent: true,
-    }),
+    maxLen: method(
+      { value: t.num },
+      t.void,
+      "Sets the most characters the field takes (0: no limit).",
+      { fluent: true },
+    ),
+    getMaxLen: method({}, t.num, "The most characters the field takes (0: no limit)."),
     autocomplete: method(
       { value: t.enum(["on", "off"]) },
       t.void,
@@ -67,6 +77,7 @@ export const TextControl = defineClass("TextControl", {
       "Makes the text read-only (or, given false, editable again).",
       { fluent: true },
     ),
+    isReadOnly: method({}, t.bool, "Whether the text is read-only."),
     inputMode: method(
       { value: t.string },
       t.void,

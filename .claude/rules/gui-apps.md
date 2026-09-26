@@ -538,7 +538,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `.center(widget)`; the user drags a panel by its header to a guide compass
   (five zones over a group, four around the center, four outer edges), tabs
   panels together, closes and reopens them. Commands: `show`/`close`/`toggle`/
-  `activatePanel`/`reset`, `isVisible(id)` (a signal), and `viewMenuItems()`
+  `activatePanel`/`reset`, `isPanelVisible(id)` (a signal), and `viewMenuItems()`
   (ready-made View rows + Reset Layout — the menu of `panelsButton()`, the
   Panels▾ button that ends the status bar, see "Panels▾"). `persistKey` stores arrangement,
   sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
@@ -559,7 +559,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `unpin(id)` from code); the strip tab slides it out on hover (after a pause,
   gone when the pointer leaves) or press/Enter (kept until an outside press,
   Escape, or the tab again), resizable from its inner edge, size persisted,
-  and its sideways pushpin docks it back where it was. `isVisible(id)` and the
+  and its sideways pushpin docks it back where it was. `isPanelVisible(id)` and the
   View rows count an auto-hidden panel as open; `show(id)` slides it out;
   `slidOut()` is the open one. The slide-out stays laid out while closed, so
   scroll and half-typed state survive. **Named modes (D1)** are for an app

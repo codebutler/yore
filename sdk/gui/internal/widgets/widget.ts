@@ -15,6 +15,7 @@ import type {
   RgbColor,
   ShadowState,
   ThemeColor,
+  TypographyState,
   WidgetKind,
 } from "../../../platform/renderer/types.ts";
 import type {
@@ -23,6 +24,10 @@ import type {
 } from "../../../platform/renderer/pointer-stream-contract.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { Color } from "../../../std/color.ts";
+import { Font } from "../../../std/font.ts";
+import { FONT_FAMILIES } from "../../../std/font/families.ts";
+
+type TypographyFamily = NonNullable<TypographyState["family"]>;
 import { colorThemeValue } from "../../../platform/renderer/css-color.ts";
 import type { StyledContent } from "../../styled-text.ts";
 import { lowerStyledText } from "../styled-text-state.ts";
@@ -478,6 +483,11 @@ export class Widget extends WidgetNode {
     return this.content({ tooltip: value });
   }
 
+  /** The tooltip text ("" for none). */
+  getTooltip(): string {
+    return this.state.content.tooltip ?? "";
+  }
+
   controlId(value: string): this {
     return this.content({ elementId: value });
   }
@@ -702,6 +712,7 @@ export class Widget extends WidgetNode {
     return this.layout({ inset: insets(value) });
   }
 
+  /** Sets the top offset (which places a positioned widget): pixels, or a Length. */
   top(value: LengthValue): this {
     return this.layout({ top: length(value) });
   }
@@ -714,6 +725,7 @@ export class Widget extends WidgetNode {
     return this.layout({ bottom: length(value) });
   }
 
+  /** Sets the left offset (which places a positioned widget): pixels, or a Length. */
   left(value: LengthValue): this {
     return this.layout({ left: length(value) });
   }
@@ -855,6 +867,11 @@ export class Widget extends WidgetNode {
   /** Sets the space between the children, in pixels. */
   gap(value: number): this {
     return this.layout({ gap: value });
+  }
+
+  /** The space between the children, in pixels. */
+  getGap(): number {
+    return this.state.layout.gap ?? 0;
   }
 
   gaps(row: number, column: number): this {
@@ -1482,7 +1499,32 @@ export class Widget extends WidgetNode {
 
   /** Compatibility spelling for fluent callers that previously supplied a
    * CSS font stack. Map known stacks to semantic renderer families. */
-  font(value: string): this {
+  /**
+   * Sets the font: a `Font` value (face, size, bold, italic, underline), or a
+   * CSS-style family name for the chrome faces.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Label
+   * import "std/font" for Font
+   * var title = Label.new("Hi").font(Font.new("serif", 24).withBold(true))
+   * System.print(title.font) //> serif 24px bold
+   * ```
+   */
+  font(value: Font | string): this {
+    if (typeof value !== "string") {
+      const typography = this.state.paint.typography;
+      return this.paint({
+        typography: {
+          ...typography,
+          family: value.name === "" ? "ui" : (value.name as TypographyFamily),
+          size: value.size,
+          weight: value.bold ? "bold" : "normal",
+          italic: value.italic,
+          underline: value.underline,
+        },
+      });
+    }
     const name = value.toLowerCase();
     if (name === "inherit") return this;
     // VT323 is the UI face, not the monospace one: `.font("'VT323',
@@ -1491,6 +1533,16 @@ export class Widget extends WidgetNode {
     if (name.includes("mono")) return this.mono();
     if (name.includes("serif")) return this.serif();
     return this.uiFont();
+  }
+
+  /** The font, as a `Font` value (the default face at 14 pixels where none was set). */
+  getFont(): Font {
+    const t = this.state.paint.typography ?? {};
+    const family = t.family === undefined || t.family === "ui" ? "" : t.family;
+    const name = FONT_FAMILIES.some((f) => f.value === family) ? family : "";
+    const size = typeof t.size === "number" ? t.size : 14;
+    const bold = t.weight === "bold" || (typeof t.weight === "number" && t.weight >= 600);
+    return new Font(name, size, bold, t.italic === true, t.underline === true);
   }
 
   classicMono(): this {
@@ -1533,6 +1585,10 @@ export class Widget extends WidgetNode {
   /** Sets how the text lines up: "left", "center", "right" or "justify". */
   textAlign(value: "left" | "center" | "right" | "justify"): this {
     return this.paint({ typography: { ...this.state.paint.typography, align: value } });
+  }
+  /** How the text lines up ("left" where none was set). */
+  getTextAlign(): "left" | "center" | "right" | "justify" {
+    return this.state.paint.typography?.align ?? "left";
   }
 
   /** Sets how the text lines up (the same as textAlign). */
@@ -1837,6 +1893,70 @@ export class Widget extends WidgetNode {
   /** Hides the widget (or shows it again, given false). A hidden widget takes no space. */
   hidden(value = true): this {
     return this.layout({ hidden: value });
+  }
+
+  /** Shows the widget (or, given false, hides it: a hidden widget takes no space). */
+  visible(value = true): this {
+    return this.hidden(!value);
+  }
+
+  /** Whether the widget is shown (its own setting). */
+  isVisible(): boolean {
+    return !this.isHidden();
+  }
+
+  #background: Color | null = null;
+  #defaultBackground: { saved: boolean; value: ThemeColor | undefined } = {
+    saved: false,
+    value: undefined,
+  };
+  #foreground: Color | null = null;
+  #defaultForeground: { saved: boolean; value: ThemeColor | undefined } = {
+    saved: false,
+    value: undefined,
+  };
+
+  /**
+   * Paints the widget's background a colour (null: its own default again).
+   * A theme colour stays live: it follows dark mode and the accent.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Label
+   * import "std/color" for Color
+   * var light = Label.new("Wait").background(Color.red)
+   * System.print(light.background) //> #ff0000
+   * light.background = null
+   * System.print(light.background) //> null
+   * ```
+   */
+  background(value: Color | null): this {
+    if (!this.#defaultBackground.saved)
+      this.#defaultBackground = { saved: true, value: this.state.paint.background };
+    this.#background = value;
+    return this.paint({
+      background: value ? colorPaint(value) : this.#defaultBackground.value,
+    });
+  }
+
+  /** The background colour set with `background`, or null for the default. */
+  getBackground(): Color | null {
+    return this.#background;
+  }
+
+  /** Paints the widget's text a colour (null: its own default again). */
+  foreground(value: Color | null): this {
+    if (!this.#defaultForeground.saved)
+      this.#defaultForeground = { saved: true, value: this.state.paint.foreground };
+    this.#foreground = value;
+    return this.paint({
+      foreground: value ? colorPaint(value) : this.#defaultForeground.value,
+    });
+  }
+
+  /** The text colour set with `foreground`, or null for the default. */
+  getForeground(): Color | null {
+    return this.#foreground;
   }
 
   /** Hides the widget, or shows it again given false (the same as hidden). */

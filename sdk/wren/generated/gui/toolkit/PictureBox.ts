@@ -16,15 +16,17 @@ export const PictureBox = defineClass("PictureBox", {
   extends: Widget,
   constructors: { new: ctor({}, "Makes an empty picture box with a border.", { host: true }) },
   props: {
-    picture: prop(t.string, "Shows a picture behind the drawing (a URL; null: none).", {
+    picture: prop(t.optional(t.string), "Shows a picture behind the drawing (a URL; null: none).", {
       wren: { get: "return this.getPicture()", set: "this.picture(value)" },
     }),
     bordered: prop(t.bool, "Draws a border around the box (or, given false, none).", {
       wren: { get: "return this.isBordered()", set: "this.bordered(value)" },
     }),
-    penColor: prop(t.value(Color), "Sets the pen's colour (null: the theme's foreground).", {
-      wren: { get: "return this.getPenColor()", set: "this.penColor(value)" },
-    }),
+    penColor: prop(
+      t.optional(t.value(Color)),
+      "Sets the pen's colour (null: the theme's foreground).",
+      { wren: { get: "return this.getPenColor()", set: "this.penColor(value)" } },
+    ),
     penWidth: prop(t.num, "Sets how wide lines, boxes and circles draw, in pixels (at least 1).", {
       wren: { get: "return this.getPenWidth()", set: "this.penWidth(value)" },
     }),

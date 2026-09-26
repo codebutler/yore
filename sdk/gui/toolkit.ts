@@ -134,9 +134,11 @@ export {
 export { FileTile, type FileTileBadges, type FileTileSync } from "./internal/widgets/file-tile.ts";
 export { Icon } from "./internal/widgets/icon.ts";
 export { Image } from "./internal/widgets/image.ts";
+export { ComboBox } from "./internal/widgets/combo-box.ts";
 export { FileList } from "./internal/widgets/file-list.ts";
 export { FolderList } from "./internal/widgets/folder-list.ts";
 export { GroupBox } from "./internal/widgets/group-box.ts";
+export { ListBox } from "./internal/widgets/list-box.ts";
 export { PictureBox } from "./internal/widgets/picture-box.ts";
 export { Line, type LineDirection } from "./internal/widgets/line.ts";
 export { Shape, type ShapeFigure } from "./internal/widgets/shape.ts";

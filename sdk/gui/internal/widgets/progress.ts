@@ -10,15 +10,43 @@ import { progressState } from "../progress-model.ts";
  * A progress bar: how much of a task is done, or an animated bar when that is unknown.
  */
 export class Progress extends Widget {
+  #min = 0;
+  #value: number | null = null;
+
   /** Makes a progress bar at a value out of max (null: unknown, animated). */
   constructor(value: number | null = null, max = 100) {
     super("progress", "progress");
+    this.#value = value;
     this.control({ progress: value, max }).semantics({ role: "progressbar" });
   }
 
-  /** Sets how much is done, out of max (null: unknown, animated). */
+  /** Sets how much is done, between min and max (null: unknown, animated). */
   value(value: number | null): this {
-    return this.control({ progress: value });
+    this.#value = value;
+    return this.control({ progress: value === null ? null : value - this.#min });
+  }
+
+  /** Sets the value that means none done (0 by default). */
+  min(value: number): this {
+    const max = this.getMax();
+    this.#min = value;
+    this.control({ max: max - value });
+    return this.value(this.#value);
+  }
+
+  /** The value that means none done. */
+  getMin(): number {
+    return this.#min;
+  }
+
+  /** Sets the value that means all done. */
+  max(value: number): this {
+    return this.control({ max: value - this.#min });
+  }
+
+  /** The value that means all done. */
+  getMax(): number {
+    return (this.state.control.max ?? 100) + this.#min;
   }
 
   override control(changes: Partial<ControlState>): this {
@@ -44,7 +72,7 @@ export class Progress extends Widget {
 
   /** Sets how much is done as a fraction, from 0 to 1. */
   fraction(value: number): this {
-    return this.value(Math.min(1, Math.max(0, value)) * this.state.control.max!);
+    return this.value(this.#min + Math.min(1, Math.max(0, value)) * this.state.control.max!);
   }
 
   /** Whether how much is done is unknown. */
@@ -52,8 +80,8 @@ export class Progress extends Widget {
     return this.state.control.progress == null;
   }
 
-  /** How much is done, out of max (0 while unknown). */
+  /** How much is done, between min and max (min while unknown). */
   getValue(): number {
-    return this.state.control.progress ?? 0;
+    return (this.state.control.progress ?? 0) + this.#min;
   }
 }

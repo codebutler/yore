@@ -88,15 +88,23 @@ A progress bar: how much of a task is done, or an animated bar when that is unkn
 - `static new()` (Wren) — `new()`. Makes a progress bar at a value out of max (null: unknown, animated).
 - `static new(_)` (Wren) — `new(value: num?)`. Makes a progress bar at a value out of max (null: unknown, animated).
 - `static new(_,_)` (Wren) — `new(value: num?, max: num?)`. Makes a progress bar at a value out of max (null: unknown, animated).
-- `value` (Wren) — `value: num`. Sets how much is done, out of max (null: unknown, animated).
-- `value=(_)` (Wren) — `value=(value: num)`. Sets how much is done, out of max (null: unknown, animated).
-- `value()` → `gui/toolkit.Progress.value` — `value()`. Sets how much is done, out of max (null: unknown, animated).
-- `value(_)` → `gui/toolkit.Progress.value` — `value(value: num?)`. Sets how much is done, out of max (null: unknown, animated).
+- `value` (Wren) — `value: num?`. Sets how much is done, between min and max (null: unknown, animated).
+- `value=(_)` (Wren) — `value=(value: num?)`. Sets how much is done, between min and max (null: unknown, animated).
+- `min` (Wren) — `min: num`. Sets the value that means none done (0 by default).
+- `min=(_)` (Wren) — `min=(value: num)`. Sets the value that means none done (0 by default).
+- `max` (Wren) — `max: num`. Sets the value that means all done.
+- `max=(_)` (Wren) — `max=(value: num)`. Sets the value that means all done.
+- `value()` → `gui/toolkit.Progress.value` — `value()`. Sets how much is done, between min and max (null: unknown, animated).
+- `value(_)` → `gui/toolkit.Progress.value` — `value(value: num?)`. Sets how much is done, between min and max (null: unknown, animated).
+- `min(_)` → `gui/toolkit.Progress.min` — `min(value: num)`. Sets the value that means none done (0 by default).
+- `getMin()` → `gui/toolkit.Progress.getMin` — `getMin() → num`. The value that means none done.
+- `max(_)` → `gui/toolkit.Progress.max` — `max(value: num)`. Sets the value that means all done.
+- `getMax()` → `gui/toolkit.Progress.getMax` — `getMax() → num`. The value that means all done.
 - `bindValue(_)` (Wren) — `bindValue(signal: any)`. Follows a signal with how much is done.
 - `chunky()` → `gui/toolkit.Progress.chunky` — `chunky()`. Draws the bar as chunky blocks.
 - `fraction(_)` → `gui/toolkit.Progress.fraction` — `fraction(value: num)`. Sets how much is done as a fraction, from 0 to 1.
 - `isIndeterminate()` → `gui/toolkit.Progress.isIndeterminate` — `isIndeterminate() → bool`. Whether how much is done is unknown.
-- `getValue()` → `gui/toolkit.Progress.getValue` — `getValue() → num`. How much is done, out of max (0 while unknown).
+- `getValue()` → `gui/toolkit.Progress.getValue` — `getValue() → num`. How much is done, between min and max (min while unknown).
 
 ## Slider (class is Widget, import "gui/toolkit")
 
@@ -107,12 +115,27 @@ A slider: the user drags its thumb (or uses the arrow keys) to pick a number in 
 - `static new(_,_)` (Wren) — `new(valueOrOpts: (num | {min: num, max: num, step: num?})?, min: num?)`. Makes a slider at a value, between min and max, moving in steps of step.
 - `static new(_,_,_)` (Wren) — `new(valueOrOpts: (num | {min: num, max: num, step: num?})?, min: num?, max: num?)`. Makes a slider at a value, between min and max, moving in steps of step.
 - `static new(_,_,_,_)` (Wren) — `new(valueOrOpts: (num | {min: num, max: num, step: num?})?, min: num?, max: num?, step: num?)`. Makes a slider at a value, between min and max, moving in steps of step.
+- `pageStep` (Wren) — `pageStep: num`. How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.
+- `pageStep=(_)` (Wren) — `pageStep=(value: num)`. How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.
+- `min` (Wren) — `min: num`. Sets the smallest value.
+- `min=(_)` (Wren) — `min=(value: num)`. Sets the smallest value.
+- `max` (Wren) — `max: num`. Sets the largest value.
+- `max=(_)` (Wren) — `max=(value: num)`. Sets the largest value.
+- `step` (Wren) — `step: num`. Sets how far one arrow key moves the value.
+- `step=(_)` (Wren) — `step=(value: num)`. Sets how far one arrow key moves the value.
 - `value` (Wren) — `value: num`. Moves the thumb to a value.
 - `value=(_)` (Wren) — `value=(value: num)`. Moves the thumb to a value.
 - `vertical()` → `gui/toolkit.Slider.vertical` — `vertical()`. Stand the slider up: the track runs bottom (min) to top (max). The declared axis is shared state — renderers realize genuinely vertical geometry, hit testing and focus from it — and it is announced as `aria-orientation`. Keys mean the same in both axes (Up/Right increase, Down/Left decrease, PageUp/PageDown, Home/End).
 - `vertical(_)` → `gui/toolkit.Slider.vertical` — `vertical(on: bool?)`. Stand the slider up: the track runs bottom (min) to top (max). The declared axis is shared state — renderers realize genuinely vertical geometry, hit testing and focus from it — and it is announced as `aria-orientation`. Keys mean the same in both axes (Up/Right increase, Down/Left decrease, PageUp/PageDown, Home/End).
 - `pageStep(_)` → `gui/toolkit.Slider.pageStep` — `pageStep(step: num)`. How far PageUp/PageDown move the value (a scroll bar's LargeChange). Omitted, a page is a tenth of the range.
 - `orientation(_)` → `gui/toolkit.Slider.orientation` — `orientation(orientation: "horizontal" | "vertical")`. Sets which way the track runs: "horizontal" or "vertical" (min at the bottom).
+- `min(_)` → `gui/toolkit.Slider.min` — `min(value: num)`. Sets the smallest value.
+- `getMin()` → `gui/toolkit.Slider.getMin` — `getMin() → num`. The smallest value.
+- `max(_)` → `gui/toolkit.Slider.max` — `max(value: num)`. Sets the largest value.
+- `getMax()` → `gui/toolkit.Slider.getMax` — `getMax() → num`. The largest value.
+- `step(_)` → `gui/toolkit.Slider.step` — `step(value: num)`. Sets how far one arrow key moves the value.
+- `getStep()` → `gui/toolkit.Slider.getStep` — `getStep() → num`. How far one arrow key moves the value.
+- `getPageStep()` → `gui/toolkit.Slider.getPageStep` — `getPageStep() → num`. How far PageUp/PageDown move the value (a tenth of the range where none was set).
 - `value(_)` → `gui/toolkit.Slider.value` — `value(value: num)`. Moves the thumb to a value.
 - `getValue()` → `gui/toolkit.Slider.getValue` — `getValue() → num`. The value the slider shows.
 - `bindValue(_)` (Wren) — `bindValue(signal: any)`. Follows a signal with the slider's value.
@@ -124,8 +147,30 @@ The base of every widget: its text, children, layout, colours and input events.
 
 - `text` (Wren) — `text: string | Run | List<string | Run>`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
 - `text=(_)` (Wren) — `text=(value: string | Run | List<string | Run>)`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
+- `tooltip` (Wren) — `tooltip: string`. Sets the text shown when the pointer rests on the widget.
+- `tooltip=(_)` (Wren) — `tooltip=(value: string)`. Sets the text shown when the pointer rests on the widget.
+- `top` (Wren) — `top: string | num | Length`. Sets the top offset (which places a positioned widget): pixels, or a Length.
+- `top=(_)` (Wren) — `top=(value: string | num | Length)`. Sets the top offset (which places a positioned widget): pixels, or a Length.
+- `left` (Wren) — `left: string | num | Length`. Sets the left offset (which places a positioned widget): pixels, or a Length.
+- `left=(_)` (Wren) — `left=(value: string | num | Length)`. Sets the left offset (which places a positioned widget): pixels, or a Length.
+- `width` (Wren) — `width: num`. Makes the width Fixed at this many pixels (keeping its min and max).
+- `width=(_)` (Wren) — `width=(value: num)`. Makes the width Fixed at this many pixels (keeping its min and max).
+- `height` (Wren) — `height: num`. Makes the height Fixed at this many pixels (keeping its min and max).
+- `height=(_)` (Wren) — `height=(value: num)`. Makes the height Fixed at this many pixels (keeping its min and max).
+- `gap` (Wren) — `gap: num`. Sets the space between the children, in pixels.
+- `gap=(_)` (Wren) — `gap=(value: num)`. Sets the space between the children, in pixels.
+- `font` (Wren) — `font: string | Font`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
+- `font=(_)` (Wren) — `font=(value: string | Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
+- `textAlign` (Wren) — `textAlign: "center" | "left" | "right" | "justify"`. Sets how the text lines up: "left", "center", "right" or "justify".
+- `textAlign=(_)` (Wren) — `textAlign=(value: "center" | "left" | "right" | "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
 - `hidden` (Wren) — `hidden: bool`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `hidden=(_)` (Wren) — `hidden=(value: bool)`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
+- `visible` (Wren) — `visible: bool`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
+- `visible=(_)` (Wren) — `visible=(value: bool)`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
+- `background` (Wren) — `background: Color?`. Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.
+- `background=(_)` (Wren) — `background=(value: Color?)`. Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.
+- `foreground` (Wren) — `foreground: Color?`. Paints the widget's text a colour (null: its own default again).
+- `foreground=(_)` (Wren) — `foreground=(value: Color?)`. Paints the widget's text a colour (null: its own default again).
 - `enabled` (Wren) — `enabled: bool`. Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.
 - `enabled=(_)` (Wren) — `enabled=(value: bool)`. Lets the user use the widget (or, given false, stops them): a disabled control greys out, and a disabled widget and everything inside it take no clicks, keys or focus.
 - `tag` (Wren) — `tag: any`. Keeps a value of your own with the widget (the toolkit never reads it).
@@ -138,6 +183,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `getText()` → `gui/toolkit.Widget.getText` — `getText() → string`. The text the widget shows, without its styling ("" when it has none).
 - `bindText(_)` (Wren) — `bindText(signal: any)`. `text()` that follows a signal: `bindText(computed(() => [run(n).bold(), " left"]))`.
 - `tooltip(_)` → `gui/toolkit.Widget.tooltip` — `tooltip(value: string)`. Sets the text shown when the pointer rests on the widget.
+- `getTooltip()` → `gui/toolkit.Widget.getTooltip` — `getTooltip() → string`. The tooltip text ("" for none).
 - `tabKey(_)` → `gui/toolkit.Widget.tabKey` — `tabKey(mode: "traverse" | "input")`. Declare who executes an unmodified Tab / Shift+Tab press while this control holds focus.
 - `focusStop()` → `gui/toolkit.Widget.focusStop` — `focusStop()`. Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in document order like any form control. For capability widgets (code and rich-text editors, terminals) whose focusable native peer lives inside the renderer — the renderer forwards the focus there and reports it back, so the widget, not its internals, is the stop.
 - `bindTooltip(_)` (Wren) — `bindTooltip(signal: any)`. Follows a signal with the widget's tooltip.
@@ -159,14 +205,28 @@ The base of every widget: its text, children, layout, colours and input events.
 - `shrink(_)` → `gui/toolkit.Widget.shrink` — `shrink(value: num?)`. Lets the widget shrink when its row or column is too small (0: never).
 - `flexNone()` → `gui/toolkit.Widget.flexNone` — `flexNone()`. Keeps the widget at its own size: it neither grows nor shrinks.
 - `flex(_)` → `gui/toolkit.Widget.flex` — `flex(value: string)`. CSS-compatible shorthand kept at the semantic API boundary for existing fluent app code. The renderer still receives closed layout values.
+- `top(_)` → `gui/toolkit.Widget.top` — `top(value: string | num | Length)`. Sets the top offset (which places a positioned widget): pixels, or a Length.
+- `left(_)` → `gui/toolkit.Widget.left` — `left(value: string | num | Length)`. Sets the left offset (which places a positioned widget): pixels, or a Length.
 - `w(_)` → `gui/toolkit.Widget.w` — `w(value: string | num | Length)`. Sets the width: a number of pixels, or a Length.
 - `bindWidth(_)` (Wren) — `bindWidth(signal: any)`. Follows a signal with the width.
 - `h(_)` → `gui/toolkit.Widget.h` — `h(value: string | num | Length)`. Sets the height: a number of pixels, or a Length.
+- `move(_,_)` → `gui/toolkit.Widget.move` — `move(x: num, y: num)`. Places the widget at x, y in its container — its left and top offsets, which place a positioned (absolute) widget — and, given a width or height, makes that axis Fixed at it.
+- `move(_,_,_)` → `gui/toolkit.Widget.move` — `move(x: num, y: num, width: num?)`. Places the widget at x, y in its container — its left and top offsets, which place a positioned (absolute) widget — and, given a width or height, makes that axis Fixed at it.
+- `move(_,_,_,_)` → `gui/toolkit.Widget.move` — `move(x: num, y: num, width: num?, height: num?)`. Places the widget at x, y in its container — its left and top offsets, which place a positioned (absolute) widget — and, given a width or height, makes that axis Fixed at it.
+- `width(_)` → `gui/toolkit.Widget.width` — `width(value: num)`. Makes the width Fixed at this many pixels (keeping its min and max).
+- `height(_)` → `gui/toolkit.Widget.height` — `height(value: num)`. Makes the height Fixed at this many pixels (keeping its min and max).
+- `getLeft()` → `gui/toolkit.Widget.getLeft` — `getLeft() → num`. The left offset, in pixels (0 when it has none).
+- `getTop()` → `gui/toolkit.Widget.getTop` — `getTop() → num`. The top offset, in pixels (0 when it has none).
+- `getWidth()` → `gui/toolkit.Widget.getWidth` — `getWidth() → num`. The width, in pixels: a Fixed width, else as laid out on screen (0 until it is).
+- `getHeight()` → `gui/toolkit.Widget.getHeight` — `getHeight() → num`. The height, in pixels: a Fixed height, else as laid out on screen (0 until it is).
+- `bringToFront()` → `gui/toolkit.Widget.bringToFront` — `bringToFront()`. Paints the widget in front of every other widget in its container.
+- `sendToBack()` → `gui/toolkit.Widget.sendToBack` — `sendToBack()`. Paints the widget behind every other widget in its container. (Its container should be a stacking context — `z(0)` — so the widget stays in front of the container's own background.)
 - `minW(_)` → `gui/toolkit.Widget.minW` — `minW(value: string | num | Length)`. Sets the smallest width the widget may have.
 - `minH(_)` → `gui/toolkit.Widget.minH` — `minH(value: string | num | Length)`. Sets the smallest height the widget may have.
 - `maxW(_)` → `gui/toolkit.Widget.maxW` — `maxW(value: string | num | Length)`. Sets the largest width the widget may have.
 - `maxH(_)` → `gui/toolkit.Widget.maxH` — `maxH(value: string | num | Length)`. Sets the largest height the widget may have.
 - `gap(_)` → `gui/toolkit.Widget.gap` — `gap(value: num)`. Sets the space between the children, in pixels.
+- `getGap()` → `gui/toolkit.Widget.getGap` — `getGap() → num`. The space between the children, in pixels.
 - `p(_)` → `gui/toolkit.Widget.p` — `p(value: num)`. Sets the padding on all four sides, in pixels.
 - `padding(_)` → `gui/toolkit.Widget.padding` — `padding(value: num)`. Sets the padding on all four sides, in pixels (the same as p).
 - `padX(_)` → `gui/toolkit.Widget.padX` — `padX(value: num)`. Sets the padding on the left and right, in pixels.
@@ -201,8 +261,10 @@ The base of every widget: its text, children, layout, colours and input events.
 - `bindWeight(_)` (Wren) — `bindWeight(signal: any)`. Follows a signal with the text weight.
 - `mono()` → `gui/toolkit.Widget.mono` — `mono()`. The system monospace face, untracked: the desktop's inherited letter-spacing would break column alignment and makes the browser drop the font's contextual alternates (Monaspace's texture healing). A `.letterSpacing()` after this still applies.
 - `codeFont()` → `gui/toolkit.Widget.codeFont` — `codeFont()`. `mono()` for program text; the same face and tracking.
-- `font(_)` → `gui/toolkit.Widget.font` — `font(value: string)`. Compatibility spelling for fluent callers that previously supplied a CSS font stack. Map known stacks to semantic renderer families.
+- `font(_)` → `gui/toolkit.Widget.font` — `font(value: string | Font)`. Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.
+- `getFont()` → `gui/toolkit.Widget.getFont` — `getFont() → Font`. The font, as a `Font` value (the default face at 14 pixels where none was set).
 - `textAlign(_)` → `gui/toolkit.Widget.textAlign` — `textAlign(value: "center" | "left" | "right" | "justify")`. Sets how the text lines up: "left", "center", "right" or "justify".
+- `getTextAlign()` → `gui/toolkit.Widget.getTextAlign` — `getTextAlign() → "center" | "left" | "right" | "justify"`. How the text lines up ("left" where none was set).
 - `align(_)` → `gui/toolkit.Widget.align` — `align(value: "center" | "left" | "right" | "justify")`. Sets how the text lines up (the same as textAlign).
 - `ellipsis()` → `gui/toolkit.Widget.ellipsis` — `ellipsis()`. Ends text that does not fit with an ellipsis (…) instead of wrapping it.
 - `nowrap()` → `gui/toolkit.Widget.nowrap` — `nowrap()`. Keeps the widget's text on one line.
@@ -218,6 +280,15 @@ The base of every widget: its text, children, layout, colours and input events.
 - `bindHidden(_)` (Wren) — `bindHidden(signal: any)`. Follows a signal with whether the widget is hidden.
 - `hidden()` → `gui/toolkit.Widget.hidden` — `hidden()`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `hidden(_)` → `gui/toolkit.Widget.hidden` — `hidden(value: bool?)`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
+- `visible()` → `gui/toolkit.Widget.visible` — `visible()`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
+- `visible(_)` → `gui/toolkit.Widget.visible` — `visible(value: bool?)`. Shows the widget (or, given false, hides it: a hidden widget takes no space).
+- `isVisible()` → `gui/toolkit.Widget.isVisible` — `isVisible() → bool`. Whether the widget is shown (its own setting).
+- `background()` → `gui/toolkit.Widget.background` — `background()`. Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.
+- `background(_)` → `gui/toolkit.Widget.background` — `background(value: Color?)`. Paints the widget's background a colour (null: its own default again). A theme colour stays live: it follows dark mode and the accent.
+- `getBackground()` → `gui/toolkit.Widget.getBackground` — `getBackground() → Color?`. The background colour set with `background`, or null for the default.
+- `foreground()` → `gui/toolkit.Widget.foreground` — `foreground()`. Paints the widget's text a colour (null: its own default again).
+- `foreground(_)` → `gui/toolkit.Widget.foreground` — `foreground(value: Color?)`. Paints the widget's text a colour (null: its own default again).
+- `getForeground()` → `gui/toolkit.Widget.getForeground` — `getForeground() → Color?`. The text colour set with `foreground`, or null for the default.
 - `setHidden()` → `gui/toolkit.Widget.setHidden` — `setHidden()`. Hides the widget, or shows it again given false (the same as hidden).
 - `setHidden(_)` → `gui/toolkit.Widget.setHidden` — `setHidden(value: bool?)`. Hides the widget, or shows it again given false (the same as hidden).
 - `isHidden()` → `gui/toolkit.Widget.isHidden` — `isHidden() → bool`. Whether the widget is hidden.
@@ -299,16 +370,22 @@ The base of Input and TextArea: an editable text value, with its editing events.
 
 - `value` (Wren) — `value: string`. Sets the text in the field.
 - `value=(_)` (Wren) — `value=(value: string)`. Sets the text in the field.
+- `maxLen` (Wren) — `maxLen: num`. Sets the most characters the field takes (0: no limit).
+- `maxLen=(_)` (Wren) — `maxLen=(value: num)`. Sets the most characters the field takes (0: no limit).
+- `readOnly` (Wren) — `readOnly: bool`. Makes the text read-only (or, given false, editable again).
+- `readOnly=(_)` (Wren) — `readOnly=(value: bool)`. Makes the text read-only (or, given false, editable again).
 - `value(_)` → `gui/toolkit.TextControl.value` — `value(value: string)`. Sets the text in the field.
 - `setValue(_)` → `gui/toolkit.TextControl.setValue` — `setValue(value: string)`. Sets the text in the field (the same as value).
 - `getValue()` → `gui/toolkit.TextControl.getValue` — `getValue() → string`. The text in the field.
 - `placeholder(_)` → `gui/toolkit.TextControl.placeholder` — `placeholder(value: string)`. Sets the grey text shown while the field is empty.
-- `maxLen(_)` → `gui/toolkit.TextControl.maxLen` — `maxLen(value: num)`. Sets the most characters the field takes.
+- `maxLen(_)` → `gui/toolkit.TextControl.maxLen` — `maxLen(value: num)`. Sets the most characters the field takes (0: no limit).
+- `getMaxLen()` → `gui/toolkit.TextControl.getMaxLen` — `getMaxLen() → num`. The most characters the field takes (0: no limit).
 - `autocomplete(_)` → `gui/toolkit.TextControl.autocomplete` — `autocomplete(value: "on" | "off")`. Sets whether the browser may offer earlier entries: "on" or "off".
 - `autocapitalize(_)` → `gui/toolkit.TextControl.autocapitalize` — `autocapitalize(value: "none" | "sentences" | "words" | "characters")`. Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters".
 - `spellcheck(_)` → `gui/toolkit.TextControl.spellcheck` — `spellcheck(value: bool)`. Sets whether misspelled words are underlined.
 - `readOnly()` → `gui/toolkit.TextControl.readOnly` — `readOnly()`. Makes the text read-only (or, given false, editable again).
 - `readOnly(_)` → `gui/toolkit.TextControl.readOnly` — `readOnly(value: bool?)`. Makes the text read-only (or, given false, editable again).
+- `isReadOnly()` → `gui/toolkit.TextControl.isReadOnly` — `isReadOnly() → bool`. Whether the text is read-only.
 - `inputMode(_)` → `gui/toolkit.TextControl.inputMode` — `inputMode(value: string)`. Sets the on-screen keyboard to use ("numeric").
 - `bindValue(_)` (Wren) — `bindValue(signal: any)`. Follows a signal with the text in the field.
 - `bindReadOnly(_)` (Wren) — `bindReadOnly(signal: any)`. Follows a signal with whether the text is read-only.
@@ -337,17 +414,55 @@ A picture, from an address (a `/Home/…` path's URL, or a data: URL).
 - `static new()` (Wren) — `new()`. Makes an image from an address, with the text that describes it.
 - `static new(_)` (Wren) — `new(source: string?)`. Makes an image from an address, with the text that describes it.
 - `static new(_,_)` (Wren) — `new(source: string?, alt: string?)`. Makes an image from an address, with the text that describes it.
-- `source` (Wren) — `source: string`. Sets the picture's address (null: none).
-- `source=(_)` (Wren) — `source=(value: string)`. Sets the picture's address (null: none).
+- `source` (Wren) — `source: string?`. Sets the picture's address (null: none).
+- `source=(_)` (Wren) — `source=(value: string?)`. Sets the picture's address (null: none).
+- `fit` (Wren) — `fit: "fill" | "contain" | "cover"`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
+- `fit=(_)` (Wren) — `fit=(value: "fill" | "contain" | "cover")`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
 - `source()` → `gui/toolkit.Image.source` — `source()`. Sets the picture's address (null: none).
 - `source(_)` → `gui/toolkit.Image.source` — `source(value: string?)`. Sets the picture's address (null: none).
 - `getSource()` → `gui/toolkit.Image.getSource` — `getSource() → string?`. The picture's address (null: none).
 - `alt(_)` → `gui/toolkit.Image.alt` — `alt(value: string)`. Sets the text that describes the picture.
 - `fit(_)` → `gui/toolkit.Image.fit` — `fit(value: "fill" | "contain" | "cover")`. Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
+- `getFit()` → `gui/toolkit.Image.getFit` — `getFit() → "fill" | "contain" | "cover"`. How the picture fills the widget ("contain" where none was set).
 - `bindFit(_)` (Wren) — `bindFit(signal: any)`. Follows a signal with how the picture fills the widget.
 - `bindSource(_)` (Wren) — `bindSource(signal: any)`. Follows a signal with the picture's address.
 - `onLoad(_)` → `gui/toolkit.Image.onLoad` — `onLoad(fn: Fn(e))`. The picture finished loading.
 - `onError(_)` → `gui/toolkit.Image.onError` — `onError(fn: Fn(e))`. The picture could not be loaded.
+
+## ComboBox (class is Widget, import "gui/toolkit")
+
+A drop-down list of one-line texts the user picks one of: the same options, sorting and selection as a ListBox, shown in a drop-down.
+
+- `static new()` (Wren) — `new()`. Makes a drop-down of those options.
+- `static new(_)` (Wren) — `new(options: List<string>?)`. Makes a drop-down of those options.
+- `options` (Wren) — `options: List<string>`. Replaces the options (the selection is cleared).
+- `options=(_)` (Wren) — `options=(value: List<string>)`. Replaces the options (the selection is cleared).
+- `sorted` (Wren) — `sorted: bool`. Shows the options in alphabetical order (or, given false, as added).
+- `sorted=(_)` (Wren) — `sorted=(value: bool)`. Shows the options in alphabetical order (or, given false, as added).
+- `selectedIndex` (Wren) — `selectedIndex: num?`. Selects the option at an index (null: none). Raises no change event.
+- `selectedIndex=(_)` (Wren) — `selectedIndex=(value: num?)`. Selects the option at an index (null: none). Raises no change event.
+- `selectedOption` (Wren) — `selectedOption: string?`. Selects the option with that text (null: none). Raises no change event.
+- `selectedOption=(_)` (Wren) — `selectedOption=(value: string?)`. Selects the option with that text (null: none). Raises no change event.
+- `options(_)` → `gui/toolkit.ComboBox.options` — `options(options: List<string>)`. Replaces the options (the selection is cleared).
+- `getOptions()` → `gui/toolkit.ComboBox.getOptions` — `getOptions() → List<string>`. The options, in the order shown.
+- `getOptionCount()` → `gui/toolkit.ComboBox.getOptionCount` — `getOptionCount() → num`. How many options there are.
+- `getOption(_)` → `gui/toolkit.ComboBox.getOption` — `getOption(index: num) → string`. The option at an index.
+- `indexOfOption(_)` → `gui/toolkit.ComboBox.indexOfOption` — `indexOfOption(option: string) → num`. Where an option is, or -1.
+- `addOption(_)` → `gui/toolkit.ComboBox.addOption` — `addOption(option: string)`. Adds an option at the end (where sorting puts it, when sorted).
+- `insertOption(_,_)` → `gui/toolkit.ComboBox.insertOption` — `insertOption(index: num, option: string)`. Inserts an option at an index.
+- `setOption(_,_)` → `gui/toolkit.ComboBox.setOption` — `setOption(index: num, option: string)`. Replaces the option at an index.
+- `removeOptionAt(_)` → `gui/toolkit.ComboBox.removeOptionAt` — `removeOptionAt(index: num)`. Removes the option at an index (the selection stays on its option, or clears).
+- `clearOptions()` → `gui/toolkit.ComboBox.clearOptions` — `clearOptions()`. Removes every option.
+- `sorted()` → `gui/toolkit.ComboBox.sorted` — `sorted()`. Shows the options in alphabetical order (or, given false, as added).
+- `sorted(_)` → `gui/toolkit.ComboBox.sorted` — `sorted(value: bool?)`. Shows the options in alphabetical order (or, given false, as added).
+- `isSorted()` → `gui/toolkit.ComboBox.isSorted` — `isSorted() → bool`. Whether the options are shown in alphabetical order.
+- `selectedIndex()` → `gui/toolkit.ComboBox.selectedIndex` — `selectedIndex()`. Selects the option at an index (null: none). Raises no change event.
+- `selectedIndex(_)` → `gui/toolkit.ComboBox.selectedIndex` — `selectedIndex(index: num?)`. Selects the option at an index (null: none). Raises no change event.
+- `getSelectedIndex()` → `gui/toolkit.ComboBox.getSelectedIndex` — `getSelectedIndex() → num?`. Which option is selected, counting from 0; null when none is.
+- `selectedOption()` → `gui/toolkit.ComboBox.selectedOption` — `selectedOption()`. Selects the option with that text (null: none). Raises no change event.
+- `selectedOption(_)` → `gui/toolkit.ComboBox.selectedOption` — `selectedOption(option: string?)`. Selects the option with that text (null: none). Raises no change event.
+- `getSelectedOption()` → `gui/toolkit.ComboBox.getSelectedOption` — `getSelectedOption() → string?`. The selected option's text, or null.
+- `onChange(_)` → `gui/toolkit.ComboBox.onChange` — `onChange(fn: Fn(e))`. The user picked an option: its index (null when the pick cleared it).
 
 ## FileList (class is Widget, import "gui/toolkit")
 
@@ -360,8 +475,8 @@ The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*` lists t
 - `folder=(_)` (Wren) — `folder=(value: string)`. Lists the files in that folder.
 - `pattern` (Wren) — `pattern: string`. Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
 - `pattern=(_)` (Wren) — `pattern=(value: string)`. Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
-- `value` (Wren) — `value: string`. Selects the file with that name (null: none; a name not listed selects none).
-- `value=(_)` (Wren) — `value=(value: string)`. Selects the file with that name (null: none; a name not listed selects none).
+- `value` (Wren) — `value: string?`. Selects the file with that name (null: none; a name not listed selects none).
+- `value=(_)` (Wren) — `value=(value: string?)`. Selects the file with that name (null: none; a name not listed selects none).
 - `folder(_)` → `gui/toolkit.FileList.folder` — `folder(path: string)`. Lists the files in that folder.
 - `getFolder()` → `gui/toolkit.FileList.getFolder` — `getFolder() → string`. The folder whose files are listed.
 - `pattern(_)` → `gui/toolkit.FileList.pattern` — `pattern(value: string)`. Lists only the files that match (`*.txt;*.md`; `*.*` lists all).
@@ -399,17 +514,53 @@ A titled frame around related widgets. What it holds flows inside the frame, bel
 - `title(_)` → `gui/toolkit.GroupBox.title` — `title(value: string)`. Sets the title shown in the frame.
 - `getTitle()` → `gui/toolkit.GroupBox.getTitle` — `getTitle() → string`. The title shown in the frame.
 
+## ListBox (class is Widget, import "gui/toolkit")
+
+A list of one-line texts the user picks one of. Options are changed by index (`addOption`, `insertOption`, `setOption`, `removeOptionAt`, `clearOptions`) or all at once (`options`); `sorted` shows them in alphabetical order. The pick is `selectedIndex` (or `selectedOption`, its text); `onChange` reports the user's.
+
+- `static new()` (Wren) — `new()`. Makes a list of those options.
+- `static new(_)` (Wren) — `new(options: List<string>?)`. Makes a list of those options.
+- `options` (Wren) — `options: List<string>`. Replaces the options (the selection is cleared).
+- `options=(_)` (Wren) — `options=(value: List<string>)`. Replaces the options (the selection is cleared).
+- `sorted` (Wren) — `sorted: bool`. Shows the options in alphabetical order (or, given false, as added).
+- `sorted=(_)` (Wren) — `sorted=(value: bool)`. Shows the options in alphabetical order (or, given false, as added).
+- `selectedIndex` (Wren) — `selectedIndex: num?`. Selects the option at an index (null: none). Raises no change event.
+- `selectedIndex=(_)` (Wren) — `selectedIndex=(value: num?)`. Selects the option at an index (null: none). Raises no change event.
+- `selectedOption` (Wren) — `selectedOption: string?`. Selects the option with that text (null: none). Raises no change event.
+- `selectedOption=(_)` (Wren) — `selectedOption=(value: string?)`. Selects the option with that text (null: none). Raises no change event.
+- `options(_)` → `gui/toolkit.ListBox.options` — `options(options: List<string>)`. Replaces the options (the selection is cleared).
+- `getOptions()` → `gui/toolkit.ListBox.getOptions` — `getOptions() → List<string>`. The options, in the order shown.
+- `getOptionCount()` → `gui/toolkit.ListBox.getOptionCount` — `getOptionCount() → num`. How many options there are.
+- `getOption(_)` → `gui/toolkit.ListBox.getOption` — `getOption(index: num) → string`. The option at an index.
+- `indexOfOption(_)` → `gui/toolkit.ListBox.indexOfOption` — `indexOfOption(option: string) → num`. Where an option is, or -1.
+- `addOption(_)` → `gui/toolkit.ListBox.addOption` — `addOption(option: string)`. Adds an option at the end (where sorting puts it, when sorted).
+- `insertOption(_,_)` → `gui/toolkit.ListBox.insertOption` — `insertOption(index: num, option: string)`. Inserts an option at an index.
+- `setOption(_,_)` → `gui/toolkit.ListBox.setOption` — `setOption(index: num, option: string)`. Replaces the option at an index.
+- `removeOptionAt(_)` → `gui/toolkit.ListBox.removeOptionAt` — `removeOptionAt(index: num)`. Removes the option at an index (the selection stays on its option, or clears).
+- `clearOptions()` → `gui/toolkit.ListBox.clearOptions` — `clearOptions()`. Removes every option.
+- `sorted()` → `gui/toolkit.ListBox.sorted` — `sorted()`. Shows the options in alphabetical order (or, given false, as added).
+- `sorted(_)` → `gui/toolkit.ListBox.sorted` — `sorted(value: bool?)`. Shows the options in alphabetical order (or, given false, as added).
+- `isSorted()` → `gui/toolkit.ListBox.isSorted` — `isSorted() → bool`. Whether the options are shown in alphabetical order.
+- `selectedIndex()` → `gui/toolkit.ListBox.selectedIndex` — `selectedIndex()`. Selects the option at an index (null: none). Raises no change event.
+- `selectedIndex(_)` → `gui/toolkit.ListBox.selectedIndex` — `selectedIndex(index: num?)`. Selects the option at an index (null: none). Raises no change event.
+- `getSelectedIndex()` → `gui/toolkit.ListBox.getSelectedIndex` — `getSelectedIndex() → num?`. Which option is selected, counting from 0; null when none is.
+- `selectedOption()` → `gui/toolkit.ListBox.selectedOption` — `selectedOption()`. Selects the option with that text (null: none). Raises no change event.
+- `selectedOption(_)` → `gui/toolkit.ListBox.selectedOption` — `selectedOption(option: string?)`. Selects the option with that text (null: none). Raises no change event.
+- `getSelectedOption()` → `gui/toolkit.ListBox.getSelectedOption` — `getSelectedOption() → string?`. The selected option's text, or null.
+- `onItemDoubleClick(_)` → `gui/toolkit.ListBox.onItemDoubleClick` — `onItemDoubleClick(fn: Fn(e))`. The user double-clicked an option: its index.
+- `onChange(_)` → `gui/toolkit.ListBox.onChange` — `onChange(fn: Fn(e))`. The user picked an option: its index (null when the pick cleared it).
+
 ## PictureBox (class is Widget, import "gui/toolkit")
 
 A picture, a surface to draw on and a container for other widgets. The drawing calls use the pen (`penColor`, `penWidth`, `textSize`) unless given a colour; `drawText` writes at the pen's position and moves it a line down. `onPaint` asks for the drawing when the box is first laid out, whenever it changes size, and on `refresh()`.
 
 - `static new()` (Wren) — `new()`. Makes an empty picture box with a border.
-- `picture` (Wren) — `picture: string`. Shows a picture behind the drawing (a URL; null: none).
-- `picture=(_)` (Wren) — `picture=(value: string)`. Shows a picture behind the drawing (a URL; null: none).
+- `picture` (Wren) — `picture: string?`. Shows a picture behind the drawing (a URL; null: none).
+- `picture=(_)` (Wren) — `picture=(value: string?)`. Shows a picture behind the drawing (a URL; null: none).
 - `bordered` (Wren) — `bordered: bool`. Draws a border around the box (or, given false, none).
 - `bordered=(_)` (Wren) — `bordered=(value: bool)`. Draws a border around the box (or, given false, none).
-- `penColor` (Wren) — `penColor: Color`. Sets the pen's colour (null: the theme's foreground).
-- `penColor=(_)` (Wren) — `penColor=(value: Color)`. Sets the pen's colour (null: the theme's foreground).
+- `penColor` (Wren) — `penColor: Color?`. Sets the pen's colour (null: the theme's foreground).
+- `penColor=(_)` (Wren) — `penColor=(value: Color?)`. Sets the pen's colour (null: the theme's foreground).
 - `penWidth` (Wren) — `penWidth: num`. Sets how wide lines, boxes and circles draw, in pixels (at least 1).
 - `penWidth=(_)` (Wren) — `penWidth=(value: num)`. Sets how wide lines, boxes and circles draw, in pixels (at least 1).
 - `textSize` (Wren) — `textSize: num`. Sets the size `drawText` writes at, in pixels (at least 6).
@@ -482,10 +633,10 @@ A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or sq
 - `static new(_)` (Wren) — `new(figure: ("rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")?)`. Makes a shape of that figure (a rectangle by default).
 - `figure` (Wren) — `figure: "rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare"`. Sets the figure drawn.
 - `figure=(_)` (Wren) — `figure=(value: "rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")`. Sets the figure drawn.
-- `fillColor` (Wren) — `fillColor: Color`. Fills the inside with a colour (null: the inside stays transparent).
-- `fillColor=(_)` (Wren) — `fillColor=(value: Color)`. Fills the inside with a colour (null: the inside stays transparent).
-- `strokeColor` (Wren) — `strokeColor: Color`. Sets the outline's colour (null: no outline).
-- `strokeColor=(_)` (Wren) — `strokeColor=(value: Color)`. Sets the outline's colour (null: no outline).
+- `fillColor` (Wren) — `fillColor: Color?`. Fills the inside with a colour (null: the inside stays transparent).
+- `fillColor=(_)` (Wren) — `fillColor=(value: Color?)`. Fills the inside with a colour (null: the inside stays transparent).
+- `strokeColor` (Wren) — `strokeColor: Color?`. Sets the outline's colour (null: no outline).
+- `strokeColor=(_)` (Wren) — `strokeColor=(value: Color?)`. Sets the outline's colour (null: no outline).
 - `strokeWidth` (Wren) — `strokeWidth: num`. Sets the outline's width, in pixels (at least 1).
 - `strokeWidth=(_)` (Wren) — `strokeWidth=(value: num)`. Sets the outline's width, in pixels (at least 1).
 - `figure(_)` → `gui/toolkit.Shape.figure` — `figure(value: "rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")`. Sets the figure drawn.
@@ -512,8 +663,8 @@ A scrolling single-select list with keyed rows: a row kept by identity keeps its
 
 - `static new()` (Wren) — `new()`. Makes a list of those rows.
 - `static new(_)` (Wren) — `new(initial: List<{id: string | num, label: string, leading: WidgetNode?, muted: bool?, detail: string?, shortcut: string?, marks: List<num>?}>?)`. Makes a list of those rows.
-- `value` (Wren) — `value: string | num`. Shows the row with that id as selected (null: none).
-- `value=(_)` (Wren) — `value=(value: string | num)`. Shows the row with that id as selected (null: none).
+- `value` (Wren) — `value: (string | num)?`. Shows the row with that id as selected (null: none).
+- `value=(_)` (Wren) — `value=(value: (string | num)?)`. Shows the row with that id as selected (null: none).
 - `rows(_)` → `gui/toolkit.SelectList.rows` — `rows(value: List<{id: string | num, label: string, leading: WidgetNode?, muted: bool?, detail: string?, shortcut: string?, marks: List<num>?}>)`. Sets the rows.
 - `bindRows(_)` (Wren) — `bindRows(signal: any)`. Follows a signal with the rows.
 - `value()` → `gui/toolkit.SelectList.value` — `value()`. Shows the row with that id as selected (null: none).
@@ -567,15 +718,14 @@ The semantic application window: the program-facing content root, plus the typed
 
 - `static new()` (Wren) — `new()`. Makes a window. With no options it is a window built in code: give it a title and content, then `show()` it.
 - `static new(_)` (Wren) — `new(options: {frame: {name: string, label: string?, labelSuffix: string?, group: string?, groupLead: bool?, independentClose: bool?, mobileClusterSeparator: ("subtle" | "strong")?, minId: string?, dockTo: string?, dockSide: ("top" | "bottom" | "left" | "right")?, dockAlign: ("start" | "center" | "end")?, dockFitHeight: (string | bool)?, dockFitWidth: bool?, noResize: bool?, resizeY: bool?, noClose: bool?, noMinimize: bool?, noMaximize: bool?, noCollapse: bool?, noTitlebar: bool?, dragAnywhere: bool?, noActivate: bool?, noTaskButton: bool?, utility: bool?, compact: bool?, sticky: bool?, alwaysOnTop: bool?, minWidth: (string | num)?, minHeight: (string | num)?, aspectBody: string?, document: bool?, documentIcon: string?, titleMenu: bool?, paper: bool?, mobile: bool?, minimized: bool?, width: num?, height: num?, left: num?, top: num?}}?)`. Makes a window. With no options it is a window built in code: give it a title and content, then `show()` it.
-- `title` (Wren) — `title: string`. Sets the title in the window's titlebar (null: its name).
-- `title=(_)` (Wren) — `title=(value: string)`. Sets the title in the window's titlebar (null: its name).
+- `title` (Wren) — `title: string?`. Sets the title in the window's titlebar (null: its name).
+- `title=(_)` (Wren) — `title=(value: string?)`. Sets the title in the window's titlebar (null: its name).
 - `title()` → `gui/toolkit.Window.title` — `title()`. Sets the title in the window's titlebar (null: its name).
 - `title(_)` → `gui/toolkit.Window.title` — `title(value: string?)`. Sets the title in the window's titlebar (null: its name).
 - `getTitle()` → `gui/toolkit.Window.getTitle` — `getTitle() → string`. The title in the window's titlebar.
 - `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was.
 - `isActive()` → `gui/toolkit.Window.isActive` — `isActive() → bool`. Whether this is the window the user is working in.
 - `isMinimized()` → `gui/toolkit.Window.isMinimized` — `isMinimized() → bool`. Whether the window is minimized to the taskbar.
-- `isVisible()` → `gui/toolkit.Window.isVisible` — `isVisible() → bool`. Whether the window is showing.
 - `setVisibility(_)` → `gui/toolkit.Window.setVisibility` — `setVisibility(visible: bool)`. Shows (true) or hides (false) the window, keeping it.
 - `setBodySize(_,_)` → `gui/toolkit.Window.setBodySize` — `setBodySize(width: num, height: num)`. Sizes the window so its content area is width × height pixels.
 
@@ -742,7 +892,7 @@ A key stroke in a text field: the key, its code, and the modifier keys held.
 
 One entry of a drop-down list: an option (a value and its label) or a header.
 
-- `value` — `value: string?`. The number of units.
+- `value` — `value: string?`. The value the option stands for.
 - `label` — `label: string?`. The text the option shows.
 - `trailingIcon` — `trailingIcon: string?`. An icon shown after the label.
 - `header` — `header: string?`. A header's text (a row that cannot be picked).
@@ -857,6 +1007,12 @@ What a Image's Load event carries.
 What a Image's Error event carries.
 
 
+## ComboBoxChangeEvent (value, import "gui/toolkit")
+
+What a ComboBox's Change event carries.
+
+- `selectedIndex` — `selectedIndex: num?`. The user picked an option: its index (null when the pick cleared it).
+
 ## FileListChangeEvent (value, import "gui/toolkit")
 
 What a FileList's Change event carries.
@@ -880,6 +1036,18 @@ What a FileList's Load event carries.
 What a FolderList's Change event carries.
 
 - `folder` — `folder: string`. The user opened a folder (double-clicked its row): the open folder now.
+
+## ListBoxItemDoubleClickEvent (value, import "gui/toolkit")
+
+What a ListBox's ItemDoubleClick event carries.
+
+- `index` — `index: num`. The user double-clicked an option: its index.
+
+## ListBoxChangeEvent (value, import "gui/toolkit")
+
+What a ListBox's Change event carries.
+
+- `selectedIndex` — `selectedIndex: num?`. The user picked an option: its index (null when the pick cleared it).
 
 ## PictureBoxPaintEvent (value, import "gui/toolkit")
 

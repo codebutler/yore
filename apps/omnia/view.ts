@@ -514,7 +514,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   function onShown(): void {
     corpusBase().then(
       () => {
-        if (cx.window.visible.get() && modeSig.get() === "home") void renderHome();
+        if (cx.window.showing.get() && modeSig.get() === "home") void renderHome();
       },
       (err: unknown) => {
         if (!(err instanceof CancelError)) console.error(err);

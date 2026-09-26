@@ -36,6 +36,11 @@ export class Image extends Widget {
     return this.content({ imageFit: value });
   }
 
+  /** How the picture fills the widget ("contain" where none was set). */
+  getFit(): "contain" | "cover" | "fill" {
+    return this.state.content.imageFit ?? "contain";
+  }
+
   /** Follows a signal with how the picture fills the widget. */
   bindFit(value: ReadSignal<"contain" | "cover" | "fill">): this {
     return this.own(effect(() => this.fit(value.get())));

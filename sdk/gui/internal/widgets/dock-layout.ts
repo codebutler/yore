@@ -577,7 +577,7 @@ export class DockLayout extends Box {
   }
 
   /** Docked or auto-hidden — true until the panel is closed. */
-  isVisible(id: string): ReadSignal<boolean> {
+  isPanelVisible(id: string): ReadSignal<boolean> {
     return computed(() => isPanelOpen(this.#signal().get(), id));
   }
 

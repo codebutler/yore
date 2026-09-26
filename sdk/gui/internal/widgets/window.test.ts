@@ -378,7 +378,7 @@ test("a visibility observer can remount the same Window without a stale lifecycl
   let remounted = false;
   let replacement: ReturnType<Window["mount"]> | null = null;
   const stop = effect(() => {
-    if (!root.visible.get() && !remounted) {
+    if (!root.showing.get() && !remounted) {
       remounted = true;
       replacement = root.mount(second, "second");
     }
@@ -415,7 +415,7 @@ test("permanent disposal publishes visible false after coherent teardown", async
   const mounted = root.mount(renderer, "desktop");
   root.reveal(false);
   const values: boolean[] = [];
-  const stop = effect(() => values.push(root.visible.get()));
+  const stop = effect(() => values.push(root.showing.get()));
   mounted.dispose();
   await Promise.resolve();
   expect(root.lifecycle).toBe("disposed");
@@ -429,7 +429,7 @@ test("reactive visibility observes Recording host state only after commit", () =
   const mounted = root.mount(renderer, "desktop");
   const observations: Array<{ visible: boolean; hostVisible: boolean | undefined }> = [];
   const stop = effect(() => {
-    const visible = root.visible.get();
+    const visible = root.showing.get();
     observations.push({
       visible,
       hostVisible: renderer.windowFrameProjections.at(-1)?.state.visible,
@@ -637,7 +637,7 @@ test("accepted availability consumes deferred reveal before reentrant observers"
   const hidden = root.deferReveal();
   const attempts: boolean[] = [];
   const stopHide = effect(() => {
-    if (!root.visible.get()) attempts.push(hidden.reveal(false));
+    if (!root.showing.get()) attempts.push(hidden.reveal(false));
   });
   root.setVisibility(false);
   expect(attempts).toEqual([false]);
@@ -645,7 +645,7 @@ test("accepted availability consumes deferred reveal before reentrant observers"
 
   const showing = root.deferReveal();
   const stopShow = effect(() => {
-    if (root.visible.get()) attempts.push(showing.reveal(false));
+    if (root.showing.get()) attempts.push(showing.reveal(false));
   });
   expect(showing.reveal(false)).toBe(true);
   expect(attempts.at(-1)).toBe(false);

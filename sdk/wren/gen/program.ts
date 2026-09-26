@@ -1026,8 +1026,16 @@ export function readProgram(
           const method: MethodIR = fluent ? { ...fn, fluent: true } : fn;
           ir.methods.push(method);
           const crossing = wrenParams(fn.params);
-          if (fluent && crossing.length === 1 && fn.params.length === 1)
-            fluentOne.set(fn.name, { fn: method, type: { ...crossing[0]!.type, optional: false } });
+          // The property is optional only when null is a value the setter
+          // takes (`background(value: Color | null)`), not when the
+          // parameter merely has a default (`enabled(value = true)`).
+          if (fluent && crossing.length === 1 && fn.params.length === 1) {
+            const type = crossing[0]!.type;
+            fluentOne.set(fn.name, {
+              fn: method,
+              type: { ...type, optional: type.nullable === true },
+            });
+          }
           if (!fluent && crossing.length === 0 && fn.returns.k !== "void" && !fn.async)
             readers.set(fn.name, method);
         }

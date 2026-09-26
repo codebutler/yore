@@ -20,17 +20,31 @@ export const Progress = defineClass("Progress", {
     ),
   },
   props: {
-    value: prop(t.num, "Sets how much is done, out of max (null: unknown, animated).", {
-      wren: { get: "return this.getValue()", set: "this.value(value)" },
+    value: prop(
+      t.optional(t.num),
+      "Sets how much is done, between min and max (null: unknown, animated).",
+      { wren: { get: "return this.getValue()", set: "this.value(value)" } },
+    ),
+    min: prop(t.num, "Sets the value that means none done (0 by default).", {
+      wren: { get: "return this.getMin()", set: "this.min(value)" },
+    }),
+    max: prop(t.num, "Sets the value that means all done.", {
+      wren: { get: "return this.getMax()", set: "this.max(value)" },
     }),
   },
   methods: {
     value: method(
       { value: t.optional(t.num) },
       t.void,
-      "Sets how much is done, out of max (null: unknown, animated).",
+      "Sets how much is done, between min and max (null: unknown, animated).",
       { fluent: true },
     ),
+    min: method({ value: t.num }, t.void, "Sets the value that means none done (0 by default).", {
+      fluent: true,
+    }),
+    getMin: method({}, t.num, "The value that means none done."),
+    max: method({ value: t.num }, t.void, "Sets the value that means all done.", { fluent: true }),
+    getMax: method({}, t.num, "The value that means all done."),
     bindValue: method({ signal: t.any }, t.void, "Follows a signal with how much is done.", {
       wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
       fluent: true,
@@ -43,7 +57,7 @@ export const Progress = defineClass("Progress", {
       { fluent: true },
     ),
     isIndeterminate: method({}, t.bool, "Whether how much is done is unknown."),
-    getValue: method({}, t.num, "How much is done, out of max (0 while unknown)."),
+    getValue: method({}, t.num, "How much is done, between min and max (min while unknown)."),
   },
   wrenImports: { "std/signal": ["Signal"] },
 });

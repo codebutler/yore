@@ -70,9 +70,14 @@ export class TextControl extends Widget {
     return this.control({ placeholder: value });
   }
 
-  /** Sets the most characters the field takes. */
+  /** Sets the most characters the field takes (0: no limit). */
   maxLen(value: number): this {
-    return this.control({ maxLength: value });
+    return this.control({ maxLength: value > 0 ? value : undefined });
+  }
+
+  /** The most characters the field takes (0: no limit). */
+  getMaxLen(): number {
+    return this.state.control.maxLength ?? 0;
   }
 
   /** Sets whether the browser may offer earlier entries: "on" or "off". */
@@ -95,6 +100,11 @@ export class TextControl extends Widget {
   /** Makes the text read-only (or, given false, editable again). */
   readOnly(value = true): this {
     return this.control({ readOnly: value });
+  }
+
+  /** Whether the text is read-only. */
+  isReadOnly(): boolean {
+    return this.state.control.readOnly === true;
   }
 
   /** Sets the on-screen keyboard to use ("numeric"). */

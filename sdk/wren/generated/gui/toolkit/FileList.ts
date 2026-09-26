@@ -30,7 +30,7 @@ export const FileList = defineClass("FileList", {
       wren: { get: "return this.getPattern()", set: "this.pattern(value)" },
     }),
     value: prop(
-      t.string,
+      t.optional(t.string),
       "Selects the file with that name (null: none; a name not listed selects none).",
       {
         wren: {

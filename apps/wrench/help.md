@@ -716,8 +716,9 @@ values in bold.
   piece of Wren, so every form and module name is used once in the whole
   project. Controls and menu items belong to their form: two forms can each
   have a `button1`.
-- **Removing** a form or module asks first, and can't be undone. A project
-  keeps at least one form.
+- **Removing** a form or module asks first, and can't be undone. Removing
+  the last form leaves a project of modules only, which starts at
+  `Main.run()` (see **Projects without forms**).
 - **Project Properties…** sets the project's **Name** (what `Program.title()`
   says; blank means the file's name), a **Description**, and the **Startup
   Object**: the form that opens first (the play mark in the Project panel,
@@ -733,6 +734,34 @@ values in bold.
   **Maximizable**. Without a titlebar the others do nothing (their rows are
   read-only), and only a resizable form can be maximized. The designer draws
   the same frame the running window gets.
+
+### Projects without forms
+
+A project needs no forms at all. **New Project ▸ Code Only** makes one, and
+removing the last form leaves one: its modules, and `Main.run()` as the
+startup object. `Main.run()` builds its windows in code from the toolkit's
+widgets — `Window.new()`, `Column.new()`, `Button.new("OK")` — and shows
+them:
+
+```wren
+import "gui/toolkit" for Window, Column, Label
+
+class Main {
+  static run() {
+    Window.new().title("Program").setBodySize(320, 120).children([
+      Column.new().p(16).children([Label.new("Hello from code.")])
+    ]).show()
+  }
+}
+```
+
+- The program runs while a window it showed is open, and ends when the
+  last one closes (or on `Program.end()`, or End). A window shown from a
+  form's event belongs to that form, and closes when it unloads.
+- With no forms, the Toolbox, Outline and Properties say so and offer
+  **Add Form**; the project opens on `Main`'s code.
+- **Make App** works the same: the made app runs `Main.run()` and quits when
+  its last window closes.
 
 ### Forms and modules in code
 
@@ -1171,7 +1200,8 @@ last form closes.
 The **New Project** dialog opens when Wrench starts with no drafts to bring
 back, and from **New…** in the title menu. Its tabs:
 
-- **New** — **Blank Project**: one empty form.
+- **New** — **Blank Project**: one empty form; **Code Only**: no forms, a
+  `Main` module whose `run()` builds its window in code.
 - **Examples** — the samples below, each a working program to run, read and
   change. Opening one makes a new draft that starts as a copy; the sample
   itself never changes.

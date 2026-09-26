@@ -7,7 +7,8 @@
 //   show()        load the project, start one run in "app" mode under the
 //                 app's own id (its windows, taskbar group, timers and process
 //                 record). A second show() while running raises its forms.
-//   run ends      (the last form unloaded, Program.end(), End on an error)
+//   run ends      (the last form unloaded and the last window code built
+//                 closed, Program.end(), End on an error)
 //                 → quitApp(id). A run that could not start (a compile error)
 //                 says why first; a made app has no Output window.
 //   hide()        hide every form window; isVisible() is "any form showing".

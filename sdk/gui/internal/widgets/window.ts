@@ -42,7 +42,7 @@ import { menuRows, type Menu } from "../menu-tree.ts";
 import { WindowBody } from "./window-body.ts";
 import { windowColor, type LengthValue, type Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";
-import { windowPresenter } from "../window-presenter.ts";
+import { keepWindow, windowPresenter } from "../window-presenter.ts";
 
 /** The page a window's prints start from (`Window.pageSetup`). */
 export interface PageSetup {
@@ -303,7 +303,8 @@ export class Window extends WindowBody {
   /**
    * Shows the window. The first time, it goes on the desktop as a window of
    * the program `owner` belongs to (a script's own window, supplied for it);
-   * after that it comes back where it was.
+   * after that it comes back where it was. Given a lifetime (a script's,
+   * supplied for it), the window closes when the lifetime ends.
    *
    * @example
    * ```wren
@@ -311,7 +312,11 @@ export class Window extends WindowBody {
    * Window.new().title("Hello").setBodySize(240, 80).children([Label.new("Hi!")]).show()
    * ```
    */
-  show(owner: Window | null = null): this {
+  show(owner: Window | null = null, signal?: AbortSignal): this {
+    if (signal && this.#frame.lifecycle !== "mounted") {
+      if (signal.aborted) throw new Error("the program that showed the window has ended");
+      keepWindow(signal, this, () => this.dispose());
+    }
     return this.present(owner, { sheet: false, center: false });
   }
 

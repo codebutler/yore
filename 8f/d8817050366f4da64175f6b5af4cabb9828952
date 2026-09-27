@@ -1,0 +1,206 @@
+shell/taskbar/start-menu-instance.test.ts
+  s_59dec8f091a133::t_e3ce5b62d00e07 1-77,79-80,82-102
+  s_59dec8f091a133::t_45bd4cff986a5a 78,81
+sdk/platform/renderer/skia-checkbox.test.ts
+  s_2fde7f44c3d2ef::t_a47f455f0d536b 259
+shell/taskbar/quick-launch-instance.ts
+  s_2fde7f44c3d2ef::t_849e6dd9250f9a 1-10,16-72,97-98,101-104,106-107,109,114,116-117,122,185-186,194,216,219,224-225,233,238,270,334-335,374,386,420,428,438-439,459,533,538,551,555,557,560-564,571-572,580-581,590
+  s_59dec8f091a133::t_6a7833960d6237 73-96,108,110-113,115,118-121,123-184,187-193,195-215,217-218,220-223,226-232,234-237,239-269,271-276,278-314,316-321,323-326,328-333,336-342,344-349,351-373,375-379,381-385,387-419,421-427,429-437,440-458,460-506,509-512,520,522,524,526-529,537,544-550,552-554,556,558-559,566-570,582-589
+  s_59dec8f091a133::t_2bcd49448a6043 11-15,100,105,540,543,565,573-578
+  s_339a566130bf23::t_53aa3a449648af 277
+  s_59dec8f091a133::t_fe01dfac623d14 99,315,322,327,343,350,380,507-508,513-519,521,523,525,530-532,534-536,539,541-542,579
+fonts/CORE-RENDERER-SOURCE.md
+  s_59dec8f091a133::t_b35292ddacaaac 12,82-87
+  s_59dec8f091a133::t_23def73f04e24e 14,88-92
+sdk/platform/renderer/skia-text.test.ts
+  s_2fde7f44c3d2ef::t_7ad21f8d2840ad 6
+  s_2fde7f44c3d2ef::t_f0509b36b5d260 8,611,614
+  s_2fde7f44c3d2ef::t_eb75224c957815 546-610,612,615-647
+  s_59dec8f091a133::t_0d8ed04507833a 613
+shell/taskbar/semantic-shell.test.ts
+  s_59dec8f091a133::t_e3ce5b62d00e07 20
+  s_59dec8f091a133::t_b35292ddacaaac 4-8,10
+  s_59dec8f091a133::t_2f1c5c7bcb8486 9
+shell/taskbar/start-menu-instance.ts
+  s_59dec8f091a133::t_e5e3b88638b62c 1026-1034,1060,1063
+  s_59dec8f091a133::t_9aa0eec2c5fa45 1-81,83-95,100-137,139-207,217,220,228-585,588-804,806-911,914-973,975-976,978-1004,1010-1011,1019,1021-1025,1037-1038,1046,1064
+  s_59dec8f091a133::t_ee490c336cb288 208-209,586-587,805,912-913
+  s_59dec8f091a133::t_e3ce5b62d00e07 1014-1018,1041,1043-1045
+  s_59dec8f091a133::t_c4f6ad4ce844f3 82,96-99,138,210-216,218-219,221-227,974,977,1005-1009,1012-1013,1020,1035-1036,1039-1040,1042,1047-1059,1061-1062
+scripts/native/helper-phase2-desktop-child.ts
+  s_339a566130bf23::t_049ffc438d118e 124-132
+docs/native-brush-manual.md
+  s_339a566130bf23::t_c11c7ff040792c 3-6
+  s_339a566130bf23::t_515d2a28c45a18 13-16,42-50
+sdk/platform/native/macos-helper/helper-sdl-main.cc
+  s_339a566130bf23::t_19cdae928ed08a 36-38,71-77,167-176,312-324
+scripts/native/native-desktop-development.test.mjs
+  s_339a566130bf23::t_4176272941bbd4 3,10-19,27-34,38
+  s_339a566130bf23::t_3bb17db9009d56 1-2,4-5,39-53,56-62,68-70
+  s_339a566130bf23::t_94ff9ae6900526 6-9,20-26,35-37
+  s_339a566130bf23::t_842a6c5f104696 54-55,63-67
+shell/taskbar/start-menu.ts
+  s_59dec8f091a133::t_9aa0eec2c5fa45 1,5-6,28,30-67
+sdk/platform/font-assets.ts
+  s_59dec8f091a133::t_b35292ddacaaac 29-30,33,36-39,41
+  s_59dec8f091a133::t_23def73f04e24e 15-18,20,35
+  s_59dec8f091a133::t_73e97705585442 19,40
+sdk/platform/renderer/dom-fonts.test.ts
+  s_59dec8f091a133::t_b35292ddacaaac 5,7,14
+  s_59dec8f091a133::t_f4e8517cceb4e5 6
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_2fde7f44c3d2ef::t_86d131362f3125 444-446,452-454,459
+shell/taskbar/quick-launch.ts
+  s_59dec8f091a133::t_6a7833960d6237 28-34
+  s_2fde7f44c3d2ef::t_849e6dd9250f9a 1,3,5-6,10-27
+sdk/platform/renderer/skia-text.ts
+  s_1cab88e025d463::t_2c0d31d61669f5 46-50,52
+shell/taskbar/task-buttons.ts
+  s_59dec8f091a133::t_448d7e81e47c95 1,16,30-57
+scripts/native/launch-macos-native-desktop.mjs
+  s_339a566130bf23::t_b3fe24bf0b6648 29,32-39,41-46,56,62,79,88,102,106-107
+  s_339a566130bf23::t_842a6c5f104696 13-16,47-55,64-66,89-94,103-105
+  s_339a566130bf23::t_688beed8b217dd 57-61
+sdk/system/icons/policy.ts
+  s_59dec8f091a133::t_9aa0eec2c5fa45 1-92
+shell/taskbar/show-desktop.test.ts
+  s_59dec8f091a133::t_b35292ddacaaac 4
+shell/taskbar/composition.ts
+  s_59dec8f091a133::t_448d7e81e47c95 1-38,40-74,126,142-143,155-156,164-165,174-177,224,245,255
+  s_59dec8f091a133::t_09b5e0cd705fda 75-125,127-141,144-154,157-163,166-173,178-223,225-244,246-254
+  s_59dec8f091a133::t_b8ad6ffafd5034 39
+shell/desktop-session.test.ts
+  s_59dec8f091a133::t_ee490c336cb288 249-254,281-288,336-337,339-342,345,347,351,354,358,366-368,371,379,456-457
+  s_339a566130bf23::t_ee3fa17b496c33 482
+  s_59dec8f091a133::t_f9b399217d54fd 389-390,415,418,422-423,462,471
+  s_339a566130bf23::t_53aa3a449648af 271-275,289,303-304,391-414,416-417,419-421,424-455
+  s_59dec8f091a133::t_e3ce5b62d00e07 323-335
+  s_59dec8f091a133::t_02b8ca6381d4ff 319-322,343-344,348,369-370,374
+  s_59dec8f091a133::t_a3d1a7245d7fdc 305
+shell/desktop-session.ts
+  s_2fde7f44c3d2ef::t_849e6dd9250f9a 20,51-67,69-72,219,249
+  s_59dec8f091a133::t_ee490c336cb288 6,14,16-19,21-22,24,29,31,37-50,68,73,79-121,131,165,167,177,181-184,187-192,195-197,199-200,202,207,218,230,235-248,250-301,303-304
+  s_2fde7f44c3d2ef::t_f7c84ac87b6d8c 193-194,302
+blog/2026-09-26-brush-outside-the-browser.md
+  s_339a566130bf23::t_4e74b51294e2d1 152-159
+  s_339a566130bf23::t_a547186734aaab 142-151,160-169,178-183
+  s_339a566130bf23::t_20afa01c4a3e8d 170-171
+  s_339a566130bf23::t_58f728293c9f14 172-177
+sdk/platform/renderer/skia-host-input-cancellation.test.ts
+  s_2fde7f44c3d2ef::t_4c5070583ed2ac 282
+  s_2fde7f44c3d2ef::t_36fb1de52e6a77 218
+  s_2fde7f44c3d2ef::t_d793f3c9a4c475 191-193,363-370,415-417,735-737,992-1052
+shell/taskbar/index.ts
+  s_59dec8f091a133::t_448d7e81e47c95 1,22,24-49
+scripts/visual/capture-shell.mjs
+  s_59dec8f091a133::t_23def73f04e24e 650,653,667
+sdk/platform/renderer/skia-renderer.ts
+  s_2fde7f44c3d2ef::t_f0a55fdcc9298f 1850-1852,1886-1890,1914
+  s_2fde7f44c3d2ef::t_d35a2f78a2fd56 101,465-466,2955-2957
+  s_2fde7f44c3d2ef::t_cf7572f75752d9 2973-2978,3046,3076-3104,3107-3119
+  s_2fde7f44c3d2ef::t_d793f3c9a4c475 1826-1829,1866-1869,1873-1879,1884-1885,1891-1913,2958-2963
+  s_2fde7f44c3d2ef::t_3f96d628f1884d 231,1833,1849,1853-1865,1870-1872,1880-1883,1915,2520,2523,2717-2719,2721-2723,2952-2954
+  s_2fde7f44c3d2ef::t_075eaff71ab27e 3105-3106
+scripts/native/native-desktop-development.mjs
+  s_339a566130bf23::t_d3ef814a92eff8 20,27,30
+  s_339a566130bf23::t_d2304869e420c6 1-9,31-35,38-53,57-64,71-78,80-84,89-91
+  s_339a566130bf23::t_842a6c5f104696 10-19,21-26,28-29,36-37,54-56,65-70,79,85-88
+shell/taskbar/task-buttons-instance.ts
+  s_59dec8f091a133::t_448d7e81e47c95 1-66,72-761
+  s_59dec8f091a133::t_1fcc51d86e77a4 67-71
+sdk/platform/renderer/dom-fonts.ts
+  s_59dec8f091a133::t_23def73f04e24e 25
+shell/taskbar/quick-launch-instance.test.ts
+  s_59dec8f091a133::t_fe18c70e747abe 320-389
+  s_59dec8f091a133::t_34f4a15524ea3a 1-20,27-128,132-164,182-228,230-247,249-289,291-313,315-319
+  s_59dec8f091a133::t_a82b58d764dc43 390-412
+  s_59dec8f091a133::t_5ec6a7afae7d2d 21-26,129-131,165-181,229,248,290,314
+docs/native-desktop-manual.md
+  s_339a566130bf23::t_515d2a28c45a18 13-14,49-51
+  s_339a566130bf23::t_518ddc2f3a7578 15,17-18,53-54,56-58
+  s_339a566130bf23::t_c11c7ff040792c 3-6
+  s_339a566130bf23::t_4e74b51294e2d1 16,27-30,55
+sdk/platform/renderer/scene-layout.ts
+  s_2fde7f44c3d2ef::t_64877db7e9dce9 98,169,577-593,598-599,604-605,821-822
+  s_2fde7f44c3d2ef::t_d35a2f78a2fd56 45-50,109-112,214,220-224,423-465
+  s_2fde7f44c3d2ef::t_eb75224c957815 551-568
+  s_2fde7f44c3d2ef::t_8893f0b3962de9 594-597,600-603
+fonts/core-renderer-metadata.json
+  s_59dec8f091a133::t_23def73f04e24e 46-56
+sdk/platform/font-assets.test.ts
+  s_59dec8f091a133::t_b35292ddacaaac 41-43,45,54
+  s_59dec8f091a133::t_033bba5d68fab6 44
+sdk/platform/renderer/scene-layout.test.ts
+  s_2fde7f44c3d2ef::t_eb75224c957815 695-714,716-718,738-745,788-800,804-806
+  s_2fde7f44c3d2ef::t_aea59f9f83fb82 620-622,628-636,641-642,658,665-666,680-681,686
+  s_2fde7f44c3d2ef::t_d793f3c9a4c475 623-627,637-640,643-657,659-664,667-679,682-685
+  s_2fde7f44c3d2ef::t_0fcbc6a7b671f2 687-694,715,719-737,746-787,801-803,807-818
+scripts/native/native-desktop-catalog-child.ts
+  s_339a566130bf23::t_1c972da3880612 890-895
+sdk/platform/renderer/skia-pointer.test.ts
+  s_2fde7f44c3d2ef::t_aea59f9f83fb82 899-905,910-916,932-947,951-956,961-965,969-975,979-986,989-1000,1004
+  s_2fde7f44c3d2ef::t_36fb1de52e6a77 456,538,588,648,739,887
+  s_2fde7f44c3d2ef::t_457d7be12e391e 1005-1015,1019-1028,1032-1034,1043-1044,1067-1068,1072-1077,1085-1087,1093-1095,1099-1109,1116-1123,1127-1132,1136-1140,1144-1150,1154-1160,1167-1168,1175,1183-1187,1190,1194-1200,1214-1217,1221-1242,1246-1255,1323
+  s_339a566130bf23::t_dd4bd5e504bb24 1324-1328,1332-1337,1341
+  s_59dec8f091a133::t_0d8ed04507833a 1329-1331,1338-1340
+  s_2fde7f44c3d2ef::t_ccc0d2fcfd893e 1272-1276
+  s_2fde7f44c3d2ef::t_d793f3c9a4c475 483-484,506-508,906-909,917-931,948-950,957-960,966-968,976-978,987-988,1001-1003
+  s_2fde7f44c3d2ef::t_96eaf0ee98aa7a 1016-1018,1029-1031,1035-1042,1045-1066,1069-1071,1078-1084,1088-1092,1096-1098,1110-1115,1124-1126,1133-1135,1141-1143,1151-1153,1161-1166,1169-1170,1176-1182,1188-1189,1191-1193,1201-1213,1218-1220,1243-1245,1256-1271,1277-1322
+  s_2fde7f44c3d2ef::t_4c5070583ed2ac 419
+  s_2fde7f44c3d2ef::t_efdf1dac3cb969 1171-1174
+sdk/system/icons.ts
+  s_59dec8f091a133::t_9aa0eec2c5fa45 46-47,51-57,60
+fonts/licenses/Share-Tech-Mono-OFL.txt
+  s_339a566130bf23::t_5e6acd39d40f1e 21
+  s_59dec8f091a133::t_15b988acfda50a 1-20,22-93
+scripts/native/native-desktop-package-record.test.mjs
+  s_59dec8f091a133::t_23def73f04e24e 22,53
+shell/taskbar/clock-instance.ts
+  s_59dec8f091a133::t_d643dfa416e88e 1-113
+shell/taskbar/clock.ts
+  s_59dec8f091a133::t_608cde2d65120a 1,6-16
+shell/taskbar/show-desktop-instance.ts
+  s_59dec8f091a133::t_48b3d56e060495 1-124
+shell/taskbar/show-desktop.ts
+  s_59dec8f091a133::t_a559c08f377cb9 1,3,5,8-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8fd8817050366f4da64175f6b5af4cabb9828952",
+  "prompts": {},
+  "sessions": {
+    "s_1cab88e025d463": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0e07f-8c1c-7c12-908a-ac69f8a9e477",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_2fde7f44c3d2ef": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0e08a-7d30-7d11-977d-71d86ac03581",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_339a566130bf23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a09db6-31c9-7e40-8227-c2bc951dade6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_59dec8f091a133": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0e07f-982f-7b61-acf1-89dba038b845",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

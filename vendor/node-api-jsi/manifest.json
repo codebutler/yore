@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/microsoft/node-api-jsi",
+  "commit": "4b8a4a59c4e1b7b988b809dedffd89a7662aa785",
+  "files": [
+    {
+      "path": "upstream/node-api/node_api_types.h",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/node-api/node_api_types.h",
+      "sha256": "8d5d854088d5725fec9775510e0aeeeb790a41ad083c49bb721d950b86e6bd61",
+      "gitBlob": "9c2f03f4d09c08dbf71282f646a70c58b008f341"
+    },
+    {
+      "path": "upstream/node-api/LICENSE",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/node-api/LICENSE",
+      "sha256": "a553508f516031c91f3af1148d44970cb81bbae6c4f091be6835d39cc252238c",
+      "gitBlob": "a32c171a0318ae97696e9835b06a57be176c8d9c"
+    },
+    {
+      "path": "upstream/node-api/js_native_api_types.h",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/node-api/js_native_api_types.h",
+      "sha256": "0410c31e227f81e2981363c4d543f4832ac3df785343ec64cee621742ff8a034",
+      "gitBlob": "43e7bb77ff94e7bc34fbe528c5708c48ef38cf29"
+    },
+    {
+      "path": "upstream/node-api/node_api.h",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/node-api/node_api.h",
+      "sha256": "2677a68a79ef0e0a08b999475876bada1d0112bf31e1edff612f7b922be7f8b2",
+      "gitBlob": "4ebfbd46d817c29aad65cfece4ae512ccd68beaf"
+    },
+    {
+      "path": "upstream/node-api/README.md",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/node-api/README.md",
+      "sha256": "41c91404b6d20e3ad29c4151a8aabd3e55bc1c91d9764db8c89b2ba7a3352680",
+      "gitBlob": "1ac9ced3ad37922f17ce8fe06f751cdab3e532ac"
+    },
+    {
+      "path": "upstream/node-api/js_native_api.h",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/node-api/js_native_api.h",
+      "sha256": "ec04d6e0c434593bdd130a9bef69fe5116ffd58866f8489d2abffc70318ab74f",
+      "gitBlob": "84c91dbb6a5d7df09e2a9b657fe7eab77ac46137"
+    },
+    {
+      "path": "upstream/node-api/.clang-format",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/node-api/.clang-format",
+      "sha256": "b8d85ed6a6cf95984aa4414ff9cfb355327772d8c3911e273a957d624bb77a7b",
+      "gitBlob": "4aad29c328abd4906e1524198356bd6f4984303d"
+    },
+    {
+      "path": "upstream/node-api/js_runtime_api.h",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/node-api/js_runtime_api.h",
+      "sha256": "0f37ae8e5681dc364d8d9d05b07e49a81c0e6ca025b7ba998983ba85a0ff2b5f",
+      "gitBlob": "dd99622da1a76ab6fd6d241fd4022e4588b0f04a"
+    },
+    {
+      "path": "upstream/src/NodeApiJsiRuntime.h",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/src/NodeApiJsiRuntime.h",
+      "sha256": "ae8124921272ac7b6678980e96e53ea1f748a8c5b51a375896588780c5e4bcf7",
+      "gitBlob": "139e386316bc55d8c2de656983e7640c5b0ad45f"
+    },
+    {
+      "path": "upstream/src/NodeApiJsiRuntime.cpp",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/src/NodeApiJsiRuntime.cpp",
+      "sha256": "f45a7d4c4c0e5af6c683bf6bc92a3753ad53f34f4c25969af90d99542df71081",
+      "gitBlob": "8517e43a826bb06be039bb8404f70ae0e5bdbe0b"
+    },
+    {
+      "path": "upstream/src/ApiLoaders/JSRuntimeApi.cpp",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/src/ApiLoaders/JSRuntimeApi.cpp",
+      "sha256": "dc4d48a62d00497fec87633125af16561e20f07375c7183b39cc4a37167bff79",
+      "gitBlob": "de5cb071107163deee2702a88229572aa33ff649"
+    },
+    {
+      "path": "upstream/src/ApiLoaders/JSRuntimeApi.h",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/src/ApiLoaders/JSRuntimeApi.h",
+      "sha256": "d622dedbcd3130ed1081ac9ec860376112c34874b9cd144e2ef493df8921f4f8",
+      "gitBlob": "394a7d5a2147de4c02ea3729e3c18b48e24c9e2c"
+    },
+    {
+      "path": "upstream/src/ApiLoaders/NodeApi.inc",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/src/ApiLoaders/NodeApi.inc",
+      "sha256": "f651d185c4db4439d0a17df52d02096b38231889fdcfd5a46e6f1ffcc2745840",
+      "gitBlob": "a4fd08dbf38d41a1d98e1212fa01667f492dea5e"
+    },
+    {
+      "path": "upstream/src/ApiLoaders/NodeApi.cpp",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/src/ApiLoaders/NodeApi.cpp",
+      "sha256": "f42dbbfeccf81c93d7615af85cb425ae204d8e41339dd32519d4bbdc76636049",
+      "gitBlob": "c581149f3efc7b7beb4769501481a4b8f0d2b6fa"
+    },
+    {
+      "path": "upstream/src/ApiLoaders/NodeApi.h",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/src/ApiLoaders/NodeApi.h",
+      "sha256": "97ca3213e38f623264774b650355316f96a09effc2fbd0d9ad8eaf507cb48c37",
+      "gitBlob": "05fa460fd9aad4c0ed6f4b1e982702d27f35446b"
+    },
+    {
+      "path": "upstream/src/ApiLoaders/JSRuntimeApi.inc",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/src/ApiLoaders/JSRuntimeApi.inc",
+      "sha256": "5139ee364bd4ff819f996623d3a31fe2b09b4dfcae147e1f6980538697d2c1ed",
+      "gitBlob": "857fb5459ceb8a71822ef493d9d28840f66f9972"
+    },
+    {
+      "path": "upstream/jsi/jsi/jsi-inl.h",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/jsi/jsi/jsi-inl.h",
+      "sha256": "4c39486f6e6e28f8c23a5760d2f4aa901448dee1f9525c6c3618ead992f02535",
+      "gitBlob": "67b52ce5ae3dff75e9b00d705f230de0402c5b0e"
+    },
+    {
+      "path": "upstream/jsi/jsi/jsi.cpp",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/jsi/jsi/jsi.cpp",
+      "sha256": "a866f4f15a85fbadf713b84fe7af6095dba5ce367f72a7885e21f2dff7e40cb4",
+      "gitBlob": "10e42d7b954cf97eebccdc65dcde0c2945e03f23"
+    },
+    {
+      "path": "upstream/jsi/jsi/instrumentation.h",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/jsi/jsi/instrumentation.h",
+      "sha256": "83fe7b75d13510df1733e88a89a4081b30c9d7edf1d0b758e3181290786aa13e",
+      "gitBlob": "73a6b0a26fd8d1a5a72c7a9959b187d545a02e02"
+    },
+    {
+      "path": "upstream/jsi/jsi/jsi.h",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/jsi/jsi/jsi.h",
+      "sha256": "baa73f32677811f94064eafac549865c92d08393542f1e16827ce2b5ce5c584e",
+      "gitBlob": "30db9bb09a499925c8b2a823e8d13547aada6de7"
+    },
+    {
+      "path": "LICENSE",
+      "url": "https://raw.githubusercontent.com/microsoft/node-api-jsi/4b8a4a59c4e1b7b988b809dedffd89a7662aa785/LICENSE",
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+      "gitBlob": "9e841e7a26e4eb057b24511e7b92d42b257a80e5"
+    },
+    {
+      "path": "licenses/react-native-LICENSE",
+      "url": "https://raw.githubusercontent.com/facebook/react-native/d7ff82ebe4ed5155b955fd60b31e02bbc76a3c66/LICENSE",
+      "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+      "gitBlob": "b93be90515ccd0b9daedaa589e42bf5929693f1f"
+    },
+    {
+      "path": "support/react-native/packages/react-native/ReactCommon/callinvoker/ReactCommon/CallInvoker.h",
+      "url": "https://raw.githubusercontent.com/facebook/react-native/d7ff82ebe4ed5155b955fd60b31e02bbc76a3c66/packages/react-native/ReactCommon/callinvoker/ReactCommon/CallInvoker.h",
+      "sha256": "6f8f8bcc7aec8f5496d9c4845131101c90adc37c847c01de8cba5152a4846037",
+      "gitBlob": "1c6fc0302dc97bb310944b1837226cc2c6cb2200"
+    },
+    {
+      "path": "support/react-native/packages/react-native/ReactCommon/callinvoker/ReactCommon/SchedulerPriority.h",
+      "url": "https://raw.githubusercontent.com/facebook/react-native/d7ff82ebe4ed5155b955fd60b31e02bbc76a3c66/packages/react-native/ReactCommon/callinvoker/ReactCommon/SchedulerPriority.h",
+      "sha256": "de14138508908f67ba7ea103bfe59acabed3dd97549e0f80c288ea669e832002",
+      "gitBlob": "44b8dcc973bb3b49b283efb5f95c09b952e680cc"
+    },
+    {
+      "path": "support/react-native/packages/react-native/ReactCommon/react/cxxstableapi/UmbrellaGuard.h",
+      "url": "https://raw.githubusercontent.com/facebook/react-native/d7ff82ebe4ed5155b955fd60b31e02bbc76a3c66/packages/react-native/ReactCommon/react/cxxstableapi/UmbrellaGuard.h",
+      "sha256": "339317b1411d3368575f24ec2b71db5d30c079e4db7a849d0da6094e6d30520e",
+      "gitBlob": "a0b08eec4dd0e69a5bf3a4ae11243c163056cae9"
+    }
+  ],
+  "patches": [
+    {
+      "path": "patches/native-state-ownership.patch",
+      "sha256": "3711b6fe340fa9e14e2bdd78bf311cbc9d190e493459addddb1bffaaf1db15ea",
+      "directory": "upstream",
+      "outputs": {
+        "src/NodeApiJsiRuntime.cpp": "aeeccaa3bf3d9c56e6c6d5b88c3180d0458f81a505bcb4fbe2898593adc10a6c"
+      }
+    }
+  ],
+  "supportCommit": "d7ff82ebe4ed5155b955fd60b31e02bbc76a3c66"
+}

@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "repository": "https://skia.googlesource.com/skia.git",
+  "commit": "e2def78fa232884d4aedcf3ad92d4a0dd673b898",
+  "patch": {
+    "path": "vendor/canvaskit/patches/css-line-height.patch",
+    "sha256": "8261eb69ffadaa5fad628f4008c7aae5a5b083da7b2e0654962099e847582fc8",
+    "outputs": {
+      "modules/canvaskit/npm_build/types/index.d.ts": "4e76bf070bc050035dff52d2301631e56641a3445cb9c2bd66133a3f27096001",
+      "modules/canvaskit/paragraph.js": "a37ba39303a27e3c48b1ac41930daaa25ed198d1fedd18f280d2147b72ee493c",
+      "modules/canvaskit/paragraph_bindings.cpp": "54464a9f106323b3cd2badca8f8faaaf751116c20d5ad00ba293f68648e72edb",
+      "modules/skparagraph/include/ParagraphStyle.h": "402ff768187695f6d20f27c2d9bbf08fe43d19585bcaa1d7f72941c7b28237df",
+      "modules/skparagraph/src/ParagraphCache.cpp": "f5ee7648ea41148d1195ddca59603e654af1999fd84be5222aaee6bfac519369",
+      "modules/skparagraph/src/ParagraphImpl.cpp": "e539d89f0b6698b8b53829ce03dd0f45f7bb89fdb7c242342042d4ef88ec0ab0",
+      "modules/skparagraph/src/ParagraphStyle.cpp": "7917735b5edbfd74aaf2629a8caddca38140792bc8a8ef1cf174ca45b7a9112a",
+      "modules/skparagraph/src/Run.h": "a73697c1173b9d85ae9e6b8c5d61ea3908186f61d1c648a0abc51247a62d46c2"
+    }
+  },
+  "gn": {
+    "commit": "b2afae122eeb6ce09c52d63f67dc53fc517dbdc8",
+    "sha256": "76c4542d5ad22fc944a5d50f4db5f2ad2ff3792ac48afb08d4415f0da41ce570"
+  },
+  "argsSha256": "96620931a4688f63f766707274ae5156bd059c3f6d70479016805975b7c7ab02",
+  "dependencies": {
+    "buildtools": "https://chromium.googlesource.com/chromium/src/buildtools.git@729495f2ffa69080907780591fa2a630b2556e98",
+    "third_party/externals/brotli": "https://skia.googlesource.com/external/github.com/google/brotli.git@6d03dfbedda1615c4cba1211f8d81735575209c8",
+    "third_party/externals/dng_sdk": "https://android.googlesource.com/platform/external/dng_sdk.git@dbe0a676450d9b8c71bf00688bb306409b779e90",
+    "third_party/externals/expat": "https://chromium.googlesource.com/external/github.com/libexpat/libexpat.git@6154446fccefbf3ca644894f598969113b0c7bcd",
+    "third_party/externals/freetype": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git@264b5fbf5b912b39f98d038bf75d39be0a73f21b",
+    "third_party/externals/harfbuzz": "https://chromium.googlesource.com/external/github.com/harfbuzz/harfbuzz.git@9cb1fee51069b206effb4736e443b038d230789d",
+    "third_party/externals/icu": "https://chromium.googlesource.com/chromium/deps/icu.git@d578f2e8b7bd5938e21cfb6bf15c079e0aa5b738",
+    "third_party/externals/libgrapheme": "https://skia.googlesource.com/external/github.com/FRIGN/libgrapheme/@c0cab63c5300fa12284194fbef57aa2ed62a94c0",
+    "third_party/externals/libjpeg-turbo": "https://chromium.googlesource.com/chromium/deps/libjpeg_turbo.git@e14cbfaa85529d47f9f55b0f104a579c1061f9ad",
+    "third_party/externals/libpng": "https://skia.googlesource.com/third_party/libpng.git@d5515b5b8be3901aac04e5bd8bd5c89f287bcd33",
+    "third_party/externals/libwebp": "https://chromium.googlesource.com/webm/libwebp.git@845d5476a866141ba35ac133f856fa62f0b7445f",
+    "third_party/externals/piex": "https://android.googlesource.com/platform/external/piex.git@bb217acdca1cc0c16b704669dd6f91a1b509c406",
+    "third_party/externals/wuffs": "https://skia.googlesource.com/external/github.com/google/wuffs-mirror-release-c.git@e3f919ccfe3ef542cfc983a82146070258fb57f8",
+    "third_party/externals/zlib": "https://chromium.googlesource.com/chromium/src/third_party/zlib@646b7f569718921d7d4b5b8e22572ff6c76f2596",
+    "third_party/externals/unicodetools": "https://chromium.googlesource.com/external/github.com/unicode-org/unicodetools@66a3fa9dbdca3b67053a483d130564eabc5fe095"
+  },
+  "unicodeFiles": [
+    {
+      "path": "unicodetools/data/ucd/15.0.0/BidiBrackets.txt",
+      "sha256": "333ae1e99db0504ca8a046a07dc45b5e7aa91869c685e6bf955ebe674804827a"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/BidiCharacterTest.txt",
+      "sha256": "3c423c301f7b8dc41b879062cbf01fd1b4ec2ea4826e20d276c44b52129a01b6"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/BidiMirroring.txt",
+      "sha256": "b4b9e1d87d8ea273613880de9d2b2f0b0b696244b42152bfa0a3106e7d983a20"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/BidiTest.txt",
+      "sha256": "72a7a509dba0e147322c17997fb5159431042ff4a49fa08c7c25ccc1e291bbfe"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/DerivedCoreProperties.txt",
+      "sha256": "d367290bc0867e6b484c68370530bdd1a08b6b32404601b8c7accaf83e05628d"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/EastAsianWidth.txt",
+      "sha256": "743e7bc435c04ab1a8459710b1c3cad56eedced5b806b4659b6e69b85d0adf2a"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/LineBreak.txt",
+      "sha256": "012bca868e2c4e59a5a10a7546baf0c6fb1b2ef458c277f054915c8a49d292bf"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/SpecialCasing.txt",
+      "sha256": "78b29c64b5840d25c11a9f31b665ee551b8a499eca6c70d770fcad7dd710f494"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/UnicodeData.txt",
+      "sha256": "806e9aed65037197f1ec85e12be6e8cd870fc5608b4de0fffd990f689f376a73"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/auxiliary/GraphemeBreakProperty.txt",
+      "sha256": "5a0f8748575432f8ff95e1dd5bfaa27bda1a844809e17d6939ee912bba6568a1"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/auxiliary/GraphemeBreakTest.txt",
+      "sha256": "0d2080d0def294a4b7660801cc03ddfe5866ff300c789c2cc1b50fd7802b2d97"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/auxiliary/LineBreakTest.txt",
+      "sha256": "371bde4052aa593b108684ae292d8ea2dbb93c19990e0cdf416fa7239557aac3"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/auxiliary/SentenceBreakProperty.txt",
+      "sha256": "61e4ba975b0a5bc1a76ee931b94914395d7289ef624e3c0d4d6b9460ee387bea"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/auxiliary/SentenceBreakTest.txt",
+      "sha256": "f62279d8fd10935ba0cf0d8417a1dcbe7ab0d4e62f59c17e02cbe40f580c4162"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/auxiliary/WordBreakProperty.txt",
+      "sha256": "5188a56e91593467c2e912601ebc78750e6adc9b04541b8c5becb5441e388ce2"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/auxiliary/WordBreakTest.txt",
+      "sha256": "2a676130c71194245e7c74a837e58330f202600d8ddcf4518129dd476f26e18e"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/emoji/emoji-data.txt",
+      "sha256": "29071dba22c72c27783a73016afb8ffaeb025866740791f9c2d0b55cc45a3470"
+    },
+    {
+      "path": "unicodetools/data/ucd/15.0.0/extracted/DerivedBidiClass.txt",
+      "sha256": "4841f2090c2dbc592d3ce43bb74c2191b3da50fb9a0d00274f1448c202851b02"
+    }
+  ],
+  "targets": [
+    "skia",
+    "skparagraph",
+    "skshaper",
+    "skunicode_core",
+    "skunicode_icu",
+    "skunicode_libgrapheme",
+    "svg",
+    "skottie",
+    "sksg",
+    "skresources",
+    "jsonreader"
+  ]
+}

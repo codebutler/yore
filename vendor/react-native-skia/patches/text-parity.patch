@@ -1,0 +1,451 @@
+--- a/packages/skia/cpp/api/JsiSkApi.h
++++ b/packages/skia/cpp/api/JsiSkApi.h
+@@ -75,7 +75,9 @@
+    * and provide functions for accessing and creating the Skia wrapper objects
+    * @param context Platform context
+    */
+-  explicit JsiSkApi(const std::shared_ptr<RNSkPlatformContext> &context)
++  explicit JsiSkApi(
++      const std::shared_ptr<RNSkPlatformContext> &context,
++      ParagraphBuilderPolicy paragraphPolicy = ParagraphBuilderPolicy::PlatformDefault)
+       : JsiSkNativeObject<JsiSkApi>(context),
+         _svgFactory(std::make_shared<JsiSkSVGFactory>(context)),
+         _imageFactory(std::make_shared<JsiSkImageFactory>(context)),
+@@ -100,7 +102,7 @@
+         _typefaceFontProviderFactory(
+             std::make_shared<JsiSkTypefaceFontProviderFactory>(context)),
+         _paragraphBuilderFactory(
+-            std::make_shared<JsiSkParagraphBuilderFactory>(context)),
++            std::make_shared<JsiSkParagraphBuilderFactory>(context, paragraphPolicy)),
+         _nativeBufferFactory(
+             std::make_shared<JsiNativeBufferFactory>(context)) {
+     // We create the system font manager eagerly since it has proven to be too
+--- a/packages/skia/cpp/api/JsiSkParagraph.h
++++ b/packages/skia/cpp/api/JsiSkParagraph.h
+@@ -45,6 +45,20 @@
+ 
+   double getHeight() { return static_cast<double>(getObject()->getHeight()); }
+ 
++  double getAlphabeticBaseline() {
++    return static_cast<double>(getObject()->getAlphabeticBaseline());
++  }
++
++  JSI_HOST_FUNCTION(unresolvedCodepoints) {
++    const auto codepoints = getObject()->unresolvedCodepoints();
++    jsi::Array result(runtime, codepoints.size());
++    size_t index = 0;
++    for (auto codepoint : codepoints) {
++      result.setValueAtIndex(runtime, index++, static_cast<double>(codepoint));
++    }
++    return result;
++  }
++
+   double getMaxWidth() {
+     return static_cast<double>(getObject()->getMaxWidth());
+   }
+@@ -66,11 +80,13 @@
+     return result.position;
+   }
+ 
+-  std::vector<std::shared_ptr<JsiSkRect>> getRectsForRange(double start,
+-                                                           double end) {
+-    auto result =
+-        getObject()->getRectsForRange(start, end, para::RectHeightStyle::kTight,
+-                                      para::RectWidthStyle::kTight);
++  std::vector<std::shared_ptr<JsiSkRect>> getRectsForRange(
++      double start, double end, JsiOptional<double> heightStyle,
++      JsiOptional<double> widthStyle) {
++    auto result = getObject()->getRectsForRange(
++        start, end,
++        static_cast<para::RectHeightStyle>(heightStyle.value_or(0)),
++        static_cast<para::RectWidthStyle>(widthStyle.value_or(0)));
+     std::vector<std::shared_ptr<JsiSkRect>> rects;
+     rects.reserve(result.size());
+     for (const auto &box : result) {
+@@ -264,6 +280,10 @@
+     installMethod(runtime, prototype, "getLongestLine",
+                   &JsiSkParagraph::getLongestLine);
+     installMethod(runtime, prototype, "getHeight", &JsiSkParagraph::getHeight);
++    installMethod(runtime, prototype, "getAlphabeticBaseline",
++                  &JsiSkParagraph::getAlphabeticBaseline);
++    installHostMethod(runtime, prototype, "unresolvedCodepoints",
++                      &JsiSkParagraph::unresolvedCodepoints);
+     installHostMethod(runtime, prototype, "getRectsForPlaceholders",
+                       &JsiSkParagraph::getRectsForPlaceholders);
+     installMethod(runtime, prototype, "getGlyphPositionAtCoordinate",
+--- a/packages/skia/cpp/api/JsiSkParagraphBuilder.h
++++ b/packages/skia/cpp/api/JsiSkParagraphBuilder.h
+@@ -2,6 +2,7 @@
+ 
+ #include <memory>
+ #include <string>
++#include <stdexcept>
+ #include <utility>
+ 
+ #include <jsi/jsi.h>
+@@ -23,7 +24,8 @@
+ 
+ #ifdef __APPLE__
+ #include "modules/skunicode/include/SkUnicode_libgrapheme.h"
+-#else
++#endif
++#if !defined(__APPLE__) || defined(SK_UNICODE_ICU_IMPLEMENTATION)
+ #include "modules/skunicode/include/SkUnicode_icu.h"
+ #endif
+ 
+@@ -35,6 +37,10 @@
+ 
+ namespace para = skia::textlayout;
+ 
++// Opt-in host policy. PlatformDefault preserves existing hosts' font and
++// Unicode selection; ICUSuppliedFonts requires ICU and an explicit font provider.
++enum class ParagraphBuilderPolicy { PlatformDefault, ICUSuppliedFonts };
++
+ /**
+  Implementation of the ParagraphBuilder object in JSI
+  */
+@@ -43,12 +49,12 @@
+   static constexpr const char *CLASS_NAME = "ParagraphBuilder";
+ 
+   std::shared_ptr<JsiSkParagraph> build() {
+-    return std::make_shared<JsiSkParagraph>(getContext(), _builder.get());
++    return std::make_shared<JsiSkParagraph>(getContext(), builder());
+   }
+ 
+-  void reset() { _builder->Reset(); }
++  void reset() { builder()->Reset(); }
+ 
+-  void addText(std::string text) { _builder->addText(text.c_str()); }
++  void addText(std::string text) { builder()->addText(text.c_str()); }
+ 
+   void addPlaceholder(JsiOptional<double> width, JsiOptional<double> height,
+                       JsiOptional<double> alignmentParam,
+@@ -63,7 +69,7 @@
+                         : para::TextBaseline::kAlphabetic;
+     para::PlaceholderStyle style(width.value_or(0), height.value_or(0),
+                                  alignment, baseline, offset.value_or(0));
+-    _builder->addPlaceholder(style);
++    builder()->addPlaceholder(style);
+   }
+ 
+   void pushStyle(para::TextStyle textStyle,
+@@ -75,12 +81,19 @@
+     if (background.has_value()) {
+       textStyle.setBackgroundPaint(**background);
+     }
+-    _builder->pushStyle(textStyle);
++    builder()->pushStyle(textStyle);
+   }
+ 
+-  void pop() { _builder->pop(); }
++  void pop() { builder()->pop(); }
++
++  JSI_HOST_FUNCTION(dispose) {
++    _builder.reset();
++    _fontCollection.reset();
++    return jsi::Value::undefined();
++  }
+ 
+   static void definePrototype(jsi::Runtime &runtime, jsi::Object &prototype) {
++    installHostMethod(runtime, prototype, "dispose", &JsiSkParagraphBuilder::dispose);
+     installMethod(runtime, prototype, "build", &JsiSkParagraphBuilder::build);
+     installMethod(runtime, prototype, "reset", &JsiSkParagraphBuilder::reset);
+     installChainableMethod(runtime, prototype, "addText",
+@@ -97,26 +110,52 @@
+ 
+   explicit JsiSkParagraphBuilder(std::shared_ptr<RNSkPlatformContext> context,
+                                  para::ParagraphStyle paragraphStyle,
+-                                 sk_sp<SkFontMgr> fontManager)
++                                 sk_sp<SkFontMgr> fontManager,
++                                 ParagraphBuilderPolicy policy =
++                                     ParagraphBuilderPolicy::PlatformDefault)
+       : JsiSkNativeObject<JsiSkParagraphBuilder>(std::move(context)) {
+     _fontCollection = sk_make_sp<para::FontCollection>();
+-    auto fontMgr = JsiSkFontMgrFactory::getFontMgr(getContext());
+-    _fontCollection->setDefaultFontManager(fontMgr);
+-    if (fontManager != nullptr) {
+-      _fontCollection->setAssetFontManager(fontManager);
++    sk_sp<SkUnicode> unicode;
++    if (policy == ParagraphBuilderPolicy::ICUSuppliedFonts) {
++      if (fontManager == nullptr) {
++        throw std::runtime_error("ICUSuppliedFonts requires a font provider.");
++      }
++#if !defined(__APPLE__) || defined(SK_UNICODE_ICU_IMPLEMENTATION)
++      unicode = SkUnicodes::ICU::Make();
++      if (!unicode) {
++        throw std::runtime_error("ICUSuppliedFonts could not initialize ICU.");
++      }
++#else
++      throw std::runtime_error("ICUSuppliedFonts requires ICU at build time.");
++#endif
++      // Match CanvasKit's supplied-provider-only FontCollection; fallback
++      // remains enabled within that provider, without system-font injection.
++      _fontCollection->setDefaultFontManager(fontManager);
++    } else {
++      auto fontMgr = JsiSkFontMgrFactory::getFontMgr(getContext());
++      _fontCollection->setDefaultFontManager(fontMgr);
++      if (fontManager != nullptr) {
++        _fontCollection->setAssetFontManager(fontManager);
++      }
++#ifdef __APPLE__
++      unicode = SkUnicodes::Libgrapheme::Make();
++#else
++      unicode = SkUnicodes::ICU::Make();
++#endif
+     }
+     _fontCollection->enableFontFallback();
+-    sk_sp<SkUnicode> unicode;
+-#ifdef __APPLE__
+-    unicode = SkUnicodes::Libgrapheme::Make();
+-#else
+-    unicode = SkUnicodes::ICU::Make();
+-#endif
+     _builder =
+         para::ParagraphBuilder::make(paragraphStyle, _fontCollection, unicode);
+   }
+ 
+ private:
++  para::ParagraphBuilder *builder() const {
++    if (!_builder) {
++      throw std::runtime_error("Attempted to access a disposed ParagraphBuilder.");
++    }
++    return _builder.get();
++  }
++
+   std::unique_ptr<para::ParagraphBuilder> _builder;
+   sk_sp<para::FontCollection> _fontCollection;
+ };
+--- a/packages/skia/cpp/api/JsiSkParagraphBuilderFactory.h
++++ b/packages/skia/cpp/api/JsiSkParagraphBuilderFactory.h
+@@ -39,7 +39,7 @@
+     return std::make_shared<JsiSkParagraphBuilder>(
+         getContext(),
+         paragraphStyle.has_value() ? *paragraphStyle : para::ParagraphStyle(),
+-        fontMgr.has_value() ? *fontMgr : nullptr);
++        fontMgr.has_value() ? *fontMgr : nullptr, _policy);
+   }
+ 
+   static void definePrototype(jsi::Runtime &runtime, jsi::Object &prototype) {
+@@ -50,8 +50,13 @@
+   size_t getMemoryPressure() override { return 1024 * 1024; }
+ 
+   explicit JsiSkParagraphBuilderFactory(
+-      std::shared_ptr<RNSkPlatformContext> context)
+-      : JsiSkNativeObject<JsiSkParagraphBuilderFactory>(std::move(context)) {}
++      std::shared_ptr<RNSkPlatformContext> context,
++      ParagraphBuilderPolicy policy = ParagraphBuilderPolicy::PlatformDefault)
++      : JsiSkNativeObject<JsiSkParagraphBuilderFactory>(std::move(context)),
++        _policy(policy) {}
++
++private:
++  const ParagraphBuilderPolicy _policy;
+ };
+ 
+ } // namespace RNSkia
+--- a/packages/skia/cpp/api/JsiSkParagraphStyle.h
++++ b/packages/skia/cpp/api/JsiSkParagraphStyle.h
+@@ -75,6 +75,10 @@
+         retVal.turnHintingOff();
+       }
+     }
++    if (hasValue(runtime, object, "applyRoundingHack")) {
++      retVal.setApplyRoundingHack(
++          asBool(runtime, object.getProperty(runtime, "applyRoundingHack")));
++    }
+     if (hasValue(runtime, object, "ellipsis")) {
+       auto propValue = object.getProperty(runtime, "ellipsis");
+       auto inStr = propValue.asString(runtime).utf8(runtime);
+--- a/packages/skia/cpp/api/JsiSkStrutStyle.h
++++ b/packages/skia/cpp/api/JsiSkStrutStyle.h
+@@ -78,8 +78,13 @@
+                           .utf8(runtime)
+                           .c_str();
+       }
++      retVal.setFontFamilies(families);
+     }
+ 
++    if (hasValue(runtime, object, "cssLineHeight")) {
++      retVal.setCSSLineHeight(
++          object.getProperty(runtime, "cssLineHeight").asNumber());
++    }
+     if (hasValue(runtime, object, "fontStyle")) {
+       auto propValue = object.getProperty(runtime, "fontStyle");
+       retVal.setFontStyle(*JsiSkFontStyle::fromValue(runtime, propValue).get());
+--- a/packages/skia/cpp/api/JsiSkTextStyle.h
++++ b/packages/skia/cpp/api/JsiSkTextStyle.h
+@@ -10,6 +10,7 @@
+ #pragma clang diagnostic push
+ #pragma clang diagnostic ignored "-Wdocumentation"
+ 
++#include "include/core/SkFontArguments.h"
+ #include "modules/skparagraph/include/Paragraph.h"
+ #include "modules/skparagraph/include/ParagraphStyle.h"
+ 
+@@ -109,6 +110,25 @@
+         auto value = element.getProperty(runtime, "value").asNumber();
+         retVal.addFontFeature(SkString(name), value);
+       }
++    }
++    if (hasValue(runtime, object, "fontVariations")) {
++      auto variations = object.getProperty(runtime, "fontVariations")
++                            .asObject(runtime).asArray(runtime);
++      std::vector<SkFontArguments::VariationPosition::Coordinate> coordinates;
++      for (size_t i = 0; i < variations.size(runtime); ++i) {
++        auto variation = variations.getValueAtIndex(runtime, i).asObject(runtime);
++        auto axis = variation.getProperty(runtime, "axis").asString(runtime).utf8(runtime);
++        // Match CanvasKit: OpenType variation tags are exactly four bytes.
++        if (axis.size() != 4) {
++          continue;
++        }
++        coordinates.push_back({
++            SkSetFourByteTag(axis[0], axis[1], axis[2], axis[3]),
++            static_cast<SkScalar>(variation.getProperty(runtime, "value").asNumber())});
++      }
++      SkFontArguments::VariationPosition position = {
++          coordinates.data(), static_cast<int>(coordinates.size())};
++      retVal.setFontArguments(SkFontArguments().setVariationDesignPosition(position));
+     }
+     if (hasValue(runtime, object, "fontSize")) {
+       auto propValue = object.getProperty(runtime, "fontSize");
+--- a/packages/skia/src/skia/types/Paragraph/Paragraph.ts
++++ b/packages/skia/src/skia/types/Paragraph/Paragraph.ts
+@@ -7,6 +7,20 @@
+ import type { SkSize } from "../Size";
+ 
+ import type { TextDirection } from "./ParagraphStyle";
++
++export enum RectHeightStyle {
++  Tight = 0,
++  Max = 1,
++  IncludeLineSpacingMiddle = 2,
++  IncludeLineSpacingTop = 3,
++  IncludeLineSpacingBottom = 4,
++  Strut = 5,
++}
++
++export enum RectWidthStyle {
++  Tight = 0,
++  Max = 1,
++}
+ 
+ export interface LineMetrics {
+   /** The index in the text buffer the line begins. */
+@@ -103,6 +117,10 @@
+    * method to have been called first.
+    */
+   getHeight(): number;
++  /** Alphabetic baseline after layout, including an empty paragraph's metrics. */
++  getAlphabeticBaseline(): number;
++  /** Unresolved Unicode codepoints after shaping; order is unspecified. */
++  unresolvedCodepoints(): number[];
+   /**
+    * Returns the max width of the paragraph. This method requires the layout
+    * method to have been called first.
+@@ -146,7 +164,12 @@
+    * @param start Start index of the range
+    * @param end End index of the range
+    */
+-  getRectsForRange(start: number, end: number): SkRect[];
++  getRectsForRange(
++    start: number,
++    end: number,
++    heightStyle?: RectHeightStyle,
++    widthStyle?: RectWidthStyle
++  ): SkRect[];
+   /**
+    * Returns the bounding boxes for all lines in the paragraph. This method
+    * requires the layout method to have been called first.
+--- a/packages/skia/src/skia/types/Paragraph/ParagraphBuilder.ts
++++ b/packages/skia/src/skia/types/Paragraph/ParagraphBuilder.ts
+@@ -47,6 +47,8 @@
+ }
+ 
+ export interface SkParagraphBuilder extends SkJSIInstance<"ParagraphBuilder"> {
++  /** Release builder resources. Repeated disposal is safe; later builder operations throw. */
++  dispose(): void;
+   /**
+    * Creates a Paragraph object from the builder and the inputs given to the builder.
+    */
+--- a/packages/skia/src/skia/types/Paragraph/ParagraphStyle.ts
++++ b/packages/skia/src/skia/types/Paragraph/ParagraphStyle.ts
+@@ -14,6 +14,8 @@
+ }
+ 
+ export interface SkStrutStyle {
++  /** Resolved CSS line height in pixels; omit for normal. Requires the CSS Skia patch. */
++  cssLineHeight?: number;
+   strutEnabled?: boolean;
+   fontFamilies?: string[];
+   fontStyle?: SkTextFontStyle;
+@@ -32,6 +34,8 @@
+ }
+ 
+ export interface SkParagraphStyle {
++  /** Whether to round paragraph measurements for legacy compatibility. */
++  applyRoundingHack?: boolean;
+   disableHinting?: boolean;
+   ellipsis?: string;
+   heightMultiplier?: number;
+--- a/packages/skia/src/skia/web/JsiSkParagraph.ts
++++ b/packages/skia/src/skia/web/JsiSkParagraph.ts
+@@ -1,5 +1,6 @@
+ import type { CanvasKit, Paragraph } from "canvaskit-wasm";
+ 
++import { RectHeightStyle, RectWidthStyle } from "../types";
+ import type {
+   SkRect,
+   SkRectWithDirection,
+@@ -41,6 +42,12 @@
+   getHeight() {
+     return this.ref.getHeight();
+   }
++  getAlphabeticBaseline() {
++    return this.ref.getAlphabeticBaseline();
++  }
++  unresolvedCodepoints() {
++    return this.ref.unresolvedCodepoints();
++  }
+   getMaxWidth() {
+     return this.ref.getMaxWidth();
+   }
+@@ -53,13 +60,18 @@
+       direction: dir.value,
+     }));
+   }
+-  getRectsForRange(start: number, end: number): SkRect[] {
++  getRectsForRange(
++    start: number,
++    end: number,
++    heightStyle = RectHeightStyle.Tight,
++    widthStyle = RectWidthStyle.Tight
++  ): SkRect[] {
+     return this.ref
+       .getRectsForRange(
+         start,
+         end,
+-        { value: 0 } /** kTight */,
+-        { value: 0 } /** kTight */
++        { value: heightStyle },
++        { value: widthStyle }
+       )
+       .map(({ rect }) => new JsiSkRect(this.CanvasKit, rect));
+   }
+--- a/packages/skia/src/skia/web/JsiSkParagraphStyle.ts
++++ b/packages/skia/src/skia/web/JsiSkParagraphStyle.ts
+@@ -27,6 +27,7 @@
+     const ps = new ck.ParagraphStyle({ textStyle });
+ 
+     ps.disableHinting = value.disableHinting ?? ps.disableHinting;
++    ps.applyRoundingHack = value.applyRoundingHack ?? ps.applyRoundingHack;
+     ps.ellipsis = value.ellipsis ?? ps.ellipsis;
+     ps.heightMultiplier = value.heightMultiplier ?? ps.heightMultiplier;
+     ps.maxLines = value.maxLines ?? ps.maxLines;
+@@ -44,6 +45,8 @@
+         : ps.textHeightBehavior;
+ 
+     ps.strutStyle = ps.strutStyle ?? {};
++    ps.strutStyle.cssLineHeight =
++      value.strutStyle?.cssLineHeight ?? ps.strutStyle.cssLineHeight;
+     ps.strutStyle.fontFamilies =
+       value.strutStyle?.fontFamilies ?? ps.strutStyle.fontFamilies;
+     ps.strutStyle.fontSize =

@@ -32,17 +32,6 @@ export function parseNativeDesktopManualArguments(args, homeDirectory) {
   return Object.freeze({ appId, desktop, profile, sdlBuild, testRoot });
 }
 
-/** Rebuild every launch: a partial source-hash list cannot establish freshness. */
-export async function buildNativeDesktopForLaunch({ sdlBuild, bundle, run }) {
-  await run(["scripts/native/build-macos-helper-phase2-sdl.mjs", "--sdl-build", sdlBuild]);
-  await run([
-    "scripts/native/package-macos-helper-phase2-sdl.mjs",
-    "--catalog-desktop",
-    "--bundle",
-    bundle,
-  ]);
-}
-
 export function nativeDesktopManualFixture(appId, profile, desktop = false) {
   return Object.freeze(
     desktop

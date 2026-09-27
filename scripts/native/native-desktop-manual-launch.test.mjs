@@ -3,59 +3,9 @@ import { describe, expect, test } from "bun:test";
 import {
   nativeDesktopManualFixture,
   parseNativeDesktopManualArguments,
-  buildNativeDesktopForLaunch,
 } from "./native-desktop-manual-launch.mjs";
 
 describe("native desktop manual launcher values", () => {
-  test("always rebuilds native sources before packaging the complete app graph", async () => {
-    const calls = [];
-    const options = {
-      sdlBuild: "/private/tmp/sdl",
-      bundle: "/private/tmp/yore-native-helper-phase2-sdl/Fresh.app",
-      run: async (args) => calls.push(args),
-    };
-    await buildNativeDesktopForLaunch(options);
-    await buildNativeDesktopForLaunch(options);
-    expect(calls).toEqual([
-      ["scripts/native/build-macos-helper-phase2-sdl.mjs", "--sdl-build", options.sdlBuild],
-      [
-        "scripts/native/package-macos-helper-phase2-sdl.mjs",
-        "--catalog-desktop",
-        "--bundle",
-        options.bundle,
-      ],
-      ["scripts/native/build-macos-helper-phase2-sdl.mjs", "--sdl-build", options.sdlBuild],
-      [
-        "scripts/native/package-macos-helper-phase2-sdl.mjs",
-        "--catalog-desktop",
-        "--bundle",
-        options.bundle,
-      ],
-    ]);
-  });
-
-  test("build failure cannot fall back to an older package", async () => {
-    const calls = [];
-    await expect(
-      buildNativeDesktopForLaunch({
-        sdlBuild: "/private/tmp/sdl",
-        bundle: "/private/tmp/yore-native-helper-phase2-sdl/Fresh.app",
-        run: async (args) => {
-          calls.push(args);
-          throw new Error("compile failed");
-        },
-      }),
-    ).rejects.toThrow("compile failed");
-    expect(calls).toHaveLength(1);
-    expect(() =>
-      parseNativeDesktopManualArguments(["--package-record", "/tmp/old.json"], "/Users/tester"),
-    ).toThrow("Unknown");
-    expect(
-      parseNativeDesktopManualArguments(["--sdl-build", "/private/tmp/sdl"], "/Users/tester")
-        .sdlBuild,
-    ).toBe("/private/tmp/sdl");
-  });
-
   test("selects the durable named Brush test profile", () => {
     const values = parseNativeDesktopManualArguments(["--app", "brush"], "/Users/tester");
     expect(values.profile).toBe(

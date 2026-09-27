@@ -647,9 +647,10 @@ async function main() {
     );
   const openRichContextMenu = () =>
     evalPage(`(async()=>{
-      const [{ openContextMenu }, toolkit] = await Promise.all([
+      const [{ openContextMenu }, toolkit, { desktopEnvironment }] = await Promise.all([
         import("/sdk/gui/menu.ts"),
         import("/sdk/gui/toolkit.ts"),
+        import("/sdk/system/environment/internal/ui-environment.ts"),
       ]);
       const icon = (name) =>
         typeof toolkit.Widget.prototype.semantics === "function"
@@ -663,7 +664,7 @@ async function main() {
         { label: "Properties", icon: icon("info-box") },
         { separator: true },
         { label: "Unavailable", icon: icon("close"), disabled: true },
-      ]);
+      ], desktopEnvironment());
       return true;
     })()`);
   const markQuickLookParts = () =>

@@ -1,14 +1,19 @@
 # Try native Brush on macOS
 
+The current launcher still uses the earlier CanvasKit CPU/SDL presentation
+path. Compiled native Skia with direct Metal presentation is under investigation;
+this command does not yet exercise that GPU backend.
+
 From the repository root:
 
 ```sh
 bun run native:brush
 ```
 
-The launcher rebuilds the native helper, addon, and complete app bundle from
-the current checkout, verifies the new package, opens Brush through
-the normal application catalog, and stays open while you paint. It does not
+The launcher reads TypeScript and assets directly from the current checkout,
+opens Brush through the normal application catalog, and stays open while you
+paint. It compiles the native helper and addon only when native build inputs
+change; there is no JavaScript bundling or asset copying for development. It does not
 draw a test stroke or resize the window automatically.
 
 Use the mouse to select tools, colors, and brush sizes. Close the **outer macOS
@@ -34,10 +39,12 @@ Brush window follows document deletion policy; native draft confirmation is
 unavailable, so that action refuses to delete a draft. Use the outer macOS
 close button to save and quit instead.
 
-Each launch creates a new bundle and updates
-`/private/tmp/yore-native-helper-phase2-sdl/package-catalog.json`. Build or
-verification failure stops the launch; it never falls back to an older bundle.
-The build takes additional time and requires the native toolchain. Only the
-pinned SDL dependency is reused, from the prior native build record. On first
-setup, pass `--sdl-build /absolute/path/to/sdl-build` after building SDL as
-documented in [the native helper README](../sdk/platform/native/macos-helper/README.md).
+Native build inputs and helper/addon hashes are checked on each launch. A failed
+build stops the launch. TypeScript and asset edits are picked up on the next
+launch without compiling native code. This is restart-based development, not
+live reload of the running process.
+
+The native toolchain and pinned SDL dependency are required. On first setup,
+pass `--sdl-build /absolute/path/to/sdl-build` after building SDL as documented
+in [the native helper README](../sdk/platform/native/macos-helper/README.md).
+Packaged distribution remains a separate build/package workflow.

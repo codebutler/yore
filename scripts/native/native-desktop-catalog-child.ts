@@ -887,7 +887,12 @@ export class NativeDesktopCatalogChild {
         },
       });
       if (this.#options.shell)
-        shell = createDesktopSession({ environment: host.environment, runtime, windows });
+        shell = createDesktopSession({
+          environment: host.environment,
+          runtime,
+          windows,
+          vfs: this.#options.vfs,
+        });
       router = new DesktopInputRouter(
         host.inputRoots,
         windows,

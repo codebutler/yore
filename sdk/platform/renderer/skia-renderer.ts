@@ -98,7 +98,7 @@ export interface SkiaTarget {
   readonly reducedMotion?: boolean;
   readonly environment: Omit<
     SceneLayoutEnvironment,
-    "interaction" | "measureText" | "frameActive" | "frameCollapsed"
+    "interaction" | "measureText" | "intrinsicText" | "frameActive" | "frameCollapsed"
   >;
   readonly assets?: { read(source: string, signal: AbortSignal): Promise<Uint8Array> };
   readonly invalidate?: () => void;
@@ -228,11 +228,7 @@ export class SkiaTree {
   hover: WidgetId | null = null;
   hoverPointerId: number | null = null;
   presentationPath: readonly WidgetId[] = [];
-  pointerPresentation: {
-    readonly pointerId: number;
-    readonly x: number;
-    readonly y: number;
-  } | null = null;
+  pointerPresentation: (SkiaPointerSample & { readonly pointerId: number }) | null = null;
   pressed: WidgetId | null = null;
   pressedPath: readonly WidgetId[] | null = null;
   keyPressed: WidgetId | null = null;
@@ -466,6 +462,8 @@ export class SkiaTree {
       frameCollapsed: this.collapsed,
       measureText: (value, style, width, styled) =>
         this.target.text.measure(value, style, width, styled ? { state: styled } : null),
+      intrinsicText: (value, style, styled) =>
+        this.target.text.intrinsic(value, style, styled ? { state: styled } : null),
       interaction: (id) => {
         const parent = this.scene.has(id) ? this.scene.get(id).parent : null;
         return {
@@ -1825,10 +1823,14 @@ export class SkiaWidgetRenderer
     return found;
   }
 
-  #preparePointerPresentation(tree: SkiaTree): WidgetId[] {
+  #preparePointerPresentation(
+    tree: SkiaTree,
+    sample = tree.pointerPresentation,
+  ): readonly WidgetId[] {
     if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree) return [];
     tree.flush();
     const observation = tree.pointerPresentation;
+    const previousPath = tree.presentationPath;
     const path = this.#targetWidgets(
       tree,
       observation ? this.#presentationHit(tree, observation.x, observation.y) : null,
@@ -1844,7 +1846,73 @@ export class SkiaWidgetRenderer
       tree.hoverPointerId = owner;
       tree.flush();
     }
-    return path;
+    if (pathChanged && sample) this.#pointerBoundaries(tree, previousPath, sample);
+    return this.#current(tree)
+      ? tree.presentationPath.filter((id) => attachedSceneNode(tree, id))
+      : [];
+  }
+
+  #pointerBoundaries(
+    tree: SkiaTree,
+    previousPath: readonly WidgetId[],
+    sample: SkiaPointerSample,
+    attempt: (operation: () => void) => void = (operation) => operation(),
+  ): void {
+    const observation = tree.pointerPresentation;
+    const path = tree.presentationPath;
+    const pointerId = sample.pointerId ?? 1;
+    const lifetime = tree.pointerLifetimes.get(pointerId);
+    const current = () =>
+      this.#current(tree) &&
+      tree.pointerPresentation === observation &&
+      tree.presentationPath === path &&
+      tree.pointerLifetimes.get(pointerId) === lifetime;
+    // DOM boundary events do not bubble. The shared kernel dispatches capture
+    // along the ancestry, then invokes only this boundary's own target.
+    const boundaries = [
+      ...previousPath
+        .filter((id) => !path.includes(id))
+        .map((id) => ({ id, phase: "leave" as const })),
+      ...[...path]
+        .reverse()
+        .filter((id) => !previousPath.includes(id))
+        .map((id) => ({ id, phase: "enter" as const })),
+    ].map((boundary) => ({ ...boundary, node: attachedSceneNode(tree, boundary.id) }));
+    for (const { id, phase, node } of boundaries) {
+      if (!current()) return;
+      if (!node || attachedSceneNode(tree, id) !== node) continue;
+      if (phase === "enter" && !this.#eligible(tree, id, undefined, { presentation: true }))
+        continue;
+      attempt(() => {
+        // Cancellation must use already-realized geometry, without flushing
+        // host metrics or allowing layout callbacks to replace its snapshot.
+        const rect = tree.projectedRect(id, null);
+        return tree.inputs.event({
+          type: "pointer",
+          id,
+          phase,
+          pointerId,
+          pointerType: sample.pointerType ?? "mouse",
+          primary: sample.primary ?? true,
+          button: sample.button ?? 0,
+          buttons: sample.buttons ?? 0,
+          detail: 0,
+          clientX: sample.x,
+          clientY: sample.y,
+          movementX: 0,
+          movementY: 0,
+          pressure: sample.pressure ?? 0,
+          bounds: {
+            ...rect,
+            left: rect.left + tree.left,
+            right: rect.right + tree.left,
+            top: rect.top + tree.top,
+            bottom: rect.bottom + tree.top,
+          },
+          modifiers: sample.modifiers ?? modifiers,
+        });
+      });
+    }
   }
 
   /** The styled-text link at a point: the nearest widget on the hit path
@@ -2449,12 +2517,10 @@ export class SkiaWidgetRenderer
       tree.pointerPresentation?.pointerId !== pointerId
     )
       return false;
+    const sample = tree.pointerPresentation;
     tree.pointerPresentation = null;
-    tree.presentationPath = [];
-    tree.hover = null;
-    tree.hoverPointerId = null;
     this.#updateHoverLink(tree, null, null);
-    tree.flush();
+    this.#preparePointerPresentation(tree, sample);
     return true;
   }
 
@@ -2648,9 +2714,13 @@ export class SkiaWidgetRenderer
     ) {
       tree.pointerPresentation = null;
       tree.presentationPath = [];
+      tree.hover = null;
+      tree.hoverPointerId = null;
+      tree.hoverLink = null;
       changed = true;
-    }
-    if (
+      this.#pointerBoundaries(tree, snapshot.path, snapshot.pointer, attempt);
+    } else if (
+      snapshot.pointer === null &&
       snapshot.hoverPointerId !== null &&
       tree.hoverPointerId === snapshot.hoverPointerId &&
       tree.hover === snapshot.hover
@@ -2879,8 +2949,18 @@ export class SkiaWidgetRenderer
     if (lifetime) deliveryReceipt.lifetime = lifetime;
     if (sample.type === "cancel") {
       if (tree.pointerPresentation?.pointerId === id) tree.pointerPresentation = null;
-    } else tree.pointerPresentation = { pointerId: id, x: sample.x, y: sample.y };
-    const presentationPath = this.#preparePointerPresentation(tree);
+    } else tree.pointerPresentation = { ...sample, pointerId: id };
+    const observation = tree.pointerPresentation;
+    const presentationPath = this.#preparePointerPresentation(tree, { ...sample, pointerId: id });
+    const presentationNodes = presentationPath.map((candidate) =>
+      attachedSceneNode(tree, candidate),
+    );
+    if (
+      !this.#current(tree) ||
+      tree.pointerPresentation !== observation ||
+      tree.pointerLifetimes.get(id) !== lifetime
+    )
+      return delivered();
     this.#updateHoverLink(
       tree,
       sample.type === "cancel" ? null : sample.x,
@@ -2890,7 +2970,12 @@ export class SkiaWidgetRenderer
     const targetWidgets = this.#targetWidgets(tree, this.#hit(tree, sample.x, sample.y));
     const hit = this.#pointerTarget(tree, targetWidgets);
     if (sample.type === "down") this.#outsidePress(tree, sample, targetWidgets);
-    if (tree.stopped) return delivered();
+    if (
+      !this.#current(tree) ||
+      tree.pointerPresentation !== observation ||
+      tree.pointerLifetimes.get(id) !== lifetime
+    )
+      return delivered();
     const currentHit = hit !== null && this.#eligible(tree, hit) ? hit : null;
     const streamEnding = sample.type === "cancel" || (sample.type === "up" && sample.buttons === 0);
     const primaryTransition = (sample.button ?? 0) === 0;
@@ -2958,7 +3043,7 @@ export class SkiaWidgetRenderer
           ? armedSlider
           : null;
     let sliderDelivery: SliderControlResult | undefined;
-    const response =
+    let response =
       buttonTarget !== null
         ? this.#sendButtonPointer(tree, buttonTarget, sample, currentHit === buttonTarget)
         : checkTarget !== null
@@ -2988,6 +3073,50 @@ export class SkiaWidgetRenderer
         : delivered(response);
     if (tree.stopped) return delivery();
     if (lifetime && tree.pointerLifetimes.get(id) !== lifetime) return delivery();
+    // Browser secondary contextmenu follows pointerdown (even when that
+    // event prevented its default), and honors capture acquired by it. Keep
+    // this separate from primary activation and dispatch through the same
+    // context-press kernel route as the DOM renderer.
+    if (
+      sample.type === "down" &&
+      sample.button === 2 &&
+      (sample.pointerType === "mouse" || sample.pointerType === "pen") &&
+      this.#current(tree) &&
+      tree.pointerPresentation === observation &&
+      tree.pointerLifetimes.get(id) === lifetime &&
+      !lifetime?.retiring
+    ) {
+      const contextCapture = tree.captures.get(id);
+      const physicalPathCurrent = presentationPath.every(
+        (candidate, index) =>
+          attachedSceneNode(tree, candidate) === presentationNodes[index] &&
+          presentationNodes[index]?.parent === (presentationPath[index + 1] ?? null),
+      );
+      const contextPath = contextCapture
+        ? this.#targetWidgets(tree, contextCapture.id)
+        : physicalPathCurrent
+          ? presentationPath
+          : [];
+      const contextTarget = contextPath.find(
+        (candidate) => tree.scene.get(candidate).state.interactions.contextPress,
+      );
+      if (
+        contextTarget !== undefined &&
+        contextPath[0] !== undefined &&
+        this.#eligible(tree, contextPath[0], undefined, { presentation: true }) &&
+        this.#eligible(tree, contextTarget, undefined, { presentation: true })
+      )
+        response = strongerRoutingResponse(
+          response ?? { type: "ignored" },
+          tree.inputs.event({
+            type: "context-press",
+            id: contextTarget,
+            clientX: sample.x,
+            clientY: sample.y,
+            modifiers: sample.modifiers ?? modifiers,
+          }),
+        );
+    }
     if (controlEnding || streamEnding) {
       const pressed = tree.pointerId === id ? tree.pressed : null;
       const pressedPath = tree.pointerId === id ? tree.pressedPath : null;

@@ -3,6 +3,7 @@ import {
   Button,
   Span,
   Surface,
+  signal,
   accentColor,
   foregroundColor,
   windowColor,
@@ -10,39 +11,114 @@ import {
 } from "../sdk/gui/toolkit.ts";
 import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { AppRuntime } from "../sdk/system/apps/internal/app-runtime.ts";
+import type { AppVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import type { DesktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-system.ts";
-import { createTaskbarSurface, StartMenuSurface } from "./taskbar/surface.ts";
+import { glyphFromName, resolveEntryGlyph } from "../sdk/system/icons/policy.ts";
+import { createStartMenu } from "./taskbar/start-menu-instance.ts";
+import { createTaskButtons } from "./taskbar/task-buttons-instance.ts";
+import { createTaskbar } from "./taskbar/composition.ts";
+import { createQuickLaunchInstance } from "./taskbar/quick-launch-instance.ts";
+import { createClock } from "./taskbar/clock-instance.ts";
+import { createShowDesktop } from "./taskbar/show-desktop-instance.ts";
 
-/** A desktop's shell roots share the app environment and window policy. */
+/** Own the shared shell components beside this desktop's runtime and services. */
 export function createDesktopSession(options: {
   environment: UiEnvironment;
   runtime: AppRuntime;
   windows: DesktopWindowSystem;
+  vfs: AppVfs;
 }) {
-  const { environment, runtime, windows } = options;
+  const { environment, runtime, windows, vfs } = options;
   let disposed = false;
   let launchRevision = 0;
-  let menu: Surface | null = null;
   let errorSurface: Surface | null = null;
   const roots: Surface[] = [];
-  const tasks = new Box().flexRow().gap(4).grow().minW(0).scrollX();
-  const status = new Span().controlId("desktop-status").text("Yore").size(13).maxW(300).ellipsis();
-  const buttons = new Map<Window, Button>();
   const frameListeners = new Map<Window, () => void>();
+  const windowListeners = new Set<() => void>();
+  const taskbarEdge = signal<"bottom" | "top" | "left" | "right">("bottom");
+  const desktopEnvironment = () => environment;
+  const isMobile = () => false;
+  const getEdge = () => taskbarEdge.get();
+  const isVertical = (edge: string) => edge === "left" || edge === "right";
+  const workingArea = () => {
+    const { width, height } = environment.services.geometry.read();
+    return { left: 0, top: 0, right: width, bottom: Math.max(0, height - 28) };
+  };
+  const mediaConditionMatches = () => environment.services.geometry.read().width <= 640;
+  const scheduleFrame = (callback: () => void) => environment.services.scheduler.frame(callback);
+  const unsupported = (action: string) =>
+    showError(action, new Error(`${action} is not available in this desktop session.`));
+  const quickLaunch = createQuickLaunchInstance({
+    desktopEnvironment,
+    vfs,
+    appsById: runtime.APPS,
+    loadAppModule: runtime.loadAppModule,
+    openApp,
+    openEntry: (entry) => unsupported(`Open ${entry.path || entry.type || "file"}`),
+    glyphForEntry: (entry) => resolveEntryGlyph(entry, runtime.iconForType(entry?.type)),
+    glyphForApp: (id) => glyphFromName(runtime.APPS[id]?.icon || ""),
+    isMobile,
+    isVertical,
+    taskbarEdge,
+    mediaConditionMatches,
+    onMediaConditionChange: (_query, callback) =>
+      environment.services.geometry.subscribe(() => callback(mediaConditionMatches())),
+    onError: showError,
+  });
+  const pins = {
+    isQlPinned: quickLaunch.isPinned,
+    findPinByTarget: quickLaunch.findPinByTarget,
+    pinToQuickLaunch: quickLaunch.pinToQuickLaunch,
+    unpinFromQuickLaunch: quickLaunch.unpinFromQuickLaunch,
+  };
   const desktop = new Surface({ shadow: false })
     .controlId("yore-desktop")
     .absolute()
     .z(10)
     .bg(accentColor(0.12));
-  const bar = createTaskbarSurface().absolute().h(32).gap(6).padX(6);
-  const start = new Button("Start").controlId("yore-start-button").w(76);
-  bar.child(start).child(tasks).child(status);
-
-  function closeMenu() {
-    const previous = menu;
-    menu = null;
-    previous?.dispose();
-  }
+  let bar: Surface | null = null;
+  let startTrigger: Box | null = null;
+  const menu = createStartMenu({
+    desktopEnvironment,
+    appsById: runtime.APPS,
+    vfsList: vfs.list,
+    vfsStat: vfs.stat,
+    isSharedPath: vfs.isSharedPath,
+    appContextItems: (id) => (id ? (runtime.APPS[id]?.contextItems?.() ?? []) : []),
+    glyphForEntry: (entry) => resolveEntryGlyph(entry, runtime.iconForType(entry.type)),
+    openEntry: (entry) => {
+      if ((entry.type === "app" || entry.type === "game") && entry.appId)
+        return openApp(entry.appId);
+      unsupported(`Open ${entry.path || entry.type || "file"}`);
+    },
+    lockScreen: () => unsupported("Lock"),
+    showLogOffDialog: () => unsupported("Log Off"),
+    openRunDialog: () => unsupported("Run"),
+    onMetaTap: () => () => {},
+    onOpened: () => {},
+    isAppInputCaptured: () => false,
+    onGlobalKeys: (callback) =>
+      environment.services.keyboard.push("start-menu-toggle", callback, { tier: "global" }),
+    isMobile,
+    getEdge,
+    workingArea,
+    getIdentity: async () => ({}),
+    ...pins,
+    mediaConditionMatches,
+    prefersReducedMotion: () => environment.services.preferences.read().reducedMotion,
+    cyberFx: () => false,
+    controlBounds: (id) => {
+      if (!bar) return null;
+      if (id === "yore-taskbar") return bar.rect();
+      return id === "yore-start-button" ? (startTrigger?.rect() ?? null) : null;
+    },
+    scheduleFrame,
+    onStartMenuCloseRequest: () => () => {},
+  });
+  const showDesktop = createShowDesktop({
+    workingArea,
+    listSemanticWindows: () => [...windows.windows()],
+  });
   function closeError() {
     const previous = errorSurface;
     errorSurface = null;
@@ -52,7 +128,7 @@ export function createDesktopSession(options: {
     if (disposed) return;
     closeError();
     const message = error instanceof Error ? error.message : String(error);
-    status.text("Launch failed");
+
     const { width, height } = environment.services.geometry.read();
     const notice = new Surface({ shadow: false })
       .controlId("desktop-error")
@@ -86,138 +162,49 @@ export function createDesktopSession(options: {
   }
   async function openApp(id: string) {
     const revision = ++launchRevision;
-    closeMenu();
+    menu.closeStartMenu();
     closeError();
-    status.text(`Opening ${runtime.APPS[id]?.label ?? id}…`);
+
     try {
       await runtime.openApp(id);
       if (!disposed && revision === launchRevision) {
-        status.text("Yore");
         refresh();
       }
     } catch (error) {
       if (revision === launchRevision) showError(id, error);
     }
   }
-  function toggleMenu() {
-    if (disposed) return;
-    if (menu) {
-      closeMenu();
-      return;
-    }
-    const { width, height } = environment.services.geometry.read();
-    const overlay = new StartMenuSurface()
-      .controlId("yore-start-menu")
-      .absolute()
-      .left(0)
-      .top(0)
-      .w(width)
-      .h(Math.max(0, height - 32))
-      .z(999);
-    const panel = new Box()
-      .absolute()
-      .left(4)
-      .top(4)
-      .w(Math.min(320, width - 8))
-      .h(Math.max(1, height - 40))
-      .flexCol()
-      .gap(2)
-      .padX(6)
-      .padY(6)
-      .bg(windowColor())
-      .border(foregroundColor(0.5), 1)
-      .scrollY();
-    panel.child(new Span().text("Applications").size(18).flexNone());
-    for (const [id, app] of Object.entries(runtime.APPS).sort((a, b) =>
-      a[1].label.localeCompare(b[1].label),
-    )) {
-      panel.child(
-        new Button(app.label)
-          .nowrap()
-          .controlId(`desktop-app-${id}`)
-          .h(28)
-          .flexNone()
-          .onClick(() => {
-            void openApp(id);
-          }),
-      );
-    }
-    // Backdrop is a separate child so a menu click cannot dismiss a newly opened menu.
-    overlay
-      .child(
-        new Box()
-          .absolute()
-          .left(0)
-          .top(0)
-          .w(width)
-          .h(Math.max(0, height - 32))
-          .onClick(closeMenu),
-      )
-      .child(panel);
-    menu = overlay;
-    try {
-      overlay.open(environment);
-    } catch (error) {
-      menu = null;
-      overlay.dispose();
-      throw error;
-    }
-  }
-  start.onClick(toggleMenu);
+
   function refresh() {
     if (disposed) return;
     const live = new Set(windows.windows());
-    for (const [win, button] of buttons) {
-      if (!live.has(win)) {
-        frameListeners.get(win)?.();
-        frameListeners.delete(win);
-        buttons.delete(win);
-        button.dispose();
-      }
+    for (const [win, off] of frameListeners) {
+      if (live.has(win)) continue;
+      off();
+      frameListeners.delete(win);
     }
     for (const win of live) {
-      let button = buttons.get(win);
-      if (!button) {
-        button = new Button()
-          .ellipsis()
-          .controlId(`desktop-task-${win.frameId()}`)
-          .w(150)
-          .flexNone();
-        buttons.set(win, button);
-        button.onClick(() => {
-          closeMenu();
-          const state = win.frameState();
-          if (state.closed || state.minimized) windows.show(win);
-          else if (state.active) windows.minimize(win);
-          else windows.bringToFront(win);
+      if (frameListeners.has(win)) continue;
+      frameListeners.set(
+        win,
+        win.onFrameEvent((event) => {
+          if (disposed) return;
+          if (event.type === "intent") {
+            if (event.intent.type === "activate") windows.bringToFront(win);
+            else if (event.intent.type === "minimize") windows.minimize(win);
+            else if (event.intent.type === "close")
+              void windows.close(win).catch((error) => showError(win.app() ?? "", error));
+          }
           refresh();
-        });
-        tasks.child(button);
-        frameListeners.set(
-          win,
-          win.onFrameEvent((event) => {
-            if (disposed) return;
-            if (event.type === "intent") {
-              if (event.intent.type === "minimize") windows.minimize(win);
-              else if (event.intent.type === "close")
-                void windows.close(win).catch((error) => showError(win.app() ?? "", error));
-            }
-            refresh();
-          }),
-        );
-      }
-      button.text(win.taskLabel() || win.label() || win.name() || "Window");
-      button.bg(win.frameState().active ? accentColor(0.25) : windowColor());
+        }),
+      );
     }
+    for (const listener of windowListeners) listener();
   }
   function layout() {
     const { width, height } = environment.services.geometry.read();
     desktop.left(0).top(0).w(width).h(height);
-    bar
-      .left(0)
-      .top(Math.max(0, height - 32))
-      .w(width);
-    closeMenu();
+    menu.closeStartMenu();
     closeError();
   }
   let unsubscribe = () => {};
@@ -228,7 +215,8 @@ export function createDesktopSession(options: {
     for (const cleanup of [
       ...frameListeners.values(),
       unsubscribe,
-      closeMenu,
+      menu.dispose,
+      quickLaunch.dispose,
       closeError,
       ...roots.reverse().map((root) => () => root.dispose()),
     ]) {
@@ -238,16 +226,82 @@ export function createDesktopSession(options: {
         failures.push(error);
       }
     }
-    buttons.clear();
     frameListeners.clear();
+    windowListeners.clear();
     if (failures.length) throw new AggregateError(failures, "Desktop shell disposal failed");
   }
   try {
     layout();
-    for (const root of [desktop, bar]) {
-      roots.push(root);
-      root.open(environment);
-    }
+    roots.push(desktop);
+    desktop.open(environment);
+    bar = createTaskbar({
+      desktopEnvironment,
+      isMobile,
+      taskbarEdge,
+      isVertical,
+      hostsEnabled: () => false,
+      setHostedTaskbarDock: () => {},
+      ...menu,
+      initStartMenu: (trigger) => {
+        startTrigger = trigger;
+        return menu.initStartMenu(trigger);
+      },
+      createQuickLaunch: quickLaunch.createQuickLaunch,
+      createTray: null,
+      createDesktopBuzz: null,
+      createTaskButtons: () =>
+        createTaskButtons({
+          desktopEnvironment,
+          appsById: runtime.APPS,
+          listSemanticWindows: () => [...windows.windows()],
+          onWindowsChanged: (callback) => {
+            windowListeners.add(callback);
+            return () => {
+              windowListeners.delete(callback);
+            };
+          },
+          isDesktopSwitching: () => false,
+          closeWindow: (win) => {
+            void windows.close(win).catch((error) => showError(win.app() ?? "", error));
+          },
+          minimizeWindow: (win) => windows.minimize(win),
+          restoreWindow: (win) => windows.show(win),
+          toggleMaximize: () => unsupported("Maximize"),
+          appPath: runtime.appPath,
+          glyphForApp: (id) => glyphFromName(runtime.APPS[id]?.icon || ""),
+          isMobile,
+          ...pins,
+          canPreview: () => false,
+          attachPreview: () => {},
+          isVertical,
+          taskbarEdge,
+          toggleShowDesktop: showDesktop.toggle,
+          viewport: environment.services.geometry.read,
+          onWindowResize: environment.services.geometry.subscribe,
+          scheduleFrame,
+        }),
+      createClock: () =>
+        createClock({
+          toggleAppVisibility: (id) => {
+            void runtime.toggleAppVisibility(id).catch((error) => showError(id, error));
+          },
+          isMobile,
+          isPageHidden: () => false,
+          onVisibilityChange: () => () => {},
+          mediaConditionMatches,
+          onMediaConditionChange: (_query, callback) =>
+            environment.services.geometry.subscribe(() => callback(mediaConditionMatches())),
+          scheduler: environment.services.scheduler,
+        }),
+      createShowDesktop: () => showDesktop.button,
+      initEdge: () => () => {},
+      initTaskbarContextMenu: () => {},
+      initVolume: () => () => {},
+      edgeForPoint: () => "bottom",
+      getEdge,
+      applyEdge: null,
+    });
+    roots.push(bar);
     unsubscribe = environment.services.geometry.subscribe(layout);
     refresh();
   } catch (error) {

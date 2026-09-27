@@ -42,6 +42,12 @@ export interface SceneLayoutEnvironment {
     width?: number,
     styled?: StyledTextState | null,
   ) => { width: number; height: number };
+  /** Native shaping contributions, with the same purity contract as measureText. */
+  readonly intrinsicText?: (
+    text: string,
+    style: TypographyState,
+    styled?: StyledTextState | null,
+  ) => { minWidth: number; maxWidth: number };
   readonly scrollOffset?: (id: WidgetId) => { left: number; top: number } | undefined;
   readonly imageSize?: (id: WidgetId) => { width: number; height: number } | undefined;
   readonly interaction?: (id: WidgetId) => WidgetPaintContext;
@@ -89,6 +95,7 @@ type MeasureCallback = Parameters<YogaLayoutBox["measure"]>[0] & {};
  * and a re-measure of every string.
  */
 export class SceneLayout {
+  readonly #rootContainingBox = new YogaLayoutBox();
   readonly #boxes = new Map<WidgetId, YogaLayoutBox>();
   readonly #windowBodyViewports = new Map<WidgetId, YogaLayoutBox>();
   /** The child list last handed to each box's `children()`. */
@@ -99,7 +106,10 @@ export class SceneLayout {
    * callback always sees this flush's values without rebinding (and
    * dirtying) the node.
    */
-  readonly #measures = new Map<WidgetId, { inputs: unknown; callback: MeasureCallback }>();
+  readonly #measures = new Map<
+    WidgetId,
+    { inputs: unknown; callback: MeasureCallback; intrinsicMinimum?: number }
+  >();
   #windowBodyViewportRects = new Map<WidgetId, Rect>();
   #output = new Map<WidgetId, LaidOutNode>();
   #disposed = false;
@@ -156,6 +166,7 @@ export class SceneLayout {
       staleViewports.length > 0 ||
       [...wanted].some(([box, children]) => !sameChildren(this.#attached.get(box), children));
     if (restructured) {
+      this.#rootContainingBox.children([]);
       // Detach before destroying old owners, so nodes transferred elsewhere in
       // the same patch batch retain their native realization (and a leaf that
       // gains children sheds its measure function first).
@@ -200,12 +211,17 @@ export class SceneLayout {
       box: YogaLayoutBox,
       inputs: unknown,
       callback: MeasureCallback,
+      intrinsicMinimum?: number,
     ) => {
       const current = this.#measures.get(id);
       const changed = !current || !plainEqual(current.inputs, inputs);
       // Always take this pass's callback; copy the inputs only when they
       // changed (a kept copy, since callers may mutate state in place).
-      this.#measures.set(id, { inputs: changed ? plainClone(inputs) : current.inputs, callback });
+      this.#measures.set(id, {
+        inputs: changed ? plainClone(inputs) : current.inputs,
+        callback,
+        intrinsicMinimum: intrinsicMinimum ?? (changed ? undefined : current.intrinsicMinimum),
+      });
       if (!current) box.measure((...args) => this.#measures.get(id)!.callback(...args));
       if (changed) box.invalidateMeasurement();
     };
@@ -404,6 +420,49 @@ export class SceneLayout {
             height: rootLength(resolved.layout.height, "y"),
           };
         }
+        const lead =
+          node.kind === "checkbox" || node.kind === "radio"
+            ? CHECK_CONTROL_DEFAULTS.size + (resolved.layout.gap ?? CHECK_CONTROL_DEFAULTS.gap)
+            : 0;
+        const styled = node.state.content.styledText ?? null;
+        const textInputs = ["text", text, paint.typography, lead, styled];
+        let intrinsicMinimum: number | undefined;
+        if (
+          text !== null &&
+          !node.children.length &&
+          parentStyle?.layout.mode === "row" &&
+          resolved.layout.position !== "absolute" &&
+          resolved.layout.position !== "fixed" &&
+          (resolved.layout.overflowX ?? "visible") === "visible" &&
+          (resolved.layout.minWidth === undefined || resolved.layout.minWidth.unit === "auto") &&
+          resolved.layout.aspectRatio === undefined &&
+          environment.intrinsicText
+        ) {
+          // CSS flex items with non-scrollable overflow have an automatic
+          // content minimum. Yoga otherwise measures a zero-basis text item
+          // at zero width before its parent distributes the available space.
+          // Reuse the measured leaf's existing text/style identity; clean
+          // flushes must not shape every label again for this contribution.
+          const prior = this.#measures.get(id);
+          intrinsicMinimum =
+            prior && plainEqual(prior.inputs, textInputs) && prior.intrinsicMinimum !== undefined
+              ? prior.intrinsicMinimum
+              : environment.intrinsicText(text, paint.typography!, styled).minWidth;
+          const edges =
+            resolved.layout.boxSizing === "content-box"
+              ? 0
+              : (resolved.layout.paddingLeft ?? resolved.layout.padding?.left ?? 0) +
+                (resolved.layout.paddingRight ?? resolved.layout.padding?.right ?? 0) +
+                (paint.borderLeft?.width ?? paint.border?.width ?? 0) +
+                (paint.borderRight?.width ?? paint.border?.width ?? 0);
+          let minimum = intrinsicMinimum + lead + edges;
+          for (const limit of [resolved.layout.width, resolved.layout.maxWidth]) {
+            if (limit === undefined || limit.unit === "auto") continue;
+            const value = resolveLayoutLength(limit, { ...metrics, fontSize }, "x");
+            if (typeof value === "number") minimum = Math.min(minimum, Math.max(0, value));
+          }
+          resolved.layout = { ...resolved.layout, minWidth: { unit: "px", value: minimum } };
+        }
         const item = {
           id,
           layout: resolved.layout,
@@ -489,23 +548,24 @@ export class SceneLayout {
           );
         }
         if (text !== null && !node.children.length) {
-          const lead =
-            node.kind === "checkbox" || node.kind === "radio"
-              ? CHECK_CONTROL_DEFAULTS.size + (resolved.layout.gap ?? CHECK_CONTROL_DEFAULTS.gap)
-              : 0;
-          const styled = node.state.content.styledText ?? null;
-          measureLeaf(id, box, ["text", text, paint.typography, lead, styled], (width) => {
-            const measured = environment.measureText(
-              text,
-              paint.typography!,
-              width === undefined ? undefined : Math.max(0, width - lead),
-              styled,
-            );
-            return {
-              width: measured.width + lead,
-              height: Math.max(lead ? CHECK_CONTROL_DEFAULTS.size : 0, measured.height),
-            };
-          });
+          measureLeaf(
+            id,
+            box,
+            textInputs,
+            (width) => {
+              const measured = environment.measureText(
+                text,
+                paint.typography!,
+                width === undefined ? undefined : Math.max(0, width - lead),
+                styled,
+              );
+              return {
+                width: measured.width + lead,
+                height: Math.max(lead ? CHECK_CONTROL_DEFAULTS.size : 0, measured.height),
+              };
+            },
+            intrinsicMinimum,
+          );
         } else if (!(image && !node.children.length) && this.#measures.delete(id)) {
           // Was measured, no longer is (its text or image went away). Removing
           // the function does not dirty the node, so invalidate first or it
@@ -514,7 +574,35 @@ export class SceneLayout {
           box.measure(null);
         }
       }
-      (this.#windowBodyViewports.get(scene.rootId) ?? this.#boxes.get(scene.rootId)!).calculate();
+      const rootBox = this.#windowBodyViewports.get(scene.rootId) ?? this.#boxes.get(scene.rootId)!;
+      const rootStyle = styles.get(scene.rootId)!.layout;
+      // Surface roots share ordinary absolute/fixed layout with descendants.
+      // A standalone Yoga root has no containing block for trailing insets or
+      // opposite-inset stretching. Window placement remains frame-owned.
+      if (
+        scene.get(scene.rootId).kind !== "application-window" &&
+        (rootStyle.position === "absolute" || rootStyle.position === "fixed")
+      ) {
+        this.#rootContainingBox.update(
+          {
+            width: { unit: "px", value: environment.metrics.containingWidth },
+            height: { unit: "px", value: environment.metrics.containingHeight },
+          },
+          {},
+          environment.metrics,
+        );
+        if (this.#attached.get(this.#rootContainingBox)?.[0] !== rootBox) {
+          this.#rootContainingBox.children([rootBox]);
+          this.#attached.set(this.#rootContainingBox, [rootBox]);
+        }
+        this.#rootContainingBox.calculate();
+      } else {
+        if (this.#attached.has(this.#rootContainingBox)) {
+          this.#rootContainingBox.children([]);
+          this.#attached.delete(this.#rootContainingBox);
+        }
+        rootBox.calculate();
+      }
       const next = new Map<WidgetId, LaidOutNode>();
       const viewportRects = new Map<WidgetId, Rect>();
       let stable =
@@ -730,6 +818,8 @@ export class SceneLayout {
 
   dispose(): void {
     if (this.#disposed) return;
+    this.#rootContainingBox.children([]);
+    this.#rootContainingBox.dispose();
     for (const box of this.#boxes.values()) box.children([]);
     for (const box of this.#windowBodyViewports.values()) box.children([]);
     for (const box of this.#boxes.values()) box.dispose();

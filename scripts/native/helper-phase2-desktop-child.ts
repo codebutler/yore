@@ -121,8 +121,15 @@ assert.equal(typeof document, "undefined");
 
 const startedAt = performance.now();
 const resources = resolve(import.meta.dir, "..");
-const canvasKitDirectory = resolve(resources, "canvaskit");
-const assetDirectory = resolve(resources, "assets");
+const developmentRoot = process.env.YORE_NATIVE_DEVELOPMENT_ROOT;
+if (developmentRoot) {
+  assert.ok(isAbsolute(developmentRoot), "Development root must be absolute");
+  assert.equal(resolve(developmentRoot, "scripts/native"), import.meta.dir);
+}
+const canvasKitDirectory = developmentRoot
+  ? resolve(developmentRoot, "vendor/canvaskit")
+  : resolve(resources, "canvaskit");
+const assetDirectory = developmentRoot ?? resolve(resources, "assets");
 const maximumCanvasKitBytes = 96 * 1024 * 1024;
 const maximumSnapshotBytes = 48 * 1024 * 1024;
 const desktopInputAcceptance = process.env.YORE_NATIVE_HELPER_PHASE2_DESKTOP_INPUT === "1";

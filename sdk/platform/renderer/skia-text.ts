@@ -43,9 +43,13 @@ export class SkiaText {
   }
 
   /** Intrinsic text contributions for layout engines, measured with native shaping. */
-  intrinsic(value: string, style: TypographyState): { minWidth: number; maxWidth: number } {
+  intrinsic(
+    value: string,
+    style: TypographyState,
+    styled: StyledParagraph | null = null,
+  ): { minWidth: number; maxWidth: number } {
     if (this.#disposed) throw new Error("Text renderer is disposed");
-    const metrics = this.#paragraph.measure(value, style);
+    const metrics = this.#paragraph.measure(value, style, undefined, styled);
     return { minWidth: metrics.minContentWidth, maxWidth: metrics.maxContentWidth };
   }
 

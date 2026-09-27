@@ -441,16 +441,22 @@ test("desktop input roots expose exact reverse paint revisions and cancel while 
       buttons: 1,
       streamCapture: "confirmed",
     });
+    expect(phases).toEqual(["enter", "down"]);
+    expect(upperTree.presentationPath).toEqual([upper.id]);
+    expect(upperTree.pointerLifetimes.has(4)).toBe(true);
     const release = current.host.inputRoots.onRootRetiring((root) => {
       if (root !== upperReceipt) return;
       expect(root.current()).toBe(false);
       expect(root.pointer({ type: "move", x: 2, y: 2, pointerId: 4, buttons: 1 })).toBe(false);
       current.host.inputRoots.cancelPointer(root, 4);
+      expect(upperTree.presentationPath).toEqual([]);
+      expect(upperTree.pointerPresentation).toBeNull();
+      expect(upperTree.pointerLifetimes.has(4)).toBe(false);
       throw new Error("retirement observer failed");
     });
     expect(() => upperMount.dispose()).toThrow("retirement observer failed");
     release();
-    expect(phases).toEqual(["down", "cancel"]);
+    expect(phases).toEqual(["enter", "down", "leave", "cancel"]);
     expect(current.host.rootCount).toBe(1);
     expect(() => current.host.renderer.tree(upper.id)).toThrow();
   } finally {

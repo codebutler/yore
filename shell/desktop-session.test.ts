@@ -246,7 +246,12 @@ test("desktop menu launches the full catalog and taskbar switches, hides and res
     windowSystem,
     DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE,
   );
-  shell = createDesktopSession({ environment: host.environment, runtime, windows: windowSystem });
+  shell = createDesktopSession({
+    environment: host.environment,
+    runtime,
+    windows: windowSystem,
+    vfs: applicationVfs(vfs),
+  });
   const output = "/private/tmp/yore-desktop-shell-cpu";
   await mkdir(output, { recursive: true });
   const capture = async (name: string) => {
@@ -263,13 +268,25 @@ test("desktop menu launches the full catalog and taskbar switches, hides and res
       const tree = host.renderer.tree(root.rootId);
       let found: WidgetId | undefined;
       tree.scene.walk((node) => {
-        if (node.state.content.elementId === controlId) found = node.id;
+        if (
+          node.state.content.elementId === controlId ||
+          (controlId.startsWith("text:") && node.state.content.text === controlId.slice(5))
+        )
+          found = node.id;
       });
       if (found !== undefined) return { tree, id: found };
     }
     throw new Error(`Missing control ${controlId}`);
   }
-  function click(controlId: string) {
+  function hasControl(controlId: string) {
+    try {
+      find(controlId);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function click(controlId: string, pointerType: "mouse" | "touch" = "mouse", button = 0) {
     host.drawNow();
     const { tree, id } = find(controlId);
     const bounds = tree.visualRect(id);
@@ -283,9 +300,9 @@ test("desktop menu launches the full catalog and taskbar switches, hides and res
         x,
         y,
         pointerId: 1,
-        button: 0,
-        buttons: type === "down" ? 1 : 0,
-        pointerType: "mouse",
+        button,
+        buttons: type === "down" ? (button === 2 ? 2 : 1) : 0,
+        pointerType,
         primary: true,
       };
       router.pointer(sample, { current: () => true });
@@ -299,34 +316,46 @@ test("desktop menu launches the full catalog and taskbar switches, hides and res
     }
     expect(predicate()).toBe(true);
   }
-  function selectApp(id: string) {
+  function hover(controlId: string) {
+    host.drawNow();
+    const { tree, id } = find(controlId);
+    const bounds = tree.visualRect(id);
+    router.pointer(
+      {
+        type: "move",
+        x: bounds.left + bounds.width / 2,
+        y: bounds.top + bounds.height / 2,
+        pointerId: 1,
+        button: 0,
+        buttons: 0,
+        pointerType: "mouse",
+        primary: true,
+      },
+      { current: () => true },
+    );
+  }
+  async function selectApp(id: string) {
     click("yore-start-button");
-    for (let i = 0; i < 100; i++) {
-      const target = find(`desktop-app-${id}`);
-      const bounds = target.tree.visualRect(target.id);
-      if (bounds.top >= 10 && bounds.bottom < height - 40) break;
-      router.wheel(
-        { x: 100, y: 300, deltaX: 0, deltaY: bounds.top < 10 ? -100 : 100 },
-        { current: () => true },
-      );
-      scheduler.advance(0);
+    await settle(() => hasControl("yore-start-menu"));
+    const path = runtime.appPath(id)!;
+    const parts = path.split("/").filter(Boolean);
+    for (let depth = 2; depth < parts.length; depth++) {
+      hover(`start-menu-entry-/` + parts.slice(0, depth).join("/"));
+      scheduler.advance(400);
+      await settle(() => hasControl(`start-menu-entry-/` + parts.slice(0, depth + 1).join("/")));
     }
-    click(`desktop-app-${id}`);
+    click(`start-menu-entry-${path}`);
+    await settle(() => !hasControl("yore-start-menu"));
   }
   async function launch(id: string) {
-    selectApp(id);
+    await selectApp(id);
     try {
       await settle(() => {
-        const status = find("desktop-status");
-        return (
-          windowSystem.windows().some((win) => win.app() === id) &&
-          status.tree.scene.get(status.id).state.content.text === "Yore"
-        );
+        return windowSystem.windows().some((win) => win.app() === id);
       });
     } catch (error) {
       await capture(`failed-${id}`);
-      const state = find("desktop-status");
-      console.error("Launch", id, state.tree.scene.get(state.id).state.content.text);
+
       throw error;
     }
   }
@@ -334,14 +363,20 @@ test("desktop menu launches the full catalog and taskbar switches, hides and res
     expect(Object.keys(runtime.APPS)).toEqual(Object.keys(APPS));
     await capture("desktop");
     click("yore-start-button");
-    for (const id of Object.keys(APPS)) expect(find(`desktop-app-${id}`)).toBeDefined();
+    await settle(() => hasControl("yore-start-menu"));
+    for (const entry of await vfs.list("/Apps"))
+      expect(find(`start-menu-entry-${entry.path}`)).toBeDefined();
+    hover("start-menu-entry-/Apps/Games");
+    scheduler.advance(400);
+    await settle(() => hasControl("yore-start-submenu-0"));
     await capture("menu");
     click("yore-start-button");
+    await settle(() => !hasControl("yore-start-menu"));
     for (const id of ["calc", "reversi", "brush"]) await launch(id);
     await capture("apps");
     expect(windowSystem.windows()).toHaveLength(3);
     const calc = windowSystem.windows().find((win) => win.app() === "calc")!;
-    const taskId = `desktop-task-${calc.frameId()}`;
+    const taskId = `yore-task-button-${calc.frameId()}`;
     click(taskId);
     expect(calc.frameState().active).toBe(true);
     click(taskId);
@@ -351,16 +386,80 @@ test("desktop menu launches the full catalog and taskbar switches, hides and res
     expect(calc.frameState().visible).toBe(true);
     expect(calc.frameState().active).toBe(true);
     await capture("restored");
-    selectApp("help");
-    await settle(() => {
-      const state = find("desktop-status");
-      return state.tree.scene.get(state.id).state.content.text === "Launch failed";
-    });
+    // Pin through the real task menu. Quick Launch preserves show() semantics:
+    // Calc is multi-window, so each click creates a fresh window.
+    const calcPin = "quick-launch-pin-/Home/Library/Launcher/Calc";
+    click(taskId, "mouse", 2);
+    await settle(() => hasControl("text:Pin to Taskbar"));
+    await capture("quick-launch-pin-menu");
+    const pinLabel = find("text:Pin to Taskbar");
+    const pinLabelNode = pinLabel.tree.scene.get(pinLabel.id);
+    const pinRow = pinLabelNode.parent!;
+    await writeFile(
+      join(output, "quick-launch-pin-menu.json"),
+      JSON.stringify(
+        {
+          row: pinLabel.tree.visualRect(pinRow),
+          label: pinLabel.tree.visualRect(pinLabel.id),
+          typography: pinLabelNode.state.paint.typography,
+        },
+        null,
+        2,
+      ),
+    );
+
+    click("text:Pin to Taskbar");
+    await settle(() => hasControl(calcPin));
+    scheduler.advance(500);
+    click(calcPin);
+    await settle(() => windowSystem.windows().filter((win) => win.app() === "calc").length === 2);
+    expect(calc.frameState().minimized).toBe(false);
+    click(taskId);
+    click(taskId);
+    expect(calc.frameState().minimized).toBe(true);
+    scheduler.advance(500);
+    click(calcPin);
+    await settle(() => windowSystem.windows().filter((win) => win.app() === "calc").length === 3);
+    expect(calc.frameState().minimized).toBe(true);
+    click(calcPin, "mouse", 2);
+    await settle(() => hasControl("text:Unpin from Taskbar"));
+    click("text:Unpin from Taskbar");
+    await settle(() => !hasControl(calcPin));
+    expect(await vfs.stat("/Home/Library/Launcher/Calc")).toBeNull();
+
+    // Pinning from the categorized Start menu reaches that same strip.
+    click("yore-start-button");
+    await settle(() => hasControl("yore-start-menu"));
+    hover("start-menu-entry-/Apps/Accessories");
+    scheduler.advance(400);
+    await settle(() => hasControl(`start-menu-entry-${runtime.appPath("calc")}`));
+    click(`start-menu-entry-${runtime.appPath("calc")}`, "mouse", 2);
+    await settle(() => hasControl("text:Pin to Taskbar"));
+    click("text:Pin to Taskbar");
+    await settle(() => hasControl(calcPin));
+    click("yore-start-button");
+    await settle(() => !hasControl("yore-start-menu"));
+    await capture("quick-launch");
+
+    // A real folder pin remains visible and reports the unavailable opener.
+    await vfs.mkAlias("/Home/Library/Launcher/Home", "/Home", { ordinal: 200 });
+    await settle(() => hasControl("quick-launch-pin-/Home/Library/Launcher/Home"));
+    scheduler.advance(500);
+    click("quick-launch-pin-/Home/Library/Launcher/Home");
+    await settle(() => hasControl("desktop-error-message"));
+    expect(
+      find("desktop-error-message").tree.scene.get(find("desktop-error-message").id).state.content
+        .text,
+    ).toContain("not available");
+    click("desktop-error-dismiss");
+
+    await selectApp("help");
+    await settle(() => hasControl("desktop-error-message"));
     expect(
       find("desktop-error-message").tree.scene.get(find("desktop-error-message").id).state.content
         .text,
     ).toBeTruthy();
-    expect(windowSystem.windows()).toHaveLength(3);
+    expect(windowSystem.windows()).toHaveLength(5);
     await capture("unsupported-app");
     click("desktop-error-dismiss");
     const quit = runtime.quitApp("reversi");
@@ -369,7 +468,7 @@ test("desktop menu launches the full catalog and taskbar switches, hides and res
     await quit;
     expect(windowSystem.windows().some((win) => win.app() === "reversi")).toBe(false);
     await launch("reversi");
-    expect(windowSystem.windows()).toHaveLength(3);
+    expect(windowSystem.windows()).toHaveLength(5);
   } finally {
     shell.dispose();
     await runtime.dispose();
@@ -380,4 +479,4 @@ test("desktop menu launches the full catalog and taskbar switches, hides and res
     host.dispose();
     await vfs.dispose();
   }
-}, 30000);
+}, 60000);

@@ -139,3 +139,45 @@ check is a claim that every catalog app or physical input path is complete.
 
 `bun run native:desktop` starts this shell with a separate persistent test
 profile. Keyboard/IME and the richer browser shell facilities remain unfinished.
+
+## Correcting the host boundary
+
+The first shell iteration shared styling but duplicated the Start menu and
+simplified its catalog into a flat list. That missed the requirement: the
+native host must run the same shell components as the web host. The correction
+moves the existing menu, taskbar composition, task buttons, clock, and Show
+Desktop implementation behind explicit host dependencies. It does not create a
+second native version of those components.
+
+Quick Launch now follows that same pattern, including the original pin,
+unpin, reorder, and persistence behavior. Exercising the real menus exposed
+generic renderer gaps that the simplified launcher had missed: pointer boundary
+events, trailing root insets, secondary-click context events, and the automatic
+minimum width of flex text. Fixing those shared behaviors brought the retained
+Pin menu to the browser's exact row and label geometry without shell-specific
+layout adjustments.
+
+The rendering boundary also needed correction. The SDL results above used
+CanvasKit WebAssembly inside Bun, then copied CPU pixels to the native window.
+They demonstrated document persistence and lifecycle, not a compiled-native
+Skia GPU backend. A measured Calculator interaction with three windows spent
+about 320 ms drawing at 1024×720 logical pixels and 2× backing scale, while
+input dispatch took about 2 ms. Tuning that WASM path would not meet the intended
+architecture.
+
+The native target is compiled Skia rendering through Metal directly into SDL3's
+window layer. CanvasKit remains the browser backend. The native binding and
+GPU surface lifetime still require a combined proof. A clean native build of
+the existing Skia revision, including our text patch, has now drawn directly
+into SDL3's Metal layer. A combined scratch host then ran the maintained Skia
+bindings inside Bun, drew four GPU frames, and presented them without CPU
+readback. TypeScript imports, SQLite, and queued callbacks still worked. This
+establishes the combined host path, but it is not yet the shared desktop
+renderer; text parity, production lifecycle handling, and real application
+input latency remain to be verified.
+
+Development loading is separate from distribution packaging. The launcher now
+reads TypeScript and assets from the checkout and caches compiled native helper
+artifacts by their build inputs. Restarting picks up source edits without
+bundling the catalog or copying its assets. Packaging remains available for
+standalone distribution and its existing regression probes.

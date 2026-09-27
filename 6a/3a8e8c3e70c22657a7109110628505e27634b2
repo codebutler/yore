@@ -1,0 +1,854 @@
+scripts/native/build-skia-dependencies.mjs
+  s_1cab88e025d463::t_25551a799aca75 1-9,12-13,16,21-23,26,31-38,44-50,53-56,60-61,65-67,72-77,81-83,94-105,108-110,139,155-158,161-163,173-175,192-195,202,212-213,216,220-222,225-228,267,290-291,295-297
+  s_1cab88e025d463::t_e8b5ff8647e299 10-11,14-15,17-20,24-25,27-30,39-43,51-52,57-59,62-64,68-71,78-80,84-93,106-107,111-129,132-138,140-154,159-160,164-172,176-181,196-201,203-211,214-215,217-219,223-224,229-238,243-265,268-289,292-294
+  s_1cab88e025d463::t_0a0230ddad1601 182-186
+  s_1cab88e025d463::t_0f7798ad1d5eaa 187-191
+  s_1cab88e025d463::t_3b542beddbf93d 239-242,266
+  s_1cab88e025d463::t_f2065661174362 130-131
+scripts/native/vendor-skia-sources.mjs
+  s_1cab88e025d463::t_f40cca91c93bb2 111-117
+  s_1cab88e025d463::t_395fb4fd036ca3 1-41,44-46,52-58,61-110,118-127,130-132,140-145
+  s_1cab88e025d463::t_e8b5ff8647e299 42-43,47-51,59-60,128-129,133-139
+scripts/native/skia-dependencies.test.mjs
+  s_1cab88e025d463::t_b4be9b5b0691f9 2,67-70
+  s_1cab88e025d463::t_e8b5ff8647e299 6-13,16-23,36-38,41-50,54-57,61-64,76-82,92-93,97-113,118-122,126-127,129-132,135-151
+  s_1cab88e025d463::t_46a4747d1dd640 58-60
+  s_1cab88e025d463::t_7543280d3e5f69 1,3-5,14-15,24-35,39-40,51-53,65-66,71-75,83-88,94-96,114-117,123-125,128,133-134,152-153
+  s_1cab88e025d463::t_b190d43275bc01 89-91
+vendor/node-api-jsi/LICENSE
+  s_1cab88e025d463::t_1564e602d33077 1-21
+vendor/node-api-jsi/licenses/react-native-LICENSE
+  s_1cab88e025d463::t_4819194a82dee4 1-21
+vendor/node-api-jsi/manifest.json
+  s_1cab88e025d463::t_ed179984bd3a1e 1-168
+vendor/node-api-jsi/patches/native-state-ownership.patch
+  s_1cab88e025d463::t_f0a01913d69197 1-31
+vendor/node-api-jsi/support/react-native/packages/react-native/ReactCommon/callinvoker/ReactCommon/CallInvoker.h
+  s_1cab88e025d463::t_81a2a49b617539 1-63
+vendor/node-api-jsi/support/react-native/packages/react-native/ReactCommon/callinvoker/ReactCommon/SchedulerPriority.h
+  s_1cab88e025d463::t_ce1aa58657a02f 1-22
+vendor/node-api-jsi/support/react-native/packages/react-native/ReactCommon/react/cxxstableapi/UmbrellaGuard.h
+  s_1cab88e025d463::t_320a5c34d05992 1-63
+vendor/node-api-jsi/upstream/jsi/jsi/instrumentation.h
+  s_1cab88e025d463::t_5ccd5f536903e6 1-150
+vendor/node-api-jsi/upstream/jsi/jsi/jsi-inl.h
+  s_1cab88e025d463::t_359136a93e7386 1-425
+vendor/node-api-jsi/upstream/jsi/jsi/jsi.cpp
+  s_1cab88e025d463::t_ac9ce3b35b1941 1-990
+vendor/node-api-jsi/upstream/jsi/jsi/jsi.h
+  s_1cab88e025d463::t_e8b062568592ac 1-2031
+vendor/node-api-jsi/upstream/node-api/.clang-format
+  s_1cab88e025d463::t_5093e705fd1a5b 1-111
+vendor/node-api-jsi/upstream/node-api/LICENSE
+  s_1cab88e025d463::t_000784f930ca79 1-21
+vendor/node-api-jsi/upstream/node-api/README.md
+  s_1cab88e025d463::t_f8e643e5508b3d 1-14
+vendor/node-api-jsi/upstream/node-api/js_native_api.h
+  s_1cab88e025d463::t_5628f3441730d2 1-627
+vendor/node-api-jsi/upstream/node-api/js_native_api_types.h
+  s_1cab88e025d463::t_d7c3331b1e8267 1-211
+vendor/node-api-jsi/upstream/node-api/js_runtime_api.h
+  s_1cab88e025d463::t_7448bc386da3b5 1-214
+vendor/node-api-jsi/upstream/node-api/node_api.h
+  s_1cab88e025d463::t_615e7b5b7edfb8 1-270
+vendor/node-api-jsi/upstream/node-api/node_api_types.h
+  s_1cab88e025d463::t_008f77269c9fbe 1-52
+vendor/node-api-jsi/upstream/src/ApiLoaders/JSRuntimeApi.cpp
+  s_1cab88e025d463::t_626c0fecdfd929 1-79
+vendor/node-api-jsi/upstream/src/ApiLoaders/JSRuntimeApi.h
+  s_1cab88e025d463::t_0836f9d74b398e 1-51
+vendor/node-api-jsi/upstream/src/ApiLoaders/JSRuntimeApi.inc
+  s_1cab88e025d463::t_3631b236d6bdd7 1-50
+vendor/node-api-jsi/upstream/src/ApiLoaders/NodeApi.cpp
+  s_1cab88e025d463::t_93cdaa7135d55c 1-41
+vendor/node-api-jsi/upstream/src/ApiLoaders/NodeApi.h
+  s_1cab88e025d463::t_46eddd02d77462 1-127
+vendor/node-api-jsi/upstream/src/ApiLoaders/NodeApi.inc
+  s_1cab88e025d463::t_603d05f23dda5c 1-125
+vendor/node-api-jsi/upstream/src/NodeApiJsiRuntime.cpp
+  s_1cab88e025d463::t_f9b8b5d9f12e45 1-3696
+vendor/node-api-jsi/upstream/src/NodeApiJsiRuntime.h
+  s_1cab88e025d463::t_addd3565ab2cab 1-38
+vendor/react-native-skia/LICENSE
+  s_1cab88e025d463::t_f13196938038fa 1-8
+vendor/react-native-skia/declarations/SharedValue.d.ts
+  s_1cab88e025d463::t_15b05f245017c9 1-9
+vendor/react-native-skia/declarations/dependencies/canvaskit/index.d.cts
+  s_1cab88e025d463::t_35f030a3ad51db 1-4950
+vendor/react-native-skia/declarations/dependencies/csstype/index.d.ts
+  s_1cab88e025d463::t_d0d177e78b6f0f 1-21297
+vendor/react-native-skia/declarations/dependencies/react/global.d.ts
+  s_1cab88e025d463::t_9ad5ce13ae0791 1-160
+vendor/react-native-skia/declarations/dependencies/react/index.d.ts
+  s_1cab88e025d463::t_2c334308c09b2c 1-4206
+vendor/react-native-skia/declarations/dom/types/ColorFilters.d.ts
+  s_1cab88e025d463::t_f9b56b96f41157 1-12
+vendor/react-native-skia/declarations/dom/types/Common.d.ts
+  s_1cab88e025d463::t_4af5d7ef86832c 1-60
+vendor/react-native-skia/declarations/dom/types/Drawings.d.ts
+  s_1cab88e025d463::t_2b341895aa0480 1-121
+vendor/react-native-skia/declarations/dom/types/ImageFilters.d.ts
+  s_1cab88e025d463::t_3ab966747c05b8 1-37
+vendor/react-native-skia/declarations/dom/types/MaskFilters.d.ts
+  s_1cab88e025d463::t_a77e41ef11fa46 1-7
+vendor/react-native-skia/declarations/dom/types/Node.d.ts
+  s_1cab88e025d463::t_028d7bc072f229 1-17
+vendor/react-native-skia/declarations/dom/types/NodeType.d.ts
+  s_1cab88e025d463::t_6ffa15d904341b 1-61
+vendor/react-native-skia/declarations/dom/types/Paragraph.d.ts
+  s_1cab88e025d463::t_2c6d57470e1e50 1-8
+vendor/react-native-skia/declarations/dom/types/PathEffects.d.ts
+  s_1cab88e025d463::t_c2ec2782f52d5f 1-28
+vendor/react-native-skia/declarations/dom/types/Shaders.d.ts
+  s_1cab88e025d463::t_2174beb11a1fee 1-58
+vendor/react-native-skia/declarations/dom/types/SkDOM.d.ts
+  s_1cab88e025d463::t_48b0493fa2cfbd 1-73
+vendor/react-native-skia/declarations/dom/types/index.d.ts
+  s_1cab88e025d463::t_159ba673788031 1-11
+vendor/react-native-skia/declarations/renderer/processors/Animations/Animations.d.ts
+  s_1cab88e025d463::t_2fae5e6dce319e 1-38
+vendor/react-native-skia/declarations/skia/types/AnimatedImage/AnimatedImage.d.ts
+  s_1cab88e025d463::t_1849da8c7bb895 1-29
+vendor/react-native-skia/declarations/skia/types/AnimatedImage/AnimatedImageFactory.d.ts
+  s_1cab88e025d463::t_23c7496646069a 1-13
+vendor/react-native-skia/declarations/skia/types/AnimatedImage/index.d.ts
+  s_1cab88e025d463::t_54a085e00fd92c 1-2
+vendor/react-native-skia/declarations/skia/types/Canvas.d.ts
+  s_1cab88e025d463::t_dd9bdfe6fc8e08 1-409
+vendor/react-native-skia/declarations/skia/types/Color.d.ts
+  s_1cab88e025d463::t_0222222e70b411 1-2
+vendor/react-native-skia/declarations/skia/types/ColorFilter/ColorFilter.d.ts
+  s_1cab88e025d463::t_86b72057451dfc 1-3
+vendor/react-native-skia/declarations/skia/types/ColorFilter/ColorFilterFactory.d.ts
+  s_1cab88e025d463::t_26be2ffea58e65 1-43
+vendor/react-native-skia/declarations/skia/types/ColorFilter/index.d.ts
+  s_1cab88e025d463::t_dfe92b36f643a5 1-2
+vendor/react-native-skia/declarations/skia/types/ContourMeasure.d.ts
+  s_1cab88e025d463::t_592ce96925d6fc 1-41
+vendor/react-native-skia/declarations/skia/types/Data/Data.d.ts
+  s_1cab88e025d463::t_76ecf5789aa64c 1-18
+vendor/react-native-skia/declarations/skia/types/Data/DataFactory.d.ts
+  s_1cab88e025d463::t_cc9ca0b0818f76 1-18
+vendor/react-native-skia/declarations/skia/types/Data/index.d.ts
+  s_1cab88e025d463::t_52048eb4037d8f 1-2
+vendor/react-native-skia/declarations/skia/types/Font/Font.d.ts
+  s_1cab88e025d463::t_04cdd14b48046f 1-189
+vendor/react-native-skia/declarations/skia/types/Font/FontMgr.d.ts
+  s_1cab88e025d463::t_10fc63a003f2a7 1-8
+vendor/react-native-skia/declarations/skia/types/Font/FontMgrFactory.d.ts
+  s_1cab88e025d463::t_b68a45e94bffee 1-4
+vendor/react-native-skia/declarations/skia/types/Font/index.d.ts
+  s_1cab88e025d463::t_e5df0f83641993 1-3
+vendor/react-native-skia/declarations/skia/types/Image/ColorType.d.ts
+  s_1cab88e025d463::t_9c278f526de01a 1-21
+vendor/react-native-skia/declarations/skia/types/Image/Image.d.ts
+  s_1cab88e025d463::t_166884be693115 1-131
+vendor/react-native-skia/declarations/skia/types/Image/ImageFactory.d.ts
+  s_1cab88e025d463::t_a1afdb562bf29a 1-110
+vendor/react-native-skia/declarations/skia/types/Image/index.d.ts
+  s_1cab88e025d463::t_7c0e63e46a6cb0 1-3
+vendor/react-native-skia/declarations/skia/types/ImageFilter/ImageFilter.d.ts
+  s_1cab88e025d463::t_7041c279bf4d2e 1-23
+vendor/react-native-skia/declarations/skia/types/ImageFilter/ImageFilterFactory.d.ts
+  s_1cab88e025d463::t_4ddc9bb18a0556 1-367
+vendor/react-native-skia/declarations/skia/types/ImageFilter/index.d.ts
+  s_1cab88e025d463::t_a8e351b6016a50 1-2
+vendor/react-native-skia/declarations/skia/types/JsiInstance.d.ts
+  s_1cab88e025d463::t_019952c6b80c54 1-5
+vendor/react-native-skia/declarations/skia/types/MaskFilter.d.ts
+  s_1cab88e025d463::t_0e457bfbbbb631 1-21
+vendor/react-native-skia/declarations/skia/types/Matrix.d.ts
+  s_1cab88e025d463::t_d01b5448cd0980 1-23
+vendor/react-native-skia/declarations/skia/types/Matrix4.d.ts
+  s_1cab88e025d463::t_cbfec46deb2507 1-122
+vendor/react-native-skia/declarations/skia/types/NativeBuffer/NativeBufferFactory.d.ts
+  s_1cab88e025d463::t_f720ce3050174d 1-29
+vendor/react-native-skia/declarations/skia/types/NativeBuffer/index.d.ts
+  s_1cab88e025d463::t_f4c816581776dd 1
+vendor/react-native-skia/declarations/skia/types/Paint/BlendMode.d.ts
+  s_1cab88e025d463::t_b3a5f049e230b0 1-60
+vendor/react-native-skia/declarations/skia/types/Paint/Paint.d.ts
+  s_1cab88e025d463::t_8efd9bf3f6aa08 1-142
+vendor/react-native-skia/declarations/skia/types/Paint/index.d.ts
+  s_1cab88e025d463::t_95273ebd9cf203 1-2
+vendor/react-native-skia/declarations/skia/types/Paragraph/Paragraph.d.ts
+  s_1cab88e025d463::t_0e5a14d93ce9cc 1-187
+vendor/react-native-skia/declarations/skia/types/Paragraph/ParagraphBuilder.d.ts
+  s_1cab88e025d463::t_ca059d559496fc 1-62
+vendor/react-native-skia/declarations/skia/types/Paragraph/ParagraphStyle.d.ts
+  s_1cab88e025d463::t_ff54de6c64a913 1-45
+vendor/react-native-skia/declarations/skia/types/Paragraph/TextStyle.d.ts
+  s_1cab88e025d463::t_8d5681f89e0270 1-62
+vendor/react-native-skia/declarations/skia/types/Paragraph/TypefaceFontProvider.d.ts
+  s_1cab88e025d463::t_f82d1c3f8ffffe 1-10
+vendor/react-native-skia/declarations/skia/types/Paragraph/TypefaceFontProviderFactory.d.ts
+  s_1cab88e025d463::t_e8350e1579a935 1-4
+vendor/react-native-skia/declarations/skia/types/Paragraph/index.d.ts
+  s_1cab88e025d463::t_b6e718807ca14d 1-6
+vendor/react-native-skia/declarations/skia/types/Path/Path.d.ts
+  s_1cab88e025d463::t_55b598109eb072 1-475
+vendor/react-native-skia/declarations/skia/types/Path/PathBuilder.d.ts
+  s_1cab88e025d463::t_51e1180363f24e 1-201
+vendor/react-native-skia/declarations/skia/types/Path/PathBuilderFactory.d.ts
+  s_1cab88e025d463::t_b3ae19553270ed 1-13
+vendor/react-native-skia/declarations/skia/types/Path/PathFactory.d.ts
+  s_1cab88e025d463::t_6297132c8dd9bc 1-115
+vendor/react-native-skia/declarations/skia/types/Path/index.d.ts
+  s_1cab88e025d463::t_b2f425c3166b6f 1-4
+vendor/react-native-skia/declarations/skia/types/PathEffect.d.ts
+  s_1cab88e025d463::t_d188c621175d8e 1-75
+vendor/react-native-skia/declarations/skia/types/Picture/Picture.d.ts
+  s_1cab88e025d463::t_472b2eeedb31ed 1-27
+vendor/react-native-skia/declarations/skia/types/Picture/PictureFactory.d.ts
+  s_1cab88e025d463::t_ece7688171ba61 1-8
+vendor/react-native-skia/declarations/skia/types/Picture/PictureRecorder.d.ts
+  s_1cab88e025d463::t_3a45f96c2624c4 1-16
+vendor/react-native-skia/declarations/skia/types/Picture/index.d.ts
+  s_1cab88e025d463::t_e804270f17345b 1-3
+vendor/react-native-skia/declarations/skia/types/Point.d.ts
+  s_1cab88e025d463::t_5bef564b32eee6 1-10
+vendor/react-native-skia/declarations/skia/types/RRect.d.ts
+  s_1cab88e025d463::t_f2d38be77ee1a8 1-16
+vendor/react-native-skia/declarations/skia/types/RSXform.d.ts
+  s_1cab88e025d463::t_512e69d4211e88 1-8
+vendor/react-native-skia/declarations/skia/types/Recorder.d.ts
+  s_1cab88e025d463::t_f7b88e1e3db1fa 1-54
+vendor/react-native-skia/declarations/skia/types/Rect.d.ts
+  s_1cab88e025d463::t_91ae085f782dbc 1-11
+vendor/react-native-skia/declarations/skia/types/RuntimeEffect/RuntimeEffect.d.ts
+  s_1cab88e025d463::t_9d7c447e0d8e7c 1-52
+vendor/react-native-skia/declarations/skia/types/RuntimeEffect/RuntimeEffectFactory.d.ts
+  s_1cab88e025d463::t_4382f6501ded38 1-10
+vendor/react-native-skia/declarations/skia/types/RuntimeEffect/index.d.ts
+  s_1cab88e025d463::t_8a93c7f7910f79 1-2
+vendor/react-native-skia/declarations/skia/types/SVG/SVG.d.ts
+  s_1cab88e025d463::t_df90cb8e3f4af7 1-5
+vendor/react-native-skia/declarations/skia/types/SVG/SVGFactory.d.ts
+  s_1cab88e025d463::t_5b1b2fe33c90f3 1-7
+vendor/react-native-skia/declarations/skia/types/SVG/index.d.ts
+  s_1cab88e025d463::t_9d0c11412c8e51 1-2
+vendor/react-native-skia/declarations/skia/types/Shader/Shader.d.ts
+  s_1cab88e025d463::t_211f86dcb718f2 1-10
+vendor/react-native-skia/declarations/skia/types/Shader/ShaderFactory.d.ts
+  s_1cab88e025d463::t_35b1a445768246 1-104
+vendor/react-native-skia/declarations/skia/types/Shader/index.d.ts
+  s_1cab88e025d463::t_3649d06adb5412 1-2
+vendor/react-native-skia/declarations/skia/types/Size.d.ts
+  s_1cab88e025d463::t_304110423c0b17 1-4
+vendor/react-native-skia/declarations/skia/types/Skia.d.ts
+  s_1cab88e025d463::t_fdad34a9e5f119 1-90
+vendor/react-native-skia/declarations/skia/types/Skottie.d.ts
+  s_1cab88e025d463::t_72811aaa488dcc 1-223
+vendor/react-native-skia/declarations/skia/types/Surface/Surface.d.ts
+  s_1cab88e025d463::t_7ba204be8d7612 1-52
+vendor/react-native-skia/declarations/skia/types/Surface/SurfaceFactory.d.ts
+  s_1cab88e025d463::t_37b21cc3f78a88 1-26
+vendor/react-native-skia/declarations/skia/types/Surface/index.d.ts
+  s_1cab88e025d463::t_7646c86837b864 1-2
+vendor/react-native-skia/declarations/skia/types/TextBlob.d.ts
+  s_1cab88e025d463::t_fac5b6dbf497aa 1-44
+vendor/react-native-skia/declarations/skia/types/Typeface/Typeface.d.ts
+  s_1cab88e025d463::t_f7749db48d5cc5 1-11
+vendor/react-native-skia/declarations/skia/types/Typeface/TypefaceFactory.d.ts
+  s_1cab88e025d463::t_fdb39cc42f1cee 1-5
+vendor/react-native-skia/declarations/skia/types/Typeface/index.d.ts
+  s_1cab88e025d463::t_22bc80623d64bb 1-2
+vendor/react-native-skia/declarations/skia/types/Vertices/Vertices.d.ts
+  s_1cab88e025d463::t_f3150cc092c3e2 1-17
+vendor/react-native-skia/declarations/skia/types/Vertices/index.d.ts
+  s_1cab88e025d463::t_6e49496ad3b885 1
+vendor/react-native-skia/declarations/skia/types/Video/Video.d.ts
+  s_1cab88e025d463::t_60fa5ff2285ec9 1-20
+vendor/react-native-skia/declarations/skia/types/Video/index.d.ts
+  s_1cab88e025d463::t_47e5e15b55754b 1
+vendor/react-native-skia/declarations/skia/types/index.d.ts
+  s_1cab88e025d463::t_25f7f6ea23e5bd 1-35
+vendor/react-native-skia/generated.json
+  s_1cab88e025d463::t_8db237c5146e11 1-111
+vendor/react-native-skia/manifest.json
+  s_1cab88e025d463::t_e7162276308667 1-1667
+vendor/react-native-skia/patches/text-parity.patch
+  s_1cab88e025d463::t_eb5fd6c8c59a1c 1-451
+vendor/react-native-skia/react-native-skia.d.mts
+  s_1cab88e025d463::t_aa80c745837d73 1-4
+vendor/react-native-skia/react-native-skia.mjs
+  s_1cab88e025d463::t_c18b5b4736b9ed 1-4128
+vendor/react-native-skia/type-dependencies/@types/react/LICENSE
+  s_1cab88e025d463::t_10280e2093cb0a 1-21
+vendor/react-native-skia/type-dependencies/@types/react/global.d.ts
+  s_1cab88e025d463::t_6b88104f18b6a5 1-160
+vendor/react-native-skia/type-dependencies/@types/react/index.d.ts
+  s_1cab88e025d463::t_33fc77b53ba739 1-4206
+vendor/react-native-skia/type-dependencies/@types/react/package.json
+  s_1cab88e025d463::t_69d7ae9b6e3cd9 1-210
+vendor/react-native-skia/type-dependencies/csstype/LICENSE
+  s_1cab88e025d463::t_15b5bbce916dbf 1-19
+vendor/react-native-skia/type-dependencies/csstype/index.d.ts
+  s_1cab88e025d463::t_2e077b3b1a9b67 1-21297
+vendor/react-native-skia/type-dependencies/csstype/package.json
+  s_1cab88e025d463::t_ac9417dced097a 1-66
+vendor/react-native-skia/type-dependencies/react-native-reanimated/LICENSE
+  s_1cab88e025d463::t_bf1db9718e5132 1-21
+vendor/react-native-skia/type-dependencies/react-native-reanimated/package.json
+  s_1cab88e025d463::t_778c364706c731 1-175
+vendor/react-native-skia/type-dependencies/react-native-reanimated/src/commonTypes.ts
+  s_1cab88e025d463::t_7ab4695350c432 1-499
+vendor/react-native-skia/upstream/.gitmodules
+  s_1cab88e025d463::t_b13aa5f40850d1 1-7
+vendor/react-native-skia/upstream/packages/skia/cpp/api/CustomBlendModes.h
+  s_1cab88e025d463::t_c4163f8c8a3fc6 1-114
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiNativeBuffer.h
+  s_1cab88e025d463::t_2bb20a5a1c7c91 1-56
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkAnimatedImage.h
+  s_1cab88e025d463::t_6a9c77992c036d 1-137
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkAnimatedImageFactory.h
+  s_1cab88e025d463::t_c1196feea136b4 1-47
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkApi.h
+  s_1cab88e025d463::t_3a92f36240d2bd 1-336
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkCanvas.h
+  s_1cab88e025d463::t_7d7f6e43820689 1-631
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkColor.h
+  s_1cab88e025d463::t_bb392353eae96e 1-143
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkColorFilter.h
+  s_1cab88e025d463::t_f0eeb738461384 1-41
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkColorFilterFactory.h
+  s_1cab88e025d463::t_ec16a4349e2271 1-95
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkContourMeasure.h
+  s_1cab88e025d463::t_2be6a058917caa 1-75
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkContourMeasureIter.h
+  s_1cab88e025d463::t_996830120faeff 1-75
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkConverters.h
+  s_1cab88e025d463::t_ab6af4d1a0e9b3 1-410
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkData.h
+  s_1cab88e025d463::t_e827a55e0e1e7e 1-43
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkDataFactory.h
+  s_1cab88e025d463::t_f828566c8034c2 1-101
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkDispatcher.cpp
+  s_1cab88e025d463::t_4e625a5f2bc54e 1-9
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkDispatcher.h
+  s_1cab88e025d463::t_94235baf178ebc 1-149
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkFont.h
+  s_1cab88e025d463::t_1cab856e9b4f78 1-249
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkFontMgr.h
+  s_1cab88e025d463::t_7378b4e220858c 1-91
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkFontMgrFactory.h
+  s_1cab88e025d463::t_f6e3fe36a51ca3 1-51
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkFontStyle.h
+  s_1cab88e025d463::t_8bb766b9458e85 1-79
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkImage.h
+  s_1cab88e025d463::t_c3885307157485 1-438
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkImageFactory.h
+  s_1cab88e025d463::t_87a99e8d139057 1-199
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkImageFilter.h
+  s_1cab88e025d463::t_d94305a965b1ae 1-46
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkImageFilterFactory.h
+  s_1cab88e025d463::t_35ff623b13b9b4 1-448
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkImageInfo.h
+  s_1cab88e025d463::t_6c3e5fd71381e8 1-86
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkMaskFilter.h
+  s_1cab88e025d463::t_cb0df3b793370e 1-46
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkMaskFilterFactory.h
+  s_1cab88e025d463::t_ad0e30a569e182 1-47
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkMatrix.h
+  s_1cab88e025d463::t_d39e33fc91e9e6 1-156
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkNativeObjects.h
+  s_1cab88e025d463::t_2aa100da28ec1e 1-387
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkPaint.h
+  s_1cab88e025d463::t_62ba22501f8c40 1-199
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkParagraph.h
+  s_1cab88e025d463::t_46a6c36eb22b10 1-308
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkParagraphBuilder.h
+  s_1cab88e025d463::t_57d1a789dbb28d 1-162
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkParagraphBuilderFactory.h
+  s_1cab88e025d463::t_1cb82eeb698d50 1-62
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkParagraphStyle.h
+  s_1cab88e025d463::t_5e96352f622440 1-142
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkPath.h
+  s_1cab88e025d463::t_81f61d1461dcf8 1-682
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkPathBuilder.h
+  s_1cab88e025d463::t_d9c2e2601daebb 1-295
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkPathBuilderFactory.h
+  s_1cab88e025d463::t_2ff5b00f78beb9 1-52
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkPathEffect.h
+  s_1cab88e025d463::t_3a3fbd8e0d1226 1-46
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkPathEffectFactory.h
+  s_1cab88e025d463::t_a3fabb433265e0 1-119
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkPathFactory.h
+  s_1cab88e025d463::t_00a91bd34e6421 1-364
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkPicture.h
+  s_1cab88e025d463::t_ef31d49c7a91ea 1-119
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkPictureFactory.h
+  s_1cab88e025d463::t_a5332df2a17d0e 1-81
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkPictureRecorder.h
+  s_1cab88e025d463::t_90f91a655bf636 1-71
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkPoint.h
+  s_1cab88e025d463::t_36bc75d5a1a59e 1-89
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkRRect.h
+  s_1cab88e025d463::t_2466f89d0be21c 1-130
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkRSXform.h
+  s_1cab88e025d463::t_3e751208d0e1ee 1-124
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkRect.h
+  s_1cab88e025d463::t_18e89650f9dfee 1-122
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkRuntimeEffect.h
+  s_1cab88e025d463::t_cfa846983f4207 1-226
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkRuntimeEffectFactory.h
+  s_1cab88e025d463::t_2f2512d7ad4ab4 1-44
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkRuntimeShaderBuilder.h
+  s_1cab88e025d463::t_8a1261ea86250f 1-91
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkSVG.h
+  s_1cab88e025d463::t_38d3335fe45f84 1-79
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkSVGFactory.h
+  s_1cab88e025d463::t_c8e7e77f801937 1-175
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkShader.h
+  s_1cab88e025d463::t_2fd3f17234e1ab 1-43
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkShaderFactory.h
+  s_1cab88e025d463::t_feb02cf0c6a823 1-218
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkSkottie.h
+  s_1cab88e025d463::t_169d72ac83b4a6 1-609
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkStrutStyle.h
+  s_1cab88e025d463::t_5ad412eea825f6 1-118
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkSurface.h
+  s_1cab88e025d463::t_a954e8574af883 1-207
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkSurfaceFactory.h
+  s_1cab88e025d463::t_1cc5e95f44be9e 1-74
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkTextBlob.h
+  s_1cab88e025d463::t_64c1970f82aed5 1-52
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkTextBlobFactory.h
+  s_1cab88e025d463::t_d3d35d2be86d76 1-94
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkTextStyle.h
+  s_1cab88e025d463::t_c074fa1671898d 1-219
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkTypeface.h
+  s_1cab88e025d463::t_a0e081d6a2dd57 1-89
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkTypefaceFactory.h
+  s_1cab88e025d463::t_ec079fe7f67d12 1-44
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkTypefaceFontProvider.h
+  s_1cab88e025d463::t_bdfc05e8cc2869 1-105
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkTypefaceFontProviderFactory.h
+  s_1cab88e025d463::t_c7eae0987c58b7 1-40
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkVertices.h
+  s_1cab88e025d463::t_a38979f0eba0ae 1-169
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiSkottieFactory.h
+  s_1cab88e025d463::t_47d75fb0577c4e 1-69
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiTextureInfo.h
+  s_1cab88e025d463::t_11cac5f71bc576 1-53
+vendor/react-native-skia/upstream/packages/skia/cpp/api/JsiVideo.h
+  s_1cab88e025d463::t_6156309232cb7b 1-101
+vendor/react-native-skia/upstream/packages/skia/cpp/api/recorder/ColorFilters.h
+  s_1cab88e025d463::t_56edb6d40c38de 1-133
+vendor/react-native-skia/upstream/packages/skia/cpp/api/recorder/Command.h
+  s_1cab88e025d463::t_f8db2d436a9ea2 1-71
+vendor/react-native-skia/upstream/packages/skia/cpp/api/recorder/Convertor.h
+  s_1cab88e025d463::t_bae092b0756cda 1-1418
+vendor/react-native-skia/upstream/packages/skia/cpp/api/recorder/DataTypes.h
+  s_1cab88e025d463::t_3f41a75c8196ff 1-224
+vendor/react-native-skia/upstream/packages/skia/cpp/api/recorder/DrawingCtx.h
+  s_1cab88e025d463::t_7e43fc8135b9e8 1-219
+vendor/react-native-skia/upstream/packages/skia/cpp/api/recorder/Drawings.h
+  s_1cab88e025d463::t_ba06b012671e23 1-984
+vendor/react-native-skia/upstream/packages/skia/cpp/api/recorder/ImageFilters.h
+  s_1cab88e025d463::t_198dccd4d4122c 1-326
+vendor/react-native-skia/upstream/packages/skia/cpp/api/recorder/ImageFit.h
+  s_1cab88e025d463::t_b089aac3db2cb7 1-108
+vendor/react-native-skia/upstream/packages/skia/cpp/api/recorder/JsiRecorder.h
+  s_1cab88e025d463::t_b7c61ce531a0dc 1-396
+vendor/react-native-skia/upstream/packages/skia/cpp/api/recorder/Paint.h
+  s_1cab88e025d463::t_2205f64bb69208 1-206
+vendor/react-native-skia/upstream/packages/skia/cpp/api/recorder/PathEffects.h
+  s_1cab88e025d463::t_564d7c09b14244 1-195
+vendor/react-native-skia/upstream/packages/skia/cpp/api/recorder/RNRecorder.h
+  s_1cab88e025d463::t_904778d901d426 1-708
+vendor/react-native-skia/upstream/packages/skia/cpp/api/recorder/Shaders.h
+  s_1cab88e025d463::t_fdc27024429c82 1-492
+vendor/react-native-skia/upstream/packages/skia/cpp/api/third_party/CSSColorParser.cpp
+  s_1cab88e025d463::t_a17854807f4f64 1-181
+vendor/react-native-skia/upstream/packages/skia/cpp/api/third_party/CSSColorParser.h
+  s_1cab88e025d463::t_9a774e2a3356e7 1-210
+vendor/react-native-skia/upstream/packages/skia/cpp/api/third_party/SkottieUtils.cpp
+  s_1cab88e025d463::t_66e8e7636f2b57 1-333
+vendor/react-native-skia/upstream/packages/skia/cpp/api/third_party/SkottieUtils.h
+  s_1cab88e025d463::t_c7ab25906240f1 1-173
+vendor/react-native-skia/upstream/packages/skia/cpp/api/third_party/base64.cpp
+  s_1cab88e025d463::t_6692756f0231c6 1-153
+vendor/react-native-skia/upstream/packages/skia/cpp/api/third_party/base64.h
+  s_1cab88e025d463::t_f885f7b0fdac65 1-50
+vendor/react-native-skia/upstream/packages/skia/cpp/jsi/BoxedNativeObject.h
+  s_1cab88e025d463::t_49d9c80907a880 1-146
+vendor/react-native-skia/upstream/packages/skia/cpp/jsi/EnumMapper.h
+  s_1cab88e025d463::t_ff0238e5255809 1-63
+vendor/react-native-skia/upstream/packages/skia/cpp/jsi/JSICache.cpp
+  s_1cab88e025d463::t_66c96ce480a66d 1-99
+vendor/react-native-skia/upstream/packages/skia/cpp/jsi/JSICache.h
+  s_1cab88e025d463::t_186924c76a8af4 1-90
+vendor/react-native-skia/upstream/packages/skia/cpp/jsi/JSIConverter.h
+  s_1cab88e025d463::t_93cfa6e2dcde18 1-498
+vendor/react-native-skia/upstream/packages/skia/cpp/jsi/JsiPromises.cpp
+  s_1cab88e025d463::t_6a96cd817941be 1-39
+vendor/react-native-skia/upstream/packages/skia/cpp/jsi/JsiPromises.h
+  s_1cab88e025d463::t_8f102dd1b90fb3 1-50
+vendor/react-native-skia/upstream/packages/skia/cpp/jsi/NativeObject.h
+  s_1cab88e025d463::t_8d0a666ed5c414 1-570
+vendor/react-native-skia/upstream/packages/skia/cpp/jsi/Promise.cpp
+  s_1cab88e025d463::t_dbf3c066631235 1-48
+vendor/react-native-skia/upstream/packages/skia/cpp/jsi/Promise.h
+  s_1cab88e025d463::t_9897045a1c583b 1-37
+vendor/react-native-skia/upstream/packages/skia/cpp/rnskia/RNSkPlatformContext.h
+  s_1cab88e025d463::t_398b47c25f19d7 1-204
+vendor/react-native-skia/upstream/packages/skia/cpp/rnskia/RNSkVideo.h
+  s_1cab88e025d463::t_f3950e63649409 1-31
+vendor/react-native-skia/upstream/packages/skia/cpp/rnskia/RNWindowContext.h
+  s_1cab88e025d463::t_c36443442441d3 1-25
+vendor/react-native-skia/upstream/packages/skia/cpp/utils/RNSkLog.h
+  s_1cab88e025d463::t_3c81311094130c 1-82
+vendor/react-native-skia/upstream/packages/skia/cpp/utils/RNSkTypedArray.h
+  s_1cab88e025d463::t_a85d0e92f12c33 1-41
+vendor/react-native-skia/upstream/packages/skia/package.json
+  s_1cab88e025d463::t_cd9f8fa388fafb 1-192
+vendor/react-native-skia/upstream/packages/skia/src/dom/types/ColorFilters.ts
+  s_1cab88e025d463::t_cf076c3bfb1c83 1-16
+vendor/react-native-skia/upstream/packages/skia/src/dom/types/Common.ts
+  s_1cab88e025d463::t_a273b017873b18 1-94
+vendor/react-native-skia/upstream/packages/skia/src/dom/types/Drawings.ts
+  s_1cab88e025d463::t_e749434f466f47 1-178
+vendor/react-native-skia/upstream/packages/skia/src/dom/types/ImageFilters.ts
+  s_1cab88e025d463::t_2864e172a13885 1-54
+vendor/react-native-skia/upstream/packages/skia/src/dom/types/MaskFilters.ts
+  s_1cab88e025d463::t_06c8c57065ca1b 1-9
+vendor/react-native-skia/upstream/packages/skia/src/dom/types/Node.ts
+  s_1cab88e025d463::t_7674bedb71ed29 1-23
+vendor/react-native-skia/upstream/packages/skia/src/dom/types/NodeType.ts
+  s_1cab88e025d463::t_dc1d8aff91c91f 1-78
+vendor/react-native-skia/upstream/packages/skia/src/dom/types/Paragraph.ts
+  s_1cab88e025d463::t_4cc54f09cf13bd 1-10
+vendor/react-native-skia/upstream/packages/skia/src/dom/types/PathEffects.ts
+  s_1cab88e025d463::t_f860550e44b55b 1-35
+vendor/react-native-skia/upstream/packages/skia/src/dom/types/Shaders.ts
+  s_1cab88e025d463::t_6eb949129810fd 1-84
+vendor/react-native-skia/upstream/packages/skia/src/dom/types/SkDOM.ts
+  s_1cab88e025d463::t_f1b0e995e215bc 1-184
+vendor/react-native-skia/upstream/packages/skia/src/dom/types/index.ts
+  s_1cab88e025d463::t_0bd235209b0d89 1-11
+vendor/react-native-skia/upstream/packages/skia/src/renderer/processors/Animations/Animations.ts
+  s_1cab88e025d463::t_e0d3520f8d0853 1-56
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/AnimatedImage/AnimatedImage.ts
+  s_1cab88e025d463::t_8e3ce26844cabb 1-35
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/AnimatedImage/AnimatedImageFactory.ts
+  s_1cab88e025d463::t_a5b9176087408a 1-15
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/AnimatedImage/index.ts
+  s_1cab88e025d463::t_1220d1d3bdea1b 1-2
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Canvas.ts
+  s_1cab88e025d463::t_a6ca76b27852b4 1-544
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Color.ts
+  s_1cab88e025d463::t_2c8b0f038c5777 1-4
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/ColorFilter/ColorFilter.ts
+  s_1cab88e025d463::t_248b9fff68148e 1-7
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/ColorFilter/ColorFilterFactory.ts
+  s_1cab88e025d463::t_9bb65346311ef6 1-52
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/ColorFilter/index.ts
+  s_1cab88e025d463::t_2db40734d32f67 1-2
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/ContourMeasure.tsx
+  s_1cab88e025d463::t_6b27ea13b74f6b 1-47
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Data/Data.ts
+  s_1cab88e025d463::t_fc1613a5d65efc 1-31
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Data/DataFactory.ts
+  s_1cab88e025d463::t_aa84c85ac6cab5 1-19
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Data/index.ts
+  s_1cab88e025d463::t_2b89b5a71fb9f1 1-2
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Font/Font.ts
+  s_1cab88e025d463::t_805360aea3f1de 1-229
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Font/FontMgr.ts
+  s_1cab88e025d463::t_0e4435c3e1c5f0 1-10
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Font/FontMgrFactory.ts
+  s_1cab88e025d463::t_0d235884a30d93 1-5
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Font/index.ts
+  s_1cab88e025d463::t_c0cf8af9597b45 1-3
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Image/ColorType.ts
+  s_1cab88e025d463::t_35055b36e315b7 1-21
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Image/Image.ts
+  s_1cab88e025d463::t_2f39db609f4d27 1-159
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Image/ImageFactory.ts
+  s_1cab88e025d463::t_0a45a38b1750fc 1-128
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Image/index.ts
+  s_1cab88e025d463::t_a414f4028393fd 1-3
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/ImageFilter/ImageFilter.ts
+  s_1cab88e025d463::t_c6604fd3cf3a94 1-31
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/ImageFilter/ImageFilterFactory.ts
+  s_1cab88e025d463::t_004af1a2f51cc9 1-562
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/ImageFilter/index.ts
+  s_1cab88e025d463::t_4d294f9992629c 1-2
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/JsiInstance.ts
+  s_1cab88e025d463::t_ebd6dcbe0f03ac 1-6
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/MaskFilter.ts
+  s_1cab88e025d463::t_ed5dc90acf64b8 1-27
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Matrix.ts
+  s_1cab88e025d463::t_97ca0a193a2eae 1-41
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Matrix4.ts
+  s_1cab88e025d463::t_67eab34b44720e 1-599
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/NativeBuffer/NativeBufferFactory.ts
+  s_1cab88e025d463::t_39f04f1e617f35 1-55
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/NativeBuffer/index.ts
+  s_1cab88e025d463::t_9f7e93e718bf3a 1
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Paint/BlendMode.ts
+  s_1cab88e025d463::t_16d4f98832a3b0 1-65
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Paint/Paint.ts
+  s_1cab88e025d463::t_14435df49c1d59 1-172
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Paint/index.ts
+  s_1cab88e025d463::t_209a4892a49a8a 1-2
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Paragraph/Paragraph.ts
+  s_1cab88e025d463::t_6879dfb70243db 1-205
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Paragraph/ParagraphBuilder.ts
+  s_1cab88e025d463::t_22322e299827d5 1-98
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Paragraph/ParagraphStyle.ts
+  s_1cab88e025d463::t_eda012999dc84f 1-49
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Paragraph/TextStyle.ts
+  s_1cab88e025d463::t_faf5585cc570d8 1-70
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Paragraph/TypefaceFontProvider.ts
+  s_1cab88e025d463::t_2aeaeb8cde7ad4 1-11
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Paragraph/TypefaceFontProviderFactory.ts
+  s_1cab88e025d463::t_1ea854bf17d2b4 1-5
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Paragraph/index.ts
+  s_1cab88e025d463::t_b77e9bbb3dacd0 1-6
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Path/Path.ts
+  s_1cab88e025d463::t_ac3b3bf0458358 1-580
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Path/PathBuilder.ts
+  s_1cab88e025d463::t_a2d5cce9c593dc 1-303
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Path/PathBuilderFactory.ts
+  s_1cab88e025d463::t_8b5de787e89142 1-15
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Path/PathFactory.ts
+  s_1cab88e025d463::t_8e4791ff36d02c 1-141
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Path/index.ts
+  s_1cab88e025d463::t_dc27b40d762d15 1-4
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/PathEffect.ts
+  s_1cab88e025d463::t_6cc4e380998189 1-97
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Picture/Picture.ts
+  s_1cab88e025d463::t_15e05df10d0573 1-35
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Picture/PictureFactory.ts
+  s_1cab88e025d463::t_e2ddba189a5960 1-9
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Picture/PictureRecorder.ts
+  s_1cab88e025d463::t_0f86b05c4c6e2d 1-19
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Picture/index.ts
+  s_1cab88e025d463::t_8a475a4cfebb33 1-3
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Point.ts
+  s_1cab88e025d463::t_9a0268a7b76bff 1-12
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/RRect.ts
+  s_1cab88e025d463::t_4e58928737bac4 1-29
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/RSXform.ts
+  s_1cab88e025d463::t_03c355564d28c1 1-9
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Recorder.ts
+  s_1cab88e025d463::t_66ff3a23cb8c96 1-99
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Rect.ts
+  s_1cab88e025d463::t_bb4ad64550c78a 1-26
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/RuntimeEffect/RuntimeEffect.ts
+  s_1cab88e025d463::t_379f7e2430f7a9 1-65
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/RuntimeEffect/RuntimeEffectFactory.ts
+  s_1cab88e025d463::t_80dc89e4d0adfd 1-12
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/RuntimeEffect/index.ts
+  s_1cab88e025d463::t_9f1698c8cb5c7f 1-2
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/SVG/SVG.ts
+  s_1cab88e025d463::t_3572e78a4c7d14 1-6
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/SVG/SVGFactory.ts
+  s_1cab88e025d463::t_95fc0a06af60d5 1-17
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/SVG/index.ts
+  s_1cab88e025d463::t_007448fc8fd053 1-2
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Shader/Shader.ts
+  s_1cab88e025d463::t_de6262c2b1ce5d 1-67
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Shader/ShaderFactory.ts
+  s_1cab88e025d463::t_792cf606cc7c06 1-169
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Shader/index.ts
+  s_1cab88e025d463::t_ef5a697777faeb 1-2
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Size.ts
+  s_1cab88e025d463::t_7fc8f64e217067 1-4
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Skia.ts
+  s_1cab88e025d463::t_2caa3f432a902a 1-113
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Skottie.ts
+  s_1cab88e025d463::t_e24200701e9b14 1-266
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Surface/Surface.ts
+  s_1cab88e025d463::t_93c0d96d90cf99 1-58
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Surface/SurfaceFactory.ts
+  s_1cab88e025d463::t_e08890591a0c24 1-35
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Surface/index.ts
+  s_1cab88e025d463::t_f5d640c7566608 1-2
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/TextBlob.ts
+  s_1cab88e025d463::t_d3f8fd6ace51dd 1-52
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Typeface/Typeface.ts
+  s_1cab88e025d463::t_1b86904cb27be6 1-12
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Typeface/TypefaceFactory.ts
+  s_1cab88e025d463::t_0de57c3264cdc3 1-7
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Typeface/index.ts
+  s_1cab88e025d463::t_61fdda7ccea470 1-2
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Vertices/Vertices.tsx
+  s_1cab88e025d463::t_32f9f05b225f57 1-20
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Vertices/index.ts
+  s_1cab88e025d463::t_c61a8f24773ae0 1
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Video/Video.ts
+  s_1cab88e025d463::t_34ad1931c2277e 1-19
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/Video/index.ts
+  s_1cab88e025d463::t_070d4061411127 1
+vendor/react-native-skia/upstream/packages/skia/src/skia/types/index.ts
+  s_1cab88e025d463::t_9696aed7d5d06f 1-35
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/CanvasKitWebGLBufferImpl.ts
+  s_1cab88e025d463::t_737956868873c2 1-25
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/Host.ts
+  s_1cab88e025d463::t_018070b6153e4c 1-95
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkAnimatedImage.ts
+  s_1cab88e025d463::t_6342e9bf2b5182 1-35
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkAnimatedImageFactory.ts
+  s_1cab88e025d463::t_d9e6ccf4133e60 1-27
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkCanvas.ts
+  s_1cab88e025d463::t_2ca91e4e9d632d 1-471
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkColor.ts
+  s_1cab88e025d463::t_5ab29ec6ffb783 1-340
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkColorFilter.ts
+  s_1cab88e025d463::t_86adb8f15c33f4 1-14
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkColorFilterFactory.ts
+  s_1cab88e025d463::t_5d4058c192f2ee 1-80
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkContourMeasure.ts
+  s_1cab88e025d463::t_45c5f63de448c8 1-39
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkContourMeasureIter.ts
+  s_1cab88e025d463::t_59ff97eded611b 1-23
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkData.ts
+  s_1cab88e025d463::t_9ee838757d76c8 1-13
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkDataFactory.ts
+  s_1cab88e025d463::t_17b08fe7ad3e59 1-34
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkFont.ts
+  s_1cab88e025d463::t_cfcc37a7f2ee69 1-181
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkFontMgr.ts
+  s_1cab88e025d463::t_604828173741fb 1-27
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkFontMgrFactory.ts
+  s_1cab88e025d463::t_283723396090dc 1-20
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkImage.ts
+  s_1cab88e025d463::t_557a43fea8effd 1-181
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkImageFactory.ts
+  s_1cab88e025d463::t_621cff0289ece7 1-112
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkImageFilter.ts
+  s_1cab88e025d463::t_50805454a4e357 1-14
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkImageFilterFactory.ts
+  s_1cab88e025d463::t_7308d000b67c91 1-441
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkMaskFilter.ts
+  s_1cab88e025d463::t_014c08c2e00608 1-14
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkMaskFilterFactory.ts
+  s_1cab88e025d463::t_45d22817fb6e3a 1-24
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkMatrix.ts
+  s_1cab88e025d463::t_f8d92ca538d67a 1-87
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkNativeBufferFactory.ts
+  s_1cab88e025d463::t_fefc8b765425a9 1-51
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkPaint.ts
+  s_1cab88e025d463::t_28bc11a5eeed93 1-202
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkParagraph.ts
+  s_1cab88e025d463::t_1bb53852d7f205 1-87
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkParagraphBuilder.ts
+  s_1cab88e025d463::t_16d99082221954 1-95
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkParagraphBuilderFactory.ts
+  s_1cab88e025d463::t_73e3e4ea178cb3 1-48
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkParagraphStyle.ts
+  s_1cab88e025d463::t_f9a8700c7bef67 1-81
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkPath.ts
+  s_1cab88e025d463::t_f9d35c1f5c05c6 1-702
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkPathBuilder.ts
+  s_1cab88e025d463::t_59ebd6468527e0 1-293
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkPathBuilderFactory.ts
+  s_1cab88e025d463::t_e8928e925a662c 1-32
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkPathEffect.ts
+  s_1cab88e025d463::t_3b408583c8de43 1-14
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkPathEffectFactory.ts
+  s_1cab88e025d463::t_10099c6a26737c 1-94
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkPathFactory.ts
+  s_1cab88e025d463::t_2e34f564e3ac1d 1-272
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkPicture.ts
+  s_1cab88e025d463::t_f7dcdaeb7e4d83 1-47
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkPictureFactory.ts
+  s_1cab88e025d463::t_3f2ea07517ecb6 1-20
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkPictureRecorder.ts
+  s_1cab88e025d463::t_8251811faa8b81 1-36
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkPoint.ts
+  s_1cab88e025d463::t_480fefe690d0b7 1-29
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkRRect.ts
+  s_1cab88e025d463::t_93d92778eed655 1-77
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkRSXform.ts
+  s_1cab88e025d463::t_827353ec12ab1d 1-46
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkRect.ts
+  s_1cab88e025d463::t_7b704ca8b93cbb 1-44
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkRuntimeEffect.ts
+  s_1cab88e025d463::t_73aaef81d4089a 1-70
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkRuntimeEffectFactory.ts
+  s_1cab88e025d463::t_9c1369b23100f1 1-23
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkSVG.ts
+  s_1cab88e025d463::t_e05dc43400477c 1-27
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkSVGFactory.ts
+  s_1cab88e025d463::t_4e79df61a0039e 1-61
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkShader.ts
+  s_1cab88e025d463::t_d54b4c7ff1e4d6 1-14
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkShaderFactory.ts
+  s_1cab88e025d463::t_0cb2595144187f 1-190
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkSurface.ts
+  s_1cab88e025d463::t_dc1cd81b896611 1-55
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkSurfaceFactory.ts
+  s_1cab88e025d463::t_109c77cdcc7902 1-41
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkTextBlob.ts
+  s_1cab88e025d463::t_4359639c8176f8 1-14
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkTextBlobFactory.ts
+  s_1cab88e025d463::t_c3802c39a76ae6 1-55
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkTextStyle.ts
+  s_1cab88e025d463::t_22095c0eb688ac 1-58
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkTypeface.ts
+  s_1cab88e025d463::t_87db4a27931a78 1-32
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkTypefaceFactory.tsx
+  s_1cab88e025d463::t_ea2e75d8191c62 1-22
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkTypefaceFontProvider.ts
+  s_1cab88e025d463::t_dc0dce02855a40 1-73
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkTypefaceFontProviderFactory.ts
+  s_1cab88e025d463::t_4578c1beba4d47 1-18
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkVertices.ts
+  s_1cab88e025d463::t_cc302fc09701c3 1-23
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkVerticesFactory.ts
+  s_1cab88e025d463::t_0861dcc376313e 1-41
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkia.ts
+  s_1cab88e025d463::t_908b813c9ffbe4 1-145
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkottieAnimation.ts
+  s_1cab88e025d463::t_7cc16748eb89f5 1-256
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiSkottieFactory.ts
+  s_1cab88e025d463::t_1aaa74dcecb808 1-25
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/JsiVideo.ts
+  s_1cab88e025d463::t_d2881e639dace5 1-113
+vendor/react-native-skia/upstream/packages/skia/src/skia/web/index.ts
+  s_1cab88e025d463::t_9cf2fad41d93f9 1
+vendor/skia/LICENSE
+  s_1cab88e025d463::t_272a12d285c9c9 1-29
+vendor/skia/manifest.json
+  s_1cab88e025d463::t_f081fafdf83e87 1-128
+vendor/skia/native.gn
+  s_1cab88e025d463::t_9a0667b733adc9 1-39
+vendor/node-api-jsi/SOURCE.md
+  s_59dec8f091a133::t_313d352ebfcccd 1-53
+vendor/react-native-skia/SOURCE.md
+  s_59dec8f091a133::t_54a6429558bc72 1-79
+vendor/react-native-skia/build.mjs
+  s_1cab88e025d463::t_dcb3968f3e64eb 1-216
+vendor/react-native-skia/entry.mjs
+  s_1cab88e025d463::t_ee6215c423f1cc 1-2
+vendor/skia/SOURCE.md
+  s_59dec8f091a133::t_19bfc8d62acd0e 1-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6a3a8e8c3e70c22657a7109110628505e27634b2",
+  "prompts": {},
+  "sessions": {
+    "s_1cab88e025d463": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0e07f-8c1c-7c12-908a-ac69f8a9e477",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_59dec8f091a133": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0e07f-982f-7b61-acf1-89dba038b845",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

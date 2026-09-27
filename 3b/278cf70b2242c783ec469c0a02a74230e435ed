@@ -1,0 +1,99 @@
+shell/taskbar/show-desktop.ts
+  s_59dec8f091a133::t_1d384a85957219 1,3
+scripts/native/native-desktop-catalog-child.ts
+  s_339a566130bf23::t_91605edcfba899 1424
+  s_339a566130bf23::t_6cdcfdadd06dd6 29,323,798,897,924,941,1432,1444
+  s_339a566130bf23::t_fb5581948c993a 343,750-752
+  s_339a566130bf23::t_0d4609bd0e1077 753
+sdk/system/apps.ts
+  s_59dec8f091a133::t_467cb3a5865572 6-8,12-19
+shell/desktop-session-tray.test.ts
+  s_339a566130bf23::t_fdec41ad863d01 14-15,29
+  s_59dec8f091a133::t_7590b9c26a67e1 20-21,38-39,44-46,93
+  s_59dec8f091a133::t_aa182fcf5aff0e 1-6,12-13,16-19,22-28,30-37,40-43,47-53,55-92,94-95,100-102
+  s_59dec8f091a133::t_d73ede2bcc5885 54
+  s_59dec8f091a133::t_642c1ce3854f6f 7-11,96-99
+shell/taskbar/tray.test.ts
+  s_59dec8f091a133::t_b9ad1451af0056 6-9,17-25,39,78,83,95,100,119,122-149
+  s_59dec8f091a133::t_eacba20766d8e7 150
+shell/taskbar/clock.ts
+  s_59dec8f091a133::t_1d384a85957219 7-9,17
+shell/taskbar/quick-launch.ts
+  s_59dec8f091a133::t_086a1a652b782f 10-13,36-38,45-50
+  s_59dec8f091a133::t_1d384a85957219 15,30-35,39-44
+sdk/system/awareness/internal/game-activity.ts
+  s_59dec8f091a133::t_467cb3a5865572 1-5,14-16,33,35-36,45,54,60
+  s_59dec8f091a133::t_642c1ce3854f6f 6-13,17-32,34,37-44,46-53,55-59
+shell/taskbar/index.ts
+  s_59dec8f091a133::t_933d4ddc8b8218 10,53,58
+  s_59dec8f091a133::t_086a1a652b782f 6,8-9,11-12,16-18,20-50,52,54-57,59-61
+shell/bootstrap-ui.ts
+  s_59dec8f091a133::t_467cb3a5865572 128,160
+  s_59dec8f091a133::t_086a1a652b782f 156,158,172-174
+blog/2026-09-26-brush-outside-the-browser.md
+  s_339a566130bf23::t_3dffd5224e2c8f 170,184-201
+shell/main.ts
+  s_59dec8f091a133::t_086a1a652b782f 19,30,120-121,178
+shell/taskbar/task-buttons.ts
+  s_59dec8f091a133::t_1d384a85957219 24-25
+  s_59dec8f091a133::t_086a1a652b782f 26-52
+shell/taskbar/tray-instance.ts
+  s_59dec8f091a133::t_086a1a652b782f 41-71,73,75-101,103-179,181,184-195,197-199,201,205-219,221-222,224,227-255,257-314,316-319,322-325,327,329
+  s_59dec8f091a133::t_1d384a85957219 1-40,72,74,102,180,182-183,196,200,202-204,220,223,225-226,256,315,320-321,326,328,330
+sdk/system/awareness/internal/game-activity.test.ts
+  s_59dec8f091a133::t_e1ace9b1761a4f 52-55
+  s_59dec8f091a133::t_933d4ddc8b8218 49
+  s_59dec8f091a133::t_642c1ce3854f6f 2,10-19,29-34,36-38,42-45,60-61,70
+  s_59dec8f091a133::t_8debc3b55cf23b 1,3-9,20-28,35,39-41,46-48,50-51,56-59,62-69,71-73
+sdk/system/apps-binding.test.ts
+  s_59dec8f091a133::t_642c1ce3854f6f 7-11,43-46
+  s_59dec8f091a133::t_8debc3b55cf23b 1-6,12-42,47-49
+sdk/system/awareness/internal/activity.ts
+  s_59dec8f091a133::t_467cb3a5865572 2,8
+shell/taskbar/tray.ts
+  s_59dec8f091a133::t_1d384a85957219 1,5
+  s_59dec8f091a133::t_086a1a652b782f 6-10
+shell/desktop-session.ts
+  s_59dec8f091a133::t_467cb3a5865572 31,277,285,380-381,392
+  s_59dec8f091a133::t_933d4ddc8b8218 379,402
+  s_59dec8f091a133::t_086a1a652b782f 17-27,30,32-76,83,85,121,129-135,174,179-186,246,272,288,304-307,321,353,367,376
+  s_59dec8f091a133::t_642c1ce3854f6f 382-391
+shell/desktop-ui-disposal.test.ts
+  s_59dec8f091a133::t_b9ad1451af0056 6,59
+  s_59dec8f091a133::t_642c1ce3854f6f 15-21,49-57
+shell/desktop-ui-disposal.ts
+  s_59dec8f091a133::t_467cb3a5865572 3,23
+  s_59dec8f091a133::t_086a1a652b782f 2,21
+shell/taskbar/start-menu.ts
+  s_59dec8f091a133::t_1d384a85957219 24
+  s_59dec8f091a133::t_933d4ddc8b8218 22,54-59,63
+  s_59dec8f091a133::t_642c1ce3854f6f 60-62,64-66
+  s_59dec8f091a133::t_086a1a652b782f 50-53
+scripts/native/native-desktop-catalog-child.test.ts
+  s_339a566130bf23::t_dd34f42267edd1 20,185-186,188,356,362,372,954
+  s_339a566130bf23::t_3644e61d56ef11 187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3b278cf70b2242c783ec469c0a02a74230e435ed",
+  "prompts": {},
+  "sessions": {
+    "s_339a566130bf23": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a09db6-31c9-7e40-8227-c2bc951dade6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_59dec8f091a133": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0e07f-982f-7b61-acf1-89dba038b845",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

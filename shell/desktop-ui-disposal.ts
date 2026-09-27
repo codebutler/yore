@@ -1,4 +1,6 @@
 export interface DesktopUiOwners {
+  readonly disposeShell?: () => void | Promise<void>;
+  readonly unbindApplications?: () => void | Promise<void>;
   readonly disposeApplications: () => void | Promise<void>;
   readonly disposeWindowMounts: () => void | Promise<void>;
   readonly disposeWindowSystem: () => void | Promise<void>;
@@ -16,7 +18,9 @@ export function createDesktopUiDisposer(owners: DesktopUiOwners): () => Promise<
     disposal = Promise.resolve().then(async () => {
       const failures: unknown[] = [];
       for (const teardown of [
+        owners.disposeShell ?? (() => {}),
         owners.disposeApplications,
+        owners.unbindApplications ?? (() => {}),
         owners.disposeWindowMounts,
         owners.disposeWindowSystem,
         owners.uninstallEnvironment,

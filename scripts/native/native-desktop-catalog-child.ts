@@ -26,6 +26,7 @@ import {
   type NativeInputBatch,
 } from "../../sdk/platform/native/native-desktop-value-adapter.ts";
 import { APP_TABLE as APPS } from "../../shell/app-table.ts";
+import { bindAppRuntime } from "../../sdk/system/apps.ts";
 import type { AppRuntimeScheduling } from "../../sdk/system/apps/internal/app-runtime.ts";
 import { createDesktopAppRuntime } from "../../sdk/system/apps/internal/desktop-runtime-composition.ts";
 import { installSemanticDocumentPolicy } from "../../sdk/system/documents/model.ts";
@@ -319,6 +320,7 @@ export class NativeDesktopCatalogChild {
   #windows: DesktopWindowSystem | null = null;
   #mounts: SemanticWindowMounts | null = null;
   #runtime: DesktopRuntime | null = null;
+  #releaseRuntimeBinding: Dispose | null = null;
   #shell: ReturnType<typeof createDesktopSession> | null = null;
   #runtimeScheduler: RuntimeScheduler | null = null;
   #router: DesktopInputRouter | null = null;
@@ -338,6 +340,7 @@ export class NativeDesktopCatalogChild {
   #textTransferred = false;
   #servicesTransferred = false;
   #fixtureInstancesOpened = 0;
+  #shellBootstrapFinished = false;
   #capturedCheckpoint: PendingCatalogCheckpoint | null = null;
   #pendingCheckpoint: PendingCatalogCheckpoint | null = null;
   readonly #confirmedCheckpointStages = new Set<1 | 2 | 4>();
@@ -744,6 +747,10 @@ export class NativeDesktopCatalogChild {
       this.#pendingRejections.add(offer.generation);
       return;
     }
+    if (!this.#shellBootstrapFinished) {
+      this.#shellBootstrapFinished = true;
+      this.#shell?.finishBootstrap();
+    }
     this.#blockedOffer = offered;
     await this.#retryBlockedOffer();
     this.#assertLifetime(lifetime);
@@ -788,6 +795,7 @@ export class NativeDesktopCatalogChild {
     let windows: DesktopWindowSystem | null = null;
     let mounts: SemanticWindowMounts | null = null;
     let runtime: DesktopRuntime | null = null;
+    let releaseRuntimeBinding: Dispose | null = null;
     let router: DesktopInputRouter | null = null;
     let adapter: NativeDesktopValueAdapter | null = null;
     let shell: ReturnType<typeof createDesktopSession> | null = null;
@@ -886,6 +894,7 @@ export class NativeDesktopCatalogChild {
           throw new Error("Native desktop catalog composition has no development host");
         },
       });
+      releaseRuntimeBinding = bindAppRuntime(runtime);
       if (this.#options.shell)
         shell = createDesktopSession({
           environment: host.environment,
@@ -912,6 +921,7 @@ export class NativeDesktopCatalogChild {
       this.#windows = windows;
       this.#mounts = mounts;
       this.#runtime = runtime;
+      this.#releaseRuntimeBinding = releaseRuntimeBinding;
       this.#shell = shell;
       this.#router = router;
       this.#adapter = adapter;
@@ -928,6 +938,7 @@ export class NativeDesktopCatalogChild {
       await attempt(shell ? () => shell!.dispose() : null);
       await attempt(adapter ? () => adapter!.dispose() : null);
       await attempt(runtime ? () => runtime!.dispose() : null);
+      await attempt(releaseRuntimeBinding);
       await attempt(mounts ? () => mounts!.dispose() : null);
       await attempt(router ? () => router!.dispose() : null);
       await attempt(windows ? () => windows!.dispose() : null);
@@ -1410,6 +1421,7 @@ export class NativeDesktopCatalogChild {
     this.#shell = null;
     const adapter = this.#adapter;
     const runtime = this.#runtime;
+    const releaseRuntimeBinding = this.#releaseRuntimeBinding;
     const mounts = this.#mounts;
     const router = this.#router;
     const windows = this.#windows;
@@ -1417,6 +1429,7 @@ export class NativeDesktopCatalogChild {
     const host = this.#host;
     this.#adapter = null;
     this.#runtime = null;
+    this.#releaseRuntimeBinding = null;
     this.#mounts = null;
     this.#router = null;
     this.#windows = null;
@@ -1428,6 +1441,7 @@ export class NativeDesktopCatalogChild {
     await attempt(shell ? () => shell.dispose() : null);
     await attempt(adapter ? () => adapter.dispose() : null);
     await attempt(runtime ? () => runtime.dispose() : null);
+    await attempt(releaseRuntimeBinding);
     await attempt(mounts ? () => mounts.dispose() : null);
     await attempt(router ? () => router.dispose() : null);
     await attempt(windows ? () => windows.dispose() : null);

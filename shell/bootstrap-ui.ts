@@ -125,7 +125,7 @@ export const browserAppRuntime = createDesktopAppRuntime({
     };
   },
 });
-bindAppRuntime(browserAppRuntime);
+const unbindAppRuntime = bindAppRuntime(browserAppRuntime);
 bindWindowMounts(windowMounts);
 setWindowPresenter({
   present(win, { owner, title, bodySize }) {
@@ -153,8 +153,11 @@ setWindowPresenter({
 registerAppProvider(() =>
   import("../sdk/wren/droplets.ts").then(({ restoreDroplets }) => restoreDroplets()),
 );
+let disposeShell = () => {};
 const disposeDesktopUi = createDesktopUiDisposer({
+  disposeShell: () => disposeShell(),
   disposeApplications: browserAppRuntime.dispose,
+  unbindApplications: unbindAppRuntime,
   disposeWindowMounts: windowMounts.dispose,
   disposeWindowSystem: disposeBrowserDesktopWindows,
   uninstallEnvironment: uninstall,
@@ -166,4 +169,7 @@ export const desktopUi = {
   windows: desktopWindows,
   windowMounts,
   dispose: disposeDesktopUi,
+  ownShell(dispose: () => void) {
+    disposeShell = dispose;
+  },
 };

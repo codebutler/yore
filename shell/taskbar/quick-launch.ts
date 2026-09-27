@@ -7,9 +7,12 @@ import { glyphForEntry, glyphForApp } from "../../sdk/system/icons.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
 import { mediaConditionMatches, onMediaConditionChange } from "../../sdk/platform/preferences.ts";
-import { createQuickLaunchInstance } from "./quick-launch-instance.ts";
+import type {
+  createQuickLaunchInstance,
+  QuickLaunchDependencies,
+} from "./quick-launch-instance.ts";
 export type { LauncherRecord } from "./quick-launch-instance.ts";
-const quickLaunch = createQuickLaunchInstance({
+export const quickLaunchDependencies: QuickLaunchDependencies = {
   desktopEnvironment,
   vfs: { list, stat, patch, remove, resolveAlias, mkAlias, watch },
   appsById: APPS,
@@ -24,11 +27,24 @@ const quickLaunch = createQuickLaunchInstance({
   mediaConditionMatches,
   onMediaConditionChange,
   onError: (action, error) => console.error(`[quick-launch] ${action} failed:`, error),
-});
-export const {
-  isPinned,
-  pinToQuickLaunch,
-  unpinFromQuickLaunch,
-  findPinByTarget,
-  createQuickLaunch,
-} = quickLaunch;
+};
+type QuickLaunch = ReturnType<typeof createQuickLaunchInstance>;
+let current: QuickLaunch | null = null;
+export function bindQuickLaunch(instance: QuickLaunch) {
+  if (current) throw new Error("Quick Launch already bound");
+  current = instance;
+  return () => {
+    if (current === instance) current = null;
+  };
+}
+function quickLaunch(): QuickLaunch {
+  if (!current) throw new Error("Desktop session has not started");
+  return current;
+}
+export const isPinned: QuickLaunch["isPinned"] = (...args) => quickLaunch().isPinned(...args);
+export const pinToQuickLaunch: QuickLaunch["pinToQuickLaunch"] = (...args) =>
+  quickLaunch().pinToQuickLaunch(...args);
+export const unpinFromQuickLaunch: QuickLaunch["unpinFromQuickLaunch"] = (...args) =>
+  quickLaunch().unpinFromQuickLaunch(...args);
+export const findPinByTarget: QuickLaunch["findPinByTarget"] = (...args) =>
+  quickLaunch().findPinByTarget(...args);

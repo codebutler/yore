@@ -15,45 +15,38 @@ import {
 import { APPS, appPath } from "../../sdk/system/apps.ts";
 import { glyphForApp } from "../../sdk/system/icons.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
-import {
-  isPinned as isQlPinned,
-  pinToQuickLaunch,
-  unpinFromQuickLaunch,
-  findPinByTarget,
-} from "./quick-launch.ts";
 import { attachPreview } from "./task-preview.ts";
 import { previewCaptureEnabled as canPreview } from "../../sdk/system/windows/internal/window-preview.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
-import { toggleShowDesktop } from "./show-desktop.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
-import { createTaskButtons as createInstance } from "./task-buttons-instance.ts";
-export function createTaskButtons() {
-  return createInstance({
-    desktopEnvironment,
-    appsById: APPS,
-    listSemanticWindows,
-    onWindowsChanged: (callback) => busOn(TOPIC_WINDOWS_CHANGED, callback),
-    isDesktopSwitching,
-    closeWindow,
-    minimizeWindow,
-    restoreWindow,
-    toggleMaximize,
-    appPath,
-    glyphForApp,
-    isMobile,
-    isQlPinned,
-    pinToQuickLaunch,
-    unpinFromQuickLaunch,
-    findPinByTarget,
-    attachPreview,
-    canPreview,
-    isVertical,
-    taskbarEdge,
-    toggleShowDesktop,
-    viewport,
-    onWindowResize,
-    scheduleFrame,
-  });
-}
+import type { TaskButtonsDependencies } from "./task-buttons-instance.ts";
+export const taskButtonsDependencies = {
+  desktopEnvironment,
+  appsById: APPS,
+  listSemanticWindows,
+  onWindowsChanged: (callback) => busOn(TOPIC_WINDOWS_CHANGED, callback),
+  isDesktopSwitching,
+  closeWindow,
+  minimizeWindow,
+  restoreWindow,
+  toggleMaximize,
+  appPath,
+  glyphForApp,
+  isMobile,
+  attachPreview,
+  canPreview,
+  isVertical,
+  taskbarEdge,
+  viewport,
+  onWindowResize,
+  scheduleFrame,
+} satisfies Omit<
+  TaskButtonsDependencies,
+  | "isQlPinned"
+  | "pinToQuickLaunch"
+  | "unpinFromQuickLaunch"
+  | "findPinByTarget"
+  | "toggleShowDesktop"
+>;

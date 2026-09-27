@@ -14,12 +14,65 @@ import type { AppRuntime } from "../sdk/system/apps/internal/app-runtime.ts";
 import type { AppVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import type { DesktopWindowSystem } from "../sdk/system/windows/internal/desktop-window-system.ts";
 import { glyphFromName, resolveEntryGlyph } from "../sdk/system/icons/policy.ts";
-import { createStartMenu } from "./taskbar/start-menu-instance.ts";
-import { createTaskButtons } from "./taskbar/task-buttons-instance.ts";
-import { createTaskbar } from "./taskbar/composition.ts";
-import { createQuickLaunchInstance } from "./taskbar/quick-launch-instance.ts";
-import { createClock } from "./taskbar/clock-instance.ts";
+import { createStartMenu, type StartMenuDependencies } from "./taskbar/start-menu-instance.ts";
+import {
+  createTaskButtons,
+  type TaskButtonsDependencies,
+} from "./taskbar/task-buttons-instance.ts";
+import { createTaskbar, type TaskbarDependencies } from "./taskbar/composition.ts";
+import {
+  createQuickLaunchInstance,
+  type QuickLaunchDependencies,
+} from "./taskbar/quick-launch-instance.ts";
+import { createClock, type ClockDependencies } from "./taskbar/clock-instance.ts";
 import { createShowDesktop } from "./taskbar/show-desktop-instance.ts";
+
+import { createTrayInstance, type TrayDependencies } from "./taskbar/tray-instance.ts";
+import { installGameActivityObserver } from "../sdk/system/awareness/internal/game-activity.ts";
+
+/** Host services only. Component construction and their mutual dependencies
+ * (menu state, pin helpers, Show Desktop) belong to the session. */
+export interface DesktopSessionServices {
+  startMenu?: Partial<
+    Omit<
+      StartMenuDependencies,
+      "isQlPinned" | "findPinByTarget" | "pinToQuickLaunch" | "unpinFromQuickLaunch"
+    >
+  >;
+  quickLaunch?: Partial<QuickLaunchDependencies>;
+  taskButtons?: Partial<
+    Omit<
+      TaskButtonsDependencies,
+      | "isQlPinned"
+      | "findPinByTarget"
+      | "pinToQuickLaunch"
+      | "unpinFromQuickLaunch"
+      | "toggleShowDesktop"
+    >
+  >;
+  clock?: Partial<ClockDependencies>;
+  tray?: Partial<TrayDependencies>;
+  showDesktop?: Parameters<typeof createShowDesktop>[0];
+  taskbar?: Partial<
+    Omit<
+      TaskbarDependencies,
+      | "createQuickLaunch"
+      | "createTaskButtons"
+      | "createTray"
+      | "createClock"
+      | "createShowDesktop"
+      | "closeStartMenu"
+      | "initStartMenu"
+      | "positionQuickLaunchRoot"
+      | "startMenuOpen"
+      | "toggleStartMenu"
+    >
+  >;
+  /** Browser icon/wallpaper startup still owns its existing desktop surface. */
+  desktopSurface?: () => Surface | null;
+  /** Browser window mounts already dispatch these intents. */
+  windowIntentsHandledByHost?: boolean;
+}
 
 /** Own the shared shell components beside this desktop's runtime and services. */
 export function createDesktopSession(options: {
@@ -27,8 +80,9 @@ export function createDesktopSession(options: {
   runtime: AppRuntime;
   windows: DesktopWindowSystem;
   vfs: AppVfs;
+  services?: DesktopSessionServices;
 }) {
-  const { environment, runtime, windows, vfs } = options;
+  const { environment, runtime, windows, vfs, services = {} } = options;
   let disposed = false;
   let launchRevision = 0;
   let errorSurface: Surface | null = null;
@@ -64,6 +118,7 @@ export function createDesktopSession(options: {
     onMediaConditionChange: (_query, callback) =>
       environment.services.geometry.subscribe(() => callback(mediaConditionMatches())),
     onError: showError,
+    ...services.quickLaunch,
   });
   const pins = {
     isQlPinned: quickLaunch.isPinned,
@@ -71,11 +126,13 @@ export function createDesktopSession(options: {
     pinToQuickLaunch: quickLaunch.pinToQuickLaunch,
     unpinFromQuickLaunch: quickLaunch.unpinFromQuickLaunch,
   };
-  const desktop = new Surface({ shadow: false })
-    .controlId("yore-desktop")
-    .absolute()
-    .z(10)
-    .bg(accentColor(0.12));
+  const desktop = services.desktopSurface
+    ? services.desktopSurface()
+    : new Surface({ shadow: false })
+        .controlId("yore-desktop")
+        .absolute()
+        .z(10)
+        .bg(accentColor(0.12));
   let bar: Surface | null = null;
   let startTrigger: Box | null = null;
   const menu = createStartMenu({
@@ -114,10 +171,19 @@ export function createDesktopSession(options: {
     },
     scheduleFrame,
     onStartMenuCloseRequest: () => () => {},
+    ...services.startMenu,
   });
   const showDesktop = createShowDesktop({
     workingArea,
     listSemanticWindows: () => [...windows.windows()],
+    ...services.showDesktop,
+  });
+  const tray = createTrayInstance({
+    desktopEnvironment,
+    isMobile,
+    isVertical,
+    taskbarEdge,
+    ...services.tray,
   });
   function closeError() {
     const previous = errorSurface;
@@ -177,7 +243,7 @@ export function createDesktopSession(options: {
 
   function refresh() {
     if (disposed) return;
-    const live = new Set(windows.windows());
+    const live = new Set(services.windowIntentsHandledByHost ? [] : windows.windows());
     for (const [win, off] of frameListeners) {
       if (live.has(win)) continue;
       off();
@@ -203,11 +269,12 @@ export function createDesktopSession(options: {
   }
   function layout() {
     const { width, height } = environment.services.geometry.read();
-    desktop.left(0).top(0).w(width).h(height);
+    desktop?.left(0).top(0).w(width).h(height);
     menu.closeStartMenu();
     closeError();
   }
   let unsubscribe = () => {};
+  let stopActivity = () => {};
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -215,8 +282,10 @@ export function createDesktopSession(options: {
     for (const cleanup of [
       ...frameListeners.values(),
       unsubscribe,
+      stopActivity,
       menu.dispose,
       quickLaunch.dispose,
+      tray.dispose,
       closeError,
       ...roots.reverse().map((root) => () => root.dispose()),
     ]) {
@@ -232,8 +301,10 @@ export function createDesktopSession(options: {
   }
   try {
     layout();
-    roots.push(desktop);
-    desktop.open(environment);
+    if (desktop) {
+      roots.push(desktop);
+      desktop.open(environment);
+    }
     bar = createTaskbar({
       desktopEnvironment,
       isMobile,
@@ -247,7 +318,7 @@ export function createDesktopSession(options: {
         return menu.initStartMenu(trigger);
       },
       createQuickLaunch: quickLaunch.createQuickLaunch,
-      createTray: null,
+      createTray: tray.createTray,
       createDesktopBuzz: null,
       createTaskButtons: () =>
         createTaskButtons({
@@ -279,6 +350,7 @@ export function createDesktopSession(options: {
           viewport: environment.services.geometry.read,
           onWindowResize: environment.services.geometry.subscribe,
           scheduleFrame,
+          ...services.taskButtons,
         }),
       createClock: () =>
         createClock({
@@ -292,6 +364,7 @@ export function createDesktopSession(options: {
           onMediaConditionChange: (_query, callback) =>
             environment.services.geometry.subscribe(() => callback(mediaConditionMatches())),
           scheduler: environment.services.scheduler,
+          ...services.clock,
         }),
       createShowDesktop: () => showDesktop.button,
       initEdge: () => () => {},
@@ -300,9 +373,23 @@ export function createDesktopSession(options: {
       edgeForPoint: () => "bottom",
       getEdge,
       applyEdge: null,
+      ...services.taskbar,
     });
     roots.push(bar);
-    unsubscribe = environment.services.geometry.subscribe(layout);
+    if (desktop) unsubscribe = environment.services.geometry.subscribe(layout);
+    stopActivity = installGameActivityObserver({
+      appsById: runtime.APPS,
+      listSemanticWindows:
+        services.taskButtons?.listSemanticWindows ?? (() => [...windows.windows()]),
+      onWindowsChanged:
+        services.taskButtons?.onWindowsChanged ??
+        ((callback) => {
+          windowListeners.add(callback);
+          return () => {
+            windowListeners.delete(callback);
+          };
+        }),
+    });
     refresh();
   } catch (error) {
     try {
@@ -312,5 +399,5 @@ export function createDesktopSession(options: {
     }
     throw error;
   }
-  return { refresh, dispose };
+  return { refresh, dispose, menu, quickLaunch, finishBootstrap: tray.finishBootstrap };
 }

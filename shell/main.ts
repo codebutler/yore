@@ -16,7 +16,7 @@ import "./long-press.ts";
 // the keyboard broker (which can stopImmediatePropagation chord keys).
 // Module-load order = listener-registration order on the same node.
 import "./meta-tracker.ts";
-import "./bootstrap-ui.ts";
+import { desktopUi } from "./bootstrap-ui.ts";
 import { installCursorPaths } from "../sdk/platform/cursor-paths.ts";
 import { isApplePlatform } from "../sdk/platform/system-info.ts";
 import { setShortcutPlatform } from "../sdk/gui/shortcuts.ts";
@@ -27,7 +27,7 @@ import "../sdk/system/keyboard.ts";
 import "../sdk/system/appearance/internal/anim-speed.ts";
 import { installDesktopHost } from "../sdk/platform/compositor.ts";
 import { init as initWindows } from "../sdk/system/windows/internal/index.ts";
-import { initTaskbar } from "./taskbar/index.ts";
+import { createBrowserDesktopSession } from "./taskbar/index.ts";
 import { armCyberSounds, installCyberFx, releaseBootOpenCues } from "./cyber-fx/index.ts";
 import { initDesktop } from "./desktop/index.ts";
 import { initDesktopContextMenu } from "./desktop/context-menu.ts";
@@ -51,7 +51,6 @@ import {
 import { initNetwork } from "./tray/yorenet.ts";
 import { init as initVFS } from "../sdk/system/files/internal/boot.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
-import { finishBootstrap as finishTrayBootstrap } from "./taskbar/tray.ts";
 import { installAwareness } from "./awareness.ts";
 import { readLocalStorage } from "../sdk/platform/storage.ts";
 import { canPickHostDirectory } from "../sdk/platform/files.ts";
@@ -118,7 +117,8 @@ async function startSession() {
   // Taskbar must mount before eager apps so Egg can register its tray
   // icon during boot.
   reportBootPhase("taskbar");
-  initTaskbar();
+  const desktopSession = createBrowserDesktopSession();
+  desktopUi.ownShell(desktopSession.dispose);
   installCyberFx();
 
   // Permanent html-in-canvas hosts (desktop + nested window canvases + the
@@ -175,7 +175,7 @@ async function startSession() {
   // icon, drop the bootstrapping flag so subsequent add/remove animates.
   // Doing this before the await above was racing the async launches —
   // late registrations slid in.
-  finishTrayBootstrap();
+  desktopSession.finishBootstrap();
 
   // Auto-set window title from inner card-title text for any grid-highlight
   // element that doesn't already have one. Used by the canvas-grid hover label.

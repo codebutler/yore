@@ -3,6 +3,7 @@ import { createDesktopUiDisposer } from "./desktop-ui-disposal.ts";
 
 test("desktop shutdown publishes one promise before reentrant callbacks and attempts every owner", async () => {
   const calls: string[] = [];
+  const shellFailure = new Error("shell cleanup failed");
   const appFailure = new Error("application cleanup failed");
   const mountFailure = new Error("mount cleanup failed");
   const windowFailure = new Error("window-system cleanup failed");
@@ -11,6 +12,13 @@ test("desktop shutdown publishes one promise before reentrant callbacks and atte
   let dispose!: () => Promise<void>;
   let reentrant: Promise<void> | null = null;
   dispose = createDesktopUiDisposer({
+    disposeShell: () => {
+      calls.push("shell");
+      throw shellFailure;
+    },
+    unbindApplications: () => {
+      calls.push("unbind");
+    },
     disposeApplications: () => {
       calls.push("applications");
       reentrant = dispose();
@@ -38,8 +46,17 @@ test("desktop shutdown publishes one promise before reentrant callbacks and atte
   expect(dispose()).toBe(first);
   await expect(first).rejects.toBeInstanceOf(AggregateError);
   expect(reentrant).toBe(first);
-  expect(calls).toEqual(["applications", "mounts", "windows", "environment", "host"]);
+  expect(calls).toEqual([
+    "shell",
+    "applications",
+    "unbind",
+    "mounts",
+    "windows",
+    "environment",
+    "host",
+  ]);
   expect((await first.catch((error) => error)).errors).toEqual([
+    shellFailure,
     appFailure,
     mountFailure,
     windowFailure,

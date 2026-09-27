@@ -17,6 +17,7 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { AppVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
 import { APP_TABLE as APPS } from "../../shell/app-table.ts";
+import { listRunningProcesses } from "../../sdk/system/apps.ts";
 import {
   NATIVE_DESKTOP_ACCEPTANCE_POINTS,
   inspectNativeDesktopCalcAcceptance,
@@ -181,7 +182,10 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-const unusedAppVfs = Object.freeze({}) as AppVfs;
+const unusedAppVfs = Object.freeze({
+  list: async () => [],
+  watch: () => ({ cancel() {} }),
+}) as unknown as AppVfs;
 
 interface HarnessOptions {
   readonly shell?: boolean;
@@ -349,11 +353,13 @@ describe("native desktop catalog child composition", () => {
     expect(fixture.child.evidence.failed).toBe(false);
     expect(fixture.child.evidence.roots).toBe(2);
     expect(fixture.child.evidence.windows).toBe(0);
+    expect(listRunningProcesses()).toEqual([]);
     fixture.child.enqueue([offer(2n, 2n), inputBatch({ kind: 1, ...geometryValue(2n, 0n) })]);
     await fixture.child.drain();
     expect(fixture.child.evidence.roots).toBe(2);
     await fixture.child.dispose();
     expect(fixture.child.evidence.roots).toBe(0);
+    expect(() => listRunningProcesses()).toThrow("Application runtime has not been composed");
     expect(fixture.child.evidence.currentCanvasKitBytes).toBe(0);
   });
 
@@ -363,6 +369,7 @@ describe("native desktop catalog child composition", () => {
     const fixture = await harness({
       afterOpen: (context) => {
         afterOpenCalls++;
+        expect(listRunningProcesses()).toEqual(fixture.child.evidence.processes);
         for (const [index, window] of context.windows.entries()) {
           let control: WidgetNode | null = null;
           const visit = (node: WidgetNode) => {
@@ -944,6 +951,7 @@ describe("native desktop catalog child composition", () => {
     expect(commitFixture.child.failed).toBe(true);
     expect(commitFixture.child.evidence).toMatchObject({ windows: 0, roots: 0, failed: true });
     await commitFixture.child.dispose();
+    expect(() => listRunningProcesses()).toThrow("Application runtime has not been composed");
     expect(commitFixture.child.evidence).toMatchObject({ windows: 0, roots: 0, failed: true });
     expect(commitFixture.counts().released).toBe(commitFixture.counts().allocated);
 

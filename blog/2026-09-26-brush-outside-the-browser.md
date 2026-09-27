@@ -167,7 +167,7 @@ architecture.
 
 The native target is compiled Skia rendering through Metal directly into SDL3's
 window layer. CanvasKit remains the browser backend. The native binding and
-GPU surface lifetime still require a combined proof. A clean native build of
+GPU surface lifetime need production integration. A clean native build of
 the existing Skia revision, including our text patch, has now drawn directly
 into SDL3's Metal layer. A combined scratch host then ran the maintained Skia
 bindings inside Bun, drew four GPU frames, and presented them without CPU
@@ -181,3 +181,21 @@ reads TypeScript and assets from the checkout and caches compiled native helper
 artifacts by their build inputs. Restarting picks up source edits without
 bundling the catalog or copying its assets. Packaging remains available for
 standalone distribution and its existing regression probes.
+
+The browser now enters the same desktop-session assembly as the native host,
+including the original tray view and existing global tray registry. A real Mail
+producer exercised icon updates, window toggling, process keepalive, and cleanup;
+there is no separate native tray model or migrated set of app producers. Runtime
+binding remains available through awaited app shutdown and is released afterward.
+Browser comparisons showed only the previously accepted font fallback changes.
+Desktop icons, wallpaper, workspaces, and native audio still need their own shared
+host integration.
+
+The native dependency foundation is now reproducible from pinned sources. It
+builds Skia and the maintained bindings into an external cache, retains licenses
+and replayable patches, and supplies the same maintained public API types for
+the browser. Six CPU text raster comparisons matched exactly across the two
+bindings, including variable font weights. Graphics controls still expose small
+gradient differences and a backing-format decision for Brush. Those results are
+recorded separately; neither the dependency build nor CPU parity establishes a
+working production GPU desktop or improved application latency.

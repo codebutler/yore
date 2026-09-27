@@ -13,21 +13,15 @@ import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { getEdge } from "./edge.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
-import {
-  isPinned as isQlPinned,
-  pinToQuickLaunch,
-  unpinFromQuickLaunch,
-  findPinByTarget,
-} from "./quick-launch.ts";
 import { openRunDialog } from "../run-dialog.ts";
 import { mediaConditionMatches, prefersReducedMotion } from "../../sdk/platform/preferences.ts";
 import { cyberFx } from "../../sdk/system/appearance/internal/window-effects.ts";
 import { controlBounds } from "../../sdk/platform/display.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { onStartMenuCloseRequest } from "../../sdk/platform/shell-state.ts";
-import { createStartMenu } from "./start-menu-instance.ts";
+import type { StartMenuDependencies, createStartMenu } from "./start-menu-instance.ts";
 export const TOPIC_START_MENU_OPENED = "yore.startmenu.opened";
-const menu = createStartMenu({
+export const startMenuDependencies = {
   desktopEnvironment,
   appsById: APPS,
   vfsList,
@@ -47,21 +41,26 @@ const menu = createStartMenu({
   getEdge,
   workingArea,
   getIdentity,
-  isQlPinned,
-  pinToQuickLaunch,
-  unpinFromQuickLaunch,
-  findPinByTarget,
   mediaConditionMatches,
   prefersReducedMotion,
   cyberFx,
   controlBounds,
   scheduleFrame,
   onStartMenuCloseRequest,
-});
-export const {
-  startMenuOpen,
-  closeStartMenu,
-  toggleStartMenu,
-  initStartMenu,
-  positionQuickLaunchRoot,
-} = menu;
+} satisfies Omit<
+  StartMenuDependencies,
+  "isQlPinned" | "pinToQuickLaunch" | "unpinFromQuickLaunch" | "findPinByTarget"
+>;
+
+// Existing browser callers address the menu owned by the current session.
+let current: ReturnType<typeof createStartMenu> | null = null;
+export function bindStartMenu(menu: ReturnType<typeof createStartMenu>) {
+  if (current) throw new Error("Start menu already bound");
+  current = menu;
+  return () => {
+    if (current === menu) current = null;
+  };
+}
+export function closeStartMenu() {
+  current?.closeStartMenu();
+}

@@ -4,9 +4,9 @@ import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { isPageHidden, onVisibilityChange } from "../../sdk/platform/lifecycle.ts";
 import { mediaConditionMatches, onMediaConditionChange } from "../../sdk/platform/preferences.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
-import { createClock as createInstance } from "./clock-instance.ts";
-export function createClock() {
-  return createInstance({
+import type { ClockDependencies } from "./clock-instance.ts";
+export function clockDependencies(): ClockDependencies {
+  return {
     toggleAppVisibility,
     isMobile,
     isPageHidden,
@@ -14,5 +14,5 @@ export function createClock() {
     mediaConditionMatches,
     onMediaConditionChange,
     scheduler: desktopEnvironment().services.scheduler,
-  });
+  };
 }

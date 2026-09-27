@@ -3,10 +3,20 @@ import type { AppRuntime } from "./apps/internal/app-runtime.ts";
 import type { AppManifest } from "./apps/internal/app-registry-types.ts";
 let runtime: AppRuntime | null = null;
 export let APPS: Record<string, AppManifest> = Object.create(null);
-export function bindAppRuntime(value: AppRuntime): void {
+/** Bind the one public desktop runtime. Release only after its application
+ * cleanup has finished: tray/window teardown still calls this public service. */
+export function bindAppRuntime(value: AppRuntime): () => void {
   if (runtime) throw new Error("Application runtime already bound");
   runtime = value;
   APPS = value.APPS;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (runtime !== value) return;
+    runtime = null;
+    APPS = Object.create(null);
+  };
 }
 function currentRuntime(): AppRuntime {
   if (!runtime) throw new Error("Application runtime has not been composed");

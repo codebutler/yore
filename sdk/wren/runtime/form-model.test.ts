@@ -420,6 +420,7 @@ describe("F3 controls", () => {
       doc = addControl(doc, kind.type, { rect: { x: 0, y: 0 } }).doc;
     expect(doc.controls.map((c) => c.name)).toEqual([
       "pictureBox1",
+      "canvas1",
       "label1",
       "input1",
       "textArea1",
@@ -536,6 +537,7 @@ describe("presentation", () => {
   test("the registry ships the Toolbox's controls in its order", () => {
     expect(CONTROL_TYPES.map((k) => k.type)).toEqual([
       "PictureBox",
+      "Canvas",
       "Label",
       "Input",
       "TextArea",
@@ -553,8 +555,8 @@ describe("presentation", () => {
       "Shape",
       "Line",
       "Row",
-      "Column",
       // Every other public widget (G1.5), by Toolbox group and name.
+      "Column",
       "LabeledToolButton",
       "NavGroup",
       "Segmented",
@@ -610,6 +612,7 @@ describe("presentation", () => {
     ]);
     // The default (double-click) event is VB6's for each control.
     const defaults: Record<string, string | undefined> = {
+      Canvas: "Paint",
       Input: "Input",
       TextArea: "Input",
       ComboBox: "Change",

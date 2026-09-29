@@ -1,0 +1,272 @@
+// A Canvas that paints: its surface handed to a drawing thread (a Wren
+// program's VM worker), where the Paint event's Painter draws immediate-mode
+// with no trip back to the page. This is the page's half — when to ask for a
+// frame, the Update/Paint split, pacing — and it never sees a pixel.
+//
+// Frames follow .claude/rules/workers.md:
+//   - display-paced (a compositor shows the surface): each frame the thread
+//     draws is committed (`workerFrameCommitted`), and the next animated
+//     frame waits for the frame callback that follows the commit — so a
+//     window nobody presents draws nothing, and is owed a Paint when it is
+//     presented again;
+//   - self-paced (the browser presents the surface itself): the page's frame
+//     clock drives animation, paused while the window is suspended.
+// A frame asked for while the previous one is still being handled is
+// skipped, not queued: at most one more is remembered.
+//
+// `localStorage["yore.wrench.frameDebug"]="1"` traces every frame
+// (`[wrench-frame]`).
+
+import type { Painter } from "../../drawing.ts";
+// Loaded for its side effect: it hands Painter's maker to painters.ts.
+import "../../drawing.ts";
+import { makePainter } from "../painters.ts";
+import { effect } from "../../../std/signal.ts";
+import { flagLog } from "../../../platform/perf-debug.ts";
+import type {
+  DrawingAppearance,
+  DrawingSurfaceSize,
+  DrawingThread,
+} from "../../../platform/drawing/thread.ts";
+import type { Canvas } from "./canvas.ts";
+import { Window } from "./window.ts";
+
+/** What a Canvas's Paint event carries. */
+export interface CanvasPaintEvent {
+  /** Draws this frame of the canvas's picture (only during this event). */
+  readonly painter: Painter;
+}
+
+/** What a Canvas's Update event carries. */
+export interface CanvasUpdateEvent {
+  /** Seconds since the last Update (0 the first time). */
+  readonly elapsed: number;
+  /** When this frame started, in milliseconds on the desktop's clock. */
+  readonly now: number;
+}
+
+type Want = "none" | "paint" | "update";
+
+const dbg = (...values: unknown[]) => flagLog("yore.wrench.frameDebug", "wrench-frame", ...values);
+
+export class CanvasPainting {
+  readonly #canvas: Canvas;
+  readonly #paints: ((e: CanvasPaintEvent) => void)[] = [];
+  readonly #updates: ((e: CanvasUpdateEvent) => void)[] = [];
+  #thread: DrawingThread | null = null;
+  #surface: number | null = null;
+  #size: DrawingSurfaceSize | null = null;
+  #displayPaced = false;
+  #animate = false;
+  #frame = 0;
+  /** Where the current frame is: nothing running, Update running, Paint running. */
+  #phase: "idle" | "update" | "paint" = "idle";
+  #committed = false;
+  #pending: Want = "none";
+  #lastUpdate: number | null = null;
+  #tick: (() => void) | null = null;
+  #window: Window | null = null;
+  #cleanups: (() => void)[] = [];
+  #warned = false;
+
+  constructor(canvas: Canvas) {
+    this.#canvas = canvas;
+  }
+
+  get animating(): boolean {
+    return this.#animate;
+  }
+
+  onPaint(handler: (e: CanvasPaintEvent) => void, thread: DrawingThread | undefined): void {
+    this.#paints.push(handler);
+    if (thread && !this.#thread) this.#thread = thread;
+    this.#claim();
+  }
+
+  onUpdate(handler: (e: CanvasUpdateEvent) => void): void {
+    this.#updates.push(handler);
+  }
+
+  animate(on: boolean): void {
+    if (this.#animate === on) return;
+    this.#animate = on;
+    this.#lastUpdate = null;
+    if (on) this.#request("update");
+  }
+
+  refresh(): void {
+    this.#request("paint");
+  }
+
+  /** The canvas's box changed (CSS pixels). */
+  resized(width: number, height: number): void {
+    if (!(width > 0 && height > 0)) return;
+    const density = this.#density();
+    const next = { width, height, density };
+    const same =
+      this.#size &&
+      this.#size.width === width &&
+      this.#size.height === height &&
+      this.#size.density === density;
+    this.#size = next;
+    if (!this.#claim() && this.#surface !== null && !same) {
+      this.#thread!.resize(this.#surface, next);
+      this.#request("paint");
+    }
+  }
+
+  /** The display is ready for the next frame (display-paced surfaces). */
+  frameDue(): void {
+    if (this.#animate) this.#request("update");
+  }
+
+  dispose(): void {
+    for (const fn of this.#cleanups.splice(0)) fn();
+    this.#tick?.();
+    this.#tick = null;
+    if (this.#surface !== null) this.#thread?.detach(this.#surface);
+    this.#surface = null;
+  }
+
+  #density(): number {
+    try {
+      return this.#canvas.dpr() || 1;
+    } catch {
+      return 1;
+    }
+  }
+
+  /** Hand the surface over once there is a thread, a painter and a size.
+   *  True when it did so now. */
+  #claim(): boolean {
+    if (this.#surface !== null || !this.#paints.length) return false;
+    const size = this.#size;
+    if (!size || this.#canvas.lifecycle !== "mounted") return false;
+    if (!this.#thread) {
+      // A program with no thread of its own (a main-thread VM) cannot draw:
+      // say so once, where a developer looks, and leave the canvas blank.
+      if (!this.#warned)
+        console.warn("[canvas] this program has no drawing thread; its Paint never runs.");
+      this.#warned = true;
+      return false;
+    }
+    const transfer = this.#canvas.transferToWorker(
+      Math.max(1, Math.round(size.width * size.density)),
+      Math.max(1, Math.round(size.height * size.density)),
+    );
+    this.#displayPaced = transfer.displayPaced;
+    this.#surface = this.#thread.attach(transfer, size, this.#appearance(), {
+      committed: () => {
+        this.#committed = true;
+        // The browser presents a self-paced surface itself: nothing to report.
+        if (this.#displayPaced) this.#canvas.workerFrameCommitted();
+      },
+      idle: () => this.#idle(),
+    });
+    const prefs = this.#canvas.environment?.services.preferences;
+    if (prefs)
+      this.#cleanups.push(
+        prefs.subscribe(() => {
+          if (this.#surface === null) return;
+          this.#thread!.appearance(this.#surface, this.#appearance());
+          // A theme colour now paints differently: the same state, redrawn.
+          this.#request("paint");
+        }),
+      );
+    this.#window = this.#findWindow();
+    if (this.#window && !this.#displayPaced) {
+      const win = this.#window;
+      const stop = effect(() => {
+        if (!win.suspended.get() && this.#animate && this.#phase === "idle") this.#schedule();
+      });
+      this.#cleanups.push(stop);
+    }
+    dbg(
+      `attach surface=${this.#surface} ${size.width}x${size.height}@${size.density} displayPaced=${this.#displayPaced}`,
+    );
+    this.#request(this.#animate ? "update" : "paint");
+    return true;
+  }
+
+  #findWindow(): Window | null {
+    for (let n = this.#canvas.parent; n; n = n.parent) if (n instanceof Window) return n;
+    return null;
+  }
+
+  #appearance(): DrawingAppearance {
+    const prefs = this.#canvas.environment?.services.preferences.read();
+    if (!prefs) throw new Error("Canvas: painting needs a mounted canvas");
+    return { colorScheme: prefs.colorScheme, palette: prefs.palette };
+  }
+
+  #now(): number {
+    return this.#canvas.environment?.services.scheduler.now() ?? Date.now();
+  }
+
+  #request(want: Want): void {
+    if (this.#surface === null) return;
+    if (this.#phase !== "idle") {
+      if (want === "update" || this.#pending === "none") this.#pending = want;
+      dbg(`skip ${want} (frame ${this.#frame} running)`);
+      return;
+    }
+    this.#committed = false;
+    ++this.#frame;
+    if (want === "update" && this.#updates.length) {
+      const now = this.#now();
+      const elapsed = this.#lastUpdate === null ? 0 : (now - this.#lastUpdate) / 1000;
+      this.#lastUpdate = now;
+      // Paint follows once the thread has run Update (`#idle`), so state
+      // changes land before the frame is drawn and one frame is in flight.
+      this.#phase = "update";
+      const e: CanvasUpdateEvent = { elapsed, now };
+      for (const fn of this.#updates) fn(e);
+      dbg(`update frame=${this.#frame}`);
+      return;
+    }
+    this.#paint();
+  }
+
+  #paint(): void {
+    this.#phase = "paint";
+    const size = this.#size!;
+    const painter = makePainter(this.#surface!, this.#frame, size.width, size.height, size.density);
+    const e: CanvasPaintEvent = { painter };
+    for (const fn of this.#paints) fn(e);
+    dbg(`paint frame=${this.#frame}`);
+  }
+
+  /** The thread finished a piece of work: Update's (paint next) or Paint's
+   *  (the frame is done, drawn or not). */
+  #idle(): void {
+    if (this.#phase === "idle") return;
+    if (this.#phase === "update") {
+      if (this.#surface !== null) this.#paint();
+      return;
+    }
+    this.#phase = "idle";
+    dbg(`done frame=${this.#frame} committed=${this.#committed}`);
+    if (this.#pending !== "none") {
+      const want = this.#pending;
+      this.#pending = "none";
+      this.#request(want);
+      return;
+    }
+    // A display-paced frame that reached the surface is followed by a frame
+    // callback (`frameDue`); anything else waits on the page's clock.
+    if (this.#animate && !(this.#displayPaced && this.#committed)) this.#schedule();
+  }
+
+  #schedule(): void {
+    if (this.#tick || !this.#animate) return;
+    if (!this.#displayPaced && this.#window?.suspended.get()) return;
+    const scheduler = this.#canvas.environment?.services.scheduler;
+    if (!scheduler) return;
+    const cancel = scheduler.frame(() => {
+      this.#tick = null;
+      if (!this.#displayPaced && this.#window?.suspended.get()) return;
+      this.#request("update");
+    });
+    this.#tick = cancel;
+  }
+}

@@ -24,7 +24,10 @@ export const bindings: readonly ServiceBinding[] = [
       },
     },
     staticProps: {
-      tokens: () => M.Color.tokens,
+      tokens: () => {
+        const r = M.Color.tokens;
+        return [...r];
+      },
       accent: () => M.Color.accent,
       foreground: () => M.Color.foreground,
       background: () => M.Color.background,

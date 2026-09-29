@@ -12,21 +12,47 @@ import {
   transparentColor,
 } from "./widget.ts";
 
+/** How one tile of an IconGrid behaves. */
 export interface IconGridTileOptions {
+  /** The tile's id (what selection and events report). */
   readonly id: string;
+  /** Selected when it is added. */
   readonly selected?: boolean;
+  /** Whether it can be selected (true by default). */
   readonly selectable?: boolean;
+  /** Drawn faded; by default, a tile that cannot be selected is. */
   readonly dimmed?: boolean;
-  readonly onOpen?: () => void;
-  readonly onContext?: (point: { readonly x: number; readonly y: number }) => void;
-  readonly configure?: (tile: Widget) => void;
 }
 
+/** A right-click on a tile, and where. */
+export interface IconGridTileContext {
+  /** The tile's id. */
+  readonly id: string;
+  /** The pointer's x on the page. */
+  readonly x: number;
+  /** The pointer's y on the page. */
+  readonly y: number;
+}
+
+/** A place on the page. */
+export interface IconGridPoint {
+  /** Its x. */
+  readonly x: number;
+  /** Its y. */
+  readonly y: number;
+}
+
+/** A key for `handleKey`: its name and the modifiers held. */
 export interface IconGridKeyInput {
+  /** The key ("ArrowLeft"…). */
   readonly key: string;
+  /** Command (macOS) or Windows key. */
   readonly metaKey?: boolean;
+  /** Control. */
   readonly ctrlKey?: boolean;
+  /** Alt (Option). */
   readonly altKey?: boolean;
+  /** Shift. */
   readonly shiftKey?: boolean;
 }
 
@@ -89,19 +115,37 @@ const ICON_GRID_DIRECTIONS: Readonly<Record<string, "left" | "right" | "up" | "d
     ArrowDown: "down",
   };
 
-/** Semantic icon collection: stable tile nodes, toolkit-owned selection,
- * typed spatial navigation, and marquee geometry. File drag/drop and inline
- * rename remain separate capabilities rather than native hooks on the grid. */
+/**
+ * A grid of icon tiles: selection (click, marquee, arrow keys), open and
+ * right-click. Each tile's content is a widget of the caller's — a
+ * `FileTile`, or an icon over an `IconGridLabel`.
+ *
+ * File drag and drop and inline rename are the tile content's, not the
+ * grid's.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for IconGrid, FileTile
+ * var grid = IconGrid.new()
+ * grid.tile(FileTile.new("Notes.txt"), {"id": "notes"})
+ * grid.onOpen {|id| System.print("open %(id)") }
+ * ```
+ *
+ * @wren-control icon=grid-3x3 size=240x160 min=60x60 event=Open
+ * @wren-category Lists
+ */
 export class IconGrid extends Widget {
   readonly #records = new Map<string, IconGridRecord>();
-  readonly #selectionCallbacks: Array<(ids: ReadonlySet<string>) => void> = [];
-  readonly #emptyContextCallbacks: Array<
-    (point: { readonly x: number; readonly y: number }) => void
-  > = [];
+  readonly #selectionCallbacks: Array<(ids: readonly string[]) => void> = [];
+  readonly #openCallbacks: Array<(id: string) => void> = [];
+  readonly #tileContextCallbacks: Array<(context: IconGridTileContext) => void> = [];
+  readonly #emptyContextCallbacks: Array<(point: IconGridPoint) => void> = [];
   #selection = new Set<string>();
+  #tileWidth = 80;
   #marquee: IconGridMarquee | null = null;
   #ownRing: boolean | null = null;
 
+  /** An empty grid. */
   constructor() {
     super("grid", "icon-grid");
     this.gridAutoFill(80)
@@ -132,6 +176,15 @@ export class IconGrid extends Widget {
     this.#syncFocusRing();
   }
 
+  /** The width of every tile and of the grid's columns (80 by default). */
+  tileWidth(px: number): this {
+    this.#tileWidth = px;
+    this.gridAutoFill(px);
+    for (const record of this.#records.values()) record.tile.w(px);
+    return this;
+  }
+
+  /** Adds a tile showing `content`. */
   tile(content: Widget, opts: IconGridTileOptions): this {
     if (this.#records.has(opts.id)) throw new Error(`duplicate icon grid id: ${opts.id}`);
     const selectable = opts.selectable !== false;
@@ -139,7 +192,7 @@ export class IconGrid extends Widget {
       press: (id, event) => this.#pressTile(id, event),
       context: (id, event) => this.#contextTile(id, event),
     });
-    opts.configure?.(tile);
+    tile.w(this.#tileWidth);
     this.#records.set(opts.id, { tile, opts });
     if (selectable && opts.selected) this.#selection.add(opts.id);
     tile.setSelected(this.#selection.has(opts.id));
@@ -148,31 +201,66 @@ export class IconGrid extends Widget {
     return this;
   }
 
+  /** The tile (the box around its content) with this id, if there is one. */
   tileWidget(id: string): Widget | undefined {
     return this.#records.get(id)?.tile;
   }
 
-  value(ids: Iterable<string>): this {
+  /** Selects these tiles (and no others); ids that are not selectable tiles are left out. */
+  value(ids: readonly string[]): this {
     const next = new Set<string>();
     for (const id of ids) if (this.#records.get(id)?.tile.isSelectable) next.add(id);
     this.#applySelection(next, false);
     return this;
   }
 
-  selectedIds(): ReadonlySet<string> {
-    return new Set(this.#selection);
+  /** The selected tiles' ids, in the order they were added. */
+  selectedIds(): readonly string[] {
+    return [...this.#records.keys()].filter((id) => this.#selection.has(id));
   }
 
-  onSelectionChange(callback: (ids: ReadonlySet<string>) => void): this {
+  /**
+   * The user changed the selection (click, marquee or keys): the selected ids.
+   *
+   * @wren-design
+   */
+  onSelectionChange(callback: (ids: readonly string[]) => void): this {
     this.#selectionCallbacks.push(callback);
     return this;
   }
 
-  onEmptyContextMenu(callback: (point: { readonly x: number; readonly y: number }) => void): this {
+  /**
+   * A tile was opened: double-clicked, or tapped on a touch screen.
+   *
+   * @wren-design
+   */
+  onOpen(callback: (id: string) => void): this {
+    this.#openCallbacks.push(callback);
+    return this;
+  }
+
+  /**
+   * A tile was right-clicked (it is selected first).
+   *
+   * @wren-design
+   */
+  onTileContextMenu(callback: (context: IconGridTileContext) => void): this {
+    this.#tileContextCallbacks.push(callback);
+    return this;
+  }
+
+  /**
+   * The grid's empty area was right-clicked.
+   *
+   * @wren-design
+   */
+  onEmptyContextMenu(callback: (point: IconGridPoint) => void): this {
     this.#emptyContextCallbacks.push(callback);
     return this;
   }
 
+  /** Moves the selection with an arrow key to the nearest tile that way;
+   *  true when the key was one the grid uses. */
   handleKey(input: IconGridKeyInput): boolean {
     if (input.metaKey || input.ctrlKey || input.altKey || input.shiftKey) return false;
     const direction = ICON_GRID_DIRECTIONS[input.key];
@@ -189,6 +277,7 @@ export class IconGrid extends Widget {
     return true;
   }
 
+  /** Removes every tile. */
   clear(): this {
     this.#finishMarquee();
     for (const record of this.#records.values()) record.tile.dispose();
@@ -202,7 +291,8 @@ export class IconGrid extends Widget {
     const record = this.#records.get(id);
     if (!record) return { type: "consume" };
     if (record.tile.isSelectable) this.#applySelection(new Set([id]), true);
-    if (event.clickCount > 1 || event.pointerType === "touch") record.opts.onOpen?.();
+    if (event.clickCount > 1 || event.pointerType === "touch")
+      for (const callback of this.#openCallbacks) callback(id);
     return { type: "consume" };
   }
 
@@ -210,7 +300,8 @@ export class IconGrid extends Widget {
     const record = this.#records.get(id);
     if (!record) return { type: "consume" };
     if (record.tile.isSelectable) this.#applySelection(new Set([id]), true);
-    record.opts.onContext?.({ x: event.clientX, y: event.clientY });
+    for (const callback of this.#tileContextCallbacks)
+      callback({ id, x: event.clientX, y: event.clientY });
     return { type: "consume" };
   }
 
@@ -221,7 +312,12 @@ export class IconGrid extends Widget {
     for (const [id, record] of this.#records) record.tile.setSelected(next.has(id));
     this.#syncFocusRing();
     if (!changed || !emit) return;
-    for (const callback of this.#selectionCallbacks) callback(new Set(next));
+    this.#emitSelection();
+  }
+
+  #emitSelection(): void {
+    const ids = this.selectedIds();
+    for (const callback of this.#selectionCallbacks) callback(ids);
   }
 
   /** ONE focus indication, never the browser's own outline (which drew a
@@ -348,7 +444,7 @@ export class IconGrid extends Widget {
       before.size !== this.#selection.size || [...this.#selection].some((id) => !before.has(id));
     this.#finishMarquee();
     if (marquee.dragged && changed) {
-      for (const callback of this.#selectionCallbacks) callback(new Set(this.#selection));
+      this.#emitSelection();
     }
     return { type: "consume" };
   }

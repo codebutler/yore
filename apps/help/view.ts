@@ -144,7 +144,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     });
 
   function renderTree(showCurrent = true): void {
-    tree.nodes(outlineToTreeNodes(outline.nodes, expanded)).expanded(expanded);
+    tree.nodes(outlineToTreeNodes(outline.nodes, expanded)).expanded([...expanded]);
     const cur = helpHistory.current();
     if (showCurrent && cur != null) tree.value(cur);
   }

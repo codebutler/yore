@@ -415,7 +415,10 @@ test("DataTable keeps a cell widget across renders and disposes it when its row 
   const kept = new Button("A");
   const dropped = new Button("B");
   const table = new DataTable()
-    .columns([{ id: "name", header: "Name", sortable: true }, { id: "act", header: "" }])
+    .columns([
+      { id: "name", header: "Name", sortable: true },
+      { id: "act", header: "" },
+    ])
     .data([
       { id: "a", cells: ["a", kept] },
       { id: "b", cells: ["b", dropped] },

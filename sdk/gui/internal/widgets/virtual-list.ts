@@ -46,7 +46,7 @@ type K = string;
  * list.keys((0...1000).map {|i| "r%(i)" }.toList)
  * ```
  *
- * @wren-control icon=list-box size=200x200 min=40x40
+ * @wren-control icon=scroll-vertical size=200x200 min=40x40
  * @wren-category Lists
  */
 export class VirtualList extends ScrollView {

@@ -44,12 +44,12 @@ export const LineDesign: DesignerControl = {
           label: "Vertical",
         },
         {
-          value: "down",
-          label: "Down",
-        },
-        {
           value: "up",
           label: "Up",
+        },
+        {
+          value: "down",
+          label: "Down",
         },
       ],
       setter: "direction",

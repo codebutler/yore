@@ -32,7 +32,6 @@
 // selection back in re-opens the same drill. The entire view is a semantic widget
 // tree; native drag/drop and painting stay behind the renderer contract.
 
-import { configureDataTableRows } from "../../sdk/gui/internal/widgets/data-table.ts";
 import {
   list as vfsList,
   isWritablePath,
@@ -487,8 +486,9 @@ export function createFolderView(opts: {
       );
     }
 
+    const tiles = new Map<string, { entry: FolderEntry; tile: FileTile }>();
     for (const entry of entries) {
-      const tile = new FileTile(glyphForEntry(entry), (entry.label || entry.name) as string, {
+      const tile = new FileTile((entry.label || entry.name) as string, glyphForEntry(entry), {
         isAlias: entry.type === "alias" || entry.type === "shortcut",
         isShared: entry.type === "folder" && isSharedPath(entry.path),
         syncing: tileSync(getSyncStatus(entry.path)),
@@ -505,17 +505,24 @@ export function createFolderView(opts: {
         selected: selectionSet.has(entry.path),
         selectable: isGridEntrySelectable(entry),
         dimmed: entry.type !== "folder" && !isGridEntrySelectable(entry),
-        configure: (cell) => configureGridTile(entry, cell, grid),
-        onOpen: () => onOpen(entry),
-        onContext: ({ x, y }) =>
-          openIconMenu(x, y, menuEntry(entry), {
-            onOpen: (en) => onOpen(en as FolderEntry),
-            onRename: (onCommit) => tile.beginRename({ onCommit }),
-            parent: opts.parent ?? null,
-          }),
       });
+      configureGridTile(entry, grid.tileWidget(entry.path)!, grid);
+      tiles.set(entry.path, { entry, tile });
     }
 
+    grid.onOpen((path) => {
+      const at = tiles.get(path);
+      if (at) onOpen(at.entry);
+    });
+    grid.onTileContextMenu(({ id, x, y }) => {
+      const at = tiles.get(id);
+      if (!at) return;
+      openIconMenu(x, y, menuEntry(at.entry), {
+        onOpen: (en) => onOpen(en as FolderEntry),
+        onRename: (onCommit) => void at.tile.beginRename().then((name) => name && onCommit(name)),
+        parent: opts.parent ?? null,
+      });
+    });
     grid.onSelectionChange(syncSelectionFromGrid);
 
     grid.onEmptyContextMenu((event) => {
@@ -527,7 +534,7 @@ export function createFolderView(opts: {
     return new Box().flexCol().grow().minH(0).child(grid);
   }
 
-  function syncSelectionFromGrid(ids: ReadonlySet<string>) {
+  function syncSelectionFromGrid(ids: readonly string[]) {
     const next = new Set(ids);
     const same = next.size === selectionSet.size && [...next].every((p) => selectionSet.has(p));
     selectionSet = next;
@@ -542,10 +549,10 @@ export function createFolderView(opts: {
   function configureGridTile(entry: FolderEntry, tile: Widget, grid: IconGrid): void {
     let draggingPaths: readonly string[] = [];
     const priorOpacity = new Map<string, number | undefined>();
-    tile.w(80).fileDragSource({
+    tile.fileDragSource({
       paths: () => {
-        if (!grid.selectedIds().has(entry.path)) return [entry.path];
-        const paths = [...grid.selectedIds()];
+        const paths = grid.selectedIds();
+        if (!paths.includes(entry.path)) return [entry.path];
         return paths.length > 1 ? paths : [entry.path];
       },
       prepareExport: () => prepareFileDragExport(entry.path),
@@ -725,7 +732,11 @@ export function createFolderView(opts: {
         if (!entry) return;
         openIconMenu(event.x, event.y, menuEntry(entry), {
           onOpen: (value) => onOpen(value as FolderEntry),
-          onRename: (onCommit) => rowLabels.get(entry.path)?.beginRename({ onCommit }),
+          onRename: (onCommit) =>
+            void rowLabels
+              .get(entry.path)
+              ?.beginRename()
+              .then((name) => name && onCommit(name)),
           parent: opts.parent ?? null,
         });
       })
@@ -735,9 +746,10 @@ export function createFolderView(opts: {
         });
       })
       .persist("folder-view.list");
-    configureDataTableRows(grid, (value, row) => {
-      const entry = byPath.get(value.id);
-      if (!entry) return;
+    grid.onRowBuilt((id) => {
+      const entry = byPath.get(id);
+      const row = grid.rowWidget(id);
+      if (!entry || !row) return;
       rowWidgets.set(entry.path, row);
       wireRowTransfer(
         row.cursor("default"),
@@ -1037,7 +1049,11 @@ export function createFolderView(opts: {
     row.onRightClick((event) => {
       openIconMenu(event.x, event.y, menuEntry(entry), {
         onOpen: (value) => onOpen(value as FolderEntry),
-        onRename: (onCommit) => column.labels.get(entry.path)?.beginRename({ onCommit }),
+        onRename: (onCommit) =>
+          void column.labels
+            .get(entry.path)
+            ?.beginRename()
+            .then((name) => name && onCommit(name)),
         parent: opts.parent ?? null,
       });
       return { type: "consume" };

@@ -105,17 +105,6 @@ export interface DataTableBackgroundContextMenuInfo {
   readonly modifiers: ContextPressSample["modifiers"];
 }
 
-let rowHook: (table: DataTable, fn: (row: DataTableRow, widget: TableRow) => void) => void;
-
-/** System code's per-row hook: Filer wires a row's file drag and drop on
- *  the row widget itself. Not program API (the toolkit does not export it). */
-export function configureDataTableRows(
-  table: DataTable,
-  fn: (row: DataTableRow, widget: TableRow) => void,
-): void {
-  rowHook(table, fn);
-}
-
 interface DataTableColumnDrop {
   readonly id: string;
   readonly after: boolean;
@@ -148,21 +137,16 @@ type T = DataTableRow;
  * System.print(t.visibleRowIds()) //> [a, b]
  * ```
  *
- * @wren-control icon=chart size=320x160 min=60x40 event=RowClick
+ * @wren-control icon=data-table size=320x160 min=60x40 event=RowClick
  * @wren-category Lists
  */
 export class DataTable extends Box {
-  static {
-    rowHook = (table, fn) => {
-      table.#configureRow = fn;
-      table.#render();
-    };
-  }
   readonly #model: TableGridModel<T>;
   #columns: readonly DataTableColumn[] = [];
   #rowClick: ((click: DataTableRowClick) => void)[] = [];
   #rowDoubleClick: ((id: string) => void)[] = [];
-  #configureRow: ((row: T, widget: TableRow) => void) | null = null;
+  #rowBuilt: ((id: string) => void)[] = [];
+  #rowById = new Map<string, TableRow>();
   #rowContext: ((context: DataTableRowContext) => void)[] = [];
   /** Cell widgets the app handed over, kept across renders until their row leaves. */
   #cellWidgets = new Set<Widget>();
@@ -322,6 +306,21 @@ export class DataTable extends Box {
     return this;
   }
 
+  /**
+   * A row's widget was built (the table rebuilds its rows when the data,
+   * columns or sorting change): style it, or make it a drag source, through
+   * `rowWidget(id)`.
+   */
+  onRowBuilt(handler: (id: string) => void): this {
+    this.#rowBuilt.push(handler);
+    return this;
+  }
+
+  /** The widget of the row with this id, while it is shown. */
+  rowWidget(id: string): Widget | undefined {
+    return this.#rowById.get(id);
+  }
+
   /** The rows' ids in the order shown (sorted). */
   visibleRowIds(): string[] {
     return this.#model.visibleRows().map((row) => row.id);
@@ -398,6 +397,7 @@ export class DataTable extends Box {
     this.#headerCells.clear();
     this.#head = null;
     this.#rowWidgets = [];
+    this.#rowById.clear();
     this.#ringed = null;
     const headers = this.#model.headers();
     if (!headers.length) {
@@ -467,7 +467,7 @@ export class DataTable extends Box {
         else cell.text(String(content ?? ""));
         row.child(cell);
       }
-      this.#configureRow?.(value.original, row);
+      this.#rowById.set(value.original.id, row);
       body.child(row);
       this.#rowWidgets.push(row);
     }
@@ -484,6 +484,8 @@ export class DataTable extends Box {
     this.replaceChildren([this.#renderedTable]);
     this.#paintCursor();
     if (refocus) this.focus(true);
+    for (const id of this.#rowById.keys())
+      for (const handler of this.#rowBuilt.slice()) handler(id);
   }
 
   // ── Keyboard ─────────────────────────────────────────────────────────────

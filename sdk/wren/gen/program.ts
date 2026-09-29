@@ -76,6 +76,15 @@ const relative = (root: string, file: string) =>
   file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file;
 
 /** Repo-relative paths of every module whose source says `@wren-service`. */
+/** `px-${string}`'s "px-": a template literal of one fixed head and one
+ *  `${string}` hole. Anything richer is a plain string. */
+function templatePrefix(type: ts.Type): string | undefined {
+  if (!(type.flags & ts.TypeFlags.TemplateLiteral)) return undefined;
+  const t = type as ts.TemplateLiteralType;
+  if (t.texts.length !== 2 || t.texts[1] !== "" || !t.texts[0]) return undefined;
+  return t.types[0]!.flags & ts.TypeFlags.String ? t.texts[0] : undefined;
+}
+
 export function findTaggedModules(root: string): string[] {
   const out: string[] = [];
   for (const r of ROOTS) {
@@ -247,6 +256,9 @@ export function readProgram(
   const isNullish = (t: ts.Type) =>
     (t.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void)) !== 0;
 
+  /** The named records being mapped, outermost first (a self reference). */
+  const recordStack: ts.Declaration[] = [];
+
   function declFile(sym: ts.Symbol | undefined): string | null {
     const d = sym?.declarations?.[0];
     return d ? rel(d.getSourceFile()) : null;
@@ -356,6 +368,8 @@ export function readProgram(
       );
     if (type.isStringLiteral() && ctx.position !== "return")
       return { k: "string", literals: [type.value] };
+    const prefix = templatePrefix(type);
+    if (prefix && ctx.position !== "return") return { k: "string", prefix };
     if (flags & (ts.TypeFlags.String | ts.TypeFlags.StringLiteral | ts.TypeFlags.TemplateLiteral))
       return { k: ctx.text ? "text" : "string" };
     if (type.isNumberLiteral() && ctx.position !== "return")
@@ -479,8 +493,35 @@ export function readProgram(
       const cls = classFor(decl);
       return cls ? { k: cls.kind, cls: cls.name } : null;
     }
+    // A record that contains itself (a tree's nodes) is named, not inlined.
+    const named = decl && (ts.isInterfaceDeclaration(decl) || ts.isTypeAliasDeclaration(decl));
+    if (named && recordStack.includes(decl)) {
+      if (ctx.position === "return")
+        return fail("a record that contains itself cannot be returned; make it a value class.");
+      return { k: "self", ts: decl.name.text, file: rel(decl.getSourceFile()) };
+    }
+    if (named) recordStack.push(decl);
     const rec = mapRecord(type, ctx, depth);
+    if (named) recordStack.pop();
     if (!rec) return null;
+    // The adapter revives a self-containing record by dropping nulls only,
+    // so every field must be plain data.
+    const plain = (t: TypeIR): boolean =>
+      t.k === "list"
+        ? plain(t.of)
+        : t.k === "record"
+          ? t.fields.every((f) => plain(f.type))
+          : ["string", "int", "num", "bool", "text", "path", "enum", "self"].includes(t.k) &&
+            !("literals" in t && t.literals) &&
+            !("prefix" in t && t.prefix);
+    const selfRef = (t: TypeIR): boolean =>
+      t.k === "self" ||
+      (t.k === "list" && selfRef(t.of)) ||
+      (t.k === "record" && t.fields.some((f) => selfRef(f.type)));
+    if (rec.fields.some((f) => selfRef(f.type)) && !rec.fields.every((f) => plain(f.type)))
+      return fail(
+        "a record that contains itself must be plain data (strings, numbers, booleans, lists, records).",
+      );
     if (rec.context.length)
       return fail(
         "caller-supplied fields (Window, AbortSignal, Program, UiEnvironment) belong in a top-level options parameter.",
@@ -559,7 +600,10 @@ export function readProgram(
         !bools.includes(t),
     );
     const parts: TypeIR[] = [];
-    if (strings.length) parts.push({ k: ctx.text ? "text" : "string" });
+    const prefix = strings.length === 1 ? templatePrefix(strings[0]!) : undefined;
+    if (prefix && !literals.length && ctx.position !== "return")
+      parts.push({ k: "string", prefix });
+    else if (strings.length) parts.push({ k: ctx.text ? "text" : "string" });
     else if (literals.length)
       parts.push(
         literals.length >= 2

@@ -170,6 +170,8 @@ export { Img } from "./internal/widgets/img.ts";
 export {
   IconGrid,
   type IconGridKeyInput,
+  type IconGridPoint,
+  type IconGridTileContext,
   type IconGridTileOptions,
 } from "./internal/widgets/icon-grid.ts";
 export { IconGridLabel } from "./internal/widgets/icon-grid-label.ts";
@@ -267,7 +269,17 @@ export { Tabs } from "./internal/widgets/tabs.ts";
 export { DocumentTabs, type DocumentTab } from "./internal/widgets/document-tabs.ts";
 export { TextArea } from "./internal/widgets/text-area.ts";
 export { ToolButton } from "./internal/widgets/tool-button.ts";
-export { Tree, treeBranchIds, type TreeNode } from "./internal/widgets/tree.ts";
+export {
+  Tree,
+  treeBranchIds,
+  type TreeContext,
+  type TreeKey,
+  type TreeNode,
+  type TreeNodeToggle,
+  type TreeReorder,
+  type TreeSelection,
+  type TreeSortOptions,
+} from "./internal/widgets/tree.ts";
 export { ViewToggle, type ViewToggleOption } from "./internal/widgets/view-toggle.ts";
 export { Window, type PageSetup, type WindowOptions } from "./internal/widgets/window.ts";
 export { Menu } from "./internal/menu-tree.ts";

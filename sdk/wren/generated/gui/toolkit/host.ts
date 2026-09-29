@@ -6,8 +6,10 @@ import {
   compact,
   handleClass,
   literal,
+  nested,
   nul,
   opt,
+  prefixed,
   revive,
   variant,
 } from "../../../bindings/marshal.ts";
@@ -15,6 +17,7 @@ import * as M from "../../../../gui/toolkit.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
 import { Font as T_Font } from "../../../../std/font.ts";
+import type { TreeNode as S_TreeNode } from "../../../../gui/internal/widgets/tree.ts";
 import type { AxisSizing as U_AxisSizing } from "../../../../gui/sizing.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
 import type { SelectEntry as U_SelectEntry } from "../../../../gui/internal/widgets/select-types.ts";
@@ -762,7 +765,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
               y: p0.y,
               dragSource: p0.dragSource == null ? null : wrapWidget.wrap(p0.dragSource),
               data: p0.data,
-              paths: p0.paths,
+              paths: [...p0.paths],
             },
           });
         });
@@ -913,7 +916,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({
             e: {
               button: nul(p0.button),
-              buttons: p0.buttons,
+              buttons: [...p0.buttons],
               x: p0.x,
               y: p0.y,
               shift: p0.shift,
@@ -929,7 +932,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({
             e: {
               button: nul(p0.button),
-              buttons: p0.buttons,
+              buttons: [...p0.buttons],
               x: p0.x,
               y: p0.y,
               shift: p0.shift,
@@ -945,7 +948,7 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({
             e: {
               button: nul(p0.button),
-              buttons: p0.buttons,
+              buttons: [...p0.buttons],
               x: p0.x,
               y: p0.y,
               shift: p0.shift,
@@ -1325,6 +1328,76 @@ export const membersPrintHost = (o: M.PrintHost): ClassImpl<typeof D.PrintHost> 
   };
 };
 export const wrapPrintHost = handleClass(D.PrintHost, M.PrintHost, membersPrintHost);
+export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> => {
+  const base = membersBox(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      columns: (a, _c) => {
+        o.columns(a.columns.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      },
+      data: (a, _c) => {
+        o.data(
+          a.rows.map((x) =>
+            ((r) => ({
+              ...compact(r),
+              cells: r.cells.map((x) =>
+                typeof x === "object" && x !== null ? wrapWidget.unwrap(x) : x,
+              ),
+            }))(x),
+          ),
+        );
+      },
+      persist: (a, _c) => {
+        o.persist(a.key);
+      },
+      rowSelection: (a, _c) => {
+        o.rowSelection(opt(a.on));
+      },
+      multiSelect: (_a, _c) => {
+        o.multiSelect();
+      },
+      rowWidget: (a, _c) => {
+        const r = o.rowWidget(a.id);
+        return r == null ? null : wrapWidget.wrap(r);
+      },
+      visibleRowIds: (_a, _c) => {
+        const r = o.visibleRowIds();
+        return [...r];
+      },
+    },
+    events: {
+      ...base.events,
+      RowClick: (fire) => {
+        o.onRowClick((p0) => {
+          fire({ e: { id: p0.id, shift: p0.shift, ctrlOrMeta: p0.ctrlOrMeta } });
+        });
+      },
+      RowDblClick: (fire) => {
+        o.onRowDblClick((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+      RowContextMenu: (fire) => {
+        o.onRowContextMenu((p0) => {
+          fire({ e: { id: p0.id, x: p0.x, y: p0.y, modifiers: p0.modifiers } });
+        });
+      },
+      EmptyContextMenu: (fire) => {
+        o.onEmptyContextMenu((p0) => {
+          fire({ e: { x: p0.x, y: p0.y, modifiers: p0.modifiers } });
+        });
+      },
+      RowBuilt: (fire) => {
+        o.onRowBuilt((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+    },
+  };
+};
+export const wrapDataTable = handleClass(D.DataTable, M.DataTable, membersDataTable);
 export const membersFieldLabel = (o: M.FieldLabel): ClassImpl<typeof D.FieldLabel> => {
   const base = membersWidget(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -1339,6 +1412,40 @@ export const membersFormRow = (o: M.FormRow): ClassImpl<typeof D.FormRow> => {
   };
 };
 export const wrapFormRow = handleClass(D.FormRow, M.FormRow, membersFormRow);
+export const membersFileTile = (o: M.FileTile): ClassImpl<typeof D.FileTile> => {
+  const base = membersSpan(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      spec: (a, _c) => {
+        o.spec(
+          a.value == null
+            ? null
+            : typeof a.value === "object" && a.value !== null
+              ? ((r) => ({
+                  ...compact(r),
+                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
+                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
+                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
+                }))(a.value)
+              : typeof a.value === "string"
+                ? prefixed(a.value, "px-")
+                : a.value,
+        );
+      },
+      syncing: (a, _c) => {
+        o.syncing(nul(a.value));
+      },
+      beginRename: async (_a, _c) => {
+        const r = await o.beginRename();
+        return nul(r);
+      },
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapFileTile = handleClass(D.FileTile, M.FileTile, membersFileTile);
 export const membersIcon = (o: M.Icon): ClassImpl<typeof D.Icon> => {
   const base = membersWidget(o);
   return {
@@ -1406,7 +1513,10 @@ export const membersComboBox = (o: M.ComboBox): ClassImpl<typeof D.ComboBox> => 
       options: (a, _c) => {
         o.options([...a.options]);
       },
-      getOptions: (_a, _c) => o.getOptions(),
+      getOptions: (_a, _c) => {
+        const r = o.getOptions();
+        return [...r];
+      },
       getOptionCount: (_a, _c) => o.getOptionCount(),
       getOption: (a, _c) => o.getOption(a.index),
       indexOfOption: (a, _c) => o.indexOfOption(a.option),
@@ -1469,7 +1579,10 @@ export const membersFileList = (o: M.FileList): ClassImpl<typeof D.FileList> => 
         o.pattern(a.value);
       },
       getPattern: (_a, _c) => o.getPattern(),
-      getFiles: (_a, _c) => o.getFiles(),
+      getFiles: (_a, _c) => {
+        const r = o.getFiles();
+        return [...r];
+      },
       value: (a, _c) => {
         o.value(nul(a.name));
       },
@@ -1495,7 +1608,7 @@ export const membersFileList = (o: M.FileList): ClassImpl<typeof D.FileList> => 
       },
       Load: (fire) => {
         o.onLoad((p0) => {
-          fire({ e: { files: p0 } });
+          fire({ e: { files: [...p0] } });
         });
       },
     },
@@ -1551,7 +1664,10 @@ export const membersListBox = (o: M.ListBox): ClassImpl<typeof D.ListBox> => {
       options: (a, _c) => {
         o.options([...a.options]);
       },
-      getOptions: (_a, _c) => o.getOptions(),
+      getOptions: (_a, _c) => {
+        const r = o.getOptions();
+        return [...r];
+      },
       getOptionCount: (_a, _c) => o.getOptionCount(),
       getOption: (a, _c) => o.getOption(a.index),
       indexOfOption: (a, _c) => o.indexOfOption(a.option),
@@ -1764,6 +1880,79 @@ export const membersImg = (o: M.Img): ClassImpl<typeof D.Img> => {
   };
 };
 export const wrapImg = handleClass(D.Img, M.Img, membersImg);
+export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      tileWidth: (a, _c) => {
+        o.tileWidth(a.px);
+      },
+      tile: (a, _c) => {
+        o.tile(wrapWidget.unwrap(a.content), ((r) => ({ ...compact(r) }))(a.opts));
+      },
+      tileWidget: (a, _c) => {
+        const r = o.tileWidget(a.id);
+        return r == null ? null : wrapWidget.wrap(r);
+      },
+      value: (a, _c) => {
+        o.value([...a.ids]);
+      },
+      selectedIds: (_a, _c) => {
+        const r = o.selectedIds();
+        return [...r];
+      },
+      handleKey: (a, _c) => o.handleKey(((r) => ({ ...compact(r) }))(a.input)),
+      clear: (_a, _c) => {
+        o.clear();
+      },
+    },
+    events: {
+      ...base.events,
+      SelectionChange: (fire) => {
+        o.onSelectionChange((p0) => {
+          fire({ e: { ids: [...p0] } });
+        });
+      },
+      Open: (fire) => {
+        o.onOpen((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+      TileContextMenu: (fire) => {
+        o.onTileContextMenu((p0) => {
+          fire({ e: { id: p0.id, x: p0.x, y: p0.y } });
+        });
+      },
+      EmptyContextMenu: (fire) => {
+        o.onEmptyContextMenu((p0) => {
+          fire({ e: { x: p0.x, y: p0.y } });
+        });
+      },
+    },
+  };
+};
+export const wrapIconGrid = handleClass(D.IconGrid, M.IconGrid, membersIconGrid);
+export const membersIconGridLabel = (o: M.IconGridLabel): ClassImpl<typeof D.IconGridLabel> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      beginRename: async (_a, _c) => {
+        const r = await o.beginRename();
+        return nul(r);
+      },
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapIconGridLabel = handleClass(
+  D.IconGridLabel,
+  M.IconGridLabel,
+  membersIconGridLabel,
+);
 export const membersLink = (o: M.Link): ClassImpl<typeof D.Link> => {
   const base = membersWidget(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -2110,6 +2299,106 @@ export const membersToolButton = (o: M.ToolButton): ClassImpl<typeof D.ToolButto
   };
 };
 export const wrapToolButton = handleClass(D.ToolButton, M.ToolButton, membersToolButton);
+export const membersTree = (o: M.Tree): ClassImpl<typeof D.Tree> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      nodes: (a, _c) => {
+        o.nodes(
+          a.value.map((x) =>
+            ((r) => ({
+              ...compact(r),
+              children:
+                r?.children == null ? undefined : r.children.map((x) => nested<S_TreeNode>(x)),
+              toggles:
+                r?.toggles == null
+                  ? undefined
+                  : r.toggles.map((x) => ((r) => ({ ...compact(r) }))(x)),
+            }))(x),
+          ),
+        );
+      },
+      expanded: (a, _c) => {
+        o.expanded([...a.value]);
+      },
+      value: (a, _c) => {
+        o.value(nul(a.value));
+      },
+      multiSelect: (_a, _c) => {
+        o.multiSelect();
+      },
+      values: (a, _c) => {
+        o.values([...a.ids]);
+      },
+      dnd: (_a, _c) => {
+        o.dnd();
+      },
+      expand: (a, _c) => {
+        o.expand(a.id);
+      },
+      beginRename: (a, _c) => o.beginRename(a.id),
+      sortable: (a, _c) => {
+        o.sortable(((r) => ({ ...compact(r) }))(a.options));
+      },
+    },
+    events: {
+      ...base.events,
+      SelectionChange: (fire) => {
+        o.onSelectionChange((p0) => {
+          fire({ e: { values: [...p0.values], focus: p0.focus, anchor: p0.anchor } });
+        });
+      },
+      Select: (fire) => {
+        o.onSelect((p0, p1) => {
+          fire({ e: { id: p0, kind: p1 } });
+        });
+      },
+      Toggle: (fire) => {
+        o.onToggle((p0, p1) => {
+          fire({ e: { id: p0, expanded: p1 } });
+        });
+      },
+      Context: (fire) => {
+        o.onContext((p0) => {
+          fire({ e: { kind: p0.kind, id: p0.id, x: p0.x, y: p0.y } });
+        });
+      },
+      Move: (fire) => {
+        o.onMove((p0, p1, p2) => {
+          fire({ e: { sourceId: p0, targetId: nul(p1), ids: [...p2] } });
+        });
+      },
+      Keys: (fire) => {
+        o.onKeys((p0) => {
+          fire({ e: { key: p0.key } });
+        });
+      },
+      Activate: (fire) => {
+        o.onActivate((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+      Rename: (fire) => {
+        o.onRename((p0, p1) => {
+          fire({ e: { id: p0, name: p1 } });
+        });
+      },
+      RowToggle: (fire) => {
+        o.onRowToggle((p0, p1, p2) => {
+          fire({ e: { id: p0, toggle: p1, on: p2 } });
+        });
+      },
+      Reorder: (fire) => {
+        o.onReorder((p0) => {
+          fire({ e: { id: p0.id, ids: [...p0.ids], parent: nul(p0.parent), index: p0.index } });
+        });
+      },
+    },
+  };
+};
+export const wrapTree = handleClass(D.Tree, M.Tree, membersTree);
 export const membersViewToggle = (o: M.ViewToggle): ClassImpl<typeof D.ViewToggle> => {
   const base = membersBox(o);
   return {
@@ -2353,6 +2642,44 @@ export const membersSplitView = (o: M.SplitView): ClassImpl<typeof D.SplitView> 
   };
 };
 export const wrapSplitView = handleClass(D.SplitView, M.SplitView, membersSplitView);
+export const membersVirtualList = (o: M.VirtualList): ClassImpl<typeof D.VirtualList> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      keys: (a, _c) => {
+        o.keys([...a.keys]);
+      },
+      getKeys: (_a, _c) => {
+        const r = o.getKeys();
+        return [...r];
+      },
+      setRow: (a, _c) => {
+        o.setRow(a.key, wrapWidgetNode.unwrap(a.widget));
+      },
+      restoreTop: (a, _c) => {
+        o.restoreTop(a.index, [...a.heights]);
+      },
+      scrollToIndex: (a, _c) => o.scrollToIndex(a.index),
+      visibleRange: (_a, _c) => o.visibleRange(),
+    },
+    events: {
+      ...base.events,
+      RowNeeded: (fire) => {
+        o.onRowNeeded((p0) => {
+          fire({ e: { index: p0.index, key: p0.key } });
+        });
+      },
+      ContentHeightChange: (fire) => {
+        o.onContentHeightChange((p0) => {
+          fire({ e: { height: p0 } });
+        });
+      },
+    },
+  };
+};
+export const wrapVirtualList = handleClass(D.VirtualList, M.VirtualList, membersVirtualList);
 export const membersBold = (o: M.Bold): ClassImpl<typeof D.Bold> => {
   const base = membersWidget(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -2503,6 +2830,7 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   constructorsOf(D.CodeBlock, { new: (a, _c) => wrapCodeBlock.wrap(new M.CodeBlock(opt(a.text))) }),
   constructorsOf(D.PrintHost, { new: (_a, _c) => wrapPrintHost.wrap(new M.PrintHost()) }),
+  constructorsOf(D.DataTable, { new: (_a, _c) => wrapDataTable.wrap(new M.DataTable()) }),
   constructorsOf(D.FieldLabel, {
     new: (a, _c) => wrapFieldLabel.wrap(new M.FieldLabel(opt(a.text))),
   }),
@@ -2531,6 +2859,27 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
+  constructorsOf(D.FileTile, {
+    new: (a, _c) =>
+      wrapFileTile.wrap(
+        new M.FileTile(
+          opt(a.title),
+          a.spec == null
+            ? null
+            : typeof a.spec === "object" && a.spec !== null
+              ? ((r) => ({
+                  ...compact(r),
+                  base: r?.base == null ? undefined : prefixed(r.base, "px-"),
+                  inside: r?.inside == null ? undefined : prefixed(r.inside, "px-"),
+                  overlay: r?.overlay == null ? undefined : prefixed(r.overlay, "px-"),
+                }))(a.spec)
+              : typeof a.spec === "string"
+                ? prefixed(a.spec, "px-")
+                : a.spec,
+          ((r) => ({ ...compact(r) }))(a.badges),
+        ),
+      ),
+  }),
   constructorsOf(D.Icon, { new: (a, _c) => wrapIcon.wrap(new M.Icon(opt(a.name))) }),
   constructorsOf(D.Image, {
     new: (a, _c) => wrapImage.wrap(new M.Image(opt(a.source), opt(a.alt))),
@@ -2548,6 +2897,10 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Line, { new: (a, _c) => wrapLine.wrap(new M.Line(opt(a.direction))) }),
   constructorsOf(D.Shape, { new: (a, _c) => wrapShape.wrap(new M.Shape(opt(a.figure))) }),
   constructorsOf(D.Img, { new: (_a, _c) => wrapImg.wrap(new M.Img()) }),
+  constructorsOf(D.IconGrid, { new: (_a, _c) => wrapIconGrid.wrap(new M.IconGrid()) }),
+  constructorsOf(D.IconGridLabel, {
+    new: (a, _c) => wrapIconGridLabel.wrap(new M.IconGridLabel(opt(a.text))),
+  }),
   constructorsOf(D.Link, {
     new: (a, _c) =>
       wrapLink.wrap(new M.Link(opt(a.href), opt(a.text), ((r) => ({ ...compact(r) }))(a.options))),
@@ -2644,6 +2997,7 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.ToolButton, {
     new: (a, _c) => wrapToolButton.wrap(new M.ToolButton(opt(a.label))),
   }),
+  constructorsOf(D.Tree, { new: (_a, _c) => wrapTree.wrap(new M.Tree()) }),
   constructorsOf(D.ViewToggle, {
     new: (a, _c) => wrapViewToggle.wrap(new M.ViewToggle(opt(a.options))),
   }),
@@ -2730,6 +3084,9 @@ export const bindings: readonly ServiceBinding[] = [
           }))(a.opts),
         ),
       ),
+  }),
+  constructorsOf(D.VirtualList, {
+    new: (a, _c) => wrapVirtualList.wrap(new M.VirtualList(((r) => ({ ...compact(r) }))(a.opts))),
   }),
   constructorsOf(D.Bold, {
     new: (a, _c) =>

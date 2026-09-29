@@ -38,12 +38,14 @@ describe("designer metadata", () => {
       "CodeBlock",
       "Column",
       "ComboBox",
+      "DataTable",
       "Dot",
       "EmptyState",
       "FieldGroup",
       "FieldLabel",
       "Fieldset",
       "FileList",
+      "FileTile",
       "FolderList",
       "FormRow",
       "GhostButton",
@@ -52,6 +54,8 @@ describe("designer metadata", () => {
       "Heading",
       "Icon",
       "IconButton",
+      "IconGrid",
+      "IconGridLabel",
       "Image",
       "Img",
       "InlineCode",
@@ -99,7 +103,9 @@ describe("designer metadata", () => {
       "Toolbar",
       "ToolbarSeparator",
       "ToolButton",
+      "Tree",
       "ViewToggle",
+      "VirtualList",
     ]);
   });
 

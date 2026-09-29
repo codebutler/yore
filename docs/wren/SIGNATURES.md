@@ -790,6 +790,26 @@ An invisible place to build what is only for paper (a report, a listing): `print
 - `printContent(_,_)` → `gui/toolkit.PrintHost.printContent` — `printContent(content: WidgetNode, options: {title: string?, orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}?)`. Print `content` without ever showing it. It replaces — and disposes — whatever the previous print left here. The host must be mounted.
 - `clearContent()` → `gui/toolkit.PrintHost.clearContent` — `clearContent()`. Drop the last printed content now (it is otherwise kept until the next print, for the print-hold flag).
 
+## DataTable (class is Box, import "gui/toolkit")
+
+A table of rows under sortable, resizable, reorderable column headers — Filer's list view, Mail's message list. Rows are values (`data`): an id and cells. The app keeps the selection (a row's `selected`); clicks and the arrow keys report a row through `onRowClick`, Enter and a double-click through `onRowDblClick`. `persist(key)` remembers the columns' order, widths and sorting.
+
+- `static new()` (Wren) — `new()`. Makes an empty table (no columns, no rows).
+- `columns(_)` → `gui/toolkit.DataTable.columns` — `columns(columns: List<{id: string, header: string, sortable: bool?, resizable: bool?, width: num?, minWidth: num?, maxWidth: num?, align: ("left" | "right" | "center")?}>)`. Sets the columns.
+- `data(_)` → `gui/toolkit.DataTable.data` — `data(rows: List<{id: string, cells: List<string | num | Widget>, sortKeys: List<string | num>?, selected: bool?, muted: bool?}>)`. Sets the rows. Widgets in cells of rows that are gone are disposed.
+- `bindData(_)` (Wren) — `bindData(signal: any)`. `data()` that follows a signal.
+- `persist(_)` → `gui/toolkit.DataTable.persist` — `persist(key: string)`. Remembers the columns' order, widths and sorting under `key`.
+- `rowSelection()` → `gui/toolkit.DataTable.rowSelection` — `rowSelection()`. The app shows a selection through its rows' `selected`: the arrow keys move it (reporting each row through `onRowClick`). Without this they move a cursor ring and Enter opens the row.
+- `rowSelection(_)` → `gui/toolkit.DataTable.rowSelection` — `rowSelection(on: bool?)`. The app shows a selection through its rows' `selected`: the arrow keys move it (reporting each row through `onRowClick`). Without this they move a cursor ring and Enter opens the row.
+- `multiSelect()` → `gui/toolkit.DataTable.multiSelect` — `multiSelect()`. The app's selection takes Shift: Shift+Up/Down/Home/End/PageUp/PageDown report the row with `shift` set, as a Shift-click does, so the app can extend its range from its own anchor. Single-select tables leave Shift chords to the window.
+- `rowWidget(_)` → `gui/toolkit.DataTable.rowWidget` — `rowWidget(id: string) → Widget?`. The widget of the row with this id, while it is shown.
+- `visibleRowIds()` → `gui/toolkit.DataTable.visibleRowIds` — `visibleRowIds() → List<string>`. The rows' ids in the order shown (sorted).
+- `onRowClick(_)` → `gui/toolkit.DataTable.onRowClick` — `onRowClick(fn: Fn(e))`. Runs when a row is clicked, or reached by the arrow keys.
+- `onRowDblClick(_)` → `gui/toolkit.DataTable.onRowDblClick` — `onRowDblClick(fn: Fn(e))`. Runs when a row is double-clicked, or Enter is pressed on it.
+- `onRowContextMenu(_)` → `gui/toolkit.DataTable.onRowContextMenu` — `onRowContextMenu(fn: Fn(e))`. Runs when a row is right-clicked.
+- `onEmptyContextMenu(_)` → `gui/toolkit.DataTable.onEmptyContextMenu` — `onEmptyContextMenu(fn: Fn(e))`. Runs when the table's empty area is right-clicked.
+- `onRowBuilt(_)` → `gui/toolkit.DataTable.onRowBuilt` — `onRowBuilt(fn: Fn(e))`. A row's widget was built (the table rebuilds its rows when the data, columns or sorting change): style it, or make it a drag source, through `rowWidget(id)`.
+
 ## FieldLabel (class is Widget, import "gui/toolkit")
 
 The caption of a form field.
@@ -806,6 +826,20 @@ A form row: a fixed-width, right-aligned label beside one or more controls.
 - `static new(_,_)` (Wren) — `new(labelText: string?, control: (WidgetNode | List<WidgetNode>)?)`. Makes a row of `labelText` beside the control (or controls).
 - `static new(_,_,_)` (Wren) — `new(labelText: string?, control: (WidgetNode | List<WidgetNode>)?, opts: {labelWidth: (string | num)?, gap: num?, align: ("start" | "center")?, justify: string?, labelAlign: ("left" | "right")?}?)`. Makes a row of `labelText` beside the control (or controls).
 - `labelWidget` → `gui/toolkit.FormRow.labelWidget` — `labelWidget: Label (read-only)`. The row's label, for styling it.
+
+## FileTile (class is Span, import "gui/toolkit")
+
+A file in an icon view: its glyph over its name, with the alias, shared and syncing badges. Place it in an `IconGrid` tile.
+
+- `static new()` (Wren) — `new()`. A tile named `title`, with the glyph `spec` (a plain file's when null).
+- `static new(_)` (Wren) — `new(title: string?)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
+- `static new(_,_)` (Wren) — `new(title: string?, spec: (string | {img: string?, avatarImg: string?, fileImg: string?, base: string?, inside: string?, overlay: string?})?)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
+- `static new(_,_,_)` (Wren) — `new(title: string?, spec: (string | {img: string?, avatarImg: string?, fileImg: string?, base: string?, inside: string?, overlay: string?})?, badges: {isAlias: bool?, isShared: bool?, syncing: ("up" | "down")?}?)`. A tile named `title`, with the glyph `spec` (a plain file's when null).
+- `spec()` → `gui/toolkit.FileTile.spec` — `spec()`. A better glyph, once the file's content type is known.
+- `spec(_)` → `gui/toolkit.FileTile.spec` — `spec(value: (string | {img: string?, avatarImg: string?, fileImg: string?, base: string?, inside: string?, overlay: string?})?)`. A better glyph, once the file's content type is known.
+- `syncing()` → `gui/toolkit.FileTile.syncing` — `syncing()`. The syncing badge, and the tooltip naming its direction.
+- `syncing(_)` → `gui/toolkit.FileTile.syncing` — `syncing(value: ("up" | "down")?)`. The syncing badge, and the tooltip naming its direction.
+- `beginRename()` → `gui/toolkit.FileTile.beginRename` — `beginRename() → string?`. Edits the name in place (see `IconGridLabel.beginRename`): the new name, or null when the edit was cancelled or changed nothing.
 
 ## Icon (class is Widget, import "gui/toolkit")
 
@@ -1025,15 +1059,15 @@ A picture, a surface to draw on and a container for other widgets. The drawing c
 A line across the widget's box: horizontal, vertical, or diagonal down (top left to bottom right) or up (bottom left to top right).
 
 - `static new()` (Wren) — `new()`. Makes a line that crosses its box that way (horizontally by default).
-- `static new(_)` (Wren) — `new(direction: ("horizontal" | "vertical" | "down" | "up")?)`. Makes a line that crosses its box that way (horizontally by default).
-- `direction` (Wren) — `direction: "horizontal" | "vertical" | "down" | "up"`. Sets which way the line crosses its box.
-- `direction=(_)` (Wren) — `direction=(value: "horizontal" | "vertical" | "down" | "up")`. Sets which way the line crosses its box.
+- `static new(_)` (Wren) — `new(direction: ("horizontal" | "vertical" | "up" | "down")?)`. Makes a line that crosses its box that way (horizontally by default).
+- `direction` (Wren) — `direction: "horizontal" | "vertical" | "up" | "down"`. Sets which way the line crosses its box.
+- `direction=(_)` (Wren) — `direction=(value: "horizontal" | "vertical" | "up" | "down")`. Sets which way the line crosses its box.
 - `strokeColor` (Wren) — `strokeColor: Color`. Sets the line's colour.
 - `strokeColor=(_)` (Wren) — `strokeColor=(value: Color)`. Sets the line's colour.
 - `strokeWidth` (Wren) — `strokeWidth: num`. Sets the line's width, in pixels (at least 1).
 - `strokeWidth=(_)` (Wren) — `strokeWidth=(value: num)`. Sets the line's width, in pixels (at least 1).
-- `direction(_)` → `gui/toolkit.Line.direction` — `direction(value: "horizontal" | "vertical" | "down" | "up")`. Sets which way the line crosses its box.
-- `getDirection()` → `gui/toolkit.Line.getDirection` — `getDirection() → "horizontal" | "vertical" | "down" | "up"`. Which way the line crosses its box.
+- `direction(_)` → `gui/toolkit.Line.direction` — `direction(value: "horizontal" | "vertical" | "up" | "down")`. Sets which way the line crosses its box.
+- `getDirection()` → `gui/toolkit.Line.getDirection` — `getDirection() → "horizontal" | "vertical" | "up" | "down"`. Which way the line crosses its box.
 - `strokeColor(_)` → `gui/toolkit.Line.strokeColor` — `strokeColor(value: Color)`. Sets the line's colour.
 - `getStrokeColor()` → `gui/toolkit.Line.getStrokeColor` — `getStrokeColor() → Color`. The line's colour.
 - `strokeWidth(_)` → `gui/toolkit.Line.strokeWidth` — `strokeWidth(value: num)`. Sets the line's width, in pixels (at least 1).
@@ -1072,6 +1106,31 @@ A lazily loaded picture that fits its box (pixel art stays crisp).
 - `src()` → `gui/toolkit.Img.src` — `src()`. Shows the picture at `value` (null: none).
 - `src(_)` → `gui/toolkit.Img.src` — `src(value: string?)`. Shows the picture at `value` (null: none).
 - `bindSrc(_)` (Wren) — `bindSrc(signal: any)`. `src()` that follows a signal.
+
+## IconGrid (class is Widget, import "gui/toolkit")
+
+A grid of icon tiles: selection (click, marquee, arrow keys), open and right-click. Each tile's content is a widget of the caller's — a `FileTile`, or an icon over an `IconGridLabel`.
+
+- `static new()` (Wren) — `new()`. An empty grid.
+- `tileWidth(_)` → `gui/toolkit.IconGrid.tileWidth` — `tileWidth(px: num)`. The width of every tile and of the grid's columns (80 by default).
+- `tile(_,_)` → `gui/toolkit.IconGrid.tile` — `tile(content: Widget, opts: {id: string, selected: bool?, selectable: bool?, dimmed: bool?})`. Adds a tile showing `content`.
+- `tileWidget(_)` → `gui/toolkit.IconGrid.tileWidget` — `tileWidget(id: string) → Widget?`. The tile (the box around its content) with this id, if there is one.
+- `value(_)` → `gui/toolkit.IconGrid.value` — `value(ids: List<string>)`. Selects these tiles (and no others); ids that are not selectable tiles are left out.
+- `selectedIds()` → `gui/toolkit.IconGrid.selectedIds` — `selectedIds() → List<string>`. The selected tiles' ids, in the order they were added.
+- `handleKey(_)` → `gui/toolkit.IconGrid.handleKey` — `handleKey(input: {key: string, metaKey: bool?, ctrlKey: bool?, altKey: bool?, shiftKey: bool?}) → bool`. Moves the selection with an arrow key to the nearest tile that way; true when the key was one the grid uses.
+- `clear()` → `gui/toolkit.IconGrid.clear` — `clear()`. Removes every tile.
+- `onSelectionChange(_)` → `gui/toolkit.IconGrid.onSelectionChange` — `onSelectionChange(fn: Fn(e))`. The user changed the selection (click, marquee or keys): the selected ids.
+- `onOpen(_)` → `gui/toolkit.IconGrid.onOpen` — `onOpen(fn: Fn(e))`. A tile was opened: double-clicked, or tapped on a touch screen.
+- `onTileContextMenu(_)` → `gui/toolkit.IconGrid.onTileContextMenu` — `onTileContextMenu(fn: Fn(e))`. A tile was right-clicked (it is selected first).
+- `onEmptyContextMenu(_)` → `gui/toolkit.IconGrid.onEmptyContextMenu` — `onEmptyContextMenu(fn: Fn(e))`. The grid's empty area was right-clicked.
+
+## IconGridLabel (class is Widget, import "gui/toolkit")
+
+The name under an icon grid tile, editable in place.
+
+- `static new()` (Wren) — `new()`. A label showing `text`.
+- `static new(_)` (Wren) — `new(text: string?)`. A label showing `text`.
+- `beginRename()` → `gui/toolkit.IconGridLabel.beginRename` — `beginRename() → string?`. Edits the name in place: the label becomes a field until Enter, Escape or a click elsewhere. Resolves with the new name, or null when the edit was cancelled or left the name as it was (the label shows the new name either way; refusing it is the caller's, by setting the text back).
 
 ## Link (class is Widget, import "gui/toolkit")
 
@@ -1286,6 +1345,34 @@ A toolbar button. `icon(name)` makes it the borderless icon face; a menu makes p
 - `dropdown()` → `gui/toolkit.ToolButton.dropdown` — `dropdown()`. A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (`MenuButton`: File, Help) stays without one.
 - `noMenuCaret()` → `gui/toolkit.ToolButton.noMenuCaret` — `noMenuCaret()`. An icon menu button whose glyph already says "menu" (a ⋯) draws no corner caret.
 
+## Tree (class is Widget, import "gui/toolkit")
+
+A tree of rows: branches open and close, one row (or, with `multiSelect`, several) is selected, and the keyboard walks the visible rows. Rows are `TreeNode` values; the selection and what is open are the program's, shown with `value`/`values` and `expanded`.
+
+- `static new()` (Wren) — `new()`. An empty tree.
+- `nodes(_)` → `gui/toolkit.Tree.nodes` — `nodes(value: List<{id: string, label: string, icon: string?, count: num?, children: List<Map>?, muted: bool?, toggles: List<{id: string, icon: string, offIcon: string?, label: string, on: bool}>?, renamable: bool?, fixed: bool?, holds: bool?}>)`. The top-level rows (each with its own `children`).
+- `expanded(_)` → `gui/toolkit.Tree.expanded` — `expanded(value: List<string>)`. The branches that are open (and no others).
+- `value()` → `gui/toolkit.Tree.value` — `value()`. The selected row. A value that differs from the selection last established (by the app or a click/key) is REVEALED: its collapsed ancestors open — each reported through `onToggle`, like a twisty — and the row scrolls into view if it is not already, now or once the tree is laid out and the node exists. Re-pushing the same value (a refresh, or the app echoing a click) reveals nothing, so it never re-opens a branch the user closed. Never takes focus.
+- `value(_)` → `gui/toolkit.Tree.value` — `value(value: string?)`. The selected row. A value that differs from the selection last established (by the app or a click/key) is REVEALED: its collapsed ancestors open — each reported through `onToggle`, like a twisty — and the row scrolls into view if it is not already, now or once the tree is laid out and the node exists. Re-pushing the same value (a refresh, or the app echoing a click) reveals nothing, so it never re-opens a branch the user closed. Never takes focus.
+- `multiSelect()` → `gui/toolkit.Tree.multiSelect` — `multiSelect()`. Opt in to multi-select (single-select is the default). The selection is the app's: show it with `values()`/`bindValues()` and take proposals from `onSelectionChange` — a click selects one row, Ctrl/Cmd-click toggles one, Shift-click selects the visible range from the anchor (Ctrl/Cmd + Shift adds it); Shift+arrows/Home/End/PageUp/PageDown extend the range, Ctrl/Cmd+arrows move the focus row alone, Space toggles it. `onSelect` is not reported, and Enter is left to `onKeys` and the window. A sortable drag of a selected row moves its selected siblings with it; a `dnd()` drop onto a branch moves every selected row (see `onMove`). Dragging a row that is not selected selects it first, and it moves alone.
+- `values(_)` → `gui/toolkit.Tree.values` — `values(ids: List<string>)`. The multi-selection to show (ids that are not in the tree are ignored). When it changes from outside the tree — the app selected something itself — and no longer holds the focus row, the focus and anchor move to its last id so the next key continues from there, and that row is revealed as `value()` reveals one. The app answering a proposal (a click, a key) reveals nothing.
+- `bindValues(_)` (Wren) — `bindValues(signal: any)`. Shows a signal's ids as the selection (see `values`).
+- `dnd()` → `gui/toolkit.Tree.dnd` — `dnd()`. Lets rows be dragged INTO a branch (reported by `onMove`).
+- `expand(_)` → `gui/toolkit.Tree.expand` — `expand(id: string)`. Opens one branch.
+- `beginRename(_)` → `gui/toolkit.Tree.beginRename` — `beginRename(id: string) → bool`. Start renaming a row (a menu's Rename). False when rename is not enabled, the row is not on screen, or the node opts out.
+- `sortable()` → `gui/toolkit.Tree.sortable` — `sortable()`. Enable drag-to-reorder among siblings: the drop line sits between rows (the lower half of an open branch lands as its first child). A row marked `fixed` does not move; a drop lands only among the children of a row that `holds` (every row, unless it says otherwise), or at the top level when `topLevel` allows. Distinct from `dnd()`, which drops INTO branches and reports through `onMove`.
+- `sortable(_)` → `gui/toolkit.Tree.sortable` — `sortable(options: {topLevel: bool?}?)`. Enable drag-to-reorder among siblings: the drop line sits between rows (the lower half of an open branch lands as its first child). A row marked `fixed` does not move; a drop lands only among the children of a row that `holds` (every row, unless it says otherwise), or at the top level when `topLevel` allows. Distinct from `dnd()`, which drops INTO branches and reports through `onMove`.
+- `onSelectionChange(_)` → `gui/toolkit.Tree.onSelectionChange` — `onSelectionChange(fn: Fn(e))`. A multi-select tree's proposed selection (a click or key): show it with `values`.
+- `onSelect(_)` → `gui/toolkit.Tree.onSelect` — `onSelect(fn: Fn(e))`. A row was selected (single-select): its id, and whether it is a branch.
+- `onToggle(_)` → `gui/toolkit.Tree.onToggle` — `onToggle(fn: Fn(e))`. A branch was opened or closed.
+- `onContext(_)` → `gui/toolkit.Tree.onContext` — `onContext(fn: Fn(e))`. A row, or the empty area, was right-clicked.
+- `onMove(_)` → `gui/toolkit.Tree.onMove` — `onMove(fn: Fn(e))`. A `dnd()` drop INTO a branch (`targetId`; null = the tree's top level). `sourceId` is the row the drag started on; `ids` is everything that moves, in tree order — `[sourceId]`, unless a `multiSelect()` tree dragged a selected row, when it is every selected row except those inside another selected row (they travel with their parent). One drop is one call.
+- `onKeys(_)` → `gui/toolkit.Tree.onKeys` — `onKeys(fn: Fn(e))`. Runs for each key pressed while the tree has focus, before its own navigation; `preventDefault()` takes the key.
+- `onActivate(_)` → `gui/toolkit.Tree.onActivate` — `onActivate(fn: Fn(e))`. A row was opened: a double-click, or Enter on the selected row (after the click Enter already stands for). Registering this takes the double-click from inline rename, which F2 and `beginRename` still start — a tree whose rows open something (a project explorer) wants the double-click for that.
+- `onRename(_)` → `gui/toolkit.Tree.onRename` — `onRename(fn: Fn(e))`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
+- `onRowToggle(_)` → `gui/toolkit.Tree.onRowToggle` — `onRowToggle(fn: Fn(e))`. A row toggle was pressed: `on` is the state it asks for.
+- `onReorder(_)` → `gui/toolkit.Tree.onReorder` — `onReorder(fn: Fn(e))`. A `sortable` drag landed: the rows, their new parent and place.
+
 ## ViewToggle (class is Box, import "gui/toolkit")
 
 The bordered pair (or row) of icon buttons that switches a list between views — list and icons. Its `value` is the selected view's; a click changes it and reports the new one through `onChange`.
@@ -1469,6 +1556,24 @@ A renderer-neutral, keyboard-accessible two-pane split. The divider is the share
 - `storedShown(_)` → `gui/toolkit.SplitView.storedShown` — `storedShown(pane: "a" | "b") → bool?`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text).
 - `storedShown(_,_)` → `gui/toolkit.SplitView.storedShown` — `storedShown(pane: "a" | "b", legacyKey: string?) → bool?`. Whether a pane was shown when the split was last used (`persistShown`), or null when nothing is remembered — the app then keeps its own default. `legacyKey` is an older storage key to read once when the split's own is empty (same "1"/"0" text).
 
+## VirtualList (class is Widget, import "gui/toolkit")
+
+A long list that builds only the rows in view. Give it the rows' keys, in order (`keys`); as a row scrolls into view it asks for its widget through `onRowNeeded`, and `setRow(key, widget)` answers (at once from TypeScript, a moment later from Wren — the row is empty until then). A row keeps its widget while its key stays in the list and it stays near the view.
+
+- `static new()` (Wren) — `new()`. Makes an empty list.
+- `static new(_)` (Wren) — `new(opts: {estimateSize: num, overscan: num?, measureRows: bool?}?)`. Makes an empty list.
+- `keys` (Wren) — `keys: List<string>`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
+- `keys=(_)` (Wren) — `keys=(value: List<string>)`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
+- `keys(_)` → `gui/toolkit.VirtualList.keys` — `keys(keys: List<string>)`. Sets the rows: one key per row, in order. Rows whose key stays keep their widget.
+- `getKeys()` → `gui/toolkit.VirtualList.getKeys` — `getKeys() → List<string>`. The rows' keys, in order.
+- `bindKeys(_)` (Wren) — `bindKeys(signal: any)`. `keys()` that follows a signal.
+- `setRow(_,_)` → `gui/toolkit.VirtualList.setRow` — `setRow(key: string, widget: WidgetNode)`. Shows `widget` as the row `key` (replacing and disposing what it showed). A row out of view ignores it.
+- `restoreTop(_,_)` → `gui/toolkit.VirtualList.restoreTop` — `restoreTop(index: num, heights: List<num>)`. Puts row `index` at the top, seeding measured heights (in row order) so wrapped rows keep their place.
+- `scrollToIndex(_)` → `gui/toolkit.VirtualList.scrollToIndex` — `scrollToIndex(index: num) → bool`. Scrolls row `index` to the top; whether the view moved.
+- `visibleRange()` → `gui/toolkit.VirtualList.visibleRange` — `visibleRange() → {start: num, end: num}`. The rows built now (in view plus the overscan): `start` up to, not including, `end`.
+- `onRowNeeded(_)` → `gui/toolkit.VirtualList.onRowNeeded` — `onRowNeeded(fn: Fn(e))`. Runs when a row comes into view with no widget: answer with `setRow`.
+- `onContentHeightChange(_)` → `gui/toolkit.VirtualList.onContentHeightChange` — `onContentHeightChange(fn: Fn(e))`. Reports the measured/estimated extent after a collection layout change.
+
 ## Bold (class is Widget, import "gui/toolkit")
 
 Bold text inside a line of text.
@@ -1608,7 +1713,7 @@ A right-click: where it happened (x, y), the widget's bounds, and the modifier k
 
 One key stroke on this widget or a descendant, as values: which key, its legacy numeric code (0 when the platform has none), and the modifiers held. `inText` is true while a text field has the input.
 
-- `kind` — `kind: "down" | "up"`. Whether the key went "down" or "up".
+- `kind` — `kind: "up" | "down"`. Whether the key went "down" or "up".
 - `key` — `key: string`. The key's value ("a", "Enter", "ArrowUp").
 - `code` — `code: string`. The physical key ("KeyA", "Enter"), whatever the layout.
 - `keyCode` — `keyCode: num`. The key's number (65 for A), 0 when the platform has none.
@@ -1625,7 +1730,7 @@ One key stroke on this widget or a descendant, as values: which key, its legacy 
 
 A key going down or up on a widget (or inside it), and what the handler asks of it.
 
-- `kind` — `kind: "down" | "up"`. Whether the key went "down" or "up".
+- `kind` — `kind: "up" | "down"`. Whether the key went "down" or "up".
 - `key` — `key: string`. The key's value ("a", "Enter", "ArrowUp").
 - `code` — `code: string`. The physical key ("KeyA", "Enter"), whatever the layout.
 - `keyCode` — `keyCode: num`. The key's number (65 for A), 0 when the platform has none.
@@ -1693,7 +1798,7 @@ A key stroke in a text field: the key, its code, and the modifier keys held.
 
 - `type` — `type: string`. The kind of event.
 - `id` — `id: num`. The widget's id.
-- `kind` — `kind: "down" | "up"`. Whether the key went "down" or "up".
+- `kind` — `kind: "up" | "down"`. Whether the key went "down" or "up".
 - `key` — `key: string`. The key's value ("a", "Enter", "ArrowUp").
 - `code` — `code: string`. The physical key ("KeyA", "Enter"), whatever the layout.
 - `keyCode` — `keyCode: num`. The key's number (65 for A), 0 when the platform has none.
@@ -1710,6 +1815,51 @@ A key stroke in a text field: the key, its code, and the modifier keys held.
 - `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default (typing the character, a shortcut). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 - `consume()` (Wren) — `consume()`. Stops the key reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
+## DataTableRowClick (value, import "gui/toolkit")
+
+A row was clicked (or reached by the keys): which, and with what modifiers.
+
+- `id` — `id: string`. The row's id.
+- `shift` — `shift: bool`. Shift was held (extend a range).
+- `ctrlOrMeta` — `ctrlOrMeta: bool`. Ctrl or Cmd was held (toggle the row).
+- `source` — `source: DataTable?`. The object the event happened to: the one whose handler or block it is.
+
+## DataTableRowContext (value, import "gui/toolkit")
+
+A row was right-clicked: which, and where.
+
+- `id` — `id: string`. The row's id.
+- `x` — `x: num`. The pointer's x on the page.
+- `y` — `y: num`. The pointer's y on the page.
+- `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+- `source` — `source: DataTable?`. The object the event happened to: the one whose handler or block it is.
+
+## DataTableBackgroundContextMenuInfo (value, import "gui/toolkit")
+
+The table's empty area was right-clicked: where.
+
+- `x` — `x: num`. The pointer's x on the page.
+- `y` — `y: num`. The pointer's y on the page.
+- `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+- `source` — `source: DataTable?`. The object the event happened to: the one whose handler or block it is.
+
+## IconGridTileContext (value, import "gui/toolkit")
+
+A right-click on a tile, and where.
+
+- `id` — `id: string`. The tile's id.
+- `x` — `x: num`. The pointer's x on the page.
+- `y` — `y: num`. The pointer's y on the page.
+- `source` — `source: IconGrid?`. The object the event happened to: the one whose handler or block it is.
+
+## IconGridPoint (value, import "gui/toolkit")
+
+A place on the page.
+
+- `x` — `x: num`. Its x.
+- `y` — `y: num`. Its y.
+- `source` — `source: IconGrid?`. The object the event happened to: the one whose handler or block it is.
+
 ## SelectEntry (value, import "gui/toolkit")
 
 One entry of a drop-down list: an option (a value and its label) or a header.
@@ -1719,12 +1869,57 @@ One entry of a drop-down list: an option (a value and its label) or a header.
 - `trailingIcon` — `trailingIcon: string?`. An icon shown after the label.
 - `header` — `header: string?`. A header's text (a row that cannot be picked).
 
+## TreeSelection (value, import "gui/toolkit")
+
+A multi-select tree's proposed selection (`multiSelect()`). `values` keeps the order the rows were picked in: rows already selected stay where they were and new ones are appended (a range runs from the anchor toward the focus). `focus` is the row the gesture acted on; `anchor` is where the next Shift range starts. The tree shows what `values()` says, so an app that refuses or rewrites a proposal simply writes back something else.
+
+- `values` — `values: List<string>`. The selected rows, in the order they were picked.
+- `focus` — `focus: string`. The row the gesture acted on.
+- `anchor` — `anchor: string`. Where the next Shift range starts.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeContext (value, import "gui/toolkit")
+
+A right-click on a row (or on the tree's empty area: "root"), and where.
+
+- `kind` — `kind: "branch" | "leaf" | "root"`. What was clicked: a branch, a leaf, or the empty area.
+- `id` — `id: string`. The row's id ("" for the empty area).
+- `x` — `x: num`. The pointer's x on the page.
+- `y` — `y: num`. The pointer's y on the page.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeKey (value, import "gui/toolkit")
+
+A key pressed while the tree has focus, before its own navigation.
+
+- `key` — `key: string`. The key ("Delete", "F2", "a"…).
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+- `preventDefault()` (Wren) — `preventDefault()`. Takes the key: the tree does not act on it.
+
+## TreeReorder (value, import "gui/toolkit")
+
+Where a sibling reorder drop lands: under `parent` (null = the top level) at `index` among that parent's children once every moving row is taken out. `id` is the row the drag started on; `ids` is the block that moves with it, in tree order — just `[id]` unless a multi-select tree dragged a selected row, when it is the selected siblings of that row.
+
+- `id` — `id: string`. The row the drag started on.
+- `ids` — `ids: List<string>`. Every row that moves, in tree order.
+- `parent` — `parent: string?`. The new parent's id; null for the top level.
+- `index` — `index: num`. The place among that parent's children, once the moving rows are out.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
 ## PageSetup (value, import "gui/toolkit")
 
 The page a window's prints start from (`Window.pageSetup`).
 
 - `orientation` — `orientation: ("portrait" | "landscape")?`. Portrait (the default) or landscape.
 - `margin` — `margin: ("normal" | "narrow" | "none")?`. The page margin: the browser's normal one, narrow, or none.
+
+## VirtualListRowRequest (value, import "gui/toolkit")
+
+A row scrolled into view that has no widget yet: its place and its key.
+
+- `index` — `index: num`. The row's position in the list.
+- `key` — `key: string`. The row's key.
+- `source` — `source: VirtualList?`. The object the event happened to: the one whose handler or block it is.
 
 ## SidebarItemContext (value, import "gui/toolkit")
 
@@ -1893,6 +2088,20 @@ What a TextControl's BlurValue event carries.
 - `value` — `value: string`. The field lost the focus: its text.
 - `source` — `source: TextControl?`. The object the event happened to: the one whose handler or block it is.
 
+## DataTableRowDblClickEvent (value, import "gui/toolkit")
+
+What a DataTable's RowDblClick event carries.
+
+- `id` — `id: string`. Runs when a row is double-clicked, or Enter is pressed on it.
+- `source` — `source: DataTable?`. The object the event happened to: the one whose handler or block it is.
+
+## DataTableRowBuiltEvent (value, import "gui/toolkit")
+
+What a DataTable's RowBuilt event carries.
+
+- `id` — `id: string`. A row's widget was built (the table rebuilds its rows when the data, columns or sorting change): style it, or make it a drag source, through `rowWidget(id)`.
+- `source` — `source: DataTable?`. The object the event happened to: the one whose handler or block it is.
+
 ## ImageLoadEvent (value, import "gui/toolkit")
 
 What a Image's Load event carries.
@@ -1960,6 +2169,20 @@ What a PictureBox's Paint event carries.
 
 - `source` — `source: PictureBox?`. The object the event happened to: the one whose handler or block it is.
 
+## IconGridSelectionChangeEvent (value, import "gui/toolkit")
+
+What a IconGrid's SelectionChange event carries.
+
+- `ids` — `ids: List<string>`. The user changed the selection (click, marquee or keys): the selected ids.
+- `source` — `source: IconGrid?`. The object the event happened to: the one whose handler or block it is.
+
+## IconGridOpenEvent (value, import "gui/toolkit")
+
+What a IconGrid's Open event carries.
+
+- `id` — `id: string`. A tile was opened: double-clicked, or tapped on a touch screen.
+- `source` — `source: IconGrid?`. The object the event happened to: the one whose handler or block it is.
+
 ## SelectListChangeEvent (value, import "gui/toolkit")
 
 What a SelectList's Change event carries.
@@ -1995,6 +2218,55 @@ What a Tabs's Change event carries.
 - `value` — `value: string`. Runs when the user selects another tab, with its value.
 - `source` — `source: Tabs?`. The object the event happened to: the one whose handler or block it is.
 
+## TreeSelectEvent (value, import "gui/toolkit")
+
+What a Tree's Select event carries.
+
+- `id` — `id: string`. A row was selected (single-select): its id, and whether it is a branch.
+- `kind` — `kind: "branch" | "leaf"`. A row was selected (single-select): its id, and whether it is a branch.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeToggleEvent (value, import "gui/toolkit")
+
+What a Tree's Toggle event carries.
+
+- `id` — `id: string`. A branch was opened or closed.
+- `expanded` — `expanded: bool`. A branch was opened or closed.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeMoveEvent (value, import "gui/toolkit")
+
+What a Tree's Move event carries.
+
+- `sourceId` — `sourceId: string`. A `dnd()` drop INTO a branch (`targetId`; null = the tree's top level). `sourceId` is the row the drag started on; `ids` is everything that moves, in tree order — `[sourceId]`, unless a `multiSelect()` tree dragged a selected row, when it is every selected row except those inside another selected row (they travel with their parent). One drop is one call.
+- `targetId` — `targetId: string?`. A `dnd()` drop INTO a branch (`targetId`; null = the tree's top level). `sourceId` is the row the drag started on; `ids` is everything that moves, in tree order — `[sourceId]`, unless a `multiSelect()` tree dragged a selected row, when it is every selected row except those inside another selected row (they travel with their parent). One drop is one call.
+- `ids` — `ids: List<string>`. A `dnd()` drop INTO a branch (`targetId`; null = the tree's top level). `sourceId` is the row the drag started on; `ids` is everything that moves, in tree order — `[sourceId]`, unless a `multiSelect()` tree dragged a selected row, when it is every selected row except those inside another selected row (they travel with their parent). One drop is one call.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeActivateEvent (value, import "gui/toolkit")
+
+What a Tree's Activate event carries.
+
+- `id` — `id: string`. A row was opened: a double-click, or Enter on the selected row (after the click Enter already stands for). Registering this takes the double-click from inline rename, which F2 and `beginRename` still start — a tree whose rows open something (a project explorer) wants the double-click for that.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeRenameEvent (value, import "gui/toolkit")
+
+What a Tree's Rename event carries.
+
+- `id` — `id: string`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
+- `name` — `name: string`. Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
+## TreeRowToggleEvent (value, import "gui/toolkit")
+
+What a Tree's RowToggle event carries.
+
+- `id` — `id: string`. A row toggle was pressed: `on` is the state it asks for.
+- `toggle` — `toggle: string`. A row toggle was pressed: `on` is the state it asks for.
+- `on` — `on: bool`. A row toggle was pressed: `on` is the state it asks for.
+- `source` — `source: Tree?`. The object the event happened to: the one whose handler or block it is.
+
 ## ViewToggleChangeEvent (value, import "gui/toolkit")
 
 What a ViewToggle's Change event carries.
@@ -2013,6 +2285,13 @@ What a Window's CloseRequest event carries.
 What a Menu's Click event carries.
 
 - `source` — `source: Menu?`. The object the event happened to: the one whose handler or block it is.
+
+## VirtualListContentHeightChangeEvent (value, import "gui/toolkit")
+
+What a VirtualList's ContentHeightChange event carries.
+
+- `height` — `height: num`. Reports the measured/estimated extent after a collection layout change.
+- `source` — `source: VirtualList?`. The object the event happened to: the one whose handler or block it is.
 
 ## SidebarChangeEvent (value, import "gui/toolkit")
 

@@ -101,7 +101,8 @@ primary     = NAME [ "of" type [ "to" type ] ]
 | Block parameter | `contacts.each {\|c: Contact\| … }` |
 | Field | a line in the class body: `_items: List of Item` / `__all: Map of String to Contact` |
 | Record (§ 3.5) | `record Contact { name: String, phone: String?, email: String }` |
-| Generic class | `class Stack of T { push(item: T) { … } }` (declaration files and libraries; § 3.4) |
+| Generic class | `class Stack of T { push(item: T) { … } }` (§ 3.4) |
+| Generic method | `static computed of U(fn: Fn(): U): Computed of U` (a type parameter between the name and the parameters; § 3.4) |
 
 Rules that keep it unambiguous:
 
@@ -128,7 +129,7 @@ This is where the branch point is. Two spellings work:
 ### 2.5 Erasure in the fork
 
 - `wren_compiler.c` gains `typeAnnotation()`: a recursive-descent parser over the grammar above that **consumes tokens and emits nothing**. No expression parse, no `CODE_POP` (the fault found in #527), no constant-table entries.
-- Call sites: after a parameter name in `finishParameterList` (methods, setters, subscripts, block parameters), after a signature (return), after the name in `variableDefinition` and in `forStatement`, at a field token in a class body, at `record NAME {` in `definition()`, after `class NAME` for `of T`.
+- Call sites: after a parameter name in `finishParameterList` (methods, setters, subscripts, block parameters), after a signature (return), after the name in `variableDefinition` and in `forStatement`, at a field token in a class body, at `record NAME {` in `definition()`, after `class NAME` for `of T`, and between a method's name and its `(` for `of U`.
 - The parser's existing one-token lookahead (`current`, `next`) suffices: every annotation is introduced by `:` in a position where `:` is an error today, or by `record NAME`.
 - The compiled bytecode of an annotated program is byte-identical to the same program with annotations deleted. The fork's test suite asserts it (compile both, compare the `ObjFn` dumps).
 - Optional, behind a compile flag off by default: record each parameter's and local's annotation text in `FnDebug` beside the variable names the fork already records. Only the run-time checks (§ 5.4) and a debugger display need it; T3 ships without it.
@@ -200,7 +201,8 @@ A class type is its name; subclasses are assignable to superclasses (`Button` to
   ```
 
 - **Depth.** Type arguments nest without limit in the model. Inference through them is capped at three levels in one chain (a guard, not a language rule).
-- **User generics** (`class Stack of T`) parse and check, but are documented as a library author's tool. Method-level type parameters (`map of U`) are accepted **in declaration files only** in v1.
+- **User generics** (`class Stack of T`, and a method's own `of U`) parse everywhere, since library sources the VM compiles need them (`sdk/std/signal.wren`'s `computed of U`). They are documented as a library author's tool; Wrench's templates and samples do not use them.
+- **Type arguments are inferred at a call**: a constructor of a generic class takes them from its arguments (`Signal.new(0)` is `Signal of Num`; `Signal.new([])` is `Signal of List of Any` until annotated), and a generic method from its arguments and its block's result.
 - `Fn` is always written with its signature when it matters: `Fn(Contact): Bool`. A bare `Fn` is a function of unknown shape.
 - `Fiber` is `Fiber of T` for what `call()`/`yield` give; bare `Fiber` is `Fiber of Any`.
 
@@ -238,6 +240,8 @@ Wren has one number class. `Int`, `Path`, `Text` and `Bytes` are **refinement na
 
 User code may write `Int`. The other three exist so generated declarations read truthfully.
 
+`Any` and the four refinement names are built into the notation: they name no class and live in no module, so `unknown-type` and `not-imported` never apply to them, and a program's own class of the same name wins (with an info diagnostic saying so).
+
 ### 3.8 Inference
 
 In order; the first that answers wins. The tier is what the source says.
@@ -245,6 +249,7 @@ In order; the first that answers wins. The tier is what the source says.
 | Thing | Rule | Tier |
 |---|---|---|
 | Anything annotated | the annotation | known |
+| `Foo.new(…)` | `Foo`; for a generic class, its type arguments from the arguments (§ 3.4) | the arguments' tier |
 | Literal | its class; a list or map literal takes the join of **all** its items (today: the first) | known when every item agrees, else guessed |
 | `var x = expr` | the type of `expr`; if `x` is assigned again, the join of every assignment | the weakest tier among them |
 | Field | its declaration line; else the join of its assignments in the class | known / guessed |
@@ -300,8 +305,8 @@ The designer is a type source as authoritative as an annotation. Each row is a c
 | Code | Today | After |
 |---|---|---|
 | `button1_Click(e)` | `e: PressSample` | `e: PressSample`, `e.source: Button` |
-| `text1_KeyDown(e)` | `e: KeySample` | same, `e.source: TextBox` |
-| `settingsChanged(e)` assigned by `handlers: { Click: settingsChanged }` on five controls | untyped (`handlers()` lists only `Name_Event` names) | `e: PressSample`; `e.source` the join of the five controls' classes |
+| `text1_KeyDown(e)` (an Input) | `e: KeySample` | same, `e.source: Input` |
+| `settingsChanged(e)`, assigned in the designer to eight events of eight controls (bill-splitter: two Inputs' Input, a ComboBox's Change, four Radios' and a Checkbox's Click) | untyped (`handlers()` lists only `Name_Event` names) | `e` is the union of those events' samples, so the members they share complete (`source`, `preventDefault`); `e.source` is the join of the controls' classes |
 | A menu item's `handler: Convert_Click` | untyped (filtered out of `eventObjects`) | `e: MenuClickEvent`, `e.source: Menu` |
 | One method assigned to events with different samples | untyped | the union of the samples |
 | `Form_Load(arg)` | untyped on purpose | `arg` is the join of what the program's `Forms.X.showDialog(…)` calls pass (§ 4.4), guessed; `Any` if none |
@@ -531,7 +536,7 @@ T1 and T2 are independent and can run in parallel. T3 can start as soon as the s
 Before (as shipped; what the editor knows today):
 
 ```wren
-class Splitter is Form {
+class BillSplitter is Form {
   settingsChanged(e) {                    // e: untyped — assigned in the designer
     tipCustomValue.enabled = tipCustom.checked
     show_()
@@ -555,7 +560,7 @@ class Splitter is Form {
 }
 ```
 
-After T1, **the same text**: `e` in `settingsChanged` is `PressSample` with `source: CheckBox | Radio | TextBox`; `e.source` in `personName_KeyDown` is `TextBox`. After T10, `items` and `rate` are guessed from `total_`'s callers and its result is `Num`.
+The form is condensed from `bill-splitter.wrench` and `address-book.wrench`. After T1, **the same text**: `e` in `settingsChanged` is the union of its eight events' samples, with `source: Input | ComboBox | Radio | Checkbox`; `e.source` in `personName_KeyDown` is `Input`. After T10, `items` and `rate` are guessed from `total_`'s callers and its result is `Num`.
 
 After, with the annotations a careful author would add (nothing else changes):
 
@@ -563,7 +568,7 @@ After, with the annotations a careful author would add (nothing else changes):
 record Contact { name: String, phone: String?, email: String }
 record Item { label: String, cents: Int }
 
-class Splitter is Form {
+class BillSplitter is Form {
   _items: List of Item
 
   settingsChanged(e) {
@@ -659,7 +664,6 @@ With run-time checks on (T13), nothing more happens here: records are not checke
 7. **Observed types** (§ 4.6): worth a fork hook at method entry? The paused-frame half needs no fork change and is in T11 regardless.
 8. **`record`**: erased description of a Map (this design), or should it also make a real class with getters, so `c.name` works? The second is a bigger language change and collides with F16's `Table`.
 9. **Strictness default**: Relaxed everywhere, or Strict for new Wrench projects?
-10. **Blog post**: this PR is a design document with no code; the post is planned with T1 (the finding that the reported case was already typed, and what was not, is the story). Say if it should accompany this PR instead.
 
 ## 10. Decisions (Eric, date)
 

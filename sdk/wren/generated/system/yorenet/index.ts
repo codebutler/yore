@@ -5,7 +5,7 @@ import type { AnyDesc } from "../../../bindings/define.ts";
 import { YoreNet } from "./YoreNet.ts";
 import { PeerStats } from "./PeerStats.ts";
 import { ConnectError } from "./ConnectError.ts";
-import { Connection } from "./Connection.ts";
+import { JoinedRoom } from "./JoinedRoom.ts";
 import { NetworkMessage } from "./NetworkMessage.ts";
 import { NetworkStateChangeEvent } from "./NetworkStateChangeEvent.ts";
 import { PeerStatsChangeEvent } from "./PeerStatsChangeEvent.ts";
@@ -13,13 +13,13 @@ export {
   YoreNet,
   PeerStats,
   ConnectError,
-  Connection,
+  JoinedRoom,
   NetworkMessage,
   NetworkStateChangeEvent,
   PeerStatsChangeEvent,
 };
 
-/** `import "system/yorenet" for YoreNet, PeerStats, ConnectError, Connection, NetworkMessage, NetworkStateChangeEvent, PeerStatsChangeEvent` */
+/** `import "system/yorenet" for YoreNet, PeerStats, ConnectError, JoinedRoom, NetworkMessage, NetworkStateChangeEvent, PeerStatsChangeEvent` */
 export const MODULE = {
   path: "system/yorenet",
   file: "sdk/system/yorenet.ts",
@@ -27,7 +27,7 @@ export const MODULE = {
     YoreNet,
     PeerStats,
     ConnectError,
-    Connection,
+    JoinedRoom,
     NetworkMessage,
     NetworkStateChangeEvent,
     PeerStatsChangeEvent,

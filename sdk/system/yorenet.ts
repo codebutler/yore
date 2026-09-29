@@ -48,6 +48,6 @@ export {
   type PeerStats,
   type ConnectError,
   type NetworkProgress,
-  type Connection,
+  type JoinedRoom,
   type NetworkMessage,
 } from "./yorenet/internal/fabric.ts";

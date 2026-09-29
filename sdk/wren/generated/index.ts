@@ -12,6 +12,7 @@ import { MODULE as m_lib_archive } from "./lib/archive/index.ts";
 import { MODULE as m_lib_markdown } from "./lib/markdown/index.ts";
 import { MODULE as m_net_http } from "./net/http/index.ts";
 import { MODULE as m_net_rooms } from "./net/rooms/index.ts";
+import { MODULE as m_net_socket } from "./net/socket/index.ts";
 import { MODULE as m_std_color } from "./std/color/index.ts";
 import { MODULE as m_std_font } from "./std/font/index.ts";
 import { MODULE as m_std_time } from "./std/time/index.ts";
@@ -42,6 +43,7 @@ export const GENERATED_MODULES = [
   m_lib_markdown,
   m_net_http,
   m_net_rooms,
+  m_net_socket,
   m_std_color,
   m_std_font,
   m_std_time,

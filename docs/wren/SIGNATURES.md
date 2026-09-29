@@ -1615,6 +1615,76 @@ What a Room's Leave event carries.
 - `peer` — `peer: string`. A peer left the room.
 - `source` — `source: Room?`. The object the event happened to: the one whose handler or block it is.
 
+## Socket (service, import "net/socket")
+
+TCP and UDP on the desktop's virtual network: connect out to a host, or listen on a port.
+
+- `static connect(_,_)` → `net/socket.Socket.connect` — `connect(host: string, port: int) → Connection`. Connects to `host` (a name or an address) on TCP `port`.
+- `static connectUdp(_,_)` → `net/socket.Socket.connectUdp` — `connectUdp(host: string, port: int) → Connection`. Opens a UDP connection to `host`:`port`: each `send` is one datagram, and each datagram back is one `onData`.
+- `static listen(_)` → `net/socket.Socket.listen` — `listen(port: int) → Listener`. Listens on TCP `port` of this desktop's address.
+- `static listen(_,_)` → `net/socket.Socket.listen` — `listen(port: int, options: {label: string?}?) → Listener`. Listens on TCP `port` of this desktop's address.
+- `static listenUdp(_)` → `net/socket.Socket.listenUdp` — `listenUdp(port: int) → UdpListener`. Listens on UDP `port` of this desktop's address.
+- `static listenUdp(_,_)` → `net/socket.Socket.listenUdp` — `listenUdp(port: int, options: {label: string?}?) → UdpListener`. Listens on UDP `port` of this desktop's address.
+
+## Connection (class, import "net/socket")
+
+A TCP connection (or a UDP one to a single host): send bytes, hear what arrives, close it.
+
+- `open` → `net/socket.Connection.open` — `open: bool (read-only)`. Whether it is still open.
+- `send(_)` → `net/socket.Connection.send` — `send(bytes: bytes)`. Sends `bytes` (nothing once it is closed).
+- `close()` → `net/socket.Connection.close` — `close()`. Closes it; `onClose` hears it once.
+- `onData(_)` → `net/socket.Connection.onData` — `onData(fn: Fn(e))`. Bytes arrived.
+- `onClose(_)` → `net/socket.Connection.onClose` — `onClose(fn: Fn(e))`. It closed: this side, the other side, or an error.
+
+## Listener (class, import "net/socket")
+
+A TCP port this program listens on: each client that connects is a `Connection`.
+
+- `port` → `net/socket.Listener.port` — `port: int (read-only)`. The port.
+- `listening` → `net/socket.Listener.listening` — `listening: bool (read-only)`. Whether it still listens.
+- `close()` → `net/socket.Listener.close` — `close()`. Stops listening (connections already made stay open).
+- `onConnection(_)` → `net/socket.Listener.onConnection` — `onConnection(fn: Fn(e))`. A client connected.
+
+## UdpListener (class, import "net/socket")
+
+A UDP port this program listens on: hear datagrams and answer them.
+
+- `port` → `net/socket.UdpListener.port` — `port: int (read-only)`. The port.
+- `listening` → `net/socket.UdpListener.listening` — `listening: bool (read-only)`. Whether it still listens.
+- `send(_,_,_)` → `net/socket.UdpListener.send` — `send(host: string, port: int, bytes: bytes)`. Sends `bytes` to `host`:`port` from this port.
+- `close()` → `net/socket.UdpListener.close` — `close()`. Stops listening.
+- `onDatagram(_)` → `net/socket.UdpListener.onDatagram` — `onDatagram(fn: Fn(e))`. A datagram arrived.
+
+## SocketData (value, import "net/socket")
+
+Bytes that arrived on a connection.
+
+- `bytes` — `bytes: bytes`. The bytes.
+- `source` — `source: Connection?`. The object the event happened to: the one whose handler or block it is.
+
+## SocketClose (value, import "net/socket")
+
+A connection closed.
+
+- `error` — `error: bool`. Whether it closed because of an error rather than an orderly end.
+- `source` — `source: Connection?`. The object the event happened to: the one whose handler or block it is.
+
+## SocketAccept (value, import "net/socket")
+
+A client connected to a listener.
+
+- `connection` — `connection: Connection`. The new connection to it.
+- `source` — `source: Listener?`. The object the event happened to: the one whose handler or block it is.
+
+## Datagram (value, import "net/socket")
+
+A datagram that arrived on a UDP listener.
+
+- `host` — `host: string`. The sender's address.
+- `port` — `port: int`. The sender's port.
+- `bytes` — `bytes: bytes`. The datagram's bytes.
+- `source` — `source: UdpListener?`. The object the event happened to: the one whose handler or block it is.
+
 ## Color (value, import "std/color")
 
 A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair that differs in light and dark mode.
@@ -2377,7 +2447,7 @@ YoreNet, the desktop's peer-to-peer network: whether it is online, coming online
 - `static noteActivity()` → `system/yorenet.YoreNet.noteActivity` — `noteActivity()`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
 - `static noteActivity(_)` → `system/yorenet.YoreNet.noteActivity` — `noteActivity(direction: string?)`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
 - `static getRelayCount()` → `system/yorenet.YoreNet.getRelayCount` — `getRelayCount() → num`. How many of the relays that introduce peers to each other are connected (0 offline).
-- `static getConnections()` → `system/yorenet.YoreNet.getConnections` — `getConnections() → List<Connection>`. Every room the desktop is in now, with its peers (Internals' Network tab).
+- `static getConnections()` → `system/yorenet.YoreNet.getConnections` — `getConnections() → List<JoinedRoom>`. Every room the desktop is in now, with its peers (Internals' Network tab).
 - `static getMessageLog()` → `system/yorenet.YoreNet.getMessageLog` — `getMessageLog() → List<NetworkMessage>`. The last 500 messages the desktop sent and received on YoreNet, oldest first.
 - `static clearMessageLog()` → `system/yorenet.YoreNet.clearMessageLog` — `clearMessageLog()`. Empties the message log.
 
@@ -2399,7 +2469,7 @@ Why the last attempt to come online failed.
 - `message` — `message: string`. What went wrong, in words for the user.
 - `code` — `code: string`. A stable code: "webrtc-blocked", "relays-unreachable", "cancelled".
 
-## Connection (value, import "system/yorenet")
+## JoinedRoom (value, import "system/yorenet")
 
 One room the desktop is in.
 

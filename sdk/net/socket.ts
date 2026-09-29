@@ -31,7 +31,6 @@
  * @wren-service
  */
 
-import { hostConnect, hostUdpConnect } from "../system/vnet.ts";
 import { adaptByteStream, type HostSocket } from "../system/vnet/internal/host-socket.ts";
 import {
   registerService,
@@ -84,6 +83,11 @@ export interface Datagram {
   /** The datagram's bytes. */
   readonly bytes: Uint8Array;
 }
+
+/** The stack, loaded on the first connect: importing Socket (every Wren VM's
+ *  bindings do) must not pull the TCP/IP engine in. Listening needs only the
+ *  service table, which the stack serves once it runs. */
+const stack = () => import("../system/vnet.ts");
 
 /** Closes `close` when `signal` aborts (at once when it already has). */
 function closeWith(signal: AbortSignal | undefined, close: () => void): void {
@@ -341,6 +345,7 @@ export async function connect(
   port: number,
   options: SocketOptions = {},
 ): Promise<Connection> {
+  const { hostConnect } = await stack();
   return makeConnection(await hostConnect(host, port), options.signal);
 }
 
@@ -354,6 +359,7 @@ export async function connectUdp(
   port: number,
   options: SocketOptions = {},
 ): Promise<Connection> {
+  const { hostUdpConnect } = await stack();
   return makeConnection(await hostUdpConnect(host, port), options.signal);
 }
 

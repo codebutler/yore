@@ -215,7 +215,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       // the script runs it now and goes back to waiting (Callbacks_.resume_).
       dueOf(waiting.ticket).push([id, json]);
       waiting.wake();
-    } else queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`);
+    } else if (calling !== null) dueOf(calling).push([id, json]);
+    // Answered early and not yet waiting again: it is the next wait's.
+    else if (resuming !== null) dueOf(resuming).push([id, json]);
+    else queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`);
   }
 
   // ── Blocks while a host call is parked ─────────────────────────────────
@@ -241,7 +244,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return list;
   }
 
+  /** A call answered early whose script has not asked to wait on it again
+   *  yet (RESUME): a block fired in that gap is due on its next wait. */
+  let resuming: number | null = null;
+
   function park(ticket: number): Promise<string> {
+    if (resuming === ticket) resuming = null;
     const result = parked.get(ticket)!;
     return new Promise<string>((resolve, reject) => {
       // Once answered early, this wait is over: the call settling while its
@@ -251,11 +259,13 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       const early = () => {
         if (waiting?.ticket === ticket) waiting = null;
         answered = true;
+        if (parked.has(ticket)) resuming = ticket;
         const run = dueOf(ticket).splice(0);
         resolve(JSON.stringify({ __wren_resume: ticket, run }));
       };
       const settled = () => {
         if (waiting === me) waiting = null;
+        if (resuming === ticket) resuming = null;
         parked.delete(ticket);
         due.delete(ticket);
         onWaits.delete(ticket);
@@ -283,9 +293,22 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     });
   }
 
+  /** The host call whose body is running synchronously now: a block it
+   *  fires before it first awaits is its own (due before it parks), so it
+   *  runs in order with the blocks fired while the call waits. */
+  let calling: number | null = null;
+
   /** Answer a JSON host call, early if blocks come due while it waits. */
-  function parkable(result: Promise<string>): Promise<string> {
+  function parkable(body: () => Promise<string>): Promise<string> {
     const ticket = ++nextTicket;
+    const outer = calling;
+    calling = ticket;
+    let result: Promise<string>;
+    try {
+      result = body();
+    } finally {
+      calling = outer;
+    }
     parked.set(ticket, result);
     return park(ticket);
   }
@@ -492,13 +515,11 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       };
     } else {
       methods[wire] = (json) =>
-        parkable(
-          (async () => {
-            const raw = (json ? JSON.parse(json) : null) as Record<string, unknown> | null;
-            const result = await run(raw ?? {}, args(params, raw, wire));
-            return reply(result, returns);
-          })(),
-        );
+        parkable(async () => {
+          const raw = (json ? JSON.parse(json) : null) as Record<string, unknown> | null;
+          const result = await run(raw ?? {}, args(params, raw, wire));
+          return reply(result, returns);
+        });
     }
   }
 

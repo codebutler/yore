@@ -167,6 +167,48 @@ describe("readers", () => {
     });
   });
 
+  test("blocks a host call fires before and while it waits run in the order fired", async () => {
+    // YoreNet.ensureOnline fires "connecting" synchronously, before its call
+    // parks, and "online" later: the first used to queue behind the whole
+    // script and run after the second.
+    const { YoreNet } = await import("../generated/system/yorenet/YoreNet.ts");
+    const { createTestVM, tick } = await import("../test-vm.ts");
+    let state = "offline";
+    const watchers: ((a: { e: { value: string; previous: string | null } }) => void)[] = [];
+    const set = (next: string) => {
+      const previous = state;
+      state = next;
+      for (const fire of watchers) fire({ e: { value: next, previous } });
+    };
+    const vm = await createTestVM({
+      stdlib: true,
+      hosts: {
+        bindings: [
+          stub(YoreNet, {
+            props: {
+              networkState: { get: () => state as "offline" },
+              peerStats: {
+                get: () => ({ peerCount: 0, roomCount: 0, txBytes: 0, rxBytes: 0, txMsgs: 0, rxMsgs: 0 }),
+              },
+            },
+            onNetworkStateChange: ({ fn }) => void watchers.push(fn),
+            ensureOnline: async () => {
+              set("connecting");
+              await new Promise((r) => setTimeout(r, 5));
+              set("online");
+            },
+          }),
+        ],
+      },
+    });
+    await vm.interpret(
+      'import "system/yorenet" for YoreNet\nYoreNet.onNetworkStateChange {|e| System.print(e.value) }\nYoreNet.ensureOnline()\nSystem.print("done")',
+    );
+    await tick();
+    expect(vm.output().trim().split("\n")).toEqual(["connecting", "online", "done"]);
+    vm.dispose();
+  });
+
   test("a stub overrides only the members it names", async () => {
     const out: string[] = [];
     const vm = await createVM({

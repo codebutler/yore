@@ -630,16 +630,22 @@ function fakeDesktop() {
     createVoice: () => voice(),
   });
 
-  // The desktop's own files, served from the checkout (a relative URL is
-  // the page's origin); anything else is a 404.
+  // A web of small fixtures, never the network or the checkout: a relative
+  // URL is the page's origin, and anything not here is a 404. The icon
+  // catalogue is a stand-in the size of an example (the real one is 60 KB,
+  // and a reply that large takes seconds to cross into the VM as text).
+  const web = new Map<string, string>([
+    [
+      "img/icons/manifest.json",
+      JSON.stringify({
+        pixelarticons: Array.from({ length: 120 }, (_, i) => `glyph-${i}.svg`),
+        yore: ["menu-caret.svg"],
+      }),
+    ],
+  ]);
   const reply = (url: string) => {
-    const file = join(ROOT, url.replace(/^\.?\//, ""));
-    let body: Uint8Array | null = null;
-    try {
-      if (!/^[a-z]+:/.test(url) && statSync(file).isFile()) body = readFileSync(file);
-    } catch {
-      body = null;
-    }
+    const found = web.get(url.replace(/^\.?\//, ""));
+    const body = found === undefined ? null : new TextEncoder().encode(found);
     const type = url.endsWith(".json") ? "application/json" : "text/plain";
     const headers: Record<string, string> = body ? { "content-type": type } : {};
     const bytes = body ?? new TextEncoder().encode("Not found");

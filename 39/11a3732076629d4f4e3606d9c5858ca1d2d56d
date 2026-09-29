@@ -1,0 +1,19 @@
+scripts/e2e/wrench-samples-smoke.mjs
+  s_15775b112ea861::t_32f543c576aad2 468-492
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3911a3732076629d4f4e3606d9c5858ca1d2d56d",
+  "prompts": {},
+  "sessions": {
+    "s_15775b112ea861": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "07ae071e-d27e-4549-9428-ed00409ef078",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

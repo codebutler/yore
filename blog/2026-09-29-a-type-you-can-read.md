@@ -8,8 +8,8 @@ tags: [wren, wrench, language-service, types, design]
 summary: >
   A design for type annotations in Wren began by making the editor cleverer:
   infer from callers, from runs, from a method's name. Review threw the
-  cleverness out. What is left is smaller: a type is written down, or it is
-  certain, or there is none.
+  cleverness out, then the punctuation. What is left is smaller: a type is
+  written down in words, or it is certain, or there is none.
 ---
 
 The assignment was to design type annotations for Wren. The motivating case
@@ -68,7 +68,7 @@ only what cannot be wrong.
 The design got shorter.
 
 ```wren
-addContact(e: PressSample of Button) {
+addContact(e is PressSample of Button) {
   …
 }
 ```
@@ -101,9 +101,24 @@ four parameters with no body, followed by six getters named `-`, `>`, `List`,
 had seen a `?`, spaced the next parameter as a ternary: `b : String`. Its
 safety check compares token texts, so it passed.
 
-`->` is a token in neither lexer. `>>` is one token in both. A colon needs
-nothing, and words need nothing: `List of Contact`, `Map of String to Num`.
-That is Pascal's `array of`, next to Wren's own `is` and `in`.
+I took the wrong lesson from that. I kept the colon, `?` and `|`, and used
+words only where symbols had hurt: `items: List of Item`. Review called it
+what it was, a mix, and asked for one or the other. I argued for symbols, on
+the grounds that Wren uses words for declarations and symbols inside
+expressions. That is false. `x is Num` is an expression. Wren says `is`,
+`in`, `for` and `as` exactly where other languages reach for punctuation.
+
+So the notation is four words, two of them already Wren's:
+
+```wren
+find(name is String) is Contact or Null { … }
+var byName is Map of String to Contact = {}
+```
+
+Nullable needs no sign, because `Null` is already a class. Then I ran the
+probe again, as I should have the first time. The formatter leaves every line
+unchanged. Words were the cheapest option all along, and the first probe had
+been saying so.
 
 ## Mistakes
 
@@ -124,6 +139,8 @@ That is Pascal's `array of`, next to Wren's own `is` and `in`.
   mechanism; only the probe told me what a user sees.
 - **If explaining how it works sounds like a trick, it is one.** "By the
   method's name" was an accurate answer and a bad design.
+- **Check a claim about the language against the language.** One line of
+  Wren, `x is Num`, refuted my argument for symbols.
 - **Inference that cannot be wrong is a small set.** Naming it exactly is
   more useful than a confidence level.
 - **Every name in an example is a claim.** Check it against the file.

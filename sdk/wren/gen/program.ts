@@ -296,6 +296,8 @@ export function readProgram(
       if (sym?.name === "AbortSignal" && file?.includes("node_modules")) return "signal";
       if (sym?.name === "Program" && file === "sdk/system/program/internal/program.ts")
         return "program";
+      if (sym?.name === "DrawingThread" && file === "sdk/platform/drawing/thread.ts")
+        return "drawing";
     }
     return null;
   }
@@ -1497,6 +1499,10 @@ export function readProgram(
     if (!sig) return undefined;
     const name = tags.event ?? tsName.slice(2);
     const doc = documented(docOf(jsDocs(m)), where);
+    // Caller-supplied parameters after the handler (`onPaint(fn, drawing?)`)
+    // come from the program that subscribes; any other is left out.
+    const contexts = rest.map((p) => contextOf(checker.getTypeAtLocation(p)));
+    const context = contexts.some(Boolean) ? { context: contexts } : {};
     const params: { name: string; type: TypeIR }[] = [];
     for (const p of sig.parameters) {
       const pt = checker.getTypeOfSymbol(p);
@@ -1514,6 +1520,7 @@ export function readProgram(
         sample: only.type.cls,
         params,
         spread: false,
+        ...context,
         ...(tags.design !== undefined ? { design: true } : {}),
         ...doc,
       };
@@ -1558,6 +1565,7 @@ export function readProgram(
       sample,
       params,
       spread: !(only && only.type.k === "record"),
+      ...context,
       ...(tags.design !== undefined ? { design: true } : {}),
       ...doc,
     };
@@ -1565,7 +1573,10 @@ export function readProgram(
 
   // ── Modules ────────────────────────────────────────────────────────────
 
-  const modules = new Map<string, { file: string; service: ServiceIR | null; sf: ts.SourceFile }>();
+  const modules = new Map<
+    string,
+    { file: string; service: ServiceIR | null; sf: ts.SourceFile; thread?: "vm" }
+  >();
 
   // Classes a public module re-exports from internal/ live in that module.
   // Read before any class is built: a member's type may reach one first.
@@ -1707,7 +1718,7 @@ export function readProgram(
         ...documented(docOf([mdoc]), `${file} (module JSDoc)`),
       };
     }
-    modules.set(file, { file, service, sf });
+    modules.set(file, { file, service, sf, ...(mtags.thread ? { thread: mtags.thread } : {}) });
   }
   while (pendingClasses.length) pendingClasses.shift()!();
 
@@ -1784,7 +1795,13 @@ export function readProgram(
   // A service whose name is one of its module's classes merges into it.
   const out = new Map<
     string,
-    { file: string; module: string; service: ServiceIR | null; classes: ClassBuilder[] }
+    {
+      file: string;
+      module: string;
+      service: ServiceIR | null;
+      classes: ClassBuilder[];
+      thread?: "vm";
+    }
   >();
   const moduleFor = (file: string) => {
     let m = out.get(file);
@@ -1794,7 +1811,10 @@ export function readProgram(
     }
     return m;
   };
-  for (const { file, service } of modules.values()) moduleFor(file).service = service;
+  for (const { file, service, thread } of modules.values()) {
+    moduleFor(file).service = service;
+    if (thread) moduleFor(file).thread = thread;
+  }
   for (const cls of [...classes.values(), ...synthetic])
     moduleFor(classHome.get(cls) ?? cls.file).classes.push(cls);
   for (const m of out.values()) {

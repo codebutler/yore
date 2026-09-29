@@ -123,7 +123,13 @@ export { Box } from "./internal/widgets/box.ts";
 export { Column } from "./internal/widgets/column.ts";
 export { Row } from "./internal/widgets/row.ts";
 export { Button } from "./internal/widgets/button.ts";
-export { Canvas, type CanvasPointer, type CanvasSize } from "./internal/widgets/canvas.ts";
+export {
+  Canvas,
+  type CanvasPaintEvent,
+  type CanvasPointer,
+  type CanvasSize,
+  type CanvasUpdateEvent,
+} from "./internal/widgets/canvas.ts";
 export { VectorCanvas } from "./internal/widgets/vector-canvas.ts";
 export { Checkbox } from "./internal/widgets/checkbox.ts";
 export { CheckControl } from "./internal/widgets/check-control.ts";

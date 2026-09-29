@@ -27,6 +27,7 @@ import { bindHost, type HostBindings } from "./bindings/dispatch.ts";
 import { makeProgram } from "../system/program/internal/program.ts";
 import type { ServiceBinding } from "./bindings/define.ts";
 import type { VMHosts, VMProgram } from "./types.ts";
+import type { DrawingThread } from "../platform/drawing/thread.ts";
 import { bindingRuntimeSource, debugDump, emitWrenModule, PLUMBING } from "./bindings/emit-wren.ts";
 import { GENERATED_MODULES } from "./generated/index.ts";
 
@@ -99,6 +100,8 @@ type VmRefLike = {
   disposers: Array<() => void>;
   /** Disposes the VM (set once it is made): Program.end(). */
   end?: (() => void) | null;
+  /** Where the VM's program draws (a worker VM's thread; set once made). */
+  drawing?: DrawingThread | null;
 };
 
 /** The generated classes' host methods for one VM (JSON and binary): every
@@ -125,7 +128,7 @@ export async function stdlibBindings(
     ...(opts.hosts?.callbacks ? { callbacks: opts.hosts.callbacks } : {}),
     ...(opts.hosts?.classes ? { classes: opts.hosts.classes } : {}),
     ...(opts.hosts?.instances ? { instances: opts.hosts.instances } : {}),
-    ...(opts.hosts?.caller ? { caller: opts.hosts.caller } : {}),
+    caller: () => ({ drawing: vmRef?.drawing ?? null, ...opts.hosts?.caller?.() }),
     program: makeProgram({
       get title() {
         return opts.program?.title() ?? "";

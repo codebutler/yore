@@ -202,6 +202,17 @@ export interface DrawingBackend {
     fill: PaintSpec | null,
     border: { readonly width: number; readonly paint: PaintSpec } | null,
   ): void;
+  /** Draws an encoded image (its bytes: the same object each time for the
+   *  same Bitmap, so it is decoded once) at x, y, or stretched into width ×
+   *  height; a paint with antialias off samples nearest pixels. */
+  drawImage(
+    image: Uint8Array,
+    x: number,
+    y: number,
+    width: number | null,
+    height: number | null,
+    paint: PaintSpec | null,
+  ): void;
   drawText(text: string, x: number, y: number, paint: PaintSpec, font: FontSpec | null): void;
   measureText(text: string, font: FontSpec | null): number;
   save(): void;

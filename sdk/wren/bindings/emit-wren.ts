@@ -341,6 +341,7 @@ export const MAX_LOCAL_ARGS = 15;
 function localArg(name: string, type: WrenType): string {
   switch (localSlot(type)) {
     case "scalar":
+    case "bytes":
       return name;
     case "value":
       return `(${name} == null ? null : ${name}.wire_)`;

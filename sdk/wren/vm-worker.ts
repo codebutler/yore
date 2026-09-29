@@ -124,6 +124,7 @@ scope.onmessage = ({ data }) => {
                     if (!local) throw new Error("wren: the VM-thread bindings are still loading.");
                     return local.call(args);
                   },
+                  localBinary: (wire) => local?.binary(wire) ?? null,
                   releaseLocal: (id) => local?.release(id),
                 }
               : {}),

@@ -143,3 +143,18 @@ System.gc()
     }
   });
 });
+
+test("a bytes argument crosses a VM-thread call as raw bytes (Bitmap)", async () => {
+  const header = [
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 1, 44, 0, 0, 0, 200,
+  ];
+  const { out, errors } = await run(`
+import "gui/drawing" for Bitmap
+var bytes = ""
+for (b in ${JSON.stringify(header)}) bytes = bytes + String.fromByte(b)
+var bmp = Bitmap.new(bytes)
+System.print("%(bmp.width) x %(bmp.height)")
+`);
+  expect(errors).toEqual([]);
+  expect(out).toBe("300 x 200\n");
+});

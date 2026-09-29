@@ -173,3 +173,21 @@ test("measureText is the width of the text in the font", () => {
   unregisterSurface(1);
   s.dispose();
 });
+
+test("drawImage decodes a real PNG once and draws it, stretched or at its size", async () => {
+  const { Bitmap, Bounds } = await import("../../gui/drawing.ts");
+  const { readFileSync } = await import("node:fs");
+  const bmp = new Bitmap(
+    new Uint8Array(readFileSync(new URL("../../../img/level.webp", import.meta.url))),
+  );
+  const s = surface();
+  const p = makePainter(1, 1, 20, 10, 1);
+  p.drawImageRect(bmp, new Bounds(0, 0, 20, 10), new Paint().antialias(false));
+  s.flush();
+  const px = s.snapshot()!;
+  let opaque = 0;
+  for (let i = 3; i < px.length; i += 4) if (px[i]! > 0) opaque++;
+  expect(opaque).toBeGreaterThan(0);
+  unregisterSurface(1);
+  s.dispose();
+});

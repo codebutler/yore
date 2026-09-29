@@ -90,6 +90,14 @@ export const membersPath = (o: M.Path): ClassImpl<typeof D.Path> => {
   };
 };
 export const wrapPath = handleClass(D.Path, M.Path, membersPath);
+export const membersBitmap = (o: M.Bitmap): ClassImpl<typeof D.Bitmap> => {
+  return {
+    props: { width: { get: () => o.width }, height: { get: () => o.height } },
+    methods: {},
+    events: {},
+  };
+};
+export const wrapBitmap = handleClass(D.Bitmap, M.Bitmap, membersBitmap);
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
@@ -206,6 +214,9 @@ export const bindings: readonly ServiceBinding[] = [
     constructors: { new: (a, _c) => ({ ...new M.Border(a.width, revive(T_Color, a.color)) }) },
   }),
   constructorsOf(D.Path, { new: (_a, _c) => wrapPath.wrap(new M.Path()) }),
+  constructorsOf(D.Bitmap, {
+    new: (a, _c) => wrapBitmap.wrap(new M.Bitmap(new Uint8Array(a.bytes))),
+  }),
   implement(D.Painter, {
     statics: {},
     methods: {
@@ -271,6 +282,21 @@ export const bindings: readonly ServiceBinding[] = [
                 ? revive(M.Gradient, a.fill)
                 : a.fill,
           a.border == null ? undefined : revive(M.Border, a.border),
+        );
+      },
+      drawImage: (a, _c) => {
+        revive(M.Painter, a.self).drawImage(
+          wrapBitmap.unwrap(a.bitmap),
+          a.x,
+          a.y,
+          a.paint == null ? undefined : revive(M.Paint, a.paint),
+        );
+      },
+      drawImageRect: (a, _c) => {
+        revive(M.Painter, a.self).drawImageRect(
+          wrapBitmap.unwrap(a.bitmap),
+          revive(M.Bounds, a.bounds),
+          a.paint == null ? undefined : revive(M.Paint, a.paint),
         );
       },
       drawText: (a, _c) => {

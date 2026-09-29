@@ -180,6 +180,35 @@ The caption of a Fieldset.
 - `static new()` (Wren) — `new()`. Makes a caption.
 - `static new(_)` (Wren) — `new(text: string?)`. Makes a caption.
 
+## LabeledToolButton (class is GhostButton, import "gui/toolkit")
+
+A toolbar button with its icon over its label — Archiver's Open/Extract strip, Machines' manager toolbar.
+
+- `static new()` (Wren) — `new()`. Makes a button showing the glyph `icon` over `label`.
+- `static new(_)` (Wren) — `new(icon: string?)`. Makes a button showing the glyph `icon` over `label`.
+- `static new(_,_)` (Wren) — `new(icon: string?, label: string?)`. Makes a button showing the glyph `icon` over `label`.
+
+## Throbber (class is Box, import "gui/toolkit")
+
+A small activity glyph that says something is loading while it is busy.
+
+- `static new()` (Wren) — `new()`. Makes a throbber showing the glyph `icon`.
+- `static new(_)` (Wren) — `new(icon: string?)`. Makes a throbber showing the glyph `icon`.
+- `loading` (Wren) — `loading: bool`. Marks it busy (loading) or idle.
+- `loading=(_)` (Wren) — `loading=(value: bool)`. Marks it busy (loading) or idle.
+- `loading()` → `gui/toolkit.Throbber.loading` — `loading()`. Marks it busy (loading) or idle.
+- `loading(_)` → `gui/toolkit.Throbber.loading` — `loading(on: bool?)`. Marks it busy (loading) or idle.
+- `isLoading()` → `gui/toolkit.Throbber.isLoading` — `isLoading() → bool`. Whether it is marked busy.
+- `bindLoading(_)` (Wren) — `bindLoading(signal: any)`. `loading()` that follows a signal.
+
+## StatusToggle (class is GhostButton, import "gui/toolkit")
+
+A small icon toggle for a status bar — show or hide a sidebar, mute. A click flips it and reports the new state through `onToggle`; `pressed` (or `bindPressed`) sets it from the app's own state.
+
+- `static new()` (Wren) — `new()`. Makes a toggle, off, with its glyphs and tooltips (a sidebar's, when none are given).
+- `static new(_)` (Wren) — `new(look: {icon: string, offIcon: string?, tipOn: string, tipOff: string}?)`. Makes a toggle, off, with its glyphs and tooltips (a sidebar's, when none are given).
+- `onToggle(_)` → `gui/toolkit.StatusToggle.onToggle` — `onToggle(fn: Fn(e))`. Runs when a click flips the toggle, with its new state.
+
 ## Radio (class is CheckControl, import "gui/toolkit")
 
 One of a set of options, only one of which is on: the radios with the same group name are a set.
@@ -187,6 +216,33 @@ One of a set of options, only one of which is on: the radios with the same group
 - `static new()` (Wren) — `new()`. Makes a radio, on or off.
 - `static new(_)` (Wren) — `new(checked: bool?)`. Makes a radio, on or off.
 - `group(_)` → `gui/toolkit.Radio.group` — `group(value: string)`. Sets the name of the set this radio belongs to.
+
+## Notice (class is Box, import "gui/toolkit")
+
+An inline banner with a tinted left rule: an info note, or an error.
+
+- `static new()` (Wren) — `new()`. Makes a banner in the "info" (accent) or "error" (danger) tone.
+- `static new(_)` (Wren) — `new(tone: ("info" | "error")?)`. Makes a banner in the "info" (accent) or "error" (danger) tone.
+
+## Badge (class is Widget, import "gui/toolkit")
+
+A small rounded pill for a count or a status ("3", "new").
+
+- `static new()` (Wren) — `new()`. Makes a badge, with its text if one is given.
+- `static new(_)` (Wren) — `new(text: string?)`. Makes a badge, with its text if one is given.
+
+## Dot (class is Box, import "gui/toolkit")
+
+A round status light — online, busy, off.
+
+- `static new()` (Wren) — `new()`. Makes a dot `size` pixels across.
+- `static new(_)` (Wren) — `new(size: num?)`. Makes a dot `size` pixels across.
+- `light(_)` → `gui/toolkit.Dot.light` — `light(color: Color)`. Lights the dot in a colour.
+- `bindLight(_)` (Wren) — `bindLight(signal: any)`. `light()` that follows a signal.
+- `ring(_)` → `gui/toolkit.Dot.ring` — `ring(color: Color)`. Draws a 1px ring inside the dot's edge.
+- `bindRing(_)` (Wren) — `bindRing(signal: any)`. `ring()` that follows a signal.
+- `glow(_)` → `gui/toolkit.Dot.glow` — `glow(blurColor: Color)`. Makes the dot glow: a soft halo in `blurColor` and a 2px ring.
+- `glow(_,_)` → `gui/toolkit.Dot.glow` — `glow(blurColor: Color, ringColor: Color?)`. Makes the dot glow: a soft halo in `blurColor` and a 2px ring.
 
 ## Progress (class is Widget, import "gui/toolkit")
 
@@ -250,6 +306,20 @@ A slider: the user drags its thumb (or uses the arrow keys) to pick a number in 
 - `getValue()` → `gui/toolkit.Slider.getValue` — `getValue() → num`. The value the slider shows.
 - `bindValue(_)` (Wren) — `bindValue(signal: any)`. Follows a signal with the slider's value.
 - `onInput(_)` → `gui/toolkit.Slider.onInput` — `onInput(fn: Fn(e))`. The user moved the thumb: the new value.
+
+## ToolbarSeparator (class is Box, import "gui/toolkit")
+
+A thin vertical rule between groups of toolbar buttons. In an overflowed toolbar it becomes a menu separator.
+
+- `static new()` (Wren) — `new()`. Makes a separator.
+
+## EmptyState (class is Label, import "gui/toolkit")
+
+The dim, italic note an empty list or pane shows ("No tasks yet").
+
+- `static new()` (Wren) — `new()`. Makes a note with its text; with no text it centres itself over its parent.
+- `static new(_)` (Wren) — `new(text: string?)`. Makes a note with its text; with no text it centres itself over its parent.
+- `static new(_,_)` (Wren) — `new(text: string?, opts: {overlay: bool?, variant: ("inline" | "overlay" | "padded-overlay")?}?)`. Makes a note with its text; with no text it centres itself over its parent.
 
 ## Widget (class is WidgetNode, import "gui/toolkit")
 
@@ -604,6 +674,15 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `onCommit(_)` → `gui/toolkit.TextControl.onCommit` — `onCommit(fn: Fn(e))`. Commit a native editing gesture (`change`), distinct from live input.
 - `onBlurValue(_)` → `gui/toolkit.TextControl.onBlurValue` — `onBlurValue(fn: Fn(e))`. The field lost the focus: its text.
 
+## Icon (class is Widget, import "gui/toolkit")
+
+A pixel icon from the desktop's glyph set ("folder", "play", …), tinted in the text colour.
+
+- `static new()` (Wren) — `new()`. Makes an icon showing the glyph `name` (a star when none is given).
+- `static new(_)` (Wren) — `new(name: string?)`. Makes an icon showing the glyph `name` (a star when none is given).
+- `name(_)` → `gui/toolkit.Icon.name` — `name(value: string)`. Shows another glyph.
+- `bindName(_)` (Wren) — `bindName(signal: any)`. `name()` that follows a signal.
+
 ## Image (class is Widget, import "gui/toolkit")
 
 A picture, from an address (a `/Home/…` path's URL, or a data: URL).
@@ -852,6 +931,18 @@ A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or sq
 - `strokeWidth(_)` → `gui/toolkit.Shape.strokeWidth` — `strokeWidth(value: num)`. Sets the outline's width, in pixels (at least 1).
 - `getStrokeWidth()` → `gui/toolkit.Shape.getStrokeWidth` — `getStrokeWidth() → num`. The outline's width, in pixels.
 
+## Panel (class is Box, import "gui/toolkit")
+
+A titled, bordered box that groups related content. `section(icon, title)` makes it a settings page's framed section.
+
+- `static new()` (Wren) — `new()`. Makes a panel, with a small caption title if one is given.
+- `static new(_)` (Wren) — `new(title: string?)`. Makes a panel, with a small caption title if one is given.
+- `titleWidget` → `gui/toolkit.Panel.titleWidget` — `titleWidget: Label? (read-only)`. The title label, when the panel was made with a title.
+- `borderless()` → `gui/toolkit.Panel.borderless` — `borderless()`. Drops the border, tint and padding: the panel only groups.
+- `headerBand(_)` → `gui/toolkit.Panel.headerBand` — `headerBand(children: WidgetNode | List<WidgetNode>)`. Accent-tinted header band across the panel width. This is the retained counterpart of the compatibility Panel's section-header recipe, kept here so app migrations do not duplicate its typography and spacing.
+- `headerBand(_,_)` → `gui/toolkit.Panel.headerBand` — `headerBand(children: WidgetNode | List<WidgetNode>, color: Color?)`. Accent-tinted header band across the panel width. This is the retained counterpart of the compatibility Panel's section-header recipe, kept here so app migrations do not duplicate its typography and spacing.
+- `section(_,_)` → `gui/toolkit.Panel.section` — `section(icon: string, title: string)`. A framed section of a settings or details page: a thin rounded border on the window's colour, and a band across the top with a glyph and the section's title. Its body is what you add after; it pads itself.
+
 ## Style (class, import "gui/toolkit")
 
 How a widget looks in one of its states: a background, a colour, a border, an outline, a weight… Build one and give it to the state: `hover(style)`, `active(style)`, `selectedStyle(style)`, `focusStyle(style)`. Only what it sets changes; the rest stays the widget's own.
@@ -878,7 +969,7 @@ How a widget looks in one of its states: a background, a colour, a border, an ou
 - `shadow(_,_,_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: Color, offsetX: num?, offsetY: num?, blur: num?, spread: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
 - `underline()` → `gui/toolkit.Style.underline` — `underline()`. Underlines the text (in `color`, or the text's own).
 - `underline(_)` → `gui/toolkit.Style.underline` — `underline(color: Color?)`. Underlines the text (in `color`, or the text's own).
-- `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value: "none" | "pointer" | "default" | "text" | "grab" | "grabbing" | "move" | "cell" | "copy" | "crosshair" | "not-allowed" | "zoom-in" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nesw-resize" | "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
+- `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value: "none" | "pointer" | "text" | "move" | "default" | "grab" | "grabbing" | "cell" | "copy" | "crosshair" | "not-allowed" | "zoom-in" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nesw-resize" | "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
 
 ## Paragraph (class is Widget, import "gui/toolkit")
 
@@ -886,6 +977,15 @@ A paragraph of text.
 
 - `static new()` (Wren) — `new()`. Makes a paragraph with its text.
 - `static new(_)` (Wren) — `new(text: string?)`. Makes a paragraph with its text.
+
+## SectionHeader (class is Label, import "gui/toolkit")
+
+The small uppercase caption over a group, a list or a panel section.
+
+- `static new()` (Wren) — `new()`. Makes a caption, with its text if one is given.
+- `static new(_)` (Wren) — `new(text: string?)`. Makes a caption, with its text if one is given.
+- `divider()` → `gui/toolkit.SectionHeader.divider` — `divider()`. Adds a hairline under the caption.
+- `divider(_)` → `gui/toolkit.SectionHeader.divider` — `divider(color: Color?)`. Adds a hairline under the caption.
 
 ## SelectList (class is Widget, import "gui/toolkit")
 
@@ -941,6 +1041,17 @@ A text field for several lines.
 - `autoGrow()` → `gui/toolkit.TextArea.autoGrow` — `autoGrow()`. Grows the area with its text, up to maxRows lines.
 - `autoGrow(_)` → `gui/toolkit.TextArea.autoGrow` — `autoGrow(maxRows: num?)`. Grows the area with its text, up to maxRows lines.
 - `resizable(_)` → `gui/toolkit.TextArea.resizable` — `resizable(mode: "none" | "horizontal" | "vertical" | "both")`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
+
+## ToolButton (class is Button, import "gui/toolkit")
+
+A toolbar button. `icon(name)` makes it the borderless icon face; a menu makes pressing it open an anchored menu, and the renderer draws the menu caret on it. `shortcut(hint)` adds the key to the tooltip.
+
+- `static new()` (Wren) — `new()`. Makes a toolbar button, with a text label if one is given.
+- `static new(_)` (Wren) — `new(label: string?)`. Makes a toolbar button, with a text label if one is given.
+- `shortcut()` → `gui/toolkit.ToolButton.shortcut` — `shortcut()`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
+- `shortcut(_)` → `gui/toolkit.ToolButton.shortcut` — `shortcut(hint: string?)`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
+- `dropdown()` → `gui/toolkit.ToolButton.dropdown` — `dropdown()`. A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (`MenuButton`: File, Help) stays without one.
+- `noMenuCaret()` → `gui/toolkit.ToolButton.noMenuCaret` — `noMenuCaret()`. An icon menu button whose glyph already says "menu" (a ⋯) draws no corner caret.
 
 ## Window (class is Widget, import "gui/toolkit")
 
@@ -1029,6 +1140,13 @@ A run of text inside a line.
 - `static new()` (Wren) — `new()`. Makes a run of text from strings and runs, in order.
 - `static new(_)` (Wren) — `new(parts: (string | Run | List<string | Run>)?)`. Makes a run of text from strings and runs, in order.
 
+## GhostButton (class is Button, import "gui/toolkit")
+
+A button with no chrome of its own: a row's inline action, a close glyph. Pair it with `reveal()` inside a `group()` row to show it on hover.
+
+- `static new()` (Wren) — `new()`. Makes a chromeless button, with a text label if one is given.
+- `static new(_)` (Wren) — `new(label: string?)`. Makes a chromeless button, with a text label if one is given.
+
 ## Input (class is TextControl, import "gui/toolkit")
 
 A one-line text field.
@@ -1044,6 +1162,33 @@ A one-line text field.
 - `type(_)` → `gui/toolkit.Input.type` — `type(value: "number" | "text" | "search" | "url" | "date" | "time" | "range" | "password")`. `"color"` is deliberately absent — use the toolkit's `ColorPicker`.
 - `numericBounds(_)` → `gui/toolkit.Input.numericBounds` — `numericBounds(opts: {min: num?, max: num?, step: num?})`. Sets the smallest and largest number the field takes, and its step.
 - `flat()` → `gui/toolkit.Input.flat` — `flat()`. The historical flat-input class lost its transparent resting face to the more-specific global input rule. Preserve what main actually paints: standard input chrome at rest, with the class's hover/focus refinements.
+
+## Toolbar (class is Box, import "gui/toolkit")
+
+A row of tool buttons along the top of a window. When the window is too narrow, the trailing buttons move into a » menu at its end and come back when there is room.
+
+- `static new()` (Wren) — `new()`. Makes an empty toolbar.
+
+## MenuButton (class is ToolButton, import "gui/toolkit")
+
+A labeled menubar item (File, Emulation, Help) that owns an anchored popup menu — `ToolButton.menu()` with a text label. Like a Win32 menubar item it draws no arrow: the label is the affordance, `hasPopup: "menu"` announces it, and the button stays held down while its menu is open. An icon-only menu button is a `ToolButton().icon(…).menu(…)`, whose caret the renderer draws because an icon alone does not say "menu".
+
+
+## IconButton (class is GhostButton, import "gui/toolkit")
+
+A standalone icon-only button, outside a toolbar.
+
+- `static new()` (Wren) — `new()`. Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name.
+- `static new(_)` (Wren) — `new(icon: string?)`. Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name.
+- `static new(_,_)` (Wren) — `new(icon: string?, label: string?)`. Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name.
+- `iconName(_)` → `gui/toolkit.IconButton.iconName` — `iconName(name: string)`. Swap the glyph — a toggle whose face shows its state.
+- `iconSize(_)` → `gui/toolkit.IconButton.iconSize` — `iconSize(px: num)`. Sets the glyph's size in pixels (16 by default).
+
+## StatusBar (class is Box, import "gui/toolkit")
+
+The strip along the bottom of a window: status text, counts, small toggles. Every window footer is one.
+
+- `static new()` (Wren) — `new()`. Makes an empty status bar.
 
 ## Rect (value, import "gui/toolkit")
 
@@ -1279,6 +1424,13 @@ The page a window's prints start from (`Window.pageSetup`).
 
 - `orientation` — `orientation: ("portrait" | "landscape")?`. Portrait (the default) or landscape.
 - `margin` — `margin: ("normal" | "narrow" | "none")?`. The page margin: the browser's normal one, narrow, or none.
+
+## StatusToggleToggleEvent (value, import "gui/toolkit")
+
+What a StatusToggle's Toggle event carries.
+
+- `on` — `on: bool`. Runs when a click flips the toggle, with its new state.
+- `source` — `source: StatusToggle?`. The object the event happened to: the one whose handler or block it is.
 
 ## SliderInputEvent (value, import "gui/toolkit")
 

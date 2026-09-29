@@ -2,7 +2,6 @@
 
 import { Style } from "../style.ts";
 import type { MenuHandle, MenuItem } from "../../menu.ts";
-import type { ReadSignal } from "../../../std/signal.ts";
 import type { Bounds } from "../floating-layer.ts";
 import { Button } from "./button.ts";
 import { MENU_CARET_TRAILING } from "../../../platform/renderer/widget-defaults.ts";
@@ -11,10 +10,21 @@ import { accentColor, transparentColor } from "./widget.ts";
 
 export type MenuButtonItems = readonly MenuItem[] | Promise<readonly MenuItem[]>;
 
-/** A toolbar button. `.icon(name)` makes it the borderless icon face;
- *  `.menu(items)` makes pressing it open an anchored menu — which is what
- *  makes the renderer draw the menu caret on an icon button (the widget never
- *  draws one). `.shortcut(hint)` adds the key to the tooltip. */
+/**
+ * A toolbar button. `icon(name)` makes it the borderless icon face; a menu
+ * makes pressing it open an anchored menu, and the renderer draws the menu
+ * caret on it. `shortcut(hint)` adds the key to the tooltip.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for ToolButton
+ * var run = ToolButton.new().icon("play").tooltip("Start").shortcut("F5")
+ * run.onClick {|e| System.print("run") }
+ * ```
+ *
+ * @wren-control icon=square-cursor size=24x22 min=16x16 event=Click
+ * @wren-category Bars
+ */
 export class ToolButton extends Button {
   #label: string | null = null;
   #shortcut: string | null = null;
@@ -24,13 +34,10 @@ export class ToolButton extends Button {
   #open = false;
   #request = 0;
 
+  /** Makes a toolbar button, with a text label if one is given. */
   constructor(label?: string) {
     super("tool-button");
     if (label !== undefined) this.text(label);
-  }
-
-  bindActive(value: ReadSignal<boolean>): this {
-    return this.bindPressed(value);
   }
 
   override icon(name: string): this {

@@ -5,9 +5,17 @@ import type { AnyDesc } from "../../../bindings/define.ts";
 import { Heading } from "./Heading.ts";
 import { Fieldset } from "./Fieldset.ts";
 import { Legend } from "./Legend.ts";
+import { LabeledToolButton } from "./LabeledToolButton.ts";
+import { Throbber } from "./Throbber.ts";
+import { StatusToggle } from "./StatusToggle.ts";
 import { Radio } from "./Radio.ts";
+import { Notice } from "./Notice.ts";
+import { Badge } from "./Badge.ts";
+import { Dot } from "./Dot.ts";
 import { Progress } from "./Progress.ts";
 import { Slider } from "./Slider.ts";
+import { ToolbarSeparator } from "./ToolbarSeparator.ts";
+import { EmptyState } from "./EmptyState.ts";
 import { Widget } from "./Widget.ts";
 import { Box } from "./Box.ts";
 import { Column } from "./Column.ts";
@@ -17,6 +25,7 @@ import { Canvas } from "./Canvas.ts";
 import { Checkbox } from "./Checkbox.ts";
 import { CheckControl } from "./CheckControl.ts";
 import { TextControl } from "./TextControl.ts";
+import { Icon } from "./Icon.ts";
 import { Image } from "./Image.ts";
 import { ComboBox } from "./ComboBox.ts";
 import { FileList } from "./FileList.ts";
@@ -26,17 +35,25 @@ import { ListBox } from "./ListBox.ts";
 import { PictureBox } from "./PictureBox.ts";
 import { Line } from "./Line.ts";
 import { Shape } from "./Shape.ts";
+import { Panel } from "./Panel.ts";
 import { Style } from "./Style.ts";
 import { Paragraph } from "./Paragraph.ts";
+import { SectionHeader } from "./SectionHeader.ts";
 import { SelectList } from "./SelectList.ts";
 import { Select } from "./Select.ts";
 import { Spacer } from "./Spacer.ts";
 import { TextArea } from "./TextArea.ts";
+import { ToolButton } from "./ToolButton.ts";
 import { Window } from "./Window.ts";
 import { Menu } from "./Menu.ts";
 import { Label } from "./Label.ts";
 import { Span } from "./Span.ts";
+import { GhostButton } from "./GhostButton.ts";
 import { Input } from "./Input.ts";
+import { Toolbar } from "./Toolbar.ts";
+import { MenuButton } from "./MenuButton.ts";
+import { IconButton } from "./IconButton.ts";
+import { StatusBar } from "./StatusBar.ts";
 import { Rect } from "./Rect.ts";
 import { WordSample } from "./WordSample.ts";
 import { Length } from "./Length.ts";
@@ -56,6 +73,7 @@ import { CanvasUpdateEvent } from "./CanvasUpdateEvent.ts";
 import { TextControlKeySample } from "./TextControlKeySample.ts";
 import { SelectEntry } from "./SelectEntry.ts";
 import { PageSetup } from "./PageSetup.ts";
+import { StatusToggleToggleEvent } from "./StatusToggleToggleEvent.ts";
 import { SliderInputEvent } from "./SliderInputEvent.ts";
 import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
 import { WidgetFocusEvent } from "./WidgetFocusEvent.ts";
@@ -90,9 +108,17 @@ export {
   Heading,
   Fieldset,
   Legend,
+  LabeledToolButton,
+  Throbber,
+  StatusToggle,
   Radio,
+  Notice,
+  Badge,
+  Dot,
   Progress,
   Slider,
+  ToolbarSeparator,
+  EmptyState,
   Widget,
   Box,
   Column,
@@ -102,6 +128,7 @@ export {
   Checkbox,
   CheckControl,
   TextControl,
+  Icon,
   Image,
   ComboBox,
   FileList,
@@ -111,17 +138,25 @@ export {
   PictureBox,
   Line,
   Shape,
+  Panel,
   Style,
   Paragraph,
+  SectionHeader,
   SelectList,
   Select,
   Spacer,
   TextArea,
+  ToolButton,
   Window,
   Menu,
   Label,
   Span,
+  GhostButton,
   Input,
+  Toolbar,
+  MenuButton,
+  IconButton,
+  StatusBar,
   Rect,
   WordSample,
   Length,
@@ -141,6 +176,7 @@ export {
   TextControlKeySample,
   SelectEntry,
   PageSetup,
+  StatusToggleToggleEvent,
   SliderInputEvent,
   WidgetLinkEvent,
   WidgetFocusEvent,
@@ -173,7 +209,7 @@ export {
   MenuClickEvent,
 };
 
-/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Canvas, Checkbox, CheckControl, TextControl, Image, ComboBox, FileList, FolderList, GroupBox, ListBox, PictureBox, Line, Shape, Style, Paragraph, SelectList, Select, Spacer, TextArea, Window, Menu, Label, Span, Input, Rect, WordSample, Length, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, EventModifiers, CanvasPaintEvent, CanvasUpdateEvent, TextControlKeySample, SelectEntry, PageSetup, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, PictureBoxPaintEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, WindowCloseRequestEvent, MenuClickEvent` */
+/** `import "gui/toolkit" for Heading, Fieldset, Legend, LabeledToolButton, Throbber, StatusToggle, Radio, Notice, Badge, Dot, Progress, Slider, ToolbarSeparator, EmptyState, Widget, Box, Column, Row, Button, Canvas, Checkbox, CheckControl, TextControl, Icon, Image, ComboBox, FileList, FolderList, GroupBox, ListBox, PictureBox, Line, Shape, Panel, Style, Paragraph, SectionHeader, SelectList, Select, Spacer, TextArea, ToolButton, Window, Menu, Label, Span, GhostButton, Input, Toolbar, MenuButton, IconButton, StatusBar, Rect, WordSample, Length, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, EventModifiers, CanvasPaintEvent, CanvasUpdateEvent, TextControlKeySample, SelectEntry, PageSetup, StatusToggleToggleEvent, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, PictureBoxPaintEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, WindowCloseRequestEvent, MenuClickEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -181,9 +217,17 @@ export const MODULE = {
     Heading,
     Fieldset,
     Legend,
+    LabeledToolButton,
+    Throbber,
+    StatusToggle,
     Radio,
+    Notice,
+    Badge,
+    Dot,
     Progress,
     Slider,
+    ToolbarSeparator,
+    EmptyState,
     Widget,
     Box,
     Column,
@@ -193,6 +237,7 @@ export const MODULE = {
     Checkbox,
     CheckControl,
     TextControl,
+    Icon,
     Image,
     ComboBox,
     FileList,
@@ -202,17 +247,25 @@ export const MODULE = {
     PictureBox,
     Line,
     Shape,
+    Panel,
     Style,
     Paragraph,
+    SectionHeader,
     SelectList,
     Select,
     Spacer,
     TextArea,
+    ToolButton,
     Window,
     Menu,
     Label,
     Span,
+    GhostButton,
     Input,
+    Toolbar,
+    MenuButton,
+    IconButton,
+    StatusBar,
     Rect,
     WordSample,
     Length,
@@ -232,6 +285,7 @@ export const MODULE = {
     TextControlKeySample,
     SelectEntry,
     PageSetup,
+    StatusToggleToggleEvent,
     SliderInputEvent,
     WidgetLinkEvent,
     WidgetFocusEvent,

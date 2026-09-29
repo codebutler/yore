@@ -1271,7 +1271,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .ariaLabel("Designer")
       .children([
         commandButton("numbered-list", "Tab Order", "tab-order")
-          .bindActive(tabOrderMode)
+          .bindPressed(tabOrderMode)
           .bindEnabled(computed(() => !locked.get())),
         commandButton("script", "View Code", "view-code"),
         new ToolbarSeparator(),
@@ -1285,7 +1285,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         ]),
         formatButton("wrench-center-h", "Center in Form", () => formatRows("center", true)),
         commandButton("lock", "Lock Controls", "format-lock")
-          .bindActive(computed(() => store.doc.get().form.locked))
+          .bindPressed(computed(() => store.doc.get().form.locked))
           .bindEnabled(computed(() => !locked.get())),
         new ToolbarSeparator(),
         schemeButton(),

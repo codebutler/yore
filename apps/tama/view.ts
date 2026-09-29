@@ -237,11 +237,14 @@ function tamaView(cx: ViewCx): TamaView {
             .onClick(() => void store.reset()),
         )
         .child(
-          new StatusToggle(store.muted, {
-            icon: (muted) => (muted ? "volume-x" : "volume-2"),
+          new StatusToggle({
+            icon: "volume-x",
+            offIcon: "volume-2",
             tipOn: "Unmute",
             tipOff: "Mute",
-          }),
+          })
+            .bindPressed(store.muted)
+            .onToggle((on) => store.muted.set(on)),
         ),
     );
 

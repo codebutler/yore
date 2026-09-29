@@ -45,7 +45,7 @@ function modeButton(
   return new ToolButton()
     .child(new Icon(icon))
     .tooltip(tip)
-    .bindActive(computed(() => current.get() === mode))
+    .bindPressed(computed(() => current.get() === mode))
     .onClick(() => engine.setMode(mode));
 }
 
@@ -75,7 +75,7 @@ function atlasView(cx: ViewCx): AtlasViewHandle {
     new ToolButton()
       .child(new Icon("database"))
       .tooltip("Map layers")
-      .bindActive(state.editionActive)
+      .bindPressed(state.editionActive)
       .onClick((e) => engine.openEditionMenu(e.bounds.left, e.bounds.bottom)),
   ]);
 

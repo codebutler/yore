@@ -13,6 +13,7 @@ import { Box } from "./Box.ts";
 import { Column } from "./Column.ts";
 import { Row } from "./Row.ts";
 import { Button } from "./Button.ts";
+import { Canvas } from "./Canvas.ts";
 import { Checkbox } from "./Checkbox.ts";
 import { CheckControl } from "./CheckControl.ts";
 import { TextControl } from "./TextControl.ts";
@@ -51,6 +52,8 @@ import { KeySample } from "./KeySample.ts";
 import { MouseSample } from "./MouseSample.ts";
 import { HoverSample } from "./HoverSample.ts";
 import { EventModifiers } from "./EventModifiers.ts";
+import { CanvasPaintEvent } from "./CanvasPaintEvent.ts";
+import { CanvasUpdateEvent } from "./CanvasUpdateEvent.ts";
 import { TextControlKeySample } from "./TextControlKeySample.ts";
 import { SelectEntry } from "./SelectEntry.ts";
 import { PageSetup } from "./PageSetup.ts";
@@ -96,6 +99,7 @@ export {
   Column,
   Row,
   Button,
+  Canvas,
   Checkbox,
   CheckControl,
   TextControl,
@@ -134,6 +138,8 @@ export {
   MouseSample,
   HoverSample,
   EventModifiers,
+  CanvasPaintEvent,
+  CanvasUpdateEvent,
   TextControlKeySample,
   SelectEntry,
   PageSetup,
@@ -169,7 +175,7 @@ export {
   MenuClickEvent,
 };
 
-/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Image, ComboBox, FileList, FolderList, GroupBox, ListBox, PictureBox, Line, Shape, Style, Paragraph, SelectList, Select, Spacer, TextArea, Window, Menu, Label, Span, Input, Rect, WordSample, Length, ThemeColor, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, PageSetup, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, PictureBoxPaintEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, WindowCloseRequestEvent, MenuClickEvent` */
+/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Canvas, Checkbox, CheckControl, TextControl, Image, ComboBox, FileList, FolderList, GroupBox, ListBox, PictureBox, Line, Shape, Style, Paragraph, SelectList, Select, Spacer, TextArea, Window, Menu, Label, Span, Input, Rect, WordSample, Length, ThemeColor, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, EventModifiers, CanvasPaintEvent, CanvasUpdateEvent, TextControlKeySample, SelectEntry, PageSetup, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, PictureBoxPaintEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, WindowCloseRequestEvent, MenuClickEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -185,6 +191,7 @@ export const MODULE = {
     Column,
     Row,
     Button,
+    Canvas,
     Checkbox,
     CheckControl,
     TextControl,
@@ -223,6 +230,8 @@ export const MODULE = {
     MouseSample,
     HoverSample,
     EventModifiers,
+    CanvasPaintEvent,
+    CanvasUpdateEvent,
     TextControlKeySample,
     SelectEntry,
     PageSetup,

@@ -155,10 +155,14 @@ function recording(desc: Callable, seen: Seen[]): ServiceImpl<ServiceDesc> {
 async function roundTripService(desc: Callable, library?: string): Promise<void> {
   const seen: Seen[] = [];
   const echoed: unknown[] = [];
-  const binding = bindHost([{ desc, impl: recording(desc, seen) }]);
+  const recorded = { desc, impl: recording(desc, seen) };
+  // A `@wren-thread vm` module is answered in the VM's thread, not the page.
+  const local = desc.thread === "vm";
+  const binding = bindHost(local ? [] : [recorded]);
   const vm: TestVM = await createTestVM({
     stdlib: true,
     ...(library ? { library } : {}),
+    ...(local ? { localBindings: [recorded] } : {}),
     methods: {
       ...binding.methods,
       "rt.echo": (json) => {

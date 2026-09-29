@@ -10,6 +10,8 @@ import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
 import { Paint } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
 
+// This worker is one face's instance state: it starts with the canvas and
+// ends with it, so its module scope is the instance (not app-wide state).
 let time: readonly [number, number, number] = [0, 0, 0];
 
 const ink = (width: number) =>

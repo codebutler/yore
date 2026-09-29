@@ -465,6 +465,31 @@ results.push(
   `analog-clock: Paint draws Date.now() (${first}), Timers.every refreshes it (${later})`,
 );
 
+// A Canvas paints in the program's worker (G4): the frame trace
+// (yore.wrench.frameDebug) counts the Paints the page asked for and the
+// frames the worker drew; the program's Output stays clean.
+evaluate(() => {
+  localStorage.setItem("yore.wrench.frameDebug", "1");
+  window.__smokeFrames = { paints: 0, done: 0 };
+  const log = console.log.bind(console);
+  console.log = (...a) => {
+    const line = a.join(" ");
+    if (/\[wrench-frame\].* paint frame=/.test(line)) window.__smokeFrames.paints++;
+    if (/\[wrench-frame\].* done frame=/.test(line)) window.__smokeFrames.done++;
+    log(...a);
+  };
+  return true;
+});
+await start("bouncing-shapes.wrench");
+const painted = await until("30 animated frames", () =>
+  window.__smokeFrames.done >= 30 ? window.__smokeFrames : null,
+);
+assert.doesNotMatch(evaluate(runText), /Error|error:/, "no error in the run");
+evaluate(() => localStorage.removeItem("yore.wrench.frameDebug"));
+results.push(
+  `bouncing-shapes: Update then Paint every frame in the worker (${painted.paints} Paints, ${painted.done} frames done)`,
+);
+
 await start("tic-tac-toe.wrench");
 assert.match(evaluate(runText), /X to move/, "a new game");
 // Cells are Labels inside the Board PictureBox at (30, 20), 80 px apart.

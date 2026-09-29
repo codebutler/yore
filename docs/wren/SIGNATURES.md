@@ -6,6 +6,47 @@ when it is stale. Change the TypeScript, then regenerate — never this file. Ea
 line is the canonical Wren signature, the host method it reaches (`(Wren)`:
 answered in the VM), and its types. See `.claude/rules/wren.md` § Bindings.
 
+## Paint (value, import "gui/drawing")
+
+How a shape is drawn: its colour and opacity, fill or stroke, and the stroke's width, ends and corners.
+
+- `static new()` (Wren) — `new()`. A paint that fills in the theme's foreground colour, fully opaque.
+- `color(_)` → `gui/drawing.Paint.color` — `color(color: Color) → Paint`. This paint in another colour (a theme colour follows the desktop).
+- `alpha(_)` → `gui/drawing.Paint.alpha` — `alpha(alpha: num) → Paint`. This paint at an opacity from 0 (invisible) to 1 (solid).
+- `fill()` → `gui/drawing.Paint.fill` — `fill() → Paint`. This paint filling shapes (the default).
+- `stroke()` → `gui/drawing.Paint.stroke` — `stroke() → Paint`. This paint stroking outlines, width pixels wide (1 unless given).
+- `stroke(_)` → `gui/drawing.Paint.stroke` — `stroke(width: num?) → Paint`. This paint stroking outlines, width pixels wide (1 unless given).
+- `cap(_)` → `gui/drawing.Paint.cap` — `cap(cap: "square" | "butt" | "round") → Paint`. This paint with open stroke ends drawn "butt" (flat, the default), "round" or "square".
+- `join(_)` → `gui/drawing.Paint.join` — `join(join: "round" | "miter" | "bevel") → Paint`. This paint with stroke corners drawn "miter" (sharp, the default), "round" or "bevel".
+- `antialias()` → `gui/drawing.Paint.antialias` — `antialias() → Paint`. This paint with smoothed edges (the default), or, given false, hard pixel edges.
+- `antialias(_)` → `gui/drawing.Paint.antialias` — `antialias(on: bool?) → Paint`. This paint with smoothed edges (the default), or, given false, hard pixel edges.
+- `getColor()` → `gui/drawing.Paint.getColor` — `getColor() → Color`. The colour this paint draws in.
+- `getAlpha()` → `gui/drawing.Paint.getAlpha` — `getAlpha() → num`. The opacity this paint draws at, 0 to 1.
+- `isStroke()` → `gui/drawing.Paint.isStroke` — `isStroke() → bool`. true when this paint strokes outlines instead of filling shapes.
+- `getStrokeWidth()` → `gui/drawing.Paint.getStrokeWidth` — `getStrokeWidth() → num`. How wide this paint strokes, in pixels.
+- `equals(_)` → `gui/drawing.Paint.equals` — `equals(other: Paint) → bool`. Whether other draws exactly as this paint does.
+
+## Painter (value, import "gui/drawing")
+
+What a Canvas's Paint event draws with: one frame of the canvas's picture.
+
+- `width` — `width: num`. The canvas's width, in pixels.
+- `height` — `height: num`. The canvas's height, in pixels.
+- `density` — `density: num`. Device pixels per pixel on the screen the canvas is on (2 on a HiDPI screen).
+- `clear()` → `gui/drawing.Painter.clear` — `clear()`. Fills the whole canvas with color, or makes it transparent (the canvas's background shows through) when given none.
+- `clear(_)` → `gui/drawing.Painter.clear` — `clear(color: Color?)`. Fills the whole canvas with color, or makes it transparent (the canvas's background shows through) when given none.
+- `drawRect(_,_,_,_,_)` → `gui/drawing.Painter.drawRect` — `drawRect(x: num, y: num, width: num, height: num, paint: Paint)`. Draws a rectangle with its top-left at x, y.
+- `drawCircle(_,_,_,_)` → `gui/drawing.Painter.drawCircle` — `drawCircle(x: num, y: num, radius: num, paint: Paint)`. Draws a circle around x, y.
+- `drawLine(_,_,_,_,_)` → `gui/drawing.Painter.drawLine` — `drawLine(x0: num, y0: num, x1: num, y1: num, paint: Paint)`. Draws a line from x0, y0 to x1, y1 (a filling paint draws it one pixel wide).
+- `drawText(_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text: string, x: num, y: num, paint: Paint)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
+- `drawText(_,_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text: string, x: num, y: num, paint: Paint, font: Font?)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
+- `save()` → `gui/drawing.Painter.save` — `save()`. Remembers the current transform, until the matching `restore`.
+- `restore()` → `gui/drawing.Painter.restore` — `restore()`. Goes back to the transform the matching `save` remembered.
+- `translate(_,_)` → `gui/drawing.Painter.translate` — `translate(dx: num, dy: num)`. Moves everything drawn after this by dx, dy.
+- `rotate(_)` → `gui/drawing.Painter.rotate` — `rotate(degrees: num)`. Turns everything drawn after this by degrees, clockwise, around the current origin.
+- `scale(_)` → `gui/drawing.Painter.scale` — `scale(sx: num)`. Scales everything drawn after this by sx across and sy down (sy is sx unless given).
+- `scale(_,_)` → `gui/drawing.Painter.scale` — `scale(sx: num, sy: num?)`. Scales everything drawn after this by sx across and sy down (sy is sx unless given).
+
 ## Form (class is Window, import "gui/form")
 
 A window that loads once, shows (or shows as a dialog) and closes: build its content in its Load handler, show it with `show()`, or ask something with `showDialog()` — which waits for the answer `close(result)` gives. Its frame switches are the window's (`Form.new({"frame": {"noResize": true}})`). The close box closes it (Unload runs first). A closed form is done: make another to show it again.
@@ -555,6 +596,20 @@ A push button: the user clicks it (or presses Enter or Space on it) to act.
 - `dialog(_)` → `gui/toolkit.Button.dialog` — `dialog(opts: {primary: bool?, mobile: bool?}?)`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
 - `icon(_)` → `gui/toolkit.Button.icon` — `icon(name: string)`. Puts an icon (and a label, if given) on the button.
 - `icon(_,_)` → `gui/toolkit.Button.icon` — `icon(name: string, label: string?)`. Puts an icon (and a label, if given) on the button.
+
+## Canvas (class is Widget, import "gui/toolkit")
+
+A surface a program draws on, one frame at a time.
+
+- `static new()` (Wren) — `new()`. Makes an empty canvas.
+- `animate` (Wren) — `animate: bool`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
+- `animate=(_)` (Wren) — `animate=(value: bool)`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
+- `animate()` → `gui/toolkit.Canvas.animate` — `animate()`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
+- `animate(_)` → `gui/toolkit.Canvas.animate` — `animate(on: bool?)`. Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.
+- `getAnimate()` → `gui/toolkit.Canvas.getAnimate` — `getAnimate() → bool`. Whether the canvas asks for a frame every display frame.
+- `refresh()` → `gui/toolkit.Canvas.refresh` — `refresh()`. Asks for the picture again (a Paint, with no Update).
+- `onPaint(_)` → `gui/toolkit.Canvas.onPaint` — `onPaint(fn: Fn(e))`. The canvas needs its picture: draw all of it with `e.painter`.
+- `onUpdate(_)` → `gui/toolkit.Canvas.onUpdate` — `onUpdate(fn: Fn(e))`. A new frame is starting while the canvas animates: move things on by `e.elapsed` seconds (Paint follows).
 
 ## Checkbox (class is CheckControl, import "gui/toolkit")
 
@@ -1315,6 +1370,21 @@ The modifier keys held during an event: shift, ctrl, alt and meta.
 - `alt` — `alt: bool`. Whether Alt (Option) was held.
 - `ctrl` — `ctrl: bool`. Whether Control was held.
 - `meta` — `meta: bool`. Whether Meta (Command) was held.
+
+## CanvasPaintEvent (value, import "gui/toolkit")
+
+What a Canvas's Paint event carries.
+
+- `painter` — `painter: Painter`. Draws this frame of the canvas's picture (only during this event).
+- `source` — `source: Canvas?`. The object the event happened to: the one whose handler or block it is.
+
+## CanvasUpdateEvent (value, import "gui/toolkit")
+
+What a Canvas's Update event carries.
+
+- `elapsed` — `elapsed: num`. Seconds since the last Update (0 the first time).
+- `now` — `now: num`. When this frame started, in milliseconds on the desktop's clock.
+- `source` — `source: Canvas?`. The object the event happened to: the one whose handler or block it is.
 
 ## TextControlKeySample (value, import "gui/toolkit")
 

@@ -1710,17 +1710,22 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const kind = controlType(c.spec.type);
     for (const { name } of kind.events) {
       if (ROUTED_EVENTS.has(name) || !kind.sampleOf(name)) continue;
-      c.instance.on(name, (args) => {
-        const f = formOfControl.get(c.spec.id);
-        if (!f?.view?.controls.get(c.spec.id)) return;
-        const click = name === "Click" || name === "DoubleClick";
-        const press = click ? presses.get(c.spec.id) : undefined;
-        if (name.startsWith("Drag") || name === "Drop") {
-          dragEvent(f, c, name, args);
-          return;
-        }
-        fire(f, c, name, sampleData(c, name, args, press === undefined ? {} : { press }));
-      });
+      c.instance.on(
+        name,
+        (args) => {
+          const f = formOfControl.get(c.spec.id);
+          if (!f?.view?.controls.get(c.spec.id)) return;
+          const click = name === "Click" || name === "DoubleClick";
+          const press = click ? presses.get(c.spec.id) : undefined;
+          if (name.startsWith("Drag") || name === "Drop") {
+            dragEvent(f, c, name, args);
+            return;
+          }
+          fire(f, c, name, sampleData(c, name, args, press === undefined ? {} : { press }));
+        },
+        // A Canvas paints in the program's own thread (its Painter).
+        { drawing: vm?.drawing ?? null },
+      );
     }
   }
 

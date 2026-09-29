@@ -942,6 +942,36 @@ export const membersButton = (o: M.Button): ClassImpl<typeof D.Button> => {
   };
 };
 export const wrapButton = handleClass(D.Button, M.Button, membersButton);
+export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
+  const base = membersWidget(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      animate: (a, _c) => {
+        o.animate(opt(a.on));
+      },
+      getAnimate: (_a, _c) => o.getAnimate(),
+      refresh: (_a, _c) => {
+        o.refresh();
+      },
+    },
+    events: {
+      ...base.events,
+      Paint: (fire, c) => {
+        o.onPaint((p0) => {
+          fire({ e: { painter: p0.painter } });
+        }, c.drawing ?? undefined);
+      },
+      Update: (fire) => {
+        o.onUpdate((p0) => {
+          fire({ e: { elapsed: p0.elapsed, now: p0.now } });
+        });
+      },
+    },
+  };
+};
+export const wrapCanvas = handleClass(D.Canvas, M.Canvas, membersCanvas);
 export const membersCheckbox = (o: M.Checkbox): ClassImpl<typeof D.Checkbox> => {
   const base = membersCheckControl(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -1964,6 +1994,7 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Column, { new: (_a, _c) => wrapColumn.wrap(new M.Column()) }),
   constructorsOf(D.Row, { new: (_a, _c) => wrapRow.wrap(new M.Row()) }),
   constructorsOf(D.Button, { new: (a, _c) => wrapButton.wrap(new M.Button(opt(a.labelOrRecipe))) }),
+  constructorsOf(D.Canvas, { new: (_a, _c) => wrapCanvas.wrap(new M.Canvas()) }),
   constructorsOf(D.Checkbox, {
     new: (a, _c) => wrapCheckbox.wrap(new M.Checkbox(opt(a.label), opt(a.checked))),
   }),

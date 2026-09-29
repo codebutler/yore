@@ -114,7 +114,7 @@ type ErasedInstance = {
   readonly wire?: (fire: Record<string, (args: Record<string, unknown>) => void>) => unknown;
   readonly events?: Record<
     string,
-    ((fire: (args: Record<string, unknown>) => void) => void) | undefined
+    ((fire: (args: Record<string, unknown>) => void, caller: Caller) => void) | undefined
   >;
 };
 
@@ -126,10 +126,11 @@ export function subscribeHostEvent(
   instance: object,
   event: string,
   fire: (args: Record<string, unknown>) => void,
+  caller?: Partial<Caller>,
 ): boolean {
   const hook = (instance as unknown as ErasedInstance).events?.[event];
   if (!hook) return false;
-  hook(fire);
+  hook(fire, (caller ?? {}) as Caller);
   return true;
 }
 
@@ -631,7 +632,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
               `${entry.cls.name}.${name}`,
             );
             for (const cb of entry.subs.get(name) ?? []) fireCallback(cb, blockList);
-          });
+          }, caller());
         }
       });
     }

@@ -1,0 +1,78 @@
+apps/help/wren-examples.test.ts
+  s_d855e559231b49::t_6934fd77670e0c 72-73,707-770,817
+sdk/wren/generated/system/mail/MailItem.ts
+  s_d855e559231b49::t_c20a3d438e2d09 1-18
+sdk/wren/generated/system/mail/SentMail.ts
+  s_d855e559231b49::t_c20a3d438e2d09 1-14
+apps/calendar/invites.ts
+  s_d855e559231b49::t_7b73e1f89e2f23 6,13,91,130,177-180,203
+sdk/wren/generated/system/mail/MailEnvelope.ts
+  s_d855e559231b49::t_c20a3d438e2d09 1-38
+sdk/wren/generated/system/mail/Mail.ts
+  s_d855e559231b49::t_c20a3d438e2d09 1-203
+sdk/system/mail/internal/mail-model.test.ts
+  s_d855e559231b49::t_c20a3d438e2d09 37
+  s_d855e559231b49::t_cab13c91062ec0 57-60,67-70
+  s_d855e559231b49::t_2c15592a6ae0cc 11,13,18-19
+docs/wren/SIGNATURES.md
+  s_d855e559231b49::t_c20a3d438e2d09 2184-2266
+apps/calendar/calendar-editor-window.ts
+  s_d855e559231b49::t_7b73e1f89e2f23 470-471
+sdk/system/mail/internal/mail-model.ts
+  s_d855e559231b49::t_bf40bdd5c143e8 48-53,78
+  s_d855e559231b49::t_6f7a1ad036dd29 7-10,26-47,54,56,58-77,79
+  s_d855e559231b49::t_c20a3d438e2d09 108,118
+  s_d855e559231b49::t_df22039a5727d0 82,85-93,99-100,107,109-117,131-139,145,151,161,176-185
+  s_d855e559231b49::t_1373f6a428b0fa 55
+sdk/wren/gen/emit-ts.ts
+  s_d855e559231b49::t_b973dfdbb8e186 407-413,433,438
+sdk/wren/generated/system/mail/MailWatch.ts
+  s_d855e559231b49::t_c20a3d438e2d09 1-14
+sdk/system/mail.ts
+  s_d855e559231b49::t_15dab0579c78fd 1-28,33-40,43-44,50-67,78-386
+sdk/wren/generated/host.ts
+  s_d855e559231b49::t_c20a3d438e2d09 26,57
+sdk/system/mail/internal/protocol.ts
+  s_d855e559231b49::t_6f7a1ad036dd29 1,7,17,24,34,38-39,43
+sdk/wren/generated/system/mail/MailPeer.ts
+  s_d855e559231b49::t_c20a3d438e2d09 1-18
+sdk/wren/generated/system/mail/index.ts
+  s_d855e559231b49::t_c20a3d438e2d09 1-27
+sdk/system/mail/internal/store.ts
+  s_d855e559231b49::t_cab13c91062ec0 72-74
+  s_d855e559231b49::t_6f7a1ad036dd29 1,64,76,107,120,176
+sdk/wren/generated/system/mail/host.ts
+  s_d855e559231b49::t_b973dfdbb8e186 57-65,69-76,81-89
+  s_d855e559231b49::t_c20a3d438e2d09 1-56,66-68,77-80,90-93
+sdk/wren/generated/system/mail/MailChange.ts
+  s_d855e559231b49::t_c20a3d438e2d09 1-23
+apps/mail/index.ts
+  s_d855e559231b49::t_cab13c91062ec0 45,140
+  s_d855e559231b49::t_8a0817d8d502bf 21-22,25,27-35,70,74,121,132,136-137,141-160,163,364-366,488,503,509,544-550,595-597
+  s_d855e559231b49::t_bf40bdd5c143e8 197-199
+  s_d855e559231b49::t_ff74e1c7988b23 138-139
+apps/mail/view.ts
+  s_d855e559231b49::t_8632e2189587bf 41-42,124-127
+  s_d855e559231b49::t_bf40bdd5c143e8 38,48,59,146,165
+sdk/wren/generated/index.ts
+  s_d855e559231b49::t_c20a3d438e2d09 25,57
+sdk/system/scripting/internal/permissions.ts
+  s_d855e559231b49::t_cab13c91062ec0 197-198
+  s_d855e559231b49::t_9df9ae9d4b5da9 180-196,199-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f9de5f520533e6a22cd894418546340d71e0e073",
+  "prompts": {},
+  "sessions": {
+    "s_d855e559231b49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80cfea47-cbe8-4b86-9fb4-a883140b9e70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -41,7 +41,9 @@ export function buildInternalsView(window: Window): InternalsView {
 
 function internalsView(cx: ViewCx): { root: Window } {
   const activeTab = signal("processes");
-  const tabs = new Tabs(TABS as Array<{ value: string; label: string }>, activeTab);
+  const tabs = new Tabs(TABS as Array<{ value: string; label: string }>)
+    .bindValue(activeTab)
+    .onChange((value) => activeTab.set(value));
 
   // .mon-tab-body
   const body = bindWidget(() => buildTab(activeTab.get(), cx.window))

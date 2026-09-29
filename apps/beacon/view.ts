@@ -40,6 +40,7 @@ import {
   Dot,
   ListRow,
   type SidebarGroup,
+  type SidebarItemContext,
   type SidebarItemSpec,
   Widget,
   bindWidget,
@@ -50,7 +51,6 @@ import {
   em,
   percent,
   transparentColor as transparent,
-  type ContextPressSample,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, untrack } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -540,7 +540,7 @@ function beaconView(
   // ---- sidebar --------------------------------------------------------
   // Per-item context menu: mark read / unsubscribe (subscriptions only).
   // Shared by every non-discover item (top items + subscriptions).
-  function feedContextMenu(value: string): (e: ContextPressSample) => void {
+  function feedContextMenu(value: string): (e: SidebarItemContext) => void {
     return (e) => {
       const items: MenuItem[] = [{ label: "Mark feed read", action: () => markFeedRead(value) }];
       if (subSet.has(value)) {
@@ -578,7 +578,6 @@ function beaconView(
               .size(em(0.85))
               .text(String(count))
           : undefined,
-      onContext: feedContextMenu(value),
     };
   }
   function mkDiscoverItem(f: { pubkey: string; online: boolean }): SidebarItemSpec {
@@ -636,11 +635,20 @@ function beaconView(
     // kills that built-in border so there isn't a second (1px-narrower-
     // content) line underneath the outer SplitView's divider (see the
     // `main` assembly below), which is now the boundary line.
-    return new Sidebar(groups, railValue, { onChange: (v) => void onSidebarPick(v) })
-      .wFull()
-      .h(percent(100))
-      .scrollY()
-      .noBorder();
+    return (
+      new Sidebar(groups)
+        .bindValue(railValue)
+        .onChange((value) => railValue.set(value))
+        .onChange((v) => void onSidebarPick(v))
+        // Feeds (not Discover's suggestions) have a Mark read / Unsubscribe menu.
+        .onItemContextMenu((context) => {
+          if (!context.id.startsWith("discover:")) feedContextMenu(context.id)(context);
+        })
+        .wFull()
+        .h(percent(100))
+        .scrollY()
+        .noBorder()
+    );
   });
 
   async function onSidebarPick(value: string): Promise<void> {
@@ -704,12 +712,9 @@ function beaconView(
     // is a two-line title+meta stack, so the leading unread dot aligns to
     // the top (near the title's baseline via its own .mT(6)) rather than
     // centering against the full two-line height.
-    const row = new ListRow({
-      leading: dot,
-      selected: isSelected,
-      borderBottom: true,
-      onClick: () => void openPost(ev.id),
-    })
+    const row = new ListRow({ leading: dot, borderBottom: true })
+      .bindSelected(isSelected)
+      .onClick(() => void openPost(ev.id))
       .items("start")
       .child(main);
     row.onContextPress((event) => {
@@ -880,9 +885,10 @@ function beaconView(
               { value: "write", label: "Write" },
               { value: "preview", label: "Preview" },
             ],
-            composeTab,
             { variant: "subtle" },
-          ),
+          )
+            .bindValue(composeTab)
+            .onChange((value) => composeTab.set(value)),
         ),
       )
       .child(body)

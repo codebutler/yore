@@ -67,9 +67,10 @@ export function buildNetworkTab(): Box {
       { value: "status", label: "Status" },
       { value: "messages", label: "Messages" },
     ],
-    sub,
     { variant: "subtle" },
-  );
+  )
+    .bindValue(sub)
+    .onChange((value) => sub.set(value));
 
   const log = signal<NetLogEvent[]>(getMessageLog() as NetLogEvent[]);
   const paused = signal(false);
@@ -136,7 +137,7 @@ function buildStatusSub(stats: ReadSignal<PeerStats>, log: ReadSignal<NetLogEven
   });
   const summaryTiles = each(
     summaryCells,
-    ([label, value]) => new StatTile(label, value),
+    ([label, value]) => new StatTile(label, String(value)),
     new Box().gridAutoColumns(120).gap(6),
   );
   const summary = new Box();

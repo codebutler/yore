@@ -90,7 +90,7 @@ export { StatTile } from "./internal/widgets/stat-tile.ts";
 export { Radio } from "./internal/widgets/radio.ts";
 export {
   NavGroup,
-  type NavGroupAction,
+  type NavGroupButton,
   type NavGroupOptions,
 } from "./internal/widgets/nav-group.ts";
 export { Notice } from "./internal/widgets/notice.ts";
@@ -102,7 +102,11 @@ export { Slider } from "./internal/widgets/slider.ts";
 export { ToolbarSeparator } from "./internal/widgets/toolbar-separator.ts";
 export { EmptyState, type EmptyStateVariant } from "./internal/widgets/empty-state.ts";
 export { ShareStatus, type ShareStatusInfo } from "./internal/widgets/share-status.ts";
-export { Segmented, type SegmentedOptions as SegmentedOpts } from "./internal/widgets/segmented.ts";
+export {
+  Segmented,
+  type SegmentedOption,
+  type SegmentedOptions as SegmentedOpts,
+} from "./internal/widgets/segmented.ts";
 export { bindKeyed } from "./internal/bind-keyed.ts";
 export { bindWidget } from "./internal/bind-widget.ts";
 export { each } from "./each.ts";
@@ -256,11 +260,7 @@ export { DocumentTabs, type DocumentTab } from "./internal/widgets/document-tabs
 export { TextArea } from "./internal/widgets/text-area.ts";
 export { ToolButton } from "./internal/widgets/tool-button.ts";
 export { Tree, treeBranchIds, type TreeNode } from "./internal/widgets/tree.ts";
-export {
-  ViewToggle,
-  type ViewToggleOption,
-  type ViewToggleOptions,
-} from "./internal/widgets/view-toggle.ts";
+export { ViewToggle, type ViewToggleOption } from "./internal/widgets/view-toggle.ts";
 export { Window, type PageSetup, type WindowOptions } from "./internal/widgets/window.ts";
 export { Menu } from "./internal/menu-tree.ts";
 export type {
@@ -333,7 +333,7 @@ export { Toolbar } from "./internal/widgets/toolbar.ts";
 export { MenuButton } from "./internal/widgets/menu-button.ts";
 export { IconButton } from "./internal/widgets/icon-button.ts";
 export { StatusBar } from "./internal/widgets/status-bar.ts";
-export { ListRow } from "./internal/widgets/list-row.ts";
+export { ListRow, type ListRowOptions } from "./internal/widgets/list-row.ts";
 export {
   SplitView,
   type SplitViewOptions,
@@ -367,7 +367,12 @@ export {
 } from "./internal/dock-layout-model.ts";
 export { VirtualList, type VirtualListOptions } from "./internal/widgets/virtual-list.ts";
 export { Bold } from "./internal/widgets/bold.ts";
-export { Sidebar, type SidebarGroup, type SidebarItemSpec } from "./internal/widgets/sidebar.ts";
+export {
+  Sidebar,
+  type SidebarGroup,
+  type SidebarItemContext,
+  type SidebarItemSpec,
+} from "./internal/widgets/sidebar.ts";
 export {
   autoLength,
   contentLength,

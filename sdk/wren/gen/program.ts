@@ -326,6 +326,9 @@ export function readProgram(
     if (ctx.typeExpr) return parseTypeExpr(ctx.typeExpr, ctx.where);
     if (depth > 6)
       return fail("the type is too deep to map; name it (an interface) or use @wren-type.");
+    // NoInfer<T> only steers TypeScript's inference: it crosses as T.
+    if (type.flags & ts.TypeFlags.Substitution)
+      return mapType((type as ts.SubstitutionType).baseType, ctx, depth + 1);
     // A type parameter crosses as its constraint (generics erase).
     if (type.flags & ts.TypeFlags.TypeParameter) {
       const constraint = checker.getBaseConstraintOfType(type);

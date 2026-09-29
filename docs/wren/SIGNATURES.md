@@ -164,6 +164,20 @@ A small icon toggle for a status bar — show or hide a sidebar, mute. A click f
 - `static new(_)` (Wren) — `new(look: {icon: string, offIcon: string?, tipOn: string, tipOff: string}?)`. Makes a toggle, off, with its glyphs and tooltips (a sidebar's, when none are given).
 - `onToggle(_)` → `gui/toolkit.StatusToggle.onToggle` — `onToggle(fn: Fn(e))`. Runs when a click flips the toggle, with its new state.
 
+## StatTile (class is Box, import "gui/toolkit")
+
+A small figure with its caption above it — a status panel's "RX bytes / 1.2 MB". Its `value` is the figure's text.
+
+- `static new()` (Wren) — `new()`. Makes a tile with its caption and figure.
+- `static new(_)` (Wren) — `new(label: string?)`. Makes a tile with its caption and figure.
+- `static new(_,_)` (Wren) — `new(label: string?, value: string?)`. Makes a tile with its caption and figure.
+- `valueWidget` → `gui/toolkit.StatTile.valueWidget` — `valueWidget: Label (read-only)`. The figure's label, for styling it.
+- `value` (Wren) — `value: string`. Shows `text` as the figure.
+- `value=(_)` (Wren) — `value=(value: string)`. Shows `text` as the figure.
+- `value(_)` → `gui/toolkit.StatTile.value` — `value(text: string)`. Shows `text` as the figure.
+- `getValue()` → `gui/toolkit.StatTile.getValue` — `getValue() → string`. The figure's text.
+- `bindValue(_)` (Wren) — `bindValue(signal: any)`. `value()` that follows a signal.
+
 ## Radio (class is CheckControl, import "gui/toolkit")
 
 One of a set of options, only one of which is on: the radios with the same group name are a set.
@@ -171,6 +185,31 @@ One of a set of options, only one of which is on: the radios with the same group
 - `static new()` (Wren) — `new()`. Makes a radio, on or off.
 - `static new(_)` (Wren) — `new(checked: bool?)`. Makes a radio, on or off.
 - `group(_)` → `gui/toolkit.Radio.group` — `group(value: string)`. Sets the name of the set this radio belongs to.
+
+## NavGroup (class is Box, import "gui/toolkit")
+
+The back/forward (and home) cluster of a browsing toolbar. Its buttons report `onBack`, `onForward` and `onHome`; `backEnabled` and `forwardEnabled` grey them out when there is nowhere to go.
+
+- `static new()` (Wren) — `new()`. Makes the cluster.
+- `static new(_)` (Wren) — `new(opts: {back: {tooltip: string, icon: string?}?, forward: {tooltip: string, icon: string?}?, home: {tooltip: string, icon: string?}?, variant: ("icon" | "bordered")?, gap: num?}?)`. Makes the cluster.
+- `backBtn` → `gui/toolkit.NavGroup.backBtn` — `backBtn: ToolButton (read-only)`. The Back button.
+- `forwardBtn` → `gui/toolkit.NavGroup.forwardBtn` — `forwardBtn: ToolButton (read-only)`. The Forward button.
+- `homeBtn` → `gui/toolkit.NavGroup.homeBtn` — `homeBtn: ToolButton? (read-only)`. The Home button, or null.
+- `backEnabled` (Wren) — `backEnabled: bool`. Enables or greys out Back.
+- `backEnabled=(_)` (Wren) — `backEnabled=(value: bool)`. Enables or greys out Back.
+- `forwardEnabled` (Wren) — `forwardEnabled: bool`. Enables or greys out Forward.
+- `forwardEnabled=(_)` (Wren) — `forwardEnabled=(value: bool)`. Enables or greys out Forward.
+- `backEnabled()` → `gui/toolkit.NavGroup.backEnabled` — `backEnabled()`. Enables or greys out Back.
+- `backEnabled(_)` → `gui/toolkit.NavGroup.backEnabled` — `backEnabled(on: bool?)`. Enables or greys out Back.
+- `isBackEnabled()` → `gui/toolkit.NavGroup.isBackEnabled` — `isBackEnabled() → bool`. Whether Back is enabled.
+- `bindBackEnabled(_)` (Wren) — `bindBackEnabled(signal: any)`. `backEnabled()` that follows a signal.
+- `forwardEnabled()` → `gui/toolkit.NavGroup.forwardEnabled` — `forwardEnabled()`. Enables or greys out Forward.
+- `forwardEnabled(_)` → `gui/toolkit.NavGroup.forwardEnabled` — `forwardEnabled(on: bool?)`. Enables or greys out Forward.
+- `isForwardEnabled()` → `gui/toolkit.NavGroup.isForwardEnabled` — `isForwardEnabled() → bool`. Whether Forward is enabled.
+- `bindForwardEnabled(_)` (Wren) — `bindForwardEnabled(signal: any)`. `forwardEnabled()` that follows a signal.
+- `onBack(_)` → `gui/toolkit.NavGroup.onBack` — `onBack(fn: Fn(e))`. Runs when Back is pressed.
+- `onForward(_)` → `gui/toolkit.NavGroup.onForward` — `onForward(fn: Fn(e))`. Runs when Forward is pressed.
+- `onHome(_)` → `gui/toolkit.NavGroup.onHome` — `onHome(fn: Fn(e))`. Runs when Home is pressed (a cluster made with a Home button).
 
 ## Notice (class is Box, import "gui/toolkit")
 
@@ -275,6 +314,20 @@ The dim, italic note an empty list or pane shows ("No tasks yet").
 - `static new()` (Wren) — `new()`. Makes a note with its text; with no text it centres itself over its parent.
 - `static new(_)` (Wren) — `new(text: string?)`. Makes a note with its text; with no text it centres itself over its parent.
 - `static new(_,_)` (Wren) — `new(text: string?, opts: {overlay: bool?, variant: ("inline" | "overlay" | "padded-overlay")?}?)`. Makes a note with its text; with no text it centres itself over its parent.
+
+## Segmented (class is Box, import "gui/toolkit")
+
+A row of mutually exclusive filter buttons (All / Active / Completed). Its `value` is the selected segment's; a click changes it and reports the new one through `onChange`.
+
+- `static new()` (Wren) — `new()`. Makes the control over `options`, the first selected.
+- `static new(_)` (Wren) — `new(options: List<{value: string, label: string}>?)`. Makes the control over `options`, the first selected.
+- `static new(_,_)` (Wren) — `new(options: List<{value: string, label: string}>?, opts: {variant: ("tabs" | "pill")?}?)`. Makes the control over `options`, the first selected.
+- `value` (Wren) — `value: string`. Selects the segment whose value is `value`.
+- `value=(_)` (Wren) — `value=(value: string)`. Selects the segment whose value is `value`.
+- `value(_)` → `gui/toolkit.Segmented.value` — `value(value: string)`. Selects the segment whose value is `value`.
+- `getValue()` → `gui/toolkit.Segmented.getValue` — `getValue() → string`. The selected segment's value.
+- `bindValue(_)` (Wren) — `bindValue(signal: any)`. `value()` that follows a signal.
+- `onChange(_)` → `gui/toolkit.Segmented.onChange` — `onChange(fn: Fn(e))`. Runs when the user selects another segment, with its value.
 
 ## Widget (class is WidgetNode, import "gui/toolkit")
 
@@ -515,7 +568,7 @@ The base of every widget: its text, children, layout, colours and input events.
 A plain container for other widgets.
 
 - `static new()` (Wren) — `new()`. Makes an empty box.
-- `static new(_)` (Wren) — `new(recipe: ("input" | "link" | "plain" | "window" | "toolbar" | "tool-button" | "button" | "tint-button" | "ghost-button" | "bare-input" | "select" | "listbox" | "list-row" | "scroll-region" | "data-table-header" | "data-table-header-sortable" | "segmented-bar" | "segmented-item" | "segmented-pill-bar" | "segmented-pill-item" | "tabs" | "tab" | "tabs-subtle" | "tab-subtle" | "tabs-connected" | "tab-connected" | "tab-panel" | "taskbar-start" | "status-bar" | "throbber" | "progress" | "progress-chunky" | "paper-window" | "ruled-note" | "empty-state" | "card-table-scene" | "card-table-felt" | "card-pile" | "card-pile-clear" | "icon-grid" | "icon-grid-tile" | "playing-card" | "playing-card-back" | "card-status" | "lcd-device-shell" | "lcd-bezel" | "lcd-glow" | "lcd-button" | "lcd-brand")?)`. Makes an empty box.
+- `static new(_)` (Wren) — `new(recipe: ("tabs" | "input" | "link" | "plain" | "window" | "toolbar" | "tool-button" | "button" | "tint-button" | "ghost-button" | "bare-input" | "select" | "listbox" | "list-row" | "scroll-region" | "data-table-header" | "data-table-header-sortable" | "segmented-bar" | "segmented-item" | "segmented-pill-bar" | "segmented-pill-item" | "tab" | "tabs-subtle" | "tab-subtle" | "tabs-connected" | "tab-connected" | "tab-panel" | "taskbar-start" | "status-bar" | "throbber" | "progress" | "progress-chunky" | "paper-window" | "ruled-note" | "empty-state" | "card-table-scene" | "card-table-felt" | "card-pile" | "card-pile-clear" | "icon-grid" | "icon-grid-tile" | "playing-card" | "playing-card-back" | "card-status" | "lcd-device-shell" | "lcd-bezel" | "lcd-glow" | "lcd-button" | "lcd-brand")?)`. Makes an empty box.
 
 ## Column (class is Widget, import "gui/toolkit")
 
@@ -972,6 +1025,36 @@ Empty space that grows to push its neighbours apart in a row or column.
 
 - `static new()` (Wren) — `new()`. Makes a spacer.
 
+## TabbedPane (class is Box, import "gui/toolkit")
+
+A strip of tabs over a host that holds their panes.
+
+- `static new()` (Wren) — `new()`. Makes a strip of the tabs `options`, the first selected, and its empty pane host.
+- `static new(_)` (Wren) — `new(options: List<{value: string, label: string, trailing: WidgetNode?}>?)`. Makes a strip of the tabs `options`, the first selected, and its empty pane host.
+- `static new(_,_)` (Wren) — `new(options: List<{value: string, label: string, trailing: WidgetNode?}>?, opts: {variant: ("subtle" | "connected" | "strip")?, subtle: bool?}?)`. Makes a strip of the tabs `options`, the first selected, and its empty pane host.
+- `panes` → `gui/toolkit.TabbedPane.panes` — `panes: Box (read-only)`. The pane host. Place it where the body goes. Defaults to the shape every caller had built by hand: a column that claims the remaining space and may shrink below its content; framed when the tabs are connected.
+- `value` (Wren) — `value: string`. Selects the tab whose value is `value`.
+- `value=(_)` (Wren) — `value=(value: string)`. Selects the tab whose value is `value`.
+- `pane(_,_)` → `gui/toolkit.TabbedPane.pane` — `pane(value: string, widget: Widget)`. Adds `widget` to the pane host, shown while the tab `value` is selected.
+- `value(_)` → `gui/toolkit.TabbedPane.value` — `value(value: string)`. Selects the tab whose value is `value`.
+- `getValue()` → `gui/toolkit.TabbedPane.getValue` — `getValue() → string`. The selected tab's value.
+- `bindValue(_)` (Wren) — `bindValue(signal: any)`. `value()` that follows a signal.
+- `onChange(_)` → `gui/toolkit.TabbedPane.onChange` — `onChange(fn: Fn(e))`. Runs when the user selects another tab, with its value.
+
+## Tabs (class is Box, import "gui/toolkit")
+
+A bare tab strip over a body the caller owns. Its `value` is the selected tab's value; a click or an arrow key changes it and reports the new one through `onChange`. It has no panel to connect to, so it draws `strip` (or `subtle`); a strip over panes that should read as one framed control is a `TabbedPane`.
+
+- `static new()` (Wren) — `new()`. Makes a strip of the tabs `options`, the first selected.
+- `static new(_)` (Wren) — `new(options: List<{value: string, label: string, trailing: WidgetNode?}>?)`. Makes a strip of the tabs `options`, the first selected.
+- `static new(_,_)` (Wren) — `new(options: List<{value: string, label: string, trailing: WidgetNode?}>?, opts: {variant: ("subtle" | "connected" | "strip")?, subtle: bool?}?)`. Makes a strip of the tabs `options`, the first selected.
+- `value` (Wren) — `value: string`. Selects the tab whose value is `value`.
+- `value=(_)` (Wren) — `value=(value: string)`. Selects the tab whose value is `value`.
+- `value(_)` → `gui/toolkit.Tabs.value` — `value(value: string)`. Selects the tab whose value is `value`.
+- `getValue()` → `gui/toolkit.Tabs.getValue` — `getValue() → string`. The selected tab's value.
+- `bindValue(_)` (Wren) — `bindValue(signal: any)`. `value()` that follows a signal.
+- `onChange(_)` → `gui/toolkit.Tabs.onChange` — `onChange(fn: Fn(e))`. Runs when the user selects another tab, with its value.
+
 ## TextArea (class is TextControl, import "gui/toolkit")
 
 A text field for several lines.
@@ -993,6 +1076,19 @@ A toolbar button. `icon(name)` makes it the borderless icon face; a menu makes p
 - `shortcut(_)` → `gui/toolkit.ToolButton.shortcut` — `shortcut(hint: string?)`. The keyboard shortcut that runs the same command, as display text ("F5", "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it by hand. The tooltip reads "Start (F5)"; the accessible name stays the bare label. A hint only: the key is bound by the keymap.
 - `dropdown()` → `gui/toolkit.ToolButton.dropdown` — `dropdown()`. A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (`MenuButton`: File, Help) stays without one.
 - `noMenuCaret()` → `gui/toolkit.ToolButton.noMenuCaret` — `noMenuCaret()`. An icon menu button whose glyph already says "menu" (a ⋯) draws no corner caret.
+
+## ViewToggle (class is Box, import "gui/toolkit")
+
+The bordered pair (or row) of icon buttons that switches a list between views — list and icons. Its `value` is the selected view's; a click changes it and reports the new one through `onChange`.
+
+- `static new()` (Wren) — `new()`. Makes the toggle over `options`, the first selected.
+- `static new(_)` (Wren) — `new(options: List<{value: string, icon: string, label: string}>?)`. Makes the toggle over `options`, the first selected.
+- `value` (Wren) — `value: string`. Selects the view whose value is `value`.
+- `value=(_)` (Wren) — `value=(value: string)`. Selects the view whose value is `value`.
+- `value(_)` → `gui/toolkit.ViewToggle.value` — `value(value: string)`. Selects the view whose value is `value`.
+- `getValue()` → `gui/toolkit.ViewToggle.getValue` — `getValue() → string`. The selected view's value.
+- `bindValue(_)` (Wren) — `bindValue(signal: any)`. `value()` that follows a signal.
+- `onChange(_)` → `gui/toolkit.ViewToggle.onChange` — `onChange(fn: Fn(e))`. Runs when the user selects another view, with its value.
 
 ## Window (class is Widget, import "gui/toolkit")
 
@@ -1130,6 +1226,28 @@ A standalone icon-only button, outside a toolbar.
 The strip along the bottom of a window: status text, counts, small toggles. Every window footer is one.
 
 - `static new()` (Wren) — `new()`. Makes an empty status bar.
+
+## ListRow (class is Box, import "gui/toolkit")
+
+A selectable list row: leading and trailing slots around its content, the hover wash, and the selected wash while `selected` (or `bindSelected`) says so. A click is its `onClick`.
+
+- `static new()` (Wren) — `new()`. Makes a row with its slots.
+- `static new(_)` (Wren) — `new(opts: {leading: WidgetNode?, trailing: WidgetNode?, borderBottom: bool?}?)`. Makes a row with its slots.
+
+## Sidebar (class is Box, import "gui/toolkit")
+
+A navigation rail of grouped rows (Mail's folders, Beacon's feeds). Its `value` is the picked row's id; a pick — even of the row already picked — reports it through `onChange`.
+
+- `static new()` (Wren) — `new()`. Makes the rail with its groups of rows, none picked.
+- `static new(_)` (Wren) — `new(groups: List<{header: string?, items: List<{id: string, label: string | Widget, count: num?, trailing: Widget?, disabled: bool?, stacked: bool?}>, extra: Widget?}>?)`. Makes the rail with its groups of rows, none picked.
+- `value` (Wren) — `value: string?`. Picks the row whose id is `value` (null: none).
+- `value=(_)` (Wren) — `value=(value: string?)`. Picks the row whose id is `value` (null: none).
+- `value()` → `gui/toolkit.Sidebar.value` — `value()`. Picks the row whose id is `value` (null: none).
+- `value(_)` → `gui/toolkit.Sidebar.value` — `value(value: string?)`. Picks the row whose id is `value` (null: none).
+- `getValue()` → `gui/toolkit.Sidebar.getValue` — `getValue() → string?`. The picked row's id, or null.
+- `bindValue(_)` (Wren) — `bindValue(signal: any)`. `value()` that follows a signal.
+- `onChange(_)` → `gui/toolkit.Sidebar.onChange` — `onChange(fn: Fn(e))`. Runs when the user picks a row — the one already picked included — with its id.
+- `onItemContextMenu(_)` → `gui/toolkit.Sidebar.onItemContextMenu` — `onItemContextMenu(fn: Fn(e))`. Runs when a row is right-clicked, with its id and where.
 
 ## Rect (value, import "gui/toolkit")
 
@@ -1351,6 +1469,15 @@ The page a window's prints start from (`Window.pageSetup`).
 - `orientation` — `orientation: ("portrait" | "landscape")?`. Portrait (the default) or landscape.
 - `margin` — `margin: ("normal" | "narrow" | "none")?`. The page margin: the browser's normal one, narrow, or none.
 
+## SidebarItemContext (value, import "gui/toolkit")
+
+Where a sidebar row was right-clicked: its id and the pointer's position.
+
+- `id` — `id: string`. The row's id.
+- `clientX` — `clientX: num`. The pointer's x on the page.
+- `clientY` — `clientY: num`. The pointer's y on the page.
+- `source` — `source: Sidebar?`. The object the event happened to: the one whose handler or block it is.
+
 ## StatusToggleToggleEvent (value, import "gui/toolkit")
 
 What a StatusToggle's Toggle event carries.
@@ -1358,12 +1485,37 @@ What a StatusToggle's Toggle event carries.
 - `on` — `on: bool`. Runs when a click flips the toggle, with its new state.
 - `source` — `source: StatusToggle?`. The object the event happened to: the one whose handler or block it is.
 
+## NavGroupBackEvent (value, import "gui/toolkit")
+
+What a NavGroup's Back event carries.
+
+- `source` — `source: NavGroup?`. The object the event happened to: the one whose handler or block it is.
+
+## NavGroupForwardEvent (value, import "gui/toolkit")
+
+What a NavGroup's Forward event carries.
+
+- `source` — `source: NavGroup?`. The object the event happened to: the one whose handler or block it is.
+
+## NavGroupHomeEvent (value, import "gui/toolkit")
+
+What a NavGroup's Home event carries.
+
+- `source` — `source: NavGroup?`. The object the event happened to: the one whose handler or block it is.
+
 ## SliderInputEvent (value, import "gui/toolkit")
 
 What a Slider's Input event carries.
 
 - `value` — `value: num`. The user moved the thumb: the new value.
 - `source` — `source: Slider?`. The object the event happened to: the one whose handler or block it is.
+
+## SegmentedChangeEvent (value, import "gui/toolkit")
+
+What a Segmented's Change event carries.
+
+- `value` — `value: string`. Runs when the user selects another segment, with its value.
+- `source` — `source: Segmented?`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetLinkEvent (value, import "gui/toolkit")
 
@@ -1560,6 +1712,27 @@ What a Select's Change event carries.
 - `value` — `value: string`. The user picked an option: its value.
 - `source` — `source: Select?`. The object the event happened to: the one whose handler or block it is.
 
+## TabbedPaneChangeEvent (value, import "gui/toolkit")
+
+What a TabbedPane's Change event carries.
+
+- `value` — `value: string`. Runs when the user selects another tab, with its value.
+- `source` — `source: TabbedPane?`. The object the event happened to: the one whose handler or block it is.
+
+## TabsChangeEvent (value, import "gui/toolkit")
+
+What a Tabs's Change event carries.
+
+- `value` — `value: string`. Runs when the user selects another tab, with its value.
+- `source` — `source: Tabs?`. The object the event happened to: the one whose handler or block it is.
+
+## ViewToggleChangeEvent (value, import "gui/toolkit")
+
+What a ViewToggle's Change event carries.
+
+- `value` — `value: string`. Runs when the user selects another view, with its value.
+- `source` — `source: ViewToggle?`. The object the event happened to: the one whose handler or block it is.
+
 ## WindowCloseRequestEvent (value, import "gui/toolkit")
 
 What a Window's CloseRequest event carries.
@@ -1571,6 +1744,13 @@ What a Window's CloseRequest event carries.
 What a Menu's Click event carries.
 
 - `source` — `source: Menu?`. The object the event happened to: the one whose handler or block it is.
+
+## SidebarChangeEvent (value, import "gui/toolkit")
+
+What a Sidebar's Change event carries.
+
+- `value` — `value: string`. Runs when the user picks a row — the one already picked included — with its id.
+- `source` — `source: Sidebar?`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetNode (class, import "gui/widget-kernel")
 

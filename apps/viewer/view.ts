@@ -248,9 +248,10 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
       { value: "outline", label: "Contents" },
       { value: "search", label: "Find" },
     ],
-    activeTab,
     { variant: "subtle" },
-  );
+  )
+    .bindValue(activeTab)
+    .onChange((value) => activeTab.set(value));
   tabbedPane.pane("thumbs", thumbsPane);
   tabbedPane.pane("outline", outlinePane);
   tabbedPane.pane("search", searchPane);

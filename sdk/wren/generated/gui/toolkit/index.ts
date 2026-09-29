@@ -8,7 +8,9 @@ import { Legend } from "./Legend.ts";
 import { LabeledToolButton } from "./LabeledToolButton.ts";
 import { Throbber } from "./Throbber.ts";
 import { StatusToggle } from "./StatusToggle.ts";
+import { StatTile } from "./StatTile.ts";
 import { Radio } from "./Radio.ts";
+import { NavGroup } from "./NavGroup.ts";
 import { Notice } from "./Notice.ts";
 import { Badge } from "./Badge.ts";
 import { Dot } from "./Dot.ts";
@@ -16,6 +18,7 @@ import { Progress } from "./Progress.ts";
 import { Slider } from "./Slider.ts";
 import { ToolbarSeparator } from "./ToolbarSeparator.ts";
 import { EmptyState } from "./EmptyState.ts";
+import { Segmented } from "./Segmented.ts";
 import { Widget } from "./Widget.ts";
 import { Box } from "./Box.ts";
 import { Column } from "./Column.ts";
@@ -41,8 +44,11 @@ import { SectionHeader } from "./SectionHeader.ts";
 import { SelectList } from "./SelectList.ts";
 import { Select } from "./Select.ts";
 import { Spacer } from "./Spacer.ts";
+import { TabbedPane } from "./TabbedPane.ts";
+import { Tabs } from "./Tabs.ts";
 import { TextArea } from "./TextArea.ts";
 import { ToolButton } from "./ToolButton.ts";
+import { ViewToggle } from "./ViewToggle.ts";
 import { Window } from "./Window.ts";
 import { Menu } from "./Menu.ts";
 import { Label } from "./Label.ts";
@@ -53,6 +59,8 @@ import { Toolbar } from "./Toolbar.ts";
 import { MenuButton } from "./MenuButton.ts";
 import { IconButton } from "./IconButton.ts";
 import { StatusBar } from "./StatusBar.ts";
+import { ListRow } from "./ListRow.ts";
+import { Sidebar } from "./Sidebar.ts";
 import { Rect } from "./Rect.ts";
 import { WordSample } from "./WordSample.ts";
 import { Length } from "./Length.ts";
@@ -70,8 +78,13 @@ import { EventModifiers } from "./EventModifiers.ts";
 import { TextControlKeySample } from "./TextControlKeySample.ts";
 import { SelectEntry } from "./SelectEntry.ts";
 import { PageSetup } from "./PageSetup.ts";
+import { SidebarItemContext } from "./SidebarItemContext.ts";
 import { StatusToggleToggleEvent } from "./StatusToggleToggleEvent.ts";
+import { NavGroupBackEvent } from "./NavGroupBackEvent.ts";
+import { NavGroupForwardEvent } from "./NavGroupForwardEvent.ts";
+import { NavGroupHomeEvent } from "./NavGroupHomeEvent.ts";
 import { SliderInputEvent } from "./SliderInputEvent.ts";
+import { SegmentedChangeEvent } from "./SegmentedChangeEvent.ts";
 import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
 import { WidgetFocusEvent } from "./WidgetFocusEvent.ts";
 import { WidgetBlurEvent } from "./WidgetBlurEvent.ts";
@@ -99,8 +112,12 @@ import { PictureBoxPaintEvent } from "./PictureBoxPaintEvent.ts";
 import { SelectListChangeEvent } from "./SelectListChangeEvent.ts";
 import { SelectListItemDoubleClickEvent } from "./SelectListItemDoubleClickEvent.ts";
 import { SelectChangeEvent } from "./SelectChangeEvent.ts";
+import { TabbedPaneChangeEvent } from "./TabbedPaneChangeEvent.ts";
+import { TabsChangeEvent } from "./TabsChangeEvent.ts";
+import { ViewToggleChangeEvent } from "./ViewToggleChangeEvent.ts";
 import { WindowCloseRequestEvent } from "./WindowCloseRequestEvent.ts";
 import { MenuClickEvent } from "./MenuClickEvent.ts";
+import { SidebarChangeEvent } from "./SidebarChangeEvent.ts";
 export {
   Heading,
   Fieldset,
@@ -108,7 +125,9 @@ export {
   LabeledToolButton,
   Throbber,
   StatusToggle,
+  StatTile,
   Radio,
+  NavGroup,
   Notice,
   Badge,
   Dot,
@@ -116,6 +135,7 @@ export {
   Slider,
   ToolbarSeparator,
   EmptyState,
+  Segmented,
   Widget,
   Box,
   Column,
@@ -141,8 +161,11 @@ export {
   SelectList,
   Select,
   Spacer,
+  TabbedPane,
+  Tabs,
   TextArea,
   ToolButton,
+  ViewToggle,
   Window,
   Menu,
   Label,
@@ -153,6 +176,8 @@ export {
   MenuButton,
   IconButton,
   StatusBar,
+  ListRow,
+  Sidebar,
   Rect,
   WordSample,
   Length,
@@ -170,8 +195,13 @@ export {
   TextControlKeySample,
   SelectEntry,
   PageSetup,
+  SidebarItemContext,
   StatusToggleToggleEvent,
+  NavGroupBackEvent,
+  NavGroupForwardEvent,
+  NavGroupHomeEvent,
   SliderInputEvent,
+  SegmentedChangeEvent,
   WidgetLinkEvent,
   WidgetFocusEvent,
   WidgetBlurEvent,
@@ -199,11 +229,15 @@ export {
   SelectListChangeEvent,
   SelectListItemDoubleClickEvent,
   SelectChangeEvent,
+  TabbedPaneChangeEvent,
+  TabsChangeEvent,
+  ViewToggleChangeEvent,
   WindowCloseRequestEvent,
   MenuClickEvent,
+  SidebarChangeEvent,
 };
 
-/** `import "gui/toolkit" for Heading, Fieldset, Legend, LabeledToolButton, Throbber, StatusToggle, Radio, Notice, Badge, Dot, Progress, Slider, ToolbarSeparator, EmptyState, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Icon, Image, ComboBox, FileList, FolderList, GroupBox, ListBox, PictureBox, Line, Shape, Panel, Style, Paragraph, SectionHeader, SelectList, Select, Spacer, TextArea, ToolButton, Window, Menu, Label, Span, GhostButton, Input, Toolbar, MenuButton, IconButton, StatusBar, Rect, WordSample, Length, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, PageSetup, StatusToggleToggleEvent, SliderInputEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, PictureBoxPaintEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, WindowCloseRequestEvent, MenuClickEvent` */
+/** `import "gui/toolkit" for Heading, Fieldset, Legend, LabeledToolButton, Throbber, StatusToggle, StatTile, Radio, NavGroup, Notice, Badge, Dot, Progress, Slider, ToolbarSeparator, EmptyState, Segmented, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Icon, Image, ComboBox, FileList, FolderList, GroupBox, ListBox, PictureBox, Line, Shape, Panel, Style, Paragraph, SectionHeader, SelectList, Select, Spacer, TabbedPane, Tabs, TextArea, ToolButton, ViewToggle, Window, Menu, Label, Span, GhostButton, Input, Toolbar, MenuButton, IconButton, StatusBar, ListRow, Sidebar, Rect, WordSample, Length, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, PageSetup, SidebarItemContext, StatusToggleToggleEvent, NavGroupBackEvent, NavGroupForwardEvent, NavGroupHomeEvent, SliderInputEvent, SegmentedChangeEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, PictureBoxPaintEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, TabbedPaneChangeEvent, TabsChangeEvent, ViewToggleChangeEvent, WindowCloseRequestEvent, MenuClickEvent, SidebarChangeEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -214,7 +248,9 @@ export const MODULE = {
     LabeledToolButton,
     Throbber,
     StatusToggle,
+    StatTile,
     Radio,
+    NavGroup,
     Notice,
     Badge,
     Dot,
@@ -222,6 +258,7 @@ export const MODULE = {
     Slider,
     ToolbarSeparator,
     EmptyState,
+    Segmented,
     Widget,
     Box,
     Column,
@@ -247,8 +284,11 @@ export const MODULE = {
     SelectList,
     Select,
     Spacer,
+    TabbedPane,
+    Tabs,
     TextArea,
     ToolButton,
+    ViewToggle,
     Window,
     Menu,
     Label,
@@ -259,6 +299,8 @@ export const MODULE = {
     MenuButton,
     IconButton,
     StatusBar,
+    ListRow,
+    Sidebar,
     Rect,
     WordSample,
     Length,
@@ -276,8 +318,13 @@ export const MODULE = {
     TextControlKeySample,
     SelectEntry,
     PageSetup,
+    SidebarItemContext,
     StatusToggleToggleEvent,
+    NavGroupBackEvent,
+    NavGroupForwardEvent,
+    NavGroupHomeEvent,
     SliderInputEvent,
+    SegmentedChangeEvent,
     WidgetLinkEvent,
     WidgetFocusEvent,
     WidgetBlurEvent,
@@ -305,7 +352,11 @@ export const MODULE = {
     SelectListChangeEvent,
     SelectListItemDoubleClickEvent,
     SelectChangeEvent,
+    TabbedPaneChangeEvent,
+    TabsChangeEvent,
+    ViewToggleChangeEvent,
     WindowCloseRequestEvent,
     MenuClickEvent,
+    SidebarChangeEvent,
   ] as readonly AnyDesc[],
 } as const;

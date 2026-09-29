@@ -137,4 +137,10 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "A YoreNet chat room: Rooms.join, a channel, who comes and goes.",
     icon: "users",
   },
+  {
+    file: "note-to-self.wrench",
+    title: "Note to Self",
+    description: "Mail over YoreNet: Mail.send to your own address, Mail.watch for what arrives.",
+    icon: "mail",
+  },
 ];

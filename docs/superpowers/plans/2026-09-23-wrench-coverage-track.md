@@ -592,8 +592,20 @@ arguments now cross the JSON wire, one character per byte) and
 `channel.announce(value)` → `Announcement` (the presence dance: a hello to
 each peer as it comes in, retries, a heartbeat; `update` replaces the
 value); Doom, Chopper and Wire move onto Rooms, Buzz's lobby speaks peer ids
-(`selfPeerId()` is its loopback), and `trystero.ts` is deleted. (3) Buzz's
-chat rooms, YoreLink sessions, sockets, Nostr, Post. *The original text:* The runtime work is a **typed room API that
+(`selfPeerId()` is its loopback), and `trystero.ts` is deleted. (3a)
+`sdk/net/socket.ts` is Wren's `Socket` (`connect`/`connectUdp` →
+`Connection`, `listen` → `Listener`, `listenUdp` → `UdpListener`; early bytes
+wait for the first `onData`, a late `onClose` hears a past close; the stack
+loads on the first connect) with Wine and ssh on it, and `sdk/system/mail.ts`
+is Wren's `Mail` (named by the basename rule, not the `Post` of the original
+text): `list`/`read`/`markRead`, `saveDraft`, `send` (signed inside,
+permission-gated per program as `mail:<program>`), `connect`, `peers`,
+`watch` → `MailWatch`; Mail and Calendar moved onto it; sample
+`note-to-self.wrench`. (3b) Buzz's chat rooms and Nostr, with Chirp on
+Nostr's public face (no ledger growth). (3c) YoreLink as a shared-values
+`Session` (a shared Map/List/Text of JSON values, members, status events)
+that TypeScript apps' Y.Doc route sits beside; G7's document share builds on
+this Session, not a second path; sample: a small collab game. *The original text:* The runtime work is a **typed room API that
 does not exist today**: `js/network/rooms.ts` (`joinRoom(name)` → a `Room`
 class with `send`/`on`/`peers`/`onJoin`/`onLeave`/`leave`, bytes over
 `callBin`, TURN from the central proxy, presence through

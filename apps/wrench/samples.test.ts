@@ -16,6 +16,7 @@ import type { FormDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { formArg } from "../../sdk/wren/runtime/prelude.ts";
 import { Button, Checkbox, Input, Label } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { createTestMailbox } from "../../sdk/wren/runtime/test-mail.ts";
 import { createTestRoomHub } from "../../sdk/wren/runtime/test-rooms.ts";
 import { tick } from "../../sdk/wren/test-vm.ts";
 
@@ -50,6 +51,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "glyph-finder.wrench",
     "hello.wrench",
     "minesweeper.wrench",
+    "note-to-self.wrench",
     "print-demo.wrench",
     "reaction-test.wrench",
     "resizable-notes.wrench",
@@ -232,6 +234,37 @@ describe("Glyph Finder", () => {
     expect(sample.get("status", "text")).toBe("No catalogue (HTTP 404).");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
+  });
+});
+
+describe("Note to Self", () => {
+  test("a note sent to yourself arrives, and the inbox list follows", async () => {
+    const mailbox = createTestMailbox({ pubkey: "ab".repeat(32), screenName: "Ada" });
+    mailbox.receive({ fromName: "Yore", subject: "Welcome to Yore Mail" });
+    const note = await run(loadProject("note-to-self.wrench"), { mailbox });
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) await tick();
+    };
+    await settle();
+    expect(note.get("inbox", "options")).toBe("Yore: Welcome to Yore Mail");
+
+    await note.fire("sendButton", "Click");
+    await settle();
+    expect(note.get("status", "text")).toBe("Give it a subject.");
+
+    note.type("subject", "value", "Buy milk");
+    note.type("body", "value", "and bread");
+    await note.fire("sendButton", "Click");
+    await settle();
+    expect(note.get("status", "text")).toBe("Arrived: Buy milk");
+    expect(String(note.get("inbox", "options")).split("\n")).toEqual([
+      "Ada: Buy milk",
+      "Yore: Welcome to Yore Mail",
+    ]);
+    expect(mailbox.folders.get("Inbox")![0]!.envelope.body).toBe("and bread");
+    expect(note.get("subject", "value")).toBe("");
+    expect(note.vm.errors()).toEqual([]);
+    note.vm.dispose();
   });
 });
 

@@ -1,0 +1,199 @@
+sdk/gui/internal/widgets/inline-code.ts
+  s_1b081864709a96::t_b359f4110795d2 7-18,20,26
+sdk/wren/generated/designer/FormRow.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-206
+sdk/wren/runtime/runtime.ts
+  s_1b081864709a96::t_70eab722e10392 1099
+sdk/wren/generated/gui/toolkit/Img.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-28
+sdk/wren/generated/gui/toolkit/Surface.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-28
+sdk/gui/internal/widgets/split-view.test.ts
+  s_1b081864709a96::t_70eab722e10392 185-190,192-195,199,201-203,205,215,218-220,225-226,229,231-232
+sdk/wren/generated/gui/toolkit/FieldLabel.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-19
+sdk/wren/generated/gui/toolkit/Article.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-15
+sdk/gui/internal/widgets/table-header-cell.ts
+  s_1b081864709a96::t_b359f4110795d2 5-11,13,19
+sdk/wren/generated/designer/FieldLabel.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-206
+sdk/gui/internal/widgets/overlay.ts
+  s_1b081864709a96::t_a462830b47a2d3 7,9,13-26,29,33,41,54,61-67,74,83-87,97
+apps/filer/view.ts
+  s_1b081864709a96::t_ca63862ff747ec 187,189-190
+sdk/gui/internal/widgets/table-head.ts
+  s_1b081864709a96::t_b359f4110795d2 5-11,13
+apps/spin/view.ts
+  s_1b081864709a96::t_ca63862ff747ec 499,502-504
+sdk/wren/generated/designer/InlineCode.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-206
+sdk/wren/generated/gui/toolkit/ListDetail.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-47
+apps/surf/view.ts
+  s_1b081864709a96::t_ca63862ff747ec 765-768
+sdk/wren/generated/gui/toolkit/FieldGroupSubmitEvent.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-14
+sdk/wren/generated/gui/toolkit/OverlayDismissEvent.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-14
+sdk/gui/internal/widgets/surface.ts
+  s_1b081864709a96::t_629204602035cc 12,14,16,20-32,36,47,57,62,67
+sdk/wren/generated/gui/toolkit/TableHeaderCell.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-29
+sdk/wren/runtime/controls/widget-control.test.ts
+  s_1b081864709a96::t_1692f9039cd9cc 129-132
+sdk/wren/generated/gui/toolkit/TableCell.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-22
+sdk/wren/generated/designer/ListDetail.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-206
+sdk/wren/generated/designer/Bold.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-206
+sdk/gui/internal/widgets/split-view.ts
+  s_1b081864709a96::t_1692f9039cd9cc 73
+  s_1b081864709a96::t_a5ac44268033a1 8,13,15,17,19,21-23,25,27,38,40,42,44,59-72,74-75,77,79,81,88-89,96-97,136-155,158-162,165-167,170-198,200,202-210
+sdk/gui/internal/widgets/article.ts
+  s_1b081864709a96::t_b359f4110795d2 5-11,13
+apps/viewer/view.ts
+  s_1b081864709a96::t_ca63862ff747ec 321-324
+sdk/gui/internal/widgets/code-block.ts
+  s_1b081864709a96::t_b359f4110795d2 5-16,18
+sdk/wren/runtime/form-model.test.ts
+  s_1b081864709a96::t_3ae79a59294f5a 453,455,457-459,462,469,476-485,487,489,570,572,574-576,579,586,593-602,604,606,616-617,619,624,626,628-635
+sdk/gui/internal/widgets/bold.ts
+  s_1b081864709a96::t_b359f4110795d2 6-17,19
+sdk/gui/internal/widgets/heading.ts
+  s_1b081864709a96::t_b359f4110795d2 8
+sdk/gui/toolkit.ts
+  s_1b081864709a96::t_3ae79a59294f5a 168
+  s_1b081864709a96::t_3a76bc8ecbf0e6 141
+sdk/wren/generated/designer/TableCell.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-206
+sdk/gui/internal/widgets/field-label.ts
+  s_1b081864709a96::t_b359f4110795d2 5-16,18
+sdk/wren/generated/gui/toolkit/TableRow.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-14
+sdk/wren/generated/designer/TableBody.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-206
+sdk/wren/generated/gui/toolkit/SplitView.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-85
+sdk/wren/generated/designer/TableHead.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-206
+sdk/gui/internal/widgets/print-host.ts
+  s_1b081864709a96::t_b359f4110795d2 21-32,36,59
+sdk/wren/generated/gui/toolkit/Bold.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-26
+sdk/wren/generated/gui/toolkit/Grid.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-17
+sdk/wren/generated/gui/toolkit/InlineCode.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-29
+sdk/wren/generated/gui/toolkit/TableBody.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-14
+sdk/wren/generated/designer/Link.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-206
+sdk/wren/generated/designer/Table.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-206
+sdk/gui/internal/widgets/img.ts
+  s_1b081864709a96::t_a462830b47a2d3 3,30,32
+  s_1b081864709a96::t_b359f4110795d2 6-17,19,25,35
+sdk/gui/internal/widgets/link.ts
+  s_1b081864709a96::t_b46bc92833fef2 5-10
+  s_1b081864709a96::t_b359f4110795d2 11-22,24-25
+sdk/gui/internal/widgets/table-cell.ts
+  s_1b081864709a96::t_b359f4110795d2 5-11,13,19
+sdk/wren/gen/designer.test.ts
+  s_1b081864709a96::t_3ae79a59294f5a 31,33,37,42-43,47,49,55-56,62,64,71,84,89-94
+sdk/wren/bindings/define.ts
+  s_1b081864709a96::t_ef7aced7dea3d7 33,52-54
+apps/scribe/view.ts
+  s_1b081864709a96::t_ca63862ff747ec 686,693,788,792-794
+  s_1b081864709a96::t_b07487dd351329 694-695
+sdk/gui/internal/widgets/form-row.ts
+  s_1b081864709a96::t_b359f4110795d2 8-21
+  s_1b081864709a96::t_6bdaef6bb743ab 22-34
+  s_1b081864709a96::t_b46bc92833fef2 36,39,41-43
+sdk/wren/bindings/dispatch.ts
+  s_1b081864709a96::t_ef7aced7dea3d7 14,166-169
+sdk/gui/internal/widgets/table-body.ts
+  s_1b081864709a96::t_b359f4110795d2 5-11,13
+sdk/wren/generated/designer/CodeBlock.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-206
+sdk/wren/generated/designer/PrintHost.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-206
+sdk/wren/gen/ir.ts
+  s_1b081864709a96::t_ef7aced7dea3d7 40
+sdk/wren/generated/gui/toolkit/FieldGroup.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-22
+sdk/gui/internal/widgets/table.ts
+  s_1b081864709a96::t_b359f4110795d2 5-17,19,24,29
+sdk/wren/generated/gui/toolkit/FormRow.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-38
+sdk/gui/internal/widgets/grid.ts
+  s_1b081864709a96::t_b359f4110795d2 5-17,19
+sdk/gui/internal/widgets/table-row.ts
+  s_1b081864709a96::t_b359f4110795d2 5-11,13
+sdk/wren/generated/designer/Article.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-206
+sdk/wren/generated/designer/Grid.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-206
+sdk/wren/generated/designer/TableHeaderCell.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-206
+sdk/gui/internal/widgets/list-detail.ts
+  s_1b081864709a96::t_b359f4110795d2 8,10,12,22-23,25-33,35-36
+sdk/wren/generated/gui/toolkit/Overlay.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-50
+sdk/wren/generated/gui/toolkit/Table.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-26
+sdk/wren/generated/designer/SplitView.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-10,12-206
+  s_1b081864709a96::t_1692f9039cd9cc 11
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 25-45,87-91,211-224,995-1061,1266-1301,1713-1736,1942-2007,2288-2320,2354-2355,2371,2395-2404,2434-2455,2463-2492,2509-2531,2578-2585,2678-2702
+sdk/wren/gen/program.ts
+  s_1b081864709a96::t_ef7aced7dea3d7 300-301,429,484
+  s_1b081864709a96::t_9e4b9dd8619394 39-42
+  s_1b081864709a96::t_629204602035cc 1760,1779-1783
+sdk/wren/generated/designer/index.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 5,7,11,16-17,21,23,29-30,36,38,45,58,63-68,79,81,85,90-91,95,97,103-104,110,112,119,132,137-142
+sdk/gui/environment-overlays.test.ts
+  s_1b081864709a96::t_3ae79a59294f5a 93-95
+sdk/wren/generated/gui/toolkit/CodeBlock.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-19
+sdk/wren/generated/gui/toolkit/index.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 5-6,12,20,27-28,36-39,50-52,61-66,82-83,103,117,145-146,152,160,167-168,176-179,190-192,201-206,222-223,243,257,286,291-292,298,306,313-314,322-325,336-338,347-352,368-369,389,403
+sdk/wren/generated/gui/toolkit/Link.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-25
+sdk/wren/generated/gui/toolkit/TableHead.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-14
+sdk/gui/internal/widgets/field-group.ts
+  s_1b081864709a96::t_b359f4110795d2 5-18
+  s_1b081864709a96::t_3a76bc8ecbf0e6 25-29
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_3a76bc8ecbf0e6 117-130,173-178,261-268,594-612,718-750,1008-1034,1151-1193,1387-1419,1664-1669,1768-1772
+  s_1b081864709a96::t_c14a019f03e71c 1773
+sdk/wren/generated/designer/FieldGroup.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-211
+sdk/wren/generated/designer/Img.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-239
+sdk/wren/generated/designer/TableRow.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-206
+sdk/wren/generated/gui/toolkit/PrintHost.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 1-40
+sdk/wren/generated/designer/Heading.ts
+  s_1b081864709a96::t_3a76bc8ecbf0e6 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2ff888d8f8b8a5495c9463e2831529475a331f09",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

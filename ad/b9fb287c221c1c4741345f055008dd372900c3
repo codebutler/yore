@@ -1,0 +1,23 @@
+blog/2026-09-29-a-type-you-can-read.md
+  s_0483f0bc2c9724::t_1a922b0d5e3d81 111,120-123
+  s_0483f0bc2c9724::t_0ae5eb6d28afcd 71,117
+docs/superpowers/plans/2026-09-29-wren-type-hints.md
+  s_0483f0bc2c9724::t_0ae5eb6d28afcd 19-20,54,116,121-122,142,242,244-246,249,253,299-300,337-338,386,414,425,437-438,532,538,574,637,644,648,654,691-692,722
+  s_0483f0bc2c9724::t_1a922b0d5e3d81 16,90,94-96,102,105,124-126,131-132,134,140,146,153,155-165,170,178,211-230,232-239,257,389,497,515,530,569,579,591-592,729-736,742,745
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "adb9fb287c221c1c4741345f055008dd372900c3",
+  "prompts": {},
+  "sessions": {
+    "s_0483f0bc2c9724": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7c4e6e34-719b-46fe-86fc-ae7f902bfe18",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

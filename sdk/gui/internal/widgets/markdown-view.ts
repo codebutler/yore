@@ -30,6 +30,7 @@ import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";
 import { CodeBlock } from "./code-block.ts";
 import { Heading } from "./heading.ts";
+import { HEADING_SIZES } from "../type-scale.ts";
 import { Image } from "./image.ts";
 import { Label } from "./label.ts";
 import { Paragraph } from "./paragraph.ts";
@@ -104,7 +105,7 @@ export const DOCUMENT_LOOK: DocumentLook = {
   padY: 32,
   headingFont: "workbench",
   headingColor: { token: "accent", opacity: 1 },
-  headingSizes: [28, 22, 18, 16, 14, 13],
+  headingSizes: [...HEADING_SIZES],
   headingTracking: 0.04,
   headingGap: [16, 12],
   titleRule: false,

@@ -215,7 +215,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       // the script runs it now and goes back to waiting (Callbacks_.resume_).
       dueOf(waiting.ticket).push([id, json]);
       waiting.wake();
-    } else if (calling !== null) dueOf(calling).push([id, json]);
+    } else if (calling !== null) heldOf(calling).push([id, json]);
     // Answered early and not yet waiting again: it is the next wait's.
     else if (resuming !== null) dueOf(resuming).push([id, json]);
     else queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`);
@@ -244,6 +244,17 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     return list;
   }
 
+  /** Blocks a call fired before it first awaited. They wake nothing: if the
+   *  call is answered early for a later block they run first, in the order
+   *  fired; if it settles without one, they run once the script is free,
+   *  like any block (`Bus.emit`'s handler runs after the code that emitted). */
+  const held = new Map<number, [number, string][]>();
+  function heldOf(ticket: number): [number, string][] {
+    let list = held.get(ticket);
+    if (!list) held.set(ticket, (list = []));
+    return list;
+  }
+
   /** A call answered early whose script has not asked to wait on it again
    *  yet (RESUME): a block fired in that gap is due on its next wait. */
   let resuming: number | null = null;
@@ -260,7 +271,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         if (waiting?.ticket === ticket) waiting = null;
         answered = true;
         if (parked.has(ticket)) resuming = ticket;
-        const run = dueOf(ticket).splice(0);
+        const run = [...(held.get(ticket) ?? []), ...dueOf(ticket).splice(0)];
+        held.delete(ticket);
         resolve(JSON.stringify({ __wren_resume: ticket, run }));
       };
       const settled = () => {
@@ -269,6 +281,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         parked.delete(ticket);
         due.delete(ticket);
         onWaits.delete(ticket);
+        for (const [id, json] of held.get(ticket) ?? [])
+          queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`);
+        held.delete(ticket);
       };
       const me = { ticket, wake: early };
       if (dueOf(ticket).length) return early();
@@ -294,8 +309,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   }
 
   /** The host call whose body is running synchronously now: a block it
-   *  fires before it first awaits is its own (due before it parks), so it
-   *  runs in order with the blocks fired while the call waits. */
+   *  fires before it first awaits is held on it (`held`), so it runs in
+   *  order with the blocks fired while the call waits. */
   let calling: number | null = null;
 
   /** Answer a JSON host call, early if blocks come due while it waits. */

@@ -188,7 +188,14 @@ describe("readers", () => {
             props: {
               networkState: { get: () => state as "offline" },
               peerStats: {
-                get: () => ({ peerCount: 0, roomCount: 0, txBytes: 0, rxBytes: 0, txMsgs: 0, rxMsgs: 0 }),
+                get: () => ({
+                  peerCount: 0,
+                  roomCount: 0,
+                  txBytes: 0,
+                  rxBytes: 0,
+                  txMsgs: 0,
+                  rxMsgs: 0,
+                }),
               },
             },
             onNetworkStateChange: ({ fn }) => void watchers.push(fn),

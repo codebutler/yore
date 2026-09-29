@@ -7,6 +7,7 @@ import { BadgeDesign } from "./Badge.ts";
 import { BoldDesign } from "./Bold.ts";
 import { BoxDesign } from "./Box.ts";
 import { ButtonDesign } from "./Button.ts";
+import { CanvasDesign } from "./Canvas.ts";
 import { CheckboxDesign } from "./Checkbox.ts";
 import { CodeBlockDesign } from "./CodeBlock.ts";
 import { ColumnDesign } from "./Column.ts";
@@ -81,6 +82,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   BoldDesign,
   BoxDesign,
   ButtonDesign,
+  CanvasDesign,
   CheckboxDesign,
   CodeBlockDesign,
   ColumnDesign,

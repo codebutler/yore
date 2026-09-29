@@ -30,6 +30,7 @@ import { Box } from "./Box.ts";
 import { Column } from "./Column.ts";
 import { Row } from "./Row.ts";
 import { Button } from "./Button.ts";
+import { Canvas } from "./Canvas.ts";
 import { Checkbox } from "./Checkbox.ts";
 import { CheckControl } from "./CheckControl.ts";
 import { TextControl } from "./TextControl.ts";
@@ -96,6 +97,8 @@ import { KeySample } from "./KeySample.ts";
 import { MouseSample } from "./MouseSample.ts";
 import { HoverSample } from "./HoverSample.ts";
 import { EventModifiers } from "./EventModifiers.ts";
+import { CanvasPaintEvent } from "./CanvasPaintEvent.ts";
+import { CanvasUpdateEvent } from "./CanvasUpdateEvent.ts";
 import { TextControlKeySample } from "./TextControlKeySample.ts";
 import { SelectEntry } from "./SelectEntry.ts";
 import { PageSetup } from "./PageSetup.ts";
@@ -170,6 +173,7 @@ export {
   Column,
   Row,
   Button,
+  Canvas,
   Checkbox,
   CheckControl,
   TextControl,
@@ -236,6 +240,8 @@ export {
   MouseSample,
   HoverSample,
   EventModifiers,
+  CanvasPaintEvent,
+  CanvasUpdateEvent,
   TextControlKeySample,
   SelectEntry,
   PageSetup,
@@ -283,7 +289,7 @@ export {
   SidebarChangeEvent,
 };
 
-/** `import "gui/toolkit" for FieldGroup, Grid, Heading, Fieldset, Legend, LabeledToolButton, Throbber, Article, StatusToggle, StatTile, Radio, NavGroup, Notice, Badge, Dot, InlineCode, Progress, Slider, ToolbarSeparator, EmptyState, Segmented, Widget, Surface, Overlay, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, CodeBlock, PrintHost, FieldLabel, FormRow, Icon, Image, ComboBox, FileList, FolderList, GroupBox, ListBox, PictureBox, Line, Shape, Img, Link, ListDetail, Panel, Style, Paragraph, SectionHeader, SelectList, Select, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Tabs, TextArea, ToolButton, ViewToggle, Window, Menu, Label, Span, GhostButton, Input, Toolbar, MenuButton, IconButton, StatusBar, ListRow, SplitView, Bold, Sidebar, Rect, WordSample, Length, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, PageSetup, SidebarItemContext, FieldGroupSubmitEvent, StatusToggleToggleEvent, NavGroupBackEvent, NavGroupForwardEvent, NavGroupHomeEvent, SliderInputEvent, SegmentedChangeEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, PictureBoxPaintEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, TabbedPaneChangeEvent, TabsChangeEvent, ViewToggleChangeEvent, WindowCloseRequestEvent, MenuClickEvent, SidebarChangeEvent` */
+/** `import "gui/toolkit" for FieldGroup, Grid, Heading, Fieldset, Legend, LabeledToolButton, Throbber, Article, StatusToggle, StatTile, Radio, NavGroup, Notice, Badge, Dot, InlineCode, Progress, Slider, ToolbarSeparator, EmptyState, Segmented, Widget, Surface, Overlay, Box, Column, Row, Button, Canvas, Checkbox, CheckControl, TextControl, CodeBlock, PrintHost, FieldLabel, FormRow, Icon, Image, ComboBox, FileList, FolderList, GroupBox, ListBox, PictureBox, Line, Shape, Img, Link, ListDetail, Panel, Style, Paragraph, SectionHeader, SelectList, Select, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Tabs, TextArea, ToolButton, ViewToggle, Window, Menu, Label, Span, GhostButton, Input, Toolbar, MenuButton, IconButton, StatusBar, ListRow, SplitView, Bold, Sidebar, Rect, WordSample, Length, DragStartSample, DragOverSample, DropSample, DragEndSample, PressSample, RightClickSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, EventModifiers, CanvasPaintEvent, CanvasUpdateEvent, TextControlKeySample, SelectEntry, PageSetup, SidebarItemContext, FieldGroupSubmitEvent, StatusToggleToggleEvent, NavGroupBackEvent, NavGroupForwardEvent, NavGroupHomeEvent, SliderInputEvent, SegmentedChangeEvent, WidgetLinkEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, OverlayDismissEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, ImageLoadEvent, ImageErrorEvent, ComboBoxChangeEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, ListBoxItemDoubleClickEvent, ListBoxChangeEvent, PictureBoxPaintEvent, SelectListChangeEvent, SelectListItemDoubleClickEvent, SelectChangeEvent, TabbedPaneChangeEvent, TabsChangeEvent, ViewToggleChangeEvent, WindowCloseRequestEvent, MenuClickEvent, SidebarChangeEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -316,6 +322,7 @@ export const MODULE = {
     Column,
     Row,
     Button,
+    Canvas,
     Checkbox,
     CheckControl,
     TextControl,
@@ -382,6 +389,8 @@ export const MODULE = {
     MouseSample,
     HoverSample,
     EventModifiers,
+    CanvasPaintEvent,
+    CanvasUpdateEvent,
     TextControlKeySample,
     SelectEntry,
     PageSetup,

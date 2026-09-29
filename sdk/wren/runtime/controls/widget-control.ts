@@ -45,7 +45,6 @@ import type {
   PropValue,
 } from "./types.ts";
 
-/** The widget classes the designer places, by name. */
 /** Every control's widget class, found in the toolkit by the name the
  *  generator gave it (every public widget is a control, G1.5). */
 const WIDGETS: Readonly<Record<string, new () => Widget>> = Object.fromEntries(
@@ -510,8 +509,8 @@ export function widgetControlType(design: DesignerControl): ControlType {
         }
         return read(row);
       },
-      on(event, fire) {
-        subscribeHostEvent(handle, event, fire);
+      on(event, fire, caller) {
+        subscribeHostEvent(handle, event, fire, caller);
       },
       focus: () => {
         widget.focus();

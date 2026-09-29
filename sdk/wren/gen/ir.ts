@@ -37,7 +37,7 @@ export type TypeIR = {
 
 /** What the embedder supplies for a parameter or field the script never
  *  passes (sdk/wren/bindings/define.ts `Caller`). */
-export type ContextIR = "window" | "signal" | "program" | "environment";
+export type ContextIR = "window" | "signal" | "program" | "environment" | "drawing";
 
 export interface FieldIR {
   /** The Wren (and wire) name. */
@@ -141,6 +141,10 @@ export interface EventIR extends DocIR {
    *  is the sample itself (`spread: false`), scalars are its fields. */
   readonly params: readonly { readonly name: string; readonly type: TypeIR }[];
   readonly spread: boolean;
+  /** The hook's parameters after the handler that the caller supplies
+   *  (`onPaint(handler, drawing?)`): passed from the subscribing program,
+   *  in order; null for one left out (undefined). */
+  readonly context?: readonly (ContextIR | null)[];
   /** `@wren-design` on the hook: a designer's Events row. */
   readonly design?: boolean;
 }
@@ -220,6 +224,8 @@ export interface ModuleIR {
   /** The static class its functions and constants form (`@wren-service X`),
    *  or null when it exports only classes. */
   readonly service: ServiceIR | null;
+  /** `@wren-thread vm`: the host side runs in the VM's own thread. */
+  readonly thread?: "vm";
   /** Classes declared in this module (exported, or reached through a type). */
   readonly classes: readonly ClassIR[];
 }

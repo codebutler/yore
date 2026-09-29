@@ -31,6 +31,7 @@
 import type { Window } from "../../gui/toolkit.ts";
 import type { Program } from "../../system/program/internal/program.ts";
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
+import type { DrawingThread } from "../../platform/drawing/thread.ts";
 import type { ArgsOf, HostOf, Params, WrenType } from "./types.ts";
 
 type Awaitable<T> = T | Promise<T>;
@@ -52,6 +53,10 @@ export interface Caller {
   /** The desktop a floating surface (a Surface, an Overlay, a Popover) opens
    *  on: the shell's, unless the embedder supplies another. */
   readonly environment: UiEnvironment;
+  /** Where the calling program draws: its VM's thread (a worker VM), which
+   *  a Canvas hands its surface to for the Paint event's painter. Absent for
+   *  a program that cannot draw (a main-thread VM). */
+  readonly drawing?: DrawingThread | null;
 }
 
 /** Where a member is answered: the host, the VM (a `wren` body), or only
@@ -318,6 +323,9 @@ export interface ServiceDesc<
   readonly constants: Members<ConstDesc>;
   /** Wren members emitted verbatim into the class (helpers VM members call). */
   readonly wren: string;
+  /** `@wren-thread vm`: answered in the VM's own thread through
+   *  `LocalHost_.local` (sdk/wren/bindings/local.ts), not by the page. */
+  readonly thread?: "vm";
 }
 
 /** Who delivers a class's events. "host": `on<Event>(fn)` hands the block to
@@ -352,6 +360,9 @@ export interface ClassDesc<
   readonly constructors: Ctors;
   /** Wren members emitted verbatim into the class. */
   readonly wren: string;
+  /** `@wren-thread vm`: answered in the VM's own thread through
+   *  `LocalHost_.local` (sdk/wren/bindings/local.ts), not by the page. */
+  readonly thread?: "vm";
   /** false: the class declares no generated constructor and registers no
    *  proxy maker — its fragment constructs instances and interns them with
    *  `Refs_.add(id, this)` (a Wrench form: made by the user's subclass). */
@@ -410,6 +421,9 @@ export interface ValueDesc<
   readonly methods: M;
   /** Wren members emitted verbatim into the class. */
   readonly wren: string;
+  /** `@wren-thread vm`: answered in the VM's own thread through
+   *  `LocalHost_.local` (sdk/wren/bindings/local.ts), not by the page. */
+  readonly thread?: "vm";
 }
 
 export interface TopicDesc<P extends Params = Params> {
@@ -435,6 +449,7 @@ export function defineService<
     readonly wren?: string;
     readonly module?: string;
     readonly docs?: string;
+    readonly thread?: "vm";
   },
 ): ServiceDesc<M, P> {
   return {
@@ -448,6 +463,7 @@ export function defineService<
     props: (spec.props ?? {}) as P,
     constants: spec.constants ?? {},
     wren: spec.wren ?? "",
+    ...(spec.thread ? { thread: spec.thread } : {}),
   };
 }
 
@@ -475,6 +491,7 @@ export function defineClass<
     readonly module?: string;
     readonly docs?: string;
     readonly wrenImports?: Readonly<Record<string, readonly string[]>>;
+    readonly thread?: "vm";
   },
 ): Omit<ClassDesc<P, M, E, L>, "extends" | "constructors"> & {
   readonly extends: X;
@@ -497,6 +514,7 @@ export function defineClass<
     construct: spec.construct ?? spec.extends?.construct ?? true,
     idGetter: spec.idGetter ?? true,
     ...(spec.wrenImports ? { wrenImports: spec.wrenImports } : {}),
+    ...(spec.thread ? { thread: spec.thread } : {}),
   };
 }
 
@@ -552,6 +570,7 @@ export function defineValue<
     readonly wren?: string;
     readonly module?: string;
     readonly docs?: string;
+    readonly thread?: "vm";
   },
 ): ValueDesc<F, X extends ValueDesc ? Merge<X["allFields"], F> : F, S, C, P, M, SP> & {
   readonly extends: X;
@@ -574,6 +593,7 @@ export function defineValue<
     props: (spec.props ?? {}) as P,
     methods: (spec.methods ?? {}) as M,
     wren: spec.wren ?? "",
+    ...(spec.thread ? { thread: spec.thread } : {}),
   };
 }
 
@@ -721,7 +741,9 @@ export type ClassImpl<C extends ClassDesc> = {
   /** Events wired LAZILY: `Click` runs once, when a script first gives the
    *  instance a block for Click (subscribing some hooks changes what a
    *  widget does: a press handler makes it the press target). */
-  readonly events?: { readonly [K in keyof AllEvents<C>]?: (fire: Fire<AllEvents<C>>[K]) => void };
+  readonly events?: {
+    readonly [K in keyof AllEvents<C>]?: (fire: Fire<AllEvents<C>>[K], caller: Caller) => void;
+  };
 } & ([keyof AllEvents<C>] extends [never]
   ? { readonly wire?: never }
   : // Only a class whose events the host delivers must be wired; an erased
@@ -732,7 +754,10 @@ export type ClassImpl<C extends ClassDesc> = {
         | {
             readonly wire?: never;
             readonly events: {
-              readonly [K in keyof AllEvents<C>]?: (fire: Fire<AllEvents<C>>[K]) => void;
+              readonly [K in keyof AllEvents<C>]?: (
+                fire: Fire<AllEvents<C>>[K],
+                caller: Caller,
+              ) => void;
             };
           }
     : [C["listeners"]] extends ["vm"]

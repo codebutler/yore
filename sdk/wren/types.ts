@@ -1,3 +1,4 @@
+import type { DrawingThread } from "../platform/drawing/thread.ts";
 import type { ServiceBinding } from "./bindings/define.ts";
 import type { WatchdogTimers } from "./watchdog.ts";
 import type { BindContext, HostBindings } from "./bindings/dispatch.ts";
@@ -85,6 +86,8 @@ export type WrenEngine = {
   dispose(): void;
   debugger?: EngineDebugger;
   watchdog?: WrenWatchdog;
+  /** Where the program's Painter draws: a worker VM's thread. */
+  drawing?: DrawingThread;
 };
 
 /** The engine's debugger: the public one plus what createVM's hotSwap uses
@@ -125,6 +128,9 @@ export type WrenVM = {
   debugger?: WrenDebugger;
   /** Present when created with `watchdog`. */
   watchdog?: WrenWatchdog;
+  /** Where the program's Painter draws (a Canvas's Paint event): the VM's
+   *  own thread. Present for a worker VM; a main-thread VM cannot draw. */
+  drawing?: DrawingThread;
 };
 
 /** The answers to "not responding" (Wrench W3), as Windows offers them. */
@@ -246,6 +252,9 @@ export type VMOptions = {
   /** Fires after a library interpret (Bus dispatch) settles, success or failure. */
   onLibrarySettled?: () => void;
   methods?: Record<string, (arg: string) => unknown>;
+  /** Main thread only: implementations of `@wren-thread vm` members that
+   *  replace the generated ones (a test's recording double). */
+  localBindings?: readonly ServiceBinding[];
   /** Worker results transfer ownership of their ArrayBuffer to the VM. */
   binMethods?: Record<string, (arg: Uint8Array) => unknown>;
   /** Worker only: a stopped program blocks its thread. Called on each stop.
@@ -296,7 +305,17 @@ export type VMHost = {
   onError(type: number, module: string, line: number, message: string): void;
   call(name: string, arg: string): Promise<string>;
   callBin(name: string, bytes: Uint8Array): Promise<Uint8Array>;
+  /** A worker-placed module's call (`LocalHost_.local(id, …)`), answered
+   *  synchronously in the VM's own thread. The first argument is the
+   *  member's id; a throw aborts the calling fiber with its message. */
+  local?(args: readonly LocalValue[]): LocalValue;
+  /** A `LocalRef_` holding `id` was collected: drop the object it named. */
+  releaseLocal?(id: number): void;
 };
+
+/** What crosses `LocalHost_.local` either way: typed slots, no JSON.
+ *  `undefined` in is a slot of any other type (a List, an instance). */
+export type LocalValue = number | string | boolean | null | undefined;
 
 export function errorMessage(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)) || "Host call failed";

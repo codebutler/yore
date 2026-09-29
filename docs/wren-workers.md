@@ -79,6 +79,51 @@ caller frames under `main` at the caller's own lines
 (`sdk/wren/source-lines.ts`). Newly surfaced host errors include the Host
 wrapper frames and the calling script's original line.
 
+## VM-thread modules (`@wren-thread vm`, G4)
+
+A module whose file JSDoc says `@wren-thread vm` is answered in the VM's own
+thread instead of the page: `gui/drawing` (a Canvas's `Painter` and its
+`Paint`), and the pure `std/color` and `std/font` a frame uses every time it
+runs. Its generated Wren calls `LocalHost_.local(wire, receiver?, a, …)`, a
+synchronous foreign in `vendor/wren/wren_host.c` (`fn_local`) that reads each
+argument slot by type (number, string, bool, null) into flat arrays and makes
+one `EM_JS` call: no ASYNCIFY suspend, no JSON, no message to the page.
+`sdk/wren/bindings/local.ts` decodes by the same descriptor types the emitter
+encoded with and calls the same generated adapters `dispatch.ts` does
+(`GENERATED_LOCAL_BINDINGS` in `sdk/wren/generated/local.ts`); a worker VM
+binds it in `vm-worker.ts`, a main-thread VM in `createVM`.
+
+- A value crosses as its encoded fields, cached on the Wren object
+  (`wire_`; values are immutable). The thread keeps one parsed object per
+  encoded text (bounded), and `revive` keeps one instance per parsed object,
+  so a value a script reuses is the same object every call — which is what
+  lets the drawing backend cache the CanvasKit paint behind a `Paint`.
+- An object such a module makes (a handle class) lives in a table there by
+  id; its Wren proxy holds a `LocalRef_`, a foreign object whose finalizer
+  releases the id when the proxy is collected. Scripts never free anything.
+- A VM-thread member has no caller (no window, program or signal) and its
+  class no events: nothing in that thread can call the VM back.
+
+**Drawing.** A Canvas with a Paint handler hands its surface to the
+program's worker (`worker-client.ts`'s `DrawingThread`: `attach` posts the
+transferred canvas with the site root, since the Blob-shim worker has no
+base URL of its own). `sdk/platform/drawing/canvaskit-surface.ts` loads
+CanvasKit there on the first surface, and a frame's draws land on it
+directly. Work that follows an attach waits for it, so a Paint always finds
+its surface. When a request finishes, the worker flushes the surfaces it
+drew and names them on the result (`committed`); the page reports each as
+the Canvas's `workerFrameCommitted()` when display-paced, and tells every
+canvas the worker is free (`idle`), which is how the Canvas knows its
+Update, then its Paint, has run.
+
+Measured (2026-09-26, Chromium via agent-browser, SwiftShader, dpr 1,
+Apple M-series): a `drawCircle` with a reused paint ~3 µs end to end
+(Wren call + marshal + CanvasKit), a fresh `Paint.new().color(Color.accent)`
+per call ~8 µs; CanvasKit ready in ~25 ms in the worker (streaming
+baseline compile), a surface attached, fonts included, in ~70 ms; a
+worker with a painting canvas reports ~157 MB against ~21 MB without,
+because the vendored CanvasKit declares a 128 MB initial heap.
+
 ## Measurements
 
 Measured on this macOS ARM64 host in headless Chromium 153 through

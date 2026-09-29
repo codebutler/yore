@@ -33,6 +33,7 @@ describe("designer metadata", () => {
       "Bold",
       "Box",
       "Button",
+      "Canvas",
       "Checkbox",
       "CodeBlock",
       "Column",

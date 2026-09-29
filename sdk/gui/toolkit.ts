@@ -133,9 +133,11 @@ export { PrintHost } from "./internal/widgets/print-host.ts";
 export {
   DataTable,
   type DataTableBackgroundContextMenuInfo,
+  type DataTableCell,
   type DataTableColumn,
-  type DataTableRowClickInfo,
-  type DataTableRowContextMenuInfo,
+  type DataTableRow,
+  type DataTableRowClick,
+  type DataTableRowContext,
 } from "./internal/widgets/data-table.ts";
 export { FieldLabel } from "./internal/widgets/field-label.ts";
 export { FormRow, type FormRowOptions } from "./internal/widgets/form-row.ts";
@@ -365,7 +367,11 @@ export {
   type DockSide,
   type DockTree,
 } from "./internal/dock-layout-model.ts";
-export { VirtualList, type VirtualListOptions } from "./internal/widgets/virtual-list.ts";
+export {
+  VirtualList,
+  type VirtualListOptions,
+  type VirtualListRowRequest,
+} from "./internal/widgets/virtual-list.ts";
 export { Bold } from "./internal/widgets/bold.ts";
 export {
   Sidebar,

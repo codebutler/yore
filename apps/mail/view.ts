@@ -69,7 +69,6 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
   const selectedSig = signal<string | null>(null);
   const inboxCount = signal(0);
   const outboxCount = signal(0);
-  let currentFolder = "Inbox";
   let nowMs = 0;
 
   // ── toolbar ───────────────────────────────────────────────────────────────
@@ -127,14 +126,37 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
 
   // ── message list ────────────────────────────────────────────────────────────
   const emptyShown = signal(false);
-  const table = new DataTable<MailItem>().persist("mail.list");
-  table.rowClass((r) => {
-    const parts: string[] = [];
-    if (r.id === selectedSig.get()) parts.push("is-selected");
-    if (currentFolder === "Inbox" && !r.envelope.readAt) parts.push("is-unread");
-    return parts.join(" ") || null;
+  const items = signal<MailItem[]>([]);
+  function subjectCell(r: MailItem, folder: string) {
+    const label = new TableCellSpan(r.envelope.subject || "(no subject)");
+    if (folder !== "Outbox") return label;
+    const attempts = Number(r.envelope.attempts) || 0;
+    return new TableCellBox()
+      .flexRow()
+      .gap(6)
+      .items("center")
+      .children([
+        label,
+        new TableCellSpan(attempts > 0 ? "attempts: " + attempts : "queued")
+          .size(11)
+          .color(fg(0.5)),
+      ]);
+  }
+  const tableRows = computed(() => {
+    const folder = folderSig.get();
+    const selected = selectedSig.get();
+    return items.get().map((r) => ({
+      id: r.id,
+      cells: [fromText(r, folder), subjectCell(r, folder), relTime(r.envelope.sentAt, nowMs)],
+      sortKeys: [fromText(r, folder), r.envelope.subject || "", r.envelope.sentAt || 0],
+      selected: r.id === selected,
+    }));
   });
-  table.onRowClick((r) => opts.onRowClick(r.id));
+  const table = new DataTable()
+    .persist("mail.list")
+    .bindData(tableRows)
+    .rowSelection()
+    .onRowClick(({ id }) => opts.onRowClick(id));
   const listEmpty = new EmptyState("No messages.", { overlay: true }).bindVisible(emptyShown);
   const listWrap = new Box().flexCol().grow().minH(0).relative().child(table);
   listWrap.child(listEmpty);
@@ -142,43 +164,9 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
   function applyColumns(folder: string): void {
     const fromHeader = folder === "Inbox" ? "From" : "To";
     table.columns([
-      {
-        id: "from",
-        header: fromHeader,
-        sortable: true,
-        width: 160,
-        accessor: (r) => fromText(r, folder),
-      },
-      {
-        id: "subject",
-        header: "Subject",
-        sortable: true,
-        width: 280,
-        accessor: (r) => r.envelope.subject || "",
-        cell: (r) => {
-          const label = new TableCellSpan(r.envelope.subject || "(no subject)");
-          if (folder !== "Outbox") return label;
-          const attempts = Number(r.envelope.attempts) || 0;
-          return new TableCellBox()
-            .flexRow()
-            .gap(6)
-            .items("center")
-            .children([
-              label,
-              new TableCellSpan(attempts > 0 ? "attempts: " + attempts : "queued")
-                .size(11)
-                .color(fg(0.5)),
-            ]);
-        },
-      },
-      {
-        id: "received",
-        header: "Received",
-        sortable: true,
-        width: 120,
-        accessor: (r) => r.envelope.sentAt || 0,
-        cell: (r) => relTime(r.envelope.sentAt, nowMs),
-      },
+      { id: "from", header: fromHeader, sortable: true, width: 160 },
+      { id: "subject", header: "Subject", sortable: true, width: 280 },
+      { id: "received", header: "Received", sortable: true, width: 120 },
     ]);
   }
 
@@ -262,21 +250,19 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
 
   return {
     root,
-    showFolder: (folder, items, now) => {
-      currentFolder = folder;
+    showFolder: (folder, list, now) => {
       nowMs = now;
       folderSig.set(folder);
       applyColumns(folder);
-      table.data(items);
-      emptyShown.set(items.length === 0);
+      items.set(list);
+      emptyShown.set(list.length === 0);
     },
-    setData: (items) => {
-      table.data(items);
-      emptyShown.set(items.length === 0);
+    setData: (list) => {
+      items.set(list);
+      emptyShown.set(list.length === 0);
     },
     setSelected: (id) => {
       selectedSig.set(id);
-      table.refresh();
       setActionsEnabled(id != null);
     },
     setCounts: (inbox, outbox) => {

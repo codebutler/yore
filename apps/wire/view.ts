@@ -15,6 +15,7 @@ import {
   Box,
   Button,
   DataTable,
+  type DataTableColumn,
   EmptyState,
   GhostButton,
   Input,
@@ -150,11 +151,6 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .onClick(() => store.cancelSearch()),
     );
 
-  const resultsTable = new DataTable<SearchRow>()
-    .rowClass((r) => (store.isSelected(r.key) ? "is-selected" : null))
-    .bindData(computed(() => store.searchRows()))
-    .onRowClick((r, _i, info) => store.toggleSelect(r.key, info.shift || info.ctrlOrMeta));
-
   function userCell(r: SearchRow): Span {
     const span = new Span(r.user).tooltip("Right-click for actions");
     span.onRightClick(({ x, y }) => {
@@ -163,115 +159,72 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     return span;
   }
 
+  const ping = (r: SearchRow) => (r.ping != null ? r.ping + " ms" : "—");
+  const resultsTable = new DataTable()
+    .bindData(
+      computed(() => {
+        const audio = store.searchKind.get() === "audio";
+        store.selected.get();
+        return store.searchRows().map((r) => ({
+          id: r.key,
+          cells: audio
+            ? [
+                r.title,
+                r.artist,
+                r.album,
+                r.durationSec ? fmtTime(r.durationSec) : "",
+                r.bitrateKbps ? r.bitrateKbps + "k" : "",
+                fmtBytes(r.size),
+                String(r.sources),
+                userCell(r),
+                ping(r),
+              ]
+            : [r.name, fmtBytes(r.size), r.type, String(r.sources), userCell(r), ping(r)],
+          sortKeys: audio
+            ? [
+                r.title,
+                r.artist,
+                r.album,
+                r.durationSec ?? 0,
+                r.bitrateKbps ?? 0,
+                r.size,
+                r.sources,
+                r.user,
+                r.ping ?? 99999,
+              ]
+            : [r.name, r.size, r.type, r.sources, r.user, r.ping ?? 99999],
+          selected: store.isSelected(r.key),
+        }));
+      }),
+    )
+    .rowSelection()
+    .onRowClick(({ id, shift, ctrlOrMeta }) => store.toggleSelect(id, shift || ctrlOrMeta));
+
   // Columns depend on the type filter (audio gets the tag columns).
   effect(() => {
     const audio = store.searchKind.get() === "audio";
     if (audio) {
       resultsTable.columns([
-        { id: "title", header: "Title", accessor: (r) => r.title, sortable: true, width: 200 },
-        { id: "artist", header: "Artist", accessor: (r) => r.artist, sortable: true, width: 130 },
-        { id: "album", header: "Album", accessor: (r) => r.album, sortable: true, width: 110 },
-        {
-          id: "time",
-          header: "Time",
-          accessor: (r) => r.durationSec ?? 0,
-          sortable: true,
-          width: 60,
-          align: "right",
-          cell: (r) => (r.durationSec ? fmtTime(r.durationSec) : ""),
-        },
-        {
-          id: "bitrate",
-          header: "Bitrate",
-          accessor: (r) => r.bitrateKbps ?? 0,
-          sortable: true,
-          width: 70,
-          align: "right",
-          cell: (r) => (r.bitrateKbps ? r.bitrateKbps + "k" : ""),
-        },
-        {
-          id: "size",
-          header: "Size",
-          accessor: (r) => r.size,
-          sortable: true,
-          width: 70,
-          align: "right",
-          cell: (r) => fmtBytes(r.size),
-        },
-        {
-          id: "src",
-          header: "Sources",
-          accessor: (r) => r.sources,
-          sortable: true,
-          width: 70,
-          align: "right",
-          cell: (r) => String(r.sources),
-        },
-        {
-          id: "user",
-          header: "User",
-          accessor: (r) => r.user,
-          sortable: true,
-          width: 110,
-          cell: userCell,
-        },
-        {
-          id: "ping",
-          header: "Ping",
-          accessor: (r) => r.ping ?? 99999,
-          sortable: true,
-          width: 70,
-          align: "right",
-          cell: (r) => (r.ping != null ? r.ping + " ms" : "—"),
-        },
+        { id: "title", header: "Title", sortable: true, width: 200 },
+        { id: "artist", header: "Artist", sortable: true, width: 130 },
+        { id: "album", header: "Album", sortable: true, width: 110 },
+        { id: "time", header: "Time", sortable: true, width: 60, align: "right" },
+        { id: "bitrate", header: "Bitrate", sortable: true, width: 70, align: "right" },
+        { id: "size", header: "Size", sortable: true, width: 70, align: "right" },
+        { id: "src", header: "Sources", sortable: true, width: 70, align: "right" },
+        { id: "user", header: "User", sortable: true, width: 110 },
+        { id: "ping", header: "Ping", sortable: true, width: 70, align: "right" },
       ]);
     } else {
       resultsTable.columns([
-        { id: "name", header: "File Name", accessor: (r) => r.name, sortable: true, width: 260 },
-        {
-          id: "size",
-          header: "Size",
-          accessor: (r) => r.size,
-          sortable: true,
-          width: 80,
-          align: "right",
-          cell: (r) => fmtBytes(r.size),
-        },
-        { id: "type", header: "Type", accessor: (r) => r.type, sortable: true, width: 90 },
-        {
-          id: "src",
-          header: "Sources",
-          accessor: (r) => r.sources,
-          sortable: true,
-          width: 80,
-          align: "right",
-          cell: (r) => String(r.sources),
-        },
-        {
-          id: "user",
-          header: "User",
-          accessor: (r) => r.user,
-          sortable: true,
-          width: 170,
-          cell: userCell,
-        },
-        {
-          id: "ping",
-          header: "Ping",
-          accessor: (r) => r.ping ?? 99999,
-          sortable: true,
-          width: 80,
-          align: "right",
-          cell: (r) => (r.ping != null ? r.ping + " ms" : "—"),
-        },
+        { id: "name", header: "File Name", sortable: true, width: 260 },
+        { id: "size", header: "Size", sortable: true, width: 80, align: "right" },
+        { id: "type", header: "Type", sortable: true, width: 90 },
+        { id: "src", header: "Sources", sortable: true, width: 80, align: "right" },
+        { id: "user", header: "User", sortable: true, width: 170 },
+        { id: "ping", header: "Ping", sortable: true, width: 80, align: "right" },
       ]);
     }
-  });
-
-  // Re-apply the selection highlight without re-fetching row data.
-  effect(() => {
-    store.selected.get();
-    resultsTable.refresh();
   });
 
   const resultsArea = new Box()
@@ -486,45 +439,37 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     libProgress.value(s.taggedTotal ? (s.tagged / s.taggedTotal) * 100 : 0);
   });
 
-  const rootsTable = new DataTable<{ path: string; count: number }>()
+  const removeRootButton = (path: string) =>
+    smallBtn("Remove", async () => {
+      if (store.rootCount() <= 1) {
+        await alertDialog("You must share at least one folder.", {
+          parent: cx.window,
+          title: "Wire",
+        });
+        return;
+      }
+      const ok = await confirmDialog(`Remove ${path} from your shared folders?`, {
+        parent: cx.window,
+        title: "Stop sharing?",
+      });
+      if (ok) store.removeShareRoot(path);
+    });
+  const rootsTable = new DataTable()
     .persist("wire.roots")
     .columns([
-      { id: "path", header: "Folder", accessor: (r) => r.path, sortable: true, width: 300 },
-      {
-        id: "count",
-        header: "Files",
-        accessor: (r) => r.count,
-        sortable: true,
-        width: 80,
-        align: "right",
-        cell: (r) => String(r.count),
-      },
-      {
-        id: "act",
-        header: "",
-        accessor: () => "",
-        sortable: false,
-        resizable: false,
-        width: 90,
-        align: "right",
-        cell: (r) =>
-          smallBtn("Remove", async () => {
-            if (store.rootCount() <= 1) {
-              await alertDialog("You must share at least one folder.", {
-                parent: cx.window,
-                title: "Wire",
-              });
-              return;
-            }
-            const ok = await confirmDialog(`Remove ${r.path} from your shared folders?`, {
-              parent: cx.window,
-              title: "Stop sharing?",
-            });
-            if (ok) store.removeShareRoot(r.path);
-          }),
-      },
+      { id: "path", header: "Folder", sortable: true, width: 300 },
+      { id: "count", header: "Files", sortable: true, width: 80, align: "right" },
+      { id: "act", header: "", sortable: false, resizable: false, width: 90, align: "right" },
     ])
-    .bindData(computed(() => store.shareRoots()));
+    .bindData(
+      computed(() =>
+        store.shareRoots().map((r) => ({
+          id: r.path,
+          cells: [r.path, String(r.count), removeRootButton(r.path)],
+          sortKeys: [r.path, r.count, ""],
+        })),
+      ),
+    );
 
   async function addFolder(): Promise<void> {
     const path = await openFolderDialog({
@@ -608,60 +553,33 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   // =========================================================================
   //  Transfer pane
   // =========================================================================
-  function transferColumns(peerHeader: string, direction: "download" | "upload") {
+  function transferColumns(peerHeader: string): DataTableColumn[] {
     return [
-      {
-        id: "name",
-        header: "File",
-        accessor: (r: TransferRow) => r.name,
-        sortable: true,
-        width: 200,
-      },
-      {
-        id: "peer",
-        header: peerHeader,
-        accessor: (r: TransferRow) => r.peerScreenName,
-        sortable: true,
-        width: 110,
-      },
-      {
-        id: "prog",
-        header: "Progress",
-        sortable: false,
-        width: 100,
-        accessor: (r: TransferRow) => r.fraction,
-        cell: (r: TransferRow) =>
-          new Progress()
-            .wFull()
-            .h(8)
-            .value(r.fraction * 100),
-      },
-      {
-        id: "speed",
-        header: "Speed",
-        accessor: (r: TransferRow) => fmtSpeed(r.speedBps),
-        sortable: true,
-        width: 80,
-        align: "right" as const,
-      },
-      {
-        id: "status",
-        header: "Status",
-        accessor: (r: TransferRow) => statusLabel(r.status, r.queuePos, r.errorCode),
-        sortable: true,
-        width: 90,
-      },
-      {
-        id: "act",
-        header: "",
-        accessor: () => "",
-        sortable: false,
-        resizable: false,
-        width: 96,
-        align: "right" as const,
-        cell: (r: TransferRow) => transferActions(r, direction),
-      },
+      { id: "name", header: "File", sortable: true, width: 200 },
+      { id: "peer", header: peerHeader, sortable: true, width: 110 },
+      { id: "prog", header: "Progress", sortable: false, width: 100 },
+      { id: "speed", header: "Speed", sortable: true, width: 80, align: "right" },
+      { id: "status", header: "Status", sortable: true, width: 90 },
+      { id: "act", header: "", sortable: false, resizable: false, width: 96, align: "right" },
     ];
+  }
+
+  function transferRows(rows: readonly TransferRow[], direction: "download" | "upload") {
+    return rows.map((r) => ({
+      id: r.reqId,
+      cells: [
+        r.name,
+        r.peerScreenName,
+        new Progress()
+          .wFull()
+          .h(8)
+          .value(r.fraction * 100),
+        fmtSpeed(r.speedBps),
+        statusLabel(r.status, r.queuePos, r.errorCode),
+        transferActions(r, direction),
+      ],
+      sortKeys: [r.name, r.peerScreenName, r.fraction],
+    }));
   }
 
   function transferActions(r: TransferRow, direction: "download" | "upload"): Box {
@@ -685,20 +603,20 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   // flexNone: these stack in a column (Downloads over Uploads), so each sizes
   // to its content (header + rows) and the pane scrolls — not the fill-parent
   // behavior the DataTable constructor defaults to (which collapses to 0 here).
-  const downloadsTable = new DataTable<TransferRow>()
+  const downloadsTable = new DataTable()
     .flexNone()
     .persist("wire.downloads")
-    .columns(transferColumns("From", "download"))
-    .bindData(computed(() => store.transfers().downloads));
-  const uploadsTable = new DataTable<TransferRow>()
+    .columns(transferColumns("From"))
+    .bindData(computed(() => transferRows(store.transfers().downloads, "download")));
+  const uploadsTable = new DataTable()
     .flexNone()
     .persist("wire.uploads")
-    .columns(transferColumns("To", "upload"))
-    .bindData(computed(() => store.transfers().uploads));
+    .columns(transferColumns("To"))
+    .bindData(computed(() => transferRows(store.transfers().uploads, "upload")));
 
   function xfSection(
     title: string,
-    table: DataTable<TransferRow>,
+    table: DataTable,
     empty: string,
     key: "downloads" | "uploads",
   ): Box {

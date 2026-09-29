@@ -32,6 +32,7 @@
 // selection back in re-opens the same drill. The entire view is a semantic widget
 // tree; native drag/drop and painting stay behind the renderer contract.
 
+import { configureDataTableRows } from "../../sdk/gui/internal/widgets/data-table.ts";
 import {
   list as vfsList,
   isWritablePath,
@@ -336,7 +337,7 @@ export function createFolderView(opts: {
   // List mode rebuilds its table on every listing (opening a folder, a file
   // landing in this one). When the old table held the keys, the new one takes
   // them, so the arrows keep walking rows instead of falling to the window.
-  let listGrid: DataTable<FolderEntry> | null = null;
+  let listGrid: DataTable | null = null;
   let listFocused = false;
   // Latched before the old table is disposed: removing a focused element
   // reports a blur, which would otherwise clear listFocused first.
@@ -642,15 +643,48 @@ export function createFolderView(opts: {
     const rowWidgets = new Map<string, Widget>();
     const rowLabels = new Map<string, IconGridLabelWidget>();
 
+    const byPath = new Map(entries.map((e) => [e.path, e]));
+    // The Name cell is built once per entry and kept across selection
+    // changes (the table disposes a cell widget only when its row leaves).
+    const nameCells = new Map<string, Widget>();
+    for (const r of entries) {
+      const label = new IconGridLabel(r.label || r.name || "");
+      rowLabels.set(r.path, label);
+      nameCells.set(
+        r.path,
+        new Span().inlineFlex().items("center").gap(6).child(rowGlyph(r)).child(label),
+      );
+    }
+    const rowsNow = () =>
+      entries.map((r) => ({
+        id: r.path,
+        cells: [
+          nameCells.get(r.path)!,
+          kindLabel(r),
+          r.type === "folder" ? "—" : formatBytes(r.size || 0),
+          r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—",
+        ],
+        sortKeys: [
+          (r.label || r.name || "").toLowerCase(),
+          kindLabel(r),
+          r.type === "folder" ? -1 : r.size || 0,
+          r.modifiedAt || 0,
+        ],
+        selected: sel.has(r.path),
+      }));
+
     function commitSelection() {
       selectionSet = new Set(sel);
       _anchor = anch;
       notifySelection();
-      grid.refresh();
+      grid.data(rowsNow());
     }
 
-    const grid = new DataTable<FolderEntry>()
-      .onRowClick((row, index, info) => {
+    const grid = new DataTable()
+      .rowSelection()
+      .onRowClick(({ id, shift, ctrlOrMeta }) => {
+        const row = byPath.get(id);
+        if (!row) return;
         if (
           row.type === "folder"
             ? !acceptFolders
@@ -658,20 +692,20 @@ export function createFolderView(opts: {
         ) {
           return; // row isn't selectable in this picker mode
         }
-        const orderedRows = grid.visibleRows();
-        if (multi && info.shift && anch) {
-          const aIdx = orderedRows.findIndex((r) => r.path === anch);
-          const bIdx = orderedRows.findIndex((r) => r.path === row.path);
+        const orderedRows = grid.visibleRowIds();
+        if (multi && shift && anch) {
+          const aIdx = orderedRows.indexOf(anch);
+          const bIdx = orderedRows.indexOf(row.path);
           if (aIdx >= 0 && bIdx >= 0) {
             const [lo, hi] = aIdx < bIdx ? [aIdx, bIdx] : [bIdx, aIdx];
             sel.clear();
-            for (let i = lo; i <= hi; i++) sel.add(orderedRows[i].path);
+            for (let i = lo; i <= hi; i++) sel.add(orderedRows[i]);
           } else {
             sel.clear();
             sel.add(row.path);
             anch = row.path;
           }
-        } else if (multi && info.ctrlOrMeta) {
+        } else if (multi && ctrlOrMeta) {
           if (sel.has(row.path)) sel.delete(row.path);
           else sel.add(row.path);
           anch = row.path;
@@ -682,17 +716,13 @@ export function createFolderView(opts: {
         }
         commitSelection();
       })
-      .onRowDblClick((row) => onOpen(row))
-      .configureRow((entry, _index, row) => {
-        rowWidgets.set(entry.path, row);
-        wireRowTransfer(
-          row.cursor("default"),
-          entry,
-          () => sel,
-          (path) => rowWidgets.get(path),
-        );
+      .onRowDblClick((id) => {
+        const row = byPath.get(id);
+        if (row) onOpen(row);
       })
-      .onRowContextMenu((entry, _index, event) => {
+      .onRowContextMenu((event) => {
+        const entry = byPath.get(event.id);
+        if (!entry) return;
         openIconMenu(event.x, event.y, menuEntry(entry), {
           onOpen: (value) => onOpen(value as FolderEntry),
           onRename: (onCommit) => rowLabels.get(entry.path)?.beginRename({ onCommit }),
@@ -704,8 +734,18 @@ export function createFolderView(opts: {
           onRefresh: () => refresh(),
         });
       })
-      .persist("folder-view.list")
-      .rowClass((row) => (sel.has(row.path) ? "is-selected" : null));
+      .persist("folder-view.list");
+    configureDataTableRows(grid, (value, row) => {
+      const entry = byPath.get(value.id);
+      if (!entry) return;
+      rowWidgets.set(entry.path, row);
+      wireRowTransfer(
+        row.cursor("default"),
+        entry,
+        () => sel,
+        (path) => rowWidgets.get(path),
+      );
+    });
     if (multi) grid.multiSelect();
     grid.onFocusEvent((event) => {
       if (event.id === grid.id) listFocused = event.focused;
@@ -715,39 +755,12 @@ export function createFolderView(opts: {
 
     grid
       .columns([
-        {
-          id: "name",
-          header: "Name",
-          sortable: true,
-          width: 280,
-          accessor: (r) => (r.label || r.name || "").toLowerCase(),
-          cell: (r) => {
-            const glyph = rowGlyph(r);
-            const label = new IconGridLabel(r.label || r.name || "");
-            rowLabels.set(r.path, label);
-            return new Span().inlineFlex().items("center").gap(6).child(glyph).child(label);
-          },
-        },
-        { id: "type", header: "Kind", sortable: true, width: 110, accessor: (r) => kindLabel(r) },
-        {
-          id: "size",
-          header: "Size",
-          sortable: true,
-          width: 90,
-          align: "right",
-          accessor: (r) => (r.type === "folder" ? -1 : r.size || 0),
-          cell: (r) => (r.type === "folder" ? "—" : formatBytes(r.size || 0)),
-        },
-        {
-          id: "modified",
-          header: "Modified",
-          sortable: true,
-          width: 150,
-          accessor: (r) => r.modifiedAt || 0,
-          cell: (r) => (r.modifiedAt ? new Date(r.modifiedAt).toLocaleString() : "—"),
-        },
+        { id: "name", header: "Name", sortable: true, width: 280 },
+        { id: "type", header: "Kind", sortable: true, width: 110 },
+        { id: "size", header: "Size", sortable: true, width: 90, align: "right" },
+        { id: "modified", header: "Modified", sortable: true, width: 150 },
       ])
-      .data(entries);
+      .data(rowsNow());
     if (folderWritable) configureFolderDropTarget(grid, currentPath);
 
     return wrap.child(tableSlot);

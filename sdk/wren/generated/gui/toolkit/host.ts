@@ -45,7 +45,17 @@ export const membersGrid = (o: M.Grid): ClassImpl<typeof D.Grid> => {
 export const wrapGrid = handleClass(D.Grid, M.Grid, membersGrid);
 export const membersHeading = (o: M.Heading): ClassImpl<typeof D.Heading> => {
   const base = membersWidget(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      level: (a, _c) => {
+        o.level(literal(a.value, [1, 2, 3, 4, 5, 6] as const));
+      },
+      getLevel: (_a, _c) => o.getLevel(),
+    },
+    events: { ...base.events },
+  };
 };
 export const wrapHeading = handleClass(D.Heading, M.Heading, membersHeading);
 export const membersFieldset = (o: M.Fieldset): ClassImpl<typeof D.Fieldset> => {

@@ -92,7 +92,7 @@ export const HeadingDesign: DesignerControl = {
       kind: "font",
       setter: "font",
       reader: "getFont",
-      default: "default 14px",
+      default: "default 22px bold",
     },
     {
       key: "foreground",
@@ -103,6 +103,18 @@ export const HeadingDesign: DesignerControl = {
       setter: "foreground",
       reader: "getForeground",
       default: null,
+    },
+    {
+      key: "level",
+      label: "Level",
+      description:
+        "Sets the heading's level, 1 (largest) to 6, and with it the type scale's size and weight — unless `size` or `weight` has been set to something else.",
+      kind: "number",
+      min: 1,
+      max: 6,
+      setter: "level",
+      reader: "getLevel",
+      default: 2,
     },
     {
       key: "tag",

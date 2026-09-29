@@ -18,7 +18,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { slugifyRoomName } from "./room-name.ts";
+import { slugifyRoomName } from "../../sdk/net/chat.ts";
 
 const dialogTitle = (t: string) =>
   new Span().size(16).letterSpacing(0.05).color(fg(0.95)).padB(6).borderBottom(accent(0.3)).text(t);

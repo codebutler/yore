@@ -32,7 +32,7 @@ import {
   removeBuddy as storageRemoveBuddy,
   allBuddies,
   warningsFor,
-} from "./storage.ts";
+} from "../../sdk/net/chat/store.ts";
 import {
   roomMembers,
   roomTopic,
@@ -41,8 +41,8 @@ import {
   leaveRoom,
   sendChatMessage,
   emitInput,
-} from "./rooms.ts";
-import { CURATED_ROOMS } from "./curated-rooms.ts";
+  CURATED_ROOMS,
+} from "../../sdk/net/chat.ts";
 import {
   containsMentionOf,
   imScope,

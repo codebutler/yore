@@ -87,7 +87,7 @@ import { doorOpen, doorSlam, knock } from "../../sdk/net/chat/internal/sounds.ts
 import { log, warn, dbg, shortPub } from "../../sdk/net/chat/internal/debug.ts";
 import { issueWarn, handleIncomingWarn, warnLevel } from "./warnings.ts";
 import { awayMessage, buzzFlag, setAwayMessage, setBuzzFlag } from "./prefs.ts";
-import { isInRoom } from "./rooms.ts";
+import { isInRoom } from "../../sdk/net/chat.ts";
 import * as buzzScripts from "./scripts/index.ts";
 import type { ScriptsStorage } from "./scripts/index.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";

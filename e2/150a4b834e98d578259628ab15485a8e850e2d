@@ -1,0 +1,205 @@
+sdk/wren/generated/gui/toolkit/ToolbarSeparator.ts
+  s_1b081864709a96::t_3233eb08905984 1-15
+apps/tetris/app.ts
+  s_1b081864709a96::t_f7d1967ba433d9 68
+sdk/gui/internal/widgets/toolbar.ts
+  s_1b081864709a96::t_cfbfb90871af91 83
+  s_1b081864709a96::t_c95c7933a098ed 51-64,66-68
+  s_1b081864709a96::t_c50720689c0386 65
+sdk/gui/internal/widgets/labeled-tool-button.ts
+  s_1b081864709a96::t_2e54e6e1f505f9 9-22,24-25
+sdk/wren/generated/gui/toolkit/GhostButton.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-22
+sdk/wren/generated/designer/Dot.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-136,142-206
+  s_1b081864709a96::t_532dd742317313 137-141
+apps/atlas/view.ts
+  s_1b081864709a96::t_f7d1967ba433d9 48,78
+apps/scribe/view.ts
+  s_1b081864709a96::t_285f6bc007cf3e 790,794-797
+sdk/wren/generated/designer/IconButton.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-218
+sdk/wren/generated/designer/Panel.ts
+  s_1b081864709a96::t_532dd742317313 137-141
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-136,142-206
+sdk/gui/internal/widgets/panel.ts
+  s_1b081864709a96::t_c50720689c0386 21
+  s_1b081864709a96::t_2e54e6e1f505f9 11-20,22-24,26,29,43
+apps/filer/view.ts
+  s_1b081864709a96::t_285f6bc007cf3e 168,172-174
+sdk/wren/generated/designer/StatusBar.ts
+  s_1b081864709a96::t_3233eb08905984 1-136,142-206
+  s_1b081864709a96::t_532dd742317313 137-141
+sdk/wren/generated/gui/toolkit/Dot.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-41
+sdk/wren/gen/designer.test.ts
+  s_1b081864709a96::t_fa3c5e43ad711f 31,37-38,42,46,50,54-55,61,71
+  s_1b081864709a96::t_3314c04c8dc4c8 45,68-69,72-74
+apps/wrench/view.ts
+  s_1b081864709a96::t_f7d1967ba433d9 1274,1288
+apps/settings-yorenet/status-view.ts
+  s_1b081864709a96::t_bda7f16860d92c 201
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_9e3eb5a3dba08a 138,140-160,175-201,270-271,273-278,875-886,913,922-929,1084-1090,1112-1126
+  s_1b081864709a96::t_3233eb08905984 139,161-166,265-269,272,618-626,986-996,1107-1111,1128-1133,1354-1359
+  s_1b081864709a96::t_be8afb6d587351 930,1127,1360
+sdk/wren/generated/gui/toolkit/EmptyState.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-29
+sdk/wren/generated/gui/toolkit/Notice.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-21
+sdk/wren/generated/designer/EmptyState.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-148,154-218
+  s_1b081864709a96::t_532dd742317313 149-153
+sdk/gui/internal/widgets/status-toggle.ts
+  s_1b081864709a96::t_2b0a398d8042ac 52-53
+  s_1b081864709a96::t_c50720689c0386 44
+  s_1b081864709a96::t_12e4c034b22026 8-43,45-46,48-51,55-56,67-84,90-92
+  s_1b081864709a96::t_532dd742317313 85-89
+sdk/wren/generated/designer/Throbber.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-136,142-206
+  s_1b081864709a96::t_532dd742317313 137-141
+sdk/gui/internal/widgets/toolbar-separator.ts
+  s_1b081864709a96::t_c95c7933a098ed 6-12,14
+docs/superpowers/plans/2026-09-25-wrench-g1.md
+  s_1b081864709a96::t_5c3f02f2708fd6 680-696
+sdk/gui/internal/widgets/notice.ts
+  s_1b081864709a96::t_c50720689c0386 15
+  s_1b081864709a96::t_2e54e6e1f505f9 6-14,16-18,20
+sdk/gui/internal/widgets/throbber.ts
+  s_1b081864709a96::t_c50720689c0386 10
+  s_1b081864709a96::t_2e54e6e1f505f9 7-9,11-12,14-15,21-31,33
+sdk/wren/generated/gui/toolkit/LabeledToolButton.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-22
+apps/tama/view.ts
+  s_1b081864709a96::t_285f6bc007cf3e 240-242,245-247
+sdk/wren/generated/gui/toolkit/IconButton.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-32
+sdk/wren/generated/gui/toolkit/StatusToggle.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 6,15
+  s_1b081864709a96::t_3233eb08905984 1-5,7-14,16-38
+sdk/wren/generated/designer/Toolbar.ts
+  s_1b081864709a96::t_3233eb08905984 1-136,142-206
+  s_1b081864709a96::t_532dd742317313 137-141
+sdk/wren/generated/designer/ToolButton.ts
+  s_1b081864709a96::t_3233eb08905984 1-218
+apps/settings-yorenet/sharing-view.ts
+  s_1b081864709a96::t_bda7f16860d92c 74
+sdk/wren/generated/designer/GhostButton.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-218
+apps/surf/view.ts
+  s_1b081864709a96::t_285f6bc007cf3e 321,325-328
+apps/groove/view.ts
+  s_1b081864709a96::t_f7d1967ba433d9 113
+sdk/wren/generated/gui/toolkit/Toolbar.ts
+  s_1b081864709a96::t_3233eb08905984 1-15
+sdk/wren/generated/designer/StatusToggle.ts
+  s_1b081864709a96::t_532dd742317313 149-153
+  s_1b081864709a96::t_3233eb08905984 1-148,154-223
+apps/amp/view.ts
+  s_1b081864709a96::t_f7d1967ba433d9 131,147,189,202,210
+sdk/wren/generated/gui/toolkit/ToolButton.ts
+  s_1b081864709a96::t_3233eb08905984 1-42
+sdk/wren/gen/g1-deferred.ts
+  s_1b081864709a96::t_2e54e6e1f505f9 409
+  s_1b081864709a96::t_cfbfb90871af91 271-274
+sdk/wren/generated/designer/ToolbarSeparator.ts
+  s_1b081864709a96::t_3233eb08905984 1-206
+sdk/gui/internal/widgets/ghost-button.ts
+  s_1b081864709a96::t_2e54e6e1f505f9 5-11,13
+sdk/gui/internal/widgets/section-header.ts
+  s_1b081864709a96::t_2e54e6e1f505f9 7-15,17-18,20,26
+  s_1b081864709a96::t_c50720689c0386 16
+sdk/wren/generated/gui/toolkit/Badge.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-19
+sdk/wren/runtime/form-model.test.ts
+  s_1b081864709a96::t_bec13fd6319347 441-448,451,455-460,464,531-538,541,545-550,554,572-573
+apps/settings-yorenet/view.ts
+  s_1b081864709a96::t_bda7f16860d92c 43
+sdk/wren/generated/designer/Badge.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-136,142-206
+  s_1b081864709a96::t_532dd742317313 137-141
+sdk/wren/generated/gui/toolkit/Style.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 89-90
+sdk/wren/generated/gui/toolkit/Throbber.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-35
+sdk/gui/internal/widgets/badge.ts
+  s_1b081864709a96::t_2e54e6e1f505f9 5-14,16-17,19
+  s_1b081864709a96::t_c50720689c0386 15
+sdk/gui/internal/widgets/empty-state.ts
+  s_1b081864709a96::t_2e54e6e1f505f9 6-7,10-26,28-29,31-32
+  s_1b081864709a96::t_c50720689c0386 27
+sdk/wren/generated/gui/toolkit/index.ts
+  s_1b081864709a96::t_3233eb08905984 10,17,27,45,52,55,73,110,117,127,145,152,155,173,216,223,233,251,258,261,279
+  s_1b081864709a96::t_9e3eb5a3dba08a 8-9,12-14,18,37,40,50,53-54,108-109,112-114,118,137,140,150,153-154,206,214-215,218-220,224,243,246,256,259-260
+apps/spin/view.ts
+  s_1b081864709a96::t_285f6bc007cf3e 458,462-468,471-473
+sdk/wren/generated/gui/toolkit/StatusBar.ts
+  s_1b081864709a96::t_3233eb08905984 1-15
+sdk/gui/internal/widgets/dot.ts
+  s_1b081864709a96::t_2e54e6e1f505f9 4,7-13,15-16,18-19,21,32,38-40,45,47,50
+  s_1b081864709a96::t_c50720689c0386 17
+  s_1b081864709a96::t_bda7f16860d92c 14,30-31,35-37
+sdk/wren/generated/designer/Icon.ts
+  s_1b081864709a96::t_3233eb08905984 1-136,142-206
+  s_1b081864709a96::t_532dd742317313 137-141
+sdk/gui/internal/widgets/icon-button.ts
+  s_1b081864709a96::t_2e54e6e1f505f9 8-20,24-25,48
+sdk/wren/generated/gui/toolkit/StatusToggleToggleEvent.ts
+  s_1b081864709a96::t_3233eb08905984 1-17
+sdk/wren/generated/designer/SectionHeader.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-148,154-218
+  s_1b081864709a96::t_532dd742317313 149-153
+sdk/wren/generated/designer/Notice.ts
+  s_1b081864709a96::t_532dd742317313 137-141
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-136,142-206
+sdk/wren/generated/gui/toolkit/Panel.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-52
+sdk/wren/generated/designer/LabeledToolButton.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-218
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 40-65,67,96-128,215-219,1492-1521,1572-1589,1839-1843,1876-1897,1917-1920,1925-1927,1949-1952,1976,1979-1981,2056-2058,2063-2065
+  s_1b081864709a96::t_3233eb08905984 66,68-81,204-214,1081-1094,1695-1714,1871-1875,1898-1902,1921-1923,1946-1948,1960,2007-2009,2062,2066
+sdk/wren/generated/gui/toolkit/SectionHeader.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-28
+apps/settings-network/view.ts
+  s_1b081864709a96::t_bda7f16860d92c 763,817
+sdk/platform/renderer/icon-vectors.ts
+  s_1b081864709a96::t_56d2da51d988d2 1991-2007,2709-2725,3435-3451,3685-3701,4218-4234,4378-4394,4703-4719
+sdk/platform/renderer/icon-assets.ts
+  s_1b081864709a96::t_bda7f16860d92c 258-262
+  s_1b081864709a96::t_2b0a398d8042ac 254-257
+sdk/wren/generated/designer/index.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 5,11-12,16,20,24,28-29,35,45,52,58-59,63,67,71,75-76,82,92
+  s_1b081864709a96::t_3233eb08905984 19,42-43,46-48,66,89-90,93-95
+sdk/gui/internal/widgets/status-bar.ts
+  s_1b081864709a96::t_c50720689c0386 15
+  s_1b081864709a96::t_c95c7933a098ed 5-14,16-18,20
+sdk/wren/generated/gui/toolkit/Icon.ts
+  s_1b081864709a96::t_3233eb08905984 1-30
+apps/cards/view.ts
+  s_1b081864709a96::t_bda7f16860d92c 64,89
+sdk/wren/generated/gui/toolkit/MenuButton.ts
+  s_1b081864709a96::t_9e3eb5a3dba08a 1-14
+sdk/gui/internal/widgets/icon.ts
+  s_1b081864709a96::t_c50720689c0386 21
+  s_1b081864709a96::t_2b0a398d8042ac 25-26
+  s_1b081864709a96::t_c95c7933a098ed 10-20,22-23,31,36
+sdk/gui/internal/widgets/tool-button.ts
+  s_1b081864709a96::t_c95c7933a098ed 13-27,37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e2150a4b834e98d578259628ab15485a8e850e2d",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

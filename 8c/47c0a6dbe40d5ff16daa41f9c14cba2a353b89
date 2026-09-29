@@ -1,0 +1,20 @@
+sdk/net/chat/internal/rooms.ts
+  s_d855e559231b49::t_06fc25c08b9bb3 7-8,18
+  s_d855e559231b49::t_a68f69d8360f05 1-6,9-16,19-864
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8c47c0a6dbe40d5ff16daa41f9c14cba2a353b89",
+  "prompts": {},
+  "sessions": {
+    "s_d855e559231b49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80cfea47-cbe8-4b86-9fb4-a883140b9e70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

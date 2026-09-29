@@ -156,6 +156,9 @@ export async function createWorkerVM(
         case "write":
           host.write(data.text);
           break;
+        case "pictureDrawn":
+          surfaceEvents.get(data.surface)?.committed();
+          break;
         case "drawTrace":
           console.log("[wrench-frame] worker", data.text);
           break;
@@ -353,6 +356,8 @@ export async function createWorkerVM(
       return surface;
     },
     resize: (surface, size) => post({ type: "surface", op: "resize", surface, size }),
+    picture: (surface, frame, picture) =>
+      post({ type: "surface", op: "picture", surface, frame, picture }),
     appearance: (surface, appearance) =>
       post({ type: "surface", op: "appearance", surface, appearance }),
     detach(surface) {

@@ -546,7 +546,8 @@ function callArgs(fn: FunctionIR, cx: HostCx): string {
         const extra = p.contextFields.map((f) => `${str(f.tsName)}: c.${f.context}`).join(", ");
         return `{ ${extra} }`;
       }
-      if (p.context) return `c.${p.context}`;
+      // The drawing thread is optional on the Caller (a main-thread VM has none).
+      if (p.context) return p.context === "drawing" ? "c.drawing ?? undefined" : `c.${p.context}`;
       const arg = `a.${p.name}`;
       if (p.contextFields?.length) {
         const extra = p.contextFields.map((f) => `${str(f.tsName)}: c.${f.context}`).join(", ");

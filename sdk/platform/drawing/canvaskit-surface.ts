@@ -33,6 +33,8 @@ import type { DrawingAppearance, DrawingSurfaceSize } from "./thread.ts";
 import {
   PATH_VERBS,
   registerSurface,
+  replayPicture,
+  type PictureCommand,
   unregisterSurface,
   type BlendModeName,
   type CornerRadii,
@@ -638,6 +640,10 @@ export class KitSurface implements DrawingSurface, DrawingBackend {
     this.#c.drawText(text, x, y, this.#paint(paint), this.#font(font));
   }
 
+  textAscent(font: FontSpec | null): number {
+    return -this.#font(font).getMetrics().ascent;
+  }
+
   measureText(text: string, font: FontSpec | null): number {
     const f = this.#font(font);
     const ids = f.getGlyphIDs(text);
@@ -811,6 +817,19 @@ export function resizeSurface(id: number, size: DrawingSurfaceSize): void {
 
 export function setSurfaceAppearance(id: number, appearance: DrawingAppearance): void {
   surfaces.get(id)?.appearance(appearance);
+}
+
+/** Draw a whole picture as one frame of a surface (a PictureBox's pen
+ *  drawing) and show it. True when it drew. */
+export function drawPicture(
+  id: number,
+  frame: number,
+  picture: readonly PictureCommand[],
+): boolean {
+  const surface = surfaces.get(id);
+  if (!surface) return false;
+  replayPicture(surface.begin(frame), picture);
+  return surface.flush();
 }
 
 export function detachSurface(id: number): void {

@@ -191,3 +191,28 @@ test("drawImage decodes a real PNG once and draws it, stretched or at its size",
   unregisterSurface(1);
   s.dispose();
 });
+
+test("a PictureBox's pen drawing replays through the backend as one frame", async () => {
+  const { drawPicture } = await import("./canvaskit-surface.ts");
+  const { draw, drawingPicture, EMPTY_DRAWING } = await import("../../gui/internal/drawing.ts");
+  const pen = { color: null, width: 2, textSize: 14 };
+  let d = draw(
+    EMPTY_DRAWING,
+    { kind: "fillBox", x: 0, y: 0, width: 10, height: 10, color: Color.hex("#ff0000") },
+    pen,
+  );
+  d = draw(d, { kind: "line", x1: 12, y1: 5, x2: 20, y2: 5 }, pen);
+  const picture = drawingPicture(d);
+  expect(picture.map((c) => c.op)).toEqual(["rect", "line"]);
+  expect(picture[1]!.paint.color).toBe("foreground");
+  // drawPicture needs a surface attached through the thread; replay directly.
+  const s = surface();
+  const { replayPicture } = await import("./surfaces.ts");
+  replayPicture(s.begin(1), picture);
+  s.flush();
+  expect(pixel(s, 5, 5)).toEqual([255, 0, 0, 255]);
+  expect(pixel(s, 16, 5)[3]).toBe(255);
+  expect(typeof drawPicture).toBe("function");
+  unregisterSurface(1);
+  s.dispose();
+});

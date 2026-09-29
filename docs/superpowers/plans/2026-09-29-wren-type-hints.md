@@ -154,7 +154,9 @@ Three consistent spellings were compared. A mix of them (the first draft had a c
 
 The marker is `as` (§ 10). It is reserved in Wren already, with a single use that never occurs in a declaration, so it takes on no ambiguity; `is` would have carried three meanings. It is also what Visual Basic writes (`name As String`).
 
-**Type arguments.** An earlier revision wrote them bare: `Map of String to List of Num`. That needed precedence rules to read, a second word (`to`) that only suits Map, and had no spelling for a third parameter or for a bound. Since user-defined generics are planned from the start (§ 10), arguments are a parenthesized list opened by `of`, Visual Basic's form in Wren's lowercase. Parentheses and commas are what Wren already uses for a list of things. Open question 1 asks Eric to confirm it.
+**Type arguments.** An earlier revision wrote them bare: `Map of String to List of Num`. That needed precedence rules to read, a second word (`to`) that only suits Map, and had no spelling for a third parameter or for a bound. Since user-defined generics are planned from the start (§ 10), arguments are a parenthesized list opened by `of`, Visual Basic's form in Wren's lowercase. Parentheses and commas are what Wren already uses for a list of things. Confirmed (§ 10).
+
+**Lineage.** Every part of the notation has a past: `as` is BASIC's (`DIM name AS STRING`, 1980s; Visual Basic after it), `(of T)` is Visual Basic 2005's, `or` for a choice of types follows ALGOL 68's united modes, `record` is Pascal's and COBOL's word. None of it is TypeScript's. Where a familiar spelling and a historical one are otherwise equal, the design takes the historical one: the aim is a language that looks as if it branched off earlier, not one that caught up.
 
 | | `Map(of String, Contact)` | `Map of String to Contact` |
 |---|---|---|
@@ -433,7 +435,7 @@ Every step reads a declaration. The two forwarding methods the sample has today 
 ### 4.4 JSON, Prefs, Signals
 
 - **`JSON.parse` and `Prefs.get`** return `Any`. One annotation at the border types everything downstream: `var settings as Settings = Prefs.get("bill", "settings")`.
-- **A Wrench project may declare its Prefs**: a `prefs:` map in the `.wrench` file (`key: type text`), edited in Project Properties. `Prefs.get(app, "key")` with a literal key then returns that type. Open question 3.
+- **A Wrench project may declare its Prefs**: a `prefs:` map in the `.wrench` file (`key: type text`), edited in Project Properties. `Prefs.get(app, "key")` with a literal key then returns that type. Open question 2.
 - **Signals.** `sdk/std/signal.wren` is annotated in T6: `class Signal(of T) { construct new(initial as T) … value as T … }`. `Signal.new(0)` is `Signal(of Num)`. The generator's VM rules carry it through: `each(items as Signal(of List(of T)), render as Fn(T) as Widget)` types the block's `item`.
 - **F15/F16.** The brief mentions Records and Components; the plans call F15 *UserControls* and F16 *data binding and Document view*. A UserControl's exposed properties and events are designer declarations, so § 4.2 applies to a form that places one. F16's `Table` is `Table(of R)` for a record `R`, so `bindItems(people, "name")` can check and complete the field name.
 
@@ -494,7 +496,7 @@ No level blocks a Run. The compiler decides what runs; the checker advises.
 - The fork's compiler, given `WrenConfiguration.checkAnnotations`, emits at method entry an `is` test per annotated parameter whose type is a class or a union of classes, and at an annotated `return`. Generics are checked shallowly. Records, literals and `Fn` signatures are not checked.
 - A failure aborts the fiber with `TypeError: expected Contact for 'c', got Num`.
 - Fork cost: ~150 more lines and a second compile mode to test; interpreter untouched.
-- Whether it is worth having at all is open question 5.
+- Whether it is worth having at all is open question 4.
 
 ## 6. IDE integration
 
@@ -527,7 +529,7 @@ No level blocks a Run. The compiler decides what runs; the checker advises.
 | Wrench watches, Quick Watch | plain `Input` today | become `CodeEditor.commandLine()` on the scratch unit; the value's class is shown |
 | Wrench data tips, Locals | value only | `name as Class = value` |
 | Scribe | annotations and bindings | nothing beyond the service |
-| Droplets | entry points are found by name on `Main` today (`onRun`, `onOpen`, `onIdle`, `onQuit`) | `class Main is Droplet`; `Droplet` (a generated class) declares them; the override rule types them. The runtime calls the overrides. Open question 3. |
+| Droplets | entry points are found by name on `Main` today (`onRun`, `onOpen`, `onIdle`, `onQuit`) | `class Main is Droplet`; `Droplet` (a generated class) declares them; the override rule types them. The runtime calls the overrides. Open question 2. |
 | Buzz scripts (edited in Scribe) | no `Chat` class in scope | Buzz's prelude is annotated and importable (`import "buzz" for Chat`), so a script says what it uses |
 | Slide button scripts | `slideScriptProvider` | the prelude's `Slide` class gets annotations; `G` is `Map(of String, Any)` |
 | Help examples | read-only `CodeEditor`, no service | wire `wireCodeLanguage` read-only (hover and Go to Definition) |
@@ -566,7 +568,7 @@ Each slice is one PR against `wrench-integration`. "Fork" marks a `codebutler/wr
 
 | # | Slice | Contents | Depends |
 |---|---|---|---|
-| **T1** | **Grammar (Fork)** | `typeAnnotation()` and every call site of § 2.5; byte-identical-bytecode tests; `WREN_REF` bump, rebuild. | question 1 |
+| **T1** | **Grammar (Fork)** | `typeAnnotation()` and every call site of § 2.5; byte-identical-bytecode tests; `WREN_REF` bump, rebuild. | — |
 | **T2** | **pc reads the grammar** | outline, scopes, `reference.ts` regex, formatter golden tests, stream parser words (no tokenizer or formatter rule changes). Annotated text parses, formats, outlines and compiles; no types consumed yet. Corpus gates green. | T1 |
 | **T3** | **Wrench wiring and annotated handlers** | parameter annotations naming a class are types (the smallest service change: `LangParam.type` from the outline); explicit `handlers:` for every control, form and menu event; run-time dispatch without the name fallback; stubs `name(e as Sample)`; Events panel; `missing-handler`, `handler-mismatch`; name-typing and `unreachable-handler` deleted; all 15 samples and Help's Wrench examples rewritten. **Form handlers complete `e.` here.** | T2 |
 | T4 | Type model | `sdk/wren/typing/`; total descriptor mapping; generator carries `literals`, `nullable`, `t.fn` returns, samples' `of Source`; unions, records, literals, nested generics; record keys and enum literals complete in calls into bindings. | — (parallel with T1–T3) |
@@ -576,7 +578,7 @@ Each slice is one PR against `wrench-integration`. "Fork" marks a `codebutler/wr
 | T8 | Checking | `type-mismatch`, `not-callable`, narrowing, `possibly-null`, `untyped`; strictness levels; quick fixes. | T5 |
 | T9 | Records | `record` declarations, `unknown-key`, `missing-key`, Convert map to record; Wrench `prefs:` schema if approved. | T5 |
 | T10 | Surfaces | Immediate/watches/data tips with frame classes; watches become code editors; `Droplet` base class; Buzz prelude importable; Help examples wired read-only. | T5 |
-| T11 | Run-time checks (Fork) | § 5.4. | T5, question 5 |
+| T11 | Run-time checks (Fork) | § 5.4. | T5, question 4 |
 | T12 | Docs | `docs/wren/` language page on annotations with runnable examples; Wrench help. | T8 |
 
 T4 can run in parallel with T1–T3. T3 is the first slice a user sees.
@@ -726,14 +728,13 @@ System.print(contacts[0]["phone"].count)                        // possibly-null
 
 ## 9. Open questions for Eric
 
-1. **Type arguments as `Map(of String, Contact)`** (recommended, § 2.4), or another spelling? T1 waits on it.
-2. **Nullable.** `Contact or Null` everywhere (recommended: no special case), or a word such as `maybe Contact` for the commonest union?
-3. **Droplets and other entry points found by name.** `Main.onRun`, `onOpen`, `onIdle`, `onQuit` are the same kind of convention as `button1_Click`. Recommended: `class Main is Droplet` with the override rule (§ 3.9). Does the ruling extend to them, and to Slide's message handlers when they arrive?
-4. **Prefs schema in the project file** (§ 4.4): worth a `.wrench` version bump, or is one annotation at the read enough?
-5. **Run-time checks** (§ 5.4): wanted at all?
-6. **`record`**: erased description of a Map (this design), or a real class with getters so `c.name` works? The second is a bigger language change and meets F16's `Table`.
-7. **Default handler names.** With names meaningless, what should Wrench suggest: `addButtonClick`, `addButton_Click` (familiar, but looks like the old convention), or ask for a verb (`addContact`)?
-8. **How much inference to delete at once.** § 3.8 removes five paths that type things today. T5 does it in one PR with the samples annotated alongside. The alternative is one path per PR.
+1. **Nullable.** `Contact or Null` everywhere (recommended: no special case), or a word such as `maybe Contact` for the commonest union?
+2. **Droplets and other entry points found by name.** `Main.onRun`, `onOpen`, `onIdle`, `onQuit` are the same kind of convention as `button1_Click`. Recommended: `class Main is Droplet` with the override rule (§ 3.9). Does the ruling extend to them, and to Slide's message handlers when they arrive?
+3. **Prefs schema in the project file** (§ 4.4): worth a `.wrench` version bump, or is one annotation at the read enough?
+4. **Run-time checks** (§ 5.4): wanted at all?
+5. **`record`**: erased description of a Map (this design), or a real class with getters so `c.name` works? The second is a bigger language change and meets F16's `Table`.
+6. **Default handler names.** With names meaningless, what should Wrench suggest: `addButtonClick`, `addButton_Click` (familiar, but looks like the old convention), or ask for a verb (`addContact`)?
+7. **How much inference to delete at once.** § 3.8 removes five paths that type things today. T5 does it in one PR with the samples annotated alongside. The alternative is one path per PR.
 
 ## 10. Decisions (Eric, 2026-09-29)
 
@@ -743,3 +744,4 @@ System.print(contacts[0]["phone"].count)                        // possibly-null
 4. **The marker is `as`.** Better than `is`, and familiar from Visual Basic.
 5. **No new runtime features now.** No `handles` clause in the language; wiring stays in the project file.
 6. **User-defined generics from the start.** Classes, records and methods may declare type parameters in the first grammar slice.
+7. **Type arguments are `(of …)`.** Odd is acceptable, and welcome, when it is grounded in history: the goal is retro-futurism.

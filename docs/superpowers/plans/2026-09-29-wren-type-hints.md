@@ -13,11 +13,11 @@ A word on names. "Type hints" already names a shipped feature: the inlay labels 
 
 1. **One rule: a type is declared, or it is certain, or there is none.** Declared means written in the source or generated from TypeScript. Certain means it cannot be wrong whatever else the program does (a literal, `Foo.new()`, the result of a declared member). Nothing is inferred from callers, from the first item of a list, from a run, or from a name.
 2. **No magic naming.** Today Wrench wires `button1_Click` to `button1`'s Click by its name, and the editor types `e` from that same name. Both go. Every handler is an explicit entry in the project file (the `handlers:` map shared handlers already use), and the method's type is in its own head: `addContact(e as PressSample)`. Wrench writes both when it creates the handler.
-3. **Annotations are real grammar in the fork, parsed and erased, and written in words.** Wren already says `class Book is Form`, `x is Num` and `for (c in list)` where other languages use symbols; types continue that. Four words: `as`, `of`, `to`, `or`.
+3. **Annotations are real grammar in the fork, parsed and erased, and written in words.** Wren already says `class Book is Form`, `x is Num` and `for (c in list)` where other languages use symbols; types continue that. Three words: `as`, `of`, `or`. Type arguments go in parentheses, as Visual Basic writes them: `List(of Contact)`.
 
    ```wren
-   total(items as List of Item, taxRate as Num) as Num { … }
-   var byName as Map of String to Contact = {}
+   total(items as List(of Item), taxRate as Num) as Num { … }
+   var byName as Map(of String, Contact) = {}
    find(name as String) as Contact or Null { … }
    names.each {|c as Contact| … }
    ```
@@ -51,7 +51,7 @@ The first row works through the method's name: the provider lists `<control>_<Ev
 
 ### Non-goals
 
-- Soundness. A `List of Contact` may hold a Num at run time; the checker reports what it can prove from declarations.
+- Soundness. A `List(of Contact)` may hold a Num at run time; the checker reports what it can prove from declarations.
 - Inference beyond § 3.8. No whole-program analysis, no flow-joined types, no types learned from runs.
 - Type-directed behaviour: no overloading by type, no dispatch on annotations, no reflection over them in v1.
 - Structural typing of classes, variance annotations, conditional or mapped types.
@@ -87,20 +87,22 @@ What this design takes: one marker for parameters, returns and variables alike; 
 ```ebnf
 annotation  = "as" type
 type        = primary { "or" primary }
-primary     = NAME [ "of" type [ "to" type ] ]
+primary     = NAME [ arguments ]
             | "Fn" "(" [ type { "," type } ] ")" [ "as" type ]
             | STRING                         (* a literal: "left" or "right" *)
             | "(" type ")"
+arguments   = "(" "of" type { "," type } ")"
+parameters  = "(" "of" parameter { "," parameter } ")"     (* in a declaration *)
+parameter   = NAME [ "as" type ]                           (* the bound *)
 ```
 
 | Word | Means | In Wren today |
 |---|---|---|
 | `as` | "has the type" | reserved: renames an import (`import "m" for Water as H2O`), nowhere else |
-| `of` | a type's argument | an identifier; a word only inside a type |
-| `to` | a Map's value type | an identifier; a word only inside a type |
+| `of` | opens a list of type arguments or parameters | an identifier; a word only as the first thing inside `(` in a type or a declaration's head |
 | `or` | one type or another | an identifier; a word only inside a type |
 
-There is no symbol in the notation. A value that may be null is `Contact or Null`: `Null` is already a class, so nullable needs no sign of its own. A type is written on one line.
+The only punctuation is what Wren already uses to group and to list: parentheses and commas. A value that may be null is `Contact or Null`: `Null` is already a class, so nullable needs no sign of its own. A type is written on one line.
 
 | Site | Written |
 |---|---|
@@ -111,49 +113,61 @@ There is no symbol in the notation. A value that may be null is `Contact or Null
 | Subscript | `[index as Num] as Item { … }` and `[index as Num]=(value as Item) { … }` |
 | Operator | `+(other as Vec) as Vec { … }`, `- as Vec { … }` |
 | Constructor | `construct new(name as String) { … }` (no return: it is the class) |
-| Static | `static load(path as String) as List of Contact { … }` |
+| Static | `static load(path as String) as List(of Contact) { … }` |
 | Foreign | `foreign static now() as Num` |
 | Local | `var total as Num = 0`, `var pending as Contact or Null` |
 | Loop variable | `for (c as Contact in contacts) { … }` |
 | Block parameter | `contacts.each {\|c as Contact\| … }` |
-| Field | a line in the class body: `_items as List of Item` / `__all as Map of String to Contact` |
-| Function type | `filter(keep as Fn(Item) as Bool) as List of Item` |
+| Field | a line in the class body: `_items as List(of Item)` / `__all as Map(of String, Contact)` |
+| Function type | `filter(keep as Fn(Item) as Bool) as List(of Item)` |
 | Record (§ 3.5) | `record Contact { name as String, phone as String or Null, email as String }` |
-| Generic class | `class Stack of T { push(item as T) { … } }` (§ 3.4) |
-| Generic method | `static computed of U(fn as Fn() as U) as Computed of U` (a type parameter between the name and the parameters; § 3.4) |
+| Generic class | `class Stack(of T) { push(item as T) { … } }`, `class Cache(of K, V as Widget) is Store(of K)` (§ 3.4) |
+| Generic method | `static computed(of U)(fn as Fn() as U) as Computed(of U)` (type parameters between the name and the parameters; § 3.4) |
+| Generic record | `record Page(of T) { items as List(of T), next as String or Null }` |
 
 Rules that keep it unambiguous:
 
 - **`as` has one other use, and it cannot meet this one.** It renames an import, inside an `import … for` statement; an annotation follows a name being declared. `is` keeps its two jobs untouched (`class A is B`, the `x is Num` test) and gains no third.
-- A generic class with a superclass is `class List of T is Sequence of T`. A type parameter's bound is written with `is`, since it is the same relation as a superclass, and goes in parentheses so it cannot be read as one: `class PressSample of (Source is Widget) is Value_`.
+- **Parentheses show grouping, so there is no precedence to learn.** `Map(of String, List(of Num or Null))` reads one way. Outside parentheses `or` is the only operator: `List(of Num) or Null` is a list or null.
+- **`(of` is never a call.** `Name(of …)` cannot be a call today: `of Num` is two identifiers in a row, a compile error. And types are never written in an expression (§ 3.4), so the question does not arise there.
 - `Fn(Item) as Bool or Null` is a function returning `Bool or Null`; a function that may itself be null is `(Fn(Item) as Bool) or Null`.
-- Generics are right-associative: `Map of String to List of Num` is a map from String to `List of Num`. `or` binds loosest: `List of Num or Null` is a list or null; a list of nullable numbers is `List of (Num or Null)`.
+- A class may define the `is` operator (`is(other) { … }`); annotations do not touch it.
 - A field declaration is a class-body line beginning `_name` or `__name` followed by `as`. Class bodies hold only members today, so nothing else starts that way. It declares; it does not assign.
 - `record Name {` at statement level is two identifiers in a row, which is a compile error today, so no existing program changes meaning. `record` stays usable as an identifier.
 
 ### 2.4 Why words
 
-Three consistent spellings were compared. A mix of them (the first draft had a colon, `?` and `|` beside `of` and `to`) was rejected: all symbols or all words.
+Three consistent spellings were compared. A mix of them (the first draft had a colon, `?` and `|` beside words) was rejected: all symbols or all words.
 
-| | Words: `items as List of Item` | Symbols, angle: `items: List<Item>` | Symbols, square: `items: List[Item]` |
+| | Words: `items as List(of Item)` | Symbols, angle: `items: List<Item>` | Symbols, square: `items: List[Item]` |
 |---|---|---|---|
 | New tokens in the fork's lexer | none | none, but `>>` must be split inside a type | none |
 | pc tokenizers (`outline.ts`, the stream parser) | unchanged | `>>` split in each | unchanged |
-| Formatter | existing spacing is already right: every part is a word | must learn type positions: `<`, `>` and `?` are spaced as operators today (measured: `List < Num >`, and a `?` makes the next `b:` print as `b : String`) | must learn them for `?` |
+| Formatter | existing spacing is already right (measured: `formatWren` leaves it unchanged) | must learn type positions: `<`, `>` and `?` are spaced as operators today (measured: `List < Num >`, and a `?` makes the next `b:` print as `b : String`) | must learn them for `?` |
 | Block parameters | `{\|v as Num or String\| … }` | a union's `\|` collides with the closing `\|` | same collision |
 | Nullable | `Contact or Null` | `Contact?` | `Contact?` |
 | Fits Wren | `is`, `in`, `for`, `as`, `class … is …` are already words | Wren uses symbols for arithmetic and comparison only | reads as indexing |
 | Matches what pc prints today | no: hover, Help and `SIGNATURES.md` are regenerated once (T7) | yes | no |
 | Length | longest | shortest | shortest |
 
-**Decision: words** (§ 10). They are the cheapest to build, since no tokenizer and no formatter rule changes, and they are the spelling a Wren programmer would guess. The cost is length, and one regeneration of the printed signatures.
+**Decision: words** (§ 10). They are the cheapest to build, since no tokenizer and no formatter rule changes, and they are the spelling a Wren programmer would guess.
 
-The marker is `as` (§ 10). It is reserved in Wren already, with a single use that never occurs in a declaration, so it takes on no ambiguity; `is` would have carried three meanings. It is also what Visual Basic writes (`name As String`), which is the lineage Wrench's users know.
+The marker is `as` (§ 10). It is reserved in Wren already, with a single use that never occurs in a declaration, so it takes on no ambiguity; `is` would have carried three meanings. It is also what Visual Basic writes (`name As String`).
+
+**Type arguments.** An earlier revision wrote them bare: `Map of String to List of Num`. That needed precedence rules to read, a second word (`to`) that only suits Map, and had no spelling for a third parameter or for a bound. Since user-defined generics are planned from the start (§ 10), arguments are a parenthesized list opened by `of`, Visual Basic's form in Wren's lowercase. Parentheses and commas are what Wren already uses for a list of things. Open question 1 asks Eric to confirm it.
+
+| | `Map(of String, Contact)` | `Map of String to Contact` |
+|---|---|---|
+| Nesting | visible | by rule (right-associative; `or` loosest) |
+| Any number of parameters | yes | two, and the second only reads well for Map |
+| Bound | `(of T as Widget)` | needed its own parentheses and `is` |
+| Generic method | `pick(of U)(fn as …)` | `pick of U(fn as …)` |
+| Formatter | unchanged (measured) | unchanged (measured) |
 
 ### 2.5 Erasure in the fork
 
 - `wren_compiler.c` gains `typeAnnotation()`: a recursive-descent parser over the grammar above that **consumes tokens and emits nothing**. No expression parse, no `CODE_POP` (the fault found in #527), no constant-table entries.
-- Call sites (each begins at the word `as`): after a parameter name in `finishParameterList` (methods, setters, subscripts, block parameters), after a signature (return), after the name in `variableDefinition` and in `forStatement`, at a field token in a class body, at `record NAME {` in `definition()`, after `class NAME` for `of T`, and between a method's name and its `(` for `of U`.
+- Call sites (each begins at the word `as`): after a parameter name in `finishParameterList` (methods, setters, subscripts, block parameters), after a signature (return), after the name in `variableDefinition` and in `forStatement`, at a field token in a class body, at `record NAME` in `definition()`, and at `(of` after a class's, a record's or a method's name for its type parameters.
 - The parser's existing one-token lookahead suffices: every annotation is introduced by `as` directly after a name being declared, where `as` is an error today, or by `record NAME`.
 - The compiled bytecode of an annotated program is byte-identical to the same program with annotations deleted. The fork's test suite asserts it.
 - Optional, behind a compile flag off by default: record each parameter's annotation text in `FnDebug` beside the variable names the fork already records. Only the run-time checks (§ 5.4) need it.
@@ -161,7 +175,7 @@ The marker is `as` (§ 10). It is reserved in Wren already, with a single use th
 
 ### 2.6 What the formatter does
 
-`sdk/wren/format.ts` never moves a line break. `as` is already in its keyword list; `of`, `to` and `or` are identifiers, which it spaces as words. So annotated text formats correctly with **no new rule**: measured, `formatWren` leaves every row of § 2.3 as written. The mangling measured on the symbol spellings (`- >`, `List < Num >`, `b : String`) cannot occur. Field declaration lines indent as members. `format.test.ts` gains golden cases per row of § 2.3 to hold it there.
+`sdk/wren/format.ts` never moves a line break. `as` is already in its keyword list; `of` and `or` are identifiers, which it spaces as words; `(of A, B)` is spaced as a call's arguments. So annotated text formats correctly with **no new rule**: measured, `formatWren` leaves every row of § 2.3 as written. The mangling measured on the symbol spellings (`- >`, `List < Num >`, `b : String`) cannot occur. Field declaration lines indent as members. `format.test.ts` gains golden cases per row of § 2.3 to hold it there.
 
 ## 3. Type system
 
@@ -194,29 +208,53 @@ A class type is its name; subclasses are assignable to superclasses. `Object` is
 - **`Any`**: written deliberately. Anything is assignable to and from it and its members are not checked. `Prefs.get` and `JSON.parse` return `Any`. It is a type-only name, not a class.
 - The difference matters: `Any` is a statement ("this can be anything"); untyped is an omission.
 
-### 3.4 Core library and generics
+### 3.4 Generics
 
-- The core classes get a **declaration file**, `sdk/wren/typing/core.wren`: annotated, body-less Wren that the language service parses and the VM never sees. It replaces the hand-kept `CORE_RETURNS` and `ELEMENT_BLOCKS` tables.
+User-defined generics are part of the design from the first grammar slice, for classes, records and methods alike.
+
+```wren
+class Stack(of T) {
+  _items as List(of T)
+  construct new() { _items = [] }
+  push(item as T) { _items.add(item) }
+  pop() as T or Null { _items.count == 0 ? null : _items.removeAt(-1) }
+  map(of U)(fn as Fn(T) as U) as Stack(of U) { … }
+}
+
+class Registry(of K, V as Widget) is Store(of K) { … }
+record Page(of T) { items as List(of T), next as String or Null }
+
+var undo as Stack(of Edit) = Stack.new()
+undo.push(edit)          // checked: Edit
+undo.pop().label         // possibly-null, then Edit's members
+```
+
+- **Parameters** are declared after the name: `(of T)`, `(of K, V)`. They are in scope in the class's instance members, or the method's head and body. A class's parameters are not in scope in its `static` members, which have no instance to take them from; a static method declares its own.
+- **Bounds.** `(of T as Widget)`: the argument must be a Widget, and inside the body a `T` has Widget's members. With no bound a `T` has Object's. An omitted argument is its bound, or `Any` with none: a bare `PressSample` is `PressSample(of Widget)`; a bare `List` is `List(of Any)`.
+- **Types are never written in an expression.** There is no `Stack(of Edit).new()`. An instance's arguments come from, in order: the annotation where it lands (`var undo as Stack(of Edit) = Stack.new()`, a declared parameter or field it is passed or assigned to), else the constructor's declared parameters and the arguments' types (`Signal.new(0)` is `Signal(of Num)`). With neither, the arguments are unresolved and the value is a bare `Stack`. This keeps expressions exactly as Wren has them, and the fork's change confined to declarations.
+- **A generic method's arguments** come from its arguments' types and its block's declared or certain result: `names.map {|n| n.count }` is `Sequence(of Num)`.
+- **Inheritance** passes arguments on: `class SortedList(of T) is List(of T)`. A non-generic subclass fixes them: `class Names is List(of String)`.
+- **Assignability is lenient in the arguments**: a `List(of Button)` may be passed where a `List(of Widget)` is expected. This is unsound for a list that is then written to, and it is the choice that reports no false error (Dart and TypeScript make the same one).
+- **Erased.** `x is Stack` works; `x is Stack(of Edit)` is not Wren. Nothing about an argument exists at run time.
+- **The core classes** get a declaration file, `sdk/wren/typing/core.wren`: annotated, body-less Wren that the language service parses and the VM never sees. It replaces the hand-kept `CORE_RETURNS` and `ELEMENT_BLOCKS` tables.
 
   ```wren
-  class Sequence of T {
+  class Sequence(of T) {
     each(fn as Fn(T)) as Null
-    map of U(fn as Fn(T) as U) as Sequence of U
-    where(fn as Fn(T) as Bool) as Sequence of T
-    toList as List of T
+    map(of U)(fn as Fn(T) as U) as Sequence(of U)
+    where(fn as Fn(T) as Bool) as Sequence(of T)
+    toList as List(of T)
     count as Num
   }
-  class List of T is Sequence of T {
+  class List(of T) is Sequence(of T) {
     add(item as T) as T
     [index as Num] as T
   }
-  class Map of K to V is Sequence of MapEntry of K to V { [key as K] as V or Null }
+  class Map(of K, V) is Sequence(of MapEntry(of K, V)) { [key as K] as V or Null }
   ```
 
-- **User generics** (`class Stack of T`, and a method's own `of U`) parse everywhere, since library sources the VM compiles need them (`sdk/std/signal.wren`). They are a library author's tool; Wrench's templates and samples do not use them.
-- **Type arguments at a call** come from the declared parameter types and the arguments' types: `Signal.new(0)` is `Signal of Num` because the constructor is declared `new(initial as T)` and `0` is a Num. Where an argument is untyped or empty (`Signal.new([])`), the type argument is unresolved and the result is untyped until annotated.
-- A type parameter may have a bound: `class PressSample of (Source is Widget)`. A bare `PressSample` is then `PressSample of Widget` (§ 4.2).
 - `Fn` is written with its signature when it matters: `Fn(Contact) as Bool`.
+- Inference through nested arguments is capped at three levels in one chain (a guard, not a language rule).
 
 ### 3.5 Records
 
@@ -258,8 +296,8 @@ This is today's `strict` query, which becomes the **only** query. Each rule's re
 | Thing | Its type |
 |---|---|
 | Anything annotated | the annotation |
-| Literal | `String`, `Num`, `Bool`, `Null`, `Range of Num` |
-| List or map literal | `List of T` / `Map of K to V` when **every** item is certain and of one class; else `List` / `Map` with no arguments |
+| Literal | `String`, `Num`, `Bool`, `Null`, `Range(of Num)` |
+| List or map literal | `List(of T)` / `Map(of K, V)` when **every** item is certain and of one class; else `List` / `Map` with no arguments |
 | `Foo.new(…)` | `Foo`; a generic class's arguments per § 3.4 |
 | A class name | the class itself |
 | `this` | the enclosing class |
@@ -296,8 +334,8 @@ Everything is already in `TypeIR`. Today `bindingReturn` (`sdk/wren/language/lib
 | `t.any` | `Any` |
 | `t.void` | `Null` |
 | `t.enum(["a","b"])` | `"a" or "b"` |
-| `t.list(x)` | `List of X` |
-| `t.map(x)` | `Map of String to X` |
+| `t.list(x)` | `List(of X)` |
+| `t.map(x)` | `Map(of String, X)` |
 | `t.record({…})` | a record |
 | `t.handle(C)` / `t.value(C)` | `C` |
 | `t.fn({ e: X })` | `Fn(X)` |
@@ -345,10 +383,10 @@ addContact(e as PressSample) {
 **`e.source`.** A sample declares `source as Source or Null` where `Source` is a type parameter bounded by `Widget` (§ 3.4). The stub Wrench writes names the control's class:
 
 ```wren
-fruitDragStart(e as DragStartSample of ListBox) { … }
+fruitDragStart(e as DragStartSample(of ListBox)) { … }
 ```
 
-A handler wired to controls of several classes declares what it accepts (`PressSample of Input or Radio`, or plain `PressSample`), and `handler-mismatch` checks every wired control against it. The generator emits the parameter on every sample class; its rule is already there (`source` is typed as the nearest class shared by every class that fires the event).
+A handler wired to controls of several classes declares what it accepts (`PressSample(of Input or Radio)`, or plain `PressSample`), and `handler-mismatch` checks every wired control against it. The generator emits the parameter on every sample class; its rule is already there (`source` is typed as the nearest class shared by every class that fires the event).
 
 **Controls** stay as they are: typed getters of the form's run class, declared by the designer (`names as ListBox`). That is a declaration, shown in the form's generated declaration, not a convention.
 
@@ -373,7 +411,7 @@ A handler wired to controls of several classes declares what it accepts (`PressS
 class Form1 is Form {
   _moved as Bool
 
-  pick(e as DragStartSample of ListBox) {
+  pick(e as DragStartSample(of ListBox)) {
     var list = e.source
     if (list == null) return
     if (list.selectedOption == null) return e.preventDefault()
@@ -384,7 +422,7 @@ class Form1 is Form {
 ```
 
 1. The caret is after `list.`. `list` is a local assigned once; its type is the type of `e.source`.
-2. `e` is a parameter annotated `DragStartSample of ListBox`.
+2. `e` is a parameter annotated `DragStartSample(of ListBox)`.
 3. `source` is declared `Source or Null` on `DragStartSample`; with `Source = ListBox` it is `ListBox or Null`.
 4. The guard `if (list == null) return` narrows `list` to `ListBox`.
 5. Completion lists ListBox's members with their documentation. `list.selectedOptoin` is `unknown-member`, with did-you-mean.
@@ -396,8 +434,8 @@ Every step reads a declaration. The two forwarding methods the sample has today 
 
 - **`JSON.parse` and `Prefs.get`** return `Any`. One annotation at the border types everything downstream: `var settings as Settings = Prefs.get("bill", "settings")`.
 - **A Wrench project may declare its Prefs**: a `prefs:` map in the `.wrench` file (`key: type text`), edited in Project Properties. `Prefs.get(app, "key")` with a literal key then returns that type. Open question 3.
-- **Signals.** `sdk/std/signal.wren` is annotated in T6: `class Signal of T { construct new(initial as T) … value as T … }`. `Signal.new(0)` is `Signal of Num`. The generator's VM rules carry it through: `each(items as Signal of List of T, render as Fn(T) as Widget)` types the block's `item`.
-- **F15/F16.** The brief mentions Records and Components; the plans call F15 *UserControls* and F16 *data binding and Document view*. A UserControl's exposed properties and events are designer declarations, so § 4.2 applies to a form that places one. F16's `Table` is `Table of R` for a record `R`, so `bindItems(people, "name")` can check and complete the field name.
+- **Signals.** `sdk/std/signal.wren` is annotated in T6: `class Signal(of T) { construct new(initial as T) … value as T … }`. `Signal.new(0)` is `Signal(of Num)`. The generator's VM rules carry it through: `each(items as Signal(of List(of T)), render as Fn(T) as Widget)` types the block's `item`.
+- **F15/F16.** The brief mentions Records and Components; the plans call F15 *UserControls* and F16 *data binding and Document view*. A UserControl's exposed properties and events are designer declarations, so § 4.2 applies to a form that places one. F16's `Table` is `Table(of R)` for a record `R`, so `bindItems(people, "name")` can check and complete the field name.
 
 ### 4.5 While paused
 
@@ -456,7 +494,7 @@ No level blocks a Run. The compiler decides what runs; the checker advises.
 - The fork's compiler, given `WrenConfiguration.checkAnnotations`, emits at method entry an `is` test per annotated parameter whose type is a class or a union of classes, and at an annotated `return`. Generics are checked shallowly. Records, literals and `Fn` signatures are not checked.
 - A failure aborts the fiber with `TypeError: expected Contact for 'c', got Num`.
 - Fork cost: ~150 more lines and a second compile mode to test; interpreter untouched.
-- Whether it is worth having at all is open question 4.
+- Whether it is worth having at all is open question 5.
 
 ## 6. IDE integration
 
@@ -474,7 +512,7 @@ No level blocks a Run. The compiler decides what runs; the checker advises.
 | Inlay hints | a `var`'s certain type, as today; never drawn where an annotation says it; **double-click a type hint to write it**. |
 | Go to Definition | on a type name: the class, record or declaration. Declaration tabs show **real annotated Wren** instead of `// read(path: string) → FileEntry` comments. |
 | References, rename | type positions are occurrences; records get `record:` keys; a record's field renames its string-literal uses that resolve to it; a Wrench `handlers:` entry is an occurrence of its method. |
-| Semantic tokens | one new type, `type` (records, type parameters, `Any`, `Int`). `as`/`of`/`to`/`or`/`record` take the keyword colour in a type position. |
+| Semantic tokens | one new type, `type` (records, type parameters, `Any`, `Int`). `as`/`of`/`or`/`record` take the keyword colour in a type position. |
 | Code actions | Add annotation; New handler (writes the head and the wiring); Extract Method writes an annotated head when every value it takes is typed (`sdk/wren/members.ts` `memberHeader`); Convert map to record. |
 | Index | declared parameter, return and field types and records enter `unitSignature`, so an edit to an annotation reaches other units. |
 | Help parser | `sdk/wren/reference.ts` `parseMember`'s regex accepts `as Type` after the head (its `(\{|$)` tail rejects anything between `)` and `{` today). |
@@ -489,15 +527,15 @@ No level blocks a Run. The compiler decides what runs; the checker advises.
 | Wrench watches, Quick Watch | plain `Input` today | become `CodeEditor.commandLine()` on the scratch unit; the value's class is shown |
 | Wrench data tips, Locals | value only | `name as Class = value` |
 | Scribe | annotations and bindings | nothing beyond the service |
-| Droplets | entry points are found by name on `Main` today (`onRun`, `onOpen`, `onIdle`, `onQuit`) | `class Main is Droplet`; `Droplet` (a generated class) declares them; the override rule types them. The runtime calls the overrides. Open question 2. |
+| Droplets | entry points are found by name on `Main` today (`onRun`, `onOpen`, `onIdle`, `onQuit`) | `class Main is Droplet`; `Droplet` (a generated class) declares them; the override rule types them. The runtime calls the overrides. Open question 3. |
 | Buzz scripts (edited in Scribe) | no `Chat` class in scope | Buzz's prelude is annotated and importable (`import "buzz" for Chat`), so a script says what it uses |
-| Slide button scripts | `slideScriptProvider` | the prelude's `Slide` class gets annotations; `G` is `Map of String to Any` |
+| Slide button scripts | `slideScriptProvider` | the prelude's `Slide` class gets annotations; `G` is `Map(of String, Any)` |
 | Help examples | read-only `CodeEditor`, no service | wire `wireCodeLanguage` read-only (hover and Go to Definition) |
 | Web pages (`<?wren ?>`), Text opening `.wren` | none | out of scope |
 
 ### 6.3 Generator and Help
 
-- **One printer.** `typeLabel` (`sdk/wren/bindings/types.ts:203`) is replaced by `typing/print.ts`. `SIGNATURES.md` regenerates in the annotation syntax: `list(path as String) as List of FileEntry`, `type(value as "button" or "submit" or "reset")`, `watch(prefix as String, fn as Fn(FileChange)) as FileWatch`. The diff is large and mechanical; review it once.
+- **One printer.** `typeLabel` (`sdk/wren/bindings/types.ts:203`) is replaced by `typing/print.ts`. `SIGNATURES.md` regenerates in the annotation syntax: `list(path as String) as List(of FileEntry)`, `type(value as "button" or "submit" or "reset")`, `watch(prefix as String, fn as Fn(FileChange)) as FileWatch`. The diff is large and mechanical; review it once.
 - **Typed declaration files.** `bun run build:wren-bindings` additionally emits `docs/wren/declarations/<module path>.wren`: body-less annotated Wren with the JSDoc as comments, committed and `--check`ed. They are what a declaration tab opens and what Help links to.
 - **Round-trip gate.** A test parses every declaration file with `typing/parse.ts` and asserts the types equal the descriptor-derived ones. A `TypeIR` shape the notation cannot say fails generation.
 - **The language service still loads from descriptors**, not by parsing the declaration files at startup (no new boot cost).
@@ -528,17 +566,17 @@ Each slice is one PR against `wrench-integration`. "Fork" marks a `codebutler/wr
 
 | # | Slice | Contents | Depends |
 |---|---|---|---|
-| **T1** | **Grammar (Fork)** | `typeAnnotation()` and every call site of § 2.5; byte-identical-bytecode tests; `WREN_REF` bump, rebuild. | — |
+| **T1** | **Grammar (Fork)** | `typeAnnotation()` and every call site of § 2.5; byte-identical-bytecode tests; `WREN_REF` bump, rebuild. | question 1 |
 | **T2** | **pc reads the grammar** | outline, scopes, `reference.ts` regex, formatter golden tests, stream parser words (no tokenizer or formatter rule changes). Annotated text parses, formats, outlines and compiles; no types consumed yet. Corpus gates green. | T1 |
 | **T3** | **Wrench wiring and annotated handlers** | parameter annotations naming a class are types (the smallest service change: `LangParam.type` from the outline); explicit `handlers:` for every control, form and menu event; run-time dispatch without the name fallback; stubs `name(e as Sample)`; Events panel; `missing-handler`, `handler-mismatch`; name-typing and `unreachable-handler` deleted; all 15 samples and Help's Wrench examples rewritten. **Form handlers complete `e.` here.** | T2 |
 | T4 | Type model | `sdk/wren/typing/`; total descriptor mapping; generator carries `literals`, `nullable`, `t.fn` returns, samples' `of Source`; unions, records, literals, nested generics; record keys and enum literals complete in calls into bindings. | — (parallel with T1–T3) |
 | T5 | Annotations everywhere | returns, locals, fields, block and loop variables, the override rule; one query (non-strict paths deleted); hover, completion, signature help, hints, references and rename in type positions; `unknown-type`, `not-imported`; Add annotation; `unitSignature`; samples annotated where a deleted inference path typed them. | T3, T4 |
-| T6 | Library sources | `core.wren` replaces `CORE_RETURNS`/`ELEMENT_BLOCKS`; `signal.wren`, `json.wren`, `folder-action.wren`, Buzz and Slide preludes annotated; `Signal of T` end to end; generated VM rules (`bind`, `each`) typed. | T5 |
+| T6 | Library sources | `core.wren` replaces `CORE_RETURNS`/`ELEMENT_BLOCKS`; `signal.wren`, `json.wren`, `folder-action.wren`, Buzz and Slide preludes annotated; `Signal(of T)` end to end; generated VM rules (`bind`, `each`) typed. | T5 |
 | T7 | One notation | printer switches to the annotation syntax; `SIGNATURES.md` regenerated; declaration files and round-trip gate; declaration tabs show real Wren; Help API Reference; `@wren-type` syntax. | T5 |
 | T8 | Checking | `type-mismatch`, `not-callable`, narrowing, `possibly-null`, `untyped`; strictness levels; quick fixes. | T5 |
 | T9 | Records | `record` declarations, `unknown-key`, `missing-key`, Convert map to record; Wrench `prefs:` schema if approved. | T5 |
 | T10 | Surfaces | Immediate/watches/data tips with frame classes; watches become code editors; `Droplet` base class; Buzz prelude importable; Help examples wired read-only. | T5 |
-| T11 | Run-time checks (Fork) | § 5.4. | T5, question 4 |
+| T11 | Run-time checks (Fork) | § 5.4. | T5, question 5 |
 | T12 | Docs | `docs/wren/` language page on annotations with runnable examples; Wrench help. | T8 |
 
 T4 can run in parallel with T1–T3. T3 is the first slice a user sees.
@@ -550,7 +588,8 @@ T4 can run in parallel with T1–T3. T3 is the first slice a user sees.
 | Completions that work today stop when the inference behind them is deleted | T5 annotates the shipped corpus in the same PR; `diagnostics.test.ts` and `language-provider.test.ts` pin the cells; the `untyped` fix is one action |
 | Removing the name fallback breaks every existing `.wrench` project | accepted (no back-compat in Wrench); samples are rewritten in T3; `samples.test.ts` round-trips the new format |
 | `as` in an import and `as` in a declaration are confused | they cannot co-occur: one is inside `import … for`, the other follows a declared name. The fork's tests include an aliased import beside annotated declarations |
-| Contextual `of`/`to`/`or` collide with a program's identifiers | they are words only inside a type, which only follows an annotating `as`; corpus grep before T1 |
+| Contextual `of`/`or` collide with a program's identifiers | they are words only inside a type or a declaration's `(of …)`; corpus grep before T1 |
+| User generics grow the checker (bounds, substitution, method parameters) | the model has `param` and `args` from T4; T5 implements substitution once, for core, bindings and user classes alike; tests over `Stack`, `Registry` and `Page` above |
 | Annotated heads get long | one type per line is never required, but a long parameter list may break after a comma as any Wren call does |
 | Annotated Wren no longer runs on stock Wren | true, and accepted: the fork is the language here. Deleting annotations gives back stock Wren mechanically |
 | `SIGNATURES.md` churn | T7 is one mechanical regeneration, reviewed once |
@@ -595,24 +634,24 @@ record Contact { name as String, phone as String or Null, email as String }
 record Item { label as String, cents as Int }
 
 class BillSplitter is Form {
-  _items as List of Item
+  _items as List(of Item)
 
   settingsChanged(e as WidgetEvent) {       // eight events of eight controls accept it
     tipCustomValue.enabled = tipCustom.checked
     show_()
   }
 
-  nameKey(e as KeySample of Input) {
+  nameKey(e as KeySample(of Input)) {
     if (e.key == "Enter") e.preventDefault()
   }
 
-  addContact(e as PressSample of Button) {
+  addContact(e as PressSample(of Button)) {
     var contact as Contact or Null = Forms.Card.showDialog({"contact": blank_(), "title": "New Contact"})
     if (contact == null) return
     Contacts.add(contact)                 // Contact: narrowed
   }
 
-  total_(items as List of Item, rate as Num) as Num {
+  total_(items as List(of Item), rate as Num) as Num {
     var sum = 0
     for (item in items) sum = sum + item["cents"]      // item as Item; "cents" completes
     return sum * (1 + rate / 100)
@@ -649,8 +688,8 @@ Window.new().title("Names").child(Row.new().child(field).child(add)).child(list)
 After T6, with **one** annotation (an empty list says nothing about its items):
 
 ```wren
-var names as Signal of List of String = Signal.new([])
-var count = Signal.computed { names.value.count }      // Computed of Num: the block's declared result
+var names as Signal(of List(of String)) = Signal.new([])
+var count = Signal.computed { names.value.count }      // Computed(of Num): the block's declared result
 
 list.each(names) {|name| Label.new(name) }             // name as String, from each's declared Fn(T)
 add.onClick {|e|                                       // e as PressSample, from onClick's declared Fn
@@ -680,25 +719,27 @@ After:
 record Contact { name as String, phone as String or Null, email as String }
 
 var text = Files.read("/Home/Documents/contacts.json").body     // FileEntry.body as String or Null
-var contacts as List of Contact = JSON.parse(text)                // Any → the claim
+var contacts as List(of Contact) = JSON.parse(text)                // Any → the claim
 for (c in contacts) System.print(c["nmae"])                     // unknown-key: did you mean "name"
 System.print(contacts[0]["phone"].count)                        // possibly-null (info)
 ```
 
 ## 9. Open questions for Eric
 
-1. **Nullable.** `Contact or Null` everywhere (recommended: no special case), or a word such as `maybe Contact` for the commonest union?
-2. **Droplets and other entry points found by name.** `Main.onRun`, `onOpen`, `onIdle`, `onQuit` are the same kind of convention as `button1_Click`. Recommended: `class Main is Droplet` with the override rule (§ 3.9). Does the ruling extend to them, and to Slide's message handlers when they arrive?
-3. **Prefs schema in the project file** (§ 4.4): worth a `.wrench` version bump, or is one annotation at the read enough?
-4. **Run-time checks** (§ 5.4): wanted at all?
-5. **`record`**: erased description of a Map (this design), or a real class with getters so `c.name` works? The second is a bigger language change and meets F16's `Table`.
-6. **Default handler names.** With names meaningless, what should Wrench suggest: `addButtonClick`, `addButton_Click` (familiar, but looks like the old convention), or ask for a verb (`addContact`)?
-7. **How much inference to delete at once.** § 3.8 removes five paths that type things today. T5 does it in one PR with the samples annotated alongside. The alternative is one path per PR.
+1. **Type arguments as `Map(of String, Contact)`** (recommended, § 2.4), or another spelling? T1 waits on it.
+2. **Nullable.** `Contact or Null` everywhere (recommended: no special case), or a word such as `maybe Contact` for the commonest union?
+3. **Droplets and other entry points found by name.** `Main.onRun`, `onOpen`, `onIdle`, `onQuit` are the same kind of convention as `button1_Click`. Recommended: `class Main is Droplet` with the override rule (§ 3.9). Does the ruling extend to them, and to Slide's message handlers when they arrive?
+4. **Prefs schema in the project file** (§ 4.4): worth a `.wrench` version bump, or is one annotation at the read enough?
+5. **Run-time checks** (§ 5.4): wanted at all?
+6. **`record`**: erased description of a Map (this design), or a real class with getters so `c.name` works? The second is a bigger language change and meets F16's `Table`.
+7. **Default handler names.** With names meaningless, what should Wrench suggest: `addButtonClick`, `addButton_Click` (familiar, but looks like the old convention), or ask for a verb (`addContact`)?
+8. **How much inference to delete at once.** § 3.8 removes five paths that type things today. T5 does it in one PR with the samples annotated alongside. The alternative is one path per PR.
 
 ## 10. Decisions (Eric, 2026-09-29)
 
 1. **No guessing.** Certain inference only (§ 3.8). Caller inference, types observed in runs, a list's element from its first item, and any "guessed" tier are out. A value with no declared or certain type is untyped until annotated.
 2. **No magic naming.** Handlers are wired explicitly by the designer in the project file; a method's name carries no meaning to the runtime or the editor. Wrench generates each handler's stub with its parameter's type written out.
-3. **Words, not symbols, and not a mix.** Wren already uses words such as `is` where other languages use symbols. The notation is `as`, `of`, `to`, `or`.
+3. **Words, not symbols, and not a mix.** Wren already uses words such as `is` where other languages use symbols. The notation is `as`, `of`, `or`.
 4. **The marker is `as`.** Better than `is`, and familiar from Visual Basic.
 5. **No new runtime features now.** No `handles` clause in the language; wiring stays in the project file.
+6. **User-defined generics from the start.** Classes, records and methods may declare type parameters in the first grammar slice.

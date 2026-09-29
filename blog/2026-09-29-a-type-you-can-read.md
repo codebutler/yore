@@ -68,7 +68,7 @@ only what cannot be wrong.
 The design got shorter.
 
 ```wren
-addContact(e as PressSample of Button) {
+addContact(e as PressSample(of Button)) {
   …
 }
 ```
@@ -108,16 +108,19 @@ the grounds that Wren uses words for declarations and symbols inside
 expressions. That is false. `x is Num` is an expression. Wren says `is`,
 `in`, `for` and `as` exactly where other languages reach for punctuation.
 
-So the notation is four words: `as`, `of`, `to`, `or`. I proposed `is` for the
+So the notation is three words: `as`, `of`, `or`. I proposed `is` for the
 marker; `as` was chosen, since it has one other use in Wren (renaming an
 import) where `is` already has two, and it is what Visual Basic writes.
 
 ```wren
 find(name as String) as Contact or Null { … }
-var byName as Map of String to Contact = {}
+var byName as Map(of String, Contact) = {}
 ```
 
-Nullable needs no sign, because `Null` is already a class. Then I ran the
+Nullable needs no sign, because `Null` is already a class. Type arguments
+went through the same correction: bare `Map of String to Contact` needed
+precedence rules and could not spell a third parameter, so they are a
+parenthesized list, as Visual Basic writes them. Then I ran the
 probe again, as I should have the first time. The formatter leaves every line
 unchanged. Words were the cheapest option all along, and the first probe had
 been saying so.

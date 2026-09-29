@@ -20,11 +20,13 @@
 // the next — that's how a caller runs a page's blocks one at a time while
 // they share scope.
 //
-// There are NO per-method C bindings. Every host call funnels through two
+// There are NO per-method C bindings. Every host call funnels through three
 // generic foreign methods: `__Host.call(name, arg)` (UTF-8 strings both ways)
 // and `__Host.callBin(name, bytes)` (raw byte buffers both ways — Wren
-// Strings are length-counted so they carry arbitrary binary); the C side
-// just forwards (vmId, name, arg) to JS and returns what JS hands back. Output
+// Strings are length-counted so they carry arbitrary binary), both answered
+// by the page and able to suspend the fiber, and `LocalHost_.local(id, …)`
+// (typed argument slots, answered synchronously in the VM's own thread); the
+// C side just forwards (vmId, name, arg) to JS and returns what JS hands back. Output
 // and errors are forwarded the same way. The VM's integer id is stashed in
 // its userData and passed on every callback so JS routes to the right VM's
 // host (globalThis.__wrenHosts in js/wren/index.js). The nice-looking host
@@ -126,13 +128,159 @@ static void fn_call_bin(WrenVM* vm) {
   free(outBuf);
 }
 
+// ── Worker-placed calls: LocalHost_.local(id, a, …) -> value ──────────────
+// A module whose generated host adapter runs in the VM's own thread (a Wren
+// program's drawing Painter, sdk/gui/drawing.ts) is answered synchronously
+// here: no asyncify suspend, no JSON, no name string. Each argument slot is
+// read by type into flat arrays JS decodes in one EM_JS call; the first is
+// the member's numeric id (the generator assigns the table both sides use).
+// A failure comes back as an error string and aborts the calling fiber.
+#define LOCAL_MAX_ARGS 16  // Wren's own limit on a method's parameters
+static uint8_t g_localTags[LOCAL_MAX_ARGS];
+static double g_localNums[LOCAL_MAX_ARGS];
+static const char* g_localStrs[LOCAL_MAX_ARGS];
+static int g_localLens[LOCAL_MAX_ARGS];
+
+// Tags in: 0 number, 1 string, 2 bool, 3 null, 4 anything else.
+// Returns the result's tag (0 number, 1 string, 2 bool, 3 null, 5 error);
+// a number or bool lands in *num, a string/error in *str/*len (malloc'd).
+EM_JS(int, host_call_local, (int id, int argc, const uint8_t* tags, const double* nums,
+                             const char** strs, const int* lens, double* num, char** str,
+                             int* len), {
+  const args = new Array(argc);
+  for (let i = 0; i < argc; i++) {
+    const tag = HEAPU8[tags + i];
+    if (tag === 0) args[i] = HEAPF64[(nums >> 3) + i];
+    else if (tag === 1) args[i] = UTF8ToString(HEAPU32[(strs >> 2) + i], HEAP32[(lens >> 2) + i]);
+    else if (tag === 2) args[i] = HEAPF64[(nums >> 3) + i] !== 0;
+    else if (tag === 3) args[i] = null;
+    else args[i] = undefined;
+  }
+  let result;
+  let tag;
+  try {
+    result = globalThis.__wrenHosts.callLocal(id, args);
+    tag = typeof result === "number" ? 0 : typeof result === "string" ? 1
+      : typeof result === "boolean" ? 2 : 3;
+  } catch (error) {
+    result = error instanceof Error ? error.message : String(error);
+    tag = 5;
+  }
+  if (tag === 0) HEAPF64[num >> 3] = result;
+  else if (tag === 2) HEAPF64[num >> 3] = result ? 1 : 0;
+  else if (tag === 1 || tag === 5) {
+    const bytes = lengthBytesUTF8(result);
+    const buf = _malloc(bytes + 1);
+    stringToUTF8(result, buf, bytes + 1);
+    HEAPU32[str >> 2] = buf;
+    HEAP32[len >> 2] = bytes;
+  }
+  return tag;
+});
+
+static void fn_local(WrenVM* vm) {
+  int id = (int)(intptr_t)wrenGetUserData(vm);
+  int argc = wrenGetSlotCount(vm) - 1;
+  if (argc > LOCAL_MAX_ARGS) argc = LOCAL_MAX_ARGS;
+  for (int i = 0; i < argc; i++) {
+    int slot = i + 1;
+    switch (wrenGetSlotType(vm, slot)) {
+      case WREN_TYPE_NUM:
+        g_localTags[i] = 0;
+        g_localNums[i] = wrenGetSlotDouble(vm, slot);
+        break;
+      case WREN_TYPE_STRING:
+        g_localTags[i] = 1;
+        g_localStrs[i] = wrenGetSlotBytes(vm, slot, &g_localLens[i]);
+        break;
+      case WREN_TYPE_BOOL:
+        g_localTags[i] = 2;
+        g_localNums[i] = wrenGetSlotBool(vm, slot) ? 1 : 0;
+        break;
+      case WREN_TYPE_NULL:
+        g_localTags[i] = 3;
+        break;
+      default:
+        g_localTags[i] = 4;
+        break;
+    }
+  }
+  double num = 0;
+  char* str = NULL;
+  int len = 0;
+  int tag = host_call_local(id, argc, g_localTags, g_localNums, g_localStrs, g_localLens, &num,
+                            &str, &len);
+  switch (tag) {
+    case 0: wrenSetSlotDouble(vm, 0, num); break;
+    case 1: wrenSetSlotBytes(vm, 0, str ? str : "", (size_t)len); break;
+    case 2: wrenSetSlotBool(vm, 0, num != 0); break;
+    case 5:
+      wrenSetSlotBytes(vm, 0, str ? str : "", (size_t)len);
+      wrenAbortFiber(vm, 0);
+      break;
+    default: wrenSetSlotNull(vm, 0); break;
+  }
+  free(str);
+}
+
+// "local(_)" … "local(_,…16…)": every arity binds the one function.
+static bool isLocalSignature(const char* signature) {
+  if (strncmp(signature, "local(_", 7) != 0) return false;
+  int count = 1;
+  const char* p = signature + 7;
+  while (*p == ',' && p[1] == '_') {
+    count++;
+    p += 2;
+  }
+  return p[0] == ')' && p[1] == '\0' && count <= LOCAL_MAX_ARGS;
+}
+
+// ── LocalRef_: a worker-placed object's lifetime follows the Wren object ──
+// `LocalRef_.new(id)` holds the id of an object the VM's own thread made (a
+// Path being built). When the Wren object that holds it is collected, the
+// finalizer tells that thread to drop the object: scripts never free
+// anything, and nothing leaks while the VM lives. A finalizer cannot touch
+// the VM, so it carries the VM id itself.
+typedef struct {
+  int vm;
+  double id;
+} LocalRef;
+
+EM_JS(void, host_local_release, (int vm, double id), {
+  globalThis.__wrenHosts.releaseLocal(vm, id);
+});
+
+static void localRefAllocate(WrenVM* vm) {
+  LocalRef* ref = (LocalRef*)wrenSetSlotNewForeign(vm, 0, 0, sizeof(LocalRef));
+  ref->vm = (int)(intptr_t)wrenGetUserData(vm);
+  ref->id = wrenGetSlotType(vm, 1) == WREN_TYPE_NUM ? wrenGetSlotDouble(vm, 1) : -1;
+}
+
+static void localRefFinalize(void* data) {
+  LocalRef* ref = (LocalRef*)data;
+  if (ref->id >= 0) host_local_release(ref->vm, ref->id);
+}
+
+static WrenForeignClassMethods bindForeignClass(WrenVM* vm, const char* module,
+                                                const char* className) {
+  (void)vm;
+  (void)module;
+  WrenForeignClassMethods methods = {NULL, NULL};
+  if (strcmp(className, "LocalRef_") == 0) {
+    methods.allocate = localRefAllocate;
+    methods.finalize = localRefFinalize;
+  }
+  return methods;
+}
+
 static WrenForeignMethodFn bindMethod(WrenVM* vm, const char* module,
     const char* className, bool isStatic, const char* signature) {
   (void)vm;
   (void)module;
-  (void)className;
   if (isStatic && strcmp(signature, "call(_,_)") == 0) return fn_call;
   if (isStatic && strcmp(signature, "callBin(_,_)") == 0) return fn_call_bin;
+  if (isStatic && strcmp(className, "LocalHost_") == 0 && isLocalSignature(signature))
+    return fn_local;
   return NULL;
 }
 
@@ -174,6 +322,7 @@ int wren_vm_new(void) {
       config.writeFn = writeFn;
       config.errorFn = errorFn;
       config.bindForeignMethodFn = bindMethod;
+      config.bindForeignClassFn = bindForeignClass;
       config.loadModuleFn = loadModuleFn;
       WrenVM* vm = wrenNewVM(&config);
       wrenSetUserData(vm, (void*)(intptr_t)id);

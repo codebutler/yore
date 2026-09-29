@@ -21,6 +21,7 @@
  * ```
  *
  * @wren-service
+ * @wren-thread vm
  */
 
 import { FONT_FAMILIES } from "./font/families.ts";

@@ -30,6 +30,7 @@ describe("designer metadata", () => {
     expect(DESIGNER_CONTROLS.map((c) => c.widget)).toEqual([
       "Box",
       "Button",
+      "Canvas",
       "Checkbox",
       "Column",
       "ComboBox",

@@ -4,6 +4,7 @@
 import type { DesignerControl } from "../../bindings/designer.ts";
 import { BoxDesign } from "./Box.ts";
 import { ButtonDesign } from "./Button.ts";
+import { CanvasDesign } from "./Canvas.ts";
 import { CheckboxDesign } from "./Checkbox.ts";
 import { ColumnDesign } from "./Column.ts";
 import { ComboBoxDesign } from "./ComboBox.ts";
@@ -35,6 +36,7 @@ import { TextAreaDesign } from "./TextArea.ts";
 export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   BoxDesign,
   ButtonDesign,
+  CanvasDesign,
   CheckboxDesign,
   ColumnDesign,
   ComboBoxDesign,

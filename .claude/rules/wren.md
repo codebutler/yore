@@ -703,6 +703,7 @@ sees. An error with a string `.code` reads `CODE: message`.
 | Tag | On | Meaning |
 |---|---|---|
 | `@wren-service [Name]` | module | The opt-in; `Name` only overrides the basename rule. |
+| `@wren-thread vm` | module | Answered in the VM's own thread (the program's worker) through the synchronous `LocalHost_.local`, not by the page: for pure or thread-owned APIs a program calls many times a frame (`gui/drawing`, `std/color`, `std/font`). No caller context, no events. See `docs/wren-workers.md` § VM-thread modules. |
 | `@wren-hidden [param \| reason…]` | class, member, field | Approved exceptions only (see "One public API" above); one word hides that optional parameter. |
 | `@wren-name [param] Name` | class, member, field | The Wren spelling (`publicIdentity` → `me`, `LocalDate` → `Date`). |
 | `@wren-value` / `@wren-handle` | class | Force how instances cross. |

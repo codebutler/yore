@@ -31,6 +31,11 @@ export interface Tags {
   /** `@wren-service [Name]` (module): the module is generated; its exported
    *  functions are the static members of the class `Name`. */
   readonly service?: { readonly name: string | null };
+  /** `@wren-thread vm` (module): the module's host side runs in the VM's
+   *  own thread (the program's worker), answered synchronously through
+   *  `LocalHost_.local` — for pure or thread-owned APIs a program calls
+   *  many times a frame (drawing). */
+  readonly thread?: "vm";
   readonly hidden: boolean;
   /** Optional parameters dropped from the Wren signature. */
   readonly hiddenParams: ReadonlySet<string>;
@@ -76,6 +81,7 @@ interface TagSpec {
  *  consumer, like adding a widget. */
 export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-service": { sites: ["module"], arg: "optional-word" },
+  "wren-thread": { sites: ["module"], arg: "word" },
   "wren-hidden": { sites: ["class", "member", "field"], arg: "optional-word" },
   "wren-name": { sites: ["class", "member", "field"], arg: "text" },
   "wren-instance": { sites: ["member"], arg: "none" },
@@ -148,6 +154,12 @@ export function readTags(
           fail(`takes at most a class name, got "${text}".`);
         else t.service = { name: words[0] ?? null };
         break;
+      case "wren-thread": {
+        const w = word();
+        if (w === "vm") t.thread = "vm";
+        else if (w) fail(`takes "vm" (the VM's own thread), got "${w}".`);
+        break;
+      }
       case "wren-hidden":
         // One name on a function: that optional parameter. Anything else is
         // the reason, for the reader.

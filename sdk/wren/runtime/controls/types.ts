@@ -7,6 +7,7 @@
 // the widget's generated class. `build` is the one generic build
 // (widget-control.ts).
 
+import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { KeyStrokeSample, Widget } from "../../../gui/toolkit.ts";
 import type { DesignerControl } from "../../bindings/designer.ts";
 import { lineage, type ClassDesc, type EventDesc } from "../../bindings/define.ts";
@@ -71,7 +72,11 @@ export interface AnyControlInstance {
   get(prop: string): PropValue;
   /** Hear one of the widget's own events (Click, Change, Input…) with the
    *  host args its hook fired with (`{ e: sample }`). */
-  on(event: string, fire: (args: Record<string, unknown>) => void): void;
+  on(
+    event: string,
+    fire: (args: Record<string, unknown>) => void,
+    caller?: { readonly drawing?: DrawingThread | null },
+  ): void;
   /** Give the control the keyboard focus (`focus()`, access keys). */
   focus(): void;
   /** The widget that takes the focus (a Label's `labelFor` points at it). */

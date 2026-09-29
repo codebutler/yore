@@ -787,11 +787,14 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     dividerHoverColor: accent(0.4),
   }).bindShowB(dictOpen, { persist: true });
 
-  const outlineToggle = new StatusToggle(outlineOpen, {
+  const outlineToggle = new StatusToggle({
     icon: "sidebar",
     tipOn: "Hide the Outline",
     tipOff: "Show the Outline",
-  }).mR(6);
+  })
+    .bindPressed(outlineOpen)
+    .onToggle((on) => outlineOpen.set(on))
+    .mR(6);
   const statusBar = new StatusBar()
     .child(outlineToggle)
     .child(new Span().bindText(vmLabel).bindForeground(computed(() => statusColor(vmState.get()))))

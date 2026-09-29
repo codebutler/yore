@@ -8,9 +8,25 @@ import { Label } from "./label.ts";
 import { Span } from "./span.ts";
 import { accentColor, foregroundColor, transparentColor, windowColor } from "./widget.ts";
 
+/**
+ * A titled, bordered box that groups related content. `section(icon,
+ * title)` makes it a settings page's framed section.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Panel, Label
+ * var network = Panel.new().section("globe", "Network").child(Label.new("Online"))
+ * ```
+ *
+ * @wren-control icon=card size=200x120 min=40x30 event=Click
+ * @wren-category Layout
+ * @wren-container
+ */
 export class Panel extends Box {
+  /** The title label, when the panel was made with a title. */
   readonly titleWidget?: Label;
 
+  /** Makes a panel, with a small caption title if one is given. */
   constructor(title?: string) {
     super();
     this.flexCol().gap(6).border(accentColor(0.3)).bg(accentColor(0.04)).padX(10).padY(8);
@@ -24,6 +40,7 @@ export class Panel extends Box {
     }
   }
 
+  /** Drops the border, tint and padding: the panel only groups. */
   borderless(): this {
     return this.borderNone().bg(transparentColor()).padX(0).padY(0);
   }

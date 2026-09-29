@@ -8,12 +8,24 @@ import { implement, stub } from "../bindings/define.ts";
 import { Mail } from "../generated/system/mail/Mail.ts";
 import { MailWatch } from "../generated/system/mail/MailWatch.ts";
 import { bindings as mailBindings } from "../generated/system/mail/host.ts";
-import type { MailEnvelope, MailItem } from "../../system/mail.ts";
+import type { MailChange, MailEnvelope, MailItem } from "../../system/mail.ts";
 
 type Fields = { -readonly [K in keyof MailEnvelope]?: MailEnvelope[K] };
-type ChangeFire = (args: {
-  change: { kind: string; item: MailItem | null; msgId: string | null };
-}) => void;
+type ChangeFire = (change: MailChange) => void;
+/** A draft as a script passes it: any field may be null. */
+type ScriptDraft = {
+  readonly [K in "to" | "toName" | "subject" | "body" | "msgId" | "kind"]?: string | null;
+};
+
+/** The fields a script's draft sets (its nulls are unset). */
+function draftFields(d: ScriptDraft): Fields {
+  const out: Fields = {};
+  for (const k of ["to", "toName", "subject", "body", "msgId", "kind"] as const) {
+    const v = d[k];
+    if (v != null) out[k] = v;
+  }
+  return out;
+}
 
 /** One mailbox, for the user `me` (a 64-hex public key). */
 export interface TestMailbox {
@@ -58,8 +70,12 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
     }
     return null;
   };
-  const tell = (kind: string, item: MailItem | null = null, msgId: string | null = null) => {
-    for (const fire of watches) fire({ change: { kind, item, msgId } });
+  const tell = (
+    kind: MailChange["kind"],
+    item: MailItem | null = null,
+    msgId: string | null = null,
+  ) => {
+    for (const fire of watches) fire({ kind, item, msgId });
   };
   const receive = (fields: Fields): MailItem => {
     const m = letter(fields);
@@ -89,17 +105,17 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
       const hit = id ? find(id) : null;
       if (hit) {
         const m = hit.items[hit.at]!;
-        hit.items[hit.at] = { ...m, envelope: { ...m.envelope, ...draft } };
+        hit.items[hit.at] = { ...m, envelope: { ...m.envelope, ...draftFields(draft) } };
         return m.id;
       }
-      const m = letter({ from: me.pubkey, fromName: me.screenName, ...draft });
+      const m = letter({ from: me.pubkey, fromName: me.screenName, ...draftFields(draft) });
       folders.get("Drafts")!.unshift(m);
       return m.id;
     },
     send: ({ letter: l, options }) => {
       const draft = options?.draftId ? find(options.draftId) : null;
       if (draft) draft.items.splice(draft.at, 1);
-      const m = letter({ from: me.pubkey, fromName: me.screenName, ...l });
+      const m = letter({ from: me.pubkey, fromName: me.screenName, ...draftFields(l) });
       folders.get("Sent")!.unshift(m);
       tell("outbox");
       // To this mailbox's own address: it arrives here, as the loopback does.
@@ -115,13 +131,14 @@ export function createTestMailbox(me: { pubkey: string; screenName: string }): T
     addPeer: () => {},
     watch: ({ fn }) => {
       let active = true;
-      watches.add(fn);
+      const fire: ChangeFire = (change) => fn({ change });
+      watches.add(fire);
       return implement(MailWatch, {
         props: { active: { get: () => active } },
         methods: {
           cancel: () => {
             active = false;
-            watches.delete(fn);
+            watches.delete(fire);
           },
         },
       });

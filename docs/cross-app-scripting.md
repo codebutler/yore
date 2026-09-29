@@ -263,9 +263,8 @@ Apps.tell(id, verb, args, opts)  // opts: {"timeout": ms, "window": idOrTitle}
 // Sugared per-app classes — synthesised at VM boot from each declared
 // dictionary (see §7). Verbs become static methods on a class named after
 // the app's label, PascalCased, and imported from "apps":
-import "apps" for Calc, Mail
-Mail.compose({"to": "alice"})       // ≡ Apps.tell("mail", "compose", {...})
-Finder.showDesktop()                // ≡ Apps.tell("finder", "showDesktop")
+import "apps" for Calc, Filer
+Filer.showDesktop()                 // ≡ Apps.tell("filer", "showDesktop")
 Calc.evaluate("2+2")                // ≡ Apps.tell("calc", "evaluate", "2+2")
 ```
 
@@ -832,9 +831,9 @@ static callJSON(name, arg) {
 
 ```wren
 import "system/dialog" for Dialog
-import "apps" for Mail
+import "system/mail" for Mail
 
-var f = Fiber.new { Mail.send({"draftId": "xxx"}) }
+var f = Fiber.new { Mail.send({"to": "not-an-address"}) }
 var err = f.try
 if (err != null) {
   Dialog.alert("Send failed: %(err)")
@@ -913,13 +912,16 @@ Finder.showDesktop()
 (Requires Filer's manifest to declare a `showDesktop` verb; implementation
 in Filer minimises every yore-window via the existing helper.)
 
-### Compose a mail and open it
+### Draft a mail
+
+Mail is a system service, not an app verb (`import "system/mail" for Mail`;
+a mail address is a public key):
 
 ```wren
-import "apps" for Mail
+import "system/mail" for Mail
 
-var draftId = Mail.compose({
-  "to": "alice@example.com",
+var draftId = Mail.saveDraft({
+  "to": "ab" * 32,
   "subject": "lunch?",
   "body": "12:30 at the usual place?"
 })
@@ -939,19 +941,18 @@ for (w in Filer.windows()) {
 ### Mail rule — auto-reply to alice
 
 ```wren
-import "system/scripting/bus" for Bus
-import "apps" for Mail
+import "system/mail" for Mail
 
-Bus.on("mail.received", Fn.new {|msg|
-  if (msg["from"] == "alice@example.com") {
-    var draft = Mail.compose({
-      "to": msg["from"],
-      "subject": "Re: %(msg["subject"])",
+var alice = "ab" * 32
+Mail.watch {|c|
+  if (c.kind == "received" && c.item.envelope.from == alice) {
+    Mail.send({
+      "to": alice,
+      "subject": Mail.replySubject(c.item.envelope.subject),
       "body": "Got it!"
     })
-    Mail.send({"draftId": draft})
   }
-})
+}
 System.print("Auto-reply armed.")
 ```
 

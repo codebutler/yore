@@ -806,8 +806,8 @@ lowerCamel with no trailing `_` or reserved word (an internal member's name
 ends in `_`; a VM method may be an operator), every member described in one
 line, a VM member has a body (a settable VM prop a setter), a class
 constructor has a body, design options match the enum, constants UPPER_SNAKE
-or lowerCamel, optionals trail, at most one `t.bytes` per member and
-never nested, enums of two or more, no two members with one Wren signature.
+or lowerCamel, optionals trail, at most one whole `t.bytes` parameter per
+member, enums of two or more, no two members with one Wren signature.
 
 **`sdk/wren/bindings/impl.typecheck.ts` is a gate, not dead code.** Nothing
 imports it; it exists so the strict typecheck compiles its `@ts-expect-error`
@@ -819,8 +819,12 @@ produces none, the pins have stopped working.
 `Ensure` (same messages as the hand-written stdlib; a setter's names its
 prop); the wire arg is a Map by
 param name to `<module>.<Class>.<member>` (a hand-authored descriptor
-without a module: `<lowercased class>.<member>`); a `t.bytes` member rides
-`Host.callBin`; generated frames are library frames. Test doubles use
+without a module: `<lowercased class>.<member>`); a member with a whole
+`t.bytes` parameter or return rides `Host.callBin`, and bytes anywhere else
+(a value's or record's field, a block's parameter — a Room's byte message)
+cross the JSON wire as text, one character per byte, and reach the script as
+a String of those bytes like a whole bytes return (`Refs_.bytes` /
+`byteText`); generated frames are library frames. Test doubles use
 `stub(Desc, { member })` (partial) or `implement` (full) through `bindHost`,
 never a hand-written `"ns.member"` JSON handler.
 `localStorage["yore.wren.bindingsDebug"]="1"` dumps the generated source,

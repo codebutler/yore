@@ -104,6 +104,20 @@ class Refs_ {
   static ref(obj) { obj == null ? null : {"__ref": [obj.type.name, obj.id_]} }
   static value(name, m) { m == null ? null : cls(name).fromMap_(m) }
   static list(l, fn) { l == null ? null : l.map(fn).toList }
+  // Bytes inside a value or a block's args cross as text, one character per
+  // byte: back to a String of those bytes, and out again.
+  static bytes(s) {
+    if (!(s is String)) return s
+    var out = []
+    for (c in s.codePoints) out.add(String.fromByte(c))
+    return out.join()
+  }
+  static byteText(b) {
+    if (!(b is String)) return b
+    var out = []
+    for (c in b.bytes) out.add(String.fromCodePoint(c))
+    return out.join()
+  }
   // A Map literal with some fields converted (a record's handles, values).
   static record(m, fns) {
     if (!(m is Map)) return m
@@ -164,6 +178,8 @@ function classExpr(type: WrenType): string | null {
 /** Does a value of this type need converting between Wren and the wire? */
 function coded(type: WrenType): boolean {
   if (type.type === "handle" || type.type === "value" || type.type === "fn") return true;
+  // Nested bytes cross as text (a whole bytes param or return never reaches here).
+  if (type.type === "bytes") return true;
   if (type.type === "list") return coded(type.of!);
   if (type.type === "oneOf") return (type.anyOf ?? []).some(coded);
   if (type.type === "record") return Object.values(type.fields ?? {}).some(coded);
@@ -175,6 +191,8 @@ function encode(expr: string, type: WrenType): string {
   switch (type.type) {
     case "handle":
       return `Refs_.ref(${expr})`;
+    case "bytes":
+      return `Refs_.byteText(${expr})`;
     case "value":
       return `(${expr} == null ? null : ${expr}.toMap_)`;
     case "fn":
@@ -206,6 +224,8 @@ function decode(expr: string, type: WrenType): string {
   switch (type.type) {
     case "handle":
       return `Refs_.get(${expr})`;
+    case "bytes":
+      return `Refs_.bytes(${expr})`;
     case "value":
       return `Refs_.value(${wrenString(type.cls!.name)}, ${expr})`;
     case "list":

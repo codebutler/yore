@@ -150,6 +150,27 @@ export function wrenLiteral(text: string): string {
 
 const td = new TextDecoder();
 
+// Bytes inside a value or a block's args cross the JSON wire as text, one
+// character (U+0000–U+00FF) per byte; the VM turns that back into a Wren
+// String of those bytes (`Refs_.bytes`), the way a whole bytes return
+// arrives. A whole bytes param or return still rides `Host.callBin`.
+const BYTE_TEXT_CHUNK = 0x2000;
+
+/** Bytes → wire text, one character per byte. */
+export function byteText(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += BYTE_TEXT_CHUNK)
+    out += String.fromCharCode(...bytes.subarray(i, i + BYTE_TEXT_CHUNK));
+  return out;
+}
+
+/** Wire text → bytes (each character's low byte). */
+export function textBytes(text: string): Uint8Array {
+  const out = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i) & 0xff;
+  return out;
+}
+
 export function bindHost(services: readonly ServiceBinding[], ctx: BindContext = {}): HostBindings {
   const methods: Record<string, JsonMethod> = {};
   const binMethods: Record<string, BinMethod> = {};
@@ -447,7 +468,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
           }),
         );
       case "bytes":
-        return value instanceof Uint8Array ? td.decode(value) : value;
+        return value instanceof Uint8Array ? byteText(value) : value;
       default:
         return value;
     }
@@ -468,6 +489,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         return callback(value as number, ty.params ?? {}, where);
       case "list":
         return (value as unknown[]).map((v) => fromWire(v, ty.of!, where));
+      case "bytes":
+        return value instanceof Uint8Array ? value : textBytes(String(value));
       case "value":
       case "record":
         if (!ty.fields) return value;

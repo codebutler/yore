@@ -769,3 +769,113 @@ System.print(a.fired_[0])
     binding.dispose();
   });
 });
+
+// ── Bytes nested in values and blocks ────────────────────────────────────
+
+const ALL_BYTES = Uint8Array.from({ length: 256 }, (_, i) => i);
+
+const RtPacket = defineValue("RtPacket", {
+  description: "A value with a bytes field.",
+  fields: { tag: t.string, data: t.bytes },
+});
+
+const RtWire = defineService("RtWire", {
+  description: "Bytes inside records, values and blocks.",
+  methods: {
+    take: method(
+      { frame: t.record({ tag: t.string, data: t.bytes }) },
+      t.int,
+      "A record with a bytes field; answers how many bytes arrived.",
+    ),
+    packet: method({}, t.value(RtPacket), "A value with every byte value in it."),
+    listen: method({ fn: t.fn({ data: t.bytes, tag: t.string }) }, t.void, "Keeps a block."),
+    wait: method({}, t.void, "Parks until the host lets go."),
+  },
+});
+
+describe("bytes nested in values, records and blocks", () => {
+  async function wireVM() {
+    let vm: TestVM | null = null;
+    const seen: Uint8Array[] = [];
+    let kept: WrenCallback<{ data: Uint8Array; tag: string }> | null = null;
+    let release: (() => void) | null = null;
+    const binding = bindHost(
+      [
+        implement(RtWire, {
+          take: ({ frame }) => {
+            seen.push(frame.data);
+            return frame.data.length;
+          },
+          packet: () => instanceOf(RtPacket, { tag: "all", data: ALL_BYTES }),
+          listen: ({ fn }) => {
+            kept = fn;
+          },
+          wait: () => new Promise<void>((r) => (release = r)),
+        }),
+      ],
+      { interpretLibrary: (src) => vm!.interpret(src, { library: true }) },
+    );
+    vm = await createTestVM({
+      stdlib: true,
+      library: emitWren(reachable([RtWire])),
+      methods: binding.methods,
+      binMethods: binding.binMethods,
+    });
+    return {
+      vm,
+      binding,
+      seen,
+      fire: (tag: string) => kept!({ data: ALL_BYTES, tag }),
+      release: () => release?.(),
+    };
+  }
+
+  // Every byte value, as the script checks it: each byte where it belongs.
+  const CHECK = `
+var check = Fn.new {|tag, b|
+  var ok = b.bytes.count == 256
+  for (i in 0...256) if (ok && b.bytes[i] != i) ok = false
+  System.print("%(tag) %(ok)")
+}
+`;
+
+  test("a record's bytes field reaches the host byte for byte", async () => {
+    const { vm, binding, seen } = await wireVM();
+    const all = `"${[...ALL_BYTES].map((b) => `\\x${b.toString(16).padStart(2, "0")}`).join("")}"`;
+    await vm.interpret(`System.print(RtWire.take({"tag": "t", "data": ${all}}))\n`);
+    expect(vm.errors()).toEqual([]);
+    expect(vm.output()).toBe("256\n");
+    expect([...seen[0]!]).toEqual([...ALL_BYTES]);
+    vm.dispose();
+    binding.dispose();
+  });
+
+  test("a value's bytes field arrives as a String of those bytes", async () => {
+    const { vm, binding } = await wireVM();
+    await vm.interpret(`${CHECK}check.call("value", RtWire.packet().data)\n`);
+    expect(vm.errors()).toEqual([]);
+    expect(vm.output()).toBe("value true\n");
+    vm.dispose();
+    binding.dispose();
+  });
+
+  test("a block's bytes arg arrives intact, fired idle and while a call waits", async () => {
+    const { vm, binding, fire, release } = await wireVM();
+    await vm.interpret(`${CHECK}RtWire.listen {|data, tag| check.call(tag, data) }\n`);
+    // Idle: the block runs through a queued Callbacks_.fire literal.
+    fire("idle");
+    await tick();
+    // Parked: the call answers early and the block rides the resume reply.
+    const waiting = vm.interpret(`RtWire.wait()\nSystem.print("woke")\n`);
+    await tick();
+    fire("parked");
+    await tick();
+    release();
+    await waiting;
+    await tick();
+    expect(vm.errors()).toEqual([]);
+    expect(vm.output()).toBe("idle true\nparked true\nwoke\n");
+    vm.dispose();
+    binding.dispose();
+  });
+});

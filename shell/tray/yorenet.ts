@@ -4,7 +4,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // when one fails). Split out of the fabric in issue #843 — this file knows
 // about widgets and never about Trystero; sdk/system/yorenet.ts is the reverse.
 //
-// It subscribes to the fabric's bus signals (networkState, peerStatsProp,
+// It subscribes to the fabric's bus signals (networkState, peerStats,
 // TOPIC_NETWORK_PROGRESS, TOPIC_NETWORK_ACTIVITY) and drives the fabric only
 // through its public API (ensureOnline / disconnect / cancelConnect).
 //
@@ -27,9 +27,8 @@ import {
   cancelConnect,
   getState,
   getLastError,
-  getPeerStats,
   networkState,
-  peerStatsProp,
+  peerStats,
   TOPIC_NETWORK_ACTIVITY,
   TOPIC_NETWORK_PROGRESS,
   type NetworkProgress,
@@ -71,7 +70,7 @@ function updateTrayForState() {
   const state = getState();
   let label, color;
   if (state === "online") {
-    const { peerCount } = getPeerStats();
+    const { peerCount } = peerStats.get();
     color = peerCount > 0 ? TRAY_COLOR.peered : TRAY_COLOR.alone;
     label =
       peerCount === 0
@@ -201,7 +200,7 @@ export function initNetwork() {
   });
   updateTray(TRAY_ID, { color: TRAY_COLOR.offline });
   networkState.on((next: string) => onStateChange(next));
-  peerStatsProp.on(() => updateTrayForState());
+  peerStats.on(() => updateTrayForState());
   busOn<NetworkProgress>(TOPIC_NETWORK_PROGRESS, onProgress);
   busOn(TOPIC_NETWORK_ACTIVITY, () => flashTrayActivity(TRAY_ID));
 }

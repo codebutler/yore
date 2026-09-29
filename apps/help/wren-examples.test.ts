@@ -46,6 +46,7 @@ import { Sound } from "../../sdk/wren/generated/system/audio/Sound.ts";
 import { SoundStream } from "../../sdk/wren/generated/system/audio/SoundStream.ts";
 import { Synth } from "../../sdk/wren/generated/system/audio/Synth.ts";
 import { Speech } from "../../sdk/wren/generated/system/speech/Speech.ts";
+import { YoreNet } from "../../sdk/wren/generated/system/yorenet/YoreNet.ts";
 import { Voice } from "../../sdk/wren/generated/system/speech/Voice.ts";
 import {
   generateKeypair,
@@ -666,6 +667,34 @@ function fakeDesktop() {
     upload: ({ url }) => reply(url),
   });
 
+  // A YoreNet that comes online at once and has nobody else on it.
+  let netState: "offline" | "connecting" | "online" = "offline";
+  const netWatchers: ((args: { e: { value: string; previous: string | null } }) => void)[] = [];
+  const setNet = (next: typeof netState) => {
+    const previous = netState;
+    netState = next;
+    for (const fire of netWatchers) fire({ e: { value: next, previous } });
+  };
+  const stats = { peerCount: 0, roomCount: 0, txBytes: 0, rxBytes: 0, txMsgs: 0, rxMsgs: 0 };
+  const yorenet = stub(YoreNet, {
+    ...realImpl(YoreNet),
+    props: { networkState: { get: () => netState }, peerStats: { get: () => stats } },
+    onNetworkStateChange: ({ fn }) => void netWatchers.push(fn),
+    onPeerStatsChange: () => {},
+    getState: () => netState,
+    getLastError: () => null,
+    ensureOnline: () => {
+      if (netState === "online") return;
+      setNet("connecting");
+      setNet("online");
+    },
+    disconnect: () => setNet("offline"),
+    getRelayCount: () => 0,
+    getConnections: () => [],
+    getMessageLog: () => [],
+    clearMessageLog: () => {},
+  });
+
   const zipped = new Map([
     ["notes/a.txt", "first note"],
     ["notes/b.txt", "second note"],
@@ -707,6 +736,7 @@ function fakeDesktop() {
         archive,
         audio,
         speech,
+        yorenet,
         // A YoreNet with this desktop alone on it.
         createTestRoomHub().peer("me"),
       ],

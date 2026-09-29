@@ -24,11 +24,13 @@ import { bindings as m_system_files } from "./system/files/host.ts";
 import { bindings as m_system_identity } from "./system/identity/host.ts";
 import { bindings as m_system_notify } from "./system/notify/host.ts";
 import { bindings as m_system_prefs } from "./system/prefs/host.ts";
+import { bindings as m_system_presence } from "./system/presence/host.ts";
 import { bindings as m_system_program } from "./system/program/host.ts";
 import { bindings as m_system_screen } from "./system/screen/host.ts";
 import { bindings as m_system_scripting_apps } from "./system/scripting/apps/host.ts";
 import { bindings as m_system_scripting_bus } from "./system/scripting/bus/host.ts";
 import { bindings as m_system_speech } from "./system/speech/host.ts";
+import { bindings as m_system_yorenet } from "./system/yorenet/host.ts";
 
 export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_form,
@@ -51,9 +53,11 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_system_identity,
   ...m_system_notify,
   ...m_system_prefs,
+  ...m_system_presence,
   ...m_system_program,
   ...m_system_screen,
   ...m_system_scripting_apps,
   ...m_system_scripting_bus,
   ...m_system_speech,
+  ...m_system_yorenet,
 ];

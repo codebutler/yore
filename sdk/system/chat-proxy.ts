@@ -3,14 +3,9 @@
 // (app sign-on and/or proxy sessions) still needs it.
 
 import { joinLobby, signOff as netSignOff, getLobby, getLobbyActions } from "../net/chat.ts";
-import type { LobbyRoom } from "../net/chat.ts";
-import {
-  start as startPresence,
-  stop as stopPresence,
-  announceGoodbye,
-  findPeerByPubkey,
-  getRoster,
-} from "./presence.ts";
+
+import { findPeerByPubkey, getRoster } from "./presence.ts";
+import { announceGoodbye } from "./presence/internal/roster.ts";
 import { log, warn } from "../net/chat/internal/debug.ts";
 
 let refs = 0;
@@ -56,8 +51,7 @@ export async function ensureBuzzService(role: BuzzServiceRole = "proxy"): Promis
     log("service: joining lobby (role=" + role + ")");
     await joinLobby({
       ensureNetwork: true,
-      onActionsReady(room: LobbyRoom) {
-        startPresence(room);
+      onActionsReady() {
         log("service: presence started; actions ready");
       },
     });
@@ -90,9 +84,6 @@ export async function releaseBuzzService(role: BuzzServiceRole = "proxy"): Promi
   try {
     netSignOff();
   } catch {}
-  try {
-    stopPresence();
-  } catch {}
 }
 
 /** Test helper — force idle state. */
@@ -102,9 +93,6 @@ export function resetBuzzServiceForTests(): void {
   appHeld = false;
   try {
     netSignOff();
-  } catch {}
-  try {
-    stopPresence();
   } catch {}
 }
 

@@ -18,7 +18,7 @@ import {
 import { StatTile } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import {
-  peerStatsProp,
+  peerStats,
   getConnections,
   getMessageLog,
   clearMessageLog,
@@ -74,7 +74,7 @@ export function buildNetworkTab(): Box {
   const log = signal<NetLogEvent[]>(getMessageLog() as NetLogEvent[]);
   const paused = signal(false);
   const filterText = signal("");
-  const stats = signal<PeerStats>(peerStatsProp.get() as PeerStats);
+  const stats = signal<PeerStats>(peerStats.get() as PeerStats);
 
   const footer = new StatusBar().tabularNums().bindText(
     computed(() => {
@@ -105,7 +105,7 @@ export function buildNetworkTab(): Box {
     if (next.length > NET_LOG_CAP) next.shift();
     log.set(next);
   });
-  const unsubStats = peerStatsProp.on((next: PeerStats) => stats.set(next));
+  const unsubStats = peerStats.on((next: PeerStats) => stats.set(next));
   root.own(unsubMsg);
   root.own(unsubStats);
 

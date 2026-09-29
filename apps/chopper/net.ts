@@ -15,7 +15,8 @@
 // sets are dropped — by design. Callers wire listeners AFTER the match
 // has been established (same contract as apps/doom/net.js).
 
-import { ensureOnline, getTrystero } from "../../sdk/system/yorenet.ts";
+import { ensureOnline } from "../../sdk/system/yorenet.ts";
+import { getTrystero } from "../../sdk/system/yorenet/trystero.ts";
 import { installPresenceProtocol } from "../../sdk/system/presence/internal/protocol.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 

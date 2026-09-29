@@ -296,11 +296,15 @@ A piece of styled text: immutable, composed like a widget.
 
 ## Heading (class is Widget, import "gui/toolkit")
 
-A heading, level 1 (largest) to 6.
+A heading, level 1 (largest) to 6. Its level sets its size and weight from the toolkit's type scale (28, 22, 18, 16, 14 and 13 pixels, bold); `size` or `weight` set afterwards win.
 
 - `static new()` (Wren) — `new()`. Makes a heading of a level (1 to 6), with its text.
 - `static new(_)` (Wren) — `new(level: int?)`. Makes a heading of a level (1 to 6), with its text.
 - `static new(_,_)` (Wren) — `new(level: int?, text: string?)`. Makes a heading of a level (1 to 6), with its text.
+- `level` (Wren) — `level: int`. Sets the heading's level, 1 (largest) to 6, and with it the type scale's size and weight — unless `size` or `weight` has been set to something else.
+- `level=(_)` (Wren) — `level=(value: int)`. Sets the heading's level, 1 (largest) to 6, and with it the type scale's size and weight — unless `size` or `weight` has been set to something else.
+- `level(_)` → `gui/toolkit.Heading.level` — `level(value: int)`. Sets the heading's level, 1 (largest) to 6, and with it the type scale's size and weight — unless `size` or `weight` has been set to something else.
+- `getLevel()` → `gui/toolkit.Heading.getLevel` — `getLevel() → int`. The heading's level, 1 to 6.
 
 ## Fieldset (class is Widget, import "gui/toolkit")
 

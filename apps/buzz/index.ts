@@ -40,7 +40,6 @@ import {
 } from "../../sdk/system/identity.ts";
 import { identiconSvg } from "../../sdk/std/identicon.ts";
 import { ensureOnline, networkState } from "../../sdk/system/yorenet.ts";
-import { SELF } from "../../sdk/system/yorenet/trystero.ts";
 import { autogenScreenName } from "../../sdk/system/identity/internal/screen-names.ts";
 import { screensaverActive } from "../../sdk/system/screensaver.ts";
 import {
@@ -48,6 +47,7 @@ import {
   getLobbyActions,
   rejoinLobby as netRejoinLobby,
   newMsgId,
+  selfPeerId,
 } from "../../sdk/net/chat.ts";
 import type { PeerTarget } from "../../sdk/net/chat.ts";
 import { ensureBuzzService, releaseBuzzService } from "../../sdk/system/chat-proxy.ts";
@@ -712,7 +712,7 @@ export function create() {
    * Resolve the signing identity for an inbound lobby action. One Trystero
    * peer may announce multiple pubkeys (host + IRC/OSCAR guests), so we
    * try verify against every candidate for that peerId (or the full roster
-   * on SELF loopback).
+   * for a message this desktop sent itself).
    */
   async function senderFor(
     peerId: PeerTarget,
@@ -720,13 +720,13 @@ export function create() {
     sig: string,
   ): Promise<{ pubkey: string; screenName: string } | null> {
     const candidates: { pubkey: string; screenName: string }[] =
-      peerId === SELF
+      peerId === selfPeerId()
         ? getRoster().map((r) => ({ pubkey: r.pubkey, screenName: r.screenName || "?" }))
         : recordsForPeer(peerId as string).map((r) => ({
             pubkey: r.pubkey,
             screenName: r.screenName || "?",
           }));
-    if (peerId === SELF) {
+    if (peerId === selfPeerId()) {
       const me = currentIdentity();
       if (me) {
         candidates.push({
@@ -779,7 +779,7 @@ export function create() {
       const { sig, ...rest } = payload as Partial<ImEnvelope>;
       if (!sig) return;
       const inner = rest as ImPayload;
-      const rec = await senderFor(peerId as PeerTarget, inner, sig);
+      const rec = await senderFor(peerId, inner, sig);
       if (!rec) {
         warn("im: signature FAILED (no matching roster pubkey)");
         return;
@@ -818,10 +818,8 @@ export function create() {
       } else if (!(win.isActive() && !win.isMinimized())) {
         requestAttention(win);
       }
-      // net.ts's ActionRecv types peerId as plain `string`, but its own SELF
-      // loopback (network/index.js) really does hand a recv handler the SELF
-      // symbol as peerId for a self-targeted send — hence the PeerTarget cast.
-      if ((peerId as PeerTarget) !== SELF) await maybeAutoReplyAway(rec.pubkey, peerId);
+      // No away message to ourselves (an IM this desktop sent itself).
+      if (peerId !== selfPeerId()) await maybeAutoReplyAway(rec.pubkey, peerId);
     });
 
     actions.recvAck(async (payload, peerId) => {
@@ -829,7 +827,7 @@ export function create() {
       const { sig, ...rest } = payload as Partial<AckEnvelope>;
       if (!sig) return;
       const inner = rest as AckPayload;
-      const rec = await senderFor(peerId as PeerTarget, inner, sig);
+      const rec = await senderFor(peerId, inner, sig);
       if (!rec) return;
       dbg("ack recv:", shortPub(rec.pubkey), "msgId=" + inner.msgId);
       await store.ackIm(rec.pubkey, inner.msgId);
@@ -840,7 +838,7 @@ export function create() {
       const { sig, ...rest } = payload as Partial<ReadEnvelope>;
       if (!sig) return;
       const inner = rest as ReadPayload;
-      const rec = await senderFor(peerId as PeerTarget, inner, sig);
+      const rec = await senderFor(peerId, inner, sig);
       if (!rec) return;
       await store.readIm(rec.pubkey, inner.msgIds || []);
     });
@@ -849,7 +847,7 @@ export function create() {
       if (!envelope || typeof envelope !== "object") return;
       // Try each identity on this peer — invite ECDH key is per-identity.
       const candidates =
-        peerId === (SELF as unknown as string)
+        peerId === selfPeerId()
           ? getRoster()
           : recordsForPeer(peerId).length
             ? recordsForPeer(peerId)
@@ -884,7 +882,7 @@ export function create() {
       const { sig, ...rest } = payload as Partial<TypingEnvelope>;
       if (!sig) return;
       const inner = rest as TypingPayload;
-      const rec = await senderFor(peerId as PeerTarget, inner, sig);
+      const rec = await senderFor(peerId, inner, sig);
       if (!rec) return;
       store.typingPulse(rec.pubkey, rec.screenName);
     });

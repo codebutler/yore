@@ -18,8 +18,7 @@ import {
   findPeerByPubkey,
   isProxyPeerId,
 } from "../../sdk/system/presence.ts";
-import { getLobbyActions, newMsgId, type PeerTarget } from "../../sdk/net/chat.ts";
-import { SELF } from "../../sdk/system/yorenet/trystero.ts";
+import { getLobbyActions, newMsgId, selfPeerId, type PeerTarget } from "../../sdk/net/chat.ts";
 import { deliverLocalImToGuest } from "../../sdk/system/chat-proxy/internal/chat-bridge.ts";
 import { signAsMe, type Body } from "../../sdk/net/chat/internal/protocol.ts";
 import { outgoingMessageStyle, type MessageStyle } from "../../sdk/net/chat/message.ts";
@@ -413,7 +412,7 @@ export function createBuzzStore(): BuzzStore {
       if (!id) return;
       const convo = store.imConvo(pubkey);
       const isSelf = pubkey === id.pubkey;
-      const peerId = isSelf ? SELF : findPeerByPubkey(pubkey);
+      const peerId = isSelf ? selfPeerId() : findPeerByPubkey(pubkey);
       const msgId = newMsgId();
       const ts = Date.now();
       const body: Body = { text, style: outgoingMessageStyle(style) };
@@ -565,7 +564,7 @@ export function createBuzzStore(): BuzzStore {
       const convo = imConvos.get(pubkey);
       if (!convo || convo.pendingRead.size === 0) return;
       const isSelf = pubkey === id.pubkey;
-      const peerId = isSelf ? SELF : findPeerByPubkey(pubkey);
+      const peerId = isSelf ? selfPeerId() : findPeerByPubkey(pubkey);
       if (!peerId) return;
       const msgIds = [...convo.pendingRead];
       convo.pendingRead.clear();

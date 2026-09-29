@@ -21,7 +21,7 @@ export interface OverlayOptions extends SurfaceOptions {
  * import "gui/toolkit" for Overlay, Label
  * var shade = Overlay.new({"dismissOnEscape": true}).backdrop(0.2, 0.5).child(Label.new("Hello"))
  * shade.onDismiss {|e| shade.close() }
- * shade.open()
+ * // shade.open() dims the desktop and shows the label.
  * ```
  */
 export class Overlay extends Surface {

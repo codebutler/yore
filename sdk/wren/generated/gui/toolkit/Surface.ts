@@ -10,7 +10,7 @@ export const Surface = defineClass("Surface", {
   wire: "gui/toolkit.Surface",
   description:
     "A layer over the desktop, above every window — a full-screen canvas, a floating panel. `open()` puts it up; position it with `fixed()` and the edge offsets. A closed surface cannot open again.",
-  docs: '```wren\nimport "gui/toolkit" for Surface, Label\nvar banner = Surface.new().fixed().top(10).left(10).child(Label.new("Saved"))\nbanner.open()\nbanner.close()\n```',
+  docs: '```wren\nimport "gui/toolkit" for Surface, Label\nvar banner = Surface.new().child(Label.new("Saved"))\n// banner.open() puts it up over every window; banner.close() takes it down.\n```',
   extends: Widget,
   constructors: {
     new: ctor(

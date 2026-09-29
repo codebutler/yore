@@ -8,7 +8,7 @@ import { Widget } from "./widget.ts";
  * @example
  * ```wren
  * import "gui/toolkit" for CodeBlock
- * var listing = CodeBlock.new("System.print(1)").preWrap()
+ * var listing = CodeBlock.new("System.print(1)")
  * ```
  *
  * @wren-control icon=script size=240x80 min=40x20 event=Click

@@ -9,7 +9,7 @@ export const CodeBlock = defineClass("CodeBlock", {
   module: "gui/toolkit",
   wire: "gui/toolkit.CodeBlock",
   description: "A preformatted block of code or fixed-width text, in the monospace face.",
-  docs: '```wren\nimport "gui/toolkit" for CodeBlock\nvar listing = CodeBlock.new("System.print(1)").preWrap()\n```',
+  docs: '```wren\nimport "gui/toolkit" for CodeBlock\nvar listing = CodeBlock.new("System.print(1)")\n```',
   extends: Widget,
   constructors: {
     new: ctor({ text: t.optional(t.string) }, "Makes a block, with its text if one is given.", {

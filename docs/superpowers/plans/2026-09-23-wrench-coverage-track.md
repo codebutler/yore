@@ -601,8 +601,18 @@ is Wren's `Mail` (named by the basename rule, not the `Post` of the original
 text): `list`/`read`/`markRead`, `saveDraft`, `send` (signed inside,
 permission-gated per program as `mail:<program>`), `connect`, `peers`,
 `watch` → `MailWatch`; Mail and Calendar moved onto it; sample
-`note-to-self.wrench`. (3b) Buzz's chat rooms and Nostr, with Chirp on
-Nostr's public face (no ledger growth). (3c) YoreLink as a shared-values
+`note-to-self.wrench`. (3b) `sdk/system/nostr.ts` is Wren's `Nostr`:
+module functions over the internal NDK handle (`account`, `publish`,
+`query`, `subscribe` → `NostrSubscription`, DMs hoisted from Chirp into
+`nostr/internal/dm.ts`, Blossom `blossomUpload`/`deleteUpload`/`uploads`,
+relays, NIP-05/NIP-21/npub and media helpers), `createdAt` and named tag
+filters at the boundary, and one `nostr:<program>` gate on everything that
+signs; Chirp and Settings ▸ YoreNet moved onto it and all 15 ledger rows are
+gone; sample `hashtag-wall.wrench` (its posts show in Chirp and Chirp's on
+the wall). (3b′) Buzz's chat rooms: the room coordinator (history,
+backfill, topic, ops/kick, private rooms, curated rooms, proxy ingest)
+hoisted into `sdk/net/chat/` with the service owning chat history, Buzz's
+wire protocol and stored history kept; then the Wren `ChatRoom` face. (3c) YoreLink as a shared-values
 `Session` (a shared Map/List/Text of JSON values, members, status events)
 that TypeScript apps' Y.Doc route sits beside; G7's document share builds on
 this Session, not a second path; sample: a small collab game. *The original text:* The runtime work is a **typed room API that

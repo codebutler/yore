@@ -138,6 +138,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "users",
   },
   {
+    file: "hashtag-wall.wrench",
+    title: "Hashtag Wall",
+    description: "Nostr as you: Nostr.subscribe to a hashtag, Nostr.publish to add to it.",
+    icon: "hash",
+  },
+  {
     file: "note-to-self.wrench",
     title: "Note to Self",
     description: "Mail over YoreNet: Mail.send to your own address, Mail.watch for what arrives.",

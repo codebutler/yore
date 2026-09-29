@@ -32,15 +32,17 @@ import {
   inputColor as input,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
-import { listUploads, type UploadAuditRow } from "../../sdk/system/nostr/internal/audit.ts";
-import { blossomDelete, blossomServers } from "../../sdk/system/nostr/internal/blossom.ts";
 import {
-  userRelays,
-  setUserRelays,
+  blossomServers,
+  defaultRelays,
+  deleteUpload,
   normalizeRelayUrl,
-  DEFAULT_RELAYS,
-} from "../../sdk/system/nostr/internal/relays.ts";
-import { ensureNostr } from "../../sdk/system/nostr/internal/ensure.ts";
+  publish,
+  setUserRelays,
+  uploads,
+  userRelays,
+  type NostrUpload,
+} from "../../sdk/system/nostr.ts";
 import { buildRelayList } from "./service/nip.ts";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "./service/media.ts";
 import { getMedia, hasMedia, putMedia } from "./service/store.ts";
@@ -374,8 +376,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
     }
     try {
       setUserRelays(relays);
-      const h = await ensureNostr();
-      await h.publish(buildRelayList(relays));
+      await publish(buildRelayList(relays));
       savedRelays = [...relays];
       syncSave();
       relayStatus.text("Saved & published to the network (NIP-65).");
@@ -415,7 +416,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
             .tint()
             .nowrap()
             .onClick(() => {
-              relays = [...DEFAULT_RELAYS];
+              relays = defaultRelays();
               relayStatus.text("");
               renderRelays();
             }),
@@ -445,7 +446,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
   const statusLine = new Span().size(13).color(accent(0.9));
   const listBox = new Box().flexCol().scrollY().maxH(260).minH(60);
 
-  function uploadRow(row: UploadAuditRow): Widget {
+  function uploadRow(row: NostrUpload): Widget {
     const deleted = !!row.deletedAt;
     const head = new Box()
       .flexRow()
@@ -488,7 +489,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
   }
 
   async function renderList(): Promise<void> {
-    const rows = await listUploads({ includeDeleted: true });
+    const rows = await uploads(true);
     listBox.clearChildren();
     if (!rows.length) {
       listBox.child(new Span().size(14).color(fg(0.5)).italic().padY(10).text("No uploads yet."));
@@ -497,7 +498,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
     for (const row of rows) listBox.child(uploadRow(row));
   }
 
-  async function onDelete(row: UploadAuditRow): Promise<void> {
+  async function onDelete(row: NostrUpload): Promise<void> {
     if (row.deletedAt) return;
     // Screen modal on purpose — raised from inside the Chirp Settings sheet;
     // a second sheet on the same parent would tear that settings window down.
@@ -509,7 +510,7 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
     );
     if (!ok) return;
     try {
-      await blossomDelete(row.id);
+      await deleteUpload(row.id);
       statusLine.text("Deleted on server (best-effort).");
     } catch (e) {
       statusLine.text("Delete failed: " + (e instanceof Error ? e.message : String(e)));

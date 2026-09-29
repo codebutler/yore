@@ -58,6 +58,7 @@ import { Http } from "../../sdk/wren/generated/net/http/Http.ts";
 import { createTestRoomHub } from "../../sdk/wren/runtime/test-rooms.ts";
 import { createTestSockets } from "../../sdk/wren/runtime/test-sockets.ts";
 import { createTestMailbox } from "../../sdk/wren/runtime/test-mail.ts";
+import { createTestNostr } from "../../sdk/wren/runtime/test-nostr.ts";
 import { Archive } from "../../sdk/wren/generated/lib/archive/Archive.ts";
 import { ArchiveReader } from "../../sdk/wren/generated/lib/archive/ArchiveReader.ts";
 import { HttpResponse } from "../../sdk/wren/generated/net/http/HttpResponse.ts";
@@ -754,6 +755,7 @@ function fakeDesktop() {
         // A virtual network whose connections loop back to this desktop.
         createTestSockets(),
         mailbox.binding,
+        createTestNostr(card.pubkey),
       ],
     },
   };

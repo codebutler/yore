@@ -19,7 +19,7 @@ export const PressSample = defineValue("PressSample", {
     clientX: t.num,
     clientY: t.num,
     clickCount: t.num,
-    pointerType: t.optional(t.enum(["mouse", "touch", "pen", "unknown"])),
+    pointerType: t.optional(t.enum(["unknown", "mouse", "touch", "pen"])),
     bounds: t.value(Rect),
     modifiers: t.value(EventModifiers),
     left: t.num,

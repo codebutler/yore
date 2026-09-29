@@ -1,11 +1,14 @@
-// apps/chirp/service/dm.ts — NIP-17 DM façade over sdk/system/nostr/internal ensureNostr().messenger.
-// Under ?mocknostr=1, stores plaintext-ish mock wraps in memory.
+// NIP-17 direct messages over ensureNostr().messenger (hoisted from Chirp so
+// every program sends DMs through the service). Under ?mocknostr=1 they are
+// kept in memory and a kind-14 note is injected for notification demos.
+// Every DM this session sent (and, under the mock, received) is listed by
+// sessionDms; the real messenger's inbound stream is not wired yet.
 
-import { ensureNostr } from "../../../sdk/system/nostr/internal/ensure.ts";
-import { isMockNostrEnabled, mockInject } from "../../../sdk/system/nostr/internal/mock.ts";
-import { currentIdentity, publicIdentity } from "../../../sdk/system/identity.ts";
-import { sign } from "../../../sdk/system/identity.ts";
-import { bytesToHex, hexToBytes } from "../../../sdk/std/hex.ts";
+import { ensureNostr } from "./ensure.ts";
+import { isMockNostrEnabled, mockInject } from "./mock.ts";
+import { currentIdentity, publicIdentity } from "../../identity.ts";
+import { sign } from "../../identity.ts";
+import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 
 export interface DmMessage {
   id: string;
@@ -15,6 +18,7 @@ export interface DmMessage {
   ts: number;
 }
 
+/** This session's DMs (sent, and received under the mock). */
 const mockDms: DmMessage[] = [];
 const dmListeners = new Set<(m: DmMessage) => void>();
 
@@ -73,18 +77,27 @@ export async function sendDm(toPubkey: string, text: string): Promise<DmMessage>
   };
   if (typeof messenger.sendMessage === "function") {
     const sent = await messenger.sendMessage(toPubkey, text);
-    return {
+    const msg: DmMessage = {
       id: sent?.id || bytesToHex(crypto.getRandomValues(new Uint8Array(16))),
       from: me.pubkey,
       to: toPubkey,
       text,
       ts: Date.now(),
     };
+    mockDms.push(msg);
+    for (const fn of dmListeners) {
+      try {
+        fn(msg);
+      } catch {
+        /* */
+      }
+    }
+    return msg;
   }
   throw new Error("DM messenger unavailable");
 }
 
-export function listMockDms(withPubkey?: string): DmMessage[] {
+export function sessionDms(withPubkey?: string): DmMessage[] {
   const me = currentIdentity();
   if (!me) return [];
   return mockDms.filter(
@@ -99,8 +112,4 @@ export function listMockDms(withPubkey?: string): DmMessage[] {
 export function onDm(fn: (m: DmMessage) => void): () => void {
   dmListeners.add(fn);
   return () => dmListeners.delete(fn);
-}
-
-export async function openDmCompose(_pubkey: string): Promise<void> {
-  // App view handles navigation; this is a seam for Cards/Buzz overflow.
 }

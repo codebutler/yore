@@ -1,10 +1,10 @@
 // Retained Button widget (#950).
 
-import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { StyledContent } from "../../styled-text.ts";
 import { captionContent } from "../mnemonic.ts";
 import { Icon } from "./icon.ts";
 import { Span } from "./span.ts";
+import { Style } from "../style.ts";
 import { Widget, accentColor, buttonColor, foregroundColor } from "./widget.ts";
 
 type ButtonRecipe =
@@ -96,10 +96,6 @@ export class Button extends Widget {
     return this.control({ buttonType: value });
   }
 
-  bindPressed(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.semantics({ pressed: value.get() })));
-  }
-
   /** Gives the button the tinted face of a secondary action. */
   tint(): this {
     return this.paint({ recipe: "tint-button" });
@@ -118,18 +114,16 @@ export class Button extends Widget {
       .padY(3)
       .padX(16)
       .cursor("pointer")
-      .hover((style) => style.bg(accentColor(0.12)).border(accentColor(0.7)).color(accentColor()))
-      .active((style) => style.bg(accentColor(0.12)).border(accentColor(0.7)).color(accentColor()))
-      .focusStyle((style) => style.outline(accentColor(0.55), 1, 2, "dashed"));
+      .hover(new Style().bg(accentColor(0.12)).border(accentColor(0.7)).color(accentColor()))
+      .active(new Style().bg(accentColor(0.12)).border(accentColor(0.7)).color(accentColor()))
+      .focusStyle(new Style().outline(accentColor(0.55), 1, 2, "dashed"));
     if (opts.primary) {
       this.bg(accentColor(0.18))
         .border(accentColor(0.7))
         .color(accentColor(0.95))
-        .hover((style) =>
-          style.bg(accentColor(0.28)).border(accentColor(0.7)).color(accentColor(0.95)),
-        )
-        .active((style) =>
-          style.bg(accentColor(0.28)).border(accentColor(0.7)).color(accentColor(0.95)),
+        .hover(new Style().bg(accentColor(0.28)).border(accentColor(0.7)).color(accentColor(0.95)))
+        .active(
+          new Style().bg(accentColor(0.28)).border(accentColor(0.7)).color(accentColor(0.95)),
         );
     }
     if (opts.mobile) this.flex("1 1 auto").minW(0).size(16).padY(12).padX(18).minH(48);

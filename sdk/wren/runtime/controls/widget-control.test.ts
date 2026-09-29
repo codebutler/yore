@@ -7,6 +7,9 @@
 import { describe, expect, test } from "bun:test";
 import { designTypeOf } from "./widget-control.ts";
 import { CONTROL_TYPES, controlType } from "./registry.ts";
+import { GENERATED_MODULES } from "../../generated/index.ts";
+import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
+import { iconAsset } from "../../../platform/renderer/icon-assets.ts";
 import type { PropValue } from "../form-model.ts";
 
 /** A value for a row other than its default, of the row's kind. */
@@ -102,5 +105,46 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
     label.set("useMnemonic", false);
     expect(label.widget.getText()).toBe("Saved report.txt & 3 warnings");
     label.dispose();
+  });
+});
+
+// The G1.5 gate: every public widget a program can make and place is in the
+// Toolbox, with a glyph of its own and a size to draw a new one at — so a
+// widget the SDK adds appears there with no extra step (the generator fails
+// the build for one that lacks its glyph or size).
+describe("every public widget is a Toolbox control", () => {
+  interface Desc {
+    readonly name: string;
+    readonly kind?: string;
+    readonly extends?: Desc;
+    readonly constructors?: Record<string, unknown>;
+  }
+  const lineage = (d: Desc | undefined): string[] => (d ? [d.name, ...lineage(d.extends)] : []);
+  const placeable = GENERATED_MODULES.flatMap((m) => m.descriptors as readonly Desc[]).filter(
+    (d) =>
+      d.kind === "class" &&
+      d.name !== "Widget" &&
+      Object.keys(d.constructors ?? {}).length > 0 &&
+      lineage(d).includes("Widget") &&
+      !lineage(d).includes("Window"),
+  );
+
+  test("each placeable widget has designer metadata and a Toolbox tool", () => {
+    expect(placeable.length).toBeGreaterThanOrEqual(28);
+    const designed = new Set(DESIGNER_CONTROLS.map((c) => c.widget));
+    const inToolbox = new Set(CONTROL_TYPES.map((k) => k.type));
+    expect(placeable.map((d) => d.name).filter((n) => !designed.has(n))).toEqual([]);
+    expect(placeable.map((d) => d.name).filter((n) => !inToolbox.has(n))).toEqual([]);
+    expect([...designed].filter((n) => !inToolbox.has(n))).toEqual([]);
+  });
+
+  test("each tool has a glyph of its own and a size", () => {
+    const icons = CONTROL_TYPES.map((k) => k.icon);
+    expect(icons.filter((icon) => !iconAsset(icon))).toEqual([]);
+    expect(icons.filter((icon, i) => icons.indexOf(icon) !== i)).toEqual([]);
+    for (const k of CONTROL_TYPES) {
+      expect(k.defaultSize.width).toBeGreaterThan(0);
+      expect(k.defaultSize.height).toBeGreaterThan(0);
+    }
   });
 });

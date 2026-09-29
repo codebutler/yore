@@ -19,6 +19,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   transparentColor as transparent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS, eligibleSaverIds } from "../../sdk/system/apps.ts";
@@ -108,7 +109,8 @@ function screensaverView(
         // of ListRow's baked bg wash). `.border("transparent")` at rest reserves
         // the same width so selecting/deselecting doesn't shift layout.
         .border(transparent())
-        .selected(isSelected, (s) => s.border(accent(0.45)))
+        .bindSelected(isSelected)
+        .selectedStyle(new Style().border(accent(0.45)))
         .onDoubleClick(() => preview(id))
         .child(
           // .px-icon sizes at 1em — pin the box's font-size to 16 so the glyph

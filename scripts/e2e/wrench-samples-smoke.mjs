@@ -702,6 +702,102 @@ ab("press", "Enter");
 await until("stopped", () => /Play/.test(window.__smokeRunText()));
 results.push(`beat-box: Play schedules the drums (audio context ${audioState}), Stop stops`);
 
+// ── G1.4: Todo (Code) — no designed form; Main.run() builds its window ──
+// The window has no run-window frame name: it is found by its title.
+function codeWindow(label) {
+  return [...document.querySelectorAll(".yore-window")].find(
+    (w) => (w.getAttribute("label") ?? "") === label,
+  );
+}
+function codeWindowText(label) {
+  const win = [...document.querySelectorAll(".yore-window")].find(
+    (w) => (w.getAttribute("label") ?? "") === label,
+  );
+  if (!win) return "";
+  let text = win.innerText + "\n";
+  const walk = (node) => {
+    for (const child of node.children ?? []) {
+      if (child.shadowRoot) {
+        text += child.shadowRoot.textContent + "\n";
+        walk(child.shadowRoot);
+      }
+      walk(child);
+    }
+  };
+  walk(win);
+  return text;
+}
+// The centre of the n-th element in window `label` that `match` picks.
+function codeWindowPoint(label, kind, nth) {
+  const win = [...document.querySelectorAll(".yore-window")].find(
+    (w) => (w.getAttribute("label") ?? "") === label,
+  );
+  const found = [];
+  const walk = (node) => {
+    for (const child of node.children ?? []) {
+      const hit =
+        kind === "input"
+          ? child.tagName === "INPUT" && child.type !== "checkbox"
+          : kind === "checkbox"
+            ? child.tagName === "INPUT" && child.type === "checkbox"
+            : child.tagName === "BUTTON" && child.textContent.trim() === kind;
+      if (hit) found.push(child);
+      walk(child);
+      if (child.shadowRoot) walk(child.shadowRoot);
+    }
+  };
+  walk(win);
+  const r = found[nth]?.getBoundingClientRect();
+  return r ? [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] : null;
+}
+async function clickCode(label, kind, nth = 0) {
+  const at = evaluate(codeWindowPoint, label, kind, nth);
+  assert.ok(at, `no ${kind} #${nth} in ${label}`);
+  ab("mouse", "move", String(at[0]), String(at[1]));
+  ab("mouse", "down");
+  ab("mouse", "up");
+  await sleep(500);
+}
+ab("eval", `window.__smokeCodeText = ${codeWindowText}; true`);
+evaluate(killWrench);
+await sleep(500);
+await evaluate(openSample, "todo-code.wrench");
+await sleep(2500);
+ab("press", "F5");
+await until("the Todo window", () => /3 things left/.test(window.__smokeCodeText("Todo")));
+await clickCode("Todo", "input");
+ab("keyboard", "type", "Buy milk");
+ab("press", "Enter");
+await until("Buy milk added", () =>
+  /Buy milk[\s\S]*4 things left/.test(window.__smokeCodeText("Todo")),
+);
+await clickCode("Todo", "checkbox", 0);
+await until("one ticked", () => /3 things left/.test(window.__smokeCodeText("Todo")));
+await clickCode("Todo", "Clear Done");
+await until("cleared", () => !/Draw a window in code/.test(window.__smokeCodeText("Todo")));
+assert.doesNotMatch(
+  evaluate(() => document.body.innerText),
+  /A problem has been detected/,
+);
+// Closing the program's only window ends the run.
+const closeBox = evaluate(() => {
+  const w = [...document.querySelectorAll(".yore-window")].find(
+    (x) => (x.getAttribute("label") ?? "") === "Todo",
+  );
+  const r = w
+    ?.querySelector('[aria-label="Close"], [title="Close"], yore-close, .yore-close')
+    ?.getBoundingClientRect();
+  return r ? [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] : null;
+});
+ab("mouse", "move", String(closeBox[0]), String(closeBox[1]));
+ab("mouse", "down");
+ab("mouse", "up");
+await until("the Todo window gone", () => !window.__smokeCodeText("Todo"));
+assert.equal(evaluate(codeWindow, "Todo") ?? null, null);
+results.push(
+  "todo-code: Main.run() builds its window; Enter adds, a tick counts, Clear Done clears; closing the window ends the run",
+);
+
 // ── G6b: a YoreNet room (needs ?mocknet=1; peers need real relays) ──────
 await start("chat-room.wrench");
 await until(

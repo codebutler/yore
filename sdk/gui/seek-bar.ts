@@ -21,6 +21,7 @@
 // modifiers, so the bar renders identically in light DOM or a window body
 // without a stylesheet/adoption path.
 
+import { Style } from "./internal/style.ts";
 import { Box, accentColor as accent, type DragSample } from "./toolkit.ts";
 
 export class SeekBar extends Box {
@@ -62,7 +63,7 @@ export class SeekBar extends Box {
       .w("0%")
       .bg(accent(0.45))
       .noPointer();
-    this.fillElement.parentHover((style) => style.bg(accent(0.55)));
+    this.fillElement.parentHover(new Style().bg(accent(0.55)));
     this.child(this.fillElement).onDrag((event) => {
       if (event.phase === "start") {
         if (this.max <= 0) return { type: "ignored" };

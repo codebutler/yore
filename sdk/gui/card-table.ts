@@ -35,7 +35,17 @@
 // timing/easing constants are the old anim.ts verbatim; all motion respects
 // prefers-reduced-motion through the toolkit's central gate.
 
-import { Box, Icon, accentColor, foregroundColor, rgbColor, transparentColor } from "./toolkit.ts";
+import { Style } from "./internal/style.ts";
+import {
+  Box,
+  Button,
+  Icon,
+  accentColor,
+  buttonColor,
+  foregroundColor,
+  rgbColor,
+  transparentColor,
+} from "./toolkit.ts";
 import type { PointerSample } from "./internal/widgets/widget.ts";
 import {
   CARD_H,
@@ -81,6 +91,42 @@ export const MOVE_MS = 200;
 export type CardState = "selected" | "covered" | "raised" | "dragging";
 
 export type CardSoundCue = "place" | "invalid";
+
+/** The strip across the top of a card game, over its table: the game's
+ *  title or game buttons, a Spacer, then its commands (CardTableButton). */
+export class CardTableBar extends Box {
+  constructor() {
+    super();
+    this.flexNone()
+      .flexRow()
+      .items("center")
+      .gap(4)
+      .padX(8)
+      .padY(6)
+      .borderBottom(accentColor(0.3))
+      .bg(accentColor(0.06));
+  }
+}
+
+/** A command on a card game's CardTableBar (New, Undo, Mute): a compact
+ *  button with an accent border, larger text than a dialog's, the standard
+ *  hover and press washes. */
+export class CardTableButton extends Button {
+  constructor(label?: string) {
+    super();
+    this.minW(0)
+      .size(16)
+      .padX(10)
+      .padY(4)
+      .lineHeight(1)
+      .border(accentColor(0.4))
+      .bg(buttonColor())
+      .color(foregroundColor(0.9))
+      .hover(new Style().bg(accentColor(0.12)))
+      .active(new Style().bg(accentColor(0.22)));
+    if (label !== undefined) this.text(label);
+  }
+}
 
 interface TCard {
   id: CardId;

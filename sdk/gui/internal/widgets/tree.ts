@@ -1,5 +1,6 @@
 // Retained Tree widget (#950).
 
+import { Style } from "../style.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import type { Rect, WidgetEventResponse, WidgetId } from "../../../platform/renderer/types.ts";
 import {
@@ -136,8 +137,9 @@ class TreeRow extends Box {
       .padY(1)
       .padR(4)
       .cursor("pointer")
-      .hover((style) => style.bg(accentColor(0.08)))
-      .selected(this.#selected, (style) => style.bg(accentColor(0.22)))
+      .hover(new Style().bg(accentColor(0.08)))
+      .bindSelected(this.#selected)
+      .selectedStyle(new Style().bg(accentColor(0.22)))
       // One press handler: a consumed press stops the widget's other handlers,
       // so the second click of a double-click is routed here.
       .onClick((event) => {
@@ -156,7 +158,7 @@ class TreeRow extends Box {
     // Buttons inside a draggable row opt out of the drag: its pointer capture
     // would retarget their click to the row.
     this.#twisty
-      .hover((style) => style.opacity(1))
+      .hover(new Style().opacity(1))
       .noDrag()
       .onClick(() => this.actions.toggle(this.#node.id));
     this.children([this.#twisty, this.#nodeIcon, this.#label, this.#count, this.#tools]);
@@ -209,7 +211,7 @@ class TreeRow extends Box {
           .h(16)
           .flexNone()
           .opacity(toggle.on ? 0.9 : 0.3)
-          .hover((style) => style.opacity(1))
+          .hover(new Style().opacity(1))
           .tooltip(toggle.label)
           .semantics({ role: "button", label: toggle.label, pressed: toggle.on })
           .noDrag()
@@ -367,7 +369,7 @@ export class Tree extends Widget {
       .focusStop()
       // The desktop's dashed accent ring (Button's), inset so the scrolling
       // edge does not clip it, instead of the browser's own outline.
-      .focusStyle((style) => style.outline(accentColor(0.55), 1, -1, "dashed"))
+      .focusStyle(new Style().outline(accentColor(0.55), 1, -1, "dashed"))
       .onContextPress((event) => {
         for (const callback of this.#contextCallbacks) {
           callback({ kind: "root", id: "", x: event.clientX, y: event.clientY });
@@ -468,8 +470,8 @@ export class Tree extends Widget {
   multiSelect(): this {
     this.#multi = true;
     // The focus row carries the ring; the tree's own would double it.
-    this.semantics({ multiselectable: true }).focusStyle((style) =>
-      style.outline(transparentColor(), 1, -1, "dashed"),
+    this.semantics({ multiselectable: true }).focusStyle(
+      new Style().outline(transparentColor(), 1, -1, "dashed"),
     );
     this.#render();
     return this;

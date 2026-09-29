@@ -1,5 +1,6 @@
 // Retained ShareStatus widget (#950).
 
+import { Style } from "../style.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Span } from "./span.ts";
@@ -61,7 +62,7 @@ export class ShareStatus extends Box {
       .paint({
         typography: { ...this.state.paint.typography, italic: connecting },
       })
-      .hover((style) => style.bg(hover));
+      .hover(new Style().bg(hover));
     return this;
   }
 

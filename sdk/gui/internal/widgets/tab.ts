@@ -38,7 +38,7 @@ export class Tab<T extends string> extends Box {
     if (variant === "connected") this.child(new Span(option.label).ellipsis().minW(0));
     else this.text(option.label);
     this.semantics({ role: "tab", focusable: true })
-      .selected(selected, () => {})
+      .bindSelected(selected)
       .onClick(() => {
         current.set(option.value);
         onActivate?.(option.value);

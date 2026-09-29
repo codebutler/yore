@@ -22,6 +22,7 @@ import {
   signal,
   type Signal,
   type Window,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
@@ -308,7 +309,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       .padY(2)
       .size(13)
       .color(fg(0.85))
-      .hover((s) => s.bg(accent(0.1)))
+      .hover(new Style().bg(accent(0.1)))
       .child(av.flexNone())
       // minW(0) + ellipsis: a long screen name must clip, not widen the row
       // past the pane and hand the list a horizontal scrollbar.

@@ -978,7 +978,9 @@ platform at boot. The document menu's Undo/Redo rows use them.
   frame — list pane + detail pane, replaces internals' `detailSplit` and
   machines' fixed sidebar; defaults to a `px` rail and an UNtinted detail pane,
   so `detailBg` opts INTO a tint rather than out of one), `Panel` (titled bordered box + `.headerBand()` —
-  replaces `.cls('yore-panel')` reaches), `StatTile` (label-above-value cell), `SectionHeader` (the uppercase dim
+  replaces `.cls('yore-panel')` reaches; `.section(icon, title)` is the framed
+  settings/details section — thin rounded border, window colour, a glyph and
+  title band — that Machines and Executor had each hand-rolled), `StatTile` (label-above-value cell), `SectionHeader` (the uppercase dim
   letter-spaced caption band for a group/list/panel section — `.divider()` adds
   the bottom hairline; scribe's dictionary/sidebar heads),
   `Dot` (round status/LED indicator — `.fill()`/`.bindColor()`/`.ring()`/
@@ -1128,7 +1130,9 @@ platform at boot. The document menu's Undo/Redo rows use them.
   positioned absolutely in board coordinates and survives `setPiles`
   rebuilds. Solitaire's four variants + hearts are the consumers (pure rule
   modules in `apps/…`); `sdk/lib/cards/` keeps only the pure half
-  (deck/history/persist/sfx).
+  (deck/history/persist/sfx). The strip over the table is `CardTableBar`
+  and its commands `CardTableButton` (the same file), never a hand-styled
+  Box and Button.
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
   that's how everything in the list above got there. Visual fidelity is
@@ -1176,6 +1180,15 @@ run("x").link(url).hover((s) => s.underline())         // link hover state
 new Label(markdown("**Saved** `x`"))                   // explicit; strings are never parsed
 ```
 
+- **Bold in a face with no bold cut is faux bold.** VT323 (the UI face),
+  Bitcount, Workbench, Share Tech Mono and Instrument Serif have no bold
+  face, and the browser's and Skia's synthesized bold is sub-pixel at pixel
+  sizes. Both renderers draw their bold as the bitmap-era doubled glyph (one
+  pixel right, in the text's colour): `FAUX_BOLD_ROLES` in
+  `sdk/platform/font-assets.ts`, the DOM `[data-yore-bold]` rule over an
+  inherited `--yore-faux-bold`, Skia's run shadows. A widget's `weight("bold")`,
+  a `Bold`, a `run(…).bold()` and Markdown `**…**` all get it; never hand-roll
+  a 1px text shadow for emphasis.
 - A run takes the widget type modifiers (`bold`, `italic`, `underline("solid"|"dotted")`,
   `strike`, `color(Color, a?)`, `background(Color, a?)`, relative `size`,
   `mono`/`font`, `code`, `opacity`, `baseline("super"|"sub")`); an inner run's

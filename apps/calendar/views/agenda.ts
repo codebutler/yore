@@ -15,6 +15,7 @@ import {
   px,
   autoLength,
   type Widget,
+  Style,
 } from "../../../sdk/gui/toolkit.ts";
 import { startOfDay, addDays, sameDay, formatDateLong, formatTimeRange } from "../util/date.ts";
 import { categoryColor } from "../categories.ts";
@@ -101,7 +102,7 @@ function makeRow(ev: CalEvent, onEdit: (e: CalEvent) => void): Widget {
     .size(13)
     .cursor("pointer")
     .rounded(2)
-    .hover((s) => s.bg(accent(0.08)))
+    .hover(new Style().bg(accent(0.08)))
     .children(children)
     .onClick(() => onEdit(ev));
 }

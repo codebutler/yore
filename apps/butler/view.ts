@@ -21,6 +21,7 @@ import {
   inputColor as bgInput,
   windowColor as bgWindow,
   transparentColor as transparent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { ButlerStore } from "./store.ts";
@@ -94,7 +95,7 @@ function butlerView(cx: ViewCx, opts: ButlerViewOpts): ButlerViewHandle {
     .autoGrow(5)
     .bindEnabled(store.inputEnabled)
     .bindReadOnly(store.inputReadOnly)
-    .focusStyle((style) => style.outline(transparent(), 0))
+    .focusStyle(new Style().outline(transparent(), 0))
     .onKey((event) => {
       if (event.kind !== "down") return;
       if (event.key === "Enter" && !event.modifiers.shift) {

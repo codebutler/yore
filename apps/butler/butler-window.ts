@@ -17,6 +17,7 @@ import {
   Span,
   transparentColor as transparent,
   type Widget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { ButlerStore } from "./store.ts";
@@ -161,7 +162,7 @@ export function createButlerDriver(
           .noBorder()
           .p(0)
           .align("left")
-          .hover((style) => style.color(accent(0.85)))
+          .hover(new Style().color(accent(0.85)))
           .children([bullet, new Span(c.label)])
           .onClick(() => opts.onChoice(c.id, againBox.isChecked())),
       );

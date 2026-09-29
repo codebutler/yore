@@ -34,6 +34,7 @@ import {
   autoLength,
   percent,
   type MediaPlayer,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -256,7 +257,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           if (pk) {
             span
               .cursor("pointer")
-              .hover((s) => s.underline())
+              .hover(new Style().underline())
               .onClick(() => openProfile(pk, word));
           }
           box.child(span);
@@ -266,7 +267,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             new Span("#" + word)
               .color(accent(1))
               .cursor("pointer")
-              .hover((s) => s.underline())
+              .hover(new Style().underline())
               .onClick(() => openHashtag(tag)),
           );
         }
@@ -343,7 +344,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .padY(2)
       .cursor("pointer")
       .color(fg(0.6))
-      .hover((s) => s.color(fg(0.9)))
+      .hover(new Style().color(fg(0.9)))
       .child(new Icon(glyph).w(16).h(16))
       .child(new Span().tabularNums().bindText(count));
     if (active) btn.bindForeground(active);
@@ -435,7 +436,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
               .padY(2)
               .cursor("pointer")
               .bindForeground(bmColor)
-              .hover((s) => s.color(fg(0.9)))
+              .hover(new Style().color(fg(0.9)))
               .child(new Icon("bookmark").w(16).h(16))
               .onClick(async () => {
                 if (bookmarked.get()) {
@@ -603,7 +604,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
           .items("center")
           .cursor("pointer")
           .color(fg(0.6))
-          .hover((s) => s.color(accent(1)))
+          .hover(new Style().color(accent(1)))
           .tooltip("Remove attachment")
           .child(new Icon("close").w(14).h(14))
           .onClick(() => clearAttachment()),
@@ -647,7 +648,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
               .items("center")
               .cursor("pointer")
               .color(fg(0.6))
-              .hover((s) => s.color(accent(1)))
+              .hover(new Style().color(accent(1)))
               .tooltip("Attach image, video, or audio")
               .child(new Icon("image").w(18).h(18))
               .onClick(() => attachMediaFromPicker()),
@@ -860,7 +861,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .maxW("100%")
             .cursor("pointer")
             .color(accent(1))
-            .hover((s) => s.underline())
+            .hover(new Style().underline())
             .child(new Icon("link").w(14).h(14))
             .child(new Span(linkLabel(url)).ellipsis())
             .onClick(() => openExternal(url)),
@@ -1166,7 +1167,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .padY(10)
       .borderBottom(fg(0.1))
       .cursor("pointer")
-      .hover((s) => s.bg(fg(0.06)))
+      .hover(new Style().bg(fg(0.06)))
       .child(new Bold(list.name))
       .child(
         new Span(`${n} ${n === 1 ? "member" : "members"}`)
@@ -1232,7 +1233,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .items("center")
             .cursor("pointer")
             .color(fg(0.5))
-            .hover((s) => s.color(accent(1)))
+            .hover(new Style().color(accent(1)))
             .tooltip("Remove from list")
             .child(new Icon("close").w(12).h(12))
             .onClick(async () => {
@@ -1264,7 +1265,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
             .items("center")
             .cursor("pointer")
             .color(fg(0.6))
-            .hover((s) => s.color(accent(1)))
+            .hover(new Style().color(accent(1)))
             .tooltip("List options")
             .child(new Icon("more-h").w(18).h(18))
             .onClick((e) => openListMenu(e.left, e.bottom)),
@@ -1426,7 +1427,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
       .m(4)
       .border(fg(0.25))
       .cursor("pointer")
-      .hover((s) => s.bg(fg(0.07)))
+      .hover(new Style().bg(fg(0.07)))
       .child(new Icon("arrow-left").w(14).h(14))
       .child(new Span("Back"))
       .onClick(() => onClick());

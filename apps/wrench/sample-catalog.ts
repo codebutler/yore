@@ -126,6 +126,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "music",
   },
   {
+    file: "todo-code.wrench",
+    title: "Todo (Code)",
+    description: "No designed form: Main.run() builds its window in code; signals keep it current.",
+    icon: "checkbox-on",
+  },
+  {
     file: "chat-room.wrench",
     title: "Chat Room",
     description: "A YoreNet chat room: Rooms.join, a channel, who comes and goes.",

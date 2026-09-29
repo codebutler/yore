@@ -14,6 +14,8 @@ import {
 import { startTestRun, type TestRunOptions } from "../../sdk/wren/runtime/test-run.ts";
 import type { FormDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { formArg } from "../../sdk/wren/runtime/prelude.ts";
+import { Button, Checkbox, Input, Label } from "../../sdk/gui/toolkit.ts";
+import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { createTestRoomHub } from "../../sdk/wren/runtime/test-rooms.ts";
 import { tick } from "../../sdk/wren/test-vm.ts";
 
@@ -53,6 +55,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "resizable-notes.wrench",
     "stopwatch.wrench",
     "tic-tac-toe.wrench",
+    "todo-code.wrench",
   ]);
   // The gallery lists exactly the committed samples.
   const { SAMPLES } = await import("./sample-catalog.ts");
@@ -710,6 +713,80 @@ describe("Drag and Drop", () => {
     await sample.fire("files", "Drop", files(["/Home/c.txt"]));
     expect(sample.get("status", "text")).toBe("1 file dropped");
     expect(sample.get("files", "options")).toBe("/Home/Documents/a.txt\n/Home/b.png\n/Home/c.txt");
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+});
+
+describe("Todo (Code)", () => {
+  test("Main.run() builds a window in code; each() keeps a row per Todo; signals count", async () => {
+    const project = loadProject("todo-code.wrench");
+    expect(project.forms).toEqual([]);
+    const sample = await run(project);
+    expect(sample.vm.errors()).toEqual([]);
+    expect(sample.windows).toHaveLength(1);
+    const { window, request } = sample.windows[0]!;
+    expect(request.title).toBe("Todo");
+    expect(request.bodySize).toEqual({ width: 380, height: 300 });
+
+    const all = <T extends WidgetNode>(of: abstract new (...a: never[]) => T): T[] => {
+      const out: T[] = [];
+      const walk = (n: WidgetNode) => {
+        if (n instanceof of) out.push(n as T);
+        n.childNodes.forEach(walk);
+      };
+      walk(window);
+      return out;
+    };
+    const boxes = () => all(Checkbox).map((b) => [b.getText(), b.isChecked()]);
+    const left = () =>
+      all(Label)
+        .map((l) => l.getText())
+        .find((t) => t.endsWith("left"));
+    const button = (text: string, nth = 0) => all(Button).filter((b) => b.getText() === text)[nth]!;
+    const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+    expect(boxes()).toEqual([
+      ["Draw a window in code", false],
+      ["Keep a list in a Signal", false],
+      ["Tick things off", false],
+    ]);
+    expect(left()).toBe("3 things left");
+
+    // Enter adds what was typed, and empties the field.
+    const entry = all(Input)[0]!;
+    await sample.emit({ type: "input", id: entry.id, value: "  Buy milk " });
+    await sample.emit({
+      type: "key",
+      id: entry.id,
+      kind: "down",
+      key: "Enter",
+      code: "Enter",
+      repeat: false,
+      composing: false,
+      modifiers,
+    });
+    expect(boxes().at(-1)).toEqual(["Buy milk", false]);
+    expect(entry.getValue()).toBe("");
+    expect(left()).toBe("4 things left");
+
+    // Ticking one counts it done; its row (and tick) survive another change.
+    const first = all(Checkbox)[0]!;
+    await sample.click(first);
+    expect(left()).toBe("3 things left");
+    await sample.click(button("Remove", 1));
+    expect(boxes()).toEqual([
+      ["Draw a window in code", true],
+      ["Tick things off", false],
+      ["Buy milk", false],
+    ]);
+    expect(all(Checkbox)[0]).toBe(first);
+    expect(left()).toBe("2 things left");
+
+    await sample.click(button("Clear Done"));
+    expect(boxes()).toEqual([
+      ["Tick things off", false],
+      ["Buy milk", false],
+    ]);
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });

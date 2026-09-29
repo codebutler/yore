@@ -1,3 +1,4 @@
+import { Style } from "../sdk/gui/internal/style.ts";
 import { semanticWindowForHandle } from "../sdk/system/windows/internal/semantic-window.ts";
 // Run dialog — keyboard-driven launcher. Type an app name, VFS path, or
 // URL; Enter dispatches to launchApp / openEntry / Browser. Live
@@ -289,9 +290,7 @@ export async function openRunDialog(initialValue = "") {
   const input = new Input({ bare: true })
     .w("100%")
     .border(accent(0.35))
-    .focusStyle((s) => {
-      s.border(accent(0.95)).shadow(accent(0.35), 0, 0, 0, 1);
-    });
+    .focusStyle(new Style().border(accent(0.95)).shadow(accent(0.35), 0, 0, 0, 1));
   input.spellcheck(false);
   input.autocomplete("off");
   if (initialValue) input.value(initialValue);

@@ -25,6 +25,7 @@ import {
   windowColor as bgWindow,
   percent,
   transparentColor as transparent,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -54,7 +55,7 @@ function crumbButton(label: string, icon: string | null, onClick: () => void): G
     .color(fg(0.9))
     .minW(0)
     .cursor("pointer")
-    .hover((w) => w.bg(fg(0.08)))
+    .hover(new Style().bg(fg(0.08)))
     .onClick(onClick);
   if (icon) b.child(new Icon(icon).w(14).h(14));
   b.child(new Span(label));
@@ -250,7 +251,7 @@ function archiverView(window: Window, store: ArchiverStore): { root: Window } {
     .border(fg(0.25))
     .bg(bgButton())
     .color(fg(0.9))
-    .hover((b) => b.bg(fg(0.08)))
+    .hover(new Style().bg(fg(0.08)))
     .child(new Icon("external-link").w(14).h(14))
     .child(new Span("Close"))
     .onClick(() => store.closePreview());

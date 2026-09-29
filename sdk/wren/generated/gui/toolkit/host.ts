@@ -394,6 +394,35 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       ellipsis: (_a, _c) => {
         o.ellipsis();
       },
+      hover: (a, _c) => {
+        o.hover(wrapStyle.unwrap(a.style));
+      },
+      parentHover: (a, _c) => {
+        o.parentHover(wrapStyle.unwrap(a.style));
+      },
+      active: (a, _c) => {
+        o.active(wrapStyle.unwrap(a.style));
+      },
+      selectedStyle: (a, _c) => {
+        o.selectedStyle(wrapStyle.unwrap(a.style));
+      },
+      selectedSolid: (a, _c) => {
+        o.selectedSolid(a.style == null ? undefined : wrapStyle.unwrap(a.style));
+      },
+      selected: (a, _c) => {
+        o.selected(opt(a.on));
+      },
+      isSelected: (_a, _c) => o.isSelected(),
+      pressed: (a, _c) => {
+        o.pressed(opt(a.on));
+      },
+      isPressed: (_a, _c) => o.isPressed(),
+      focusStyle: (a, _c) => {
+        o.focusStyle(wrapStyle.unwrap(a.style));
+      },
+      focusWithin: (a, _c) => {
+        o.focusWithin(wrapStyle.unwrap(a.style));
+      },
       nowrap: (_a, _c) => {
         o.nowrap();
       },
@@ -1356,6 +1385,56 @@ export const membersShape = (o: M.Shape): ClassImpl<typeof D.Shape> => {
   };
 };
 export const wrapShape = handleClass(D.Shape, M.Shape, membersShape);
+export const membersStyle = (o: M.Style): ClassImpl<typeof D.Style> => {
+  return {
+    props: {},
+    methods: {
+      bg: (a, _c) => {
+        o.bg(variant<U_ThemeColor>(compact(a.value)));
+      },
+      color: (a, _c) => {
+        o.color(variant<U_ThemeColor>(compact(a.value)));
+      },
+      opacity: (a, _c) => {
+        o.opacity(a.value);
+      },
+      weight: (a, _c) => {
+        o.weight(a.value);
+      },
+      border: (a, _c) => {
+        o.border(variant<U_ThemeColor>(compact(a.color)), opt(a.width), opt(a.pattern));
+      },
+      borderBottom: (a, _c) => {
+        o.borderBottom(variant<U_ThemeColor>(compact(a.color)), opt(a.width), opt(a.pattern));
+      },
+      outline: (a, _c) => {
+        o.outline(
+          variant<U_ThemeColor>(compact(a.color)),
+          opt(a.width),
+          opt(a.offset),
+          opt(a.pattern),
+        );
+      },
+      shadow: (a, _c) => {
+        o.shadow(
+          variant<U_ThemeColor>(compact(a.color)),
+          opt(a.offsetX),
+          opt(a.offsetY),
+          opt(a.blur),
+          opt(a.spread),
+        );
+      },
+      underline: (a, _c) => {
+        o.underline(a.color == null ? undefined : variant<U_ThemeColor>(compact(a.color)));
+      },
+      cursor: (a, _c) => {
+        o.cursor(a.value);
+      },
+    },
+    events: {},
+  };
+};
+export const wrapStyle = handleClass(D.Style, M.Style, membersStyle);
 export const membersParagraph = (o: M.Paragraph): ClassImpl<typeof D.Paragraph> => {
   const base = membersWidget(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -1622,7 +1701,12 @@ export const wrapInput = handleClass(D.Input, M.Input, membersInput);
 export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Heading, {
     new: (a, _c) =>
-      wrapHeading.wrap(new M.Heading(literal(a.level, [1, 2, 3, 4, 5, 6] as const), opt(a.text))),
+      wrapHeading.wrap(
+        new M.Heading(
+          a.level == null ? undefined : literal(a.level, [1, 2, 3, 4, 5, 6] as const),
+          opt(a.text),
+        ),
+      ),
   }),
   constructorsOf(D.Fieldset, { new: (_a, _c) => wrapFieldset.wrap(new M.Fieldset()) }),
   constructorsOf(D.Legend, { new: (a, _c) => wrapLegend.wrap(new M.Legend(opt(a.text))) }),
@@ -1667,6 +1751,7 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.PictureBox, { new: (_a, _c) => wrapPictureBox.wrap(new M.PictureBox()) }),
   constructorsOf(D.Line, { new: (a, _c) => wrapLine.wrap(new M.Line(opt(a.direction))) }),
   constructorsOf(D.Shape, { new: (a, _c) => wrapShape.wrap(new M.Shape(opt(a.figure))) }),
+  constructorsOf(D.Style, { new: (_a, _c) => wrapStyle.wrap(new M.Style()) }),
   constructorsOf(D.Paragraph, { new: (a, _c) => wrapParagraph.wrap(new M.Paragraph(opt(a.text))) }),
   constructorsOf(D.SelectList, {
     new: (a, _c) =>

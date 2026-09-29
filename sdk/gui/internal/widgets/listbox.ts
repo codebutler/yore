@@ -1,5 +1,6 @@
 // Retained anchored listbox widget (#950).
 
+import { Style } from "../style.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import {
   Z_BANDS,
@@ -96,9 +97,8 @@ export class Listbox<T> extends Widget {
       const row = this.#options
         .renderRow(item, index)
         .semantics({ role: "option" })
-        .selected(highlighted, (style) =>
-          style.bg(accentColor(0.32)).outline(accentColor(0.7), 1, -1),
-        )
+        .bindSelected(highlighted)
+        .selectedStyle(new Style().bg(accentColor(0.32)).outline(accentColor(0.7), 1, -1))
         .onPointer((event) => {
           if (event.phase === "enter") this.#options.onHover?.(item, index);
           if (event.phase !== "down") return;

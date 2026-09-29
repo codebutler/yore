@@ -19,6 +19,7 @@ import {
   Surface,
   effect,
   signal,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
 import type { ReadSignal } from "../../sdk/gui/toolkit.ts";
@@ -552,8 +553,8 @@ async function showSubmenu(
       .weight(500)
       .letterSpacing(0.04)
       .cursor("pointer")
-      .hover((s) => s.bg(accentColor(0.12)))
-      .active((s) => s.bg(accentColor(0.18)))
+      .hover(new Style().bg(accentColor(0.12)))
+      .active(new Style().bg(accentColor(0.18)))
       .child(
         new Box()
           .block()
@@ -650,8 +651,9 @@ function buildRow(
     .lineHeight("16px")
     .color(foregroundColor(0.85))
     .cursor("pointer")
-    .selected(highlighted, (s) => s.bg(accentColor(0.1)))
-    .hover((s) => s.bg(accentColor(0.1)))
+    .bindSelected(highlighted)
+    .selectedStyle(new Style().bg(accentColor(0.1)))
+    .hover(new Style().bg(accentColor(0.1)))
     .child(glyphWidget(item.icon, item.vfsEntry));
   const label = new Span(item.label || "").ellipsis().grow();
   if (mobile) label.flexRow().items("center");

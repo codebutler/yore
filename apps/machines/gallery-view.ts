@@ -20,6 +20,7 @@ import {
   buttonColor as bgButton,
   windowColor as bgWindow,
   each,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import { signal, computed, effect, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -101,8 +102,9 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
       .bg(bgButton())
       .cursor("pointer")
       .align("center")
-      .hover((s) => s.bg(accent(0.14)).border(accent(0.5)))
-      .selected(isSelected, (s) => s.bg(accent(0.85)).color(bgWindow()).border(accent(1)))
+      .hover(new Style().bg(accent(0.14)).border(accent(0.5)))
+      .bindSelected(isSelected)
+      .selectedStyle(new Style().bg(accent(0.85)).color(bgWindow()).border(accent(1)))
       .onClick(() => selected.set(entry));
     tile.onDoubleClick(() => {
       selected.set(entry);

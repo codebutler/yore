@@ -3,8 +3,10 @@
 import type { ThemeColor } from "../../../platform/renderer/types.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
+import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";
-import { accentColor, foregroundColor, transparentColor } from "./widget.ts";
+import { Span } from "./span.ts";
+import { accentColor, foregroundColor, transparentColor, windowColor } from "./widget.ts";
 
 export class Panel extends Box {
   readonly titleWidget?: Label;
@@ -45,5 +47,19 @@ export class Panel extends Box {
     band.addChildren(Array.isArray(children) ? children : [children]);
     this.insert(band, 0);
     return this;
+  }
+
+  /** A framed section of a settings or details page: a thin rounded border
+   *  on the window's colour, and a band across the top with a glyph and the
+   *  section's title. Its body is what you add after; it pads itself. */
+  section(icon: string, title: string): this {
+    return this.gap(0)
+      .padX(0)
+      .padY(0)
+      .border(foregroundColor(0.15))
+      .rounded(3)
+      .clip()
+      .bg(windowColor())
+      .headerBand([new Icon(icon).w(16).h(16), new Span(title)]);
   }
 }

@@ -18,6 +18,7 @@ import {
   windowColor as bgWindow,
   Radio,
   type Widget,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import {
   parseDateInput,
@@ -353,7 +354,7 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
         .padX(2)
         .padY(0)
         .child(new Icon("cancel"))
-        .hover((button) => button.color(hex("#c93a3a")))
+        .hover(new Style().color(hex("#c93a3a")))
         .onClick(() => {
           selectedAttendees.delete(pubkey);
           newlyInvited.delete(pubkey);
@@ -496,7 +497,7 @@ async function populateAttendeePicker(
         .padY(4)
         .size(13)
         .borderBottom(accent(0.15))
-        .hover((button) => button.bg(accent(0.1)))
+        .hover(new Style().bg(accent(0.1)))
         .onClick(() => {
           selected.set(peer.pubkey, peer.screenName || "");
           newlyInvited.add(peer.pubkey);

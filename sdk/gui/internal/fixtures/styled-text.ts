@@ -38,10 +38,7 @@ export function styledTextFixture() {
   );
   const link = new Label(
     "Open the ",
-    run("problems list")
-      .link("fixture:problems")
-      .color(Color.accent)
-      .hover((s) => s.underline()),
+    run("problems list").link("fixture:problems").color(Color.accent).hover(run().underline()),
     " to fix them.",
   ).onLink((href) => links.push(href));
   const code = new Label(

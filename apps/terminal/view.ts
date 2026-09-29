@@ -13,6 +13,7 @@ import {
   foregroundColor,
   windowColor,
   type Window,
+  Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
 
@@ -56,7 +57,7 @@ export function buildTerminalView(
     .borderLeft(foregroundColor(0.1))
     .color(foregroundColor(0.6))
     .cursor("pointer")
-    .hover((s) => s.color(foregroundColor()).bg(foregroundColor(0.08)))
+    .hover(new Style().color(foregroundColor()).bg(foregroundColor(0.08)))
     .ariaLabel("New tab")
     .child(new Icon("plus").size(15))
     .onClick((e) => opts.onNewTab({ left: e.left, bottom: e.bottom }))

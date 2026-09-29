@@ -6,6 +6,7 @@
 // preview/commit/cancel all live in `./color-picker-panel.ts` — read that
 // header first; this file is only the affordance around it.
 
+import { Style } from "../style.ts";
 import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { Color } from "../../../std/color.ts";
 import { COLOR_PICKER_TRIGGER, ColorPickerPanel, type ColorChange } from "./color-picker-panel.ts";
@@ -48,8 +49,8 @@ export class ColorPicker extends Button {
       .cursor("pointer")
       .tooltip("Color")
       .semantics({ role: "button", expanded: false, label: "Color" })
-      .hover((style) => style.border(accentColor(0.75)))
-      .focusStyle((style) => style.outline(accentColor(0.6), 1, 1));
+      .hover(new Style().border(accentColor(0.75)))
+      .focusStyle(new Style().outline(accentColor(0.6), 1, 1));
     // Painted from the value itself, so a theme colour follows the accent and
     // mode, and an adaptive one shows the half for the current mode.
     this.own(effect(() => this.bg(colorPaint(this.#value.get()))));

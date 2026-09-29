@@ -216,8 +216,16 @@ export async function probeDesigner(
       const where = `${c.file}: ${c.name} @wren-control`;
       const tag = pairs(c.control.spec, where, problems);
       const icon = tag.get("icon") ?? `wrench-${c.name.toLowerCase()}`;
+      // Every public widget is a Toolbox control (G1.5): each names its
+      // glyph and the size a new one is drawn at.
       if (!iconAsset(icon))
-        problems.push(`${where}: no icon "${icon}" (sdk/platform/renderer/icon-assets.ts).`);
+        problems.push(
+          `${where}: no Toolbox glyph "${icon}" — give the widget @wren-control icon=<a px- icon> (sdk/platform/renderer/icon-assets.ts).`,
+        );
+      if (!tag.has("size"))
+        problems.push(
+          `${where}: no designer size — give the widget @wren-control size=WxH (what a new one is drawn at).`,
+        );
       const rows = designRows(c, classes, problems);
       let widget: Record<string, unknown> & { dispose?: () => void };
       try {

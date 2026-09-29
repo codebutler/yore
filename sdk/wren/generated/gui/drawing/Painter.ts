@@ -3,15 +3,20 @@
 
 import { defineValue, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Border } from "./Border.ts";
+import { Bounds } from "./Bounds.ts";
 import { Color } from "../../std/color/Color.ts";
+import { Corners } from "./Corners.ts";
 import { Font } from "../../std/font/Font.ts";
+import { Gradient } from "./Gradient.ts";
 import { Paint } from "./Paint.ts";
+import { Path } from "./Path.ts";
 
 export const Painter = defineValue("Painter", {
   module: "gui/drawing",
   wire: "gui/drawing.Painter",
   description: "What a Canvas's Paint event draws with: one frame of the canvas's picture.",
-  docs: "Coordinates are pixels from the canvas's top-left; `width` and `height`\nare its size now. Transforms (`translate`, `rotate`, `scale`) apply to\neverything drawn after them, until the `restore` that matches the `save`\nbefore them. A painter is only good during its Paint event: the frame\nends when the event does.",
+  docs: "Coordinates are pixels from the canvas's top-left; `width` and `height`\nare its size now. Transforms (`translate`, `rotate`, `scale`, `skew`,\n`concat`) and clips apply to everything drawn after them, until the\n`restore` that matches the `save` (or `saveLayer`) before them. A\npainter is only good during its Paint event: the frame ends when the\nevent does.",
   thread: "vm",
   fields: { width: t.num, height: t.num, density: t.num },
   fieldDocs: {
@@ -28,10 +33,46 @@ export const Painter = defineValue("Painter", {
         docs: '```wren\nimport "gui/toolkit" for Canvas\nimport "std/color" for Color\nvar canvas = Canvas.new()\ncanvas.onPaint {|e| e.painter.clear(Color.window) }\n```',
       },
     ),
+    drawPaint: method(
+      { paint: t.value(Paint) },
+      t.void,
+      "Fills everything inside the current clip with paint.",
+    ),
     drawRect: method(
       { x: t.num, y: t.num, width: t.num, height: t.num, paint: t.value(Paint) },
       t.void,
       "Draws a rectangle with its top-left at x, y.",
+    ),
+    drawRoundRect: method(
+      {
+        x: t.num,
+        y: t.num,
+        width: t.num,
+        height: t.num,
+        radius: t.oneOf(t.num, t.value(Corners)),
+        paint: t.value(Paint),
+      },
+      t.void,
+      "Draws a rounded rectangle (one radius, or each corner's).",
+    ),
+    drawOval: method(
+      { x: t.num, y: t.num, width: t.num, height: t.num, paint: t.value(Paint) },
+      t.void,
+      "Draws the oval that fills the box x, y, width, height.",
+    ),
+    drawArc: method(
+      {
+        x: t.num,
+        y: t.num,
+        width: t.num,
+        height: t.num,
+        start: t.num,
+        sweep: t.num,
+        center: t.bool,
+        paint: t.value(Paint),
+      },
+      t.void,
+      "Draws an arc of the oval in the box x, y, width, height, from the start angle, sweep degrees clockwise; with center, a pie slice.",
     ),
     drawCircle: method(
       { x: t.num, y: t.num, radius: t.num, paint: t.value(Paint) },
@@ -46,6 +87,36 @@ export const Painter = defineValue("Painter", {
       t.void,
       "Draws a line from x0, y0 to x1, y1 (a filling paint draws it one pixel wide).",
     ),
+    drawPoints: method(
+      {
+        mode: t.enum(["points", "lines", "polygon"]),
+        points: t.list(t.num),
+        paint: t.value(Paint),
+      },
+      t.void,
+      'Draws the points x0, y0, x1, y1, … as dots ("points"), as separate lines between pairs ("lines"), or joined up ("polygon").',
+    ),
+    drawPath: method(
+      { path: t.handle(Path), paint: t.value(Paint) },
+      t.void,
+      "Draws a path's outline or its inside, as the paint says; the path freezes.",
+      {
+        docs: '```wren\nimport "gui/toolkit" for Canvas\nimport "gui/drawing" for Paint, Path\nvar star = Path.new().moveTo(50, 0).lineTo(61, 35).lineTo(98, 35).lineTo(68, 57).lineTo(79, 91).lineTo(50, 70).lineTo(21, 91).lineTo(32, 57).lineTo(2, 35).lineTo(39, 35).close()\nCanvas.new().onPaint {|e| e.painter.drawPath(star, Paint.new()) }\n```',
+      },
+    ),
+    drawQuad: method(
+      {
+        bounds: t.value(Bounds),
+        radius: t.oneOf(t.num, t.value(Corners)),
+        fill: t.optional(t.oneOf(t.value(Color), t.value(Gradient))),
+        border: t.optional(t.value(Border)),
+      },
+      t.void,
+      "Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.",
+      {
+        docs: '`radius` is one number or each corner\'s (`Corners`); `fill` may be\nnull for a border alone; `border` is left out for none.\n\n```wren\nimport "gui/toolkit" for Canvas\nimport "gui/drawing" for Border, Bounds\nimport "std/color" for Color\nCanvas.new().onPaint {|e|\n  e.painter.drawQuad(Bounds.new(8, 8, 120, 32), 6, Color.button, Border.new(1, Color.accent))\n}\n```',
+      },
+    ),
     drawText: method(
       {
         text: t.string,
@@ -57,8 +128,26 @@ export const Painter = defineValue("Painter", {
       t.void,
       "Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).",
     ),
-    save: method({}, t.void, "Remembers the current transform, until the matching `restore`."),
-    restore: method({}, t.void, "Goes back to the transform the matching `save` remembered."),
+    measureText: method(
+      { text: t.string, font: t.optional(t.value(Font)) },
+      t.num,
+      "How wide text is in font (the desktop's UI font unless given), in pixels.",
+    ),
+    save: method(
+      {},
+      t.void,
+      "Remembers the current transform and clip, until the matching `restore`.",
+    ),
+    saveLayer: method(
+      { paint: t.optional(t.value(Paint)) },
+      t.void,
+      "Like `save`, and draws everything until the matching `restore` on a layer of its own, which is then put down through paint (its alpha, blend mode, filter) — or plainly when given none.",
+    ),
+    restore: method(
+      {},
+      t.void,
+      "Goes back to the transform and clip the matching `save` remembered.",
+    ),
     translate: method(
       { dx: t.num, dy: t.num },
       t.void,
@@ -73,6 +162,31 @@ export const Painter = defineValue("Painter", {
       { sx: t.num, sy: t.optional(t.num) },
       t.void,
       "Scales everything drawn after this by sx across and sy down (sy is sx unless given).",
+    ),
+    skew: method(
+      { sx: t.num, sy: t.num },
+      t.void,
+      "Slants everything drawn after this: x moves by sx × y, y by sy × x.",
+    ),
+    concat: method(
+      { a: t.num, b: t.num, c: t.num, d: t.num, e: t.num, f: t.num },
+      t.void,
+      "Multiplies the transform by the matrix [a c e; b d f] (x' = a·x + c·y + e, y' = b·x + d·y + f).",
+    ),
+    clipRect: method(
+      { x: t.num, y: t.num, width: t.num, height: t.num, outside: t.optional(t.bool) },
+      t.void,
+      "Draws only inside the rectangle from now on (or, with outside, only outside it), until the matching `restore`.",
+    ),
+    clipRoundRect: method(
+      { x: t.num, y: t.num, width: t.num, height: t.num, radius: t.oneOf(t.num, t.value(Corners)) },
+      t.void,
+      "Draws only inside the rounded rectangle from now on, until the matching `restore`.",
+    ),
+    clipPath: method(
+      { path: t.handle(Path), outside: t.optional(t.bool) },
+      t.void,
+      "Draws only inside the path from now on (or, with outside, only outside it), until the matching `restore`; the path freezes.",
     ),
   },
 });

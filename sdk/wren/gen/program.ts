@@ -603,8 +603,16 @@ export function readProgram(
       }
     }
     if (parts.length === 1) return parts[0]!;
+    // Two values (or handles) of different classes are told apart by class
+    // (`fill is Gradient`), so a class is its own alternative.
     const kinds = parts.map((p) =>
-      p.k === "enum" || p.k === "text" ? "string" : p.k === "int" ? "num" : p.k,
+      p.k === "enum" || p.k === "text"
+        ? "string"
+        : p.k === "int"
+          ? "num"
+          : p.k === "value" || p.k === "handle"
+            ? `${p.k}:${p.cls}`
+            : p.k,
     );
     if (new Set(kinds).size !== kinds.length)
       return fail(

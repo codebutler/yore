@@ -6,9 +6,63 @@ when it is stale. Change the TypeScript, then regenerate — never this file. Ea
 line is the canonical Wren signature, the host method it reaches (`(Wren)`:
 answered in the VM), and its types. See `.claude/rules/wren.md` § Bindings.
 
+## Gradient (value, import "gui/drawing")
+
+Colours blended along a line, around a centre or across a circle: a paint's shader (`paint.shader(…)`).
+
+- `static linear(_,_,_,_,_)` → `gui/drawing.Gradient.linear` — `linear(x0: num, y0: num, x1: num, y1: num, colors: List<Color>) → Gradient`. Colours along the line from x0, y0 to x1, y1.
+- `static linear(_,_,_,_,_,_)` → `gui/drawing.Gradient.linear` — `linear(x0: num, y0: num, x1: num, y1: num, colors: List<Color>, stops: List<num>?) → Gradient`. Colours along the line from x0, y0 to x1, y1.
+- `static linear(_,_,_,_,_,_,_)` → `gui/drawing.Gradient.linear` — `linear(x0: num, y0: num, x1: num, y1: num, colors: List<Color>, stops: List<num>?, tile: ("clamp" | "repeat" | "mirror" | "decal")?) → Gradient`. Colours along the line from x0, y0 to x1, y1.
+- `static radial(_,_,_,_)` → `gui/drawing.Gradient.radial` — `radial(cx: num, cy: num, radius: num, colors: List<Color>) → Gradient`. Colours in rings out from cx, cy to radius.
+- `static radial(_,_,_,_,_)` → `gui/drawing.Gradient.radial` — `radial(cx: num, cy: num, radius: num, colors: List<Color>, stops: List<num>?) → Gradient`. Colours in rings out from cx, cy to radius.
+- `static radial(_,_,_,_,_,_)` → `gui/drawing.Gradient.radial` — `radial(cx: num, cy: num, radius: num, colors: List<Color>, stops: List<num>?, tile: ("clamp" | "repeat" | "mirror" | "decal")?) → Gradient`. Colours in rings out from cx, cy to radius.
+- `static sweep(_,_,_)` → `gui/drawing.Gradient.sweep` — `sweep(cx: num, cy: num, colors: List<Color>) → Gradient`. Colours swept around cx, cy, from the start angle to the end angle in degrees (0 is to the right, a full turn unless given).
+- `static sweep(_,_,_,_)` → `gui/drawing.Gradient.sweep` — `sweep(cx: num, cy: num, colors: List<Color>, stops: List<num>?) → Gradient`. Colours swept around cx, cy, from the start angle to the end angle in degrees (0 is to the right, a full turn unless given).
+- `static sweep(_,_,_,_,_)` → `gui/drawing.Gradient.sweep` — `sweep(cx: num, cy: num, colors: List<Color>, stops: List<num>?, start: num?) → Gradient`. Colours swept around cx, cy, from the start angle to the end angle in degrees (0 is to the right, a full turn unless given).
+- `static sweep(_,_,_,_,_,_)` → `gui/drawing.Gradient.sweep` — `sweep(cx: num, cy: num, colors: List<Color>, stops: List<num>?, start: num?, end: num?) → Gradient`. Colours swept around cx, cy, from the start angle to the end angle in degrees (0 is to the right, a full turn unless given).
+- `static conical(_,_,_,_,_,_,_)` → `gui/drawing.Gradient.conical` — `conical(x0: num, y0: num, r0: num, x1: num, y1: num, r1: num, colors: List<Color>) → Gradient`. Colours between two circles: the one at x0, y0 of radius r0 and the one at x1, y1 of radius r1.
+- `static conical(_,_,_,_,_,_,_,_)` → `gui/drawing.Gradient.conical` — `conical(x0: num, y0: num, r0: num, x1: num, y1: num, r1: num, colors: List<Color>, stops: List<num>?) → Gradient`. Colours between two circles: the one at x0, y0 of radius r0 and the one at x1, y1 of radius r1.
+- `static conical(_,_,_,_,_,_,_,_,_)` → `gui/drawing.Gradient.conical` — `conical(x0: num, y0: num, r0: num, x1: num, y1: num, r1: num, colors: List<Color>, stops: List<num>?, tile: ("clamp" | "repeat" | "mirror" | "decal")?) → Gradient`. Colours between two circles: the one at x0, y0 of radius r0 and the one at x1, y1 of radius r1.
+
+## PathEffect (value, import "gui/drawing")
+
+What happens to a shape's outline before it is drawn: dashes (`Dash`) or rounded corners (`Corner`).
+
+
+## Dash (value is PathEffect, import "gui/drawing")
+
+Dashes along an outline: on, off, on, off… in pixels, starting phase pixels in.
+
+- `static new(_)` (Wren) — `new(intervals: List<num>)`. Dashes of the lengths given, on and off in turn.
+- `static new(_,_)` (Wren) — `new(intervals: List<num>, phase: num?)`. Dashes of the lengths given, on and off in turn.
+
+## Corner (value is PathEffect, import "gui/drawing")
+
+Every sharp corner of an outline rounded to radius pixels.
+
+- `static new(_)` (Wren) — `new(radius: num)`. Corners rounded to radius pixels.
+
+## Filter (value, import "gui/drawing")
+
+A blur or a shadow a paint puts on what it draws (`Blur`, `Shadow`).
+
+
+## Blur (value is Filter, import "gui/drawing")
+
+A soft blur, sigma pixels wide — a glow as a paint's `maskFilter`, a blur of everything as its `imageFilter`.
+
+- `static new(_)` (Wren) — `new(sigma: num)`. A blur sigma pixels wide.
+
+## Shadow (value is Filter, import "gui/drawing")
+
+A drop shadow dx, dy away, blurred sigma pixels, in color — under the shape, or alone when only is true.
+
+- `static new(_,_,_,_)` (Wren) — `new(dx: num, dy: num, sigma: num, color: Color)`. A shadow offset by dx, dy.
+- `static new(_,_,_,_,_)` (Wren) — `new(dx: num, dy: num, sigma: num, color: Color, only: bool?)`. A shadow offset by dx, dy.
+
 ## Paint (value, import "gui/drawing")
 
-How a shape is drawn: its colour and opacity, fill or stroke, and the stroke's width, ends and corners.
+How a shape is drawn: its colour or shader and opacity, fill or stroke, the stroke's width, ends and corners, how it blends, and any path effect or filter.
 
 - `static new()` (Wren) — `new()`. A paint that fills in the theme's foreground colour, fully opaque.
 - `color(_)` → `gui/drawing.Paint.color` — `color(color: Color) → Paint`. This paint in another colour (a theme colour follows the desktop).
@@ -18,13 +72,78 @@ How a shape is drawn: its colour and opacity, fill or stroke, and the stroke's w
 - `stroke(_)` → `gui/drawing.Paint.stroke` — `stroke(width: num?) → Paint`. This paint stroking outlines, width pixels wide (1 unless given).
 - `cap(_)` → `gui/drawing.Paint.cap` — `cap(cap: "square" | "butt" | "round") → Paint`. This paint with open stroke ends drawn "butt" (flat, the default), "round" or "square".
 - `join(_)` → `gui/drawing.Paint.join` — `join(join: "round" | "miter" | "bevel") → Paint`. This paint with stroke corners drawn "miter" (sharp, the default), "round" or "bevel".
+- `miter(_)` → `gui/drawing.Paint.miter` — `miter(limit: num) → Paint`. This paint with sharp corners cut to a bevel once they are longer than limit stroke widths (4 unless changed).
 - `antialias()` → `gui/drawing.Paint.antialias` — `antialias() → Paint`. This paint with smoothed edges (the default), or, given false, hard pixel edges.
 - `antialias(_)` → `gui/drawing.Paint.antialias` — `antialias(on: bool?) → Paint`. This paint with smoothed edges (the default), or, given false, hard pixel edges.
+- `blendMode(_)` → `gui/drawing.Paint.blendMode` — `blendMode(mode: "clear" | "source" | "destination" | "sourceOver" | "destinationOver" | "sourceIn" | "destinationIn" | "sourceOut" | "destinationOut" | "sourceAtop" | "destinationAtop" | "xor" | "plus" | "modulate" | "screen" | "overlay" | "darken" | "lighten" | "colorDodge" | "colorBurn" | "hardLight" | "softLight" | "difference" | "exclusion" | "multiply" | "hue" | "saturation" | "color" | "luminosity") → Paint`. This paint combining with what is already drawn by mode ("sourceOver", the default, paints over it).
+- `shader()` → `gui/drawing.Paint.shader` — `shader() → Paint`. This paint drawing a gradient instead of its colour (its alpha still applies), or, given null, its colour again.
+- `shader(_)` → `gui/drawing.Paint.shader` — `shader(gradient: Gradient?) → Paint`. This paint drawing a gradient instead of its colour (its alpha still applies), or, given null, its colour again.
+- `pathEffect()` → `gui/drawing.Paint.pathEffect` — `pathEffect() → Paint`. This paint changing each outline it draws first (dashes, rounded corners), or, given null, not.
+- `pathEffect(_)` → `gui/drawing.Paint.pathEffect` — `pathEffect(effect: PathEffect?) → Paint`. This paint changing each outline it draws first (dashes, rounded corners), or, given null, not.
+- `maskFilter()` → `gui/drawing.Paint.maskFilter` — `maskFilter() → Paint`. This paint blurring the edges of what it draws (a glow), or, given null, not.
+- `maskFilter(_)` → `gui/drawing.Paint.maskFilter` — `maskFilter(filter: Blur?) → Paint`. This paint blurring the edges of what it draws (a glow), or, given null, not.
+- `imageFilter()` → `gui/drawing.Paint.imageFilter` — `imageFilter() → Paint`. This paint blurring or shadowing everything it draws, or, given null, not.
+- `imageFilter(_)` → `gui/drawing.Paint.imageFilter` — `imageFilter(filter: Filter?) → Paint`. This paint blurring or shadowing everything it draws, or, given null, not.
 - `getColor()` → `gui/drawing.Paint.getColor` — `getColor() → Color`. The colour this paint draws in.
 - `getAlpha()` → `gui/drawing.Paint.getAlpha` — `getAlpha() → num`. The opacity this paint draws at, 0 to 1.
 - `isStroke()` → `gui/drawing.Paint.isStroke` — `isStroke() → bool`. true when this paint strokes outlines instead of filling shapes.
 - `getStrokeWidth()` → `gui/drawing.Paint.getStrokeWidth` — `getStrokeWidth() → num`. How wide this paint strokes, in pixels.
 - `equals(_)` → `gui/drawing.Paint.equals` — `equals(other: Paint) → bool`. Whether other draws exactly as this paint does.
+
+## Bounds (value, import "gui/drawing")
+
+A rectangle: its left and top, its width and height, in pixels.
+
+- `static new(_,_,_,_)` (Wren) — `new(x: num, y: num, width: num, height: num)`. The rectangle with its top-left at x, y.
+- `x` — `x: num`. The left edge, in pixels.
+- `y` — `y: num`. The top edge, in pixels.
+- `width` — `width: num`. The width, in pixels.
+- `height` — `height: num`. The height, in pixels.
+- `inset(_)` → `gui/drawing.Bounds.inset` — `inset(d: num) → Bounds`. This rectangle moved in by d pixels on every side (out, for a negative d).
+- `contains(_,_)` → `gui/drawing.Bounds.contains` — `contains(x: num, y: num) → bool`. Whether the point x, y is inside.
+
+## Corners (value, import "gui/drawing")
+
+Each corner's radius, clockwise from the top-left.
+
+- `static new(_,_,_,_)` (Wren) — `new(topLeft: num, topRight: num, bottomRight: num, bottomLeft: num)`. Corners of these radii, clockwise from the top-left.
+- `topLeft` — `topLeft: num`. The top-left corner's radius.
+- `topRight` — `topRight: num`. The top-right corner's radius.
+- `bottomRight` — `bottomRight: num`. The bottom-right corner's radius.
+- `bottomLeft` — `bottomLeft: num`. The bottom-left corner's radius.
+
+## Border (value, import "gui/drawing")
+
+A border drawn just inside a quad's edge: its width and colour.
+
+- `static new(_,_)` (Wren) — `new(width: num, color: Color)`. A border width pixels wide in color.
+- `width` — `width: num`. How wide the border is, in pixels.
+- `color` — `color: Color`. The border's colour.
+
+## Path (class, import "gui/drawing")
+
+An outline made of lines and curves, built up point by point, then drawn, filled or clipped to.
+
+- `static new()` (Wren) — `new()`. Makes an empty path.
+- `moveTo(_,_)` → `gui/drawing.Path.moveTo` — `moveTo(x: num, y: num)`. Starts a new piece of the outline at x, y.
+- `lineTo(_,_)` → `gui/drawing.Path.lineTo` — `lineTo(x: num, y: num)`. A straight line to x, y.
+- `quadTo(_,_,_,_)` → `gui/drawing.Path.quadTo` — `quadTo(x1: num, y1: num, x: num, y: num)`. A curve to x, y bent towards the control point x1, y1.
+- `cubicTo(_,_,_,_,_,_)` → `gui/drawing.Path.cubicTo` — `cubicTo(x1: num, y1: num, x2: num, y2: num, x: num, y: num)`. A curve to x, y bent by two control points.
+- `conicTo(_,_,_,_,_)` → `gui/drawing.Path.conicTo` — `conicTo(x1: num, y1: num, x: num, y: num, w: num)`. A conic curve to x, y bent towards x1, y1 by weight w (1 is a circular arc's shape).
+- `arcTo(_,_,_,_,_)` → `gui/drawing.Path.arcTo` — `arcTo(x1: num, y1: num, x2: num, y2: num, radius: num)`. A line then a circular arc of radius that turns the corner from the current point via x1, y1 towards x2, y2.
+- `arc(_,_,_,_,_,_)` → `gui/drawing.Path.arc` — `arc(x: num, y: num, width: num, height: num, start: num, sweep: num)`. An arc of the oval in the box x, y, width, height, from the start angle, sweep degrees clockwise.
+- `close()` → `gui/drawing.Path.close` — `close()`. Closes the current piece with a line back to where it started.
+- `addRect(_,_,_,_)` → `gui/drawing.Path.addRect` — `addRect(x: num, y: num, width: num, height: num)`. Adds a rectangle as a piece of its own.
+- `addRoundRect(_,_,_,_,_)` → `gui/drawing.Path.addRoundRect` — `addRoundRect(x: num, y: num, width: num, height: num, radius: num | Corners)`. Adds a rounded rectangle (one radius, or each corner's).
+- `addOval(_,_,_,_)` → `gui/drawing.Path.addOval` — `addOval(x: num, y: num, width: num, height: num)`. Adds the oval that fills the box x, y, width, height.
+- `addCircle(_,_,_)` → `gui/drawing.Path.addCircle` — `addCircle(x: num, y: num, radius: num)`. Adds a circle around x, y.
+- `fillRule(_)` → `gui/drawing.Path.fillRule` — `fillRule(rule: "winding" | "evenOdd")`. Which parts of a path that crosses itself are inside: "winding" (the default) or "evenOdd" (alternate).
+- `isEmpty()` → `gui/drawing.Path.isEmpty` — `isEmpty() → bool`. Whether nothing has been added yet.
+- `copy()` → `gui/drawing.Path.copy` — `copy() → Path`. An unfrozen copy of this path to carry on building.
+- `union(_)` → `gui/drawing.Path.union` — `union(other: Path) → Path`. The outline of everything inside either path (frozen).
+- `intersect(_)` → `gui/drawing.Path.intersect` — `intersect(other: Path) → Path`. The outline of what is inside both paths (frozen).
+- `difference(_)` → `gui/drawing.Path.difference` — `difference(other: Path) → Path`. The outline of what is inside this path but not other (frozen).
+- `xor(_)` → `gui/drawing.Path.xor` — `xor(other: Path) → Path`. The outline of what is inside exactly one of the paths (frozen).
 
 ## Painter (value, import "gui/drawing")
 
@@ -35,17 +154,37 @@ What a Canvas's Paint event draws with: one frame of the canvas's picture.
 - `density` — `density: num`. Device pixels per pixel on the screen the canvas is on (2 on a HiDPI screen).
 - `clear()` → `gui/drawing.Painter.clear` — `clear()`. Fills the whole canvas with color, or makes it transparent (the canvas's background shows through) when given none.
 - `clear(_)` → `gui/drawing.Painter.clear` — `clear(color: Color?)`. Fills the whole canvas with color, or makes it transparent (the canvas's background shows through) when given none.
+- `drawPaint(_)` → `gui/drawing.Painter.drawPaint` — `drawPaint(paint: Paint)`. Fills everything inside the current clip with paint.
 - `drawRect(_,_,_,_,_)` → `gui/drawing.Painter.drawRect` — `drawRect(x: num, y: num, width: num, height: num, paint: Paint)`. Draws a rectangle with its top-left at x, y.
+- `drawRoundRect(_,_,_,_,_,_)` → `gui/drawing.Painter.drawRoundRect` — `drawRoundRect(x: num, y: num, width: num, height: num, radius: num | Corners, paint: Paint)`. Draws a rounded rectangle (one radius, or each corner's).
+- `drawOval(_,_,_,_,_)` → `gui/drawing.Painter.drawOval` — `drawOval(x: num, y: num, width: num, height: num, paint: Paint)`. Draws the oval that fills the box x, y, width, height.
+- `drawArc(_,_,_,_,_,_,_,_)` → `gui/drawing.Painter.drawArc` — `drawArc(x: num, y: num, width: num, height: num, start: num, sweep: num, center: bool, paint: Paint)`. Draws an arc of the oval in the box x, y, width, height, from the start angle, sweep degrees clockwise; with center, a pie slice.
 - `drawCircle(_,_,_,_)` → `gui/drawing.Painter.drawCircle` — `drawCircle(x: num, y: num, radius: num, paint: Paint)`. Draws a circle around x, y.
 - `drawLine(_,_,_,_,_)` → `gui/drawing.Painter.drawLine` — `drawLine(x0: num, y0: num, x1: num, y1: num, paint: Paint)`. Draws a line from x0, y0 to x1, y1 (a filling paint draws it one pixel wide).
+- `drawPoints(_,_,_)` → `gui/drawing.Painter.drawPoints` — `drawPoints(mode: "points" | "lines" | "polygon", points: List<num>, paint: Paint)`. Draws the points x0, y0, x1, y1, … as dots ("points"), as separate lines between pairs ("lines"), or joined up ("polygon").
+- `drawPath(_,_)` → `gui/drawing.Painter.drawPath` — `drawPath(path: Path, paint: Paint)`. Draws a path's outline or its inside, as the paint says; the path freezes.
+- `drawQuad(_,_)` → `gui/drawing.Painter.drawQuad` — `drawQuad(bounds: Bounds, radius: num | Corners)`. Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.
+- `drawQuad(_,_,_)` → `gui/drawing.Painter.drawQuad` — `drawQuad(bounds: Bounds, radius: num | Corners, fill: (Color | Gradient)?)`. Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.
+- `drawQuad(_,_,_,_)` → `gui/drawing.Painter.drawQuad` — `drawQuad(bounds: Bounds, radius: num | Corners, fill: (Color | Gradient)?, border: Border?)`. Draws a box with rounded corners filled with a colour or gradient, and a border inside its edge — one call for most of what a user interface draws.
 - `drawText(_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text: string, x: num, y: num, paint: Paint)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
 - `drawText(_,_,_,_,_)` → `gui/drawing.Painter.drawText` — `drawText(text: string, x: num, y: num, paint: Paint, font: Font?)`. Draws text with its baseline starting at x, y, in font (the desktop's UI font unless given).
-- `save()` → `gui/drawing.Painter.save` — `save()`. Remembers the current transform, until the matching `restore`.
-- `restore()` → `gui/drawing.Painter.restore` — `restore()`. Goes back to the transform the matching `save` remembered.
+- `measureText(_)` → `gui/drawing.Painter.measureText` — `measureText(text: string) → num`. How wide text is in font (the desktop's UI font unless given), in pixels.
+- `measureText(_,_)` → `gui/drawing.Painter.measureText` — `measureText(text: string, font: Font?) → num`. How wide text is in font (the desktop's UI font unless given), in pixels.
+- `save()` → `gui/drawing.Painter.save` — `save()`. Remembers the current transform and clip, until the matching `restore`.
+- `saveLayer()` → `gui/drawing.Painter.saveLayer` — `saveLayer()`. Like `save`, and draws everything until the matching `restore` on a layer of its own, which is then put down through paint (its alpha, blend mode, filter) — or plainly when given none.
+- `saveLayer(_)` → `gui/drawing.Painter.saveLayer` — `saveLayer(paint: Paint?)`. Like `save`, and draws everything until the matching `restore` on a layer of its own, which is then put down through paint (its alpha, blend mode, filter) — or plainly when given none.
+- `restore()` → `gui/drawing.Painter.restore` — `restore()`. Goes back to the transform and clip the matching `save` remembered.
 - `translate(_,_)` → `gui/drawing.Painter.translate` — `translate(dx: num, dy: num)`. Moves everything drawn after this by dx, dy.
 - `rotate(_)` → `gui/drawing.Painter.rotate` — `rotate(degrees: num)`. Turns everything drawn after this by degrees, clockwise, around the current origin.
 - `scale(_)` → `gui/drawing.Painter.scale` — `scale(sx: num)`. Scales everything drawn after this by sx across and sy down (sy is sx unless given).
 - `scale(_,_)` → `gui/drawing.Painter.scale` — `scale(sx: num, sy: num?)`. Scales everything drawn after this by sx across and sy down (sy is sx unless given).
+- `skew(_,_)` → `gui/drawing.Painter.skew` — `skew(sx: num, sy: num)`. Slants everything drawn after this: x moves by sx × y, y by sy × x.
+- `concat(_,_,_,_,_,_)` → `gui/drawing.Painter.concat` — `concat(a: num, b: num, c: num, d: num, e: num, f: num)`. Multiplies the transform by the matrix [a c e; b d f] (x' = a·x + c·y + e, y' = b·x + d·y + f).
+- `clipRect(_,_,_,_)` → `gui/drawing.Painter.clipRect` — `clipRect(x: num, y: num, width: num, height: num)`. Draws only inside the rectangle from now on (or, with outside, only outside it), until the matching `restore`.
+- `clipRect(_,_,_,_,_)` → `gui/drawing.Painter.clipRect` — `clipRect(x: num, y: num, width: num, height: num, outside: bool?)`. Draws only inside the rectangle from now on (or, with outside, only outside it), until the matching `restore`.
+- `clipRoundRect(_,_,_,_,_)` → `gui/drawing.Painter.clipRoundRect` — `clipRoundRect(x: num, y: num, width: num, height: num, radius: num | Corners)`. Draws only inside the rounded rectangle from now on, until the matching `restore`.
+- `clipPath(_)` → `gui/drawing.Painter.clipPath` — `clipPath(path: Path)`. Draws only inside the path from now on (or, with outside, only outside it), until the matching `restore`; the path freezes.
+- `clipPath(_,_)` → `gui/drawing.Painter.clipPath` — `clipPath(path: Path, outside: bool?)`. Draws only inside the path from now on (or, with outside, only outside it), until the matching `restore`; the path freezes.
 
 ## Form (class is Window, import "gui/form")
 

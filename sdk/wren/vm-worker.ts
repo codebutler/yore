@@ -2,6 +2,7 @@
 // VM, and even a tight wasm loop is killable by terminating this worker.
 import { createMainVM } from "./main.ts";
 import type * as Drawing from "../platform/drawing/canvaskit-surface.ts";
+import type { LocalBindings } from "./bindings/local.ts";
 import { errorMessage, type WrenEngine } from "./types.ts";
 import { wallMs } from "./watchdog-debug.ts";
 import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
@@ -12,11 +13,11 @@ const scope = self as unknown as {
 };
 let vm: WrenEngine | null = null;
 
+// The VM-thread bindings' modules start loading with the worker, beside the
+// wasm, so the first request rarely waits for them.
+const localModules = Promise.all([import("./bindings/local.ts"), import("./generated/local.ts")]);
 async function localBindings() {
-  const [{ bindLocal }, { GENERATED_LOCAL_BINDINGS }] = await Promise.all([
-    import("./bindings/local.ts"),
-    import("./generated/local.ts"),
-  ]);
+  const [{ bindLocal }, { GENERATED_LOCAL_BINDINGS }] = await localModules;
   return bindLocal(GENERATED_LOCAL_BINDINGS);
 }
 let nextCall = 0;
@@ -46,6 +47,7 @@ function call(name: string, arg: string | Uint8Array): Promise<string | Uint8Arr
 // that follows an attach always finds its surface.
 let drawing: Promise<typeof Drawing> | null = null;
 let surfacesReady: Promise<unknown> = Promise.resolve();
+let localReady: Promise<unknown> = Promise.resolve();
 
 function surfaceMessage(data: Extract<Request, { type: "surface" }>): void {
   drawing ??= import("../platform/drawing/canvaskit-surface.ts");
@@ -106,13 +108,23 @@ scope.onmessage = ({ data }) => {
         traceRuns = data.watchdogTrace === true;
         // `@wren-thread vm` modules are answered here, in the program's own
         // thread (sdk/wren/bindings/local.ts): no trip to the page.
-        const local = data.local ? await localBindings() : null;
+        // They load beside the VM, not before it: the bootstrap only
+        // declares classes, and every later request waits for them.
+        let local: LocalBindings | null = null;
+        localReady = data.local
+          ? localBindings().then((bound) => {
+              local = bound;
+            })
+          : Promise.resolve();
         vm = await createMainVM(
           {
-            ...(local
+            ...(data.local
               ? {
-                  local: (args) => local.call(args),
-                  releaseLocal: (id) => local.release(id),
+                  local: (args) => {
+                    if (!local) throw new Error("wren: the VM-thread bindings are still loading.");
+                    return local.call(args);
+                  },
+                  releaseLocal: (id) => local?.release(id),
                 }
               : {}),
             write: (text) => scope.postMessage({ type: "write", text }),
@@ -137,6 +149,7 @@ scope.onmessage = ({ data }) => {
         );
       } else {
         if (!vm) throw new Error("wren: worker not initialized");
+        await localReady;
         await surfacesReady;
         result = await vm.interpret(data.source, {
           debug: data.debug,

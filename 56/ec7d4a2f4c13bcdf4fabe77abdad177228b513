@@ -1,0 +1,85 @@
+sdk/system/yorenet/internal/fabric.ts
+  s_d855e559231b49::t_5eeefcb394f248 2-3
+sdk/wren/generated/net/rooms/index.ts
+  s_d855e559231b49::t_60c6a813454e22 7,17,26,33
+  s_d855e559231b49::t_5d8e61e0e3f484 9,11,14-16,18-24,35,37
+apps/chopper/net.ts
+  s_d855e559231b49::t_a0f556825b3ca2 18,20,75-76,79-80,85,87-88,97,99,101,105,114-115,120,125-131,133,135,137-138,148-164,179,218,220,222-224,230-231,240,242,244,246,248,250,255,266,268,280,305-307,312-319
+  s_d855e559231b49::t_311223d3483787 46,53,275,277
+apps/doom/net.ts
+  s_d855e559231b49::t_4407254efa5822 31-37,57,71-72,74,80-81,224,241,255,291-292,297,300-301,307,326,335,353,356,359-363,367-376,396,398-400,404,410-411,413,416-420,422,424,430-441,448
+  s_d855e559231b49::t_4d2462adebafe6 345
+  s_d855e559231b49::t_e0c94d2000f5db 55,60-61,68,267
+sdk/wren/generated/net/rooms/Announcement.ts
+  s_d855e559231b49::t_60c6a813454e22 1-27
+sdk/net/chat.ts
+  s_d855e559231b49::t_262f0b8f4320d1 34-37,46-47,291-296,330-333,342-343,365-366
+  s_d855e559231b49::t_f9af71eda786dd 42-45,52
+  s_d855e559231b49::t_88334f8cff7634 357
+  s_d855e559231b49::t_ab4e8e2e70acb7 48
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_d855e559231b49::t_a8e34c7d63850a 30,235,248,270,273
+  s_d855e559231b49::t_88334f8cff7634 151
+apps/buzz/index.ts
+  s_d855e559231b49::t_88334f8cff7634 50
+  s_d855e559231b49::t_1ddf7ad69509f8 715,723,729,782,821-822,830,841,850,885
+docs/wren/SIGNATURES.md
+  s_d855e559231b49::t_5d8e61e0e3f484 1551,1577-1586,1595-1602
+  s_d855e559231b49::t_60c6a813454e22 1556-1565,1573-1574
+  s_d855e559231b49::t_a385fadd961365 1603
+sdk/wren/generated/net/rooms/Room.ts
+  s_d855e559231b49::t_5d8e61e0e3f484 6,37-41
+  s_d855e559231b49::t_8fb98edb32d32c 42
+sdk/system/chat-proxy.ts
+  s_d855e559231b49::t_a8e34c7d63850a 5-11,105
+sdk/wren/generated/net/rooms/RoomChannel.ts
+  s_d855e559231b49::t_60c6a813454e22 6,24-28
+  s_d855e559231b49::t_989821393a8431 29
+sdk/wren/generated/lib/archive/host.ts
+  s_d855e559231b49::t_5d8e61e0e3f484 5,17,20
+sdk/wren/generated/net/rooms/ByteMessage.ts
+  s_d855e559231b49::t_5d8e61e0e3f484 1-24
+sdk/wren/generated/net/rooms/host.ts
+  s_d855e559231b49::t_5d8e61e0e3f484 22-25,73,85-102
+  s_d855e559231b49::t_60c6a813454e22 45-62,70-72
+sdk/wren/generated/net/http/host.ts
+  s_d855e559231b49::t_5d8e61e0e3f484 5,26
+sdk/wren/generated/net/rooms/ByteChannel.ts
+  s_d855e559231b49::t_5d8e61e0e3f484 1-26
+sdk/wren/runtime/test-rooms.ts
+  s_d855e559231b49::t_c848606687d056 13,63-96,100
+  s_d855e559231b49::t_0a2d3ee22d3e55 101
+  s_d855e559231b49::t_37446d2928f117 12,16,22,32-33,44-51,106-117,119,123-128,134,147
+  s_d855e559231b49::t_7ab88c705354b7 102-105
+apps/wire/net.ts
+  s_d855e559231b49::t_e524fdedd3742b 1-2,6,8,115-116,151-152,197,205,221,223-225,228-232,234-240,247,257-261,263,268-284,286-291,297,305,307-308
+sdk/net/rooms.ts
+  s_d855e559231b49::t_60c6a813454e22 155,326-327,349,353,436
+  s_d855e559231b49::t_d3311a3983ead3 64-73,75-76,257-320,322,347,389-390,395-416
+  s_d855e559231b49::t_056995de7e873c 85-154,156-189,249-256
+  s_d855e559231b49::t_1de86c174590e2 321,417
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_d855e559231b49::t_5eeefcb394f248 588-595
+apps/buzz/store.ts
+  s_d855e559231b49::t_1ddf7ad69509f8 21,415,567
+sdk/wren/gen/emit-ts.ts
+  s_d855e559231b49::t_5d8e61e0e3f484 500-503
+CLAUDE.md
+  s_d855e559231b49::t_5eeefcb394f248 89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "56ec7d4a2f4c13bcdf4fabe77abdad177228b513",
+  "prompts": {},
+  "sessions": {
+    "s_d855e559231b49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80cfea47-cbe8-4b86-9fb4-a883140b9e70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

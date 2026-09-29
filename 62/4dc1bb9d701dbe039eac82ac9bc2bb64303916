@@ -1,0 +1,21 @@
+blog/2026-09-29-the-types-were-already-there.md
+  s_0483f0bc2c9724::t_96da403da8b5e7 1-104
+docs/superpowers/plans/2026-09-29-wren-type-hints.md
+  s_0483f0bc2c9724::t_8d1b38999f29d1 104-105,132,204-205,243-244,252,308-309,539,563,571
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "624dc1bb9d701dbe039eac82ac9bc2bb64303916",
+  "prompts": {},
+  "sessions": {
+    "s_0483f0bc2c9724": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7c4e6e34-719b-46fe-86fc-ae7f902bfe18",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

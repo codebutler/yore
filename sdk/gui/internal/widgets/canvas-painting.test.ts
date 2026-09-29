@@ -154,3 +154,60 @@ test("a picture (a PictureBox's pen drawing) is drawn whole in the thread, again
   expect(s.t.log.slice(-2)).toEqual(["appearance 7 dark", "picture 7 frame=3 steps=2"]);
   s.canvas.dispose();
 });
+
+test("a painter worker runs Update and Paint itself: the canvas asks it for each frame", async () => {
+  const { canvasPainting } = await import("./canvas.ts");
+  const host = recordingEnvironment();
+  const canvas = new Canvas();
+  const t = fakeThread();
+  const frames: string[] = [];
+  const thread: DrawingThread = {
+    ...t.thread,
+    frame: (surface, f) =>
+      frames.push(
+        f.kind === "update"
+          ? `update ${surface} elapsed=${f.elapsed}`
+          : `paint ${surface} frame=${f.frame} ${f.size.width}x${f.size.height}@${f.size.density}`,
+      ),
+  };
+  let released = 0;
+  canvasPainting(canvas).remote(thread, () => released++);
+  canvas.mount(host.renderer, "painting", host.environment);
+  host.renderer.commandResults.push(
+    { type: "canvas-client-box", box: { width: 200, height: 100, dpr: 2 } },
+    {
+      type: "canvas-transfer",
+      transfer: { type: "canvas-worker-transfer", width: 400, height: 200, displayPaced: false },
+    },
+  );
+  host.renderer.emit({ type: "resize", id: canvas.id, width: 200, height: 100 });
+  expect(t.log).toEqual(["attach 200x100@2 light"]);
+  expect(frames).toEqual(["paint 7 frame=1 200x100@2"]);
+  t.idle();
+  canvas.animate(true);
+  expect(frames.at(-1)).toBe("update 7 elapsed=0");
+  t.idle(); // the worker ran Update → Paint
+  expect(frames.at(-1)).toBe("paint 7 frame=2 200x100@2");
+  canvas.dispose();
+  expect(t.log.at(-1)).toBe("detach 7");
+  expect(released).toBe(1);
+});
+
+test("a fixed backing keeps its pixels: the painter draws in them at density 1", () => {
+  const host = recordingEnvironment();
+  const canvas = new Canvas().backing(140, 140);
+  const t = fakeThread();
+  const paints: CanvasPaintEvent[] = [];
+  canvas.onPaint((e) => paints.push(e), t.thread);
+  canvas.mount(host.renderer, "painting", host.environment);
+  host.renderer.commandResults.push({
+    type: "canvas-transfer",
+    transfer: { type: "canvas-worker-transfer", width: 140, height: 140, displayPaced: false },
+  });
+  host.renderer.emit({ type: "resize", id: canvas.id, width: 180, height: 180 });
+  expect(t.log).toEqual(["attach 140x140@1 light"]);
+  expect(paints[0]!.painter.width).toBe(140);
+  host.renderer.emit({ type: "resize", id: canvas.id, width: 240, height: 240 });
+  expect(t.log).toEqual(["attach 140x140@1 light"]);
+  canvas.dispose();
+});

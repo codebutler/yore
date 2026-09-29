@@ -359,6 +359,8 @@ export const G1_DEFERRED: readonly string[] = [
   // Canvas's painting (animate, Update, Paint, refresh) is generated (G4);
   // its renderer-facing surface modes wait for their family's slice.
   "Canvas.backing",
+  "Canvas.painterWorker",
+  "PainterWorker",
   "Canvas.setBacking",
   "Canvas.resolution",
   "Canvas.opaque",

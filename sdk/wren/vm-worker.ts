@@ -1,7 +1,8 @@
 // One module instance per worker/VM: a suspended dialog cannot stall another
 // VM, and even a tight wasm loop is killable by terminating this worker.
 import { createMainVM } from "./main.ts";
-import type * as Drawing from "../platform/drawing/canvaskit-surface.ts";
+import { createSurfaceHost } from "../platform/drawing/surface-host.ts";
+import type { SurfaceRequest } from "../platform/drawing/thread.ts";
 import { GENERATED_LOCAL_MODULES } from "./generated/local.ts";
 import { localLoader, type LocalLoader } from "./local-loader.ts";
 import { errorMessage, type WrenEngine } from "./types.ts";
@@ -36,46 +37,27 @@ function call(name: string, arg: string | Uint8Array): Promise<string | Uint8Arr
   });
 }
 
-// Drawing surfaces (sdk/platform/drawing/canvaskit-surface.ts), loaded with
-// the first one. Work waits for a surface still being attached, so a Paint
-// that follows an attach always finds its surface.
-let drawing: Promise<typeof Drawing> | null = null;
-let surfacesReady: Promise<unknown> = Promise.resolve();
-
 // The VM-thread bindings (set by init when the VM answers local calls).
 let local: LocalLoader | null = null;
 
-function surfaceMessage(data: Extract<Request, { type: "surface" }>): void {
-  drawing ??= import("../platform/drawing/canvaskit-surface.ts");
+// Drawing surfaces (sdk/platform/drawing/surface-host.ts): CanvasKit loads
+// with the first one, and work waits for a surface still being attached.
+const surfaces = createSurfaceHost({
+  trace: (text) => scope.postMessage({ type: "drawTrace", text }),
+  pictureDrawn: (surface) => scope.postMessage({ type: "pictureDrawn", surface }),
+  failed: (message) => scope.postMessage({ type: "write", text: `[drawing] ${message}\n` }),
+});
+
+function surfaceMessage(data: SurfaceRequest): void {
   // A Paint follows an attach: have the Painter's bindings ready for it
   // rather than loading them on its first call.
   if (data.op === "attach") void local?.load("gui/drawing").catch(() => {});
-  const d = drawing;
-  const step = surfacesReady.then(async () => {
-    const m = await d;
-    if (data.op === "attach")
-      await m.attachSurface(data.surface, data.canvas, data.size, data.appearance, {
-        root: data.root,
-        ...(data.trace
-          ? { trace: (text: string) => scope.postMessage({ type: "drawTrace", text }) }
-          : {}),
-      });
-    else if (data.op === "resize") m.resizeSurface(data.surface, data.size);
-    else if (data.op === "appearance") m.setSurfaceAppearance(data.surface, data.appearance);
-    else if (data.op === "picture") {
-      if (m.drawPicture(data.surface, data.frame, data.picture))
-        scope.postMessage({ type: "pictureDrawn", surface: data.surface });
-    } else m.detachSurface(data.surface);
-  });
-  surfacesReady = step.catch((error: unknown) =>
-    scope.postMessage({ type: "write", text: `[drawing] ${errorMessage(error)}\n` }),
-  );
+  surfaces.handle(data);
 }
 
 /** End the frames the request drew: the surfaces that showed a new one. */
 async function committedSurfaces(): Promise<{ committed?: number[] }> {
-  if (!drawing) return {};
-  const ids = (await drawing).flushSurfaces();
+  const ids = await surfaces.flush();
   return ids.length ? { committed: ids } : {};
 }
 
@@ -153,7 +135,7 @@ scope.onmessage = ({ data }) => {
         );
       } else {
         if (!vm) throw new Error("wren: worker not initialized");
-        await surfacesReady;
+        await surfaces.ready();
         result = await vm.interpret(data.source, {
           debug: data.debug,
           debugOffset: data.debugOffset,

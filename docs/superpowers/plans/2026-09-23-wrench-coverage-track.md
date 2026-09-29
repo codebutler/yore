@@ -719,7 +719,21 @@ worker.
 4. **TypeScript placement (committed follow-up, right after G4).** The
    toolkit `Canvas`'s `onUpdate`/`onPaint(e.painter)` for TypeScript apps,
    drawing in an app-owned worker; a TypeScript sample; the TS examples
-   run, not only compile.
+   run, not only compile. As built: `Canvas.painterWorker(new URL("./x.ts",
+   import.meta.url))` spawns the app's module worker, which registers
+   `onUpdate`/`onPaint`/`onMessage` on `workerCanvas()`
+   (`sdk/gui/drawing-worker.ts`); the page sends state with the returned
+   `PainterWorker`'s `post` and asks for a picture with `refresh()`. The
+   canvas's pacing is the Wren one: `DrawingThread.frame` asks the worker
+   for each Update/Paint, and it answers `idle` (and `committed`). The shell
+   installs the spawner (sdk/gui cannot start a worker); the Wren worker and
+   the painter worker share one surface host (`surface-host.ts`). A backing
+   the app fixed (`Canvas.backing`) keeps its pixels: the painter draws in
+   them at density 1. **Clock** is the consumer: its analog face moved from
+   a page-side scene, with hand-picked light/dark RGB, to its painter worker
+   with theme colours. The TypeScript examples compile
+   (`ts-examples.test.ts`); running them needs a browser worker, so Clock
+   is the run.
 
 **Files.** `vendor/wren/wren_host.c` (+ rebuilt `wren.mjs`/`wren.wasm`),
 `sdk/wren/{vm-worker,worker-protocol,worker-client,main,types}.ts`,

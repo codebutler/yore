@@ -21,9 +21,12 @@ import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { WidgetId } from "../../widget-kernel.ts";
 import {
   CanvasPainting,
+  provideFixedBacking,
   type CanvasPaintEvent,
   type CanvasUpdateEvent,
 } from "./canvas-painting.ts";
+import { spawnPainterWorker } from "../painter-workers.ts";
+import { painterWorkerOf, type PainterWorker } from "./painter-worker.ts";
 import { Widget } from "./widget.ts";
 
 export type { CanvasPaintEvent, CanvasUpdateEvent };
@@ -112,6 +115,11 @@ export class Canvas extends Widget {
 
   static {
     paintingOf = (canvas) => canvas.#paintingOf();
+    provideFixedBacking((canvas) =>
+      canvas.#fixed && canvas.#mode !== "worker"
+        ? { width: canvas.#width, height: canvas.#height }
+        : null,
+    );
   }
 
   /** Makes an empty canvas. */
@@ -157,6 +165,29 @@ export class Canvas extends Widget {
   onUpdate(handler: (e: CanvasUpdateEvent) => void): this {
     this.#paintingOf().onUpdate(handler);
     return this;
+  }
+
+  /**
+   * Runs this canvas's Update and Paint in a module worker of the app's:
+   * `url` names a module that registers them with `workerCanvas()`
+   * (`sdk/gui/drawing-worker.ts`). The surface goes to that worker and its
+   * Painter draws there; the page only paces the frames. Send the worker
+   * what to draw with the returned `PainterWorker`'s `post`, then
+   * `refresh()`. The worker ends with the canvas.
+   *
+   * @example
+   * ```ts
+   * import { Canvas } from "../../sdk/gui/toolkit.ts";
+   * const face = new Canvas().w(180).h(180);
+   * const worker = face.painterWorker(new URL("./face-worker.ts", import.meta.url));
+   * worker.post(Math.PI / 2);
+   * face.refresh();
+   * ```
+   */
+  painterWorker(url: URL | string): PainterWorker {
+    const host = spawnPainterWorker(url);
+    this.#paintingOf().remote(host.thread, () => host.terminate());
+    return painterWorkerOf(host);
   }
 
   /** Asks for the picture again (a Paint, with no Update). */

@@ -1,0 +1,21 @@
+CLAUDE.md
+  s_1be064f89bff0a::t_995736e0b9b084 25
+  s_1be064f89bff0a::t_de96c4d5b5498c 38
+  s_1be064f89bff0a::t_8ba446ac055930 21-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d07b5e076b8f751ae6e6f7b5d0b052369f5e6b6b",
+  "prompts": {},
+  "sessions": {
+    "s_1be064f89bff0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "77f755de-3715-4ac9-8ca7-487aa4319518",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

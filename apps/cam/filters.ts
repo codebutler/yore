@@ -1,6 +1,7 @@
 // Closed camera filters. Frames are sampled through a renderer-owned
 // CanvasCameraSurface; apps never receive a native drawing context.
 import {
+  colorPaint,
   rgbColor,
   type CanvasCameraSurface,
   type CanvasPixels,
@@ -59,7 +60,7 @@ function renderAscii(
       type: "rectangle",
       origin: [0, 0],
       size: [Math.ceil(cols * cw), Math.ceil(rows * ch)],
-      fill: rgbColor(0, 0, 0),
+      fill: colorPaint(rgbColor(0, 0, 0)),
     },
   ];
   for (let y = 0; y < rows; y++) {
@@ -78,7 +79,7 @@ function renderAscii(
       type: "text",
       at: [0, y * ch],
       text: line,
-      color: rgbColor(182, 255, 182),
+      color: colorPaint(rgbColor(182, 255, 182)),
       size: 14,
       family: "mono",
       baseline: "top",
@@ -144,8 +145,8 @@ function renderCrt(out: CanvasCameraSurface, _sampler: CanvasCameraSurface, fram
   out.show(frame, frame.width, frame.height, true);
   // Match the original CRT pass: dim every other scanline, then apply a
   // green screen-blend tint over the mirrored frame.
-  out.overlay(rgbColor(0, 0, 0, 0.35), "source-over", { step: 2, height: 1 });
-  out.overlay(rgbColor(10, 40, 10), "screen");
+  out.overlay(colorPaint(rgbColor(0, 0, 0, 0.35)), "source-over", { step: 2, height: 1 });
+  out.overlay(colorPaint(rgbColor(10, 40, 10)), "screen");
 }
 export const FILTERS: readonly {
   id: string;

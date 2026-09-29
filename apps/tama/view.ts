@@ -5,6 +5,7 @@
 // plus keyboard taps via the keymap. All logic lives in store.ts.
 
 import {
+  colorPaint,
   Box,
   Button,
   Canvas,
@@ -71,7 +72,7 @@ function addIcon(
           type: "rectangle",
           origin: [x0 + x * scale, y0 + y * scale],
           size: [scale, scale],
-          fill,
+          fill: colorPaint(fill),
         });
       }
     }
@@ -80,7 +81,7 @@ function addIcon(
 
 function lcdScene(frame: TamaFrame | null): readonly CanvasPrimitive[] {
   const primitives: CanvasPrimitive[] = [
-    { type: "rectangle", origin: [0, 0], size: [BW, BH], fill: LCD_BG },
+    { type: "rectangle", origin: [0, 0], size: [BW, BH], fill: colorPaint(LCD_BG) },
   ];
 
   // Bezel icons — 2× bitmaps, 4 per band, centered in each cell.
@@ -103,7 +104,7 @@ function lcdScene(frame: TamaFrame | null): readonly CanvasPrimitive[] {
         type: "rectangle",
         origin: [MARGIN + x * CELL, top + y * CELL],
         size: [PX, PX],
-        fill: row & (1 << (31 - x)) ? LCD_ON : LCD_GHOST,
+        fill: colorPaint(row & (1 << (31 - x)) ? LCD_ON : LCD_GHOST),
       });
     }
   }

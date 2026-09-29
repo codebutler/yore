@@ -378,12 +378,12 @@ The base of every widget: its text, children, layout, colours and input events.
 - `verticalAlignment(_)` → `gui/toolkit.Widget.verticalAlignment` — `verticalAlignment(value: "top" | "bottom" | "middle")`. Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.
 - `getVerticalAlignment()` → `gui/toolkit.Widget.getVerticalAlignment` — `getVerticalAlignment() → "top" | "bottom" | "middle"`. Where the content sits between the top and bottom edges ("top" where none was set).
 - `rounded(_)` → `gui/toolkit.Widget.rounded` — `rounded(value: num)`. Rounds the widget's corners, by a radius in pixels.
-- `border(_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
-- `border(_,_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor, width: num?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
-- `border(_,_,_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
+- `border(_)` → `gui/toolkit.Widget.border` — `border(color: Color)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
+- `border(_,_)` → `gui/toolkit.Widget.border` — `border(color: Color, width: num?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
+- `border(_,_,_)` → `gui/toolkit.Widget.border` — `border(color: Color, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
 - `noBorder()` → `gui/toolkit.Widget.noBorder` — `noBorder()`. Removes the widget's border.
-- `color(_)` → `gui/toolkit.Widget.color` — `color(value: ThemeColor)`. Sets the colour of the widget's text.
-- `bg(_)` → `gui/toolkit.Widget.bg` — `bg(value: ThemeColor)`. Sets the widget's background colour.
+- `color(_)` → `gui/toolkit.Widget.color` — `color(value: Color)`. Sets the colour of the widget's text.
+- `bg(_)` → `gui/toolkit.Widget.bg` — `bg(value: Color)`. Sets the widget's background colour.
 - `opacity(_)` → `gui/toolkit.Widget.opacity` — `opacity(value: num)`. Sets how opaque the widget is, from 0 (invisible) to 1.
 - `colorScheme()` → `gui/toolkit.Widget.colorScheme` — `colorScheme()`. Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.
 - `colorScheme(_)` → `gui/toolkit.Widget.colorScheme` — `colorScheme(mode: ("light" | "dark")?)`. Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.
@@ -422,7 +422,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `verticalText()` → `gui/toolkit.Widget.verticalText` — `verticalText()`. Set text top to bottom — a sideways label on a vertical tab strip.
 - `strike()` → `gui/toolkit.Widget.strike` — `strike()`. Draws a line through the widget's text.
 - `underline()` → `gui/toolkit.Widget.underline` — `underline()`. Underlines the widget's text, in a colour if one is given.
-- `underline(_)` → `gui/toolkit.Widget.underline` — `underline(color: ThemeColor?)`. Underlines the widget's text, in a colour if one is given.
+- `underline(_)` → `gui/toolkit.Widget.underline` — `underline(color: Color?)`. Underlines the widget's text, in a colour if one is given.
 - `italic()` → `gui/toolkit.Widget.italic` — `italic()`. Makes the widget's text italic.
 - `reorderItem(_)` → `gui/toolkit.Widget.reorderItem` — `reorderItem(id: string)`. Mark this widget as one stable item inside its nearest reorderable host.
 - `noDrag()` → `gui/toolkit.Widget.noDrag` — `noDrag()`. Prevent a nested affordance (for example a tab close button) from starting its ancestor reorder item's drag stream.
@@ -490,7 +490,7 @@ The base of every widget: its text, children, layout, colours and input events.
 A plain container for other widgets.
 
 - `static new()` (Wren) — `new()`. Makes an empty box.
-- `static new(_)` (Wren) — `new(recipe: ("input" | "window" | "button" | "link" | "plain" | "toolbar" | "tool-button" | "tint-button" | "ghost-button" | "bare-input" | "select" | "listbox" | "list-row" | "scroll-region" | "data-table-header" | "data-table-header-sortable" | "segmented-bar" | "segmented-item" | "segmented-pill-bar" | "segmented-pill-item" | "tabs" | "tab" | "tabs-subtle" | "tab-subtle" | "tabs-connected" | "tab-connected" | "tab-panel" | "taskbar-start" | "status-bar" | "throbber" | "progress" | "progress-chunky" | "paper-window" | "ruled-note" | "empty-state" | "card-table-scene" | "card-table-felt" | "card-pile" | "card-pile-clear" | "icon-grid" | "icon-grid-tile" | "playing-card" | "playing-card-back" | "card-status" | "lcd-device-shell" | "lcd-bezel" | "lcd-glow" | "lcd-button" | "lcd-brand")?)`. Makes an empty box.
+- `static new(_)` (Wren) — `new(recipe: ("input" | "link" | "plain" | "window" | "toolbar" | "tool-button" | "button" | "tint-button" | "ghost-button" | "bare-input" | "select" | "listbox" | "list-row" | "scroll-region" | "data-table-header" | "data-table-header-sortable" | "segmented-bar" | "segmented-item" | "segmented-pill-bar" | "segmented-pill-item" | "tabs" | "tab" | "tabs-subtle" | "tab-subtle" | "tabs-connected" | "tab-connected" | "tab-panel" | "taskbar-start" | "status-bar" | "throbber" | "progress" | "progress-chunky" | "paper-window" | "ruled-note" | "empty-state" | "card-table-scene" | "card-table-felt" | "card-pile" | "card-pile-clear" | "icon-grid" | "icon-grid-tile" | "playing-card" | "playing-card-back" | "card-status" | "lcd-device-shell" | "lcd-bezel" | "lcd-glow" | "lcd-button" | "lcd-brand")?)`. Makes an empty box.
 
 ## Column (class is Widget, import "gui/toolkit")
 
@@ -520,7 +520,7 @@ A push button: the user clicks it (or presses Enter or Space on it) to act.
 
 - `static new()` (Wren) — `new()`. Makes a button with a label.
 - `static new(_)` (Wren) — `new(labelOrRecipe: string?)`. Makes a button with a label.
-- `type(_)` → `gui/toolkit.Button.type` — `type(value: "button" | "submit" | "reset")`. Sets what the button does in a form: "button" (nothing more), "submit" or "reset".
+- `type(_)` → `gui/toolkit.Button.type` — `type(value: "submit" | "button" | "reset")`. Sets what the button does in a form: "button" (nothing more), "submit" or "reset".
 - `tint()` → `gui/toolkit.Button.tint` — `tint()`. Gives the button the tinted face of a secondary action.
 - `dialog()` → `gui/toolkit.Button.dialog` — `dialog()`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
 - `dialog(_)` → `gui/toolkit.Button.dialog` — `dialog(opts: {primary: bool?, mobile: bool?}?)`. Gives the button a dialog's button face; `primary` marks the one Enter presses.
@@ -857,27 +857,27 @@ A drawn figure — rectangle, square, oval, circle, or a rounded rectangle or sq
 How a widget looks in one of its states: a background, a colour, a border, an outline, a weight… Build one and give it to the state: `hover(style)`, `active(style)`, `selectedStyle(style)`, `focusStyle(style)`. Only what it sets changes; the rest stays the widget's own.
 
 - `static new()` (Wren) — `new()`. Makes an empty style: it changes nothing until you set something.
-- `bg(_)` → `gui/toolkit.Style.bg` — `bg(value: ThemeColor)`. Sets the background colour.
-- `color(_)` → `gui/toolkit.Style.color` — `color(value: ThemeColor)`. Sets the text colour.
+- `bg(_)` → `gui/toolkit.Style.bg` — `bg(value: Color)`. Sets the background colour.
+- `color(_)` → `gui/toolkit.Style.color` — `color(value: Color)`. Sets the text colour.
 - `opacity(_)` → `gui/toolkit.Style.opacity` — `opacity(value: num)`. Sets how opaque the widget is, from 0 (invisible) to 1.
 - `weight(_)` → `gui/toolkit.Style.weight` — `weight(value: "normal" | "bold" | "medium" | num)`. Sets the text's weight: "normal", "medium", "bold", or a number (400, 700).
-- `border(_)` → `gui/toolkit.Style.border` — `border(color: ThemeColor)`. Sets a border all round: its colour, width in pixels and pattern.
-- `border(_,_)` → `gui/toolkit.Style.border` — `border(color: ThemeColor, width: num?)`. Sets a border all round: its colour, width in pixels and pattern.
-- `border(_,_,_)` → `gui/toolkit.Style.border` — `border(color: ThemeColor, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets a border all round: its colour, width in pixels and pattern.
-- `borderBottom(_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: ThemeColor)`. Sets a border along the bottom edge only.
-- `borderBottom(_,_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: ThemeColor, width: num?)`. Sets a border along the bottom edge only.
-- `borderBottom(_,_,_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: ThemeColor, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets a border along the bottom edge only.
-- `outline(_)` → `gui/toolkit.Style.outline` — `outline(color: ThemeColor)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
-- `outline(_,_)` → `gui/toolkit.Style.outline` — `outline(color: ThemeColor, width: num?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
-- `outline(_,_,_)` → `gui/toolkit.Style.outline` — `outline(color: ThemeColor, width: num?, offset: num?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
-- `outline(_,_,_,_)` → `gui/toolkit.Style.outline` — `outline(color: ThemeColor, width: num?, offset: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
-- `shadow(_)` → `gui/toolkit.Style.shadow` — `shadow(color: ThemeColor)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
-- `shadow(_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: ThemeColor, offsetX: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
-- `shadow(_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: ThemeColor, offsetX: num?, offsetY: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
-- `shadow(_,_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: ThemeColor, offsetX: num?, offsetY: num?, blur: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
-- `shadow(_,_,_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: ThemeColor, offsetX: num?, offsetY: num?, blur: num?, spread: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
+- `border(_)` → `gui/toolkit.Style.border` — `border(color: Color)`. Sets a border all round: its colour, width in pixels and pattern.
+- `border(_,_)` → `gui/toolkit.Style.border` — `border(color: Color, width: num?)`. Sets a border all round: its colour, width in pixels and pattern.
+- `border(_,_,_)` → `gui/toolkit.Style.border` — `border(color: Color, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets a border all round: its colour, width in pixels and pattern.
+- `borderBottom(_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: Color)`. Sets a border along the bottom edge only.
+- `borderBottom(_,_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: Color, width: num?)`. Sets a border along the bottom edge only.
+- `borderBottom(_,_,_)` → `gui/toolkit.Style.borderBottom` — `borderBottom(color: Color, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets a border along the bottom edge only.
+- `outline(_)` → `gui/toolkit.Style.outline` — `outline(color: Color)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
+- `outline(_,_)` → `gui/toolkit.Style.outline` — `outline(color: Color, width: num?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
+- `outline(_,_,_)` → `gui/toolkit.Style.outline` — `outline(color: Color, width: num?, offset: num?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
+- `outline(_,_,_,_)` → `gui/toolkit.Style.outline` — `outline(color: Color, width: num?, offset: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.
+- `shadow(_)` → `gui/toolkit.Style.shadow` — `shadow(color: Color)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
+- `shadow(_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: Color, offsetX: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
+- `shadow(_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: Color, offsetX: num?, offsetY: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
+- `shadow(_,_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: Color, offsetX: num?, offsetY: num?, blur: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
+- `shadow(_,_,_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color: Color, offsetX: num?, offsetY: num?, blur: num?, spread: num?)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
 - `underline()` → `gui/toolkit.Style.underline` — `underline()`. Underlines the text (in `color`, or the text's own).
-- `underline(_)` → `gui/toolkit.Style.underline` — `underline(color: ThemeColor?)`. Underlines the text (in `color`, or the text's own).
+- `underline(_)` → `gui/toolkit.Style.underline` — `underline(color: Color?)`. Underlines the text (in `color`, or the text's own).
 - `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value: "none" | "pointer" | "default" | "text" | "grab" | "grabbing" | "move" | "cell" | "copy" | "crosshair" | "not-allowed" | "zoom-in" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nesw-resize" | "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
 
 ## Paragraph (class is Widget, import "gui/toolkit")
@@ -1075,18 +1075,6 @@ A length: pixels, ems, characters, a percentage of the parent, a share of the vi
 - `operator` — `operator: ("add" | "subtract")?`. A calculation's "add" or "subtract".
 - `right` — `right: Length?`. A calculation's second length.
 - `name` — `name: ("safe-area-inset-top" | "safe-area-inset-right" | "safe-area-inset-bottom" | "safe-area-inset-left")?`. The safe-area inset an environment length names.
-
-## ThemeColor (value, import "gui/toolkit")
-
-A colour a widget paints: a theme token (accent, foreground…, with an opacity), a mix of two, a light/dark pair, or a fixed RGB.
-
-- `token` — `token: ("warning" | "accent" | "background" | "foreground" | "success" | "danger" | "share" | "input" | "inherit" | "window" | "button")?`. The theme colour's name ("accent", "foreground", "window"…).
-- `opacity` — `opacity: num?`. How opaque, from 0 to 1.
-- `mix` — `mix: List<ThemeColor>?`. The two colours a mix blends.
-- `ratio` — `ratio: num?`. Fraction contributed by the first color, from 0 through 1.
-- `light` — `light: ThemeColor?`. The colour in light mode.
-- `dark` — `dark: ThemeColor?`. The colour in dark mode.
-- `rgb` — `rgb: List<num>?`. Red, green and blue, each from 0 to 255.
 
 ## DragStartSample (value, import "gui/toolkit")
 
@@ -1610,7 +1598,7 @@ A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair 
 - `static hex(_)` → `std/color.Color.hex` — `hex(value: string) → Color`. A fixed colour, the same in light and dark mode, from "#rrggbb" or "#rgb".
 - `static rgb(_,_,_)` → `std/color.Color.rgb` — `rgb(red: num, green: num, blue: num) → Color`. A fixed colour from red, green and blue, each 0 to 255.
 - `static adaptive(_,_)` → `std/color.Color.adaptive` — `adaptive(light: string, dark: string) → Color`. A colour that is light in light mode and dark in dark mode (each "#rrggbb").
-- `static parse(_)` → `std/color.Color.parse` — `parse(text: string) → Color?`. The colour a text names, or null: a theme colour ("accent"), a hex ("#336699") or an adaptive pair ("#336699/#88aadd") — what toString writes.
+- `static parse(_)` → `std/color.Color.parse` — `parse(text: string) → Color?`. The colour a text names, or null: a theme colour ("accent"), a hex ("#336699") or an adaptive pair ("#336699/#88aadd"), optionally followed by "@" and an opacity ("accent@0.12") — what toString writes.
 - `static normalizeHex(_)` → `std/color.Color.normalizeHex` — `normalizeHex(input: string) → string?`. The canonical lowercase "#rrggbb" for "#rgb", "#rrggbb" or either without the hash, or null when the text is not a hex colour.
 - `static tokens` → `std/color.Color.tokens` — `tokens: List<string> (read-only)`. The names of the theme colours, in the order pickers offer them.
 - `static accent` → `std/color.Color.accent` — `accent: Color (read-only)`. The desktop's accent colour.
@@ -1623,6 +1611,7 @@ A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair 
 - `static warning` → `std/color.Color.warning` — `warning: Color (read-only)`. The desktop's colour for warnings.
 - `static danger` → `std/color.Color.danger` — `danger: Color (read-only)`. The desktop's colour for errors and destructive actions.
 - `static share` → `std/color.Color.share` — `share: Color (read-only)`. The desktop's colour for shared things.
+- `static transparent` → `std/color.Color.transparent` — `transparent: Color (read-only)`. No colour at all: black at opacity 0.
 - `static black` → `std/color.Color.black` — `black: Color (read-only)`. Black, #000000.
 - `static white` → `std/color.Color.white` — `white: Color (read-only)`. White, #ffffff.
 - `static gray` → `std/color.Color.gray` — `gray: Color (read-only)`. Gray, #808080.
@@ -1644,9 +1633,11 @@ A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair 
 - `dark` — `dark: string`. The hex painted in dark mode ("" for a theme colour; the same as light for a fixed colour).
 - `isTheme` — `isTheme: bool`. true when this colour follows a theme colour.
 - `isAdaptive` — `isAdaptive: bool`. true when this colour has a different hex in dark mode.
-- `toString` → `std/color.Color.toString` — `toString: string (read-only)`. The theme colour's name, the hex, or "light/dark" for an adaptive colour.
+- `opacity` — `opacity: num`. How opaque the colour is, from 0 (invisible) to 1 (solid, the default).
+- `toString` → `std/color.Color.toString` — `toString: string (read-only)`. The theme colour's name, the hex, or "light/dark" for an adaptive colour; "@0.5" follows when it is not solid.
+- `withOpacity(_)` → `std/color.Color.withOpacity` — `withOpacity(opacity: num) → Color`. This colour at another opacity, from 0 (invisible) to 1 (solid). A theme colour stays a theme colour: it still follows the accent and dark mode.
 - `hexIn(_)` → `std/color.Color.hexIn` — `hexIn(mode: "light" | "dark") → string?`. The hex this colour paints in mode ("light" or "dark"), or null for a theme colour, which only the desktop can resolve.
-- `equals(_)` → `std/color.Color.equals` — `equals(other: Color) → bool`. Whether other is the same theme colour, or has the same light and dark hex.
+- `equals(_)` → `std/color.Color.equals` — `equals(other: Color) → bool`. Whether other is the same theme colour, or has the same light and dark hex, at the same opacity.
 
 ## Font (value, import "std/font")
 

@@ -8,8 +8,15 @@
 // paper, ink, line, and thumb colors as inherited custom properties.
 // Headless-importable per the bun-test rule: pure data + lookups.
 
-import { hexColor, rgbColor } from "../../sdk/gui/toolkit.ts";
+import type { RgbColor } from "../../sdk/gui/toolkit.ts";
 import type { WindowFramePaperPalette } from "../../sdk/platform/renderer/types.ts";
+
+// The window frame's paper palette is renderer paint (RgbColor), not a
+// program colour: stickies hand it straight to the frame.
+const hexPaint = (hex: string): RgbColor => {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return { rgb: [(n >> 16) & 255, (n >> 8) & 255, n & 255], opacity: 1 };
+};
 
 export type PaperPalette = Omit<WindowFramePaperPalette, "lineColor">;
 
@@ -19,10 +26,10 @@ const palette = (
   ink: string,
   thumb: string,
 ): PaperPalette => ({
-  accent: rgbColor(...accent),
-  paper: hexColor(paper),
-  ink: hexColor(ink),
-  thumb: hexColor(thumb),
+  accent: { rgb: accent, opacity: 1 },
+  paper: hexPaint(paper),
+  ink: hexPaint(ink),
+  thumb: hexPaint(thumb),
 });
 
 interface PaperColorway {
@@ -58,7 +65,10 @@ export const PAPER_COLORWAYS: Record<string, PaperColorway> = {
 };
 
 /** Ruled-line tint for the note body — theme-flipping, not per-color. */
-export const PAPER_LINE = { light: rgbColor(0, 0, 0, 0.1), dark: rgbColor(255, 255, 255, 0.1) };
+export const PAPER_LINE: { light: RgbColor; dark: RgbColor } = {
+  light: { rgb: [0, 0, 0], opacity: 0.1 },
+  dark: { rgb: [255, 255, 255], opacity: 0.1 },
+};
 
 export function paperPalette(color: string | undefined, dark: boolean): PaperPalette {
   const colorway = PAPER_COLORWAYS[color ?? "yellow"] ?? PAPER_COLORWAYS.yellow;

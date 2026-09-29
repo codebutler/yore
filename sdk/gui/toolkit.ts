@@ -391,9 +391,7 @@ export {
   dangerColor,
   foregroundColor,
   hexColor,
-  inheritColor,
   inputColor,
-  mixColor,
   rgbColor,
   shareColor,
   ch,
@@ -535,7 +533,11 @@ export type {
   FileDragExport,
   FileDragSource,
   FileDropTarget,
+  // A canvas scene's paint values (CanvasPrimitive's colours). Everything
+  // else in the toolkit takes std/color's Color; scene code lowers one with
+  // colorPaint. G4's in-worker Canvas replaces these (plan § G1.6a).
   ThemeColor,
+  RgbColor,
   EventModifiers,
   Length,
   Rect,

@@ -1,6 +1,6 @@
 // Retained SectionHeader widget (#950).
 
-import type { ThemeColor } from "../../../platform/renderer/types.ts";
+import type { Color } from "../../../std/color.ts";
 import { Label } from "./label.ts";
 import { foregroundColor } from "./widget.ts";
 
@@ -10,7 +10,7 @@ export class SectionHeader extends Label {
     this.size(12).uppercase().letterSpacing(0.06).color(foregroundColor(0.55));
   }
 
-  divider(color: ThemeColor = foregroundColor(0.12)): this {
+  divider(color: Color = foregroundColor(0.12)): this {
     return this.borderBottom(color);
   }
 }

@@ -9,7 +9,7 @@
 // motion is at sub-pixel precision so it stays smooth.
 //
 import { registerLayer, type GridDrawState } from "../../sdk/system/wallpaper.ts";
-import { hexColor, rgbColor } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, hexColor, rgbColor } from "../../sdk/gui/toolkit.ts";
 
 const SPAWN_RATE_HZ = 0.9; // expected items per second
 const MAX_ITEMS = 14;
@@ -23,7 +23,7 @@ const TOAST_RATIO = 0.3; // fraction of items that are lone toast
 // the sky has small/large mixed in (parallax cue).
 const SPRITE_W = 44;
 const SPRITE_H = 30;
-const wingStroke = rgbColor(0, 0, 0, 0.25);
+const wingStroke = colorPaint(rgbColor(0, 0, 0, 0.25));
 
 interface ToastItem {
   x: number;
@@ -71,13 +71,13 @@ function drawToaster(add: GridDrawState["add"], x: number, y: number, scale: num
       type: "rectangle",
       origin: [x, y + px(6 * s)],
       size: [px(32 * s), px(20 * s)],
-      fill: hexColor("#cfd6dc"),
+      fill: colorPaint(hexColor("#cfd6dc")),
     },
     {
       type: "rectangle",
       origin: [x, y + px(22 * s)],
       size: [px(32 * s), px(4 * s)],
-      fill: hexColor("#9aa3ad"),
+      fill: colorPaint(hexColor("#9aa3ad")),
     },
   );
 
@@ -86,7 +86,7 @@ function drawToaster(add: GridDrawState["add"], x: number, y: number, scale: num
     type: "rectangle",
     origin: [x + px(3 * s), y + px(5 * s)],
     size: [px(26 * s), px(3 * s)],
-    fill: hexColor("#181b22"),
+    fill: colorPaint(hexColor("#181b22")),
   });
 
   // Two bread slices peeking up out of the slot.
@@ -95,13 +95,13 @@ function drawToaster(add: GridDrawState["add"], x: number, y: number, scale: num
       type: "rectangle",
       origin: [x + px(5 * s), y],
       size: [px(10 * s), px(7 * s)],
-      fill: hexColor("#d8a050"),
+      fill: colorPaint(hexColor("#d8a050")),
     },
     {
       type: "rectangle",
       origin: [x + px(17 * s), y],
       size: [px(10 * s), px(7 * s)],
-      fill: hexColor("#d8a050"),
+      fill: colorPaint(hexColor("#d8a050")),
     },
   );
   // Bread crust shading.
@@ -110,13 +110,13 @@ function drawToaster(add: GridDrawState["add"], x: number, y: number, scale: num
       type: "rectangle",
       origin: [x + px(5 * s), y],
       size: [px(10 * s), px(1 * s)],
-      fill: hexColor("#a87530"),
+      fill: colorPaint(hexColor("#a87530")),
     },
     {
       type: "rectangle",
       origin: [x + px(17 * s), y],
       size: [px(10 * s), px(1 * s)],
-      fill: hexColor("#a87530"),
+      fill: colorPaint(hexColor("#a87530")),
     },
   );
 
@@ -125,7 +125,7 @@ function drawToaster(add: GridDrawState["add"], x: number, y: number, scale: num
     type: "rectangle",
     origin: [x + px(28 * s), y + px(14 * s)],
     size: [px(3 * s), px(7 * s)],
-    fill: hexColor("#4a4f57"),
+    fill: colorPaint(hexColor("#4a4f57")),
   });
 
   // Wings — one on each side, flapping synchronously like a bird.
@@ -145,7 +145,7 @@ function drawToaster(add: GridDrawState["add"], x: number, y: number, scale: num
       { type: "line", to: [x, bodyMidY + wingHalf] },
       { type: "close" },
     ],
-    fill: hexColor("#ffffff"),
+    fill: colorPaint(hexColor("#ffffff")),
     stroke: wingStroke,
     strokeWidth: 1,
   });
@@ -161,7 +161,7 @@ function drawToaster(add: GridDrawState["add"], x: number, y: number, scale: num
       { type: "line", to: [rx, bodyMidY + wingHalf] },
       { type: "close" },
     ],
-    fill: hexColor("#ffffff"),
+    fill: colorPaint(hexColor("#ffffff")),
     stroke: wingStroke,
     strokeWidth: 1,
   });
@@ -178,7 +178,7 @@ function drawToast(add: GridDrawState["add"], x: number, y: number, scale: numbe
     type: "rectangle",
     origin: [x, y + px(4 * s)],
     size: [px(22 * s), px(18 * s)],
-    fill: hexColor("#d8a050"),
+    fill: colorPaint(hexColor("#d8a050")),
   });
   // Crust shading on top + bottom.
   add(
@@ -186,13 +186,13 @@ function drawToast(add: GridDrawState["add"], x: number, y: number, scale: numbe
       type: "rectangle",
       origin: [x, y + px(4 * s)],
       size: [px(22 * s), px(2 * s)],
-      fill: hexColor("#a87530"),
+      fill: colorPaint(hexColor("#a87530")),
     },
     {
       type: "rectangle",
       origin: [x, y + px(20 * s)],
       size: [px(22 * s), px(2 * s)],
-      fill: hexColor("#a87530"),
+      fill: colorPaint(hexColor("#a87530")),
     },
   );
 
@@ -207,7 +207,7 @@ function drawToast(add: GridDrawState["add"], x: number, y: number, scale: numbe
       { type: "line", to: [x, y + px(14 * s)] },
       { type: "close" },
     ],
-    fill: hexColor("#ffffff"),
+    fill: colorPaint(hexColor("#ffffff")),
     stroke: wingStroke,
     strokeWidth: 1,
   });

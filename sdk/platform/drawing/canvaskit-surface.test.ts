@@ -84,3 +84,20 @@ test("the device scale is applied under the painter's pixels", () => {
 test("a surface this thread does not hold names the fix", () => {
   expect(() => makePainter(99, 1, 1, 1, 1).clear()).toThrow(/Paint event/);
 });
+
+test("a translucent Color paints at its opacity (times the paint's alpha)", () => {
+  const s = surface();
+  const p = makePainter(1, 1, 20, 10, 1);
+  p.drawRect(0, 0, 10, 10, new Paint().color(Color.hex("#ff0000").withOpacity(0.5)));
+  p.drawRect(10, 0, 10, 10, new Paint().color(Color.accent.withOpacity(0.5)).alpha(0.5));
+  s.flush();
+  const [red, , , redAlpha] = pixel(s, 2, 5);
+  expect(redAlpha).toBeGreaterThanOrEqual(126);
+  expect(redAlpha).toBeLessThanOrEqual(129);
+  expect(red).toBeGreaterThan(0);
+  const quarter = pixel(s, 15, 5)[3];
+  expect(quarter).toBeGreaterThanOrEqual(62);
+  expect(quarter).toBeLessThanOrEqual(66);
+  unregisterSurface(1);
+  s.dispose();
+});

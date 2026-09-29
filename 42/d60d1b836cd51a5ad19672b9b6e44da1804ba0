@@ -1,0 +1,161 @@
+sdk/wren/generated/system/yorenet/NetworkMessage.ts
+  s_d855e559231b49::t_8584530c759d41 1-34
+sdk/net/yorelink.ts
+  s_d855e559231b49::t_7b0cd8953a7050 26-27
+apps/buzz/store.ts
+  s_d855e559231b49::t_7b0cd8953a7050 22
+apps/buzz/index.ts
+  s_d855e559231b49::t_aafbf8d2ed0b8e 249,922
+  s_d855e559231b49::t_7b0cd8953a7050 42-43
+  s_d855e559231b49::t_c60d87818b79b0 52
+  s_d855e559231b49::t_362a7a4fde513d 706,1088
+sdk/system/mail/internal/net.ts
+  s_d855e559231b49::t_7b0cd8953a7050 1-2
+sdk/wren/generated/system/yorenet/YoreNet.ts
+  s_d855e559231b49::t_8584530c759d41 1-17,19-123
+  s_d855e559231b49::t_ce76e1799cd8f0 18
+sdk/wren/generated/system/presence/RosterEntry.ts
+  s_d855e559231b49::t_e2b0e86e8e8c84 1-39
+sdk/wren/gen/gen.test.ts
+  s_d855e559231b49::t_8debbc7c2f0fef 217-236,238-248
+  s_d855e559231b49::t_031b40e335f4bf 237
+scripts/e2e/check-guest-filter.mjs
+  s_d855e559231b49::t_9d8ee9c7413c89 67
+sdk/wren/generated/system/yorenet/index.ts
+  s_d855e559231b49::t_8584530c759d41 1-35
+sdk/wren/generated/system/yorenet/PeerStatsChangeEvent.ts
+  s_d855e559231b49::t_8584530c759d41 1-15
+sdk/wren/generated/system/presence/BuddiesChangeEvent.ts
+  s_d855e559231b49::t_e2b0e86e8e8c84 1-18
+apps/internals/view-network.ts
+  s_d855e559231b49::t_20d90e79c5e442 21,77,108
+sdk/wren/gen/program.ts
+  s_d855e559231b49::t_249bae1a459fa1 1775
+  s_d855e559231b49::t_d9e2d0e6ddbadb 1873-1875
+  s_d855e559231b49::t_02d53b70ebc547 1738,1872
+  s_d855e559231b49::t_a8ecf3f425e5a9 56,269-276,1626,1681-1737,1739-1741,1769
+sdk/system/yorenet/internal/fabric.ts
+  s_d855e559231b49::t_2f83db1d7d5760 1-887
+.claude/rules/ci-workflows.md
+  s_d855e559231b49::t_0a4914d5fcfdfb 263
+sdk/wren/generated/system/presence/Presence.ts
+  s_d855e559231b49::t_ad69e41e7b1fb5 70,75,83
+  s_d855e559231b49::t_e2b0e86e8e8c84 1-69,71-74,76-82,84-132
+apps/doom/net.ts
+  s_d855e559231b49::t_7b0cd8953a7050 31-32
+sdk/wren/generated/index.ts
+  s_d855e559231b49::t_e2b0e86e8e8c84 26,56
+  s_d855e559231b49::t_8584530c759d41 32,62
+sdk/net/chat.ts
+  s_d855e559231b49::t_7b0cd8953a7050 7-8
+  s_d855e559231b49::t_362a7a4fde513d 10-13,169-171,195,217,278
+sdk/system/neighbors/internal/lobby.ts
+  s_d855e559231b49::t_7b0cd8953a7050 11-12
+shell/tray/yorenet-status.ts
+  s_d855e559231b49::t_20d90e79c5e442 7,30,337
+  s_d855e559231b49::t_f60a5bbbbf8887 393
+sdk/wren/generated/host.ts
+  s_d855e559231b49::t_e2b0e86e8e8c84 27,56
+  s_d855e559231b49::t_8584530c759d41 33,62
+apps/chopper/net.ts
+  s_d855e559231b49::t_7b0cd8953a7050 18-19
+sdk/wren/generated/system/presence/index.ts
+  s_d855e559231b49::t_e2b0e86e8e8c84 1-15
+sdk/system/sync/internal/lobby.ts
+  s_d855e559231b49::t_7b0cd8953a7050 3
+shell/tray/yorenet.ts
+  s_d855e559231b49::t_f60a5bbbbf8887 73
+  s_d855e559231b49::t_20d90e79c5e442 7,31,203
+sdk/wren/generated/system/yorenet/host.ts
+  s_d855e559231b49::t_8584530c759d41 1-73
+.claude/rules/wren.md
+  s_d855e559231b49::t_0a4914d5fcfdfb 506-507,660-667
+  s_d855e559231b49::t_67e3066dc0dbb1 668
+sdk/wren/generated/system/yorenet/Connection.ts
+  s_d855e559231b49::t_8584530c759d41 1-18
+sdk/system/shell-server/internal/lobby.ts
+  s_d855e559231b49::t_7b0cd8953a7050 4-5
+sdk/system/web/internal/lobby.ts
+  s_d855e559231b49::t_7b0cd8953a7050 14-15
+sdk/system/shell-server/internal/p2p-host.ts
+  s_d855e559231b49::t_7b0cd8953a7050 3
+sdk/wren/gen/emit-ts.ts
+  s_d855e559231b49::t_d44583b420f394 874
+  s_d855e559231b49::t_9919fb8d8c21e6 185-187,197,575,600-618,649-658
+sdk/system/presence/internal/roster.ts
+  s_d855e559231b49::t_174b4953f63532 1-187,189-198,200-207,209-580
+  s_d855e559231b49::t_c37cc48791c129 188,199,208
+apps/help/wren-examples.test.ts
+  s_d855e559231b49::t_4f42774bab2ada 49,670-697,739
+sdk/system/bus.ts
+  s_d855e559231b49::t_f6e1663bcb12ba 80-93
+sdk/system/neighbors/internal/host.ts
+  s_d855e559231b49::t_7b0cd8953a7050 38
+sdk/wren/generated/system/presence/host.ts
+  s_d855e559231b49::t_ad69e41e7b1fb5 35,39,42
+  s_d855e559231b49::t_e2b0e86e8e8c84 1-34,36-38,40-41,43-66
+sdk/wren/generated/system/yorenet/ConnectError.ts
+  s_d855e559231b49::t_8584530c759d41 1-17
+sdk/system/web/internal/client.ts
+  s_d855e559231b49::t_7b0cd8953a7050 11
+sdk/system/yorenet.ts
+  s_d855e559231b49::t_ce76e1799cd8f0 19
+  s_d855e559231b49::t_a35d0776847b83 1-6,9-18,20-26,29-53
+sdk/system/yorenet/trystero.ts
+  s_d855e559231b49::t_a35d0776847b83 1-8
+sdk/system/web/internal/host.ts
+  s_d855e559231b49::t_7b0cd8953a7050 33
+sdk/system/shell-server/internal/p2p-wire.ts
+  s_d855e559231b49::t_7b0cd8953a7050 4
+sdk/net/rooms.ts
+  s_d855e559231b49::t_7b0cd8953a7050 35-36
+apps/wire/net.ts
+  s_d855e559231b49::t_7b0cd8953a7050 6-7
+sdk/wren/gen/ir.ts
+  s_d855e559231b49::t_a34c2075a2703d 89-91,216-226
+sdk/system/presence.ts
+  s_d855e559231b49::t_58bc659f2c55a1 1-4,7-20,23-46
+sdk/wren/generated/system/yorenet/PeerStats.ts
+  s_d855e559231b49::t_8584530c759d41 1-28
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_d855e559231b49::t_0a4914d5fcfdfb 583-590
+docs/wren/SIGNATURES.md
+  s_d855e559231b49::t_e2b0e86e8e8c84 2114-2127,2131-2165
+  s_d855e559231b49::t_ad69e41e7b1fb5 2128-2130
+  s_d855e559231b49::t_8584530c759d41 2322-2400
+apps/settings-yorenet/status-view.ts
+  s_d855e559231b49::t_20d90e79c5e442 30,54,63
+sdk/system/neighbors/internal/overlay.ts
+  s_d855e559231b49::t_7b0cd8953a7050 3
+CLAUDE.md
+  s_d855e559231b49::t_0a4914d5fcfdfb 89
+sdk/system/chat-proxy.ts
+  s_d855e559231b49::t_c60d87818b79b0 6
+  s_d855e559231b49::t_362a7a4fde513d 8,54
+  s_d855e559231b49::t_58bc659f2c55a1 7
+sdk/system/neighbors/internal/client.ts
+  s_d855e559231b49::t_7b0cd8953a7050 13
+sdk/wren/generated/system/yorenet/NetworkStateChangeEvent.ts
+  s_d855e559231b49::t_8584530c759d41 1-17
+.github/workflows/e2e.yml
+  s_d855e559231b49::t_9d8ee9c7413c89 135
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_d855e559231b49::t_7b0cd8953a7050 31
+  s_d855e559231b49::t_58bc659f2c55a1 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "42d60d1b836cd51a5ad19672b9b6e44da1804ba0",
+  "prompts": {},
+  "sessions": {
+    "s_d855e559231b49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80cfea47-cbe8-4b86-9fb4-a883140b9e70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

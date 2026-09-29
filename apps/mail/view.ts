@@ -35,14 +35,17 @@ import {
   shortPub,
   type MailItem,
   type MailEnvelope,
+  type MailFolder,
 } from "../../sdk/system/mail.ts";
+
+const MAIL_FOLDERS: readonly MailFolder[] = ["Inbox", "Outbox", "Sent", "Drafts"];
 
 export interface MailViewOpts {
   onCompose: () => void;
   onReply: () => void;
   onForward: () => void;
   onDelete: () => void;
-  onSelectFolder: (folder: string) => void;
+  onSelectFolder: (folder: MailFolder) => void;
   onRowClick: (id: string) => void;
   onFromClick: () => void;
   onCopyAddress: () => void;
@@ -53,7 +56,7 @@ export interface MailViewHandle {
   dispose(): void;
   /** Reflect the current folder (rebuilds columns — From/To header + Outbox
    *  status column change per folder) and the rows. */
-  showFolder(folder: string, items: MailItem[], nowMs: number): void;
+  showFolder(folder: MailFolder, items: MailItem[], nowMs: number): void;
   setData(items: MailItem[]): void;
   /** The selected row id (drives the `.is-selected` rowClass) or null. */
   setSelected(id: string | null): void;
@@ -118,7 +121,10 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
     },
   ];
   const folders = new Sidebar(folderGroups, folderSig, {
-    onChange: (v) => opts.onSelectFolder(v),
+    onChange: (v) => {
+      const folder = MAIL_FOLDERS.find((f) => f === v);
+      if (folder) opts.onSelectFolder(folder);
+    },
   }).grow();
   const foldersSlot = new Box().flexCol().minH(0).bg(bgWindow());
   foldersSlot.child(folders);
@@ -137,7 +143,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
   const listWrap = new Box().flexCol().grow().minH(0).relative().child(table);
   listWrap.child(listEmpty);
 
-  function applyColumns(folder: string): void {
+  function applyColumns(folder: MailFolder): void {
     const fromHeader = folder === "Inbox" ? "From" : "To";
     table.columns([
       {
@@ -156,7 +162,7 @@ function mailView(window: Window, opts: MailViewOpts): Omit<MailViewHandle, "dis
         cell: (r) => {
           const label = new TableCellSpan(r.envelope.subject || "(no subject)");
           if (folder !== "Outbox") return label;
-          const attempts = Number(r.envelope.attempts) || 0;
+          const attempts = r.envelope.attempts;
           return new TableCellBox()
             .flexRow()
             .gap(6)

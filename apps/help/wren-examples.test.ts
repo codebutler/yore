@@ -69,6 +69,8 @@ import { Files } from "../../sdk/wren/generated/system/files/Files.ts";
 import { FileWriter } from "../../sdk/wren/generated/system/files/FileWriter.ts";
 import { FileWatch } from "../../sdk/wren/generated/system/files/FileWatch.ts";
 import { FileSession } from "../../sdk/wren/generated/system/files/FileSession.ts";
+import { Mail } from "../../sdk/wren/generated/system/mail/Mail.ts";
+import { MailWatch } from "../../sdk/wren/generated/system/mail/MailWatch.ts";
 
 const ROOT = join(import.meta.dir, "../..");
 const DOCS = join(ROOT, "docs/wren");
@@ -702,6 +704,70 @@ function fakeDesktop() {
     clearMessageLog: () => {},
   });
 
+  // A mailbox in memory: one Inbox letter, and send/saveDraft that file into it.
+  type Letter = { id: string; folder: string; envelope: Record<string, string | number | null> };
+  let mailSeq = 0;
+  const letter = (folder: string, fields: Record<string, string | number | null>): Letter => ({
+    id: `m${++mailSeq}`,
+    folder,
+    envelope: {
+      msgId: "00000000-0000-4000-8000-" + String(mailSeq).padStart(12, "0"),
+      from: "",
+      fromName: "",
+      to: card.pubkey,
+      toName: "Ada",
+      subject: "",
+      body: "",
+      sentAt: 0,
+      readAt: null,
+      kind: null,
+      attempts: 0,
+      ...fields,
+    },
+  });
+  const mailbox: Letter[] = [
+    letter("Inbox", { fromName: "Yore", subject: "Welcome to Yore Mail", body: "Hello." }),
+  ];
+  const mailItem = (m: Letter) => ({ id: m.id, envelope: m.envelope as never });
+  const mail = stub(Mail, {
+    ...realImpl(Mail),
+    list: ({ folder }) => mailbox.filter((m) => m.folder === folder).map(mailItem),
+    read: ({ id }) => {
+      const m = mailbox.find((x) => x.id === id);
+      return m ? mailItem(m) : null;
+    },
+    markRead: ({ id }) => {
+      const m = mailbox.find((x) => x.id === id);
+      if (m && m.envelope.readAt == null) m.envelope.readAt = 1;
+    },
+    saveDraft: ({ draft, id }) => {
+      const known = mailbox.find((x) => x.id === id);
+      const fields = { ...draft } as Record<string, string>;
+      if (known) Object.assign(known.envelope, fields);
+      else mailbox.push(letter("Drafts", { from: card.pubkey, ...fields }));
+      return known?.id ?? mailbox[mailbox.length - 1]!.id;
+    },
+    send: ({ letter: l }) => {
+      const m = letter("Outbox", { from: card.pubkey, ...(l as Record<string, string>) });
+      mailbox.push(m);
+      return { id: m.id, msgId: String(m.envelope.msgId) };
+    },
+    connect: () => {},
+    peers: () => [],
+    addPeer: () => {},
+    watch: () => {
+      let active = true;
+      return implement(MailWatch, {
+        props: { active: { get: () => active } },
+        methods: {
+          cancel: () => {
+            active = false;
+          },
+        },
+      });
+    },
+  });
+
   const zipped = new Map([
     ["notes/a.txt", "first note"],
     ["notes/b.txt", "second note"],
@@ -748,6 +814,7 @@ function fakeDesktop() {
         createTestRoomHub().peer("me"),
         // A virtual network whose connections loop back to this desktop.
         createTestSockets(),
+        mail,
       ],
     },
   };

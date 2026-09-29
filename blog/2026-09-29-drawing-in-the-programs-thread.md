@@ -91,8 +91,13 @@ exactly this reason, and it failed. Every value class was
 carrying the same lines of storage, and all of them had to be
 compiled at startup. The fix moved the storage into one base class,
 `Value_`, in the bootstrap. Each generated value class shrank to two
-constructors that call `super`. Boot went back to within about 20 ms of
-where it had been.
+constructors that call `super`. That recovered most of it, not all.
+Measured on an idle machine at the end of the work, a worker still boots
+in about 31 ms against 19 ms before G4, and one that imports every module
+takes about 71 ms against 44. Only about 4 ms of that is the extra Wren
+source. The rest is evaluating the VM-thread binding modules, which every
+worker loads whether or not its program draws. Loading `gui/drawing`'s
+bindings only for programs that import it is the follow-up.
 
 The same slice produced a second mistake. The generator's handle wrapper
 made every method `async`, and a VM-thread handle (a `Path`) needs its

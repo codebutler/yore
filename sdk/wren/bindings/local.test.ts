@@ -1,5 +1,38 @@
 import { describe, expect, test } from "bun:test";
 import { createVM } from "../index.ts";
+import { createMainVM } from "../main.ts";
+import { loadStdlibModules, loadStdlibSource } from "../stdlib.ts";
+import { GENERATED_LOCAL_MODULES } from "../generated/local.ts";
+import { localLoader, type LocalLoader, type LocalModules } from "../local-loader.ts";
+
+/** A main-thread VM over its own local loader, so a test can see what it
+ *  loaded (createVM keeps its loader to itself). */
+async function loaderVM(
+  opts: {
+    modules?: LocalModules;
+    releaseLocal?: (local: LocalLoader, id: number) => void;
+  } = {},
+) {
+  const out: string[] = [];
+  const local = localLoader(opts.modules ?? GENERATED_LOCAL_MODULES);
+  const vm = await createMainVM(
+    {
+      write: (t) => out.push(t),
+      onError: (...e) => out.push(`ERR ${e.join(" ")}`),
+      call: async () => "",
+      callBin: async () => new Uint8Array(0),
+      local: (args) => local.call(args),
+      localBinary: (wire) => local.binary(wire),
+      releaseLocal: (id) => (opts.releaseLocal ? opts.releaseLocal(local, id) : local.release(id)),
+      loadLocal: (module) => local.load(module),
+    },
+    await loadStdlibSource(),
+    undefined,
+    undefined,
+    await loadStdlibModules(),
+  );
+  return { vm, out, local };
+}
 
 async function run(source: string) {
   const out: string[] = [];
@@ -106,30 +139,13 @@ System.print(fiber.error)
   });
 
   test("a Path the program drops is released in its thread", async () => {
-    const { bindLocal } = await import("./local.ts");
-    const { GENERATED_LOCAL_BINDINGS } = await import("../generated/local.ts");
-    const local = bindLocal(GENERATED_LOCAL_BINDINGS);
     let released = 0;
-    const out: string[] = [];
-    const { createMainVM } = await import("../main.ts");
-    const { loadStdlibSource, loadStdlibModules } = await import("../stdlib.ts");
-    const vm = await createMainVM(
-      {
-        write: (t) => out.push(t),
-        onError: (...e) => out.push(`ERR ${e.join(" ")}`),
-        call: async () => "",
-        callBin: async () => new Uint8Array(0),
-        local: (args) => local.call(args),
-        releaseLocal: (id) => {
-          released++;
-          local.release(id);
-        },
+    const { vm, out } = await loaderVM({
+      releaseLocal: (local, id) => {
+        released++;
+        local.release(id);
       },
-      await loadStdlibSource(),
-      undefined,
-      undefined,
-      await loadStdlibModules(),
-    );
+    });
     try {
       await vm.interpret(`
 import "gui/drawing" for Path
@@ -157,4 +173,92 @@ System.print("%(bmp.width) x %(bmp.height)")
 `);
   expect(errors).toEqual([]);
   expect(out).toBe("300 x 200\n");
+});
+
+describe("VM-thread modules load on their first call", () => {
+  test("a program that uses none loads none; each loads when first called", async () => {
+    const { vm, out, local } = await loaderVM();
+    try {
+      await vm.interpret(`
+import "gui/toolkit" for Label, Canvas
+import "gui/drawing" for Paint
+import "std/color" for Color
+System.print("no calls yet")
+`);
+      expect(local.loaded()).toEqual([]);
+      await vm.interpret(`
+import "std/color" for Color
+System.print(Color.accent)
+`);
+      expect(local.loaded()).toEqual(["std/color"]);
+      await vm.interpret(`
+import "gui/drawing" for Paint
+import "std/color" for Color
+System.print(Paint.new().color(Color.danger).getColor())
+`);
+      expect(local.loaded().sort()).toEqual(["gui/drawing", "std/color"]);
+      expect(out.filter((l) => l.startsWith("ERR"))).toEqual([]);
+      expect(out.join("")).toBe("no calls yet\naccent\ndanger\n");
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("the first call inside a method, a block and a nested call all load", async () => {
+    const { vm, out, local } = await loaderVM();
+    try {
+      await vm.interpret(`
+import "gui/drawing" for Paint, Bounds
+import "std/color" for Color
+class Pen {
+  static make(c) { [1, 2].map {|w| Paint.new().stroke(w).color(c) }.toList }
+}
+var pens = Pen.make(Color.accent)
+System.print(pens[1].getStrokeWidth())
+System.print(Bounds.new(0, 0, 10, 10).inset(2).width)
+`);
+      expect(out.filter((l) => l.startsWith("ERR"))).toEqual([]);
+      expect(out.join("")).toBe("2\n6\n");
+      expect(local.loaded().sort()).toEqual(["gui/drawing", "std/color"]);
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("a module that fails to load aborts the calling fiber with why", async () => {
+    const { vm, out } = await loaderVM({
+      modules: {
+        ...GENERATED_LOCAL_MODULES,
+        "std/color": () => Promise.reject(new Error("no network")),
+      },
+    });
+    try {
+      await vm.interpret(`
+import "std/color" for Color
+var f = Fiber.new { Color.accent }
+f.try()
+System.print(f.error)
+System.print("still running")
+`);
+      expect(out.join("")).toContain("std/color could not be loaded: no network");
+      expect(out.join("")).toContain("still running");
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("a worker VM draws a paint (the worker loads on first call too)", async () => {
+    const out: string[] = [];
+    const vm = await createVM({ stdlib: true, thread: "worker", write: (t) => out.push(t) });
+    try {
+      await vm.interpret(`
+import "gui/drawing" for Paint
+import "std/color" for Color
+System.print(Paint.new().stroke(2).color(Color.accent).getStrokeWidth())
+`);
+      expect(out.join("")).toBe("2\n");
+    } finally {
+      vm.dispose();
+    }
+  });
 });

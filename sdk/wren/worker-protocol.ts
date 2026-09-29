@@ -21,6 +21,8 @@ export type Request =
       watchdogTrace?: boolean;
       /** Answer `@wren-thread vm` modules in the worker (a stdlib VM). */
       local?: boolean;
+      /** Report each VM-thread module load (yore.wren.localDebug). */
+      localTrace?: boolean;
     }
   | {
       type: "interpret";
@@ -73,6 +75,8 @@ export type Response =
   | { type: "write"; text: string }
   // A drawing trace line (yore.wrench.frameDebug), for the page's console.
   | { type: "drawTrace"; text: string }
+  // A VM-thread module loaded (yore.wren.localDebug).
+  | { type: "localTrace"; text: string }
   // A picture (Request "surface" op "picture") reached its surface.
   | { type: "pictureDrawn"; surface: number }
   | { type: "error"; kind: number; module: string; line: number; message: string }

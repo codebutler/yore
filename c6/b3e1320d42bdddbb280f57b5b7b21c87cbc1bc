@@ -1,0 +1,203 @@
+apps/internals/view-catalog.ts
+  s_1b081864709a96::t_96b0034af4b3e6 41-43
+sdk/wren/generated/gui/toolkit/index.ts
+  s_1b081864709a96::t_4e384267c8f82e 11,13,21,47-48,51,62-63,81,83-85,87,115-117,120,128,130,138,164-165,168,179-180,198,200-202,204,232-234,237,240,251,253,261,287-288,291,302-303,321,323-325,327,355-357,360
+sdk/wren/generated/gui/toolkit/TabsChangeEvent.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-17
+sdk/wren/generated/gui/toolkit/Sidebar.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-76
+sdk/gui/toolkit.ts
+  s_1b081864709a96::t_78b97ce435d9de 336
+  s_1b081864709a96::t_498bdc37cfebc6 370-375
+  s_1b081864709a96::t_47df39aed7f86c 93
+  s_1b081864709a96::t_910fb99a3a9c26 105-109,263
+sdk/wren/generated/gui/toolkit/NavGroup.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-81
+sdk/gui/internal/widgets/tabs-types.ts
+  s_1b081864709a96::t_d84b51a4c0572c 5,7,9,11,27,29,31
+apps/settings-yorenet/view.ts
+  s_1b081864709a96::t_96b0034af4b3e6 109-110
+sdk/platform/renderer/skia-connected-tabs.test.ts
+  s_1b081864709a96::t_95cc9b0d15d9b3 37-40
+apps/tasks/view.ts
+  s_1b081864709a96::t_910fb99a3a9c26 197
+  s_1b081864709a96::t_d17f1d09c62dbd 198-199
+apps/glyphs/view.ts
+  s_1b081864709a96::t_960b0e4bedb9ca 145-148
+apps/mail/view.ts
+  s_1b081864709a96::t_960b0e4bedb9ca 120-124
+sdk/gui/internal/widgets/tabs.ts
+  s_1b081864709a96::t_d84b51a4c0572c 3,6,8-36,38-41,45,47-75
+  s_1b081864709a96::t_b603bce3f2d982 42
+sdk/gui/internal/widgets/tab-strip-overflow.test.ts
+  s_1b081864709a96::t_95cc9b0d15d9b3 75-78,143-145
+shell/file-manager/folder-view.ts
+  s_1b081864709a96::t_b2285d72c50920 1002-1003
+sdk/wren/generated/designer/Sidebar.ts
+  s_1b081864709a96::t_87ce6fd9787374 11
+  s_1b081864709a96::t_4e384267c8f82e 1-10,12-212
+apps/internals/view-network.ts
+  s_1b081864709a96::t_47df39aed7f86c 140
+  s_1b081864709a96::t_96b0034af4b3e6 71-73
+sdk/wren/generated/gui/toolkit/TabbedPane.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-76
+sdk/wren/generated/designer/TabbedPane.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-211
+apps/internals/view.ts
+  s_1b081864709a96::t_96b0034af4b3e6 44-46
+apps/settings-yorenet/server-view.ts
+  s_1b081864709a96::t_47df39aed7f86c 237-238
+  s_1b081864709a96::t_910fb99a3a9c26 552,558-559
+  s_1b081864709a96::t_d17f1d09c62dbd 553-557,560-566
+shell/file-manager/file-browse-view.ts
+  s_1b081864709a96::t_d17f1d09c62dbd 163-166,169-171
+  s_1b081864709a96::t_910fb99a3a9c26 162,167-168,172
+sdk/wren/generated/designer/ViewToggle.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-211
+sdk/wren/generated/gui/toolkit/SegmentedChangeEvent.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-17
+sdk/wren/generated/gui/toolkit/host.ts
+  s_1b081864709a96::t_4e384267c8f82e 82-96,111-151,276-297,1750-1796,1840-1861,2050-2084,2106-2108,2110-2122,2151-2154,2208-2239,2244-2246,2304-2340
+apps/executor/compat-view.ts
+  s_1b081864709a96::t_d17f1d09c62dbd 173-176
+apps/wine/catalog-view.ts
+  s_1b081864709a96::t_960b0e4bedb9ca 73-81
+sdk/wren/generated/gui/toolkit/SidebarChangeEvent.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-17
+sdk/wren/generated/gui/toolkit/ViewToggle.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-50
+sdk/wren/generated/gui/toolkit/StatTile.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-38
+apps/settings-network/view.ts
+  s_1b081864709a96::t_96b0034af4b3e6 902-903
+sdk/wren/generated/gui/toolkit/Segmented.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-51
+sdk/platform/renderer/icon-assets.ts
+  s_1b081864709a96::t_4e384267c8f82e 263-265
+apps/settings-screensaver/view.ts
+  s_1b081864709a96::t_b2285d72c50920 106-107
+sdk/gui/internal/widgets/list-row.ts
+  s_1b081864709a96::t_187d89cf2b7776 6,8-33,37-38,49,56
+sdk/gui/internal/widgets/tabbed-pane.ts
+  s_1b081864709a96::t_b603bce3f2d982 56
+  s_1b081864709a96::t_d84b51a4c0572c 3,32-45,47,55,60,68,75-95
+sdk/gui/internal/widgets/nav-group.ts
+  s_1b081864709a96::t_4a437ea02b77ab 3,8-10,12,16,18-24,26,30-46,48,50,52,55-56,62-63,69-131,133
+sdk/wren/generated/designer/Segmented.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-211
+sdk/platform/renderer/icon-vectors.ts
+  s_1b081864709a96::t_4e384267c8f82e 2105-2121,4555-4588
+apps/wrench/code-view.ts
+  s_1b081864709a96::t_d17f1d09c62dbd 531-538
+sdk/wren/generated/designer/StatTile.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-206
+sdk/gui/internal/widgets/segmented.ts
+  s_1b081864709a96::t_d893e52578842e 3,7-9,13-41,44-45,55,60-85
+apps/viewer/view.ts
+  s_1b081864709a96::t_96b0034af4b3e6 252-254
+apps/chirp/view.ts
+  s_1b081864709a96::t_96b0034af4b3e6 1518
+sdk/wren/generated/gui/toolkit/TabbedPaneChangeEvent.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-17
+apps/wrench/new-project-view.ts
+  s_1b081864709a96::t_96b0034af4b3e6 332-334
+sdk/wren/generated/gui/toolkit/NavGroupBackEvent.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-14
+apps/omnia/view.ts
+  s_1b081864709a96::t_cf1aaf6ffd554e 130-138
+  s_1b081864709a96::t_b2285d72c50920 237-239
+  s_1b081864709a96::t_910fb99a3a9c26 169,178
+  s_1b081864709a96::t_960b0e4bedb9ca 151-154
+  s_1b081864709a96::t_d17f1d09c62dbd 174,176-177
+sdk/wren/generated/gui/toolkit/ListRow.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-31
+sdk/gui/internal/widgets/sidebar.ts
+  s_1b081864709a96::t_87ce6fd9787374 59
+  s_1b081864709a96::t_9b3fb939d0de79 4,8,10,12,14,16,18,20,22-23,26,28,30,32,36-58,60-61,63-68,70,82-83,96-128,144,164-169
+apps/beacon/view.ts
+  s_1b081864709a96::t_960b0e4bedb9ca 543
+  s_1b081864709a96::t_b2285d72c50920 715-717
+  s_1b081864709a96::t_96b0034af4b3e6 889-891
+  s_1b081864709a96::t_498bdc37cfebc6 43,638-651
+apps/calendar/view.ts
+  s_1b081864709a96::t_910fb99a3a9c26 65
+  s_1b081864709a96::t_d17f1d09c62dbd 61,63-64
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_4e384267c8f82e 167-180,189-213,318-331,571,1028-1057,1080-1092,1230-1251,1472-1480,1488-1505,1513-1519,1715-1735,1748-1753
+  s_1b081864709a96::t_84d1426ec564e5 1754
+apps/surf/view.ts
+  s_1b081864709a96::t_960b0e4bedb9ca 270-271,306-309
+  s_1b081864709a96::t_cf1aaf6ffd554e 692-696
+apps/installer/view.ts
+  s_1b081864709a96::t_b2285d72c50920 236,241
+sdk/wren/generated/gui/toolkit/NavGroupForwardEvent.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-14
+sdk/wren/runtime/form-model.test.ts
+  s_1b081864709a96::t_a344fc10a5b615 442-443,446,450,457-458,461,467,540-541,544,548,555-556,559,565,590-595
+apps/help/view.ts
+  s_1b081864709a96::t_96b0034af4b3e6 377-383
+  s_1b081864709a96::t_cf1aaf6ffd554e 249-254
+  s_1b081864709a96::t_d17f1d09c62dbd 255-260
+  s_1b081864709a96::t_b2285d72c50920 303-305,368-370
+  s_1b081864709a96::t_910fb99a3a9c26 261
+apps/filer/view.ts
+  s_1b081864709a96::t_d17f1d09c62dbd 99-105
+sdk/wren/gen/program.ts
+  s_1b081864709a96::t_ff5b6014f7de1f 329-331
+sdk/wren/generated/designer/ListRow.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-206
+sdk/wren/generated/designer/Tabs.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-211
+apps/executor/hub-view.ts
+  s_1b081864709a96::t_96b0034af4b3e6 205-207
+  s_1b081864709a96::t_b2285d72c50920 214-216
+apps/scribe/view.ts
+  s_1b081864709a96::t_42e596b2ae96b7 746
+  s_1b081864709a96::t_96b0034af4b3e6 754-755
+sdk/wren/generated/designer/index.ts
+  s_1b081864709a96::t_4e384267c8f82e 28-29,38,42,46,49-50,56,83-84,93,97,101,104-105,111
+sdk/gui/internal/widgets/tabbed-pane.test.ts
+  s_1b081864709a96::t_95cc9b0d15d9b3 19-20,55-60,77-79,92-94,102-104,106-108,116-123
+sdk/wren/generated/gui/toolkit/Box.ts
+  s_1b081864709a96::t_4e384267c8f82e 19
+sdk/wren/generated/gui/toolkit/ViewToggleChangeEvent.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-17
+sdk/gui/internal/widgets/stat-tile.ts
+  s_1b081864709a96::t_47df39aed7f86c 3,8-22,24,27-28,31,37-52
+sdk/wren/generated/gui/toolkit/NavGroupHomeEvent.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-14
+apps/internals/view-bus.ts
+  s_1b081864709a96::t_96b0034af4b3e6 61-63
+apps/spin/view.ts
+  s_1b081864709a96::t_96b0034af4b3e6 382-383
+apps/wire/view.ts
+  s_1b081864709a96::t_96b0034af4b3e6 845-852
+sdk/gui/internal/widgets/view-toggle.ts
+  s_1b081864709a96::t_d893e52578842e 4,10-12,14,16,20-40,42-43,45-46,71,77-102
+sdk/wren/generated/designer/NavGroup.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-221
+sdk/wren/generated/gui/toolkit/SidebarItemContext.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-24
+sdk/wren/generated/gui/toolkit/Tabs.ts
+  s_1b081864709a96::t_4e384267c8f82e 1-65
+sdk/wren/gen/designer.test.ts
+  s_1b081864709a96::t_a344fc10a5b615 54-55,64,68,72,75-76,82
+docs/superpowers/plans/2026-09-25-wrench-g1.md
+  s_1b081864709a96::t_893aafcdcea6dd 692-706
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c6b3e1320d42bdddbb280f57b5b7b21c87cbc1bc",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

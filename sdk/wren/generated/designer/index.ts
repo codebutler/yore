@@ -2,35 +2,47 @@
 // change the TypeScript (@wren-control, @wren-design, @wren-default) and regenerate.
 
 import type { DesignerControl } from "../../bindings/designer.ts";
+import { ArticleDesign } from "./Article.ts";
 import { BadgeDesign } from "./Badge.ts";
+import { BoldDesign } from "./Bold.ts";
 import { BoxDesign } from "./Box.ts";
 import { ButtonDesign } from "./Button.ts";
 import { CheckboxDesign } from "./Checkbox.ts";
+import { CodeBlockDesign } from "./CodeBlock.ts";
 import { ColumnDesign } from "./Column.ts";
 import { ComboBoxDesign } from "./ComboBox.ts";
 import { DotDesign } from "./Dot.ts";
 import { EmptyStateDesign } from "./EmptyState.ts";
+import { FieldGroupDesign } from "./FieldGroup.ts";
+import { FieldLabelDesign } from "./FieldLabel.ts";
 import { FieldsetDesign } from "./Fieldset.ts";
 import { FileListDesign } from "./FileList.ts";
 import { FolderListDesign } from "./FolderList.ts";
+import { FormRowDesign } from "./FormRow.ts";
 import { GhostButtonDesign } from "./GhostButton.ts";
+import { GridDesign } from "./Grid.ts";
 import { GroupBoxDesign } from "./GroupBox.ts";
 import { HeadingDesign } from "./Heading.ts";
 import { IconDesign } from "./Icon.ts";
 import { IconButtonDesign } from "./IconButton.ts";
 import { ImageDesign } from "./Image.ts";
+import { ImgDesign } from "./Img.ts";
+import { InlineCodeDesign } from "./InlineCode.ts";
 import { InputDesign } from "./Input.ts";
 import { LabelDesign } from "./Label.ts";
 import { LabeledToolButtonDesign } from "./LabeledToolButton.ts";
 import { LegendDesign } from "./Legend.ts";
 import { LineDesign } from "./Line.ts";
+import { LinkDesign } from "./Link.ts";
 import { ListBoxDesign } from "./ListBox.ts";
+import { ListDetailDesign } from "./ListDetail.ts";
 import { ListRowDesign } from "./ListRow.ts";
 import { NavGroupDesign } from "./NavGroup.ts";
 import { NoticeDesign } from "./Notice.ts";
 import { PanelDesign } from "./Panel.ts";
 import { ParagraphDesign } from "./Paragraph.ts";
 import { PictureBoxDesign } from "./PictureBox.ts";
+import { PrintHostDesign } from "./PrintHost.ts";
 import { ProgressDesign } from "./Progress.ts";
 import { RadioDesign } from "./Radio.ts";
 import { RowDesign } from "./Row.ts";
@@ -43,10 +55,17 @@ import { SidebarDesign } from "./Sidebar.ts";
 import { SliderDesign } from "./Slider.ts";
 import { SpacerDesign } from "./Spacer.ts";
 import { SpanDesign } from "./Span.ts";
+import { SplitViewDesign } from "./SplitView.ts";
 import { StatTileDesign } from "./StatTile.ts";
 import { StatusBarDesign } from "./StatusBar.ts";
 import { StatusToggleDesign } from "./StatusToggle.ts";
 import { TabbedPaneDesign } from "./TabbedPane.ts";
+import { TableDesign } from "./Table.ts";
+import { TableBodyDesign } from "./TableBody.ts";
+import { TableCellDesign } from "./TableCell.ts";
+import { TableHeadDesign } from "./TableHead.ts";
+import { TableHeaderCellDesign } from "./TableHeaderCell.ts";
+import { TableRowDesign } from "./TableRow.ts";
 import { TabsDesign } from "./Tabs.ts";
 import { TextAreaDesign } from "./TextArea.ts";
 import { ThrobberDesign } from "./Throbber.ts";
@@ -57,35 +76,47 @@ import { ViewToggleDesign } from "./ViewToggle.ts";
 
 /** Every control a designer places, by widget name. */
 export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
+  ArticleDesign,
   BadgeDesign,
+  BoldDesign,
   BoxDesign,
   ButtonDesign,
   CheckboxDesign,
+  CodeBlockDesign,
   ColumnDesign,
   ComboBoxDesign,
   DotDesign,
   EmptyStateDesign,
+  FieldGroupDesign,
+  FieldLabelDesign,
   FieldsetDesign,
   FileListDesign,
   FolderListDesign,
+  FormRowDesign,
   GhostButtonDesign,
+  GridDesign,
   GroupBoxDesign,
   HeadingDesign,
   IconDesign,
   IconButtonDesign,
   ImageDesign,
+  ImgDesign,
+  InlineCodeDesign,
   InputDesign,
   LabelDesign,
   LabeledToolButtonDesign,
   LegendDesign,
   LineDesign,
+  LinkDesign,
   ListBoxDesign,
+  ListDetailDesign,
   ListRowDesign,
   NavGroupDesign,
   NoticeDesign,
   PanelDesign,
   ParagraphDesign,
   PictureBoxDesign,
+  PrintHostDesign,
   ProgressDesign,
   RadioDesign,
   RowDesign,
@@ -98,10 +129,17 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   SliderDesign,
   SpacerDesign,
   SpanDesign,
+  SplitViewDesign,
   StatTileDesign,
   StatusBarDesign,
   StatusToggleDesign,
   TabbedPaneDesign,
+  TableDesign,
+  TableBodyDesign,
+  TableCellDesign,
+  TableHeadDesign,
+  TableHeaderCellDesign,
+  TableRowDesign,
   TabsDesign,
   TextAreaDesign,
   ThrobberDesign,

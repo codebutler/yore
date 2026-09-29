@@ -138,7 +138,7 @@ export {
   type DataTableRowContextMenuInfo,
 } from "./internal/widgets/data-table.ts";
 export { FieldLabel } from "./internal/widgets/field-label.ts";
-export { FormRow } from "./internal/widgets/form-row.ts";
+export { FormRow, type FormRowOptions } from "./internal/widgets/form-row.ts";
 export {
   Glyph,
   type GlyphComposite,
@@ -165,7 +165,7 @@ export {
   type IconGridTileOptions,
 } from "./internal/widgets/icon-grid.ts";
 export { IconGridLabel } from "./internal/widgets/icon-grid-label.ts";
-export { Link } from "./internal/widgets/link.ts";
+export { Link, type LinkOptions } from "./internal/widgets/link.ts";
 export { LcdDevice, type LcdDeviceAction } from "./internal/widgets/lcd-device.ts";
 export {
   ListDetail,

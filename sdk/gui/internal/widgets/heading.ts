@@ -5,7 +5,7 @@ import { Widget } from "./widget.ts";
 /**
  * A heading, level 1 (largest) to 6.
  *
- * @wren-control icon=bold-solid size=160x28 min=20x14 rows=text event=Click
+ * @wren-control icon=article size=160x28 min=20x14 rows=text event=Click
  * @wren-category Text
  */
 export class Heading extends Widget {

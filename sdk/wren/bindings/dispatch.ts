@@ -11,6 +11,7 @@
 
 import { validateArgs } from "../../system/scripting/dictionary.ts";
 import { makeProgram, type Program } from "../../system/program/internal/program.ts";
+import { desktopEnvironment } from "../../system/environment.ts";
 import {
   ctorList,
   instanceClass,
@@ -162,6 +163,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     window: null,
     signal: lifetime.signal,
     program,
+    // Read only by a member that opens a floating surface.
+    get environment() {
+      return desktopEnvironment();
+    },
     ...ctx.caller?.(),
   });
   let nextId = 0;

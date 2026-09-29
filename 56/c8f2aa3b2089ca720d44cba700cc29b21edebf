@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-09-29-wren-type-hints.md
+  s_0483f0bc2c9724::t_102b94beca8334 1-666
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "56c8f2aa3b2089ca720d44cba700cc29b21edebf",
+  "prompts": {},
+  "sessions": {
+    "s_0483f0bc2c9724": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7c4e6e34-719b-46fe-86fc-ae7f902bfe18",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -575,7 +575,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   // Keyed by what answers a member (./typing/ops.ts receiver): `Num or
   // Null`, a Num literal set and Num share one row, as they share members.
   const typeKey = (type: Type): string => {
-    const shown = receiver(type, env) ?? type;
+    const shown = receiver(type) ?? type;
     const k = key(shown);
     if (!knownTypes.has(k)) knownTypes.set(k, shown);
     return k;
@@ -759,14 +759,14 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   /** The same class on the other side: its class object for an instance,
    *  an instance for its class object (Wren's implicit `this` sends). */
   function otherSide(type: Type): Type | null {
-    const name = classNameOf(type, env);
+    const name = classNameOf(type);
     if (!name) return null;
     return isStaticType(type) ? classType(name) : classObject(name);
   }
   /** The members a value of `type` answers: one class's (Null dropped, a
    *  refinement its class), or those every alternative of a union has. */
   function membersOf(type: Type): { owner: LangClass; member: LangMember }[] {
-    const classes = receiverClasses(type, env);
+    const classes = receiverClasses(type);
     if (!classes) return [];
     const per = classes.map((c) => classMembers(c.name, c.static));
     if (per.length === 1) return per[0]!;
@@ -1150,7 +1150,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const passed = block?.blockParams?.[l.block.index];
     if (passed && takes) return asSeenFrom(passed, via, takes.owner.name, env);
     const element = ELEMENT_BLOCKS[name.text];
-    const viaClass = classNameOf(via, env);
+    const viaClass = classNameOf(via);
     if (
       element?.includes(l.block.index) &&
       viaClass &&
@@ -1163,7 +1163,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function overloadsOf(type: Type, name: string): { owner: LangClass; member: LangMember }[] {
     const out: { owner: LangClass; member: LangMember }[] = [];
     const arities = new Set<number>();
-    for (const c of receiverClasses(type, env) ?? [])
+    for (const c of receiverClasses(type) ?? [])
       for (const cls of lineage(c.name))
         for (const m of ownMembers(cls)) {
           if (m.name !== name) continue;
@@ -1203,7 +1203,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     // member's declared type is seen from the receiver (its arguments fill
     // the owner's type parameters: a PressSample(of Button)'s source).
     const declared = member.kind === "constructor" ? undefined : inferMember(owner, member);
-    const viaClass = classNameOf(via, env);
+    const viaClass = classNameOf(via);
     const type =
       member.kind === "constructor"
         ? viaClass
@@ -1236,7 +1236,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function resolveHead(ctx: Context, name: string): Resolution | null {
     if (name === "this" || name === "super") {
       const self = receiverType(ctx);
-      const selfName = self ? classNameOf(self, env) : undefined;
+      const selfName = self ? classNameOf(self) : undefined;
       if (!self || !selfName) return null;
       const cls = classNamed(selfName);
       const type =
@@ -1348,7 +1348,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
 
   // ── Hover ────────────────────────────────────────────────────────────────
   function typeLabel(type: Type | undefined): string {
-    return type ? (isStaticType(type) ? `class ${classNameOf(type, env)}` : typeName(type)) : "";
+    return type ? (isStaticType(type) ? `class ${classNameOf(type)}` : typeName(type)) : "";
   }
   function lineOfDef(def: Definition | undefined): string {
     return def?.kind === "source" ? `line ${def.line}` : "";
@@ -1373,7 +1373,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
           detail: `${r.name.startsWith("__") ? "A static field" : "A field"}, first assigned on ${lineOfDef(r.definition)}.`,
         };
       case "this": {
-        const clsName = r.type ? classNameOf(r.type, env) : undefined;
+        const clsName = r.type ? classNameOf(r.type) : undefined;
         const cls = clsName ? classNamed(clsName) : null;
         return {
           text: `${r.name}: ${typeLabel(r.type)}`,
@@ -1416,7 +1416,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       }
       case "global": {
         const g = r.global as LangGlobal;
-        const clsName = g.type ? classNameOf(g.type, env) : undefined;
+        const clsName = g.type ? classNameOf(g.type) : undefined;
         const cls = clsName ? classNamed(clsName) : null;
         const text = g.detail ?? (g.type ? `${g.name}: ${typeLabel(g.type)}` : g.name);
         const detail = g.description ?? cls?.description;
@@ -1437,7 +1437,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     // A fluent member gives back its receiver (arguments and all); a
     // constructor an instance; anything else its declared type, seen from
     // the receiver (./typing/ops.ts asSeenFrom).
-    const viaClass = classNameOf(via, env);
+    const viaClass = classNameOf(via);
     const seen = (t: Type | undefined) => t && asSeenFrom(t, via, owner.name, env);
     const type =
       m.fluent && m.kind === "method"
@@ -1491,7 +1491,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     { lineage: readonly LangClass[]; generation: number; rows: CodeEditorCompletionType }
   >();
   function cachedRows(type: Type): CodeEditorCompletionType {
-    const chain = (receiverClasses(type, env) ?? []).flatMap((c) => lineage(c.name));
+    const chain = (receiverClasses(type) ?? []).flatMap((c) => lineage(c.name));
     const generation = chain.some(fromSource) ? userGeneration : -1;
     const hit = rowCache.get(key(type));
     if (
@@ -1663,7 +1663,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   // ── Signature help ───────────────────────────────────────────────────────
   /** The way to call one member, as the popup shows it. */
   function signatureOf(owner: LangClass, m: LangMember, via: Type): SignatureInfo {
-    const prefix = `${m.kind === "constructor" ? (classNameOf(via, env) ?? owner.name) : owner.name}.`;
+    const prefix = `${m.kind === "constructor" ? (classNameOf(via) ?? owner.name) : owner.name}.`;
     // A core primitive's display has no parameter names (`insert(_,_)`);
     // its authored page's heading does, and the library keeps them.
     const named =
@@ -1674,7 +1674,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const returned = m.typed
       ? undefined
       : m.kind === "constructor"
-        ? classType(classNameOf(via, env) ?? owner.name)
+        ? classType(classNameOf(via) ?? owner.name)
         : (() => {
             const declared = inferMember(owner, m);
             return declared && asSeenFrom(declared, via, owner.name, env);
@@ -1756,7 +1756,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       if (r?.kind === "member" && r.owner && r.member) {
         const self = receiverType(ctx);
         const onClass = r.member.isStatic || r.member.kind === "constructor";
-        const selfName = self ? classNameOf(self, env) : undefined;
+        const selfName = self ? classNameOf(self) : undefined;
         via = selfName ? (onClass ? classObject(selfName) : classType(selfName)) : null;
         if (via) found = overloadsOf(via, name.text);
       }
@@ -2025,7 +2025,6 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     return below.get(className) ?? EMPTY_NAMES;
   }
   const diagnosticsHost = {
-    env,
     provider,
     importableModules,
     classModule: (name: string) => inQuery(() => classModule(name)),
@@ -2078,7 +2077,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
    *  (null: an unknown ancestor, or not one class — a union is never
    *  checked). */
   function allMembersOf(type: Type): { owner: LangClass; member: LangMember }[] | null {
-    const name = classNameOf(type, env);
+    const name = classNameOf(type);
     const isStatic = isStaticType(type);
     if (!name || !lineageKnown(name)) return null;
     const out: { owner: LangClass; member: LangMember }[] = [];

@@ -505,6 +505,13 @@ function matching(tokens: readonly Token[], at: number, open: string, close: str
   return tokens.length;
 }
 
+/** The 1-based line of an offset. */
+function lineAt(source: string, offset: number): number {
+  let line = 1;
+  for (let k = 0; k < offset && k < source.length; k++) if (source.charCodeAt(k) === 10) line++;
+  return line;
+}
+
 function lastLine(source: string): number {
   let lines = 1;
   for (let k = 0; k < source.length; k++) if (source.charCodeAt(k) === 10) lines++;
@@ -944,7 +951,8 @@ export function codeOutline(source: string): CodeOutline {
     seen.set(key, n + 1);
     return n ? `${key}#${n}` : key;
   };
-  const nodes = outline(source).classes.map((cls): TreeNode => {
+  const tree = outline(source);
+  const classRows = tree.classes.map((cls): TreeNode => {
     const id = unique(`c:${cls.name}`);
     lines.set(id, cls.startLine);
     spans.push({ id, from: cls.startLine, to: cls.endLine });
@@ -964,6 +972,25 @@ export function codeOutline(source: string): CodeOutline {
       }),
     };
   });
+  // A record is a row too, its fields under it.
+  const recordRows = tree.records.map((r): TreeNode => {
+    const id = unique(`r:${r.name}`);
+    lines.set(id, r.startLine);
+    spans.push({ id, from: r.startLine, to: r.endLine });
+    return {
+      id,
+      label: r.name,
+      icon: "card-text",
+      children: r.fields.map((f): TreeNode => {
+        const fieldId = unique(`f:${id}:${f.name}`);
+        lines.set(fieldId, lineAt(source, f.start));
+        return { id: fieldId, label: f.name, icon: "settings-cog" };
+      }),
+    };
+  });
+  // Rows in document order; a row's spans were pushed with it.
+  const nodes = [...classRows, ...recordRows].sort((a, b) => lines.get(a.id)! - lines.get(b.id)!);
+  spans.sort((a, b) => a.from - b.from);
   return {
     nodes,
     lines,

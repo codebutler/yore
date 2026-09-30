@@ -188,8 +188,20 @@ test("records are outlined with their fields", () => {
   expect(outline("var record = 1\nrecord = 2\nSystem.print(record)").records).toEqual([]);
 });
 
+test("the outline tree has a row per record and class, in order", () => {
+  const tree = codeOutline(TYPED);
+  expect(tree.nodes.map((n) => [n.label, n.icon])).toEqual([
+    ["Contact", "card-text"],
+    ["Page", "card-text"],
+    ["Stack", "script"],
+  ]);
+  expect(tree.nodes[1]?.children?.map((n) => n.label)).toEqual(["items", "next"]);
+  expect(tree.rowAt(3)).toBe(tree.nodes[1]?.id);
+  expect(tree.rowAt(12)).toBe(tree.nodes[2]?.children?.[1]?.id);
+});
+
 test("the outline tree shows annotated members by their names", () => {
-  expect(codeOutline(TYPED).nodes[0]?.children?.map((n) => n.label)).toEqual([
+  expect(codeOutline(TYPED).nodes[2]?.children?.map((n) => n.label)).toEqual([
     "new(label)",
     "pop()",
     "count",

@@ -56,9 +56,9 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
     .relative()
     .w(W)
     .h(H)
-    .bg(rgb(0, 0, 0));
+    .background(rgb(0, 0, 0));
   container.child(stage);
-  const canvasEl = new Canvas().w(W).h(H).pixelated().bg(hex("#fff"));
+  const canvasEl = new Canvas().w(W).h(H).pixelated().background(hex("#fff"));
   stage.child(canvasEl);
   canvasEl.setBacking(W, H);
   // Rendering is retained by game.ts; no native canvas capability crosses this driver.
@@ -71,9 +71,9 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
     .justify("center")
     .gap(10)
     .font("'VT323', monospace")
-    .color(rgb(255, 255, 255))
+    .foreground(rgb(255, 255, 255))
     .textShadow(rgb(0, 0, 0, 0.8), 0, 0, 6)
-    .bg(rgb(0, 0, 0, 0.55))
+    .background(rgb(0, 0, 0, 0.55))
     .align("center")
     .cursor("pointer")
     .display("none")
@@ -109,7 +109,7 @@ export function createGliderDriver(container: Box, sink: GliderSink): GliderDriv
         new Label()
           .text(sub ?? "")
           .size(18)
-          .color(rgb(255, 255, 255, 0.8)),
+          .foreground(rgb(255, 255, 255, 0.8)),
       )
       .display("flex")
       .pulse(1600);

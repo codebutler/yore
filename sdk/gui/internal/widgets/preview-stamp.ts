@@ -15,7 +15,7 @@ export class PreviewStamp extends Widget {
       .uiFont()
       .size(16)
       .lineHeight(1.25)
-      .color(foregroundColor(0.55))
+      .paintForeground(foregroundColor(0.55))
       .text(text);
   }
 }

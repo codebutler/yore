@@ -302,7 +302,7 @@ export async function openRunDialog(initialValue = "") {
   // `--c-error` custom property with that literal as its fallback, so the
   // fallback is what actually painted in every theme; not a token this
   // module invents, "port what painted"). Hidden unless there's a message.
-  const errorWidget = new Box().mT(6).size(13).color(hex("#c83c3c"));
+  const errorWidget = new Box().mT(6).size(13).foreground(hex("#c83c3c"));
   errorWidget.setHidden(true);
   bodyBox.child(errorWidget);
 

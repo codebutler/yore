@@ -62,7 +62,7 @@ export function createDoomDriver(container: Box): DoomDriver {
   const stage = new Box()
     .relative()
     .clip()
-    .bg(hex("#000"))
+    .background(hex("#000"))
     .w(640)
     .h(480)
     .flexRow()
@@ -90,20 +90,20 @@ export function createDoomDriver(container: Box): DoomDriver {
       .gap(6)
       .align("center")
       .p(24)
-      .bg(hex("#050000"))
+      .background(hex("#050000"))
       .radialGradient(
         "ellipse",
         [50, 50],
         [{ color: rgb(80, 8, 8, 0.45) }, { color: rgb(0, 0, 0, 0.85), position: 60 }],
       )
-      .color(hex("#eee"))
+      .foreground(hex("#eee"))
       .font("'VT323', monospace");
   const title = (): Span =>
     new Span("DOOM")
       .workbenchFont()
       .size(42)
       .letterSpacing(0.18)
-      .color(hex("#d83b2c"))
+      .foreground(hex("#d83b2c"))
       .textShadow(rgb(0, 0, 0, 0.7), 0, 2, 0);
   const modeButtons = (): Box => new Box().flexCol().gap(10).mT(18).minW(220);
   const modeButton = (label: string, variant: "normal" | "primary" | "secondary" = "normal") => {
@@ -112,13 +112,13 @@ export function createDoomDriver(container: Box): DoomDriver {
       .size(15)
       .padY(9)
       .padX(14)
-      .bg(
+      .background(
         variant === "secondary"
           ? transparent()
           : rgb(216, 59, 44, variant === "primary" ? 0.35 : 0.18),
       )
       .border(variant === "secondary" ? rgb(255, 255, 255, 0.25) : rgb(216, 59, 44, 0.55))
-      .color(hex("#eee"))
+      .foreground(hex("#eee"))
       .cursor("pointer")
       .letterSpacing(0.05)
       .align("center")
@@ -126,10 +126,10 @@ export function createDoomDriver(container: Box): DoomDriver {
       .when(variant === "secondary", (b) => b.opacity(0.75));
     return button.hover(
       variant === "primary"
-        ? new Style().bg(rgb(216, 59, 44, 0.55))
+        ? new Style().background(rgb(216, 59, 44, 0.55))
         : variant === "secondary"
-          ? new Style().bg(rgb(255, 255, 255, 0.08)).opacity(1)
-          : new Style().bg(rgb(216, 59, 44, 0.32)),
+          ? new Style().background(rgb(255, 255, 255, 0.08)).opacity(1)
+          : new Style().background(rgb(216, 59, 44, 0.32)),
     );
   };
 
@@ -146,7 +146,7 @@ export function createDoomDriver(container: Box): DoomDriver {
       .size(12)
       .padY(1)
       .padX(4)
-      .bg(rgb(255, 255, 255, 0.08))
+      .background(rgb(255, 255, 255, 0.08))
       .rounded(2),
   );
   const placeholderEmpty = placeholder().children([
@@ -195,7 +195,7 @@ export function createDoomDriver(container: Box): DoomDriver {
     .maxH(160)
     .scrollY()
     .border(rgb(216, 59, 44, 0.4))
-    .bg(rgb(0, 0, 0, 0.4));
+    .background(rgb(0, 0, 0, 0.4));
   const joinButtons = modeButtons()
     .display("none")
     .children([
@@ -283,18 +283,20 @@ export function createDoomDriver(container: Box): DoomDriver {
   async function startJoinScan(): Promise<void> {
     stopJoinScan();
 
-    status.text("Connecting…").color(hex("#eee")).opacity(0.7);
+    status.text("Connecting…").foreground(hex("#eee")).opacity(0.7);
 
     let lobbyState: { matches: Map<string, LobbyMatch> } | null;
     try {
       lobbyState = (await net.joinLobby()) as { matches: Map<string, LobbyMatch> } | null;
     } catch (err) {
       const e = err as { code?: string; message?: string } | null;
-      status.text("Offline (" + (e?.code || e?.message || "error") + ")").color(hex("#d83b2c"));
+      status
+        .text("Offline (" + (e?.code || e?.message || "error") + ")")
+        .foreground(hex("#d83b2c"));
       return;
     }
 
-    status.text("Online — scanning for matches").color(hex("#79c46a")).opacity(1);
+    status.text("Online — scanning for matches").foreground(hex("#79c46a")).opacity(1);
 
     let lastKey = "";
     let alive = true;
@@ -349,7 +351,7 @@ export function createDoomDriver(container: Box): DoomDriver {
         .padX(8)
         .cursor("pointer")
         .align("left")
-        .hover(new Style().bg(rgb(216, 59, 44, 0.25)))
+        .hover(new Style().background(rgb(216, 59, 44, 0.25)))
         .onClick(() => void onJoinPick(m.matchId, m.hostPubkey ?? null));
       matchRows.push(row);
       matches.child(row);

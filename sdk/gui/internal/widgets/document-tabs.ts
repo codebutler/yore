@@ -119,12 +119,12 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
       .flexRow()
       .items("stretch")
       .flexNone()
-      .bg(buttonColor())
+      .background(buttonColor())
       .borderBottom(foregroundColor(0.15))
       .child(this.#strip)
       .child(this.#trailing);
 
-    this.#panes = new Box().grow().relative().minH(0).bg(inputColor());
+    this.#panes = new Box().grow().relative().minH(0).background(inputColor());
 
     this.child(this.#bar).child(this.#panes);
     this.#wireReorder();
@@ -275,7 +275,7 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
       .padY(4)
       .flexNone()
       .borderRight(foregroundColor(0.15))
-      .color(foregroundColor(0.55))
+      .foreground(foregroundColor(0.55))
       .cursor("pointer")
       .semantics({ role: "tab", focusable: true });
     if (tab.tooltip) row.tooltip(tab.tooltip);
@@ -283,15 +283,15 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
     row.child(new Label().bindText(title).size(15).maxW(ch(16)).ellipsis());
     row.child(
       new Dot(6)
-        .bg(foregroundColor(0.75))
+        .background(foregroundColor(0.75))
         .bindHidden(computed(() => !dirty.get()))
         .lineAlign("middle"),
     );
     if (closable) row.child(this.#closeButton(tab.id));
     row
-      .hover(new Style().color(foregroundColor(0.85)).bg(foregroundColor(0.05)))
+      .hover(new Style().foreground(foregroundColor(0.85)).background(foregroundColor(0.05)))
       .bindSelected(active)
-      .selectedStyle(new Style().color(foregroundColor(1)).bg(inputColor()))
+      .selectedStyle(new Style().foreground(foregroundColor(1)).background(inputColor()))
       .onClick(() => this.#activate(tab.id))
       .onKeyEvent((event) => {
         if (event.kind !== "down" || (event.key !== "Enter" && event.key !== " ")) return;
@@ -332,7 +332,7 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
         .justify("center")
         .paint({ foreground: INHERIT_PAINT })
         .opacity(0.55)
-        .hover(new Style().opacity(1).bg(foregroundColor(0.15)))
+        .hover(new Style().opacity(1).background(foregroundColor(0.15)))
         .tabIndex(-1)
         .ariaLabel("Close tab")
         // Opt out of the tab's drag so a press on close never lifts it.

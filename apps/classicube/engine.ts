@@ -22,7 +22,7 @@ export function createClassicubeDriver(
 ): ClassicubeDriver {
   const surface = new EngineSurface("classicube")
     .fill()
-    .bg(hex("#000"))
+    .background(hex("#000"))
     .onStatus((message) => {
       if (message === "Ready") callbacks.onReady();
       else if (message.startsWith("Error:")) {

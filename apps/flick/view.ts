@@ -86,7 +86,7 @@ function flickView(
   // ── Stage ───────────────────────────────────────────────────────────
   const screen = new CodeBlock()
     .m(0)
-    .color(rgb(182, 255, 182))
+    .foreground(rgb(182, 255, 182))
     // Courier is what Simon Jansen built ASCIImation in — Courier New (the
     // Windows-only fallback) renders a touch too stretched vertically per
     // his own FAQ, but it's closer than the system `monospace` default.
@@ -101,7 +101,7 @@ function flickView(
   videoMount.bindHidden(screenShown).child(videoStage);
 
   const stage = new Box()
-    .bg(rgb(0, 0, 0))
+    .background(rgb(0, 0, 0))
     .flexRow()
     .items("center")
     .justify("center")
@@ -207,7 +207,7 @@ function flickView(
         .bindName(computed(() => (playing.get() ? "pause" : "play"))),
     )
     .bindSelected(playing)
-    .selectedStyle(new Style().bg(accent(0.22)).border(accent(0.7)))
+    .selectedStyle(new Style().background(accent(0.22)).border(accent(0.7)))
     .onClick(() => {
       cx.dispatch("toggle-play");
     });
@@ -221,13 +221,13 @@ function flickView(
     .padY(6)
     .padX(8)
     .borderTop(chrome40)
-    .bg(bgButton())
+    .background(bgButton())
     .child(playBtn)
     .child(seekWrap)
     .child(
       new Label()
         .size(14)
-        .color(accent(0.85))
+        .foreground(accent(0.85))
         .letterSpacing(0.04)
         .minW(96)
         .align("right")
@@ -346,7 +346,12 @@ function flickView(
 
   // ── Assembly ────────────────────────────────────────────────────────
   const root = cx.window;
-  root.fill().bg(bgWindow()).minH(280).child(stage.grow().minH(0)).child(transport.flexNone());
+  root
+    .fill()
+    .background(bgWindow())
+    .minH(280)
+    .child(stage.grow().minH(0))
+    .child(transport.flexNone());
   // Mobile: drop the desktop min-width so the transport/seek window fits
   // the viewport (the ASCII frame stays centered+clipped in the stage).
   if (!isMobile()) root.minW(520);

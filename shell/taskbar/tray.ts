@@ -97,13 +97,13 @@ function makeView(icon: TrayIcon): TrayView {
     .w(6)
     .h(6)
     .rounded(3)
-    .bg(rgbColor(255, 68, 68))
+    .background(rgbColor(255, 68, 68))
     .shadow(rgbColor(255, 80, 80, 0.7), 0, 0, 4)
     .pointerEvents("none")
     .bindVisible(attention)
     .attentionPulse(1400);
   const bars = [1, 2, 3].map((i) => {
-    const bar = new Box().w(4).hFull().bg(accentColor(0.95));
+    const bar = new Box().w(4).hFull().background(accentColor(0.95));
     bar.own(
       effect(() => {
         const level = icon.spec.get().equalizer?.[i - 1] ?? 0.2;
@@ -137,12 +137,12 @@ function makeView(icon: TrayIcon): TrayView {
     .h(size)
     .overflow("hidden")
     .cursor("pointer")
-    .color(foregroundColor(0.85))
+    .foreground(foregroundColor(0.85))
     .bindForeground(computed(() => icon.spec.get().color ?? foregroundColor(0.85)))
     .motion(["width", "opacity", "marginRight"], 180, "ease-out")
-    .hover(new Style().color(accentColor(0.95)))
+    .hover(new Style().foreground(accentColor(0.95)))
     .bindPressed(attention)
-    .selectedStyle(new Style().color(accentColor(0.95)))
+    .selectedStyle(new Style().foreground(accentColor(0.95)))
     .bindTooltip(computed(() => snapshot(icon).label || icon.id))
     .onClick((sample) => {
       const click = untrack(() => icon.handlers.get().click);

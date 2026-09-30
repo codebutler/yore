@@ -206,7 +206,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     (item: SearchMatchItem) => {
       const pageTag = new Span(`p.${item.page + 1}`).flexNone().opacity(0.6).size(13);
       const textEl = new Span(item.before).grow();
-      const markEl = new Span(item.match).bg(accent(0.35)).rounded(2);
+      const markEl = new Span(item.match).background(accent(0.35)).rounded(2);
       const afterEl = new Span(item.after);
       // Deliberately a Button (a real <button>), NOT a ListRow: result rows
       // are keyboard-focusable (Tab + Enter jumps to the match), and ListRow
@@ -217,16 +217,16 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
         .gap(8)
         .minW(0)
         .borderBottom(fg(0.12))
-        .bg(transparent())
+        .background(transparent())
         .border(transparent())
         .rounded(0)
         .padX(10)
         .padY(6)
-        .color(fg())
+        .foreground(fg())
         .cursor("pointer")
-        .hover(new Style().bg(fg(0.06)))
+        .hover(new Style().background(fg(0.06)))
         .bindSelected(computed(() => searchCurrent.get() === item.k))
-        .selectedStyle(new Style().bg(accent(0.18)))
+        .selectedStyle(new Style().background(accent(0.18)))
         .child(pageTag)
         .child(new Box().grow().flexRow().child(textEl).child(markEl).child(afterEl))
         .onClick(() => h.onMatchClick(item.k));
@@ -270,7 +270,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   const sidebar = new Box().flexCol().minH(0).child(tabbedPane).child(tabbedPane.panes);
 
   // ── Page scroll area (real DOM owned by render-engine.ts) ────────────────
-  const pages = new PdfPages().grow().relative().scrollY().bg(fg(0.1));
+  const pages = new PdfPages().grow().relative().scrollY().background(fg(0.1));
 
   const emptyOverlay = new Box()
     .absolute()
@@ -279,7 +279,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .items("center")
     .justify("center")
     .gap(12)
-    .bg(background())
+    .background(background())
     .z(5);
   emptyOverlay.bindVisible(emptyVisible);
   const emptyMsgLabel = new Label().opacity(0.7).bindText(emptyMsg);
@@ -293,7 +293,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
     .items("center")
     .justify("center")
     .gap(12)
-    .bg(background())
+    .background(background())
     .z(5);
   loadingOverlay.bindVisible(loadingVisible);
   loadingOverlay.child(new Progress().w(180));

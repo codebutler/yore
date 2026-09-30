@@ -134,8 +134,8 @@ function browseView(cx: ViewCx, pubkey: string) {
     .padX(8)
     .padY(4)
     .borderBottom(fg(0.3))
-    .bg(fg(0.06))
-    .color(fg())
+    .background(fg(0.06))
+    .foreground(fg())
     .child(
       each(
         crumbs,
@@ -145,7 +145,7 @@ function browseView(cx: ViewCx, pubkey: string) {
             .items("center")
             .child(
               new Span(c.label)
-                .color(accent())
+                .foreground(accent())
                 .cursor("pointer")
                 .hover(new Style().underline())
                 .onClick(() => void navigate(c.target)),
@@ -197,7 +197,7 @@ function browseView(cx: ViewCx, pubkey: string) {
   );
 
   const root = cx.window;
-  root.flexCol().fill().bg(bgWindow()).child(crumbBar).child(area);
+  root.flexCol().fill().background(bgWindow()).child(crumbBar).child(area);
 
   void navigate("/");
 

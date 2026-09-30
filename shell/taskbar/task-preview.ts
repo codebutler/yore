@@ -89,17 +89,17 @@ export function attachPreview(btn: PreviewAnchor, getWindow: () => Window | null
     const titleWidget = new Span()
       .size(13)
       .lineHeight(1.1)
-      .color(foregroundColor(0.85))
+      .foreground(foregroundColor(0.85))
       .maxW(MAX_W)
       .clip()
       .ellipsis();
     title = titleWidget;
-    thumbnail = new Canvas().border(foregroundColor(0.15)).bg(windowColor());
+    thumbnail = new Canvas().border(foregroundColor(0.15)).background(windowColor());
     popover = new PreviewSurface()
       .flexCol()
       .gap(6)
       .p(8)
-      .bg(windowColor())
+      .background(windowColor())
       .border(foregroundColor(0.25))
       .shadow(rgbColor(0, 0, 0, 0.28), 0, 6, 22)
       .noPointer()

@@ -52,22 +52,27 @@ function buildNetLogRow(evt: NetLogEvent, selectedId: Signal<number | null>): Wi
     .padY(2)
     .items("baseline")
     .nowrap()
-    .child(new Label().color(fg(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
+    .child(new Label().foreground(fg(0.45)).tabularNums().align("right").text(formatTs(evt.ts)))
     .child(
       new Label()
         .align("center")
         .weight(600)
-        .color(evt.direction === "tx" ? accent(0.95) : fg(0.6))
+        .foreground(evt.direction === "tx" ? accent(0.95) : fg(0.6))
         .text(evt.direction === "tx" ? "→" : "←"),
     )
-    .child(new Label().color(fg(0.95)).weight(600).text(evt.action))
-    .child(new Label().color(fg(0.7)).size(12).text(who))
+    .child(new Label().foreground(fg(0.95)).weight(600).text(evt.action))
+    .child(new Label().foreground(fg(0.7)).size(12).text(who))
     .child(
-      new Label().color(fg(0.55)).tabularNums().align("right").size(12).text(formatBytes(evt.size)),
+      new Label()
+        .foreground(fg(0.55))
+        .tabularNums()
+        .align("right")
+        .size(12)
+        .text(formatBytes(evt.size)),
     )
     .child(
       new Label()
-        .color(fg(0.55))
+        .foreground(fg(0.55))
         .size(12)
         .clip()
         .ellipsis()

@@ -132,7 +132,7 @@ function printedPages(doc: PrintDocument): Box | null {
   const pages = doc.pages();
   while (pages.length > 1 && pages[pages.length - 1]!.length === 0) pages.pop();
   if (pages.every((page) => page.length === 0)) return null;
-  return new Box().color(foregroundColor()).children(
+  return new Box().foreground(foregroundColor()).children(
     pages.map((lines, index) => {
       const page = new Box();
       if (index) page.pageBreakBefore();

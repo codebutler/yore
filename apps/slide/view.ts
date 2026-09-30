@@ -96,7 +96,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .flexNone()
     .padX(10)
     .padY(4)
-    .bg(foregroundColor(0.06))
+    .background(foregroundColor(0.06))
     .borderBottom(foregroundColor(0.2))
     .size(13)
     .lineHeight(1.3)
@@ -165,7 +165,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .icon("section-copy")
     .tooltip("Edit Background")
     .bindSelected(bgActive)
-    .selectedStyle(new Style().bg(accentColor(0.25)))
+    .selectedStyle(new Style().background(accentColor(0.25)))
     .onClick(() => opts.onBgToggle());
 
   // Visibility is driven via `display` (not `bindHidden`): the `hidden`
@@ -193,10 +193,10 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .justify("between")
     .padX(6)
     .padY(2)
-    .bg(accentColor(0.18))
+    .background(accentColor(0.18))
     .borderBottom(accentColor(0.4))
     .size(12)
-    .color(foregroundColor(0.85))
+    .foreground(foregroundColor(0.85))
     .child(new Label().text("PLAYING").letterSpacing(0.08))
     .child(
       new Button("Stop")
@@ -237,7 +237,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .size(12)
     .letterSpacing(0.08)
     .uppercase()
-    .color(accentColor())
+    .foreground(accentColor())
     .padX(6)
     .padY(2)
     .mR(6)
@@ -248,7 +248,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   const readout = new ToolbarBox()
     .size(12)
     .mR(6)
-    .color(foregroundColor(0.75))
+    .foreground(foregroundColor(0.75))
     .bindText(computed(() => sizeReadout.get() ?? ""))
     .bindHidden(computed(() => sizeReadout.get() == null));
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
@@ -267,8 +267,8 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   root
     .flexCol()
     .fill()
-    .bg(windowColor())
-    .color(foregroundColor())
+    .background(windowColor())
+    .foreground(foregroundColor())
     .children([
       banner,
       toolbar,

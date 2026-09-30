@@ -44,10 +44,10 @@ export class ListRow extends Box {
       .padY(6)
       .padX(10)
       .cursor("pointer")
-      .hover(new Style().bg(accentColor(0.1)));
+      .hover(new Style().background(accentColor(0.1)));
     if (opts.borderBottom) this.borderBottom(accentColor(0.15));
     if (opts.leading) super.append(opts.leading);
-    this.selectedStyle(new Style().bg(accentColor(0.2)));
+    this.selectedStyle(new Style().background(accentColor(0.2)));
     if (opts.trailing) {
       this.#trailing = opts.trailing;
       super.append(opts.trailing);

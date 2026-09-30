@@ -45,13 +45,13 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
     .relative()
     .clip()
     .fill()
-    .bg(hex("#000"))
+    .background(hex("#000"))
     .flexRow()
     .items("center")
     .justify("center");
   const decorateOverlay = (overlay: Box): Box =>
     overlay
-      .bg(hex("#000"))
+      .background(hex("#000"))
       .radialGradient(
         "ellipse",
         [50, 50],
@@ -66,7 +66,7 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
     .gap(10)
     .align("center")
     .p(24)
-    .color(hex("#cfe8cf"))
+    .foreground(hex("#cfe8cf"))
     .font("'VT323', monospace")
     .children([
       new Icon("computer").w(44).h(44).opacity(0.85),
@@ -76,7 +76,7 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
     .m(0)
     .size(18)
     .letterSpacing(0.04)
-    .color(hex("#e8a"));
+    .foreground(hex("#e8a"));
   const errorOverlay = decorateOverlay(new Box())
     .absolute()
     .inset(0)
@@ -86,7 +86,7 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
     .gap(10)
     .align("center")
     .p(24)
-    .color(hex("#cfe8cf"))
+    .foreground(hex("#cfe8cf"))
     .font("'VT323', monospace")
     .display("none")
     .children([new Icon("info-box").w(44).h(44).opacity(0.85), errorMsg]);
@@ -130,7 +130,7 @@ export function createDosboxDriver(host: Box, window: Window): DosboxDriver {
         .capturesInput()
         .keepFocused()
         .pixelated()
-        .bg(hex("#000"))
+        .background(hex("#000"))
         .noOutline()
         .opacity(0)
         .onRightClick(() => {});

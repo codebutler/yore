@@ -98,7 +98,7 @@ export class Listbox<T> extends Widget {
         .renderRow(item, index)
         .semantics({ role: "option" })
         .bindSelected(highlighted)
-        .selectedStyle(new Style().bg(accentColor(0.32)).outline(accentColor(0.7), 1, -1))
+        .selectedStyle(new Style().background(accentColor(0.32)).outline(accentColor(0.7), 1, -1))
         .onPointer((event) => {
           if (event.phase === "enter") this.#options.onHover?.(item, index);
           if (event.phase !== "down") return;

@@ -42,7 +42,7 @@ export class IconGridLabel extends Widget {
       .value(original)
       .font("inherit")
       .paint({ foreground: INHERIT_PAINT })
-      .bg(windowColor())
+      .background(windowColor())
       .border(transparentColor(), 0)
       .outline(accentColor(), 1, 0)
       .padding(0)

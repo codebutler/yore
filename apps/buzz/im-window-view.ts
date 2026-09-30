@@ -111,11 +111,11 @@ function imView(window: Window, opts: ImViewOpts): Internal {
         .flexRow()
         .size(12)
         .italic()
-        .color(fg(0.5))
+        .foreground(fg(0.5))
         .letterSpacing(0.03)
-        .child(new Span().color(accent(0.4)).text(" — "))
+        .child(new Span().foreground(accent(0.4)).text(" — "))
         .child(new Span().text(m.system))
-        .child(new Span().color(accent(0.4)).text(" — "));
+        .child(new Span().foreground(accent(0.4)).text(" — "));
     }
     const fromSelf = m.direction === "out";
     const row = new Box().mT(2).mB(2).wrapAnywhere();
@@ -124,12 +124,12 @@ function imView(window: Window, opts: ImViewOpts): Internal {
         .weight(400)
         .letterSpacing(0.03)
         .mR(6)
-        .color(fromSelf ? accent(1) : fg(0.85))
+        .foreground(fromSelf ? accent(1) : fg(0.85))
         .text(m.screenName + ":"),
     );
     row.child(bodySpan(m.body));
     if (fromSelf) {
-      row.child(new Icon(receiptGlyph(m.state)).size(12).mL(6).color(receiptColor(m.state)));
+      row.child(new Icon(receiptGlyph(m.state)).size(12).mL(6).foreground(receiptColor(m.state)));
     }
     return row;
   }
@@ -140,10 +140,10 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .scrollY()
     .padX(10)
     .padY(6)
-    .bg(bgWindow())
+    .background(bgWindow())
     .size(13)
     .lineHeight(1.45)
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .selectable()
     .child(each(convo.messages, renderMsg, new Box().flexCol()));
   effect(() => {
@@ -159,7 +159,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .padY(2)
     .size(12)
     .italic()
-    .color(fg(0.55))
+    .foreground(fg(0.55))
     .bindVisible(computed(() => !!convo.typing.get()))
     .child(new Span().bindText(computed(() => convo.typing.get() || "")));
 
@@ -171,8 +171,8 @@ function imView(window: Window, opts: ImViewOpts): Internal {
       .padY(2)
       .minW(22)
       .border(accent(0.3))
-      .bg(bgButton())
-      .color(fg(0.8))
+      .background(bgButton())
+      .foreground(fg(0.8))
       .child(new Icon(glyph))
       .bindBackground(computed(() => (sig.get() ? accent(0.22) : bgButton())))
       .onClick(() => {
@@ -186,7 +186,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .padY(2)
     .minW(22)
     .border(accent(0.3))
-    .bg(bgButton())
+    .background(bgButton())
     .tooltip("Insert emoji")
     .child(new Img().src("img/icons/dotto/smiling_face_with_smiling_eyes.svg").w(16).h(16))
     .onClick((e) => composer.openSmileyPicker({ left: e.left, top: e.top, bottom: e.bottom }));
@@ -195,7 +195,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .inlineFlex()
     .items("center")
     .border(accent(0.3))
-    .bg(bgButton())
+    .background(bgButton())
     .padX(2)
     .child(composer.colorInput);
 
@@ -208,7 +208,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .flexNone()
     .borderTop(accent(0.2))
     .borderBottom(accent(0.2))
-    .bg(accent(0.04))
+    .background(accent(0.04))
     .child(toolBtn("bold-solid", bold))
     .child(toolBtn("italics-solid", italic))
     .child(toolBtn("underline-solid", underline))
@@ -237,7 +237,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .padX(6)
     .padY(4)
     .flexNone()
-    .bg(accent(0.04))
+    .background(accent(0.04))
     .child(textarea);
 
   // ── action bar ───────────────────────────────────────────────────────────
@@ -252,8 +252,8 @@ function imView(window: Window, opts: ImViewOpts): Internal {
       .padY(4)
       .minW(54)
       .noBorder()
-      .bg(transparent())
-      .color(primary ? accent() : fg(0.75))
+      .background(transparent())
+      .foreground(primary ? accent() : fg(0.75))
       .tooltip(label)
       .child(new Icon(glyph).size(18))
       .child(new Span().text(label))
@@ -269,7 +269,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .justify("center")
     .mR(6)
     .border(accent(0.35))
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .p(1);
   {
     const img = new Img().w(44).h(44);
@@ -289,8 +289,8 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .padY(4)
     .minW(54)
     .noBorder()
-    .bg(transparent())
-    .color(fg(0.75))
+    .background(transparent())
+    .foreground(fg(0.75))
     .child(
       new Icon("user-plus")
         .size(18)
@@ -315,7 +315,7 @@ function imView(window: Window, opts: ImViewOpts): Internal {
     .padY(6)
     .flexNone()
     .borderTop(accent(0.3))
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .child(avatar)
     .child(actionBtn("zap", "Warn", () => cb.onWarn(pubkey)))
     .child(actionBtn("cancel", "Block", () => cb.onBlock(pubkey)))

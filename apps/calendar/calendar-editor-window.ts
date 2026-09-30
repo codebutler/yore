@@ -105,7 +105,7 @@ export interface EditorDriver {
 
 function formRow(label: string, control: Widget | Widget[], align: "center" | "start" = "center") {
   const row = new Box().flexRow().items(align).gap(8).size(14);
-  row.child(new Label(label).flexNone().textAlign("right").w(70).color(fg(0.7)).size(13));
+  row.child(new Label(label).flexNone().textAlign("right").w(70).foreground(fg(0.7)).size(13));
   for (const widget of Array.isArray(control) ? control : [control]) row.child(widget);
   return row;
 }
@@ -116,12 +116,12 @@ function buildForm(): FormWidgets {
     .gap(8)
     .p(10)
     .boxBorder()
-    .bg(bgWindow())
-    .color(fg())
+    .background(bgWindow())
+    .foreground(fg())
     .font("'VT323', monospace");
 
   const editorInput = (input: Input) =>
-    input.h("auto").size(14).letterSpacing(0.03).color(fg(0.9)).padX(6);
+    input.h("auto").size(14).letterSpacing(0.03).foreground(fg(0.9)).padX(6);
   const title = editorInput(new Input().maxLen(120).placeholder("(no title)")).grow().minW(0);
   const startDate = editorInput(new Input().type("date")).flex("0 1 120px");
   const startTime = editorInput(new Input().type("time")).flex("0 1 90px").minW("auto");
@@ -133,7 +133,7 @@ function buildForm(): FormWidgets {
     .flexWrap("wrap")
     .gap(4)
     .grow()
-    .children([startDate, startTime, new Span("→").color(fg(0.5)), endDate, endTime]);
+    .children([startDate, startTime, new Span("→").foreground(fg(0.5)), endDate, endTime]);
 
   const allDay = new Checkbox("All-day").gap(4).size(13);
   const categorySwatch = new Box().w(10).h(10).rounded(2).flexNone();
@@ -159,7 +159,7 @@ function buildForm(): FormWidgets {
     .flexCol()
     .mT(4)
     .border(accent(0.3))
-    .bg(bgWindow())
+    .background(bgWindow())
     .maxH(140)
     .scrollY()
     .setHidden(true);
@@ -174,8 +174,8 @@ function buildForm(): FormWidgets {
       .letterSpacing("inherit")
       .lineHeight("20px")
       .rounded(2)
-      .bg(bgButton())
-      .color(fg())
+      .background(bgButton())
+      .foreground(fg())
       .onClick(() => {
         attendeeList.setHidden(!attendeeList.isHidden());
       }),
@@ -335,7 +335,7 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
 
   const applyCategory = (value: string) => {
     const category = CATEGORIES.find((item) => item.key === value) ?? CATEGORIES[0];
-    form.categorySwatch.bg(hex(category.color));
+    form.categorySwatch.background(hex(category.color));
   };
   form.category.onChange(applyCategory);
   form.freq.onChange(() => applyRecurUI(form));
@@ -354,7 +354,7 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
         .padX(2)
         .padY(0)
         .child(new Icon("cancel"))
-        .hover(new Style().color(hex("#c93a3a")))
+        .hover(new Style().foreground(hex("#c93a3a")))
         .onClick(() => {
           selectedAttendees.delete(pubkey);
           newlyInvited.delete(pubkey);
@@ -371,7 +371,7 @@ export function createEditorDriver(seedVal: unknown): EditorDriver {
           .padR(4)
           .padY(1)
           .size(12)
-          .bg(accent(0.18))
+          .background(accent(0.18))
           .border(accent(0.3))
           .children([new Span(name || `${pubkey.slice(0, 12)}…`), remove]),
       );
@@ -481,7 +481,7 @@ async function populateAttendeePicker(
           .padX(8)
           .padY(6)
           .size(12)
-          .color(fg(0.6)),
+          .foreground(fg(0.6)),
       );
     return;
   }
@@ -497,7 +497,7 @@ async function populateAttendeePicker(
         .padY(4)
         .size(13)
         .borderBottom(accent(0.15))
-        .hover(new Style().bg(accent(0.1)))
+        .hover(new Style().background(accent(0.1)))
         .onClick(() => {
           selected.set(peer.pubkey, peer.screenName || "");
           newlyInvited.add(peer.pubkey);

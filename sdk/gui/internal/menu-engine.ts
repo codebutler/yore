@@ -632,7 +632,7 @@ function mountLevel(opts: MountOpts): void {
     .minW(120)
     .boxBorder()
     .border(accentColor(0.55))
-    .bg(Color.window)
+    .background(Color.window)
     .shadow(accentColor(0.2), 2, 2, 0)
     .font("'VT323', monospace")
     .size(14)
@@ -840,7 +840,7 @@ function openChildren(it: MenuItem, row: MenuRow, ctrl: LevelCtrl, cursor: Point
 function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; kb: KbRow | null } {
   const { stack, safeZone } = menuContext(ctrl.environment);
   if (it.separator) {
-    return { el: new Box().h(1).marginY(2).bg(accentColor(0.35)), kb: null };
+    return { el: new Box().h(1).marginY(2).background(accentColor(0.35)), kb: null };
   }
   if (it.header != null) {
     const el = new Box()
@@ -849,7 +849,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
       .padY(4)
       .size(11)
       .letterSpacing(0.05)
-      .color(foregroundColor(0.55))
+      .foreground(foregroundColor(0.55))
       .borderBottom(accentColor(0.4));
     return { el, kb: null };
   }
@@ -860,7 +860,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
     .padX(10)
     .padY(6)
     .cursor(it.disabled ? "default" : "pointer")
-    .color(it.disabled ? foregroundColor(0.35) : foregroundColor(0.85));
+    .foreground(it.disabled ? foregroundColor(0.35) : foregroundColor(0.85));
   const hasSub = !!it.items;
   if (it.disabled) row.noPointer();
 
@@ -868,7 +868,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   else if (it.iconName) row.child(new Icon(it.iconName));
   else if (it.swatch) {
     const chip = new Box().flexNone().w(14).h(14).mR(6);
-    chip.bg(it.swatch).border(foregroundColor(0.25));
+    chip.background(it.swatch).border(foregroundColor(0.25));
     row.child(chip);
   }
   // `&Open` underlines the O; typing O while the menu is open chooses it.

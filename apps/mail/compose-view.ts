@@ -45,7 +45,7 @@ export interface ComposeViewHandle {
 }
 
 function fieldLabel(text: string): Label {
-  return new Label().text(text).w(64).size(13).color(fg(0.7));
+  return new Label().text(text).w(64).size(13).foreground(fg(0.7));
 }
 
 function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHandle, "dispose"> {
@@ -60,14 +60,14 @@ function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHan
     .padX(8)
     .padY(0)
     .h(24)
-    .bg(bgInput())
+    .background(bgInput())
     .border(accent(0.4))
     .textAlign("left")
     .lineHeight("normal")
     .letterSpacing(0.03)
-    .color(fg())
+    .foreground(fg())
     .cursor("pointer")
-    .hover(new Style().bg(accent(0.06)))
+    .hover(new Style().background(accent(0.06)))
     .ariaLabel("Choose recipient")
     .children([toLabel, new Icon("chevron-down").w(14).h(14).opacity(0.7)])
     .onClick((event) => opts.onPickRecipient(event.bounds));
@@ -104,7 +104,7 @@ function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHan
     .ariaLabel("Message body")
     .onInput(() => opts.onBodyInput());
 
-  const status = new Label().text("").grow().ellipsis().size(12).color(fg(0.6));
+  const status = new Label().text("").grow().ellipsis().size(12).foreground(fg(0.6));
   const discardBtn = new Button().text("Discard").onClick(() => opts.onDiscard());
   const sendBtn = new Button().text("Send").onClick(() => opts.onSend());
   const actions = new Box()
@@ -116,7 +116,7 @@ function composeView(window: Window, opts: ComposeViewOpts): Omit<ComposeViewHan
     .children([status, new Spacer(), discardBtn, sendBtn]);
 
   const root = window;
-  root.flexCol().fill().bg(bgWindow()).color(fg()).children([headers, body, actions]);
+  root.flexCol().fill().background(bgWindow()).foreground(fg()).children([headers, body, actions]);
 
   return {
     root,

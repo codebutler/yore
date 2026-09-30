@@ -57,7 +57,7 @@ function teapotView(cx: ViewCx, opts: TeapotViewOpts): TeapotViewHandle {
 
   const error = new EmptyState().hidden();
   const root = cx.window;
-  root.flexCol().fill().p(0).relative().clip().bg(windowColor()).child(canvas).child(error);
+  root.flexCol().fill().p(0).relative().clip().background(windowColor()).child(canvas).child(error);
 
   return {
     root,

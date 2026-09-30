@@ -104,7 +104,7 @@ export class CardTableBar extends Box {
       .padX(8)
       .padY(6)
       .borderBottom(accentColor(0.3))
-      .bg(accentColor(0.06));
+      .paintBackground(accentColor(0.06));
   }
 }
 
@@ -120,10 +120,10 @@ export class CardTableButton extends Button {
       .padY(4)
       .lineHeight(1)
       .border(accentColor(0.4))
-      .bg(buttonColor())
-      .color(foregroundColor(0.9))
-      .hover(new Style().bg(accentColor(0.12)))
-      .active(new Style().bg(accentColor(0.22)));
+      .paintBackground(buttonColor())
+      .paintForeground(foregroundColor(0.9))
+      .hover(new Style().background(accentColor(0.12)))
+      .active(new Style().background(accentColor(0.22)));
     if (label !== undefined) this.text(label);
   }
 }
@@ -180,7 +180,7 @@ class PileView extends Box {
         .justify("center")
         .uiFont()
         .size(26)
-        .color(foregroundColor(0.35))
+        .foreground(foregroundColor(0.35))
         .noPointer();
       if (spec.labelIcon) label.child(new Icon(spec.labelIcon.replace(/^px-/, "")));
       else label.text(spec.label ?? "");
@@ -202,7 +202,7 @@ class CardView extends Box {
       .cursor("pointer")
       .codeFont()
       .weight(500)
-      .color(isRedSuit(spec.suit) ? rgbColor(184, 32, 42) : rgbColor(13, 15, 26))
+      .paintForeground(isRedSuit(spec.suit) ? rgbColor(184, 32, 42) : rgbColor(13, 15, 26))
       .shadow(rgbColor(0, 0, 0, 0.18), 0, 1, 2)
       .motion(["shadow", "transform"], 120)
       .touchAction("none")
@@ -218,7 +218,7 @@ class CardView extends Box {
   renderFace(faceUp: boolean, rank: number, suit: Suit): void {
     for (const child of this.faceChildren) child.dispose();
     this.faceChildren = [];
-    this.bg(faceUp ? rgbColor(253, 253, 251) : transparentColor());
+    this.paintBackground(faceUp ? rgbColor(253, 253, 251) : transparentColor());
     if (!faceUp) {
       this.addFaceChild(new Box("playing-card-back"));
       return;
@@ -300,7 +300,7 @@ class CardStatus extends Box {
       .bottom(6)
       .align("center")
       .size(18)
-      .color(foregroundColor(0.9))
+      .paintForeground(foregroundColor(0.9))
       .noPointer();
   }
 }

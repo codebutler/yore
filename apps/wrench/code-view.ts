@@ -531,7 +531,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
             .onChange((value) => kind.set(value)),
           { labelWidth: 60 },
         ),
-        new Label("Wren method names start with a lowercase letter.").size(12).color(fg(0.6)),
+        new Label("Wren method names start with a lowercase letter.").size(12).foreground(fg(0.6)),
       ]);
     const ok = await customDialog({
       title: "Add Procedure",
@@ -568,7 +568,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     .flexCol()
     .grow()
     .minH(0)
-    .bg(bgInput())
+    .background(bgInput())
     .ariaLabel("Code")
     .children([header, new Box().flexCol().grow().minH(0).clip().child(editor)]);
   show(store.code.get());

@@ -260,7 +260,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       .size(18)
       .w(22)
       .h(22)
-      .color(t.done ? accent() : fg(0.7))
+      .foreground(t.done ? accent() : fg(0.7))
       .semantics({ role: "checkbox", checked: !!t.done })
       .tooltip(t.done ? "Mark as not done" : "Mark as done")
       .child(new Icon(t.done ? "checkbox-on" : "checkbox").w(16).h(16))
@@ -278,7 +278,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       .text(t.text)
       .tooltip("Double-click to edit")
       .onDoubleClick(() => editing.set(t.id));
-    if (t.done) label.strike().color(fg(0.45));
+    if (t.done) label.strike().foreground(fg(0.45));
     return label;
   }
 
@@ -301,7 +301,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       .opacity(0.55)
       .padX(4)
       .size(16)
-      .color(fg(0.5))
+      .foreground(fg(0.5))
       .ariaLabel("Delete task")
       .tooltip("Delete task")
       .child(new Icon("trash").w(14).h(14))
@@ -318,8 +318,8 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
       .padX(6)
       .padY(2)
       .size(14)
-      .bg(bgC)
-      .color(fgC);
+      .background(bgC)
+      .foreground(fgC);
     if (t.due) {
       button.nowrap().text(formatDue(t.due, today)).tooltip(`Due ${t.due} — click to change`);
     } else {

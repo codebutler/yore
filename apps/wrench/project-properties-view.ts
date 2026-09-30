@@ -87,7 +87,8 @@ export function projectPropertiesBody(
   let current: ProjectInfo = project.project;
   const row = (label: string, control: Widget) =>
     new FormRow(label, control, { labelWidth: 110, labelAlign: "left", gap: 8, align: "center" });
-  const note = (text: string) => new Label(text).size(12).color(fg(0.6)).maxW(NOTE_WIDTH).preWrap();
+  const note = (text: string) =>
+    new Label(text).size(12).foreground(fg(0.6)).maxW(NOTE_WIDTH).preWrap();
 
   // ── General ──────────────────────────────────────────────────────────
   const name = new Input()
@@ -349,14 +350,14 @@ export function projectPropertiesBody(
   const problem = computed(() => paramsProblem.get() ?? appSpecProblem(app.get()));
   const error = new Label("")
     .size(12)
-    .color(dangerColor())
+    .foreground(dangerColor())
     .maxW(NOTE_WIDTH)
     .preWrap()
     .bindText(computed(() => problem.get() ?? ""))
     .bindVisible(computed(() => problem.get() !== null));
   const scriptingError = new Label("")
     .size(12)
-    .color(dangerColor())
+    .foreground(dangerColor())
     .maxW(NOTE_WIDTH)
     .preWrap()
     .bindText(computed(() => problem.get() ?? ""))

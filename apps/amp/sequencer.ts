@@ -131,7 +131,7 @@ interface SeqState {
 
 /** Build the two-pane sequencer widgets inside `host` once per panel mount. */
 export function mountSequencer(host: Box): SequencerHandle {
-  host.flexRow().relative().fill().clip().color(fg(0.85));
+  host.flexRow().relative().fill().clip().foreground(fg(0.85));
 
   const labelsInner = new Box();
   const labels = new Box()
@@ -139,18 +139,24 @@ export function mountSequencer(host: Box): SequencerHandle {
     .w(90)
     .clip()
     .borderRight(accent(0.25))
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .uiFont()
     .size(12)
     .child(labelsInner);
   const canvas = new Canvas();
-  const scroll = new Box().grow().minW(0).scroll().hideScrollbar().bg(accent(0.03)).child(canvas);
+  const scroll = new Box()
+    .grow()
+    .minW(0)
+    .scroll()
+    .hideScrollbar()
+    .background(accent(0.03))
+    .child(canvas);
   const playhead = new Box()
     .absolute()
     .top(0)
     .bottom(0)
     .w(1)
-    .bg(rgb(220, 60, 60, 0.95))
+    .background(rgb(220, 60, 60, 0.95))
     .pointerEvents("none");
 
   host.children([labels, scroll, playhead]);
@@ -183,9 +189,9 @@ export function mountSequencer(host: Box): SequencerHandle {
           const nowMuted = !state.muted.has(i);
           if (nowMuted) state.muted.add(i);
           else state.muted.delete(i);
-          row.color(fg(nowMuted ? 0.45 : 0.85));
+          row.foreground(fg(nowMuted ? 0.45 : 0.85));
           dot
-            .bg(nowMuted ? transparent() : colorValue)
+            .background(nowMuted ? transparent() : colorValue)
             .border(nowMuted ? colorValue : transparent());
           renderCanvas(state);
           if (state.onMuteToggle) {
@@ -195,8 +201,8 @@ export function mountSequencer(host: Box): SequencerHandle {
           return { type: "consume" };
         });
       const muted = state.muted.has(i);
-      row.color(fg(muted ? 0.45 : 0.85));
-      dot.bg(muted ? transparent() : colorValue).border(muted ? colorValue : transparent());
+      row.foreground(fg(muted ? 0.45 : 0.85));
+      dot.background(muted ? transparent() : colorValue).border(muted ? colorValue : transparent());
 
       const name = new Span(trackName(t, i)).growAuto().minW(0).ellipsis();
 

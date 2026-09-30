@@ -1,0 +1,70 @@
+sdk/system/vnet/internal/wan/integration.test.ts
+  s_d855e559231b49::t_3486637a7940c9 8
+  s_d855e559231b49::t_7a5b7bb48873f5 69
+sdk/system/vnet/internal/enable-reentry.test.ts
+  s_d855e559231b49::t_7a5b7bb48873f5 21-22
+sdk/system/vnet/internal/recycle-delivery.test.ts
+  s_d855e559231b49::t_7a5b7bb48873f5 18
+sdk/net/socket.test.ts
+  s_d855e559231b49::t_7a5b7bb48873f5 12-13
+sdk/system/vnet/internal/host-loopback.test.ts
+  s_d855e559231b49::t_7a5b7bb48873f5 10
+sdk/system/vnet/internal/services.test.ts
+  s_d855e559231b49::t_7a5b7bb48873f5 34
+sdk/system/vnet/internal/addr-learn-status.test.ts
+  s_d855e559231b49::t_7a5b7bb48873f5 18
+sdk/system/vnet.ts
+  s_d855e559231b49::t_8961554e05aabb 157-158,616-619
+  s_d855e559231b49::t_aa27476c8f6309 620
+sdk/system/vnet/internal/dhcp-inform.test.ts
+  s_d855e559231b49::t_7a5b7bb48873f5 159
+apps/settings-network/store.test.ts
+  s_d855e559231b49::t_a4d94284dc7c91 1,13-16,18-37
+vendor/tcpip/JS-PATCH.md
+  s_d855e559231b49::t_d331361f1b6511 8
+sdk/system/vnet/internal/pool-exhaustion.test.ts
+  s_d855e559231b49::t_7a5b7bb48873f5 13
+sdk/system/vnet/internal/tap-pool.test.ts
+  s_d855e559231b49::t_7a5b7bb48873f5 29
+sdk/system/vnet/internal/bridge-unicast.test.ts
+  s_d855e559231b49::t_7a5b7bb48873f5 25
+sdk/system/vnet/internal/host-connect.test.ts
+  s_d855e559231b49::t_7a5b7bb48873f5 16-17
+sdk/system/vnet/internal/wan/udp-egress.test.ts
+  s_d855e559231b49::t_3486637a7940c9 8-9
+  s_d855e559231b49::t_7a5b7bb48873f5 24
+sdk/system/vnet/internal/wan/dns-delivery.test.ts
+  s_d855e559231b49::t_7a5b7bb48873f5 41
+sdk/system/vnet/internal/dns-no-hijack.test.ts
+  s_d855e559231b49::t_7a5b7bb48873f5 22
+vendor/tcpip/SOURCE.md
+  s_d855e559231b49::t_36fee7628f96cd 3
+vendor/tcpip/build-js.sh
+  s_d855e559231b49::t_e28a7c8b8c4fb4 12
+sdk/system/vnet/internal/wan/ipv6-ra.test.ts
+  s_d855e559231b49::t_3486637a7940c9 5
+  s_d855e559231b49::t_7a5b7bb48873f5 49
+sdk/system/vnet/internal/wan/ipv6-ra-late-join.test.ts
+  s_d855e559231b49::t_7a5b7bb48873f5 45
+sdk/system/vnet/internal/wan/forward-checksum.test.ts
+  s_d855e559231b49::t_7a5b7bb48873f5 56
+  s_d855e559231b49::t_3486637a7940c9 15
+vendor/tcpip/tcpip.mjs
+  s_d855e559231b49::t_995601a895bb4a 2-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "cf59f88d155430510668278dacdf2344dc8dacd2",
+  "prompts": {},
+  "sessions": {
+    "s_d855e559231b49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80cfea47-cbe8-4b86-9fb4-a883140b9e70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

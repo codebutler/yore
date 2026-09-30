@@ -10,10 +10,11 @@ export const ColorChange = defineValue("ColorChange", {
   wire: "gui/toolkit.ColorChange",
   description: "One immutable colour report.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Widget" }],
   fields: {
     value: t.value(Color),
     phase: t.enum(["preview", "commit", "cancel"]),
-    source: t.optional(t.handle(classRef("Widget"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))),
   },
   fieldDocs: {
     value: "The colour.",

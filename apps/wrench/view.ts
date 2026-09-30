@@ -73,6 +73,7 @@ import {
   type PrintOptions,
   type PopoverHandle,
   type Window,
+  Menu,
   Style,
 } from "../../sdk/gui/toolkit.ts";
 import { commandItems } from "../../sdk/gui/commands.ts";
@@ -273,7 +274,7 @@ export interface WrenchViewHandle {
   /** The document menu's Code: the Code tab in front's commands. */
   codeMenuItems(): MenuItem[];
   /** The document menu's View: Code/Object/Tab Order, then the panels. */
-  viewMenuItems(): MenuItem[];
+  viewMenu(): Menu;
   /** The Debug submenu of the titlebar document menu. */
   debugMenuItems(): MenuItem[];
   /** The stack frame Locals, the Immediate window and Watches look at. */
@@ -619,6 +620,24 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       action: () => void cx.dispatch(command),
     };
   };
+  /** `menuRow` as a Menu item (a toolbar menu button's menus). */
+  const commandItem = (
+    label: string,
+    command: string,
+    opts: { icon?: string; disabled?: boolean; current?: boolean } = {},
+  ): Menu => {
+    const item = new Menu(label)
+      .icon(opts.icon ?? null)
+      .shortcutHint(keyHint(command))
+      .enabled(!(opts.disabled ?? false))
+      .onClick(() => void cx.dispatch(command));
+    return opts.current === undefined ? item : item.indicator("check").checked(opts.current);
+  };
+  /** A menu rebuilt from `build` as it opens, so its state is current. */
+  const liveMenu = (build: () => Menu[]): Menu => {
+    const menu = new Menu();
+    return menu.onOpen(() => menu.replaceItems(build()));
+  };
 
   // ── Debugger (F18) ──────────────────────────────────────────────────────
   const selectedFrame = signal(0);
@@ -751,19 +770,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     ];
   }
   /** The document menu's View: which window the unit shows, then panels. */
-  function viewMenuItems(): MenuItem[] {
-    return [
-      menuRow("Code", "view-code", { icon: "script" }),
-      menuRow("Object", "view-object", { icon: "wrench" }),
-      menuRow("Tab Order", "tab-order", {
-        icon: "numbered-list",
-        current: tabOrderMode.get(),
-        disabled: running.get() || codeActive(),
-      }),
-      { separator: true },
-      ...dock.viewMenuItems(),
-    ];
-  }
+  const viewMenu = liveMenu(() => [
+    commandItem("Code", "view-code", { icon: "script" }),
+    commandItem("Object", "view-object", { icon: "wrench" }),
+    commandItem("Tab Order", "tab-order", {
+      icon: "numbered-list",
+      current: tabOrderMode.get(),
+      disabled: running.get() || codeActive(),
+    }),
+    new Menu().separator(),
+    ...dock.viewMenuItems(),
+  ]);
+
   for (const command of FORMAT_COMMANDS)
     cx.action(`format-${command.id}`, () => void store.format(command.id));
 
@@ -1259,12 +1277,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
    *  standard key. The clipboard lives on the right-click menu and its keys;
    *  the Format commands are grouped behind menu buttons. */
   function designerToolbar(): Toolbar {
-    const formatButton = (icon: string, tip: string, items: () => MenuItem[]) =>
+    const formatButton = (icon: string, tip: string, items: () => Menu[]) =>
       new ToolButton()
         .icon(icon)
         .tooltip(tip)
         .ariaLabel(tip)
-        .menu(items)
+        .menu(liveMenu(items))
         .bindEnabled(computed(() => !locked.get()));
     return new Toolbar()
       .flexNone()
@@ -1280,7 +1298,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         formatButton("wrench-same-size", "Make Same Size", () => formatRows("size")),
         formatButton("wrench-hspace-equal", "Spacing", () => [
           ...formatRows("hspace", true),
-          { separator: true },
+          new Menu().separator(),
           ...formatRows("vspace", true),
         ]),
         formatButton("wrench-center-h", "Center in Form", () => formatRows("center", true)),
@@ -1295,17 +1313,23 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   /** Preview the forms in light or dark mode, whatever the desktop is in. */
   function schemeButton(): ToolButton {
     const labels = { desktop: "Desktop", light: "Light", dark: "Dark" } as const;
-    const choice = (mode: "light" | "dark" | null): MenuItem => ({
-      label: labels[mode ?? "desktop"],
-      indicator: "radio",
-      current: designScheme.get() === mode,
-      action: () => designScheme.set(mode),
-    });
+    const choice = (mode: "light" | "dark" | null): Menu =>
+      new Menu(labels[mode ?? "desktop"])
+        .indicator("radio")
+        .bindChecked(computed(() => designScheme.get() === mode))
+        .onClick(() => designScheme.set(mode));
     return new ToolButton()
       .dropdown()
       .bindText(computed(() => `Preview: ${labels[designScheme.get() ?? "desktop"]}`))
       .tooltip("Preview the form in light or dark mode")
-      .menu(() => [{ header: "Appearance" }, choice(null), choice("light"), choice("dark")]);
+      .menu(
+        new Menu().replaceItems([
+          new Menu("Appearance").header(),
+          choice(null),
+          choice("light"),
+          choice("dark"),
+        ]),
+      );
   }
 
   // ── Center: the document well — a Design and a Code tab per form, a Code
@@ -2108,7 +2132,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           new Box().flexCol().grow().minH(0).scrollY().child(toolbox),
           addFormNote("No forms to draw on."),
         ),
-      menuItems: () => toolbox.viewMenuItems(),
+      menu: toolbox.viewMenu(),
     })
     .panel({
       id: "outline",
@@ -2208,42 +2232,36 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // document menu (and their keys); each tab carries its own commands. ─────
   /** The Run▾ menu: every form, then Main.run() (offered once a module
    *  declares it), then Project Properties. */
-  const startupMenuItems = (): MenuItem[] => {
+  const startupMenuItems = (): Menu[] => {
     const p = project.project.get();
     const current = p.project.startup;
     const mainReady = hasMainRun(p);
     return [
-      { header: "Startup Object" },
-      ...p.forms.map(
-        (f): MenuItem => ({
-          label: f.doc.form.name,
-          iconName: "window-frame",
-          indicator: "radio",
-          current: current === f.id,
-          action: () => setStartup(f.id),
-        }),
+      new Menu("Startup Object").header(),
+      ...p.forms.map((f) =>
+        new Menu(f.doc.form.name)
+          .icon("window-frame")
+          .indicator("radio")
+          .checked(current === f.id)
+          .onClick(() => setStartup(f.id)),
       ),
-      {
-        label: STARTUP_MAIN,
-        iconName: "file-text",
-        indicator: "radio",
-        current: current === STARTUP_MAIN,
-        disabled: !mainReady && current !== STARTUP_MAIN,
-        action: () => setStartup(STARTUP_MAIN),
-      },
-      { separator: true },
-      {
-        label: "Project Properties…",
-        iconName: "settings-cog",
-        action: () => opts.onProjectProperties(),
-      },
+      new Menu(STARTUP_MAIN)
+        .icon("file-text")
+        .indicator("radio")
+        .checked(current === STARTUP_MAIN)
+        .enabled(mainReady || current === STARTUP_MAIN)
+        .onClick(() => setStartup(STARTUP_MAIN)),
+      new Menu().separator(),
+      new Menu("Project Properties…")
+        .icon("settings-cog")
+        .onClick(() => opts.onProjectProperties()),
     ];
   };
   const startupButton = new ToolButton()
     .dropdown()
     .bindText(computed(() => `Run: ${startupLabel(project.project.get())}`))
     .tooltip("Startup Object")
-    .menu(startupMenuItems)
+    .menu(liveMenu(startupMenuItems))
     .bindEnabled(computed(() => !(running.get() || project.readOnly.get())));
   // What the program is doing: nothing in design, "Running", or where it
   // stopped — a click there shows that line.
@@ -2336,13 +2354,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // ── Menus: the Format submenu (right-click + document menu), the Order
   // and Edit rows, and the designer's right-click menu. Built on open, so
   // enablement is current. ──────────────────────────────────────────────────
-  function formatRows(group: FormatGroup, long = false): MenuItem[] {
-    return FORMAT_COMMANDS.filter((c) => c.group === group).map((command) => ({
-      label: long ? command.tooltip : command.label,
-      iconName: command.icon,
-      disabled: !store.formatEnabled(command.id),
-      action: () => void cx.dispatch(`format-${command.id}`),
-    }));
+  function formatRows(group: FormatGroup, long = false): Menu[] {
+    return FORMAT_COMMANDS.filter((c) => c.group === group).map((command) =>
+      new Menu(long ? command.tooltip : command.label)
+        .icon(command.icon)
+        .enabled(store.formatEnabled(command.id))
+        .onClick(() => void cx.dispatch(`format-${command.id}`)),
+    );
   }
   const lockRow = (): MenuItem => ({
     label: FORMAT_GROUP_LABELS.lock,
@@ -2355,17 +2373,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     return [
       ...FORMAT_GROUPS.map((group) => ({
         label: FORMAT_GROUP_LABELS[group],
-        items: () => formatRows(group),
+        items: liveMenu(() => formatRows(group)),
       })),
       { separator: true },
       lockRow(),
     ];
   }
-  function orderMenuItems(): MenuItem[] {
+  function orderMenuItems(): Menu[] {
     const none = store.selected.get().length === 0;
     return [
-      menuRow("Bring to Front", "bring-front", { icon: "wrench-bring-front", disabled: none }),
-      menuRow("Send to Back", "send-back", { icon: "wrench-send-back", disabled: none }),
+      commandItem("Bring to Front", "bring-front", { icon: "wrench-bring-front", disabled: none }),
+      commandItem("Send to Back", "send-back", { icon: "wrench-send-back", disabled: none }),
     ];
   }
   /** The designer's clipboard and selection commands (right-click, and the
@@ -2385,7 +2403,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     return [
       ...editMenuItems(),
       { separator: true },
-      { label: "Order", iconName: "wrench-bring-front", items: orderMenuItems },
+      { label: "Order", iconName: "wrench-bring-front", items: liveMenu(orderMenuItems) },
       ...formatMenuItems(),
       { separator: true },
       menuRow("Tab Order", "tab-order", {
@@ -2543,10 +2561,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     editMenuItems: () => [
       ...editMenuItems(),
       { separator: true },
-      { label: "Order", iconName: "wrench-bring-front", items: orderMenuItems },
+      { label: "Order", iconName: "wrench-bring-front", items: liveMenu(orderMenuItems) },
     ],
     codeMenuItems,
-    viewMenuItems,
+    viewMenu: () => viewMenu,
     output(entry: RunOutput) {
       output.appendEntries({
         kind: entry.kind,

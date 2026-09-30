@@ -21,7 +21,7 @@
 // Views (opt-in, for dock-panel palettes — Wrench's Toolbox, Burst's Tools):
 // with `views`, the palette IS the panel's body — no frame of its own inside
 // the panel's — and the list/icons choice is stored per palette and offered
-// as two radio rows (`viewMenuItems()`) for the panel's ⋯ menu. Icon view
+// as two radio rows (`viewMenu()`) for the panel's ⋯ menu. Icon view
 // keeps the 32×32 tiles but lets the palette fill its slot, laying the tiles
 // out in as many columns as the width holds (an auto-fill grid; arrows follow
 // the live column count). List view is one full-width row per tool — icon
@@ -39,7 +39,7 @@ import { computed, effect, signal, type ReadSignal, type Signal } from "../../..
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";
-import type { MenuItem } from "../../menu.ts";
+import { Menu } from "../menu-tree.ts";
 import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import {
   type Widget,
@@ -98,7 +98,7 @@ export interface ToolPaletteGroup {
 /** How a palette with `views` shows its tools. */
 export type ToolPaletteView = "icons" | "list";
 
-/** Opts a palette into list/icons views; `viewMenuItems()` offers the choice. */
+/** Opts a palette into list/icons views; `viewMenu()` offers the choice. */
 export interface ToolPaletteViews {
   /** The choice is stored under `yore-tool-palette.<persistKey>.view`. */
   readonly persistKey: string;
@@ -118,7 +118,7 @@ export interface ToolPaletteOptions<T extends string> {
   /** Buttons per row. Default 2. Ignored with `views`, whose icon view fits
    *  as many columns as the width holds. */
   readonly columns?: number;
-  /** Adds the list/icons views (see `viewMenuItems()`), drops the palette's
+  /** Adds the list/icons views (see `viewMenu()`), drops the palette's
    *  own frame and lets it fill its slot. For a palette in a dock panel; a
    *  fixed palette leaves it out. */
   readonly views?: ToolPaletteViews;
@@ -283,24 +283,26 @@ export class ToolPalette<T extends string = string> extends Box {
     );
   }
 
-  /** The Icons / List choice as radio rows, for the ⋯ menu of the dock
-   *  panel the palette fills (`DockPanelSpec.menuItems`). Empty without
-   *  `views`. Read it on every open: the marks follow the current view. */
-  viewMenuItems(): MenuItem[] {
+  /** The Icons / List choice as radio items, for the ⋯ menu of the dock
+   *  panel the palette fills (`DockPanelSpec.menu`): picking one keeps the
+   *  menu open and moves the mark. Empty without `views`. */
+  viewMenu(): Menu {
+    const menu = new Menu();
     const view = this.#view;
-    if (!view) return [];
-    const group = `yore-tool-palette.${this.id}.view`;
-    return VIEW_OPTIONS.map((option) => ({
-      label: option.label,
-      iconName: option.icon,
-      indicator: "radio" as const,
-      radioGroup: group,
-      current: view.get() === option.value,
-      action: () => {
-        view.set(option.value);
-        writePersistentValue(this.#viewKey, option.value);
-      },
-    }));
+    if (!view) return menu;
+    for (const option of VIEW_OPTIONS)
+      menu.add(
+        new Menu(option.label)
+          .icon(option.icon)
+          .indicator("radio")
+          .keepOpen()
+          .bindChecked(computed(() => view.get() === option.value))
+          .onClick(() => {
+            view.set(option.value);
+            writePersistentValue(this.#viewKey, option.value);
+          }),
+      );
+    return menu;
   }
 
   /** The area under the tools — size pips, fill modes, a colour and a slider.

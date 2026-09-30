@@ -355,9 +355,12 @@ function setupViews() {
   const focused = () =>
     renderer.commands.filter((command) => command.type === "focus").map((command) => command.id);
   const pick = (label: string) => {
-    const row = palette.viewMenuItems().find((item) => item.label === label);
-    if (!row?.action) throw new Error(`no ${label} row`);
-    row.action();
+    const item = palette
+      .viewMenu()
+      .items()
+      .find((i) => i.getText() === label);
+    if (!item) throw new Error(`no ${label} item`);
+    item.click();
   };
   return { palette, renderer, grids, cells, focused, pick };
 }
@@ -367,7 +370,7 @@ test("a fixed palette keeps its framed N-up grid and offers no view rows", () =>
   expect(palette.childNodes[0].state.layout.columns).toBe(2);
   expect(palette.childNodes[0].state.layout.autoFillColumnWidth).toBeUndefined();
   expect(palette.state.paint.border).toBeDefined();
-  expect(palette.viewMenuItems()).toEqual([]);
+  expect(palette.viewMenu().items()).toEqual([]);
 });
 
 test("with views the palette fills its slot, frameless, and icon view auto-fills 32px columns", () => {
@@ -412,8 +415,9 @@ test("icon view arrows follow the live column count its grid reports", () => {
 test("the view menu rows are a radio pair marking the current view", () => {
   memoryStore();
   const { palette, pick } = setupViews();
+  const menu = palette.viewMenu();
   const marks = () =>
-    palette.viewMenuItems().map((item) => [item.label, item.indicator, item.current]);
+    menu.items().map((item) => [item.getText(), item.getIndicator(), item.isChecked()]);
   expect(marks()).toEqual([
     ["Icons", "radio", true],
     ["List", "radio", false],

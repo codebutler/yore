@@ -205,18 +205,24 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) => wrapLabeledToolButton.wrap(new M.LabeledToolButton(opt(a.icon), opt(a.label))),
   }),
   constructorsOf(D.StatusToggle, {
-    new: (a, _c) => wrapStatusToggle.wrap(new M.StatusToggle(((r) => ({ ...compact(r) }))(a.look))),
+    new: (a, _c) =>
+      wrapStatusToggle.wrap(
+        new M.StatusToggle(((r) => (r == null ? undefined : { ...compact(r) }))(a.look)),
+      ),
   }),
   constructorsOf(D.NavGroup, {
     new: (a, _c) =>
       wrapNavGroup.wrap(
         new M.NavGroup(
-          ((r) => ({
-            ...compact(r),
-            back: r?.back == null ? undefined : ((r) => ({ ...compact(r) }))(r?.back),
-            forward: r?.forward == null ? undefined : ((r) => ({ ...compact(r) }))(r?.forward),
-            home: r?.home == null ? undefined : ((r) => ({ ...compact(r) }))(r?.home),
-          }))(a.opts),
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  back: r.back == null ? undefined : ((r) => ({ ...compact(r) }))(r.back),
+                  forward: r.forward == null ? undefined : ((r) => ({ ...compact(r) }))(r.forward),
+                  home: r.home == null ? undefined : ((r) => ({ ...compact(r) }))(r.home),
+                })(a.opts),
         ),
       ),
   }),
@@ -225,7 +231,12 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   constructorsOf(D.Segmented, {
     new: (a, _c) =>
-      wrapSegmented.wrap(new M.Segmented(opt(a.options), ((r) => ({ ...compact(r) }))(a.opts))),
+      wrapSegmented.wrap(
+        new M.Segmented(
+          opt(a.options),
+          ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
+        ),
+      ),
   }),
   constructorsOf(D.Tabs, {
     new: (a, _c) =>
@@ -239,7 +250,7 @@ export const bindings: readonly ServiceBinding[] = [
                   trailing: r?.trailing == null ? undefined : wrapWidgetNode.unwrap(r.trailing),
                 }))(x),
               ),
-          ((r) => ({ ...compact(r) }))(a.opts),
+          ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
         ),
       ),
   }),

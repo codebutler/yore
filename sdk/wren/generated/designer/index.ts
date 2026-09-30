@@ -3,6 +3,7 @@
 
 import type { DesignerControl } from "../../bindings/designer.ts";
 import { ArticleDesign } from "./Article.ts";
+import { AudioPlayerDesign } from "./AudioPlayer.ts";
 import { BadgeDesign } from "./Badge.ts";
 import { BoldDesign } from "./Bold.ts";
 import { BoxDesign } from "./Box.ts";
@@ -10,8 +11,10 @@ import { ButtonDesign } from "./Button.ts";
 import { CanvasDesign } from "./Canvas.ts";
 import { CheckboxDesign } from "./Checkbox.ts";
 import { CodeBlockDesign } from "./CodeBlock.ts";
+import { CodeEditorDesign } from "./CodeEditor.ts";
 import { ColumnDesign } from "./Column.ts";
 import { ComboBoxDesign } from "./ComboBox.ts";
+import { ConsoleDesign } from "./Console.ts";
 import { DataTableDesign } from "./DataTable.ts";
 import { DotDesign } from "./Dot.ts";
 import { EmptyStateDesign } from "./EmptyState.ts";
@@ -42,6 +45,7 @@ import { LinkDesign } from "./Link.ts";
 import { ListBoxDesign } from "./ListBox.ts";
 import { ListDetailDesign } from "./ListDetail.ts";
 import { ListRowDesign } from "./ListRow.ts";
+import { MarkdownViewDesign } from "./MarkdownView.ts";
 import { NavGroupDesign } from "./NavGroup.ts";
 import { NoticeDesign } from "./Notice.ts";
 import { PanelDesign } from "./Panel.ts";
@@ -50,6 +54,7 @@ import { PictureBoxDesign } from "./PictureBox.ts";
 import { PrintHostDesign } from "./PrintHost.ts";
 import { ProgressDesign } from "./Progress.ts";
 import { RadioDesign } from "./Radio.ts";
+import { RichTextEditorDesign } from "./RichTextEditor.ts";
 import { RowDesign } from "./Row.ts";
 import { SectionHeaderDesign } from "./SectionHeader.ts";
 import { SegmentedDesign } from "./Segmented.ts";
@@ -78,12 +83,15 @@ import { ToolbarDesign } from "./Toolbar.ts";
 import { ToolbarSeparatorDesign } from "./ToolbarSeparator.ts";
 import { ToolButtonDesign } from "./ToolButton.ts";
 import { TreeDesign } from "./Tree.ts";
+import { VideoPlayerDesign } from "./VideoPlayer.ts";
 import { ViewToggleDesign } from "./ViewToggle.ts";
 import { VirtualListDesign } from "./VirtualList.ts";
+import { WebViewDesign } from "./WebView.ts";
 
 /** Every control a designer places, by widget name. */
 export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ArticleDesign,
+  AudioPlayerDesign,
   BadgeDesign,
   BoldDesign,
   BoxDesign,
@@ -91,8 +99,10 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   CanvasDesign,
   CheckboxDesign,
   CodeBlockDesign,
+  CodeEditorDesign,
   ColumnDesign,
   ComboBoxDesign,
+  ConsoleDesign,
   DataTableDesign,
   DotDesign,
   EmptyStateDesign,
@@ -123,6 +133,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ListBoxDesign,
   ListDetailDesign,
   ListRowDesign,
+  MarkdownViewDesign,
   NavGroupDesign,
   NoticeDesign,
   PanelDesign,
@@ -131,6 +142,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   PrintHostDesign,
   ProgressDesign,
   RadioDesign,
+  RichTextEditorDesign,
   RowDesign,
   SectionHeaderDesign,
   SegmentedDesign,
@@ -159,6 +171,8 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ToolbarSeparatorDesign,
   ToolButtonDesign,
   TreeDesign,
+  VideoPlayerDesign,
   ViewToggleDesign,
   VirtualListDesign,
+  WebViewDesign,
 ];

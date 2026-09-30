@@ -18,20 +18,23 @@ export const membersChatRoom = (o: M.ChatRoom): ClassImpl<typeof D.ChatRoom> => 
     methods: {
       members: (_a, _c) => {
         const r = o.members();
-        return r.map((x) => x);
+        return r.map((x) => (x == null ? x : out_ChatMember(x)) as never);
       },
       isOp: (a, _c) => o.isOp(a.pubkey),
       history: async (a, _c) => {
         const r = await o.history(opt(a.limit));
-        return r.map((x) => x);
+        return r.map((x) => (x == null ? x : out_ChatLine(x)) as never);
       },
       send: async (a, _c) => {
         await o.send(
           a.text,
-          ((r) => ({
-            ...compact(r),
-            style: r?.style == null ? undefined : ((r) => ({ ...compact(r) }))(r?.style),
-          }))(a.options),
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  style: r.style == null ? undefined : ((r) => ({ ...compact(r) }))(r.style),
+                })(a.options),
         );
       },
       echo: async (a, _c) => {
@@ -100,6 +103,14 @@ export const membersChatRoom = (o: M.ChatRoom): ClassImpl<typeof D.ChatRoom> => 
   };
 };
 export const wrapChatRoom = handleClass(D.ChatRoom, M.ChatRoom, membersChatRoom);
+function out_ChatLine(v: unknown): unknown {
+  const r = v as Record<string, never>;
+  return { ...r, source: r.source == null ? r.source : wrapChatRoom.wrap(r.source) };
+}
+function out_ChatMember(v: unknown): unknown {
+  const r = v as Record<string, never>;
+  return { ...r, source: r.source == null ? r.source : wrapChatRoom.wrap(r.source) };
+}
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [

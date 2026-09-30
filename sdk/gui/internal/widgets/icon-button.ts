@@ -15,15 +15,17 @@ import { accentColor, foregroundColor, transparentColor } from "./widget.ts";
  * refresh.onClick {|e| System.print("refresh") }
  * ```
  *
- * @wren-control icon=cursor-minimal size=28x24 min=16x16 event=Click
+ * @wren-control icon=cursor-minimal size=28x24 min=16x16 omit=text event=Click
  * @wren-category Common
  */
 export class IconButton extends GhostButton {
   readonly #iconWidget: Icon;
+  #icon: string;
 
   /** Makes a button showing the glyph `icon`; `label` is its tooltip and accessible name. */
   constructor(icon = "star", label?: string) {
     super();
+    this.#icon = icon;
     this.#iconWidget = new Icon(icon).w(16).h(16);
     this.inlineFlex()
       .justify("center")
@@ -39,10 +41,20 @@ export class IconButton extends GhostButton {
     if (label !== undefined) this.tooltip(label).ariaLabel(label);
   }
 
-  /** Swap the glyph — a toggle whose face shows its state. */
+  /**
+   * Swap the glyph — a toggle whose face shows its state.
+   *
+   * @wren-design
+   */
   iconName(name: string): this {
+    this.#icon = name;
     this.#iconWidget.name(name);
     return this;
+  }
+
+  /** The glyph it shows. */
+  getIconName(): string {
+    return this.#icon;
   }
 
   /** Sets the glyph's size in pixels (16 by default). */

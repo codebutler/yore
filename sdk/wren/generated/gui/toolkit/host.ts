@@ -1947,6 +1947,7 @@ export const membersIconButton = (o: M.IconButton): ClassImpl<typeof D.IconButto
       iconName: (a, _c) => {
         o.iconName(a.name);
       },
+      getIconName: (_a, _c) => o.getIconName(),
       iconSize: (a, _c) => {
         o.iconSize(a.px);
       },

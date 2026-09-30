@@ -870,7 +870,8 @@ export function parseProject(text: string): ProjectDoc {
     claim(names, u.doc.form.name, "are named");
     for (const c of u.doc.controls) claim(ids, c.id, "have the id");
     const own = new Set<string>();
-    for (const c of u.doc.controls) if (c.name) claim(own, c.name, `on ${u.doc.form.name} are named`);
+    for (const c of u.doc.controls)
+      if (c.name) claim(own, c.name, `on ${u.doc.form.name} are named`);
   }
   const startup = typeof info.startup === "string" ? info.startup : "";
   const project: ProjectInfo = {

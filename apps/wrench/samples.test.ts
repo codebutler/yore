@@ -789,6 +789,71 @@ describe("Star Rating", () => {
     expect(sample.controlOf(food, "score")).toBe("3 / 5");
     sample.vm.dispose();
   });
+
+  test("a UserControl inside another: the inner one loads first, the form last", async () => {
+    const project = loadProject("star-rating.wrench");
+    const rating = project.userControls[0]!;
+    const loads = (name: string) => `import "system/dialog" for Dialog
+import "gui/form" for FormLoadEvent
+
+class ${name} is ${name === "Form1" ? "Form" : "UserControl"} {
+  onLoad(e as FormLoadEvent) { Dialog.alert("${name}") }
+}
+`;
+    const pair = {
+      id: "u_pair",
+      doc: {
+        form: { name: "Pair", text: "", width: 200, height: 40, handlers: { Load: "onLoad" } },
+        controls: [
+          { ...project.forms[0]!.doc.controls[1]!, id: "c_inner", name: "inner", x: 0, y: 0 },
+        ],
+        menus: [],
+        code: loads("Pair"),
+      },
+    };
+    const form = project.forms[0]!;
+    const nested: ProjectDoc = {
+      ...project,
+      forms: [
+        {
+          id: form.id,
+          doc: {
+            ...form.doc,
+            form: { ...form.doc.form, handlers: { Load: "onLoad" } },
+            controls: [
+              ...form.doc.controls,
+              { ...form.doc.controls[1]!, id: "c_pair", type: "Pair", name: "pair", y: 120 },
+            ],
+            code: `import "gui/form" for Form\n${loads("Form1")}`,
+          },
+        },
+      ],
+      userControls: [
+        {
+          ...rating,
+          doc: {
+            ...rating.doc,
+            form: { ...rating.doc.form, handlers: { Load: "onLoad" } },
+            code: rating.doc.code
+              .replace("  stars_ {", '  onLoad(e) { Dialog.alert("Rating") }\n\n  stars_ {')
+              .replace(
+                'import "std/color" for Color',
+                'import "std/color" for Color\nimport "system/dialog" for Dialog',
+              ),
+          },
+        },
+        pair,
+      ],
+    };
+    const sample = await run(nested);
+    expect(sample.vm.errors()).toEqual([]);
+    expect(sample.messages).toEqual(["Rating", "Rating", "Rating", "Pair", "Form1"]);
+    // The Rating inside the Pair is its own instance too.
+    expect(await sample.fire("c_star2~c_inner~c_pair", "Click")).toBe(0);
+    expect(sample.controlOf("u_rating~c_inner~c_pair", "score")).toBe("2 / 5");
+    expect(sample.controlOf("u_rating~c_rating1", "score")).toBe("0 / 5");
+    sample.vm.dispose();
+  });
 });
 
 describe("Resizable Notes", () => {

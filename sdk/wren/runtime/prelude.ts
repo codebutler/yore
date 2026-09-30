@@ -433,7 +433,7 @@ function formsClass(forms: readonly PreludeForm[]): string {
  *  class, used or not, so `is TextBox` checks work whatever is on a form. */
 export function preludeSource(
   forms: readonly PreludeForm[],
-  userControls: readonly PreludeForm[],
+  userControls: readonly PreludeForm[] = [],
 ): string {
   const parts = [
     HOST_SOURCE,
@@ -602,6 +602,9 @@ export function userControlBaseSource(u: Omit<BootForm, "userConstructor">): str
     `  bind_(fid) { _fid = fid }`,
     `  fid_ { _fid }`,
     `  toString { ${wrenString(u.name)} }`,
+    // WrenchForms_.ensure_ loads a form on its first use; a UserControl
+    // loads only with the form that places it.
+    `  load() { Fiber.abort(${wrenString(`A ${u.name} loads with the form it is on, and that form is not loaded.`)}) }`,
     `  controls { WrenchForm_.group_(fid_, null) }`,
     `  group(name) { WrenchForm_.group_(fid_, name) }`,
     ...u.objects.map((o) => `  ${o.name} { WrenchForms_.own_(this, ${wrenString(o.id)}) }`),
@@ -632,7 +635,7 @@ export function bootClassSource(form: Pick<BootForm, "name" | "userConstructor">
  *  is loaded yet: that is the startup's (or code's) show(). */
 export function bootSource(
   forms: readonly Pick<BootForm, "id" | "name" | "userConstructor">[],
-  userControls: readonly Pick<BootForm, "id" | "name" | "userConstructor">[],
+  userControls: readonly Pick<BootForm, "id" | "name" | "userConstructor">[] = [],
 ): string {
   return [
     ...forms.map((f) => bootClassSource(f)),

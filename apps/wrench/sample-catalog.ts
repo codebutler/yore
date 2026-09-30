@@ -130,7 +130,7 @@ export const SAMPLES: readonly SampleEntry[] = [
     file: "star-rating.wrench",
     title: "Star Rating",
     description: "A UserControl: five stars and a score, placed twice; each keeps its own.",
-    icon: "star",
+    icon: "star-solid",
   },
   {
     file: "minesweeper.wrench",

@@ -315,8 +315,12 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const partsOn = new Map<string, string[]>();
   /** A placed UserControl's run id, by the id of the control placing it. */
   const partOfControl = new Map<string, string>();
+  /** Every part on a form, nested ones after their host (the Unload order). */
   const partsOf = (id: string): string[] =>
     (partsOn.get(id) ?? []).flatMap((part) => [part, ...partsOf(part)]);
+  /** The same, nested ones first (the Load order: runtime.ts's madeParts). */
+  const partsInnerFirst = (id: string): string[] =>
+    (partsOn.get(id) ?? []).flatMap((part) => [...partsInnerFirst(part), part]);
   function embedPart(
     hostId: string,
     unit: UserControlUnit,
@@ -673,7 +677,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             loaded.add(id);
             menusOf(id);
             // Its parts, for the VM to make their objects (prelude load_).
-            const parts = partsOf(id).map((part) => [part, docFormId(part)]);
+            const parts = partsInnerFirst(id).map((part) => [part, docFormId(part)]);
             return parts.length ? parts : null;
           }
           case "parts":

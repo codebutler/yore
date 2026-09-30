@@ -1013,14 +1013,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const part = forms.get(id) ?? addRunForm(id, unit.doc);
     host.parts.push(part);
     partOfControl.set(controlId, part);
-    madeParts.push([part.id, unit.id]);
     loadForm(part);
+    // After its own parts: a nested UserControl's Load runs before its host's.
+    madeParts.push([part.id, unit.id]);
     const view = part.view!;
     return surfaceInstance(view.form, props, () => {
       if (part.view === view) unloadForm(part);
     });
   }
-  /** Every part on `f`, nested ones after their host, innermost last. */
+  /** Every part on `f`, nested ones after their host (the Unload order:
+   *  a host's before its parts', as a form's runs before its parts'). */
   function partsOf(f: RunForm): RunForm[] {
     return f.parts.flatMap((p) => [p, ...partsOf(p)]);
   }

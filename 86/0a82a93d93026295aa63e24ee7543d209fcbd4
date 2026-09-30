@@ -1,0 +1,423 @@
+apps/brush/brush-window.ts
+  s_86a9f31578a0da::t_c01beaac8ecba6 153-157
+apps/burst/view.ts
+  s_86a9f31578a0da::t_cd93309ff46c8c 195,252-257
+apps/help/sdk-index.json
+  s_86a9f31578a0da::t_0d8fe201013e59 1
+apps/slide/slide-design-view.ts
+  s_86a9f31578a0da::t_f6b144f35eff93 124,130-131
+apps/wrench/help.md
+  s_86a9f31578a0da::t_b81cf1b1ecf824 1480-1518,1571-1572
+apps/wrench/project-properties-view.ts
+  s_86a9f31578a0da::t_dc806cc80af8fb 44,57,411-512,518,527
+apps/wrench/sample-catalog.ts
+  s_86a9f31578a0da::t_91583f483480c3 214-219
+apps/wrench/samples.test.ts
+  s_86a9f31578a0da::t_51b75bce7a4fd0 81,1132-1154
+apps/wrench/samples/jotter.wrench
+  s_86a9f31578a0da::t_cfc924275b91c8 1-63
+apps/wrench/view.ts
+  s_86a9f31578a0da::t_329821dd1d4251 1211-1212,1225-1226
+blog/2026-09-30-the-callback-that-cannot-return.md
+  s_86a9f31578a0da::t_0f30e360fed43f 1-98
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_86a9f31578a0da::t_69353c078ee84c 1043,1063-1066,1068,1072-1076,1080,1083-1085
+docs/superpowers/plans/2026-09-29-wren-type-hints.md
+  s_86a9f31578a0da::t_4dd4b865b10b88 351-352
+docs/wren/SIGNATURES.md
+  s_86a9f31578a0da::t_2cf0c0f9aa49a8 666-696,1643-1651,2393-2430,2535,2727-2782,3023-3030,3038-3053,3198-3203
+sdk/gui/document.ts
+  s_86a9f31578a0da::t_b50f258f9f318c 1-38
+sdk/gui/internal/document.ts
+  s_86a9f31578a0da::t_9d54950a1019ed 1-203
+sdk/gui/internal/widgets/artboard.test.ts
+  s_86a9f31578a0da::t_a455526fdc728b 16,108,134,137,146
+sdk/gui/internal/widgets/artboard.ts
+  s_86a9f31578a0da::t_aa8ced3ae4a256 20,22,24,28,52-53,55,86-87,90-108,120,173-187,204-215,217,226-228,253-271
+sdk/gui/internal/widgets/color-picker-panel.ts
+  s_86a9f31578a0da::t_608603544472fd 56,58,204-208,234-236,251,258-259,261-262,350-367,369-381,410-414,499,506-507
+sdk/gui/internal/widgets/color-picker.ts
+  s_86a9f31578a0da::t_5e4890f31b7d6a 22-23,26-38,51,88,93,98-102,117,122,127,141
+sdk/gui/internal/widgets/window-frame-preview.test.ts
+  s_86a9f31578a0da::t_187b0577f87e43 163,165-167,170-171
+sdk/gui/internal/widgets/window-frame-preview.ts
+  s_86a9f31578a0da::t_2625a71f963235 18,64,66,68,70,72,74,76,83,85,87,89,98,125,145-159,163,169,171-172,191-196,198,202-207,209-221,224-228,281-285
+sdk/gui/internal/widgets/window.ts
+  s_86a9f31578a0da::t_f442c58486a534 47,502-523
+sdk/system/documents.ts
+  s_86a9f31578a0da::t_bc9ee8c08d2245 381-397,434-435,782-786,803-804,808-837
+sdk/system/scripting/internal/droplet-manifest.ts
+  s_86a9f31578a0da::t_01ef8814f1319f 131-132,169-179
+sdk/system/windows/mount.ts
+  s_86a9f31578a0da::t_066a086936aedb 870-873
+sdk/wren/bindings/define.ts
+  s_86a9f31578a0da::t_90f8fd3066564b 381-387,410-412,581,607
+sdk/wren/bindings/types.ts
+  s_86a9f31578a0da::t_ca316f42a09e8f 43-48,175-186
+sdk/wren/gen/designer.test.ts
+  s_86a9f31578a0da::t_82c4d716a4d40e 31,42-43,119
+sdk/wren/gen/emit-ts.ts
+  s_86a9f31578a0da::t_6097422b952fa9 145-148,307,767-770,957,1026
+sdk/wren/gen/gen.test.ts
+  s_86a9f31578a0da::t_622520448f46e1 20,175-178,426-427,430,436
+sdk/wren/gen/ir.ts
+  s_86a9f31578a0da::t_3f09b77ee592b6 11-13,185-187
+sdk/wren/gen/program.ts
+  s_86a9f31578a0da::t_572e6152c4d95e 1990-1993,1997
+sdk/wren/generated/designer/Artboard.ts
+  s_86a9f31578a0da::t_7b2cd4fa62933b 1-212
+sdk/wren/generated/designer/ColorPicker.ts
+  s_86a9f31578a0da::t_84b5f68989a625 1-191
+sdk/wren/generated/designer/ColorPickerPanel.ts
+  s_86a9f31578a0da::t_08bd46a6ec886b 1-211
+sdk/wren/generated/designer/WindowFramePreview.ts
+  s_86a9f31578a0da::t_f3aaf2cc16a11e 1-211
+sdk/wren/generated/designer/index.ts
+  s_86a9f31578a0da::t_3de81672ff7869 5,16-17,93,97,108-109,185
+sdk/wren/generated/gui/bars/NavGroupBackEvent.ts
+  s_86a9f31578a0da::t_23dcc28e386498 12-13
+sdk/wren/generated/gui/bars/NavGroupForwardEvent.ts
+  s_86a9f31578a0da::t_a3f6496018b67e 12-13
+sdk/wren/generated/gui/bars/NavGroupHomeEvent.ts
+  s_86a9f31578a0da::t_e13a404cf99fca 12-13
+sdk/wren/generated/gui/bars/SegmentedChangeEvent.ts
+  s_86a9f31578a0da::t_83c934d164a46f 12-16
+sdk/wren/generated/gui/bars/StatusToggleToggleEvent.ts
+  s_86a9f31578a0da::t_3629661875a876 12-13
+sdk/wren/generated/gui/bars/TabsChangeEvent.ts
+  s_86a9f31578a0da::t_b17f852d9d9d13 12-13
+sdk/wren/generated/gui/bars/ViewToggleChangeEvent.ts
+  s_86a9f31578a0da::t_87c07b5af7c39c 12-16
+sdk/wren/generated/gui/content/CodeEditorBreakpointsMovedEvent.ts
+  s_86a9f31578a0da::t_16b0615eba579c 12-16
+sdk/wren/generated/gui/content/CodeEditorChangeEvent.ts
+  s_86a9f31578a0da::t_f36d9bc9723f83 12-16
+sdk/wren/generated/gui/content/CodeEditorCodeActionClickEvent.ts
+  s_86a9f31578a0da::t_8995b388daff1e 13,17
+sdk/wren/generated/gui/content/CodeEditorCompletionChangeEvent.ts
+  s_86a9f31578a0da::t_d59704dd614e7e 12-13
+sdk/wren/generated/gui/content/CodeEditorHistoryStepEvent.ts
+  s_86a9f31578a0da::t_b8487ad9402bac 12,15
+sdk/wren/generated/gui/content/CodeEditorHover.ts
+  s_86a9f31578a0da::t_1f828cb1f065e1 13,18
+sdk/wren/generated/gui/content/CodeEditorSelection.ts
+  s_86a9f31578a0da::t_0626d8c50ffa02 12-17
+sdk/wren/generated/gui/content/CodeEditorSubmitEvent.ts
+  s_86a9f31578a0da::t_c484aac197cac5 12-16
+sdk/wren/generated/gui/content/CodeEditorToggleBreakpointEvent.ts
+  s_86a9f31578a0da::t_3fc2007a6ba624 12-13
+sdk/wren/generated/gui/content/CodeEditorUserEditEvent.ts
+  s_86a9f31578a0da::t_cf43308ae10939 12-13
+sdk/wren/generated/gui/content/ConsoleEntry.ts
+  s_86a9f31578a0da::t_8bb9a1ee37c44c 12,17
+sdk/wren/generated/gui/content/ConsoleHistoryChangeEvent.ts
+  s_86a9f31578a0da::t_a95cc8e7818cce 12-16
+sdk/wren/generated/gui/content/ConsolePromptChangeEvent.ts
+  s_86a9f31578a0da::t_d6382a034788d7 12-17
+sdk/wren/generated/gui/content/ConsoleSubmission.ts
+  s_86a9f31578a0da::t_1e2d966b10311e 12-13
+sdk/wren/generated/gui/content/MarkdownView.ts
+  s_86a9f31578a0da::t_c03e2b1fad70f2 53
+sdk/wren/generated/gui/content/MediaPlayerLoadedEvent.ts
+  s_86a9f31578a0da::t_f4df6e10bc3e28 12-13
+sdk/wren/generated/gui/content/MediaPlayerPlayingChangeEvent.ts
+  s_86a9f31578a0da::t_513bd02760d6e5 12-16
+sdk/wren/generated/gui/content/MediaPlayerTimeEvent.ts
+  s_86a9f31578a0da::t_db040ea9d1b357 12,16
+sdk/wren/generated/gui/content/RichTextContextMenuRequest.ts
+  s_86a9f31578a0da::t_823c40cfb3cc25 18,33
+sdk/wren/generated/gui/content/RichTextEditor.ts
+  s_86a9f31578a0da::t_aa96c36c809bdb 30
+sdk/wren/generated/gui/content/RichTextEditorKeysEvent.ts
+  s_86a9f31578a0da::t_4f7088fec52f24 13,26
+sdk/wren/generated/gui/content/RichTextEmbedClick.ts
+  s_86a9f31578a0da::t_c0cf73d9992daf 13,20
+sdk/wren/generated/gui/content/RichTextEmbedGeometry.ts
+  s_86a9f31578a0da::t_50e030bdb55d11 13,17
+sdk/wren/generated/gui/content/RichTextInputSample.ts
+  s_86a9f31578a0da::t_7e9ab5a3aebc91 13,18
+sdk/wren/generated/gui/content/RichTextSelection.ts
+  s_86a9f31578a0da::t_62dade4ed7bc8c 12,17
+sdk/wren/generated/gui/content/WebView.ts
+  s_86a9f31578a0da::t_66e5582d2598fd 42
+sdk/wren/generated/gui/content/WebViewFormEvent.ts
+  s_86a9f31578a0da::t_ad0fa409842cc6 12,17
+sdk/wren/generated/gui/content/WebViewLoadEvent.ts
+  s_86a9f31578a0da::t_1e9bde62a1f27e 12-13
+sdk/wren/generated/gui/document/Document.ts
+  s_86a9f31578a0da::t_738c01f21e9f11 1-48
+sdk/wren/generated/gui/document/DocumentChange.ts
+  s_86a9f31578a0da::t_e8015f1b5b355e 1-24
+sdk/wren/generated/gui/document/DocumentPathChange.ts
+  s_86a9f31578a0da::t_c50ece3e37717f 1-18
+sdk/wren/generated/gui/document/host.ts
+  s_86a9f31578a0da::t_cf6a57da4cc9fe 1-46
+sdk/wren/generated/gui/document/index.ts
+  s_86a9f31578a0da::t_9f1a92d7733781 1-15
+sdk/wren/generated/gui/form/Form.ts
+  s_86a9f31578a0da::t_85536da808769c 50-51
+sdk/wren/generated/gui/form/FormLoadEvent.ts
+  s_86a9f31578a0da::t_90a9545d947d68 12-13
+sdk/wren/generated/gui/form/FormUnloadEvent.ts
+  s_86a9f31578a0da::t_820a983813bb12 12-13
+sdk/wren/generated/gui/lists/ComboBoxChangeEvent.ts
+  s_86a9f31578a0da::t_7d5a00b2ed8c04 12-16
+sdk/wren/generated/gui/lists/DataTableBackgroundContextMenuInfo.ts
+  s_86a9f31578a0da::t_149cb293182ee5 15,20
+sdk/wren/generated/gui/lists/DataTableRowBuiltEvent.ts
+  s_86a9f31578a0da::t_73fc4c656bb040 12-13
+sdk/wren/generated/gui/lists/DataTableRowClick.ts
+  s_86a9f31578a0da::t_3a3434ae7e88b9 12,17
+sdk/wren/generated/gui/lists/DataTableRowContext.ts
+  s_86a9f31578a0da::t_6f81061c16055f 13,19
+sdk/wren/generated/gui/lists/DataTableRowDblClickEvent.ts
+  s_86a9f31578a0da::t_6cc92dc88cdc29 12-13
+sdk/wren/generated/gui/lists/FileListChangeEvent.ts
+  s_86a9f31578a0da::t_2a319f010bcf65 12-16
+sdk/wren/generated/gui/lists/FileListItemDoubleClickEvent.ts
+  s_86a9f31578a0da::t_88668411e09174 12-13
+sdk/wren/generated/gui/lists/FileListLoadEvent.ts
+  s_86a9f31578a0da::t_e87bd60de20e97 12-16
+sdk/wren/generated/gui/lists/FolderListChangeEvent.ts
+  s_86a9f31578a0da::t_50cc897e38806a 12-16
+sdk/wren/generated/gui/lists/IconGridOpenEvent.ts
+  s_86a9f31578a0da::t_4960a3e86d154a 12-13
+sdk/wren/generated/gui/lists/IconGridPoint.ts
+  s_86a9f31578a0da::t_23adce81994903 12-17
+sdk/wren/generated/gui/lists/IconGridSelectionChangeEvent.ts
+  s_86a9f31578a0da::t_61448df910cdcf 12-16
+sdk/wren/generated/gui/lists/IconGridTileContext.ts
+  s_86a9f31578a0da::t_e1f7e4edf2bde0 12-18
+sdk/wren/generated/gui/lists/ListBoxChangeEvent.ts
+  s_86a9f31578a0da::t_8baf71812dfa25 12-16
+sdk/wren/generated/gui/lists/ListBoxItemDoubleClickEvent.ts
+  s_86a9f31578a0da::t_695aff338ed74e 12-13
+sdk/wren/generated/gui/lists/SelectChangeEvent.ts
+  s_86a9f31578a0da::t_b52bae6802039a 12-13
+sdk/wren/generated/gui/lists/SelectListChangeEvent.ts
+  s_86a9f31578a0da::t_fca55efdff991b 12-16
+sdk/wren/generated/gui/lists/SelectListItemDoubleClickEvent.ts
+  s_86a9f31578a0da::t_b3ff404c6c0ed3 12-16
+sdk/wren/generated/gui/lists/SidebarChangeEvent.ts
+  s_86a9f31578a0da::t_b0c2883460d1bc 12-13
+sdk/wren/generated/gui/lists/SidebarItemContext.ts
+  s_86a9f31578a0da::t_18119c7c15501c 12,17
+sdk/wren/generated/gui/lists/TreeActivateEvent.ts
+  s_86a9f31578a0da::t_e999bf79fecac3 12-13
+sdk/wren/generated/gui/lists/TreeContext.ts
+  s_86a9f31578a0da::t_9cf946256f2059 12,18
+sdk/wren/generated/gui/lists/TreeKey.ts
+  s_86a9f31578a0da::t_e232d2043fe375 12-13
+sdk/wren/generated/gui/lists/TreeMoveEvent.ts
+  s_86a9f31578a0da::t_e6df8e8a013469 12,17
+sdk/wren/generated/gui/lists/TreeRenameEvent.ts
+  s_86a9f31578a0da::t_e8f7af32592a75 12-17
+sdk/wren/generated/gui/lists/TreeReorder.ts
+  s_86a9f31578a0da::t_1a6318547a7138 13,19
+sdk/wren/generated/gui/lists/TreeRowToggleEvent.ts
+  s_86a9f31578a0da::t_c90367256e644b 12,17
+sdk/wren/generated/gui/lists/TreeSelectEvent.ts
+  s_86a9f31578a0da::t_20d3d3ad99fdaf 12,16
+sdk/wren/generated/gui/lists/TreeSelection.ts
+  s_86a9f31578a0da::t_c1cf750da98759 13,18
+sdk/wren/generated/gui/lists/TreeToggleEvent.ts
+  s_86a9f31578a0da::t_a1088497f19a47 12-17
+sdk/wren/generated/gui/lists/VirtualListContentHeightChangeEvent.ts
+  s_86a9f31578a0da::t_9f8304a626935e 14-18
+sdk/wren/generated/gui/lists/VirtualListRowRequest.ts
+  s_86a9f31578a0da::t_1f3646486ca37f 12-17
+sdk/wren/generated/gui/toolkit/Artboard.ts
+  s_86a9f31578a0da::t_51fd3d5c66d76c 1-95
+sdk/wren/generated/gui/toolkit/ArtboardResize.ts
+  s_86a9f31578a0da::t_82792d740f114e 1-26
+sdk/wren/generated/gui/toolkit/ArtboardSize.ts
+  s_86a9f31578a0da::t_b95a54ebce3589 1-14
+sdk/wren/generated/gui/toolkit/CanvasPaintEvent.ts
+  s_86a9f31578a0da::t_7632b49775da98 13-17
+sdk/wren/generated/gui/toolkit/CanvasUpdateEvent.ts
+  s_86a9f31578a0da::t_bd7d0d0fdd9843 12-17
+sdk/wren/generated/gui/toolkit/CheckControlChangeEvent.ts
+  s_86a9f31578a0da::t_7b0fb91f5fad58 12-16
+sdk/wren/generated/gui/toolkit/ColorChange.ts
+  s_86a9f31578a0da::t_d64df3633b94cc 1-25
+sdk/wren/generated/gui/toolkit/ColorPicker.ts
+  s_86a9f31578a0da::t_a1574e2e83bb3b 1-67
+sdk/wren/generated/gui/toolkit/ColorPickerOpenEvent.ts
+  s_86a9f31578a0da::t_66f3c127788e77 1-15
+sdk/wren/generated/gui/toolkit/ColorPickerPanel.ts
+  s_86a9f31578a0da::t_1a7f2452ab0a52 1-80
+sdk/wren/generated/gui/toolkit/DragEndSample.ts
+  s_86a9f31578a0da::t_a60d4fd83ac467 12,16
+sdk/wren/generated/gui/toolkit/DragOverSample.ts
+  s_86a9f31578a0da::t_725e671c12bbfd 12,19
+sdk/wren/generated/gui/toolkit/DragStartSample.ts
+  s_86a9f31578a0da::t_b419a8483ccbfa 12-17
+sdk/wren/generated/gui/toolkit/DropSample.ts
+  s_86a9f31578a0da::t_0d6702a9cc1dde 12,19
+sdk/wren/generated/gui/toolkit/FieldGroupSubmitEvent.ts
+  s_86a9f31578a0da::t_0c28274376afa6 12-13
+sdk/wren/generated/gui/toolkit/FormRow.ts
+  s_86a9f31578a0da::t_e737e50cfc684d 23,26
+sdk/wren/generated/gui/toolkit/Heading.ts
+  s_86a9f31578a0da::t_875ea2364c7deb 17,24,31
+sdk/wren/generated/gui/toolkit/ImageErrorEvent.ts
+  s_86a9f31578a0da::t_750c9499d79cfd 12-13
+sdk/wren/generated/gui/toolkit/ImageLoadEvent.ts
+  s_86a9f31578a0da::t_f548f497091efc 12-13
+sdk/wren/generated/gui/toolkit/KeySample.ts
+  s_86a9f31578a0da::t_dd247d9e76ae79 13,26
+sdk/wren/generated/gui/toolkit/KeyStrokeSample.ts
+  s_86a9f31578a0da::t_0fbee5ca518b1a 13,26
+sdk/wren/generated/gui/toolkit/MenuClickEvent.ts
+  s_86a9f31578a0da::t_cdc81b4a1fe9f8 12-13
+sdk/wren/generated/gui/toolkit/MenuOpenEvent.ts
+  s_86a9f31578a0da::t_371ef07a4ef605 12-13
+sdk/wren/generated/gui/toolkit/MouseSample.ts
+  s_86a9f31578a0da::t_3689ab0467c827 12,22
+sdk/wren/generated/gui/toolkit/Overlay.ts
+  s_86a9f31578a0da::t_0109902e42c645 24
+sdk/wren/generated/gui/toolkit/OverlayDismissEvent.ts
+  s_86a9f31578a0da::t_ca32dacbe1b245 12-13
+sdk/wren/generated/gui/toolkit/PictureBoxPaintEvent.ts
+  s_86a9f31578a0da::t_3db881a256b7f3 12-13
+sdk/wren/generated/gui/toolkit/PressSample.ts
+  s_86a9f31578a0da::t_741bf488f526bc 15,38
+sdk/wren/generated/gui/toolkit/RightClickSample.ts
+  s_86a9f31578a0da::t_61e0eb9ebde5d1 15,25
+sdk/wren/generated/gui/toolkit/SliderInputEvent.ts
+  s_86a9f31578a0da::t_9311b8ba9158cd 12-13
+sdk/wren/generated/gui/toolkit/Surface.ts
+  s_86a9f31578a0da::t_b89b6e148ed0cb 18-23
+sdk/wren/generated/gui/toolkit/TabbedPaneChangeEvent.ts
+  s_86a9f31578a0da::t_2df88222724ee0 12-16
+sdk/wren/generated/gui/toolkit/TextControl.ts
+  s_86a9f31578a0da::t_c0a19363426d72 84
+sdk/wren/generated/gui/toolkit/TextControlBlurValueEvent.ts
+  s_86a9f31578a0da::t_a09a9b0a028cdb 12-16
+sdk/wren/generated/gui/toolkit/TextControlCommitEvent.ts
+  s_86a9f31578a0da::t_ed0dd5e6dc7cdb 12-16
+sdk/wren/generated/gui/toolkit/TextControlEnterEvent.ts
+  s_86a9f31578a0da::t_84f17059dd3d1e 12-16
+sdk/wren/generated/gui/toolkit/TextControlEscapeEvent.ts
+  s_86a9f31578a0da::t_a4e891b2683840 12-13
+sdk/wren/generated/gui/toolkit/TextControlInputEvent.ts
+  s_86a9f31578a0da::t_1c5d7367d0593e 12-16
+sdk/wren/generated/gui/toolkit/TextControlKeySample.ts
+  s_86a9f31578a0da::t_ca6940a51a9347 13,30
+sdk/wren/generated/gui/toolkit/TextControlValueEvent.ts
+  s_86a9f31578a0da::t_47638eeb64e743 12-16
+sdk/wren/generated/gui/toolkit/Toolkit.ts
+  s_86a9f31578a0da::t_71efd914c16939 1-60
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_86a9f31578a0da::t_34d6995d33c36a 562
+sdk/wren/generated/gui/toolkit/WidgetBlurEvent.ts
+  s_86a9f31578a0da::t_237e0581860c77 12-13
+sdk/wren/generated/gui/toolkit/WidgetFocusChangeEvent.ts
+  s_86a9f31578a0da::t_8d386bad060f52 12-13
+sdk/wren/generated/gui/toolkit/WidgetFocusEvent.ts
+  s_86a9f31578a0da::t_586bd5d91f63d9 12-13
+sdk/wren/generated/gui/toolkit/WidgetHoverChangeEvent.ts
+  s_86a9f31578a0da::t_a863f1c8590a95 13,17
+sdk/wren/generated/gui/toolkit/WidgetLinkEvent.ts
+  s_86a9f31578a0da::t_ffe3c0e642ae82 12-13
+sdk/wren/generated/gui/toolkit/WidgetResizeEvent.ts
+  s_86a9f31578a0da::t_897db409cdeced 12,18
+sdk/wren/generated/gui/toolkit/WidgetWheelEvent.ts
+  s_86a9f31578a0da::t_132c4166524f83 14,25
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_86a9f31578a0da::t_78b84207cefaef 6,53-54,97-104
+sdk/wren/generated/gui/toolkit/WindowCloseRequestEvent.ts
+  s_86a9f31578a0da::t_bcaafdfdc057a1 12-13
+sdk/wren/generated/gui/toolkit/WindowFrameFlags.ts
+  s_86a9f31578a0da::t_047e94c3eecd08 1-31
+sdk/wren/generated/gui/toolkit/WindowFrameInsets.ts
+  s_86a9f31578a0da::t_3c0ff8a4cbb707 1-28
+sdk/wren/generated/gui/toolkit/WindowFramePreview.ts
+  s_86a9f31578a0da::t_cbac6d205612bd 1-79
+sdk/wren/generated/gui/toolkit/WordSample.ts
+  s_86a9f31578a0da::t_fdcd12413173e2 12-18
+sdk/wren/generated/gui/toolkit/host.ts
+  s_86a9f31578a0da::t_ea0c57eb9fa7c5 4-9,26,1492-1574,1720-1723,1991-2132,2136-2147,2306-2323,2442-2448
+sdk/wren/generated/gui/toolkit/index.ts
+  s_86a9f31578a0da::t_9b82058a4372db 5,42-43,64-67,87,89-90,111,117,154-155,176-179,199,201-202,223,230,235,272-273,294-297,317,319-320,341
+sdk/wren/generated/host.ts
+  s_86a9f31578a0da::t_73f182b9fa89e6 9,48
+sdk/wren/generated/index.ts
+  s_86a9f31578a0da::t_3f3264fdb544a7 7,51
+sdk/wren/generated/net/chat/ChatKick.ts
+  s_86a9f31578a0da::t_49f11eed899271 12,17
+sdk/wren/generated/net/chat/ChatLine.ts
+  s_86a9f31578a0da::t_f80f5ad472769f 13,24
+sdk/wren/generated/net/chat/ChatMember.ts
+  s_86a9f31578a0da::t_7357d2b0263b93 12,16
+sdk/wren/generated/net/chat/ChatRoomHistoryEvent.ts
+  s_86a9f31578a0da::t_b854ab7ec940a9 12-13
+sdk/wren/generated/net/chat/ChatRoomMembersChangeEvent.ts
+  s_86a9f31578a0da::t_09ad1fa10a41cc 12-13
+sdk/wren/generated/net/chat/ChatTopic.ts
+  s_86a9f31578a0da::t_60969f3befb5b1 12,16
+sdk/wren/generated/net/rooms/ByteMessage.ts
+  s_86a9f31578a0da::t_984662cf378cbf 12,17
+sdk/wren/generated/net/rooms/RoomJoinEvent.ts
+  s_86a9f31578a0da::t_901f2e7c3ad764 12-13
+sdk/wren/generated/net/rooms/RoomLeaveEvent.ts
+  s_86a9f31578a0da::t_987b1337c94518 12-13
+sdk/wren/generated/net/rooms/RoomMessage.ts
+  s_86a9f31578a0da::t_d7a56b44f68d72 12-17
+sdk/wren/generated/net/socket/Datagram.ts
+  s_86a9f31578a0da::t_3f32cb6a54c57a 12,17
+sdk/wren/generated/net/socket/SocketAccept.ts
+  s_86a9f31578a0da::t_a6fecf1515ba09 12,15
+sdk/wren/generated/net/socket/SocketClose.ts
+  s_86a9f31578a0da::t_a22eeb7e07edbf 12-13
+sdk/wren/generated/net/socket/SocketData.ts
+  s_86a9f31578a0da::t_2a763e33fb701c 12-16
+sdk/wren/generated/net/yorelink/SessionMembersChangeEvent.ts
+  s_86a9f31578a0da::t_a0ee49b9d37a5d 12-13
+sdk/wren/generated/net/yorelink/SessionStatus.ts
+  s_86a9f31578a0da::t_12809f9d4614cf 12,17
+sdk/wren/generated/net/yorelink/SharedMapChange.ts
+  s_86a9f31578a0da::t_de71d2432f16ea 12,17
+sdk/wren/generated/system/audio/SoundEndedEvent.ts
+  s_86a9f31578a0da::t_1a5d0166d9f50d 12-13
+sdk/wren/generated/system/audio/SynthSongEndedEvent.ts
+  s_86a9f31578a0da::t_5cb1e6e00352b0 12-13
+sdk/wren/generated/system/speech/VoiceEndEvent.ts
+  s_86a9f31578a0da::t_813a4503e8e878 12-13
+sdk/wren/generated/system/speech/VoicePrepareEvent.ts
+  s_86a9f31578a0da::t_6422901fa14c22 12-13
+sdk/wren/generated/system/speech/VoiceStartEvent.ts
+  s_86a9f31578a0da::t_d6d96c1f9f7a58 12-13
+sdk/wren/runtime/document-runtime.test.ts
+  s_86a9f31578a0da::t_c2fe80aaf7eaf0 1-154
+sdk/wren/runtime/document-runtime.ts
+  s_86a9f31578a0da::t_954c3c10600e15 1-176
+sdk/wren/runtime/form-model.test.ts
+  s_86a9f31578a0da::t_b9722b86a2fd47 463,474,510-511,597,608,644-645,687-690
+sdk/wren/runtime/project-model.ts
+  s_86a9f31578a0da::t_e55a5a52bea810 118-156,226,247-250,317-328,395-415,429
+sdk/wren/runtime/runtime.ts
+  s_86a9f31578a0da::t_fbdb0e50dcf9a0 104-116,196,475-481,558-560,575-582,586-718,833,837,839-845,860-863,903-904,916,975-978,984-985,1080-1087,2153,2775-2780,2788-2790,2817-2825
+sdk/wren/runtime/test-run.ts
+  s_86a9f31578a0da::t_69601e7c24443b 33-34,132-134,149-151,496-522,530,1083
+sdk/wren/typing/binding.ts
+  s_86a9f31578a0da::t_3a1381e8d3c6af 3-8,12,14,22,30-34,38-54,88
+sdk/wren/typing/typing.test.ts
+  s_86a9f31578a0da::t_8c5d38f9d7837f 5-6,342-353
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "860a82a93d93026295aa63e24ee7543d209fcbd4",
+  "prompts": {},
+  "sessions": {
+    "s_86a9f31578a0da": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8bbe74fb-c911-473f-9f00-970fe03ccb6a",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

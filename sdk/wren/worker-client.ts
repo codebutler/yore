@@ -37,6 +37,13 @@ import {
 import { createWatchdog, DEFAULT_BUDGET_MS } from "./watchdog.ts";
 import { wallMs, watchdogDebugEnabled, wdbg } from "./watchdog-debug.ts";
 import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
+import { kitModule } from "../platform/drawing/kit-module.ts";
+
+/** The page's compiled CanvasKit for an attach, once it has one. */
+const withKit = () => {
+  const module = kitModule(SITE_ROOT);
+  return module ? { kitModule: module } : {};
+};
 
 export type ClientDebug = {
   /** Bootstrap line count (source-lines.ts). */
@@ -355,6 +362,7 @@ export async function createWorkerVM(
           size,
           appearance,
           root: SITE_ROOT,
+          ...withKit(),
           trace: readLocalStorage(FRAME_DEBUG) === "1",
         });
       return surface;

@@ -139,6 +139,30 @@ baseline compile), a surface attached, fonts included, in ~70 ms; a
 worker with a painting canvas reports ~157 MB against ~21 MB without,
 because the vendored CanvasKit declares a 128 MB initial heap.
 
+**Memory and sharing (2026-09-30, `scripts/poc/canvaskit-memory.poc.mjs`,
+Chrome 154 via agent-browser, 10 cores, dpr 1, a loaded machine).**
+CanvasKit is now built with a 16 MB initial heap that grows
+(`vendor/canvaskit/patches/memory.patch`). `measureUserAgentSpecificMemory`,
+workers' share, per program with a painting canvas / without one:
+
+| programs | before (128 MB heap) | after (16 MB, growing) | no canvas |
+|---|---|---|---|
+| 1 | 149.6 MB | 37.6 MB | 18.8 MB |
+| 4 | 598 MB | 150 MB | 75 MB |
+| 8 | 1196 MB | 300 MB | 150 MB |
+
+The page compiles CanvasKit once (`sdk/platform/drawing/kit-module.ts`,
+started by the first surface) and every later attach carries the
+`WebAssembly.Module`; the worker instantiates it through the loader's
+`instantiateWasm`. CanvasKit is then ready in 12–25 ms in the second and
+later programs, against 30–56 ms when each compiles its own (the first is
+40–80 ms either way). Compiling alone is ~8–10 ms (V8 compiles lazily); the
+rest is each worker fetching the 7 MB wasm. The page holds the module (~9
+MB, reported to the page). Whether sharing also saves compiled-code memory
+could not be read: the memory API does not count code, and the renderer
+process's RSS moved by hundreds of MB between identical runs.
+`localStorage["yore.canvas.kitShare"]="0"` turns sharing off for an A/B.
+
 ## Measurements
 
 Measured on this macOS ARM64 host in headless Chromium 153 through

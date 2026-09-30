@@ -1,0 +1,14 @@
+apps/help/sdk-index.json
+  h_74fbce6cd3ee90 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ad7d230a5b590f821da0174d969bc2612158e8b5",
+  "prompts": {},
+  "humans": {
+    "h_74fbce6cd3ee90": {
+      "author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

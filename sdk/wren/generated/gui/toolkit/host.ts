@@ -17,7 +17,6 @@ import { Color as T_Color } from "../../../../std/color.ts";
 import { Font as T_Font } from "../../../../std/font.ts";
 import type { AxisSizing as U_AxisSizing } from "../../../../gui/sizing.ts";
 import type { Length as U_Length } from "../../../../platform/renderer/types.ts";
-import type { SelectEntry as U_SelectEntry } from "../../../../gui/internal/widgets/select-types.ts";
 import { membersWidgetNode } from "../widget-kernel/host.ts";
 import { wrapRun } from "../styled-text/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
@@ -47,63 +46,6 @@ export const membersLegend = (o: M.Legend): ClassImpl<typeof D.Legend> => {
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
 };
 export const wrapLegend = handleClass(D.Legend, M.Legend, membersLegend);
-export const membersLabeledToolButton = (
-  o: M.LabeledToolButton,
-): ClassImpl<typeof D.LabeledToolButton> => {
-  const base = membersGhostButton(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
-};
-export const wrapLabeledToolButton = handleClass(
-  D.LabeledToolButton,
-  M.LabeledToolButton,
-  membersLabeledToolButton,
-);
-export const membersThrobber = (o: M.Throbber): ClassImpl<typeof D.Throbber> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      loading: (a, _c) => {
-        o.loading(opt(a.on));
-      },
-      isLoading: (_a, _c) => o.isLoading(),
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapThrobber = handleClass(D.Throbber, M.Throbber, membersThrobber);
-export const membersStatusToggle = (o: M.StatusToggle): ClassImpl<typeof D.StatusToggle> => {
-  const base = membersGhostButton(o);
-  return {
-    props: { ...base.props },
-    methods: { ...base.methods },
-    events: {
-      ...base.events,
-      Toggle: (fire) => {
-        o.onToggle((p0) => {
-          fire({ e: { on: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapStatusToggle = handleClass(D.StatusToggle, M.StatusToggle, membersStatusToggle);
-export const membersStatTile = (o: M.StatTile): ClassImpl<typeof D.StatTile> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props, valueWidget: { get: () => wrapLabel.wrap(o.valueWidget) } },
-    methods: {
-      ...base.methods,
-      value: (a, _c) => {
-        o.value(a.text);
-      },
-      getValue: (_a, _c) => o.getValue(),
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapStatTile = handleClass(D.StatTile, M.StatTile, membersStatTile);
 export const membersRadio = (o: M.Radio): ClassImpl<typeof D.Radio> => {
   const base = membersCheckControl(o);
   return {
@@ -118,80 +60,6 @@ export const membersRadio = (o: M.Radio): ClassImpl<typeof D.Radio> => {
   };
 };
 export const wrapRadio = handleClass(D.Radio, M.Radio, membersRadio);
-export const membersNavGroup = (o: M.NavGroup): ClassImpl<typeof D.NavGroup> => {
-  const base = membersBox(o);
-  return {
-    props: {
-      ...base.props,
-      backBtn: { get: () => wrapToolButton.wrap(o.backBtn) },
-      forwardBtn: { get: () => wrapToolButton.wrap(o.forwardBtn) },
-      homeBtn: { get: () => (o.homeBtn == null ? null : wrapToolButton.wrap(o.homeBtn)) },
-    },
-    methods: {
-      ...base.methods,
-      backEnabled: (a, _c) => {
-        o.backEnabled(opt(a.on));
-      },
-      isBackEnabled: (_a, _c) => o.isBackEnabled(),
-      forwardEnabled: (a, _c) => {
-        o.forwardEnabled(opt(a.on));
-      },
-      isForwardEnabled: (_a, _c) => o.isForwardEnabled(),
-    },
-    events: {
-      ...base.events,
-      Back: (fire) => {
-        o.onBack(() => {
-          fire({ e: {} });
-        });
-      },
-      Forward: (fire) => {
-        o.onForward(() => {
-          fire({ e: {} });
-        });
-      },
-      Home: (fire) => {
-        o.onHome(() => {
-          fire({ e: {} });
-        });
-      },
-    },
-  };
-};
-export const wrapNavGroup = handleClass(D.NavGroup, M.NavGroup, membersNavGroup);
-export const membersNotice = (o: M.Notice): ClassImpl<typeof D.Notice> => {
-  const base = membersBox(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
-};
-export const wrapNotice = handleClass(D.Notice, M.Notice, membersNotice);
-export const membersBadge = (o: M.Badge): ClassImpl<typeof D.Badge> => {
-  const base = membersWidget(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
-};
-export const wrapBadge = handleClass(D.Badge, M.Badge, membersBadge);
-export const membersDot = (o: M.Dot): ClassImpl<typeof D.Dot> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      light: (a, _c) => {
-        o.light(revive(T_Color, a.color));
-      },
-      ring: (a, _c) => {
-        o.ring(revive(T_Color, a.color));
-      },
-      glow: (a, _c) => {
-        o.glow(
-          revive(T_Color, a.blurColor),
-          a.ringColor == null ? undefined : revive(T_Color, a.ringColor),
-        );
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapDot = handleClass(D.Dot, M.Dot, membersDot);
 export const membersProgress = (o: M.Progress): ClassImpl<typeof D.Progress> => {
   const base = membersWidget(o);
   return {
@@ -267,44 +135,6 @@ export const membersSlider = (o: M.Slider): ClassImpl<typeof D.Slider> => {
   };
 };
 export const wrapSlider = handleClass(D.Slider, M.Slider, membersSlider);
-export const membersToolbarSeparator = (
-  o: M.ToolbarSeparator,
-): ClassImpl<typeof D.ToolbarSeparator> => {
-  const base = membersBox(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
-};
-export const wrapToolbarSeparator = handleClass(
-  D.ToolbarSeparator,
-  M.ToolbarSeparator,
-  membersToolbarSeparator,
-);
-export const membersEmptyState = (o: M.EmptyState): ClassImpl<typeof D.EmptyState> => {
-  const base = membersLabel(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
-};
-export const wrapEmptyState = handleClass(D.EmptyState, M.EmptyState, membersEmptyState);
-export const membersSegmented = (o: M.Segmented): ClassImpl<typeof D.Segmented> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      value: (a, _c) => {
-        o.value(a.value);
-      },
-      getValue: (_a, _c) => o.getValue(),
-    },
-    events: {
-      ...base.events,
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { value: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapSegmented = handleClass(D.Segmented, M.Segmented, membersSegmented);
 export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
   const base = membersWidgetNode(o);
   return {
@@ -1254,136 +1084,6 @@ export const membersImage = (o: M.Image): ClassImpl<typeof D.Image> => {
   };
 };
 export const wrapImage = handleClass(D.Image, M.Image, membersImage);
-export const membersComboBox = (o: M.ComboBox): ClassImpl<typeof D.ComboBox> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      options: (a, _c) => {
-        o.options([...a.options]);
-      },
-      getOptions: (_a, _c) => o.getOptions(),
-      getOptionCount: (_a, _c) => o.getOptionCount(),
-      getOption: (a, _c) => o.getOption(a.index),
-      indexOfOption: (a, _c) => o.indexOfOption(a.option),
-      addOption: (a, _c) => {
-        o.addOption(a.option);
-      },
-      insertOption: (a, _c) => {
-        o.insertOption(a.index, a.option);
-      },
-      setOption: (a, _c) => {
-        o.setOption(a.index, a.option);
-      },
-      removeOptionAt: (a, _c) => {
-        o.removeOptionAt(a.index);
-      },
-      clearOptions: (_a, _c) => {
-        o.clearOptions();
-      },
-      sorted: (a, _c) => {
-        o.sorted(opt(a.value));
-      },
-      isSorted: (_a, _c) => o.isSorted(),
-      selectedIndex: (a, _c) => {
-        o.selectedIndex(nul(a.index));
-      },
-      getSelectedIndex: (_a, _c) => {
-        const r = o.getSelectedIndex();
-        return nul(r);
-      },
-      selectedOption: (a, _c) => {
-        o.selectedOption(nul(a.option));
-      },
-      getSelectedOption: (_a, _c) => {
-        const r = o.getSelectedOption();
-        return nul(r);
-      },
-    },
-    events: {
-      ...base.events,
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { selectedIndex: nul(p0) } });
-        });
-      },
-    },
-  };
-};
-export const wrapComboBox = handleClass(D.ComboBox, M.ComboBox, membersComboBox);
-export const membersFileList = (o: M.FileList): ClassImpl<typeof D.FileList> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      folder: (a, _c) => {
-        o.folder(a.path);
-      },
-      getFolder: (_a, _c) => o.getFolder(),
-      pattern: (a, _c) => {
-        o.pattern(a.value);
-      },
-      getPattern: (_a, _c) => o.getPattern(),
-      getFiles: (_a, _c) => o.getFiles(),
-      value: (a, _c) => {
-        o.value(nul(a.name));
-      },
-      getValue: (_a, _c) => {
-        const r = o.getValue();
-        return nul(r);
-      },
-      reload: (_a, _c) => {
-        o.reload();
-      },
-    },
-    events: {
-      ...base.events,
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { value: nul(p0) } });
-        });
-      },
-      ItemDoubleClick: (fire) => {
-        o.onItemDoubleClick((p0) => {
-          fire({ e: { value: p0 } });
-        });
-      },
-      Load: (fire) => {
-        o.onLoad((p0) => {
-          fire({ e: { files: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapFileList = handleClass(D.FileList, M.FileList, membersFileList);
-export const membersFolderList = (o: M.FolderList): ClassImpl<typeof D.FolderList> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      folder: (a, _c) => {
-        o.folder(a.path);
-      },
-      getFolder: (_a, _c) => o.getFolder(),
-      reload: (_a, _c) => {
-        o.reload();
-      },
-    },
-    events: {
-      ...base.events,
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { folder: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapFolderList = handleClass(D.FolderList, M.FolderList, membersFolderList);
 export const membersGroupBox = (o: M.GroupBox): ClassImpl<typeof D.GroupBox> => {
   const base = membersWidget(o);
   return {
@@ -1399,69 +1099,6 @@ export const membersGroupBox = (o: M.GroupBox): ClassImpl<typeof D.GroupBox> => 
   };
 };
 export const wrapGroupBox = handleClass(D.GroupBox, M.GroupBox, membersGroupBox);
-export const membersListBox = (o: M.ListBox): ClassImpl<typeof D.ListBox> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      options: (a, _c) => {
-        o.options([...a.options]);
-      },
-      getOptions: (_a, _c) => o.getOptions(),
-      getOptionCount: (_a, _c) => o.getOptionCount(),
-      getOption: (a, _c) => o.getOption(a.index),
-      indexOfOption: (a, _c) => o.indexOfOption(a.option),
-      addOption: (a, _c) => {
-        o.addOption(a.option);
-      },
-      insertOption: (a, _c) => {
-        o.insertOption(a.index, a.option);
-      },
-      setOption: (a, _c) => {
-        o.setOption(a.index, a.option);
-      },
-      removeOptionAt: (a, _c) => {
-        o.removeOptionAt(a.index);
-      },
-      clearOptions: (_a, _c) => {
-        o.clearOptions();
-      },
-      sorted: (a, _c) => {
-        o.sorted(opt(a.value));
-      },
-      isSorted: (_a, _c) => o.isSorted(),
-      selectedIndex: (a, _c) => {
-        o.selectedIndex(nul(a.index));
-      },
-      getSelectedIndex: (_a, _c) => {
-        const r = o.getSelectedIndex();
-        return nul(r);
-      },
-      selectedOption: (a, _c) => {
-        o.selectedOption(nul(a.option));
-      },
-      getSelectedOption: (_a, _c) => {
-        const r = o.getSelectedOption();
-        return nul(r);
-      },
-    },
-    events: {
-      ...base.events,
-      ItemDoubleClick: (fire) => {
-        o.onItemDoubleClick((p0) => {
-          fire({ e: { index: p0 } });
-        });
-      },
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { selectedIndex: nul(p0) } });
-        });
-      },
-    },
-  };
-};
-export const wrapListBox = handleClass(D.ListBox, M.ListBox, membersListBox);
 export const membersPictureBox = (o: M.PictureBox): ClassImpl<typeof D.PictureBox> => {
   const base = membersWidget(o);
   return {
@@ -1705,83 +1342,6 @@ export const wrapSectionHeader = handleClass(
   M.SectionHeader,
   membersSectionHeader,
 );
-export const membersSelectList = (o: M.SelectList): ClassImpl<typeof D.SelectList> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      rows: (a, _c) => {
-        o.rows(
-          a.value.map((x) =>
-            ((r) => ({
-              ...compact(r),
-              leading: r?.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
-            }))(x),
-          ),
-        );
-      },
-      value: (a, _c) => {
-        o.value(nul(a.id));
-      },
-      getValue: (_a, _c) => {
-        const r = o.getValue();
-        return nul(r);
-      },
-      empty: (a, _c) => {
-        o.empty(a.text);
-      },
-      selectOnPress: (a, _c) => {
-        o.selectOnPress(opt(a.value));
-      },
-    },
-    events: {
-      ...base.events,
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { id: p0 } });
-        });
-      },
-      ItemDoubleClick: (fire) => {
-        o.onItemDoubleClick((p0) => {
-          fire({ e: { id: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapSelectList = handleClass(D.SelectList, M.SelectList, membersSelectList);
-export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      subtleCaret: (_a, _c) => {
-        o.subtleCaret();
-      },
-      popupStyle: (a, _c) => {
-        o.popupStyle(a.value);
-      },
-      options: (a, _c) => {
-        o.options(a.entries.map((x) => variant<U_SelectEntry>(compact(x))));
-      },
-      value: (a, _c) => {
-        o.value(a.value);
-      },
-      getValue: (_a, _c) => o.getValue(),
-    },
-    events: {
-      ...base.events,
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { value: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapSelect = handleClass(D.Select, M.Select, membersSelect);
 export const membersSpacer = (o: M.Spacer): ClassImpl<typeof D.Spacer> => {
   const base = membersBox(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -1812,28 +1372,6 @@ export const membersTabbedPane = (o: M.TabbedPane): ClassImpl<typeof D.TabbedPan
   };
 };
 export const wrapTabbedPane = handleClass(D.TabbedPane, M.TabbedPane, membersTabbedPane);
-export const membersTabs = (o: M.Tabs): ClassImpl<typeof D.Tabs> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      value: (a, _c) => {
-        o.value(a.value);
-      },
-      getValue: (_a, _c) => o.getValue(),
-    },
-    events: {
-      ...base.events,
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { value: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapTabs = handleClass(D.Tabs, M.Tabs, membersTabs);
 export const membersTextArea = (o: M.TextArea): ClassImpl<typeof D.TextArea> => {
   const base = membersTextControl(o);
   return {
@@ -1857,48 +1395,6 @@ export const membersTextArea = (o: M.TextArea): ClassImpl<typeof D.TextArea> => 
   };
 };
 export const wrapTextArea = handleClass(D.TextArea, M.TextArea, membersTextArea);
-export const membersToolButton = (o: M.ToolButton): ClassImpl<typeof D.ToolButton> => {
-  const base = membersButton(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      shortcut: (a, _c) => {
-        o.shortcut(nul(a.hint));
-      },
-      dropdown: (_a, _c) => {
-        o.dropdown();
-      },
-      noMenuCaret: (_a, _c) => {
-        o.noMenuCaret();
-      },
-    },
-    events: { ...base.events },
-  };
-};
-export const wrapToolButton = handleClass(D.ToolButton, M.ToolButton, membersToolButton);
-export const membersViewToggle = (o: M.ViewToggle): ClassImpl<typeof D.ViewToggle> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      value: (a, _c) => {
-        o.value(a.value);
-      },
-      getValue: (_a, _c) => o.getValue(),
-    },
-    events: {
-      ...base.events,
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { value: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapViewToggle = handleClass(D.ViewToggle, M.ViewToggle, membersViewToggle);
 export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
   const base = membersWidget(o);
   return {
@@ -2055,16 +1551,6 @@ export const membersInput = (o: M.Input): ClassImpl<typeof D.Input> => {
   };
 };
 export const wrapInput = handleClass(D.Input, M.Input, membersInput);
-export const membersToolbar = (o: M.Toolbar): ClassImpl<typeof D.Toolbar> => {
-  const base = membersBox(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
-};
-export const wrapToolbar = handleClass(D.Toolbar, M.Toolbar, membersToolbar);
-export const membersMenuButton = (o: M.MenuButton): ClassImpl<typeof D.MenuButton> => {
-  const base = membersToolButton(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
-};
-export const wrapMenuButton = handleClass(D.MenuButton, M.MenuButton, membersMenuButton);
 export const membersIconButton = (o: M.IconButton): ClassImpl<typeof D.IconButton> => {
   const base = membersGhostButton(o);
   return {
@@ -2082,46 +1568,6 @@ export const membersIconButton = (o: M.IconButton): ClassImpl<typeof D.IconButto
   };
 };
 export const wrapIconButton = handleClass(D.IconButton, M.IconButton, membersIconButton);
-export const membersStatusBar = (o: M.StatusBar): ClassImpl<typeof D.StatusBar> => {
-  const base = membersBox(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
-};
-export const wrapStatusBar = handleClass(D.StatusBar, M.StatusBar, membersStatusBar);
-export const membersListRow = (o: M.ListRow): ClassImpl<typeof D.ListRow> => {
-  const base = membersBox(o);
-  return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
-};
-export const wrapListRow = handleClass(D.ListRow, M.ListRow, membersListRow);
-export const membersSidebar = (o: M.Sidebar): ClassImpl<typeof D.Sidebar> => {
-  const base = membersBox(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      value: (a, _c) => {
-        o.value(nul(a.value));
-      },
-      getValue: (_a, _c) => {
-        const r = o.getValue();
-        return nul(r);
-      },
-    },
-    events: {
-      ...base.events,
-      Change: (fire) => {
-        o.onChange((p0) => {
-          fire({ e: { value: p0 } });
-        });
-      },
-      ItemContextMenu: (fire) => {
-        o.onItemContextMenu((p0) => {
-          fire({ e: { id: p0.id, clientX: p0.clientX, clientY: p0.clientY } });
-        });
-      },
-    },
-  };
-};
-export const wrapSidebar = handleClass(D.Sidebar, M.Sidebar, membersSidebar);
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
@@ -2136,33 +1582,7 @@ export const bindings: readonly ServiceBinding[] = [
   }),
   constructorsOf(D.Fieldset, { new: (_a, _c) => wrapFieldset.wrap(new M.Fieldset()) }),
   constructorsOf(D.Legend, { new: (a, _c) => wrapLegend.wrap(new M.Legend(opt(a.text))) }),
-  constructorsOf(D.LabeledToolButton, {
-    new: (a, _c) => wrapLabeledToolButton.wrap(new M.LabeledToolButton(opt(a.icon), opt(a.label))),
-  }),
-  constructorsOf(D.Throbber, { new: (a, _c) => wrapThrobber.wrap(new M.Throbber(opt(a.icon))) }),
-  constructorsOf(D.StatusToggle, {
-    new: (a, _c) => wrapStatusToggle.wrap(new M.StatusToggle(((r) => ({ ...compact(r) }))(a.look))),
-  }),
-  constructorsOf(D.StatTile, {
-    new: (a, _c) => wrapStatTile.wrap(new M.StatTile(opt(a.label), opt(a.value))),
-  }),
   constructorsOf(D.Radio, { new: (a, _c) => wrapRadio.wrap(new M.Radio(opt(a.checked))) }),
-  constructorsOf(D.NavGroup, {
-    new: (a, _c) =>
-      wrapNavGroup.wrap(
-        new M.NavGroup(
-          ((r) => ({
-            ...compact(r),
-            back: r?.back == null ? undefined : ((r) => ({ ...compact(r) }))(r?.back),
-            forward: r?.forward == null ? undefined : ((r) => ({ ...compact(r) }))(r?.forward),
-            home: r?.home == null ? undefined : ((r) => ({ ...compact(r) }))(r?.home),
-          }))(a.opts),
-        ),
-      ),
-  }),
-  constructorsOf(D.Notice, { new: (a, _c) => wrapNotice.wrap(new M.Notice(opt(a.tone))) }),
-  constructorsOf(D.Badge, { new: (a, _c) => wrapBadge.wrap(new M.Badge(opt(a.text))) }),
-  constructorsOf(D.Dot, { new: (a, _c) => wrapDot.wrap(new M.Dot(opt(a.size))) }),
   constructorsOf(D.Progress, {
     new: (a, _c) => wrapProgress.wrap(new M.Progress(nul(a.value), opt(a.max))),
   }),
@@ -2181,17 +1601,6 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
-  constructorsOf(D.ToolbarSeparator, {
-    new: (_a, _c) => wrapToolbarSeparator.wrap(new M.ToolbarSeparator()),
-  }),
-  constructorsOf(D.EmptyState, {
-    new: (a, _c) =>
-      wrapEmptyState.wrap(new M.EmptyState(opt(a.text), ((r) => ({ ...compact(r) }))(a.opts))),
-  }),
-  constructorsOf(D.Segmented, {
-    new: (a, _c) =>
-      wrapSegmented.wrap(new M.Segmented(opt(a.options), ((r) => ({ ...compact(r) }))(a.opts))),
-  }),
   constructorsOf(D.Box, { new: (a, _c) => wrapBox.wrap(new M.Box(opt(a.recipe))) }),
   constructorsOf(D.Column, { new: (_a, _c) => wrapColumn.wrap(new M.Column()) }),
   constructorsOf(D.Row, { new: (_a, _c) => wrapRow.wrap(new M.Row()) }),
@@ -2204,15 +1613,7 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Image, {
     new: (a, _c) => wrapImage.wrap(new M.Image(opt(a.source), opt(a.alt))),
   }),
-  constructorsOf(D.ComboBox, { new: (a, _c) => wrapComboBox.wrap(new M.ComboBox(opt(a.options))) }),
-  constructorsOf(D.FileList, {
-    new: (a, _c) => wrapFileList.wrap(new M.FileList(opt(a.folder), opt(a.pattern))),
-  }),
-  constructorsOf(D.FolderList, {
-    new: (a, _c) => wrapFolderList.wrap(new M.FolderList(opt(a.folder))),
-  }),
   constructorsOf(D.GroupBox, { new: (a, _c) => wrapGroupBox.wrap(new M.GroupBox(opt(a.title))) }),
-  constructorsOf(D.ListBox, { new: (a, _c) => wrapListBox.wrap(new M.ListBox(opt(a.options))) }),
   constructorsOf(D.PictureBox, { new: (_a, _c) => wrapPictureBox.wrap(new M.PictureBox()) }),
   constructorsOf(D.Line, { new: (a, _c) => wrapLine.wrap(new M.Line(opt(a.direction))) }),
   constructorsOf(D.Shape, { new: (a, _c) => wrapShape.wrap(new M.Shape(opt(a.figure))) }),
@@ -2221,29 +1622,6 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Paragraph, { new: (a, _c) => wrapParagraph.wrap(new M.Paragraph(opt(a.text))) }),
   constructorsOf(D.SectionHeader, {
     new: (a, _c) => wrapSectionHeader.wrap(new M.SectionHeader(opt(a.text))),
-  }),
-  constructorsOf(D.SelectList, {
-    new: (a, _c) =>
-      wrapSelectList.wrap(
-        new M.SelectList(
-          a.initial == null
-            ? undefined
-            : a.initial.map((x) =>
-                ((r) => ({
-                  ...compact(r),
-                  leading: r?.leading == null ? undefined : wrapWidgetNode.unwrap(r.leading),
-                }))(x),
-              ),
-        ),
-      ),
-  }),
-  constructorsOf(D.Select, {
-    new: (a, _c) =>
-      wrapSelect.wrap(
-        new M.Select(
-          a.entries == null ? undefined : a.entries.map((x) => variant<U_SelectEntry>(compact(x))),
-        ),
-      ),
   }),
   constructorsOf(D.Spacer, { new: (_a, _c) => wrapSpacer.wrap(new M.Spacer()) }),
   constructorsOf(D.TabbedPane, {
@@ -2262,29 +1640,7 @@ export const bindings: readonly ServiceBinding[] = [
         ),
       ),
   }),
-  constructorsOf(D.Tabs, {
-    new: (a, _c) =>
-      wrapTabs.wrap(
-        new M.Tabs(
-          a.options == null
-            ? undefined
-            : a.options.map((x) =>
-                ((r) => ({
-                  ...compact(r),
-                  trailing: r?.trailing == null ? undefined : wrapWidgetNode.unwrap(r.trailing),
-                }))(x),
-              ),
-          ((r) => ({ ...compact(r) }))(a.opts),
-        ),
-      ),
-  }),
   constructorsOf(D.TextArea, { new: (_a, _c) => wrapTextArea.wrap(new M.TextArea()) }),
-  constructorsOf(D.ToolButton, {
-    new: (a, _c) => wrapToolButton.wrap(new M.ToolButton(opt(a.label))),
-  }),
-  constructorsOf(D.ViewToggle, {
-    new: (a, _c) => wrapViewToggle.wrap(new M.ViewToggle(opt(a.options))),
-  }),
   constructorsOf(D.Window, {
     new: (a, _c) =>
       wrapWindow.wrap(
@@ -2337,46 +1693,7 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Input, {
     new: (a, _c) => wrapInput.wrap(new M.Input(((r) => ({ ...compact(r) }))(a.opts))),
   }),
-  constructorsOf(D.Toolbar, { new: (_a, _c) => wrapToolbar.wrap(new M.Toolbar()) }),
   constructorsOf(D.IconButton, {
     new: (a, _c) => wrapIconButton.wrap(new M.IconButton(opt(a.icon), opt(a.label))),
-  }),
-  constructorsOf(D.StatusBar, { new: (_a, _c) => wrapStatusBar.wrap(new M.StatusBar()) }),
-  constructorsOf(D.ListRow, {
-    new: (a, _c) =>
-      wrapListRow.wrap(
-        new M.ListRow(
-          ((r) => ({
-            ...compact(r),
-            leading: r?.leading == null ? undefined : wrapWidgetNode.unwrap(r?.leading),
-            trailing: r?.trailing == null ? undefined : wrapWidgetNode.unwrap(r?.trailing),
-          }))(a.opts),
-        ),
-      ),
-  }),
-  constructorsOf(D.Sidebar, {
-    new: (a, _c) =>
-      wrapSidebar.wrap(
-        new M.Sidebar(
-          a.groups == null
-            ? undefined
-            : a.groups.map((x) =>
-                ((r) => ({
-                  ...compact(r),
-                  items: r.items.map((x) =>
-                    ((r) => ({
-                      ...compact(r),
-                      label:
-                        typeof r.label === "object" && r.label !== null
-                          ? wrapWidget.unwrap(r.label)
-                          : r.label,
-                      trailing: r?.trailing == null ? undefined : wrapWidget.unwrap(r.trailing),
-                    }))(x),
-                  ),
-                  extra: r?.extra == null ? undefined : wrapWidget.unwrap(r.extra),
-                }))(x),
-              ),
-        ),
-      ),
   }),
 ];

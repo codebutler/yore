@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const ToolbarSeparatorDesign: DesignerControl = {
   widget: "ToolbarSeparator",
-  module: "gui/toolkit",
+  module: "gui/bars",
   file: "sdk/gui/internal/widgets/toolbar-separator.ts",
   category: "Bars",
   icon: "minus",

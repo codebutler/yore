@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const NavGroupDesign: DesignerControl = {
   widget: "NavGroup",
-  module: "gui/toolkit",
+  module: "gui/bars",
   file: "sdk/gui/internal/widgets/nav-group.ts",
   category: "Bars",
   icon: "arrow-left",

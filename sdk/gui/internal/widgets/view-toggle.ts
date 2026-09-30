@@ -24,7 +24,7 @@ export interface ViewToggleOption<T extends string> {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for ViewToggle
+ * import "gui/bars" for ViewToggle
  * var view = ViewToggle.new([
  *   {"value": "list", "icon": "list", "label": "List"},
  *   {"value": "icons", "icon": "grid-2x2", "label": "Icons"}

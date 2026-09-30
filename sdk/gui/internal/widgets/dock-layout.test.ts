@@ -31,7 +31,6 @@ import {
 import { Window } from "./window.ts";
 import { DockPanelFrame } from "./dock-panel-frame.ts";
 import { ToolButton, toolButtonMenuRow } from "./tool-button.ts";
-import type { MenuItem } from "../../menu.ts";
 import { Menu, sourceRows } from "../menu-tree.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
 

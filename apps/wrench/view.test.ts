@@ -4,11 +4,9 @@ import type { RunPause } from "../../sdk/wren/runtime/runtime.ts";
 import type { RecordingRenderer, WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { setPersistentValueStore } from "../../sdk/platform/renderer/persistent-storage.ts";
-import { Box, ToolButton, Window } from "../../sdk/gui/toolkit.ts";
+import { Box, ToolButton, type ToolPalette, Window } from "../../sdk/gui/toolkit.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
-import { Menu, menuOpening, menuRows, sourceRows } from "../../sdk/gui/internal/menu-tree.ts";
-import { dockPanelMenuRows } from "../../sdk/gui/internal/widgets/dock-layout.ts";
-import { toolButtonMenuRow } from "../../sdk/gui/internal/widgets/tool-button.ts";
+import { Menu, menuOpening, menuRows } from "../../sdk/gui/internal/menu-tree.ts";
 import type { CodeHistory } from "./code-view.ts";
 import { blankProject } from "../../sdk/wren/runtime/project-model.ts";
 import { createProjectStore } from "./project-store.ts";
@@ -251,7 +249,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   // menu, ahead of the standard rows.
   const cells = descendants(palette!).filter((n) => n.state.semantics.role === "button");
   expect(
-    dockPanelMenuRows(s.view.dock, "toolbox")
+    rowsOf((palette as ToolPalette<string>).viewMenu())
       .slice(0, 2)
       .map((item) => [item.label, item.indicator]),
   ).toEqual([
@@ -537,7 +535,7 @@ test("Panels▾ lists every panel, checked while it is open", () => {
   expect(properties().current).toBe(true);
   properties().action!();
   expect(s.view.dock.isPanelVisible("properties").get()).toBe(false);
-  expect(properties().current).toBe(false);
+  expect(properties().current).toBeFalsy();
   s.view.dispose();
 });
 
@@ -552,11 +550,9 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
   const ids = s.store.doc.get().controls.map((c) => c.id);
   s.store.selection.set([ids[1]!, ids[0]!]);
   // Align▾ is a menu of the Align rows, enabled as the Format menu's are.
-  const align = (await (button("Align") as toolButtonMenuRow(ToolButton)).items!) as () => Promise<
-    MenuItem[]
-  >;
-  const rows = await align();
-  expect(rows[0]).toMatchObject({ label: "Lefts", disabled: false });
+  const rows = rowsOf((button("Align") as ToolButton).getMenu()!);
+  expect(rows[0]!.label).toBe("Lefts");
+  expect(rows[0]!.disabled).toBeFalsy();
   rows[0]!.action!();
   expect(s.store.doc.get().controls.map((c) => c.x)).toEqual([150, 150]);
   press("Lock Controls");
@@ -670,7 +666,7 @@ test("Run▾ picks the startup object as one undoable step; Main.run() waits for
         n instanceof ToolButton && n.state.content.tooltip === "Startup Object",
     )!;
   expect(picker().state.content.text).toBe("Run: Form1");
-  const rows = (await sourceRows(toolButtonMenuRow(picker()).items!)) ?? [];
+  const rows = rowsOf(picker().getMenu()!);
   expect(labels(rows)).toEqual(["—", "Form1", "Form2", "Main.run()", "—", "Project Properties…"]);
   expect(rows.find((r) => r.label === "Form1")!.current).toBe(true);
   // No module declares Main.run() yet, so it cannot be a dead choice.

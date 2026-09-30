@@ -4,7 +4,6 @@
 
 import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
-import type { MenuItem } from "../../menu.ts";
 import { sourceRows } from "../menu-tree.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { DocumentTabs, type DocumentTab } from "./document-tabs.ts";

@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { signal } from "../../../std/signal.ts";
-import type { MenuItem } from "../../menu.ts";
-import { sourceRows } from "../menu-tree.ts";
+import { Menu, sourceRows } from "../menu-tree.ts";
 import { Select } from "./select.ts";
 import { Spacer } from "./spacer.ts";
 import { ToolButton, toolButtonMenuRow } from "./tool-button.ts";
@@ -190,7 +189,7 @@ test("a shortcut hint follows the tooltip; the accessible name stays bare", () =
   expect(start.state.content.tooltip).toBe("Continue (F5)");
   start.shortcut(null);
   expect(start.state.content.tooltip).toBe("Continue");
-  expect(start.shortcut("F5"toolButtonMenuRow())).toMatchObject({
+  expect(toolButtonMenuRow(start.shortcut("F5"))).toMatchObject({
     label: "Continue",
     iconName: "play",
     shortcut: "F5",
@@ -202,7 +201,7 @@ test("a menu makes a tool button a popup button; its row is a submenu", async ()
   const end = new ToolButton()
     .icon("stop")
     .tooltip("End")
-    .menu(() => [{ label: "End" }, { label: "Restart" }]);
+    .menu(new Menu().replaceItems([new Menu("End"), new Menu("Restart")]));
   expect(end.state.semantics.hasPopup).toBe("menu");
   expect(end.state.semantics.expanded).toBe(false);
   const row = toolButtonMenuRow(end);

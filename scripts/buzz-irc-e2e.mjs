@@ -115,7 +115,7 @@ async function main() {
     await svc.ensureBuzzService("app");
     await sleep(500);
 
-    const rooms = await import("/apps/buzz/rooms.ts");
+    const rooms = await import("/sdk/net/chat.ts");
     await rooms.joinRoom("cyberpals");
     await sleep(300);
 
@@ -155,7 +155,7 @@ async function main() {
     await sleep(1200);
 
     const members = rooms.roomMembers("cyberpals").map((m) => m.screenName);
-    const storage = await import("/apps/buzz/storage.ts");
+    const storage = await import("/sdk/net/chat/store.ts");
     const msgs = await storage.messagesFor("room:cyberpals", { limit: 50 });
     const hello = msgs.find((x) => x.body?.text === "hello-from-mac");
     if (!hello) {

@@ -1,7 +1,8 @@
-// Buzz-specific lobby + per-chat-room joins on top of the shared
-// Network service. Generic p2p concerns (Trystero loading, WebRTC
-// probe) live in js/network.js — apps just await network.ensureOnline()
-// and then call network.getTrystero() to join rooms.
+// The Buzz lobby (IMs, presence, typing, invites, warnings) and the chat
+// rooms, on YoreNet. The room coordinator — history, backfill, topic,
+// ops/kick, private and curated rooms, proxy ingest — is the service's
+// (chat/internal/rooms.ts); its history lives in the chat store
+// (sdk/system/chat-proxy/internal/storage.ts). Buzz is one program on it.
 
 import { loadOrCreate as loadIdentity } from "../system/identity/internal/keys.ts";
 import { ensureOnline, noteActivity } from "../system/yorenet.ts";
@@ -21,9 +22,9 @@ import type {
   TypingEnvelope,
 } from "./chat/internal/protocol.ts";
 import { log, dbg, warn, payloadSize } from "./chat/internal/debug.ts";
+import { leaveAllChatRooms } from "./chat/internal/room-transport.ts";
 
 const LOBBY_ID = "yore-buzz-lobby";
-const ROOM_PREFIX = "yore-buzz-room-";
 const APP_ID = "yore-buzz";
 
 // Loose structural shape of the Trystero room + its `makeAction` action
@@ -35,10 +36,6 @@ const APP_ID = "yore-buzz";
 // recv handlers (buzz's own-tab IMs/read-receipts use it), and a looped-back
 // message arrives from `selfPeerId()`.
 export type PeerTarget = string;
-type ActionPair<T> = [
-  (payload: T, target?: PeerTarget) => Promise<void>,
-  (fn: (payload: T, peerId: string, metadata?: unknown) => void) => void,
-];
 // The lobby's actions, as the fabric really drives them: its loopback
 // target and sender is the SELF symbol, which traceSend/traceRecv map to
 // and from `selfPeerId()`.
@@ -53,17 +50,6 @@ export type LobbyRoom = {
   onPeerJoin: (fn: (peerId: string) => void) => void;
   onPeerLeave: (fn: (peerId: string) => void) => void;
 };
-// Per-chat-room handle (joinChatRoom). rooms.ts owns the actual message
-// shapes for these actions (chat/topic/kick/backfill/room-meta) and
-// already types its own local RoomActions payloads as `unknown` — this
-// mirrors that rather than inventing a second, conflicting typed view.
-type ChatRoomHandle = {
-  leave: () => void;
-  makeAction: <T>(name: string) => ActionPair<T>;
-  onPeerJoin: (fn: (peerId: string) => void) => void;
-  onPeerLeave: (fn: (peerId: string) => void) => void;
-};
-
 type ActionSend<T> = (payload: T, target?: PeerTarget) => Promise<void>;
 // Incoming data is peer-controlled — callers narrow before trusting it
 // (presence.ts's handleIncomingPresence is the reference: typeof/sig/
@@ -88,55 +74,8 @@ type LobbyActions = {
 };
 type OnActionsReady = ((room: LobbyRoom, actions: LobbyActions) => void) | null;
 
-type ChatRoomActions = {
-  sendChat: (payload: unknown) => Promise<void>;
-  recvChat: (fn: (payload: unknown, peerId: string) => void) => void;
-  sendPresence: (payload: unknown) => Promise<void>;
-  recvPresence: (fn: (payload: unknown, peerId: string) => void) => void;
-  sendTopic: (payload: unknown) => Promise<void>;
-  recvTopic: (fn: (payload: unknown) => void) => void;
-  sendKick: (payload: unknown) => Promise<void>;
-  recvKick: (fn: (payload: unknown) => void) => void;
-  sendBackfillReq: (payload: unknown) => Promise<void>;
-  recvBackfillReq: (fn: (payload: unknown, peerId: string) => void) => void;
-  sendBackfillResp: (payload: unknown, target: string) => Promise<void>;
-  recvBackfillResp: (fn: (payload: unknown, peerId: string) => void) => void;
-  sendRoomMeta: (payload: unknown) => Promise<void>;
-  recvRoomMeta: (fn: (payload: unknown) => void) => void;
-};
-export type JoinedRoomEntry = {
-  slug: string;
-  room: ChatRoomHandle;
-  actions: ChatRoomActions;
-  /** Join refcount — app + proxy sessions share one Trystero room. */
-  refs: number;
-};
-
 let lobby: LobbyRoom | null = null;
 let lobbyActions: LobbyActions | null = null;
-const joinedRooms = new Map<string, JoinedRoomEntry>(); // slug -> entry
-
-/** Multi-subscriber recv for chat-room actions (app rooms.ts + proxy bridge). */
-function multiRecv<T>(
-  recvFn: (handler: (payload: T, peerId: string) => void) => void,
-): (handler: (payload: T, peerId: string) => void) => void {
-  const handlers = new Set<(payload: T, peerId: string) => void>();
-  let attached = false;
-  return (handler) => {
-    handlers.add(handler);
-    if (attached) return;
-    attached = true;
-    recvFn((payload, peerId) => {
-      for (const h of handlers) {
-        try {
-          h(payload, peerId);
-        } catch (e) {
-          console.error("[Buzz] room recv handler threw:", e);
-        }
-      }
-    });
-  };
-}
 
 // Join the Buzz lobby. Requires the network service to be online —
 // caller should `await ensureOnline()` (or pass ensureNetwork: true to
@@ -276,12 +215,7 @@ export function signOff() {
     lobby = null;
     lobbyActions = null;
   }
-  for (const [, entry] of joinedRooms) {
-    try {
-      entry.room.leave();
-    } catch {}
-  }
-  joinedRooms.clear();
+  leaveAllChatRooms();
   stopPresence();
 }
 
@@ -378,75 +312,32 @@ function traceRecv<T>(
   };
 }
 
-// Join (or rejoin) a chat room. Returns the room handle + action senders.
-// Refcounted: the Buzz app and IRC/OSCAR proxy sessions share one Trystero
-// room; leaveChatRoom only tears it down when the last holder releases.
-export async function joinChatRoom(slug: string): Promise<JoinedRoomEntry> {
-  const existing = joinedRooms.get(slug);
-  if (existing) {
-    existing.refs += 1;
-    return existing;
-  }
-  await ensureOnline();
-  const trystero = getTrystero();
-  const room = trystero.joinRoom(
-    { appId: APP_ID },
-    ROOM_PREFIX + slug,
-  ) as unknown as ChatRoomHandle;
-  console.log("[Buzz] joined room", slug);
-  const [sendChat, recvChat] = room.makeAction<unknown>("chat");
-  const [sendPresence, recvPresence] = room.makeAction<unknown>("presence");
-  const [sendTopic, recvTopic] = room.makeAction<unknown>("topic");
-  const [sendKick, recvKick] = room.makeAction<unknown>("kick");
-  const [sendBackfillReq, recvBackfillReq] = room.makeAction<unknown>("bfReq");
-  const [sendBackfillResp, recvBackfillResp] = room.makeAction<unknown>("bfResp");
-  const [sendRoomMeta, recvRoomMeta] = room.makeAction<unknown>("rmeta");
-  const entry: JoinedRoomEntry = {
-    slug,
-    room,
-    refs: 1,
-    actions: {
-      sendChat,
-      recvChat: multiRecv(recvChat),
-      sendPresence,
-      recvPresence: multiRecv(recvPresence),
-      sendTopic,
-      recvTopic,
-      sendKick,
-      recvKick,
-      sendBackfillReq,
-      recvBackfillReq: multiRecv(recvBackfillReq),
-      sendBackfillResp,
-      recvBackfillResp: multiRecv(recvBackfillResp),
-      sendRoomMeta,
-      recvRoomMeta,
-    },
-  };
-  joinedRooms.set(slug, entry);
-  return entry;
-}
-
-export function leaveChatRoom(slug: string) {
-  const entry = joinedRooms.get(slug);
-  if (!entry) return;
-  entry.refs = Math.max(0, entry.refs - 1);
-  if (entry.refs > 0) {
-    log("leaveChatRoom: still held (refs=" + entry.refs + ")", slug);
-    return;
-  }
-  try {
-    entry.room.leave();
-  } catch {}
-  joinedRooms.delete(slug);
-}
-
-export function listJoinedRooms() {
-  return [...joinedRooms.keys()];
-}
-
-export function getJoinedRoom(slug: string) {
-  return joinedRooms.get(slug);
-}
-
 export { sign, verify, newMsgId };
+export {
+  emitInput,
+  onRoomEvent,
+  roomMembers,
+  roomTopic,
+  roomMeta,
+  isInRoom,
+  joinRoom,
+  leaveRoom,
+  sendChatMessage,
+  localEcho,
+  setTopic,
+  kickFromRoom,
+  isOwnerOrOpOf,
+  listRooms,
+  type RoomMember,
+  type RoomEventData,
+} from "./chat/internal/rooms.ts";
+export { CURATED_ROOMS, isCurated, curatedOwner } from "./chat/internal/curated-rooms.ts";
+export { slugifyRoomName } from "./chat/internal/room-name.ts";
+export {
+  joinChatRoom,
+  leaveChatRoom,
+  listJoinedRooms,
+  getJoinedRoom,
+  type JoinedRoomEntry,
+} from "./chat/internal/room-transport.ts";
 import { YoreError } from "../std/errors.ts";

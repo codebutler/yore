@@ -68,7 +68,7 @@ console.log("PASS: Chat.echo via /etest alias rendered a local line");
 // local: true + fromSelf: true (fromSelf keeps it out of script dispatch;
 // local marks it as never having hit the wire).
 const sawLocal = await page.evaluate(async () => {
-  const rooms = await import("/apps/buzz/rooms.ts");
+  const rooms = await import("/sdk/net/chat.ts");
   let local = null;
   const un = rooms.onAnyRoomEvent((slug, event, data) => {
     if (event === "message" && data?.local) local = data;

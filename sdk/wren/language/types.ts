@@ -433,6 +433,13 @@ export type DiagnosticCode =
    *  Toolbox control, a UserControl of the project, or one of an imported
    *  library (Wrench's rule, F15). */
   | "unknown-control-type"
+  /** A UserControl's getter/setter pair whose setter's parameter is not
+   *  annotated with a type a Properties row edits, so a form cannot set it
+   *  (Wrench's rule, F15.3). */
+  | "unannotated-property"
+  /** A UserControl's forwarded property whose control or property is gone
+   *  (Wrench's rule, F15.3). */
+  | "dangling-forward"
   /** An import of another project that cannot be used: no file there, not
    *  a project, or a name it does not declare (Wrench's rule, F12). */
   | "library-import"

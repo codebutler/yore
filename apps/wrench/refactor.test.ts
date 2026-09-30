@@ -239,12 +239,15 @@ describe("UserControls (F15.2)", () => {
     expect(rating.doc.get().form.name).toBe("Stars");
     expect(codeOf("u_rating")).toMatch(/^class Stars is UserControl/m);
     const types = () => form.doc.get().controls.map((c) => c.type);
-    expect(types()).toEqual(["Label", "Stars", "Label", "Stars"]);
+    expect(types()).toEqual(["Label", "Stars", "Label", "Stars", "Label"]);
+    // Its event classes are named after it: the form's handler follows.
+    expect(codeOf("f_1")).toContain("ratingChanged(e as StarsChangedEvent)");
     expect(project.project.get().userControls[0]!.doc.form.name).toBe("Stars");
 
     linked.wrap(rating.history).undo();
     expect(rating.doc.get().form.name).toBe("Rating");
-    expect(types()).toEqual(["Label", "Rating", "Label", "Rating"]);
+    expect(types()).toEqual(["Label", "Rating", "Label", "Rating", "Label"]);
+    expect(codeOf("f_1")).toContain("ratingChanged(e as RatingChangedEvent)");
     expect(codeOf("u_rating")).toMatch(/^class Rating is UserControl/m);
   });
 

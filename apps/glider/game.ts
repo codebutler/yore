@@ -38,7 +38,7 @@ import {
   pickupHitbox,
 } from "./entities.ts";
 import { ROOMS, START_ROOM_ID, spawnFor } from "./rooms.ts";
-import { rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
+import { colorPaint, rgbColor, type CanvasPrimitive } from "../../sdk/gui/toolkit.ts";
 
 // ── Types ──────────────────────────────────────────────────────────
 // One shared shape for the game state — every step/render helper takes
@@ -456,26 +456,36 @@ export function renderGame(g: GliderState, W: number, H: number, dark: boolean):
   const c = (v: string, a = 1) =>
     rgbColor(v === "#fff" ? 255 : 0, v === "#fff" ? 255 : 0, v === "#fff" ? 255 : 0, a);
   const primitives: CanvasPrimitive[] = [
-    { type: "rectangle", origin: [0, 0], size: [W, H], fill: c(bg) },
+    { type: "rectangle", origin: [0, 0], size: [W, H], fill: colorPaint(c(bg)) },
     {
       type: "rectangle",
       origin: [WALL_W, CEIL_Y],
       size: [W - WALL_W * 2, FLOOR_Y - CEIL_Y],
-      fill: c(fg),
-      dither: { density: 0.0625, surface: c(bg) },
+      fill: colorPaint(c(fg)),
+      dither: { density: 0.0625, surface: colorPaint(c(bg)) },
     },
-    { type: "rectangle", origin: [0, 0], size: [W, CEIL_Y], fill: c(fg) },
-    { type: "rectangle", origin: [0, FLOOR_Y], size: [W, H - FLOOR_Y], fill: c(fg) },
-    { type: "rectangle", origin: [0, 0], size: [WALL_W, H], fill: c(fg) },
-    { type: "rectangle", origin: [W - WALL_W, 0], size: [WALL_W, H], fill: c(fg) },
-    { type: "line", from: [WALL_W, CEIL_Y + 18], to: [W - WALL_W, CEIL_Y + 18], color: c(fg) },
+    { type: "rectangle", origin: [0, 0], size: [W, CEIL_Y], fill: colorPaint(c(fg)) },
+    { type: "rectangle", origin: [0, FLOOR_Y], size: [W, H - FLOOR_Y], fill: colorPaint(c(fg)) },
+    { type: "rectangle", origin: [0, 0], size: [WALL_W, H], fill: colorPaint(c(fg)) },
+    { type: "rectangle", origin: [W - WALL_W, 0], size: [WALL_W, H], fill: colorPaint(c(fg)) },
+    {
+      type: "line",
+      from: [WALL_W, CEIL_Y + 18],
+      to: [W - WALL_W, CEIL_Y + 18],
+      color: colorPaint(c(fg)),
+    },
   ];
   const addSprite = (grid: SpriteGrid, x: number, y: number, flip = false) => {
     const children: CanvasPrimitive[] = [];
     for (let r = 0; r < grid.length; r++)
       for (let col = 0; col < grid[r].length; col++)
         if (grid[r][col])
-          children.push({ type: "rectangle", origin: [col, r], size: [1, 1], fill: c(fg) });
+          children.push({
+            type: "rectangle",
+            origin: [col, r],
+            size: [1, 1],
+            fill: colorPaint(c(fg)),
+          });
     primitives.push({
       type: "group",
       children,
@@ -492,7 +502,7 @@ export function renderGame(g: GliderState, W: number, H: number, dark: boolean):
           type: "rectangle",
           origin: [Math.floor(v.x), Math.floor(v.y + i)],
           size: [4, 1],
-          fill: c(fg),
+          fill: colorPaint(c(fg)),
         });
       continue;
     }
@@ -515,7 +525,7 @@ export function renderGame(g: GliderState, W: number, H: number, dark: boolean):
           type: "rectangle",
           origin: [Math.floor(cx + dx), Math.floor(y + dy)],
           size: [1, 1],
-          fill: c(fg),
+          fill: colorPaint(c(fg)),
         });
     }
   }
@@ -548,7 +558,7 @@ export function renderGame(g: GliderState, W: number, H: number, dark: boolean):
             type: "rectangle",
             origin: [Math.floor(startX + i), Math.floor(y + offY)],
             size: [1, 1],
-            fill: c(fg),
+            fill: colorPaint(c(fg)),
           });
         }
         const tipX = (h.dir ?? 0) > 0 ? startX + len - 3 : startX;
@@ -562,20 +572,22 @@ export function renderGame(g: GliderState, W: number, H: number, dark: boolean):
       type: "rectangle",
       origin: [g.plane.x + PLANE_W / 2, g.plane.y - 4],
       size: [2, 2],
-      fill: c(fg),
+      fill: colorPaint(c(fg)),
     });
   if (g.phase === "transitioning")
     primitives.push({
       type: "rectangle",
       origin: [0, 0],
       size: [W, H],
-      fill: c(
-        bg,
-        Math.min(
-          1,
-          g.transT / TRANSITION_MS < 0.5
-            ? (g.transT / TRANSITION_MS) * 2
-            : (1 - g.transT / TRANSITION_MS) * 2,
+      fill: colorPaint(
+        c(
+          bg,
+          Math.min(
+            1,
+            g.transT / TRANSITION_MS < 0.5
+              ? (g.transT / TRANSITION_MS) * 2
+              : (1 - g.transT / TRANSITION_MS) * 2,
+          ),
         ),
       ),
     });

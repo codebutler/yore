@@ -1,3 +1,4 @@
+import { colorPaint } from "../../toolkit.ts";
 import { expect, test } from "bun:test";
 import { MenuRow } from "./menu-row.ts";
 import { accentColor } from "./widget.ts";
@@ -6,12 +7,12 @@ test("an open submenu keeps the original open background while highlighted", () 
   const row = new MenuRow(false, undefined);
 
   row.setHighlighted(true);
-  expect(row.state.paint.background).toEqual(accentColor(0.32));
+  expect(row.state.paint.background).toEqual(colorPaint(accentColor(0.32)));
 
   row.setOpen(true);
-  expect(row.state.paint.background).toEqual(accentColor(0.18));
+  expect(row.state.paint.background).toEqual(colorPaint(accentColor(0.18)));
   expect(row.state.paint.outline).toEqual({
-    color: accentColor(0.7),
+    color: colorPaint(accentColor(0.7)),
     offset: -1,
     pattern: "solid",
     width: 1,

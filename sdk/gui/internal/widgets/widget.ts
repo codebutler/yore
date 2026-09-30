@@ -11,7 +11,6 @@ import type {
   Rect,
   WidgetEvent,
   WidgetEventResponse,
-  RgbColor,
   ShadowState,
   ThemeColor,
   TypographyState,
@@ -22,7 +21,7 @@ import type {
   PointerStreamOpts,
 } from "../../../platform/renderer/pointer-stream-contract.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
-import type { Color } from "../../../std/color.ts";
+import { Color } from "../../../std/color.ts";
 import { Font } from "../../../std/font.ts";
 import { FONT_FAMILIES } from "../../../std/font/families.ts";
 
@@ -290,46 +289,60 @@ export const insets = (top: number, right = top, bottom = top, left = right) => 
   left,
 });
 
-export const accentColor = (opacity = 1): ThemeColor => ({ token: "accent", opacity });
-export const backgroundColor = (opacity = 1): ThemeColor => ({ token: "background", opacity });
-export const foregroundColor = (opacity = 1): ThemeColor => ({ token: "foreground", opacity });
-export const warningColor = (opacity = 1): ThemeColor => ({ token: "warning", opacity });
-export const successColor = (opacity = 1): ThemeColor => ({ token: "success", opacity });
-export const dangerColor = (opacity = 1): ThemeColor => ({ token: "danger", opacity });
-export const shareColor = (opacity = 1): ThemeColor => ({ token: "share", opacity });
-export const windowColor = (): ThemeColor => ({ token: "window" });
-export const buttonColor = (): ThemeColor => ({ token: "button" });
-export const inputColor = (): ThemeColor => ({ token: "input" });
-export const inheritColor = (): ThemeColor => ({ token: "inherit" });
-export const rgbColor = (red: number, green: number, blue: number, opacity = 1): RgbColor => ({
-  rgb: [red, green, blue],
-  opacity,
-});
-export const mixColor = (first: ThemeColor, ratio: number, second: ThemeColor): ThemeColor => ({
-  mix: [first, second],
-  ratio: Math.max(0, Math.min(1, ratio)),
-});
-export const hexColor = (value: string, opacity = 1): RgbColor => {
-  const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value);
-  if (!match) throw new Error(`invalid retained hex color: ${value}`);
-  const hex =
-    match[1].length === 3 ? [...match[1]].map((digit) => digit + digit).join("") : match[1];
-  const packed = Number.parseInt(hex, 16);
-  return {
-    rgb: [(packed >> 16) & 0xff, (packed >> 8) & 0xff, packed & 0xff],
-    opacity,
-  };
-};
-export const transparentColor = (): ThemeColor => ({ rgb: [0, 0, 0], opacity: 0 });
+// The palette helpers: each answers a `Color` (sdk/std/color.ts), the one
+// colour type of the public API. `accentColor(0.12)` is
+// `Color.accent.withOpacity(0.12)`: still the accent, so it follows the
+// user's accent and dark mode when it is painted.
+export const accentColor = (opacity = 1): Color => Color.accent.withOpacity(opacity);
+export const backgroundColor = (opacity = 1): Color => Color.background.withOpacity(opacity);
+export const foregroundColor = (opacity = 1): Color => Color.foreground.withOpacity(opacity);
+export const warningColor = (opacity = 1): Color => Color.warning.withOpacity(opacity);
+export const successColor = (opacity = 1): Color => Color.success.withOpacity(opacity);
+export const dangerColor = (opacity = 1): Color => Color.danger.withOpacity(opacity);
+export const shareColor = (opacity = 1): Color => Color.share.withOpacity(opacity);
+export const windowColor = (): Color => Color.window;
+export const buttonColor = (): Color => Color.button;
+export const inputColor = (): Color => Color.input;
+export const rgbColor = (red: number, green: number, blue: number, opacity = 1): Color =>
+  Color.rgb(red, green, blue).withOpacity(opacity);
+export const hexColor = (value: string, opacity = 1): Color =>
+  Color.hex(value).withOpacity(opacity);
+export const transparentColor = (): Color => Color.transparent;
 /**
  * The paint for a `Color` value (sdk/std/color.ts). A theme colour stays its
  * token and an adaptive colour stays a light/dark pair, so the renderer picks
  * the current accent and mode each time it paints — a Settings accent change
  * or a dark-mode switch repaints it without the caller doing anything.
- * `opacity` scales every half.
+ * `opacity` scales the colour's own.
  */
 export const colorPaint = (color: Color, opacity = 1): ThemeColor =>
   colorThemeValue(color, opacity);
+
+// Two paints the toolkit's own chrome uses that are not public colours: a mix
+// of two colours (window chrome's hover wash) and the parent's text colour (a
+// rename field inside a label). Internal: not re-exported by the toolkit.
+export const mixPaint = (first: Color, ratio: number, second: Color): ThemeColor => ({
+  mix: [colorPaint(first), colorPaint(second)],
+  ratio: Math.max(0, Math.min(1, ratio)),
+});
+export const INHERIT_PAINT: ThemeColor = { token: "inherit" };
+
+/** A drop shadow (or, with `inset`, an inner one): its colour, offset, blur and spread in pixels. */
+export interface Shadow {
+  readonly color: Color;
+  readonly offsetX: number;
+  readonly offsetY: number;
+  readonly blur: number;
+  readonly spread: number;
+  readonly inset?: boolean;
+}
+
+const shadowPaint = (shadows: readonly Shadow[]): ShadowState[] =>
+  shadows.map((shadow) => ({ ...shadow, color: colorPaint(shadow.color) }));
+
+const stopPaint = <P>(stops: readonly { readonly color: Color; readonly position?: P }[]) =>
+  stops.map((stop) => ({ ...stop, color: colorPaint(stop.color) }));
+
 export const px = (value: number): Length => ({ unit: "px", value });
 export const em = (value: number): Length => ({ unit: "em", value });
 export const ch = (value: number): Length => ({ unit: "character", value });
@@ -1218,8 +1231,8 @@ export class Widget extends WidgetNode {
   /**
    * Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
    */
-  border(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
-    return this.paint({ border: { color, width, pattern } });
+  border(color: Color, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
+    return this.paint({ border: { color: colorPaint(color), width, pattern } });
   }
 
   /** Removes the widget's border. */
@@ -1235,75 +1248,62 @@ export class Widget extends WidgetNode {
     return this.layout({ wrap: value === "wrap" });
   }
 
-  borderTop(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
-    return this.paint({ borderTop: { color, width, pattern } });
+  borderTop(color: Color, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
+    return this.paint({ borderTop: { color: colorPaint(color), width, pattern } });
   }
 
-  borderRight(
-    color: ThemeColor,
-    width = 1,
-    pattern: "solid" | "dashed" | "dotted" = "solid",
-  ): this {
-    return this.paint({ borderRight: { color, width, pattern } });
+  borderRight(color: Color, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
+    return this.paint({ borderRight: { color: colorPaint(color), width, pattern } });
   }
 
   bindBorderRight(
-    color: ReadSignal<ThemeColor | null>,
+    color: ReadSignal<Color | null>,
     width = 1,
     pattern: "solid" | "dashed" | "dotted" = "solid",
   ): this {
     return this.own(
       effect(() => {
         const value = color.get();
-        this.paint({ borderRight: value ? { color: value, width, pattern } : undefined });
+        this.paint({
+          borderRight: value ? { color: colorPaint(value), width, pattern } : undefined,
+        });
       }),
     );
   }
 
-  borderBottom(
-    color: ThemeColor,
-    width = 1,
-    pattern: "solid" | "dashed" | "dotted" = "solid",
-  ): this {
-    return this.paint({ borderBottom: { color, width, pattern } });
+  borderBottom(color: Color, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
+    return this.paint({ borderBottom: { color: colorPaint(color), width, pattern } });
   }
 
-  borderLeft(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
-    return this.paint({ borderLeft: { color, width, pattern } });
+  borderLeft(color: Color, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
+    return this.paint({ borderLeft: { color: colorPaint(color), width, pattern } });
   }
 
   outline(
-    color: ThemeColor,
+    color: Color,
     width = 2,
     offset = 0,
     pattern: "solid" | "dashed" | "dotted" = "solid",
   ): this {
-    return this.paint({ outline: { color, width, offset, pattern } });
+    return this.paint({ outline: { color: colorPaint(color), width, offset, pattern } });
   }
 
   noOutline(): this {
     return this.paint({ outline: "none" });
   }
 
-  shadow(
-    color: ThemeColor,
-    offsetX = 0,
-    offsetY = 2,
-    blur = 8,
-    spread = 0,
-    insetShadow = false,
-  ): this {
+  shadow(color: Color, offsetX = 0, offsetY = 2, blur = 8, spread = 0, insetShadow = false): this {
     return this.paint({
-      shadow: { color, offsetX, offsetY, blur, spread, inset: insetShadow },
+      shadow: { color: colorPaint(color), offsetX, offsetY, blur, spread, inset: insetShadow },
     });
   }
 
-  shadows(value: readonly ShadowState[]): this {
-    return this.paint({ shadows: value });
+  shadows(value: readonly Shadow[]): this {
+    return this.paint({ shadows: shadowPaint(value) });
   }
 
-  bindShadows(value: ReadSignal<readonly ShadowState[]>): this {
-    return this.own(effect(() => this.paint({ shadows: value.get() })));
+  bindShadows(value: ReadSignal<readonly Shadow[]>): this {
+    return this.own(effect(() => this.paint({ shadows: shadowPaint(value.get()) })));
   }
 
   translate(x: number | Length, y: number | Length): this {
@@ -1357,27 +1357,33 @@ export class Widget extends WidgetNode {
 
   bindBackgroundPulse(
     active: ReadSignal<boolean>,
-    from: ThemeColor,
-    to: ThemeColor,
+    from: Color,
+    to: Color,
     durationMs = 1400,
   ): this {
+    const pulse = {
+      kind: "background-pulse" as const,
+      durationMs,
+      from: colorPaint(from),
+      to: colorPaint(to),
+    };
     return this.own(
       effect(() =>
         this.paint({
-          animation: active.get() ? { kind: "background-pulse", durationMs, from, to } : undefined,
+          animation: active.get() ? pulse : undefined,
         }),
       ),
     );
   }
 
   /** Sets the colour of the widget's text. */
-  color(value: ThemeColor): this {
-    return this.paint({ foreground: value });
+  color(value: Color): this {
+    return this.paint({ foreground: colorPaint(value) });
   }
 
   /** Sets the widget's background colour. */
-  bg(value: ThemeColor): this {
-    return this.paint({ background: value });
+  bg(value: Color): this {
+    return this.paint({ background: colorPaint(value) });
   }
 
   feltSurface(): this {
@@ -1390,24 +1396,24 @@ export class Widget extends WidgetNode {
 
   linearGradient(
     angleDegrees: number,
-    stops: readonly { color: ThemeColor; position?: number }[],
+    stops: readonly { color: Color; position?: number }[],
   ): this {
-    return this.paint({ linearGradient: { angleDegrees, stops } });
+    return this.paint({ linearGradient: { angleDegrees, stops: stopPaint(stops) } });
   }
 
   repeatingLinearGradient(
     angleDegrees: number,
-    stops: readonly { color: ThemeColor; position?: Length }[],
+    stops: readonly { color: Color; position?: Length }[],
   ): this {
-    return this.paint({ repeatingLinearGradient: { angleDegrees, stops } });
+    return this.paint({ repeatingLinearGradient: { angleDegrees, stops: stopPaint(stops) } });
   }
 
   radialGradient(
     shape: "circle" | "ellipse",
     center: readonly [number, number],
-    stops: readonly { readonly color: ThemeColor; readonly position?: number }[],
+    stops: readonly { readonly color: Color; readonly position?: number }[],
   ): this {
-    return this.paint({ radialGradient: { shape, center, stops } });
+    return this.paint({ radialGradient: { shape, center, stops: stopPaint(stops) } });
   }
 
   /** Sets how opaque the widget is, from 0 (invisible) to 1. */
@@ -1546,12 +1552,12 @@ export class Widget extends WidgetNode {
   }
 
   /** Follows a signal with the background colour. */
-  bindBackground(value: ReadSignal<ThemeColor>): this {
+  bindBackground(value: ReadSignal<Color>): this {
     return this.own(effect(() => this.bg(value.get())));
   }
 
   /** Follows a signal with the text colour. */
-  bindForeground(value: ReadSignal<ThemeColor>): this {
+  bindForeground(value: ReadSignal<Color>): this {
     return this.own(effect(() => this.color(value.get())));
   }
 
@@ -1665,11 +1671,11 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, family: "chat" } });
   }
 
-  textShadow(color: ThemeColor, offsetX = 0, offsetY = 2, blur = 0): this {
+  textShadow(color: Color, offsetX = 0, offsetY = 2, blur = 0): this {
     return this.paint({
       typography: {
         ...this.state.paint.typography,
-        textShadow: { color, offsetX, offsetY, blur },
+        textShadow: { color: colorPaint(color), offsetX, offsetY, blur },
       },
     });
   }
@@ -1840,12 +1846,12 @@ export class Widget extends WidgetNode {
   }
 
   /** Underlines the widget's text, in a colour if one is given. */
-  underline(color?: ThemeColor): this {
+  underline(color?: Color): this {
     return this.paint({
       typography: {
         ...this.state.paint.typography,
         underline: true,
-        underlineColor: color,
+        underlineColor: color ? colorPaint(color) : undefined,
       },
     });
   }
@@ -2839,7 +2845,7 @@ export class Widget extends WidgetNode {
       borderBottom: item.state.paint.borderBottom,
       borderLeft: item.state.paint.borderLeft,
     };
-    const edge = { width: 2, color: accentColor(0.95), pattern: "solid" as const };
+    const edge = { width: 2, color: colorPaint(accentColor(0.95)), pattern: "solid" as const };
     item.paint(
       axis === "y"
         ? drop.after

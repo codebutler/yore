@@ -1,7 +1,7 @@
 // IconGrid label widget (#950).
 
 import { Input } from "./input.ts";
-import { Widget, accentColor, inheritColor, transparentColor, windowColor } from "./widget.ts";
+import { Widget, accentColor, INHERIT_PAINT, transparentColor, windowColor } from "./widget.ts";
 
 /** A tile label with a stable semantic marker for inline editing. */
 export class IconGridLabel extends Widget {
@@ -20,7 +20,7 @@ export class IconGridLabel extends Widget {
     const input = new Input({ bare: true })
       .value(original)
       .font("inherit")
-      .color(inheritColor())
+      .paint({ foreground: INHERIT_PAINT })
       .bg(windowColor())
       .border(transparentColor(), 0)
       .outline(accentColor(), 1, 0)

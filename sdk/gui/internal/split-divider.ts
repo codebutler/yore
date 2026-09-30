@@ -5,12 +5,9 @@
 // size means. The owner supplies that through callbacks, so SplitView keeps its
 // px/ratio arithmetic and DockLayout its N-way one without forking this.
 
+import type { Color } from "../../std/color.ts";
 import { Style } from "./style.ts";
-import type {
-  ThemeColor,
-  WidgetEvent,
-  WidgetEventResponse,
-} from "../../platform/renderer/types.ts";
+import type { WidgetEvent, WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { Box } from "./widgets/box.ts";
 import type { DragSample } from "./widgets/widget.ts";
 
@@ -19,8 +16,8 @@ export type SplitDividerKey = "lower" | "upper" | "home" | "end";
 export interface SplitDividerOptions {
   readonly axis: "x" | "y";
   readonly dividerPx?: number;
-  readonly color: ThemeColor;
-  readonly hoverColor: ThemeColor;
+  readonly color: Color;
+  readonly hoverColor: Color;
   readonly label?: string;
   /** The press landed; capture whatever the drag measures against. */
   onDragStart(): void;

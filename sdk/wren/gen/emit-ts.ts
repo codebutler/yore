@@ -179,6 +179,7 @@ function serviceFile(m: ModuleIR, s: ServiceIR, classes: Map<string, ClassIR>): 
     `wire: ${str(`${m.module}.${s.name}`)},`,
     `description: ${str(s.description)},`,
     `docs: ${str(s.docs)},`,
+    m.thread ? `thread: ${str(m.thread)},` : "",
     s.constants.length
       ? `constants: ${members(s.constants, (c) => `constant(${JSON.stringify(c.value)}, ${str(c.description)})`)},`
       : "",
@@ -235,6 +236,7 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
       `wire: ${str(wire)},`,
       `description: ${str(c.description)},`,
       `docs: ${str(c.docs)},`,
+      m.thread ? `thread: ${str(m.thread)},` : "",
       `fields: ${fields},`,
       `fieldDocs: ${fieldDocs(c.fields)},`,
       statics.length ? `statics: ${members(statics, (f) => methodCode(f, refs))},` : "",
@@ -286,6 +288,7 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
       `wire: ${str(wire)},`,
       `description: ${str(c.description)},`,
       `docs: ${str(c.docs)},`,
+      m.thread ? `thread: ${str(m.thread)},` : "",
       c.extends ? `extends: ${c.extends},` : "",
       c.constructor
         ? `constructors: { new: ctor(${paramsCode(c.constructor.params, refs)}, ${str(c.constructor.description)}${docsOpt(c.constructor.docs, ["host: true"])}) },`
@@ -627,7 +630,8 @@ function eventWire(e: EventIR, cx: HostCx): string {
   const fields = cls.fields
     .filter((f) => !(f.type.k === "handle" && f.type.byName))
     .map((f) => `${str(f.name)}: ${toHost(src(f), f.type, cx)}`);
-  return `o.${e.tsName}((${names.join(", ")}) => { fire({ e: { ${fields.join(", ")} } }); });`;
+  const context = (e.context ?? []).map((c) => (c ? `c.${c} ?? undefined` : "undefined"));
+  return `o.${e.tsName}((${names.join(", ")}) => { fire({ e: { ${fields.join(", ")} } }); }${context.map((c) => `, ${c}`).join("")});`;
 }
 
 function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] | null {
@@ -728,7 +732,9 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
       const methods = c.methods
         .filter((f) => !f.vm)
         .map((f) => `${str(f.name)}: ${implFn(f, `o.${f.tsName}`, cx)}`);
-      const events = c.events.map((e) => `${str(e.name)}: (fire) => { ${eventWire(e, cx)} }`);
+      const events = c.events.map(
+        (e) => `${str(e.name)}: (fire${e.context ? ", c" : ""}) => { ${eventWire(e, cx)} }`,
+      );
       const parent = c.extends ? `members${c.extends}(o)` : null;
       if (c.extends) {
         const pc = classes.get(c.extends)!;
@@ -851,7 +857,8 @@ function rootIndexes(program: ProgramIR): [string, string][] {
     `export const GENERATED_MODULES = [${program.modules.map(alias).join(", ")}] as const;`,
     "",
   ];
-  const hosted = program.modules.filter((m) => hasHost(m));
+  const hosted = program.modules.filter((m) => hasHost(m) && !m.thread);
+  const local = program.modules.filter((m) => hasHost(m) && m.thread === "vm");
   const hostLines = [
     BANNER("every @wren-service module"),
     `// Every generated module's host bindings. Imports the TypeScript modules`,
@@ -862,9 +869,21 @@ function rootIndexes(program: ProgramIR): [string, string][] {
     `export const GENERATED_BINDINGS: readonly ServiceBinding[] = [${hosted.map((m) => `...${alias(m)}`).join(", ")}];`,
     "",
   ];
+  const localLines = [
+    BANNER("every @wren-thread vm module"),
+    `// The host bindings answered in the VM's own thread (@wren-thread vm):`,
+    `// loaded by the worker (and a main-thread VM) itself, so they import only`,
+    `// thread-safe TypeScript — no DOM, no page services.`,
+    `import type { ServiceBinding } from "../bindings/define.ts";`,
+    ...local.map((m) => `import { bindings as ${alias(m)} } from "./${m.module}/host.ts";`),
+    "",
+    `export const GENERATED_LOCAL_BINDINGS: readonly ServiceBinding[] = [${local.map((m) => `...${alias(m)}`).join(", ")}];`,
+    "",
+  ];
   return [
     [index, indexLines.join("\n")],
     [host, hostLines.join("\n")],
+    [`${GENERATED_DIR}/local.ts`, localLines.join("\n")],
   ];
 }
 

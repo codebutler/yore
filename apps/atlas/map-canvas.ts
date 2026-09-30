@@ -20,6 +20,7 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import {
+  colorPaint,
   accentColor,
   Box,
   Canvas,
@@ -255,39 +256,39 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     const border = foregroundColor(0.35);
     const road = accentColor(0.85);
     const ink = foregroundColor();
-    borderColor = border;
+    borderColor = colorPaint(border);
 
     // water backdrop
-    scene.push({ type: "rectangle", origin: [0, 0], size: [W, H], fill: water });
+    scene.push({ type: "rectangle", origin: [0, 0], size: [W, H], fill: colorPaint(water) });
 
     // global backdrop: land fill + faint country borders under the US detail.
     // Land comes from the finest overlay providing it, else the simple
     // whole-planet world.json layer.
     const landSrc = provider("land");
-    if (landSrc) for (const f of landSrc.land) drawRings(f.rings, true, land, 0.5);
-    else if (d.world) for (const f of d.world.land) drawRings(f.rings, true, land, 0.5);
+    if (landSrc) for (const f of landSrc.land) drawRings(f.rings, true, colorPaint(land), 0.5);
+    else if (d.world) for (const f of d.world.land) drawRings(f.rings, true, colorPaint(land), 0.5);
     if (d.world) {
-      for (const f of d.world.countries) drawRings(f.rings, false, land, 0.5);
+      for (const f of d.world.countries) drawRings(f.rings, false, colorPaint(land), 0.5);
     }
 
     // states (land fill + borders)
-    for (const st of d.states) drawRings(st.rings, true, land, 1);
+    for (const st of d.states) drawRings(st.rings, true, colorPaint(land), 1);
 
     // county lines (only on the detailed disc, and only once zoomed in enough
     // to be legible) — thin hairlines under the road network.
     if (d.counties && view.scale > 80) {
-      for (const co of d.counties) drawRings(co.rings, false, land, 0.4);
+      for (const co of d.counties) drawRings(co.rings, false, colorPaint(land), 0.4);
     }
 
     // lakes/waterbodies punch water back through the land — the coarse world +
     // finer US lakes for context, then EVERY overlay's water polygons on top
     // (polygon water composes: a worldwide terrain lake and a regional NHD
     // waterbody are both correct; drawing both just refines the fill).
-    if (d.world) for (const lk of d.world.lakes) drawRings(lk.rings, true, water, 0.6);
-    for (const lk of d.lakes) drawRings(lk.rings, true, water, 0.6);
+    if (d.world) for (const lk of d.world.lakes) drawRings(lk.rings, true, colorPaint(water), 0.6);
+    for (const lk of d.lakes) drawRings(lk.rings, true, colorPaint(water), 0.6);
     for (const o of overlays)
       if (o.provides.includes("water"))
-        for (const w of o.src.water) drawRings(w.rings, true, water, 0.6);
+        for (const w of o.src.water) drawRings(w.rings, true, colorPaint(water), 0.6);
 
     // rivers — line water does NOT compose (two sources double-stroke the same
     // river), so the finest loaded provider wins, else the coarse world set.
@@ -298,7 +299,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
         scene.push({
           type: "path",
           commands: lineCommands(r.pts),
-          stroke: water,
+          stroke: colorPaint(water),
           strokeWidth: Math.max(0.6, Math.min(2, view.scale / 200)),
           cap: "round",
           join: "round",
@@ -317,7 +318,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
         scene.push({
           type: "path",
           commands: roadCommands(pts, W, H),
-          stroke: road,
+          stroke: colorPaint(road),
           strokeWidth: baseW * mul,
           cap: "round",
           join: "round",
@@ -335,8 +336,8 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     }
 
     drawRoute();
-    drawCities(ink);
-    drawPins(ink);
+    drawCities(colorPaint(ink));
+    drawPins(colorPaint(ink));
     drawRouteEndpoints();
     canvasEl.scene(scene, W, H);
   }
@@ -365,7 +366,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     });
   }
 
-  let borderColor: ThemeColor = foregroundColor(0.35);
+  let borderColor: ThemeColor = colorPaint(foregroundColor(0.35));
   function lineCommands(points: [number, number][]): CanvasPathCommand[] {
     return points.map((p, i) => {
       const [x, y] = project(p[0], p[1]);
@@ -417,7 +418,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
         type: "rectangle",
         origin: [lx - 1, ly - 7],
         size: [tw + 2, 14],
-        fill: rgbColor(255, 255, 255, 0.72),
+        fill: colorPaint(rgbColor(255, 255, 255, 0.72)),
       });
       scene.push({
         type: "text",
@@ -451,7 +452,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
           { type: "line", to: [sx, sy - 10] },
           { type: "close" },
         ],
-        fill: rgbColor(210, 59, 59),
+        fill: colorPaint(rgbColor(210, 59, 59)),
       });
       if (p.label) {
         const tw = canvasEl.measureText(p.label, 13, "display");
@@ -459,7 +460,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
           type: "rectangle",
           origin: [sx + 3, sy - 2],
           size: [tw + 2, 14],
-          fill: rgbColor(255, 255, 255, 0.8),
+          fill: colorPaint(rgbColor(255, 255, 255, 0.8)),
         });
         scene.push({
           type: "text",
@@ -480,7 +481,7 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
     scene.push({
       type: "path",
       commands: lineCommands(coords),
-      stroke: rgbColor(43, 108, 212),
+      stroke: colorPaint(rgbColor(43, 108, 212)),
       strokeWidth: 3.2,
       cap: "round",
       join: "round",
@@ -494,15 +495,15 @@ export function mountAtlasEngine(host: Box, state: AtlasState, win: Window): Atl
         type: "circle",
         center: [sx, sy],
         radius: 6,
-        fill: i === 0 ? rgbColor(46, 158, 79) : rgbColor(210, 59, 59),
-        stroke: rgbColor(255, 255, 255),
+        fill: colorPaint(i === 0 ? rgbColor(46, 158, 79) : rgbColor(210, 59, 59)),
+        stroke: colorPaint(rgbColor(255, 255, 255)),
         strokeWidth: 2,
       });
       scene.push({
         type: "text",
         at: [sx, sy + 1],
         text: i === 0 ? "A" : "B",
-        color: rgbColor(255, 255, 255),
+        color: colorPaint(rgbColor(255, 255, 255)),
         size: 12,
         family: "display",
         align: "center",

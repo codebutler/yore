@@ -7,6 +7,7 @@
 
 import { fontsReady } from "../../sdk/platform/fonts.ts";
 import {
+  colorPaint,
   Box,
   Canvas,
   Icon,
@@ -368,8 +369,8 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
           type: "rectangle",
           origin: [x0, H - barH],
           size: [w, barH],
-          fill: barFill,
-          dither: { density: 0.5, surface: transparentColor() },
+          fill: colorPaint(barFill),
+          dither: { density: 0.5, surface: colorPaint(transparentColor()) },
         });
         if (v >= barPeaks[i]) {
           barPeaks[i] = v;
@@ -387,7 +388,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
             type: "rectangle",
             origin: [x0, peakY],
             size: [w, 2],
-            fill: drawColor,
+            fill: colorPaint(drawColor),
           });
         }
       }
@@ -411,7 +412,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       const current: CanvasPrimitive = {
         type: "path",
         commands,
-        stroke: drawColor,
+        stroke: colorPaint(drawColor),
         strokeWidth: 1.5,
       };
       primitives.push(...trailPrimitives(W, H));
@@ -432,7 +433,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       const current: CanvasPrimitive = {
         type: "path",
         commands,
-        stroke: drawColor,
+        stroke: colorPaint(drawColor),
         strokeWidth: 1.5,
       };
       primitives.push(...trailPrimitives(W, H));

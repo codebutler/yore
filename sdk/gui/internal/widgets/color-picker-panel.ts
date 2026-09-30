@@ -36,7 +36,6 @@ import { Style } from "../style.ts";
 import { computed, effect, signal } from "../../../std/signal.ts";
 import { Color, normalizeHex, type ColorMode, type ColorToken } from "../../../std/color.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
-import type { ThemeColor } from "../../../platform/renderer/types.ts";
 import {
   readPersistentValue,
   writePersistentValue,
@@ -47,16 +46,7 @@ import { Checkbox } from "./checkbox.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
 import { SectionHeader } from "./section-header.ts";
-import {
-  Widget,
-  accentColor,
-  colorPaint,
-  foregroundColor,
-  fr,
-  inputColor,
-  px,
-  windowColor,
-} from "./widget.ts";
+import { Widget, accentColor, foregroundColor, fr, inputColor, px, windowColor } from "./widget.ts";
 
 /** Provisional, final, or abandoned — see the header. */
 export type ColorPickerPhase = "preview" | "commit" | "cancel";
@@ -118,7 +108,7 @@ export interface ColorPickerThemeEntry {
   readonly token: ColorToken;
   readonly label: string;
   /** How the swatch is painted: the token itself, so it follows the theme. */
-  readonly color: ThemeColor;
+  readonly color: Color;
 }
 
 const THEME_LABELS: Readonly<Record<ColorToken, string>> = {
@@ -137,7 +127,7 @@ const THEME_LABELS: Readonly<Record<ColorToken, string>> = {
 /** Every palette token a document colour could sensibly mean. */
 export const COLOR_PICKER_THEME_TOKENS: readonly ColorPickerThemeEntry[] = (
   Color.tokens as readonly ColorToken[]
-).map((token) => ({ token, label: THEME_LABELS[token], color: colorPaint(Color.theme(token)) }));
+).map((token) => ({ token, label: THEME_LABELS[token], color: Color.theme(token) }));
 
 const PALETTE_COLUMNS = 8;
 const THEME_COLUMNS = 5;
@@ -160,7 +150,8 @@ const byte = (value: number) =>
  * The hex a colour paints right now, in the environment's current accent and
  * mode. For formats that cannot carry a token or a pair — an exported image,
  * an HTML file for another program. Never store the result in place of the
- * `Color`: it is frozen, and stops following the theme.
+ * `Color`: it is frozen, and stops following the theme. A hex has no alpha,
+ * so the colour's opacity is dropped.
  */
 export function resolveColorHex(color: Color, environment: UiEnvironment): string {
   const { palette, colorScheme } = environment.services.preferences.read();
@@ -570,7 +561,7 @@ export class ColorPickerPanel extends Box {
       .boxBorder()
       .border(foregroundColor(0.35))
       .bindVisible(computed(() => !this.#split.get()));
-    whole.own(effect(() => whole.bg(colorPaint(this.#current.get()))));
+    whole.own(effect(() => whole.bg(this.#current.get())));
     const halves = new Box()
       .flexRow()
       .gap(2)
@@ -597,7 +588,7 @@ export class ColorPickerPanel extends Box {
     button.own(
       effect(() => {
         const color = this.#current.get();
-        if (this.#split.get()) button.bg(colorPaint(Color.hex(this.#hexIn(color, half))));
+        if (this.#split.get()) button.bg(Color.hex(this.#hexIn(color, half)));
         const active = this.#half.get() === half;
         button.border(active ? accentColor(0.95) : foregroundColor(0.35), active ? 2 : 1);
         button.semantics({ pressed: active });
@@ -646,7 +637,7 @@ export class ColorPickerPanel extends Box {
       .boxBorder()
       // The swatch is painted from the value itself: a theme swatch follows
       // the theme, an adaptive recent follows the mode.
-      .bg(colorPaint(entry.color))
+      .bg(entry.color)
       .cursor("pointer")
       .tooltip(entry.label)
       .semantics({ label: entry.label })

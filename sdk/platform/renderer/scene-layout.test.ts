@@ -1,3 +1,4 @@
+import { Color } from "../../std/color.ts";
 import { expect, test } from "bun:test";
 import { Column } from "../../gui/internal/widgets/column.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
@@ -490,7 +491,7 @@ test("standalone and nested WindowBody wrappers preserve neutral host sizing", (
     .w(60)
     .h(40)
     .p(5)
-    .border({ rgb: [40, 60, 120], opacity: 1 }, 2);
+    .border(Color.rgb(40, 60, 120), 2);
   const standaloneScene = new RetainedScene(standalone.snapshot());
   const standaloneLayout = new SceneLayout();
   try {
@@ -509,7 +510,7 @@ test("standalone and nested WindowBody wrappers preserve neutral host sizing", (
     .w(60)
     .h(40)
     .p(5)
-    .border({ rgb: [40, 60, 120], opacity: 1 }, 2);
+    .border(Color.rgb(40, 60, 120), 2);
   const root = new Column().w(200).child(nested);
   const nestedScene = new RetainedScene(root.snapshot());
   const nestedLayout = new SceneLayout();

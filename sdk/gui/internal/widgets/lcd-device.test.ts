@@ -1,3 +1,4 @@
+import { colorPaint } from "../../toolkit.ts";
 import { expect, test } from "bun:test";
 import type { RenderSnapshot } from "../../../platform/renderer/types.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
@@ -17,7 +18,7 @@ test("LcdDevice composes one closed retained shell and screen", () => {
       type: "rectangle",
       origin: [2, 3],
       size: [4, 5],
-      fill: rgbColor(34, 34, 34),
+      fill: colorPaint(rgbColor(34, 34, 34)),
     },
   ]);
   const snapshot = device.snapshot();

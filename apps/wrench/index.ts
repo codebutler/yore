@@ -663,8 +663,10 @@ export function create() {
         // `Printer` resolve as they will at run time. It re-validates
         // whenever the controls change.
         checker: createWrenChecker(async () => {
-          const forms = preludeForms(store.snapshot().forms);
-          return `${await loadStdlib()}\n${preludeSource(forms)}`;
+          const snapshot = store.snapshot();
+          const forms = preludeForms(snapshot.forms);
+          const parts = preludeForms(snapshot.userControls);
+          return `${await loadStdlib()}\n${preludeSource(forms, parts)}`;
         }),
         publish: (list) => view.setDiagnostics(marksByUnit(init.units(), list)),
         onFailure: (error) => console.warn("[wrench] compile check failed:", error),

@@ -99,6 +99,9 @@ export type ControlMode = "design" | "run";
  *  Radio's group): one per container on a running form. */
 export interface BuildContext {
   readonly group?: string;
+  /** The control's id on its form (a run build): a UserControl's instance
+   *  is named after the control that places it (F15). */
+  readonly controlId?: string;
 }
 
 export interface ControlType {

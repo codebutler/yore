@@ -46,6 +46,8 @@ export const SAVE_DEBOUNCE_MS = 400;
 /** A form cannot shrink below this (the surface grip would otherwise hide
  *  every control behind a 10×10 artboard). */
 export const FORM_MIN = { width: 100, height: 60 } as const;
+/** The smallest a UserControl's surface may be (F15): a control, not a window. */
+export const USER_CONTROL_MIN = { width: 16, height: 16 } as const;
 export const DEFAULT_FORM_SIZE = { width: 480, height: 320 } as const;
 
 /** Forms and modules are classes: `class Main is Form`, `Forms.Main`,
@@ -1316,8 +1318,13 @@ export function menuParents(menus: readonly MenuItemSpec[]): Map<string, string 
 /** One form's fields (`form`, `controls`, `menus`, `code`) off one entry of
  *  a project's `forms`. `at` prefixes the error paths ("forms[1].") so a
  *  project error says which form. A missing optional field takes its
- *  blank-form default. */
-export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc {
+ *  blank-form default; the size is at least `min` (a UserControl's is
+ *  smaller than a form's). */
+export function parseFormRecord(
+  raw: Record<string, unknown>,
+  at = "",
+  min: { readonly width: number; readonly height: number } = FORM_MIN,
+): FormDoc {
   if (!isRecord(raw.form)) throw new FormParseError(`${at}form must be an object.`);
   const blank = blankForm().form;
   const name = str(raw.form.name ?? blank.name, "form.name");
@@ -1325,8 +1332,8 @@ export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc 
     name,
     // A form's Text starts as its name, so a file leaves it out while it is.
     text: str(raw.form.text ?? name, "form.text"),
-    width: Math.max(FORM_MIN.width, num(raw.form.width ?? blank.width, "form.width")),
-    height: Math.max(FORM_MIN.height, num(raw.form.height ?? blank.height, "form.height")),
+    width: Math.max(min.width, num(raw.form.width ?? blank.width, "form.width")),
+    height: Math.max(min.height, num(raw.form.height ?? blank.height, "form.height")),
     resizable: raw.form.resizable !== false,
     titlebar: raw.form.titlebar !== false,
     closable: raw.form.closable !== false,

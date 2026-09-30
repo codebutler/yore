@@ -91,6 +91,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "shelf.wrench",
     "signature.wrench",
     "sketch-pad.wrench",
+    "star-rating.wrench",
     "sticky-notes.wrench",
     "stopwatch.wrench",
     "tic-tac-toe.wrench",
@@ -761,6 +762,31 @@ describe("Tic-Tac-Toe", () => {
     await sample.fire("newButton", "Click");
     expect(sample.get("cell0", "text")).toBe("");
     expect(sample.get("banner", "borderColor")).toBeNull();
+    sample.vm.dispose();
+  });
+});
+
+describe("Star Rating", () => {
+  test("a UserControl placed twice: each is its own object, with its own stars", async () => {
+    const project = loadProject("star-rating.wrench");
+    expect(project.userControls.map((u) => u.doc.form.name)).toEqual(["Rating"]);
+    expect(project.forms[0]!.doc.controls.filter((c) => c.type === "Rating").length).toBe(2);
+    const sample = await run(project);
+    expect(sample.vm.errors()).toEqual([]);
+    // Each placed Rating is a run form of its own: `<UserControl>~<control>`,
+    // its controls' ids suffixed the same way.
+    const food = "u_rating~c_rating1";
+    const service = "u_rating~c_rating2";
+    expect(sample.controlOf(food, "score")).toBe("0 / 5");
+    expect(await sample.fire("c_star3~c_rating1", "Click")).toBe(0);
+    expect(await sample.fire("c_star5~c_rating2", "Click")).toBe(0);
+    expect(sample.controlOf(food, "score")).toBe("3 / 5");
+    expect(sample.controlOf(service, "score")).toBe("5 / 5");
+    expect(sample.controlOf(food, "star3", "foreground")).toBe("accent");
+    expect(sample.controlOf(food, "star4", "foreground")).toBeNull();
+    expect(await sample.fire("c_star1~c_rating2", "Click")).toBe(0);
+    expect(sample.controlOf(service, "score")).toBe("1 / 5");
+    expect(sample.controlOf(food, "score")).toBe("3 / 5");
     sample.vm.dispose();
   });
 });

@@ -55,6 +55,7 @@ import {
   defaultCode,
   formRecord,
   parseFormRecord,
+  USER_CONTROL_MIN,
   sameRecord,
   shareForm,
   type FormDoc,
@@ -819,7 +820,7 @@ export function parseProject(text: string): ProjectDoc {
   const userControls: ProjectForm[] = rawUserControls.map((entry: unknown, i) => {
     const at = `userControls[${i}].`;
     if (!isRecord(entry)) throw new FormParseError(`userControls[${i}] must be an object.`);
-    return { id: str(entry.id, `${at}id`), doc: parseFormRecord(entry, at) };
+    return { id: str(entry.id, `${at}id`), doc: parseFormRecord(entry, at, USER_CONTROL_MIN) };
   });
   const forms: ProjectForm[] = rawForms.map((entry: unknown, i) => {
     const at = `forms[${i}].`;

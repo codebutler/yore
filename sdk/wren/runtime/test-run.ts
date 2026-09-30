@@ -40,7 +40,8 @@ import { wrapPrintDocument } from "../generated/gui/printer/host.ts";
 import type { PrintOptions } from "../../gui/toolkit.ts";
 import { Form } from "../../gui/form.ts";
 import { type AnyControlInstance, type PropValue } from "./controls/registry.ts";
-import { projectControls } from "./controls/project-controls.ts";
+import { projectControls, runControls } from "./controls/project-controls.ts";
+import { surfaceInstance, type UserControlUnit } from "./controls/user-control.ts";
 import { findClass, outline } from "./code-model.ts";
 import {
   deliverIntent,
@@ -48,7 +49,7 @@ import {
   type ProgramIntent,
 } from "../../system/program/internal/program.ts";
 import { resolveLibraries } from "./libraries.ts";
-import { copyDoc, copyFormId, copyObjectId, isDefaultCopy } from "./form-copies.ts";
+import { copyDoc, copyFormId, copyObjectId, docFormId, isDefaultCopy } from "./form-copies.ts";
 import {
   bootSource,
   runnableFormCode,
@@ -61,6 +62,7 @@ import {
   eventTuple,
   preludeForms,
   preludeSource,
+  runnableUserControlCode,
   startSource,
   FORM_EVENTS,
   type BootForm,
@@ -277,13 +279,15 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const formRoots = new Map<string, Box>();
   /** One run form's controls (a designer form, or a copy its class made:
    *  the copy's own ids, form-copies.ts). */
-  function buildForm(f: { readonly id: string; readonly doc: FormDoc }): void {
+  function buildForm(f: { readonly id: string; readonly doc: FormDoc }, mount = true): void {
     const root = new Box().relative().w(f.doc.form.width).h(f.doc.form.height);
     formRoots.set(f.id, root);
     const built = new Map<string, Widget>();
+    // Its UserControls are parts of it (runtime.ts's formControls).
+    const kinds = runControls(p, (unit, props, context) => embedPart(f.id, unit, props, context));
     for (const c of f.doc.controls) {
-      const kind = types.type(c.type);
-      const instance = kind.build("run", c.props, { group: c.parent ?? "form" });
+      const kind = kinds.type(c.type);
+      const instance = kind.build("run", c.props, { group: c.parent ?? "form", controlId: c.id });
       instance.widget.absolute().move(c.x, c.y, c.width, c.height);
       built.set(c.id, instance.widget);
       keep({ spec: c, instance, formId: f.id });
@@ -296,13 +300,39 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     }
     for (const c of f.doc.controls)
       (c.parent ? built.get(c.parent)! : root).child(built.get(c.id)!);
+    if (!mount) return;
     root.mount(renderer, `form:${f.id}`);
-    trees.set(f.id, renderer.mounts.at(-1)!);
+    const tree = renderer.mounts.at(-1)!;
+    trees.set(f.id, tree);
+    // A part's controls are in its host's window.
+    for (const part of partsOf(f.id)) trees.set(part, tree);
   }
-  for (const f of p.forms) buildForm(f);
   const forms = new Map<string, { readonly id: string; readonly doc: FormDoc }>(
     p.forms.map((f) => [f.id, f]),
   );
+  // ── UserControls (F15): runtime.ts's parts, over the maps ───────────────
+  /** Each run form's parts, by id. */
+  const partsOn = new Map<string, string[]>();
+  /** A placed UserControl's run id, by the id of the control placing it. */
+  const partOfControl = new Map<string, string>();
+  const partsOf = (id: string): string[] =>
+    (partsOn.get(id) ?? []).flatMap((part) => [part, ...partsOf(part)]);
+  function embedPart(
+    hostId: string,
+    unit: UserControlUnit,
+    props: Readonly<Record<string, PropValue>>,
+    context: { readonly controlId?: string },
+  ) {
+    const controlId = context.controlId!;
+    const id = `${unit.id}~${controlId}`;
+    const part = { id, doc: copyDoc(unit.doc, id) };
+    forms.set(id, part);
+    handlers.set(id, handlers.get(unit.id)!);
+    partsOn.set(hostId, [...(partsOn.get(hostId) ?? []), id]);
+    partOfControl.set(controlId, id);
+    buildForm(part, false);
+    return surfaceInstance(formRoots.get(id)!, props, () => {});
+  }
   /** Each run form's key (`this.key`). */
   const keys = new Map<string, string | null>();
   const copyCount = new Map<string, number>();
@@ -330,13 +360,14 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   }
   // Every instance method of each form's class (runtime.ts's handlerTable).
   const handlers = new Map(
-    p.forms.map((f) => {
+    [...p.forms, ...p.userControls].map((f) => {
       const table = new Map<string, number>();
       for (const m of findClass(outline(f.doc.code), f.doc.form.name)?.members ?? [])
         if (m.kind === "method" && !table.has(m.name)) table.set(m.name, m.params.length);
       return [f.id, table] as const;
     }),
   );
+  for (const f of p.forms) buildForm(f);
   let madeSerial = 0;
   function routeOf(formId: string, controlId: string | null, event: string): EventRoute | null {
     const table = handlers.get(formId)!;
@@ -598,13 +629,15 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       : {}),
     stdlib: true,
     program: { title: () => p.forms[0]?.doc.form.name ?? "" },
-    library: preludeSource(preludeForms(p.forms)),
+    library: preludeSource(preludeForms(p.forms), preludeForms(p.userControls)),
     methods: {
       // runtime.ts's control / placeControl / listen, over the maps.
       "wrench.control": json((formId: string, designed: string) => {
         const id = copyObjectId(formId, designed);
         const item = formMenus.get(formId)?.byId.get(id);
         if (item) return bindings!.ref(wrapMenu.wrap(item));
+        const part = partOfControl.get(id);
+        if (part) return { part_: part };
         return widgetRef(all.get(id)!);
       }),
       "wrench.newInstance": json((docId: string) => newCopy(docId)),
@@ -636,10 +669,15 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       "wrench.hostStep": json(() => null),
       "wrench.form": json((id: string, what: string, arg?: unknown) => {
         switch (what) {
-          case "load":
+          case "load": {
             loaded.add(id);
             menusOf(id);
-            return null;
+            // Its parts, for the VM to make their objects (prelude load_).
+            const parts = partsOf(id).map((part) => [part, docFormId(part)]);
+            return parts.length ? parts : null;
+          }
+          case "parts":
+            return partsOf(id);
           case "route":
             return routeOf(id, null, String(arg))?.method ?? null;
           case "show":
@@ -1045,6 +1083,13 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       id: f.id,
       doc: { ...f.doc, code: runnableFormCode(f.doc.code, f.doc.form.name) ?? f.doc.code },
     })),
+    userControls: p.userControls.map((u) => ({
+      id: u.id,
+      doc: {
+        ...u.doc,
+        code: runnableUserControlCode(u.doc.code, u.doc.form.name) ?? u.doc.code,
+      },
+    })),
   };
   const compiled = await vm.interpret(projectSource(runnable).source);
   if (compiled !== 0) throw new Error(`project did not compile: ${JSON.stringify(vm.errors())}`);
@@ -1067,7 +1112,14 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     })) !== 0
   )
     throw new Error(`verbs failed: ${JSON.stringify(vm.errors())}`);
-  if ((await vm.interpret(bootSource(boot), { library: true })) !== 0)
+  const partBoot = p.userControls.map((u) => ({
+    id: u.id,
+    name: u.doc.form.name,
+    userConstructor: !!findClass(outline(u.doc.code), u.doc.form.name)?.members.some(
+      (m) => m.kind === "constructor" && m.name === "new" && !m.params.length,
+    ),
+  }));
+  if ((await vm.interpret(bootSource(boot, partBoot), { library: true })) !== 0)
     throw new Error(`boot failed: ${JSON.stringify(vm.errors())}`);
   const started = await vm.interpret(
     startSource(p.project.startup === STARTUP_MAIN ? "main" : { form: p.project.startup }),

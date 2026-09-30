@@ -1,0 +1,37 @@
+sdk/system/clipboard.ts
+  s_4e16279521f17f::t_833b1bc1f70ab0 11,13-15
+  s_4e16279521f17f::t_f518c2a297fc4f 35-40
+  s_4e16279521f17f::t_541f270bd9a1ac 145-194
+scripts/wrench-coverage/detectors.test.ts
+  s_4e16279521f17f::t_f95ce8c72801ea 68
+  s_4e16279521f17f::t_7f175e638d5e6d 87-89,101-103,118-122
+  s_4e16279521f17f::t_96d337c296dcef 1-8,13-16,24-25,28-29,38-39,49-50,54,64,73-74
+docs/wren/SIGNATURES.md
+  s_4e16279521f17f::t_1500893b8151ac 4466-4467
+sdk/wren/generated/system/clipboard/Clipboard.ts
+  s_4e16279521f17f::t_1500893b8151ac 12,41-56
+sdk/platform/clipboard.ts
+  s_4e16279521f17f::t_90721a94c0b6ab 22-51
+docs/wren/declarations/system/clipboard.wren
+  s_4e16279521f17f::t_1500893b8151ac 22-27
+apps/help/wren-examples.test.ts
+  s_4e16279521f17f::t_4e08d1b54bb2f2 418,426-427
+sdk/wren/generated/system/clipboard/host.ts
+  s_4e16279521f17f::t_1500893b8151ac 23-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a7929f28af47fca218f10f28105039e8eeaa173a",
+  "prompts": {},
+  "sessions": {
+    "s_4e16279521f17f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85976841-8636-4966-be7f-87ac67e259f4",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

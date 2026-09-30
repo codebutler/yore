@@ -1,0 +1,223 @@
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_1b081864709a96::t_1a2fd4c2431f46 478-483,689-701,704,810-823
+sdk/wren/generated/gui/widget-kernel/WidgetNode.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 63
+sdk/platform/drawing/canvaskit-surface.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 22,24-26,33,36-37,40,43-46,127-132,231-232,268-278,285,300-310,319-485,523-597,602-609,615-650,672-733
+sdk/platform/code-editor-vendor.test.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 97-161
+sdk/wren/vm-worker.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 5,16-18,20,50,111-118,121,123-127,152
+sdk/wren/generated/gui/toolkit/Menu.ts
+  s_1b081864709a96::t_791b4a5329ed85 33,119,129
+sdk/wren/generated/designer/Image.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 102-104
+  s_1b081864709a96::t_4a40ef0e28aafa 105
+apps/help/wren-examples.test.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 57,704-718
+sdk/wren/generated/designer/Button.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 152-154
+  s_1b081864709a96::t_5842cda7afa4f7 155
+sdk/wren/generated/gui/drawing/Shadow.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-26
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 89,102,275,500,506,513,526,607,614,618
+sdk/wren/generated/net/rooms/RoomMessage.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-18
+sdk/wren/generated/gui/toolkit/Style.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 38,48,59,87-88,91,96
+sdk/wren/generated/designer/Checkbox.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 161-163
+  s_1b081864709a96::t_ce5e0988c1400a 164
+sdk/wren/generated/net/rooms/RoomLeaveEvent.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-17
+sdk/wren/generated/net/rooms/Rooms.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-28
+sdk/wren/generated/gui/drawing/Painter.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 6-7,9,11,13,19,36-40,46-76,90-119,131-150,166-190
+sdk/wren/generated/gui/toolkit/TextArea.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 29
+sdk/platform/drawing/surfaces.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 10-107,118,120-126,129-163,177,179-190,193-204,206,208,213-218
+sdk/wren/generated/gui/styled-text/Run.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 66,69-70
+sdk/wren/gen/gen.test.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 194-215
+sdk/wren/language/annotations.test.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-189
+sdk/wren/generated/gui/toolkit/Line.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 18,25,38,45
+sdk/wren/generated/net/rooms/RoomJoinEvent.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-17
+sdk/wren/generated/gui/drawing/Blur.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-19
+sdk/wren/generated/gui/toolkit/MouseSample.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 13-14
+apps/beacon/service/net.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 2-3,13,15-17,27-29,33-38,51,90,95-96,107,117-121
+docs/superpowers/plans/2026-09-29-wren-type-hints.md
+  s_1b081864709a96::t_1a2fd4c2431f46 3
+sdk/wren/language/symbols.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 572-574
+sdk/wren/generated/host.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 18,46
+sdk/wren/gen/emit-ts.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 231,239-241,463-484,486,488,493
+sdk/wren/generated/gui/drawing/index.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 5-11,13-16,18-32,34,38-52
+sdk/wren/generated/index.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 18,50
+sdk/wren/generated/gui/toolkit/Image.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 31,55,62
+sdk/wren/generated/gui/drawing/Gradient.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-81
+sdk/wren/generated/gui/drawing/Corner.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-20
+blog/2026-09-30-the-editor-learns-to-read-types.md
+  s_1b081864709a96::t_1a2fd4c2431f46 1-142
+sdk/wren/generated/gui/form/Form.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 32
+sdk/wren/generated/gui/toolkit/Box.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 20,27,29,39
+sdk/wren/bindings/emit-wren.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 47,387-398,709-710
+sdk/platform/drawing/canvaskit-surface.test.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 88-176
+sdk/wren/generated/gui/drawing/PathEffect.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-15
+scripts/e2e/wrench-samples-smoke.mjs
+  s_1b081864709a96::t_1a2fd4c2431f46 483-500,836-849
+  s_1b081864709a96::t_9f54cdf96b1968 850
+sdk/wren/language/diagnostics.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 20,540-542,547-554
+sdk/wren/language/scopes.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 9-13,15,32-33,42-44,59-102,184,190-206,219-220,222,232,253-256,264,273-275,277,282,291,304,310,324
+sdk/wren/generated/designer/Line.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 46-53
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_1a2fd4c2431f46 30,175-228,231,239-241,244-252,259-313,323,325-327,330-334,337-342,347-353,360,1054,1208-1209,1212-1213,1256,1307-1309,1313,1330-1332,1442,1472,1586,1609-1610,1618-1619,1697-1699,1704-1705,1716-1718,1725-1726,1786,1789,1793,1801,1893,1900,2051,2260-2261,2518,2598-2647
+  s_1b081864709a96::t_791b4a5329ed85 1938-1939,1971-1972
+  s_1b081864709a96::t_a81b6cc3a07832 2648
+sdk/wren/generated/gui/drawing/host.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 4-10,16-93,96-159,170,172-182,190-208,215-217,221-247,254-275,285-289,293-295,308-330
+sdk/net/rooms.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-251
+sdk/wren/generated/gui/bars/NavGroup.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 27
+sdk/wren/generated/designer/Img.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 102-104
+  s_1b081864709a96::t_2eda245745275f 105
+sdk/wren/generated/gui/drawing/Paint.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 6,8-10,16,23,58,63,67-71,77-133
+sdk/wren/generated/net/rooms/host.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-74
+apps/wrench/samples/oscilloscope.wrench
+  s_1b081864709a96::t_1a2fd4c2431f46 1-67
+sdk/wren/generated/net/rooms/RoomChannel.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-25
+sdk/wren/generated/designer/Radio.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 162-164
+  s_1b081864709a96::t_9c703af67fe1ed 165
+sdk/wren/language/actions.test.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 116-126
+apps/wrench/samples.test.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 20-21,49,55,241-288
+  s_1b081864709a96::t_c784f9a5931ff6 289-291
+sdk/wren/bindings/types.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 233-251
+sdk/wren/generated/gui/drawing/Filter.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-14
+sdk/wren/generated/gui/drawing/Border.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-21
+sdk/wren/language/hints.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 232-233
+sdk/wren/generated/net/rooms/Room.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-45
+sdk/wren/outline.test.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 92-224
+sdk/wren/stdlib/json-parser.wren
+  s_1b081864709a96::t_1a2fd4c2431f46 21-37
+sdk/wren/runtime/test-run.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 26-27,89-93,313,609-619
+  s_1b081864709a96::t_d07d17e4edccfb 620
+sdk/wren/bindings/marshal.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 167-170,172-173,175,177-179
+sdk/wren/gen/program.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 138-173,646,692-693,695-701
+sdk/wren/format.test.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 250-311
+sdk/wren/language/actions.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 489
+sdk/wren/reference.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 161-218,232-246,250,254-255,257-275,277-280,283-290,292-307,331,333-336,339
+.claude/rules/wren.md
+  s_1b081864709a96::t_1a2fd4c2431f46 464-476
+sdk/platform/code-editor-vendor.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 129-151,158-187
+sdk/wren/generated/gui/toolkit/Shape.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 20,29,50,63
+sdk/wren/generated/designer/Input.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 36-38
+  s_1b081864709a96::t_a9f0b0f946033d 39
+sdk/wren/generated/gui/toolkit/FormRow.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 25
+sdk/wren/generated/designer/TextArea.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 36-38
+  s_1b081864709a96::t_3a2be3c52611b8 39
+sdk/wren/generated/gui/toolkit/Window.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 34
+sdk/wren/generated/net/rooms/index.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-25
+sdk/wren/generated/gui/drawing/Bounds.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-41
+sdk/wren/generated/gui/drawing/Path.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-105
+sdk/wren/generated/gui/drawing/Corners.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-27
+sdk/wren/generated/designer/Label.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 36-39,179-181
+  s_1b081864709a96::t_dacfbb6fd42e01 182
+sdk/wren/generated/gui/drawing/Dash.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-24
+sdk/wren/bindings/local.test.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 56-145
+apps/wrench/sample-catalog.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 98-103,146-151
+apps/wrench/samples/chat-room.wrench
+  s_1b081864709a96::t_1a2fd4c2431f46 1-98
+sdk/wren/generated/gui/toolkit/Button.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 21
+apps/help/sdk-index.json
+  s_1b081864709a96::t_1a2fd4c2431f46 1
+CLAUDE.md
+  s_1b081864709a96::t_1a2fd4c2431f46 78,90
+sdk/wren/runtime/test-rooms.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 1-107
+sdk/gui/drawing.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 2-4,12-17,37-46,55-350,359,361-365,372,407-410,422,427,432,445,450,455-460,465-490,519-778,794-798,852-856,862-892,914-985,991-996,1001-1006,1025-1055
+sdk/wren/generated/gui/toolkit/Input.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 41
+sdk/wren/bindings/local.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 29
+sdk/wren/outline.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 218-393,417,419-424,444-449,464,508-512,548,572-573,579,589-594,598,605,610-616,633-636,690,709-720,736-741,743,746-748,758,769-791,801-803,815-872,918-925,954-955,975-993
+sdk/wren/generated/designer/Shape.ts
+  s_1b081864709a96::t_1a2fd4c2431f46 76-78
+  s_1b081864709a96::t_13cc09c27237dc 79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f19f56bdab395ef7b9444266878253663ea35afd",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

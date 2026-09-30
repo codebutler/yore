@@ -1,5 +1,9 @@
 # Native desktop implementation evidence
 
+Full-effort checklist: [master epic #1264](https://github.com/codebutler/pc/issues/1264).
+PR #1221 is the shared GPU desktop foundation milestone; remaining application
+and OS parity is tracked separately in that epic.
+
 ## Shared GPU desktop checkpoint — 2026-09-29
 
 The current branch uses one `shell/desktop-runtime.ts` owner and one

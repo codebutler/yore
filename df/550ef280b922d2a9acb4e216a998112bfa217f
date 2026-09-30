@@ -1,0 +1,144 @@
+sdk/system/packages/internal/files-install.ts
+  s_d855e559231b49::t_ec616f82e7f872 31
+sdk/wren/generated/system/sync/Sync.ts
+  s_d855e559231b49::t_3773128ecd9efa 12
+  s_d855e559231b49::t_5f4c94a1789f5e 1-11,13-50
+apps/omnia/reader-host.ts
+  s_d855e559231b49::t_823267e986f1be 17
+scripts/e2e/atlas-detail-shot.mjs
+  s_d855e559231b49::t_ec616f82e7f872 50
+sdk/system/packages/cancel.ts
+  s_d855e559231b49::t_823267e986f1be 1-5
+sdk/system/scripting/internal/permissions.ts
+  s_d855e559231b49::t_ab9abf002f5c1f 206-209
+  s_d855e559231b49::t_5f4c94a1789f5e 202-205
+scripts/e2e/atlas-vintage-shot.mjs
+  s_d855e559231b49::t_ec616f82e7f872 49
+sdk/wren/generated/system/sync/index.ts
+  s_d855e559231b49::t_5f4c94a1789f5e 1-14
+.claude/rules/disc-packages.md
+  s_d855e559231b49::t_4d933be8cf3494 12,128,137-140
+apps/machines/index.ts
+  s_d855e559231b49::t_ab9abf002f5c1f 902
+apps/omnia/view.ts
+  s_d855e559231b49::t_823267e986f1be 51
+sdk/wren/generated/system/packages/PackageInfo.ts
+  s_d855e559231b49::t_823267e986f1be 1-38
+sdk/system/sync/internal/shares.ts
+  s_d855e559231b49::t_9e5750fcd30ec8 7
+  s_d855e559231b49::t_52bc3a4e9869c1 1-6,8-118
+sdk/wren/generated/system/packages/index.ts
+  s_d855e559231b49::t_823267e986f1be 1-14
+sdk/system/program.ts
+  s_d855e559231b49::t_823267e986f1be 195-196
+apps/wrench/new-project-view.ts
+  s_d855e559231b49::t_5f4c94a1789f5e 28
+apps/wrench/samples.test.ts
+  s_d855e559231b49::t_5e41fa9b4c9afd 356-358
+  s_d855e559231b49::t_8eef58138b9708 23,90,332-355
+scripts/check-layer-direction.ledger.json
+  s_d855e559231b49::t_52bc3a4e9869c1 18
+sdk/wren/generated/index.ts
+  s_d855e559231b49::t_823267e986f1be 38,86
+  s_d855e559231b49::t_5f4c94a1789f5e 48,96
+apps/atlas/data-source.ts
+  s_d855e559231b49::t_823267e986f1be 21-22
+sdk/system/packages/internal/manage.ts
+  s_d855e559231b49::t_3c76e2d1a1e813 1-6,8-11,18-20
+sdk/wren/generated/host.ts
+  s_d855e559231b49::t_5f4c94a1789f5e 45,88
+  s_d855e559231b49::t_823267e986f1be 35,78
+sdk/wren/runtime/test-shelf.ts
+  s_d855e559231b49::t_8eef58138b9708 1-14,19-82
+  s_d855e559231b49::t_4d933be8cf3494 15-18
+sdk/system/packages/blob.ts
+  s_d855e559231b49::t_ab9abf002f5c1f 1-5
+sdk/system/packages/internal/files-install.test.ts
+  s_d855e559231b49::t_ec616f82e7f872 13
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_d855e559231b49::t_4d933be8cf3494 974-984
+apps/wrench/samples/shelf.wrench
+  s_d855e559231b49::t_91f5d3c8196df0 1-129,131,134-142,145-185
+  s_d855e559231b49::t_48ece1cea42e7f 130,132-133,143-144
+scripts/e2e/disc-install.mjs
+  s_d855e559231b49::t_ec616f82e7f872 21
+scripts/e2e/xp-tools-repro.mjs
+  s_d855e559231b49::t_ec616f82e7f872 203
+docs/wren/SIGNATURES.md
+  s_d855e559231b49::t_5f4c94a1789f5e 4587-4611
+  s_d855e559231b49::t_823267e986f1be 4260-4286
+sdk/wren/runtime/test-run.ts
+  s_d855e559231b49::t_8eef58138b9708 31,117-118,754
+apps/settings-sync/store.ts
+  s_d855e559231b49::t_9958b1623dfb74 1,5,9-10,13,15-16,19-20,23-24,35-36
+apps/settings-sync/view.ts
+  s_d855e559231b49::t_9958b1623dfb74 27,53,121,136,151
+scripts/e2e/atlas-editions-shot.mjs
+  s_d855e559231b49::t_ec616f82e7f872 39
+sdk/wren/generated/system/sync/host.ts
+  s_d855e559231b49::t_5f4c94a1789f5e 1-35
+sdk/system/packages/internal/linux-channel.ts
+  s_d855e559231b49::t_ec616f82e7f872 11
+apps/settings-sync/index.ts
+  s_d855e559231b49::t_9958b1623dfb74 3
+  s_d855e559231b49::t_669f72d9ebe1d4 32-33
+sdk/system/sync.ts
+  s_d855e559231b49::t_3773128ecd9efa 23
+  s_d855e559231b49::t_9958b1623dfb74 31,76
+  s_d855e559231b49::t_5f4c94a1789f5e 1-8,10-22,24-30,32-33,35-37,40-41,43,45-59,61-67,69-72,75,77-83,87-101,104-114,116-146,149-151,154-157
+sdk/wren/generated/system/packages/Packages.ts
+  s_d855e559231b49::t_9f579322960aa2 13
+  s_d855e559231b49::t_823267e986f1be 1-12,14-57
+sdk/system/packages/internal/install.ts
+  s_d855e559231b49::t_aacddd43082c97 1-10,12-13,15-548
+  s_d855e559231b49::t_823267e986f1be 11,14
+apps/help/wren-examples.test.ts
+  s_d855e559231b49::t_3773128ecd9efa 65,792-793
+  s_d855e559231b49::t_9f579322960aa2 50,695-725,791
+sdk/wren/generated/system/sync/SyncShare.ts
+  s_d855e559231b49::t_5f4c94a1789f5e 1-28
+apps/settings-packages/view.ts
+  s_d855e559231b49::t_2442e015785bad 136,177
+  s_d855e559231b49::t_b634bf0f694339 29-33,57,62,70,74,83,88-89,106-108,130-131,142
+sdk/system/sync/watch.ts
+  s_d855e559231b49::t_5f4c94a1789f5e 1-6
+sdk/system/packages/internal/install.test.ts
+  s_d855e559231b49::t_aacddd43082c97 9-10,59,235
+sdk/system/packages.ts
+  s_d855e559231b49::t_823267e986f1be 9-10,137,148,162
+  s_d855e559231b49::t_bb681d626a9253 1-8,13-24,27,29-35,38-97,100-103,107,109,111-116,120-122,124-131,135-136,138,140-142,146-147,149,151-156,160,163,165-170
+  s_d855e559231b49::t_2442e015785bad 98-99
+  s_d855e559231b49::t_9f579322960aa2 25-26
+  s_af9b2fcb0c03bf::t_8de9c14792e07f 28
+sdk/wren/generated/system/packages/host.ts
+  s_d855e559231b49::t_823267e986f1be 1-25
+apps/wrench/sample-catalog.ts
+  s_d855e559231b49::t_8eef58138b9708 166-170
+  s_d855e559231b49::t_afd80b580033be 165
+CLAUDE.md
+  s_d855e559231b49::t_4d933be8cf3494 92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "df550ef280b922d2a9acb4e216a998112bfa217f",
+  "prompts": {},
+  "sessions": {
+    "s_af9b2fcb0c03bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c8ba321-872f-49f5-bcd1-6ac8f53c0093",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_d855e559231b49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80cfea47-cbe8-4b86-9fb4-a883140b9e70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

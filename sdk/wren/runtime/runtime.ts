@@ -157,7 +157,11 @@ import {
   type ErrorReport,
 } from "./run-bridge.ts";
 import { DEFAULT_PAGE_SETUP, type PageSetup } from "./print-model.ts";
-import { makeProgram } from "../../system/program/internal/program.ts";
+import {
+  deliverIntent,
+  makeProgram,
+  type ProgramIntent,
+} from "../../system/program/internal/program.ts";
 import type { Caller } from "../bindings/define.ts";
 import { Form } from "../../gui/form.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
@@ -333,6 +337,10 @@ export interface RunHandle {
   /** The code the program is running, per form and module id (the
    *  snapshot, then each applied edit). */
   readonly appliedCode: () => ReadonlyMap<string, string>;
+  /** A launch from the desktop (a made app's file, URL or relaunch): the
+   *  program hears it through Program.onOpen / onUrl / onLaunch, or when it
+   *  first listens. Ignored once the run has ended. */
+  deliver(intent: ProgramIntent): void;
 }
 
 /** `localStorage["yore.wrench.runDebug"] = "1"` logs every input the run
@@ -1093,6 +1101,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const program = makeProgram({
     title: info.title ?? project.forms[0]?.doc.form.name ?? "",
     path: info.path ?? "",
+    app: info.app,
     // After the host call that asked returns: ending disposes the VM.
     end: () => void later(0, () => end()),
   });
@@ -2323,5 +2332,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     applyCode,
     appliedCode: () => live,
     debug,
+    deliver: (intent) => {
+      if (!over()) deliverIntent(program, intent);
+    },
   };
 }

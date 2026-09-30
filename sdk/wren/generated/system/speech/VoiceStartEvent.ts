@@ -9,7 +9,8 @@ export const VoiceStartEvent = defineValue("VoiceStartEvent", {
   wire: "system/speech.VoiceStartEvent",
   description: "What a Voice's Start event carries.",
   docs: "",
-  fields: { duration: t.num, source: t.optional(t.handle(classRef("Voice"))) },
+  typeParams: [{ name: "T", bound: "Voice" }],
+  fields: { duration: t.num, source: t.typeParam("T", t.optional(t.handle(classRef("Voice")))) },
   fieldDocs: {
     duration: "Fires when the words start, with how long they last in seconds.",
     source: "The object the event happened to: the one whose handler or block it is.",

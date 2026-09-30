@@ -9,7 +9,8 @@ export const IconGridOpenEvent = defineValue("IconGridOpenEvent", {
   wire: "gui/lists.IconGridOpenEvent",
   description: "What a IconGrid's Open event carries.",
   docs: "",
-  fields: { id: t.string, source: t.optional(t.handle(classRef("IconGrid"))) },
+  typeParams: [{ name: "T", bound: "IconGrid" }],
+  fields: { id: t.string, source: t.typeParam("T", t.optional(t.handle(classRef("IconGrid")))) },
   fieldDocs: {
     id: "A tile was opened: double-clicked, or tapped on a touch screen.",
     source: "The object the event happened to: the one whose handler or block it is.",

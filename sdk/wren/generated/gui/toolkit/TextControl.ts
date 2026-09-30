@@ -81,7 +81,7 @@ export const TextControl = defineClass("TextControl", {
     ),
     isReadOnly: method({}, t.bool, "Whether the text is read-only."),
     inputMode: method(
-      { value: t.string },
+      { value: t.literals(t.string, ["numeric"]) },
       t.void,
       'Sets the on-screen keyboard to use ("numeric").',
       { fluent: true },

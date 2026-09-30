@@ -9,7 +9,11 @@ export const FileListChangeEvent = defineValue("FileListChangeEvent", {
   wire: "gui/lists.FileListChangeEvent",
   description: "What a FileList's Change event carries.",
   docs: "",
-  fields: { value: t.optional(t.string), source: t.optional(t.handle(classRef("FileList"))) },
+  typeParams: [{ name: "T", bound: "FileList" }],
+  fields: {
+    value: t.optional(t.string),
+    source: t.typeParam("T", t.optional(t.handle(classRef("FileList")))),
+  },
   fieldDocs: {
     value: "The user picked a file: its name (null when the pick cleared it).",
     source: "The object the event happened to: the one whose handler or block it is.",

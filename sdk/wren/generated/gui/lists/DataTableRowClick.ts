@@ -9,11 +9,12 @@ export const DataTableRowClick = defineValue("DataTableRowClick", {
   wire: "gui/lists.DataTableRowClick",
   description: "A row was clicked (or reached by the keys): which, and with what modifiers.",
   docs: "",
+  typeParams: [{ name: "T", bound: "DataTable" }],
   fields: {
     id: t.string,
     shift: t.bool,
     ctrlOrMeta: t.bool,
-    source: t.optional(t.handle(classRef("DataTable"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("DataTable")))),
   },
   fieldDocs: {
     id: "The row's id.",

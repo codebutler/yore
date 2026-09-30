@@ -9,6 +9,7 @@ export const FieldGroupSubmitEvent = defineValue("FieldGroupSubmitEvent", {
   wire: "gui/toolkit.FieldGroupSubmitEvent",
   description: "What a FieldGroup's Submit event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("FieldGroup"))) },
+  typeParams: [{ name: "T", bound: "FieldGroup" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("FieldGroup")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

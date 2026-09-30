@@ -14,21 +14,21 @@ export const Heading = defineClass("Heading", {
   extends: Widget,
   constructors: {
     new: ctor(
-      { level: t.optional(t.int), text: t.optional(t.string) },
+      { level: t.optional(t.literals(t.int, [1, 2, 3, 4, 5, 6])), text: t.optional(t.string) },
       "Makes a heading of a level (1 to 6), with its text.",
       { host: true },
     ),
   },
   props: {
     level: prop(
-      t.int,
+      t.literals(t.int, [1, 2, 3, 4, 5, 6]),
       "Sets the heading's level, 1 (largest) to 6, and with it the type scale's size and weight — unless `size` or `weight` has been set to something else.",
       { wren: { get: "return this.getLevel()", set: "this.level(value)" } },
     ),
   },
   methods: {
     level: method(
-      { value: t.int },
+      { value: t.literals(t.int, [1, 2, 3, 4, 5, 6]) },
       t.void,
       "Sets the heading's level, 1 (largest) to 6, and with it the type scale's size and weight — unless `size` or `weight` has been set to something else.",
       { fluent: true },

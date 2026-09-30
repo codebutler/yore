@@ -9,10 +9,11 @@ export const TreeSelectEvent = defineValue("TreeSelectEvent", {
   wire: "gui/lists.TreeSelectEvent",
   description: "What a Tree's Select event carries.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Tree" }],
   fields: {
     id: t.string,
     kind: t.enum(["branch", "leaf"]),
-    source: t.optional(t.handle(classRef("Tree"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Tree")))),
   },
   fieldDocs: {
     id: "A row was selected (single-select): its id, and whether it is a branch.",

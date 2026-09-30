@@ -9,6 +9,7 @@ export const WindowCloseRequestEvent = defineValue("WindowCloseRequestEvent", {
   wire: "gui/toolkit.WindowCloseRequestEvent",
   description: "What a Window's CloseRequest event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("Window"))) },
+  typeParams: [{ name: "T", bound: "Window" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("Window")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

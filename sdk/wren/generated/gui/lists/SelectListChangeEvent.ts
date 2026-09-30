@@ -9,7 +9,11 @@ export const SelectListChangeEvent = defineValue("SelectListChangeEvent", {
   wire: "gui/lists.SelectListChangeEvent",
   description: "What a SelectList's Change event carries.",
   docs: "",
-  fields: { id: t.oneOf(t.string, t.num), source: t.optional(t.handle(classRef("SelectList"))) },
+  typeParams: [{ name: "T", bound: "SelectList" }],
+  fields: {
+    id: t.oneOf(t.string, t.num),
+    source: t.typeParam("T", t.optional(t.handle(classRef("SelectList")))),
+  },
   fieldDocs: {
     id: "The user picked a row (a click, or a navigation key): its id.",
     source: "The object the event happened to: the one whose handler or block it is.",

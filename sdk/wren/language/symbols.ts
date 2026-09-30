@@ -447,6 +447,23 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       }
       case "class":
         return r.cls ? classSymbol(r.cls) : null;
+      case "type": {
+        // A record is one name program-wide; a type parameter is local to
+        // its declaration. A built-in type name is no symbol.
+        const d = r.definition;
+        if (!r.typeName || r.typeName.kind === "builtin" || d?.kind !== "source") return null;
+        return {
+          key:
+            r.typeName.kind === "record"
+              ? `record:${r.name}`
+              : `typeparam:${d.unit}:${d.line}:${d.col}`,
+          name: r.name,
+          kind: "type",
+          ...(r.typeName.owner ? { owner: r.typeName.owner } : {}),
+          definition: d,
+          fixed: null,
+        };
+      }
       case "member": {
         const { owner, member } = r;
         if (!owner || !member) return null;
@@ -587,7 +604,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
         if (sym) {
           note(sym);
           const declaration =
-            sym.kind === "field" &&
+            (sym.kind === "field" || sym.kind === "type") &&
             sym.definition?.kind === "source" &&
             offsetOf(scopes, sym.definition.line, sym.definition.col) === t.start;
           occurrences.push({
@@ -785,6 +802,10 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     switch (symbol.kind) {
       case "class":
         return /^[A-Z]/.test(name) ? null : "A class name starts with a capital letter.";
+      case "type":
+        return /^[A-Z]/.test(name)
+          ? null
+          : "A record's or type parameter's name starts with a capital letter.";
       case "field": {
         const statics = symbol.name.startsWith("__");
         if (statics && !/^__[A-Za-z0-9]/.test(name)) return "A static field's name starts with __.";
@@ -819,6 +840,17 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
   ): string | null {
     const { symbol, all } = t;
     switch (symbol.kind) {
+      case "type": {
+        // A record's or type parameter's new name must not be a class's or a
+        // record's already: a type would then name two things.
+        if (host.classNamed(name)) return `${name} is already a class.`;
+        for (const unit of host.units()) {
+          if (unit.scratch) continue;
+          if (host.analyze(unit.source).outline.records.some((r) => r.name === name))
+            return `There is already a record named ${name}.`;
+        }
+        return null;
+      }
       case "class": {
         const existing = host.classNamed(name);
         if (existing)

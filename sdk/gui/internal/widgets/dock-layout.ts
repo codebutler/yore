@@ -33,6 +33,8 @@ import {
   nearestSide,
   nodeAt,
   parse,
+  dockCenter,
+  dockLayout,
   pathOfPanel,
   pinPanel,
   reconcile,
@@ -53,18 +55,11 @@ import {
   type DockTree,
   type DropTarget,
 } from "../dock-layout-model.ts";
+import { dockFloatHost, type DockFloatHost } from "../dock-float-host.ts";
 import type { Dispose } from "../../widget-kernel.ts";
 import { openContextMenu, type MenuItem } from "../menu-engine.ts";
 import { Z_BANDS } from "../floating-layer.ts";
-import {
-  computed,
-  effect,
-  root,
-  signal,
-  untrack,
-  type ReadSignal,
-  type Signal,
-} from "../../../std/signal.ts";
+import { computed, effect, root, signal, untrack, type Signal } from "../../../std/signal.ts";
 import { createSplitDivider, type SplitDivider } from "../split-divider.ts";
 import { Box } from "./box.ts";
 import { DockPanelFrame, type DockPanelGrip, dockPanelMenuButton } from "./dock-panel-frame.ts";
@@ -82,19 +77,27 @@ import {
   windowColor,
 } from "./widget.ts";
 
+/** One panel a DockLayout can show (`DockLayout.panel`). */
 export interface DockPanelSpec {
+  /** The panel's id, as the arrangement names it. */
   readonly id: string;
+  /** The title on its header or tab. */
   readonly title: string;
+  /** Bare icon name (no `px-` prefix) beside the title. */
   readonly icon?: string;
-  /** Built once, on the panel's first showing, then re-parented — never
-   *  rebuilt — when the panel moves. */
-  readonly content: () => Widget;
-  /** Default true. */
+  /** What the panel shows. It is re-parented — never rebuilt — when the
+   *  panel moves. Leave it out to build it only when the panel first shows:
+   *  the layout asks with `onPanelNeeded`, answered by `panelContent`. */
+  readonly content?: Widget;
+  /** Whether the panel has a close button. Default true. */
   readonly closable?: boolean;
+  /** The narrowest the panel's slot gets, in pixels. */
   readonly minWidth?: number;
+  /** The shortest the panel's slot gets, in pixels. */
   readonly minHeight?: number;
-  /** Trailing header buttons; built once alongside the content. */
-  readonly headerTools?: () => Widget[];
+  /** Trailing header buttons, shown while the panel is in front. The layout
+   *  owns them. */
+  readonly headerTools?: readonly Widget[];
   /** The panel's own menu: all its header's ⋯ menu holds (a panel without
    *  one gets no ⋯), and the head of its right-click menu, above the
    *  standard Float / Auto Hide / Close. Live: bind its items' state, or fill
@@ -102,11 +105,14 @@ export interface DockPanelSpec {
   readonly menu?: Menu;
 }
 
+/** What a DockLayout starts from. */
 export interface DockLayoutOptions {
   /** Persist the arrangement under `yore-dock.<persistKey>` (the default
    *  mode) and `yore-dock.<persistKey>#<mode>` (each named mode). */
   readonly persistKey?: string;
-  readonly defaultLayout: DockLayoutValue;
+  /** The arrangement it starts with and `reset` returns to. Default: the
+   *  center alone. */
+  readonly defaultLayout?: DockLayoutValue;
   /** Named modes beyond the default one ("run" beside an IDE's design
    *  layout), each with its own default arrangement. A mode keeps its own
    *  arrangement, visibility, and slide-out sizes; `setMode` swaps between
@@ -117,43 +123,15 @@ export interface DockLayoutOptions {
 /** The mode a DockLayout starts in; `defaultLayout` is its default. */
 export const DOCK_DEFAULT_MODE = "default";
 
-/** What a DockLayout asks of its shell to float a panel. */
-export interface DockFloatRequest {
-  /** The window the DockLayout lives in. The tool window stays above it,
-   *  hides while it is minimized or hidden, and closes with it. */
-  readonly owner: Window;
-  readonly panel: string;
-  readonly title: string;
-  readonly icon?: string;
-  /** The tool window's frame, in desktop pixels. */
-  readonly rect: DockFloatRect;
-  /** The tool window's close button was pressed: the DockLayout docks the
-   *  panel back where it floated from, then closes the window. */
-  readonly onClose: () => void;
-  /** False for a float reopened from a saved layout: its first show must
-   *  leave focus with the owner. A float the user just asked for omits this. */
-  readonly focus?: boolean;
-  /** The owner window is closing. Drop the float without docking it, so the
-   *  persisted arrangement stays floating. */
-  readonly onOwnerClose?: () => void;
-}
-
-/** Mounts and closes floating tool windows. `sdk/gui` cannot mount a window,
- *  so the program shell supplies one — `floatDockPanel` in sdk/system/windows/toolkit-app.ts. */
-export interface DockFloatHost {
-  /** Mount an empty tool window; the DockLayout fills it. */
-  open(request: DockFloatRequest): Promise<Window>;
-  /** Close a tool window the DockLayout no longer needs. Its content has
-   *  already moved out. */
-  close(window: Window): void;
-}
-
 interface PanelEntry {
   readonly spec: DockPanelSpec;
   /** The permanent host the content lives in; this is what moves. */
   readonly host: Box;
-  tools: Widget[] | null;
+  tools: readonly Widget[] | null;
   built: boolean;
+  /** A panel without `content`: `onPanelNeeded` has been asked (or is about
+   *  to be), and `panelContent` has not answered yet. */
+  asked: boolean;
 }
 
 interface SplitShell {
@@ -343,9 +321,39 @@ export function dockPanelMenuRows(dock: DockLayout, panel: string): MenuItem[] {
   return panelRowsOf(dock, panel);
 }
 
-/** Visual Studio–style dockable panels around one fixed center.
+/**
+ * Dockable panels around one fixed work area, as in an IDE: the user drags a
+ * panel by its header to dock it beside another, tab it, pin it to an edge
+ * or float it; closed panels come back from the View menu (`viewMenu`).
  *
- *  The arrangement is a `DockLayoutValue` (`../dock-layout-model.ts`); this
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Box, Label
+ * import "gui/tools" for DockLayout, Tools
+ * var start = Tools.dockLayout(Tools.dockSplit("x", [Tools.dockTabs(["notes"]), Tools.dockCenter()], [160, 1]))
+ * var dock = DockLayout.new({"defaultLayout": start})
+ * dock.panel({"id": "notes", "title": "Notes", "content": Label.new("Hello")})
+ * dock.center(Box.new())
+ * System.print(dock.isPanelVisible("notes")) //> true
+ * dock.close("notes")
+ * System.print(dock.value().hidden) //> [notes]
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { Box, DockLayout, Label, dockCenter, dockLayout, dockSplit, dockTabs } from "../../sdk/gui/toolkit.ts";
+ * const dock = new DockLayout({
+ *   persistKey: "notes.dock",
+ *   defaultLayout: dockLayout(dockSplit("x", [dockTabs(["notes"]), dockCenter()], [160, 1])),
+ * })
+ *   .panel({ id: "notes", title: "Notes", content: new Label("Hello") })
+ *   .center(new Box());
+ * ```
+ *
+ * @wren-control icon=app size=480x320 min=160x120 event=LayoutChange
+ * @wren-category Layout
+ */
+/*  The arrangement is a `DockLayoutValue` (`../dock-layout-model.ts`); this
  *  widget renders it and turns gestures into model operations. Panels are
  *  declared with `.panel()`, the center with `.center()`. A panel's content is
  *  built once and re-parented when it moves, so an editor or a canvas keeps
@@ -355,11 +363,11 @@ export function dockPanelMenuRows(dock: DockLayout, panel: string): MenuItem[] {
  *  Auto-hide: a header's pushpin sends its panel to the strip on the nearest
  *  edge. Hovering or pressing the strip tab slides the panel out over the
  *  layout; an outside press or Escape slides it back; its pushpin docks it
- *  where it was. Named modes (`options.modes` + `setMode`) keep one
+ *  where it was. Named modes (`options.modes` + `mode`) keep one
  *  arrangement each.
  *
- *  Floating: once the shell supplies a `floatHost` (sdk/system/windows/toolkit-app.ts's
- *  `floatDockPanel`), a panel dragged out past the layout's edge — or floated
+ *  Floating: with `floating()` (the desktop's float host is
+ *  sdk/system/windows/toolkit-app.ts's `floatDockPanel`), a panel dragged out past the layout's edge — or floated
  *  from its header menu — moves into its own tool window, the same live
  *  content re-parented in. Dragging that window's titlebar back over the
  *  layout brings up the compass; dropping on a guide docks it there. Its close
@@ -401,14 +409,16 @@ export class DockLayout extends Box {
    *  a kept tab strip stopped following its active tab. Disposed with the
    *  layout; each widget still disposes its own bindings when it goes. */
   #renderScopes: Dispose[] = [];
-  #floatHost: DockFloatHost | null = null;
+  #floating = false;
+  #onPanelNeeded: ((id: string) => void) | null = null;
   readonly #floats = new Map<string, FloatShell>();
   #floatDrag: FloatDragState | null = null;
 
-  constructor(options: DockLayoutOptions) {
+  /** An empty layout: give it `panel`s and a `center`. */
+  constructor(options: DockLayoutOptions = {}) {
     super();
     this.#options = options;
-    this.#addMode(DOCK_DEFAULT_MODE, options.defaultLayout, "");
+    this.#addMode(DOCK_DEFAULT_MODE, options.defaultLayout ?? dockLayout(dockCenter()), "");
     for (const [name, layout] of Object.entries(options.modes ?? {})) {
       if (name === DOCK_DEFAULT_MODE) throw new Error(`dock mode "${name}" is reserved`);
       this.#addMode(name, layout, `#${name}`);
@@ -475,6 +485,8 @@ export class DockLayout extends Box {
 
   // ── Declaration ───────────────────────────────────────────────────────────
 
+  /** Declares a panel. The arrangement places it; one it does not name
+   *  starts closed (View menu, `show`). */
   panel(spec: DockPanelSpec): this {
     if (this.#panels.has(spec.id)) throw new Error(`duplicate dock panel "${spec.id}"`);
     this.#panels.set(spec.id, {
@@ -492,29 +504,68 @@ export class DockLayout extends Box {
         .thinScrollbarScope(),
       tools: null,
       built: false,
+      asked: false,
     });
     this.#reconcile();
     return this;
   }
 
+  /** The work area in the middle, which never docks or closes. */
   center(widget: Widget): this {
     this.#centerSlot.clearChildren();
     this.#centerSlot.child(widget);
     return this;
   }
 
+  /**
+   * The arrangement changed: a panel moved, opened, closed, floated, was
+   * pinned or resized.
+   *
+   * @wren-design
+   */
   onLayoutChange(handler: (value: DockLayoutValue) => void): this {
     this.#onLayoutChange = handler;
     return this;
   }
 
-  /** Let panels float in tool windows the shell mounts. Without a host there
-   *  is no Float affordance, and a drag released outside the layout is
-   *  cancelled as before. */
-  floatHost(host: DockFloatHost | null): this {
-    this.#floatHost = host;
+  /** A panel without `content` is showing for the first time: build it and
+   *  hand it over with `panelContent(id, widget)`. */
+  onPanelNeeded(handler: (id: string) => void): this {
+    this.#onPanelNeeded = handler;
+    // Panels already showing ask now.
+    for (const [id, entry] of this.#panels)
+      if (entry.built && !entry.spec.content) this.#askContent(id, entry, true);
+    return this;
+  }
+
+  /** The content of panel `id` (the answer to `onPanelNeeded`), replacing
+   *  what it showed. */
+  panelContent(id: string, widget: Widget): this {
+    const entry = this.#panels.get(id);
+    if (!entry) throw new Error(`no dock panel "${id}"`);
+    for (const old of entry.host.childNodes) old.dispose();
+    entry.host.replaceChildren([widget]);
+    return this;
+  }
+
+  /** Lets panels float in tool windows of their own (Float, or a drag out
+   *  past the layout's edge). Off: there is no Float affordance, and a drag
+   *  released outside the layout is cancelled. Needs a desktop to mount the
+   *  windows on. */
+  floating(on = true): this {
+    this.#floating = on;
     if (this.lifecycle === "mounted") this.#syncFloats(this.value());
     return this;
+  }
+
+  /** Whether panels may float (`floating`). */
+  isFloatingEnabled(): boolean {
+    return this.#floating;
+  }
+
+  /** The desktop's float host, while floating is on. */
+  get #floatHost(): DockFloatHost | null {
+    return this.#floating ? dockFloatHost() : null;
   }
 
   // ── Commands ──────────────────────────────────────────────────────────────
@@ -533,14 +584,17 @@ export class DockLayout extends Box {
     return this.#apply((value) => showPanel(value, id, this.#mode_().defaultLayout));
   }
 
+  /** Closes a panel; `show` (or the View menu) reopens it where it was. */
   close(id: string): this {
     return this.#apply((value) => closePanel(value, id));
   }
 
+  /** Closes an open panel, shows a closed one. */
   toggle(id: string): this {
     return isPanelOpen(this.value(), id) ? this.close(id) : this.show(id);
   }
 
+  /** Brings a panel to the front of its tab group. */
   activatePanel(id: string): this {
     return this.#apply((value) => activatePanel(value, id));
   }
@@ -557,7 +611,7 @@ export class DockLayout extends Box {
   }
 
   /** Float a panel in its own tool window at `rect` (desktop pixels) — by
-   *  default just off where it is docked. Needs a `floatHost`. */
+   *  default just off where it is docked. Needs `floating`. */
   float(id: string, rect?: DockFloatRect): this {
     if (!this.#floatHost || !this.#panels.has(id)) return this;
     const target = rect ?? this.#defaultFloatRect(id);
@@ -575,8 +629,8 @@ export class DockLayout extends Box {
   }
 
   /** Whether a panel is floating in a tool window. */
-  isFloating(id: string): ReadSignal<boolean> {
-    return computed(() => floatingOf(this.#signal().get(), id) !== null);
+  isFloating(id: string): boolean {
+    return floatingOf(this.#signal().get(), id) !== null;
   }
 
   /** Restore the current mode's default arrangement. */
@@ -594,7 +648,7 @@ export class DockLayout extends Box {
   /** Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps
    *  its own arrangement; switching moves the live panel content into the
    *  other arrangement — content is never rebuilt. */
-  setMode(name: string): this {
+  mode(name: string): this {
     if (!this.#modes.has(name)) throw new Error(`unknown dock mode "${name}"`);
     if (name === untrack(() => this.#mode.get())) return this;
     this.#closeFlyout({ animate: false });
@@ -603,18 +657,19 @@ export class DockLayout extends Box {
     return this;
   }
 
-  mode(): ReadSignal<string> {
-    return this.#mode;
+  /** The current mode's name. */
+  getMode(): string {
+    return this.#mode.get();
   }
 
-  /** Docked or auto-hidden — true until the panel is closed. */
-  isPanelVisible(id: string): ReadSignal<boolean> {
-    return computed(() => isPanelOpen(this.#signal().get(), id));
+  /** Docked, floating or auto-hidden — true until the panel is closed. */
+  isPanelVisible(id: string): boolean {
+    return isPanelOpen(this.#signal().get(), id);
   }
 
   /** The auto-hidden panel currently slid out, or null. */
-  slidOut(): ReadSignal<string | null> {
-    return this.#openPanel;
+  slidOut(): string | null {
+    return this.#openPanel.get();
   }
 
   /** Ready-made "View" items, made fresh: one checkable item per registered
@@ -883,13 +938,31 @@ export class DockLayout extends Box {
       // render pass), its computeds and effects would be disposed the next
       // time that pass re-ran — a float or re-dock — leaving a mounted panel
       // that no longer reacts.
-      root((dispose) => {
-        this.own(dispose);
-        entry.host.child(entry.spec.content());
-        entry.tools = entry.spec.headerTools?.() ?? [];
-      });
+      entry.tools = entry.spec.headerTools ?? [];
+      if (entry.spec.content) entry.host.child(entry.spec.content);
+      else this.#askContent(id, entry);
     }
     return entry;
+  }
+
+  /** Ask for a lazy panel's content: at once when it first shows, or —
+   *  for a panel that showed before `onPanelNeeded` was given (the layout
+   *  still being declared, the caller's variable not yet assigned) — after
+   *  the current turn. */
+  #askContent(id: string, entry: PanelEntry, later = false): void {
+    if (entry.asked || !this.#onPanelNeeded) return;
+    entry.asked = true;
+    const ask = () => {
+      if (this.lifecycle === "disposed" || entry.host.childNodes.length) return;
+      // Its own reactive scope, as the layout's content lives as long as
+      // the layout (see #entry).
+      root((dispose) => {
+        this.own(dispose);
+        this.#onPanelNeeded?.(id);
+      });
+    };
+    if (later) queueMicrotask(ask);
+    else ask();
   }
 
   #buildFrame(node: DockTabs): DockPanelFrame {

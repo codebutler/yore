@@ -19,6 +19,7 @@ import { ColumnDesign } from "./Column.ts";
 import { ComboBoxDesign } from "./ComboBox.ts";
 import { ConsoleDesign } from "./Console.ts";
 import { DataTableDesign } from "./DataTable.ts";
+import { DockLayoutDesign } from "./DockLayout.ts";
 import { DotDesign } from "./Dot.ts";
 import { EmptyStateDesign } from "./EmptyState.ts";
 import { FieldGroupDesign } from "./FieldGroup.ts";
@@ -114,6 +115,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ComboBoxDesign,
   ConsoleDesign,
   DataTableDesign,
+  DockLayoutDesign,
   DotDesign,
   EmptyStateDesign,
   FieldGroupDesign,

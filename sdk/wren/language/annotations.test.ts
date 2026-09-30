@@ -600,3 +600,174 @@ var shelf as Shelf = Shelf.new()
     );
   });
 });
+
+// T5d: a name in a type position is a class, a record, a type parameter or
+// a built-in type name — hovered, followed, found, renamed and checked.
+describe("names in types (T5d)", () => {
+  const SOURCE_T = `record Contact { name as String, phone as String or Null }
+class Stack(of T) {
+  construct new() {}
+  push(item as T) {}
+  pop() as T or Null { null }
+}
+class Book {
+  static find(name as String) as Contact or Null { null }
+  count as Int { 0 }
+  any as Any { null }
+}
+`;
+  const lines = SOURCE_T.split("\n");
+  const at = (line: number, word: string, nth = 0) => {
+    let col = -1;
+    for (let i = 0; i <= nth; i++) col = lines[line - 1]!.indexOf(word, col + 1);
+    return { line, col: col + 1 };
+  };
+  const svc = () =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source: SOURCE_T }] },
+    });
+
+  test("a record: hover, definition, references and rename", () => {
+    const s = svc();
+    expect(s.hover("u", "Contact", at(8, "Contact"))?.text).toBe(
+      "record Contact { name as String, phone as String or Null }",
+    );
+    expect(s.definition("u", "Contact", at(8, "Contact"))).toEqual({
+      kind: "source",
+      unit: "u",
+      line: 1,
+      col: 8,
+    });
+    const refs = s.references("u", at(8, "Contact"))!;
+    expect(refs.symbol.key).toBe("record:Contact");
+    expect(refs.references.map((r) => `${r.line}:${r.col}`)).toEqual(["1:8", "8:34"]);
+    const plan = s.rename("u", at(1, "Contact"), "Person");
+    expect(plan.ok).toBe(true);
+    if (plan.ok)
+      expect(plan.units.flatMap((u) => u.edits.map((e) => `${e.line}:${e.col}`))).toEqual([
+        "1:8",
+        "8:34",
+      ]);
+  });
+
+  test("a type parameter: hover, definition and its uses in its class", () => {
+    const s = svc();
+    expect(s.hover("u", "T", at(4, "T"))?.text).toBe("(type parameter) T");
+    expect(s.definition("u", "T", at(5, "T"))).toEqual({
+      kind: "source",
+      unit: "u",
+      line: 2,
+      col: 16,
+    });
+    const refs = s.references("u", at(2, "T"))!;
+    expect(refs.references.map((r) => `${r.line}:${r.col}`)).toEqual(["2:16", "4:16", "5:12"]);
+    expect(s.rename("u", at(2, "T"), "item")).toMatchObject({ ok: false });
+  });
+
+  test("the notation's own names hover with their meaning", () => {
+    const s = svc();
+    expect(s.hover("u", "Int", at(9, "Int"))?.text).toBe("(type) Int");
+    expect(s.hover("u", "Any", at(10, "Any"))?.detail).toMatch(/Any value/);
+  });
+
+  test("an unknown type name is reported, with did-you-mean and its fix", () => {
+    const source = "class F {\n  f(c as Contct) {}\n}\nrecord Contact { name as String }\n";
+    const s = createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+    const found = s.diagnostics("u").filter((d) => d.code === "unknown-type");
+    expect(found.map((d) => d.message)).toEqual([
+      "No class, record or type parameter is named Contct. Did you mean Contact?",
+    ]);
+    const fixes = s.codeActions("u", { from: { line: 2, col: 10 }, to: { line: 2, col: 10 } });
+    expect(fixes.map((a) => a.title)).toContain("Change to Contact");
+  });
+
+  test("an import used only in an annotation is a use of the class", () => {
+    const source = 'import "gui/toolkit" for Button\nclass F {\n  f(b as Button) {}\n}\n';
+    const s = createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+    expect(s.diagnostics("u").map((d) => d.code)).toEqual([]);
+  });
+
+  test("records, type parameters and built-in names colour as types", () => {
+    const tokens = svc().semanticTokens("u");
+    const typed = tokens
+      .filter((t) => t.type === "type")
+      .map((t) => SOURCE_T.slice(t.start, t.end));
+    expect(typed).toEqual(["Contact", "T", "T", "T", "Contact", "Int", "Any"]);
+  });
+});
+
+// T5d part 2: writing types — completion of type names, Add annotation, and
+// a type hint written into the text.
+describe("writing types (T5d)", () => {
+  const svcOf = (source: string) =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+  const caret = (source: string) => {
+    const before = source.slice(0, source.indexOf("|")).split("\n");
+    return {
+      source: source.replace("|", ""),
+      at: { line: before.length, col: before.at(-1)!.length + 1 },
+    };
+  };
+  const typeLabels = (text: string) => {
+    const { source, at } = caret(text);
+    return (
+      svcOf(source)
+        .argumentCompletions("u", at)
+        ?.options.map((o) => o.label) ?? null
+    );
+  };
+
+  test("after `as`, `(of` and a type's `or`: type names, the nearest first", () => {
+    const text = `record Contact { name as String }
+class Stack(of T) {
+  push(item as |) {}
+}
+`;
+    const names = typeLabels(text)!;
+    expect(names[0]).toBe("T");
+    expect(names).toEqual(expect.arrayContaining(["Contact", "Any", "Int", "Stack", "List"]));
+    expect(typeLabels("class F {\n  f(a as List(of |)) {}\n}\n")).toContain("String");
+    expect(typeLabels("class F {\n  f(a as Num or N|) {}\n}\n")).toContain("Null");
+  });
+
+  test("never after an import's as, nor an `or` outside a type", () => {
+    expect(typeLabels('import "std/json" for JSON as |')).toBeNull();
+    expect(typeLabels("var a = true\nvar b = a or |")).toBeNull();
+  });
+
+  test("Add annotation writes a var's certain type", () => {
+    const source = "class Item {\n  construct new() {}\n}\nvar item = Item.new()\n";
+    const actions = svcOf(source).codeActions("u", {
+      from: { line: 4, col: 6 },
+      to: { line: 4, col: 6 },
+    });
+    const add = actions.find((a) => a.title.startsWith("Add annotation"));
+    expect(add?.title).toBe("Add annotation: as Item");
+    expect(add?.edit?.units[0]?.after).toContain("var item as Item = Item.new()");
+    // A name with nothing certain to write offers nothing.
+    const plain = svcOf("var x = null\nx = 3\n").codeActions("u", {
+      from: { line: 1, col: 6 },
+      to: { line: 1, col: 6 },
+    });
+    expect(plain.some((a) => a.title.startsWith("Add annotation"))).toBe(false);
+  });
+
+  test("a type hint carries the annotation to write", () => {
+    const source =
+      "class Item {\n  construct new() {}\n  static make() as Item or Null { null }\n}\nvar item = Item.make()\n";
+    const hint = svcOf(source)
+      .inlayHints("u", { parameters: false, types: true })
+      .find((h) => h.kind === "type");
+    expect(hint).toMatchObject({ label: ": Item", insert: " as Item or Null" });
+  });
+});

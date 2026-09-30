@@ -536,7 +536,7 @@ test("Panels▾ lists every panel, checked while it is open", () => {
   expect(properties().getIndicator()).toBe("check");
   expect(properties().isChecked()).toBe(true);
   properties().click();
-  expect(s.view.dock.isPanelVisible("properties").get()).toBe(false);
+  expect(s.view.dock.isPanelVisible("properties")).toBe(false);
   expect(properties().isChecked()).toBe(false);
   s.view.dispose();
 });

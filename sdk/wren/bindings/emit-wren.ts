@@ -132,6 +132,12 @@ class Refs_ {
   // whose collection releases it (LocalRef_).
   static local(name, id) { id == null ? null : cls(name).local_(id) }
   static list(l, fn) { l == null ? null : l.map(fn).toList }
+  static map(m, fn) {
+    if (!(m is Map)) return m
+    var out = {}
+    for (k in m.keys) out[k] = m[k] == null ? null : fn.call(m[k])
+    return out
+  }
   // Bytes inside a value or a block's args cross as text, one character per
   // byte: back to a String of those bytes, and out again.
   static bytes(s) {
@@ -226,7 +232,8 @@ function coded(type: WrenType): boolean {
   if (type.type === "bytes") return true;
   if (type.type === "list") return coded(type.of!);
   if (type.type === "oneOf") return (type.anyOf ?? []).some(coded);
-  if (type.type === "record") return Object.values(type.fields ?? {}).some(coded);
+  if (type.type === "record")
+    return Object.values(type.fields ?? {}).some(coded) || (!!type.of && coded(type.of));
   return false;
 }
 
@@ -244,6 +251,8 @@ function encode(expr: string, type: WrenType): string {
     case "list":
       return coded(type.of!) ? `Refs_.list(${expr}) {|e| ${encode("e", type.of!)} }` : expr;
     case "record": {
+      // A Map of values (by any key): each entry converted.
+      if (type.of && coded(type.of)) return `Refs_.map(${expr}) {|e| ${encode("e", type.of)} }`;
       // A Map literal whose fields hold handles or values (a dialog's body
       // widget): each such field converted, the rest as they are.
       const conv = Object.entries(type.fields ?? {})
@@ -275,6 +284,7 @@ function decode(expr: string, type: WrenType): string {
     case "list":
       return coded(type.of!) ? `Refs_.list(${expr}) {|e| ${decode("e", type.of!)} }` : expr;
     case "record": {
+      if (type.of && coded(type.of)) return `Refs_.map(${expr}) {|e| ${decode("e", type.of)} }`;
       const conv = Object.entries(type.fields ?? {})
         .filter(([, f]) => coded(f))
         .map(([k, f]) => `${wrenString(k)}: Fn.new {|e| ${decode("e", f)} }`);

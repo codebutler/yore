@@ -204,8 +204,8 @@ A code editor: syntax colouring, bracket closing, find and replace, folding, boo
 - `foldRanges(_)` → `gui/content.CodeEditor.foldRanges` — `foldRanges(ranges: List<{from: num, to: num}>?)`. The regions a fold gutter offers to fold (1-based lines; the `from` line stays visible), or null for no fold gutter at all. Data only: the app decides what a region is (Wrench: its classes and members). Folds already made follow the text; a region that no longer exists unfolds.
 - `signatureHelp(_)` → `gui/content.CodeEditor.signatureHelp` — `signatureHelp(help: {line: num, col: num, signatures: List<{label: string, parameters: List<{start: num, end: num}>, documentation: string?}>, active: num, activeParameter: num})`. Signature help: every way to call what the caret is inside, the one the arguments match, and the parameter being typed — drawn in a popup over the call that, like completion's list, stays inside the editor. Data only: the app decides when it shows (a typed `(` or `,`) and what it says; null hides it.
 - `highlights(_)` → `gui/content.CodeEditor.highlights` — `highlights(highlights: List<{line: num, col: num, endCol: num, kind: "declaration" | "write" | "read"}>)`. Mark every occurrence of the symbol under the caret (document highlight): a declaration differently from a use. The marks follow the text as it is edited until the next list replaces them; an empty list (the default) draws nothing.
-- `semanticTokens(_)` → `gui/content.CodeEditor.semanticTokens` — `semanticTokens(tokens: List<{line: num, col: num, endCol: num, type: "class" | "method" | "property" | "field" | "parameter" | "variable" | "object" | "module", modifiers: List<"declaration" | "static" | "library" | "binding" | "imported" | "deprecated">}>)`. Classify names (semantic colouring): each token draws over the syntax colouring by what it is — a class, a field, a parameter — and how (static, the library's, deprecated). The marks follow edits until the next list replaces them; an empty list (the default) draws nothing.
-- `inlayHints(_)` → `gui/content.CodeEditor.inlayHints` — `inlayHints(hints: List<{line: num, col: num, kind: "parameter" | "type", label: string}>)`. Draw inlay hints — a parameter's name before an argument, a variable's class after its name — that are never part of the text. They follow edits until the next list replaces them; an empty list (the default) draws nothing.
+- `semanticTokens(_)` → `gui/content.CodeEditor.semanticTokens` — `semanticTokens(tokens: List<{line: num, col: num, endCol: num, type: "class" | "method" | "property" | "field" | "parameter" | "variable" | "object" | "module" | "type", modifiers: List<"declaration" | "static" | "library" | "binding" | "imported" | "deprecated">}>)`. Classify names (semantic colouring): each token draws over the syntax colouring by what it is — a class, a field, a parameter — and how (static, the library's, deprecated). The marks follow edits until the next list replaces them; an empty list (the default) draws nothing.
+- `inlayHints(_)` → `gui/content.CodeEditor.inlayHints` — `inlayHints(hints: List<{line: num, col: num, kind: "parameter" | "type", label: string, insert: string?}>)`. Draw inlay hints — a parameter's name before an argument, a variable's class after its name — that are never part of the text. They follow edits until the next list replaces them; an empty list (the default) draws nothing.
 - `codeActions()` → `gui/content.CodeEditor.codeActions` — `codeActions()`. Lightbulbs on these 1-based lines (code actions are offered there), or null for no lightbulb gutter at all (the default). An empty list keeps the gutter, so the text does not shift as lightbulbs come and go. A click reports `onCodeActionClick`; the app decides what shows.
 - `codeActions(_)` → `gui/content.CodeEditor.codeActions` — `codeActions(lines: List<num>?)`. Lightbulbs on these 1-based lines (code actions are offered there), or null for no lightbulb gutter at all (the default). An empty list keeps the gutter, so the text does not shift as lightbulbs come and go. A click reports `onCodeActionClick`; the app decides what shows.
 - `foldAll()` → `gui/content.CodeEditor.foldAll` — `foldAll()`. Fold every innermost region `foldRanges` offers (one that holds no other): members fold and the classes around them stay open, so the text reads as its outline.
@@ -3164,10 +3164,21 @@ What a Menu's Click event carries.
 
 ## Tools (service, import "gui/tools")
 
-The widgets an editor or designer is built from: `PropertyGrid`, `ToolPalette`, `Artboard`, `WindowFramePreview`…
+The widgets an editor or designer is built from: `PropertyGrid`, `ToolPalette`, `DockLayout`, `Artboard`, `WindowFramePreview`…
 
+- `static DOCK_DEFAULT_MODE` (Wren) — `DOCK_DEFAULT_MODE = "default"`. The mode a DockLayout starts in; `defaultLayout` is its default.
 - `static windowFrameFlags(_)` → `gui/tools.Tools.windowFrameFlags` — `windowFrameFlags(look: {active: bool?, border: ("sizable" | "fixed" | "dialog" | "tool" | "none")?, utility: bool?, close: bool?, minimize: bool?, maximize: bool?, collapse: bool?, titleMenu: bool?}) → WindowFrameFlags`. The window flags (no titlebar, no resize, …) a look means: mount the real window with them.
 - `static windowFrameInsets(_)` → `gui/tools.Tools.windowFrameInsets` — `windowFrameInsets(look: {active: bool?, border: ("sizable" | "fixed" | "dialog" | "tool" | "none")?, utility: bool?, close: bool?, minimize: bool?, maximize: bool?, collapse: bool?, titleMenu: bool?}) → WindowFrameInsets`. A look's frame metrics: how far the chrome reaches past the client on each side.
+- `static closePanel(_,_)` → `gui/tools.Tools.closePanel` — `closePanel(value: DockLayoutValue, panel: string) → DockLayoutValue`. Close a docked, auto-hidden, or floating panel. An auto-hidden or floating one keeps the anchor it left the tree from, so reopening docks it where it last was docked.
+- `static dockCenter()` → `gui/tools.Tools.dockCenter` — `dockCenter() → DockTree`. The center node: where `DockLayout.center`'s work area sits.
+- `static dockLayout(_)` → `gui/tools.Tools.dockLayout` — `dockLayout(root: DockTree) → DockLayoutValue`. A whole arrangement from its docked tree; `hidden` panels start closed.
+- `static dockLayout(_,_)` → `gui/tools.Tools.dockLayout` — `dockLayout(root: DockTree, hidden: List<string>?) → DockLayoutValue`. A whole arrangement from its docked tree; `hidden` panels start closed.
+- `static dockSplit(_,_,_)` → `gui/tools.Tools.dockSplit` — `dockSplit(axis: "x" | "y", children: List<DockTree>, sizes: List<num>) → DockTree`. `children` side by side (`x`) or stacked (`y`), with one size each: a panel beside the center in pixels, anything else a weight.
+- `static dockTabs(_)` → `gui/tools.Tools.dockTabs` — `dockTabs(panels: List<string>) → DockTree`. A tab group of `panels`, `active` in front (by default the first).
+- `static dockTabs(_,_)` → `gui/tools.Tools.dockTabs` — `dockTabs(panels: List<string>, active: string?) → DockTree`. A tab group of `panels`, `active` in front (by default the first).
+- `static floatPanel(_,_,_)` → `gui/tools.Tools.floatPanel` — `floatPanel(value: DockLayoutValue, panel: string, rect: {x: num, y: num, width: num, height: num}) → DockLayoutValue`. Float `panel` in a tool window at `rect` (screen pixels). A docked panel remembers its slot, as pinning does, so `dockFloating` without a target returns it there; an auto-hidden one keeps the anchor it was pinned from. A floating panel just moves to `rect` and comes to the front.
+- `static pinPanel(_,_)` → `gui/tools.Tools.pinPanel` — `pinPanel(value: DockLayoutValue, panel: string) → DockLayoutValue`. Auto-hide a docked panel into the edge strip on `side` (by default the edge it sits nearest). Its docked position is remembered for `unpinPanel`. An auto-hidden panel moves to `side` when one is given.
+- `static pinPanel(_,_,_)` → `gui/tools.Tools.pinPanel` — `pinPanel(value: DockLayoutValue, panel: string, side: ("left" | "right" | "top" | "bottom")?) → DockLayoutValue`. Auto-hide a docked panel into the edge strip on `side` (by default the edge it sits nearest). Its docked position is remembered for `unpinPanel`. An auto-hidden panel moves to `side` when one is given.
 
 ## PropertyGrid (class is Box, import "gui/tools")
 
@@ -3297,6 +3308,68 @@ Where the chrome sits around the client box, in px. The bottom is 0: the frame's
 - `bottom` — `bottom: num`. Its height below the client.
 - `source` — `source: WindowFramePreview?`. The object the event happened to: the one whose handler or block it is.
 
+## DockLayout (class is Box, import "gui/tools")
+
+Dockable panels around one fixed work area, as in an IDE: the user drags a panel by its header to dock it beside another, tab it, pin it to an edge or float it; closed panels come back from the View menu (`viewMenu`).
+
+- `static new()` (Wren) — `new()`. An empty layout: give it `panel`s and a `center`.
+- `static new(_)` (Wren) — `new(options: {persistKey: string?, defaultLayout: DockLayoutValue?, modes: Map<DockLayoutValue>?}?)`. An empty layout: give it `panel`s and a `center`.
+- `mode` (Wren) — `mode: string`. Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.
+- `mode=(_)` (Wren) — `mode=(value: string)`. Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.
+- `panel(_)` → `gui/tools.DockLayout.panel` — `panel(spec: {id: string, title: string, icon: string?, content: Widget?, closable: bool?, minWidth: num?, minHeight: num?, headerTools: List<Widget>?, menu: Menu?})`. Declares a panel. The arrangement places it; one it does not name starts closed (View menu, `show`).
+- `center(_)` → `gui/tools.DockLayout.center` — `center(widget: Widget)`. The work area in the middle, which never docks or closes.
+- `panelContent(_,_)` → `gui/tools.DockLayout.panelContent` — `panelContent(id: string, widget: Widget)`. The content of panel `id` (the answer to `onPanelNeeded`), replacing what it showed.
+- `floating()` → `gui/tools.DockLayout.floating` — `floating()`. Lets panels float in tool windows of their own (Float, or a drag out past the layout's edge). Off: there is no Float affordance, and a drag released outside the layout is cancelled. Needs a desktop to mount the windows on.
+- `floating(_)` → `gui/tools.DockLayout.floating` — `floating(on: bool?)`. Lets panels float in tool windows of their own (Float, or a drag out past the layout's edge). Off: there is no Float affordance, and a drag released outside the layout is cancelled. Needs a desktop to mount the windows on.
+- `isFloatingEnabled()` → `gui/tools.DockLayout.isFloatingEnabled` — `isFloatingEnabled() → bool`. Whether panels may float (`floating`).
+- `show(_)` → `gui/tools.DockLayout.show` — `show(id: string)`. Open a panel: reopen a closed one where it last sat, activate a docked one, slide an auto-hidden one out.
+- `close(_)` → `gui/tools.DockLayout.close` — `close(id: string)`. Closes a panel; `show` (or the View menu) reopens it where it was.
+- `toggle(_)` → `gui/tools.DockLayout.toggle` — `toggle(id: string)`. Closes an open panel, shows a closed one.
+- `activatePanel(_)` → `gui/tools.DockLayout.activatePanel` — `activatePanel(id: string)`. Brings a panel to the front of its tab group.
+- `pin(_)` → `gui/tools.DockLayout.pin` — `pin(id: string)`. Auto-hide a docked panel into an edge strip — by default the edge it sits nearest.
+- `pin(_,_)` → `gui/tools.DockLayout.pin` — `pin(id: string, side: ("left" | "right" | "top" | "bottom")?)`. Auto-hide a docked panel into an edge strip — by default the edge it sits nearest.
+- `unpin(_)` → `gui/tools.DockLayout.unpin` — `unpin(id: string)`. Dock an auto-hidden panel back where it was pinned from.
+- `float(_)` → `gui/tools.DockLayout.float` — `float(id: string)`. Float a panel in its own tool window at `rect` (desktop pixels) — by default just off where it is docked. Needs `floating`.
+- `float(_,_)` → `gui/tools.DockLayout.float` — `float(id: string, rect: {x: num, y: num, width: num, height: num}?)`. Float a panel in its own tool window at `rect` (desktop pixels) — by default just off where it is docked. Needs `floating`.
+- `dock(_)` → `gui/tools.DockLayout.dock` — `dock(id: string)`. Dock a floating or auto-hidden panel back where it came from.
+- `isFloating(_)` → `gui/tools.DockLayout.isFloating` — `isFloating(id: string) → bool`. Whether a panel is floating in a tool window.
+- `reset()` → `gui/tools.DockLayout.reset` — `reset()`. Restore the current mode's default arrangement.
+- `value()` → `gui/tools.DockLayout.value` — `value() → DockLayoutValue`. The current mode's arrangement.
+- `mode(_)` → `gui/tools.DockLayout.mode` — `mode(name: string)`. Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.
+- `getMode()` → `gui/tools.DockLayout.getMode` — `getMode() → string`. The current mode's name.
+- `isPanelVisible(_)` → `gui/tools.DockLayout.isPanelVisible` — `isPanelVisible(id: string) → bool`. Docked, floating or auto-hidden — true until the panel is closed.
+- `slidOut()` → `gui/tools.DockLayout.slidOut` — `slidOut() → string?`. The auto-hidden panel currently slid out, or null.
+- `viewMenuItems()` → `gui/tools.DockLayout.viewMenuItems` — `viewMenuItems() → List<Menu>`. Ready-made "View" items, made fresh: one checkable item per registered panel (checked while it is docked, tabbed, floating or auto-hidden; choosing it toggles the panel), then Reset Layout — for an app's own View menu to include as it opens.
+- `viewMenu()` → `gui/tools.DockLayout.viewMenu` — `viewMenu() → Menu`. The View items as one menu (the Panels▾ button's), rebuilt as it opens.
+- `panelsButton()` → `gui/tools.DockLayout.panelsButton` — `panelsButton() → ToolButton`. The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.
+- `panelsButton(_)` → `gui/tools.DockLayout.panelsButton` — `panelsButton(shortcut: string?) → ToolButton`. The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.
+- `onLayoutChange(_)` → `gui/tools.DockLayout.onLayoutChange` — `onLayoutChange(fn: Fn(e))`. The arrangement changed: a panel moved, opened, closed, floated, was pinned or resized.
+- `onPanelNeeded(_)` → `gui/tools.DockLayout.onPanelNeeded` — `onPanelNeeded(fn: Fn(e))`. A panel without `content` is showing for the first time: build it and hand it over with `panelContent(id, widget)`.
+
+## DockLayoutValue (value, import "gui/tools")
+
+A dock layout's whole arrangement: what `DockLayout` shows and stores. Build one with `dockLayout(dockSplit(…))`; `closePanel`, `pinPanel` and `floatPanel` derive others from it.
+
+- `version` — `version: num`. The format's version.
+- `root` — `root: DockTree`. The docked arrangement.
+- `hidden` — `hidden: List<string>`. Closed panels.
+- `lastPosition` — `lastPosition: Map<DockAnchor>`. Where each closed panel returns to, by id.
+- `autoHide` — `autoHide: DockAutoHide`. Auto-hidden panels, per edge strip, in strip order.
+- `autoHideSize` — `autoHideSize: Map<num>`. Slide-out extent (px) per panel; kept after an unpin.
+- `floating` — `floating: List<DockFloating>`. Floating tool windows, in stacking order (last is the most recent), with their screen geometry.
+- `source` — `source: DockLayout?`. The object the event happened to: the one whose handler or block it is.
+
+## DockTree (value, import "gui/tools")
+
+One node of a dock arrangement: a split, a tab group, or the center.
+
+- `kind` — `kind: string`. What the node is.
+- `axis` — `axis: ("x" | "y")?`. `x` side by side, `y` stacked.
+- `children` — `children: List<DockTree>?`. The nodes it lays out.
+- `sizes` — `sizes: List<num>?`. One size per child: pixels for a panel beside the center, else a weight.
+- `panels` — `panels: List<string>?`. The panels' ids, in tab order.
+- `active` — `active: string?`. The id of the panel in front.
+
 ## PropertyEdit (value, import "gui/tools")
 
 `preview` fires continuously while a value is being dragged or typed; `commit` fires once when the gesture ends (blur, Enter, a picked option); `cancel` fires when an editor that can be abandoned was (Escape in a text field, the colour or "…" popover dismissed) and carries the value the gesture STARTED with, so a caller that has been applying previews can restore it.
@@ -3338,6 +3411,37 @@ A proposed surface size and where the drag is.
 - `height` — `height: num`. The height, in pixels.
 - `source` — `source: Artboard?`. The object the event happened to: the one whose handler or block it is.
 
+## DockAnchor (value, import "gui/tools")
+
+Where a closed panel returns to.
+
+- `kind` — `kind: string`. How it returns: `tab` beside another panel, or `beside` them in a group of its own.
+- `beside` — `beside: string?`. The panel it was tabbed with.
+- `index` — `index: num?`. Its tab position.
+- `of` — `of: List<string>?`. Every leaf of the neighbouring subtree (panel ids, or DOCK_CENTER).
+- `side` — `side: ("left" | "right" | "top" | "bottom")?`. The side of them it sat on.
+- `px` — `px: num?`. Pixel extent when the slot was a fixed one.
+- `share` — `share: num?`. Share of the combined extent when the slot was a weight.
+
+## DockAutoHide (value, import "gui/tools")
+
+The auto-hidden panels on each edge strip, in strip order.
+
+- `left` — `left: List<string>`. The left strip's panels.
+- `right` — `right: List<string>`. The right strip's panels.
+- `top` — `top: List<string>`. The top strip's panels.
+- `bottom` — `bottom: List<string>`. The bottom strip's panels.
+
+## DockFloating (value, import "gui/tools")
+
+A panel floating in a tool window, and where.
+
+- `panel` — `panel: string`. The panel's id.
+- `x` — `x: num`. The window's left edge, in desktop pixels.
+- `y` — `y: num`. The window's top edge, in desktop pixels.
+- `width` — `width: num`. The window's width, in pixels.
+- `height` — `height: num`. The window's height, in pixels.
+
 ## PropertyGridSelectEvent (value, import "gui/tools")
 
 What a PropertyGrid's Select event carries.
@@ -3372,6 +3476,13 @@ What a ToolPalette's Toggle event carries.
 
 - `id` — `id: string`. A `toggle` item was pressed: the app flips its option and sets `toggled` back.
 - `source` — `source: ToolPalette?`. The object the event happened to: the one whose handler or block it is.
+
+## DockLayoutPanelNeededEvent (value, import "gui/tools")
+
+What a DockLayout's PanelNeeded event carries.
+
+- `id` — `id: string`. A panel without `content` is showing for the first time: build it and hand it over with `panelContent(id, widget)`.
+- `source` — `source: DockLayout?`. The object the event happened to: the one whose handler or block it is.
 
 ## WidgetNode (class, import "gui/widget-kernel")
 

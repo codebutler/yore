@@ -298,17 +298,33 @@ class InlayHintWidget extends WidgetType {
   constructor(
     readonly label: string,
     readonly kind: CodeEditorInlayHint["kind"],
+    readonly insert: string | undefined,
   ) {
     super();
   }
   override eq(other: InlayHintWidget): boolean {
-    return other.label === this.label && other.kind === this.kind;
+    return other.label === this.label && other.kind === this.kind && other.insert === this.insert;
   }
-  toDOM(): HTMLElement {
+  toDOM(view: EditorView): HTMLElement {
     const span = document.createElement("span");
     span.className = `cm-inlay-hint cm-inlay-hint-${this.kind}`;
     span.setAttribute("aria-hidden", "true");
     span.textContent = this.label;
+    const insert = this.insert;
+    if (insert !== undefined && !view.state.readOnly) {
+      // A written-down hint: double-click puts it in the text, one edit.
+      span.classList.add("cm-inlay-hint-writable");
+      span.addEventListener("dblclick", (e) => {
+        e.preventDefault();
+        const at = view.posAtDOM(span);
+        view.dispatch({
+          changes: { from: at, insert },
+          selection: { anchor: at + insert.length },
+          userEvent: "input.annotate",
+        });
+        view.focus();
+      });
+    }
     return span;
   }
   override ignoreEvent(): boolean {
@@ -696,6 +712,13 @@ const baseTheme = EditorView.theme({
     color: "color-mix(in srgb, rgb(var(--c-accent)) 45%, rgb(var(--c-fg)))",
   },
   ".cm-sem-field": { color: "color-mix(in srgb, rgb(var(--c-share)) 70%, rgb(var(--c-fg)))" },
+  // A name that exists only in types (a record, a type parameter, Any):
+  // the class hue, in italic — no class name is italic, so it reads as a
+  // type with no class behind it.
+  ".cm-sem-type": {
+    color: "color-mix(in srgb, rgb(var(--c-accent)) 50%, rgb(var(--c-danger)))",
+    fontStyle: "italic",
+  },
   ".cm-sem-parameter, .cm-sem-static": { fontStyle: "italic" },
   ".cm-sem-declaration.cm-sem-class, .cm-sem-declaration.cm-sem-method, .cm-sem-declaration.cm-sem-property":
     { fontWeight: "650" },
@@ -726,6 +749,8 @@ const baseTheme = EditorView.theme({
     pointerEvents: "none",
   },
   ".cm-inlay-hint-type": { margin: "0 0 0 1px" },
+  // One that double-clicks into the text takes the pointer.
+  ".cm-inlay-hint-writable": { pointerEvents: "auto", cursor: "var(--cursor-pointer)" },
   ".cm-diagnostic": {
     padding: "2px 0",
     borderLeft: "3px solid rgb(var(--c-fg) / 0.3)",
@@ -1520,7 +1545,7 @@ export function createCodeEditor({
       hintSet = Decoration.set(
         list.map((h) =>
           Decoration.widget({
-            widget: new InlayHintWidget(h.label, h.kind),
+            widget: new InlayHintWidget(h.label, h.kind, h.insert),
             // A parameter's name sits before its argument with the caret
             // after it; a type sits after its name with the caret before it.
             side: h.kind === "parameter" ? -1 : 1,

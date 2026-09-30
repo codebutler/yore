@@ -20,6 +20,7 @@
 import { className, isStaticType, label } from "../typing/ops.ts";
 import { findClass, typeEnd, type Token } from "../outline.ts";
 import { parseType } from "../typing/parse.ts";
+import { tokenIndexFrom } from "./scopes.ts";
 import { receiverClasses } from "../typing/ops.ts";
 import { importSpans } from "./imports.ts";
 import { isLibraryImport } from "../module-names.ts";
@@ -78,6 +79,37 @@ export interface DiagnosticsHost {
   handlers(unit: string): readonly LangHandler[];
   /** A class's name and its ancestors', or null when one is not known. */
   ancestry(className: string): readonly string[] | null;
+  /** Every name a type can be: the classes, the program's records, and
+   *  the notation's own (`Any`, `Int`, …) — for did-you-mean. */
+  typeNames(): readonly string[];
+}
+
+/** A name in a type position that no class, record, type parameter or
+ *  built-in type answers (unknown-type). A class a module defines but the
+ *  program does not import is not-imported's, which offers the import. */
+function unknownTypeRule(
+  host: DiagnosticsHost,
+  unit: SourceUnit,
+  scopes: UnitScopes,
+  report: Report,
+) {
+  let known: readonly string[] | null = null;
+  for (const [start, role] of scopes.typeNames) {
+    if (role !== "use") continue;
+    const tok = scopes.tokens[tokenIndexFrom(scopes.tokens, start)];
+    if (!tok || tok.start !== start) continue;
+    if (host.resolveAt(unit, start, [tok.text])) continue;
+    known ??= host.typeNames();
+    const guess = closestNames(tok.text, known);
+    report(
+      start,
+      tok.end,
+      "error",
+      "unknown-type",
+      `No class, record or type parameter is named ${tok.text}.${didYouMean(guess)}`,
+      guess,
+    );
+  }
 }
 
 /** Wired events: a method the handler class does not declare
@@ -253,6 +285,7 @@ export function unitDiagnostics(host: DiagnosticsHost, unitId: string): LangDiag
     hiddenMembers(host, scopes, report);
     importRule(host, scopes, report);
     notImportedRule(host, unitId, scopes, report);
+    unknownTypeRule(host, unit, scopes, report);
     handlerRule(host, unitId, scopes, report);
     return found;
   });

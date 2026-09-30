@@ -6,7 +6,8 @@
 // path, or a command only it can carry out. Nothing here touches an editor.
 //
 // Fixes by rule:
-//   unknown-member / unknown-name   Change to <suggestion>
+//   unknown-member / unknown-name /
+//   unknown-type                    Change to <suggestion>
 //   missing-import                  Change to <module or name>
 //   wrong-arity                     Remove the parentheses (a property called
 //                                   as a method); Call name(…) (a method read
@@ -20,6 +21,8 @@
 // `localStorage["yore.wren.langDebug"]="1"` traces each request (`[wren-lang]
 // codeActions`).
 
+import { printType } from "../typing/print.ts";
+import type { Type } from "../typing/model.ts";
 import { importedNames, importInsertion } from "./imports.ts";
 import { ensureImports, typeClassNames } from "./type-imports.ts";
 import { ensureMember, handlerParams } from "../members.ts";
@@ -47,6 +50,10 @@ export interface ActionsHost {
   analyze(source: string): UnitScopes;
   diagnostics(unit: string): readonly LangDiagnostic[];
   handlers(unit: string): readonly LangHandler[];
+  /** The certain type of the name declared by the token at an offset (a
+   *  `var`, a loop variable, a parameter typed by what it overrides), or
+   *  undefined. */
+  declaredTypeAt(unit: SourceUnit, offset: number): Type | undefined;
 }
 
 // ── Edits ─────────────────────────────────────────────────────────────────
@@ -133,6 +140,7 @@ function quickFixes(host: ActionsHost, unit: SourceUnit, d: LangDiagnostic): Cod
   switch (d.code) {
     case "unknown-member":
     case "unknown-name":
+    case "unknown-type":
     case "missing-import": {
       const list = d.suggestions ?? [];
       for (const s of list)
@@ -274,6 +282,35 @@ function addImport(
       edit: {
         label: title,
         units: [unitEdit(unit, [importInsertion(unit.source, tokens, module, t.text)])],
+      },
+    },
+  ];
+}
+
+/** Add annotation: on a variable or parameter with none, whose type the
+ *  service is sure of, write it (` as Contact`). An untyped name offers
+ *  nothing: there is nothing certain to write (T8's untyped rule will). */
+function addAnnotation(
+  host: ActionsHost,
+  unit: SourceUnit,
+  scopes: UnitScopes,
+  at: number,
+): CodeAction[] {
+  const local = scopes.locals.find((l) => at >= l.at.start && at <= l.at.end);
+  if (!local || local.annotation) return [];
+  const type = host.declaredTypeAt(unit, local.at.start);
+  if (!type || (type.kind === "class" && type.static)) return [];
+  const written = printType(type);
+  const title = `Add annotation: as ${written}`;
+  return [
+    {
+      title,
+      kind: "refactor",
+      edit: {
+        label: title,
+        units: [
+          unitEdit(unit, [{ start: local.at.end, end: local.at.end, text: ` as ${written}` }]),
+        ],
       },
     },
   ];
@@ -663,6 +700,7 @@ export function codeActionsAt(host: ActionsHost, unitId: string, range: Range): 
   const at = offsetOf(scopes, range.from.line, range.from.col);
   const refactors: CodeAction[] = [
     ...addImport(host, unit, scopes, at),
+    ...addAnnotation(host, unit, scopes, at),
     ...generateHandlers(host, unit, scopes, at),
   ];
   const extract = extractMethod(unit, scopes, range);

@@ -7,12 +7,15 @@ import {
   type ClassImpl,
   type ServiceBinding,
 } from "../../../bindings/define.ts";
-import { compact, handleClass, nul, opt } from "../../../bindings/marshal.ts";
+import { compact, handleClass, nul, opt, variant } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/tools.ts";
 import * as D from "./index.ts";
 import type { PropertySpec as S_PropertySpec } from "../../../../gui/internal/widgets/property-grid.ts";
+import type { DockAnchor as U_DockAnchor } from "../../../../gui/internal/dock-layout-model.ts";
+import type { DockTree as U_DockTree } from "../../../../gui/internal/dock-layout-model.ts";
 import { membersBox } from "../toolkit/host.ts";
 import { wrapMenu } from "../toolkit/host.ts";
+import { wrapToolButton } from "../bars/host.ts";
 import { wrapWidget } from "../toolkit/host.ts";
 
 export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.PropertyGrid> => {
@@ -332,6 +335,134 @@ export const wrapWindowFramePreview = handleClass(
   M.WindowFramePreview,
   membersWindowFramePreview,
 );
+export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayout> => {
+  const base = membersBox(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      panel: (a, _c) => {
+        o.panel(
+          ((r) => ({
+            ...compact(r),
+            content: r?.content == null ? undefined : wrapWidget.unwrap(r.content),
+            headerTools:
+              r?.headerTools == null ? undefined : r.headerTools.map((x) => wrapWidget.unwrap(x)),
+            menu: r?.menu == null ? undefined : wrapMenu.unwrap(r.menu),
+          }))(a.spec),
+        );
+      },
+      center: (a, _c) => {
+        o.center(wrapWidget.unwrap(a.widget));
+      },
+      panelContent: (a, _c) => {
+        o.panelContent(a.id, wrapWidget.unwrap(a.widget));
+      },
+      floating: (a, _c) => {
+        o.floating(opt(a.on));
+      },
+      isFloatingEnabled: (_a, _c) => o.isFloatingEnabled(),
+      show: (a, _c) => {
+        o.show(a.id);
+      },
+      close: (a, _c) => {
+        o.close(a.id);
+      },
+      toggle: (a, _c) => {
+        o.toggle(a.id);
+      },
+      activatePanel: (a, _c) => {
+        o.activatePanel(a.id);
+      },
+      pin: (a, _c) => {
+        o.pin(a.id, opt(a.side));
+      },
+      unpin: (a, _c) => {
+        o.unpin(a.id);
+      },
+      float: (a, _c) => {
+        o.float(a.id, compact(a.rect));
+      },
+      dock: (a, _c) => {
+        o.dock(a.id);
+      },
+      isFloating: (a, _c) => o.isFloating(a.id),
+      reset: (_a, _c) => {
+        o.reset();
+      },
+      value: (_a, _c) => {
+        const r = o.value();
+        return (r == null ? r : out_DockLayoutValue(r)) as never;
+      },
+      mode: (a, _c) => {
+        o.mode(a.name);
+      },
+      getMode: (_a, _c) => o.getMode(),
+      isPanelVisible: (a, _c) => o.isPanelVisible(a.id),
+      slidOut: (_a, _c) => {
+        const r = o.slidOut();
+        return nul(r);
+      },
+      viewMenuItems: (_a, _c) => {
+        const r = o.viewMenuItems();
+        return r.map((x) => wrapMenu.wrap(x));
+      },
+      viewMenu: (_a, _c) => {
+        const r = o.viewMenu();
+        return wrapMenu.wrap(r);
+      },
+      panelsButton: (a, _c) => {
+        const r = o.panelsButton(nul(a.shortcut));
+        return wrapToolButton.wrap(r);
+      },
+    },
+    events: {
+      ...base.events,
+      LayoutChange: (fire) => {
+        o.onLayoutChange((p0) => {
+          fire({
+            e: {
+              version: p0.version,
+              root: p0.root,
+              hidden: [...p0.hidden],
+              lastPosition: p0.lastPosition,
+              autoHide: p0.autoHide,
+              autoHideSize: p0.autoHideSize,
+              floating: [...p0.floating],
+            },
+          });
+        });
+      },
+      PanelNeeded: (fire) => {
+        o.onPanelNeeded((p0) => {
+          fire({ e: { id: p0 } });
+        });
+      },
+    },
+  };
+};
+export const wrapDockLayout = handleClass(D.DockLayout, M.DockLayout, membersDockLayout);
+function in_DockLayoutValue(v: unknown): unknown {
+  const r = v as Record<string, never>;
+  return compact({
+    ...r,
+    root: r.root == null ? undefined : variant<U_DockTree>(compact(r.root)),
+    lastPosition:
+      r.lastPosition == null
+        ? undefined
+        : Object.fromEntries(
+            Object.entries(r.lastPosition as Record<string, never>).map(([k, x]) => [
+              k,
+              variant<U_DockAnchor>(compact(x)),
+            ]),
+          ),
+    source: r.source == null ? undefined : wrapDockLayout.unwrap(r.source),
+  });
+}
+function out_DockLayoutValue(v: unknown): unknown {
+  const r = v as Record<string, never>;
+  return { ...r, source: r.source == null ? r.source : wrapDockLayout.wrap(r.source) };
+}
 function out_WindowFrameInsets(v: unknown): unknown {
   const r = v as Record<string, never>;
   return { ...r, source: r.source == null ? r.source : wrapWindowFramePreview.wrap(r.source) };
@@ -344,6 +475,30 @@ export const bindings: readonly ServiceBinding[] = [
     windowFrameInsets: (a, _c) => {
       const r = M.windowFrameInsets(((r) => ({ ...compact(r) }))(a.look));
       return (r == null ? r : out_WindowFrameInsets(r)) as never;
+    },
+    closePanel: (a, _c) => {
+      const r = M.closePanel(in_DockLayoutValue(a.value) as never, a.panel);
+      return (r == null ? r : out_DockLayoutValue(r)) as never;
+    },
+    dockCenter: (_a, _c) => M.dockCenter(),
+    dockLayout: (a, _c) => {
+      const r = M.dockLayout(variant<U_DockTree>(compact(a.root)), opt(a.hidden));
+      return (r == null ? r : out_DockLayoutValue(r)) as never;
+    },
+    dockSplit: (a, _c) =>
+      M.dockSplit(
+        a.axis,
+        a.children.map((x) => variant<U_DockTree>(compact(x))),
+        [...a.sizes],
+      ),
+    dockTabs: (a, _c) => M.dockTabs([...a.panels], opt(a.active)),
+    floatPanel: (a, _c) => {
+      const r = M.floatPanel(in_DockLayoutValue(a.value) as never, a.panel, compact(a.rect));
+      return (r == null ? r : out_DockLayoutValue(r)) as never;
+    },
+    pinPanel: (a, _c) => {
+      const r = M.pinPanel(in_DockLayoutValue(a.value) as never, a.panel, opt(a.side));
+      return (r == null ? r : out_DockLayoutValue(r)) as never;
     },
   }),
   constructorsOf(D.PropertyGrid, {
@@ -371,6 +526,32 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) =>
       wrapWindowFramePreview.wrap(
         new M.WindowFramePreview(a.client == null ? undefined : wrapWidget.unwrap(a.client)),
+      ),
+  }),
+  constructorsOf(D.DockLayout, {
+    new: (a, _c) =>
+      wrapDockLayout.wrap(
+        new M.DockLayout(
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  defaultLayout:
+                    r.defaultLayout == null
+                      ? undefined
+                      : (in_DockLayoutValue(r.defaultLayout) as never),
+                  modes:
+                    r.modes == null
+                      ? undefined
+                      : Object.fromEntries(
+                          Object.entries(r.modes as Record<string, never>).map(([k, x]) => [
+                            k,
+                            in_DockLayoutValue(x) as never,
+                          ]),
+                        ),
+                })(a.options),
+        ),
       ),
   }),
 ];

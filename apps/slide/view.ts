@@ -22,6 +22,7 @@ import {
   ToolPalette,
   signal,
   computed,
+  effect,
   accentColor,
   foregroundColor,
   windowColor,
@@ -122,29 +123,18 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .tooltip("Size")
     .onInput((v) => opts.onPaintSize(v));
   const paintOptions = new Box().flexCol().gap(6).children([paintColorHost, paintSize]);
-  const palette = new ToolPalette({
-    groups: [
-      TOOLS.map(asTool),
-      [
-        {
-          kind: "action",
-          id: "clipart",
-          icon: "images",
-          label: "Insert Clipart",
-          onPress: () => opts.onClipart(),
-        },
-      ],
-      {
-        items: PAINT_TOOLS.map(asTool),
-        value: activePaintTool,
-        onPick: (tool) => opts.onPaintToolPick(tool),
-        visible: paintActive,
-      },
-    ],
-    value: activeTool,
-    onPick: (tool) => opts.onToolPick(tool),
-  })
-    .options(paintOptions, { visible: paintActive })
+  const palette = new ToolPalette()
+    .groups([
+      { items: TOOLS.map(asTool) },
+      { items: [{ kind: "action", id: "clipart", icon: "images", label: "Insert Clipart" }] },
+      { id: "paint", own: true, items: PAINT_TOOLS.map(asTool) },
+    ])
+    .bindValue(activeTool)
+    .onPick((tool) => opts.onToolPick(tool))
+    .onAction(() => opts.onClipart())
+    .onGroupPick(({ tool }) => opts.onPaintToolPick(tool))
+    .options(paintOptions)
+    .bindOptionsVisible(paintActive)
     .m(6)
     .bindVisible(computed(() => !playActive.get()))
     // A read-only peer keeps the palette in view. Inert takes the tools,
@@ -152,6 +142,9 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     // the dimming shows why.
     .bindInert(computed(() => !authoringEnabled.get()))
     .bindOpacity(computed(() => (authoringEnabled.get() ? 1 : 0.45)));
+  // Paint's sub-tools show only while Paint is the tool.
+  palette.own(effect(() => palette.groupValue("paint", activePaintTool.get())));
+  palette.own(effect(() => palette.groupVisible("paint", paintActive.get())));
 
   const actionButton = (glyph: string, tip: string, fn: () => void) =>
     new ToolButton().icon(glyph).tooltip(tip).onClick(fn);

@@ -95,7 +95,8 @@ function axis(value: ArtboardSize | undefined, key: "width" | "height", fallback
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Artboard, Box
+ * import "gui/toolkit" for Box
+ * import "gui/tools" for Artboard
  * var board = Artboard.new().surface(Box.new()).surfaceSize({"width": 320, "height": 200})
  * board.resizable({"snap": 10})
  * board.onSurfaceResize {|e|

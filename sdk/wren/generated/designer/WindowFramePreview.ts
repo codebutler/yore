@@ -5,7 +5,7 @@ import type { DesignerControl } from "../../bindings/designer.ts";
 
 export const WindowFramePreviewDesign: DesignerControl = {
   widget: "WindowFramePreview",
-  module: "gui/toolkit",
+  module: "gui/tools",
   file: "sdk/gui/internal/widgets/window-frame-preview.ts",
   category: "Layout",
   icon: "window-frame",

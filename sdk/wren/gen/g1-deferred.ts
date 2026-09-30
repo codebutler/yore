@@ -392,7 +392,6 @@ export const G1_DEFERRED: readonly string[] = [
   "HistoryPanel",
   "LcdDevice",
   "Popover",
-  "PropertyGrid",
   "SearchField",
   "ShareStatus",
   "Sheet",
@@ -400,7 +399,6 @@ export const G1_DEFERRED: readonly string[] = [
   "SlideObjectView",
   "SlidePaintLayer",
   "TerminalSurface",
-  "ToolPalette",
   "VectorCanvas",
   "Wasm4Console",
   // A shared-editing session's id (YoreLink): a script has no session to

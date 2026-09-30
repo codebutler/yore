@@ -95,13 +95,10 @@ export function makeAppBody(
 
   const nameField = new Input().w(240).value(initial.name).ariaLabel("App name");
   nameField.onInput((raw) => name.set(raw));
-  const icons = new ToolPalette({
-    label: "App icon",
-    columns: 10,
-    groups: [MADE_APP_ICONS.map((i) => ({ id: i.id, icon: i.id, label: i.label }))],
-    value: icon,
-    onPick: (id) => icon.set(id),
-  });
+  const icons = new ToolPalette({ label: "App icon", columns: 10 })
+    .groups([{ items: MADE_APP_ICONS.map((i) => ({ id: i.id, icon: i.id, label: i.label })) }])
+    .bindValue(icon)
+    .onPick((id) => icon.set(id));
   const row = (label: string, control: Widget) =>
     new FormRow(label, control, { labelWidth: 90, labelAlign: "left", gap: 8, align: "start" });
   const where = new Box()

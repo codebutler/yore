@@ -5,8 +5,8 @@ import { defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
 export const ArtboardSize = defineValue("ArtboardSize", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.ArtboardSize",
+  module: "gui/tools",
+  wire: "gui/tools.ArtboardSize",
   description: "A surface size, in pixels.",
   docs: "",
   fields: { width: t.num, height: t.num },

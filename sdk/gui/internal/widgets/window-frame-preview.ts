@@ -149,7 +149,8 @@ function descendants(node: WidgetNode): WidgetNode[] {
  *
  * @example
  * ```wren
- * import "gui/toolkit" for WindowFramePreview, Box
+ * import "gui/toolkit" for Box
+ * import "gui/tools" for WindowFramePreview
  * var frame = WindowFramePreview.new(Box.new()).look({"title": "Form1"})
  * frame.clientSize({"width": 320, "height": 200})
  * ```

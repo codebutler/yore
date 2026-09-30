@@ -85,11 +85,11 @@ function brushView(cx: ViewCx, opts: BrushViewOpts): BrushViewHandle {
       ),
     );
 
-  const toolbox = new ToolPalette({
-    groups: [TOOLS],
-    value: activeTool,
-    onPick: (tool) => opts.onToolPick(tool),
-  }).options(sizePips);
+  const toolbox = new ToolPalette()
+    .groups([{ items: TOOLS }])
+    .bindValue(activeTool)
+    .onPick((tool) => opts.onToolPick(tool))
+    .options(sizePips);
 
   // ── Canvas host: the toolkit Artboard (sunken backdrop, resize handles);
   // brush-window.ts fills it with the stacked canvases and owns the size ────

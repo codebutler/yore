@@ -1,7 +1,7 @@
 // Retained ToolButton widget (#950).
 
 import { Style } from "../style.ts";
-import type { MenuHandle, MenuItem } from "../../menu.ts";
+import type { MenuHandle, MenuItem } from "../menu-engine.ts";
 import type { Menu } from "../menu-tree.ts";
 import type { Bounds } from "../floating-layer.ts";
 import { Button } from "./button.ts";
@@ -170,7 +170,7 @@ export class ToolButton extends Button {
 
     const request = ++this.#request;
     this.#setOpen(true);
-    const { openMenu } = await import("../../menu.ts");
+    const { openMenu } = await import("../menu-engine.ts");
     if (request !== this.#request || !this.#open) return;
     this.#handle = openMenu(
       {

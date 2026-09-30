@@ -11,12 +11,23 @@ import {
   type WrenErrorRecord,
 } from "../diagnostics.ts";
 import { USER_MODULE } from "../source-lines.ts";
+import { isLibraryImport } from "../module-names.ts";
 
 export interface ErrorReport {
   readonly kind: "compile" | "runtime";
   readonly message: string;
   /** 1-based line in the form's text, or null when no user frame exists. */
   readonly line: number | null;
+  /** A library the error is in (its path, F12): `line` is then a line of
+   *  that library's module source. Absent: the program's own text. */
+  readonly module?: string;
+}
+
+/** The library an import could not load because it does not compile (the
+ *  VM's "Could not compile module '<path>'." runtime error), or null. */
+export function uncompiledLibrary(message: string): string | null {
+  const m = /^Could not compile module '(.+)'\.$/.exec(message);
+  return m && isLibraryImport(m[1]!) ? m[1]! : null;
 }
 
 /** One interpret's error records → reports. `dispatch` marks an interpret of
@@ -28,23 +39,47 @@ export function errorReports(
   dispatch: boolean,
 ): ErrorReport[] {
   const out: ErrorReport[] = [];
+  // Libraries that did not compile: the import's "Could not compile module"
+  // runtime error is only the consequence, and their own errors say why.
+  const broken = new Set<string>();
   for (let i = 0; i < records.length; i++) {
     const rec = records[i]!;
     if (rec.type === WREN_ERROR_COMPILE) {
       if (rec.module === USER_MODULE)
         out.push({ kind: "compile", message: rec.message, line: rec.line > 0 ? rec.line : null });
+      // A library that does not compile: its own file and line.
+      else if (isLibraryImport(rec.module)) {
+        broken.add(rec.module);
+        out.push({
+          kind: "compile",
+          message: rec.message,
+          line: rec.line > 0 ? rec.line : null,
+          module: rec.module,
+        });
+      }
       continue;
     }
     if (rec.type !== WREN_ERROR_RUNTIME) continue;
+    const uncompiled = uncompiledLibrary(rec.message);
+    if (uncompiled && broken.has(uncompiled)) continue;
     let line: number | null = null;
+    let module: string | undefined;
+    // The innermost frame of code someone wrote: the program's, or a
+    // library's (a library is user code too; the stdlib is not).
     for (let j = i + 1; j < records.length && records[j]!.type === WREN_ERROR_STACK_TRACE; j++) {
       const frame = records[j]!;
-      if (frame.module !== USER_MODULE || frame.line <= 0) continue;
+      if (frame.line <= 0) continue;
+      if (isLibraryImport(frame.module)) {
+        line = frame.line;
+        module = frame.module;
+        break;
+      }
+      if (frame.module !== USER_MODULE) continue;
       if (dispatch && frame.message === "(script)") continue;
       line = frame.line;
       break;
     }
-    out.push({ kind: "runtime", message: rec.message, line });
+    out.push({ kind: "runtime", message: rec.message, line, ...(module ? { module } : {}) });
   }
   return out;
 }

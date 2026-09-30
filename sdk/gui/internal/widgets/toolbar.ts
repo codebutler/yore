@@ -19,7 +19,7 @@
 // keeps writing `hidden` without the two fighting over it.
 
 import { flagLog } from "../../../platform/perf-debug.ts";
-import type { MenuItem } from "../../menu.ts";
+import type { MenuItem } from "../menu-engine.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { Spacer } from "./spacer.ts";

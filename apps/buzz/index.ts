@@ -1,3 +1,4 @@
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // index.ts — Buzz's DOM-free orchestrator (toolkit). Owns the app lifecycle:
 // the sign-on flow, the singleton buddy-list window, the per-peer IM windows
@@ -189,7 +190,7 @@ export function create() {
       openContextMenu(
         e.x,
         e.y,
-        [{ label: "Quit", action: () => quitApp("buzz") }],
+        new Menu().add(new Menu("Quit").onClick(() => void quitApp("buzz"))),
         desktopEnvironment(),
       ),
     );
@@ -301,9 +302,10 @@ export function create() {
       buddyHandle = value ?? null;
       // Preferences lives in the titlebar menu, not the footer strip
       // (gui-apps.md's toolbar rule).
-      installAuxiliaryTitleMenu(win, () => [
-        { label: "Preferences…", action: () => void openPrefsDialog() },
-      ]);
+      installAuxiliaryTitleMenu(
+        win,
+        new Menu().add(new Menu("Preferences…").onClick(() => void openPrefsDialog())),
+      );
     })();
     return buddyPromise;
   }
@@ -336,19 +338,16 @@ export function create() {
       openContextMenu(
         point.x,
         point.y,
-        [
-          { label: "Send Instant Message", action: () => void openImWindow(target.pubkey) },
-          { label: "Get Info", action: () => void openGetinfo(target.pubkey) },
-          { label: "Warn", action: () => void warnAction(target.pubkey, buddyWin) },
+        new Menu().replaceItems([
+          new Menu("Send Instant Message").onClick(() => void openImWindow(target.pubkey)),
+          new Menu("Get Info").onClick(() => void openGetinfo(target.pubkey)),
+          new Menu("Warn").onClick(() => void warnAction(target.pubkey, buddyWin)),
           isBuddy
-            ? { label: "Remove Contact", action: () => void store.removeBuddy(target.pubkey) }
-            : { label: "Add Contact", action: () => void store.addBuddy(target.pubkey, name) },
-          {
-            label: "Add to Address Book",
-            action: () => void addToAddressBook(target.pubkey, name),
-          },
-          { label: "Block", action: () => void store.blockBuddy(target.pubkey, name) },
-        ],
+            ? new Menu("Remove Contact").onClick(() => void store.removeBuddy(target.pubkey))
+            : new Menu("Add Contact").onClick(() => void store.addBuddy(target.pubkey, name)),
+          new Menu("Add to Address Book").onClick(() => void addToAddressBook(target.pubkey, name)),
+          new Menu("Block").onClick(() => void store.blockBuddy(target.pubkey, name)),
+        ]),
         desktopEnvironment(),
       );
     },

@@ -103,7 +103,7 @@ import { onKeptWindowClosed, windowsKeptOpen } from "../../gui/internal/window-p
 import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-store.ts";
 import { installAuxiliaryTitleMenu } from "../../system/documents.ts";
 import { buildFormMenus, menuMethod, type FormMenus } from "./run-menus.ts";
-import { menuForShortcut, menuRows, type Menu } from "../../gui/internal/menu-tree.ts";
+import { menuForShortcut, type Menu } from "../../gui/internal/menu-tree.ts";
 import { wrapMenu } from "../generated/gui/toolkit/host.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
@@ -112,6 +112,7 @@ import { customDialog } from "../../system/dialog.ts";
 import { buildInterpretSource } from "../repl.ts";
 import type {
   WrenDebugAction,
+  WrenDebugFrame,
   WrenDebugPause,
   WrenDebugVariable,
   WrenEvaluation,
@@ -157,6 +158,7 @@ import {
   accessKeyOf,
   canActivateControl,
   errorReports,
+  uncompiledLibrary,
   genericKeyDefault,
   holdKey,
   mouseData,
@@ -172,6 +174,14 @@ import {
 import type { Caller } from "../bindings/define.ts";
 import { Form } from "../../gui/form.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
+import {
+  isLibraryModule,
+  locateLibraryLine,
+  resolveLibraries,
+  type LibraryReader,
+  type ResolvedLibraries,
+} from "./libraries.ts";
+import { readText } from "../../system/files.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
 import { dragging, swallowsClick } from "../../gui/internal/drag-drop.ts";
@@ -301,6 +311,12 @@ export interface RunInfo {
   readonly page?: PageSetup;
   /** Step Into from design: stop at the startup object's first line. */
   readonly breakAtFirstLine?: boolean;
+  /** The project's own file: its relative `import "….wrench"` lines are
+   *  resolved against it (F12). Absent: only absolute library paths work. */
+  readonly file?: string;
+  /** Reads a library's text (F12); the VFS by default. A made app reads the
+   *  copies Make App kept first. */
+  readonly readLibrary?: LibraryReader;
 }
 
 /** What one Edit and Continue apply did. */
@@ -355,6 +371,15 @@ export interface RunHandle {
   /** `Apps.tell(app, verb, args)`: the program's `Verbs.<verb>(args)`, run
    *  between events; resolves with what it returned. */
   callVerb(verb: string, args: unknown): Promise<unknown>;
+}
+
+/** A library read from the VFS; null when there is no such file. */
+async function readVfsText(path: string): Promise<string | null> {
+  try {
+    return await readText(path);
+  } catch {
+    return null;
+  }
 }
 
 /** `localStorage["yore.wrench.runDebug"] = "1"` logs every input the run
@@ -700,11 +725,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // What code titled it before it showed (Form_Load's this.title = …): the
     // frame was made with the designer's text.
     if (win.getTitle() !== f.doc.form.text) win.title(win.getTitle());
-    if (f.doc.menus.length)
-      installAuxiliaryTitleMenu(win, () =>
+    if (f.doc.menus.length && f.menus)
+      installAuxiliaryTitleMenu(win, f.menus.root, {
         // A modal form elsewhere blocks this one's menu too.
-        activeModalBlocks(f) || !f.menus ? [] : menuRows(f.menus.root),
-      );
+        blocked: () => activeModalBlocks(f) || !f.menus,
+      });
     if (!sheet && placed) {
       // A resizable form's remembered size comes back too.
       const size =
@@ -1422,6 +1447,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   function report(r: ErrorReport, where: string): { unit: string; line: number } | null {
+    if (r.module) {
+      // In a library: its name, its module and that module's own line. (Not
+      // clickable: the library is another file.)
+      const lib = resolved?.libraries.get(r.module);
+      const at = lib && r.line !== null ? locateLibraryLine(lib, r.line) : null;
+      const label = r.kind === "compile" ? "Compile error" : "Runtime error";
+      const loc = at
+        ? ` (${lib!.title} › ${at.module}, line ${at.line})`
+        : ` (${lib?.title ?? r.module})`;
+      cb.output({ kind: "error", text: `${label}${where}${loc}: ${r.message}` });
+      return null;
+    }
     const at = place(r.line);
     const label = r.kind === "compile" ? "Compile error" : "Runtime error";
     const loc = at ? ` (${unitName(at.unit)}, line ${at.line})` : "";
@@ -2201,6 +2238,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     };
   }
 
+  /** "Contacts › Contacts, line 12" when the innermost frame anyone wrote
+   *  is in a library, else null. */
+  function libraryFrame(frames: readonly WrenDebugFrame[]): string | null {
+    const written = frames.find((f) => f.module === "main" || isLibraryModule(f.module));
+    if (!written || !isLibraryModule(written.module)) return null;
+    const lib = resolved?.libraries.get(written.module);
+    const at = lib ? locateLibraryLine(lib, written.line) : null;
+    return at ? `${lib!.title} › ${at.module}, line ${at.line}` : written.module;
+  }
+
   /** "button1_Click() in Form1", for the error sheet. */
   function whereStopped(p: RunPause): string {
     const frame = p.frames.find((f) => !f.library);
@@ -2219,17 +2266,26 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       pushBreakpoints();
     }
     const next = toRunPause(raw);
+    // An import of a library that does not compile: its compile error, not
+    // this stop, says why (errorReports), so let the import fail.
+    if (next.reason === "error" && !pause && uncompiledLibrary(next.message ?? "")) {
+      vm?.debugger?.resume("continue");
+      return;
+    }
     // A runtime error: VB6's sheet, while the program waits at the line.
     // Debug is break mode there; Continue lets the error end the handler;
     // End ends the program. (A stop that moved while already in break mode —
     // Set Next Statement — is not a new error.)
     if (next.reason === "error" && !pause) {
       const loc = next.unit ? ` at line ${next.line} of ${unitName(next.unit)}` : "";
+      // Raised inside a library: say where there, then the call that got it.
+      const lib = libraryFrame(raw.frames);
+      const where = lib
+        ? `In ${lib}, called from ${whereStopped(next)}${loc}.`
+        : `In ${whereStopped(next)}${loc}.`;
       const choice = await customDialog({
         title: `${titleFor()} — Run-time error`,
-        body: new Label(`${next.message ?? "Error"}\n\nIn ${whereStopped(next)}${loc}.`)
-          .preWrap()
-          .maxW(420),
+        body: new Label(`${next.message ?? "Error"}\n\n${where}`).preWrap().maxW(420),
         okLabel: "End",
         cancel: false,
         extraButtons: [
@@ -2321,6 +2377,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     end();
   }
 
+  /** The libraries the project imports (F12), once they are read. */
+  let resolved: ResolvedLibraries | null = null;
+
   async function start(): Promise<void> {
     setState("starting");
     const runnableCode = new Map<string, string>();
@@ -2377,11 +2436,24 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       refuse("The project has no startup form. Choose one in Project Properties.");
       return;
     }
+    // Its libraries, and theirs: read now, since the VM loads an import
+    // synchronously. One that cannot be used stops the run at its import.
+    resolved = await resolveLibraries(project, info.file ?? "", info.readLibrary ?? readVfsText);
+    if (over()) return;
+    const bad = resolved.problems[0];
+    if (bad) {
+      const lib = bad.from ? resolved.libraries.get(bad.from) : null;
+      if (bad.from === null) refuse(`Compile error: ${bad.message}`, bad.unit, bad.line);
+      else refuse(`Compile error in the library ${lib?.title ?? bad.from}: ${bad.message}`);
+      return;
+    }
     try {
       const { createVM } = await import("../index.ts");
       const created = await createVM({
         thread: "worker",
         stdlib: true,
+        modules: resolved.modules,
+        ...(info.file ? { mainPath: info.file } : {}),
         library: preludeSource(preludeForms(project.forms)),
         methods,
         hosts: {
@@ -2439,10 +2511,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (compiled.rc !== 0) {
       // Wren reports a cascade after the first syntax error; VB6 shows the
       // first, and so does Wrench (the live check marks the rest as you fix).
+      // A library that does not compile fails its import at run time (rc 2),
+      // and its compile error is the one that says why.
       const first =
-        compiled.rc === 1
-          ? compiled.reports.find((r) => r.kind === "compile")
-          : compiled.reports.find((r) => r.kind === "runtime");
+        compiled.reports.find((r) => r.kind === "compile") ??
+        compiled.reports.find((r) => r.kind === "runtime");
       const at = first ? report(first, "") : null;
       if (at && first) cb.diagnostics([{ ...at, message: first.message }]);
       end();

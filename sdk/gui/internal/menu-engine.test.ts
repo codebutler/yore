@@ -1,4 +1,4 @@
-import { ManualUiScheduler } from "../platform/ui-scheduler.ts";
+import { ManualUiScheduler } from "../../platform/ui-scheduler.ts";
 // Pure logic tests for the menu engine — placement, the safe-zone triangle,
 // typeahead, and the menu stack controller. No DOM: safe under bun test.
 import { test, expect } from "bun:test";
@@ -11,7 +11,7 @@ import {
   jumpToLetter,
   MenuStack,
   type Viewport,
-} from "./menu.ts";
+} from "./menu-engine.ts";
 
 const VP: Viewport = { width: 1000, height: 800 };
 

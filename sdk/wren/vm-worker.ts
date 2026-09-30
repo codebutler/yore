@@ -132,6 +132,7 @@ scope.onmessage = ({ data }) => {
             },
           data.watchdog && data.control ? { control: data.control } : undefined,
           data.modules ?? {},
+          data.mainPath,
         );
       } else {
         if (!vm) throw new Error("wren: worker not initialized");

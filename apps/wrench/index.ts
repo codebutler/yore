@@ -5,6 +5,7 @@
 // project store (project-store.ts, one form store each) and hands it to the
 // view (view.ts); the pure models are project-model.ts and form-model.ts.
 
+import { liveMenu } from "../../sdk/gui/menu.ts";
 import {
   stat as vfsStat,
   readById,
@@ -58,7 +59,7 @@ import {
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
-import { Label } from "../../sdk/gui/toolkit.ts";
+import { Menu, Label } from "../../sdk/gui/toolkit.ts";
 import { APPS, getProc } from "../../sdk/system/apps.ts";
 import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../sdk/wren/diagnostics.ts";
@@ -216,9 +217,9 @@ const APPLY_DELAY_MS = 800;
 const WRENCH_RECORD = { type: "wrench", creator: "wrench" } as const;
 
 /** A menu row's key hint, from the table the key mapper is tested against. */
-function keyOf(command: string): { shortcut?: string } {
+function keyOf(command: string): string | null {
   const chord = wrenchShortcut(command);
-  return chord ? { shortcut: formatShortcut(chord) } : {};
+  return chord ? formatShortcut(chord) : null;
 }
 
 function readSettings(): WrenchSettings {
@@ -325,100 +326,78 @@ export function create() {
     // The titlebar document menu is Wrench's only menu: panel visibility and
     // Reset Layout ride in it the way they do in Burst.
     extraMenuItems: (win: WinHandle) => [
-      { separator: true },
+      new Menu().separator(),
       // VB6's Run menu, as rows of the one document menu.
-      {
-        label: "Start",
-        iconName: "play",
-        ...keyOf("run"),
-        disabled: isRunning(entryOf(win)),
-        action: () => {
+      new Menu("Start")
+        .icon("play")
+        .shortcutHint(keyOf("run"))
+        .enabled(!isRunning(entryOf(win)))
+        .onClick(() => {
           const entry = entryOf(win);
           if (entry) run(entry);
-        },
-      },
-      {
-        label: "End",
-        iconName: "stop",
-        disabled: !isRunning(entryOf(win)),
-        action: () => entryOf(win)?.run?.end(),
-      },
-      {
-        label: "Restart",
-        iconName: "reload",
-        ...keyOf("restart"),
-        disabled: !isRunning(entryOf(win)),
-        action: () => {
+        }),
+      new Menu("End")
+        .icon("stop")
+        .enabled(isRunning(entryOf(win)))
+        .onClick(() => entryOf(win)?.run?.end()),
+      new Menu("Restart")
+        .icon("reload")
+        .shortcutHint(keyOf("restart"))
+        .enabled(isRunning(entryOf(win)))
+        .onClick(() => {
           const entry = entryOf(win);
           if (entry) void restart(entry);
-        },
-      },
-      { separator: true },
+        }),
+      new Menu().separator(),
       // VB6's Project menu.
-      {
-        label: "Add Form",
-        iconName: "window-frame",
-        disabled: isRunning(entryOf(win)),
-        action: () => void entryOf(win)?.store.addForm(),
-      },
-      {
-        label: "Add Module",
-        iconName: "file-text",
-        disabled: isRunning(entryOf(win)),
-        action: () => void entryOf(win)?.store.addModule(),
-      },
-      {
-        // The form's titlebar menu (F6): the Menu Editor panel.
-        label: "Menu Editor",
-        iconName: "menu",
-        action: () => entryOf(win)?.view.dock.show("menus"),
-      },
-      {
-        label: "Project Properties…",
-        iconName: "settings-cog",
-        disabled: isRunning(entryOf(win)),
-        action: () => {
+      new Menu("Add Form")
+        .icon("window-frame")
+        .enabled(!isRunning(entryOf(win)))
+        .onClick(() => void entryOf(win)?.store.addForm()),
+      new Menu("Add Module")
+        .icon("file-text")
+        .enabled(!isRunning(entryOf(win)))
+        .onClick(() => void entryOf(win)?.store.addModule()),
+      // The form's titlebar menu (F6): the Menu Editor panel.
+      new Menu("Menu Editor").icon("menu").onClick(() => entryOf(win)?.view.dock.show("menus")),
+      new Menu("Project Properties…")
+        .icon("settings-cog")
+        .enabled(!isRunning(entryOf(win)))
+        .onClick(() => {
           const entry = entryOf(win);
           if (entry) void openProjectProperties(entry);
-        },
-      },
-      {
-        label: "Make App…",
-        iconName: "archive",
-        disabled: isRunning(entryOf(win)) || !!entryOf(win)?.isPeer,
-        action: () => {
+        }),
+      new Menu("Make App…")
+        .icon("archive")
+        .enabled(!(isRunning(entryOf(win)) || !!entryOf(win)?.isPeer))
+        .onClick(() => {
           const entry = entryOf(win);
           if (entry) void openMakeApp(entry);
-        },
-      },
-      { separator: true },
+        }),
+      new Menu().separator(),
       // VB6's Debug menu (F18), as a submenu of the one document menu.
-      { label: "Edit", items: () => entryOf(win)?.view.editMenuItems() ?? [] },
-      { label: "Code", items: () => entryOf(win)?.view.codeMenuItems() ?? [] },
-      { label: "Debug", items: () => entryOf(win)?.view.debugMenuItems() ?? [] },
-      { label: "Format", items: () => entryOf(win)?.view.formatMenuItems() ?? [] },
-      { label: "View", items: entryOf(win)?.view.viewMenu() ?? [] },
-      { label: "Options…", iconName: "gear", action: () => void openOptions(win) },
-      { separator: true },
+      liveMenu("Edit", () => entryOf(win)?.view.editMenuItems() ?? []),
+      liveMenu("Code", () => entryOf(win)?.view.codeMenuItems() ?? []),
+      liveMenu("Debug", () => entryOf(win)?.view.debugMenuItems() ?? []),
+      liveMenu("Format", () => entryOf(win)?.view.formatMenuItems() ?? []),
+      liveMenu("View", () => entryOf(win)?.view.viewMenuItems() ?? []),
+      new Menu("Options…").icon("gear").onClick(() => void openOptions(win)),
+      new Menu().separator(),
       // VB6's File ▸ Print / Print Setup, as rows of the one document menu.
-      {
-        label: "Print…",
-        iconName: "printer",
-        ...keyOf("print"),
-        action: () => void openPrint(win),
-      },
-      { label: "Print Setup…", action: () => void openPrintSetup(win) },
-      { separator: true },
-      {
-        label: sharing(entryOf(win)) ? "Stop YoreLink" : "YoreLink…",
-        iconName: "handshake",
-        action: () => {
+      new Menu("Print…")
+        .icon("printer")
+        .shortcutHint(keyOf("print"))
+        .onClick(() => void openPrint(win)),
+      new Menu("Print Setup…").onClick(() => void openPrintSetup(win)),
+      new Menu().separator(),
+      new Menu(sharing(entryOf(win)) ? "Stop YoreLink" : "YoreLink…")
+        .icon("handshake")
+        .onClick(() => {
           const entry = entryOf(win);
           if (entry) void onShareClick(entry);
-        },
-      },
-      { separator: true },
-      { label: "Wrench Help", iconName: "book", action: () => void openHelp() },
+        }),
+      new Menu().separator(),
+      new Menu("Wrench Help").icon("book").onClick(() => void openHelp()),
     ],
     // The document menu's New… is the New Project dialog, a sheet here.
     newDocument: (win: WinHandle) => void newProjectFromDialog(win),
@@ -894,6 +873,30 @@ export function create() {
     return { action: "cancel" };
   }
 
+  /** A shipped sample's project text. */
+  async function sampleText(file: string): Promise<string> {
+    const response = await fetch(new URL(`./samples/${file}`, import.meta.url));
+    if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
+    return response.text();
+  }
+
+  /** Put the libraries a sample imports where its imports name them, unless
+   *  a file is already there (it is the user's: an edited library stays). */
+  async function installSampleLibraries(file: string): Promise<void> {
+    const { SAMPLES } = await import("./sample-catalog.ts");
+    const libraries = SAMPLES.find((s) => s.file === file)?.libraries ?? {};
+    const { exists, mkdir, write } = await import("../../sdk/system/files.ts");
+    for (const [path, sample] of Object.entries(libraries)) {
+      if (await exists(path)) continue;
+      const parts = path.split("/").slice(1, -1);
+      for (let i = 2; i <= parts.length; i++) {
+        const folder = "/" + parts.slice(0, i).join("/");
+        if (!(await exists(folder))) await mkdir(folder);
+      }
+      await write(path, { ...WRENCH_RECORD, body: await sampleText(sample) });
+    }
+  }
+
   /** Open what the dialog chose: a template or a sample as a new draft (the
    *  shipped sample is only read), or a saved project in place. Resolves
    *  whether a window opened. */
@@ -904,9 +907,8 @@ export function create() {
     if (choice.kind === "template" && choice.id === "code")
       body = serializeProject(codeOnlyProject());
     if (choice.kind === "sample") {
-      const response = await fetch(new URL(`./samples/${choice.file}`, import.meta.url));
-      if (!response.ok) throw new Error(`${choice.file}: HTTP ${response.status}`);
-      body = await response.text();
+      body = await sampleText(choice.file);
+      await installSampleLibraries(choice.file);
     }
     const { createDraft } = await import("../../sdk/system/documents.ts");
     const target = await createDraft({
@@ -1100,8 +1102,18 @@ export function create() {
       const icon = picked.icon === "wrench" ? "" : picked.icon;
       // The name and icon are the project's own; the app is built from the
       // project as it is now, saved or not.
+      // The libraries it imports go with it, as they are now.
+      const { snapshotLibraries } = await import("../../sdk/wren/runtime/libraries.ts");
+      const { readText } = await import("../../sdk/system/files.ts");
+      const libraries = await snapshotLibraries(project, entry.path, (p) =>
+        readText(p).catch(() => null),
+      );
+      const problem = libraries.problems[0];
+      if (problem) throw new Error(`The app could not be made: ${problem.message}`);
       entry.store.setInfo({ name: picked.name === fileTitle ? "" : picked.name, icon });
       const { updated } = await droplets.makeApp({
+        sourcePath: entry.path,
+        libraries: libraries.texts,
         sourceId: entry.id,
         name: picked.name,
         body: serializeProject(entry.store.snapshot()),
@@ -1515,6 +1527,7 @@ export function create() {
         mode: "ide",
         title,
         path: folder,
+        file: entry.path,
         placeKey: entry.id,
         page: settings.get().page,
         ...(breakAtFirstLine ? { breakAtFirstLine: true } : {}),

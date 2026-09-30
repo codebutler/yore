@@ -890,6 +890,33 @@ await until("our own line, looped back", () =>
 );
 results.push("chat-room: Rooms.join, a line sent to the room comes back on room.peerId");
 
+// ── Phone Book (F12): a project that imports the Contacts library ──────
+await evaluate(async () => {
+  const vfs = await import("/sdk/system/files.ts");
+  for (const folder of ["/Home/Library/Wrench", "/Home/Library/Wrench/Libraries"])
+    if (!(await vfs.exists(folder))) await vfs.mkdir(folder);
+  const text = await (await fetch("/apps/wrench/samples/contacts-library.wrench")).text();
+  await vfs.write("/Home/Library/Wrench/Libraries/Contacts.wrench", {
+    type: "wrench",
+    creator: "wrench",
+    body: text,
+  });
+  if (await vfs.exists("/Home/Documents/Contacts.json"))
+    await vfs.remove("/Home/Documents/Contacts.json");
+  return true;
+});
+await start("phone-book.wrench");
+await until("the book", () => /0 contacts/.test(window.__smokeRunText()));
+evaluate(focusField, 0);
+ab("keyboard", "type", "Ada Lovelace");
+evaluate(focusField, 1);
+ab("keyboard", "type", "555-0101");
+await click("Add");
+await until("the contact, through the library", () =>
+  /Ada Lovelace — 555-0101[\s\S]*1 contact\b/.test(window.__smokeRunText()),
+);
+results.push("phone-book: imports the Contacts library; Add stores a contact through it");
+
 // ── Sticky Notes (G3): the made-app contract ───────────────────────────
 await start("sticky-notes.wrench");
 await until("the board", () => /notes?\b/.test(window.__smokeRunText("f_board")));

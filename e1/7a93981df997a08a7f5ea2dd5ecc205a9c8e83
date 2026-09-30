@@ -1,0 +1,25 @@
+vendor/tcpip/SOURCE.md
+  s_2fde7f44c3d2ef::t_df092436e974f1 3
+vendor/tcpip/build-js.sh
+  s_2fde7f44c3d2ef::t_a2fe4298f199c9 12
+vendor/tcpip/build-wasm.sh
+  s_2fde7f44c3d2ef::t_93d891981d30d1 13
+vendor/tcpip/tcpip.mjs
+  s_2fde7f44c3d2ef::t_f4a44f1cc18a61 2-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e17a93981df997a08a7f5ea2dd5ecc205a9c8e83",
+  "prompts": {},
+  "sessions": {
+    "s_2fde7f44c3d2ef": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0e08a-7d30-7d11-977d-71d86ac03581",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

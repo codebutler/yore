@@ -15,7 +15,7 @@ import {
 } from "../../sdk/wren/language/service.ts";
 import type { AppsRegistry } from "../../sdk/system/scripting/internal/dictionary-model.ts";
 import { parseProject, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
-import { eventClass, parseControlRef, wrenchLanguageProvider } from "./language-provider.ts";
+import { parseControlRef, wrenchLanguageProvider } from "./language-provider.ts";
 
 const ROOT = join(import.meta.dir, "../..");
 let library: WrenLibrary;
@@ -76,7 +76,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("form → a method in the same file", () => {
     const c = cell(svc, p, "f_book", "    refresh_()", "refresh_");
-    expect(c.definition).toEqual({ kind: "source", unit: "f_book", line: 11, col: 3 });
+    expect(c.definition).toEqual({ kind: "source", unit: "f_book", line: 13, col: 3 });
     expect(c.hover?.text).toBe("Book.refresh_()");
     expect(c.hover?.detail).toContain("The list shows every contact's name");
   });
@@ -94,9 +94,9 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("form → another form, its methods, and the Form it inherits", () => {
     const card = cell(svc, p, "f_book", 'Forms.Card.showDialog({"contact": b', "Forms.Card");
-    expect(card.definition).toEqual({ kind: "source", unit: "f_card", line: 4, col: 7 });
+    expect(card.definition).toEqual({ kind: "source", unit: "f_card", line: 5, col: 7 });
     expect(card.members).toEqual(
-      expect.arrayContaining(["okButton_Click", "showDialog", "close", "text"]),
+      expect.arrayContaining(["okButtonClick", "showDialog", "close", "text"]),
     );
     const show = cell(
       svc,
@@ -150,11 +150,11 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     });
   });
 
-  test("this is the form; a handler and a Form member are found through it", () => {
+  test("this is the form; its methods and a Form member are found through it", () => {
     const self = cell(svc, p, "f_card", "this.title = arg", "this");
     expect(self.hover?.text).toBe("this: Card");
     expect(self.members).toEqual(
-      expect.arrayContaining(["Form_Load", "close", "title", "showDialog", "controls"]),
+      expect.arrayContaining(["formLoad", "close", "title", "showDialog", "controls"]),
     );
     const text = cell(svc, p, "f_card", "this.title = arg", "this.title");
     // The title is the Window's: a Form is a Window.
@@ -163,17 +163,26 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       className: "Window",
       member: "title",
     });
-    const handler = cell(svc, p, "f_book", "this.editButton_Click()", "this.editButton_Click");
-    expect(handler.definition).toEqual({ kind: "source", unit: "f_book", line: 27, col: 3 });
+    const code = p.forms.find((f) => f.id === "f_book")!.doc.code.split("\n");
+    const edit = cell(svc, p, "f_book", "{ edit_() }", "edit_");
+    expect(edit.definition).toEqual({
+      kind: "source",
+      unit: "f_book",
+      line: code.findIndex((l) => l.startsWith("  edit_() {")) + 1,
+      col: 3,
+    });
   });
 
   test("locals and parameters go to their declaration", () => {
     const contact = cell(svc, p, "f_book", "Contacts.add(contact)", "contact");
-    expect(contact.definition).toMatchObject({ kind: "source", unit: "f_book", line: 21 });
+    expect(contact.definition).toMatchObject({ kind: "source", unit: "f_book", line: 23 });
     expect(contact.hover?.text).toBe("(variable) contact");
     const arg = cell(svc, p, "f_card", "nameText.value = arg", "arg");
-    expect(arg.definition).toEqual({ kind: "source", unit: "f_card", line: 7, col: 13 });
-    expect(arg.hover?.text).toBe("(parameter) arg");
+    expect(arg.definition).toEqual({ kind: "source", unit: "f_card", line: 9, col: 9 });
+    expect(arg.hover?.text).toBe("(variable) arg");
+    // The Load handler's parameter is its annotated event.
+    const e = cell(svc, p, "f_card", "var arg = e.arg", "e");
+    expect(e.hover?.text).toBe("(parameter) e: FormLoadEvent");
   });
 
   test("module → its own statics, a static field, the stdlib and the core", () => {
@@ -280,7 +289,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     expect(svc.resolve("f_book", "nothingHere", { line: 3, col: 5 })).toBeNull();
   });
 
-  test("completion: the file's scope has locals, this, handlers and the library", () => {
+  test("completion: the file's scope has locals, this, the controls and the library", () => {
     const scope = svc.completionScope("f_book");
     const names = new Set(scope.symbols.map((s) => s.name));
     for (const name of ["this", "Forms", "names", "status", "Contacts", "List", "Files", "Calc"])
@@ -291,9 +300,8 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     const module = new Set(svc.completionScope("m_contacts").symbols.map((s) => s.name));
     expect(module).not.toContain("names");
     expect(module).not.toContain("nameText");
-    // Handlers complete as bare words with their parameters.
-    const handler = scope.symbols.find((s) => s.name === "names_KeyDown");
-    expect(handler?.detail).toBe("names_KeyDown(e)");
+    // No name is offered as "a handler": a method's name means nothing.
+    expect(names).not.toContain("names_KeyDown");
     // The forms first; a class object also answers Class's members.
     expect(
       completionMembersAt(scope, ["Forms"], 3)
@@ -340,14 +348,25 @@ describe("Bill Splitter: fields, closures and handler events", () => {
     expect(inside.definition).toMatchObject({ kind: "source", unit: "m_1" });
   });
 
-  test("a handler's parameter is the Event its event passes", () => {
+  test("a handler's parameter is the class its annotation says: e. completes", () => {
     const e = cell(svc, p, "f_1", "if (e.key ==", "e");
     expect(e.hover?.text).toBe("(parameter) e: KeySample");
     expect(e.members).toEqual(expect.arrayContaining(["key", "preventDefault", "shift"]));
-    expect(eventClass("form", "MouseDown", "MouseSample")).toBe("MouseSample");
-    expect(eventClass("form", "Load", null)).toBeNull();
-    expect(eventClass("control", "Drop", "DropSample")).toBe("DropSample");
-    expect(eventClass("menu", "Click", null)).toBe("MenuClickEvent");
+  });
+
+  test("the provider lists each object's events, what is wired to each, and its type", () => {
+    const slots = wrenchLanguageProvider(() => p).handlers!("f_1");
+    expect(slots.find((h) => h.own && h.event === "Load")).toMatchObject({
+      object: "Form",
+      method: "formLoad",
+      sample: "FormLoadEvent",
+    });
+    expect(slots.find((h) => h.object === "personName" && h.event === "KeyDown")).toMatchObject({
+      method: "personNameKeyDown",
+      sample: "KeySample(of Input)",
+    });
+    // An event nothing is wired to has no method.
+    expect(slots.find((h) => h.object === "personName" && h.event === "KeyUp")?.method).toBeNull();
   });
 
   test("a completion scope is cheap enough to rebuild on every keystroke", () => {
@@ -485,7 +504,7 @@ describe("signature help, highlights and inferred chains over the samples", () =
     expect(all?.map((m) => m.name)).toEqual(expect.arrayContaining(["count", "add"]));
   });
 
-  test("highlight: a control's uses and its handler's prefix; a field; a local", () => {
+  test("highlight: a control's uses; a field; a local", () => {
     const svc = serviceFor(book);
     const names = svc.documentHighlights(
       "f_book",
@@ -494,8 +513,8 @@ describe("signature help, highlights and inferred chains over the samples", () =
     const source = book.forms.find((f) => f.id === "f_book")!.doc.code.split("\n");
     const text = names.map((h) => source[h.line - 1]!.slice(h.col - 1, h.endCol - 1));
     expect(text.every((t) => t === "names")).toBe(true);
-    // names.options, two names.selectedIndex and names_ItemDoubleClick's prefix.
-    expect(names.length).toBe(4);
+    // names.options and two names.selectedIndex.
+    expect(names.length).toBe(3);
     const billSvc = serviceFor(bill);
     const field = billSvc.documentHighlights("f_1", at(bill, "f_1", "_bill = Bill.new()", "_bill"));
     expect(field[0]?.kind).toBe("declaration");

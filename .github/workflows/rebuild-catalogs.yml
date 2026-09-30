@@ -83,6 +83,9 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
+      - name: Wrench app coverage (informational, never a gate)
+        continue-on-error: true
+        run: bun run report:wrench-coverage
       - name: Rebuild and push if stale
         env:
           BRANCH: ${{ github.ref_name }}

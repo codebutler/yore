@@ -172,6 +172,12 @@ are stale. The old `check:blog-feed` / `check:help-index` matrix gates are
 gone. Local `bun run build:blog-feed` / `bun run build:help-index` still
 exist for inspection; do not `git add` the output on a feature branch.
 
+The job also runs `bun run report:wrench-coverage`
+(`scripts/report-wrench-app-coverage.mjs`) with `continue-on-error: true`, so
+the Wrench coverage-track numbers (docs/wrench/app-coverage.json) show up in
+CI output on every push without ever gating the job — it writes nothing to
+disk and commits nothing.
+
 This job pushes directly to main (and wrench-integration). For main, the
 Default Rules ruleset therefore has to:
 

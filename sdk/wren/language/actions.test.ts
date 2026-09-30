@@ -109,7 +109,11 @@ describe("quick fixes, one per rule", () => {
     const src2 =
       'import "system/dialog" for Dialog\nclass A {\n  construct new() {\n    var n = Dialog.prompt("x")\n  }\n}\n';
     const list = actionsAt(src2, at(src2, "n ="));
-    expect(list.map((a) => a.title)).toEqual(["Remove n, keep its value"]);
+    // Its certain type can be written too (Dialog.prompt gives String or Null).
+    expect(list.map((a) => a.title)).toEqual([
+      "Remove n, keep its value",
+      "Add annotation: as String or Null",
+    ]);
     expect(applied(list[0])).toContain('    Dialog.prompt("x")\n');
   });
 

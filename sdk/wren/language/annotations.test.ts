@@ -720,7 +720,11 @@ describe("writing types (T5d)", () => {
   };
   const typeLabels = (text: string) => {
     const { source, at } = caret(text);
-    return svcOf(source).argumentCompletions("u", at)?.options.map((o) => o.label) ?? null;
+    return (
+      svcOf(source)
+        .argumentCompletions("u", at)
+        ?.options.map((o) => o.label) ?? null
+    );
   };
 
   test("after `as`, `(of` and a type's `or`: type names, the nearest first", () => {
@@ -759,7 +763,8 @@ class Stack(of T) {
   });
 
   test("a type hint carries the annotation to write", () => {
-    const source = "class Item {\n  construct new() {}\n  static make() as Item or Null { null }\n}\nvar item = Item.make()\n";
+    const source =
+      "class Item {\n  construct new() {}\n  static make() as Item or Null { null }\n}\nvar item = Item.make()\n";
     const hint = svcOf(source)
       .inlayHints("u", { parameters: false, types: true })
       .find((h) => h.kind === "type");

@@ -140,7 +140,7 @@ lookup, and never hand-builds a completion list.
   with type arguments, a union, a literal, a record, a block, a type
   parameter, `Any`. What the resolver asks of one is `sdk/wren/typing/ops.ts`:
   `receiverClasses` (Null dropped; a refinement is its class — `Int` is
-  Num — unless a class of that name exists; a union's alternatives),
+  Num, `FilePath` String; a union's alternatives),
   `subscriptElement`/`iterated` (through the ancestors: a
   `SortedList(of Edit)` gives Edit; iterating a Map gives MapEntries),
   `asSeenFrom` (a member's declared type with the owner's type parameters

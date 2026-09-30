@@ -86,9 +86,13 @@ applied at lookup, every drawing path became a String.
 
 Two fixes went in. A refinement now names no class wherever a class of that
 name exists. And a binding's `t.path` maps straight to String, because it
-always means a file path. The naming collision itself is a design question
-for the notation's owner: the user-written annotation `x as Path` now means
-the drawing class.
+always means a file path. The naming collision itself was a design question
+for the notation's owner.
+
+**Update:** it was settled the same day. The refinement is now `FilePath`, a
+plain word nothing else uses, and `Path` is the drawing class wherever it is
+written. With no name left to collide, the rule that let a reserved name
+give way to a real class was deleted.
 
 ## Answers that got more precise
 

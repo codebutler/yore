@@ -9,6 +9,7 @@ export const NavGroupForwardEvent = defineValue("NavGroupForwardEvent", {
   wire: "gui/bars.NavGroupForwardEvent",
   description: "What a NavGroup's Forward event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("NavGroup"))) },
+  typeParams: [{ name: "T", bound: "NavGroup" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("NavGroup")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

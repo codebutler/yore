@@ -348,6 +348,8 @@ Everything is already in `TypeIR`. Today `bindingReturn` (`sdk/wren/language/lib
 
 Two losses sit upstream of the descriptor and are fixed in the generator: IR `literals` and `nullable` never reach the descriptor, and `t.fn` records a block's **return** nowhere (add `returns`).
 
+**As built (T4):** of those three, only `literals` was a real loss. A string union of two or more already became `t.enum`; a numeric set (`1 | 2 | … | 6`) and a lone string beside another type (`number | "auto"`) now carry `t.literals(base, values)`, metadata on the wire type the adapter already narrows. `nullable` already reached the descriptor as `t.optional`, which the model reads as `X or Null`. A `t.fn` never has a result to record: the generator refuses a callback that returns a value (a worker VM cannot answer one), so a block's result is only ever core's (`Sequence.map`), which is T6's `core.wren`. Each event sample is generic in its source: `typeParams: [{ name: "T", bound: <the class its firers share> }]` and `source: t.typeParam("T", …)`, so `PressSample(of Button)` makes `e.source` a Button once T5 substitutes arguments. `classDeclOf(desc)` (`sdk/wren/typing/binding.ts`) gives a `TypeEnv` a generated class's parameters and superclass.
+
 ### 4.2 Wrench: explicit wiring
 
 **The project file names every handler.** A control's (and the form's, and a menu item's) `handlers:` map is the only thing that connects an event to a method. The mechanism exists today for shared handlers; it becomes the only one.

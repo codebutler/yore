@@ -9,7 +9,11 @@ export const SelectListItemDoubleClickEvent = defineValue("SelectListItemDoubleC
   wire: "gui/lists.SelectListItemDoubleClickEvent",
   description: "What a SelectList's ItemDoubleClick event carries.",
   docs: "",
-  fields: { id: t.oneOf(t.string, t.num), source: t.optional(t.handle(classRef("SelectList"))) },
+  typeParams: [{ name: "T", bound: "SelectList" }],
+  fields: {
+    id: t.oneOf(t.string, t.num),
+    source: t.typeParam("T", t.optional(t.handle(classRef("SelectList")))),
+  },
   fieldDocs: {
     id: "The user double-clicked a row: its id (reported from the same click as `onChange`, so a refresh the change causes cannot lose it).",
     source: "The object the event happened to: the one whose handler or block it is.",

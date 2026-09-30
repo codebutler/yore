@@ -546,12 +546,16 @@ export interface VerbMethod {
   readonly takesArgs: boolean;
 }
 
-/** The static methods of every `class Verbs` in the project's forms and
- *  modules: what `Apps.tell(app, verb, args)` can reach. */
-export function verbMethods(units: readonly { readonly code: string }[]): Map<string, VerbMethod> {
+/** The static methods of every `class <className>` (`Verbs`, or a document
+ *  app's `Exports`) in the project's forms and modules: what
+ *  `Apps.tell(app, verb, args)` and the document menu's Export can reach. */
+export function verbMethods(
+  units: readonly { readonly code: string }[],
+  className = "Verbs",
+): Map<string, VerbMethod> {
   const out = new Map<string, VerbMethod>();
   for (const unit of units) {
-    const cls = findClass(outline(unit.code), "Verbs");
+    const cls = findClass(outline(unit.code), className);
     for (const m of cls?.members ?? [])
       if (m.kind === "static" && m.params.length <= 1 && !out.has(m.name))
         out.set(m.name, { name: m.name, takesArgs: m.params.length === 1 });
@@ -561,8 +565,12 @@ export function verbMethods(units: readonly { readonly code: string }[]): Map<st
 
 /** The dispatcher a verb call runs through, declared after the project's
  *  text: one branch per `Verbs` static method, and the answer handed back
- *  to the host (`wrench.verbResult`) with the call's serial. */
-export function verbsSource(verbs: Iterable<VerbMethod>): string {
+ *  to the host (`wrench.verbResult`) with the call's serial. A document
+ *  app's `Exports.<format>(value)` (G7.2) answers through it the same way. */
+export function verbsSource(
+  verbs: Iterable<VerbMethod>,
+  exports: Iterable<VerbMethod> = [],
+): string {
   const lines = [
     "class WrenchVerbs_ {",
     "  static call_(serial, name, args) {",
@@ -572,13 +580,26 @@ export function verbsSource(verbs: Iterable<VerbMethod>): string {
     lines.push(
       `    if (name == ${wrenString(v.name)}) result = Verbs.${v.name}(${v.takesArgs ? "args" : ""})`,
     );
-  lines.push('    Host.callJSON("wrench.verbResult", [serial, result])', "  }", "}");
+  lines.push('    Host.callJSON("wrench.verbResult", [serial, result])', "  }");
+  const formats = [...exports].filter((e) => e.takesArgs);
+  if (formats.length) {
+    lines.push("  static export_(serial, name, value) {", "    var result = null");
+    for (const e of formats)
+      lines.push(`    if (name == ${wrenString(e.name)}) result = Exports.${e.name}(value)`);
+    lines.push('    Host.callJSON("wrench.verbResult", [serial, result])', "  }");
+  }
+  lines.push("}");
   return lines.join("\n");
 }
 
 /** One verb call, as the run's glue. */
 export function verbCallSource(serial: number, verb: string, args: unknown): string {
   return `WrenchVerbs_.call_(${serial}, ${wrenString(verb)}, ${wrenLiteral(args ?? {})})`;
+}
+
+/** One export (`Exports.<format>(value)`), as the run's glue. */
+export function exportCallSource(serial: number, format: string, value: unknown): string {
+  return `WrenchVerbs_.export_(${serial}, ${wrenString(format)}, ${wrenLiteral(value ?? null)})`;
 }
 
 /** The startup object: show a form (by id), or run `Main.run()`. */

@@ -492,8 +492,22 @@ field's `annotation` as written and lists `typeWords` (`of`/`or`/`record`
 and a record's field names), which the symbol index skips like attributes,
 so no rule reads them as names. `reference.ts` reads annotated heads by
 their names, inlay type hints skip annotated names, and the CodeMirror
-tokenizer colours the contextual words. Nothing yet takes a type from an
-annotation (T3/T5).
+tokenizer colours the contextual words.
+
+Every annotation is a type (T5a): a parameter, a method's or getter's
+result, a `var`, a field's declaration line, a block parameter and a loop
+variable. An annotation answers before anything is inferred, and before
+the strict query's reassignment check, so an annotated `var` assigned
+again keeps its type in diagnostics and hints. An unannotated override
+takes the overridden member's (same name, side and arity) parameter and
+result types (§ 3.9). The resolver still speaks `TypeRef`, so
+`sdk/wren/language/annotated.ts` (`annotationRef`) is the one edge that
+narrows the type model's `Type` to it: one class (`X or Null` is X, a
+string-literal union is String, `Int` is Num, a record is Map, `Fn(…)` is
+Fn), else nothing — `A or B`, `Any`, `Text` and a type parameter in scope
+name no class. T5c swaps the resolver to `Type` and deletes that file.
+Declared types are in the symbol index's world signature, so editing one
+re-indexes the units that depend on it.
 
 ## Imports — nothing but the core is in scope
 

@@ -17,6 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { wrenModulePath, wrenServiceName } from "./module-path.ts";
+import { emitProgram } from "./emit-ts.ts";
 import { GenerationError, findTaggedModules, readProgram } from "./program.ts";
 import { readTags } from "./tags.ts";
 
@@ -171,6 +172,10 @@ export function read(key: string | number, size: number | Size, level: 1 | 2 | 3
       { k: "oneOf", of: [{ k: "num" }, { k: "value", cls: "Size" }] },
       { k: "int", literals: [1, 2, 3] },
     ]);
+    // The literals reach the descriptor for the editor's types; the wire
+    // stays an Int (the adapter narrows).
+    const emitted = [...emitProgram(ir).values()].join("\n");
+    expect(emitted).toContain(`"level": t.literals(t.int, [1,2,3])`);
     const size = ir.modules[0]!.classes.find((c) => c.name === "Size")!;
     expect(size.union).toBe(true);
     expect(size.fields.map((f) => [f.name, f.type.optional ?? false])).toEqual([
@@ -420,14 +425,17 @@ export class Label extends Base {
       ["Input", "BaseInputEvent", true],
     ]);
     // Every event sample carries `source`: the object whose event it is,
-    // named (not imported) as the classes that fire it share.
+    // named (not imported) as the classes that fire it share — the sample's
+    // type parameter, bounded by that class (`BaseInputEvent(of T as Base)`).
     const input = ui.classes.find((c) => c.name === "BaseInputEvent")!;
     expect(input.fields.map((f) => f.name)).toEqual(["value", "source"]);
+    expect(input.typeParams).toEqual([{ name: "T", bound: "Base" }]);
     expect(input.fields[1]!.type).toEqual({
       k: "handle",
       cls: "Base",
       byName: true,
       optional: true,
+      param: "T",
     });
   });
 

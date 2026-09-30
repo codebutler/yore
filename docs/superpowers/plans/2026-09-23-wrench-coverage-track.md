@@ -955,6 +955,17 @@ Reference: Settings ▸ Screensaver. **Size: M.** Settings ▸ Security lists
 and revokes every per-program grant G6 added — `sign:`, `mail:`, `nostr:`,
 `nostr-account:`, `nostr-dms:`, `nostr-settings:`, `chat:`, `yorelink:` —
 and settles whether a program known only by title may share another's grant.
+*As built (G6d, four stacked PRs):* (G6d-1) `sdk/system/appearance.ts`
+(`Appearance`: accent, effects, close effect, snap-to-grid,
+`effectsAvailable`; Cyber FX follows its setting over a bus topic, so the
+panel no longer imports `shell/`), `sdk/system/screensaver.ts`
+(`Screensaver`: `getConfig`, `setIdleTimeout`, `setSaverEnabled`,
+`savers`, preview/activate/lock, `active` as a bus property; the policy
+moved to `screensaver/internal/policy.ts` and takes the shell's runner at
+boot, deleting its upward ledger edge) and Speech's Talking Alerts; four
+public-imports rows and one layer row gone; sample `desk-setup.wrench`.
+Cosmetic settings are free; network, package and sync-pairing writes ask
+once per program; a program sees and gives up only its own grants.
 
 **Apps (G6 together):** needs 39 / unlocks 28 — G6a 7 (archiver, atlas,
 flick, glyphs, help, omnia, viewer), G6b 7 (beacon, buzz, calendar, chirp,

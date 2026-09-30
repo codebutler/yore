@@ -559,7 +559,7 @@ export const Widget = defineClass("Widget", {
       fluent: true,
     }),
     size: method(
-      { value: t.oneOf(t.string, t.num, t.value(Length)) },
+      { value: t.oneOf(t.literals(t.string, ["inherit"]), t.num, t.value(Length)) },
       t.void,
       'Sets the text size: pixels, a Length, or "inherit".',
       { fluent: true },

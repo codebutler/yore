@@ -18,7 +18,13 @@ import type { JsonValue } from "../../std/json-value.ts";
 import type { DocumentCfg } from "../../system/documents.ts";
 import type { Menu } from "../../gui/internal/menu-tree.ts";
 import type { Window } from "../../gui/internal/widgets/window.ts";
-import { documentMoved, makeDocument, type WindowDocument } from "../../gui/internal/document.ts";
+import {
+  documentMoved,
+  makeDocument,
+  replaceDocumentValue,
+  type WindowDocument,
+} from "../../gui/internal/document.ts";
+import { createHistory } from "../../lib/history.ts";
 import type { DocumentContent, DocumentSpec } from "./project-model.ts";
 
 /** A file's body as the document's value. A JSON file that does not parse
@@ -43,6 +49,9 @@ export interface DocumentCfgHooks {
   open(path: string): Promise<boolean>;
   /** The form's own menus, as the document menu's extra rows. */
   menuItems(win: Window): Menu[];
+  /** The payload of exporting the window's document as `format`
+   *  (buildDocumentExport). */
+  export?(win: Window, format: string): Promise<unknown>;
 }
 
 /** The DocumentCfg the shared chrome uses for this app's windows. */
@@ -59,6 +68,14 @@ export function documentCfgFor(
     draftBody: { type: spec.type, creator, body: "" },
     open: (path) => hooks.open(path),
     extraMenuItems: (win) => hooks.menuItems(win),
+    ...(spec.exports.length && hooks.export
+      ? {
+          exporter: {
+            formats: [...spec.exports],
+            build: hooks.export,
+          },
+        }
+      : {}),
   };
 }
 
@@ -74,6 +91,9 @@ export interface DocumentFileDeps {
   /** Follow the file by inode: a new path, or gone; returns the stop. */
   follow(id: string, on: { onPath(path: string): void; onGone(): void }): () => void;
   isDraftPath(path: string): boolean;
+  /** Whether the file at `path` may be written (a peer's read-only share
+   *  may not): Revert is offered only then. */
+  isWritable(path: string): boolean;
   markEdited(win: Window): void;
   isEdited(win: Window): boolean;
   /** Timers (a test drives them). */
@@ -84,9 +104,27 @@ export interface DocumentFileDeps {
 /** How long typing must pause before the file is written. */
 export const DOCUMENT_SAVE_DELAY_MS = 600;
 
+/** How long one kind of edit keeps growing one Undo step (typing). */
+export const DOCUMENT_STEP_MS = 1000;
+
+/** The document's Undo history: every `set` is a step, named by its label. */
+export type DocumentHistory = ReturnType<typeof createHistory<JsonValue>>;
+
+/** The document menu's Revert to ▸ policy for one document (the shape
+ *  `setWindowRevert` takes). */
+export interface DocumentRevert {
+  enabled(): boolean;
+  flush(): Promise<void>;
+  apply(): Promise<void>;
+}
+
 /** One open document: its handle, and the embedder's controls. */
 export interface OpenDocument {
   readonly document: WindowDocument;
+  /** Its Undo history, for the window (`setWindowHistory`). */
+  readonly history: DocumentHistory;
+  /** Its Revert to ▸, for the window (`setWindowRevert`). */
+  readonly revert: DocumentRevert;
   /** Write any pending change now (close, page hide, `save()`). */
   flush(): Promise<void>;
   /** Stop following the file (the window went away); flushes first. */
@@ -118,6 +156,12 @@ export async function openDocumentFile(
   let pending: unknown = null;
   let dirty = false;
 
+  function scheduleSave(): void {
+    dirty = true;
+    if (pending !== null) deps.clearTimeout(pending);
+    pending = deps.setTimeout(() => void write(), DOCUMENT_SAVE_DELAY_MS);
+  }
+
   async function write(): Promise<void> {
     if (pending !== null) deps.clearTimeout(pending);
     pending = null;
@@ -140,12 +184,11 @@ export async function openDocumentFile(
         return win ? deps.isEdited(win) : false;
       },
       changed(_next, label) {
-        dirty = true;
+        history.commit(label);
         events.step?.(label);
         const win = windowOf();
         if (win) deps.markEdited(win);
-        if (pending !== null) deps.clearTimeout(pending);
-        pending = deps.setTimeout(() => void write(), DOCUMENT_SAVE_DELAY_MS);
+        scheduleSave();
       },
       markEdited: () => {
         const win = windowOf();
@@ -155,6 +198,38 @@ export async function openDocumentFile(
     },
     value,
   );
+
+  // Undo puts a value back as content from elsewhere (onChange, local
+  // false), marks the document and saves it. A JSON value is compared by
+  // its text: `set` makes a new Map each time.
+  const history: DocumentHistory = createHistory<JsonValue>({
+    snapshot: () => doc.value,
+    restore: (next) => {
+      replaceDocumentValue(doc, next);
+      const win = windowOf();
+      if (win) deps.markEdited(win);
+      scheduleSave();
+    },
+    equals: (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b),
+    coalesceMs: DOCUMENT_STEP_MS,
+  });
+  history.sync();
+
+  const revert: DocumentRevert = {
+    enabled: () => deps.isWritable(path),
+    flush: () => write(),
+    // The chrome restored the file and recorded the step: read it back
+    // without saving it again, and keep the history (sync, never clear).
+    async apply() {
+      if (pending !== null) deps.clearTimeout(pending);
+      pending = null;
+      dirty = false;
+      const rec = await deps.readById(id);
+      const body = typeof rec?.body === "string" ? rec.body : "";
+      replaceDocumentValue(doc, decodeDocument(spec.content, body));
+      history.sync();
+    },
+  };
 
   const stop = deps.follow(id, {
     onPath(next) {
@@ -167,10 +242,57 @@ export async function openDocumentFile(
 
   return {
     document: doc,
+    history,
+    revert,
     flush: write,
     async close() {
       await write();
       stop();
     },
   };
+}
+
+/** What a made document app's Export needs from its run. */
+export interface DocumentExportDeps {
+  /** The static methods of the program's `Exports` class. */
+  readonly answered: ReadonlySet<string>;
+  /** Run `Exports.<format>(value)` in the program; its answer. */
+  call(format: string, value: JsonValue): Promise<unknown>;
+  /** A PDF of plain text (the vendored PDF engine, loaded on use). */
+  pdf(text: string): Promise<unknown>;
+}
+
+/**
+ * The payload of exporting the document's `value` as `format` (the
+ * document menu's Export ▸ row): the program's `Exports.<format>(value)`,
+ * which answers text. A text document is its own plain text and Markdown;
+ * a PDF lays out `Exports.pdf`'s text, else `Exports.txt`'s, else a text
+ * document's own (`exportNeedsMethod` in project-model.ts is the same rule,
+ * for Wrench's problem list).
+ */
+export async function buildDocumentExport(
+  content: DocumentContent,
+  value: JsonValue,
+  format: string,
+  deps: DocumentExportDeps,
+): Promise<unknown> {
+  const answer = async (name: string): Promise<string> => {
+    const text = await deps.call(name, value);
+    if (typeof text !== "string")
+      throw new Error(`Exports.${name}(value) must answer a String, not ${JSON.stringify(text)}.`);
+    return text;
+  };
+  const own = content === "text" ? encodeDocument("text", value) : null;
+  if (format === "pdf") {
+    const text = deps.answered.has("pdf")
+      ? await answer("pdf")
+      : deps.answered.has("txt")
+        ? await answer("txt")
+        : own;
+    if (text === null) throw new Error("Nothing answers Exports.pdf(value) or Exports.txt(value).");
+    return deps.pdf(text);
+  }
+  if (deps.answered.has(format)) return answer(format);
+  if (own !== null && (format === "txt" || format === "md")) return own;
+  throw new Error(`Nothing answers Exports.${format}(value).`);
 }

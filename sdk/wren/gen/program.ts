@@ -1990,10 +1990,14 @@ export function readProgram(
       const [first, ...rest] = list.map(chain);
       const common = first!.find((name) => rest.every((c) => c.includes(name)));
       if (!common) continue;
+      // Generic in the object: `PressSample(of Button)` is a Button's, and
+      // its `source` a Button (design § 3.4); a bare `PressSample` is the
+      // bound's.
+      target.typeParams = [{ name: "T", bound: common }];
       target.fields.push({
         name: "source",
         tsName: "source",
-        type: { k: "handle", cls: common, byName: true, optional: true },
+        type: { k: "handle", cls: common, byName: true, optional: true, param: "T" },
         description: "The object the event happened to: the one whose handler or block it is.",
       });
     }

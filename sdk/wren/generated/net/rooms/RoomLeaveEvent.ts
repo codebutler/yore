@@ -9,7 +9,8 @@ export const RoomLeaveEvent = defineValue("RoomLeaveEvent", {
   wire: "net/rooms.RoomLeaveEvent",
   description: "What a Room's Leave event carries.",
   docs: "",
-  fields: { peer: t.string, source: t.optional(t.handle(classRef("Room"))) },
+  typeParams: [{ name: "T", bound: "Room" }],
+  fields: { peer: t.string, source: t.typeParam("T", t.optional(t.handle(classRef("Room")))) },
   fieldDocs: {
     peer: "A peer left the room.",
     source: "The object the event happened to: the one whose handler or block it is.",

@@ -9,7 +9,8 @@ export const FileListItemDoubleClickEvent = defineValue("FileListItemDoubleClick
   wire: "gui/lists.FileListItemDoubleClickEvent",
   description: "What a FileList's ItemDoubleClick event carries.",
   docs: "",
-  fields: { value: t.string, source: t.optional(t.handle(classRef("FileList"))) },
+  typeParams: [{ name: "T", bound: "FileList" }],
+  fields: { value: t.string, source: t.typeParam("T", t.optional(t.handle(classRef("FileList")))) },
   fieldDocs: {
     value: "The user double-clicked a file: its name.",
     source: "The object the event happened to: the one whose handler or block it is.",

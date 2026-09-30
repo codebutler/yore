@@ -9,7 +9,8 @@ export const SliderInputEvent = defineValue("SliderInputEvent", {
   wire: "gui/toolkit.SliderInputEvent",
   description: "What a Slider's Input event carries.",
   docs: "",
-  fields: { value: t.num, source: t.optional(t.handle(classRef("Slider"))) },
+  typeParams: [{ name: "T", bound: "Slider" }],
+  fields: { value: t.num, source: t.typeParam("T", t.optional(t.handle(classRef("Slider")))) },
   fieldDocs: {
     value: "The user moved the thumb: the new value.",
     source: "The object the event happened to: the one whose handler or block it is.",

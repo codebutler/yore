@@ -9,6 +9,7 @@ export const FormUnloadEvent = defineValue("FormUnloadEvent", {
   wire: "gui/form.FormUnloadEvent",
   description: "What a Form's Unload event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("Form"))) },
+  typeParams: [{ name: "T", bound: "Form" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("Form")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

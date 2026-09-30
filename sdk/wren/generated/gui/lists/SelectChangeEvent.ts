@@ -9,7 +9,8 @@ export const SelectChangeEvent = defineValue("SelectChangeEvent", {
   wire: "gui/lists.SelectChangeEvent",
   description: "What a Select's Change event carries.",
   docs: "",
-  fields: { value: t.string, source: t.optional(t.handle(classRef("Select"))) },
+  typeParams: [{ name: "T", bound: "Select" }],
+  fields: { value: t.string, source: t.typeParam("T", t.optional(t.handle(classRef("Select")))) },
   fieldDocs: {
     value: "The user picked an option: its value.",
     source: "The object the event happened to: the one whose handler or block it is.",

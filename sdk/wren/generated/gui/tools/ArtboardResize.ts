@@ -9,11 +9,12 @@ export const ArtboardResize = defineValue("ArtboardResize", {
   wire: "gui/tools.ArtboardResize",
   description: "A proposed surface size and where the drag is.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Artboard" }],
   fields: {
     phase: t.enum(["preview", "commit", "cancel"]),
     width: t.num,
     height: t.num,
-    source: t.optional(t.handle(classRef("Artboard"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Artboard")))),
   },
   fieldDocs: {
     phase:

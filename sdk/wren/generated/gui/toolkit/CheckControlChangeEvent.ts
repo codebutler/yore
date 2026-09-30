@@ -9,7 +9,11 @@ export const CheckControlChangeEvent = defineValue("CheckControlChangeEvent", {
   wire: "gui/toolkit.CheckControlChangeEvent",
   description: "What a CheckControl's Change event carries.",
   docs: "",
-  fields: { checked: t.bool, source: t.optional(t.handle(classRef("CheckControl"))) },
+  typeParams: [{ name: "T", bound: "CheckControl" }],
+  fields: {
+    checked: t.bool,
+    source: t.typeParam("T", t.optional(t.handle(classRef("CheckControl")))),
+  },
   fieldDocs: {
     checked: "The user turned it on or off.",
     source: "The object the event happened to: the one whose handler or block it is.",

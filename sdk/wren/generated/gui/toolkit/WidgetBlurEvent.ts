@@ -9,6 +9,7 @@ export const WidgetBlurEvent = defineValue("WidgetBlurEvent", {
   wire: "gui/toolkit.WidgetBlurEvent",
   description: "What a Widget's Blur event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("Widget"))) },
+  typeParams: [{ name: "T", bound: "Widget" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

@@ -9,6 +9,7 @@ export const ColorPickerOpenEvent = defineValue("ColorPickerOpenEvent", {
   wire: "gui/toolkit.ColorPickerOpenEvent",
   description: "What a ColorPicker's Open event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("ColorPicker"))) },
+  typeParams: [{ name: "T", bound: "ColorPicker" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("ColorPicker")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

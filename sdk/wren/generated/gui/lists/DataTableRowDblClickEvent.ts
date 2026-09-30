@@ -9,7 +9,8 @@ export const DataTableRowDblClickEvent = defineValue("DataTableRowDblClickEvent"
   wire: "gui/lists.DataTableRowDblClickEvent",
   description: "What a DataTable's RowDblClick event carries.",
   docs: "",
-  fields: { id: t.string, source: t.optional(t.handle(classRef("DataTable"))) },
+  typeParams: [{ name: "T", bound: "DataTable" }],
+  fields: { id: t.string, source: t.typeParam("T", t.optional(t.handle(classRef("DataTable")))) },
   fieldDocs: {
     id: "Runs when a row is double-clicked, or Enter is pressed on it.",
     source: "The object the event happened to: the one whose handler or block it is.",

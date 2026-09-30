@@ -3,6 +3,7 @@
 
 import { constant, defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { AlertPrefs } from "./AlertPrefs.ts";
 import { Voice } from "./Voice.ts";
 import { VoiceGroup } from "./VoiceGroup.ts";
 import { VoiceInfo } from "./VoiceInfo.ts";
@@ -83,6 +84,24 @@ export const Speech = defineService("Speech", {
       {
         docs: 'A voice renders a whole piece before it says a word, so a long document is\nspoken piece by piece. A sentence longer than `maxLen` (280 when none)\nsplits between words. The pieces are trimmed and none is empty.\n\n```wren\nimport "system/speech" for Speech\nSystem.print(Speech.splitIntoChunks("One. Two.\\n\\nThree.")) //> [One. Two., Three.]\n```',
       },
+    ),
+    alertPrefs: method({}, t.value(AlertPrefs), "How alert dialogs are announced aloud now."),
+    setAlertPrefs: method(
+      {
+        patch: t.record({
+          phraseOn: t.optional(t.bool),
+          phrase: t.optional(t.string),
+          textOn: t.optional(t.bool),
+          delaySeconds: t.optional(t.num),
+        }),
+      },
+      t.value(AlertPrefs),
+      "Changes how alert dialogs are announced (remembered); it answers the settings now.",
+    ),
+    alertPhrases: method(
+      {},
+      t.list(t.string),
+      'The phrases an alert may begin with ("random" picks one each time).',
     ),
   },
 });

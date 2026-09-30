@@ -142,6 +142,25 @@ export interface DocumentSpec {
   readonly exports: readonly string[];
 }
 
+/** The formats a made document app may export (the document menu's
+ *  catalogue, less PNG: an image answer needs bytes, G7.6). The program's
+ *  `Exports.<format>(value)` answers each as text. */
+export const EXPORT_FORMATS = ["pdf", "md", "txt", "html", "csv", "svg"] as const;
+
+/** Whether exporting `format` needs the program's `Exports.<format>(value)`,
+ *  given the static methods its `Exports` class has. A text document
+ *  exports itself as plain text and Markdown, and any document with text
+ *  (its own, or `Exports.txt`'s) as a PDF of it. */
+export function exportNeedsMethod(
+  content: DocumentContent,
+  format: string,
+  answered: ReadonlySet<string>,
+): boolean {
+  if (answered.has(format)) return false;
+  if (content === "text" && (format === "txt" || format === "md" || format === "pdf")) return false;
+  return !(format === "pdf" && answered.has("txt"));
+}
+
 const FORM_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** Why a document block cannot be stored, or null. */
@@ -152,7 +171,9 @@ export function documentSpecProblem(doc: DocumentSpec): string | null {
   if (!TYPE_RE.test(doc.type)) return `"${doc.type}" is not a file type.`;
   if (doc.content !== "text" && doc.content !== "json")
     return `"${doc.content}" is not a kind of content: use text or json.`;
-  for (const e of doc.exports) if (!TYPE_RE.test(e)) return `"${e}" is not an export format.`;
+  for (const e of doc.exports)
+    if (!(EXPORT_FORMATS as readonly string[]).includes(e))
+      return `"${e}" is not an export format: use ${EXPORT_FORMATS.join(", ")}.`;
   return null;
 }
 

@@ -16,7 +16,7 @@ import { desktopEnvironment } from "../sdk/system/environment/internal/ui-enviro
 
 import { startApp, stopApp, currentVisualId } from "../sdk/system/apps.ts";
 import { enterSaverMode, exitSaverMode } from "../sdk/system/wallpaper/internal/canvas-grid.ts";
-import { property as busProperty } from "../sdk/system/bus.ts";
+import { screensaverActive } from "../sdk/system/screensaver/internal/active.ts";
 import { ScreensaverBackdrop } from "../sdk/gui/desktop.ts";
 import { pushKeyboardHandler } from "../sdk/platform/keyboard.ts";
 import { onContextMenuShield, onScreensaverPointerActivity } from "../sdk/platform/input.ts";
@@ -28,12 +28,7 @@ async function closeAllMenus() {
   m.closeAllMenus(desktopEnvironment());
 }
 
-// Bus property mirroring the active flag. Subscribers fire with (next, prev) —
-// initial call carries (false, undefined). meta-tracker.js mirrors this topic
-// by STRING (to avoid importing this module's keyboard dependency), so the
-// topic name is load-bearing — don't rename it.
-export const TOPIC_SCREENSAVER_ACTIVE = "yore.screensaver.active";
-export const screensaverActive = busProperty(TOPIC_SCREENSAVER_ACTIVE, false);
+// The active flag is the system's (screensaver/internal/active.ts); this runner sets it.
 
 const POINTERMOVE_THRESHOLD = 5; // px cumulative before "real" input
 // After a dismiss, keep the input shield up for this long so the keystroke or

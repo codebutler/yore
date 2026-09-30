@@ -74,6 +74,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "chat-room.wrench",
     "contacts-library.wrench",
     "countdown.wrench",
+    "desk-setup.wrench",
     "drag-and-drop.wrench",
     "glyph-finder.wrench",
     "hashtag-wall.wrench",
@@ -320,6 +321,48 @@ describe("Note to Self", () => {
     expect(note.get("subject", "value")).toBe("");
     expect(note.vm.errors()).toEqual([]);
     note.vm.dispose();
+  });
+});
+
+describe("Desk Setup", () => {
+  test("its controls read and change the desktop's own settings", async () => {
+    // The settings live in localStorage, which a headless run has none of.
+    const store = new Map<string, string>();
+    const had = (globalThis as { localStorage?: unknown }).localStorage;
+    (globalThis as { localStorage: unknown }).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, String(v)),
+      removeItem: (k: string) => void store.delete(k),
+    };
+    const appearance = await import("../../sdk/system/appearance.ts");
+    const speech = await import("../../sdk/system/speech.ts");
+    const screensaver = await import("../../sdk/system/screensaver.ts");
+    appearance.setAccent("blue");
+    appearance.setFxEnabled("wobbly", false);
+    const sample = await run(loadProject("desk-setup.wrench"));
+    expect(sample.get("accent", "selectedIndex")).toBe(0);
+    expect(sample.get("wobbly", "checked")).toBe(false);
+
+    const green = appearance.accentSwatches().findIndex((s) => s.id === "green");
+    sample.type("accent", "selectedIndex", green);
+    await sample.fire("accent", "Change");
+    expect(appearance.accentId()).toBe("green");
+
+    sample.type("wobbly", "checked", true);
+    await sample.fire("wobbly", "Click");
+    expect(appearance.fxEnabled("wobbly")).toBe(true);
+
+    sample.type("saverWait", "selectedIndex", 3);
+    await sample.fire("saverWait", "Change");
+    expect(screensaver.getConfig().timeoutSec).toBe(null);
+
+    sample.type("speakAlerts", "checked", true);
+    await sample.fire("speakAlerts", "Click");
+    expect(speech.alertPrefs().textOn).toBe(true);
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+    appearance.setAccent("blue");
+    (globalThis as { localStorage: unknown }).localStorage = had;
   });
 });
 
@@ -1149,6 +1192,11 @@ describe("Jotter (a document app, G7.1)", () => {
     replaceDocumentValue(doc, "bread");
     await tick();
     expect(sample.get("body", "value")).toBe("bread");
+
+    // Export ▸ Web Page is the program's Exports.html (G7.2).
+    expect(await sample.exportAs("html", "a < b & c")).toBe(
+      "<!doctype html>\n<pre>a &lt; b &amp; c</pre>\n",
+    );
     sample.vm.dispose();
   });
 });

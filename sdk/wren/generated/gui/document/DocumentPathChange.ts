@@ -9,7 +9,8 @@ export const DocumentPathChange = defineValue("DocumentPathChange", {
   wire: "gui/document.DocumentPathChange",
   description: "The document's file moved or was renamed.",
   docs: "",
-  fields: { path: t.string, source: t.optional(t.handle(classRef("Document"))) },
+  typeParams: [{ name: "T", bound: "Document" }],
+  fields: { path: t.string, source: t.typeParam("T", t.optional(t.handle(classRef("Document")))) },
   fieldDocs: {
     path: "Its path now.",
     source: "The object the event happened to: the one whose handler or block it is.",

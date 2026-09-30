@@ -22,20 +22,22 @@ const CONTACTS = `class Contact {
     _name = name
     _phone = phone
   }
-  name { _name }
-  phone { _phone }
+  name as String { _name }
+  phone as String { _phone }
   call() { System.print("Calling %(_phone)") }
   call(times) { System.print("Calling %(times) times") }
 }
 
 class Contacts {
-  static all {
+  __all as List(of Contact)
+
+  static all as List(of Contact) {
     if (__all == null) __all = []
     return __all
   }
   static add(name, phone) { __all.add(Contact.new(name, phone)) }
-  static make(name) { Contact.new(name, "") }
-  static named(name) {
+  static make(name) as Contact { Contact.new(name, "") }
+  static named(name) as Contact {
     var found = Contact.new(name, "?")
     return found
   }
@@ -90,7 +92,7 @@ function shown(help: SignatureHelp | null): string | null {
     : sig.label;
 }
 
-describe("chains through subscripts, loops, blocks and constructed results", () => {
+describe("chains through subscripts, loops, blocks and declared results", () => {
   let svc: WrenLanguageService;
   beforeAll(() => {
     const units = [
@@ -110,18 +112,18 @@ describe("chains through subscripts, loops, blocks and constructed results", () 
     expect(completionChain('m["a.b"][1]')).toEqual(["m", "[]", "[]"]);
   });
 
-  test("an empty list takes its element from what is added to it", () => {
+  test("a declared result types a chain, through a subscript", () => {
     expect(hoverOf("Contacts.all[0].name", "Contacts.all")).toBe(
       "static Contacts.all → List<Contact>",
     );
-    // `name` is a getter of an untyped parameter's field: found, not typed.
+    // `name` declares its result.
     expect(hoverOf("System.print(Contacts.all[0].name)", "Contacts.all[0].name")).toBe(
-      "Contact.name",
+      "Contact.name → String",
     );
     expect(hoverOf("var first = Contacts.all[0]", "first")).toBe("(variable) first: Contact");
   });
 
-  test("a method that plainly constructs its result is typed by it", () => {
+  test("a method's declared result types it", () => {
     expect(hoverOf("var made = Contacts.make", "made")).toBe("(variable) made: Contact");
     const named = svc.resolve("contacts", "Contacts.named", pos(CONTACTS, "static named", "named"));
     expect(named?.type).toEqual({ className: "Contact" });
@@ -238,13 +240,13 @@ describe("document highlight", () => {
   test("a field: every use in its class, the first assignment marked", () => {
     const got = marks("contacts", CONTACTS, "    _name = name", "_name");
     expect(got[0]).toBe("3:5:declaration");
-    expect(got).toEqual(["3:5:declaration", "6:10"]);
+    expect(got).toEqual(["3:5:declaration", "6:20"]);
   });
 
   test("a method: its declaration and its calls in this file only", () => {
     // `c` in the block is a Contact, so its call() is this one too.
     expect(marks("main", MAIN, "first.call(2)", "call")).toEqual(["9:26", "13:7"]);
-    expect(marks("contacts", CONTACTS, "static add", "add")).toEqual(["17:10:declaration"]);
+    expect(marks("contacts", CONTACTS, "static add", "add")).toEqual(["19:10:declaration"]);
   });
 
   test("no symbol, no marks", () => {

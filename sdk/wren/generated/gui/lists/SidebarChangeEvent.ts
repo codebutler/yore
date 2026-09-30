@@ -9,7 +9,8 @@ export const SidebarChangeEvent = defineValue("SidebarChangeEvent", {
   wire: "gui/lists.SidebarChangeEvent",
   description: "What a Sidebar's Change event carries.",
   docs: "",
-  fields: { value: t.string, source: t.optional(t.handle(classRef("Sidebar"))) },
+  typeParams: [{ name: "T", bound: "Sidebar" }],
+  fields: { value: t.string, source: t.typeParam("T", t.optional(t.handle(classRef("Sidebar")))) },
   fieldDocs: {
     value: "Runs when the user picks a row — the one already picked included — with its id.",
     source: "The object the event happened to: the one whose handler or block it is.",

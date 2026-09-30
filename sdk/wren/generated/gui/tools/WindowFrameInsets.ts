@@ -10,12 +10,13 @@ export const WindowFrameInsets = defineValue("WindowFrameInsets", {
   description:
     "Where the chrome sits around the client box, in px. The bottom is 0: the frame's bottom rule is drawn over the client's last row, as on a window.",
   docs: "",
+  typeParams: [{ name: "T", bound: "WindowFramePreview" }],
   fields: {
     left: t.num,
     top: t.num,
     right: t.num,
     bottom: t.num,
-    source: t.optional(t.handle(classRef("WindowFramePreview"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("WindowFramePreview")))),
   },
   fieldDocs: {
     left: "The chrome's width at the left, in pixels.",

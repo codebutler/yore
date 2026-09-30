@@ -465,6 +465,39 @@ export function openDialog({
 
 let makeCustomDialog: (opened: ReturnType<typeof openDialog>) => CustomDialog;
 
+/** A dialog around a widget tree: its title, body, buttons and owner. */
+export interface CustomDialogOptions {
+  /** The dialog's title. */
+  title?: string;
+  /** The widget tree inside it. */
+  body?: WidgetNode;
+  /** The OK button's label. */
+  okLabel?: string;
+  /** The Cancel button's label. */
+  cancelLabel?: string;
+  /** More buttons, each answering with its value. */
+  extraButtons?: DialogExtraButton[];
+  /** The window the dialog is a sheet on; none: a centered screen modal. */
+  parent?: DialogParent;
+  /** Whether there is a Cancel button (default true). */
+  cancel?: boolean;
+  /** A window class for sizing (the file picker's). */
+  windowClass?: string;
+  /** Whether the body fills a resizable dialog. */
+  growBody?: boolean;
+  /** Whether OK starts enabled (default true). */
+  primaryEnabled?: boolean;
+  /** Opt into the frame's resize grip with these px floors (default: fixed size). */
+  resize?: DialogResize | null;
+  /** Focus this body widget on open instead of the first text field / OK
+   *  (a grid or list the arrow keys should drive straight away). */
+  initialFocus?: WidgetNode | null;
+  /** The owner's lifetime: when it aborts the dialog closes and the promise
+   *  never settles. A parentless dialog opened by an app passes its
+   *  `getProc(id).signal`, so killing or quitting the app takes the dialog. */
+  signal?: AbortSignal | null;
+}
+
 /**
  * An open dialog around a widget tree: wait for its answer, gate or press
  * its OK button, or close it.
@@ -545,37 +578,7 @@ export function customDialog({
   resize,
   initialFocus,
   signal,
-}: {
-  /** The dialog's title. */
-  title?: string;
-  /** The widget tree inside it. */
-  body?: WidgetNode;
-  /** The OK button's label. */
-  okLabel?: string;
-  /** The Cancel button's label. */
-  cancelLabel?: string;
-  /** More buttons, each answering with its value. */
-  extraButtons?: DialogExtraButton[];
-  /** The window the dialog is a sheet on; none: a centered screen modal. */
-  parent?: DialogParent;
-  /** Whether there is a Cancel button (default true). */
-  cancel?: boolean;
-  /** A window class for sizing (the file picker's). */
-  windowClass?: string;
-  /** Whether the body fills a resizable dialog. */
-  growBody?: boolean;
-  /** Whether OK starts enabled (default true). */
-  primaryEnabled?: boolean;
-  /** Opt into the frame's resize grip with these px floors (default: fixed size). */
-  resize?: DialogResize | null;
-  /** Focus this body widget on open instead of the first text field / OK
-   *  (a grid or list the arrow keys should drive straight away). */
-  initialFocus?: WidgetNode | null;
-  /** The owner's lifetime: when it aborts the dialog closes and the promise
-   *  never settles. A parentless dialog opened by an app passes its
-   *  `getProc(id).signal`, so killing or quitting the app takes the dialog. */
-  signal?: AbortSignal | null;
-} = {}): CustomDialog {
+}: CustomDialogOptions = {}): CustomDialog {
   return makeCustomDialog(
     openDialog({
       title,

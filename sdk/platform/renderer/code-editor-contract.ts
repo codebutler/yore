@@ -58,6 +58,12 @@ export interface CodeEditorCompletionMember {
   readonly callType?: string;
 }
 
+/** 1-based lines from `from` to `to`, inclusive. */
+export interface CodeEditorLineRange {
+  readonly from: number;
+  readonly to: number;
+}
+
 /** A top-level completable name — what an editor offers on a bare word. */
 export interface CodeEditorCompletionSymbol {
   readonly name: string;
@@ -70,7 +76,7 @@ export interface CodeEditorCompletionSymbol {
   readonly type?: string;
   /** Only visible on these 1-based lines (a local, a parameter, `this` in
    *  one class). A scoped symbol shadows an unscoped one of its name. */
-  readonly lines?: { readonly from: number; readonly to: number };
+  readonly lines?: CodeEditorLineRange;
   /** Edits made with the name when it is accepted, in the document as the
    *  scope was computed (a class's `import` line). They must not overlap
    *  the word being completed. */

@@ -673,7 +673,7 @@ function in_Block(v: unknown): unknown {
                 : (x as readonly never[]).map((x) => (x == null ? undefined : wrapRun.unwrap(x))),
             ),
       caption: r.caption == null ? undefined : wrapRun.unwrap(r.caption),
-      float: r.float == null ? undefined : compact(r.float as Record<string, never>),
+      float: r.float == null ? undefined : compact(r.float),
     }) as never,
   );
 }

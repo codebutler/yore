@@ -68,11 +68,14 @@ export const WidgetNode = defineClass("WidgetNode", {
     print: method(
       {
         options: t.optional(
-          t.record({
-            title: t.optional(t.string),
-            orientation: t.optional(t.enum(["portrait", "landscape"])),
-            margin: t.optional(t.enum(["normal", "narrow", "none"])),
-          }),
+          t.record(
+            {
+              title: t.optional(t.string),
+              orientation: t.optional(t.enum(["portrait", "landscape"])),
+              margin: t.optional(t.enum(["normal", "narrow", "none"])),
+            },
+            "PrintOptions",
+          ),
         ),
       },
       t.void,

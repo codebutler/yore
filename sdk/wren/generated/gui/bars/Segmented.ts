@@ -16,8 +16,12 @@ export const Segmented = defineClass("Segmented", {
   constructors: {
     new: ctor(
       {
-        options: t.optional(t.list(t.record({ value: t.string, label: t.string }))),
-        opts: t.optional(t.record({ variant: t.optional(t.enum(["tabs", "pill"])) })),
+        options: t.optional(
+          t.list(t.record({ value: t.string, label: t.string }, "SegmentedOption")),
+        ),
+        opts: t.optional(
+          t.record({ variant: t.optional(t.enum(["tabs", "pill"])) }, "SegmentedOptions"),
+        ),
       },
       "Makes the control over `options`, the first selected.",
       { host: true },

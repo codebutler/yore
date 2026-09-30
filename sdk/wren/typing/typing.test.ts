@@ -361,12 +361,40 @@ describe("fromWrenType (§ 4.1)", () => {
 
   test("every generated descriptor maps, and what it prints parses back", () => {
     let seen = 0;
+    // Every record crossing is named (T9b): it prints by its name, which
+    // reads back as that record (its fields are its declaration's).
+    const byName = (t: Type): Type => {
+      switch (t.kind) {
+        case "record":
+          return t.name ? { kind: "record", name: t.name, fields: {} } : t;
+        case "union":
+          return { kind: "union", of: t.of.map(byName) };
+        case "class":
+          return t.args ? { ...t, args: t.args.map(byName) } : t;
+        case "fn":
+          return {
+            ...t,
+            params: t.params.map(byName),
+            ...(t.returns ? { returns: byName(t.returns) } : {}),
+          };
+        default:
+          return t;
+      }
+    };
     const check = (w: WrenType, typeParams?: string[]) => {
       const type = fromWrenType(w);
       seen++;
       const text = printType(type);
-      // An unnamed record has no annotation spelling; everything else does.
-      if (!text.includes("{")) expect(sameType(P(text, typeParams), type)).toBe(true);
+      expect(text).not.toContain("{");
+      const records = new Set(JSON.stringify(type).match(/"kind":"record","name":"\w+"/g));
+      const read = parseType(text, {
+        ...(typeParams ? { typeParams: new Set(typeParams) } : {}),
+        named: (name) =>
+          records.has(`"kind":"record","name":"${name}"`)
+            ? { kind: "record", name, fields: {} }
+            : null,
+      });
+      expect([text, read && sameType(read, byName(type))]).toEqual([text, true]);
     };
     for (const mod of GENERATED_MODULES) {
       for (const desc of mod.descriptors) {

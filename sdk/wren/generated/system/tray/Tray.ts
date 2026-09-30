@@ -17,16 +17,19 @@ export const Tray = defineService("Tray", {
   methods: {
     add: method(
       {
-        spec: t.record({
-          id: t.string,
-          label: t.optional(t.string),
-          icon: t.optional(t.string),
-          color: t.optional(t.value(Color)),
-          attention: t.optional(t.bool),
-          playing: t.optional(t.bool),
-          equalizer: t.optional(t.list(t.num)),
-          menu: t.optional(t.handle(Menu)),
-        }),
+        spec: t.record(
+          {
+            id: t.string,
+            label: t.optional(t.string),
+            icon: t.optional(t.string),
+            color: t.optional(t.value(Color)),
+            attention: t.optional(t.bool),
+            playing: t.optional(t.bool),
+            equalizer: t.optional(t.list(t.num)),
+            menu: t.optional(t.handle(Menu)),
+          },
+          "TrayIconSpec",
+        ),
       },
       t.void,
       "Puts an icon in the tray, or changes the one with this id (its handlers stay).",
@@ -38,15 +41,18 @@ export const Tray = defineService("Tray", {
     update: method(
       {
         id: t.string,
-        patch: t.record({
-          label: t.optional(t.string),
-          icon: t.optional(t.string),
-          color: t.optional(t.value(Color)),
-          attention: t.optional(t.bool),
-          playing: t.optional(t.bool),
-          equalizer: t.optional(t.list(t.num)),
-          menu: t.optional(t.handle(Menu)),
-        }),
+        patch: t.record(
+          {
+            label: t.optional(t.string),
+            icon: t.optional(t.string),
+            color: t.optional(t.value(Color)),
+            attention: t.optional(t.bool),
+            playing: t.optional(t.bool),
+            equalizer: t.optional(t.list(t.num)),
+            menu: t.optional(t.handle(Menu)),
+          },
+          "TrayIconPatch",
+        ),
       },
       t.void,
       "Changes some of the icon's fields, if it is in the tray.",

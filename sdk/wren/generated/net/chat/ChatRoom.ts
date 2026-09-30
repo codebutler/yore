@@ -51,18 +51,24 @@ export const ChatRoom = defineClass("ChatRoom", {
       {
         text: t.string,
         options: t.optional(
-          t.record({
-            action: t.optional(t.bool),
-            style: t.optional(
-              t.record({
-                bold: t.optional(t.bool),
-                italic: t.optional(t.bool),
-                underline: t.optional(t.bool),
-                color: t.optional(t.string),
-                themeColor: t.optional(t.string),
-              }),
-            ),
-          }),
+          t.record(
+            {
+              action: t.optional(t.bool),
+              style: t.optional(
+                t.record(
+                  {
+                    bold: t.optional(t.bool),
+                    italic: t.optional(t.bool),
+                    underline: t.optional(t.bool),
+                    color: t.optional(t.string),
+                    themeColor: t.optional(t.string),
+                  },
+                  "MessageStyle",
+                ),
+              ),
+            },
+            "ChatSendOptions",
+          ),
         ),
       },
       t.void,

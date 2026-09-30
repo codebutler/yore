@@ -400,6 +400,19 @@ export interface ProgressDialogOptions {
   signal?: AbortSignal;
 }
 
+/** A prompt's title, starting text, labels and owner. */
+export interface PromptOptions {
+  title?: string;
+  defaultValue?: string;
+  placeholder?: string;
+  okLabel?: string;
+  cancelLabel?: string;
+  trim?: boolean;
+  parent?: DialogParent;
+  /** The owner's lifetime: when it aborts the dialog closes unanswered. */
+  signal?: AbortSignal;
+}
+
 /**
  * Opens a "please wait" window with a progress bar, which stays until closed.
  *
@@ -544,6 +557,17 @@ export function progressDialog(
 //   const name = await promptDialog('New name:', { defaultValue: current });
 //   if (name == null) return; // cancelled
 //
+/** A date prompt's title, starting date, labels and owner. */
+export interface DatePromptOptions {
+  title?: string;
+  defaultValue?: string;
+  okLabel?: string;
+  cancelLabel?: string;
+  parent?: DialogParent;
+  /** The owner's lifetime: when it aborts the dialog closes unanswered. */
+  signal?: AbortSignal;
+}
+
 /**
  * Asks for a line of text; returns what the user typed, or null on Cancel.
  *
@@ -570,17 +594,7 @@ export function progressDialog(
  */
 export async function promptDialog(
   message: string,
-  opts: {
-    title?: string;
-    defaultValue?: string;
-    placeholder?: string;
-    okLabel?: string;
-    cancelLabel?: string;
-    trim?: boolean;
-    parent?: DialogParent;
-    /** The owner's lifetime: when it aborts the dialog closes unanswered. */
-    signal?: AbortSignal;
-  } = {},
+  opts: PromptOptions = {},
 ): Promise<string | null> {
   const { Box, Label, Input } = await loadToolkit();
   const body = new Box();
@@ -624,17 +638,7 @@ export async function promptDialog(
  * if (due != null && due != "") System.print(due.count) //> 10
  * ```
  */
-export async function promptDate(
-  opts: {
-    title?: string;
-    defaultValue?: string;
-    okLabel?: string;
-    cancelLabel?: string;
-    parent?: DialogParent;
-    /** The owner's lifetime: when it aborts the dialog closes unanswered. */
-    signal?: AbortSignal;
-  } = {},
-): Promise<string | null> {
+export async function promptDate(opts: DatePromptOptions = {}): Promise<string | null> {
   const { Box, Input, fg, accent } = await loadToolkit();
   const body = new Box().flexRow().justify("center").padY(4);
   const input = new Input({ bare: true })

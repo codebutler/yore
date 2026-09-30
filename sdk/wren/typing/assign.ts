@@ -54,7 +54,9 @@ export function assignable(from: Type, to: Type, env: TypeEnv): boolean {
   if (f.kind === "fn") return t.kind === "class" && !t.static && t.name === "Fn";
 
   if (t.kind === "record") {
-    if (f.kind === "class") return !f.static && f.name === "Map";
+    // A value class passes where its twin record is taken (the record a
+    // binding takes, named like the value it gives: `ScreenBounds`).
+    if (f.kind === "class") return !f.static && (f.name === "Map" || f.name === t.name);
     if (f.kind !== "record") return false;
     if (f.name !== undefined && f.name === t.name) return true;
     return Object.entries(t.fields).every(([key, field]) => {

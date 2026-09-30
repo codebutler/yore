@@ -28,43 +28,52 @@ export const DesignSurface = defineClass("DesignSurface", {
   },
   props: {
     surfaceSize: prop(
-      t.record({ width: t.num, height: t.num }),
+      t.record({ width: t.num, height: t.num }, "DesignSize"),
       "The artboard's size, in pixels.",
       { wren: { get: "return this.getSurfaceSize()", set: "this.surfaceSize(value)" } },
     ),
     designItems: prop(
       t.list(
-        t.record({
-          id: t.string,
-          contentKey: t.optional(t.string),
-          minWidth: t.optional(t.num),
-          minHeight: t.optional(t.num),
-          resizable: t.optional(t.bool),
-          selectable: t.optional(t.bool),
-          locked: t.optional(t.bool),
-          hidden: t.optional(t.bool),
-          parent: t.optional(t.string),
-          container: t.optional(t.bool),
-          flow: t.optional(
-            t.record({
-              direction: t.enum(["row", "column"]),
-              gap: t.num,
-              padding: t.num,
-              justify: t.enum(["start", "center", "end", "between", "around"]),
-              align: t.enum(["start", "center", "end", "stretch", "baseline"]),
-            }),
-          ),
-          sizing: t.optional(
-            t.record({
-              width: t.enum(["fixed", "hug", "fill"]),
-              height: t.enum(["fixed", "hug", "fill"]),
-            }),
-          ),
-          x: t.num,
-          y: t.num,
-          width: t.num,
-          height: t.num,
-        }),
+        t.record(
+          {
+            id: t.string,
+            contentKey: t.optional(t.string),
+            minWidth: t.optional(t.num),
+            minHeight: t.optional(t.num),
+            resizable: t.optional(t.bool),
+            selectable: t.optional(t.bool),
+            locked: t.optional(t.bool),
+            hidden: t.optional(t.bool),
+            parent: t.optional(t.string),
+            container: t.optional(t.bool),
+            flow: t.optional(
+              t.record(
+                {
+                  direction: t.enum(["row", "column"]),
+                  gap: t.num,
+                  padding: t.num,
+                  justify: t.enum(["start", "center", "end", "between", "around"]),
+                  align: t.enum(["start", "center", "end", "stretch", "baseline"]),
+                },
+                "DesignFlow",
+              ),
+            ),
+            sizing: t.optional(
+              t.record(
+                {
+                  width: t.enum(["fixed", "hug", "fill"]),
+                  height: t.enum(["fixed", "hug", "fill"]),
+                },
+                "DesignSizing",
+              ),
+            ),
+            x: t.num,
+            y: t.num,
+            width: t.num,
+            height: t.num,
+          },
+          "DesignItem",
+        ),
       ),
       "The items: one widget each, placed by its rectangle. Give a new list to commit a change; an item keeps its widget while its id and `contentKey` stay.",
       { wren: { get: "return this.getDesignItems()", set: "this.designItems(value)" } },
@@ -73,25 +82,28 @@ export const DesignSurface = defineClass("DesignSurface", {
       wren: { get: "return this.getSelection()", set: "this.selection(value)" },
     }),
     tool: prop(
-      t.record({
-        kind: t.enum(["pointer", "create", "interact"]),
-        token: t.optional(t.string),
-        id: t.optional(t.string),
-      }),
+      t.record(
+        {
+          kind: t.enum(["pointer", "create", "interact"]),
+          token: t.optional(t.string),
+          id: t.optional(t.string),
+        },
+        "DesignTool",
+      ),
       "What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).",
       { wren: { get: "return this.getTool()", set: "this.tool(value)" } },
     ),
   },
   methods: {
     surfaceSize: method(
-      { size: t.record({ width: t.num, height: t.num }) },
+      { size: t.record({ width: t.num, height: t.num }, "DesignSize") },
       t.void,
       "The artboard's size, in pixels.",
       { fluent: true },
     ),
     getSurfaceSize: method({}, t.value(DesignSize), "The artboard's size."),
     bindSurfaceSize: method(
-      { signal: t.follows(t.record({ width: t.num, height: t.num })) },
+      { signal: t.follows(t.record({ width: t.num, height: t.num }, "DesignSize")) },
       t.void,
       "Follows a signal of the artboard's size (see `surfaceSize`).",
       { wren: "Signal.bind_(this, signal) {|v| this.surfaceSize(v) }\nreturn this", fluent: true },
@@ -118,49 +130,8 @@ export const DesignSurface = defineClass("DesignSurface", {
     designItems: method(
       {
         list: t.list(
-          t.record({
-            id: t.string,
-            contentKey: t.optional(t.string),
-            minWidth: t.optional(t.num),
-            minHeight: t.optional(t.num),
-            resizable: t.optional(t.bool),
-            selectable: t.optional(t.bool),
-            locked: t.optional(t.bool),
-            hidden: t.optional(t.bool),
-            parent: t.optional(t.string),
-            container: t.optional(t.bool),
-            flow: t.optional(
-              t.record({
-                direction: t.enum(["row", "column"]),
-                gap: t.num,
-                padding: t.num,
-                justify: t.enum(["start", "center", "end", "between", "around"]),
-                align: t.enum(["start", "center", "end", "stretch", "baseline"]),
-              }),
-            ),
-            sizing: t.optional(
-              t.record({
-                width: t.enum(["fixed", "hug", "fill"]),
-                height: t.enum(["fixed", "hug", "fill"]),
-              }),
-            ),
-            x: t.num,
-            y: t.num,
-            width: t.num,
-            height: t.num,
-          }),
-        ),
-      },
-      t.void,
-      "The items: one widget each, placed by its rectangle. Give a new list to commit a change; an item keeps its widget while its id and `contentKey` stay.",
-      { fluent: true },
-    ),
-    getDesignItems: method({}, t.list(t.value(DesignItem)), "The items shown."),
-    bindDesignItems: method(
-      {
-        signal: t.follows(
-          t.list(
-            t.record({
+          t.record(
+            {
               id: t.string,
               contentKey: t.optional(t.string),
               minWidth: t.optional(t.num),
@@ -172,25 +143,84 @@ export const DesignSurface = defineClass("DesignSurface", {
               parent: t.optional(t.string),
               container: t.optional(t.bool),
               flow: t.optional(
-                t.record({
-                  direction: t.enum(["row", "column"]),
-                  gap: t.num,
-                  padding: t.num,
-                  justify: t.enum(["start", "center", "end", "between", "around"]),
-                  align: t.enum(["start", "center", "end", "stretch", "baseline"]),
-                }),
+                t.record(
+                  {
+                    direction: t.enum(["row", "column"]),
+                    gap: t.num,
+                    padding: t.num,
+                    justify: t.enum(["start", "center", "end", "between", "around"]),
+                    align: t.enum(["start", "center", "end", "stretch", "baseline"]),
+                  },
+                  "DesignFlow",
+                ),
               ),
               sizing: t.optional(
-                t.record({
-                  width: t.enum(["fixed", "hug", "fill"]),
-                  height: t.enum(["fixed", "hug", "fill"]),
-                }),
+                t.record(
+                  {
+                    width: t.enum(["fixed", "hug", "fill"]),
+                    height: t.enum(["fixed", "hug", "fill"]),
+                  },
+                  "DesignSizing",
+                ),
               ),
               x: t.num,
               y: t.num,
               width: t.num,
               height: t.num,
-            }),
+            },
+            "DesignItem",
+          ),
+        ),
+      },
+      t.void,
+      "The items: one widget each, placed by its rectangle. Give a new list to commit a change; an item keeps its widget while its id and `contentKey` stay.",
+      { fluent: true },
+    ),
+    getDesignItems: method({}, t.list(t.value(DesignItem)), "The items shown."),
+    bindDesignItems: method(
+      {
+        signal: t.follows(
+          t.list(
+            t.record(
+              {
+                id: t.string,
+                contentKey: t.optional(t.string),
+                minWidth: t.optional(t.num),
+                minHeight: t.optional(t.num),
+                resizable: t.optional(t.bool),
+                selectable: t.optional(t.bool),
+                locked: t.optional(t.bool),
+                hidden: t.optional(t.bool),
+                parent: t.optional(t.string),
+                container: t.optional(t.bool),
+                flow: t.optional(
+                  t.record(
+                    {
+                      direction: t.enum(["row", "column"]),
+                      gap: t.num,
+                      padding: t.num,
+                      justify: t.enum(["start", "center", "end", "between", "around"]),
+                      align: t.enum(["start", "center", "end", "stretch", "baseline"]),
+                    },
+                    "DesignFlow",
+                  ),
+                ),
+                sizing: t.optional(
+                  t.record(
+                    {
+                      width: t.enum(["fixed", "hug", "fill"]),
+                      height: t.enum(["fixed", "hug", "fill"]),
+                    },
+                    "DesignSizing",
+                  ),
+                ),
+                x: t.num,
+                y: t.num,
+                width: t.num,
+                height: t.num,
+              },
+              "DesignItem",
+            ),
           ),
         ),
       },
@@ -219,11 +249,14 @@ export const DesignSurface = defineClass("DesignSurface", {
     ),
     tool: method(
       {
-        next: t.record({
-          kind: t.enum(["pointer", "create", "interact"]),
-          token: t.optional(t.string),
-          id: t.optional(t.string),
-        }),
+        next: t.record(
+          {
+            kind: t.enum(["pointer", "create", "interact"]),
+            token: t.optional(t.string),
+            id: t.optional(t.string),
+          },
+          "DesignTool",
+        ),
       },
       t.void,
       "What a press does: select and move (`pointer`), draw a new item (`create`), or hand the pointer to one item's widget (`interact`).",
@@ -233,11 +266,14 @@ export const DesignSurface = defineClass("DesignSurface", {
     bindTool: method(
       {
         signal: t.follows(
-          t.record({
-            kind: t.enum(["pointer", "create", "interact"]),
-            token: t.optional(t.string),
-            id: t.optional(t.string),
-          }),
+          t.record(
+            {
+              kind: t.enum(["pointer", "create", "interact"]),
+              token: t.optional(t.string),
+              id: t.optional(t.string),
+            },
+            "DesignTool",
+          ),
         ),
       },
       t.void,

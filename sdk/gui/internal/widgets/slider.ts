@@ -1,5 +1,6 @@
 // Retained Slider widget (#950).
 
+import type { NumericRange } from "./input.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Widget } from "./widget.ts";
 import type { ControlState } from "../../../platform/renderer/types.ts";
@@ -13,12 +14,7 @@ import { sliderState } from "../slider-model.ts";
  */
 export class Slider extends Widget {
   /** Makes a slider at a value, between min and max, moving in steps of step. */
-  constructor(
-    valueOrOpts: number | { min: number; max: number; step?: number } = 0,
-    min = 0,
-    max = 100,
-    step = 1,
-  ) {
+  constructor(valueOrOpts: number | NumericRange = 0, min = 0, max = 100, step = 1) {
     super("slider");
     const opts =
       typeof valueOrOpts === "number"

@@ -23,16 +23,19 @@ export const DataTable = defineClass("DataTable", {
     columns: method(
       {
         columns: t.list(
-          t.record({
-            id: t.string,
-            header: t.string,
-            sortable: t.optional(t.bool),
-            resizable: t.optional(t.bool),
-            width: t.optional(t.num),
-            minWidth: t.optional(t.num),
-            maxWidth: t.optional(t.num),
-            align: t.optional(t.enum(["left", "right", "center"])),
-          }),
+          t.record(
+            {
+              id: t.string,
+              header: t.string,
+              sortable: t.optional(t.bool),
+              resizable: t.optional(t.bool),
+              width: t.optional(t.num),
+              minWidth: t.optional(t.num),
+              maxWidth: t.optional(t.num),
+              align: t.optional(t.enum(["left", "right", "center"])),
+            },
+            "DataTableColumn",
+          ),
         ),
       },
       t.void,
@@ -42,13 +45,16 @@ export const DataTable = defineClass("DataTable", {
     data: method(
       {
         rows: t.list(
-          t.record({
-            id: t.string,
-            cells: t.list(t.oneOf(t.string, t.num, t.handle(Widget))),
-            sortKeys: t.optional(t.list(t.oneOf(t.string, t.num))),
-            selected: t.optional(t.bool),
-            muted: t.optional(t.bool),
-          }),
+          t.record(
+            {
+              id: t.string,
+              cells: t.list(t.oneOf(t.string, t.num, t.handle(Widget))),
+              sortKeys: t.optional(t.list(t.oneOf(t.string, t.num))),
+              selected: t.optional(t.bool),
+              muted: t.optional(t.bool),
+            },
+            "DataTableRow",
+          ),
         ),
       },
       t.void,
@@ -59,13 +65,16 @@ export const DataTable = defineClass("DataTable", {
       {
         signal: t.follows(
           t.list(
-            t.record({
-              id: t.string,
-              cells: t.list(t.oneOf(t.string, t.num, t.handle(Widget))),
-              sortKeys: t.optional(t.list(t.oneOf(t.string, t.num))),
-              selected: t.optional(t.bool),
-              muted: t.optional(t.bool),
-            }),
+            t.record(
+              {
+                id: t.string,
+                cells: t.list(t.oneOf(t.string, t.num, t.handle(Widget))),
+                sortKeys: t.optional(t.list(t.oneOf(t.string, t.num))),
+                selected: t.optional(t.bool),
+                muted: t.optional(t.bool),
+              },
+              "DataTableRow",
+            ),
           ),
         ),
       },

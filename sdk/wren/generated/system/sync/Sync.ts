@@ -13,13 +13,19 @@ export const Sync = defineService("Sync", {
   methods: {
     shares: method({}, t.list(t.value(SyncShare)), "The folders this desktop syncs."),
     createShare: method(
-      { name: t.string, options: t.optional(t.record({ localRoot: t.optional(t.string) })) },
+      {
+        name: t.string,
+        options: t.optional(t.record({ localRoot: t.optional(t.string) }, "SyncOptions")),
+      },
       t.value(SyncShare),
       "Starts syncing a folder called `name`; share its `invite` with the desktops you want in.",
       { docs: "A program is asked once whether it may pair this desktop's folders with others." },
     ),
     joinShare: method(
-      { invite: t.string, options: t.optional(t.record({ localRoot: t.optional(t.string) })) },
+      {
+        invite: t.string,
+        options: t.optional(t.record({ localRoot: t.optional(t.string) }, "SyncOptions")),
+      },
       t.value(SyncShare),
       "Joins the share `invite` opens (a `sync:join?…` link); joining one this desktop is already in answers that one.",
       { docs: "A program is asked once whether it may pair this desktop's folders with others." },

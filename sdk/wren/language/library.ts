@@ -39,6 +39,53 @@ export const APPS_MODULE = "apps";
 export interface WrenLibrary {
   /** Every library class by name. */
   readonly classes: ReadonlyMap<string, LangClass>;
+  /** Every record the bindings take or give, by name (T9): a program
+   *  writes one in an annotation with no import (`opts as NavGroupOptions`). */
+  readonly records: ReadonlyMap<string, Type>;
+}
+
+/** Every named record inside `type`, into `into`. */
+function collectRecords(type: Type | null | undefined, into: Map<string, Type>): void {
+  if (!type) return;
+  switch (type.kind) {
+    case "record":
+      if (type.name) {
+        if (into.has(type.name)) return;
+        into.set(type.name, type);
+      }
+      for (const f of Object.values(type.fields)) collectRecords(f.type, into);
+      return;
+    case "union":
+      for (const t of type.of) collectRecords(t, into);
+      return;
+    case "class":
+      for (const t of type.args ?? []) collectRecords(t, into);
+      return;
+    case "fn":
+      for (const t of type.params) collectRecords(t, into);
+      collectRecords(type.returns, into);
+      return;
+    default:
+      return;
+  }
+}
+
+/** Every named record a class's members take or give, into `into`. */
+export function classRecords(cls: LangClass, into: Map<string, Type>): void {
+  for (const m of cls.members) {
+    collectRecords(m.returns, into);
+    for (const p of m.params ?? []) {
+      collectRecords(p.type, into);
+      for (const b of p.blockParams ?? []) collectRecords(b, into);
+    }
+  }
+}
+
+/** The records a library's generated classes name. */
+function libraryRecords(classes: Iterable<LangClass>): Map<string, Type> {
+  const into = new Map<string, Type>();
+  for (const cls of classes) classRecords(cls, into);
+  return into;
 }
 
 /** A registry entry as far as the library reads it: a scriptable app. */
@@ -187,14 +234,17 @@ function bindingReturn(type: WrenType | undefined): Type | undefined {
 type ClassyDesc = Exclude<AnyDesc, { kind: "topic" }>;
 
 function methodDesc(desc: ClassyDesc, name: string, isStatic: boolean): MethodDesc | undefined {
-  if (desc.kind === "value" && isStatic) return desc.statics[name];
-  return desc.methods[name];
+  if (desc.kind === "value" && isStatic)
+    return Object.hasOwn(desc.statics, name) ? desc.statics[name] : undefined;
+  return Object.hasOwn(desc.methods, name) ? desc.methods[name] : undefined;
 }
 
 function bindingPropType(desc: ClassyDesc, name: string): WrenType | undefined {
-  if (desc.kind === "value" && desc.fields[name]) return desc.fields[name];
-  if (desc.kind === "value" && desc.staticProps[name]) return desc.staticProps[name].type;
-  return desc.props[name]?.type;
+  // Own keys only: `toString` must not find Object.prototype's.
+  if (desc.kind === "value" && Object.hasOwn(desc.fields, name)) return desc.fields[name];
+  if (desc.kind === "value" && Object.hasOwn(desc.staticProps, name))
+    return desc.staticProps[name]!.type;
+  return Object.hasOwn(desc.props, name) ? desc.props[name]!.type : undefined;
 }
 
 /** A binding type's own class, looking through `optional`/`default`. */
@@ -396,7 +446,10 @@ export function buildWrenLibrary(src: LibrarySources): WrenLibrary {
     }
   for (const app of appLangClasses(src.apps ?? {}))
     if (!classes.has(app.name)) classes.set(app.name, { ...app, module: APPS_MODULE });
-  return { classes };
+  // A record twinned with a value class is written as the class.
+  const records = libraryRecords(classes.values());
+  for (const name of records.keys()) if (classes.has(name)) records.delete(name);
+  return { classes, records };
 }
 
 /** Every file `loadWrenLibrary` reads, relative to the site root. */

@@ -77,7 +77,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       "The selection now, or null when the editor has none.",
     ),
     select: method(
-      { selection: t.record({ from: t.num, to: t.num }) },
+      { selection: t.record({ from: t.num, to: t.num }, "RichTextRange") },
       t.void,
       "Selects a range of the text.",
       { fluent: true },
@@ -152,7 +152,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       "Which of `commands` are on at the selection, and its block style (`P`, `H1`…).",
     ),
     insertInline: method(
-      { html: t.string, at: t.optional(t.record({ from: t.num, to: t.num })) },
+      { html: t.string, at: t.optional(t.record({ from: t.num, to: t.num }, "RichTextRange")) },
       t.void,
       "Inserts inline HTML at the selection (or over `at`).",
       { fluent: true },
@@ -164,7 +164,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
     ),
     setLink: method(
       {
-        range: t.record({ from: t.num, to: t.num }),
+        range: t.record({ from: t.num, to: t.num }, "RichTextRange"),
         href: t.optional(t.string),
         text: t.optional(t.string),
       },
@@ -173,7 +173,7 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       { fluent: true },
     ),
     setHighlights: method(
-      { ranges: t.list(t.record({ from: t.num, to: t.num })), activeIndex: t.num },
+      { ranges: t.list(t.record({ from: t.num, to: t.num }, "RichTextRange")), activeIndex: t.num },
       t.void,
       "Marks ranges (a find's matches), one of them as the current.",
       { fluent: true },
@@ -188,13 +188,13 @@ export const RichTextEditor = defineClass("RichTextEditor", {
       { fluent: true },
     ),
     replaceRange: method(
-      { range: t.record({ from: t.num, to: t.num }), text: t.string },
+      { range: t.record({ from: t.num, to: t.num }, "RichTextRange"), text: t.string },
       t.void,
       "Replaces a range with plain text.",
       { fluent: true },
     ),
     pasteText: method(
-      { range: t.record({ from: t.num, to: t.num }), text: t.string },
+      { range: t.record({ from: t.num, to: t.num }, "RichTextRange"), text: t.string },
       t.void,
       "Paste plain text over `range`, line breaks included, leaving the caret after it. Fires no input event: the caller records the edit.",
       { fluent: true },

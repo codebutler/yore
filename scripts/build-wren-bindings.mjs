@@ -167,6 +167,15 @@ const { signaturesDocument } = await import(
   pathToFileURL(join(root, "sdk", "wren", "signatures-document.ts")).href
 );
 const markdown = await signaturesDocument();
+// docs/wren/declarations/: each module as body-less annotated Wren (T9b).
+// (A test's --root tree has none.)
+const declarationsModule = option("--root")
+  ? null
+  : await import(pathToFileURL(join(root, "sdk", "wren", "declarations-document.ts")).href);
+const declarations = declarationsModule?.declarationFiles() ?? new Map();
+const existingDeclarations = declarationsModule
+  ? listFiles(declarationsModule.DECLARATIONS_DIR)
+  : [];
 if (check) {
   const current = existsSync(signaturesPath) ? readFileSync(signaturesPath, "utf8") : "";
   if (current !== markdown) {
@@ -175,9 +184,29 @@ if (check) {
     );
     process.exit(1);
   }
+  const stale = [
+    ...[...declarations]
+      .filter(([path, text]) => {
+        const full = join(root, path);
+        return !existsSync(full) || readFileSync(full, "utf8") !== text;
+      })
+      .map(([path]) => `stale ${path}`),
+    ...existingDeclarations.filter((p) => !declarations.has(p)).map((p) => `left over ${p}`),
+  ];
+  if (stale.length) {
+    console.error(
+      `The Wren declaration files are stale; run bun run build:wren-bindings and commit them.\n  ${stale.join("\n  ")}`,
+    );
+    process.exit(1);
+  }
 } else {
   mkdirSync(dirname(signaturesPath), { recursive: true });
   writeFileSync(signaturesPath, markdown);
+  for (const path of existingDeclarations) if (!declarations.has(path)) rmSync(join(root, path));
+  for (const [path, text] of declarations) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
   const count = program.modules.reduce((n, m) => n + m.classes.length + (m.service ? 1 : 0), 0);
   console.log(
     `wren bindings: ${program.modules.length} modules, ${count} classes → ${relative(root, join(root, GENERATED_DIR))}/`,

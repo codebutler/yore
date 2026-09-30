@@ -1518,6 +1518,12 @@ export async function patchById<R extends FileRecord>(
   return entry;
 }
 
+/** A new name, a new parent folder, or both. */
+export interface RenameOptions {
+  name?: string;
+  parentId?: string | null;
+}
+
 /** Deletes the entry with id for good. Nothing happens if it is already gone. */
 export async function removeById(id: string) {
   if (isListingId(id)) erofs("removeById", id);
@@ -1545,7 +1551,7 @@ export async function removeById(id: string) {
  */
 export async function renameById(
   id: string,
-  { name, parentId }: { name?: string; parentId?: string | null } = {},
+  { name, parentId }: RenameOptions = {},
 ): Promise<FileEntry> {
   if (isListingId(id)) erofs("renameById", id);
   const backend = backendForId(id);

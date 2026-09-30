@@ -121,7 +121,7 @@ function typeCode(t: TypeIR, refs: Refs): string {
       case "list":
         return `t.list(${typeCode(t.of, refs)})`;
       case "record":
-        return `t.record({ ${t.fields.map((f) => `${str(f.name)}: ${typeCode(f.type, refs)}`).join(", ")} })`;
+        return `t.record({ ${t.fields.map((f) => `${str(f.name)}: ${typeCode(f.type, refs)}`).join(", ")} }${t.name ? `, ${str(t.name)}` : ""})`;
       case "map":
         return `t.map(${typeCode(t.of, refs)})`;
       case "self":

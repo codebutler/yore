@@ -3,6 +3,7 @@
 
 import { bindShape, classRef, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { BlockFloat } from "./BlockFloat.ts";
 import { BlockSpacing } from "./BlockSpacing.ts";
 import { ListItem } from "./ListItem.ts";
 
@@ -37,7 +38,7 @@ export const Block = defineValue("Block", {
     source: t.optional(t.string),
     alt: t.optional(t.string),
     caption: t.optional(t.handle(classRef("Run"))),
-    float: t.optional(t.record({ width: t.num, maxHeight: t.optional(t.num) })),
+    float: t.optional(t.value(BlockFloat)),
     key: t.optional(t.string),
   },
   fieldDocs: {

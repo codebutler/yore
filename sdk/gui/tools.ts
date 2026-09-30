@@ -80,6 +80,7 @@ export {
   type WindowFrameFlags,
   type WindowFrameInsets,
   type WindowFrameLook,
+  type WindowFrameStyle,
 } from "./internal/widgets/window-frame-preview.ts";
 export {
   DOCK_DEFAULT_MODE,

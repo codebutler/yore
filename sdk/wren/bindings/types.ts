@@ -46,6 +46,9 @@ export interface WrenType<V = unknown> extends TypeSpec {
   /** The class's type parameter this is (`t.typeParam`): a sample's
    *  `source` is its `T`. The wire is `type`'s, the parameter's bound. */
   readonly param?: string;
+  /** A record's name (T9): its TypeScript interface's, which Wren's
+   *  notation writes it by (`record NavGroupOptions { … }`). */
+  readonly recordName?: string;
   /** What a value that follows changes gives (`t.follows`): a std/signal
    *  Signal or Computed of it, or a block returning it. Type information
    *  for the editor; the wire is `type`'s (any). */
@@ -118,10 +121,12 @@ export const t = {
   /** A Map. With `fields`, the declared keys are checked; without, any Map. */
   record<const F extends Params = never>(
     fields?: F,
+    name?: string,
   ): WrenType<[F] extends [never] ? Record<string, unknown> : ArgsOf<F>> & {
     readonly type: "record";
   } {
-    return fields ? { type: "record", fields } : { type: "record" };
+    const named = name ? { recordName: name } : {};
+    return fields ? { type: "record", fields, ...named } : { type: "record", ...named };
   },
 
   /** A Map whose keys are Strings and whose values are all `of` (a scalar):

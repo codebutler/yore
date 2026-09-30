@@ -1112,6 +1112,58 @@ Dialog.show("Saved", {"titel": "Book"})
     expect(keys[0]).toContain('Did you mean "title"?');
   });
 
+  test("a binding's record is written by its name, with no import", () => {
+    const source = `import "system/dialog" for Dialog
+var opts as MessageBoxOptions = {"titel": "Book"}
+Dialog.show("Saved", opts)
+`;
+    expect(library.records.get("MessageBoxOptions")?.kind).toBe("record");
+    const keys = found(source, "unknown-key", "type-mismatch", "unknown-name");
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).toContain('MessageBoxOptions has no key "titel". Did you mean "title"?');
+    expect(typeAt(source, 'opts["title"]')).toEqual(parseType("String or Null"));
+    // Hover says its keys; Go to Definition opens its generated declaration.
+    const s = svcOf(source);
+    const at = { line: 2, col: 13 };
+    expect(s.hover("u", "MessageBoxOptions", at)?.text).toBe(
+      'record MessageBoxOptions { title as String or Null, buttons as List(of String) or Null, icon as "info" or "warning" or "error" or "question" or Null }',
+    );
+    expect(s.definition("u", "MessageBoxOptions", at)).toEqual({
+      kind: "declaration",
+      className: "MessageBoxOptions",
+    });
+    expect(s.declaration("MessageBoxOptions")?.source).toContain(
+      "record MessageBoxOptions {\n  title as String or Null\n",
+    );
+  });
+
+  test("a value passes where its twin record is taken, and a Map literal still does", () => {
+    const source = `import "gui/toolkit" for ColorPicker
+import "gui/content" for CodeEditor
+var editor = CodeEditor.new()
+var picker = ColorPicker.new()
+var bounds = editor.caretBounds()
+if (bounds != null) picker.open(bounds)
+picker.open({"left": 0, "top": 0, "right": 10, "bottom": 10})
+picker.open({"left": 0, "top": 0, "rigth": 10, "bottom": 10})
+`;
+    expect(found(source, "type-mismatch", "possibly-null", "unknown-key")).toEqual([
+      '8:35 unknown-key ScreenBounds has no key "rigth". Did you mean "right"?',
+    ]);
+    const help = svcOf(source).signatureHelp("u", { line: 6, col: 33 });
+    expect(help?.signatures.map((s) => s.label)).toContain(
+      "ColorPicker.open(anchor as ScreenBounds)",
+    );
+  });
+
+  test("every record the bindings name is one shape, and never a class", () => {
+    for (const [name, rec] of library.records) {
+      expect(library.classes.has(name)).toBe(false);
+      expect(rec.kind === "record" && rec.name).toBe(name);
+    }
+    expect(library.records.size).toBeGreaterThan(50);
+  });
+
   test('a record\'s keys complete inside c["…"] and in an expected map literal', () => {
     const source = `${RECORD}class Book {
   static add(c as Contact) {}

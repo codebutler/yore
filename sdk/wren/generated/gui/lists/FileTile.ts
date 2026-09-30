@@ -19,22 +19,28 @@ export const FileTile = defineClass("FileTile", {
         spec: t.optional(
           t.oneOf(
             t.string,
-            t.record({
-              img: t.optional(t.string),
-              avatarImg: t.optional(t.string),
-              fileImg: t.optional(t.string),
-              base: t.optional(t.string),
-              inside: t.optional(t.string),
-              overlay: t.optional(t.string),
-            }),
+            t.record(
+              {
+                img: t.optional(t.string),
+                avatarImg: t.optional(t.string),
+                fileImg: t.optional(t.string),
+                base: t.optional(t.string),
+                inside: t.optional(t.string),
+                overlay: t.optional(t.string),
+              },
+              "GlyphComposite",
+            ),
           ),
         ),
         badges: t.optional(
-          t.record({
-            isAlias: t.optional(t.bool),
-            isShared: t.optional(t.bool),
-            syncing: t.optional(t.enum(["up", "down"])),
-          }),
+          t.record(
+            {
+              isAlias: t.optional(t.bool),
+              isShared: t.optional(t.bool),
+              syncing: t.optional(t.enum(["up", "down"])),
+            },
+            "FileTileBadges",
+          ),
         ),
       },
       "A tile named `title`, with the glyph `spec` (a plain file's when null).",
@@ -47,14 +53,17 @@ export const FileTile = defineClass("FileTile", {
         value: t.optional(
           t.oneOf(
             t.string,
-            t.record({
-              img: t.optional(t.string),
-              avatarImg: t.optional(t.string),
-              fileImg: t.optional(t.string),
-              base: t.optional(t.string),
-              inside: t.optional(t.string),
-              overlay: t.optional(t.string),
-            }),
+            t.record(
+              {
+                img: t.optional(t.string),
+                avatarImg: t.optional(t.string),
+                fileImg: t.optional(t.string),
+                base: t.optional(t.string),
+                inside: t.optional(t.string),
+                overlay: t.optional(t.string),
+              },
+              "GlyphComposite",
+            ),
           ),
         ),
       },

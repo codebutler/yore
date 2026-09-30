@@ -18,10 +18,13 @@ export const ColorPickerPanel = defineClass("ColorPickerPanel", {
     new: ctor(
       {
         options: t.optional(
-          t.record({
-            value: t.optional(t.value(Color)),
-            transaction: t.optional(t.enum(["once", "repeat"])),
-          }),
+          t.record(
+            {
+              value: t.optional(t.value(Color)),
+              transaction: t.optional(t.enum(["once", "repeat"])),
+            },
+            "ColorPickerPanelOptions",
+          ),
         ),
       },
       "A panel open on `options.value`.",

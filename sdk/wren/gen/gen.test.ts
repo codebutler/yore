@@ -188,6 +188,7 @@ export function current(): Size {
               }),
               expect.objectContaining({ name: "value", type: { k: "num", optional: true } }),
             ],
+            name: "Size",
             union: { ts: "Size", file: "sdk/greeter.ts" },
           },
         ],

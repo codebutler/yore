@@ -15,7 +15,7 @@ export const Rooms = defineService("Rooms", {
       {
         name: t.string,
         options: t.optional(
-          t.record({ app: t.optional(t.string), password: t.optional(t.string) }),
+          t.record({ app: t.optional(t.string), password: t.optional(t.string) }, "JoinOptions"),
         ),
       },
       t.handle(Room),

@@ -16,10 +16,13 @@ export const Printer = defineService("Printer", {
       {
         doc: t.handle(PrintDocument),
         options: t.optional(
-          t.record({
-            orientation: t.optional(t.enum(["portrait", "landscape"])),
-            margin: t.optional(t.enum(["normal", "narrow", "none"])),
-          }),
+          t.record(
+            {
+              orientation: t.optional(t.enum(["portrait", "landscape"])),
+              margin: t.optional(t.enum(["normal", "narrow", "none"])),
+            },
+            "PrinterOptions",
+          ),
         ),
       },
       t.void,

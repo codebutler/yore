@@ -88,7 +88,7 @@ function valueTree(
   effect(() => {
     const list = nodes(loaded.get()) ?? [];
     const expanded = open.get();
-    untrack(() => tree.nodes(list).expanded(expanded));
+    untrack(() => tree.nodes(list).expanded([...expanded]));
   });
   return tree;
 }

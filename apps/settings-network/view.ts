@@ -478,33 +478,33 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
     );
   }
 
-  const servicesTable = new DataTable<ServiceRow>()
+  const servicesTable = new DataTable()
     .columns([
-      {
-        id: "status",
-        header: "",
-        width: 24,
-        resizable: false,
-        accessor: (r) => (r.listening ? "listening" : "not listening"),
-        cell: (r) => new Dot(8).bg(r.listening ? success(1) : fg(0.3)),
-      },
-      { id: "label", header: "Service", width: 150, accessor: (r) => r.label },
-      { id: "ipv4", header: "IPv4", width: 145, accessor: (r) => r.ipv4 },
-      { id: "ipv6", header: "IPv6", width: 250, accessor: (r) => r.ipv6 },
-      {
-        id: "copy",
-        header: "",
-        width: 60,
-        sortable: false,
-        resizable: false,
-        accessor: () => "",
-        cell: (r) => {
-          const btn = new Button().text("Copy").tint().size(13).padY(1).padX(5).nowrap();
-          return btn.onClick(() => onCopyText(r.ipv6 || r.ipv4, btn, "Copy"));
-        },
-      },
+      { id: "status", header: "", width: 24, resizable: false },
+      { id: "label", header: "Service", width: 150 },
+      { id: "ipv4", header: "IPv4", width: 145 },
+      { id: "ipv6", header: "IPv6", width: 250 },
+      { id: "copy", header: "", width: 60, sortable: false, resizable: false },
     ])
-    .bindData(serviceRows)
+    .bindData(
+      computed(() =>
+        serviceRows.get().map((r) => {
+          const btn = new Button().text("Copy").tint().size(13).padY(1).padX(5).nowrap();
+          btn.onClick(() => onCopyText(r.ipv6 || r.ipv4, btn, "Copy"));
+          return {
+            id: r.label,
+            cells: [
+              new Dot(8).bg(r.listening ? success(1) : fg(0.3)),
+              r.label,
+              r.ipv4,
+              r.ipv6,
+              btn,
+            ],
+            sortKeys: [r.listening ? "listening" : "not listening", r.label, r.ipv4, r.ipv6, ""],
+          };
+        }),
+      ),
+    )
     .persist("yore.settings-network.services-tcpip")
     .border(accent(0.4));
 

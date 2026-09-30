@@ -92,16 +92,16 @@ export const ImageDesign: DesignerControl = {
       kind: "enum",
       options: [
         {
-          value: "fill",
-          label: "Fill",
-        },
-        {
           value: "contain",
           label: "Contain",
         },
         {
           value: "cover",
           label: "Cover",
+        },
+        {
+          value: "fill",
+          label: "Fill",
         },
       ],
       setter: "fit",

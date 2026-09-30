@@ -31,7 +31,7 @@ export const Window = defineClass("Window", {
               mobileClusterSeparator: t.optional(t.enum(["subtle", "strong"])),
               minId: t.optional(t.string),
               dockTo: t.optional(t.string),
-              dockSide: t.optional(t.enum(["top", "bottom", "left", "right"])),
+              dockSide: t.optional(t.enum(["left", "right", "top", "bottom"])),
               dockAlign: t.optional(t.enum(["start", "center", "end"])),
               dockFitHeight: t.optional(t.oneOf(t.string, t.bool)),
               dockFitWidth: t.optional(t.bool),

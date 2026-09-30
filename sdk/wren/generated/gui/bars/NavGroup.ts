@@ -24,7 +24,7 @@ export const NavGroup = defineClass("NavGroup", {
             back: t.optional(t.record({ tooltip: t.string, icon: t.optional(t.string) })),
             forward: t.optional(t.record({ tooltip: t.string, icon: t.optional(t.string) })),
             home: t.optional(t.record({ tooltip: t.string, icon: t.optional(t.string) })),
-            variant: t.optional(t.enum(["icon", "bordered"])),
+            variant: t.optional(t.enum(["bordered", "icon"])),
             gap: t.optional(t.num),
           }),
         ),

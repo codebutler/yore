@@ -57,7 +57,10 @@ export const bindings: readonly ServiceBinding[] = [
       M.noteActivity(opt(a.direction));
     },
     getRelayCount: (_a, _c) => M.getRelayCount(),
-    getConnections: (_a, _c) => M.getConnections(),
+    getConnections: (_a, _c) => {
+      const r = M.getConnections();
+      return [...r];
+    },
     getMessageLog: (_a, c) => {
       const r = M.getMessageLog({ program: c.program });
       return r.map((x) => x);

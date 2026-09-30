@@ -194,7 +194,7 @@ function filerView(window: Window, opts: FilerViewOptions): FilerViewHandle {
 
   // Reflect the tree store's initial data + expansion into the widget;
   // filer-window.ts calls `refreshTreeWidget` again on every store change.
-  tree.nodes(opts.treeRoots().map(toTreeNode)).expanded(opts.treeExpanded());
+  tree.nodes(opts.treeRoots().map(toTreeNode)).expanded([...opts.treeExpanded()]);
 
   return {
     root,
@@ -225,5 +225,8 @@ export function refreshTreeWidget(
   expanded: Set<string>,
   currentPath: string,
 ): void {
-  tree.nodes(roots.map(toTreeNode)).expanded(expanded).value(currentPath);
+  tree
+    .nodes(roots.map(toTreeNode))
+    .expanded([...expanded])
+    .value(currentPath);
 }

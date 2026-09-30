@@ -10,8 +10,8 @@ export const MouseSample = defineValue("MouseSample", {
   description: "A mouse button going down or up, or the mouse moving, over a widget.",
   docs: "",
   fields: {
-    button: t.optional(t.enum(["left", "right", "middle"])),
-    buttons: t.list(t.enum(["left", "right", "middle"])),
+    button: t.optional(t.enum(["left", "middle", "right"])),
+    buttons: t.list(t.enum(["left", "middle", "right"])),
     x: t.num,
     y: t.num,
     shift: t.bool,

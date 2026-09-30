@@ -12,7 +12,7 @@ export const bindings: readonly ServiceBinding[] = [
     onBuddiesChange: (a, c) => {
       let live = false;
       const off = M.buddies.on((next, prev) => {
-        if (live) a.fn({ e: { value: next, previous: nul(prev) } });
+        if (live) a.fn({ e: { value: [...next], previous: nul([...prev]) } });
       });
       live = true;
       c.signal.addEventListener(
@@ -26,7 +26,10 @@ export const bindings: readonly ServiceBinding[] = [
     },
     proxyPeerIdFor: (a, _c) => M.proxyPeerIdFor(a.pubkey),
     isProxyPeerId: (a, _c) => M.isProxyPeerId(a.peerId),
-    getRoster: (_a, _c) => M.getRoster(),
+    getRoster: (_a, _c) => {
+      const r = M.getRoster();
+      return [...r];
+    },
     findPeerByPubkey: (a, _c) => {
       const r = M.findPeerByPubkey(a.pubkey);
       return nul(r);
@@ -39,7 +42,10 @@ export const bindings: readonly ServiceBinding[] = [
       const r = M.getRecord(a.peerId);
       return nul(r);
     },
-    recordsForPeer: (a, _c) => M.recordsForPeer(a.peerId),
+    recordsForPeer: (a, _c) => {
+      const r = M.recordsForPeer(a.peerId);
+      return [...r];
+    },
     getStatus: (_a, _c) => M.getStatus(),
     getAwayMessage: (_a, _c) => M.getAwayMessage(),
     setStatus: async (a, _c) => {
@@ -61,6 +67,13 @@ export const bindings: readonly ServiceBinding[] = [
       await M.broadcastPresence(opt(a.targetPeerId));
     },
     isPresenceRunning: (_a, _c) => M.isPresenceRunning(),
-    props: { buddies: { get: () => M.buddies.get() } },
+    props: {
+      buddies: {
+        get: () => {
+          const r = M.buddies.get();
+          return [...r];
+        },
+      },
+    },
   }),
 ];

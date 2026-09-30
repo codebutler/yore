@@ -557,7 +557,7 @@ try {
   });
 
   await step("desktop switcher preserves legacy cell colors", async () => {
-    const cells = page.locator('#yore-desktop-buzz [role="radio"]');
+    const cells = page.locator('#yore-desktop-pager [role="radio"]');
     await cells.first().waitFor({ state: "visible" });
     assert.equal(await cells.count(), 4);
     const colors = await cells.evaluateAll((items) =>
@@ -582,7 +582,7 @@ try {
     await page.waitForFunction(
       () =>
         document
-          .querySelectorAll('#yore-desktop-buzz [role="radio"]')[1]
+          .querySelectorAll('#yore-desktop-pager [role="radio"]')[1]
           ?.getAttribute("aria-checked") === "true",
     );
     assert.equal(

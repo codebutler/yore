@@ -4,7 +4,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // lifecycle without exposing or rediscovering native elements.
 
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
-import { createDesktopBuzz } from "../../sdk/system/desktops.ts";
+import { createDesktopPager } from "../../sdk/system/desktops.ts";
 import {
   Box,
   Icon,
@@ -163,13 +163,13 @@ export function initTaskbar(): Widget {
         .borderTop(upright ? accentColor(0.35) : foregroundColor(0.85), upright ? 1 : 0);
     }),
   );
-  const buzz = createDesktopBuzz().controlId("yore-desktop-buzz");
-  if (mobile) buzz.hidden();
-  else buzz.inlineFlex();
-  buzz.own(
+  const pager = createDesktopPager().controlId("yore-desktop-pager");
+  if (mobile) pager.hidden();
+  else pager.inlineFlex();
+  pager.own(
     effect(() => {
       const upright = vertical.get();
-      buzz
+      pager
         .padY(upright ? 9 : 0)
         .padX(upright ? 0 : 9)
         .borderLeft(upright ? foregroundColor(0.85) : accentColor(0.35), upright ? 0 : 1)
@@ -196,7 +196,7 @@ export function initTaskbar(): Widget {
     tasks,
     tray.noDrag(),
     clock.noDrag(),
-    buzz.noDrag(),
+    pager.noDrag(),
     showDesktop.noDrag(),
   ]);
   root.open(desktopEnvironment());

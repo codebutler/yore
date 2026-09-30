@@ -287,10 +287,25 @@ export class SkiaParagraphText {
         !unbreakable &&
         inlineWidth !== undefined &&
         inlineWidth + 0.001 < minContentWidth
-      )
+      ) {
+        const diagnostic = {
+          text: value,
+          content,
+          style,
+          width,
+          inlineWidth,
+          minContentWidth,
+          maxContentWidth,
+          styled: styled?.state ?? null,
+          canvasText,
+        };
+        // Native error printers may omit an object's cause. Keep the exact
+        // rejected layout inputs in the message as well as structured data.
         throw new Error(
-          "Paragraph overflow below min-content requires explicit line-break lowering",
+          `Paragraph overflow below min-content requires explicit line-break lowering: ${JSON.stringify(diagnostic)}`,
+          { cause: diagnostic },
         );
+      }
       paragraph.layout(
         paintEllipsis
           ? (inlineWidth ?? maxContentWidth)

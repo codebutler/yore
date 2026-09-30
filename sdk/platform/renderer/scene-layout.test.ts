@@ -816,3 +816,43 @@ test("text intrinsic minima reuse leaf identity and update for text, typography 
     scene.dispose();
   }
 });
+
+test("hidden ancestors suppress intrinsic and aligned text placement until shown", () => {
+  const row = new Box().flexRow().text("row words");
+  const column = new Box().flexCol().text("column words");
+  const aligned = new Box().layout({ verticalAlignment: "middle" }).text("aligned words");
+  const parent = new Box().flexRow().w(300).h(50).hidden().children([row, column, aligned]);
+  const root = new Column().child(parent);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  const calls: string[] = [];
+  const measuredEnvironment: SceneLayoutEnvironment = {
+    ...environment,
+    intrinsicText: (value) => {
+      calls.push(value);
+      return { minWidth: 30, maxWidth: 100 };
+    },
+    measureText: (value, style, width) => {
+      calls.push(value);
+      return environment.measureText(value, style, width);
+    },
+  };
+  try {
+    layout.flush(scene, measuredEnvironment);
+    expect(calls).toEqual([]);
+    for (const child of [row, column, aligned]) {
+      expect(layout.get(child.id).rect).toMatchObject({ width: 0, height: 0 });
+      expect(layout.get(child.id).textRect).toBeUndefined();
+    }
+    scene.apply([{ type: "layout", id: parent.id, changes: { hidden: false } }]);
+    layout.flush(scene, measuredEnvironment);
+    for (const child of [row, column, aligned]) {
+      expect(layout.get(child.id).rect.width).toBeGreaterThan(0);
+      expect(layout.get(child.id).textRect).toBeDefined();
+    }
+    expect(new Set(calls)).toEqual(new Set(["row words", "column words", "aligned words"]));
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});

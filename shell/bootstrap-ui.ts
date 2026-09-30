@@ -7,6 +7,8 @@ import { vfs } from "../sdk/system/files/internal/browser-files.ts";
 import { onPageHide } from "../sdk/platform/lifecycle.ts";
 import { createDesktopRuntime } from "./desktop-runtime.ts";
 import { releaseBrowserFiles } from "./bootstrap-files.ts";
+import { disposeIdentityPersistence } from "./bootstrap-identity.ts";
+import { releaseBrowserStorage } from "./bootstrap-storage.ts";
 
 async function bootstrapBrowserUi() {
   let host: ReturnType<typeof bootstrapDomUi> | null = null;
@@ -31,7 +33,13 @@ async function bootstrapBrowserUi() {
         if (disposal) return disposal;
         disposal = Promise.resolve().then(async () => {
           const failures: unknown[] = [];
-          for (const stop of [owner.dispose, releaseBrowserFiles, () => ownedHost.dispose()]) {
+          for (const stop of [
+            owner.dispose,
+            disposeIdentityPersistence,
+            releaseBrowserStorage,
+            releaseBrowserFiles,
+            () => ownedHost.dispose(),
+          ]) {
             try {
               await stop();
             } catch (error) {
@@ -46,9 +54,14 @@ async function bootstrapBrowserUi() {
     };
   } catch (error) {
     const failures: unknown[] = [error];
-    for (const stop of [releaseBrowserFiles, () => host?.dispose()]) {
+    for (const stop of [
+      disposeIdentityPersistence,
+      releaseBrowserStorage,
+      releaseBrowserFiles,
+      () => host?.dispose(),
+    ]) {
       try {
-        stop();
+        await stop();
       } catch (cleanupError) {
         failures.push(cleanupError);
       }
@@ -59,4 +72,3 @@ async function bootstrapBrowserUi() {
 }
 
 export const desktopUi = await bootstrapBrowserUi();
-export const browserAppRuntime = desktopUi.runtime;

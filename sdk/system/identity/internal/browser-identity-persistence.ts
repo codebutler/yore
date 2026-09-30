@@ -3,10 +3,13 @@ import type { IdentityRecord } from "./identity-storage.ts";
 import type { NetFsIdentity } from "../../neighbors/identity.ts";
 import type { IdentityPersistence } from "./identity-persistence.ts";
 
-export function createBrowserIdentityPersistence(): IdentityPersistence & { dispose(): void } {
+export function createBrowserIdentityPersistence(): IdentityPersistence & {
+  dispose(): Promise<void>;
+} {
   let identityDb: Promise<IDBDatabase> | null = null;
   let neighborDb: Promise<IDBDatabase> | null = null;
   let disposed = false;
+  let disposal: Promise<void> | null = null;
   function openIdentity(): Promise<IDBDatabase> {
     if (disposed) throw new Error("Identity persistence is disposed");
     if (identityDb) return identityDb;
@@ -84,13 +87,20 @@ export function createBrowserIdentityPersistence(): IdentityPersistence & { disp
       });
     },
     dispose() {
-      if (disposed) return;
+      if (disposal) return disposal;
       disposed = true;
-      for (const pending of [identityDb, neighborDb])
-        void pending?.then(
-          (db) => db.close(),
-          () => {},
+      disposal = Promise.resolve().then(async () => {
+        const results = await Promise.allSettled(
+          [identityDb, neighborDb].map(async (pending) => (await pending)?.close()),
         );
+        const failures = results.flatMap((result) =>
+          result.status === "rejected" ? [result.reason] : [],
+        );
+        if (failures.length === 1) throw failures[0];
+        if (failures.length)
+          throw new AggregateError(failures, "Identity persistence cleanup failed");
+      });
+      return disposal;
     },
   };
 }

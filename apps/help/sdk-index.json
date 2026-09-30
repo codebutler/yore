@@ -351,7 +351,6 @@
             "labelVersion",
             "listSessionsById",
             "listSessions",
-            "FileSession",
             "beginSessionById",
             "beginSession",
             "pathFor",
@@ -370,8 +369,6 @@
           "title": "icons",
           "blurb": "Icon glyph resolution + painting.",
           "exports": [
-            "glyphFromName",
-            "fileIconForGlyph",
             "glyphForEntry",
             "glyphForApp",
             "glyphForPath",
@@ -612,12 +609,9 @@
         {
           "path": "sdk/system/windows.ts",
           "title": "windows",
-          "blurb": "",
+          "blurb": "Public window actions use the exact desktop-owned policy instance.",
           "exports": [
             "SHOW_HIDE_MS",
-            "TOPIC_BEFORE_MINIMIZE",
-            "TOPIC_WINDOW_RESTORED",
-            "TOPIC_WINDOW_REVEALED",
             "showWindowGroup",
             "playRevealEffect",
             "requestAttention",
@@ -804,6 +798,12 @@
           "exports": ["installAwareness", "uninstallAwareness"]
         },
         {
+          "path": "shell/boot.ts",
+          "title": "boot",
+          "blurb": "",
+          "exports": ["startDesktop"]
+        },
+        {
           "path": "shell/boot-readout.ts",
           "title": "boot-readout",
           "blurb": "Cyber FX boot readout policy (pure): the phase table startSession reports against, and the legibility floor that hold…",
@@ -829,10 +829,40 @@
           ]
         },
         {
+          "path": "shell/bootstrap-files.ts",
+          "title": "bootstrap-files",
+          "blurb": "",
+          "exports": ["releaseBrowserFiles"]
+        },
+        {
+          "path": "shell/bootstrap-identity.ts",
+          "title": "bootstrap-identity",
+          "blurb": "",
+          "exports": ["disposeIdentityPersistence"]
+        },
+        {
+          "path": "shell/bootstrap-storage.ts",
+          "title": "bootstrap-storage",
+          "blurb": "Host binding precedes browser module evaluation that reads saved preferences.",
+          "exports": ["releaseBrowserStorage"]
+        },
+        {
           "path": "shell/bootstrap-ui.ts",
           "title": "bootstrap-ui",
+          "blurb": "Browser-owned realization.",
+          "exports": ["desktopUi"]
+        },
+        {
+          "path": "shell/desktop-runtime.ts",
+          "title": "desktop-runtime",
           "blurb": "",
-          "exports": ["browserAppRuntime", "desktopUi"]
+          "exports": ["createDesktopRuntime"]
+        },
+        {
+          "path": "shell/desktop-session.ts",
+          "title": "desktop-session",
+          "blurb": "",
+          "exports": ["createDesktopSession"]
         },
         {
           "path": "shell/desktop-ui-disposal.ts",
@@ -856,7 +886,7 @@
           "path": "shell/meta-tracker.ts",
           "title": "meta-tracker",
           "blurb": "Meta-key (Cmd / Windows) tap detector.",
-          "exports": ["TOPIC_META_TAP"]
+          "exports": ["TOPIC_META_TAP", "installMetaTracker"]
         },
         {
           "path": "shell/preview-stamp.ts",
@@ -898,7 +928,7 @@
         {
           "path": "shell/system-defaults.ts",
           "title": "system-defaults",
-          "blurb": "First-boot \"what does a fresh install look like\" policy.",
+          "blurb": "",
           "exports": ["seedSystemDefaults"]
         },
         {
@@ -926,6 +956,67 @@
           "exports": ["createVfsBroadcast"]
         },
         {
+          "path": "sdk/system/files/internal/browser-file-operations.ts",
+          "title": "browser-file-operations",
+          "blurb": "",
+          "exports": [
+            "unmount",
+            "isEjectable",
+            "listMounts",
+            "watch",
+            "list",
+            "stat",
+            "isUserReadOnly",
+            "exists",
+            "isWritablePath",
+            "isSharedPath",
+            "read",
+            "write",
+            "openWrite",
+            "storageQuotaShortfall",
+            "mkdir",
+            "patch",
+            "rename",
+            "copy",
+            "move",
+            "readBlob",
+            "readText",
+            "writeText",
+            "writeBlob",
+            "readFork",
+            "readURL",
+            "remove",
+            "statById",
+            "readById",
+            "writeById",
+            "patchById",
+            "removeById",
+            "renameById",
+            "listVersionsById",
+            "listVersions",
+            "readVersionById",
+            "restoreVersionById",
+            "deleteVersionById",
+            "checkpointById",
+            "checkpoint",
+            "labelVersionById",
+            "labelVersion",
+            "listSessionsById",
+            "listSessions",
+            "beginSessionById",
+            "beginSession",
+            "pathFor",
+            "mkAlias",
+            "resolveAlias",
+            "TRASH",
+            "uniqueName",
+            "moveToTrash",
+            "restoreFromTrash",
+            "emptyTrash",
+            "appFolderIcon"
+          ]
+        },
+        {
           "path": "sdk/system/files/internal/browser-files.ts",
           "title": "browser-files",
           "blurb": "",
@@ -935,7 +1026,7 @@
           "path": "sdk/system/files/internal/changes.ts",
           "title": "changes",
           "blurb": "The VFS's change listeners: the plumbing under the public watch() (sdk/system/files.ts).",
-          "exports": ["addChangeListener", "notifyChange", "invalidate"]
+          "exports": ["installChangeBroadcast", "addChangeListener", "notifyChange", "invalidate"]
         },
         {
           "path": "sdk/system/files/internal/chunk-client.ts",
@@ -1004,6 +1095,12 @@
           "exports": ["candidateAppsFor", "openEntry", "openEntryWith"]
         },
         {
+          "path": "sdk/system/files/internal/file-session.ts",
+          "title": "file-session",
+          "blurb": "",
+          "exports": ["FileSession"]
+        },
+        {
           "path": "sdk/system/files/internal/file-transfer.ts",
           "title": "file-transfer",
           "blurb": "Value-only adapters between the VFS and the GUI file-transfer contract.",
@@ -1014,6 +1111,12 @@
           "title": "file-watch",
           "blurb": "Makes a FileWatch: assigned by its static block (the constructor is private).",
           "exports": ["FileWatch"]
+        },
+        {
+          "path": "sdk/system/files/internal/files-binding.ts",
+          "title": "files-binding",
+          "blurb": "",
+          "exports": ["bindFileSystem", "boundFileSystem", "fileOperation", "invalidateFileSystem"]
         },
         {
           "path": "sdk/system/files/internal/host-mount.ts",
@@ -1222,8 +1325,20 @@
         {
           "path": "shell/taskbar/clock.ts",
           "title": "clock",
-          "blurb": "Taskbar clock.",
+          "blurb": "Browser services for the shared clock.",
+          "exports": ["clockDependencies"]
+        },
+        {
+          "path": "shell/taskbar/clock-instance.ts",
+          "title": "clock-instance",
+          "blurb": "Shared taskbar clock; visibility and time scheduling belong to the host.",
           "exports": ["createClock"]
+        },
+        {
+          "path": "shell/taskbar/composition.ts",
+          "title": "composition",
+          "blurb": "Shared taskbar composition: one widget tree and docking behavior for every host.",
+          "exports": ["createTaskbar"]
         },
         {
           "path": "shell/taskbar/context-menu.ts",
@@ -1248,44 +1363,73 @@
         {
           "path": "shell/taskbar/index.ts",
           "title": "index",
-          "blurb": "",
-          "exports": ["initTaskbar"]
+          "blurb": "Original full taskbar composition, shared by desktop startup.",
+          "exports": ["createDesktopShell"]
         },
         {
           "path": "shell/taskbar/quick-launch.ts",
           "title": "quick-launch",
-          "blurb": "",
+          "blurb": "Browser services for the shared, owned Quick Launch implementation.",
           "exports": [
+            "quickLaunchDependencies",
+            "bindQuickLaunch",
             "isPinned",
             "pinToQuickLaunch",
             "unpinFromQuickLaunch",
-            "findPinByTarget",
-            "createQuickLaunch"
+            "findPinByTarget"
           ]
+        },
+        {
+          "path": "shell/taskbar/quick-launch-instance.ts",
+          "title": "quick-launch-instance",
+          "blurb": "The original Quick Launch policy and widget, owned by one desktop session.",
+          "exports": ["createQuickLaunchInstance"]
         },
         {
           "path": "shell/taskbar/show-desktop.ts",
           "title": "show-desktop",
+          "blurb": "Browser window services for the session-owned Show Desktop control.",
+          "exports": ["showDesktopDependencies"]
+        },
+        {
+          "path": "shell/taskbar/show-desktop-instance.ts",
+          "title": "show-desktop-instance",
           "blurb": "Show Desktop button — float visible windows toward their nearest edge and restore them to the exact authored frame on…",
-          "exports": ["toggleShowDesktop", "createShowDesktop"]
+          "exports": ["createShowDesktop"]
         },
         {
           "path": "shell/taskbar/start-menu.ts",
           "title": "start-menu",
-          "blurb": "",
+          "blurb": "Browser services for the shared, owned Start menu.",
           "exports": [
             "TOPIC_START_MENU_OPENED",
-            "startMenuOpen",
-            "positionQuickLaunchRoot",
-            "closeStartMenu",
-            "toggleStartMenu",
-            "initStartMenu"
+            "startMenuDependencies",
+            "bindStartMenu",
+            "closeStartMenu"
           ]
+        },
+        {
+          "path": "shell/taskbar/start-menu-instance.ts",
+          "title": "start-menu-instance",
+          "blurb": "The Start menu implementation shared by every desktop session.",
+          "exports": ["createStartMenu"]
+        },
+        {
+          "path": "shell/taskbar/surface.ts",
+          "title": "surface",
+          "blurb": "",
+          "exports": ["createTaskbarSurface", "StartMenuSurface"]
         },
         {
           "path": "shell/taskbar/task-buttons.ts",
           "title": "task-buttons",
-          "blurb": "",
+          "blurb": "Browser services for the shared task buttons.",
+          "exports": ["taskButtonsDependencies"]
+        },
+        {
+          "path": "shell/taskbar/task-buttons-instance.ts",
+          "title": "task-buttons-instance",
+          "blurb": "The existing task buttons and mobile switcher, owned by one desktop.",
           "exports": ["createTaskButtons"]
         },
         {
@@ -1297,8 +1441,14 @@
         {
           "path": "shell/taskbar/tray.ts",
           "title": "tray",
+          "blurb": "Browser dependencies; the desktop session owns the shared tray widget.",
+          "exports": ["trayDependencies"]
+        },
+        {
+          "path": "shell/taskbar/tray-instance.ts",
+          "title": "tray-instance",
           "blurb": "",
-          "exports": ["createTray", "finishBootstrap"]
+          "exports": ["createTrayInstance"]
         },
         {
           "path": "shell/taskbar/volume.ts",
@@ -1325,10 +1475,27 @@
           "exports": ["initDesktopContextMenu"]
         },
         {
+          "path": "shell/desktop/drag.ts",
+          "title": "drag",
+          "blurb": "",
+          "exports": [
+            "isDesktopVfsPath",
+            "shouldRepositionUncaughtDesktopDrop",
+            "desktopIconPositionFromDrop",
+            "desktopIconDropSlots"
+          ]
+        },
+        {
           "path": "shell/desktop/index.ts",
           "title": "index",
           "blurb": "",
           "exports": ["saveBuiltinPosition", "initDesktop"]
+        },
+        {
+          "path": "shell/desktop/marquee.ts",
+          "title": "marquee",
+          "blurb": "",
+          "exports": ["desktopMarqueeRect", "desktopMarqueeSelection"]
         },
         {
           "path": "shell/desktop/section-layout.ts",
@@ -1353,10 +1520,16 @@
           ]
         },
         {
+          "path": "shell/desktop/surface.ts",
+          "title": "surface",
+          "blurb": "The desktop's existing icon, selection and drag behavior, expressed with the common toolkit.",
+          "exports": ["desktopIconSurface"]
+        },
+        {
           "path": "shell/desktop/wallpaper.ts",
           "title": "wallpaper",
           "blurb": "Wallpaper persistence: remember the user's pick across reloads.",
-          "exports": ["getWallpaper", "setWallpaper", "restoreWallpaper"]
+          "exports": ["getWallpaper", "setWallpaper", "restoreWallpaper", "stopWallpaperObserver"]
         }
       ]
     },
@@ -1365,16 +1538,10 @@
       "label": "Window manager",
       "modules": [
         {
-          "path": "sdk/system/windows/internal/browser-desktop-window-system.ts",
-          "title": "browser-desktop-window-system",
-          "blurb": "Transitional browser composition.",
-          "exports": ["desktopWindows", "disposeBrowserDesktopWindows"]
-        },
-        {
           "path": "sdk/system/windows/internal/browser-window-mounts.ts",
           "title": "browser-window-mounts",
           "blurb": "",
-          "exports": ["createBrowserWindowMounts", "setWindowIcon"]
+          "exports": ["createDesktopWindowMounts", "browserWindowRoot", "setWindowIcon"]
         },
         {
           "path": "sdk/system/windows/internal/cluster.ts",
@@ -1404,6 +1571,12 @@
           "title": "desktop-input-router",
           "blurb": "",
           "exports": ["DesktopInputRouter"]
+        },
+        {
+          "path": "sdk/system/windows/internal/desktop-window-binding.ts",
+          "title": "desktop-window-binding",
+          "blurb": "",
+          "exports": ["desktopWindowSystem", "bindDesktopWindowSystem", "createDesktopWindowSystem"]
         },
         {
           "path": "sdk/system/windows/internal/desktop-window-system.ts",
@@ -1439,6 +1612,7 @@
             "activateWindow",
             "focusPrevious",
             "removeFromActiveStack",
+            "activeSemanticWindow",
             "activeWindow",
             "activeWindowHandle",
             "activeWindowGroup",
@@ -1493,6 +1667,12 @@
           "exports": ["toolkitApp"]
         },
         {
+          "path": "sdk/system/windows/internal/window-actions.ts",
+          "title": "window-actions",
+          "blurb": "",
+          "exports": ["createWindowActions"]
+        },
+        {
           "path": "sdk/system/windows/internal/window-close-events.ts",
           "title": "window-close-events",
           "blurb": "",
@@ -1537,6 +1717,18 @@
           "title": "window-mount-contract",
           "blurb": "",
           "exports": []
+        },
+        {
+          "path": "sdk/system/windows/internal/window-placement.ts",
+          "title": "window-placement",
+          "blurb": "",
+          "exports": [
+            "DEFAULT_WIDTH",
+            "DEFAULT_HEIGHT",
+            "cascadePosition",
+            "initializeWindowSize",
+            "placeWindow"
+          ]
         },
         {
           "path": "sdk/system/windows/internal/window-policy-state.ts",
@@ -1594,8 +1786,15 @@
         {
           "path": "sdk/system/windows/internal/window-system-events.ts",
           "title": "window-system-events",
-          "blurb": "Browser compatibility topics kept outside the pure policy owner.",
-          "exports": ["TOPIC_WINDOWS_CHANGED", "TOPIC_WINDOW_OPENED", "TOPIC_BEFORE_CLOSE"]
+          "blurb": "Desktop notification topics kept outside the pure policy owner.",
+          "exports": [
+            "TOPIC_WINDOWS_CHANGED",
+            "TOPIC_WINDOW_OPENED",
+            "TOPIC_BEFORE_CLOSE",
+            "TOPIC_BEFORE_MINIMIZE",
+            "TOPIC_WINDOW_RESTORED",
+            "TOPIC_WINDOW_REVEALED"
+          ]
         }
       ]
     },
@@ -3129,7 +3328,7 @@
           "path": "sdk/system/appearance/internal/cursor.ts",
           "title": "cursor",
           "blurb": "Tracks the most recent pointer position on the window.",
-          "exports": ["cursorPosition"]
+          "exports": ["installCursorTracker", "cursorPosition"]
         },
         {
           "path": "sdk/system/appearance/internal/cursor-colors.ts",
@@ -3253,6 +3452,12 @@
             "clearDocumentContext",
             "minutesUntilEra"
           ]
+        },
+        {
+          "path": "sdk/system/awareness/internal/game-activity.ts",
+          "title": "game-activity",
+          "blurb": "",
+          "exports": ["installGameActivityObserver"]
         }
       ]
     },
@@ -3687,19 +3892,48 @@
       ]
     },
     {
+      "id": "sdk/system/icons",
+      "label": "sdk/system/icons",
+      "modules": [
+        {
+          "path": "sdk/system/icons/policy.ts",
+          "title": "policy",
+          "blurb": "",
+          "exports": ["glyphFromName", "fileIconForGlyph", "resolveEntryGlyph", "GENERIC_GLYPH"]
+        }
+      ]
+    },
+    {
       "id": "sdk/system/identity/internal",
       "label": "sdk/system/identity/internal",
       "modules": [
         {
+          "path": "sdk/system/identity/internal/browser-identity-persistence.ts",
+          "title": "browser-identity-persistence",
+          "blurb": "Original IndexedDB stores and transaction semantics, owned by browser bootstrap.",
+          "exports": ["createBrowserIdentityPersistence"]
+        },
+        {
+          "path": "sdk/system/identity/internal/identity-persistence.ts",
+          "title": "identity-persistence",
+          "blurb": "",
+          "exports": [
+            "identityPersistence",
+            "identityPersistenceRevision",
+            "assertIdentityPersistenceRevision",
+            "bindIdentityPersistence"
+          ]
+        },
+        {
           "path": "sdk/system/identity/internal/identity-storage.ts",
           "title": "identity-storage",
-          "blurb": "Persistent storage for the cryptographic identity record (Nostr secp key + the small bag of metadata `identity.ts` ha…",
+          "blurb": "Existing identity record validation over the desktop's persistence owner.",
           "exports": ["getIdentity", "setIdentity"]
         },
         {
           "path": "sdk/system/identity/internal/keys.ts",
           "title": "keys",
-          "blurb": "The identity's key material: the Nostr secp256k1 keypair (BIP-340 Schnorr) held in IndexedDB, and the operations that…",
+          "blurb": "",
           "exports": [
             "generateKeypair",
             "loadOrCreate",
@@ -4784,7 +5018,13 @@
           "path": "sdk/system/wallpaper/internal/canvas-grid.ts",
           "title": "canvas-grid",
           "blurb": "Background canvas: blueprint grid lines and the registered-layer hook used by wallpapers (Matrix, Sonar, the Crosshai…",
-          "exports": ["registerLayer", "enterSaverMode", "exitSaverMode", "isSaverMode"]
+          "exports": [
+            "createDesktopBackground",
+            "registerLayer",
+            "enterSaverMode",
+            "exitSaverMode",
+            "isSaverMode"
+          ]
         },
         {
           "path": "sdk/system/wallpaper/internal/desktop-obstacles.ts",
@@ -5731,7 +5971,7 @@
         {
           "path": "sdk/wren/generated/system/files/FileSession.ts",
           "title": "FileSession",
-          "blurb": "GENERATED by scripts/build-wren-bindings.mjs from sdk/system/files.ts.",
+          "blurb": "GENERATED by scripts/build-wren-bindings.mjs from sdk/system/files/internal/file-session.ts.",
           "exports": ["FileSession"]
         },
         {

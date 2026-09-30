@@ -27,7 +27,7 @@ import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 // label fresh, and pathFor keeps menu actions correct.
 
 import { appFolderIcon } from "./files.ts";
-import { vfs as browserVfs } from "./files/internal/browser-files.ts";
+import { boundFileSystem } from "./files/internal/files-binding.ts";
 import type { AppVfs } from "./files/internal/vfs-instance.ts";
 import { standardShortcut } from "../gui/shortcuts.ts";
 import {
@@ -87,7 +87,7 @@ export type { DocWin, DocumentCfg, ExporterCfg } from "./documents/model.ts";
 type WindowIdentity = DocWin | WindowHandle;
 
 function documentVfs(documentCfg: DocumentCfg): AppVfs {
-  return documentCfg.vfs ?? browserVfs;
+  return documentCfg.vfs ?? boundFileSystem();
 }
 
 function basename(p: string) {
@@ -104,7 +104,7 @@ function dirname(p: string) {
 // Walks the directory listing once; picks the smallest N ≥ 1 such that
 // "Draft" (N=1) or "Draft N" (N≥2) is unused. Skipped names (user
 // deleted Draft 3 while Draft 2 and 4 remain) get reclaimed.
-export async function nextDraftName(appLabel: string, vfs: AppVfs = browserVfs) {
+export async function nextDraftName(appLabel: string, vfs: AppVfs = boundFileSystem()) {
   return nextPolicyDraftName(appLabel, vfs);
 }
 
@@ -120,7 +120,7 @@ export async function createDraft(documentCfg: DocumentCfg) {
 // Returns null if the window has no instanceKey or the inode is gone.
 export async function currentPath(
   win: WindowIdentity,
-  vfs: Pick<AppVfs, "pathFor"> = browserVfs,
+  vfs: Pick<AppVfs, "pathFor"> = boundFileSystem(),
 ): Promise<string | null> {
   return policyCurrentPath(win, vfs);
 }
@@ -292,6 +292,9 @@ const documentCfgs = new WeakMap<WindowHandle, DocumentCfg>();
 export function installDocumentWindow(handle: WindowHandle, documentCfg: DocumentCfg): void {
   const win = semanticWindowForHandle(handle);
   if (!win) throw new Error("document window is not mounted");
+  // A mounted document retains its filesystem even if the desktop binding
+  // is subsequently retired or replaced.
+  documentCfg = { ...documentCfg, vfs: documentVfs(documentCfg) };
   if (documentCfgs.has(handle)) {
     documentCfgs.set(handle, documentCfg);
     return;
@@ -303,7 +306,7 @@ export function installDocumentWindow(handle: WindowHandle, documentCfg: Documen
       return current().type;
     },
     get vfs() {
-      return current().vfs ?? browserVfs;
+      return documentVfs(current());
     },
     get appLabel() {
       return current().appLabel;
@@ -697,8 +700,9 @@ export function installDocumentClose(
 export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentCfg) {
   const id = win.instanceKey();
   if (!id) return;
+  const vfs = documentVfs(documentCfg);
   const apply = async () => {
-    const path = await currentPath(win, documentVfs(documentCfg));
+    const path = await currentPath(win, vfs);
     const dirty = isDraftPath(documentCfg, path) && isWindowDocumentEdited(win);
     setWindowDirty(win, dirty);
     noteRecent(documentCfg, path);
@@ -707,13 +711,11 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
   // Any draft restored with user-typed content (see restoreDrafts) gets
   // its edited flag back on so close still prompts instead of silently
   // hard-deleting work that survived the reload.
-  if (
-    consumeRestoredDocumentEdited({ ...documentCfg, vfs: documentVfs(documentCfg) }, String(id))
-  ) {
+  if (consumeRestoredDocumentEdited({ ...documentCfg, vfs }, String(id))) {
     setWindowDocumentEdited(win, true);
   }
   apply();
-  followById(documentVfs(documentCfg), String(id), {
+  followById(vfs, String(id), {
     onPath: apply,
     onGone: () => setWindowDirty(win, false),
   });

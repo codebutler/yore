@@ -231,6 +231,7 @@ export class SceneLayout {
     // resulting boxes stabilize; never quietly accept a still-changing layout.
     for (let pass = 0; pass < 8; pass++) {
       const styles = new Map<WidgetId, Omit<LaidOutNode, "rect" | "contentRect" | "transform">>();
+      const hiddenSubtree = new Set<WidgetId>();
       for (const id of order) {
         const node = scene.get(id);
         const parentStyle = node.parent === null ? undefined : styles.get(node.parent);
@@ -352,6 +353,11 @@ export class SceneLayout {
           };
         else if (presentation?.bodyId === id)
           resolved.layout = { ...resolved.layout, hidden: true };
+        // display:none suppresses layout throughout the subtree, including
+        // private collapsed-window bodies. Yoga skips their measure callbacks;
+        // our intrinsic and post-layout text placement must do the same.
+        if (resolved.layout.hidden || (node.parent !== null && hiddenSubtree.has(node.parent)))
+          hiddenSubtree.add(id);
         // Match the DOM contract: a visible axis computes to auto when the
         // other axis creates a scroll container (CSS Overflow 3 section 3.1).
         const overflowX = resolved.layout.overflowX ?? "visible";
@@ -429,6 +435,7 @@ export class SceneLayout {
         let intrinsicMinimum: number | undefined;
         if (
           text !== null &&
+          !hiddenSubtree.has(id) &&
           !node.children.length &&
           parentStyle?.layout.mode === "row" &&
           resolved.layout.position !== "absolute" &&
@@ -701,6 +708,7 @@ export class SceneLayout {
           }
         } else if (
           style.text !== null &&
+          !hiddenSubtree.has(id) &&
           node.children.length === 0 &&
           (style.layout.mode === "row" || style.layout.mode === "column")
         ) {
@@ -776,6 +784,7 @@ export class SceneLayout {
           textClipRect = contentRect;
         } else if (
           style.text !== null &&
+          !hiddenSubtree.has(id) &&
           node.children.length === 0 &&
           style.layout.verticalAlignment !== undefined &&
           style.layout.verticalAlignment !== "top" &&

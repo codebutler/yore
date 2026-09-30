@@ -3,7 +3,7 @@ import { bindIdentityPersistence } from "../sdk/system/identity/internal/identit
 
 const persistence = createBrowserIdentityPersistence();
 const unbind = bindIdentityPersistence(persistence);
-export function disposeIdentityPersistence(): void {
+export function disposeIdentityPersistence(): Promise<void> {
   unbind();
-  persistence.dispose();
+  return persistence.dispose();
 }

@@ -25,6 +25,12 @@ export function bindFileSystem(host: FileSystemHost): () => void {
     if (current === host) current = null;
   };
 }
+/** Capture the selected filesystem for a policy operation, retaining its
+ * identity across awaits and keeping per-filesystem state isolated. */
+export function boundFileSystem(): AppVfs {
+  if (!current) throw new Error("Desktop filesystem is not bound");
+  return current;
+}
 export function fileOperation<K extends keyof FileOperations>(name: K): FileOperations[K] {
   if (!current) throw new Error("Desktop filesystem is not bound");
   const operation = current[name];

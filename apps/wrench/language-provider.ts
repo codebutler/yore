@@ -18,7 +18,7 @@ import {
   type LanguageProvider,
   type SourceUnit,
   type SymbolInfo,
-  type TypeRef,
+  type Type,
 } from "../../sdk/wren/language/types.ts";
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
 import { eventObjects, menuObjects, verbMethods } from "../../sdk/wren/runtime/prelude.ts";
@@ -136,7 +136,7 @@ function formsClass(project: ProjectDoc): LangClass {
           isStatic: true,
           display: f.doc.form.name,
           description: `The form ${f.doc.form.name}. Reading it (or anything on it) loads the form.`,
-          returns: { className: f.doc.form.name },
+          returns: { kind: "class", name: f.doc.form.name },
           definition: formDefinition(project, f.id),
         }),
       ),
@@ -172,14 +172,14 @@ function formDefinition(project: ProjectDoc, formId: string): Definition {
  *  FORM_RUN_MEMBERS): Wrench's designer-bound members, until the control
  *  list is toolkit API. */
 export function formRunMembers(): LangMember[] {
-  const widgets: TypeRef = { className: "List", element: { className: "Widget" } };
+  const widgets: Type = { kind: "class", name: "List", args: [{ kind: "class", name: "Widget" }] };
   const member = (
     name: string,
     kind: "getter" | "setter" | "method",
     params: readonly string[],
     typed: string,
     description: string,
-    returns?: TypeRef,
+    returns?: Type,
   ): LangMember => ({
     name,
     kind,
@@ -211,7 +211,8 @@ export function formRunMembers(): LangMember[] {
       "Names this copy: Forms.find(Note, key) finds it, and Remember Position keeps its place per key.",
     ),
     member("visible", "getter", [], "visible: bool", "Whether the form's window is showing.", {
-      className: "Bool",
+      kind: "class",
+      name: "Bool",
     }),
     member(
       "visible",
@@ -242,7 +243,7 @@ export function formRunMembers(): LangMember[] {
       ["control"],
       "add(control: Widget) → Widget",
       "Puts a control made at run time (Button.new()) on the form at its left and top.",
-      { className: "Widget" },
+      { kind: "class", name: "Widget" },
     ),
     member(
       "add",
@@ -250,7 +251,7 @@ export function formRunMembers(): LangMember[] {
       ["control", "container"],
       "add(control: Widget, container: Widget) → Widget",
       "Puts a control made at run time inside a GroupBox, PictureBox, Row or Column on the form.",
-      { className: "Widget" },
+      { kind: "class", name: "Widget" },
     ),
     member(
       "remove",
@@ -298,7 +299,7 @@ export function wrenchLanguageProvider(
             display: c.name,
             typed: `${c.name}: ${type}`,
             description: controlDescription(c.type, c.name),
-            returns: { className: type },
+            returns: { kind: "class", name: type },
             definition: { kind: "provider", ref: controlRef(form.id, c.id) },
           };
         }),
@@ -310,7 +311,7 @@ export function wrenchLanguageProvider(
             display: m.name,
             typed: `${m.name}: Menu`,
             description: menuDescription,
-            returns: { className: "Menu" },
+            returns: { kind: "class", name: "Menu" },
             definition: { kind: "provider", ref: controlRef(form.id, m.id) },
           }),
         ),
@@ -321,7 +322,7 @@ export function wrenchLanguageProvider(
         {
           name: "Forms",
           kind: "class",
-          type: { className: "Forms", static: true },
+          type: { kind: "class", name: "Forms", static: true },
           detail: "Forms",
           description:
             "Every form of the project by name: Forms.Detail.show(), Forms.Detail.button1.",

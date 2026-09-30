@@ -305,7 +305,8 @@ describe("fromWrenType (§ 4.1)", () => {
     [t.num, "Num"],
     [t.bool, "Bool"],
     [t.int, "Int"],
-    [t.path, "Path"],
+    // A path is a String to the editor: "Path" is also gui/drawing's class.
+    [t.path, "String"],
     [t.text, "Text"],
     [t.bytes, "Bytes"],
     [t.any, "Any"],

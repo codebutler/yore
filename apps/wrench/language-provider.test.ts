@@ -176,10 +176,11 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   test("locals and parameters go to their declaration", () => {
     const contact = cell(svc, p, "f_book", "Contacts.add(contact)", "contact");
     expect(contact.definition).toMatchObject({ kind: "source", unit: "f_book", line: 23 });
-    expect(contact.hover?.text).toBe("(variable) contact");
+    expect(contact.hover?.text).toBe("(variable) contact: Any");
     const arg = cell(svc, p, "f_card", "nameText.value = arg", "arg");
     expect(arg.definition).toEqual({ kind: "source", unit: "f_card", line: 9, col: 9 });
-    expect(arg.hover?.text).toBe("(variable) arg");
+    // FormLoadEvent.arg is any value the opener passed.
+    expect(arg.hover?.text).toBe("(variable) arg: Any");
     // The Load handler's parameter is its annotated event.
     const e = cell(svc, p, "f_card", "var arg = e.arg", "e");
     expect(e.hover?.text).toBe("(parameter) e: FormLoadEvent");
@@ -351,7 +352,7 @@ describe("Bill Splitter: fields, closures and handler events", () => {
 
   test("a handler's parameter is the class its annotation says: e. completes", () => {
     const e = cell(svc, p, "f_1", "if (e.key ==", "e");
-    expect(e.hover?.text).toBe("(parameter) e: KeySample");
+    expect(e.hover?.text).toBe("(parameter) e: KeySample<Input>");
     expect(e.members).toEqual(expect.arrayContaining(["key", "preventDefault", "shift"]));
   });
 
@@ -491,7 +492,7 @@ describe("signature help, highlights and inferred chains over the samples", () =
       "Bill.fromJson",
       at(bill, "m_1", "static fromJson(text)", "fromJson"),
     );
-    expect(fromJson?.type).toEqual({ className: "Bill" });
+    expect(fromJson?.type).toEqual({ kind: "class", name: "Bill" });
   });
 
   test("a form's controls are a List of Widget: a subscript completes Widget's members", () => {

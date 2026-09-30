@@ -17,8 +17,11 @@
 // `localStorage["yore.wren.langDebug"]="1"` traces each unit's diagnostics
 // with the time they took (`[wren-lang] diagnostics`).
 
+import { className, isStaticType, label } from "../typing/ops.ts";
+import type { TypeEnv } from "../typing/members.ts";
 import { findClass, typeEnd, type Token } from "../outline.ts";
-import { annotationRef } from "./annotated.ts";
+import { parseType } from "../typing/parse.ts";
+import { receiverClasses } from "../typing/ops.ts";
 import { importSpans } from "./imports.ts";
 import { isLibraryImport } from "../module-names.ts";
 import { positionOf, trailingBlock, type UnitScopes } from "./scopes.ts";
@@ -34,11 +37,13 @@ import type {
   LanguageProvider,
   Resolution,
   SourceUnit,
-  TypeRef,
+  Type,
 } from "./types.ts";
 
 /** What the rules need from the language service. */
 export interface DiagnosticsHost {
+  /** The classes' generics and names (a refinement is no class). */
+  readonly env: TypeEnv;
   readonly provider: LanguageProvider;
   /** Every module an import can name, with the classes it defines. */
   importableModules(): Readonly<Record<string, readonly string[]>>;
@@ -55,15 +60,15 @@ export interface DiagnosticsHost {
   /** Run `fn` as one query whose types are only the certain ones. */
   strict<T>(fn: () => T): T;
   /** The class of the value the expression ending at token `end` has. */
-  valueBefore(unit: SourceUnit, end: number): TypeRef | undefined;
+  valueBefore(unit: SourceUnit, end: number): Type | undefined;
   /** What `this` is at an offset: the enclosing class (its class object in
    *  a static member), else the provider's receiver; null for none. */
-  receiverAt(unit: SourceUnit, offset: number): TypeRef | null;
+  receiverAt(unit: SourceUnit, offset: number): Type | null;
   resolveAt(unit: SourceUnit, offset: number, parts: readonly string[]): Resolution | null;
   /** Every member of a class (inherited ones included) on one side, or null
    *  when its lineage has a class the service does not know — a member
    *  missing from an unknown class is no finding. */
-  membersOf(type: TypeRef): readonly { owner: LangClass; member: LangMember }[] | null;
+  membersOf(type: Type): readonly { owner: LangClass; member: LangMember }[] | null;
   /** How many arguments a method takes; null when it cannot be counted
    *  (variadic, or an app verb's args map). */
   arityOf(owner: LangClass, member: LangMember): number | null;
@@ -120,8 +125,13 @@ function handlerRule(host: DiagnosticsHost, unitId: string, scopes: UnitScopes, 
       continue;
     }
     const param = m.parameters[0];
-    const want = param?.type ? annotationRef(param.type.text)?.className : undefined;
-    const got = h.sample ? annotationRef(h.sample)?.className : undefined;
+    const classOf = (text: string) => {
+      const t = parseType(text);
+      const classes = t ? receiverClasses(t) : null;
+      return classes?.length === 1 ? classes[0]!.name : undefined;
+    };
+    const want = param?.type ? classOf(param.type.text) : undefined;
+    const got = h.sample ? classOf(h.sample) : undefined;
     if (!param?.type || !want || !got) continue;
     const ancestry = host.ancestry(got);
     if (!ancestry || ancestry.includes(want)) continue;
@@ -358,15 +368,17 @@ function memberRules(
   /** Check a use of `name` against the members of `via` that bear it. */
   const checkShape = (
     at: Token,
-    via: TypeRef,
+    via: Type,
     members: readonly { owner: LangClass; member: LangMember }[],
     use: Use,
   ): void => {
     const overloads: { arity: number; params: readonly string[] }[] = [];
     const name = at.text;
-    const who = via.className;
+    // Only a receiver of one class is checked: a union is never reported.
+    const who = className(via, host.env);
+    if (!who) return;
     // A subclass may declare the name again with another shape.
-    if (!via.static && host.definedBelow(via.className).has(name)) return;
+    if (!isStaticType(via) && host.definedBelow(who).has(name)) return;
     const methods: { owner: LangClass; member: LangMember }[] = [];
     const getters: LangMember[] = [];
     const setters: LangMember[] = [];
@@ -466,6 +478,8 @@ function memberRules(
     if (dotted) {
       const via = host.valueBefore(unit, k - 2);
       if (!via) continue;
+      const viaName = className(via, host.env);
+      if (!viaName) continue;
       const all = host.membersOf(via);
       if (!all) continue;
       const use = useAt(tokens, k, true);
@@ -473,12 +487,12 @@ function memberRules(
       const named = all.filter((x) => baseName(x.member.name) === t.text);
       if (named.length === 0) {
         if (PROTOCOL.has(t.text)) continue;
-        if (!via.static && host.definedBelow(via.className).has(t.text)) continue;
+        if (!isStaticType(via) && host.definedBelow(viaName).has(t.text)) continue;
         const names = all
           .map((x) => baseName(x.member.name))
           .filter((n) => /^[A-Za-z_]/.test(n) && !n.endsWith("_"));
         const guess = closestNames(t.text, names);
-        const what = via.static ? `class ${via.className}` : via.className;
+        const what = isStaticType(via) ? `class ${viaName}` : viaName;
         report(
           t.start,
           t.end,
@@ -495,16 +509,21 @@ function memberRules(
     // A bare name: Wren sends a lowercase name nothing declares to `this`.
     if (!/^[a-z]/.test(t.text)) continue;
     const self = host.receiverAt(unit, t.start);
-    if (!self) continue;
+    const selfName = self ? className(self, host.env) : undefined;
+    if (!self || !selfName) continue;
     if (o.key.startsWith("send:")) {
       if (declaredNear(t.text, t.start)) continue;
       const mine = host.membersOf(self);
-      const other = host.membersOf({ className: self.className, static: !self.static });
+      const other = host.membersOf(
+        isStaticType(self)
+          ? { kind: "class", name: selfName }
+          : { kind: "class", name: selfName, static: true },
+      );
       if (!mine || !other) continue;
       // Wren resolves the send at run time on either side it is written
       // from; the service's implicit this looks at both, so does this.
       if ([...mine, ...other].some((x) => baseName(x.member.name) === t.text)) continue;
-      if (host.definedBelow(self.className).has(t.text)) continue;
+      if (host.definedBelow(selfName).has(t.text)) continue;
       const names = [
         ...mine.map((x) => baseName(x.member.name)),
         ...scopes.locals
@@ -517,7 +536,7 @@ function memberRules(
         t.end,
         "error",
         "unknown-name",
-        `${self.className} has no member named ${t.text}; this line fails when it runs.${didYouMean(guess)}`,
+        `${selfName} has no member named ${t.text}; this line fails when it runs.${didYouMean(guess)}`,
         guess,
       );
       continue;
@@ -526,10 +545,9 @@ function memberRules(
     if (tokens[k + 1]?.text !== "(") continue;
     const r = host.resolveAt(unit, t.start, [t.text]);
     if (r?.kind !== "member" || !r.member) continue;
-    const side: TypeRef = {
-      className: self.className,
-      ...(onClass(r.member) ? { static: true } : {}),
-    };
+    const side: Type = onClass(r.member)
+      ? { kind: "class", name: selfName, static: true }
+      : { kind: "class", name: selfName };
     const all = host.membersOf(side);
     const use = useAt(tokens, k, false);
     if (!all || !use) continue;
@@ -698,7 +716,9 @@ function hiddenMembers(host: DiagnosticsHost, scopes: UnitScopes, report: Report
         (t) => t.start >= m.start && t.start < (m.bodyStart ?? m.end) && t.text === name,
       );
       if (!tok) continue;
-      const what = hit.returns ? article(hit.returns.className) : "an object";
+      const what = hit.returns
+        ? article(className(hit.returns, host.env) ?? label(hit.returns))
+        : "an object";
       report(
         tok.start,
         tok.end,

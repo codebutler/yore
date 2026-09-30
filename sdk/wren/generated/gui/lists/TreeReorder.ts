@@ -10,12 +10,13 @@ export const TreeReorder = defineValue("TreeReorder", {
   description:
     "Where a sibling reorder drop lands: under `parent` (null = the top level) at `index` among that parent's children once every moving row is taken out. `id` is the row the drag started on; `ids` is the block that moves with it, in tree order — just `[id]` unless a multi-select tree dragged a selected row, when it is the selected siblings of that row.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Tree" }],
   fields: {
     id: t.string,
     ids: t.list(t.string),
     parent: t.optional(t.string),
     index: t.num,
-    source: t.optional(t.handle(classRef("Tree"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Tree")))),
   },
   fieldDocs: {
     id: "The row the drag started on.",

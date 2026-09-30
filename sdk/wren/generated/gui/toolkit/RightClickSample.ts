@@ -12,6 +12,7 @@ export const RightClickSample = defineValue("RightClickSample", {
   description:
     "A right-click: where it happened (x, y), the widget's bounds, and the modifier keys held.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Widget" }],
   fields: {
     x: t.num,
     y: t.num,
@@ -21,7 +22,7 @@ export const RightClickSample = defineValue("RightClickSample", {
     bottom: t.num,
     bounds: t.value(Rect),
     modifiers: t.value(EventModifiers),
-    source: t.optional(t.handle(classRef("Widget"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))),
   },
   fieldDocs: {
     x: "Where the pointer was, in pixels from the left of the window.",

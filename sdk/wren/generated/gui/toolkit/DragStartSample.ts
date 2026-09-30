@@ -9,7 +9,12 @@ export const DragStartSample = defineValue("DragStartSample", {
   wire: "gui/toolkit.DragStartSample",
   description: "A drag of the widget began (it was pressed and moved).",
   docs: "",
-  fields: { x: t.num, y: t.num, source: t.optional(t.handle(classRef("Widget"))) },
+  typeParams: [{ name: "T", bound: "Widget" }],
+  fields: {
+    x: t.num,
+    y: t.num,
+    source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))),
+  },
   fieldDocs: {
     x: "Where the press was, in pixels from the widget's left edge.",
     y: "Where the press was, in pixels from the widget's top edge.",

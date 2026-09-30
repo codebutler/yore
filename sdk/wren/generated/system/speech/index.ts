@@ -6,12 +6,22 @@ import { Speech } from "./Speech.ts";
 import { VoiceGroup } from "./VoiceGroup.ts";
 import { VoiceInfo } from "./VoiceInfo.ts";
 import { Voice } from "./Voice.ts";
+import { AlertPrefs } from "./AlertPrefs.ts";
 import { VoicePrepareEvent } from "./VoicePrepareEvent.ts";
 import { VoiceStartEvent } from "./VoiceStartEvent.ts";
 import { VoiceEndEvent } from "./VoiceEndEvent.ts";
-export { Speech, VoiceGroup, VoiceInfo, Voice, VoicePrepareEvent, VoiceStartEvent, VoiceEndEvent };
+export {
+  Speech,
+  VoiceGroup,
+  VoiceInfo,
+  Voice,
+  AlertPrefs,
+  VoicePrepareEvent,
+  VoiceStartEvent,
+  VoiceEndEvent,
+};
 
-/** `import "system/speech" for Speech, VoiceGroup, VoiceInfo, Voice, VoicePrepareEvent, VoiceStartEvent, VoiceEndEvent` */
+/** `import "system/speech" for Speech, VoiceGroup, VoiceInfo, Voice, AlertPrefs, VoicePrepareEvent, VoiceStartEvent, VoiceEndEvent` */
 export const MODULE = {
   path: "system/speech",
   file: "sdk/system/speech.ts",
@@ -20,6 +30,7 @@ export const MODULE = {
     VoiceGroup,
     VoiceInfo,
     Voice,
+    AlertPrefs,
     VoicePrepareEvent,
     VoiceStartEvent,
     VoiceEndEvent,

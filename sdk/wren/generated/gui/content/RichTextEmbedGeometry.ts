@@ -10,10 +10,11 @@ export const RichTextEmbedGeometry = defineValue("RichTextEmbedGeometry", {
   wire: "gui/content.RichTextEmbedGeometry",
   description: "Where an embed is now (`onEmbedGeometry`).",
   docs: "",
+  typeParams: [{ name: "T", bound: "RichTextEditor" }],
   fields: {
     id: t.string,
     rect: t.value(Rect),
-    source: t.optional(t.handle(classRef("RichTextEditor"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("RichTextEditor")))),
   },
   fieldDocs: {
     id: "The embed's id.",

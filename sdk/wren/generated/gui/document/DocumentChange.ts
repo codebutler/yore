@@ -9,7 +9,12 @@ export const DocumentChange = defineValue("DocumentChange", {
   wire: "gui/document.DocumentChange",
   description: "The value changed, and whether this program changed it.",
   docs: "",
-  fields: { value: t.any, local: t.bool, source: t.optional(t.handle(classRef("Document"))) },
+  typeParams: [{ name: "T", bound: "Document" }],
+  fields: {
+    value: t.any,
+    local: t.bool,
+    source: t.typeParam("T", t.optional(t.handle(classRef("Document")))),
+  },
   fieldDocs: {
     value: "The document's content now.",
     local:

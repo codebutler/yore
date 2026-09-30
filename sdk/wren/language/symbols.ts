@@ -33,16 +33,10 @@
 // `localStorage["yore.wren.langDebug"]="1"` traces references and renames as
 // `[wren-lang]` lines (service.ts).
 
+import { className, label } from "../typing/ops.ts";
 import { tokenize, type Token } from "../outline.ts";
 import type { WrenLibrary } from "./library.ts";
-import {
-  constructedReturn,
-  offsetOf,
-  positionOf,
-  tokenIndexFrom,
-  type LocalName,
-  type UnitScopes,
-} from "./scopes.ts";
+import { offsetOf, positionOf, tokenIndexFrom, type LocalName, type UnitScopes } from "./scopes.ts";
 import type {
   Definition,
   DocumentHighlight,
@@ -249,33 +243,21 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     const scopes = host.analyze(source);
     const parts: string[] = [];
     for (const cls of scopes.outline.classes) {
-      parts.push(`class ${cls.name} is ${cls.superclass ?? ""}`);
+      // Declared types are declarations too: another unit types a call, a
+      // field or an override by them.
+      const typeParams = cls.typeParams.map((p) => `${p.name}:${p.bound?.text ?? ""}`).join(",");
+      parts.push(
+        `class ${cls.name}(${typeParams}) is ${cls.superclassType?.text ?? cls.superclass ?? ""}`,
+      );
+      for (const f of cls.fields) if (f.type) parts.push(`field ${f.name} as ${f.type.text}`);
       for (const m of cls.members) {
-        // A getter's body types what it returns, and so does a method that
-        // plainly constructs its result (service.ts inferMember).
-        const body =
-          !m.parens && m.bodyStart !== null
-            ? source.slice(m.bodyStart, m.bodyEnd ?? m.end)
-            : m.parens
-              ? `>${constructedReturn(scopes, m) ?? ""}`
-              : "";
-        parts.push(`${m.isStatic ? "static " : ""}${m.kind} ${m.name}/${m.params.length}${body}`);
+        const types = `(${m.parameters.map((p) => p.type?.text ?? "").join(",")})${m.returns ? ` as ${m.returns.text}` : ""}`;
+        parts.push(`${m.isStatic ? "static " : ""}${m.kind} ${m.name}/${m.params.length}${types}`);
       }
     }
-    // An empty list takes its element from what is added to it
-    // (service.ts listFromAdds): `_all.add(Contact.new(…))`. Only a
-    // constructed argument is a declaration; typing inside any other add's
-    // argument must not re-index every unit.
-    const t = scopes.tokens;
-    for (let k = 2; k < t.length; k++)
-      if (
-        t[k]!.text === "add" &&
-        t[k - 1]!.text === "." &&
-        t[k + 1]?.text === "(" &&
-        t[k + 3]?.text === "." &&
-        t[k + 4]?.text === "new"
-      )
-        parts.push(`+${t[k - 2]!.text}(${t[k + 2]!.text})`);
+    // A module variable's annotation types it in every unit that imports it.
+    for (const l of scopes.locals)
+      if (l.kind === "module" && l.annotation) parts.push(`var ${l.name} as ${l.annotation.text}`);
     sig = parts.join("\n");
     unitSignatures.set(source, sig);
     if (unitSignatures.size > 128) unitSignatures.delete(unitSignatures.keys().next().value!);
@@ -286,7 +268,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     let sig = classSignatures.get(cls);
     if (sig === undefined) {
       sig = `${cls.name}<${cls.superclass}:${cls.members
-        .map((m) => `${m.isStatic ? "s" : ""}${m.name}>${m.returns?.className ?? ""}`)
+        .map((m) => `${m.isStatic ? "s" : ""}${m.name}>${m.returns ? label(m.returns) : ""}`)
         .join(",")}`;
       classSignatures.set(cls, sig);
     }
@@ -302,7 +284,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       if (unit.scratch) continue;
       parts.push(`@${unit.id}`, unitSignature(unit.source));
       for (const g of host.globals(unit.id))
-        parts.push(`g ${g.name}:${g.type?.className ?? ""}:${defSignature(g.definition)}`);
+        parts.push(`g ${g.name}:${g.type ? label(g.type) : ""}:${defSignature(g.definition)}`);
       for (const h of host.handlers(unit.id))
         parts.push(`h ${h.object}.${h.event}>${h.method ?? ""}`);
       const receiver = host.receiver(unit.id);
@@ -312,7 +294,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     for (const cls of host.userClasses())
       for (const m of provider.classMembers?.(cls.name) ?? [])
         parts.push(
-          `${cls.name}.${m.name}>${m.returns?.className ?? ""}@${defSignature(m.definition)}`,
+          `${cls.name}.${m.name}>${m.returns ? label(m.returns) : ""}@${defSignature(m.definition)}`,
         );
     const library = host.library();
     if (library) {
@@ -492,7 +474,8 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
         if (g.definition?.kind === "provider") return providerSymbol(g.definition.ref, g.name);
         const declared = g.definition ? declaredAt(g.definition) : null;
         if (declared) return declared;
-        const cls = g.type ? host.classNamed(g.type.className) : null;
+        const name = g.type ? className(g.type) : undefined;
+        const cls = name ? host.classNamed(name) : null;
         return {
           key: `ext:global:${g.name}`,
           name: g.name,

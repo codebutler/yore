@@ -495,3 +495,8 @@ export async function say(text: string, options: SayOptions = {}): Promise<boole
   }
   return said;
 }
+
+// Talking Alerts: whether alert dialogs are announced aloud (the announcer
+// itself is internal; dialog.ts calls it).
+export { alertPrefs, setAlertPrefs, alertPhrases } from "./speech/internal/alerts.ts";
+export type { AlertPrefs, AlertPrefsPatch } from "./speech/internal/alerts.ts";

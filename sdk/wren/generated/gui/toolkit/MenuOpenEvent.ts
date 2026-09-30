@@ -9,6 +9,7 @@ export const MenuOpenEvent = defineValue("MenuOpenEvent", {
   wire: "gui/toolkit.MenuOpenEvent",
   description: "What a Menu's Open event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("Menu"))) },
+  typeParams: [{ name: "T", bound: "Menu" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("Menu")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

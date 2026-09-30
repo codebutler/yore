@@ -10,13 +10,14 @@ export const RichTextEmbedClick = defineValue("RichTextEmbedClick", {
   wire: "gui/content.RichTextEmbedClick",
   description: "A click on an embed: which one, and whether it was a double click.",
   docs: "",
+  typeParams: [{ name: "T", bound: "RichTextEditor" }],
   fields: {
     double: t.bool,
     id: t.string,
     kind: t.enum(["fancytext", "clipart"]),
     from: t.num,
     rect: t.value(Rect),
-    source: t.optional(t.handle(classRef("RichTextEditor"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("RichTextEditor")))),
   },
   fieldDocs: {
     double: "Whether it was a double click.",

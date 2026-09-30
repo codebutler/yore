@@ -9,7 +9,12 @@ export const ConsolePromptChangeEvent = defineValue("ConsolePromptChangeEvent", 
   wire: "gui/content.ConsolePromptChangeEvent",
   description: "What a Console's PromptChange event carries.",
   docs: "",
-  fields: { text: t.string, replaced: t.bool, source: t.optional(t.handle(classRef("Console"))) },
+  typeParams: [{ name: "T", bound: "Console" }],
+  fields: {
+    text: t.string,
+    replaced: t.bool,
+    source: t.typeParam("T", t.optional(t.handle(classRef("Console")))),
+  },
   fieldDocs: {
     text: "The prompt's text changed: typed (`replaced` false), or put there by the Console — a submit's clear, a history recall — which the editor reports as no edit of its own.",
     replaced:

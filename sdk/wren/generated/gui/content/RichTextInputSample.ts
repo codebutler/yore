@@ -10,11 +10,12 @@ export const RichTextInputSample = defineValue("RichTextInputSample", {
   description:
     "An edit the user made: its kind (`insertText`, `deleteContentBackward`…), its text, and whether an input method is composing.",
   docs: "",
+  typeParams: [{ name: "T", bound: "RichTextEditor" }],
   fields: {
     inputType: t.string,
     data: t.optional(t.string),
     composing: t.bool,
-    source: t.optional(t.handle(classRef("RichTextEditor"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("RichTextEditor")))),
   },
   fieldDocs: {
     inputType:

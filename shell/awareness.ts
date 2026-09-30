@@ -11,7 +11,7 @@ import { networkState } from "../sdk/system/yorenet.ts";
 import { activityProp } from "../sdk/system/awareness/internal/activity.ts";
 import { awarenessProp, emptySnapshot } from "../sdk/system/awareness/internal/awareness-state.ts";
 import type { AwarenessSnapshot } from "../sdk/system/awareness/internal/awareness-model.ts";
-import { screensaverActive } from "./screensaver-runner.ts";
+import { screensaverActive } from "../sdk/system/screensaver/internal/active.ts";
 
 function patch(partial: Partial<AwarenessSnapshot>): void {
   const cur = awarenessProp.get();

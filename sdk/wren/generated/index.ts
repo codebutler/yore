@@ -27,6 +27,7 @@ import { MODULE as m_std_color } from "./std/color/index.ts";
 import { MODULE as m_std_font } from "./std/font/index.ts";
 import { MODULE as m_std_time } from "./std/time/index.ts";
 import { MODULE as m_std_timers } from "./std/timers/index.ts";
+import { MODULE as m_system_appearance } from "./system/appearance/index.ts";
 import { MODULE as m_system_audio } from "./system/audio/index.ts";
 import { MODULE as m_system_clipboard } from "./system/clipboard/index.ts";
 import { MODULE as m_system_dialog } from "./system/dialog/index.ts";
@@ -39,6 +40,7 @@ import { MODULE as m_system_prefs } from "./system/prefs/index.ts";
 import { MODULE as m_system_presence } from "./system/presence/index.ts";
 import { MODULE as m_system_program } from "./system/program/index.ts";
 import { MODULE as m_system_screen } from "./system/screen/index.ts";
+import { MODULE as m_system_screensaver } from "./system/screensaver/index.ts";
 import { MODULE as m_system_scripting_apps } from "./system/scripting/apps/index.ts";
 import { MODULE as m_system_scripting_bus } from "./system/scripting/bus/index.ts";
 import { MODULE as m_system_speech } from "./system/speech/index.ts";
@@ -71,6 +73,7 @@ export const GENERATED_MODULES = [
   m_std_font,
   m_std_time,
   m_std_timers,
+  m_system_appearance,
   m_system_audio,
   m_system_clipboard,
   m_system_dialog,
@@ -83,6 +86,7 @@ export const GENERATED_MODULES = [
   m_system_presence,
   m_system_program,
   m_system_screen,
+  m_system_screensaver,
   m_system_scripting_apps,
   m_system_scripting_bus,
   m_system_speech,

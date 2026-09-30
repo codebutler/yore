@@ -136,18 +136,18 @@ describe("Address Book", () => {
       svc.rename("f_book", at(p, "f_book", "Contacts.load()", "Contacts"), "Card"),
     ).toMatchObject({ ok: false, error: "Card is already the form Card in this project." });
 
-    const all = svc.references("m_contacts", at(p, "m_contacts", "static all {", "all"))!;
+    const all = svc.references("m_contacts", at(p, "m_contacts", "static all as", "all"))!;
     expect(all.symbol.key).toBe("member:Contacts:s:all");
     const units = all.references.map((r) => r.unit);
     expect(units.filter((u) => u === "f_book").length).toBe(4);
     // The declaration, and five bare uses inside Contacts's statics.
     expect(places([...all.references]).filter((r) => r.startsWith("m_contacts"))).toEqual([
-      "m_contacts:9*",
-      "m_contacts:22",
-      "m_contacts:25",
-      "m_contacts:31",
-      "m_contacts:37",
-      "m_contacts:42",
+      "m_contacts:11*",
+      "m_contacts:24",
+      "m_contacts:27",
+      "m_contacts:33",
+      "m_contacts:39",
+      "m_contacts:44",
     ]);
   });
 
@@ -164,7 +164,9 @@ describe("Address Book", () => {
     const count = svc.rename("f_book", at(p, "f_book", "var count =", "count"), "total");
     expect(after(count, "f_book")).toContain('"%(total) contacts"');
     const field = svc.rename("m_contacts", at(p, "m_contacts", "__all = []", "__all"), "__people");
-    expect(after(field, "m_contacts").match(/__people/g)).toHaveLength(5);
+    // Its declaration line is one of them (`__all as List(of Map)`).
+    expect(after(field, "m_contacts").match(/__people/g)).toHaveLength(6);
+    expect(after(field, "m_contacts")).toContain("__people as List(of Map)");
     expect(
       svc.rename("m_contacts", at(p, "m_contacts", "__all = []", "__all"), "_people"),
     ).toMatchObject({ ok: false });

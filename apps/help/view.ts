@@ -246,20 +246,19 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
   // the shared base-sheet rule already supplies the hover/press wash AND the
   // [disabled] opacity/cursor/pointer-events treatment, so no inline style
   // overrides are needed here.
-  const navGroup = new NavGroup({
-    gap: 2,
-    back: { tooltip: "Back", enabled: canBack, onClick: () => cx.dispatch("back") },
-    forward: { tooltip: "Forward", enabled: canForward, onClick: () => cx.dispatch("forward") },
-    home: { tooltip: "Home", onClick: () => cx.dispatch("home") },
-  });
-  const languageSwitch = new Segmented<ReferenceLanguage>(
-    [
-      { value: "ts", label: "TypeScript" },
-      { value: "wren", label: "Wren" },
-    ],
-    language,
-    { onChange: (lang) => setAppValue("help", "referenceLanguage", lang) },
-  )
+  const navGroup = new NavGroup({ gap: 2, home: { tooltip: "Home" } })
+    .bindBackEnabled(canBack)
+    .bindForwardEnabled(canForward)
+    .onBack(() => cx.dispatch("back"))
+    .onForward(() => cx.dispatch("forward"))
+    .onHome(() => cx.dispatch("home"));
+  const languageSwitch = new Segmented<ReferenceLanguage>([
+    { value: "ts", label: "TypeScript" },
+    { value: "wren", label: "Wren" },
+  ])
+    .bindValue(language)
+    .onChange((value) => language.set(value))
+    .onChange((lang) => setAppValue("help", "referenceLanguage", lang))
     .flexNone()
     .tooltip("The language the API Reference is shown in");
   const toolbar = new Toolbar()
@@ -301,10 +300,9 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     indexRows,
     { estimateSize: 26, key: (entry) => `${entry.label}\u0000${entry.value}` },
     (entry) =>
-      new ListRow({
-        selected: computed(() => currentSig.get() === entry.get().value),
-        onClick: () => select(entry.get().value),
-      })
+      new ListRow()
+        .bindSelected(computed(() => currentSig.get() === entry.get().value))
+        .onClick(() => select(entry.get().value))
         .h(26)
         .boxBorder()
         .padY(0)
@@ -367,25 +365,22 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
       each(
         searchResults,
         (hit) =>
-          new ListRow({
-            leading: new Icon(ICON_PAGE.replace(/^px-/, "")).w(14).h(14).opacity(0.7),
-            selected: computed(() => currentSig.get() === hit.value),
-            onClick: () => select(hit.value),
-          })
+          new ListRow({ leading: new Icon(ICON_PAGE.replace(/^px-/, "")).w(14).h(14).opacity(0.7) })
+            .bindSelected(computed(() => currentSig.get() === hit.value))
+            .onClick(() => select(hit.value))
             .nowrap()
             .child(new Span().text(hit.label).ellipsis()),
         new Box().flexCol().grow().minH(0).scrollY().thinScrollbar(),
       ),
     );
 
-  const paneTabs = new TabbedPane(
-    [
-      { value: "contents", label: "Contents" },
-      { value: "index", label: "Index" },
-      { value: "search", label: "Search" },
-    ],
-    pane,
-  )
+  const paneTabs = new TabbedPane([
+    { value: "contents", label: "Contents" },
+    { value: "index", label: "Index" },
+    { value: "search", label: "Search" },
+  ])
+    .bindValue(pane)
+    .onChange((value) => pane.set(value))
     .flexNone()
     .pane("contents", new Box().grow().minH(0).scrollY().thinScrollbar().child(tree))
     .pane("index", indexPane)

@@ -8,7 +8,8 @@ import { Box } from "./box.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for StatusBar, Label
+ * import "gui/bars" for StatusBar
+ * import "gui/toolkit" for Label
  * var bar = StatusBar.new().child(Label.new("Ready"))
  * ```
  *

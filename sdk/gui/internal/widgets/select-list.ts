@@ -176,7 +176,7 @@ const EMPTY_ROW = Symbol("select-list-empty");
  *
  * @example
  * ```wren
- * import "gui/toolkit" for SelectList
+ * import "gui/lists" for SelectList
  * var list = SelectList.new([{"id": "a", "label": "Apple"}, {"id": "b", "label": "Banana"}])
  * list.onChange {|e| list.value = e.id }
  * list.value = "b"

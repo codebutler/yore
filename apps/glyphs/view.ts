@@ -142,7 +142,10 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
         .filter((it) => it.id === ALL_SET_ID || it.count > 0);
       if (items.length) groups.push({ header: g.header, items });
     }
-    return new Sidebar(groups, active).grow();
+    return new Sidebar(groups)
+      .bindValue(active)
+      .onChange((value) => active.set(value))
+      .grow();
   });
   sidebarSlot.flexCol();
 

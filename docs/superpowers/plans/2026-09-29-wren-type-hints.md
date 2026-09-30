@@ -1,6 +1,6 @@
 # Wren type annotations — design
 
-**Status:** design, for review. Nothing here is implemented. Revised 2026-09-29 after rulings (§ 10): no guessing, no magic naming, a notation of words.
+**Status:** design, approved. T1 (the grammar) is implemented: codebutler/wren#11. Revised 2026-09-29 after rulings (§ 10): no guessing, no magic naming, a notation of words.
 **Date:** 2026-09-29
 **Branch of record:** `wrench-integration`
 **Scope:** an optional, erased type notation for Wren (in the `codebutler/wren` fork), the type model and checker in `sdk/wren/language/`, explicit event wiring in Wrench, and how every Wren editing surface gets types.
@@ -170,7 +170,8 @@ The marker is `as` (§ 10). It is reserved in Wren already, with a single use th
 
 - `wren_compiler.c` gains `typeAnnotation()`: a recursive-descent parser over the grammar above that **consumes tokens and emits nothing**. No expression parse, no `CODE_POP` (the fault found in #527), no constant-table entries.
 - Call sites (each begins at the word `as`): after a parameter name in `finishParameterList` (methods, setters, subscripts, block parameters), after a signature (return), after the name in `variableDefinition` and in `forStatement`, at a field token in a class body, at `record NAME` in `definition()`, and at `(of` after a class's, a record's or a method's name for its type parameters.
-- The parser's existing one-token lookahead suffices: every annotation is introduced by `as` directly after a name being declared, where `as` is an error today, or by `record NAME`.
+- The parser's lookahead suffices, with one exception found in T1: every annotation is introduced by `as` directly after a name being declared, where `as` is an error today, or by `record NAME`. A generic **method's** type parameters are not: `add(of)`, `add(of, x)` and `add(of as Num)` are existing methods with a parameter named `of`, so `(` then `of` does not decide it. The compiler consumes `(` and then needs `of` followed by a name (the parser's `current` and `next`).
+- Erasure covers the debug half too, and two pieces of it leaked in the first build (T1): a `record` must be recognised before `definition()` records a statement offset, or a record ending a block leaves an entry in the statement table; and a field declaration must not enter the class's field table, or `CODE_CLASS`'s field count and the `FIELD_NAMES` constant change.
 - The compiled bytecode of an annotated program is byte-identical to the same program with annotations deleted. The fork's test suite asserts it.
 - Optional, behind a compile flag off by default: record each parameter's annotation text in `FnDebug` beside the variable names the fork already records. Only the run-time checks (§ 5.4) need it.
 - Cost estimate: ~250 lines of C, ~40 test files under `test/language/types/`, one fork PR (`--repo codebutler/wren --base main`), then `WREN_REF` bump and rebuild. Interpreter untouched; run `bench-wren-hook.mjs` anyway.

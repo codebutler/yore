@@ -16,6 +16,8 @@ export const Box = defineClass("Box", {
       {
         recipe: t.optional(
           t.enum([
+            "tabs",
+            "select",
             "input",
             "link",
             "plain",
@@ -26,7 +28,6 @@ export const Box = defineClass("Box", {
             "tint-button",
             "ghost-button",
             "bare-input",
-            "select",
             "listbox",
             "list-row",
             "scroll-region",
@@ -36,7 +37,6 @@ export const Box = defineClass("Box", {
             "segmented-item",
             "segmented-pill-bar",
             "segmented-pill-item",
-            "tabs",
             "tab",
             "tabs-subtle",
             "tab-subtle",

@@ -17,7 +17,7 @@ import { Widget, foregroundColor } from "./widget.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for FolderList, FileList
+ * import "gui/lists" for FolderList, FileList
  * var files = FileList.new("/Home")
  * var folders = FolderList.new("/Home").onChange {|e| files.folder = e.folder }
  * System.print(folders.folder) //> /Home

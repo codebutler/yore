@@ -139,6 +139,8 @@ describe("resolveLibraries", () => {
     );
     expect(resolved.problems).toEqual([]);
     expect(read.reads.sort()).toEqual(["/L/a.wrench", "/L/b.wrench"]);
+    // Only what the program itself imports is direct.
+    expect(resolved.direct).toEqual(["/L/a.wrench"]);
   });
 });
 
@@ -153,7 +155,11 @@ test("locateLibraryLine: a line of the library source is its module's line", asy
   const lines = library.source.split("\n");
   const at = lines.findIndex((l) => l.includes("static x")) + 1;
   const module = two.modules[1]!;
-  expect(locateLibraryLine(library, at)).toEqual({ module: module.name, line: 3 });
+  expect(locateLibraryLine(library, at)).toEqual({
+    module: module.name,
+    moduleId: module.id,
+    line: 3,
+  });
 });
 
 test("snapshotLibraries keeps the texts of what resolved, by absolute path", async () => {

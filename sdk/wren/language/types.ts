@@ -79,8 +79,10 @@ export interface LangMember {
   readonly deprecated?: string;
 }
 
-/** Who defined a class. */
-export type ClassOrigin = "core" | "desktop" | "app" | "model" | "user";
+/** Who defined a class. "project" is another project the program imports
+ *  (a Wrench library, F12): written in source like the program's own, but
+ *  not the program's. */
+export type ClassOrigin = "core" | "desktop" | "app" | "model" | "user" | "project";
 
 /** What Help calls a class's page: `show({ wrenClass })`. */
 export interface HelpRef {
@@ -121,6 +123,20 @@ export interface SourceUnit {
    *  not see it: its classes are not the program's, and project-wide
    *  queries (references, rename, `problems()`) leave it out. */
   readonly scratch?: boolean;
+  /** A module of another project the program imports (a Wrench library,
+   *  F12): its classes are that module's — in scope only where the program
+   *  imports them, hovered and opened from their source — and it is not the
+   *  program's: no diagnostics, references or rename, and project-wide
+   *  queries leave it out. */
+  readonly imported?: ImportedUnit;
+}
+
+/** Where an imported unit comes from. */
+export interface ImportedUnit {
+  /** The module the program imports it as (the library's absolute path). */
+  readonly module: string;
+  /** What a hover or a refusal calls it: "the Contacts library". */
+  readonly library: string;
 }
 
 /** A name visible in a unit beyond Wren's own scoping — a control, `Forms`,
@@ -385,6 +401,9 @@ export type DiagnosticCode =
   /** A verb the project declares that no `Verbs` static method answers
    *  (Wrench's rule, Project Properties ▸ Scripting). */
   | "unanswered-verb"
+  /** An import of another project that cannot be used: no file there, not
+   *  a project, or a name it does not declare (Wrench's rule, F12). */
+  | "library-import"
   /** A member hidden by one the runtime adds under its name (a control). */
   | "hidden-member"
   /** A class used where the program imports it from nowhere (its repair:

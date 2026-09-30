@@ -4,8 +4,9 @@
 // family), every control and menu item as the
 // member of its form it is at run time (M2: a getter on the form's run
 // class — `names` inside Book's code, `Forms.Book.names` anywhere else),
-// `Forms.<Name>` for each form, and a form's handler names before they are
-// written.
+// `Forms.<Name>` for each form, a form's handler names before they are
+// written, and the projects it imports (F12: each library module a unit of
+// another module, and a problem with an import marked on its line).
 
 import {
   type CodeAction,
@@ -37,6 +38,63 @@ import {
 import { closestNames } from "../../sdk/wren/language/diagnostics.ts";
 import { validateClassName, validateControlName } from "../../sdk/wren/runtime/form-model.ts";
 import { projectNames, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
+import type { ResolvedLibraries } from "../../sdk/wren/runtime/libraries.ts";
+
+/** A library module's unit id: `lib:<library path>#<module id>`. */
+export function libraryUnitId(path: string, moduleId: string): string {
+  return `lib:${path}#${moduleId}`;
+}
+
+/** The library and module a unit id names, or null for the project's own. */
+export function parseLibraryUnit(unit: string): { path: string; moduleId: string } | null {
+  if (!unit.startsWith("lib:")) return null;
+  const hash = unit.lastIndexOf("#");
+  return hash < 0 ? null : { path: unit.slice(4, hash), moduleId: unit.slice(hash + 1) };
+}
+
+/** Every module of every library as a unit of another module. */
+export function libraryUnits(resolved: ResolvedLibraries | null): SourceUnit[] {
+  const out: SourceUnit[] = [];
+  for (const lib of resolved?.libraries.values() ?? [])
+    for (const m of lib.project.modules)
+      out.push({
+        id: libraryUnitId(lib.path, m.id),
+        source: m.code,
+        label: `${lib.title} › ${m.name}`,
+        imported: { module: lib.path, library: `the ${lib.title} library` },
+      });
+  return out;
+}
+
+/** The project's import problems on one of its units, as diagnostics on
+ *  the import's path. */
+export function libraryImportProblems(
+  project: ProjectDoc,
+  resolved: ResolvedLibraries | null,
+  unit: string,
+): LangDiagnostic[] {
+  const code =
+    project.forms.find((f) => f.id === unit)?.doc.code ??
+    project.modules.find((m) => m.id === unit)?.code;
+  if (code === undefined || !resolved) return [];
+  return resolved.problems
+    .filter((p) => p.from === null && p.unit === unit)
+    .map((p): LangDiagnostic => {
+      const lineStart = code.lastIndexOf("\n", p.start - 1) + 1;
+      const col = p.start - lineStart + 1;
+      return {
+        unit,
+        start: p.start,
+        end: p.end,
+        line: p.line,
+        col,
+        endCol: col + (p.end - p.start),
+        severity: "error",
+        code: "library-import",
+        message: p.message,
+      };
+    });
+}
 
 /** The code action command that adds a control to a form (view.ts runs
  *  it): args `unit` (the form), `type`, `name`. */
@@ -301,7 +359,10 @@ export function formRunMembers(): LangMember[] {
 
 /** A Wrench project's LanguageProvider, over its current state (read on
  *  every query). */
-export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvider {
+export function wrenchLanguageProvider(
+  project: () => ProjectDoc,
+  libraries: () => ResolvedLibraries | null = () => null,
+): LanguageProvider {
   // A control's hover: its class's description, then how its handlers are
   // named (`button1_Click`, …). Once per control name and type.
   const descriptions = new Map<string, string>();
@@ -327,6 +388,7 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
       return [
         ...p.forms.map((f) => ({ id: f.id, source: f.doc.code, label: f.doc.form.name })),
         ...p.modules.map((m) => ({ id: m.id, source: m.code, label: m.name })),
+        ...libraryUnits(libraries()),
       ];
     },
     classes: () => [formsClass(project())],
@@ -405,7 +467,10 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
     // Wrench's convention, so the rule is Wrench's. The service's own rules
     // cover a misspelt control and a member a control hides.
     diagnostics(unit): LangDiagnostic[] {
-      const verbs = unansweredVerbs(project(), unit);
+      const verbs = [
+        ...unansweredVerbs(project(), unit),
+        ...libraryImportProblems(project(), libraries(), unit),
+      ];
       const form = project().forms.find((f) => f.id === unit);
       if (!form) return verbs;
       const code = form.doc.code;

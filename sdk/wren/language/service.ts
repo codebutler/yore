@@ -290,6 +290,12 @@ function outlineMember(unit: SourceUnit, scopes: UnitScopes, m: OutlineMember): 
   };
 }
 
+/** A class written in source the service can read: the program's own, or
+ *  a project it imports. */
+function fromSource(cls: LangClass): boolean {
+  return cls.origin === "user" || cls.origin === "project";
+}
+
 function userClass(unit: SourceUnit, scopes: UnitScopes, cls: OutlineClass): LangClass {
   const pos = positionOf(scopes, cls.nameStart);
   const description = leadingComment(scopes, cls.startLine);
@@ -501,6 +507,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   // change bumps `userGeneration` so rows derived from them are rebuilt.
   interface QueryMemo {
     user?: Map<string, LangClass>;
+    project?: Map<string, LangClass>;
     provider?: Map<string, LangClass>;
     members: Map<string, { owner: LangClass; member: LangMember }[]>;
     globals: Map<string, readonly LangGlobal[]>;
@@ -529,7 +536,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (memo?.user) return memo.user;
     const out = new Map<string, LangClass>();
     for (const unit of provider.units()) {
-      if (unit.scratch) continue;
+      if (unit.scratch || unit.imported) continue;
       let cached = unitClasses.get(unit.id);
       if (cached?.source !== unit.source) {
         const scopes = analyze(unit.source);
@@ -545,6 +552,36 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (memo) memo.user = out;
     return out;
   }
+  /** The classes of the projects the program imports (Wrench libraries):
+   *  built from their source like the program's, but another module's. */
+  function projectClasses(): Map<string, LangClass> {
+    if (memo?.project) return memo.project;
+    const out = new Map<string, LangClass>();
+    for (const unit of provider.units()) {
+      const from = unit.imported;
+      if (!from) continue;
+      let cached = unitClasses.get(unit.id);
+      if (cached?.source !== unit.source) {
+        const scopes = analyze(unit.source);
+        cached = {
+          source: unit.source,
+          classes: scopes.outline.classes.map(
+            (cls): LangClass => ({
+              ...userClass(unit, scopes, cls),
+              origin: "project",
+              module: from.module,
+              library: from.library,
+            }),
+          ),
+        };
+        unitClasses.set(unit.id, cached);
+        userGeneration++;
+      }
+      for (const cls of cached.classes) if (!out.has(cls.name)) out.set(cls.name, cls);
+    }
+    if (memo) memo.project = out;
+    return out;
+  }
   function providerClasses(): Map<string, LangClass> {
     if (memo?.provider) return memo.provider;
     const out = new Map((provider.classes?.() ?? []).map((c) => [c.name, c]));
@@ -555,6 +592,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     return (
       userClasses().get(name) ??
       providerClasses().get(name) ??
+      projectClasses().get(name) ??
       opts.library()?.classes.get(name) ??
       null
     );
@@ -563,14 +601,14 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
    *  program or the provider declares a class of that name. */
   function classModule(name: string): string | null {
     if (userClasses().has(name) || providerClasses().has(name)) return null;
-    return opts.library()?.classes.get(name)?.module ?? null;
+    return projectClasses().get(name)?.module ?? opts.library()?.classes.get(name)?.module ?? null;
   }
   /** Every module an import can name: the fixed ones, and the library's
    *  (the scriptable apps' module). */
   function importableModules(): Readonly<Record<string, readonly string[]>> {
     const out: Record<string, string[]> = {};
     for (const [m, names] of Object.entries(IMPORTABLE_MODULES)) out[m] = [...names];
-    for (const cls of opts.library()?.classes.values() ?? [])
+    for (const cls of [...(opts.library()?.classes.values() ?? []), ...projectClasses().values()])
       if (cls.module && !(out[cls.module] ?? []).includes(cls.name))
         (out[cls.module] ??= []).push(cls.name);
     return out;
@@ -580,7 +618,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function programImports(unitId: string): Set<string> {
     const out = new Set<string>();
     for (const unit of provider.units())
-      if (!unit.scratch || unit.id === unitId)
+      if ((!unit.scratch && !unit.imported) || unit.id === unitId)
         for (const n of importedNames(analyze(unit.source).tokens)) out.add(n);
     return out;
   }
@@ -1004,7 +1042,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     inferring: Set<string>,
   ): TypeRef | undefined {
     if (member.returns) return member.returns;
-    if (owner.origin !== "user" || member.definition?.kind !== "source") return undefined;
+    if (!fromSource(owner) || member.definition?.kind !== "source") return undefined;
     if (member.kind !== "getter" && member.kind !== "method") return undefined;
     const unit = unitNamed(member.definition.unit);
     if (!unit) return undefined;
@@ -1222,7 +1260,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         const lineageText =
           cls.superclass && cls.superclass !== "Object" ? ` is ${cls.superclass}` : "";
         const where =
-          cls.origin === "user" && cls.definition?.kind === "source"
+          fromSource(cls) && cls.definition?.kind === "source"
             ? `Declared in ${unitNamed(cls.definition.unit)?.label ?? cls.definition.unit}, ${lineOfDef(cls.definition)}.`
             : cls.library
               ? `${cls.library}.`
@@ -1242,7 +1280,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         const head = member.typed ?? member.display.replace(/^(static|construct) /, "");
         const text = `${member.isStatic ? "static " : ""}${owner.name}.${head}${!member.typed && r.type && member.kind !== "setter" ? ` → ${typeLabel(r.type)}` : ""}`;
         const where =
-          owner.origin === "user" && member.definition?.kind === "source"
+          fromSource(owner) && member.definition?.kind === "source"
             ? `Declared in ${owner.name}, ${lineOfDef(member.definition)}.`
             : "";
         const detail = [deprecatedNote(member.deprecated), member.description, where]
@@ -1324,7 +1362,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   >();
   function cachedRows(type: TypeRef): CodeEditorCompletionType {
     const chain = lineage(type.className);
-    const generation = chain.some((c) => c.origin === "user") ? userGeneration : -1;
+    const generation = chain.some(fromSource) ? userGeneration : -1;
     const hit = rowCache.get(key(type));
     if (
       hit &&
@@ -1343,6 +1381,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const library = opts.library();
     const all = new Map<string, LangClass>();
     for (const [n, c] of library?.classes ?? []) all.set(n, c);
+    for (const [n, c] of projectClasses()) all.set(n, c);
     for (const [n, c] of providerClasses()) all.set(n, c);
     for (const [n, c] of userClasses()) all.set(n, c);
 
@@ -1634,7 +1673,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   }
   function declaration(className: string): Declaration | null {
     const cls = classNamed(className);
-    if (!cls || cls.origin === "user") return null;
+    if (!cls || fromSource(cls)) return null;
     const cached = declarations.get(cls);
     if (cached) return cached;
     const lines: string[] = [`// ${cls.name} — ${cls.library ?? "library"}.`, ""];
@@ -1752,6 +1791,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (!below) {
       const found = new Map<string, Set<string>>();
       const all = new Map<string, LangClass>(opts.library()?.classes ?? []);
+      for (const [n, c] of projectClasses()) all.set(n, c);
       for (const [n, c] of providerClasses()) all.set(n, c);
       for (const [n, c] of userClasses()) all.set(n, c);
       for (const cls of all.values()) {
@@ -1961,7 +2001,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     problems() {
       const out = new Map<string, readonly LangDiagnostic[]>();
       for (const unit of provider.units())
-        if (!unit.scratch) out.set(unit.id, diagnosticsOf(unit.id));
+        if (!unit.scratch && !unit.imported) out.set(unit.id, diagnosticsOf(unit.id));
       return out;
     },
     resolve: (unit, expression, at) => inQuery(() => resolve(unit, expression, at)),

@@ -5,8 +5,8 @@ import { defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
 export const WindowFrameFlags = defineValue("WindowFrameFlags", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.WindowFrameFlags",
+  module: "gui/tools",
+  wire: "gui/tools.WindowFrameFlags",
   description:
     "The frame flags a look stands for — pass them to a window's mount so the real window and its preview are built from one description.",
   docs: "",

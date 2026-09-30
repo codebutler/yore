@@ -296,7 +296,7 @@ describe("Properties window signals", () => {
     store.selection.set([a!, b!]);
     store.editProperty({ key: "text", value: "Both", phase: "commit" });
     expect(store.doc.get().controls.map((c) => c.props.text)).toEqual(["Both", "Both"]);
-    expect(store.mixed.get().has("text")).toBe(false);
+    expect(store.mixed.get().includes("text")).toBe(false);
   });
 
   test("the sticky key resolves to its spec and to the type-to-edit row", () => {

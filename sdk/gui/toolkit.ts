@@ -42,11 +42,13 @@
  */
 export { signal, computed, effect, untrack } from "../std/signal.ts";
 export type { Signal, ReadSignal } from "../std/signal.ts";
-// The Bars, Status, Lists and Content groups are Wren modules of their own.
+// The Bars, Status, Lists and Content groups, and the authoring tools, are
+// Wren modules of their own.
 export * from "./bars.ts";
 export * from "./status.ts";
 export * from "./lists.ts";
 export * from "./content.ts";
+export * from "./tools.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./internal/motion-preference.ts";
 export { Sheet } from "./internal/widgets/sheet.ts";
@@ -141,24 +143,6 @@ export {
   type ColorPickerThemeEntry,
 } from "./internal/widgets/color-picker-panel.ts";
 export {
-  PropertyGrid,
-  type BooleanPropertySpec,
-  type ColorPropertySpec,
-  type EnumPropertySpec,
-  type FontPropertySpec,
-  type ListPropertySpec,
-  type MultilinePropertySpec,
-  type PathPropertySpec,
-  type NumberPropertySpec,
-  type PropertyEdit,
-  type PropertySection,
-  type PropertySpec,
-  type PropertyValue,
-  type PropertyValues,
-  type ReadonlyPropertySpec,
-  type TextPropertySpec,
-} from "./internal/widgets/property-grid.ts";
-export {
   DEFAULT_PROPERTY_FONT,
   describePropertyFont,
   describePropertyList,
@@ -166,15 +150,6 @@ export {
   parsePropertyFont,
   type PropertyFont,
 } from "./property-font.ts";
-export {
-  ToolPalette,
-  type ToolPaletteAction,
-  type ToolPaletteGroup,
-  type ToolPaletteItem,
-  type ToolPaletteOptions,
-  type ToolPaletteTool,
-  type ToolPaletteToggle,
-} from "./internal/widgets/tool-palette.ts";
 export {
   EMPTY_HISTORY_SAVED,
   HISTORY_BASE_LABEL,
@@ -440,25 +415,7 @@ export type { PrintOptions } from "../platform/renderer/types.ts";
 export { applyReorder } from "./drag-reorder.ts";
 export type { ReorderableOpts } from "./drag-reorder.ts";
 
-export {
-  Artboard,
-  type ArtboardEdge,
-  type ArtboardInsets,
-  type ArtboardResize,
-  type ArtboardResizeOptions,
-  type ArtboardSize,
-} from "./internal/widgets/artboard.ts";
 export { DesignSurface } from "./internal/widgets/design-surface.ts";
-export {
-  WindowFramePreview,
-  windowFrameFlags,
-  windowFrameInsets,
-  type WindowFrameBorder,
-  type WindowFrameClientSize,
-  type WindowFrameFlags,
-  type WindowFrameInsets,
-  type WindowFrameLook,
-} from "./internal/widgets/window-frame-preview.ts";
 export type {
   DesignItem,
   DesignSize,

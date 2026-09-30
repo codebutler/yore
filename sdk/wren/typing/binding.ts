@@ -62,9 +62,8 @@ function baseType(w: WrenType): Type {
       return cls("Bool");
     case "int":
       return cls("Int");
-    // A path is a String to the editor: "Path" is also gui/drawing's class.
     case "path":
-      return cls("String");
+      return cls("FilePath");
     case "text":
       return cls("Text");
     case "bytes":

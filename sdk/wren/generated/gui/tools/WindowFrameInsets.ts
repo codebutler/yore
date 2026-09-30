@@ -5,8 +5,8 @@ import { classRef, defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
 export const WindowFrameInsets = defineValue("WindowFrameInsets", {
-  module: "gui/toolkit",
-  wire: "gui/toolkit.WindowFrameInsets",
+  module: "gui/tools",
+  wire: "gui/tools.WindowFrameInsets",
   description:
     "Where the chrome sits around the client box, in px. The bottom is 0: the frame's bottom rule is drawn over the client's last row, as on a window.",
   docs: "",

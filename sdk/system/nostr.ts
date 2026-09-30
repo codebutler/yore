@@ -223,22 +223,6 @@ export interface SubscribeOptions {
 // another, and so are reading the user's DMs and changing where the account
 // talks to (relays, media servers): one "post" grant must not rewrite a
 // profile or point later posts at another server.
-const ASK_POST = ["nostr", "Post to Nostr as You", "post to Nostr as you"] as const;
-const ASK_ACCOUNT = [
-  "nostr-account",
-  "Change Your Nostr Account",
-  "change your Nostr profile, follows and lists, and delete your notes and media",
-] as const;
-const ASK_READ_DMS = [
-  "nostr-dms",
-  "Read Your Direct Messages",
-  "read your Nostr direct messages",
-] as const;
-const ASK_SETTINGS = [
-  "nostr-settings",
-  "Change Nostr Settings",
-  "change the relays and media servers your Nostr account uses",
-] as const;
 
 /** Event kinds that change the account rather than post: the profile (0),
  *  the follow list (3), deletions (5) and the replaceable lists (10000–19999,
@@ -313,8 +297,7 @@ export async function account(): Promise<NostrAccount> {
 export async function publish(event: NostrEvent, options: NostrOptions = {}): Promise<NostrNote> {
   if (options.program && authKind(event.kind))
     throw new PermissionError(`a program may not sign a kind-${event.kind} event (a credential)`);
-  const [action, title, doing] = accountKind(event.kind) ? ASK_ACCOUNT : ASK_POST;
-  await checkProgramMay(options.program, action, title, doing);
+  await checkProgramMay(options.program, accountKind(event.kind) ? "nostr-account" : "nostr");
   const h = await ensureNostr();
   return note(
     await h.publish({
@@ -422,7 +405,7 @@ export async function sendDm(
   text: string,
   options: NostrOptions = {},
 ): Promise<DirectMessage> {
-  await checkProgramMay(options.program, ...ASK_POST);
+  await checkProgramMay(options.program, "nostr");
   return dm(await sendDirect(to, text));
 }
 
@@ -443,7 +426,7 @@ export async function directMessages(
   withPubkey?: string,
   options: NostrOptions = {},
 ): Promise<DirectMessage[]> {
-  await checkProgramMay(options.program, ...ASK_READ_DMS);
+  await checkProgramMay(options.program, "nostr-dms");
   return sessionDms(withPubkey).map(dm);
 }
 
@@ -466,7 +449,7 @@ export async function watchDms(
   fn: (message: DirectMessage) => void,
   options: WatchDmsOptions = {},
 ): Promise<NostrSubscription> {
-  await checkProgramMay(options.program, ...ASK_READ_DMS);
+  await checkProgramMay(options.program, "nostr-dms");
   return makeSubscription(
     onDm((m) => fn(dm(m))),
     options.signal,
@@ -483,7 +466,7 @@ export async function blossomUpload(
   bytes: Uint8Array,
   options: UploadOptions = {},
 ): Promise<NostrUpload> {
-  await checkProgramMay(options.program, ...ASK_POST);
+  await checkProgramMay(options.program, "nostr");
   // A program is listed under its own name, whatever it says it is.
   const program = options.program ? programSpec(options.program) : null;
   const result = await uploadBlob(new Blob([bytes.slice()]), {
@@ -500,7 +483,7 @@ export async function blossomUpload(
  * A program is asked once whether it may change the user's Nostr account.
  */
 export async function deleteUpload(id: string, options: NostrOptions = {}): Promise<void> {
-  await checkProgramMay(options.program, ...ASK_ACCOUNT);
+  await checkProgramMay(options.program, "nostr-account");
   await blossomDelete(id);
 }
 
@@ -514,7 +497,7 @@ export async function setUserRelays(
   urls: readonly string[],
   options: NostrOptions = {},
 ): Promise<void> {
-  await checkProgramMay(options.program, ...ASK_SETTINGS);
+  await checkProgramMay(options.program, "nostr-settings");
   storeUserRelays([...urls]);
 }
 
@@ -528,7 +511,7 @@ export async function setBlossomServers(
   urls: readonly string[],
   options: NostrOptions = {},
 ): Promise<void> {
-  await checkProgramMay(options.program, ...ASK_SETTINGS);
+  await checkProgramMay(options.program, "nostr-settings");
   storeBlossomServers([...urls]);
 }
 

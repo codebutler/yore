@@ -3,8 +3,59 @@
 // app). The map lives on the identity record, which only the system may
 // write, so the scripting service owns both halves.
 
-export {
+import {
+  PROGRAM_ACTIONS,
+  decisionSubject,
   loadPermissions,
-  setPermission,
-  type SavedPermission as PermValue,
+  type SavedPermission,
 } from "../../sdk/system/scripting.ts";
+
+export { setPermission, type SavedPermission as PermValue } from "../../sdk/system/scripting.ts";
+
+/** A saved decision about an app scripts may control. */
+export interface AppDecision {
+  readonly key: string;
+  readonly appId: string;
+  readonly value: SavedPermission;
+}
+
+/** A saved decision about something a program may do as the user. */
+export interface ProgramDecision {
+  readonly key: string;
+  /** The program's name. */
+  readonly title: string;
+  /** Its folder ("" when it has none). */
+  readonly path: string;
+  /** What it may do ("send mail as you"). */
+  readonly doing: string;
+  readonly value: SavedPermission;
+}
+
+/** Every saved decision, split into app control and programs acting as the user
+ *  (program rows sorted by program, then by what they do). */
+export async function loadDecisions(): Promise<{
+  apps: AppDecision[];
+  programs: ProgramDecision[];
+}> {
+  const apps: AppDecision[] = [];
+  const programs: ProgramDecision[] = [];
+  for (const { appId: key, value } of await loadPermissions()) {
+    const subject = decisionSubject(key);
+    if (subject.kind === "app") apps.push({ key, appId: subject.appId, value });
+    else
+      programs.push({
+        key,
+        title: subject.title,
+        path: subject.path,
+        doing: PROGRAM_ACTIONS[subject.action].doing,
+        value,
+      });
+  }
+  programs.sort(
+    (a, b) =>
+      a.title.localeCompare(b.title) ||
+      a.path.localeCompare(b.path) ||
+      a.doing.localeCompare(b.doing),
+  );
+  return { apps, programs };
+}

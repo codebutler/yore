@@ -9,14 +9,14 @@
 //   Null` completes Contact's members. `possibly-null` is T8's, with
 //   narrowing (§ 3.6).
 // - A refinement is its class at lookup: an `Int` has Num's members, a
-//   `Path` String's; a `Text` is any value and has none it can promise.
+//   `FilePath` String's; a `Text` is any value and has none it can promise.
 
 import { ANY, cls, nonNull, union, type Type } from "./model.ts";
 import { asAncestor, classBindings, instantiate, substitute, type TypeEnv } from "./members.ts";
 
 const REFINED: Readonly<Record<string, string | null>> = {
   Int: "Num",
-  Path: "String",
+  FilePath: "String",
   Bytes: "String",
   Text: null,
 };
@@ -29,14 +29,12 @@ const ELEMENT_ARG: Readonly<Record<string, number>> = { List: 0, Sequence: 0, Ra
  *  class, a record a Map, a block a Fn. A union stays a union of these
  *  (its members are what every alternative has); `Any`, a type parameter
  *  and `Text` answer with nothing certain. */
-export function receiver(type: Type, env?: TypeEnv): Type | null {
+export function receiver(type: Type): Type | null {
   const t = nonNull(type);
   if (!t) return null;
   switch (t.kind) {
     case "class": {
-      // A refinement names no class; where a class of that name exists
-      // (gui/drawing's Path) the name is that class.
-      if (t.static || t.args?.length || !(t.name in REFINED) || env?.classDecl(t.name)) return t;
+      if (t.static || t.args?.length || !(t.name in REFINED)) return t;
       const as = REFINED[t.name];
       return as ? cls(as) : null;
     }
@@ -47,7 +45,7 @@ export function receiver(type: Type, env?: TypeEnv): Type | null {
     case "fn":
       return cls("Fn");
     case "union": {
-      const parts = t.of.map((x) => receiver(x, env));
+      const parts = t.of.map(receiver);
       if (parts.some((p) => !p)) return null;
       return union(...(parts as Type[]));
     }
@@ -58,11 +56,8 @@ export function receiver(type: Type, env?: TypeEnv): Type | null {
 
 /** The classes a member sent to `type` is looked up in: one, or each
  *  alternative's; null when any alternative has none. */
-export function receiverClasses(
-  type: Type,
-  env?: TypeEnv,
-): { name: string; static: boolean }[] | null {
-  const r = receiver(type, env);
+export function receiverClasses(type: Type): { name: string; static: boolean }[] | null {
+  const r = receiver(type);
   if (!r) return null;
   const all = r.kind === "union" ? r.of : [r];
   const out: { name: string; static: boolean }[] = [];
@@ -74,8 +69,8 @@ export function receiverClasses(
 }
 
 /** The one class a type answers with (Null dropped), or undefined. */
-export function className(type: Type, env?: TypeEnv): string | undefined {
-  const classes = receiverClasses(type, env);
+export function className(type: Type): string | undefined {
+  const classes = receiverClasses(type);
   return classes?.length === 1 ? classes[0]!.name : undefined;
 }
 
@@ -88,7 +83,7 @@ export function isStaticType(type: Type): boolean {
 /** What `x[i]` gives: a List's, Sequence's or Range's element, a Map's
  *  value — through the ancestors, so a `SortedList(of Edit)` gives Edit. */
 export function subscriptElement(type: Type, env: TypeEnv): Type | undefined {
-  const r = receiver(type, env);
+  const r = receiver(type);
   if (!r || r.kind !== "class" || r.static) return undefined;
   for (const [name, at] of Object.entries(ELEMENT_ARG)) {
     const found = asAncestor(r, name, env);
@@ -101,7 +96,7 @@ export function subscriptElement(type: Type, env: TypeEnv): Type | undefined {
 /** What iterating gives (`for (x in …)`, a Sequence block's parameter): a
  *  Map's entries are MapEntries; anything else's, its element. */
 export function iterated(type: Type, env: TypeEnv): Type | undefined {
-  const r = receiver(type, env);
+  const r = receiver(type);
   if (!r || r.kind !== "class" || r.static) return undefined;
   if (asAncestor(r, "Map", env)) return cls("MapEntry");
   return subscriptElement(r, env);
@@ -115,7 +110,7 @@ export function asSeenFrom(declared: Type, receiverType: Type, owner: string, en
   // Nearly every declared type names no type parameter: nothing to do, and
   // no ancestor walk (completion asks this for every row of every class).
   if (!mentionsParam(declared)) return declared;
-  const r = receiver(receiverType, env);
+  const r = receiver(receiverType);
   if (!r || r.kind !== "class" || r.static) return declared;
   const at = asAncestor(r, owner, env);
   if (!at) return declared;

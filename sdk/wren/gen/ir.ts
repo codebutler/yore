@@ -25,7 +25,14 @@ export type TypeIR = {
   | { readonly k: "bytes"; readonly native: "Uint8Array" | "Blob" | "ArrayBuffer" }
   | { readonly k: "enum"; readonly options: readonly string[] }
   | { readonly k: "list"; readonly of: TypeIR }
-  | { readonly k: "record"; readonly fields: readonly FieldIR[] }
+  | {
+      readonly k: "record";
+      readonly fields: readonly FieldIR[];
+      /** A named union of object types a member takes (`PropertySpec`): the
+       *  variants' fields merged; the adapter hands TypeScript the union
+       *  type `ts` from `file`. */
+      readonly union?: { readonly ts: string; readonly file: string };
+    }
   /** A Map from String keys to one scalar type (`Record<string, string>`). */
   | { readonly k: "map"; readonly of: TypeIR }
   /** A generated class: `value` crosses as its fields, `handle` as an id. */

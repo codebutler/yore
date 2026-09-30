@@ -140,7 +140,7 @@ lookup, and never hand-builds a completion list.
   with type arguments, a union, a literal, a record, a block, a type
   parameter, `Any`. What the resolver asks of one is `sdk/wren/typing/ops.ts`:
   `receiverClasses` (Null dropped; a refinement is its class — `Int` is
-  Num — unless a class of that name exists; a union's alternatives),
+  Num, `FilePath` String; a union's alternatives),
   `subscriptElement`/`iterated` (through the ancestors: a
   `SortedList(of Edit)` gives Edit; iterating a Map gives MapEntries),
   `asSeenFrom` (a member's declared type with the owner's type parameters
@@ -713,8 +713,13 @@ or a generated `<Class><Stem>Event` of its scalar parameters, and the hook
 is subscribed LAZILY, the first time a script gives a block (subscribing
 some hooks changes a widget: a press handler makes it the press target).
 Unions: scalars are a `oneOf`; literals the adapter narrows (`literal()`,
-a heading's `1 | 2 | … | 6`); a named union of object types (`Length`,
-`ThemeColor`) is ONE value class (`variant()`); arrays and classes are
+a heading's `1 | 2 | … | 6`); a named union of object types a member
+TAKES is a record of every variant's fields (a Map literal: PropertyGrid's
+specs, Select's entries; the variants' literal kinds an enum, the adapter
+casts to the union), and one a member RETURNS (`Length`, `ThemeColor`) — or
+that contains itself, or says `@wren-value` — is ONE value class
+(`variant()`); a Map's values may be any scalars (`string | number |
+boolean`); arrays and classes are
 alternatives of their own; a rest parameter takes one item or a List
 (`Label.new("hi")`, `Label.new(["a", "b"])`). A record's handle and value
 fields are converted field by field in Wren (`Refs_.record`), so

@@ -9,11 +9,11 @@ import { MODULE as m_gui_drawing } from "./gui/drawing/index.ts";
 import { MODULE as m_gui_form } from "./gui/form/index.ts";
 import { MODULE as m_gui_lists } from "./gui/lists/index.ts";
 import { MODULE as m_gui_printer } from "./gui/printer/index.ts";
-import { MODULE as m_gui_sizing } from "./gui/sizing/index.ts";
 import { MODULE as m_gui_status } from "./gui/status/index.ts";
 import { MODULE as m_gui_styled_document } from "./gui/styled-document/index.ts";
 import { MODULE as m_gui_styled_text } from "./gui/styled-text/index.ts";
 import { MODULE as m_gui_toolkit } from "./gui/toolkit/index.ts";
+import { MODULE as m_gui_tools } from "./gui/tools/index.ts";
 import { MODULE as m_gui_widget_kernel } from "./gui/widget-kernel/index.ts";
 import { MODULE as m_lib_archive } from "./lib/archive/index.ts";
 import { MODULE as m_lib_markdown } from "./lib/markdown/index.ts";
@@ -43,6 +43,7 @@ import { MODULE as m_system_screen } from "./system/screen/index.ts";
 import { MODULE as m_system_screensaver } from "./system/screensaver/index.ts";
 import { MODULE as m_system_scripting_apps } from "./system/scripting/apps/index.ts";
 import { MODULE as m_system_scripting_bus } from "./system/scripting/bus/index.ts";
+import { MODULE as m_system_security } from "./system/security/index.ts";
 import { MODULE as m_system_speech } from "./system/speech/index.ts";
 import { MODULE as m_system_tray } from "./system/tray/index.ts";
 import { MODULE as m_system_yorenet } from "./system/yorenet/index.ts";
@@ -55,11 +56,11 @@ export const GENERATED_MODULES = [
   m_gui_form,
   m_gui_lists,
   m_gui_printer,
-  m_gui_sizing,
   m_gui_status,
   m_gui_styled_document,
   m_gui_styled_text,
   m_gui_toolkit,
+  m_gui_tools,
   m_gui_widget_kernel,
   m_lib_archive,
   m_lib_markdown,
@@ -89,6 +90,7 @@ export const GENERATED_MODULES = [
   m_system_screensaver,
   m_system_scripting_apps,
   m_system_scripting_bus,
+  m_system_security,
   m_system_speech,
   m_system_tray,
   m_system_yorenet,

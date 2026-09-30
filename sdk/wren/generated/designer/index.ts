@@ -56,6 +56,7 @@ import { ParagraphDesign } from "./Paragraph.ts";
 import { PictureBoxDesign } from "./PictureBox.ts";
 import { PrintHostDesign } from "./PrintHost.ts";
 import { ProgressDesign } from "./Progress.ts";
+import { PropertyGridDesign } from "./PropertyGrid.ts";
 import { RadioDesign } from "./Radio.ts";
 import { RichTextEditorDesign } from "./RichTextEditor.ts";
 import { RowDesign } from "./Row.ts";
@@ -86,6 +87,7 @@ import { ThrobberDesign } from "./Throbber.ts";
 import { ToolbarDesign } from "./Toolbar.ts";
 import { ToolbarSeparatorDesign } from "./ToolbarSeparator.ts";
 import { ToolButtonDesign } from "./ToolButton.ts";
+import { ToolPaletteDesign } from "./ToolPalette.ts";
 import { TreeDesign } from "./Tree.ts";
 import { VideoPlayerDesign } from "./VideoPlayer.ts";
 import { ViewToggleDesign } from "./ViewToggle.ts";
@@ -149,6 +151,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   PictureBoxDesign,
   PrintHostDesign,
   ProgressDesign,
+  PropertyGridDesign,
   RadioDesign,
   RichTextEditorDesign,
   RowDesign,
@@ -179,6 +182,7 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ToolbarDesign,
   ToolbarSeparatorDesign,
   ToolButtonDesign,
+  ToolPaletteDesign,
   TreeDesign,
   VideoPlayerDesign,
   ViewToggleDesign,

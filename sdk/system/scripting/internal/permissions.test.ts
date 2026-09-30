@@ -4,7 +4,7 @@ import {
   createPermissionGate,
   PermissionError,
   PERMISSIONS_PREF_KEY,
-  signingKey,
+  programActionKey,
 } from "./permissions.ts";
 
 function makeGate({ saved = {}, answer } = {}) {
@@ -111,7 +111,9 @@ test("denial carries the PERMISSION_DENIED code", async () => {
 
 test("a gate's refusal can say what was refused (signing as the user)", async () => {
   const gate = createPermissionGate({
-    load: async () => ({ [signingKey({ title: "Chat", path: "/Home/Scripts" })]: "never" }),
+    load: async () => ({
+      [programActionKey("sign", { title: "Chat", path: "/Home/Scripts" })]: "never",
+    }),
     save: async () => {},
     ask: () => "always",
     denied: (key) => `${key} may not sign`,
@@ -122,7 +124,11 @@ test("a gate's refusal can say what was refused (signing as the user)", async ()
 });
 
 test("a program's signing key names its folder and title", () => {
-  expect(signingKey({ title: "Chat", path: "/Home/Scripts" })).toBe("sign:/Home/Scripts/Chat");
-  expect(signingKey({ title: "Chat", path: "" })).toBe("sign:Chat");
-  expect(signingKey({ title: "", path: "/Home/Sites/web" })).toBe("sign:/Home/Sites/web");
+  expect(programActionKey("sign", { title: "Chat", path: "/Home/Scripts" })).toBe(
+    "sign:/Home/Scripts/Chat",
+  );
+  expect(programActionKey("sign", { title: "Chat", path: "" })).toBe("sign:Chat");
+  expect(programActionKey("sign", { title: "", path: "/Home/Sites/web" })).toBe(
+    "sign:/Home/Sites/web",
+  );
 });

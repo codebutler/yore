@@ -606,7 +606,7 @@ async function connect(
  * A program is asked once whether it may share as the user.
  */
 export async function host(options: HostOptions = {}): Promise<Session> {
-  await checkProgramMay(options.program, "yorelink", "Share as You", "share live sessions as you");
+  await checkProgramMay(options.program, "yorelink");
   const scheme = inviteScheme(options.scheme);
   return connect("host", randomSecret(), null, options.name ?? "", options.signal, scheme);
 }
@@ -627,7 +627,7 @@ export async function join(invite: string, options: SessionJoinOptions = {}): Pr
     params = null;
   }
   if (!params) throw new Error("YoreLink.join: that is not a YoreLink invite.");
-  await checkProgramMay(options.program, "yorelink", "Share as You", "share live sessions as you");
+  await checkProgramMay(options.program, "yorelink");
   return connect("peer", params.secret, params.hostPubkey, "", options.signal, scheme);
 }
 

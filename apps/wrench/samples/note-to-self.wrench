@@ -1,7 +1,7 @@
 version: 9
 project:
   name: Note to Self
-  description: "Mail over YoreNet: Mail.send to your own address, Mail.watch for what arrives."
+  description: "Mail over YoreNet: Mail.send to your own address, Mail.watch for what arrives, Security for the permission."
   startup: f_1
 forms:
   - id: f_1
@@ -9,7 +9,7 @@ forms:
       name: NoteToSelf
       text: Note to Self
       width: 380
-      height: 330
+      height: 370
       resizable: false
       maximizable: false
       handlers:
@@ -70,16 +70,30 @@ forms:
         tabIndex: 4
         props:
           text: ""
+      - id: c_forget
+        type: Button
+        name: forgetButton
+        x: 210
+        y: 326
+        width: 160
+        height: 30
+        tabIndex: 5
+        handlers:
+          Click: forgetButtonClick
+        props:
+          text: "&Forget Permission"
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent
       import "system/mail" for Mail
       import "system/identity" for Identity
       import "gui/toolkit" for PressSample, Button
+      import "system/security" for Security
 
       // Your mail address is your public key. A letter to it is signed,
       // queued in the Outbox, delivered back to this desktop over YoreNet,
-      // and lands in the Inbox — Mail.watch hears it arrive.
+      // and lands in the Inbox — Mail.watch hears it arrive. Sending as you
+      // asks first; Security lists what you answered and can forget it.
       class NoteToSelf is Form {
         formLoad(e as FormLoadEvent) {
           _me = Identity.me().pubkey
@@ -102,6 +116,16 @@ forms:
           subject.value = ""
           body.value = ""
           status.text = "Sent — waiting for it to arrive…"
+        }
+
+        forgetButtonClick(e as PressSample(of Button)) {
+          var saved = Security.grants().where {|g| g.action == "mail" }.toList
+          if (saved.count == 0) {
+            status.text = "Nothing saved (Once, or never asked)."
+          } else {
+            Security.revoke("mail")
+            status.text = "Forgot \"%(saved[0].value)\": the next send asks again."
+          }
         }
 
         showInbox_() {

@@ -3,7 +3,6 @@
 
 import { defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { AxisSizing } from "../sizing/AxisSizing.ts";
 import { Color } from "../../std/color/Color.ts";
 import { DragEndSample } from "./DragEndSample.ts";
 import { DragOverSample } from "./DragOverSample.ts";
@@ -292,13 +291,35 @@ export const Widget = defineClass("Widget", {
       fluent: true,
     }),
     widthSizing: method(
-      { value: t.oneOf(t.enum(["fill", "hug"]), t.value(AxisSizing)) },
+      {
+        value: t.oneOf(
+          t.enum(["fill", "hug"]),
+          t.record({
+            mode: t.enum(["fixed", "hug", "fill"]),
+            size: t.optional(t.num),
+            min: t.optional(t.num),
+            max: t.optional(t.num),
+            share: t.optional(t.num),
+          }),
+        ),
+      },
       t.void,
       'How wide this widget is, Figma-style: `Sizing.fixed(120)`, `"hug"` (its content\'s width) or `"fill"` (its container\'s space — a share of the free space along a row, stretched across a column, between its left/right offsets when positioned). The value is resolved against the container again whenever either changes (sdk/gui/sizing.ts).',
       { fluent: true },
     ),
     heightSizing: method(
-      { value: t.oneOf(t.enum(["fill", "hug"]), t.value(AxisSizing)) },
+      {
+        value: t.oneOf(
+          t.enum(["fill", "hug"]),
+          t.record({
+            mode: t.enum(["fixed", "hug", "fill"]),
+            size: t.optional(t.num),
+            min: t.optional(t.num),
+            max: t.optional(t.num),
+            share: t.optional(t.num),
+          }),
+        ),
+      },
       t.void,
       "How tall this widget is — see `widthSizing`.",
       { fluent: true },

@@ -51,6 +51,16 @@ function formImage(types: ControlRegistry, doc: FormDoc): Widget {
  *  every control at its place in z-order, built in design mode, in a box of
  *  the surface's size. Disposing the box disposes them. */
 export function surfaceImage(types: ControlRegistry, doc: FormDoc): Box {
+  return surfaceImageParts(types, doc).box;
+}
+
+/** `surfaceImage`, with each control's built instance by id (a placed
+ *  UserControl previews its forwarded properties on them, F15.3). */
+export function surfaceImageParts(
+  types: ControlRegistry,
+  doc: FormDoc,
+): { box: Box; instances: Map<string, AnyControlInstance> } {
+  const instances = new Map<string, AnyControlInstance>();
   const form = new Box().relative().w(doc.form.width).h(doc.form.height).clip();
   // Each control in its container's box, in that container's frame.
   const parents = parentMap(doc.controls);
@@ -61,6 +71,7 @@ export function surfaceImage(types: ControlRegistry, doc: FormDoc): Box {
     const kind = types.type(control.type);
     const instance = kind.build("design", control.props);
     built.push({ spec: control, instance });
+    instances.set(control.id, instance);
     form.own(() => instance.dispose());
     const parent = parents.get(control.id) ?? null;
     const flow = parent === null ? null : flowOfControl(doc.controls.find((c) => c.id === parent));
@@ -79,7 +90,7 @@ export function surfaceImage(types: ControlRegistry, doc: FormDoc): Box {
     const parent = parents.get(control.id) ?? null;
     (parent ? (layers.get(parent) ?? boxes.get(parent)!) : form).child(boxes.get(control.id)!);
   }
-  return form;
+  return { box: form, instances };
 }
 
 function listing(text: string): CodeBlock {

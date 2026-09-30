@@ -141,6 +141,9 @@ export interface ControlType {
   /** The sample value class an event's `e` is (`PressSample`); null for
    *  the runtime's own (drag) events. */
   sampleOf(event: string): string | null;
+  /** `sampleOf` names the whole class (a UserControl's `RatingChangedEvent`),
+   *  not one `(of <type>)` fills in. */
+  readonly exactSample?: true;
 }
 
 /** Design props that are ControlSpec fields, not stored values: the name,

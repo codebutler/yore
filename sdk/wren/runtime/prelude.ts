@@ -980,7 +980,7 @@ export function eventObjects(
           samples: Object.fromEntries(
             type.events.map((e) => {
               const sample = type.sampleOf(e.name);
-              return [e.name, sample ? `${sample}(of ${c.type})` : null];
+              return [e.name, sample && !type.exactSample ? `${sample}(of ${c.type})` : sample];
             }),
           ),
         };

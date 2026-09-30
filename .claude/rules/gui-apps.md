@@ -443,20 +443,28 @@ platform at boot. The document menu's Undo/Redo rows use them.
   - **`ToolPalette`** (`sdk/gui/internal/widgets/tool-palette.ts`) — groups of 32×32
     bevelled icon buttons laid out `columns`-up (default 2), a rule between
     groups, Brush's face (Win95 bevel, accent 0.1 hover, accent 0.22 active),
-    and an `options(widget, { visible? })` slot under a rule for what belongs
-    to the tools (Brush's size pips, Slide's paint colour and size). Items are
-    `{ id, icon, label, shortcut? }` tools, `{ kind: "action", …, onPress }`
-    commands (Burst's Place image, Slide's Insert Clipart) and `{ kind:
-    "toggle", …, pressed, onToggle }` options (Burst's Snap) — one face for
-    all three. Selection is value-only: pass the active tool as `value`, get
-    picks from `onPick`, write the pick back yourself. A group given as `{
-    items, value, onPick, visible? }` is its OWN selection set — sub-tools
-    that belong to one tool (Slide's paint tools, shown only in Paint).
-    `shortcut` is a HINT in the tooltip ("Pencil (P)"); the key itself stays
-    bound in the app's keymap. `onLock(tool)` reports the second click of a
-    double-click on a main-set tool (after its pick) so a designer can keep
-    the tool armed — Wrench's sticky Toolbox tool — and `locked` (a signal of
-    that tool) gives its button a solid accent border. Keyboard: ONE tab stop (the active tool),
+    and an `options(widget)` slot under a rule for what belongs to the tools
+    (Brush's size pips, Slide's paint colour and size), shown or hidden with
+    `optionsVisible(on)`/`bindOptionsVisible`. The constructor takes layout
+    only (`columns`, `views`, `label`); everything else is state and events,
+    so a Wren script drives it the same way. `groups([{ items }, …])` are the
+    buttons: items are `{ id, icon, label, shortcut? }` tools, `{ kind:
+    "action", … }` commands reported by `onAction(id)` (Burst's Place image,
+    Slide's Insert Clipart) and `{ kind: "toggle", … }` options reported by
+    `onToggle(id)` and shown pressed with `toggled(id, on)` (Burst's Snap) —
+    one face for all three. Selection is value-only: set the active tool with
+    `value`/`bindValue`, get picks from `onPick`, write the pick back
+    yourself. A group `{ id, own: true, items }` is its OWN selection set —
+    sub-tools that belong to one tool (Slide's paint tools): pressed against
+    `groupValue(id, tool)`, reported by `onGroupPick({ group, tool })`; any
+    group with an `id` hides with `groupVisible(id, on)`. Values, toggles and
+    group state are kept by id, so `groups` may be replaced. `shortcut` is a
+    HINT in the tooltip ("Pencil (P)"); the key itself stays bound in the
+    app's keymap. `onLock(tool)` reports the second click of a double-click
+    on a main-set tool (after its pick) so a designer can keep the tool
+    armed — Wrench's sticky Toolbox tool — and `locked`/`bindLocked` gives
+    its button a solid accent border (only a palette that uses them gets the
+    border style: it shares the pressed state's selected style). Keyboard: ONE tab stop (the active tool),
     arrows rove focus 2-D across groups (skipping hidden ones), Home/End jump,
     Enter/Space activate — moving focus never changes the tool (WAI-ARIA
     toolbar pattern), and the palette consumes those keys so a window-level
@@ -513,7 +521,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
     Artboard is the backdrop.
   - **Wrench uses both (F3).** Its Toolbox is a 2-up `ToolPalette({ label:
     "Toolbox", … })` — a Pointer tool plus one tool per `CONTROL_TYPES` entry,
-    `value` computed from `store.tool`, `onLock`/`locked` for the sticky
+    `bindValue` over `store.tool`, `onLock`/`bindLocked` for the sticky
     (double-clicked) tool — and its form sits in an `Artboard`
     (`.resizable({ snap: GRID, min: FORM_MIN })`, backdrop tinted because the
     form paints the window colour). A handle `preview` drives a view-local
@@ -867,17 +875,20 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `fixedMode`, so the caller shows the laid-out size there), `segmented`
   (a row of icon buttons, one click commits, the current one held down —
   alignment pickers; every option names an `icon`), and
-  `path`'s "…" calls `pickPath(key, current)` when set. Popovers and text
+  `path`'s "…" reports `onPickPath({ key, current })` when a handler is
+  given (before the sections); the app opens its picker and answers with
+  `pathPicked(key, path)`, one `commit` edit. Popovers and text
   fields preview live, commit once, and report `cancel` with the starting
   value on Escape (text fields put their value back). Keyboard: the grid is
   ONE Tab stop — Up/Down/Home/End/PageUp/PageDown move the selection
   (skipping collapsed categories; from a dropdown they also bring focus
   back), Enter/F2/Tab go into the selected value (text selected), typing a
   character on a text-shaped row starts editing it, Escape in an editor
-  returns to the grid. `bindSelectedKey` mirrors the selection (the
-  "sticky property", kept across a rebuild when the key survives);
-  `focusRow(key, typed?)` is type-to-edit from a designer; `bindMixed(keys)`
-  blanks a multi-selection's differing rows (edits still emit). Rows select
+  returns to the grid. `selectedKey(key)`/`bindSelectedKey` set the
+  selection and `onSelect(key)` reports the user's (the "sticky property",
+  kept across a rebuild when the key survives; a dropped key reports null);
+  `focusRow(key, typed?)` is type-to-edit from a designer; `mixed(keys)`/`bindMixed`
+  (a list) blanks a multi-selection's differing rows (edits still emit). Rows select
   on pointer-DOWN, never with a row `onClick` (a press handler on a row makes
   it the renderer's press target and starves the value cell's controls).
   Structure rebuilds only when the SECTIONS change, so a values-only push

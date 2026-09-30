@@ -29,12 +29,8 @@ import {
   signBytes,
   verifyBytes,
 } from "./identity/internal/keys.ts";
-import { programSpec, type Program } from "./program/internal/program.ts";
-import {
-  createSigningPermissionGate,
-  PermissionError,
-  signingKey,
-} from "./scripting/internal/permissions.ts";
+import type { Program } from "./program/internal/program.ts";
+import { checkProgramMay } from "./scripting/internal/permissions.ts";
 
 /** The public half of the identity: what a script may read.
  *  @wren-name IdentityCard */
@@ -105,16 +101,14 @@ export interface SignOptions {
   program?: Program;
 }
 
-/** One gate per program, so "Once" lasts the program's run. */
-const signingGates = new WeakMap<Program, ReturnType<typeof createSigningPermissionGate>>();
-
 /**
  * Signs `message` as the user: the BIP-340 Schnorr signature by the user's key, as 128 hex digits.
  *
  * Anyone with the user's public key can check it with `verify`. The key
  * itself never leaves the desktop. The first time a program signs, the user
  * is asked whether it may (Always, Once or Never; Security settings keeps
- * the answer, by the program's name and folder). A refusal is a
+ * the answer, by the program's name and folder; one with no file yet is
+ * asked each run). A refusal is a
  * `PERMISSION_DENIED` error, and so is a program with no name at all.
  *
  * @example
@@ -128,17 +122,7 @@ const signingGates = new WeakMap<Program, ReturnType<typeof createSigningPermiss
  */
 export async function sign(message: Uint8Array, options: SignOptions = {}): Promise<string> {
   const id = await loadOrCreate();
-  const program = options.program;
-  if (program) {
-    let gate = signingGates.get(program);
-    if (!gate) signingGates.set(program, (gate = createSigningPermissionGate()));
-    const spec = programSpec(program);
-    // A grant is remembered by the program's name: one with none would
-    // share it with every other nameless program, so it is refused.
-    if (!spec.title && !spec.path)
-      throw new PermissionError("a program with no name cannot be allowed to sign as you");
-    await gate.check(signingKey(spec), "sign", spec.title || spec.path);
-  }
+  await checkProgramMay(options.program, "sign");
   return bytesToHex(await signBytes(id.nostrPrivKey, message));
 }
 

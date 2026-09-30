@@ -11,9 +11,12 @@ export type {
 } from "./scripting/internal/dictionary-model.ts";
 export {
   PERMISSIONS_PREF_KEY,
+  PROGRAM_ACTIONS,
+  decisionSubject,
   loadPermissions,
   setPermission,
   type SavedPermission,
+  type SavedDecisionSubject,
 } from "./scripting/internal/permissions.ts";
 export { safeJsonable } from "./scripting/internal/safe-jsonable.ts";
 export { madeAppNameProblem } from "./scripting/internal/droplet-manifest.ts";

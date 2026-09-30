@@ -137,6 +137,7 @@ export const ICON_ASSETS = {
   file: "img/icons/pixelarticons/file.svg",
   app: "img/icons/pixelarticons/app-windows.svg",
   "window-frame": "img/icons/pixelarticons/window-frame.svg",
+  proportions: "img/icons/pixelarticons/proportions.svg",
   frame: "img/icons/pixelarticons/frame.svg",
   "file-text": "img/icons/pixelarticons/file-text.svg",
   eye: "img/icons/pixelarticons/eye.svg",

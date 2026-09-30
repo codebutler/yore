@@ -319,6 +319,10 @@ describe("Note to Self", () => {
     ]);
     expect(mailbox.folders.get("Inbox")![0]!.envelope.body).toBe("and bread");
     expect(note.get("subject", "value")).toBe("");
+    // A test run's program has no file, so nothing it answered was saved.
+    await note.fire("forgetButton", "Click");
+    await settle();
+    expect(note.get("status", "text")).toBe("Nothing saved (Once, or never asked).");
     expect(note.vm.errors()).toEqual([]);
     note.vm.dispose();
   });

@@ -5,7 +5,6 @@ import { ctor, defineClass, event, method, prop } from "../../../bindings/define
 import { t } from "../../../bindings/types.ts";
 import { Box } from "../toolkit/Box.ts";
 import { SelectChangeEvent } from "./SelectChangeEvent.ts";
-import { SelectEntry } from "../toolkit/SelectEntry.ts";
 
 export const Select = defineClass("Select", {
   module: "gui/lists",
@@ -15,7 +14,18 @@ export const Select = defineClass("Select", {
   extends: Box,
   constructors: {
     new: ctor(
-      { entries: t.optional(t.list(t.value(SelectEntry))) },
+      {
+        entries: t.optional(
+          t.list(
+            t.record({
+              value: t.optional(t.string),
+              label: t.optional(t.string),
+              trailingIcon: t.optional(t.string),
+              header: t.optional(t.string),
+            }),
+          ),
+        ),
+      },
       "Makes a drop-down list of options.",
       { host: true },
     ),
@@ -42,7 +52,16 @@ export const Select = defineClass("Select", {
       { fluent: true },
     ),
     options: method(
-      { entries: t.list(t.value(SelectEntry)) },
+      {
+        entries: t.list(
+          t.record({
+            value: t.optional(t.string),
+            label: t.optional(t.string),
+            trailingIcon: t.optional(t.string),
+            header: t.optional(t.string),
+          }),
+        ),
+      },
       t.void,
       "Sets the options the list offers.",
       { fluent: true },

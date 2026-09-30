@@ -110,12 +110,14 @@ async function saveSaved(map: PermissionsMap): Promise<void> {
   );
 }
 
-/** The Always / Never / Once prompt, screen modal. */
+/** The Always / Never / Once prompt, screen modal. `transient` asks about a
+ *  program with no file to remember it by: Allow / Don't Allow, for its run. */
 async function askPermission(
   title: string,
   lead: string,
   subject: string,
   tail: string,
+  transient = false,
 ): Promise<unknown> {
   const { customDialog } = await import("../../dialog.ts");
   const { Box, Label: TextLabel, run } = await import("../../../gui/toolkit.ts");
@@ -123,9 +125,23 @@ async function askPermission(
     .child(new TextLabel(lead, run(subject).bold(), tail))
     .child(
       new TextLabel()
-        .text("“Always” and “Never” are remembered — change them later in Security settings.")
+        .text(
+          transient
+            ? "It has no file yet, so the answer lasts until it ends."
+            : "“Always” and “Never” are remembered — change them later in Security settings.",
+        )
         .dialogNote(),
     );
+  if (transient)
+    return await customDialog({
+      title,
+      body,
+      cancel: false,
+      okLabel: "Allow",
+      extraButtons: [{ label: "Don’t Allow", value: "deny" }],
+    })
+      .result()
+      .then((v) => (v === true ? "once" : "deny"));
   // Screen modal by design: a permission is a system-level grant, and the
   // program may be running with no window of its own at all. Esc / ×
   // resolve false → fall through to dismissal (deny once).
@@ -157,27 +173,6 @@ export function createScriptPermissionGate() {
   });
 }
 
-/** The saved-decision key of signing as the user for one program. */
-export function signingKey(program: { title: string; path: string }): string {
-  return `sign:${program.path && program.title ? `${program.path}/${program.title}` : program.path || program.title}`;
-}
-
-/**
- * The gate a program passes to sign as the user (sdk/system/identity.ts's
- * `sign`): the same saved decisions as app control, keyed `sign:<program>`
- * (signingKey). One instance per program, so "Once" lasts its run.
- */
-export function createSigningPermissionGate() {
-  return createPermissionGate({
-    load: loadSaved,
-    save: saveSaved,
-    ask: (_key: string, label: unknown) =>
-      askPermission("Sign as You", "Allow ", String(label), " to sign messages as you?"),
-    denied: (key) =>
-      `${key.slice("sign:".length)} is not allowed to sign messages as you ("sign" denied)`,
-  });
-}
-
 /** The saved-decision key for a program doing `action` as the user:
  *  `<action>:<folder>/<title>`, like `signingKey` (`mail:`, `nostr:`). */
 export function programActionKey(action: string, program: { title: string; path: string }): string {
@@ -185,17 +180,48 @@ export function programActionKey(action: string, program: { title: string; path:
 }
 
 /**
- * A gate a program passes to act as the user in one way (send mail, post to
- * Nostr): the same saved decisions, keyed by `programActionKey`. `title` is
- * the dialog's title and `doing` finishes "Allow <program> to …?". One
- * instance per program, so "Once" lasts its run.
+ * Every way a program may act as the user, and how it is asked: the dialog's
+ * title and the end of "Allow <program> to …?". The Security panel words its
+ * rows from the same table, and Wren's `Security.grants` names them by key.
  */
-export function createProgramActionGate(action: string, title: string, doing: string) {
+export const PROGRAM_ACTIONS = {
+  sign: { title: "Sign as You", doing: "sign messages as you" },
+  mail: { title: "Send Mail as You", doing: "send mail as you" },
+  nostr: { title: "Post to Nostr as You", doing: "post to Nostr as you" },
+  "nostr-account": {
+    title: "Change Your Nostr Account",
+    doing: "change your Nostr profile, follows and lists, and delete your notes and media",
+  },
+  "nostr-dms": { title: "Read Your Direct Messages", doing: "read your Nostr direct messages" },
+  "nostr-settings": {
+    title: "Change Nostr Settings",
+    doing: "change the relays and media servers your Nostr account uses",
+  },
+  chat: { title: "Chat as You", doing: "chat in rooms as you" },
+  yorelink: { title: "Share as You", doing: "share live sessions as you" },
+} as const;
+
+/** A way a program may act as the user (a `PROGRAM_ACTIONS` key). */
+export type ProgramAction = keyof typeof PROGRAM_ACTIONS;
+
+/** Whether `action` is one of `PROGRAM_ACTIONS`. */
+export function isProgramAction(action: string): action is ProgramAction {
+  return Object.hasOwn(PROGRAM_ACTIONS, action);
+}
+
+/**
+ * A gate a program passes to act as the user in one way: the same saved
+ * decisions, keyed by `programActionKey`. One instance per program, so
+ * "Once" lasts its run. A `transient` gate (a program with no file, so no
+ * stable name to remember an answer by) never saves one: it asks each run.
+ */
+function createProgramActionGate(action: ProgramAction, transient: boolean) {
+  const { title, doing } = PROGRAM_ACTIONS[action];
   return createPermissionGate({
-    load: loadSaved,
-    save: saveSaved,
+    load: transient ? () => ({}) : loadSaved,
+    save: transient ? () => {} : saveSaved,
     ask: (_key: string, label: unknown) =>
-      askPermission(title, "Allow ", String(label), ` to ${doing}?`),
+      askPermission(title, "Allow ", String(label), ` to ${doing}?`, transient),
     denied: (key) =>
       `${key.slice(action.length + 1)} is not allowed to ${doing} ("${action}" denied)`,
   });
@@ -206,24 +232,49 @@ const actionGates = new Map<string, WeakMap<Program, ReturnType<typeof createPro
 /**
  * Asks once per program (and run, for "Once") whether it may do `action` as
  * the user; the desktop's own code passes no program and is not asked. A
- * refusal, or a program with no name to remember a grant by, is a
- * PermissionError. `title`/`doing` word the dialog (createProgramActionGate).
+ * refusal, or a program with no name at all, is a PermissionError. A program
+ * with a name but no file (an unsaved project) is asked every run: two
+ * unsaved "Form1"s must not share a grant.
  */
 export async function checkProgramMay(
   program: Program | undefined,
-  action: string,
-  title: string,
-  doing: string,
+  action: ProgramAction,
 ): Promise<void> {
   if (!program) return;
+  const spec = programSpec(program);
+  if (!spec.title && !spec.path)
+    throw new PermissionError(
+      `a program with no name cannot be allowed to ${PROGRAM_ACTIONS[action].doing}`,
+    );
   let gates = actionGates.get(action);
   if (!gates) actionGates.set(action, (gates = new WeakMap()));
   let gate = gates.get(program);
-  if (!gate) gates.set(program, (gate = createProgramActionGate(action, title, doing)));
-  const spec = programSpec(program);
-  if (!spec.title && !spec.path)
-    throw new PermissionError(`a program with no name cannot be allowed to ${doing}`);
+  if (!gate) gates.set(program, (gate = createProgramActionGate(action, !spec.path)));
   await gate.check(programActionKey(action, spec), action, spec.title || spec.path);
+}
+
+/** Who a saved decision is about: an app scripts control, or a program acting as the user. */
+export type SavedDecisionSubject =
+  | { readonly kind: "app"; readonly appId: string }
+  | {
+      readonly kind: "program";
+      readonly action: ProgramAction;
+      /** The program's folder ("" when it has none). */
+      readonly path: string;
+      /** The program's name. */
+      readonly title: string;
+    };
+
+/** Reads a saved decision's key (`mail`, `chat:/Home/Documents/Wrench/Lounge`). */
+export function decisionSubject(key: string): SavedDecisionSubject {
+  const colon = key.indexOf(":");
+  const action = colon > 0 ? key.slice(0, colon) : "";
+  if (!isProgramAction(action)) return { kind: "app", appId: key };
+  const who = key.slice(colon + 1);
+  const slash = who.lastIndexOf("/");
+  return slash > 0
+    ? { kind: "program", action, path: who.slice(0, slash), title: who.slice(slash + 1) }
+    : { kind: "program", action, path: "", title: who };
 }
 
 /** A saved permission choice ("ask" is the absence of one). */

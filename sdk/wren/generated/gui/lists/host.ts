@@ -2,19 +2,11 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import {
-  compact,
-  handleClass,
-  nested,
-  nul,
-  opt,
-  prefixed,
-  variant,
-} from "../../../bindings/marshal.ts";
+import { compact, handleClass, nested, nul, opt, prefixed } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/lists.ts";
 import * as D from "./index.ts";
+import type { SelectEntry as S_SelectEntry } from "../../../../gui/internal/widgets/select-types.ts";
 import type { TreeNode as S_TreeNode } from "../../../../gui/internal/widgets/tree.ts";
-import type { SelectEntry as U_SelectEntry } from "../../../../gui/internal/widgets/select-types.ts";
 import { membersBox } from "../toolkit/host.ts";
 import { membersSpan } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
@@ -459,7 +451,7 @@ export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
         o.popupStyle(a.value);
       },
       options: (a, _c) => {
-        o.options(a.entries.map((x) => variant<U_SelectEntry>(compact(x))));
+        o.options(a.entries.map((x) => ((r) => ({ ...compact(r) }))(x) as S_SelectEntry));
       },
       value: (a, _c) => {
         o.value(a.value);
@@ -706,7 +698,9 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) =>
       wrapSelect.wrap(
         new M.Select(
-          a.entries == null ? undefined : a.entries.map((x) => variant<U_SelectEntry>(compact(x))),
+          a.entries == null
+            ? undefined
+            : a.entries.map((x) => ((r) => ({ ...compact(r) }))(x) as S_SelectEntry),
         ),
       ),
   }),

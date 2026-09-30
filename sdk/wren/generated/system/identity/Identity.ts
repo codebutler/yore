@@ -38,7 +38,7 @@ export const Identity = defineService("Identity", {
       t.string,
       "Signs `message` as the user: the BIP-340 Schnorr signature by the user's key, as 128 hex digits.",
       {
-        docs: 'Anyone with the user\'s public key can check it with `verify`. The key\nitself never leaves the desktop. The first time a program signs, the user\nis asked whether it may (Always, Once or Never; Security settings keeps\nthe answer, by the program\'s name and folder). A refusal is a\n`PERMISSION_DENIED` error, and so is a program with no name at all.\n\n```wren\nimport "system/identity" for Identity\nvar me = Identity.me()\nvar sig = Identity.sign("hello")\nSystem.print(sig.count) //> 128\nSystem.print(Identity.verify(me.pubkey, "hello", sig)) //> true\n```',
+        docs: 'Anyone with the user\'s public key can check it with `verify`. The key\nitself never leaves the desktop. The first time a program signs, the user\nis asked whether it may (Always, Once or Never; Security settings keeps\nthe answer, by the program\'s name and folder; one with no file yet is\nasked each run). A refusal is a\n`PERMISSION_DENIED` error, and so is a program with no name at all.\n\n```wren\nimport "system/identity" for Identity\nvar me = Identity.me()\nvar sig = Identity.sign("hello")\nSystem.print(sig.count) //> 128\nSystem.print(Identity.verify(me.pubkey, "hello", sig)) //> true\n```',
       },
     ),
     verify: method(

@@ -628,6 +628,12 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
         cx.selfTypes?.set(t.ts, t.file);
         return `nested<S_${t.ts}>(${e})`;
       case "record": {
+        // A union's merged fields are handed over as the union type.
+        if (t.union) {
+          cx.selfTypes?.set(t.union.ts, t.union.file);
+          const plain = toTs(e, { ...t, union: undefined }, cx);
+          return `(${plain} as S_${t.union.ts}${t.optional ? " | undefined" : ""})`;
+        }
         cx.helpers.add("compact");
         if (!coded(t, cx)) return `compact(${e})`;
         const conv = t.fields

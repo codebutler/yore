@@ -14,6 +14,7 @@ import { bindings as m_gui_status } from "./gui/status/host.ts";
 import { bindings as m_gui_styled_document } from "./gui/styled-document/host.ts";
 import { bindings as m_gui_styled_text } from "./gui/styled-text/host.ts";
 import { bindings as m_gui_toolkit } from "./gui/toolkit/host.ts";
+import { bindings as m_gui_tools } from "./gui/tools/host.ts";
 import { bindings as m_gui_widget_kernel } from "./gui/widget-kernel/host.ts";
 import { bindings as m_lib_archive } from "./lib/archive/host.ts";
 import { bindings as m_lib_markdown } from "./lib/markdown/host.ts";
@@ -40,6 +41,7 @@ import { bindings as m_system_screen } from "./system/screen/host.ts";
 import { bindings as m_system_screensaver } from "./system/screensaver/host.ts";
 import { bindings as m_system_scripting_apps } from "./system/scripting/apps/host.ts";
 import { bindings as m_system_scripting_bus } from "./system/scripting/bus/host.ts";
+import { bindings as m_system_security } from "./system/security/host.ts";
 import { bindings as m_system_speech } from "./system/speech/host.ts";
 import { bindings as m_system_tray } from "./system/tray/host.ts";
 import { bindings as m_system_yorenet } from "./system/yorenet/host.ts";
@@ -55,6 +57,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_gui_styled_document,
   ...m_gui_styled_text,
   ...m_gui_toolkit,
+  ...m_gui_tools,
   ...m_gui_widget_kernel,
   ...m_lib_archive,
   ...m_lib_markdown,
@@ -81,6 +84,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_system_screensaver,
   ...m_system_scripting_apps,
   ...m_system_scripting_bus,
+  ...m_system_security,
   ...m_system_speech,
   ...m_system_tray,
   ...m_system_yorenet,

@@ -359,7 +359,7 @@ export class ChatRoom {
 export async function join(name: string, options: ChatJoinOptions = {}): Promise<ChatRoom> {
   const slug = slugify(name);
   if (!slug) throw new Error(`Chat.join: "${name}" is not a room name.`);
-  await checkProgramMay(options.program, "chat", "Chat as You", "chat in rooms as you");
+  await checkProgramMay(options.program, "chat");
   await joinRoom(slug, options.password ?? null);
   return makeRoom(slug, options.signal);
 }

@@ -44,8 +44,8 @@ import {
   remove as removeTray,
   update as updateTray,
 } from "../../sdk/system/tray.ts";
-import { openMenu, openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
-import { Icon, type Window, type WindowKeyInfo } from "../../sdk/gui/toolkit.ts";
+import { openMenu, openContextMenu } from "../../sdk/gui/menu.ts";
+import { Menu, type Window, type WindowKeyInfo } from "../../sdk/gui/toolkit.ts";
 import { openApp, toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
 import { setMusic, clearMusic } from "../../sdk/system/awareness.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi.ts";
@@ -188,14 +188,16 @@ export function create() {
     const cur = store.backendKey();
     openMenu(
       {
+        menu: new Menu().replaceItems(
+          BACKEND_OPTIONS.map((opt) =>
+            new Menu(opt.label)
+              .indicator("radio")
+              .checked(opt.key === cur)
+              .onClick(() => void swapBackend(opt.backend, opt.sf)),
+          ),
+        ),
         x,
         y,
-        items: BACKEND_OPTIONS.map((opt) => ({
-          label: opt.label,
-          indicator: "radio",
-          current: opt.key === cur,
-          action: () => void swapBackend(opt.backend, opt.sf),
-        })),
       },
       desktopEnvironment(),
     );
@@ -520,32 +522,32 @@ export function create() {
       onContextMenu: (e) => openContextMenu(e.x, e.y, buildTrayMenu(), desktopEnvironment()),
     });
   }
-  function buildTrayMenu(): MenuItem[] {
+  function buildTrayMenu(): Menu {
     const item = store.currentItem.get();
-    const items: MenuItem[] = [{ header: item ? item.title : "NO TRACK LOADED" }];
+    const menu = new Menu().add(new Menu(item ? item.title : "NO TRACK LOADED").header());
     if (store.playing.get()) {
-      items.push({ label: "Pause", icon: new Icon("pause-solid"), action: () => playerPause() });
+      menu.add(new Menu("Pause").icon("pause-solid").onClick(() => void playerPause()));
     } else {
-      items.push({
-        label: "Play",
-        icon: new Icon("play-solid"),
-        action: () => void playerPlay(),
-        disabled: !midi,
-      });
+      menu.add(
+        new Menu("Play")
+          .icon("play-solid")
+          .enabled(!!midi)
+          .onClick(() => void playerPlay()),
+      );
     }
-    items.push({
-      label: "Stop",
-      icon: new Icon("stop"),
-      action: () => playerStop(),
-      disabled: !midi,
-    });
-    items.push({ separator: true });
-    items.push({ label: "Previous", icon: new Icon("prev"), action: () => playerPrev() });
-    items.push({ label: "Next", icon: new Icon("next"), action: () => playerNext() });
-    items.push({ separator: true });
-    items.push({ label: "Show Amp", action: () => void openApp("amp"), disabled: isVisible() });
-    items.push({ label: "Quit", action: () => quitApp("amp") });
-    return items;
+    menu.add(
+      new Menu("Stop")
+        .icon("stop")
+        .enabled(!!midi)
+        .onClick(() => void playerStop()),
+    );
+    menu.add(new Menu().separator());
+    menu.add(new Menu("Previous").icon("prev").onClick(() => void playerPrev()));
+    menu.add(new Menu("Next").icon("next").onClick(() => void playerNext()));
+    menu.add(new Menu().separator());
+    menu.add(new Menu("Show Amp").enabled(!isVisible()).onClick(() => void openApp("amp")));
+    menu.add(new Menu("Quit").onClick(() => void quitApp("amp")));
+    return menu;
   }
   function refreshTrayLabel(): void {
     const item = store.currentItem.get();

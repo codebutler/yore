@@ -984,6 +984,9 @@ async function doMountWindow(manifest: WindowManifest, built?: SemanticWindow) {
   if (typeof manifest.setup === "function") {
     await manifest.setup(frame, appWindow);
   }
+  // A titlebar menu the window was given before its frame could show one.
+  const menu = appWindow.getMenu();
+  if (menu && !titleMenus.has(appWindow)) setTitleMenu(appWindow, menu);
   // Toolkit setup styles the body (padding, borders) after the first
   // measurement. Measure again once that layout is in place. A window that
   // is still unlaid-out (minimized) keeps the observer registered above,

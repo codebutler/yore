@@ -828,6 +828,43 @@ class Card is Form {
 - The program ends when no form is loaded any more — closing the last
   window, or `close()` on the last form.
 
+#### More than one window of a form
+
+`Forms.Note` is the form's own window. Give its class a constructor and
+each `Note.new(…)` is another window of the same form, with its own
+controls, its own fields and its own events — one per open document:
+
+```wren
+import "gui/form" for Form
+import "system/files" for Files
+
+class Note is Form {
+  construct new() {}
+  construct new(path) {
+    _path = path
+    this.key = path
+    body.text = Files.readText(path)
+  }
+  static open(path) {
+    var note = Forms.find(Note, path)
+    if (note == null) note = Note.new(path)
+    note.show()
+  }
+}
+```
+
+- A copy loads the first time anything on it is used, like any form.
+  Closing its window unloads it; `Forms.find` no longer finds it, and
+  opening its document again makes a new one.
+- `key` names a copy (a document's path). `Forms.find(Note, key)` returns
+  the loaded copy with that key, or `null`. With StartUpPosition set to
+  Remember, each key keeps its own place on the screen; otherwise a copy
+  steps down and right of the last window of its form.
+- A made app whose **Launched again** (Project Properties ▸ App) is **Open
+  a new window** opens a new copy of its startup form each time it is
+  launched while it runs, made as `Forms.<Name>` is (its `construct new()`
+  runs, if it has one).
+
 ## Menus
 
 A form's menu is its **titlebar menu**, like every pc app's: there is no
@@ -1286,6 +1323,34 @@ class Memos is Form {
   }
   open(path) { this.title = path }
   newMemo() { this.title = "New memo" }
+}
+```
+
+### Verbs and events
+
+**Project Properties ▸ Scripting** declares what other programs may ask the
+made app (**Verbs**) and the topics it sends (**Events**). Arguments and
+payloads are written `name: type` (`text: string, count: int`).
+
+- A verb runs the static method of the same name on a module's
+  `class Verbs`, with the arguments as a Map, between the app's events; what
+  it returns is the answer. `Apps.tell("droplet:Memo Pad", "newMemo",
+  {"text": "Buy milk"})` reaches it from any script, and so does the app's
+  class, `MemoPad.newMemo({"text": "Buy milk"})` (`import "apps" for
+  MemoPad`). The app starts first if it isn't running. A declared verb with
+  no `Verbs` method is marked in the code as you type.
+- An event's topic is the app's class, lowercase, then its name
+  (`memopad.made`). Only the app may send it, with `Bus.emit`; its payload
+  must hold what the declaration says. Any script can `Bus.on` it.
+
+```wren
+import "system/scripting/bus" for Bus
+
+class Verbs {
+  static newMemo(args) {
+    Bus.emit("memopad.made", {"count": 1})
+    return 1
+  }
 }
 ```
 

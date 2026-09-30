@@ -30,6 +30,7 @@ import type {
 } from "../../../platform/drawing/thread.ts";
 import type { PictureCommand } from "../../../platform/drawing/surfaces.ts";
 import type { Canvas } from "./canvas.ts";
+
 import { Window } from "./window.ts";
 import { windowDrawing } from "../window-drawing.ts";
 
@@ -48,6 +49,15 @@ export interface CanvasUpdateEvent {
 }
 
 type Want = "none" | "paint" | "update";
+
+let fixedBackingOf: (canvas: Canvas) => { width: number; height: number } | null = () => null;
+
+/** Canvas tells this module the backing an app fixed (Canvas.backing). */
+export function provideFixedBacking(
+  read: (canvas: Canvas) => { width: number; height: number } | null,
+): void {
+  fixedBackingOf = read;
+}
 
 const dbg = (...values: unknown[]) => flagLog("yore.wrench.frameDebug", "wrench-frame", ...values);
 
@@ -73,6 +83,14 @@ export class CanvasPainting {
   /** A retained picture drawn whole in the thread instead of Paint events
    *  (a PictureBox's pen drawing), when set. */
   #picture: readonly PictureCommand[] | null = null;
+  /** The thread runs the Update and Paint handlers itself (a TypeScript
+   *  app's painter worker): frames are asked of it, not fired here. */
+  #remote = false;
+  /** The backing the app fixed before the surface was handed over
+   *  (`Canvas.backing`): the surface keeps that pixel size, and the painter
+   *  draws in those pixels at density 1, whatever the box's size. */
+  #fixed: { readonly width: number; readonly height: number } | null = null;
+  #owned: (() => void) | null = null;
 
   constructor(canvas: Canvas) {
     this.#canvas = canvas;
@@ -90,6 +108,17 @@ export class CanvasPainting {
 
   onUpdate(handler: (e: CanvasUpdateEvent) => void): void {
     this.#updates.push(handler);
+  }
+
+  /** Hand the surface, and the Update and Paint handlers with it, to a
+   *  thread that runs them (a painter worker). `release` ends that thread
+   *  when the canvas goes. */
+  remote(thread: DrawingThread, release: () => void): void {
+    if (this.#thread || this.#paints.length) throw new Error("Canvas: it already paints");
+    this.#thread = thread;
+    this.#remote = true;
+    this.#owned = release;
+    this.#claim();
   }
 
   animate(on: boolean): void {
@@ -126,6 +155,13 @@ export class CanvasPainting {
   /** The canvas's box changed (CSS pixels). */
   resized(width: number, height: number): void {
     if (!(width > 0 && height > 0)) return;
+    if (this.#surface === null) this.#fixed = fixedBackingOf(this.#canvas);
+    if (this.#fixed) {
+      // The pixels are the app's; the box only scales them.
+      this.#size ??= { ...this.#fixed, density: 1 };
+      this.#claim();
+      return;
+    }
     const density = this.#density();
     const next = { width, height, density };
     const same =
@@ -151,6 +187,8 @@ export class CanvasPainting {
     this.#tick = null;
     if (this.#surface !== null) this.#thread?.detach(this.#surface);
     this.#surface = null;
+    this.#owned?.();
+    this.#owned = null;
   }
 
   #density(): number {
@@ -164,7 +202,8 @@ export class CanvasPainting {
   /** Hand the surface over once there is a thread, a painter and a size.
    *  True when it did so now. */
   #claim(): boolean {
-    if (this.#surface !== null || (!this.#paints.length && !this.#picture)) return false;
+    if (this.#surface !== null || (!this.#paints.length && !this.#picture && !this.#remote))
+      return false;
     const size = this.#size;
     if (!size || this.#canvas.lifecycle !== "mounted") return false;
     // The thread the handler came with, else the window's program's.
@@ -243,7 +282,7 @@ export class CanvasPainting {
     }
     this.#committed = false;
     ++this.#frame;
-    if (want === "update" && this.#updates.length) {
+    if (want === "update" && (this.#updates.length || this.#remote)) {
       const now = this.#now();
       const elapsed = this.#lastUpdate === null ? 0 : (now - this.#lastUpdate) / 1000;
       this.#lastUpdate = now;
@@ -251,7 +290,8 @@ export class CanvasPainting {
       // changes land before the frame is drawn and one frame is in flight.
       this.#phase = "update";
       const e: CanvasUpdateEvent = { elapsed, now };
-      for (const fn of this.#updates) fn(e);
+      if (this.#remote) this.#thread!.frame!(this.#surface, { kind: "update", ...e });
+      else for (const fn of this.#updates) fn(e);
       dbg(`update frame=${this.#frame}`);
       return;
     }
@@ -261,9 +301,19 @@ export class CanvasPainting {
   #paint(): void {
     this.#phase = "paint";
     const size = this.#size!;
-    const painter = makePainter(this.#surface!, this.#frame, size.width, size.height, size.density);
-    const e: CanvasPaintEvent = { painter };
-    for (const fn of this.#paints) fn(e);
+    if (this.#remote) {
+      this.#thread!.frame!(this.#surface!, { kind: "paint", frame: this.#frame, size });
+    } else {
+      const painter = makePainter(
+        this.#surface!,
+        this.#frame,
+        size.width,
+        size.height,
+        size.density,
+      );
+      const e: CanvasPaintEvent = { painter };
+      for (const fn of this.#paints) fn(e);
+    }
     dbg(`paint frame=${this.#frame}`);
   }
 

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import {
   bootClassSource,
+  runnableFormCode,
   bootSource,
   closeFormSource,
   eventObjects,
@@ -43,13 +44,26 @@ function project(code: string): ProjectDoc {
 const BUTTON: ObjectRef = { __ref: ["Button", "h_1"] };
 
 describe("prelude source", () => {
-  test("controls are toolkit widgets: the prelude only records each one's form", () => {
+  test("controls are toolkit widgets: each form's base class has a getter per control", () => {
     const src = preludeSource(FORMS);
     // No Wrench class per control type: a control is its generated widget.
     for (const kind of CONTROL_TYPES)
       expect(src).not.toMatch(new RegExp(`^class ${kind.type} `, "m"));
-    expect(src).toContain('WrenchForms_.control_("c_btn", "f_1")');
-    expect(src).toContain('WrenchForms_.control_("c_txt", "f_1")');
+    // One getter per control (M2), on the form's base class, which every
+    // copy of the form (Note.new(path)) inherits: `button1.text`.
+    expect(src).toContain("class Form1__Form_ is Form {");
+    for (const [name, id] of [
+      ["button1", "c_btn"],
+      ["input1", "c_txt"],
+      ["label1", "c_lbl"],
+      ["listBox1", "c_lst"],
+    ])
+      expect(src).toContain(`  ${name} { WrenchForms_.own_(this, "${id}") }`);
+    // It wraps Wrench's lifecycle around the toolkit Form it adopts.
+    expect(src).toContain("  showDialog(arg) { WrenchForm_.showDialog_(this, arg) }");
+    expect(src).toContain("  close(result) { WrenchForm_.close_(this, result) }");
+    // raise_ is always there: the handlers by name, else nothing.
+    expect(src).toContain("  raise_(method, args) {");
     // Controls belong to their form (M2): no module-level name.
     expect(src).not.toMatch(/^var /m);
     // `this` is the form: there is no Me.
@@ -60,38 +74,23 @@ describe("prelude source", () => {
     expect(src).not.toMatch(/^class (KeyEvent|MouseEvent) /m);
     expect(src).not.toMatch(/^class (Event|DragEvent) /m);
     // Each form by name: `Forms.Form1`.
-    expect(src).toContain('class Forms {\n  static Form1 { WrenchForms_.byId_("f_1") }\n}');
+    expect(src).toContain('class Forms {\n  static Form1 { WrenchForms_.byId_("f_1") }\n');
   });
 
-  test("boot declares a run subclass per form; one event is one run_ call", () => {
+  test("boot declares a run subclass per form for its default copy; one event is one run_ call", () => {
     const boot = boot1().split("\n");
     expect(boot[0]).toBe("class Form1__Run_ is Form1 {");
     expect(boot[1]).toBe("  construct new() {}");
-    // It adopts the toolkit Form the host made (add_), and wraps Wrench's
-    // lifecycle around it.
-    expect(boot).toContain("  showDialog(arg) { WrenchForm_.showDialog_(this, arg) }");
-    expect(boot).toContain("  close(result) { WrenchForm_.close_(this, result) }");
-    // One getter per control (M2): the form's code says `button1.text`.
-    for (const [name, id] of [
-      ["button1", "c_btn"],
-      ["input1", "c_txt"],
-      ["label1", "c_lbl"],
-      ["listBox1", "c_lst"],
-    ])
-      expect(boot).toContain(`  ${name} { WrenchForms_.own_("${id}") }`);
-    // raise_ is always there: the handlers by name, else nothing.
-    expect(boot).toContain("  raise_(method, args) {");
     expect(boot.at(-2)).toBe('WrenchForms_.add_("f_1", Form1__Run_.new())');
     expect(boot.at(-1)).toBe("WrenchHost_.listen_()");
-    expect(
-      bootClassSource({
-        id: "f_1",
-        name: "Form1",
-        userConstructor: true,
-        handlers: [],
-        objects: [],
-      }),
-    ).toContain("construct new() { super() }");
+    expect(bootClassSource({ name: "Form1", userConstructor: true })).toContain(
+      "construct new() { super() }",
+    );
+    // The form's own text runs on its base class, every line where it was.
+    const code =
+      'import "gui/form" for Form\n\nclass Form1 is Form {\n  construct new(path) {}\n}\n';
+    expect(runnableFormCode(code, "Form1")).toBe(code.replace("is Form {", "is Form1__Form_ {"));
+    expect(runnableFormCode("class Form1 is Object {}", "Form1")).toBeNull();
     const click = { method: "button1_Click", arity: 0 };
     expect(eventSource("f_1", click, { type: "Click" })).toBe(
       'WrenchHost_.run_("f_1", "button1_Click", 0, {"type": "Click"})',

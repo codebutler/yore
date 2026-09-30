@@ -109,6 +109,69 @@ export interface AppSpec {
   readonly launch: "raise" | "new-window";
   /** Closing its last window leaves it running (its tray icon keeps it). */
   readonly closeToTray: boolean;
+  /** What other programs may ask it: `Apps.tell(app, verb, args)` runs its
+   *  `Verbs` class's static method of that name. */
+  readonly verbs: readonly AppVerb[];
+  /** Topics it sends with `Bus.emit`: declared, so they are its own and
+   *  other programs find them in the Dictionary. */
+  readonly events: readonly AppEvent[];
+}
+
+/** The value types a verb's arguments, answer and an event's payload use
+ *  (the scripting dictionary's words). */
+export const PARAM_TYPES = ["string", "int", "num", "bool", "list", "record", "any"] as const;
+export type ParamType = (typeof PARAM_TYPES)[number];
+
+/** One named value a verb takes or an event carries. */
+export interface AppParam {
+  readonly name: string;
+  readonly type: ParamType;
+}
+
+/** A verb the made app answers. */
+export interface AppVerb {
+  /** Its name: a `Verbs` static method (`newNote`). */
+  readonly name: string;
+  readonly description: string;
+  /** What `args` (a Map) holds. */
+  readonly args: readonly AppParam[];
+  /** What it answers ("void": nothing). */
+  readonly returns: ParamType | "void";
+}
+
+/** A topic the made app sends. */
+export interface AppEvent {
+  /** Its name; the topic is the app's script class, lowercase, dot the name
+   *  (`memopad.saved`). */
+  readonly name: string;
+  readonly description: string;
+  readonly payload: readonly AppParam[];
+}
+
+const NAME_RE = /^[a-z][A-Za-z0-9_]*$/;
+
+/** Parameters as Project Properties shows them: `text: string, n: int`. */
+export function formatParams(params: readonly AppParam[]): string {
+  return params.map((p) => `${p.name}: ${p.type}`).join(", ");
+}
+
+/** Parameters as typed (`text: string, n: int`; a bare name is `any`), or
+ *  why they cannot be read. */
+export function parseParams(text: string): AppParam[] | string {
+  const out: AppParam[] = [];
+  for (const part of text
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean)) {
+    const [name = "", type = "any", extra] = part.split(":").map((p) => p.trim());
+    if (extra !== undefined || !NAME_RE.test(name))
+      return `"${part}" is not name: type (a lowercase name, then one of ${PARAM_TYPES.join(", ")}).`;
+    if (!(PARAM_TYPES as readonly string[]).includes(type))
+      return `"${type}" is not a type: use ${PARAM_TYPES.join(", ")}.`;
+    if (out.some((p) => p.name === name)) return `"${name}" is named twice.`;
+    out.push({ name, type: type as ParamType });
+  }
+  return out;
 }
 
 export const DEFAULT_APP_SPEC: AppSpec = {
@@ -119,6 +182,8 @@ export const DEFAULT_APP_SPEC: AppSpec = {
   packages: [],
   launch: "raise",
   closeToTray: false,
+  verbs: [],
+  events: [],
 };
 
 /** A URL scheme a made app may claim: RFC 3986's shape, lowercase. */
@@ -139,6 +204,18 @@ export function appSpecProblem(spec: AppSpec): string | null {
     if (!c.defaultName.trim()) return `"${c.label}" needs a file name.`;
   }
   for (const p of spec.packages) if (!TYPE_RE.test(p)) return `"${p}" is not a package id.`;
+  for (const [what, list] of [
+    ["verb", spec.verbs],
+    ["event", spec.events],
+  ] as const) {
+    const seen = new Set<string>();
+    for (const item of list) {
+      if (!NAME_RE.test(item.name))
+        return `"${item.name}" is not ${what === "verb" ? "a verb" : "an event"} name (a lowercase name, like ${what === "verb" ? "newNote" : "saved"}).`;
+      if (seen.has(item.name)) return `Two ${what}s are named "${item.name}".`;
+      seen.add(item.name);
+    }
+  }
   return null;
 }
 
@@ -179,6 +256,20 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
   if (spec.packages.length) out.packages = [...spec.packages];
   if (spec.launch !== "raise") out.launch = spec.launch;
   if (spec.closeToTray) out.closeToTray = true;
+  const params = (list: readonly AppParam[]) => list.map((p) => ({ name: p.name, type: p.type }));
+  if (spec.verbs.length)
+    out.verbs = spec.verbs.map((v) => ({
+      name: v.name,
+      description: v.description,
+      args: params(v.args),
+      returns: v.returns,
+    }));
+  if (spec.events.length)
+    out.events = spec.events.map((e) => ({
+      name: e.name,
+      description: e.description,
+      payload: params(e.payload),
+    }));
   return Object.keys(out).length ? out : null;
 }
 
@@ -205,6 +296,46 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
       defaultName: str(c.defaultName, `${where}.defaultName`),
     };
   });
+  const paramList = (v: unknown, where: string): AppParam[] => {
+    if (v === undefined) return [];
+    if (!Array.isArray(v)) throw new FormParseError(`${where} must be a list.`);
+    return v.map((p: unknown, i) => {
+      if (!isRecord(p)) throw new FormParseError(`${where}[${i}] must be a mapping.`);
+      const type = p.type ?? "any";
+      if (!(PARAM_TYPES as readonly unknown[]).includes(type))
+        throw new FormParseError(`${where}[${i}].type must be one of ${PARAM_TYPES.join(", ")}.`);
+      return { name: str(p.name, `${where}[${i}].name`), type: type as ParamType };
+    });
+  };
+  const items = <T>(key: string, read: (r: Record<string, unknown>, where: string) => T): T[] => {
+    const v = raw[key];
+    if (v === undefined) return [];
+    if (!Array.isArray(v)) throw new FormParseError(`${at}.${key} must be a list.`);
+    return v.map((r: unknown, i) => {
+      const where = `${at}.${key}[${i}]`;
+      if (!isRecord(r)) throw new FormParseError(`${where} must be a mapping.`);
+      return read(r, where);
+    });
+  };
+  const verbs = items("verbs", (r, where): AppVerb => {
+    const returns = r.returns ?? "void";
+    if (returns !== "void" && !(PARAM_TYPES as readonly unknown[]).includes(returns))
+      throw new FormParseError(`${where}.returns must be void or a type.`);
+    return {
+      name: str(r.name, `${where}.name`),
+      description: r.description === undefined ? "" : str(r.description, `${where}.description`),
+      args: paramList(r.args, `${where}.args`),
+      returns: returns as AppVerb["returns"],
+    };
+  });
+  const events = items(
+    "events",
+    (r, where): AppEvent => ({
+      name: str(r.name, `${where}.name`),
+      description: r.description === undefined ? "" : str(r.description, `${where}.description`),
+      payload: paramList(r.payload, `${where}.payload`),
+    }),
+  );
   const launch = raw.launch ?? "raise";
   if (launch !== "raise" && launch !== "new-window")
     throw new FormParseError(`${at}.launch must be raise or new-window.`);
@@ -216,6 +347,8 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
     packages: strings("packages"),
     launch,
     closeToTray: raw.closeToTray === true,
+    verbs,
+    events,
   };
   const problem = appSpecProblem(spec);
   if (problem) throw new FormParseError(`${at}: ${problem}`);

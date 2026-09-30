@@ -90,7 +90,13 @@ HTMLElement — using it fails the gate). What you use instead:
   semantic scenes, pixels, or domain commands; they never receive a canvas,
   context, bitmap, pattern, or transferable. Add a reusable primitive when the
   closed vocabulary is missing one—do not mirror a native 2D context behind a
-  renamed interface.
+  renamed interface. A picture drawn every frame, or one with real work in it,
+  is drawn off the page's thread: `canvas.painterWorker(new URL("./x.ts",
+  import.meta.url))` runs the canvas's Update/Paint in the app's own worker,
+  where `workerCanvas().onPaint(({ painter }) => …)` draws with the
+  `sdk/gui/drawing.ts` Painter (theme `Color`s resolve there); send it state
+  with `post` and ask for a frame with `refresh()`. Clock's face is the
+  reference (`apps/clock/face-worker.ts`). The worker is app code: DOM-free.
 - **Native/vendor behavior** → a first-class capability widget with a narrow
   domain contract. Rich text, code editing, media, web views, cameras,
   spreadsheets, slides, engines/emulators, PDF, and similar integrations are

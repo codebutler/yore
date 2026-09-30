@@ -339,7 +339,7 @@ describe("a runtime-added member hides the class's own", () => {
                 kind: "getter",
                 isStatic: false,
                 display: "button1",
-                returns: { className: "Button" },
+                returns: { kind: "class", name: "Button" },
                 definition: { kind: "provider", ref: "control:f:c1" },
               },
             ]

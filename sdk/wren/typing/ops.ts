@@ -29,12 +29,14 @@ const ELEMENT_ARG: Readonly<Record<string, number>> = { List: 0, Sequence: 0, Ra
  *  class, a record a Map, a block a Fn. A union stays a union of these
  *  (its members are what every alternative has); `Any`, a type parameter
  *  and `Text` answer with nothing certain. */
-export function receiver(type: Type): Type | null {
+export function receiver(type: Type, env?: TypeEnv): Type | null {
   const t = nonNull(type);
   if (!t) return null;
   switch (t.kind) {
     case "class": {
-      if (t.args?.length || !(t.name in REFINED)) return t;
+      // A refinement names no class; where a class of that name exists
+      // (gui/drawing's Path) the name is that class.
+      if (t.static || t.args?.length || !(t.name in REFINED) || env?.classDecl(t.name)) return t;
       const as = REFINED[t.name];
       return as ? cls(as) : null;
     }
@@ -45,7 +47,7 @@ export function receiver(type: Type): Type | null {
     case "fn":
       return cls("Fn");
     case "union": {
-      const parts = t.of.map(receiver);
+      const parts = t.of.map((x) => receiver(x, env));
       if (parts.some((p) => !p)) return null;
       return union(...(parts as Type[]));
     }
@@ -56,8 +58,11 @@ export function receiver(type: Type): Type | null {
 
 /** The classes a member sent to `type` is looked up in: one, or each
  *  alternative's; null when any alternative has none. */
-export function receiverClasses(type: Type): { name: string; static: boolean }[] | null {
-  const r = receiver(type);
+export function receiverClasses(
+  type: Type,
+  env?: TypeEnv,
+): { name: string; static: boolean }[] | null {
+  const r = receiver(type, env);
   if (!r) return null;
   const all = r.kind === "union" ? r.of : [r];
   const out: { name: string; static: boolean }[] = [];
@@ -69,8 +74,8 @@ export function receiverClasses(type: Type): { name: string; static: boolean }[]
 }
 
 /** The one class a type answers with (Null dropped), or undefined. */
-export function className(type: Type): string | undefined {
-  const classes = receiverClasses(type);
+export function className(type: Type, env?: TypeEnv): string | undefined {
+  const classes = receiverClasses(type, env);
   return classes?.length === 1 ? classes[0]!.name : undefined;
 }
 
@@ -83,7 +88,7 @@ export function isStaticType(type: Type): boolean {
 /** What `x[i]` gives: a List's, Sequence's or Range's element, a Map's
  *  value — through the ancestors, so a `SortedList(of Edit)` gives Edit. */
 export function subscriptElement(type: Type, env: TypeEnv): Type | undefined {
-  const r = receiver(type);
+  const r = receiver(type, env);
   if (!r || r.kind !== "class" || r.static) return undefined;
   for (const [name, at] of Object.entries(ELEMENT_ARG)) {
     const found = asAncestor(r, name, env);
@@ -96,7 +101,7 @@ export function subscriptElement(type: Type, env: TypeEnv): Type | undefined {
 /** What iterating gives (`for (x in …)`, a Sequence block's parameter): a
  *  Map's entries are MapEntries; anything else's, its element. */
 export function iterated(type: Type, env: TypeEnv): Type | undefined {
-  const r = receiver(type);
+  const r = receiver(type, env);
   if (!r || r.kind !== "class" || r.static) return undefined;
   if (asAncestor(r, "Map", env)) return cls("MapEntry");
   return subscriptElement(r, env);
@@ -107,7 +112,7 @@ export function iterated(type: Type, env: TypeEnv): Type | undefined {
  *  bound, or `Any`). `PressSample(of Button)`'s `source` (declared `T`) is a
  *  Button. A parameter left unresolved stays a `param`. */
 export function asSeenFrom(declared: Type, receiverType: Type, owner: string, env: TypeEnv): Type {
-  const r = receiver(receiverType);
+  const r = receiver(receiverType, env);
   if (!r || r.kind !== "class" || r.static) return declared;
   const at = asAncestor(r, owner, env);
   if (!at) return declared;

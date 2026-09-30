@@ -27,7 +27,6 @@ export type Definition =
    *  designer). `ref` is the provider's own; the service never reads it. */
   | { readonly kind: "provider"; readonly ref: string };
 
-
 /** One parameter of a method, constructor or block-taking member. */
 export interface LangParam {
   readonly name: string;

@@ -18,6 +18,7 @@
 // with the time they took (`[wren-lang] diagnostics`).
 
 import { className, isStaticType, label } from "../typing/ops.ts";
+import type { TypeEnv } from "../typing/members.ts";
 import { findClass, typeEnd, type Token } from "../outline.ts";
 import { parseType } from "../typing/parse.ts";
 import { receiverClasses } from "../typing/ops.ts";
@@ -41,6 +42,8 @@ import type {
 
 /** What the rules need from the language service. */
 export interface DiagnosticsHost {
+  /** The classes' generics and names (a refinement is no class). */
+  readonly env: TypeEnv;
   readonly provider: LanguageProvider;
   /** Every module an import can name, with the classes it defines. */
   importableModules(): Readonly<Record<string, readonly string[]>>;
@@ -372,7 +375,7 @@ function memberRules(
     const overloads: { arity: number; params: readonly string[] }[] = [];
     const name = at.text;
     // Only a receiver of one class is checked: a union is never reported.
-    const who = className(via);
+    const who = className(via, host.env);
     if (!who) return;
     // A subclass may declare the name again with another shape.
     if (!isStaticType(via) && host.definedBelow(who).has(name)) return;
@@ -475,7 +478,7 @@ function memberRules(
     if (dotted) {
       const via = host.valueBefore(unit, k - 2);
       if (!via) continue;
-      const viaName = className(via);
+      const viaName = className(via, host.env);
       if (!viaName) continue;
       const all = host.membersOf(via);
       if (!all) continue;
@@ -506,7 +509,7 @@ function memberRules(
     // A bare name: Wren sends a lowercase name nothing declares to `this`.
     if (!/^[a-z]/.test(t.text)) continue;
     const self = host.receiverAt(unit, t.start);
-    const selfName = self ? className(self) : undefined;
+    const selfName = self ? className(self, host.env) : undefined;
     if (!self || !selfName) continue;
     if (o.key.startsWith("send:")) {
       if (declaredNear(t.text, t.start)) continue;
@@ -713,7 +716,9 @@ function hiddenMembers(host: DiagnosticsHost, scopes: UnitScopes, report: Report
         (t) => t.start >= m.start && t.start < (m.bodyStart ?? m.end) && t.text === name,
       );
       if (!tok) continue;
-      const what = hit.returns ? article(className(hit.returns) ?? label(hit.returns)) : "an object";
+      const what = hit.returns
+        ? article(className(hit.returns, host.env) ?? label(hit.returns))
+        : "an object";
       report(
         tok.start,
         tok.end,

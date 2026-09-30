@@ -204,7 +204,7 @@ System.print(c.call())
   });
 
   test("a core method; an argument that is itself a list", () => {
-    expect(shown(help("list.insert(0, [3, 4])", "[3, "))).toBe("List.insert(index, [item])");
+    expect(shown(help("list.insert(0, [3, 4])", "[3, "))).toBe("List.insert(index, [item]) → Num");
   });
 
   test("an empty argument after a comma; not a call; after the call", () => {

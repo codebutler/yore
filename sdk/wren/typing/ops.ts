@@ -21,8 +21,9 @@ const REFINED: Readonly<Record<string, string | null>> = {
   Text: null,
 };
 
-/** Which argument a subscript (and a `for`) gives, by class. */
-const ELEMENT_ARG: Readonly<Record<string, number>> = { List: 0, Sequence: 0, Range: 0, Map: 1 };
+/** Which argument a subscript gives, by class, nearest first: a Map is
+ *  also a Sequence (of its entries), and its subscript is its value. */
+const ELEMENT_ARG: Readonly<Record<string, number>> = { Map: 1, List: 0, Range: 0, Sequence: 0 };
 
 /** A type as the class whose members it answers with, or null when there is
  *  no one class: Null dropped, a refinement its class, a literal its
@@ -87,19 +88,51 @@ export function subscriptElement(type: Type, env: TypeEnv): Type | undefined {
   if (!r || r.kind !== "class" || r.static) return undefined;
   for (const [name, at] of Object.entries(ELEMENT_ARG)) {
     const found = asAncestor(r, name, env);
-    const arg = found?.kind === "class" ? found.args?.[at] : undefined;
-    if (arg && arg.kind !== "any") return arg;
+    if (found?.kind !== "class") continue;
+    // The nearest one decides: a Map of unknown values says nothing, even
+    // though it is also a Sequence of entries.
+    const arg = found.args?.[at];
+    return arg && arg.kind !== "any" ? known(arg) : undefined;
   }
   return undefined;
 }
 
-/** What iterating gives (`for (x in …)`, a Sequence block's parameter): a
- *  Map's entries are MapEntries; anything else's, its element. */
+/** What iterating gives (`for (x in …)`, a Sequence block's parameter):
+ *  the Sequence it is's element (core.wren: a Map is a `Sequence(of
+ *  MapEntry(of K, V))`, a String one of Strings); else a Map's entries are
+ *  MapEntries and anything else's, its element. */
 export function iterated(type: Type, env: TypeEnv): Type | undefined {
   const r = receiver(type);
   if (!r || r.kind !== "class" || r.static) return undefined;
+  const seq = asAncestor(r, "Sequence", env);
+  const element = seq?.kind === "class" ? seq.args?.[0] : undefined;
+  if (element && element.kind !== "any") return known(element);
   if (asAncestor(r, "Map", env)) return cls("MapEntry");
   return subscriptElement(r, env);
+}
+
+/** A class whose arguments say nothing (all `Any`, what omitted ones
+ *  are) as the bare class, all the way down: a bare Map's entries are
+ *  `MapEntry`, not `MapEntry(of Any, Any)`, and its keys a `Sequence`. */
+export function known(type: Type): Type {
+  switch (type.kind) {
+    case "class": {
+      if (!type.args?.length) return type;
+      const args = type.args.map(known);
+      if (args.every((a) => a.kind === "any")) return type.static ? type : cls(type.name);
+      return { ...type, args };
+    }
+    case "union":
+      return union(...type.of.map(known));
+    case "fn": {
+      const params = type.params.map(known);
+      return type.returns
+        ? { kind: "fn", params, returns: known(type.returns) }
+        : { kind: "fn", params };
+    }
+    default:
+      return type;
+  }
 }
 
 /** A member's declared type as a receiver sees it: the owner class's type
@@ -114,7 +147,7 @@ export function asSeenFrom(declared: Type, receiverType: Type, owner: string, en
   if (!r || r.kind !== "class" || r.static) return declared;
   const at = asAncestor(r, owner, env);
   if (!at) return declared;
-  return substitute(declared, classBindings(at, env));
+  return known(substitute(declared, classBindings(at, env)));
 }
 
 /** Whether a type names a type parameter anywhere in it. */

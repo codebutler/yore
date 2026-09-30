@@ -64,6 +64,9 @@ export interface LangMember {
   readonly fluent?: boolean;
   /** Its parameters, for a method, constructor or setter (this arity). */
   readonly params?: readonly LangParam[];
+  /** A generic method's own type parameters (`map(of U)(fn)`): bound at a
+   *  call from what it is given (sdk/wren/typing/infer.ts). */
+  readonly typeParams?: readonly { readonly name: string; readonly bound?: Type }[];
   /** Where it is written; a library member's is its declaration. */
   readonly definition?: Definition;
   /** Declared `foreign`: its body is the host's. */

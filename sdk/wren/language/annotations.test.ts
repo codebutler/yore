@@ -478,8 +478,16 @@ for (entry in m) {
 }
 m.each {|e| /*block*/ }
 `;
-    expect(typeAt(source, "/*loop*/", "entry")).toEqual({ kind: "class", name: "MapEntry" });
-    expect(typeAt(source, "/*block*/", "e")).toEqual({ kind: "class", name: "MapEntry" });
+    // core.wren: a Map is a Sequence of its entries, so an entry knows its
+    // value's class (the literal's keys are not read).
+    const entry = {
+      kind: "class",
+      name: "MapEntry",
+      args: [{ kind: "any" }, { kind: "class", name: "String" }],
+    };
+    expect(typeAt(source, "/*loop*/", "entry")).toEqual(entry);
+    expect(typeAt(source, "/*block*/", "e")).toEqual(entry);
+    expect(typeAt(source, "/*loop*/", "entry.value")).toEqual({ kind: "class", name: "String" });
     expect(typeAt(source, "/*loop*/", 'm["paul"]')).toEqual({ kind: "class", name: "String" });
   });
 
@@ -769,5 +777,86 @@ class Stack(of T) {
       .inlayHints("u", { parameters: false, types: true })
       .find((h) => h.kind === "type");
     expect(hint).toMatchObject({ label: ": Item", insert: " as Item or Null" });
+  });
+});
+
+// T6: the library's sources are typed — the core by core.wren, std/signal by
+// its own annotations — and a generic's arguments come from what a call is
+// given (design § 3.4).
+describe("library sources (T6)", () => {
+  const typeAt = (source: string, marker: string, expression: string) => {
+    const before = source.slice(0, source.indexOf(marker)).split("\n");
+    return createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    }).resolve("u", expression, { line: before.length, col: before.at(-1)!.length + 1 })?.type;
+  };
+  const T = (text: string) => parseType(text);
+
+  test("the core's results come from core.wren", () => {
+    const source = `var s = "a,b"
+var n = 3.7
+/*here*/
+`;
+    expect(typeAt(source, "/*here*/", "s.split")).toEqual(T("List(of String)"));
+    expect(typeAt(source, "/*here*/", "s.bytes")).toEqual(T("Sequence(of Num)"));
+    expect(typeAt(source, "/*here*/", "n.round")).toEqual(T("Num"));
+    expect(typeAt(source, "/*here*/", "Num.fromString")).toEqual(T("Num or Null"));
+  });
+
+  test("a constructor's class arguments come from what it is given", () => {
+    const source = `import "std/signal" for Signal
+var count = Signal.new(0)
+var entry = MapEntry.new("a", 1)
+var names = List.filled(3, "x")
+class Stack(of T) {
+  construct new() {}
+}
+var stack = Stack.new()
+/*here*/
+`;
+    expect(typeAt(source, "/*here*/", "count")).toEqual(T("Signal(of Num)"));
+    expect(typeAt(source, "/*here*/", "count.value")).toEqual(T("Num"));
+    expect(typeAt(source, "/*here*/", "entry")).toEqual(T("MapEntry(of String, Num)"));
+    expect(typeAt(source, "/*here*/", "names")).toEqual(T("List(of String)"));
+    // Given nothing, a generic stays bare (§ 3.4).
+    expect(typeAt(source, "/*here*/", "stack")).toEqual(T("Stack"));
+  });
+
+  test("a block's parameters from its declared Fn, its result from its body", () => {
+    const source = `import "std/signal" for Signal
+var names as Signal(of List(of String)) = Signal.new([])
+var count = Signal.computed { names.value.count }
+var lengths = names.value.map {|n| n.count }
+var total = [1, 2].reduce(0) {|sum, x| sum + x }
+names.value.each {|name| /*each*/ }
+[1, 2].reduce(0) {|sum, x| /*reduce*/ }
+Signal.root {|dispose| /*root*/ }
+/*here*/
+`;
+    expect(typeAt(source, "/*here*/", "count")).toEqual(T("Computed(of Num)"));
+    expect(typeAt(source, "/*here*/", "count.value")).toEqual(T("Num"));
+    expect(typeAt(source, "/*here*/", "lengths")).toEqual(T("Sequence(of Num)"));
+    expect(typeAt(source, "/*here*/", "total")).toEqual(T("Num"));
+    expect(typeAt(source, "/*each*/", "name")).toEqual(T("String"));
+    expect(typeAt(source, "/*reduce*/", "sum")).toEqual(T("Num"));
+    expect(typeAt(source, "/*reduce*/", "x")).toEqual(T("Num"));
+    expect(typeAt(source, "/*root*/", "dispose")).toEqual(T("Fn"));
+  });
+
+  test("only what is certain: a disagreement or an unknown binds nothing", () => {
+    const source = `import "std/signal" for Signal
+import "std/json" for JSON
+var told = Signal.new(JSON.parse("1"))
+var many = [1, 2].map {|x|
+  return x
+}
+/*here*/
+`;
+    // Any says nothing; a block on several lines gives what its return
+    // says, which is not read.
+    expect(typeAt(source, "/*here*/", "JSON.parse")).toEqual(T("Any"));
+    expect(typeAt(source, "/*here*/", "told")).toEqual(T("Signal"));
+    expect(typeAt(source, "/*here*/", "many")).toEqual(T("Sequence"));
   });
 });

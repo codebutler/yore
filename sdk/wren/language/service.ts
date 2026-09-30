@@ -53,9 +53,10 @@ import { semanticTokens } from "./semantic.ts";
 import { inlayHints } from "./hints.ts";
 import { codeActionsAt, fixableLines } from "./actions.ts";
 import { importedNames, importInsertion } from "./imports.ts";
-import { parseType } from "../typing/parse.ts";
+import { annotationType, classTypes, memberTypes, typeParamsIn } from "./declared.ts";
 import { classObject, cls as classType, nonNull, sameType } from "../typing/model.ts";
-import type { TypeEnv } from "../typing/members.ts";
+import { defaultArgument, type TypeEnv } from "../typing/members.ts";
+import { Bindings, close, unify } from "../typing/infer.ts";
 import {
   asSeenFrom,
   className as classNameOf,
@@ -282,23 +283,6 @@ function deprecation(attributes: readonly OutlineAttribute[]): string | undefine
   return a ? (a.value ?? "") : undefined;
 }
 
-/** An annotation's type, with the type parameters in scope. */
-function annotationType(
-  text: string,
-  typeParams: ReadonlySet<string> = new Set(),
-): Type | undefined {
-  return parseType(text, { typeParams }) ?? undefined;
-}
-
-/** The type parameters in scope in a member: its class's (for instance
- *  members) and its own. */
-function typeParamsIn(cls: OutlineClass | null | undefined, m: OutlineMember | null | undefined) {
-  const names = new Set<string>();
-  if (cls && !m?.isStatic) for (const p of cls.typeParams) names.add(p.name);
-  for (const p of m?.typeParams ?? []) names.add(p.name);
-  return names;
-}
-
 function outlineMember(
   unit: SourceUnit,
   scopes: UnitScopes,
@@ -331,12 +315,12 @@ function outlineMember(
   const deprecated = deprecation(m.attributes);
   // Its parameters and result, each typed when its annotation names a
   // class (its parse, type parameters in scope).
-  const typeParams = typeParamsIn(cls, m);
-  const params = m.parameters.map((p): LangParam => {
-    const type = p.type ? annotationType(p.type.text, typeParams) : undefined;
+  const declared = memberTypes(cls, m);
+  const params = m.parameters.map((p, i): LangParam => {
+    const type = declared.params[i];
     return type ? { name: p.name, type } : { name: p.name };
   });
-  const returns = m.returns ? annotationType(m.returns.text, typeParams) : undefined;
+  const { returns, typeParams } = declared;
   return {
     name: m.name,
     kind,
@@ -344,6 +328,7 @@ function outlineMember(
     display,
     ...(params.length ? { params } : {}),
     ...(returns ? { returns } : {}),
+    ...(typeParams ? { typeParams } : {}),
     ...(description ? { description } : {}),
     definition: { kind: "source", unit: unit.id, line: pos.line, col: pos.col },
     ...(m.foreign ? { foreign: true } : {}),
@@ -359,14 +344,7 @@ function fromSource(cls: LangClass): boolean {
 
 function userClass(unit: SourceUnit, scopes: UnitScopes, cls: OutlineClass): LangClass {
   // Its generics: `class SortedList(of T as Item) is List(of T)`.
-  const own = typeParamsIn(cls, null);
-  const typeParams = cls.typeParams.map((p) => {
-    const bound = p.bound ? annotationType(p.bound.text, own) : undefined;
-    return bound ? { name: p.name, bound } : { name: p.name };
-  });
-  const superclassType = cls.superclassType
-    ? annotationType(cls.superclassType.text, own)
-    : undefined;
+  const { typeParams, superclassType } = classTypes(cls);
   const pos = positionOf(scopes, cls.nameStart);
   const description = leadingComment(scopes, cls.startLine);
   const deprecated = deprecation(cls.attributes);
@@ -398,20 +376,6 @@ const typeName = label;
 function key(type: Type): string {
   return `${isStaticType(type) ? "class" : "instance"}:${label(type)}`;
 }
-
-/** A core Sequence method whose block is called with the receiver's
- *  elements, and at which block positions (`list.map {|x| … }`,
- *  `sort {|a, b| … }`, `reduce(start) {|sum, x| … }`). */
-const ELEMENT_BLOCKS: Readonly<Record<string, readonly number[]>> = {
-  each: [0],
-  map: [0],
-  where: [0],
-  all: [0],
-  any: [0],
-  count: [0],
-  sort: [0, 1],
-  reduce: [1],
-};
 
 /** Words that open a parenthesis without calling anything. */
 const NOT_CALLS = new Set(["if", "while", "for", "return", "is", "in", "var"]);
@@ -813,6 +777,13 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     return provider.units().find((u) => u.id === id) ?? null;
   }
 
+  /** A call as written: the token indices of its argument list's brackets
+   *  and of a trailing block's braces, read in `ctx`. */
+  interface CallSite {
+    readonly ctx: Context;
+    readonly paren?: readonly [number, number];
+    readonly block?: readonly [number, number];
+  }
   interface Context {
     readonly unit: SourceUnit;
     readonly scopes: UnitScopes;
@@ -869,9 +840,15 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     let base: Type | undefined;
     let k = from;
     const parts: string[] = [];
-    // Which parts were called (`b.text("x")`): a property's fluent setter
-    // gives back its receiver, not the property.
-    const calls: boolean[] = [];
+    // Which parts were called (`b.text("x")`), with what: a property's
+    // fluent setter gives back its receiver, and a generic's arguments come
+    // from what it is given (`Signal.new(0)`).
+    const calls: CallSite[] = [];
+    const called = (i: number, span: "paren" | "block", open: number) => {
+      const close = closerOf(t, open);
+      if (i < 0 || close < 0) return;
+      calls[i] = { ...(calls[i] ?? { ctx }), [span]: [open, close] };
+    };
     if (first.kind === "number" && (t[from + 1]?.text === ".." || t[from + 1]?.text === "...")) {
       // `0...n`: a Range of numbers (nothing chains off it unparenthesized).
       return { kind: "class", name: "Range", args: [classType("Num")] };
@@ -937,12 +914,12 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     }
     for (;;) {
       if (t[k]?.text === "(" && k < to) {
+        called(parts.length - 1, "paren", k);
         k = skip(k);
-        if (parts.length) calls[parts.length - 1] = true;
       }
       if (t[k]?.text === "{" && k < to) {
+        called(parts.length - 1, "block", k);
         k = skip(k);
-        if (parts.length) calls[parts.length - 1] = true;
       }
       if (t[k]?.text === "[" && k < to) {
         k = skip(k);
@@ -969,12 +946,12 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     type: Type,
     names: readonly string[],
     inferring: Set<string>,
-    calls: readonly boolean[] = [],
+    calls: readonly (CallSite | undefined)[] = [],
   ): Type | undefined {
     let r: Type | undefined = type;
     for (const [i, name] of names.entries()) {
       if (!r) return undefined;
-      r = step(r, name, inferring, calls[i] === true)?.type;
+      r = step(r, name, inferring, calls[i])?.type;
     }
     return r;
   }
@@ -984,8 +961,9 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     via: Type,
     name: string,
     inferring: Set<string>,
-    called = false,
+    site?: CallSite,
   ): Resolution | null {
+    const called = site !== undefined;
     if (name === "[]") {
       const found = memberOf(via, "[]");
       // A List's element, a Map's value (through the ancestors), else what
@@ -1006,7 +984,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     }
     const found = memberOf(via, name);
     if (!found) return null;
-    const r = asMember(found, via);
+    const r = asMember(found, via, site);
     const m = found.member;
     // A fluent member gives back what it was called on (a Button's
     // `text("OK")` is the Button, not the Widget that declares it); a
@@ -1147,17 +1125,29 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       members.find((m) => arityOf(m.member) === args + 1) ??
       members.find((m) => m.member.params?.some((p) => p.blockParams));
     const block = takes?.member.params?.[args] ?? takes?.member.params?.at(-1);
-    const passed = block?.blockParams?.[l.block.index];
-    if (passed && takes) return asSeenFrom(passed, via, takes.owner.name, env);
-    const element = ELEMENT_BLOCKS[name.text];
-    const viaClass = classNameOf(via);
-    if (
-      element?.includes(l.block.index) &&
-      viaClass &&
-      lineage(viaClass).some((c) => c.name === "Sequence")
-    )
-      return iteratedIn(via, env);
-    return undefined;
+    if (!takes || !block) return undefined;
+    const passed = block.blockParams?.[l.block.index];
+    if (passed) return asSeenFrom(passed, via, takes.owner.name, env);
+    // A declared block (`f as Fn(T)`, core.wren's `each`): what it is called
+    // with, seen from the receiver, with the method's own type parameters
+    // from the call's other arguments (`reduce(0) {|sum, x| … }`).
+    const fn = block.type && nonNull(asSeenFrom(block.type, via, takes.owner.name, env));
+    const given = fn?.kind === "fn" ? fn.params[l.block.index] : undefined;
+    if (!given) return undefined;
+    const paren: [number, number] | undefined =
+      t[l.block.open - 1]?.text === ")"
+        ? [openerOf(t, l.block.open - 1), l.block.open - 1]
+        : undefined;
+    const bindings = takes.member.typeParams
+      ? callBindings(
+          takes,
+          via,
+          { ctx: contextAt(ctx.unit, name.start, ctx.inferring), ...(paren ? { paren } : {}) },
+          false,
+        ).map
+      : undefined;
+    const type = close(given, takes.member.typeParams ?? [], bindings);
+    return type.kind === "any" ? undefined : type;
   }
   /** Every arity of a member, nearest class first. */
   function overloadsOf(type: Type, name: string): { owner: LangClass; member: LangMember }[] {
@@ -1197,19 +1187,29 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const receiver = provider.receiver?.(ctx.unit.id);
     return receiver ? classType(receiver) : null;
   }
-  function asMember(found: { owner: LangClass; member: LangMember }, via: Type): Resolution {
+  function asMember(
+    found: { owner: LangClass; member: LangMember },
+    via: Type,
+    site?: CallSite,
+  ): Resolution {
     const { owner, member } = found;
     // A constructor makes an instance of the class it is called on; any other
     // member's declared type is seen from the receiver (its arguments fill
-    // the owner's type parameters: a PressSample(of Button)'s source).
+    // the owner's type parameters: a PressSample(of Button)'s source), and
+    // a generic method's own parameters from what the call gives it.
     const declared = member.kind === "constructor" ? undefined : inferMember(owner, member);
     const viaClass = classNameOf(via);
     const type =
       member.kind === "constructor"
         ? viaClass
-          ? classType(viaClass)
+          ? constructed(found, viaClass, site)
           : undefined
-        : declared && asSeenFrom(declared, via, owner.name, env);
+        : declared &&
+          close(
+            asSeenFrom(declared, via, owner.name, env),
+            member.typeParams ?? [],
+            site && member.typeParams ? callBindings(found, via, site).map : undefined,
+          );
     return {
       kind: "member",
       name: member.name,
@@ -1222,6 +1222,100 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         member: member.name,
       },
     };
+  }
+  /** What a constructor call makes: its declared result, else an instance
+   *  of the class — with the class's type arguments from what was passed
+   *  (`Signal.new(0)` is a `Signal(of Num)`), or bare when nothing was. */
+  function constructed(
+    found: { owner: LangClass; member: LangMember },
+    className: string,
+    site: CallSite | undefined,
+  ): Type {
+    const { member } = found;
+    const classParams = classNamed(className)?.typeParams ?? [];
+    const bindings = site ? callBindings(found, classObject(className), site).map : new Map();
+    const declared = member.returns;
+    if (declared?.kind === "class" && declared.args?.length)
+      return close(declared, [...classParams, ...(member.typeParams ?? [])], bindings);
+    if (!classParams.some((p) => bindings.has(p.name))) return classType(className);
+    return classType(
+      className,
+      classParams.map((p) => bindings.get(p.name) ?? defaultArgument(p)),
+    );
+  }
+  /** Each argument's token span (without the commas) in a call's
+   *  parentheses. */
+  function argumentSpans(
+    t: readonly Token[],
+    paren: readonly [number, number],
+  ): [number, number][] {
+    const out: [number, number][] = [];
+    const [open, shut] = paren;
+    if (shut <= open + 1) return out;
+    let from = open + 1;
+    for (let k = from, depth = 0; k <= shut; k++) {
+      const x = t[k]!.text;
+      if (k === shut || (x === "," && depth === 0)) {
+        out.push([from, k]);
+        from = k + 1;
+      } else if (x === "(" || x === "[" || x === "{") depth++;
+      else if (x === ")" || x === "]" || x === "}") depth--;
+    }
+    return out;
+  }
+  /** What a one-line block gives: its body's type when the body is one
+   *  expression on the block's line (Wren returns it); a block on several
+   *  lines gives what its `return` says, which is not read. */
+  function blockResult(ctx: Context, block: readonly [number, number]): Type | undefined {
+    const t = ctx.scopes.tokens;
+    const [open, shut] = block;
+    if (t[shut]!.line !== t[open]!.line) return undefined;
+    let from = open + 1;
+    if (t[from]?.text === "|") {
+      from++;
+      while (from < shut && t[from]!.text !== "|") from++;
+      from++;
+    }
+    if (from >= shut) return undefined;
+    return inferTokens(contextAt(ctx.unit, t[from]!.start, ctx.inferring), from, shut);
+  }
+  /** A call's type arguments (a generic method's own, and for a
+   *  constructor its class's), from the types of what it is given: each
+   *  argument, then a trailing block's result (§ 3.4). `withBlock: false`
+   *  leaves the block out, for typing the block's own parameters. */
+  function callBindings(
+    found: { owner: LangClass; member: LangMember },
+    via: Type,
+    site: CallSite,
+    withBlock = true,
+  ): Bindings {
+    const m = found.member;
+    const params = [
+      ...(m.typeParams ?? []),
+      ...(m.kind === "constructor" ? (found.owner.typeParams ?? []) : []),
+    ];
+    const into = new Bindings(new Set(params.map((p) => p.name)));
+    if (!params.length) return into;
+    const t = site.ctx.scopes.tokens;
+    const declared = (i: number) => {
+      const p = m.params?.[i]?.type;
+      return p && asSeenFrom(p, via, found.owner.name, env);
+    };
+    const args = site.paren ? argumentSpans(t, site.paren) : [];
+    args.forEach(([from, to], i) => {
+      const p = declared(i);
+      const actual = p && inferTokens(site.ctx, from, to);
+      if (p && actual) unify(p, actual, into, env);
+    });
+    if (withBlock && site.block) {
+      const p = declared(args.length);
+      const fn = p && nonNull(p);
+      if (fn?.kind === "fn" && fn.returns) {
+        const result = blockResult(site.ctx, site.block);
+        if (result) unify(fn.returns, result, into, env);
+      }
+    }
+    return into;
   }
   function asClass(cls: LangClass): Resolution {
     return {
@@ -1396,14 +1490,14 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function resolveChain(
     ctx: Context,
     parts: readonly string[],
-    calls: readonly boolean[] = [],
+    calls: readonly (CallSite | undefined)[] = [],
   ): Resolution | null {
     const [head, ...rest] = parts;
     if (!head) return null;
     let r = resolveHead(ctx, head);
     for (const [i, name] of rest.entries()) {
       if (!r?.type) return null;
-      r = step(r.type, name, ctx.inferring, calls[i + 1] === true);
+      r = step(r.type, name, ctx.inferring, calls[i + 1]);
     }
     return r;
   }

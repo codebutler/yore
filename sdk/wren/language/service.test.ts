@@ -93,7 +93,9 @@ describe("a plain script (Scribe's shape: files only)", () => {
       col: 3,
     });
     expect(s.hover("main", "g.greet", { line: 10, col: 3 })?.detail).toContain("Says hello.");
-    expect(s.hover("main", "words", { line: 12, col: 16 })?.text).toBe("(variable) words: List");
+    expect(s.hover("main", "words", { line: 12, col: 16 })?.text).toBe(
+      "(variable) words: List<String>",
+    );
     // A class in another file of the program.
     expect(s.definition("main", "Other.ping", { line: 10, col: 1 })).toMatchObject({
       unit: "other",

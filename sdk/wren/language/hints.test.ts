@@ -121,8 +121,9 @@ for (i in 0...3) System.print(i)
 `;
     expect(drawn(source, { parameters: false, types: true })).toEqual([
       "var when‹: Date› = Date.now()",
-      // The core's split says List, not of what: the hint says no more.
-      'var parts‹: List› = text.split(" ")',
+      // core.wren says what split gives: a List of Strings.
+      'var parts‹: List<String>› = text.split(" ")',
+      "for (p‹: String› in parts) System.print(p)",
     ]);
   });
 

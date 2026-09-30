@@ -1,0 +1,478 @@
+scripts/e2e/vnet-shell-probe.mjs
+  s_1a5e6f788db575::t_a6933de1e6b5cb 34-38,79-83,113-117
+apps/burst/share.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 10
+apps/mail/index.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 22-23,26,28-36,46,71,75,122,133,137-138,141-164,198-200,365-367,496,511,517,552-558,603-605
+apps/mail/view.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 38,41-42,48,59,125-128,139,152,170
+sdk/net/yorelink.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-9,11-55,57-127,130-140,142-144,146-148,150-153,155-158,160-163,165-169,171-175,177-181,183-186,188-191,193-196,198-207,209-224,226-228,230-233,235-276,280-426,429-430,433-446,449-472,474-618
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_1a5e6f788db575::t_a6933de1e6b5cb 644-660,876-912,954-957,1008-1123,1272
+sdk/platform/drawing/kit-module.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-32
+apps/chirp/view.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 62-69,197-207,1386
+sdk/wren/gen/emit-ts.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 419-425,449,454
+sdk/wren/generated/net/yorelink/host.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-168
+apps/text/view.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 59
+apps/wrench/library-watch.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-77
+sdk/lib/gecko/transport.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 15,35
+sdk/wren/generated/net/rooms/host.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 114
+apps/buzz/dialogs.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 21
+apps/wrench/project-store.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 601-602
+scripts/e2e/keyed-lan-cross-pc.mjs
+  s_1a5e6f788db575::t_a6933de1e6b5cb 61-65
+sdk/system/nostr/internal/dm.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-115
+sdk/system/nostr/internal/nip05.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 9-26,34,50-53
+sdk/wren/generated/net/socket/UdpListener.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-29
+sdk/wren/generated/net/yorelink/SharedList.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-37
+sdk/wren/generated/system/mail/MailEnvelope.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-38
+sdk/wren/generated/system/nostr/NostrAccount.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-18
+sdk/wren/generated/system/mail/SentMail.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-14
+sdk/net/ssh.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 3,10,105,107-108,116-117
+scripts/poc/canvaskit-memory.poc.mjs
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-174
+apps/buzz/chat-room-view.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 69-70,110,117-118,330,395,399,406
+sdk/wren/language/arguments.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-157
+sdk/wren/language/service.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 162-233
+sdk/net/socket.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-86
+sdk/wren/generated/net/yorelink/SharedChange.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-16
+sdk/wren/runtime/test-session.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-148
+apps/wrench/view.ts
+  s_1a5e6f788db575::t_356d523bb5063a 138
+  s_1a5e6f788db575::t_a6933de1e6b5cb 82,136-137,139-141,195-200,698-703,1393-1402,1508,1530-1535,1541,1900-1922,1925,1967-1977,1991-2002,2009,2015-2017,2058-2059
+sdk/lib/gecko/transport.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 3
+sdk/net/yorelink.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-123
+apps/wine/wine-worker-shell.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 224,1349,1357-1360,1362
+sdk/platform/drawing/painter-worker-host.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 19,23-27,85
+sdk/wren/generated/net/socket/SocketAccept.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-20
+sdk/wren/runtime/libraries.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 142-143,158-162
+sdk/wren/runtime/runtime.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 248-249,251-252,256-266,2229-2230,2235,2237-2246
+sdk/wren/runtime/test-run.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 27-30,32,110-115,127-129,705-710,741-750
+sdk/platform/renderer/code-editor-contract.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 86-111,284-286
+sdk/wren/typing/members.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-129
+sdk/wren/typing/model.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-160
+sdk/wren/generated/net/socket/Connection.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-30
+sdk/wren/typing/parse.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-149
+apps/buzz/warnings.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 5,8
+apps/wrench/samples/note-to-self.wrench
+  s_1a5e6f788db575::t_a6933de1e6b5cb 2-70,72-78,80-89,91-111
+  s_1a5e6f788db575::t_babb87254fe3ba 1,79,90
+  s_1a5e6f788db575::t_9b52e8d4c97ead 71
+sdk/wren/generated/net/chat/ChatRoomMembersChangeEvent.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-14
+apps/chirp/chirp-window.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 36-38,40-45,378-379,419,449,492,501,513
+sdk/system/mail/internal/mail-model.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 11,13,18-19,37,57-60,67-70
+scripts/e2e/wine-telnet-shell.mjs
+  s_1a5e6f788db575::t_a6933de1e6b5cb 57-61
+sdk/wren/generated/system/nostr/NostrUri.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-17
+sdk/system/chat-proxy/internal/chat-bridge.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 13,33
+sdk/net/chat/internal/rooms.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-856
+sdk/system/yorenet.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 51-52
+sdk/wren/language/editor.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 260,317-343
+sdk/wren/runtime/test-nostr.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-116
+apps/wrench/verbs.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-112
+sdk/wren/bindings/types.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 43-44
+apps/chirp/service/net.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1,9-14,17,48-52,115,160,169-171,176-177,179-186,225-228,241,257,275,288,314,329,337,350,366,371,375,380-381,452
+sdk/wren/generated/system/nostr/host.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-119
+scripts/e2e/putty-shell-server.mjs
+  s_1a5e6f788db575::t_a6933de1e6b5cb 45-49
+sdk/system/presence/internal/roster.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 5-6
+sdk/wren/language/service.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 58-66,146-148,317-322,534,563,579-608,619,628,635,645,1072,1279,1299,1374,1393,1566-1567,1576-1589,1592,1604-1607,1612-1621,1642-1665,1668-1689,1691,1695,1697,1701-1753,1770,1888,2102,2158-2167
+  s_1a5e6f788db575::t_d9063e8030fa8d 2168
+apps/buzz/scripts/runtime.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 14,105-115,165,180,190,215-216,220,346-347
+sdk/gui/toolkit.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 415-416
+scripts/buzz-irc-e2e.mjs
+  s_1a5e6f788db575::t_a6933de1e6b5cb 118-119,157-158,209
+apps/wrench/language-provider.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 571-626
+sdk/net/chat/message.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 41,43,45
+sdk/wren/corpus.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 107-113
+sdk/wren/generated/net/chat/ChatKick.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-24
+sdk/wren/generated/net/socket/Listener.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-19
+apps/chirp/service/protocol.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 11
+sdk/net/yorelink/internal/yorelink-doc.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 31
+sdk/wren/generated/net/chat/ChatMember.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-22
+apps/wrench/sample-catalog.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 159-170,177-188,208-213
+apps/wrench/samples/two-player-tic-tac-toe.wrench
+  s_1a5e6f788db575::t_babb87254fe3ba 1,274,281,288,301,305-313
+  s_1a5e6f788db575::t_a6933de1e6b5cb 2-263,265-273,275-280,282-287,289-300,302-304,314-378
+  s_1a5e6f788db575::t_9b52e8d4c97ead 264
+sdk/platform/drawing/thread.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 56-58
+sdk/platform/renderer/types.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 176-177
+sdk/wren/generated/net/socket/SocketClose.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-17
+sdk/wren/generated/system/nostr/Nip05Address.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-14
+sdk/net/chat/internal/storage.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-220
+sdk/wren/generated/system/nostr/Nostr.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-229
+sdk/wren/generated/system/yorenet/host.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 64-65
+sdk/system/mail/internal/mail-model.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 7-10,26-56,58-79,82,85-93,99-100,107-118,131-139,145,151,161,176-185
+sdk/wren/generated/net/socket/index.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-38
+sdk/wren/generated/net/socket/Socket.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-41
+sdk/wren/generated/system/yorenet/JoinedRoom.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-18
+sdk/wren/runtime/test-sockets.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-131
+scripts/check-layer-direction.ledger.json
+  s_1a5e6f788db575::t_a6933de1e6b5cb 2,4,12
+sdk/platform/drawing/surface-host.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 43
+apps/wrench/samples/buzz-lounge.wrench
+  s_1a5e6f788db575::t_a6933de1e6b5cb 2-69,71-76,78-89,91-116
+  s_1a5e6f788db575::t_9b52e8d4c97ead 70
+  s_1a5e6f788db575::t_babb87254fe3ba 1,77,90
+sdk/system/mail/internal/store.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1,64,72-74,76,107,120,176
+docs/wren/SIGNATURES.md
+  s_1a5e6f788db575::t_a6933de1e6b5cb 2586-2695,2803-2977,3477-3656,4009-4010,4031,4051
+.claude/rules/yorelink.md
+  s_1a5e6f788db575::t_a6933de1e6b5cb 4,15,17-18
+sdk/net/yorelink/internal/session-link.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-45
+sdk/system/mail/internal/protocol.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1,7,17,24,34,38-39,43
+docs/cross-app-scripting.md
+  s_1a5e6f788db575::t_a6933de1e6b5cb 266-267,834,836,915-918,921,923-924,944-951,955
+sdk/system/mail.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-28,33-36,39-40,46-63,74-369
+apps/doom/buzz-bridge.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 22
+sdk/system/vnet/internal/enable-reentry.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 16,21,27
+sdk/wren/generated/net/chat/ChatLine.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-37
+sdk/system/nostr/internal/ensure.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 238-246,251-261,277-286
+sdk/wren/generated/net/chat/index.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-41
+apps/wrench/debug-model.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 78-100
+sdk/wren/generated/net/socket/SocketData.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-17
+sdk/wren/generated/net/yorelink/index.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-44
+sdk/wren/generated/net/yorelink/SessionMember.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-19
+docs/superpowers/plans/2026-09-30-wrench-f12.md
+  s_1a5e6f788db575::t_a6933de1e6b5cb 59-74
+sdk/net/yorelink/share.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 38
+blog/2026-09-30-the-import-line-is-the-reference.md
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-203
+sdk/net/rooms.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 35,55-58,458-462,467
+sdk/wren/generated/net/yorelink/SessionMembersChangeEvent.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-14
+sdk/wren/generated/system/nostr/NostrUpload.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-34
+sdk/wren/generated/net/yorelink/Session.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-89
+apps/wrench/verbs.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-81
+sdk/net/chat/internal/room-name.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-11
+sdk/wren/runtime/libraries.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 123-124,149,177,221,255,257,262-263
+sdk/wren/generated/system/yorenet/NetworkMessage.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 32-33
+sdk/wren/language/imports.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 17,84-88
+  s_1a5e6f788db575::t_22698f997980c0 89-90
+sdk/wren/typing/print.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-38
+apps/calendar/calendar-editor-window.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 470-471
+sdk/wren/runtime/test-mail.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-148
+sdk/wren/worker-client.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 40-46,365
+sdk/wren/generated/system/yorenet/YoreNet.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 7,113,119
+sdk/wren/generated/system/nostr/NostrSubscription.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-14
+sdk/system/scripting/internal/permissions.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 21,181-227
+  s_1a5e6f788db575::t_60bcf1c6b382df 228
+apps/chirp/store.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 370
+blog/2026-09-30-completion-inside-a-string.md
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-180
+sdk/wren/generated/system/mail/index.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-27
+apps/text/index.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 544
+scripts/vite-directory-urls.test.js
+  s_1a5e6f788db575::t_a6933de1e6b5cb 2,30-47
+  s_1a5e6f788db575::t_042521924bdd00 48
+sdk/wren/generated/net/chat/message/index.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-13
+vite.config.mts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 4,231-232,239-240
+apps/buzz/index.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 54-55,93,507
+sdk/net/socket.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 5-382
+apps/chirp/index.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1,16,58-62
+sdk/system/yorenet/internal/fabric.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 32,436,446-447,534,538-545,561-563,573
+sdk/wren/generated/system/mail/MailItem.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-18
+apps/wrench/index.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 22-23,25-26,606-623,703-713,1788-1833
+apps/wrench/manifest.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 40-87
+sdk/wren/generated/net/chat/ChatRoom.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-110
+sdk/net/chat.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-34,36-149,153-171,174-178,181-182,184-187,190-193,195-197,199-202,204-207,210-215,218-220,222-243,246-253,255-258,260-268,270-279,281,283-286,288,290-295,298-330,332-364,367-369,372-382,385-393
+sdk/platform/drawing/canvaskit-surface.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 56-58,67-75,91-104,106-108
+.claude/rules/wren.md
+  s_1a5e6f788db575::t_a6933de1e6b5cb 92-101,552-553
+sdk/system/vnet/internal/host-connect.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 11,21,27
+sdk/wren/generated/system/mail/host.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-99
+sdk/wren/generated/system/yorenet/index.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 8,16,22,30
+sdk/wren/runtime/test-chat.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-158
+sdk/net/chat/store.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-22
+apps/chirp/service/nip.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 4,21,28,36,43,77,92,108,118,144
+sdk/wren/generated/net/chat/CuratedRoom.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-19
+sdk/wren/typing/assign.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-118
+sdk/wren/generated/net/yorelink/SharedText.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-39
+sdk/wren/typing/typing.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-373
+sdk/net/chat/lobby.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-323
+apps/help/sdk-index.json
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1
+CLAUDE.md
+  s_1a5e6f788db575::t_a6933de1e6b5cb 90,94,114
+scripts/e2e/wine-wan.mjs
+  s_1a5e6f788db575::t_a6933de1e6b5cb 139-143
+sdk/net/chat/internal/curated-rooms.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-29
+sdk/system/nostr/internal/blossom.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 15,29
+sdk/system/nostr.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-7,9-25,27-29,31-32,34-35,37,39-40,42-43,45,47-55,59,63-538
+apps/chirp/service/nip.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 11,17
+sdk/wren/generated/net/yorelink/SharedMap.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-33
+sdk/wren/generated/net/yorelink/SharedMapChange.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-24
+sdk/wren/generated/net/yorelink/YoreLink.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-28
+sdk/wren/generated/system/mail/Mail.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-203
+apps/wrench/view.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 78-79
+apps/calendar/invites.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 6,13,91,130,177-180,203
+sdk/lib/gecko/controller.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 7
+sdk/wren/generated/host.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 17,20-21,29-30,53,56-57,65-66
+apps/wrench/language-provider.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 7-9,28-84,263-266,276
+  s_1a5e6f788db575::t_356d523bb5063a 351-357
+sdk/wren/generated/net/chat/Chat.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-38
+sdk/wren/generated/index.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 17-18,21-22,32-33,58-59,62-63,73-74
+sdk/net/chat/internal/room-transport.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-156
+apps/wrench/store.ts
+  s_1a5e6f788db575::t_d07f38e291dc2a 118
+  s_1a5e6f788db575::t_a6933de1e6b5cb 50-55,409-417,1517-1567
+apps/wrench/samples/hashtag-wall.wrench
+  s_1a5e6f788db575::t_babb87254fe3ba 1,68,77
+  s_1a5e6f788db575::t_a6933de1e6b5cb 2-59,61-67,69-76,78-85
+  s_1a5e6f788db575::t_9b52e8d4c97ead 60
+sdk/platform/code-editor-vendor.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 114,1154,1190,1387,1653-1664,1667-1688,1718-1723,1726,1739-1740,2012-2026
+  s_1a5e6f788db575::t_cb2a789b65d12d 2027
+sdk/platform/code-editor.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 91-93,279
+apps/buzz/store.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 21-26,40-42,114-115,212,214-215,615,639-662,664-675,677-680,696,698,703-705,711,717,724,730
+sdk/system/chat-proxy.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 11
+sdk/wren/generated/net/chat/ChatTopic.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-22
+blog/2026-09-29-drawing-in-the-programs-thread.md
+  s_1a5e6f788db575::t_a6933de1e6b5cb 212-241
+apps/wrench/samples.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 20-22,25-26,30-33,73,79,82,88,94,274-419,1071-1130
+apps/wrench/library-watch.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-106
+sdk/net/yorelink/doc.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-470
+apps/help/wren-examples.test.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 59-63,712-715,760-765
+apps/wrench/debug-model.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 82-84,93-94,98
+scripts/vite-directory-urls.mjs
+  s_1a5e6f788db575::t_a6933de1e6b5cb 12-19,37-49
+  s_1a5e6f788db575::t_9d4c69515ab833 50-52
+apps/wrench/samples/signature.wrench
+  s_1a5e6f788db575::t_a6933de1e6b5cb 2-106,108-111,113-136
+  s_1a5e6f788db575::t_babb87254fe3ba 1,107,112
+scripts/buzz-smoke/composer-smoke.mjs
+  s_1a5e6f788db575::t_a6933de1e6b5cb 71,73-75,79-80
+sdk/gui/internal/widgets/code-editor.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 21,44,161-167
+  s_1a5e6f788db575::t_d9ce19c87b50c6 168-169
+apps/settings-yorenet/store.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 8,16-17
+sdk/wren/generated/net/socket/host.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-98
+apps/wrench/help.md
+  s_1a5e6f788db575::t_a6933de1e6b5cb 916-928,935-971,1530-1532
+sdk/wren/generated/system/mail/MailChange.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-23
+sdk/system/nostr/internal/relays.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 22,38,44-52
+sdk/wren/generated/system/mail/MailPeer.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-18
+sdk/wren/generated/system/mail/MailWatch.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-14
+sdk/wren/generated/system/nostr/NostrNote.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-30
+sdk/wren/generated/net/chat/host.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-125
+sdk/wren/generated/net/chat/message/MessageStyle.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-28
+sdk/wren/generated/system/nostr/DirectMessage.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-20
+apps/text/share.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 20
+sdk/wren/generated/system/nostr/index.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-38
+sdk/wren/language/symbols.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 649,846
+sdk/wren/language/types.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 9-10,44-46,87-90,131-144,410-412
+sdk/wren/typing/binding.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-77
+sdk/wren/generated/net/socket/Datagram.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-24
+sdk/wren/language/library.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 9,278
+sdk/wren/generated/net/yorelink/SessionStatus.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-24
+sdk/wren/generated/net/chat/ChatRoomHistoryEvent.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-14
+sdk/wren/language/arguments.ts
+  s_1a5e6f788db575::t_a6933de1e6b5cb 1-176
+docs/wren-workers.md
+  s_1a5e6f788db575::t_a6933de1e6b5cb 142-165
+vendor/canvaskit/SOURCE.md
+  s_1a5e6f788db575::t_e5cb97f056afc8 3-11,14,18-19
+vendor/canvaskit/build-source.sh
+  s_1a5e6f788db575::t_49af4f3d663fcc 20,22,24
+vendor/canvaskit/canvaskit.cjs
+  s_1a5e6f788db575::t_0a14d3b749961a 24-26,33,51,78-82,84-85,91,93,160,184,196-197,199,237-244,247-248
+vendor/canvaskit/manifest.json
+  s_1a5e6f788db575::t_b91a77d91a9260 7-10,23-24
+vendor/canvaskit/patches/memory.patch
+  s_1a5e6f788db575::t_38143bce64c6b6 1-21
+vendor/canvaskit/write-source-manifest.mjs
+  s_1a5e6f788db575::t_e2bd024695decc 18-19,32-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "9ad997b221dc659a44c761d1ef3151702acde6c2",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

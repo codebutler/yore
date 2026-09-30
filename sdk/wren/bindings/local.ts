@@ -25,9 +25,8 @@ import {
   type PropDesc,
   type ServiceBinding,
 } from "./define.ts";
-import { localSlot } from "./emit-wren.ts";
 import type { LocalValue } from "../types.ts";
-import type { Params, WrenType } from "./types.ts";
+import { localSlot, type Params, type WrenType } from "./types.ts";
 
 /** How many distinct encoded values stay parsed. */
 const WIRE_CACHE = 512;

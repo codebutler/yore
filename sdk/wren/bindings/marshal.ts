@@ -164,12 +164,19 @@ export function handleWrapper<C extends ClassDesc, O extends object>(
       };
       const methods: Record<string, (...args: never[]) => unknown> = {};
       for (const [name, fn] of Object.entries(impl.methods)) {
-        methods[name] = async (...args: never[]) => {
+        // Synchronous when the member is: a VM-thread call (local.ts) needs
+        // the answer now, and the page's dispatch awaits either way.
+        methods[name] = (...args: never[]) => {
+          let result: unknown;
           try {
-            return await fn(...args);
-          } finally {
+            result = fn(...args);
+          } catch (error) {
             runHooks(object, name);
+            throw error;
           }
+          if (result instanceof Promise) return result.finally(() => runHooks(object, name));
+          runHooks(object, name);
+          return result;
         };
       }
       instance = instanceOf(desc, { ...impl, methods });

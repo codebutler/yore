@@ -230,3 +230,22 @@ export function typeLabel(type: WrenType): string {
   const def = type.default === undefined ? "" : ` = ${JSON.stringify(type.default)}`;
   return type.type === "oneOf" || type.type === "enum" ? `(${base})?${def}` : `${base}?${def}`;
 }
+
+/** Does a value of this type cross a local call as its own slot? */
+export function localSlot(type: WrenType): "scalar" | "value" | "handle" | "json" {
+  switch (type.type) {
+    case "string":
+    case "path":
+    case "int":
+    case "num":
+    case "bool":
+    case "enum":
+      return "scalar";
+    case "value":
+      return "value";
+    case "handle":
+      return "handle";
+    default:
+      return "json";
+  }
+}

@@ -30,12 +30,12 @@ export const LabelDesign: DesignerControl = {
           label: "Left",
         },
         {
-          value: "right",
-          label: "Right",
-        },
-        {
           value: "center",
           label: "Center",
+        },
+        {
+          value: "right",
+          label: "Right",
         },
         {
           value: "justify",
@@ -173,12 +173,12 @@ export const LabelDesign: DesignerControl = {
           label: "Top",
         },
         {
-          value: "bottom",
-          label: "Bottom",
-        },
-        {
           value: "middle",
           label: "Middle",
+        },
+        {
+          value: "bottom",
+          label: "Bottom",
         },
       ],
       setter: "verticalAlignment",

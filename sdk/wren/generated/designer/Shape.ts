@@ -70,12 +70,12 @@ export const ShapeDesign: DesignerControl = {
       kind: "enum",
       options: [
         {
-          value: "square",
-          label: "Square",
-        },
-        {
           value: "rectangle",
           label: "Rectangle",
+        },
+        {
+          value: "square",
+          label: "Square",
         },
         {
           value: "oval",

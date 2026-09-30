@@ -1,0 +1,48 @@
+scripts/wrench-coverage/closure.test.ts
+  s_4e16279521f17f::t_c0a62027598400 58-61
+  s_4e16279521f17f::t_e3b22a4dd2912e 1-57,62-106
+scripts/report-wrench-app-coverage.mjs
+  s_4e16279521f17f::t_bc461f9a66cd89 2-24,31-106
+  s_4e16279521f17f::t_c0a62027598400 25-30
+.claude/rules/wren.md
+  s_4e16279521f17f::t_fd369a3c83012c 973-977
+.claude/rules/ci-workflows.md
+  s_4e16279521f17f::t_232277dc27995d 175-180
+.github/workflows/rebuild-catalogs.yml
+  s_4e16279521f17f::t_2ea294b05ac6ef 86-88
+scripts/wrench-coverage/closure.mjs
+  s_4e16279521f17f::t_c0a62027598400 27-29
+  s_4e16279521f17f::t_9799b7d17314ba 1-26,30-94
+docs/wrench/app-coverage.json
+  s_4e16279521f17f::t_4ff28df3d6bbcc 1-1215
+scripts/wrench-coverage/ledger.test.ts
+  s_4e16279521f17f::t_b3ba7ece7b5019 1-10,14-62
+  s_4e16279521f17f::t_c0a62027598400 11-13
+scripts/wrench-coverage/detectors.test.ts
+  s_4e16279521f17f::t_aa394bb6c1f861 1-127
+package.json
+  s_4e16279521f17f::t_44261a1b00eba3 21-22
+scripts/wrench-coverage/detectors.mjs
+  s_4e16279521f17f::t_9cd8504f298d96 5-10,12,14-21,23-24,34-36,46-56,59-60,77,103,107,118-119,121-125,127-131,133-137,140-141,143,147-151,154-162,164-173,187-190,196
+  s_4e16279521f17f::t_9c80fbc56d3b7b 192
+  s_4e16279521f17f::t_4ef048fd22af2e 13
+  s_4e16279521f17f::t_6705c5afcbd8af 175-185
+  s_4e16279521f17f::t_76570f752b148f 1-4,11,22,25-33,37-45,57-58,61-76,78-102,104-106,108-117,120,126,132,138-139,142,144-146,152-153,163,174,197-201
+  s_4e16279521f17f::t_ee1a602892eeb6 186,191,193-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b71c0db1aa2d6b26a9489044afd0342ccff9045b",
+  "prompts": {},
+  "sessions": {
+    "s_4e16279521f17f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85976841-8636-4966-be7f-87ac67e259f4",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,106 @@
+sdk/wren/generated/system/appearance/AccentSwatch.ts
+  s_d855e559231b49::t_f7d515a77e8cad 1-22
+sdk/system/appearance/internal/window-effects.ts
+  s_d855e559231b49::t_f7d515a77e8cad 70,107
+  s_d855e559231b49::t_ea677f3bcdcb84 34-37,74
+sdk/system/appearance/internal/cursor-colors.ts
+  s_d855e559231b49::t_f7d515a77e8cad 7
+sdk/system/screensaver.ts
+  s_d855e559231b49::t_0c9ad6e6851e2d 1-36,45-66
+  s_d855e559231b49::t_7c98fff012a266 37-44
+sdk/wren/generated/system/speech/AlertPrefs.ts
+  s_d855e559231b49::t_d1aac2b9e2762b 1-20
+sdk/wren/generated/system/screensaver/SaverConfig.ts
+  s_d855e559231b49::t_7c98fff012a266 1-17
+sdk/platform/input.ts
+  s_d855e559231b49::t_daad4252b51ea3 202-203
+shell/awareness.ts
+  s_d855e559231b49::t_fe663c69940589 14
+sdk/system/appearance/internal/accent-prefs.ts
+  s_d855e559231b49::t_f7d515a77e8cad 79,84
+sdk/wren/generated/system/appearance/host.ts
+  s_d855e559231b49::t_f7d515a77e8cad 1-31
+apps/buzz/index.ts
+  s_d855e559231b49::t_fe663c69940589 47
+sdk/system/windows/internal/window-snap-prefs.ts
+  s_d855e559231b49::t_f7d515a77e8cad 25,30
+sdk/wren/generated/system/speech/host.ts
+  s_d855e559231b49::t_d1aac2b9e2762b 94-99
+sdk/wren/generated/index.ts
+  s_d855e559231b49::t_f7d515a77e8cad 29,74
+  s_d855e559231b49::t_7c98fff012a266 42,87
+sdk/wren/generated/system/screensaver/ActiveChangeEvent.ts
+  s_d855e559231b49::t_7c98fff012a266 1-14
+sdk/system/speech/internal/alerts.ts
+  s_d855e559231b49::t_6ce3e9bac3ef41 20,22,24-26,28,32-44,52,61-62
+sdk/wren/generated/system/screensaver/host.ts
+  s_d855e559231b49::t_7c98fff012a266 1-44
+apps/settings-display/view.ts
+  s_d855e559231b49::t_9a305ca973bf2c 24,70,72
+  s_d855e559231b49::t_ea677f3bcdcb84 32,35,38-39,139
+sdk/wren/generated/system/appearance/Appearance.ts
+  s_d855e559231b49::t_f7d515a77e8cad 1-80
+sdk/wren/generated/system/appearance/index.ts
+  s_d855e559231b49::t_f7d515a77e8cad 1-14
+sdk/wren/generated/system/speech/index.ts
+  s_d855e559231b49::t_d1aac2b9e2762b 9,13-22,24,33
+sdk/system/appearance.ts
+  s_d855e559231b49::t_bd46a26b12defb 2-35,37-38,49,51-82
+  s_d855e559231b49::t_2e6a5cc801855f 36
+sdk/wren/generated/gui/toolkit/host.ts
+  s_d855e559231b49::t_f7d515a77e8cad 52,1908
+sdk/system/screensaver/internal/policy.ts
+  s_d855e559231b49::t_5a7cb1f8b43e75 1-36,47-154,157-177,180-201,212-217,219,223-230,232-238,241-246,249-252
+  s_d855e559231b49::t_7c98fff012a266 202-211,218,220-222,231,239-240,247-248
+  s_d855e559231b49::t_552d6e0ac33935 37-46,155-156,178-179
+sdk/wren/generated/system/screensaver/Screensaver.ts
+  s_d855e559231b49::t_7c98fff012a266 1-50
+sdk/system/screensaver/internal/active.ts
+  s_d855e559231b49::t_fe663c69940589 1-13
+shell/cyber-fx/index.ts
+  s_d855e559231b49::t_ea677f3bcdcb84 7,16-17,20-22
+  s_d855e559231b49::t_2e6a5cc801855f 6
+shell/main.ts
+  s_d855e559231b49::t_552d6e0ac33935 44,199
+  s_d855e559231b49::t_fe663c69940589 43
+sdk/wren/generated/system/speech/Speech.ts
+  s_d855e559231b49::t_d1aac2b9e2762b 6,88-105
+docs/wren/SIGNATURES.md
+  s_d855e559231b49::t_d1aac2b9e2762b 4475-4477,4515-4522
+  s_d855e559231b49::t_f7d515a77e8cad 3641-3666
+  s_d855e559231b49::t_7c98fff012a266 4354-4388
+  s_d855e559231b49::t_77dbc0b7d94d9e 4523
+shell/screensaver-runner.ts
+  s_d855e559231b49::t_fe663c69940589 19,31
+sdk/wren/generated/system/screensaver/SaverInfo.ts
+  s_d855e559231b49::t_7c98fff012a266 1-18
+sdk/system/appearance/internal/cursor.ts
+  s_d855e559231b49::t_f7d515a77e8cad 18
+sdk/system/speech.ts
+  s_d855e559231b49::t_d1aac2b9e2762b 498-502
+apps/settings-speech/view.ts
+  s_d855e559231b49::t_2e6a5cc801855f 34
+  s_d855e559231b49::t_d1aac2b9e2762b 39-40
+  s_d855e559231b49::t_55d041793ce8dc 37-38
+sdk/wren/generated/host.ts
+  s_d855e559231b49::t_f7d515a77e8cad 26,66
+  s_d855e559231b49::t_7c98fff012a266 39,79
+sdk/wren/generated/system/screensaver/index.ts
+  s_d855e559231b49::t_7c98fff012a266 1-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "00dc43563eb4819e47c6a5e3006306a1db94ea51",
+  "prompts": {},
+  "sessions": {
+    "s_d855e559231b49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80cfea47-cbe8-4b86-9fb4-a883140b9e70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

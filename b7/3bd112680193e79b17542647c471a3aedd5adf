@@ -1,0 +1,91 @@
+sdk/system/apps.ts
+  s_79a33e3faac997::t_3f77091ff45df1 316,321-324
+sdk/wren/runtime/made-app.test.ts
+  s_79a33e3faac997::t_2ad6125dcb22c0 8,15,24,41-43,48,87,90,128-152
+sdk/system/scripting/internal/droplet-manifest.ts
+  s_79a33e3faac997::t_995b5d2a89a6d1 103-146,166-167,236-237,246
+apps/wrench/project-properties-view.ts
+  s_79a33e3faac997::t_0e141204cba10a 4-8,13,17,19-22,25,30,32-36,45-46,49-59,62-64,71-72,74-75,109,116,120-158,166-192,194-215,218-224,226-237,242-243
+  s_79a33e3faac997::t_27150cbc605a03 65,216
+  s_79a33e3faac997::t_c09ad6f712781d 193,217
+  s_79a33e3faac997::t_ca81a4e9505e41 73,159-165
+  s_79a33e3faac997::t_f1c1cdf0448f5d 60-61,238-241
+sdk/wren/runtime/made-app.ts
+  s_79a33e3faac997::t_a336c6b72e57e1 15-22,25-27,56-58,70,132-136,140,143-159,170-171,182-186,193
+  s_79a33e3faac997::t_ca81a4e9505e41 212-227
+docs/superpowers/plans/2026-09-29-wrench-g3.md
+  s_79a33e3faac997::t_c65f82caf54613 1-84
+sdk/wren/droplets.ts
+  s_79a33e3faac997::t_c3cc6b01e027f7 69
+  s_79a33e3faac997::t_af1174cb786dbf 501-504,553
+  s_79a33e3faac997::t_3f77091ff45df1 347-354
+  s_79a33e3faac997::t_ca81a4e9505e41 331-334
+  s_79a33e3faac997::t_cf48cc0bc0b2a9 355-356
+sdk/wren/runtime/project-model.test.ts
+  s_79a33e3faac997::t_43ef974d11f598 7,9-12,116-159
+  s_79a33e3faac997::t_90acb51bbc2963 160
+docs/wren/SIGNATURES.md
+  s_79a33e3faac997::t_db92b79a736f50 2280-2293,2301-2304
+sdk/wren/program-vm.test.ts
+  s_79a33e3faac997::t_e35e9e4b329615 47-77
+apps/wrench/help.md
+  s_79a33e3faac997::t_744d383175c0ce 1219-1233
+  s_79a33e3faac997::t_65761cd6404dad 1198-1218,1234-1236
+sdk/system/program/internal/program.ts
+  s_79a33e3faac997::t_b44e526cef16ea 5-11,19-21,26-41,43,53,55,57,68-71,73-76,79-80,83-102
+  s_79a33e3faac997::t_48809721c97e5e 72,77-78
+  s_79a33e3faac997::t_d4e7a5277d3911 81-82
+sdk/wren/generated/system/program/host.ts
+  s_79a33e3faac997::t_db92b79a736f50 17-44
+apps/wrench/index.ts
+  s_79a33e3faac997::t_af1174cb786dbf 104,1111
+  s_79a33e3faac997::t_27150cbc605a03 1041,1047-1050
+sdk/system/program.ts
+  s_79a33e3faac997::t_ca81a4e9505e41 154
+  s_79a33e3faac997::t_db92b79a736f50 194
+  s_79a33e3faac997::t_b6c7a9dd06c072 116-118,142-144
+  s_79a33e3faac997::t_60ad196ec95120 18-25,68-115,119-141,145-153,155-193,195-202
+sdk/wren/generated/system/program/OpenEvent.ts
+  s_79a33e3faac997::t_db92b79a736f50 1-14
+apps/wrench/collab-model.ts
+  s_79a33e3faac997::t_1fa84ff0594c7d 65-67
+  s_79a33e3faac997::t_7d5352528e23bd 397-399,511
+sdk/wren/generated/system/program/Program.ts
+  s_79a33e3faac997::t_8e13ef9b1faabb 35,43
+  s_79a33e3faac997::t_db92b79a736f50 6-7,30-34,36-42,44-61
+sdk/system/scripting/internal/droplet-manifest.test.ts
+  s_79a33e3faac997::t_ca81a4e9505e41 260-262
+  s_79a33e3faac997::t_3c2bb3cc9f400d 17
+  s_79a33e3faac997::t_45ba6afa1199c5 231,234-259,263-264
+  s_79a33e3faac997::t_d0bcf4ac8be2fb 265
+apps/wrench/project-store.test.ts
+  s_79a33e3faac997::t_b6c7a9dd06c072 104-110,140
+  s_79a33e3faac997::t_8e13ef9b1faabb 8
+sdk/wren/runtime/runtime.ts
+  s_79a33e3faac997::t_8138e246372237 160-164,340-343,1104,2335-2337
+sdk/wren/runtime/project-model.ts
+  s_79a33e3faac997::t_ff03231c5ef49c 77-144,161-167,170-222,258,269-275,422-423,506,515,601,628-633,637
+  s_79a33e3faac997::t_d1fbf3880f2b55 43,168-169,514
+  s_79a33e3faac997::t_211751feaf6ab0 145-155
+  s_79a33e3faac997::t_95afee8fa4fc89 156-160
+sdk/wren/generated/system/program/index.ts
+  s_79a33e3faac997::t_db92b79a736f50 5-6,8,10,14
+sdk/wren/generated/system/program/UrlEvent.ts
+  s_79a33e3faac997::t_db92b79a736f50 1-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b73bd112680193e79b17542647c471a3aedd5adf",
+  "prompts": {},
+  "sessions": {
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -460,8 +460,19 @@ Bound)` after a class's, a record's or a method's name (`map(of U)(fn)`); and
 `record Name { field as Type }`. An annotated program compiles to exactly the
 unannotated one, debug information included (the fork's
 `test/api/annotations` compares whole `ObjFn` trees). `of`, `or`, `record`
-and `Fn` stay ordinary names outside a type. pc's outline, scopes,
-`reference.ts` and language service do not read annotations yet (T2).
+and `Fn` stay ordinary names outside a type.
+
+pc reads the grammar (T2) without consuming types yet: `sdk/wren/outline.ts`
+has `typeEnd`/`TypeSpan` (the one token-level type reader), and outlines
+typed `parameters` (`params` stays the names), `returns`, `typeParams` on
+members, classes and records, a class's `superclassType` and declared
+`fields`, and top-level `records`. `scopes.ts` keeps each local's and
+field's `annotation` as written and lists `typeWords` (`of`/`or`/`record`
+and a record's field names), which the symbol index skips like attributes,
+so no rule reads them as names. `reference.ts` reads annotated heads by
+their names, inlay type hints skip annotated names, and the CodeMirror
+tokenizer colours the contextual words. Nothing yet takes a type from an
+annotation (T3/T5).
 
 ## Imports — nothing but the core is in scope
 

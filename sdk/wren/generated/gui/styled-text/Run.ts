@@ -62,12 +62,12 @@ export const Run = defineClass("Run", {
     font: method(
       {
         family: t.enum([
-          "display",
-          "mono",
-          "serif",
           "ui",
+          "mono",
           "code",
           "classic-mono",
+          "serif",
+          "display",
           "workbench",
           "technical",
           "chat",

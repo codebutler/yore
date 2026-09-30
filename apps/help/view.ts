@@ -144,7 +144,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     });
 
   function renderTree(showCurrent = true): void {
-    tree.nodes(outlineToTreeNodes(outline.nodes, expanded)).expanded(expanded);
+    tree.nodes(outlineToTreeNodes(outline.nodes, expanded)).expanded([...expanded]);
     const cur = helpHistory.current();
     if (showCurrent && cur != null) tree.value(cur);
   }
@@ -296,19 +296,32 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
 
   // ── Left pane: Contents tree + Index + Search ──────────────────────
   const indexRows = computed(() => filterIndexEntries(indexEntries.get(), indexQuery.get()));
-  const indexList = new VirtualList(
-    indexRows,
-    { estimateSize: 26, key: (entry) => `${entry.label}\u0000${entry.value}` },
-    (entry) =>
-      new ListRow()
-        .bindSelected(computed(() => currentSig.get() === entry.get().value))
-        .onClick(() => select(entry.get().value))
-        .h(26)
-        .boxBorder()
-        .padY(0)
-        .nowrap()
-        .child(new Span().bindText(computed(() => entry.get().label)).ellipsis()),
-  )
+  const indexByKey = new Map<string, { label: string; value: string }>();
+  const indexKeys = computed(() => {
+    indexByKey.clear();
+    return indexRows.get().map((entry) => {
+      const key = `${entry.label}\u0000${entry.value}`;
+      indexByKey.set(key, entry);
+      return key;
+    });
+  });
+  const indexList: VirtualList = new VirtualList({ estimateSize: 26 })
+    .bindKeys(indexKeys)
+    .onRowNeeded(({ key }) => {
+      const entry = indexByKey.get(key);
+      if (!entry) return;
+      indexList.setRow(
+        key,
+        new ListRow()
+          .bindSelected(computed(() => currentSig.get() === entry.value))
+          .onClick(() => select(entry.value))
+          .h(26)
+          .boxBorder()
+          .padY(0)
+          .nowrap()
+          .child(new Span(entry.label).ellipsis()),
+      );
+    })
     .grow()
     .minH(0)
     .thinScrollbar();

@@ -35,7 +35,7 @@ export const Style = defineClass("Style", {
       {
         color: t.value(Color),
         width: t.optional(t.num),
-        pattern: t.optional(t.enum(["solid", "dotted", "dashed"])),
+        pattern: t.optional(t.enum(["solid", "dashed", "dotted"])),
       },
       t.void,
       "Sets a border all round: its colour, width in pixels and pattern.",
@@ -45,7 +45,7 @@ export const Style = defineClass("Style", {
       {
         color: t.value(Color),
         width: t.optional(t.num),
-        pattern: t.optional(t.enum(["solid", "dotted", "dashed"])),
+        pattern: t.optional(t.enum(["solid", "dashed", "dotted"])),
       },
       t.void,
       "Sets a border along the bottom edge only.",
@@ -56,7 +56,7 @@ export const Style = defineClass("Style", {
         color: t.value(Color),
         width: t.optional(t.num),
         offset: t.optional(t.num),
-        pattern: t.optional(t.enum(["solid", "dotted", "dashed"])),
+        pattern: t.optional(t.enum(["solid", "dashed", "dotted"])),
       },
       t.void,
       "Sets an outline outside the border (a focus ring): colour, width, how far out, pattern.",
@@ -83,17 +83,17 @@ export const Style = defineClass("Style", {
     cursor: method(
       {
         value: t.enum([
-          "none",
-          "text",
-          "move",
-          "pointer",
           "default",
+          "pointer",
+          "text",
           "grab",
           "grabbing",
+          "move",
           "cell",
           "copy",
           "crosshair",
           "not-allowed",
+          "none",
           "zoom-in",
           "col-resize",
           "row-resize",

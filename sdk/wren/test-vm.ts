@@ -53,6 +53,10 @@ export async function createTestVM(
     localBindings?: VMOptions["localBindings"];
     binMethods?: Record<string, (arg: Uint8Array) => unknown>;
     hosts?: VMHosts;
+    /** Modules `import` may load, by name (createVM's). */
+    modules?: VMOptions["modules"];
+    /** The program's own file (createVM's): relative library imports. */
+    mainPath?: VMOptions["mainPath"];
     /** The program `Program` answers for (createVM's). */
     program?: VMOptions["program"];
     /** A debugger (needs `thread: "worker"`). */
@@ -70,6 +74,8 @@ export async function createTestVM(
     ...(opts.binMethods ? { binMethods: opts.binMethods } : {}),
     ...(opts.hosts ? { hosts: opts.hosts } : {}),
     ...(opts.program ? { program: opts.program } : {}),
+    ...(opts.modules ? { modules: opts.modules } : {}),
+    ...(opts.mainPath ? { mainPath: opts.mainPath } : {}),
     ...(opts.debug ? { debug: opts.debug } : {}),
     write: (text) => chunks.push(text),
     onError: (type, module, line, message) => errors.push({ type, module, line, message }),

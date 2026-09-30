@@ -82,10 +82,10 @@ HTMLElement — using it fails the gate). What you use instead:
   `cx.window`: `title`, `onKey` (the key sample carries modifiers and
   `inText`), `activate`, geometry commands, and typed frame events. Apps never
   receive a frame host or renderer handle.
-- **Popups/menus/dialogs** → `sdk/gui/menu.ts` (`openMenu`/`openContextMenu`)
-  / `sdk/system/dialog.ts` as usual; anchor from the `ClickInfo` bounds the event
-  carries (`onClick((e) => openMenu({ x: e.left, y: e.bottom, … }))`) — never
-  from a held element.
+- **Popups/menus/dialogs** → a `Menu` opened with `sdk/gui/menu.ts`
+  (`openMenu`/`openContextMenu`) / `sdk/system/dialog.ts` as usual; anchor
+  from the `ClickInfo` bounds the event carries (`onClick((e) => openMenu({
+  menu, x: e.left, y: e.bottom }))`) — never from a held element.
 - **Canvas/graphics** → `Canvas`/`VectorCanvas` closed value APIs. Apps submit
   semantic scenes, pixels, or domain commands; they never receive a canvas,
   context, bitmap, pattern, or transferable. Add a reusable primitive when the
@@ -151,11 +151,13 @@ puts them in the same three places:
 
 - **The titlebar menu.** A document window's menu already has Undo/Redo/
   History/Revert (`sdk/system/documents.ts`); an app adds its own rows (Print…,
-  a Card ▸ submenu) through `extraMenuItems`. A non-document window gets a
-  titlebar menu with `titleMenu: true` (on `toolkitApp` or
-  `mountToolkitWindow`) plus `installAuxiliaryTitleMenu(win, items)` — Tasks'
-  Print… and Buzz's Preferences… are the small examples. Give a row its
-  shortcut (`shortcut: "Ctrl+P"`) so the menu teaches the key.
+  a Card ▸ submenu) through `extraMenuItems` (fresh `Menu` items each open).
+  A non-document window gets a titlebar menu with `titleMenu: true` (on
+  `toolkitApp` or `mountToolkitWindow`) plus `window.menu(menu)` — Tasks'
+  Print… and Buzz's Preferences… are the small examples; a window built in
+  code gets its chevron from `menu()` set before `show()`. Give an item its
+  key hint (`.shortcutHint("Ctrl+P")`, or `.shortcut("Ctrl+P")` to have the
+  menu bind it) so the menu teaches the key.
 - **The right-click menu** of the object the command acts on, where the app
   has an object model — Slide's card menu carries Undo/Redo and New/
   Duplicate/Delete Card. If clipboard commands were only on the toolbar and
@@ -190,12 +192,14 @@ button: Cut/Copy/Paste/Duplicate/Delete live on the right-click menu and their
 keys, not on a tab toolbar either.
 
 **Menu buttons — the caret standard.** A toolbar icon button that opens a menu
-is `new ToolButton().icon(name).tooltip(label).ariaLabel(label).menu(() =>
-items)`. Setting the menu is what marks it (`semantics.hasPopup: "menu"`), and
+is `new ToolButton().icon(name).tooltip(label).ariaLabel(label).menu(menu)`.
+Setting the menu is what marks it (`semantics.hasPopup: "menu"`), and
 the renderer — DOM and Skia, from the shared `MENU_CARET` geometry — draws the
 small down-arrow (`img/icons/yore/menu-caret.svg`) in the button's corner. No
-label, and an app never draws a caret itself. The items are read
-on every open, so checkmarks and enablement are current; the button stays held
+label, and an app never draws a caret itself. The `Menu` is live — bind its
+items' check and enablement, or rebuild them as it opens (`liveMenu("", build)`
+from `sdk/gui/menu.ts`) — so what shows
+is current; the button stays held
 down while its menu is open; click, Enter, Space and Down open it. Group many
 related commands behind a few menu buttons instead of a row of icons (Wrench's
 Order▾/Align▾/Size▾/Spacing▾/Center▾, the Code tab's
@@ -203,14 +207,14 @@ Bookmarks▾). A labeled menubar item is `MenuButton` (Flash, Retro).
 
 **Labeled pickers.** A toolbar button that shows a current CHOICE and opens a
 menu of the others (Wrench's `Run: Form1▾` startup object, a configuration)
-is `new ToolButton().dropdown().bindText(label).menu(() => items)`.
+is `new ToolButton().dropdown().bindText(label).menu(menu)`.
 `dropdown()` declares `paint.menuCaret: "trailing"` and reserves right padding;
 both renderers draw the caret after the label (`MENU_CARET_TRAILING`). Mark
-the chosen row with `indicator: "radio"` + `current`, and head the menu with
-`{ header }` naming the setting. A `MenuButton` (File, Help) never takes it.
+the chosen item with `.indicator("radio").checked(true)`, and head the menu
+with a `.header()` item naming the setting. A `MenuButton` (File, Help) never takes it.
 
 **Panels▾.** An app with a `DockLayout` offers one Panels▾ menu button whose
-menu is `dock.viewMenuItems()` — one checkable row per registered panel
+menu is `dock.viewMenu()` — one checkable item per registered panel
 (checked while open; choosing it toggles the panel) plus Reset Layout — never a
 toggle button per panel. It is `dock.panelsButton(shortcut?)` (the standard
 icon menu button with the caret; pass the hint if the app binds a key), and it
@@ -473,9 +477,9 @@ platform at boot. The document menu's Undo/Redo rows use them.
     width — `columns` is ignored — and so do Up/Down) and list view one row
     per tool with its name. The choice (stored under
     `yore-tool-palette.<key>.view`, icons by default) is NOT a button in the
-    body: the palette's `viewMenuItems()` is an Icons / List radio pair the
-    app hands to its panel's ⋯ menu (`menuItems: () =>
-    palette.viewMenuItems()` on the `DockLayout` panel). Those rows use the
+    body: the palette's `viewMenu()` is an Icons / List radio pair the
+    app hands to its panel's ⋯ menu (`menu: palette.viewMenu()` on the
+    `DockLayout` panel). Those items use the
     `grid-2x2` and `bulletlist` glyphs, so the palette's items must not
     (Burst's Snap is `wrench-align-grid` for this). A
     fixed palette leaves `views` out and stays the framed N-up grid it was.
@@ -546,26 +550,27 @@ platform at boot. The document menu's Undo/Redo rows use them.
   (`sdk/gui/internal/widgets/dock-layout.ts`) renders a pure, bun-tested arrangement
   value (`sdk/gui/internal/dock-layout-model.ts` — `split | tabs | center`, one fixed
   center that never docks): declare panels once with `.panel({ id, title,
-  icon?, content, headerTools?, menuItems?, closable?, minWidth? })` and the work area with
+  icon?, content, headerTools?, menu?, closable?, minWidth? })` and the work area with
   `.center(widget)`; the user drags a panel by its header to a guide compass
   (five zones over a group, four around the center, four outer edges), tabs
   panels together, closes and reopens them. Commands: `show`/`close`/`toggle`/
-  `activatePanel`/`reset`, `isPanelVisible(id)` (a signal), and `viewMenuItems()`
-  (ready-made View rows + Reset Layout — the menu of `panelsButton()`, the
+  `activatePanel`/`reset`, `isPanelVisible(id)` (a signal), `viewMenuItems()`
+  (ready-made View items + Reset Layout, fresh, for an app's own View menu)
+  and `viewMenu()` (the same as one live menu — that of `panelsButton()`, the
   Panels▾ button that ends the status bar, see "Panels▾"). `persistKey` stores arrangement,
   sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
   lazily (in its own reactive root, so its computeds and effects outlive the
   render pass that built it), and RE-PARENTED on a re-dock — never rebuilt. The
   host it lives in is a `thinScrollbarScope()`, so every scroller inside a
   panel (docked, floating or slid out) gets the compact scrollbar with no
-  per-panel call. **A panel with options declares `menuItems()`** (read on
-  every open; checkable and radio rows welcome — Toolbox's Icons / List)
+  per-panel call. **A panel with options declares a `menu`** (a live
+  `Menu`; checkable and radio items welcome — Toolbox's Icons / List)
   and its header gets a ⋯ button left of the pushpin that opens exactly
   those rows — never Float / Auto Hide / Close, which have their own header
   buttons — with NO corner caret (`ToolButton.noMenuCaret()`: the ellipsis
   already says "menu"; the one exception to the caret standard). A panel
-  without `menuItems` gets no ⋯. The header's right-click menu is
-  `panelMenuItems(id)`: the panel's rows, then Float / Auto Hide / Close. A
+  without a `menu` gets no ⋯. The header's right-click menu is
+  the panel's items, then Float / Auto Hide / Close. A
   panel's options go there, never as a toggle row inside its body; a
   floating panel with its own rows keeps a ⋯ at the end of its tool row. So give `content` a
   widget that fills (`.grow().minH(0)`) and keep its state inside it. Each
@@ -602,7 +607,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   app's `index.ts` — `dock.floatHost(floatDockPanel)` (`sdk/system/windows/toolkit-app.ts`; `sdk/gui`
   cannot mount a window, so the shell supplies one). Then a panel dragged out
   past the layout's edge, or floated from its header's right-click menu (Float /
-  Auto Hide / Close — `panelMenuItems(id)`), moves into a utility tool window
+  Auto Hide / Close), moves into a utility tool window
   with the SAME live content re-parented in (the DOM renderer adopts the live
   subtree across windows, so scroll, caret and half-typed input survive — it
   is not rebuilt). Dragging the float's titlebar back over the layout shows the
@@ -693,7 +698,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   the consumer — multi-select, mirrored with the designer, block drag =
   `placeInStack(ids, index)`),
   `Toolbar` (overflows into a » menu by itself)/`ToolButton` (+ `.icon()`,
-  `.menu(fn)` — a menu button whose caret the renderer draws — and
+  `.menu(menu)` — a menu button whose caret the renderer draws — and
   `.shortcut(hint)`; see "Toolbars carry tools"), `StatusToggle` (statusbar icon
   toggle), `Spacer`, `Tabs`, `TabbedPane` (a `Tabs` strip built from a spec
   array — trailing per-tab widget for badges — plus `.pane(value, widget)`,
@@ -1005,8 +1010,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   collab UI — Text now, Page/Sheet/Brush next), `IconButton` (icon-only toolbar affordance, no yore-toolbar
   dependency), `MenuButton` (a classic LABELED menubar item — `ToolButton.menu()` with a
   text label and, like a Win32 menubar, no arrow: the renderer's caret is for
-  icon-only menu buttons, never a text glyph; `.menu(fn)` is the imperative item source, re-evaluated on
-  every open, and opens the toolkit's own `openMenu` (`sdk/gui/menu.ts`)
+  icon-only menu buttons, never a text glyph; `.menu(menu)` takes a live `Menu`
+  and opens it with the toolkit's own `openMenu` (`sdk/gui/menu.ts`)
   anchored to itself; no longer wraps the retired `<yore-menu-button>` custom element —
   drop these in a `Toolbar` for a Win32 File/Emulation/Help menubar — retro),
   `LabeledToolButton` (its vertical icon-over-label counterpart
@@ -1111,9 +1116,10 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `raise()`, `dismissOn({outside, escape})`), `openPopover({anchor, content,
   placement?, matchWidth?})` (anchored, edge-flipped, shadow-sealed content
   adopting the layered base sheets so compiled widget states win over
-  document-level base.css). The full menu engine — `openMenu`/
-  `openContextMenu`/`closeAllMenus`, submenus, keyboard nav + typeahead,
-  keepOpen/radioGroup — lives in **`sdk/gui/menu.ts`**, built on this Surface/
+  document-level base.css). Programs open a `Menu` through **`sdk/gui/menu.ts`**
+  (`openMenu`/`openContextMenu`/`closeAllMenus`); the engine — submenus,
+  keyboard nav + typeahead, keepOpen, live redraw of an open level when its
+  tree changes — is private (`sdk/gui/internal/menu-engine.ts`), built on this Surface/
   Popover primitive; `Select`'s dropdown rides it — do NOT hand-roll a
   body-mounted floater or reach into `sdk/gui/internal/widgets/surface.ts` for menu shape from
   a toolkit widget. `NavGroup` (the back/forward(/home) toolbar cluster — a

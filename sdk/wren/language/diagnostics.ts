@@ -19,6 +19,7 @@
 
 import { typeEnd, type Token } from "../outline.ts";
 import { importSpans } from "./imports.ts";
+import { isLibraryImport } from "../module-names.ts";
 import { positionOf, trailingBlock, type UnitScopes } from "./scopes.ts";
 import { WREN_KEYWORDS, type IndexOccurrence } from "./symbols.ts";
 import type {
@@ -689,6 +690,9 @@ function importRule(host: DiagnosticsHost, scopes: UnitScopes, report: Report): 
     const path = tokens[k + 1];
     if (path?.kind !== "string" || path.text.startsWith('"""')) continue;
     const name = path.text.slice(1, path.text.endsWith('"') ? -1 : undefined);
+    // Another project (a `.wrench` library) is a file, not a module the VM
+    // links: the editor that knows where the program lives resolves it.
+    if (isLibraryImport(name)) continue;
     const names = importable[name];
     if (!names) {
       const guess = closestNames(name, modules);

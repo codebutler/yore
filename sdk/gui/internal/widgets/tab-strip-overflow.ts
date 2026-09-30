@@ -15,7 +15,7 @@
 // only once they are at their minimum width and still do not fit.
 
 import { flagLog } from "../../../platform/perf-debug.ts";
-import type { MenuItem } from "../../menu.ts";
+import type { MenuItem } from "../menu-engine.ts";
 import { hiddenTabs, tabOverflow, type TabOverflowResult } from "../tab-overflow.ts";
 import { ToolButton, toolButtonRows } from "./tool-button.ts";
 import type { Widget } from "./widget.ts";

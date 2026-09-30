@@ -123,8 +123,10 @@ function sameList(a: readonly Type[], b: readonly Type[]): boolean {
 }
 
 /** `a or b or …`: nested unions flattened, duplicates dropped, one member
- *  alone is itself, and `Any` among them is `Any`. */
+ *  alone is itself, and `Any` among them is `Any`. A union of nothing is
+ *  not a type: it throws. */
 export function union(...types: readonly Type[]): Type {
+  if (types.length === 0) throw new Error("a union needs at least one type");
   const out: Type[] = [];
   const add = (t: Type) => {
     if (t.kind === "union") for (const x of t.of) add(x);

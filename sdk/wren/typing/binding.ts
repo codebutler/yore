@@ -1,7 +1,9 @@
 // A binding type (`t.*`, sdk/wren/bindings/types.ts) → a Type (./model.ts):
 // the total mapping of docs/superpowers/plans/2026-09-29-wren-type-hints.md
 // § 4.1. Nothing is dropped: a record keeps its fields, an enum its
-// literals, an optional value its `Null`, a block its parameters.
+// literals, an optional value its `Null`, a block its parameters. A
+// descriptor the mapping cannot place (a handle with no class, an enum with
+// no options) throws, naming it: never a guess.
 
 import type { WrenType } from "../bindings/types.ts";
 import {
@@ -43,7 +45,8 @@ function baseType(w: WrenType): Type {
     case "void":
       return NULL;
     case "enum":
-      return union(...(w.options ?? []).map(literal));
+      if (!w.options?.length) throw new Error("an enum descriptor has no options");
+      return union(...w.options.map(literal));
     case "list":
       return w.of ? cls("List", [fromWrenType(w.of)]) : cls("List");
     case "record":
@@ -51,14 +54,16 @@ function baseType(w: WrenType): Type {
       return w.of ? cls("Map", [cls("String"), fromWrenType(w.of)]) : cls("Map");
     case "handle":
     case "value":
-      return w.cls ? cls(w.cls.name) : ANY;
+      if (!w.cls) throw new Error(`a ${w.type} descriptor has no class`);
+      return cls(w.cls.name);
     case "fn":
       return fn(
         Object.values(w.params ?? {}).map(fromWrenType),
         w.returns ? fromWrenType(w.returns) : undefined,
       );
     case "oneOf":
-      return union(...(w.anyOf ?? []).map(fromWrenType));
+      if (!w.anyOf?.length) throw new Error("a oneOf descriptor has no alternatives");
+      return union(...w.anyOf.map(fromWrenType));
   }
 }
 

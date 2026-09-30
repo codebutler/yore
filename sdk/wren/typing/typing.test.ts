@@ -65,6 +65,7 @@ describe("model", () => {
       of: [cls("A"), cls("B")],
     });
     expect(union(cls("A"), ANY)).toEqual(ANY);
+    expect(() => union()).toThrow();
   });
 
   test("nullability", () => {
@@ -250,6 +251,7 @@ describe("assignable", () => {
     ['"x"', "Num"],
     ["1.5", "Int"],
     ["1.5", "Int or Null"],
+    ["1 or 1.5", "Int"],
     ["List(of String)", "List(of Num)"],
     ["Names", "List(of Num)"],
     ["Fn(Button)", "Fn(Widget)"],
@@ -328,6 +330,12 @@ describe("fromWrenType (§ 4.1)", () => {
         count: { type: cls("Int") },
       }),
     );
+  });
+
+  test("a descriptor it cannot place throws", () => {
+    expect(() => fromWrenType({ type: "handle" })).toThrow(/no class/);
+    expect(() => fromWrenType({ type: "enum", options: [] })).toThrow(/no options/);
+    expect(() => fromWrenType({ type: "oneOf", anyOf: [] })).toThrow(/no alternatives/);
   });
 
   test("a block's declared result is kept", () => {

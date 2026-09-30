@@ -20,16 +20,16 @@ import { ancestors, instantiate, type TypeEnv } from "./members.ts";
 export function assignable(from: Type, to: Type, env: TypeEnv): boolean {
   if (from.kind === "any" || to.kind === "any") return true;
   if (from.kind === "param" || to.kind === "param") return true;
+  // Every member of a union must fit; a union target takes a fit to any
+  // member. Both before refining, so each leaf still sees `Int`.
+  if (from.kind === "union") return from.of.every((x) => assignable(x, to, env));
+  if (to.kind === "union") return to.of.some((x) => assignable(from, x, env));
   if (to.kind === "class" && !to.static && to.name === "Int" && from.kind === "literal") {
     return typeof from.value === "number" && Number.isInteger(from.value);
   }
   const f = refine(from);
   const t = refine(to);
   if (f.kind === "any" || t.kind === "any") return true;
-
-  // Every member of a union must fit; a union target takes a fit to any member.
-  if (f.kind === "union") return f.of.every((x) => assignable(x, t, env));
-  if (t.kind === "union") return t.of.some((x) => assignable(f, x, env));
 
   if (t.kind === "literal") return f.kind === "literal" && f.value === t.value;
   if (f.kind === "literal") {

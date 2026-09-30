@@ -50,6 +50,15 @@ import { semanticTokens } from "./semantic.ts";
 import { inlayHints } from "./hints.ts";
 import { codeActionsAt, fixableLines } from "./actions.ts";
 import { importedNames, importInsertion } from "./imports.ts";
+import {
+  MAP_OPENERS,
+  argumentOptions,
+  keysWritten,
+  openString,
+  stepIn,
+  type ArgumentCompletions,
+  type ArgumentStep,
+} from "./arguments.ts";
 import { IMPORTABLE_MODULES } from "../reference.ts";
 import type {
   CodeAction,
@@ -128,6 +137,9 @@ export interface WrenLanguageService {
   /** The call the caret is inside, with every overload: signature help.
    *  Null outside an argument list or when the callee is unknown. */
   signatureHelp(unit: string, at: Position): SignatureHelp | null;
+  /** The values the argument at a position takes, when a binding declares
+   *  them: an enum's literals, a record's keys. Null elsewhere. */
+  argumentCompletions(unit: string, at: Position): ArgumentCompletions | null;
   /** Every occurrence, in the same unit, of the symbol at a position:
    *  document highlight. Empty when the caret is on no symbol. */
   documentHighlights(unit: string, at: Position): readonly DocumentHighlight[];
@@ -1523,17 +1535,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       ...(m.description ? { documentation: m.description } : {}),
     };
   }
-  function signatureHelp(unitId: string, at: Position): SignatureHelp | null {
-    const unit = unitNamed(unitId);
-    if (!unit) return null;
-    const scopes = analyze(unit.source);
-    const tokens = scopes.tokens;
-    const offset = offsetOf(scopes, at.line, at.col);
-    const here = contextAt(unit, offset);
-    // Never look past the member (or class, or file) the caret is in.
-    const floor = here.member?.bodyStart ?? (here.cls ? here.cls.open + 1 : 0);
-    // The last token that starts before the caret; a string or comment the
-    // caret is inside is no place for help.
+  /** The token index of the last token that starts before `offset`. */
+  function tokenBefore(tokens: readonly Token[], offset: number): number {
     let k = -1;
     for (let lo = 0, hi = tokens.length - 1; lo <= hi; ) {
       const mid = (lo + hi) >> 1;
@@ -1542,11 +1545,23 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         lo = mid + 1;
       } else hi = mid - 1;
     }
-    if (k >= 0 && tokens[k]!.kind === "string" && tokens[k]!.end > offset) return null;
-    // Back to the unmatched `(` the caret is inside, counting the commas
-    // that separate the arguments before it.
+    return k;
+  }
+
+  /** From token `k` back to the unmatched `(` it is an argument of: the
+   *  parenthesis, which argument, and the map and list literals between it
+   *  and `k` (innermost first) — `{` frames only when `maps` is set, since
+   *  signature help stands down inside a brace. Null in a block's body, or
+   *  when no call encloses `k` before `floor`. */
+  function enclosingCall(
+    tokens: readonly Token[],
+    k: number,
+    floor: number,
+    maps: boolean,
+  ): { open: number; argument: number; frames: number[] } | null {
     let depth = 0;
     let commas = 0;
+    const frames: number[] = [];
     for (; k >= 0 && tokens[k]!.start >= floor; k--) {
       const tok = tokens[k]!;
       if (tok.kind !== "punct") continue;
@@ -1558,32 +1573,26 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
           continue;
         }
         if (x === "(") break;
-        // In a block's body the caret is among statements, not arguments.
-        if (x === "{") return null;
-        // In a list written as an argument: the commas so far were its own.
+        // A brace after a value opens a block: its body is statements.
+        if (x === "{" && (!maps || !MAP_OPENERS.has(tokens[k - 1]?.text ?? ""))) return null;
+        // The commas so far were the literal's own.
+        frames.push(k);
         commas = 0;
       } else if (x === "," && depth === 0) commas++;
     }
     if (k < 0 || tokens[k]!.text !== "(" || tokens[k]!.start < floor) return null;
-    const open = k;
+    return { open: k, argument: commas, frames };
+  }
+
+  /** What the call whose `(` is `tokens[open]` calls: every overload of the
+   *  member, nearest class first, and the type it is called on. */
+  function calleeAt(
+    unit: SourceUnit,
+    tokens: readonly Token[],
+    open: number,
+  ): { via: TypeRef; found: { owner: LangClass; member: LangMember }[] } | null {
     const name = tokens[open - 1];
     if (name?.kind !== "ident" || NOT_CALLS.has(name.text) || name.text === "super") return null;
-    // How many arguments the call has so far — those after the caret count
-    // too, and a block after the parenthesis is the last one.
-    const close = closerOf(tokens, open);
-    let written = 0;
-    if (close > open + 1) {
-      written = 1;
-      for (let j = open + 1, d = 0; j < close; j++) {
-        const x = tokens[j]!.text;
-        if (x === "(" || x === "[" || x === "{") d++;
-        else if (x === ")" || x === "]" || x === "}") d--;
-        else if (x === "," && d === 0) written++;
-      }
-    }
-    if (close >= 0 && trailingBlock(tokens, close)) written++;
-    const argument = commas;
-    // What is being called.
     let via: TypeRef | null | undefined;
     let found: { owner: LangClass; member: LangMember }[] = [];
     const ctx = contextAt(unit, name.start);
@@ -1602,20 +1611,116 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     }
     if (!via || found.length === 0) return null;
     found.sort((a, b) => arityOf(a.member) - arityOf(b.member));
+    return { via, found };
+  }
+
+  /** The overload the call's arguments match: the smallest arity at least
+   *  the arguments written (those after the caret, and a trailing block,
+   *  count too), or the largest. */
+  function activeOverload(
+    tokens: readonly Token[],
+    open: number,
+    argument: number,
+    found: readonly { member: LangMember }[],
+  ): number {
+    const close = closerOf(tokens, open);
+    let written = 0;
+    if (close > open + 1) {
+      written = 1;
+      for (let j = open + 1, d = 0; j < close; j++) {
+        const x = tokens[j]!.text;
+        if (x === "(" || x === "[" || x === "{") d++;
+        else if (x === ")" || x === "]" || x === "}") d--;
+        else if (x === "," && d === 0) written++;
+      }
+    }
+    if (close >= 0 && trailingBlock(tokens, close)) written++;
     // An empty call matches the overload with no parameters.
     const need = written === 0 ? 0 : Math.max(written, argument + 1);
-    let active = found.findIndex((f) => arityOf(f.member) >= need);
-    if (active < 0) active = found.length - 1;
+    const active = found.findIndex((f) => arityOf(f.member) >= need);
+    return active < 0 ? found.length - 1 : active;
+  }
+
+  function signatureHelp(unitId: string, at: Position): SignatureHelp | null {
+    const unit = unitNamed(unitId);
+    if (!unit) return null;
+    const scopes = analyze(unit.source);
+    const tokens = scopes.tokens;
+    const offset = offsetOf(scopes, at.line, at.col);
+    const here = contextAt(unit, offset);
+    // Never look past the member (or class, or file) the caret is in.
+    const floor = here.member?.bodyStart ?? (here.cls ? here.cls.open + 1 : 0);
+    // A string or comment the caret is inside is no place for help.
+    const k = tokenBefore(tokens, offset);
+    if (k >= 0 && tokens[k]!.kind === "string" && tokens[k]!.end > offset) return null;
+    const call = enclosingCall(tokens, k, floor, false);
+    if (!call) return null;
+    const callee = calleeAt(unit, tokens, call.open);
+    if (!callee) return null;
+    const { via, found } = callee;
+    const active = activeOverload(tokens, call.open, call.argument, found);
     const arity = arityOf(found[active]!.member);
-    const pos = positionOf(scopes, tokens[open]!.start);
-    const target: TypeRef = via;
+    const pos = positionOf(scopes, tokens[call.open]!.start);
     return {
       line: pos.line,
       col: pos.col,
-      signatures: found.map((f) => signatureOf(f.owner, f.member, target)),
+      signatures: found.map((f) => signatureOf(f.owner, f.member, via)),
       active,
-      activeParameter: argument < arity ? argument : -1,
+      activeParameter: call.argument < arity ? call.argument : -1,
     };
+  }
+
+  // ── Argument completions ─────────────────────────────────────────────────
+  /** The values an argument of a binding call takes, where the caret is:
+   *  an enum's literals, a record's keys (and, inside a record, its
+   *  fields' values), through list and map literals. Null anywhere else. */
+  function argumentCompletions(unitId: string, at: Position): ArgumentCompletions | null {
+    const unit = unitNamed(unitId);
+    if (!unit) return null;
+    const scopes = analyze(unit.source);
+    const tokens = scopes.tokens;
+    const offset = offsetOf(scopes, at.line, at.col);
+    const here = contextAt(unit, offset);
+    const floor = here.member?.bodyStart ?? (here.cls ? here.cls.open + 1 : 0);
+    let k = tokenBefore(tokens, offset);
+    const tok = k >= 0 ? tokens[k]! : null;
+    // Where the word being completed starts, and whether it is inside quotes.
+    let from = offset;
+    let inString = false;
+    if (tok && tok.kind === "string" && openString(tok, offset)) {
+      if (!/^"\w*$/.test(unit.source.slice(tok.start, offset))) return null;
+      from = tok.start + 1;
+      inString = true;
+      k--;
+    } else if (tok && tok.end >= offset && tok.kind !== "punct") {
+      if (tok.kind !== "ident" || tok.end !== offset) return null;
+      from = tok.start;
+      k--;
+    }
+    const call = enclosingCall(tokens, k, floor, true);
+    if (!call) return null;
+    const callee = calleeAt(unit, tokens, call.open);
+    if (!callee) return null;
+    const { found } = callee;
+    const member = found[activeOverload(tokens, call.open, call.argument, found)]!.member;
+    const declared = member.params?.[call.argument]?.declared;
+    if (!declared) return null;
+    // Each literal between the call and the caret, outermost first.
+    const steps: ArgumentStep[] = [];
+    const frames = [...call.frames].reverse();
+    for (let i = 0; i < frames.length; i++) {
+      const openAt = frames[i]!;
+      const until = i + 1 < frames.length ? frames[i + 1]! : k + 1;
+      const step = stepIn(tokens, openAt, until);
+      if (!step) return null;
+      steps.push(step);
+    }
+    const written = steps.at(-1)?.kind === "key" ? keysWritten(tokens, frames.at(-1)!) : [];
+    const options = argumentOptions(declared, steps, { inString, written });
+    if (options.length === 0) return null;
+    const pos = positionOf(scopes, from);
+    const exclusive = inString || steps.at(-1)?.kind === "key";
+    return { line: pos.line, col: pos.col, inString, exclusive, options };
   }
 
   // ── Declarations ─────────────────────────────────────────────────────────
@@ -2016,6 +2121,17 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       const symbol = inQuery(() => declaredSymbolAt(unit, at));
       if (!symbol) return { error: "Put the caret on a member's line to rename it." };
       return symbol.fixed ? { error: symbol.fixed } : { symbol };
+    },
+    argumentCompletions(unit, at) {
+      const started = performance.now();
+      const found = inQuery(() => argumentCompletions(unit, at));
+      langDebug("argumentCompletions", {
+        unit,
+        at,
+        options: found?.options.map((o) => o.label) ?? null,
+        ms: +(performance.now() - started).toFixed(2),
+      });
+      return found;
     },
     signatureHelp(unit, at) {
       const help = inQuery(() => signatureHelp(unit, at));

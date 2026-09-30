@@ -1,5 +1,5 @@
 import { Style } from "../style.ts";
-import type { MenuHandle } from "../../menu.ts";
+import type { MenuHandle } from "../menu-engine.ts";
 import type { RenderCommand } from "../../../platform/renderer/types.ts";
 import { signal } from "../../../std/signal.ts";
 import type { CodeEditorLanguage } from "../../../platform/renderer/types.ts";
@@ -176,19 +176,13 @@ export class Console extends Box {
 
   async #openCopyMenu(x: number, y: number): Promise<void> {
     const { openContextMenu } = await import("../../menu.ts");
+    const { Menu } = await import("../menu-tree.ts");
     if (this.lifecycle !== "mounted") return;
     this.#copyMenu?.close();
     this.#copyMenu = openContextMenu(
       x,
       y,
-      [
-        {
-          label: "Copy All Output",
-          action: () => {
-            this.copyOutput();
-          },
-        },
-      ],
+      new Menu().add(new Menu("Copy All Output").onClick(() => void this.copyOutput())),
       this.requireEnvironment(),
     );
   }

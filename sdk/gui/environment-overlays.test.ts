@@ -5,7 +5,7 @@ import { Surface } from "./internal/widgets/surface.ts";
 import { Popover } from "./internal/widgets/popover.ts";
 import { Listbox } from "./internal/widgets/listbox.ts";
 import { Overlay } from "./internal/widgets/overlay.ts";
-import { openMenu, isMenuTarget } from "./menu.ts";
+import { openMenu, isMenuTarget } from "./internal/menu-engine.ts";
 import { Menu } from "./internal/menu-tree.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
 

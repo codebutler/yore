@@ -10,6 +10,8 @@ export type Request =
       bootstrap: string;
       /** Sources `import` may load, by module name (main.ts). */
       modules?: Record<string, string>;
+      /** The program's own file: relative library imports resolve against it. */
+      mainPath?: string;
       /** The control block (debug-protocol.ts), present with debug or watchdog. */
       control?: SharedArrayBuffer;
       /** The debugger's mailbox, present with debug. */

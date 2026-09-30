@@ -314,6 +314,12 @@ import "meta" for Meta
       '2:29-35 missing-import Module "random" has no Shufle; it defines Random.',
     ]);
   });
+  test("another project (a .wrench library) is not a module the VM links", () => {
+    const src = `import "/Home/Lib/Contacts.wrench" for Contacts
+import "Util.wrench" for Names
+`;
+    expect(brief(script(src))).toEqual([]);
+  });
 });
 
 describe("a runtime-added member hides the class's own", () => {

@@ -25,7 +25,7 @@ import { pickPath } from "../../dialog/internal/file-picker.ts";
 import { alertDialog, confirmDialog } from "../../dialog.ts";
 import { write as vfsWrite, stat as vfsStat, pathFor as vfsPathFor } from "../../files.ts";
 import type { DocWin, DocumentCfg } from "../../documents.ts";
-import type { MenuItem } from "../../../gui/menu.ts";
+import { Menu } from "../../../gui/toolkit.ts";
 import { recordFor, type ExportFormatMeta } from "./doc-export-record.ts";
 
 // `record` tells the VFS writer how to store the payload:
@@ -77,23 +77,20 @@ function formatIds(documentCfg: DocumentCfg, win: DocWin): string[] {
 // Build the title-menu entry for this window: a single "Export to X…"
 // item when only one format is offered, otherwise an "Export" submenu.
 // Returns null for windows whose app didn't opt in.
-export function buildExportMenuItem(win: DocWin, documentCfg: DocumentCfg): MenuItem | null {
+export function buildExportMenuItem(win: DocWin, documentCfg: DocumentCfg): Menu | null {
   const ids = formatIds(documentCfg, win);
   if (ids.length === 0) return null;
   if (ids.length === 1) {
     const id = ids[0];
-    return {
-      label: `Export to ${FORMAT_META[id].label}…`,
-      action: () => runExport(win, documentCfg, id),
-    };
+    return new Menu(`Export to ${FORMAT_META[id].label}…`).onClick(
+      () => void runExport(win, documentCfg, id),
+    );
   }
-  return {
-    label: "Export",
-    items: ids.map((id) => ({
-      label: FORMAT_META[id].label,
-      action: () => runExport(win, documentCfg, id),
-    })),
-  };
+  return new Menu("Export").replaceItems(
+    ids.map((id) =>
+      new Menu(FORMAT_META[id].label).onClick(() => void runExport(win, documentCfg, id)),
+    ),
+  );
 }
 
 // Produce the payload, ask the user where to put it, then write it into

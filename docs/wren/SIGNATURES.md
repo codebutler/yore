@@ -1914,6 +1914,8 @@ The semantic application window: the program-facing content root, plus the typed
 - `title=(_)` (Wren) — `title=(value: string?)`. Sets the title in the window's titlebar (null: its name).
 - `pageSetup` (Wren) — `pageSetup: {orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
 - `pageSetup=(_)` (Wren) — `pageSetup=(value: {orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?})`. Sets the page every print from this window starts from: its content's `print()`, `printContent()` and `Printer.print`. Options a print gives win over it.
+- `menu` (Wren) — `menu: Menu?`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
+- `menu=(_)` (Wren) — `menu=(value: Menu?)`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
 - `title()` → `gui/toolkit.Window.title` — `title()`. Sets the title in the window's titlebar (null: its name).
 - `title(_)` → `gui/toolkit.Window.title` — `title(value: string?)`. Sets the title in the window's titlebar (null: its name).
 - `getTitle()` → `gui/toolkit.Window.getTitle` — `getTitle() → string`. The title in the window's titlebar.
@@ -1924,6 +1926,9 @@ The semantic application window: the program-facing content root, plus the typed
 - `popupMenu(_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu, x: num?)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
 - `popupMenu(_,_,_)` → `gui/toolkit.Window.popupMenu` — `popupMenu(menu: Menu, x: num?, y: num?)`. Pops `menu`'s items up as a menu over this window: at `x`, `y` (pixels from its content's corner), else where the pointer is. It returns at once; a pick runs the item's Click handlers. The window must be showing.
+- `menu()` → `gui/toolkit.Window.menu` — `menu()`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
+- `menu(_)` → `gui/toolkit.Window.menu` — `menu(menu: Menu?)`. Gives the window a titlebar menu: its title opens `menu`'s items, and their shortcuts pick them while the window has the focus; null takes it away. Set it before the window is shown — the title's chevron is built with the frame (a window mounted with `titleMenu: true` has one). The menu is live: bind its items' state, or fill it from `onOpen`.
+- `getMenu()` → `gui/toolkit.Window.getMenu` — `getMenu() → Menu?`. The window's titlebar menu, or null.
 - `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it).
 - `isActive()` → `gui/toolkit.Window.isActive` — `isActive() → bool`. Whether this is the window the user is working in.
 - `isMinimized()` → `gui/toolkit.Window.isMinimized` — `isMinimized() → bool`. Whether the window is minimized to the taskbar.
@@ -1942,8 +1947,8 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `text=(_)` (Wren) — `text=(value: text)`. Sets what the item shows.
 - `checked` (Wren) — `checked: bool`. Shows or clears the item's check mark.
 - `checked=(_)` (Wren) — `checked=(value: bool)`. Shows or clears the item's check mark.
-- `indicator` (Wren) — `indicator: ("check" | "radio")?`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `indicator=(_)` (Wren) — `indicator=(value: ("check" | "radio")?)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `indicator` (Wren) — `indicator: ("radio" | "check")?`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `indicator=(_)` (Wren) — `indicator=(value: ("radio" | "check")?)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
 - `enabled` (Wren) — `enabled: bool`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `enabled=(_)` (Wren) — `enabled=(value: bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `visible` (Wren) — `visible: bool`. Puts the item in its menu, or leaves it out. A hidden menu can still pop up its own items.
@@ -1975,8 +1980,8 @@ A menu item — and, through its items, a menu: text, a check mark, a shortcut, 
 - `isChecked()` → `gui/toolkit.Menu.isChecked` — `isChecked() → bool`. Whether the item shows a check mark.
 - `bindChecked(_)` (Wren) — `bindChecked(signal: any)`. `checked()` that follows a signal: an open menu shows the change.
 - `indicator()` → `gui/toolkit.Menu.indicator` — `indicator()`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `indicator(_)` → `gui/toolkit.Menu.indicator` — `indicator(value: ("check" | "radio")?)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
-- `getIndicator()` → `gui/toolkit.Menu.getIndicator` — `getIndicator() → ("check" | "radio")?`. How the item shows its state, or null.
+- `indicator(_)` → `gui/toolkit.Menu.indicator` — `indicator(value: ("radio" | "check")?)`. Shows the item's state as a check mark or, for one of a set of choices, a radio dot; null (the default) draws a check mark only while checked.
+- `getIndicator()` → `gui/toolkit.Menu.getIndicator` — `getIndicator() → ("radio" | "check")?`. How the item shows its state, or null.
 - `enabled(_)` → `gui/toolkit.Menu.enabled` — `enabled(value: bool)`. Lets the item be picked, or greys it out (its shortcut does nothing).
 - `isEnabled()` → `gui/toolkit.Menu.isEnabled` — `isEnabled() → bool`. Whether the item can be picked.
 - `bindEnabled(_)` (Wren) — `bindEnabled(signal: any)`. `enabled()` that follows a signal.

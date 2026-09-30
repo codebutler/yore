@@ -1,0 +1,22 @@
+sdk/wren/language/actions.test.ts
+  s_1a5e6f788db575::t_e4d02b86a1fd10 116-126
+sdk/wren/language/diagnostics.ts
+  s_1a5e6f788db575::t_02d9f2503b5003 20
+  s_1a5e6f788db575::t_c6872541ca1486 540-542,547-554
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "467b3c58f685beb5edfaba34939f68998cd7fc55",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

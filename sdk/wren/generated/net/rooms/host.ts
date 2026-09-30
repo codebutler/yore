@@ -71,7 +71,10 @@ export const membersRoomChannel = (o: M.RoomChannel): ClassImpl<typeof D.RoomCha
         o.send(a.data, opt(a.to));
       },
       announce: (a, _c) => {
-        const r = o.announce(a.value, ((r) => ({ ...compact(r) }))(a.options));
+        const r = o.announce(
+          a.value,
+          ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
+        );
         return wrapAnnouncement.wrap(r);
       },
     },

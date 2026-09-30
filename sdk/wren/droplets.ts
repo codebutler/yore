@@ -139,7 +139,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
             minimized: true,
           },
           (consoleWindow) => {
-            conOut = new Console({ prompt: false, appearance: "transcript" });
+            conOut = new Console({ prompt: null, appearance: "transcript" });
             dropletConsoles.set(consoleWindow, conOut);
             consoleWindow
               .flexCol()

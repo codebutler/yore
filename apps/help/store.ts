@@ -241,7 +241,7 @@ export function codeExamples(doc: StyledDocument): {
         const language = EDITOR_LANGUAGES[b.language];
         if (!language) return b;
         const key = `example:${examples.size}`;
-        examples.set(key, { language, text: b.text.replace(/\n$/, "") });
+        examples.set(key, { language, text: b.code.replace(/\n$/, "") });
         return { kind: "embed", key };
       }
       if (b.kind === "quote") return { ...b, blocks: walk(b.blocks) };

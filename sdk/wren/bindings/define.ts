@@ -518,6 +518,15 @@ export function defineClass<
   };
 }
 
+/** Makes a stand-in value shape answer with `real`'s fields: a value that
+ *  names itself, or two values that name each other, are generated with a
+ *  fields-less stand-in (a descriptor cannot name itself while it is being
+ *  defined), bound here once the real one exists. */
+export function bindShape(shape: ValueDesc, real: ValueDesc): void {
+  Object.defineProperty(shape, "allFields", { get: () => real.allFields, configurable: true });
+  Object.defineProperty(shape, "fields", { get: () => real.fields, configurable: true });
+}
+
 /** A class by name only, for a member of a class that takes or returns
  *  the class itself (`Menu.add(item)`): the wire needs only the name. Its
  *  host type is an instance with no members the compiler knows. */
@@ -619,7 +628,22 @@ export function ctorList(entry: CtorDesc | readonly CtorDesc[]): readonly CtorDe
 // ── The inferred implementation contract ─────────────────────────────────
 
 /** What the host returns for a declared return type. */
-type ReturnOf<R> = R extends { readonly type: "void" } ? void : HostOf<R>;
+/** What an implementation may hand back: the host value, with its lists
+ *  (and records' lists) readonly — a TypeScript API may return a readonly
+ *  array, and the binding only reads what it is given. */
+type Outgoing<T> = T extends readonly (infer U)[]
+  ? readonly Outgoing<U>[]
+  : T extends { readonly [INSTANCE]: infer C extends ClassDesc }
+    ? string extends keyof C["props"]
+      ? object // a handle named by name (a value's Run): its class is not known here
+      : T
+    : T extends (...args: never[]) => unknown
+      ? T
+      : T extends object
+        ? { readonly [K in keyof T]: Outgoing<T[K]> }
+        : T;
+
+type ReturnOf<R> = R extends { readonly type: "void" } ? void : Outgoing<HostOf<R>>;
 
 type MethodImpl<D> =
   D extends MethodDesc<infer P, infer R>

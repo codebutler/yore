@@ -153,7 +153,7 @@ describe("the service", () => {
     expect(hints.filter((h) => annotated.includes(h.line))).toEqual([]);
     // Without an annotation the same value is hinted.
     expect(hints.filter((h) => h.line === lineOf("var plain")).map((h) => h.label)).toEqual([
-      ": Stack<Num>",
+      ": Stack(of Num)",
     ]);
   });
 
@@ -479,12 +479,8 @@ for (entry in m) {
 m.each {|e| /*block*/ }
 `;
     // core.wren: a Map is a Sequence of its entries, so an entry knows its
-    // value's class (the literal's keys are not read).
-    const entry = {
-      kind: "class",
-      name: "MapEntry",
-      args: [{ kind: "any" }, { kind: "class", name: "String" }],
-    };
+    // key's and value's classes (a literal's keys are read like its values).
+    const entry = parseType("MapEntry(of String, String)");
     expect(typeAt(source, "/*loop*/", "entry")).toEqual(entry);
     expect(typeAt(source, "/*block*/", "e")).toEqual(entry);
     expect(typeAt(source, "/*loop*/", "entry.value")).toEqual({ kind: "class", name: "String" });

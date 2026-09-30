@@ -48,13 +48,15 @@ import {
 } from "./scopes.ts";
 import type { WrenLibrary } from "./library.ts";
 import { createSymbolIndex, type SymbolIndex } from "./symbols.ts";
+import { memberHead } from "./heads.ts";
+import { printType } from "../typing/print.ts";
 import { unitDiagnostics } from "./diagnostics.ts";
 import { semanticTokens } from "./semantic.ts";
 import { inlayHints } from "./hints.ts";
 import { codeActionsAt, fixableLines } from "./actions.ts";
 import { importedNames, importInsertion } from "./imports.ts";
 import { annotationType, classTypes, memberTypes, typeParamsIn } from "./declared.ts";
-import { classObject, cls as classType, nonNull, sameType } from "../typing/model.ts";
+import { ANY, classObject, cls as classType, nonNull, sameType } from "../typing/model.ts";
 import { defaultArgument, type TypeEnv } from "../typing/members.ts";
 import { Bindings, close, unify } from "../typing/infer.ts";
 import {
@@ -479,8 +481,14 @@ function chainStart(tokens: readonly Token[], idx: number): number {
 /** The label's parameter spans: the names (and types) between its first
  *  parenthesis and the one that closes it, split at top-level commas. */
 function parameterSpans(label: string, from: number): { start: number; end: number }[] {
-  const open = label.indexOf("(", from);
+  let open = label.indexOf("(", from);
   if (open < 0) return [];
+  // A generic method's own parameters come first: `map(of U)(fn as …)`.
+  if (label.startsWith("(of ", open)) {
+    const close = closingOf(label, open);
+    if (close < 0 || label[close + 1] !== "(") return [];
+    open = close + 1;
+  }
   const spans: { start: number; end: number }[] = [];
   let depth = 0;
   let start = open + 1;
@@ -493,8 +501,13 @@ function parameterSpans(label: string, from: number): { start: number; end: numb
   };
   for (let k = open; k < label.length; k++) {
     const ch = label[k];
-    if (ch === "(") depth++;
-    else if (ch === ")") {
+    if (ch === '"') {
+      // A literal type (`"left" or "right"`): its text is not structure.
+      const end = label.indexOf('"', k + 1);
+      if (end < 0) break;
+      k = end;
+    } else if (ch === "(" || ch === "[" || ch === "{") depth++;
+    else if (ch === ")" || ch === "]" || ch === "}") {
       if (--depth === 0) {
         push(k);
         break;
@@ -507,6 +520,17 @@ function parameterSpans(label: string, from: number): { start: number; end: numb
   return spans;
 }
 
+/** The index of the bracket closing the one at `open` in a label, or -1. */
+function closingOf(label: string, open: number): number {
+  let depth = 0;
+  for (let k = open; k < label.length; k++) {
+    const ch = label[k];
+    if (ch === "(" || ch === "[" || ch === "{") depth++;
+    else if ((ch === ")" || ch === "]" || ch === "}") && --depth === 0) return k;
+  }
+  return -1;
+}
+
 /** A member's parameter names as its declaration spells them — `path` in
  *  `read(path: path)`; a core `_` becomes `arg1`, `arg2`… (a placeholder
  *  an Add Missing Arguments fix writes). */
@@ -515,7 +539,7 @@ function paramNames(m: LangMember): string[] {
     ? m.params.map((p) => p.name)
     : parameterSpans(m.display, 0).map((s) => m.display.slice(s.start, s.end));
   return names.map((raw, i) => {
-    const name = raw.split(":")[0]!.trim();
+    const name = raw.split(/:| as /)[0]!.trim();
     return /^[a-z][A-Za-z0-9_]*$/.test(name) ? name : `arg${i + 1}`;
   });
 }
@@ -878,10 +902,13 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       base = element ? { kind: "class", name: "List", args: [element] } : classType("List");
     } else if (first.text === "{") {
       k = skip(from);
-      // A map's value type: every entry's value certain and of one class.
+      // A map's key and value types: each certain when every entry's is,
+      // and of one class (a literal's keys are usually Strings).
+      const keys: Type[] = [];
       const values: Type[] = [];
-      let certain = k - 1 > from + 1;
-      for (let j = from + 1; certain && j < k - 1; ) {
+      let keysCertain = k - 1 > from + 1;
+      let valuesCertain = keysCertain;
+      for (let j = from + 1; (keysCertain || valuesCertain) && j < k - 1; ) {
         const end = itemEnd(j, k - 1);
         let colon = -1;
         for (let c = j, depth = 0; c < end; c++) {
@@ -893,16 +920,20 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
             break;
           }
         }
-        const one = colon < 0 ? undefined : inferTokens(ctx, colon + 1, end);
-        if (one) values.push(one);
-        else certain = false;
+        const key = colon < 0 ? undefined : inferTokens(ctx, j, colon);
+        const value = colon < 0 ? undefined : inferTokens(ctx, colon + 1, end);
+        if (key) keys.push(key);
+        else keysCertain = false;
+        if (value) values.push(value);
+        else valuesCertain = false;
         j = end + 1;
       }
-      const element = certain ? oneClass(values) : undefined;
-      // Its keys are not read: a Map is spelled and subscripted by its value.
-      base = element
-        ? { kind: "class", name: "Map", args: [{ kind: "any" }, element] }
-        : classType("Map");
+      const key = (keysCertain ? oneClass(keys) : undefined) ?? ANY;
+      const value = (valuesCertain ? oneClass(values) : undefined) ?? ANY;
+      base =
+        key.kind === "any" && value.kind === "any"
+          ? classType("Map")
+          : { kind: "class", name: "Map", args: [key, value] };
     } else if (first.text === "(") {
       k = skip(from);
       base = inferTokens(ctx, from + 1, k - 1);
@@ -1529,6 +1560,12 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function typeLabel(type: Type | undefined): string {
     return type ? (isStaticType(type) ? `class ${classNameOf(type)}` : typeName(type)) : "";
   }
+  /** `name as List(of Contact)` — the notation — or, for a class object,
+   *  `name: class Button` (a class is a value, not a type). */
+  function typedName(name: string, type: Type | undefined): string {
+    if (!type) return name;
+    return isStaticType(type) ? `${name}: ${typeLabel(type)}` : `${name} as ${typeLabel(type)}`;
+  }
   function lineOfDef(def: Definition | undefined): string {
     return def?.kind === "source" ? `line ${def.line}` : "";
   }
@@ -1536,7 +1573,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     return text === undefined ? "" : text ? `Deprecated: ${text}` : "Deprecated.";
   }
   function hoverOf(r: Resolution): HoverDoc | null {
-    const typed = r.type ? `: ${typeLabel(r.type)}` : "";
+    const typed = typedName("", r.type);
     switch (r.kind) {
       case "type": {
         const t = r.typeName;
@@ -1569,7 +1606,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         const clsName = r.type ? classNameOf(r.type) : undefined;
         const cls = clsName ? classNamed(clsName) : null;
         return {
-          text: `${r.name}: ${typeLabel(r.type)}`,
+          text: typedName(r.name, r.type),
           ...(cls?.description ? { detail: cls.description } : {}),
           ...helpOf(cls),
         };
@@ -1596,8 +1633,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       case "member": {
         const { owner, member } = r;
         if (!owner || !member) return null;
-        const head = member.typed ?? member.display.replace(/^(static|construct) /, "");
-        const text = `${member.isStatic ? "static " : ""}${owner.name}.${head}${!member.typed && r.type && member.kind !== "setter" ? ` → ${typeLabel(r.type)}` : ""}`;
+        const head = (
+          member.typed ??
+          memberHead(member, r.type && !isStaticType(r.type) ? { returns: r.type } : {})
+        ).replace(/^(static|construct) /, "");
+        const text = `${member.isStatic ? "static " : ""}${owner.name}.${head}`;
         const where =
           fromSource(owner) && member.definition?.kind === "source"
             ? `Declared in ${owner.name}, ${lineOfDef(member.definition)}.`
@@ -1611,7 +1651,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         const g = r.global as LangGlobal;
         const clsName = g.type ? classNameOf(g.type) : undefined;
         const cls = clsName ? classNamed(clsName) : null;
-        const text = g.detail ?? (g.type ? `${g.name}: ${typeLabel(g.type)}` : g.name);
+        const text = g.detail ?? typedName(g.name, g.type);
         const detail = g.description ?? cls?.description;
         return { text, ...(detail ? { detail } : {}), ...helpOf(cls) };
       }
@@ -1806,7 +1846,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
           symbols.push({
             name: f.name,
             kind: "object",
-            detail: type ? `${f.name}: ${typeLabel(type)}` : f.name,
+            detail: typedName(f.name, type),
             members: [],
             ...(type ? { type: typeKey(type) } : {}),
             lines,
@@ -1819,11 +1859,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         symbols.push({
           name: l.name,
           kind: "object",
-          detail: type
-            ? `${l.name}: ${typeLabel(type)}`
-            : l.kind === "param"
-              ? "parameter"
-              : "variable",
+          detail: type ? typedName(l.name, type) : l.kind === "param" ? "parameter" : "variable",
           members: [],
           ...(type ? { type: typeKey(type) } : {}),
           lines: { from: lineOf(l.kind === "module" ? 0 : l.at.start), to: lineOf(l.to) },
@@ -1857,22 +1893,18 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   /** The way to call one member, as the popup shows it. */
   function signatureOf(owner: LangClass, m: LangMember, via: Type): SignatureInfo {
     const prefix = `${m.kind === "constructor" ? (classNameOf(via) ?? owner.name) : owner.name}.`;
-    // A core primitive's display has no parameter names (`insert(_,_)`);
-    // its authored page's heading does, and the library keeps them.
-    const named =
-      m.params?.length && /\(_/.test(m.display)
-        ? `${m.name}(${m.params.map((p) => p.name).join(", ")})`
-        : null;
-    const head = (m.typed ?? named ?? m.display).replace(/^(static|construct) /, "");
-    const returned = m.typed
-      ? undefined
-      : m.kind === "constructor"
-        ? classType(classNameOf(via) ?? owner.name)
-        : (() => {
-            const declared = inferMember(owner, m);
-            return declared && asSeenFrom(declared, via, owner.name, env);
-          })();
-    const label = `${prefix}${head}${returned ? ` → ${typeLabel(returned)}` : ""}`;
+    // In the notation, seen from the receiver (`List(of Num).add(item as
+    // Num)`); a core primitive's names come from its page's heading, and an
+    // unannotated override's result from what it overrides.
+    const returns = m.typed ? undefined : inferMember(owner, m);
+    const head = (
+      m.typed ??
+      memberHead(m, {
+        seen: (t) => asSeenFrom(t, via, owner.name, env),
+        ...(returns ? { returns } : {}),
+      })
+    ).replace(/^(static|construct) /, "");
+    const label = `${prefix}${head}`;
     return {
       label,
       parameters: parameterSpans(label, prefix.length),
@@ -2145,31 +2177,42 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (cached) return cached;
     const lines: string[] = [`// ${cls.name} — ${cls.library ?? "library"}.`, ""];
     if (cls.description) lines.push(...wrap(cls.description, ""));
-    const lineage = cls.superclass && cls.superclass !== "Object" ? ` is ${cls.superclass}` : "";
-    lines.push(`class ${cls.name}${lineage} {`);
+    // Real annotated Wren (T7): the class's type parameters, its
+    // superclass with its arguments, each member's typed head.
+    const own = cls.typeParams?.length
+      ? `(of ${cls.typeParams.map((p) => (p.bound ? `${p.name} as ${printType(p.bound)}` : p.name)).join(", ")})`
+      : "";
+    const lineage = cls.superclassType
+      ? ` is ${printType(cls.superclassType)}`
+      : cls.superclass && cls.superclass !== "Object"
+        ? ` is ${cls.superclass}`
+        : "";
+    lines.push(`class ${cls.name}${own}${lineage} {`);
     const at = new Map<string, number>();
     const members = [...cls.members].sort((a, b) => {
       const rank = (m: LangMember) => (m.kind === "constructor" ? 0 : m.isStatic ? 1 : 2);
       return rank(a) - rank(b);
     });
     let first = true;
+    const written = new Set<string>();
     for (const m of members) {
       const id = `${m.isStatic || m.kind === "constructor" ? "static " : ""}${m.name}`;
-      if (at.has(id)) continue;
+      // Every overload is its own head (`sort()`, `sort(comparer)`); a
+      // member's line is its first.
+      const overload = `${id}/${m.kind}/${m.params?.length ?? 0}`;
+      if (written.has(overload)) continue;
+      written.add(overload);
       if (!first) lines.push("");
       first = false;
       if (m.description) lines.push(...wrap(m.description, "  "));
-      // A typed signature says more than the declaration; a bare
-      // "(read-only)" note rides on the declaration's line instead.
-      const readOnlyNote = m.typed === `${m.display} (read-only)`;
-      if (m.typed && !readOnlyNote && m.typed !== m.display) lines.push(`  // ${m.typed}`);
-      at.set(id, lines.length + 1);
+      // The head as a program would write it; a "(read-only)" note rides
+      // on its line as a comment.
+      const typed = m.typed?.replace(/ \(read-only\)$/, "");
+      const readOnlyNote = typed !== undefined && typed !== m.typed;
+      if (!at.has(id)) at.set(id, lines.length + 1);
+      const head = (typed ?? memberHead(m)).replace(/^(static|construct) /, "");
       const display =
-        m.kind === "constructor"
-          ? `construct ${m.display.replace(/^construct /, "")}`
-          : m.isStatic
-            ? `static ${m.display.replace(/^static /, "")}`
-            : m.display;
+        m.kind === "constructor" ? `construct ${head}` : m.isStatic ? `static ${head}` : head;
       lines.push(`  ${display}${readOnlyNote ? " // read-only" : ""}`);
     }
     lines.push("}", "");

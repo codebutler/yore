@@ -89,14 +89,19 @@ export function memberName(display: string): string {
 /** The parameter names a display spells: `insert(index, item)` → index,
  *  item; a getter has none. */
 export function displayParams(display: string): string[] {
-  const open = display.indexOf("(");
-  const close = display.lastIndexOf(")");
-  if (open < 0 || close < open) return [];
-  return display
-    .slice(open + 1, close)
-    .split(",")
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const list = (inner: string) =>
+    inner
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+  // A subscript's index comes first: `[index]`, `[index]=(value)`.
+  const bare = display.replace(/^static /, "");
+  const index = bare.startsWith("[") ? list(bare.slice(1, bare.indexOf("]"))) : [];
+  const rest = bare.startsWith("[") ? bare.slice(bare.indexOf("]") + 1) : bare;
+  const open = rest.indexOf("(");
+  const close = rest.lastIndexOf(")");
+  if (open < 0 || close < open) return index;
+  return [...index, ...list(rest.slice(open + 1, close))];
 }
 
 function wrenMemberKind(m: WrenMember): LangMemberKind {

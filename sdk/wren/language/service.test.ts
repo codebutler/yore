@@ -85,7 +85,7 @@ describe("a plain script (Scribe's shape: files only)", () => {
 
   test("module variables, their classes, and members through them", () => {
     const s = svc();
-    expect(s.hover("main", "g", { line: 10, col: 1 })?.text).toBe("(variable) g: Greeter");
+    expect(s.hover("main", "g", { line: 10, col: 1 })?.text).toBe("(variable) g as Greeter");
     expect(s.definition("main", "g.greet", { line: 10, col: 3 })).toEqual({
       kind: "source",
       unit: "main",
@@ -94,7 +94,7 @@ describe("a plain script (Scribe's shape: files only)", () => {
     });
     expect(s.hover("main", "g.greet", { line: 10, col: 3 })?.detail).toContain("Says hello.");
     expect(s.hover("main", "words", { line: 12, col: 16 })?.text).toBe(
-      "(variable) words: List<String>",
+      "(variable) words as List(of String)",
     );
     // A class in another file of the program.
     expect(s.definition("main", "Other.ping", { line: 10, col: 1 })).toMatchObject({
@@ -121,7 +121,7 @@ describe("a plain script (Scribe's shape: files only)", () => {
 
   test("inside a class: this, fields and implicit-this members", () => {
     const s = svc();
-    expect(s.hover("main", "this", { line: 5, col: 13 })?.text).toBe("this: Greeter");
+    expect(s.hover("main", "this", { line: 5, col: 13 })?.text).toBe("this as Greeter");
     expect(s.definition("main", "_name", { line: 6, col: 10 })).toEqual({
       kind: "source",
       unit: "main",
@@ -259,10 +259,10 @@ describe("a widget property and its same-named fluent setter", () => {
       member: "trim",
     });
     expect(s.hover("main", "trimmed", { line: 4, col: 5 })?.text).toBe(
-      "(variable) trimmed: String",
+      "(variable) trimmed as String",
     );
     // A called setter gives the Label back — not the String `text` reads.
-    expect(s.hover("main", "same", { line: 6, col: 5 })?.text).toBe("(variable) same: Label");
+    expect(s.hover("main", "same", { line: 6, col: 5 })?.text).toBe("(variable) same as Label");
     expect(s.diagnostics("main")).toEqual([]);
   });
 
@@ -309,7 +309,7 @@ describe("scripted objects (Slide's shape: a receiver, globals, a model)", () =>
 
   test("top-level code has the receiver: this and bare members", () => {
     const s = svc();
-    expect(s.hover("Button", "this", { line: 2, col: 1 })?.text).toBe("this: Card");
+    expect(s.hover("Button", "this", { line: 2, col: 1 })?.text).toBe("this as Card");
     expect(s.definition("Button", "this.go", { line: 2, col: 6 })).toEqual({
       kind: "declaration",
       className: "Card",

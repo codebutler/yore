@@ -1690,15 +1690,15 @@ A picture, a surface to draw on and a container for other widgets. The drawing c
 A line across the widget's box: horizontal, vertical, or diagonal down (top left to bottom right) or up (bottom left to top right).
 
 - `static new()` (Wren) — `new()`. Makes a line that crosses its box that way (horizontally by default).
-- `static new(_)` (Wren) — `new(direction: ("up" | "down" | "horizontal" | "vertical")?)`. Makes a line that crosses its box that way (horizontally by default).
-- `direction` (Wren) — `direction: "up" | "down" | "horizontal" | "vertical"`. Sets which way the line crosses its box.
-- `direction=(_)` (Wren) — `direction=(value: "up" | "down" | "horizontal" | "vertical")`. Sets which way the line crosses its box.
+- `static new(_)` (Wren) — `new(direction: ("horizontal" | "vertical" | "down" | "up")?)`. Makes a line that crosses its box that way (horizontally by default).
+- `direction` (Wren) — `direction: "horizontal" | "vertical" | "down" | "up"`. Sets which way the line crosses its box.
+- `direction=(_)` (Wren) — `direction=(value: "horizontal" | "vertical" | "down" | "up")`. Sets which way the line crosses its box.
 - `strokeColor` (Wren) — `strokeColor: Color`. Sets the line's colour.
 - `strokeColor=(_)` (Wren) — `strokeColor=(value: Color)`. Sets the line's colour.
 - `strokeWidth` (Wren) — `strokeWidth: num`. Sets the line's width, in pixels (at least 1).
 - `strokeWidth=(_)` (Wren) — `strokeWidth=(value: num)`. Sets the line's width, in pixels (at least 1).
-- `direction(_)` → `gui/toolkit.Line.direction` — `direction(value: "up" | "down" | "horizontal" | "vertical")`. Sets which way the line crosses its box.
-- `getDirection()` → `gui/toolkit.Line.getDirection` — `getDirection() → "up" | "down" | "horizontal" | "vertical"`. Which way the line crosses its box.
+- `direction(_)` → `gui/toolkit.Line.direction` — `direction(value: "horizontal" | "vertical" | "down" | "up")`. Sets which way the line crosses its box.
+- `getDirection()` → `gui/toolkit.Line.getDirection` — `getDirection() → "horizontal" | "vertical" | "down" | "up"`. Which way the line crosses its box.
 - `strokeColor(_)` → `gui/toolkit.Line.strokeColor` — `strokeColor(value: Color)`. Sets the line's colour.
 - `getStrokeColor()` → `gui/toolkit.Line.getStrokeColor` — `getStrokeColor() → Color`. The line's colour.
 - `strokeWidth(_)` → `gui/toolkit.Line.strokeWidth` — `strokeWidth(value: num)`. Sets the line's width, in pixels (at least 1).

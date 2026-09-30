@@ -25,6 +25,7 @@ import { Printer } from "../generated/gui/printer/Printer.ts";
 import { Audio } from "../generated/system/audio/Audio.ts";
 import { createTestRoomHub, type TestRoomHub } from "./test-rooms.ts";
 import { Identity } from "../generated/system/identity/Identity.ts";
+import { Apps as AppsDesc } from "../generated/system/scripting/apps/Apps.ts";
 import { Http } from "../generated/net/http/Http.ts";
 import { HttpResponse } from "../generated/net/http/HttpResponse.ts";
 import type { PrintLine } from "../../gui/printer.ts";
@@ -113,6 +114,9 @@ export interface TestRunOptions {
   readonly file?: string;
   /** The library projects its imports may name, by absolute path (F12). */
   readonly libraries?: ReadonlyMap<string, string>;
+  /** What `Apps.tell(app, verb, args)` answers (an add-in telling Wrench
+   *  what to do); throw to fail the call. Absent: every tell fails. */
+  readonly apps?: (app: string, verb: string, args: unknown) => unknown;
 }
 
 /** A dialog loop entry (runtime.ts's ModalEvent). */
@@ -693,6 +697,12 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         stub(Timers, {
           every: ({ ms, fn }) => makeTimer("every", ms, fn),
           after: ({ ms, fn }) => makeTimer("after", ms, fn),
+        }),
+        stub(AppsDesc, {
+          tell: ({ id, verb, args }) => {
+            if (!opts.apps) throw new Error(`UNKNOWN_APP: no ${id} in this test`);
+            return (opts.apps(id, verb, args ?? null) ?? null) as never;
+          },
         }),
         // A fixed instant, so a fixture's clock reads 10:08:30 local time.
         stub(DateDesc, {

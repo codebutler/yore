@@ -641,6 +641,23 @@ recorded-Picture fallback would be. Both frame pacings verified: display-
 paced (`--enable-features=CanvasDrawElement`) commits once per drawn frame
 at 60 fps; self-paced runs at 60 fps and drops to 0 while minimized.
 
+**Measured (G4 follow-up, 2026-09-30; `scripts/poc/canvaskit-memory.poc.mjs`,
+Chrome 154, 10 cores, dpr 1, a loaded machine):** CanvasKit rebuilt with a
+16 MB initial heap that grows (`vendor/canvaskit/patches/memory.patch`): a
+worker with a painting canvas 149.6 MB → 37.6 MB (18.8 MB without a
+canvas); 4 programs 598 → 150 MB, 8 programs 1196 → 300 MB (workers'
+share of `measureUserAgentSpecificMemory`). The same patch enables the
+loader's `instantiateWasm`, and the page now compiles CanvasKit once and
+hands the `WebAssembly.Module` to every later drawing thread
+(`sdk/platform/drawing/kit-module.ts`): the second and later programs have
+CanvasKit ready in 12–25 ms against 30–56 ms compiling their own (V8 does
+not reuse the compile: the dev server sends no-store, and a compile is only
+~8–10 ms of it — the rest is each worker fetching 7 MB). The code-memory
+effect of sharing could not be measured (the memory API does not count
+code; the renderer's RSS moved by hundreds of MB between identical runs).
+Drawing verified under `bun run dev` (Vite) as well as `dev-server.py`: the
+sample smoke passes on both. The recorded-Picture fallback is not needed.
+
 **Measurements (reported in the first PR, with environment):**
 
 - CanvasKit in a VM worker: cold load (fetch + compile + init) and warm

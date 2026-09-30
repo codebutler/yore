@@ -122,7 +122,7 @@ export { TextControl, type TextControlKeySample } from "./internal/widgets/text-
 export { CodeBlock } from "./internal/widgets/code-block.ts";
 export { PrintHost } from "./internal/widgets/print-host.ts";
 export { FieldLabel } from "./internal/widgets/field-label.ts";
-export { FormRow } from "./internal/widgets/form-row.ts";
+export { FormRow, type FormRowOptions } from "./internal/widgets/form-row.ts";
 export {
   Glyph,
   type GlyphComposite,
@@ -138,7 +138,7 @@ export { PictureBox } from "./internal/widgets/picture-box.ts";
 export { Line, type LineDirection } from "./internal/widgets/line.ts";
 export { Shape, type ShapeFigure } from "./internal/widgets/shape.ts";
 export { Img } from "./internal/widgets/img.ts";
-export { Link } from "./internal/widgets/link.ts";
+export { Link, type LinkOptions } from "./internal/widgets/link.ts";
 export { LcdDevice, type LcdDeviceAction } from "./internal/widgets/lcd-device.ts";
 export {
   ListDetail,

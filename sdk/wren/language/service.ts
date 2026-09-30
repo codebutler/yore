@@ -62,6 +62,7 @@ import {
   isStaticType,
   iterated as iteratedIn,
   label,
+  receiver,
   receiverClasses,
   subscriptElement,
 } from "../typing/ops.ts";
@@ -571,9 +572,12 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   // Every type a completion row has named, by key: a `List<Control>` row is
   // built from its Type when a scope first needs it.
   const knownTypes = new Map<string, Type>();
+  // Keyed by what answers a member (./typing/ops.ts receiver): `Num or
+  // Null`, a Num literal set and Num share one row, as they share members.
   const typeKey = (type: Type): string => {
-    const k = key(type);
-    if (!knownTypes.has(k)) knownTypes.set(k, type);
+    const shown = receiver(type, env) ?? type;
+    const k = key(shown);
+    if (!knownTypes.has(k)) knownTypes.set(k, shown);
     return k;
   };
 

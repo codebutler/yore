@@ -112,11 +112,32 @@ export function iterated(type: Type, env: TypeEnv): Type | undefined {
  *  bound, or `Any`). `PressSample(of Button)`'s `source` (declared `T`) is a
  *  Button. A parameter left unresolved stays a `param`. */
 export function asSeenFrom(declared: Type, receiverType: Type, owner: string, env: TypeEnv): Type {
+  // Nearly every declared type names no type parameter: nothing to do, and
+  // no ancestor walk (completion asks this for every row of every class).
+  if (!mentionsParam(declared)) return declared;
   const r = receiver(receiverType, env);
   if (!r || r.kind !== "class" || r.static) return declared;
   const at = asAncestor(r, owner, env);
   if (!at) return declared;
   return substitute(declared, classBindings(at, env));
+}
+
+/** Whether a type names a type parameter anywhere in it. */
+function mentionsParam(type: Type): boolean {
+  switch (type.kind) {
+    case "param":
+      return true;
+    case "class":
+      return !!type.args?.some(mentionsParam);
+    case "union":
+      return type.of.some(mentionsParam);
+    case "fn":
+      return type.params.some(mentionsParam) || (!!type.returns && mentionsParam(type.returns));
+    case "record":
+      return Object.values(type.fields).some((f) => mentionsParam(f.type));
+    default:
+      return false;
+  }
 }
 
 /** A type parameter's bound, where one is declared; else Any. */

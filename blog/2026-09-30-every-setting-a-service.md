@@ -168,8 +168,7 @@ different prompt, Allow / Don't Allow, that lasts one run and saves
 nothing. The program doesn't have a stable identity yet, so it gets no
 memory yet either.
 
-The decisions about what a program may do here came from Eric, answered one
-question at a time:
+The orchestrator settled what a program may do here, one question at a time:
 - a program may see and give up only its own grants, never grant itself one;
 - cosmetic settings are free;
 - network, packages and sync pairing ask first.

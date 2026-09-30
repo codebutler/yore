@@ -4375,8 +4375,8 @@ The user's mailbox: read the folders, write drafts, and send signed letters to o
 - `static send(_,_)` → `system/mail.Mail.send` — `send(letter: {to: string?, toName: string?, subject: string?, body: string?, msgId: string?, kind: string?}, options: {draftId: string?}?) → SentMail`. Signs `letter` as the user and queues it in the Outbox; it is delivered when the recipient is on YoreNet.
 - `static connect()` → `system/mail.Mail.connect` — `connect()`. Brings the mail transport online: letters to this desktop arrive, and the Outbox is delivered.
 - `static peers()` → `system/mail.Mail.peers` — `peers() → List<MailPeer>`. The desktops this one knows a mail address for, from YoreNet and from letters seen.
-- `static addPeer(_)` → `system/mail.Mail.addPeer` — `addPeer(pubkey: string)`. Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient.
-- `static addPeer(_,_)` → `system/mail.Mail.addPeer` — `addPeer(pubkey: string, screenName: string?)`. Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient.
+- `static addPeer(_)` → `system/mail.Mail.addPeer` — `addPeer(pubkey: string) → MailPeer`. Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient; answers its entry.
+- `static addPeer(_,_)` → `system/mail.Mail.addPeer` — `addPeer(pubkey: string, screenName: string?) → MailPeer`. Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient; answers its entry.
 - `static newMsgId()` → `system/mail.Mail.newMsgId` — `newMsgId() → string`. A new letter id (a random UUID).
 - `static watch(_)` → `system/mail.Mail.watch` — `watch(fn: Fn(change)) → MailWatch`. Calls `fn` with each change to the mailbox: a letter received, one delivered, the Outbox, the known desktops.
 - `static forwardBody(_,_)` → `system/mail.Mail.forwardBody` — `forwardBody(env: {msgId: string, from: string, fromName: string, to: string, toName: string, subject: string, body: string, sentAt: num, readAt: num?, kind: string?, attempts: int}, whenText: string) → string`. A forward's body: a "Forwarded message" header (from, date, subject), then the letter.

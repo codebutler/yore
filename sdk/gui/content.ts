@@ -52,6 +52,8 @@ export type {
   CodeEditorCompletionScope,
   CodeEditorCompletionSymbol,
   CodeEditorCompletionType,
+  CodeEditorContextCompletion,
+  CodeEditorContextOption,
   CodeEditorDataTip,
   CodeEditorDiagnostic,
   CodeEditorFoldRange,

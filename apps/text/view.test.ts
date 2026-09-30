@@ -56,6 +56,7 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     // Word Wrap is off until the user turns it on (Text's titlebar menu).
     wrap: false,
     completions: null,
+    contextCompletions: null,
     diagnostics: [],
     separators: [],
     // Text never debugs: no breakpoint gutter, no execution line.

@@ -177,10 +177,11 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
             },
             opts.watchdog,
             modules,
+            opts.mainPath,
           )
         : await (
             await import("./main.ts")
-          ).createMainVM(host, bootstrap, undefined, undefined, modules);
+          ).createMainVM(host, bootstrap, undefined, undefined, modules, opts.mainPath);
     offset = bootstrapLines;
     vmRef.drawing = engine.drawing ?? null;
     // Each caller interpret takes the next free line range above everything

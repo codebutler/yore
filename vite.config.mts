@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { defineConfig, type HmrContext, type Plugin } from "vite";
-import { markDirectoryUrls } from "./scripts/vite-directory-urls.mjs";
+import { markDirectoryUrls, markTemplateUrls } from "./scripts/vite-directory-urls.mjs";
 
 const root = import.meta.dirname;
 // Per-module revision of every app-local module (absolute file path → stamp).
@@ -228,14 +228,16 @@ function yoreHmr(): Plugin {
   };
 }
 
-// Directory URLs stay the browser's to resolve (see scripts/vite-directory-urls.mjs).
+// Directory URLs and templates with a substitution stay the browser's to
+// resolve (see scripts/vite-directory-urls.mjs).
 function keepDirectoryUrls(): Plugin {
   return {
     name: "yore-keep-directory-urls",
     enforce: "pre",
     transform(code, id) {
       if (id.includes("/node_modules/") || !/\.(?:[cm]?[jt]s)(?:\?|$)/.test(id)) return null;
-      const marked = markDirectoryUrls(code);
+      const directories = markDirectoryUrls(code);
+      const marked = markTemplateUrls(directories ?? code) ?? directories;
       return marked == null ? null : { code: marked, map: null };
     },
   };

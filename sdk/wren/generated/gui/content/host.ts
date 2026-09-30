@@ -75,6 +75,14 @@ export const membersCodeEditor = (o: M.CodeEditor): ClassImpl<typeof D.CodeEdito
           }))(a.completions),
         );
       },
+      contextCompletions: (a, _c) => {
+        o.contextCompletions(
+          ((r) => ({
+            ...compact(r),
+            options: r.options.map((x) => ((r) => ({ ...compact(r) }))(x)),
+          }))(a.value),
+        );
+      },
       diagnostics: (a, _c) => {
         o.diagnostics(a.diagnostics.map((x) => ((r) => ({ ...compact(r) }))(x)));
       },

@@ -129,6 +129,27 @@ export const CodeEditor = defineClass("CodeEditor", {
       "The completion vocabulary: bare words complete from `symbols`, and `<Name>.` completes from that symbol's `members`. Data, not a callback — no app parsing runs inside the renderer. `null` turns completion off.",
       { fluent: true },
     ),
+    contextCompletions: method(
+      {
+        value: t.record({
+          line: t.num,
+          col: t.num,
+          inString: t.bool,
+          exclusive: t.bool,
+          options: t.list(
+            t.record({
+              label: t.string,
+              apply: t.optional(t.string),
+              kind: t.enum(["value", "key"]),
+              detail: t.optional(t.string),
+            }),
+          ),
+        }),
+      },
+      t.void,
+      'Completions for one place, worked out by the app (the values an argument takes: `"left"`, a record\'s keys). Offered while the caret is there, inside a string literal too; the list opens by itself when a new place arrives under the caret. Data only; null offers none.',
+      { fluent: true },
+    ),
     diagnostics: method(
       {
         diagnostics: t.list(

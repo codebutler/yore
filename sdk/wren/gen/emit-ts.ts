@@ -485,6 +485,7 @@ function carriesHandle(t: TypeIR, cx: HostCx, seen = new Set<string>()): boolean
     case "handle":
       return true;
     case "list":
+    case "map":
       return carriesHandle(t.of, cx, seen);
     case "record":
       return t.fields.some((f) => carriesHandle(f.type, cx, seen));
@@ -555,6 +556,7 @@ function coded(t: TypeIR, cx: HostCx, seen = new Set<string>()): boolean {
     case "oneOf":
       return t.of.some((x) => x.k === "record" || coded(x, cx));
     case "list":
+    case "map":
       return coded(t.of, cx);
     case "record":
       // A nested record is compacted too (its Wren nulls dropped).
@@ -628,7 +630,9 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
           ? `${e}.map((x) => ${toTs("x", { ...t.of, optional: false }, cx)})`
           : `[...${e}]`;
       case "map":
-        return `{ ...${e} }`;
+        return coded(t.of, cx)
+          ? `Object.fromEntries(Object.entries(${e} as Record<string, never>).map(([k, x]) => [k, ${toTs("x", { ...t.of, optional: false }, cx)}]))`
+          : `{ ...${e} }`;
       case "self":
         cx.helpers.add("nested");
         cx.selfTypes?.set(t.ts, t.file);

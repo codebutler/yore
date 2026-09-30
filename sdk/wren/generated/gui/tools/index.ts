@@ -9,16 +9,23 @@ import { Artboard } from "./Artboard.ts";
 import { WindowFramePreview } from "./WindowFramePreview.ts";
 import { WindowFrameFlags } from "./WindowFrameFlags.ts";
 import { WindowFrameInsets } from "./WindowFrameInsets.ts";
+import { DockLayout } from "./DockLayout.ts";
+import { DockLayoutValue } from "./DockLayoutValue.ts";
+import { DockTree } from "./DockTree.ts";
 import { PropertyEdit } from "./PropertyEdit.ts";
 import { PropertyPathRequest } from "./PropertyPathRequest.ts";
 import { ToolPaletteGroupPick } from "./ToolPaletteGroupPick.ts";
 import { ArtboardSize } from "./ArtboardSize.ts";
 import { ArtboardResize } from "./ArtboardResize.ts";
+import { DockAnchor } from "./DockAnchor.ts";
+import { DockAutoHide } from "./DockAutoHide.ts";
+import { DockFloating } from "./DockFloating.ts";
 import { PropertyGridSelectEvent } from "./PropertyGridSelectEvent.ts";
 import { ToolPalettePickEvent } from "./ToolPalettePickEvent.ts";
 import { ToolPaletteLockEvent } from "./ToolPaletteLockEvent.ts";
 import { ToolPaletteActionEvent } from "./ToolPaletteActionEvent.ts";
 import { ToolPaletteToggleEvent } from "./ToolPaletteToggleEvent.ts";
+import { DockLayoutPanelNeededEvent } from "./DockLayoutPanelNeededEvent.ts";
 export {
   Tools,
   PropertyGrid,
@@ -27,19 +34,26 @@ export {
   WindowFramePreview,
   WindowFrameFlags,
   WindowFrameInsets,
+  DockLayout,
+  DockLayoutValue,
+  DockTree,
   PropertyEdit,
   PropertyPathRequest,
   ToolPaletteGroupPick,
   ArtboardSize,
   ArtboardResize,
+  DockAnchor,
+  DockAutoHide,
+  DockFloating,
   PropertyGridSelectEvent,
   ToolPalettePickEvent,
   ToolPaletteLockEvent,
   ToolPaletteActionEvent,
   ToolPaletteToggleEvent,
+  DockLayoutPanelNeededEvent,
 };
 
-/** `import "gui/tools" for Tools, PropertyGrid, ToolPalette, Artboard, WindowFramePreview, WindowFrameFlags, WindowFrameInsets, PropertyEdit, PropertyPathRequest, ToolPaletteGroupPick, ArtboardSize, ArtboardResize, PropertyGridSelectEvent, ToolPalettePickEvent, ToolPaletteLockEvent, ToolPaletteActionEvent, ToolPaletteToggleEvent` */
+/** `import "gui/tools" for Tools, PropertyGrid, ToolPalette, Artboard, WindowFramePreview, WindowFrameFlags, WindowFrameInsets, DockLayout, DockLayoutValue, DockTree, PropertyEdit, PropertyPathRequest, ToolPaletteGroupPick, ArtboardSize, ArtboardResize, DockAnchor, DockAutoHide, DockFloating, PropertyGridSelectEvent, ToolPalettePickEvent, ToolPaletteLockEvent, ToolPaletteActionEvent, ToolPaletteToggleEvent, DockLayoutPanelNeededEvent` */
 export const MODULE = {
   path: "gui/tools",
   file: "sdk/gui/tools.ts",
@@ -51,15 +65,22 @@ export const MODULE = {
     WindowFramePreview,
     WindowFrameFlags,
     WindowFrameInsets,
+    DockLayout,
+    DockLayoutValue,
+    DockTree,
     PropertyEdit,
     PropertyPathRequest,
     ToolPaletteGroupPick,
     ArtboardSize,
     ArtboardResize,
+    DockAnchor,
+    DockAutoHide,
+    DockFloating,
     PropertyGridSelectEvent,
     ToolPalettePickEvent,
     ToolPaletteLockEvent,
     ToolPaletteActionEvent,
     ToolPaletteToggleEvent,
+    DockLayoutPanelNeededEvent,
   ] as readonly AnyDesc[],
 } as const;

@@ -71,7 +71,6 @@ import {
   filterIndexEntries,
   fetchText,
   type AppsMap,
-  type CodeExample,
   type Outline,
 } from "./store.ts";
 import { createWrenCatalog, type IndexEntry } from "./wren-store.ts";
@@ -159,19 +158,6 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
       void loadAppModule("surf").then((m) => m?.openUrl?.(href) ?? m?.show?.());
     }
   });
-  // The current page's examples, by embed key (store.ts codeExamples).
-  let examples = new Map<string, CodeExample>();
-  article.embed((key) => {
-    const example = examples.get(key);
-    if (!example) return null;
-    return new CodeEditor()
-      .language(example.language)
-      .doc(example.text)
-      .readOnly(true)
-      .fitContent()
-      .mT(4)
-      .mB(14);
-  });
   const articlePane = new Box().grow().minW(0).minH(0).scrollY().bg(bgWindow()).child(article);
 
   async function renderContent(value: string): Promise<void> {
@@ -191,7 +177,19 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
     // A page does not link to itself.
     const links = new Map([...all].filter(([, target]) => target !== value));
     const built = codeExamples(markdownDocument(linkifyInlineCode(md, links)));
-    examples = built.examples;
+    // The page's examples are read-only editors in its embed blocks.
+    article.clearEmbeds();
+    for (const [key, example] of built.examples)
+      article.embed(
+        key,
+        new CodeEditor()
+          .language(example.language)
+          .doc(example.text)
+          .readOnly(true)
+          .fitContent()
+          .mT(4)
+          .mB(14),
+      );
     article.document(built.document);
     articlePane.scrollTo(0, 0);
   }

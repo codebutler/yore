@@ -867,7 +867,9 @@ export function reachable(descs: readonly AnyDesc[]): AnyDesc[] {
     if (!ty) return;
     if (ty.cls) visitDesc(ty.cls as ClassDesc | ValueDesc);
     visitType(ty.of);
-    for (const f of Object.values(ty.fields ?? {})) visitType(f);
+    // A value's fields are its descriptor's, visited once with it: a value
+    // may contain itself (a document block's nested blocks).
+    if (ty.type !== "value") for (const f of Object.values(ty.fields ?? {})) visitType(f);
     for (const p of Object.values(ty.params ?? {})) visitType(p);
     for (const a of ty.anyOf ?? []) visitType(a);
   };

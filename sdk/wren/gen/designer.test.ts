@@ -29,6 +29,7 @@ describe("designer metadata", () => {
   test("covers every control Wrench's Toolbox offers", () => {
     expect(DESIGNER_CONTROLS.map((c) => c.widget)).toEqual([
       "Article",
+      "AudioPlayer",
       "Badge",
       "Bold",
       "Box",
@@ -36,8 +37,10 @@ describe("designer metadata", () => {
       "Canvas",
       "Checkbox",
       "CodeBlock",
+      "CodeEditor",
       "Column",
       "ComboBox",
+      "Console",
       "DataTable",
       "Dot",
       "EmptyState",
@@ -68,6 +71,7 @@ describe("designer metadata", () => {
       "ListBox",
       "ListDetail",
       "ListRow",
+      "MarkdownView",
       "NavGroup",
       "Notice",
       "Panel",
@@ -76,6 +80,7 @@ describe("designer metadata", () => {
       "PrintHost",
       "Progress",
       "Radio",
+      "RichTextEditor",
       "Row",
       "SectionHeader",
       "Segmented",
@@ -104,8 +109,10 @@ describe("designer metadata", () => {
       "ToolbarSeparator",
       "ToolButton",
       "Tree",
+      "VideoPlayer",
       "ViewToggle",
       "VirtualList",
+      "WebView",
     ]);
   });
 

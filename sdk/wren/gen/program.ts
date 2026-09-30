@@ -344,6 +344,18 @@ export function readProgram(
     return jsonType;
   }
 
+  /** The renderer's WidgetEventResponse (a handler's generic answer). */
+  let responseType: ts.Type | null | undefined;
+  function widgetEventResponseType(): ts.Type | null {
+    if (responseType !== undefined) return responseType;
+    const sf = program.getSourceFile(join(root, "sdk", "platform", "renderer", "types.ts"));
+    const sym = sf && checker.getSymbolAtLocation(sf);
+    const alias =
+      sym && checker.getExportsOfModule(sym).find((e) => e.name === "WidgetEventResponse");
+    responseType = alias ? checker.getDeclaredTypeOfSymbol(alias) : null;
+    return responseType;
+  }
+
   function contextOf(type: ts.Type): ContextIR | null {
     const parts = type.isUnion() ? type.types : [type];
     for (const p of parts) {
@@ -386,7 +398,7 @@ export function readProgram(
       return null;
     };
     if (ctx.typeExpr) return parseTypeExpr(ctx.typeExpr, ctx.where);
-    if (depth > 6)
+    if (depth > 10)
       return fail("the type is too deep to map; name it (an interface) or use @wren-type.");
     // NoInfer<T> only steers TypeScript's inference: it crosses as T.
     if (type.flags & ts.TypeFlags.Substitution)
@@ -530,10 +542,13 @@ export function readProgram(
       const cls = classFor(decl);
       return cls ? { k: cls.kind, cls: cls.name } : null;
     }
+    // An interface is a value when a member returns it, and everywhere when
+    // it says so (@wren-value): then what one member returns, another takes
+    // (StyledDocument.markdown's document, MarkdownView's).
     if (
       decl &&
       (ts.isInterfaceDeclaration(decl) || ts.isTypeAliasDeclaration(decl)) &&
-      ctx.position === "return"
+      (ctx.position === "return" || tagsOf(decl, "class", ctx.where).value)
     ) {
       const cls = classFor(decl);
       return cls ? { k: cls.kind, cls: cls.name } : null;
@@ -755,6 +770,17 @@ export function readProgram(
     )
       up = up.parent;
     return ts.isTypeAliasDeclaration(up) ? up.name.getText() : undefined;
+  }
+
+  /** An interface or alias that says it is a value (@wren-value) in every
+   *  position: a parameter of it takes the value, not an options record. */
+  function forcedValue(type: ts.Type, where: string): boolean {
+    const decl = type.aliasSymbol?.declarations?.[0] ?? type.getSymbol()?.declarations?.[0];
+    return (
+      !!decl &&
+      (ts.isInterfaceDeclaration(decl) || ts.isTypeAliasDeclaration(decl)) &&
+      tagsOf(decl, "class", where).value
+    );
   }
 
   function mapRecord(
@@ -1437,6 +1463,7 @@ export function readProgram(
           nonNull[0]!.getSymbol()?.declarations?.[0] &&
           ts.isClassDeclaration(nonNull[0]!.getSymbol()!.declarations![0]!)
         ) &&
+        !forcedValue(nonNull[0]!, pWhere) &&
         !ctx.typeExpr;
       if (
         objectLike &&
@@ -1597,6 +1624,29 @@ export function readProgram(
     const ft = checker.getNonNullableType(checker.getTypeAtLocation(first));
     const sig = ft.getCallSignatures()[0];
     if (!sig) return undefined;
+    // A handler's return value is its answer to the event (a paste verdict,
+    // "handled"). A script's block cannot give one back in time — a worker
+    // VM answers later — so an event that reads one must take its answer as
+    // `@wren-local` calls on its sample instead (onKeyDown's preventDefault).
+    // The kernel's generic WidgetEventResponse is exempt: with no answer the
+    // kernel does the default (a click bubbles on, a key is not consumed).
+    const ret = checker.getReturnTypeOfSignature(sig);
+    const generic = widgetEventResponseType();
+    const answers = (t: ts.Type): boolean =>
+      t.isUnion()
+        ? t.types.some(answers)
+        : !(
+            t.flags &
+            (ts.TypeFlags.Void | ts.TypeFlags.Undefined | ts.TypeFlags.Unknown | ts.TypeFlags.Any)
+          ) &&
+          t.getSymbol()?.name !== "Promise" &&
+          !(generic && checker.isTypeAssignableTo(t, generic));
+    if (answers(ret)) {
+      problems.push(
+        `${where}: the handler's return value answers the event, which a script cannot do in time: take the answer as @wren-local calls on the sample (plan § 9 #1).`,
+      );
+      return null;
+    }
     const name = tags.event ?? tsName.slice(2);
     const doc = documented(docOf(jsDocs(m)), where);
     // Caller-supplied parameters after the handler (`onPaint(fn, drawing?)`)

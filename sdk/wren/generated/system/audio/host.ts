@@ -60,7 +60,10 @@ export const membersSynth = (o: M.Synth): ClassImpl<typeof D.Synth> => {
         o.allNotesOff();
       },
       playSong: async (a, _c) => {
-        await o.playSong(new Uint8Array(a.song), ((r) => ({ ...compact(r) }))(a.options));
+        await o.playSong(
+          new Uint8Array(a.song),
+          ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
+        );
       },
       pauseSong: (_a, _c) => {
         o.pauseSong();
@@ -98,11 +101,11 @@ export const bindings: readonly ServiceBinding[] = [
       M.setMuted(a.m);
     },
     beep: (a, _c) => {
-      M.beep(((r) => ({ ...compact(r) }))(a.options));
+      M.beep(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
     },
     now: (_a, _c) => M.now(),
     tone: (a, _c) => {
-      M.tone(((r) => ({ ...compact(r) }))(a.options));
+      M.tone(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
     },
     spectrum: (_a, _c) => {
       const r = M.spectrum();

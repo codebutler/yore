@@ -31,6 +31,21 @@ import { Widget, accentColor } from "./widget.ts";
 const FIT_LINE = 19.5;
 const FIT_PAD = 24 + 2;
 
+/**
+ * A code editor: syntax colouring, bracket closing, find and replace, folding,
+ * bookmarks and completion, in the desktop's code face. Every field that
+ * edits code is one.
+ *
+ * @example
+ * ```wren
+ * import "gui/content" for CodeEditor
+ * var code = CodeEditor.new().language("wren").doc("System.print(1)").lineNumbers()
+ * code.onChange {|e| System.print(e.document.count) }
+ * ```
+ *
+ * @wren-control icon=code size=320x160 min=80x40
+ * @wren-category Content
+ */
 export class CodeEditor extends Widget {
   #fit = false;
   #state: CodeEditorState = {
@@ -57,6 +72,7 @@ export class CodeEditor extends Widget {
     collaboration: null,
   };
 
+  /** An empty editor, in plain text. */
   constructor() {
     super("code-editor");
     this.content({ codeEditor: this.#state });
@@ -103,18 +119,22 @@ export class CodeEditor extends Widget {
     return this;
   }
 
+  /** Loads a new document (replacing the text, its history and marks). */
   doc(document: string): this {
     return this.#setState({ document });
   }
 
+  /** The language it colours and folds (null: plain text). */
   language(language: CodeEditorLanguage): this {
     return this.#setState({ language });
   }
 
+  /** Whether the text can be edited. */
   readOnly(readOnly: boolean): this {
     return this.#setState({ readOnly });
   }
 
+  /** Shows line numbers in a gutter. */
   lineNumbers(lineNumbers = true): this {
     return this.#setState({ lineNumbers });
   }
@@ -145,6 +165,7 @@ export class CodeEditor extends Widget {
     return this;
   }
 
+  /** Wraps long lines at the edge (off by default: they scroll sideways). */
   lineWrap(on = true): this {
     return this.#setState({ wrap: on });
   }
@@ -288,10 +309,12 @@ export class CodeEditor extends Widget {
     return result.value;
   }
 
+  /** Binds the text to a shared editing session (null: its own text again). */
   collaboration(collaboration: CodeEditorCollaborationId | null): this {
     return this.#setState({ collaboration });
   }
 
+  /** The text now. */
   getValue(): string {
     if (this.lifecycle !== "mounted") return this.#state.document;
     const result = this.#result({ type: "read-document" });
@@ -300,10 +323,12 @@ export class CodeEditor extends Widget {
     return result.value;
   }
 
+  /** Replaces the text (the same as `doc`). */
   setValue(document: string): this {
     return this.#setState({ document });
   }
 
+  /** Where the caret is: its line and column, 1-based. */
   getSelection(): CodeEditorSelection {
     if (this.lifecycle !== "mounted") return { line: 1, col: 1 };
     const result = this.#result({ type: "read-selection" });
@@ -320,6 +345,7 @@ export class CodeEditor extends Widget {
     return result.value;
   }
 
+  /** Whether there is an edit to undo. */
   canUndo(): boolean {
     if (this.lifecycle !== "mounted") return false;
     const result = this.#result({ type: "can-undo" });
@@ -327,6 +353,7 @@ export class CodeEditor extends Widget {
     return result.value;
   }
 
+  /** Whether there is an undone edit to redo. */
   canRedo(): boolean {
     if (this.lifecycle !== "mounted") return false;
     const result = this.#result({ type: "can-redo" });
@@ -362,10 +389,12 @@ export class CodeEditor extends Widget {
     return this.#write({ type: "label-next-edit", label });
   }
 
+  /** Undoes the last edit. */
   undo(): this {
     return this.#write({ type: "undo" });
   }
 
+  /** Redoes the last undone edit. */
   redo(): this {
     return this.#write({ type: "redo" });
   }
@@ -377,18 +406,22 @@ export class CodeEditor extends Widget {
     return this.#write({ type: "toggle-bookmark" });
   }
 
+  /** Moves the caret to the next bookmarked line (wrapping round). */
   nextBookmark(): this {
     return this.#write({ type: "next-bookmark" });
   }
 
+  /** Moves the caret to the previous bookmarked line (wrapping round). */
   previousBookmark(): this {
     return this.#write({ type: "previous-bookmark" });
   }
 
+  /** Removes every bookmark. */
   clearBookmarks(): this {
     return this.#write({ type: "clear-bookmarks" });
   }
 
+  /** How many lines are bookmarked. */
   bookmarkCount(): number {
     if (this.lifecycle !== "mounted") return 0;
     const result = this.#result({ type: "count-bookmarks" });
@@ -412,10 +445,12 @@ export class CodeEditor extends Widget {
     return this.#write({ type: "open-search" });
   }
 
+  /** Selects the next match of the find panel's text. */
   findNext(): this {
     return this.#write({ type: "find-next" });
   }
 
+  /** Selects the previous match of the find panel's text. */
   findPrevious(): this {
     return this.#write({ type: "find-previous" });
   }
@@ -429,32 +464,39 @@ export class CodeEditor extends Widget {
     return this.#write({ type: "set-selection", line: selection.line, col: selection.col });
   }
 
+  /** Types text at the caret (replacing the selection). */
   insertAtCursor(text: string): this {
     return this.#write({ type: "insert-at-cursor", text });
   }
 
+  /** Adds text as a line of its own at the end and puts the caret there (at `cursorOffset` into it, or after it). */
   insertAtEnd(text: string, cursorOffset: number | null = null): this {
     return this.#write({ type: "insert-at-end", text, cursorOffset });
   }
 
+  /** Adds a line at the end. */
   appendLine(text: string): this {
     return this.#write({ type: "append-line", text });
   }
 
+  /** Replaces the whole text as one edit that can be undone (`doc` loads a new document instead). */
   replaceAll(text: string): this {
     return this.#write({ type: "replace-all", text });
   }
 
+  /** The text changed (by typing or from code): the text now. */
   onChange(handler: (document: string) => void): this {
     return this.onCodeEditorChangeEvent((event) => handler(event.document));
   }
 
+  /** The user changed the text (typing, pasting, undo), not code. */
   onUserEdit(handler: () => void): this {
     return this.onCodeEditorChangeEvent((event) => {
       if (event.userEdit) handler();
     });
   }
 
+  /** The caret moved. */
   onSelectionChange(handler: (selection: CodeEditorSelection) => void): this {
     return this.onCodeEditorSelectionEvent((event) => handler(event.selection));
   }

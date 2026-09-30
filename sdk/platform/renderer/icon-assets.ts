@@ -152,6 +152,8 @@ export const ICON_ASSETS = {
   "building-community": "img/icons/pixelarticons/building-community.svg",
   book: "img/icons/pixelarticons/book-open.svg",
   notebook: "img/icons/pixelarticons/notebook.svg",
+  code: "img/icons/pixelarticons/v1/code.svg",
+  "edit-box": "img/icons/pixelarticons/v1/edit-box.svg",
   article: "img/icons/pixelarticons/article.svg",
   bookmark: "img/icons/pixelarticons/bookmark.svg",
   folder: "img/icons/pixelarticons/folder.svg",

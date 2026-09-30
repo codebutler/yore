@@ -1,0 +1,73 @@
+sdk/wren/typing/infer.ts
+  s_1a5e6f788db575::t_903174b4583d1d 1-12,22-77,82,92-109,111-120,122
+  s_1a5e6f788db575::t_eaa16aec0713d2 78-81,83-91
+  s_1a5e6f788db575::t_bc777bfb94c303 13
+  s_1a5e6f788db575::t_438ebf856f1666 21,110,121
+  s_1a5e6f788db575::t_cf2cb09378cdd8 14-20
+sdk/wren/language/signature-highlight.test.ts
+  s_1a5e6f788db575::t_145dda2b00d030 207
+sdk/wren/language/annotations.test.ts
+  s_1a5e6f788db575::t_cf2cb09378cdd8 483-487
+  s_1a5e6f788db575::t_26414e2d7353eb 849-850,856-858
+  s_1a5e6f788db575::t_4d17c964ca2af0 782-848,851-855,859-862
+  s_1a5e6f788db575::t_d3baec7ac28584 481-482,488-490
+sdk/wren/language/hints.test.ts
+  s_1a5e6f788db575::t_145dda2b00d030 124-126
+.claude/rules/wren.md
+  s_1a5e6f788db575::t_72f1009867149a 66-73,166-179,181-183
+sdk/std/signal.wren
+  s_1a5e6f788db575::t_4146bf4f196ba2 171
+  s_1a5e6f788db575::t_a1737c63b5db2b 124,126,131,135,137,142,148,151,154,156,158,164,170,172,211-212,220,230,242
+sdk/wren/language/library.ts
+  s_1a5e6f788db575::t_654cf84db15752 6-7,33,56-57,120,123-125,142-145,148-149,151,160-161,347,350,354-356,360-367,370,389,408,421,425,439
+  s_1a5e6f788db575::t_46630ee2a79fcc 147
+sdk/wren/typing/ops.ts
+  s_1a5e6f788db575::t_3b49c5b49ad847 91-95
+  s_1a5e6f788db575::t_b24b8f87d6bb14 24-26
+  s_1a5e6f788db575::t_46630ee2a79fcc 100-103,107-109
+  s_1a5e6f788db575::t_cf2cb09378cdd8 129-131
+  s_1a5e6f788db575::t_539f830ed79c17 114-128,132-137,150
+sdk/wren/typing/infer.test.ts
+  s_1a5e6f788db575::t_fd35dae9537409 1-78,80-85
+  s_1a5e6f788db575::t_145dda2b00d030 79
+sdk/wren/typing/core.wren
+  s_1a5e6f788db575::t_df8b5e41731410 170
+  s_1a5e6f788db575::t_91578329e2d084 1-169,171-237
+sdk/wren/language/types.ts
+  s_1a5e6f788db575::t_27888e1b9c308a 67-69
+sdk/wren/stdlib/folder-action.wren
+  s_1a5e6f788db575::t_809d0dc38d2c7e 20,53
+sdk/std/json.wren
+  s_1a5e6f788db575::t_a1737c63b5db2b 12-14
+sdk/wren/language/declared.ts
+  s_1a5e6f788db575::t_df8b5e41731410 23,29-30
+  s_1a5e6f788db575::t_cf2cb09378cdd8 36,52-55
+  s_1a5e6f788db575::t_73ec27242214d3 1-22,24-28,31-35,37-51,56-111
+sdk/wren/language/service.test.ts
+  s_1a5e6f788db575::t_cf2cb09378cdd8 96-98
+sdk/wren/language/service.ts
+  s_1a5e6f788db575::t_1272e8ce9aa7a6 58-59,780-786,843-851,917,921,949,954,964,966,987,1128-1137,1141-1150,1190-1194,1198-1199,1205,1207-1212,1226-1247,1252-1319,1493,1500
+  s_1a5e6f788db575::t_27888e1b9c308a 56,318-320,323,331,347
+  s_1a5e6f788db575::t_cf2cb09378cdd8 1138-1140,1248-1251
+sdk/wren/typing/core.test.ts
+  s_1a5e6f788db575::t_4c728810a1c555 1-66,71-73
+  s_1a5e6f788db575::t_cf2cb09378cdd8 67-70
+docs/superpowers/plans/2026-09-29-wren-type-hints.md
+  s_1a5e6f788db575::t_8cbe580e36702a 259
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "705db1594a89a36100a1f2f8e707e807eddec8cb",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

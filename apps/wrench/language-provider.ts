@@ -20,13 +20,14 @@ import {
   type SymbolInfo,
   type TypeRef,
 } from "../../sdk/wren/language/types.ts";
-import { FORM_OBJECT, handlerName } from "../../sdk/wren/runtime/code-model.ts";
+import { FORM_OBJECT, findClass, handlerName, outline } from "../../sdk/wren/runtime/code-model.ts";
 import { eventSpecs } from "../../sdk/wren/runtime/controls/types.ts";
 import {
   FORM_EVENTS,
   eventObjects,
   menuObjects,
   unreachableHandlers,
+  verbMethods,
 } from "../../sdk/wren/runtime/prelude.ts";
 import {
   CONTROL_TYPES,
@@ -134,17 +135,29 @@ function formsClass(project: ProjectDoc): LangClass {
     origin: "model",
     superclass: "Object",
     description: "Every form of the project by name: Forms.Detail.show().",
-    members: project.forms.map(
-      (f): LangMember => ({
-        name: f.doc.form.name,
-        kind: "getter",
+    members: [
+      ...project.forms.map(
+        (f): LangMember => ({
+          name: f.doc.form.name,
+          kind: "getter",
+          isStatic: true,
+          display: f.doc.form.name,
+          description: `The form ${f.doc.form.name}. Reading it (or anything on it) loads the form.`,
+          returns: { className: f.doc.form.name },
+          definition: formDefinition(project, f.id),
+        }),
+      ),
+      {
+        name: "find",
+        kind: "method",
         isStatic: true,
-        display: f.doc.form.name,
-        description: `The form ${f.doc.form.name}. Reading it (or anything on it) loads the form.`,
-        returns: { className: f.doc.form.name },
-        definition: formDefinition(project, f.id),
-      }),
-    ),
+        display: "find(formClass, key)",
+        typed: "find(formClass: Class, key) → Form",
+        description:
+          "The loaded copy of a form whose key is key, or null: var note = Forms.find(Note, path).",
+        params: [{ name: "formClass" }, { name: "key" }],
+      },
+    ],
     help: { wrenClass: "Form" },
     definition: { kind: "declaration", className: "Forms" },
     library: "Wrench object model",
@@ -220,6 +233,20 @@ export function formRunMembers(): LangMember[] {
     params: params.map((p) => ({ name: p })),
   });
   return [
+    member(
+      "key",
+      "getter",
+      [],
+      "key: any",
+      "Which copy of the form this is, as the program names it (a note's path); null until set.",
+    ),
+    member(
+      "key",
+      "setter",
+      ["value"],
+      "key=(value: any)",
+      "Names this copy: Forms.find(Note, key) finds it, and Remember Position keeps its place per key.",
+    ),
     member("visible", "getter", [], "visible: bool", "Whether the form's window is showing.", {
       className: "Bool",
     }),
@@ -378,24 +405,70 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
     // Wrench's convention, so the rule is Wrench's. The service's own rules
     // cover a misspelt control and a member a control hides.
     diagnostics(unit): LangDiagnostic[] {
+      const verbs = unansweredVerbs(project(), unit);
       const form = project().forms.find((f) => f.id === unit);
-      if (!form) return [];
+      if (!form) return verbs;
       const code = form.doc.code;
-      return unreachableHandlers({ name: form.doc.form.name, ...form.doc }).map((w) => {
-        const lineStart = code.lastIndexOf("\n", w.start - 1) + 1;
-        const col = w.start - lineStart + 1;
-        return {
-          unit,
-          start: w.start,
-          end: w.end,
-          line: w.line,
-          col,
-          endCol: col + (w.end - w.start),
-          severity: "warning",
-          code: "unreachable-handler",
-          message: w.message,
-        };
-      });
+      return [
+        ...verbs,
+        ...unreachableHandlers({ name: form.doc.form.name, ...form.doc }).map(
+          (w): LangDiagnostic => {
+            const lineStart = code.lastIndexOf("\n", w.start - 1) + 1;
+            const col = w.start - lineStart + 1;
+            return {
+              unit,
+              start: w.start,
+              end: w.end,
+              line: w.line,
+              col,
+              endCol: col + (w.end - w.start),
+              severity: "warning",
+              code: "unreachable-handler",
+              message: w.message,
+            };
+          },
+        ),
+      ];
     },
   };
+}
+
+/** The project's declared verbs (Project Properties ▸ Scripting) that no
+ *  `Verbs` static method answers, marked on unit `unit` if it is where they
+ *  belong: the `class Verbs` line, or — with no Verbs class anywhere — the
+ *  startup form's (or first module's) class line. */
+export function unansweredVerbs(project: ProjectDoc, unit: string): LangDiagnostic[] {
+  const declared = project.project.app.verbs;
+  if (!declared.length) return [];
+  const units = [
+    ...project.forms.map((f) => ({ id: f.id, code: f.doc.code, name: f.doc.form.name })),
+    ...project.modules.map((m) => ({ id: m.id, code: m.code, name: m.name })),
+  ];
+  const answered = verbMethods(units);
+  const missing = declared.filter((v) => !answered.has(v.name));
+  if (!missing.length) return [];
+  const home =
+    units.find((u) => findClass(outline(u.code), "Verbs")) ??
+    units.find((u) => u.id === project.project.startup) ??
+    units[0];
+  if (!home || home.id !== unit) return [];
+  const cls = findClass(outline(home.code), "Verbs") ?? findClass(outline(home.code), home.name);
+  const at = cls ? home.code.indexOf(cls.name, cls.start) : 0;
+  const lineStart = home.code.lastIndexOf("\n", at - 1) + 1;
+  const line = home.code.slice(0, at).split("\n").length;
+  const col = at - lineStart + 1;
+  const width = cls ? cls.name.length : 1;
+  return missing.map(
+    (v): LangDiagnostic => ({
+      unit,
+      start: at,
+      end: at + width,
+      line,
+      col,
+      endCol: col + width,
+      severity: "warning",
+      code: "unanswered-verb",
+      message: `The app declares the verb ${v.name}, but nothing answers it: add \`static ${v.name}(args)\` to class Verbs.`,
+    }),
+  );
 }

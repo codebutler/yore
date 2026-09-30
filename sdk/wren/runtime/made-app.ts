@@ -18,8 +18,11 @@
 //                 program's Program.onOpen.
 //   openUrl()     a URL for its scheme: starts it if needed, then
 //                 Program.onUrl.
-//   relaunch      show() while running raises its forms, then
-//                 Program.onLaunch.
+//   relaunch      show() while running shows its forms again (a form closed
+//                 to the tray too) — or, with Launch set to "New window", a
+//                 new copy of its startup form — then Program.onLaunch.
+//   callVerb()    a verb another program told it (Apps.tell): starts it if
+//                 needed, then the program's Verbs.<verb>(args), in its queue.
 //   onQuit()      end the run (killApp, the registry's last-window sweep).
 //
 // Intents that come before the program listens (the file that launched it,
@@ -35,7 +38,7 @@ import { parseProject, type ProjectDoc } from "./project-model.ts";
 import { pathFor, readById } from "../../system/files.ts";
 import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts";
 import { quitApp } from "../../system/apps.ts";
-import { hideWindowGroup, showWindowGroup } from "../../system/windows.ts";
+import { hideWindowGroup } from "../../system/windows.ts";
 import { alertDialog } from "../../system/dialog.ts";
 
 export interface MadeAppProgram {
@@ -56,7 +59,6 @@ export interface MadeAppDeps {
   /** Whether an opened entry is the made app itself (its own file or its
    *  registry entry): a launch, not a document. */
   isSelf(entry: { id?: unknown; appId?: unknown }): boolean;
-  showWindow(win: Window): void;
   hideWindow(win: Window): void;
   isShowing(win: Window): boolean;
   alert(message: string, title: string): Promise<void>;
@@ -68,6 +70,9 @@ export interface MadeAppInstance {
   isVisible(): boolean;
   openFile(entry: unknown): Promise<void>;
   openUrl(url: string | URL, parsed?: unknown): Promise<void>;
+  /** `Apps.tell(app, verb, args)`: starts the app if it is not running,
+   *  then runs its `Verbs.<verb>(args)` and answers what it returned. */
+  callVerb(verb: string, args: unknown): Promise<unknown>;
   onQuit(): void;
 }
 
@@ -81,6 +86,8 @@ function codeOf(project: ProjectDoc, unit: string): string {
 
 export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance {
   let handle: RunHandle | null = null;
+  /** Project Properties ▸ App ▸ Launch, of the program running. */
+  let launch: "raise" | "new-window" = "raise";
   let starting: Promise<void> | null = null;
   let quitting = false;
 
@@ -95,6 +102,7 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
       return;
     }
     if (quitting) return;
+    launch = program.project.project.app.launch;
     const errors: string[] = [];
     let started = false;
     let over = false;
@@ -136,7 +144,8 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
 
   async function show(): Promise<void> {
     if (handle) {
-      for (const win of handle.windows()) deps.showWindow(win);
+      if (launch === "new-window") handle.newWindow();
+      else handle.raise();
       handle.deliver({ kind: "launch" });
       return;
     }
@@ -159,8 +168,15 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
     (await ensureStarted())?.deliver({ kind: "url", url: raw, scheme: scheme.toLowerCase(), rest });
   }
 
+  async function callVerb(verb: string, args: unknown): Promise<unknown> {
+    const run = await ensureStarted();
+    if (!run) throw new Error("The app could not start.");
+    return run.callVerb(verb, args);
+  }
+
   return {
     show,
+    callVerb,
     hide() {
       for (const win of handle?.windows() ?? []) deps.hideWindow(win);
     },
@@ -191,7 +207,6 @@ export function madeAppModule(
         load,
         quit: () => void quitApp(id),
         isSelf,
-        showWindow: (win) => showWindowGroup(win),
         hideWindow: (win) => hideWindowGroup(win),
         isShowing: (win) => {
           if (win.lifecycle !== "mounted") return false;

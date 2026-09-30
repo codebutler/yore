@@ -265,3 +265,117 @@ class Store {
     run.vm.dispose();
   });
 });
+
+describe("copies of a form (G3.3)", () => {
+  /** Form1 (a button) opens notes; Note is a form with a label, made once
+   *  per path by its own constructor. */
+  function notes(noteCode: string): ProjectDoc {
+    let p = blankProject();
+    p = replaceForm(
+      p,
+      "f_1",
+      setCode(
+        withButton(p.forms[0]!.doc, "c_1"),
+        `import "gui/form" for Form
+class Form1 is Form {
+  button1_Click() {
+    Note.open("/a")
+    Note.open("/b")
+    Note.open("/a")
+  }
+}
+`,
+      ),
+    );
+    p = addForm(p, "f_2").project;
+    const base = p.forms[1]!.doc;
+    const labelled = addControl(
+      { ...base, form: { ...base.form, name: "Note", text: "Note" } },
+      "Label",
+      { rect: { x: 10, y: 10 }, id: "c_note" },
+    ).doc;
+    return replaceForm(p, "f_2", setCode(labelled, noteCode));
+  }
+  const NOTE = `import "gui/form" for Form
+class Note is Form {
+  construct new(path) {
+    _path = path
+    this.key = path
+    label1.text = path
+  }
+  static open(path) {
+    var note = Forms.find(Note, path)
+    if (note == null) note = Note.new(path)
+    note.show()
+  }
+  Form_Load(e) { System.print("load %(_path)") }
+  label1_Click(e) { System.print("clicked %(_path)") }
+}
+`;
+
+  test("Note.new(path) makes a copy with its own controls, events and key", async () => {
+    const run = await startTestRun(notes(NOTE));
+    expect(await run.fire("button1", "Click")).toBe(0);
+    // One copy per path: the second /a found the first by its key.
+    expect(run.copies()).toEqual([
+      { id: "f_2~1", name: "Note", key: "/a", loaded: true, shown: true },
+      { id: "f_2~2", name: "Note", key: "/b", loaded: true, shown: true },
+    ]);
+    expect(run.vm.output()).toBe("load /a\nload /b\n");
+    // Each copy has its own label, and its events run on that copy.
+    expect(run.controlOf("f_2~1", "label1")).toBe("/a");
+    expect(run.controlOf("f_2~2", "label1")).toBe("/b");
+    expect(await run.fire("c_note~2", "Click")).toBe(0);
+    expect(run.vm.output()).toContain("clicked /b\n");
+    // The default copy is untouched.
+    expect(run.loaded()).toEqual(["Form1"]);
+  });
+
+  test("a closed copy is not found again: opening its path makes a new one", async () => {
+    const run = await startTestRun(notes(NOTE));
+    await run.fire("button1", "Click");
+    expect(await run.vm.interpret('Forms.find(Note, "/a").close()')).toBe(0);
+    expect(run.copies()[0]).toMatchObject({ key: "/a", loaded: false, shown: false });
+    expect(await run.vm.interpret('Note.open("/a")')).toBe(0);
+    expect(run.copies().map((c) => [c.id, c.key, c.loaded])).toEqual([
+      ["f_2~1", "/a", false],
+      ["f_2~2", "/b", true],
+      ["f_2~3", "/a", true],
+    ]);
+  });
+});
+
+describe("verbs (G3.4)", () => {
+  test("Apps.tell reaches Verbs.<verb>(args) in the program, and answers what it returns", async () => {
+    let p = project(
+      `import "gui/form" for Form
+class Form1 is Form {
+  button1_Click() {}
+}
+`,
+      `import "gui/form" for Form
+class Form2 is Form {}
+`,
+      `class Verbs {
+  static addNote(args) {
+    Notes.all.add(args["text"])
+    return Notes.all.count
+  }
+  static count() { Notes.all.count }
+}
+class Notes {
+  static all {
+    if (__all == null) __all = []
+    return __all
+  }
+}
+`,
+    );
+    p = setProjectInfo(p, {});
+    const run = await startTestRun(p);
+    expect(await run.tell("addNote", { text: "milk" })).toBe(1);
+    expect(await run.tell("addNote", { text: "eggs" })).toBe(2);
+    expect(await run.tell("count")).toBe(2);
+    await expect(run.tell("missing")).rejects.toThrow("VERB_NOT_IMPLEMENTED");
+  });
+});

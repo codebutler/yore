@@ -103,7 +103,7 @@ import { onKeptWindowClosed, windowsKeptOpen } from "../../gui/internal/window-p
 import { loadGeom, saveGeom } from "../../system/windows/internal/window-geom-store.ts";
 import { installAuxiliaryTitleMenu } from "../../system/documents.ts";
 import { buildFormMenus, menuMethod, type FormMenus } from "./run-menus.ts";
-import { menuForShortcut, menuRows, type Menu } from "../../gui/internal/menu-tree.ts";
+import { menuForShortcut, type Menu } from "../../gui/internal/menu-tree.ts";
 import { wrapMenu } from "../generated/gui/toolkit/host.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
@@ -700,11 +700,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // What code titled it before it showed (Form_Load's this.title = …): the
     // frame was made with the designer's text.
     if (win.getTitle() !== f.doc.form.text) win.title(win.getTitle());
-    if (f.doc.menus.length)
-      installAuxiliaryTitleMenu(win, () =>
+    if (f.doc.menus.length && f.menus)
+      installAuxiliaryTitleMenu(win, f.menus.root, {
         // A modal form elsewhere blocks this one's menu too.
-        activeModalBlocks(f) || !f.menus ? [] : menuRows(f.menus.root),
-      );
+        blocked: () => activeModalBlocks(f) || !f.menus,
+      });
     if (!sheet && placed) {
       // A resizable form's remembered size comes back too.
       const size =

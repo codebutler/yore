@@ -9,7 +9,7 @@
 // What a test asserts is the Wren the user would run. Not imported by app
 // code.
 
-import type { MenuItem } from "../../gui/menu.ts";
+import type { MenuItem } from "../../gui/internal/menu-engine.ts";
 import { createTestVM, type TestVM } from "../test-vm.ts";
 import type { WrenDebugPause, WrenDebugger } from "../types.ts";
 import { implement, instanceOf, stub, type Instance } from "../bindings/define.ts";

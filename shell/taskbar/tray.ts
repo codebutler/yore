@@ -15,7 +15,7 @@ import {
   type TrayIconState,
 } from "../../sdk/system/tray/internal/model.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
-import { menuRows, type Menu } from "../../sdk/gui/internal/menu-tree.ts";
+import type { Menu } from "../../sdk/gui/toolkit.ts";
 import {
   Icon,
   Box,
@@ -184,7 +184,7 @@ function makeView(icon: TrayIcon): TrayView {
 
 /** An icon's own menu (its spec's `menu`), read as it is now. */
 function openIconMenu(menu: Menu, x: number, y: number): void {
-  openMenu({ x, y, items: () => menuRows(menu) }, desktopEnvironment());
+  openMenu({ menu, x, y }, desktopEnvironment());
 }
 
 function pulse(glyph: Box): void {

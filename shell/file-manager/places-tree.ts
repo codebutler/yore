@@ -31,7 +31,7 @@ import {
   mountHostFolder,
   isHostMount,
 } from "../../sdk/system/files/internal/host-mount.ts";
-import { Icon } from "../../sdk/gui/toolkit.ts";
+import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
 
 export interface TreeNodeData {
@@ -327,18 +327,15 @@ export function createTreeStore(opts: {
       const { openMenu } = await import("../../sdk/gui/menu.ts");
       openMenu(
         {
+          menu: new Menu().add(
+            new Menu("Connect Host Folder…").icon(HOST_ICON).onClick(() => {
+              void activate(id).then((p) => {
+                if (p) onOpen(p);
+              });
+            }),
+          ),
           x,
           y,
-          items: [
-            {
-              label: "Connect Host Folder…",
-              icon: new Icon(HOST_ICON.slice(3)),
-              action: async () => {
-                const p = await activate(id);
-                if (p) onOpen(p);
-              },
-            },
-          ],
         },
         desktopEnvironment(),
       );

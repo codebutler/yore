@@ -43,6 +43,8 @@ import {
   add as addTray,
   remove as removeTray,
   update as updateTray,
+  onClick as onTrayClick,
+  onContextMenu as onTrayContextMenu,
 } from "../../sdk/system/tray.ts";
 import { openMenu, openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
 import { Icon, type Window, type WindowKeyInfo } from "../../sdk/gui/toolkit.ts";
@@ -516,9 +518,11 @@ export function create() {
       id: "amp",
       label: "Amp",
       icon: "px-audio-waveform",
-      onClick: () => toggleAppVisibility("amp"),
-      onContextMenu: (e) => openContextMenu(e.x, e.y, buildTrayMenu(), desktopEnvironment()),
     });
+    onTrayClick("amp", () => toggleAppVisibility("amp"));
+    onTrayContextMenu("amp", (e) =>
+      openContextMenu(e.x, e.y, buildTrayMenu(), desktopEnvironment()),
+    );
   }
   function buildTrayMenu(): MenuItem[] {
     const item = store.currentItem.get();

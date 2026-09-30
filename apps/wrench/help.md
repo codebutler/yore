@@ -1254,6 +1254,11 @@ app has ever run:
   file of its type, which the app then opens.
 - **Disc packages**: packages the app needs, so Add/Remove Programs lists
   them under it. `Program.disc("id")` installs and mounts one.
+- **Close to tray**: while the program has an icon in the tray
+  (`import "system/tray" for Tray`), a form's close box hides it instead of
+  closing it, and the app keeps running. Launching it again shows its forms.
+  A tray icon with a `menu` opens it on a right-click; give it a Quit item
+  that calls `Program.end()`.
 
 The program hears these through `Program` (`import "system/program" for
 Program`), usually from its startup form's `Form_Load`. The file or URL
@@ -1261,7 +1266,9 @@ that launched the app arrives as soon as the program listens:
 
 ```wren
 import "gui/form" for Form
+import "gui/toolkit" for Menu
 import "system/program" for Program
+import "system/tray" for Tray
 
 class Memos is Form {
   Form_Load(e) {
@@ -1272,6 +1279,10 @@ class Memos is Form {
       if (e.rest == "new") newMemo()
     }
     Program.onLaunch { show() }   // launched again while it runs
+    var menu = Menu.new()
+      .add(Menu.new("New Memo").onClick {|m| newMemo() })
+      .add(Menu.new("Quit").onClick {|m| Program.end() })
+    Tray.add({"id": "main", "icon": "px-note", "label": "Memos", "menu": menu})
   }
   open(path) { this.title = path }
   newMemo() { this.title = "New memo" }

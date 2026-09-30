@@ -13,6 +13,7 @@ import {
   add as addTray,
   remove as removeTray,
   update as updateTray,
+  onClick as onTrayClick,
 } from "../../sdk/system/tray.ts";
 import { onChange, getAllSync, loadAll } from "./store.ts";
 import { expandEvents } from "./recurrence.ts";
@@ -65,7 +66,8 @@ export function createCalendarTray({ onClick }: { onClick: () => void }): Calend
     ensure() {
       if (installed) return;
       installed = true;
-      addTray({ id: "calendar", label: "Calendar", icon: "px-calendar-2", onClick });
+      addTray({ id: "calendar", label: "Calendar", icon: "px-calendar-2" });
+      onTrayClick("calendar", onClick);
       refresh();
       offChange = onChange(() => refresh());
       scheduleDailyTick();

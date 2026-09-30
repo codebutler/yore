@@ -224,8 +224,25 @@ lookup, and never hand-builds a completion list.
   (default the desktop's). `not-callable` (warning, every level but Off):
   a block declaring more parameters than the callee's `Fn(…)` passes —
   Wren would fail the call — fixed by keeping the first ones.
-- **Known gaps:** a record's fields by string (`Files.list(p)[0]["name"]`,
-  T9), a parameter the runtime does not describe, and a block on several
+- **Records (T9a, § 3.5):** `record Contact { name as String, phone as
+  String or Null }` in any unit makes `as Contact` a record type — held
+  by NAME in signatures (`shallowRecord`, so a unit's cached classes depend
+  only on which record names exist), its fields read from the declaration
+  where used (`recordFields`; a field whose type may be null is optional).
+  A class of the same name wins. `c["name"]` is the field's type (the
+  chain walk and `chainParts` keep a plain string key as `[]"name"`); any
+  other key gives nothing. `unknown-key` (a string subscript, or a key of
+  a map literal where a record is expected — an annotated var,
+  assignment, return, or argument, a binding's `t.record` options
+  included — with did you mean) and `missing-key` (a required key a map
+  literal lacks; Add fills a placeholder by type) are type rules (Strict
+  makes unknown-key an error). Keys complete inside `c["…"]` and in a map
+  argument (named records' fields filled in, `filledRecords`). **Convert
+  map to record** turns `var contact = {"name": "Ada"}` into a `record
+  Contact { … }` above the statement (above its class, inside one) and
+  annotates the var. Generic records' arguments are not applied yet.
+- **Known gaps:** a binding's record fields by string when the binding
+  returns a Map rather than a record (`Files.list(p)[0]["name"]`), a parameter the runtime does not describe, and a block on several
   lines (its result is its `return`, which is not read); chains through
   them stop. Completion offers the members of a typed chain, never of an
   untyped one.

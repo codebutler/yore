@@ -19,4 +19,10 @@ class Clipboard {
 
   // Replaces the clipboard's contents with text.
   static write(text as String)
+
+  // Replaces the clipboard's contents with a PNG image.
+  static writeImage(png as Bytes)
+
+  // A PNG image on the system clipboard, or null when there isn't one.
+  static readImage() as Bytes or Null
 }

@@ -599,13 +599,21 @@ results.push(
 
 // ── F15: a UserControl placed twice ──────────────────────────────────────
 await start("star-rating.wrench");
-assert.match(evaluate(runText), /0 \/ 5[\s\S]*0 \/ 5/, "two Ratings, nothing picked");
+// Service's stored value (2) was set on its object before any Load.
+assert.match(evaluate(runText), /0 \/ 5[\s\S]*2 \/ 5/, "Food at 0, Service stored at 2");
 // Food's Rating is at (80, 20), Service's at (80, 80); inside each, the stars
 // are 20 px Icons 26 px apart from (8, 10).
 await clickAt(80 + 8 + 2 * 26 + 10, 20 + 10 + 10);
+await until("Food's own score, heard by the form", () =>
+  /3 \/ 5[\s\S]*Food: 3 of 5/.test(window.__smokeRunText()),
+);
 await clickAt(80 + 8 + 4 * 26 + 10, 80 + 10 + 10);
-await until("each Rating's own score", () => /3 \/ 5[\s\S]*5 \/ 5/.test(window.__smokeRunText()));
-results.push("star-rating: a UserControl placed twice keeps its own stars (3 / 5, then 5 / 5)");
+await until("Service's own score, heard by the form", () =>
+  /3 \/ 5[\s\S]*5 \/ 5[\s\S]*Service: 5 of 5/.test(window.__smokeRunText()),
+);
+results.push(
+  "star-rating: a UserControl placed twice keeps its own stars; a stored value applies before Load; Changed reaches the form",
+);
 
 // ── F17: drag and drop ───────────────────────────────────────────────────
 // A pointer drag in form coordinates: press, move in steps with the button

@@ -20,6 +20,7 @@ import { Font } from "../../sdk/std/font.ts";
 import { COLOR_TEXT_HINT, colorText } from "../../sdk/wren/runtime/controls/appearance.ts";
 import { FONT_FAMILIES } from "../../sdk/std/font/families.ts";
 import {
+  builtinControlType,
   type ControlRegistry,
   type PropSpec,
   type PropValue,
@@ -54,6 +55,12 @@ import {
 } from "../../sdk/wren/runtime/layout.ts";
 import { findClass, outline } from "../../sdk/wren/runtime/code-model.ts";
 import { FORM_EVENTS, USER_CONTROL_EVENTS } from "../../sdk/wren/runtime/prelude.ts";
+import {
+  formatExposed,
+  formatRaises,
+  parseExposed,
+  parseRaises,
+} from "../../sdk/wren/runtime/surface-model.ts";
 
 /** The form's own rows: what the designer stores about a form (FormSpec) —
  *  its toolkit Form's title, content size and background, the frame switches
@@ -171,6 +178,20 @@ const USER_CONTROL_PROPS: readonly PropSpec[] = [
     kind: "number",
     min: USER_CONTROL_MIN.height,
     description: "Height a placed one starts at, in pixels.",
+  },
+  {
+    key: "exposed",
+    label: "Exposed",
+    kind: "list",
+    description:
+      "What a form that places it can set, each forwarding to one of its controls' properties: one per line, name = control.property (color = score.foreground). Its controls themselves stay its own. A property its code declares with an annotated setter (value=(n as Num)) is exposed without a line here.",
+  },
+  {
+    key: "raises",
+    label: "Raises",
+    kind: "list",
+    description:
+      'The events it raises for the form to handle, one per line: Changed(value: num). raise("Changed", {"value": 3}) in its code raises one; the form wires it in the placed one\'s Events rows.',
   },
 ];
 
@@ -436,6 +457,8 @@ export function toGridValue(value: PropValue): GridValue {
 export function readProp(doc: FormDoc, control: ControlSpec | null, key: string): PropValue {
   const event = eventOfKey(key);
   if (!control && event !== null) return doc.form.handlers?.[event] ?? "";
+  if (!control && doc.form.userControl && key === "exposed") return formatExposed(doc);
+  if (!control && doc.form.userControl && key === "raises") return formatRaises(doc);
   if (!control) {
     // Every other form row is the FormSpec field of the same name.
     const form = doc.form as unknown as Readonly<Record<string, PropValue | undefined>>;
@@ -511,8 +534,16 @@ export function valuesFor(
   const values: Record<string, GridValue> = {};
   const mixed: string[] = [];
   const targets: (ControlSpec | null)[] = controls.length ? controls : [null];
+  // A control whose type is not the Toolbox's (a UserControl, F15) keeps
+  // only the values set on it: a row it has none for reads its default.
+  const read = (target: ControlSpec | null, key: string): PropValue => {
+    const value = readProp(doc, target, key);
+    if (value !== null || !target || builtinControlType(target.type) || !types.has(target.type))
+      return value;
+    return types.type(target.type).defaultProps(target.name)[key] ?? null;
+  };
   for (const spec of specs) {
-    const first = readProp(doc, targets[0]!, spec.key);
+    const first = read(targets[0]!, spec.key);
     // A read-only switch reads like the editable one does (True/False).
     values[spec.key] =
       spec.kind === "readonly" && typeof first === "boolean"
@@ -520,7 +551,7 @@ export function valuesFor(
           ? "True"
           : "False"
         : toGridValue(first);
-    if (targets.slice(1).some((t) => readProp(doc, t, spec.key) !== first)) mixed.push(spec.key);
+    if (targets.slice(1).some((t) => read(t, spec.key) !== first)) mixed.push(spec.key);
   }
   return { values, mixed };
 }
@@ -640,6 +671,13 @@ export function applyPropertyEdit(
   if (!controls.length) {
     if (event !== null) return setFormHandler(doc, event, next === "" ? null : String(next));
     if (key === "name") return renameForm(doc, String(next), reserved, elsewhere);
+    // A UserControl's public face (F15.3): its text form, checked.
+    if (doc.form.userControl && (key === "exposed" || key === "raises")) {
+      const parsed =
+        key === "exposed" ? parseExposed(types, doc, String(next)) : parseRaises(String(next));
+      if (typeof parsed === "string") throw new PropertyEditError(parsed);
+      return setFormProp(doc, key, parsed);
+    }
     // Every other form row is the FormSpec field of the same name; `coerce`
     // has checked the value against its row (an enum's options, a colour).
     return setFormProp(doc, key as FormPropKey, next as never);

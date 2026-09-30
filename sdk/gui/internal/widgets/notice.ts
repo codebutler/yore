@@ -8,7 +8,8 @@ import { accentColor, dangerColor } from "./widget.ts";
  *
  * @example
  * ```wren
- * import "gui/toolkit" for Notice, Label
+ * import "gui/status" for Notice
+ * import "gui/toolkit" for Label
  * var warning = Notice.new("error").p(8).child(Label.new("Could not save."))
  * ```
  *

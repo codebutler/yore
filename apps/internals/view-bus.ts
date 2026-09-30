@@ -57,9 +57,10 @@ export function buildBusTab(): Box {
       { value: "events", label: "Events" },
       { value: "properties", label: "Properties" },
     ],
-    sub,
     { variant: "subtle" },
-  );
+  )
+    .bindValue(sub)
+    .onChange((value) => sub.set(value));
 
   const log = signal<BusLogEvent[]>([]);
   const paused = signal(false);

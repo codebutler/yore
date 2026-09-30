@@ -1523,7 +1523,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
   const root = cx.window;
   root.flexCol().fill().bg(bgWindow());
   root
-    .child(new Tabs(TABS, tabSel))
+    .child(new Tabs(TABS).bindValue(tabSel).onChange((value) => tabSel.set(value)))
     .child(body)
     .child(new StatusBar().selectable().child(new Label().bindText(statusText)));
 

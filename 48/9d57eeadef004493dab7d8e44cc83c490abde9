@@ -1,0 +1,51 @@
+apps/buzz/scripts/prelude.test.ts
+  s_1a5e6f788db575::t_580e99ace99afb 1-21
+apps/help/view.ts
+  s_1a5e6f788db575::t_eaa6bc0937358b 77-84,177-206,224-226,228-238
+sdk/system/scripting/internal/dictionary-model.ts
+  s_1a5e6f788db575::t_96ebc46fb3b591 24-25
+apps/slide/script-language.ts
+  s_1a5e6f788db575::t_f05839eaa156d0 80
+sdk/wren/language/editor.ts
+  s_1a5e6f788db575::t_5e2721ac432f75 128-132,268,408,443-444,529,775,906-908
+sdk/wren/language/library.ts
+  s_1a5e6f788db575::t_96ebc46fb3b591 45-49,101,115-117,461-477,537-543
+apps/buzz/manifest.ts
+  s_1a5e6f788db575::t_c5b1b9eaa4cc76 35-38
+apps/buzz/scripts/prelude.ts
+  s_1a5e6f788db575::t_580e99ace99afb 6
+  s_1a5e6f788db575::t_f5001955047c00 1-4,8,165-184
+  s_1a5e6f788db575::t_a6d3c51b2d34dc 5,7
+apps/buzz/scripts/runtime.ts
+  s_1a5e6f788db575::t_a6d3c51b2d34dc 309-310
+  s_1a5e6f788db575::t_f5001955047c00 17,267,322-325,340-342,346-348
+  s_1a5e6f788db575::t_fa9e0c2c1ae564 268-269
+docs/buzz-scripting.md
+  s_1a5e6f788db575::t_be11e7939cccaa 106,238,362-363,373-374,389-390,409-410,418-419
+sdk/wren/language/diagnostics.test.ts
+  s_1a5e6f788db575::t_018d841a76dee8 120,122
+sdk/system/apps.ts
+  s_1a5e6f788db575::t_96ebc46fb3b591 229-232
+sdk/wren/language/service.ts
+  s_1a5e6f788db575::t_3822211d06862c 60,623-624,793,798-817,822-827,837
+apps/buzz/scripts/seed.ts
+  s_1a5e6f788db575::t_5f432c336f00eb 7-9,16-18,30-32,48-50,55-57,66-68,89-91
+sdk/wren/language/imports.test.ts
+  s_1a5e6f788db575::t_018d841a76dee8 70-71,74-75,84,87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "489d57eeadef004493dab7d8e44cc83c490abde9",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

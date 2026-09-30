@@ -1,0 +1,281 @@
+sdk/wren/generated/gui/lists/index.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-74
+sdk/wren/gen/program.ts
+  s_1b081864709a96::t_239f9c5ddd56c9 1581-1598,1605,1656-1658
+sdk/wren/generated/gui/lists/FolderListChangeEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-17
+sdk/gui/lists.ts
+  s_1b081864709a96::t_247fea817025a0 1-13,15-19,21-53
+  s_1b081864709a96::t_cb5bdebb2325c3 14,20
+sdk/wren/generated/designer/SelectList.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/gui/bars/LabeledToolButton.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-12,14-22
+  s_1b081864709a96::t_1cd4673280a787 13
+sdk/wren/generated/gui/lists/SelectList.ts
+  s_1b081864709a96::t_1cd4673280a787 16
+  s_1b081864709a96::t_cb5bdebb2325c3 1-15,17-111
+sdk/wren/bindings/emit-wren.ts
+  s_1b081864709a96::t_733549d1abb375 59-74,76,79,100,118,143-156
+  s_1b081864709a96::t_3b74eda0267241 75,77-78
+  s_2fde7f44c3d2ef::t_e393a298e61174 157-158
+sdk/wren/generated/gui/toolkit/Style.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 89
+sdk/wren/generated/gui/status/Notice.ts
+  s_1b081864709a96::t_1cd4673280a787 12
+  s_1b081864709a96::t_cb5bdebb2325c3 1-11,13-21
+sdk/wren/generated/designer/ComboBox.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/designer/FileList.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/designer/StatusBar.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/gui/bars/ViewToggleChangeEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-17
+sdk/wren/generated/gui/lists/ComboBoxChangeEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-17
+docs/wren/SIGNATURES.md
+  s_1b081864709a96::t_cb5bdebb2325c3 9-170,242-497,538-599,632,723-732,973,1272,1302,1443,1445,1447-1450
+sdk/wren/generated/designer/NavGroup.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/gui/internal/widgets/select-list.ts
+  s_1b081864709a96::t_f93fd093a2c602 179
+sdk/gui/internal/widgets/folder-list.ts
+  s_1b081864709a96::t_f93fd093a2c602 20
+sdk/wren/runtime/controls/widget-control.ts
+  s_1b081864709a96::t_1cd4673280a787 363-365
+  s_1b081864709a96::t_c1cbd0b0b82387 36,360-362,366-367,372,574
+sdk/gui/internal/widgets/segmented.ts
+  s_1b081864709a96::t_f93fd093a2c602 28
+sdk/wren/generated/designer/Select.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/gui/internal/widgets/stat-tile.ts
+  s_1b081864709a96::t_f93fd093a2c602 14
+sdk/wren/generated/designer/LabeledToolButton.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/designer/Notice.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/gui/lists/FileListChangeEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-17
+sdk/wren/generated/gui/toolkit/TabbedPane.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 31
+sdk/wren/generated/gui/lists/FileListItemDoubleClickEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-17
+sdk/wren/runtime/drag-drop.test.ts
+  s_1b081864709a96::t_f93fd093a2c602 69
+sdk/wren/generated/gui/lists/Select.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-69
+sdk/wren/generated/designer/StatTile.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/gui/status/Throbber.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-35
+sdk/wren/generated/gui/bars/index.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-68
+sdk/wren/generated/gui/lists/FolderList.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-13,15-55
+  s_1b081864709a96::t_1cd4673280a787 14
+sdk/wren/generated/gui/bars/ViewToggle.ts
+  s_1b081864709a96::t_1cd4673280a787 14
+  s_1b081864709a96::t_cb5bdebb2325c3 1-13,15-50
+sdk/wren/generated/gui/lists/SelectListItemDoubleClickEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-17
+sdk/wren/generated/gui/bars/ToolbarSeparator.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-15
+sdk/gui/internal/widgets/list-row.ts
+  s_1b081864709a96::t_f93fd093a2c602 25-26
+sdk/wren/generated/gui/bars/TabsChangeEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-17
+sdk/wren/generated/designer/ToolbarSeparator.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/gui/bars/MenuButton.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-14
+sdk/wren/generated/gui/bars/StatusBar.ts
+  s_1b081864709a96::t_1cd4673280a787 12
+  s_1b081864709a96::t_cb5bdebb2325c3 1-11,13-15
+sdk/wren/generated/gui/lists/SelectChangeEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-17
+sdk/gui/internal/widgets/empty-state.ts
+  s_1b081864709a96::t_f93fd093a2c602 23
+sdk/wren/stdlib.ts
+  s_1b081864709a96::t_733549d1abb375 71-76
+sdk/wren/generated/gui/bars/host.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-246
+sdk/wren/generated/host.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 7,9,11,34,36,38
+sdk/wren/generated/index.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 5,8,11,36,39,42
+sdk/gui/bars.ts
+  s_1b081864709a96::t_247fea817025a0 1-43
+sdk/wren/generated/designer/Dot.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/designer/Toolbar.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/gui/bars/SegmentedChangeEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-17
+sdk/wren/generated/designer/Tabs.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/gui/bars/NavGroupBackEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-14
+sdk/wren/generated/gui/lists/ListBoxChangeEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-17
+sdk/gui/internal/widgets/tabs.ts
+  s_1b081864709a96::t_f93fd093a2c602 17
+sdk/gui/internal/widgets/status-toggle.ts
+  s_1b081864709a96::t_f93fd093a2c602 28
+sdk/wren/generated/gui/lists/Sidebar.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-15,17-76
+  s_1b081864709a96::t_1cd4673280a787 16
+sdk/wren/generated/gui/lists/FileList.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-15,17-80
+  s_1b081864709a96::t_1cd4673280a787 16
+sdk/wren/generated/gui/status/Badge.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-11,13-19
+  s_1b081864709a96::t_1cd4673280a787 12
+sdk/gui/internal/widgets/labeled-tool-button.ts
+  s_1b081864709a96::t_f93fd093a2c602 15
+sdk/gui/internal/widgets/combo-box.ts
+  s_1b081864709a96::t_f93fd093a2c602 14
+sdk/gui/internal/widgets/file-list.ts
+  s_1b081864709a96::t_f93fd093a2c602 18
+sdk/wren/generated/designer/ViewToggle.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/gui/status/StatTile.ts
+  s_1b081864709a96::t_1cd4673280a787 14
+  s_1b081864709a96::t_cb5bdebb2325c3 1-13,15-38
+sdk/wren/generated/gui/bars/NavGroupHomeEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-14
+sdk/gui/internal/widgets/sidebar.ts
+  s_1b081864709a96::t_f93fd093a2c602 53
+sdk/wren/generated/gui/bars/Segmented.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-13,15-51
+  s_1b081864709a96::t_1cd4673280a787 14
+sdk/wren/generated/gui/bars/StatusToggle.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-13,15-38
+  s_1b081864709a96::t_1cd4673280a787 14
+sdk/wren/generated/gui/lists/ListBoxItemDoubleClickEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-17
+sdk/wren/generated/designer/StatusToggle.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/gui/status.ts
+  s_1b081864709a96::t_247fea817025a0 1-30
+sdk/wren/generated/gui/status/Dot.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-12,14-41
+  s_1b081864709a96::t_1cd4673280a787 13
+sdk/wren/generated/designer/Badge.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/gui/lists/ComboBox.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-13,15-113
+  s_1b081864709a96::t_1cd4673280a787 14
+docs/superpowers/plans/2026-09-25-wrench-g1.md
+  s_1b081864709a96::t_efbf1ff76cfc39 726-733
+sdk/wren/generated/gui/lists/FileListLoadEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-17
+sdk/gui/internal/widgets/tool-button.ts
+  s_1b081864709a96::t_f93fd093a2c602 20
+sdk/gui/internal/widgets/toolbar.ts
+  s_1b081864709a96::t_f93fd093a2c602 58
+sdk/wren/gen/designer.test.ts
+  s_1b081864709a96::t_1cd4673280a787 106
+  s_1b081864709a96::t_c1cbd0b0b82387 11,105,107
+sdk/wren/generated/gui/lists/SelectListChangeEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-17
+sdk/wren/generated/gui/status/host.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-96
+sdk/gui/internal/widgets/status-bar.ts
+  s_1b081864709a96::t_f93fd093a2c602 11-12
+sdk/gui/toolkit.ts
+  s_1b081864709a96::t_247fea817025a0 45-48
+sdk/wren/generated/designer/EmptyState.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/designer/Sidebar.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/gui/bars/ToolButton.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-12,14-42
+  s_1b081864709a96::t_1cd4673280a787 13
+sdk/wren/generated/gui/lists/host.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-390
+sdk/wren/generated/gui/lists/ListBox.ts
+  s_1b081864709a96::t_1cd4673280a787 15
+  s_1b081864709a96::t_cb5bdebb2325c3 1-14,16-118
+sdk/wren/generated/gui/lists/ListRow.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-13,15-31
+  s_1b081864709a96::t_1cd4673280a787 14
+sdk/wren/generated/gui/toolkit/index.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 40,116,158,198
+sdk/wren/generated/gui/lists/SidebarChangeEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-17
+sdk/wren/generated/designer/Throbber.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/gui/bars/Toolbar.ts
+  s_1b081864709a96::t_1cd4673280a787 12
+  s_1b081864709a96::t_cb5bdebb2325c3 1-11,13-15
+sdk/wren/generated/gui/status/index.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-18
+sdk/gui/internal/widgets/notice.ts
+  s_1b081864709a96::t_f93fd093a2c602 11-12
+sdk/wren/generated/designer/Segmented.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/gui/styled-text/Run.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 65,67-68
+sdk/gui/internal/widgets/list-box.ts
+  s_1b081864709a96::t_f93fd093a2c602 19
+sdk/gui/internal/widgets/dot.ts
+  s_1b081864709a96::t_f93fd093a2c602 12
+sdk/gui/internal/widgets/view-toggle.ts
+  s_1b081864709a96::t_f93fd093a2c602 27
+sdk/wren/generated/gui/bars/NavGroupForwardEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-14
+sdk/wren/generated/gui/bars/Tabs.ts
+  s_1b081864709a96::t_1cd4673280a787 15
+  s_1b081864709a96::t_cb5bdebb2325c3 1-14,16-65
+sdk/wren/generated/gui/lists/SidebarItemContext.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-24
+sdk/gui/internal/widgets/nav-group.ts
+  s_1b081864709a96::t_f93fd093a2c602 37
+.claude/rules/wren.md
+  s_1b081864709a96::t_efbf1ff76cfc39 659-671
+sdk/wren/generated/gui/bars/StatusToggleToggleEvent.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-17
+sdk/wren/generated/designer/ToolButton.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/gui/status/EmptyState.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 1-11,13-29
+  s_1b081864709a96::t_1cd4673280a787 12
+sdk/wren/generated/designer/ListRow.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/designer/FolderList.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/wren/generated/gui/bars/NavGroup.ts
+  s_1b081864709a96::t_1cd4673280a787 17
+  s_1b081864709a96::t_cb5bdebb2325c3 1-16,18-81
+sdk/wren/generated/designer/ListBox.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 8
+sdk/gui/internal/widgets/badge.ts
+  s_1b081864709a96::t_f93fd093a2c602 10
+sdk/wren/generated/gui/toolkit/Box.ts
+  s_1b081864709a96::t_cb5bdebb2325c3 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f393aa9fe0ae9fb0e6fa16149cb16e763d452ef4",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_2fde7f44c3d2ef": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0e08a-7d30-7d11-977d-71d86ac03581",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

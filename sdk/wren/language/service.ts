@@ -33,6 +33,7 @@ import type {
 import {
   type OutlineAttribute,
   type OutlineClass,
+  type OutlineRecord,
   type OutlineMember,
   type Token,
   type TypeSpan,
@@ -56,8 +57,16 @@ import { semanticTokens } from "./semantic.ts";
 import { inlayHints } from "./hints.ts";
 import { codeActionsAt, fixableLines } from "./actions.ts";
 import { importedNames, importInsertion } from "./imports.ts";
-import { annotationType, classTypes, memberTypes, typeParamsIn } from "./declared.ts";
-import { ANY, classObject, cls as classType, nonNull, sameType } from "../typing/model.ts";
+import { annotationType, classTypes, memberTypes, typeParamsIn, type Named } from "./declared.ts";
+import {
+  ANY,
+  classObject,
+  cls as classType,
+  mayBeNull,
+  nonNull,
+  sameType,
+  type Field,
+} from "../typing/model.ts";
 import { defaultArgument, type TypeEnv } from "../typing/members.ts";
 import { Bindings, close, unify } from "../typing/infer.ts";
 import { assignable } from "../typing/assign.ts";
@@ -308,6 +317,7 @@ function outlineMember(
   scopes: UnitScopes,
   cls: OutlineClass,
   m: OutlineMember,
+  named?: Named,
 ): LangMember {
   const getter = m.kind === "getter" || (m.isStatic && !m.parens && !m.name.endsWith("="));
   const kind =
@@ -335,7 +345,7 @@ function outlineMember(
   const deprecated = deprecation(m.attributes);
   // Its parameters and result, each typed when its annotation names a
   // class (its parse, type parameters in scope).
-  const declared = memberTypes(cls, m);
+  const declared = memberTypes(cls, m, named);
   const params = m.parameters.map((p, i): LangParam => {
     const type = declared.params[i];
     return type ? { name: p.name, type } : { name: p.name };
@@ -362,9 +372,14 @@ function fromSource(cls: LangClass): boolean {
   return cls.origin === "user" || cls.origin === "project";
 }
 
-function userClass(unit: SourceUnit, scopes: UnitScopes, cls: OutlineClass): LangClass {
+function userClass(
+  unit: SourceUnit,
+  scopes: UnitScopes,
+  cls: OutlineClass,
+  named?: Named,
+): LangClass {
   // Its generics: `class SortedList(of T as Item) is List(of T)`.
-  const { typeParams, superclassType } = classTypes(cls);
+  const { typeParams, superclassType } = classTypes(cls, named);
   const pos = positionOf(scopes, cls.nameStart);
   const description = leadingComment(scopes, cls.startLine);
   const deprecated = deprecation(cls.attributes);
@@ -376,7 +391,7 @@ function userClass(unit: SourceUnit, scopes: UnitScopes, cls: OutlineClass): Lan
     ...(superclassType ? { superclassType } : {}),
     ...(typeParams.length ? { typeParams } : {}),
     ...(description ? { description } : {}),
-    members: cls.members.map((m) => outlineMember(unit, scopes, cls, m)),
+    members: cls.members.map((m) => outlineMember(unit, scopes, cls, m, named)),
     definition: { kind: "source", unit: unit.id, line: pos.line, col: pos.col },
   };
 }
@@ -420,7 +435,10 @@ export function chainParts(expression: string): string[] | null {
         else if (expression[j] === "]" && --depth === 0) break;
       }
       if (j >= n) return null;
-      parts.push("[]");
+      // A plain string-literal key is kept: a record's field (T9).
+      const inner = expression.slice(k + 1, j);
+      const literal = /^"([^"\\%]*)"$/.exec(inner);
+      parts.push(literal ? `[]${JSON.stringify(literal[1])}` : "[]");
       k = j + 1;
     }
     if (k === n) break;
@@ -616,7 +634,87 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       memo = null;
     }
   }
-  const unitClasses = new Map<string, { source: string; classes: LangClass[] }>();
+  const unitClasses = new Map<string, { source: string; records: string; classes: LangClass[] }>();
+
+  // ── Records (T9, § 3.5): `record Contact { name as String }` in any unit
+  // of the program makes `as Contact` a record type. Signatures hold it by
+  // name (`shallowRecord`), and its fields are read by name where used
+  // (`recordFields`), so a unit's cached classes depend only on which
+  // record names exist.
+  let recordMemo: {
+    key: string;
+    table: Map<string, { unit: SourceUnit; rec: OutlineRecord }>;
+  } | null = null;
+  function recordTable(): Map<string, { unit: SourceUnit; rec: OutlineRecord }> {
+    const table = new Map<string, { unit: SourceUnit; rec: OutlineRecord }>();
+    for (const unit of provider.units())
+      for (const rec of analyze(unit.source).outline.records)
+        if (!table.has(rec.name)) table.set(rec.name, { unit, rec });
+    const key = [...table.keys()].sort().join(",");
+    if (recordMemo?.key === key) {
+      // The same names: keep the table (its records may have new fields,
+      // which `recordFields` reads fresh).
+      recordMemo.table = table;
+      return table;
+    }
+    recordMemo = { key, table };
+    return table;
+  }
+  function recordKey(): string {
+    recordTable();
+    return recordMemo?.key ?? "";
+  }
+  // A class of that name wins over a record (checked from the outlines and
+  // the library directly: the user classes are what this helps build).
+  const aClassIsNamed = (name: string): boolean =>
+    !!opts.library()?.classes.has(name) ||
+    provider.units().some((u) => analyze(u.source).outline.classes.some((c) => c.name === name));
+  const shallowRecord: Named = (name) =>
+    recordTable().has(name) && !aClassIsNamed(name) ? { kind: "record", name, fields: {} } : null;
+  /** `type` with each named record's fields filled in from its declaration,
+   *  `depth` records deep (a record may name itself). */
+  function filledRecords(type: Type, depth: number): Type {
+    if (depth <= 0) return type;
+    switch (type.kind) {
+      case "record": {
+        const fields = recordFields(type) ?? type.fields;
+        return {
+          ...type,
+          fields: Object.fromEntries(
+            Object.entries(fields).map(([k, f]) => [
+              k,
+              { ...f, type: filledRecords(f.type, depth - 1) },
+            ]),
+          ),
+        };
+      }
+      case "union":
+        return { kind: "union", of: type.of.map((t) => filledRecords(t, depth)) };
+      case "class":
+        return type.args?.length
+          ? { ...type, args: type.args.map((t) => filledRecords(t, depth)) }
+          : type;
+      default:
+        return type;
+    }
+  }
+  /** A named record's fields, read from its declaration; a record type
+   *  given inline (a binding's) is its own. */
+  function recordFields(type: Type): Readonly<Record<string, Field>> | null {
+    const t = nonNull(type) ?? type;
+    if (t.kind !== "record") return null;
+    if (Object.keys(t.fields).length || !t.name) return t.fields;
+    const found = recordTable().get(t.name);
+    if (!found) return t.fields;
+    const own = new Set(found.rec.typeParams.map((p) => p.name));
+    const fields: Record<string, Field> = {};
+    for (const f of found.rec.fields) {
+      const type = (f.type && annotationType(f.type.text, own, shallowRecord)) ?? ANY;
+      // A key whose value may be null may be missing (`phone as String or Null`).
+      fields[f.name] = mayBeNull(type) && type.kind !== "any" ? { type, optional: true } : { type };
+    }
+    return fields;
+  }
   let userGeneration = 0;
   function userClasses(): Map<string, LangClass> {
     if (memo?.user) return memo.user;
@@ -624,11 +722,13 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     for (const unit of provider.units()) {
       if (unit.scratch || unit.imported) continue;
       let cached = unitClasses.get(unit.id);
-      if (cached?.source !== unit.source) {
+      const records = recordKey();
+      if (cached?.source !== unit.source || cached.records !== records) {
         const scopes = analyze(unit.source);
         cached = {
           source: unit.source,
-          classes: scopes.outline.classes.map((cls) => userClass(unit, scopes, cls)),
+          records,
+          classes: scopes.outline.classes.map((cls) => userClass(unit, scopes, cls, shallowRecord)),
         };
         unitClasses.set(unit.id, cached);
         userGeneration++;
@@ -647,13 +747,15 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       const from = unit.imported;
       if (!from) continue;
       let cached = unitClasses.get(unit.id);
-      if (cached?.source !== unit.source) {
+      const records = recordKey();
+      if (cached?.source !== unit.source || cached.records !== records) {
         const scopes = analyze(unit.source);
         cached = {
           source: unit.source,
+          records,
           classes: scopes.outline.classes.map(
             (cls): LangClass => ({
-              ...userClass(unit, scopes, cls),
+              ...userClass(unit, scopes, cls, shallowRecord),
               origin: "project",
               module: from.module,
               library: from.library,
@@ -971,8 +1073,14 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         k = skip(k);
       }
       if (t[k]?.text === "[" && k < to) {
+        // A string-literal key (`c["name"]`) is kept: a record's field.
+        const key = t[k + 1];
+        const literal =
+          key?.kind === "string" && t[k + 2]?.text === "]" && !key.text.includes("%(")
+            ? key.text.slice(1, -1)
+            : null;
         k = skip(k);
-        parts.push("[]");
+        parts.push(literal === null ? "[]" : `[]${JSON.stringify(literal)}`);
         continue;
       }
       if (t[k]?.text === "." && t[k + 1]?.kind === "ident" && k + 1 < to) {
@@ -1013,7 +1121,16 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     site?: CallSite,
   ): Resolution | null {
     const called = site !== undefined;
-    if (name === "[]") {
+    if (name.startsWith("[]")) {
+      // A record read by a string literal gives that field's type; any
+      // other key, or a key it lacks, gives nothing (§ 3.5).
+      const fields = recordFields(via);
+      if (fields) {
+        const key = name.length > 2 ? (JSON.parse(name.slice(2)) as string) : null;
+        const field = key === null ? undefined : fields[key];
+        if (!field) return null;
+        return { kind: "member", name: "[]", type: field.type };
+      }
       const found = memberOf(via, "[]");
       // A List's element, a Map's value (through the ancestors), else what
       // a class's own `[]` declares it gives.
@@ -1101,7 +1218,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
    *  sequence's element; else its declaration's value's. */
   function localType(ctx: Context, l: LocalName): Type | undefined {
     const id = `${ctx.unit.id}:${l.at.start}`;
-    if (l.annotation) return annotationType(l.annotation.text, typeParamsIn(ctx.cls, ctx.member));
+    if (l.annotation)
+      return annotationType(l.annotation.text, typeParamsIn(ctx.cls, ctx.member), shallowRecord);
     if (l.kind === "param" && !l.block) return overriddenParamType(ctx, l);
     if (l.kind === "param")
       return l.block ? inferOnce(ctx, id, () => blockParamType(ctx, l)) : undefined;
@@ -1137,6 +1255,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     return annotationType(
       f.annotation.text,
       f.name.startsWith("__") ? new Set() : typeParamsIn(cls, null),
+      shallowRecord,
     );
   }
   /** A block parameter's class: what the member the block is handed to
@@ -2155,14 +2274,39 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       from = tok.start;
       k--;
     }
+    // `c["…` on a record: its keys (T9).
+    if (inString && tokens[k]?.text === "[" && k > 0) {
+      const start = chainStart(tokens, k - 1);
+      const via =
+        start <= k - 1 ? inferTokens(contextAt(unit, tokens[start]!.start), start, k) : undefined;
+      const fields = via && recordFields(via);
+      if (fields) {
+        const pos = positionOf(scopes, from);
+        return {
+          line: pos.line,
+          col: pos.col,
+          inString: true,
+          exclusive: true,
+          options: Object.entries(fields).map(([name, field]) => ({
+            label: name,
+            kind: "key" as const,
+            detail: field.optional
+              ? `optional ${printType(nonNull(field.type) ?? field.type)}`
+              : printType(field.type),
+          })),
+        };
+      }
+    }
     const call = enclosingCall(tokens, k, floor, true);
     if (!call) return null;
     const callee = calleeAt(unit, tokens, call.open);
     if (!callee) return null;
     const { found } = callee;
     const member = found[activeOverload(tokens, call.open, call.argument, found)]!.member;
-    const declared = member.params?.[call.argument]?.type;
-    if (!declared) return null;
+    const given = member.params?.[call.argument]?.type;
+    if (!given) return null;
+    // A program's record is held by name: its fields, for the options.
+    const declared = filledRecords(given, 3);
     // Each literal between the call and the caret, outermost first.
     const steps: ArgumentStep[] = [];
     const frames = [...call.frames].reverse();
@@ -2375,6 +2519,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     },
     assignable: (from: Type, to: Type) => assignable(from, to, env),
     typing: () => opts.typing?.() ?? "standard",
+    recordFields: (type: Type) => recordFields(type),
     valueBefore(unit: SourceUnit, end: number): Type | undefined {
       const t = analyze(unit.source).tokens;
       if (end < 0 || end >= t.length) return undefined;
@@ -2470,6 +2615,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
 
   // ── Code actions (./actions.ts) and symbols ──────────────────────────────
   const actionsHost = {
+    valueIn: (unit: SourceUnit, from: number, to: number) =>
+      diagnosticsHost.strict(() => diagnosticsHost.valueIn(unit, from, to)),
     declaredTypeAt: (unit: SourceUnit, offset: number) =>
       diagnosticsHost.strict(() => {
         const tokens = analyze(unit.source).tokens;

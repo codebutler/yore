@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: Buzz Lounge
   description: "A Buzz chat room from Wren: Chat.join, its history, members and topic — the same room Buzz shows."
@@ -12,6 +12,8 @@ forms:
       height: 340
       resizable: false
       maximizable: false
+      handlers:
+        Load: formLoad
     controls:
       - id: c_topic
         type: Label
@@ -52,6 +54,8 @@ forms:
         width: 80
         height: 30
         tabIndex: 3
+        handlers:
+          Click: sendButtonClick
         props:
           text: "&Send"
           default: true
@@ -67,14 +71,15 @@ forms:
           text: ""
     menus: []
     code: |
-      import "gui/form" for Form
+      import "gui/form" for Form, FormLoadEvent
       import "net/chat" for Chat
+      import "gui/toolkit" for PressSample, Button
 
       // #wren-lounge is a Buzz room: open it in Buzz (Join a Chat) and the
       // same lines show there. Lines are signed as you; the room remembers
       // them, so what was said before shows first.
       class BuzzLounge is Form {
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           _lines = []
           _room = Chat.join("wren-lounge")
           for (line in _room.history(50)) show_(line)
@@ -87,7 +92,7 @@ forms:
           showMembers_()
         }
 
-        sendButton_Click() {
+        sendButtonClick(e as PressSample(of Button)) {
           var text = message.value.trim()
           if (text == "") return
           if (text.startsWith("/me ")) {

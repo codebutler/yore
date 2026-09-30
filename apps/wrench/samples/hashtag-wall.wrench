@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: Hashtag Wall
   description: "Nostr as you: Nostr.subscribe to a hashtag, Nostr.publish to add to it."
@@ -12,6 +12,8 @@ forms:
       height: 320
       resizable: false
       maximizable: false
+      handlers:
+        Load: formLoad
     controls:
       - id: c_wall
         type: ListBox
@@ -42,6 +44,8 @@ forms:
         width: 80
         height: 30
         tabIndex: 2
+        handlers:
+          Click: postButtonClick
         props:
           text: "&Post"
           default: true
@@ -57,15 +61,16 @@ forms:
           text: ""
     menus: []
     code: |
-      import "gui/form" for Form
+      import "gui/form" for Form, FormLoadEvent
       import "system/nostr" for Nostr
+      import "gui/toolkit" for PressSample, Button
 
       // Every note on Nostr tagged #yore, newest first. The subscription
       // hands over the stored ones, then each new one as it arrives, from
       // anyone — Chirp included. A post is a kind-1 note tagged "t: yore",
       // signed with your key.
       class HashtagWall is Form {
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           _lines = []
           Nostr.subscribe([{"kinds": [1], "hashtags": ["yore"], "limit": 50}]) {|n|
             _lines.insert(0, "%(Nostr.encodeNpub(n.pubkey)[0...12])…: %(n.content)")
@@ -74,7 +79,7 @@ forms:
           status.text = Nostr.account().mock ? "On the in-memory network." : "On your relays."
         }
 
-        postButton_Click() {
+        postButtonClick(e as PressSample(of Button)) {
           var text = message.value.trim()
           if (text == "") return
           if (!text.contains("#yore")) text = text + " #yore"

@@ -2690,6 +2690,76 @@ What a Room's Leave event carries.
 - `peer` — `peer: string`. A peer left the room.
 - `source` — `source: Room?`. The object the event happened to: the one whose handler or block it is.
 
+## Socket (service, import "net/socket")
+
+TCP and UDP on the desktop's virtual network: connect out to a host, or listen on a port.
+
+- `static connect(_,_)` → `net/socket.Socket.connect` — `connect(host: string, port: int) → Connection`. Connects to `host` (a name or an address) on TCP `port`.
+- `static connectUdp(_,_)` → `net/socket.Socket.connectUdp` — `connectUdp(host: string, port: int) → Connection`. Opens a UDP connection to `host`:`port`: each `send` is one datagram, and each datagram back is one `onData`.
+- `static listen(_)` → `net/socket.Socket.listen` — `listen(port: int) → Listener`. Listens on TCP `port` of this desktop's address.
+- `static listen(_,_)` → `net/socket.Socket.listen` — `listen(port: int, options: {label: string?}?) → Listener`. Listens on TCP `port` of this desktop's address.
+- `static listenUdp(_)` → `net/socket.Socket.listenUdp` — `listenUdp(port: int) → UdpListener`. Listens on UDP `port` of this desktop's address.
+- `static listenUdp(_,_)` → `net/socket.Socket.listenUdp` — `listenUdp(port: int, options: {label: string?}?) → UdpListener`. Listens on UDP `port` of this desktop's address.
+
+## Connection (class, import "net/socket")
+
+A TCP connection (or a UDP one to a single host): send bytes, hear what arrives, close it.
+
+- `open` → `net/socket.Connection.open` — `open: bool (read-only)`. Whether it is still open.
+- `send(_)` → `net/socket.Connection.send` — `send(bytes: bytes)`. Sends `bytes` (nothing once it is closed).
+- `close()` → `net/socket.Connection.close` — `close()`. Closes it; `onClose` hears it once.
+- `onData(_)` → `net/socket.Connection.onData` — `onData(fn: Fn(e))`. Bytes arrived.
+- `onClose(_)` → `net/socket.Connection.onClose` — `onClose(fn: Fn(e))`. It closed: this side, the other side, or an error.
+
+## Listener (class, import "net/socket")
+
+A TCP port this program listens on: each client that connects is a `Connection`.
+
+- `port` → `net/socket.Listener.port` — `port: int (read-only)`. The port.
+- `listening` → `net/socket.Listener.listening` — `listening: bool (read-only)`. Whether it still listens.
+- `close()` → `net/socket.Listener.close` — `close()`. Stops listening (connections already made stay open).
+- `onConnection(_)` → `net/socket.Listener.onConnection` — `onConnection(fn: Fn(e))`. A client connected.
+
+## UdpListener (class, import "net/socket")
+
+A UDP port this program listens on: hear datagrams and answer them.
+
+- `port` → `net/socket.UdpListener.port` — `port: int (read-only)`. The port.
+- `listening` → `net/socket.UdpListener.listening` — `listening: bool (read-only)`. Whether it still listens.
+- `send(_,_,_)` → `net/socket.UdpListener.send` — `send(host: string, port: int, bytes: bytes)`. Sends `bytes` to `host`:`port` from this port.
+- `close()` → `net/socket.UdpListener.close` — `close()`. Stops listening.
+- `onDatagram(_)` → `net/socket.UdpListener.onDatagram` — `onDatagram(fn: Fn(e))`. A datagram arrived.
+
+## SocketData (value, import "net/socket")
+
+Bytes that arrived on a connection.
+
+- `bytes` — `bytes: bytes`. The bytes.
+- `source` — `source: Connection?`. The object the event happened to: the one whose handler or block it is.
+
+## SocketClose (value, import "net/socket")
+
+A connection closed.
+
+- `error` — `error: bool`. Whether it closed because of an error rather than an orderly end.
+- `source` — `source: Connection?`. The object the event happened to: the one whose handler or block it is.
+
+## SocketAccept (value, import "net/socket")
+
+A client connected to a listener.
+
+- `connection` — `connection: Connection`. The new connection to it.
+- `source` — `source: Listener?`. The object the event happened to: the one whose handler or block it is.
+
+## Datagram (value, import "net/socket")
+
+A datagram that arrived on a UDP listener.
+
+- `host` — `host: string`. The sender's address.
+- `port` — `port: int`. The sender's port.
+- `bytes` — `bytes: bytes`. The datagram's bytes.
+- `source` — `source: UdpListener?`. The object the event happened to: the one whose handler or block it is.
+
 ## Color (value, import "std/color")
 
 A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a pair that differs in light and dark mode.
@@ -3189,6 +3259,89 @@ The public half of the identity: what a script may read.
 - `screenName` — `screenName: string?`. The screen name, or null before the user has chosen one.
 - `profile` — `profile: string`. The profile text ("" when empty).
 
+## Mail (service, import "system/mail")
+
+The user's mailbox: read the folders, write drafts, and send signed letters to other desktops.
+
+- `static list(_)` → `system/mail.Mail.list` — `list(folder: "Inbox" | "Outbox" | "Sent" | "Drafts") → List<MailItem>`. The messages in `folder`, newest first.
+- `static read(_)` → `system/mail.Mail.read` — `read(id: string) → MailItem?`. The message with mailbox id `id`, or null when there is none.
+- `static markRead(_)` → `system/mail.Mail.markRead` — `markRead(id: string)`. Marks the message `id` read (a message already read keeps its first time).
+- `static saveDraft(_)` → `system/mail.Mail.saveDraft` — `saveDraft(draft: {to: string?, toName: string?, subject: string?, body: string?, msgId: string?, kind: string?}) → string`. Saves `draft` in Drafts and returns its mailbox id: a new draft, or the one `id` names updated.
+- `static saveDraft(_,_)` → `system/mail.Mail.saveDraft` — `saveDraft(draft: {to: string?, toName: string?, subject: string?, body: string?, msgId: string?, kind: string?}, id: string?) → string`. Saves `draft` in Drafts and returns its mailbox id: a new draft, or the one `id` names updated.
+- `static send(_)` → `system/mail.Mail.send` — `send(letter: {to: string?, toName: string?, subject: string?, body: string?, msgId: string?, kind: string?}) → SentMail`. Signs `letter` as the user and queues it in the Outbox; it is delivered when the recipient is on YoreNet.
+- `static send(_,_)` → `system/mail.Mail.send` — `send(letter: {to: string?, toName: string?, subject: string?, body: string?, msgId: string?, kind: string?}, options: {draftId: string?}?) → SentMail`. Signs `letter` as the user and queues it in the Outbox; it is delivered when the recipient is on YoreNet.
+- `static connect()` → `system/mail.Mail.connect` — `connect()`. Brings the mail transport online: letters to this desktop arrive, and the Outbox is delivered.
+- `static peers()` → `system/mail.Mail.peers` — `peers() → List<MailPeer>`. The desktops this one knows a mail address for, from YoreNet and from letters seen.
+- `static addPeer(_)` → `system/mail.Mail.addPeer` — `addPeer(pubkey: string)`. Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient.
+- `static addPeer(_,_)` → `system/mail.Mail.addPeer` — `addPeer(pubkey: string, screenName: string?)`. Remembers `pubkey` as a mail address (by `screenName`), so it is offered as a recipient.
+- `static newMsgId()` → `system/mail.Mail.newMsgId` — `newMsgId() → string`. A new letter id (a random UUID).
+- `static watch(_)` → `system/mail.Mail.watch` — `watch(fn: Fn(change)) → MailWatch`. Calls `fn` with each change to the mailbox: a letter received, one delivered, the Outbox, the known desktops.
+- `static forwardBody(_,_)` → `system/mail.Mail.forwardBody` — `forwardBody(env: {msgId: string, from: string, fromName: string, to: string, toName: string, subject: string, body: string, sentAt: num, readAt: num?, kind: string?, attempts: int}, whenText: string) → string`. A forward's body: a "Forwarded message" header (from, date, subject), then the letter.
+- `static forwardSubject()` → `system/mail.Mail.forwardSubject` — `forwardSubject() → string`. A forward's subject: "Fwd: " before it, once.
+- `static forwardSubject(_)` → `system/mail.Mail.forwardSubject` — `forwardSubject(subject: string?) → string`. A forward's subject: "Fwd: " before it, once.
+- `static fromText(_,_)` → `system/mail.Mail.fromText` — `fromText(item: {id: string, envelope: {msgId: string, from: string, fromName: string, to: string, toName: string, subject: string, body: string, sentAt: num, readAt: num?, kind: string?, attempts: int}}, folder: "Inbox" | "Outbox" | "Sent" | "Drafts") → string`. A message list's leading column: the sender in the Inbox, "To: <recipient>" in any other folder.
+- `static isMailPubkey()` → `system/mail.Mail.isMailPubkey` — `isMailPubkey() → bool`. Whether `s` is a mail address: a public key of 64 lowercase hex digits.
+- `static isMailPubkey(_)` → `system/mail.Mail.isMailPubkey` — `isMailPubkey(s: string?) → bool`. Whether `s` is a mail address: a public key of 64 lowercase hex digits.
+- `static relTime(_,_)` → `system/mail.Mail.relTime` — `relTime(ts: num, nowMs: num) → string`. How long ago `ts` was, as a list shows it: "just now", "5m ago", "3h ago", "2d ago", then the date ("" for 0).
+- `static replyBody(_,_)` → `system/mail.Mail.replyBody` — `replyBody(env: {msgId: string, from: string, fromName: string, to: string, toName: string, subject: string, body: string, sentAt: num, readAt: num?, kind: string?, attempts: int}, whenText: string) → string`. A reply's body: a blank line, "On <whenText>, <sender> wrote:", then the letter quoted with "> ".
+- `static replySubject()` → `system/mail.Mail.replySubject` — `replySubject() → string`. A reply's subject: "Re: " before it, once.
+- `static replySubject(_)` → `system/mail.Mail.replySubject` — `replySubject(subject: string?) → string`. A reply's subject: "Re: " before it, once.
+- `static shortPub()` → `system/mail.Mail.shortPub` — `shortPub() → string`. A public key shortened for a list: its first 12 hex digits and an ellipsis.
+- `static shortPub(_)` → `system/mail.Mail.shortPub` — `shortPub(p: string?) → string`. A public key shortened for a list: its first 12 hex digits and an ellipsis.
+
+## MailItem (value, import "system/mail")
+
+A message in a mailbox folder.
+
+- `id` — `id: string`. Its id in the mailbox (the file's id under /Home/Library/Mail).
+- `envelope` — `envelope: MailEnvelope`. The letter.
+
+## SentMail (value, import "system/mail")
+
+A letter queued for delivery.
+
+- `id` — `id: string`. Its id in the mailbox (now in the Outbox).
+- `msgId` — `msgId: string`. The letter's own id.
+
+## MailPeer (value, import "system/mail")
+
+A desktop this one knows a mail address for.
+
+- `pubkey` — `pubkey: string`. Its mail address (public key).
+- `screenName` — `screenName: string`. Its screen name when last seen.
+- `lastSeen` — `lastSeen: num`. When it was last seen, in milliseconds since 1970.
+
+## MailChange (value, import "system/mail")
+
+What changed in the mailbox.
+
+- `kind` — `kind: "received" | "sent" | "outbox" | "peers"`. `received`: a letter arrived in the Inbox. `sent`: one was delivered and moved to Sent. `outbox`: the Outbox changed. `peers`: a desktop came or went.
+- `item` — `item: MailItem?`. The letter that arrived (`received` only).
+- `msgId` — `msgId: string?`. The delivered letter's id (`sent` only).
+
+## MailWatch (class, import "system/mail")
+
+A watch on the mailbox that `watch` made: `cancel` stops it.
+
+- `active` → `system/mail.MailWatch.active` — `active: bool (read-only)`. Whether it still watches.
+- `cancel()` → `system/mail.MailWatch.cancel` — `cancel()`. Stops watching.
+
+## MailEnvelope (value, import "system/mail")
+
+A letter: who sent it to whom, its subject and body, and when.
+
+- `msgId` — `msgId: string`. Its id, the same on every copy (sender's Outbox, recipient's Inbox).
+- `from` — `from: string`. The sender's public key ("" for the desktop's own welcome letter).
+- `fromName` — `fromName: string`. The sender's screen name when it was sent.
+- `to` — `to: string`. The recipient's public key.
+- `toName` — `toName: string`. The recipient's name, as the sender knew it.
+- `subject` — `subject: string`. The subject line.
+- `body` — `body: string`. The body text.
+- `sentAt` — `sentAt: num`. When it was sent (a draft: when it was last saved), in milliseconds since 1970.
+- `readAt` — `readAt: num?`. When it was first read here, or null while unread.
+- `kind` — `kind: string?`. What it is for a program that sent it (Calendar's "calendar-invite"), or null for a letter.
+- `attempts` — `attempts: int`. How many times delivery has been tried (an Outbox letter; 0 elsewhere).
+
 ## Notify (service, import "system/notify")
 
 Shows a small notice in the corner of the desktop that goes away by itself.
@@ -3541,7 +3694,7 @@ YoreNet, the desktop's peer-to-peer network: whether it is online, coming online
 - `static noteActivity()` → `system/yorenet.YoreNet.noteActivity` — `noteActivity()`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
 - `static noteActivity(_)` → `system/yorenet.YoreNet.noteActivity` — `noteActivity(direction: string?)`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
 - `static getRelayCount()` → `system/yorenet.YoreNet.getRelayCount` — `getRelayCount() → num`. How many of the relays that introduce peers to each other are connected (0 offline).
-- `static getConnections()` → `system/yorenet.YoreNet.getConnections` — `getConnections() → List<Connection>`. Every room the desktop is in now, with its peers (Internals' Network tab).
+- `static getConnections()` → `system/yorenet.YoreNet.getConnections` — `getConnections() → List<JoinedRoom>`. Every room the desktop is in now, with its peers (Internals' Network tab).
 - `static getMessageLog()` → `system/yorenet.YoreNet.getMessageLog` — `getMessageLog() → List<NetworkMessage>`. The last 500 messages the desktop sent and received on YoreNet, oldest first.
 - `static clearMessageLog()` → `system/yorenet.YoreNet.clearMessageLog` — `clearMessageLog()`. Empties the message log.
 
@@ -3563,7 +3716,7 @@ Why the last attempt to come online failed.
 - `message` — `message: string`. What went wrong, in words for the user.
 - `code` — `code: string`. A stable code: "webrtc-blocked", "relays-unreachable", "cancelled".
 
-## Connection (value, import "system/yorenet")
+## JoinedRoom (value, import "system/yorenet")
 
 One room the desktop is in.
 

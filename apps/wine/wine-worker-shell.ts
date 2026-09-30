@@ -221,7 +221,7 @@ export function createWineWorkerDriver(
   let unsubHostCache: vfs.FileWatch | null = null;
   // Streams the guest opened out of its virtual LAN room (worker/uplink.ts),
   // each one a connection through Yore's shared vnet / Wisp seam.
-  const uplinkStreams = new Map<number, SocketModule.HostSocket | null>();
+  const uplinkStreams = new Map<number, SocketModule.Connection | null>();
   // The guest's Shell_NotifyIcon icons, mirrored into Yore's tray.
   const trayPrefix = `wine:${nextTrayDriver++}:`;
   const trayIds = new Set<string>();
@@ -1346,7 +1346,7 @@ export function createWineWorkerDriver(
         uplinkStreams.set(m.id, null);
         vnetSeam ??= import("../../sdk/net/socket.ts");
         void vnetSeam
-          .then(({ hostConnect }) => hostConnect(m.host, m.port))
+          .then(({ connect }) => connect(m.host, m.port))
           .then(
             (stream) => {
               if (!uplinkStreams.has(m.id) || tornDown) {
@@ -1354,11 +1354,12 @@ export function createWineWorkerDriver(
                 return;
               }
               uplinkStreams.set(m.id, stream);
-              stream.onData = (bytes) => reply("data", bytes.slice());
-              stream.onClose = (error) => {
-                if (!uplinkStreams.delete(m.id)) return;
+              stream.onData(({ bytes }) => reply("data", bytes.slice()));
+              stream.onClose(({ error }) => {
+                // A close of our own (uplink-close, teardown) is not news to the guest.
+                if (tornDown || !uplinkStreams.delete(m.id)) return;
                 reply(error ? "error" : "end");
-              };
+              });
               reply("open");
             },
             (err: unknown) => {

@@ -16,6 +16,7 @@ import { bindings as m_lib_archive } from "./lib/archive/host.ts";
 import { bindings as m_lib_markdown } from "./lib/markdown/host.ts";
 import { bindings as m_net_http } from "./net/http/host.ts";
 import { bindings as m_net_rooms } from "./net/rooms/host.ts";
+import { bindings as m_net_socket } from "./net/socket/host.ts";
 import { bindings as m_std_time } from "./std/time/host.ts";
 import { bindings as m_std_timers } from "./std/timers/host.ts";
 import { bindings as m_system_audio } from "./system/audio/host.ts";
@@ -23,6 +24,7 @@ import { bindings as m_system_clipboard } from "./system/clipboard/host.ts";
 import { bindings as m_system_dialog } from "./system/dialog/host.ts";
 import { bindings as m_system_files } from "./system/files/host.ts";
 import { bindings as m_system_identity } from "./system/identity/host.ts";
+import { bindings as m_system_mail } from "./system/mail/host.ts";
 import { bindings as m_system_notify } from "./system/notify/host.ts";
 import { bindings as m_system_prefs } from "./system/prefs/host.ts";
 import { bindings as m_system_presence } from "./system/presence/host.ts";
@@ -47,6 +49,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_lib_markdown,
   ...m_net_http,
   ...m_net_rooms,
+  ...m_net_socket,
   ...m_std_time,
   ...m_std_timers,
   ...m_system_audio,
@@ -54,6 +57,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_system_dialog,
   ...m_system_files,
   ...m_system_identity,
+  ...m_system_mail,
   ...m_system_notify,
   ...m_system_prefs,
   ...m_system_presence,

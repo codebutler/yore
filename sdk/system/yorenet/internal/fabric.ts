@@ -432,7 +432,7 @@ function currentPeerStats(): PeerStats {
 }
 
 /** One room the desktop is in. */
-export interface Connection {
+export interface JoinedRoom {
   /** The room's name. */
   readonly roomId: string;
   /** When it was joined, in milliseconds since 1970. */
@@ -442,8 +442,8 @@ export interface Connection {
 }
 
 /** Every room the desktop is in now, with its peers (Internals' Network tab). */
-export function getConnections(): Connection[] {
-  const out: Connection[] = [];
+export function getConnections(): JoinedRoom[] {
+  const out: JoinedRoom[] = [];
   for (const [room, meta] of trackedRooms) {
     let peers: string[] = [];
     try {

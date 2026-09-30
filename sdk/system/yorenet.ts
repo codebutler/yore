@@ -49,5 +49,6 @@ export {
   type ConnectError,
   type NetworkProgress,
   type JoinedRoom,
+  type MessageLogOptions,
   type NetworkMessage,
 } from "./yorenet/internal/fabric.ts";

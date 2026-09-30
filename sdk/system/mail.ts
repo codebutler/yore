@@ -30,12 +30,8 @@ import {
   requireCurrent as currentIdentity,
   loadOrCreate as loadIdentity,
 } from "./identity/internal/keys.ts";
-import { programSpec, type Program } from "./program/internal/program.ts";
-import {
-  createMailPermissionGate,
-  mailKey,
-  PermissionError,
-} from "./scripting/internal/permissions.ts";
+import type { Program } from "./program/internal/program.ts";
+import { checkProgramMay } from "./scripting/internal/permissions.ts";
 import { signEnvelope, newMsgId as mintMsgId } from "./mail/internal/protocol.ts";
 import {
   ensureAllFolders,
@@ -151,19 +147,6 @@ function ready(): Promise<void> {
   }));
 }
 
-const mailGates = new WeakMap<Program, ReturnType<typeof createMailPermissionGate>>();
-
-/** Asks once per program whether it may send mail as the user. */
-async function checkMayMail(program: Program | undefined): Promise<void> {
-  if (!program) return;
-  let gate = mailGates.get(program);
-  if (!gate) mailGates.set(program, (gate = createMailPermissionGate()));
-  const spec = programSpec(program);
-  if (!spec.title && !spec.path)
-    throw new PermissionError("a program with no name cannot be allowed to send mail as you");
-  await gate.check(mailKey(spec), "mail", spec.title || spec.path);
-}
-
 function item(id: string, envelope: StoredEnvelope): MailItem {
   return { id, envelope: publicEnvelope(envelope) };
 }
@@ -242,7 +225,7 @@ export async function saveDraft(draft: MailDraft, id?: string): Promise<string> 
 export async function send(letter: MailDraft, options: SendOptions = {}): Promise<SentMail> {
   const to = (letter.to || "").trim();
   if (!isMailPubkey(to)) throw new Error("Mail.send: `to` must be a 64-digit hex public key.");
-  await checkMayMail(options.program);
+  await checkProgramMay(options.program, "mail", "Send Mail as You", "send mail as you");
   await ready();
   const me = currentIdentity();
   const envelope: StoredEnvelope = {

@@ -235,10 +235,30 @@ export function _resetNostrForTests(): void {
   handlePromise = null;
 }
 
+/**
+ * A public key (hex) as an npub (NIP-19).
+ *
+ * @example
+ * ```wren
+ * import "system/nostr" for Nostr
+ * System.print(Nostr.encodeNpub("00" * 32).startsWith("npub1")) //> true
+ * ```
+ */
 export function encodeNpub(pubkeyHex: string): string {
   return nip19.npubEncode(pubkeyHex);
 }
 
+/**
+ * The hex public key an npub, nprofile or hex key names, or null when `input` is none of them.
+ *
+ * @example
+ * ```wren
+ * import "system/nostr" for Nostr
+ * var npub = Nostr.encodeNpub("ab" * 32)
+ * System.print(Nostr.decodeNpubOrHex(npub) == "ab" * 32) //> true
+ * System.print(Nostr.decodeNpubOrHex("hello")) //> null
+ * ```
+ */
 export function decodeNpubOrHex(input: string): string | null {
   const s = String(input || "").trim();
   if (/^[0-9a-f]{64}$/i.test(s)) return s.toLowerCase();
@@ -254,8 +274,16 @@ export function decodeNpubOrHex(input: string): string | null {
   return null;
 }
 
-/** Parse a NIP-21 `nostr:` URI into a pubkey and/or note id. */
-export function parseNostrUri(raw: string): { pubkey?: string; noteId?: string } | null {
+/** What a `nostr:` link names: a person or a note. */
+export interface NostrUri {
+  /** The person's public key (hex), when it names one. */
+  readonly pubkey?: string;
+  /** The note's id (hex), when it names one. */
+  readonly noteId?: string;
+}
+
+/** What a NIP-21 `nostr:` link (or a bare npub/note/nprofile/nevent) names, or null when it names nothing. */
+export function parseNostrUri(raw: string): NostrUri | null {
   const s = String(raw || "").trim();
   if (!s) return null;
   try {

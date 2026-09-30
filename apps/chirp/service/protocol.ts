@@ -8,7 +8,7 @@
 // signature check fail.
 //
 // (Phase 0 still uses this mesh envelope + Schnorr. Phase 2+ replaces
-// the wire with NIP-01 via sdk/system/nostr/internal/ — this leaf stays for unit tests
+// the wire with NIP-01 via sdk/system/nostr.ts — this leaf stays for unit tests
 // until that cutover deletes the mesh path.)
 
 import { ChirpEvent } from "../store.js";

@@ -12,6 +12,7 @@ import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.t
 
 const enc = new TextEncoder();
 
+/** The Blossom servers media is uploaded to, in the order tried. */
 export function blossomServers(): string[] {
   try {
     const raw = readLocalStorage("yore.nostr.blossomServers");
@@ -25,6 +26,7 @@ export function blossomServers(): string[] {
   return [...DEFAULT_BLOSSOM_SERVERS];
 }
 
+/** Sets the Blossom servers, in the order to try them (the defaults when empty). */
 export function setBlossomServers(urls: string[]): void {
   writeLocalStorage("yore.nostr.blossomServers", JSON.stringify(urls));
 }

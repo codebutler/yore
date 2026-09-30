@@ -116,7 +116,7 @@ export const YoreNet = defineService("YoreNet", {
     getMessageLog: method(
       {},
       t.list(t.value(NetworkMessage)),
-      "The last 500 messages the desktop sent and received on YoreNet, oldest first.",
+      "The last 500 messages the desktop sent and received on YoreNet, oldest first (a program sees no payloads).",
     ),
     clearMessageLog: method({}, t.void, "Empties the message log."),
   },

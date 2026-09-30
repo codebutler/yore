@@ -61,8 +61,8 @@ export const bindings: readonly ServiceBinding[] = [
       const r = M.getConnections();
       return [...r];
     },
-    getMessageLog: (_a, _c) => {
-      const r = M.getMessageLog();
+    getMessageLog: (_a, c) => {
+      const r = M.getMessageLog({ program: c.program });
       return r.map((x) => x);
     },
     clearMessageLog: (_a, _c) => {

@@ -67,6 +67,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "countdown.wrench",
     "drag-and-drop.wrench",
     "glyph-finder.wrench",
+    "hashtag-wall.wrench",
     "hello.wrench",
     "minesweeper.wrench",
     "note-to-self.wrench",
@@ -256,6 +257,26 @@ describe("Glyph Finder", () => {
     expect(sample.get("status", "text")).toBe("No catalogue (HTTP 404).");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
+  });
+});
+
+describe("Hashtag Wall", () => {
+  test("a post tagged #yore appears on the wall; untagged text gets the tag", async () => {
+    const wall = await run(loadProject("hashtag-wall.wrench"));
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) await tick();
+    };
+    await settle();
+    expect(wall.get("status", "text")).toBe("On the in-memory network.");
+    wall.type("message", "value", "hello");
+    await wall.fire("postButton", "Click");
+    await settle();
+    const lines = String(wall.get("wall", "options")).split("\n");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toEndWith(": hello #yore");
+    expect(wall.get("message", "value")).toBe("");
+    expect(wall.vm.errors()).toEqual([]);
+    wall.vm.dispose();
   });
 });
 

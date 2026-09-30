@@ -1,10 +1,11 @@
 version: 9
 project:
   name: Jotter
-  description: "A document app: one window per .jot file, with drafts, Save…, recents and the close prompt."
+  description: "A document app: one window per .jot file, with drafts, Save…, recents, the close prompt, Undo, Export and YoreLink."
   startup: f_jot
   icon: note
   app:
+    scheme: jotter
     creates:
       - label: Jotter Note
         type: jot
@@ -14,6 +15,7 @@ project:
       label: Jotter
       type: jot
       icon: note
+      share: true
       exports:
         - md
         - html
@@ -34,14 +36,22 @@ forms:
         x: 0
         y: 0
         width: 360
-        height: 280
+        height: 256
         tabIndex: 0
         handlers:
           Input: bodyInput
         props:
           value: ""
-          heightSizing: fill
           widthSizing: fill
+      - id: c_share
+        type: ShareStatus
+        name: shareChip
+        x: 176
+        y: 258
+        width: 180
+        height: 20
+        tabIndex: 1
+        props: {}
     menus: []
     code: |
       import "gui/form" for Form, FormLoadEvent
@@ -54,10 +64,16 @@ forms:
       class Jot is Form {
         formLoad(e as FormLoadEvent) {
           body.value = document.value
-          // Content that came from elsewhere (Undo, a restored version).
+          // Content that came from elsewhere (Undo, a restored version, a
+          // collaborator).
           document.onChange {|change|
             if (!change.local) body.value = change.value
           }
+          // YoreLink… in the title menu shares it: the chip shows who is here,
+          // and someone it was shared with can type once the host is there.
+          shareChip.document(document)
+          body.readOnly = !document.editable
+          document.onShareChange {|share| body.readOnly = !share.editable }
         }
 
         bodyInput(e as TextControlInputEvent(of TextArea)) {

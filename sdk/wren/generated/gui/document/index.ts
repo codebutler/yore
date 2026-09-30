@@ -5,11 +5,12 @@ import type { AnyDesc } from "../../../bindings/define.ts";
 import { Document } from "./Document.ts";
 import { DocumentChange } from "./DocumentChange.ts";
 import { DocumentPathChange } from "./DocumentPathChange.ts";
-export { Document, DocumentChange, DocumentPathChange };
+import { DocumentShare } from "./DocumentShare.ts";
+export { Document, DocumentChange, DocumentPathChange, DocumentShare };
 
-/** `import "gui/document" for Document, DocumentChange, DocumentPathChange` */
+/** `import "gui/document" for Document, DocumentChange, DocumentPathChange, DocumentShare` */
 export const MODULE = {
   path: "gui/document",
   file: "sdk/gui/document.ts",
-  descriptors: [Document, DocumentChange, DocumentPathChange] as readonly AnyDesc[],
+  descriptors: [Document, DocumentChange, DocumentPathChange, DocumentShare] as readonly AnyDesc[],
 } as const;

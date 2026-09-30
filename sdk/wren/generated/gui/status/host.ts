@@ -9,6 +9,7 @@ import { Color as T_Color } from "../../../../std/color.ts";
 import { membersBox } from "../toolkit/host.ts";
 import { membersLabel } from "../toolkit/host.ts";
 import { membersWidget } from "../toolkit/host.ts";
+import { wrapDocument } from "../document/host.ts";
 import { wrapLabel } from "../toolkit/host.ts";
 
 export const membersThrobber = (o: M.Throbber): ClassImpl<typeof D.Throbber> => {
@@ -74,6 +75,26 @@ export const membersDot = (o: M.Dot): ClassImpl<typeof D.Dot> => {
   };
 };
 export const wrapDot = handleClass(D.Dot, M.Dot, membersDot);
+export const membersShareStatus = (o: M.ShareStatus): ClassImpl<typeof D.ShareStatus> => {
+  const base = membersBox(o);
+  return {
+    props: { ...base.props },
+    methods: {
+      ...base.methods,
+      document: (a, _c) => {
+        o.document(wrapDocument.unwrap(a.document));
+      },
+      show: (a, _c) => {
+        o.show(((r) => ({ ...compact(r) }))(a.info));
+      },
+      clear: (_a, _c) => {
+        o.clear();
+      },
+    },
+    events: { ...base.events },
+  };
+};
+export const wrapShareStatus = handleClass(D.ShareStatus, M.ShareStatus, membersShareStatus);
 export const membersEmptyState = (o: M.EmptyState): ClassImpl<typeof D.EmptyState> => {
   const base = membersLabel(o);
   return { props: { ...base.props }, methods: { ...base.methods }, events: { ...base.events } };
@@ -89,6 +110,7 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Notice, { new: (a, _c) => wrapNotice.wrap(new M.Notice(opt(a.tone))) }),
   constructorsOf(D.Badge, { new: (a, _c) => wrapBadge.wrap(new M.Badge(opt(a.text))) }),
   constructorsOf(D.Dot, { new: (a, _c) => wrapDot.wrap(new M.Dot(opt(a.size))) }),
+  constructorsOf(D.ShareStatus, { new: (_a, _c) => wrapShareStatus.wrap(new M.ShareStatus()) }),
   constructorsOf(D.EmptyState, {
     new: (a, _c) =>
       wrapEmptyState.wrap(

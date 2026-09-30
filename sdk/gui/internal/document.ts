@@ -31,6 +31,30 @@ export interface DocumentHost {
   markEdited(): void;
   /** Write it now. */
   save(): Promise<void>;
+  /** Where its YoreLink sharing is. */
+  shareState(): DocumentShare;
+  /** Host a YoreLink session for it and show the invite. */
+  share(): Promise<void>;
+  /** End the session (a host) or leave it (a peer). */
+  stopSharing(): Promise<void>;
+  /** Show who is here and the invite. */
+  showShareInfo(): void;
+}
+
+/** Where a document's YoreLink sharing is. */
+export interface DocumentShare {
+  /** Whether it is in a YoreLink session. */
+  readonly sharing: boolean;
+  /** "host" (this user shares it), "peer" (someone shared it with them) or "" (not shared). */
+  readonly role: string;
+  /** "connecting" (a peer waiting for the host), "connected", "disconnected" (the host left) or "". */
+  readonly state: string;
+  /** Whether `set` may change it now: false for a peer until the host is there. */
+  readonly editable: boolean;
+  /** The host's screen name, once they have proved who they are ("" before). */
+  readonly hostName: string;
+  /** How many people are in the session, the user included (0 when not shared). */
+  readonly memberCount: number;
 }
 
 /** The value changed, and whether this program changed it. */
@@ -51,6 +75,7 @@ export interface DocumentPathChange {
 let make: (host: DocumentHost, value: JsonValue) => WindowDocument;
 let replace: (doc: WindowDocument, value: JsonValue, local: boolean) => void;
 let moved: (doc: WindowDocument, path: string) => void;
+let shareChanged: (doc: WindowDocument) => void;
 
 /** The embedder's side: make a document, push a value from elsewhere (it
  *  fires onChange with local false), report a new path. */
@@ -62,6 +87,9 @@ export function replaceDocumentValue(doc: WindowDocument, value: JsonValue): voi
 }
 export function documentMoved(doc: WindowDocument, path: string): void {
   moved(doc, path);
+}
+export function documentShareChanged(doc: WindowDocument): void {
+  shareChanged(doc);
 }
 
 // Which window shows which document (the embedder attaches them).
@@ -107,12 +135,17 @@ export class WindowDocument {
   #value: JsonValue;
   readonly #changes: ((e: DocumentChange) => void)[] = [];
   readonly #moves: ((e: DocumentPathChange) => void)[] = [];
+  readonly #shares: ((e: DocumentShare) => void)[] = [];
 
   static {
     make = (host, value) => new WindowDocument(host, value);
     replace = (doc, value, local) => doc.#replace(value, local);
     moved = (doc, path) => {
       for (const fn of doc.#moves) fn({ path });
+    };
+    shareChanged = (doc) => {
+      const state = doc.#host.shareState();
+      for (const fn of doc.#shares) fn(state);
     };
   }
 
@@ -174,6 +207,8 @@ export class WindowDocument {
    * ```
    */
   set(value: JsonValue, label = "Edit"): void {
+    if (!this.#host.shareState().editable)
+      throw new Error("This document is read only until its host is connected.");
     this.#replace(value, true);
     this.#host.changed(value, label);
   }
@@ -199,5 +234,51 @@ export class WindowDocument {
   /** The file was renamed or moved. */
   onPathChange(handler: (e: DocumentPathChange) => void): void {
     this.#moves.push(handler);
+  }
+
+  /** Where its YoreLink sharing is: whether it is shared, who hosts it, how many are here. */
+  get shareState(): DocumentShare {
+    return this.#host.shareState();
+  }
+
+  /** Whether it is shared in a YoreLink session (the title menu's YoreLink…, or `share`). */
+  get sharing(): boolean {
+    return this.#host.shareState().sharing;
+  }
+
+  /** Whether `set` may change it now: false for a peer until the host is there, and after they leave. */
+  get editable(): boolean {
+    return this.#host.shareState().editable;
+  }
+
+  /**
+   * Shares it: hosts a YoreLink session and shows the invite, as the title
+   * menu's YoreLink… does.
+   *
+   * Everyone who opens the invite gets a window of the document form showing
+   * it, and every `set` reaches them all. Only a document app whose Project
+   * Properties ▸ Document allows sharing can.
+   */
+  share(): Promise<void> {
+    return this.#host.share();
+  }
+
+  /** Ends its YoreLink session (the host), or leaves it (someone it was shared with). */
+  stopSharing(): Promise<void> {
+    return this.#host.stopSharing();
+  }
+
+  /** Shows who is here and the invite (a ShareStatus chip's click). */
+  showShareInfo(): void {
+    this.#host.showShareInfo();
+  }
+
+  /**
+   * Its sharing changed: it was shared or stopped, someone came or went, or
+   * the host connected or left — when a form should enable or disable its
+   * editing (`e.editable`).
+   */
+  onShareChange(handler: (e: DocumentShare) => void): void {
+    this.#shares.push(handler);
   }
 }

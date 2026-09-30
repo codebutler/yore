@@ -9,7 +9,12 @@ export const RoomMessage = defineValue("RoomMessage", {
   wire: "net/rooms.RoomMessage",
   description: "A message a peer sent on a channel.",
   docs: "",
-  fields: { from: t.string, data: t.any, source: t.optional(t.handle(classRef("RoomChannel"))) },
+  typeParams: [{ name: "T", bound: "RoomChannel" }],
+  fields: {
+    from: t.string,
+    data: t.any,
+    source: t.typeParam("T", t.optional(t.handle(classRef("RoomChannel")))),
+  },
   fieldDocs: {
     from: "Who sent it: a peer id, or `room.peerId` for a message sent to yourself.",
     data: "What they sent.",

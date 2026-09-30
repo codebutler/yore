@@ -128,6 +128,8 @@ export interface MadeAppDecl {
     description?: string;
     payload?: readonly { name: string; type: string }[];
   }[];
+  /** A document app's files (G7): their type is one it opens. */
+  readonly document?: { readonly type?: string };
 }
 
 /** A made app's event topic: its script class, lowercase, dot the event
@@ -164,7 +166,17 @@ export function madeAppRegistryFields(app: unknown, appId: string) {
       return [];
     return [{ label, type, defaultName, defaultRecord: { type, creator: appId } }];
   });
-  const opens = stringList(d.opens);
+  // A document app opens the files it makes.
+  const docType =
+    d.document && typeof d.document === "object"
+      ? (d.document as Record<string, unknown>).type
+      : undefined;
+  const opens = [
+    ...new Set([
+      ...stringList(d.opens),
+      ...(typeof docType === "string" && docType ? [docType] : []),
+    ]),
+  ];
   const openExts = stringList(d.openExts);
   const packages = stringList(d.packages);
   const named = (v: unknown) =>

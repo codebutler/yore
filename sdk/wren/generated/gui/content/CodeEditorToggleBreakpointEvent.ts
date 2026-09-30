@@ -9,7 +9,8 @@ export const CodeEditorToggleBreakpointEvent = defineValue("CodeEditorToggleBrea
   wire: "gui/content.CodeEditorToggleBreakpointEvent",
   description: "What a CodeEditor's ToggleBreakpoint event carries.",
   docs: "",
-  fields: { line: t.num, source: t.optional(t.handle(classRef("CodeEditor"))) },
+  typeParams: [{ name: "T", bound: "CodeEditor" }],
+  fields: { line: t.num, source: t.typeParam("T", t.optional(t.handle(classRef("CodeEditor")))) },
   fieldDocs: {
     line: "A click in the breakpoint gutter, with the 1-based line clicked.",
     source: "The object the event happened to: the one whose handler or block it is.",

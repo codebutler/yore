@@ -9,7 +9,12 @@ export const TreeRenameEvent = defineValue("TreeRenameEvent", {
   wire: "gui/lists.TreeRenameEvent",
   description: "What a Tree's Rename event carries.",
   docs: "",
-  fields: { id: t.string, name: t.string, source: t.optional(t.handle(classRef("Tree"))) },
+  typeParams: [{ name: "T", bound: "Tree" }],
+  fields: {
+    id: t.string,
+    name: t.string,
+    source: t.typeParam("T", t.optional(t.handle(classRef("Tree")))),
+  },
   fieldDocs: {
     id: "Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.",
     name: "Enable inline rename: F2 on the selected row or a double-click swaps its label for a text field. Enter or leaving the field reports the trimmed name (only when it changed); Escape cancels. The report is a REQUEST — the row shows the node's label until `nodes()` says otherwise, so a rejected name simply stays the old one.",

@@ -9,7 +9,11 @@ export const TabbedPaneChangeEvent = defineValue("TabbedPaneChangeEvent", {
   wire: "gui/toolkit.TabbedPaneChangeEvent",
   description: "What a TabbedPane's Change event carries.",
   docs: "",
-  fields: { value: t.string, source: t.optional(t.handle(classRef("TabbedPane"))) },
+  typeParams: [{ name: "T", bound: "TabbedPane" }],
+  fields: {
+    value: t.string,
+    source: t.typeParam("T", t.optional(t.handle(classRef("TabbedPane")))),
+  },
   fieldDocs: {
     value: "Runs when the user selects another tab, with its value.",
     source: "The object the event happened to: the one whose handler or block it is.",

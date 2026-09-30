@@ -9,7 +9,12 @@ export const IconGridPoint = defineValue("IconGridPoint", {
   wire: "gui/lists.IconGridPoint",
   description: "A place on the page.",
   docs: "",
-  fields: { x: t.num, y: t.num, source: t.optional(t.handle(classRef("IconGrid"))) },
+  typeParams: [{ name: "T", bound: "IconGrid" }],
+  fields: {
+    x: t.num,
+    y: t.num,
+    source: t.typeParam("T", t.optional(t.handle(classRef("IconGrid")))),
+  },
   fieldDocs: {
     x: "Its x.",
     y: "Its y.",

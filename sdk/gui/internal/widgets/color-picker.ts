@@ -19,10 +19,23 @@ const TRIGGER_HEIGHT = COLOR_PICKER_TRIGGER.height;
 /**
  * The trigger: a swatch button that opens a `ColorPickerPanel` beneath itself.
  *
- * A drop-in for the native swatch it replaces — give it the same `w`/`h` the
- * old `<input type="color">` had and it occupies the same box. Every report
+ * A drop-in for the browser's native colour field it replaced — give it the
+ * same `w`/`h` that field had and it occupies the same box. Every report
  * arrives through `onChange`; callers that only want the final value filter on
  * `phase === "commit"`.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for ColorPicker
+ * import "std/color" for Color
+ * var ink = ColorPicker.new(Color.accent)
+ * ink.onChange {|e|
+ *   if (e.phase == "commit") System.print(e.value)
+ * }
+ * ```
+ *
+ * @wren-control icon=colors-swatch size=30x22 min=16x16 omit=text,font,foreground event=Change
+ * @wren-category Values
  */
 export class ColorPicker extends Button {
   readonly #value = signal(Color.hex("#000000"));
@@ -35,6 +48,7 @@ export class ColorPicker extends Button {
    *  and so the popover's dismiss does not cancel a panel already disposed. */
   #closing = false;
 
+  /** A swatch showing `value` (black by default). */
   constructor(value: Color = Color.hex("#000000")) {
     super("ghost-button");
     this.#value.set(value);
@@ -71,14 +85,21 @@ export class ColorPicker extends Button {
     return this;
   }
 
+  /** Follows a signal with the colour the swatch shows (`value`). */
   bindValue(source: ReadSignal<Color>): this {
     return this.own(effect(() => this.value(source.get())));
   }
 
+  /** The colour the swatch shows. */
   getValue(): Color {
     return this.#value.get();
   }
 
+  /**
+   * A colour was previewed, committed or cancelled in the open panel.
+   *
+   * @wren-design
+   */
   onChange(handler: (change: ColorChange) => void): this {
     this.#onChange = handler;
     return this;
@@ -93,14 +114,17 @@ export class ColorPicker extends Button {
     return this;
   }
 
+  /** Whether its panel is open. */
   isOpen(): boolean {
     return this.#panel !== null;
   }
 
+  /** Closes its panel (as a cancel, when one is open). */
   close(): void {
     this.#finish(true);
   }
 
+  /** Opens its panel, or closes it when open (under `anchor`, or the swatch). */
   async toggle(anchor?: {
     left: number;
     top: number;
@@ -114,6 +138,7 @@ export class ColorPicker extends Button {
     await this.open(anchor);
   }
 
+  /** Opens its panel under `anchor` (the swatch by default). */
   async open(anchor?: { left: number; top: number; right: number; bottom: number }): Promise<void> {
     if (this.#panel || this.state.control.enabled === false) return;
     const generation = ++this.#generation;

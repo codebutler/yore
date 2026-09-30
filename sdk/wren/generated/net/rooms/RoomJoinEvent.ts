@@ -9,7 +9,8 @@ export const RoomJoinEvent = defineValue("RoomJoinEvent", {
   wire: "net/rooms.RoomJoinEvent",
   description: "What a Room's Join event carries.",
   docs: "",
-  fields: { peer: t.string, source: t.optional(t.handle(classRef("Room"))) },
+  typeParams: [{ name: "T", bound: "Room" }],
+  fields: { peer: t.string, source: t.typeParam("T", t.optional(t.handle(classRef("Room")))) },
   fieldDocs: {
     peer: "A peer came into the room (peers already in it when the handler is given count too).",
     source: "The object the event happened to: the one whose handler or block it is.",

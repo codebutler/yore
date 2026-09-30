@@ -30,6 +30,8 @@ import { createTestChatHub, type TestChatHub } from "./test-chat.ts";
 import { createTestSessionHub, type TestSessionHub } from "./test-session.ts";
 import { Identity } from "../generated/system/identity/Identity.ts";
 import { Apps as AppsDesc } from "../generated/system/scripting/apps/Apps.ts";
+import { attachDocument, makeDocument, type WindowDocument } from "../../gui/internal/document.ts";
+import { decodeDocument, encodeDocument } from "./document-runtime.ts";
 import { Http } from "../generated/net/http/Http.ts";
 import { HttpResponse } from "../generated/net/http/HttpResponse.ts";
 import type { PrintLine } from "../../gui/printer.ts";
@@ -127,6 +129,9 @@ export interface TestRunOptions {
   /** What `Apps.tell(app, verb, args)` answers (an add-in telling Wrench
    *  what to do); throw to fail the call. Absent: every tell fails. */
   readonly apps?: (app: string, verb: string, args: unknown) => unknown;
+  /** A document app (G7): the file its document form's window shows, in
+   *  `files` (default: a draft, `/Home/Library/<label>/Drafts/Draft.<type>`). */
+  readonly documentPath?: string;
 }
 
 /** A dialog loop entry (runtime.ts's ModalEvent). */
@@ -141,6 +146,9 @@ export interface PrintedDocument {
 
 export interface TestRun {
   readonly vm: TestVM;
+  /** The document the document form's window shows (a document app), once
+   *  the form is made; its saves land in `files`. */
+  document(): WindowDocument | null;
   /** Every Dialog's message ("? message" for a prompt), in order. */
   readonly messages: string[];
   /** What Clipboard.write put on the clipboard (Clipboard.read reads it). */
@@ -485,6 +493,33 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       return this;
     }
   }
+  // A document app's window shows one file (runtime.ts opens it through
+  // document-runtime.ts): here the file is in `files`, saved at once.
+  const docSpec = p.project.app.document;
+  let testDocument: WindowDocument | null = null;
+  let docEdited = false;
+  function documentFor(): WindowDocument {
+    if (testDocument) return testDocument;
+    const spec = docSpec!;
+    const path = opts.documentPath ?? `/Home/Library/${spec.label}/Drafts/Draft.${spec.type}`;
+    testDocument = makeDocument(
+      {
+        path: () => path,
+        isDraft: () => path.includes("/Drafts/"),
+        edited: () => docEdited,
+        changed: (value) => {
+          docEdited = true;
+          files.set(path, encodeDocument(spec.content, value));
+        },
+        markEdited: () => {
+          docEdited = true;
+        },
+        save: async () => {},
+      },
+      decodeDocument(spec.content, files.get(path) ?? ""),
+    );
+    return testDocument;
+  }
   function hostForm(formId: string): Form {
     const had = formHosts.get(formId);
     if (had && !had.isClosed()) return had;
@@ -492,6 +527,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     const host = new PrintedForm(formId)
       .title(f.doc.form.text)
       .setBodySize(f.doc.form.width, f.doc.form.height);
+    if (docSpec && formId === docSpec.form) attachDocument(host, documentFor());
     formHosts.set(formId, host);
     return host;
   }
@@ -1044,6 +1080,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     };
   };
   return {
+    document: () => testDocument,
     vm,
     messages,
     clipboard,

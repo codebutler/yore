@@ -9,10 +9,11 @@ export const ChatMember = defineValue("ChatMember", {
   wire: "net/chat.ChatMember",
   description: "Someone in a room.",
   docs: "",
+  typeParams: [{ name: "T", bound: "ChatRoom" }],
   fields: {
     pubkey: t.string,
     screenName: t.string,
-    source: t.optional(t.handle(classRef("ChatRoom"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("ChatRoom")))),
   },
   fieldDocs: {
     pubkey: "Their public key.",

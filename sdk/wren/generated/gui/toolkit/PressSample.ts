@@ -12,6 +12,7 @@ export const PressSample = defineValue("PressSample", {
   description:
     "A click: where it happened (x, y), the widget's bounds, and the modifier keys held.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Widget" }],
   fields: {
     type: t.string,
     id: t.num,
@@ -34,7 +35,7 @@ export const PressSample = defineValue("PressSample", {
     meta: t.bool,
     alt: t.bool,
     shift: t.bool,
-    source: t.optional(t.handle(classRef("Widget"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))),
   },
   fieldDocs: {
     type: "The kind of event.",

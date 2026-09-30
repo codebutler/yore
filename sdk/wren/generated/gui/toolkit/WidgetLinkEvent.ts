@@ -9,7 +9,8 @@ export const WidgetLinkEvent = defineValue("WidgetLinkEvent", {
   wire: "gui/toolkit.WidgetLinkEvent",
   description: "What a Widget's Link event carries.",
   docs: "",
-  fields: { href: t.string, source: t.optional(t.handle(classRef("Widget"))) },
+  typeParams: [{ name: "T", bound: "Widget" }],
+  fields: { href: t.string, source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))) },
   fieldDocs: {
     href: "Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.",
     source: "The object the event happened to: the one whose handler or block it is.",

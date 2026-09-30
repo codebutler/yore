@@ -12,11 +12,12 @@ export const DataTableBackgroundContextMenuInfo = defineValue(
     wire: "gui/lists.DataTableBackgroundContextMenuInfo",
     description: "The table's empty area was right-clicked: where.",
     docs: "",
+    typeParams: [{ name: "T", bound: "DataTable" }],
     fields: {
       x: t.num,
       y: t.num,
       modifiers: t.value(EventModifiers),
-      source: t.optional(t.handle(classRef("DataTable"))),
+      source: t.typeParam("T", t.optional(t.handle(classRef("DataTable")))),
     },
     fieldDocs: {
       x: "The pointer's x on the page.",

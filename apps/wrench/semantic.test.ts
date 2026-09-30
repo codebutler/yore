@@ -66,7 +66,7 @@ describe("every sample", () => {
         }
         for (const h of svc.inlayHints(id, { parameters: true, types: true })) {
           if (h.kind === "parameter") expect(h.label).toMatch(/^[a-z]\w*:$/);
-          else expect(h.label).toMatch(/^: [A-Z]\w*(<[A-Z]\w*>)?$/);
+          else expect(h.label).toMatch(/^: [A-Z]\w*(\(of [A-Z][\w(), ]*\))?$/);
         }
       }
     },

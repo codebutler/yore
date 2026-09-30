@@ -150,8 +150,8 @@ lookup, and never hand-builds a completion list.
   `SortedList(of Edit)` gives Edit; iterating a Map gives MapEntries),
   `asSeenFrom` (a member's declared type with the owner's type parameters
   replaced by the receiver's arguments: a `PressSample(of Button)`'s
-  `source` is a Button) and `label` (`List<Contact>`, `Map<Contact>` by its
-  value; T7 switches it to the notation). The service's `TypeEnv` reads
+  `source` is a Button) and `label` — the annotation notation itself
+  (`typing/print.ts`), less arguments that say nothing (T7). The service's `TypeEnv` reads
   `LangClass.typeParams`/`superclassType` (user classes from the outline,
   generated classes via `classDeclOf`). A union's members are those every
   alternative has; its completion type is keyed by its label.
@@ -177,6 +177,17 @@ lookup, and never hand-builds a completion list.
   A generic given nothing stays bare (`Stack.new()` is `Stack`). The call
   sites ride the chain walk (`CallSite`: the argument list's and block's
   token spans).
+- **One notation (T7):** everything the editor shows is written as a
+  program would write it. Hover reads `(variable) words as List(of
+  String)` (a class object stays `: class Button`), signature help and a
+  member's hover print its head (`language/heads.ts` `memberHead`:
+  `find(name as String) as Contact or Null`, `map(of U)(transformation as
+  Fn(T) as U) as Sequence(of U)`), a binding's `typed` line and
+  `docs/wren/SIGNATURES.md` use the same printer (a parameter without its
+  `or Null`: the shorter arity is the absence), and a declaration tab is
+  real annotated Wren (`class List(of T) is Sequence(of T) {`, every
+  overload its own head). `parameterSpans` reads those labels bracket- and
+  quote-aware, skipping a method's `(of U)`.
 - **Known gaps:** a record's fields by string (`Files.list(p)[0]["name"]`,
   T9), a parameter the runtime does not describe, and a block on several
   lines (its result is its `return`, which is not read); chains through

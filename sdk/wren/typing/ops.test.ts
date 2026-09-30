@@ -81,9 +81,10 @@ describe("a member seen from a receiver", () => {
   });
 });
 
-test("labels keep the service's spelling", () => {
-  expect(label(P("List(of Contact)"))).toBe("List<Contact>");
-  expect(label(P("Map(of String, Contact)"))).toBe("Map<Contact>");
-  expect(label(P("Button or Label"))).toBe("Button | Label");
+test("labels are the notation (T7), less what says nothing", () => {
+  expect(label(P("List(of Contact)"))).toBe("List(of Contact)");
+  expect(label(P("Map(of String, Contact)"))).toBe("Map(of String, Contact)");
+  expect(label(P("Button or Label"))).toBe("Button or Label");
+  expect(label(P("MapEntry(of Any, Any)"))).toBe("MapEntry");
   expect(label(cls("Num"))).toBe("Num");
 });

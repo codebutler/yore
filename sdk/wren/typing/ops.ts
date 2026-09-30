@@ -12,6 +12,7 @@
 //   `FilePath` String's; a `Printable` is any value and has none it can promise.
 
 import { ANY, cls, nonNull, union, type Type } from "./model.ts";
+import { printType } from "./print.ts";
 import { asAncestor, classBindings, instantiate, substitute, type TypeEnv } from "./members.ts";
 
 const REFINED: Readonly<Record<string, string | null>> = {
@@ -174,29 +175,12 @@ export function boundOf(name: string, className: string, env: TypeEnv): Type {
   return p?.bound ?? ANY;
 }
 
-/** How hover, signature labels and completion details spell a type:
- *  `List<Contact>`, `Map<Contact>` (a Map by its value), `Button | Label`.
- *  (T7 switches this to the annotation notation.) */
+/** How hover, signature labels and completion details spell a type: the
+ *  annotation notation itself (`List(of Contact)`, `Button or Label`,
+ *  `Fn(Item) as Bool`), so what is shown is what can be written (T7).
+ *  Arguments that say nothing (all `Any`) are left out. */
 export function label(type: Type): string {
-  switch (type.kind) {
-    case "class": {
-      // A Map is spelled by its value, as a subscript gives it (`Map<Contact>`).
-      const args = type.name === "Map" && type.args?.length === 2 ? [type.args[1]!] : type.args;
-      return args?.length ? `${type.name}<${args.map(label).join(", ")}>` : type.name;
-    }
-    case "union":
-      return type.of.map(label).join(" | ");
-    case "literal":
-      return JSON.stringify(type.value);
-    case "record":
-      return type.name ?? "Map";
-    case "fn":
-      return "Fn";
-    case "param":
-      return type.name;
-    case "any":
-      return "Any";
-  }
+  return printType(known(type));
 }
 
 /** A type with its string/number literals widened to their class

@@ -591,6 +591,8 @@ Each slice is one PR against `wrench-integration`. "Fork" marks a `codebutler/wr
 
 T4 can run in parallel with T1–T3. T3 is the first slice a user sees.
 
+**As built (T7a):** the printer is everywhere the editor shows a type — hover (`name as Type`), signature help, member hover, declaration tabs (real annotated Wren from the members' own types, every overload), `typed` and `SIGNATURES.md`. A map literal's keys are inferred like its values, so `{"a": 1}` is `Map(of String, Num)`. Declaration files, the round-trip gate, `@wren-type` in the notation and annotated runtime heads are T7b.
+
 ### Risks
 
 | Risk | Mitigation |

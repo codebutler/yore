@@ -1,0 +1,33 @@
+sdk/wren/runtime/prelude-boot.test.ts
+  s_79a33e3faac997::t_25f8ed35e5f123 30
+apps/wrench/samples.test.ts
+  s_79a33e3faac997::t_aaa6335b2de6a0 853-856
+  s_79a33e3faac997::t_0c4306231f24cc 792-852
+sdk/wren/runtime/runtime.ts
+  s_79a33e3faac997::t_27773d825a7d50 1017-1018,1024-1025
+apps/wrench/sample-catalog.ts
+  s_79a33e3faac997::t_7868c0d42c47e9 133
+sdk/wren/runtime/prelude.ts
+  s_79a33e3faac997::t_27773d825a7d50 605-607
+  s_79a33e3faac997::t_e1a35e4ba6f229 436,638
+sdk/wren/runtime/project-model.ts
+  s_79a33e3faac997::t_23bec7040fc430 873-874
+sdk/wren/runtime/test-run.ts
+  s_79a33e3faac997::t_27773d825a7d50 318,321-323,680
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "849259c0cb55fcc3c849947d697a1cf012676c02",
+  "prompts": {},
+  "sessions": {
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

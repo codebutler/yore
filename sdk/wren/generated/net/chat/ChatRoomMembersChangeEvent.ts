@@ -9,6 +9,7 @@ export const ChatRoomMembersChangeEvent = defineValue("ChatRoomMembersChangeEven
   wire: "net/chat.ChatRoomMembersChangeEvent",
   description: "What a ChatRoom's MembersChange event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("ChatRoom"))) },
+  typeParams: [{ name: "T", bound: "ChatRoom" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("ChatRoom")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

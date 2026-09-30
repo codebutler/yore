@@ -9,7 +9,8 @@ export const TreeKey = defineValue("TreeKey", {
   wire: "gui/lists.TreeKey",
   description: "A key pressed while the tree has focus, before its own navigation.",
   docs: "",
-  fields: { key: t.string, source: t.optional(t.handle(classRef("Tree"))) },
+  typeParams: [{ name: "T", bound: "Tree" }],
+  fields: { key: t.string, source: t.typeParam("T", t.optional(t.handle(classRef("Tree")))) },
   fieldDocs: {
     key: 'The key ("Delete", "F2", "a"…).',
     source: "The object the event happened to: the one whose handler or block it is.",

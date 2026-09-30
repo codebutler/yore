@@ -9,7 +9,12 @@ export const TreeToggleEvent = defineValue("TreeToggleEvent", {
   wire: "gui/lists.TreeToggleEvent",
   description: "What a Tree's Toggle event carries.",
   docs: "",
-  fields: { id: t.string, expanded: t.bool, source: t.optional(t.handle(classRef("Tree"))) },
+  typeParams: [{ name: "T", bound: "Tree" }],
+  fields: {
+    id: t.string,
+    expanded: t.bool,
+    source: t.typeParam("T", t.optional(t.handle(classRef("Tree")))),
+  },
   fieldDocs: {
     id: "A branch was opened or closed.",
     expanded: "A branch was opened or closed.",

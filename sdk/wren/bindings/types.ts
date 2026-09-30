@@ -40,8 +40,12 @@ export interface WrenType<V = unknown> extends TypeSpec {
   readonly cls?: { readonly name: string; readonly kind: "class" | "value" };
   /** `fn`: the block's parameters, in call order. */
   readonly params?: Readonly<Record<string, WrenType>>;
-  /** `fn`: what the block returns, when the host reads its result. */
-  readonly returns?: WrenType;
+  /** The only values the member takes (`t.literals`): type information for
+   *  the editor. The host's adapter narrows to them; the wire is `type`'s. */
+  readonly literals?: readonly (string | number)[];
+  /** The class's type parameter this is (`t.typeParam`): a sample's
+   *  `source` is its `T`. The wire is `type`'s, the parameter's bound. */
+  readonly param?: string;
   /** Phantom: never set. */
   readonly __host?: V;
 }
@@ -166,6 +170,18 @@ export const t = {
     of: T,
   ): WrenType<HostOf<T> | null> & Omit<T, "__host" | "optional"> & { readonly optional: true } {
     return extend(of, { optional: true }) as never;
+  },
+
+  /** Only these values (`1 | 2 | … | 6`, a lone `"auto"` beside a
+   *  number): `of` on the wire, the literals for the editor's types. */
+  literals<T extends WrenType>(of: T, values: readonly (string | number)[]): T {
+    return { ...of, literals: values };
+  },
+
+  /** The class's type parameter `name` (`source as T` in
+   *  `PressSample(of T as Widget)`): `of` — its bound — on the wire. */
+  typeParam<T extends WrenType>(name: string, of: T): T {
+    return { ...of, param: name };
   },
 
   /** Optional, and the host sees `value` when it is omitted or null. */

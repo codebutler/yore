@@ -39,7 +39,7 @@ export const WebView = defineClass("WebView", {
       { fluent: true },
     ),
     referrerPolicy: method(
-      { value: t.string },
+      { value: t.literals(t.string, ["no-referrer"]) },
       t.void,
       "Sends no referrer with the page's requests.",
       { fluent: true },

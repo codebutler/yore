@@ -9,7 +9,12 @@ export const CodeEditorSelection = defineValue("CodeEditorSelection", {
   wire: "gui/content.CodeEditorSelection",
   description: "A place in the text: a line and column, 1-based.",
   docs: "",
-  fields: { line: t.num, col: t.num, source: t.optional(t.handle(classRef("CodeEditor"))) },
+  typeParams: [{ name: "T", bound: "CodeEditor" }],
+  fields: {
+    line: t.num,
+    col: t.num,
+    source: t.typeParam("T", t.optional(t.handle(classRef("CodeEditor")))),
+  },
   fieldDocs: {
     line: "The line, from 1.",
     col: "The column, from 1.",

@@ -9,12 +9,13 @@ export const TreeContext = defineValue("TreeContext", {
   wire: "gui/lists.TreeContext",
   description: 'A right-click on a row (or on the tree\'s empty area: "root"), and where.',
   docs: "",
+  typeParams: [{ name: "T", bound: "Tree" }],
   fields: {
     kind: t.enum(["branch", "leaf", "root"]),
     id: t.string,
     x: t.num,
     y: t.num,
-    source: t.optional(t.handle(classRef("Tree"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Tree")))),
   },
   fieldDocs: {
     kind: "What was clicked: a branch, a leaf, or the empty area.",

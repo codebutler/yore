@@ -9,7 +9,11 @@ export const FileListLoadEvent = defineValue("FileListLoadEvent", {
   wire: "gui/lists.FileListLoadEvent",
   description: "What a FileList's Load event carries.",
   docs: "",
-  fields: { files: t.list(t.string), source: t.optional(t.handle(classRef("FileList"))) },
+  typeParams: [{ name: "T", bound: "FileList" }],
+  fields: {
+    files: t.list(t.string),
+    source: t.typeParam("T", t.optional(t.handle(classRef("FileList")))),
+  },
   fieldDocs: {
     files: "The folder was read: the names of the files now listed.",
     source: "The object the event happened to: the one whose handler or block it is.",

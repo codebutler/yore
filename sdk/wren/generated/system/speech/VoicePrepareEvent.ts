@@ -9,6 +9,7 @@ export const VoicePrepareEvent = defineValue("VoicePrepareEvent", {
   wire: "system/speech.VoicePrepareEvent",
   description: "What a Voice's Prepare event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("Voice"))) },
+  typeParams: [{ name: "T", bound: "Voice" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("Voice")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

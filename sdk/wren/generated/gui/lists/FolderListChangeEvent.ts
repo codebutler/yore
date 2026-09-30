@@ -9,7 +9,11 @@ export const FolderListChangeEvent = defineValue("FolderListChangeEvent", {
   wire: "gui/lists.FolderListChangeEvent",
   description: "What a FolderList's Change event carries.",
   docs: "",
-  fields: { folder: t.string, source: t.optional(t.handle(classRef("FolderList"))) },
+  typeParams: [{ name: "T", bound: "FolderList" }],
+  fields: {
+    folder: t.string,
+    source: t.typeParam("T", t.optional(t.handle(classRef("FolderList")))),
+  },
   fieldDocs: {
     folder: "The user opened a folder (double-clicked its row): the open folder now.",
     source: "The object the event happened to: the one whose handler or block it is.",

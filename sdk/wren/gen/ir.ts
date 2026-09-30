@@ -8,6 +8,9 @@ export type TypeIR = {
   readonly optional?: boolean;
   /** Optional as `T | null` with no undefined: the API takes null, not absent. */
   readonly nullable?: boolean;
+  /** The class's type parameter this is (a sample's `source` is its `T`);
+   *  the rest of the type is its bound, what crosses the wire. */
+  readonly param?: string;
 } & (
   | {
       readonly k: "string" | "int" | "num" | "bool" | "any" | "void" | "text" | "path";
@@ -179,6 +182,9 @@ export interface ClassIR extends DocIR {
   readonly module: string;
   /** A value's fields, or a handle's read-only data. */
   readonly fields: readonly FieldIR[];
+  /** Type parameters (`PressSample(of T as Widget)`): the editor's, never
+   *  the wire's. */
+  readonly typeParams?: readonly { readonly name: string; readonly bound?: string }[];
   /** `@wren-control`: a widget a designer places (Wrench's Toolbox). */
   readonly control?: {
     /** The tag's text: `icon=<glyph> size=WxH min=WxH`. */

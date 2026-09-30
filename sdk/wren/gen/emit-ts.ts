@@ -142,7 +142,10 @@ function typeCode(t: TypeIR, refs: Refs): string {
         return `t.${t.k}`;
     }
   };
-  return t.optional ? `t.optional(${base()})` : base();
+  const literals = "literals" in t && t.literals?.length ? t.literals : null;
+  const typed = literals ? `t.literals(${base()}, ${JSON.stringify(literals)})` : base();
+  const wrapped = t.optional ? `t.optional(${typed})` : typed;
+  return t.param ? `t.typeParam(${str(t.param)}, ${wrapped})` : wrapped;
 }
 
 /** The params that cross (caller-supplied and hidden ones do not). */
@@ -301,6 +304,7 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
       // A value class that extends another (Dash is a PathEffect): its
       // instances pass wherever the parent is taken.
       c.extends ? `extends: ${c.extends},` : "",
+      c.typeParams?.length ? `typeParams: ${JSON.stringify(c.typeParams)},` : "",
       `fields: ${fields},`,
       `fieldDocs: ${fieldDocs(c.fields)},`,
       statics.length ? `statics: ${members(statics, (f) => methodCode(f, refs))},` : "",

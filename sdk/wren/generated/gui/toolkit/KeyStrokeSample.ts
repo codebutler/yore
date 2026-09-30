@@ -10,6 +10,7 @@ export const KeyStrokeSample = defineValue("KeyStrokeSample", {
   description:
     "One key stroke on this widget or a descendant, as values: which key, its legacy numeric code (0 when the platform has none), and the modifiers held. `inText` is true while a text field has the input.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Widget" }],
   fields: {
     kind: t.enum(["up", "down"]),
     key: t.string,
@@ -22,7 +23,7 @@ export const KeyStrokeSample = defineValue("KeyStrokeSample", {
     ctrl: t.bool,
     alt: t.bool,
     meta: t.bool,
-    source: t.optional(t.handle(classRef("Widget"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))),
   },
   fieldDocs: {
     kind: 'Whether the key went "down" or "up".',

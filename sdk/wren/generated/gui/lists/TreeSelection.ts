@@ -10,11 +10,12 @@ export const TreeSelection = defineValue("TreeSelection", {
   description:
     "A multi-select tree's proposed selection (`multiSelect()`). `values` keeps the order the rows were picked in: rows already selected stay where they were and new ones are appended (a range runs from the anchor toward the focus). `focus` is the row the gesture acted on; `anchor` is where the next Shift range starts. The tree shows what `values()` says, so an app that refuses or rewrites a proposal simply writes back something else.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Tree" }],
   fields: {
     values: t.list(t.string),
     focus: t.string,
     anchor: t.string,
-    source: t.optional(t.handle(classRef("Tree"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Tree")))),
   },
   fieldDocs: {
     values: "The selected rows, in the order they were picked.",

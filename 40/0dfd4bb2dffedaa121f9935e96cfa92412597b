@@ -1,0 +1,92 @@
+sdk/wren/generated/system/scripting/bus/host.ts
+  s_79a33e3faac997::t_f46322737ae17d 46-47
+sdk/wren/runtime/run-forms.test.ts
+  s_79a33e3faac997::t_feb57e2feff6e3 347-381
+sdk/system/scripting/bus.ts
+  s_79a33e3faac997::t_f46322737ae17d 31-33,126-132,136-139,147-152
+apps/wrench/project-properties-view.ts
+  s_79a33e3faac997::t_62c56d84be4676 310-311
+  s_79a33e3faac997::t_51cec406662ca2 31,33,35,40-42,56-65,75,234-309,312-348,356-368,370,372-374,376-385,414,421-422,427
+  s_79a33e3faac997::t_fa425e13ffe4fd 369,371,375
+sdk/wren/generated/system/scripting/bus/Bus.ts
+  s_79a33e3faac997::t_f46322737ae17d 36
+sdk/wren/runtime/prelude.ts
+  s_79a33e3faac997::t_f9b10c11a95b17 544-552,554-570,572-585
+  s_1cab88e025d463::t_62e8bd5afc38be 553,571
+sdk/system/scripting/dictionary.ts
+  s_79a33e3faac997::t_9e254508d43cce 83-84,377-395
+sdk/wren/droplets.ts
+  s_79a33e3faac997::t_cf46759dab16d1 299,316
+  s_79a33e3faac997::t_9cb54dfddca53d 314-315,351-367,369,373-379,381
+  s_1cab88e025d463::t_8aeb54500f8e70 380
+sdk/wren/stdlib.ts
+  s_79a33e3faac997::t_9e254508d43cce 83,95-106
+sdk/wren/runtime/project-model.ts
+  s_79a33e3faac997::t_81e933a9de1e74 112-174,185-186,207-218,259-272,299-338,350-351
+apps/wrench/help.md
+  s_79a33e3faac997::t_00dcd1cca63b26 1285-1312
+sdk/system/scripting/internal/droplet-manifest.ts
+  s_79a33e3faac997::t_9e254508d43cce 181-183
+  s_79a33e3faac997::t_ed1967a169123b 12-13,120-147,170-180,184-198,205-206
+sdk/system/scripting/internal/droplet-manifest.test.ts
+  s_79a33e3faac997::t_a923cfa25bba48 266-274,277-286,288-293
+  s_1cab88e025d463::t_4315b8107a24a4 275-276,287
+apps/wrench/language-provider.ts
+  s_79a33e3faac997::t_e13968e34f5331 23,455
+  s_79a33e3faac997::t_13d21d7e66fc01 30,408,410,431,435-454,456-460,463-471,473
+  s_79a33e3faac997::t_f12c4eab6bcc9d 412-415,461-462
+  s_1b081864709a96::t_20721e6ce91619 416-430,472,474
+sdk/wren/runtime/project-model.test.ts
+  s_79a33e3faac997::t_a923cfa25bba48 10-11,144-155,157-169,171-174
+  s_1cab88e025d463::t_3e450691d6825d 156,170,175-176
+sdk/wren/runtime/runtime.ts
+  s_79a33e3faac997::t_9cb54dfddca53d 2452
+  s_79a33e3faac997::t_f9b10c11a95b17 140-142,354-356,572,574,768-770,775-792,817-819,1366-1372,2450-2451,2453-2459,2529
+  s_79a33e3faac997::t_747b4049aed2b4 573,771-774,793-816,2485-2486
+sdk/wren/runtime/made-app.ts
+  s_79a33e3faac997::t_9cb54dfddca53d 24-25,73-75,171-176,179
+sdk/wren/language/types.ts
+  s_79a33e3faac997::t_13d21d7e66fc01 385-387
+sdk/system/scripting/bus.test.ts
+  s_79a33e3faac997::t_907ac3f076b22e 1-29,31-36
+  s_79a33e3faac997::t_28a3f777d95042 30
+sdk/wren/runtime/test-run.ts
+  s_79a33e3faac997::t_feb57e2feff6e3 1160
+  s_79a33e3faac997::t_08871811f8eb17 38-40,187-189,256-259,498-501,889-890,1156-1159,1161-1164
+apps/wrench/language-provider.test.ts
+  s_79a33e3faac997::t_f9ad70b2a1efcb 526-551
+sdk/system/scripting/dictionary.test.ts
+  s_79a33e3faac997::t_d02be723604b7c 370-387
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "400dfd4bb2dffedaa121f9935e96cfa92412597b",
+  "prompts": {},
+  "sessions": {
+    "s_1b081864709a96": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab40a27c-0819-4139-bc5a-3c277dba88e3",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_1cab88e025d463": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0e07f-8c1c-7c12-908a-ac69f8a9e477",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

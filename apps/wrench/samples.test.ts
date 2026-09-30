@@ -20,6 +20,7 @@ import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { createTestMailbox } from "../../sdk/wren/runtime/test-mail.ts";
 import { createTestChatHub } from "../../sdk/wren/runtime/test-chat.ts";
 import { createTestSessionHub } from "../../sdk/wren/runtime/test-session.ts";
+import { createTestShelf } from "../../sdk/wren/runtime/test-shelf.ts";
 import { createTestRoomHub } from "../../sdk/wren/runtime/test-rooms.ts";
 import { tick } from "../../sdk/wren/test-vm.ts";
 import { APPS, registerApps, type AppManifest } from "../../sdk/system/apps.ts";
@@ -86,6 +87,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "print-demo.wrench",
     "reaction-test.wrench",
     "resizable-notes.wrench",
+    "shelf.wrench",
     "signature.wrench",
     "sketch-pad.wrench",
     "sticky-notes.wrench",
@@ -324,6 +326,33 @@ describe("Note to Self", () => {
     expect(note.get("status", "text")).toBe("Nothing saved (Once, or never asked).");
     expect(note.vm.errors()).toEqual([]);
     note.vm.dispose();
+  });
+});
+
+describe("Shelf", () => {
+  test("lists packages and synced folders; installs, removes, pauses and copies an invite", async () => {
+    const shelf = createTestShelf();
+    const sample = await run(loadProject("shelf.wrench"), { shelf });
+    expect(sample.get("packageList", "options")).toBe("Omnia Reference — not installed");
+    expect(sample.get("shareList", "options")).toBe("Recipes — /Home/Sync/Recipes");
+
+    await sample.fire("installButton", "Click");
+    expect(sample.get("status", "text")).toBe("Pick a package.");
+    sample.type("packageList", "selectedIndex", 0);
+    await sample.fire("installButton", "Click");
+    expect(sample.get("status", "text")).toBe("Omnia Reference is installed.");
+    expect(sample.get("packageList", "options")).toBe("Omnia Reference — installed");
+    await sample.fire("removeButton", "Click");
+    expect(shelf.packages[0]!.state).toBe("missing");
+
+    sample.type("shareList", "selectedIndex", 0);
+    await sample.fire("pauseButton", "Click");
+    expect(shelf.shares[0]!.paused).toBe(true);
+    expect(sample.get("shareList", "options")).toBe("Recipes (paused) — /Home/Sync/Recipes");
+    await sample.fire("inviteButton", "Click");
+    expect(sample.clipboard.text).toBe("sync:join?s=secret-share-1&k=me");
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
   });
 });
 

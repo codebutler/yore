@@ -163,6 +163,12 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "buzz",
   },
   {
+    file: "shelf.wrench",
+    title: "Shelf",
+    description: "Packages and synced folders: install, remove, pause, copy an invite.",
+    icon: "archive",
+  },
+  {
     file: "desk-setup.wrench",
     title: "Desk Setup",
     description: "The desktop's settings: accent, effects, screen saver, Talking Alerts.",

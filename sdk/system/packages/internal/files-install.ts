@@ -28,7 +28,7 @@
 // `bun test`. The real Cache API store lives in ./file-store.js; wiring
 // is in install.js's ensurePackage().
 
-import { CancelError, downloadStream } from "../../packages.ts";
+import { CancelError, downloadStream } from "./install.ts";
 import type { PackageEntry } from "./registry.ts";
 
 /**

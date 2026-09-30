@@ -120,6 +120,8 @@ export interface LibraryProblem {
 export interface ResolvedLibraries {
   /** Every library reached, by absolute path (imports of imports too). */
   readonly libraries: ReadonlyMap<string, Library>;
+  /** The files the program itself imports, in order, found or not. */
+  readonly direct: readonly string[];
   /** Their sources as the VM's modules, by path. */
   readonly modules: Readonly<Record<string, string>>;
   readonly problems: readonly LibraryProblem[];
@@ -144,6 +146,7 @@ export async function resolveLibraries(
   const libraries = new Map<string, Library>();
   const problems: LibraryProblem[] = [];
   const failed = new Set<string>();
+  const direct: string[] = [];
   // Files still to read, with the imports that named them.
   type Wanted = { from: string | null; fromPath: string; unit: string; imp: LibraryImport };
   const queue: Wanted[] = [];
@@ -171,6 +174,7 @@ export async function resolveLibraries(
       problem(w, "A project cannot import itself.");
       continue;
     }
+    if (w.from === null && !direct.includes(target)) direct.push(target);
     let lib = libraries.get(target);
     if (!lib && !failed.has(target)) {
       const text = await read(target);
@@ -214,7 +218,7 @@ export async function resolveLibraries(
   }
   const modules: Record<string, string> = {};
   for (const [p, lib] of libraries) modules[p] = lib.source;
-  return { libraries, modules, problems };
+  return { libraries, direct, modules, problems };
 }
 
 /**
@@ -248,13 +252,15 @@ interface UnitCode {
 export function locateLibraryLine(
   lib: Library,
   line: number,
-): { module: string; line: number } | null {
+): { module: string; moduleId: string; line: number } | null {
   const at = locateLine(lib.units, line);
-  return at ? { module: at.unit.name, line: at.line } : null;
+  return at ? { module: at.unit.name, moduleId: at.unit.id, line: at.line } : null;
 }
 
 /** Whether a module name is a library (a runtime frame in one). */
 export { isLibraryImport as isLibraryModule } from "../module-names.ts";
+/** An import's file as an absolute path, from the file that writes it. */
+export { resolveLibraryPath } from "../module-names.ts";
 
 /** A library's class by name (Go to Definition, hover). */
 export function libraryClassUnit(lib: Library, className: string): string | null {

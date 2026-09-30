@@ -13,6 +13,7 @@ export const bindings: readonly ServiceBinding[] = [
     toHtml: (a, _c) => M.mdToHtml(a.md),
     page: (a, _c) => M.wrapMarkdownHtml(a.bodyHtml, opt(a.extraCss)),
     isHtmlPath: (a, _c) => M.isHtmlPath(a.path),
-    pageDocument: (a, _c) => M.wrapPageDoc(a.body, ((r) => ({ ...compact(r) }))(a.options)),
+    pageDocument: (a, _c) =>
+      M.wrapPageDoc(a.body, ((r) => (r == null ? undefined : { ...compact(r) }))(a.options)),
   }),
 ];

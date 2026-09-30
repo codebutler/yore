@@ -78,8 +78,9 @@ script imports what it uses, `import "system/files" for Files`: files
 **A Wrench program** is written against the same library: its forms are
 [Form](help://ref:gui/form:Form), its controls and menus the toolkit's
 [widgets](help://ref:gui/toolkit) and [Menu](help://ref:gui/toolkit:Menu).
-What Wrench adds — handlers named for a control and its event
-(`button1_Click(e)`), the designer's own properties — is in
+What Wrench adds — methods the project file wires to a control's events
+(`button1Click(e as PressSample(of Button))`), the designer's own
+properties — is in
 [Wrench help](help://app:wrench).
 
 ## How this desktop runs Wren

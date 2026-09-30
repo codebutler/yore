@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { APP_TABLE } from "../../../shell/app-table.ts";
 import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
+import { completionMembersAt } from "../../platform/renderer/code-editor-completion.ts";
 import { checkWren } from "../compile-check.ts";
 import { ROOT } from "../corpus.test.ts";
 import { parseWrenClasses } from "../reference.ts";
@@ -186,4 +187,57 @@ test("Help's reference parser reads annotated heads by their names", () => {
     "setter [_]=(_)",
     "getter static empty",
   ]);
+});
+
+// ── T3: a parameter annotated with a class is that class ───────────────────
+
+describe("annotated parameters are typed", () => {
+  const typed = (head: string) => {
+    const source = `import "gui/toolkit" for PressSample, Button\nclass F {\n  ${head} {\n    e\n  }\n}\n`;
+    const svc = createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+    return svc.resolve("u", "e", { line: 4, col: 5 });
+  };
+
+  test("a class, with or without type arguments", () => {
+    expect(typed("f(e as PressSample)")?.type).toEqual({ className: "PressSample" });
+    expect(typed("f(e as PressSample(of Button))")?.type).toEqual({ className: "PressSample" });
+    expect(typed("f(x, e as Button)")?.type).toEqual({ className: "Button" });
+  });
+
+  test("nothing else is a type yet", () => {
+    for (const head of [
+      "f(e)",
+      "f(e as PressSample or Null)",
+      "f(e as Fn(Num))",
+      "f(e as Any)",
+      'f(e as "left" or "right")',
+    ])
+      expect(typed(head)?.type).toBeUndefined();
+  });
+
+  test("the member lists its annotated parameters", () => {
+    const source = "class F {\n  f(e as PressSample(of Button), n) { e }\n}\n";
+    const svc = createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    });
+    expect(svc.classNamed("F")?.members.find((m) => m.name === "f")?.params).toEqual([
+      { name: "e", type: { className: "PressSample" } },
+      { name: "n" },
+    ]);
+  });
+
+  test("completion after `e.` offers the annotated class's members", () => {
+    const source =
+      'import "gui/toolkit" for PressSample\nclass F {\n  f(e as PressSample) {\n    e\n  }\n  g(e) {\n    e\n  }\n}\n';
+    const scope = createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => [{ id: "u", source }] },
+    }).completionScope("u");
+    expect(completionMembersAt(scope, ["e"], 4)?.map((m) => m.name)).toContain("preventDefault");
+    expect(completionMembersAt(scope, ["e"], 7) ?? []).toEqual([]);
+  });
 });

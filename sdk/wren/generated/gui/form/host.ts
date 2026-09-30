@@ -48,24 +48,27 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) =>
       wrapForm.wrap(
         new M.Form(
-          ((r) => ({
-            ...compact(r),
-            frame: ((r) => ({
-              ...compact(r),
-              minWidth:
-                r?.minWidth == null
-                  ? undefined
-                  : typeof r.minWidth === "string"
-                    ? literal(r.minWidth, ["content"] as const)
-                    : r.minWidth,
-              minHeight:
-                r?.minHeight == null
-                  ? undefined
-                  : typeof r.minHeight === "string"
-                    ? literal(r.minHeight, ["content"] as const)
-                    : r.minHeight,
-            }))(r?.frame),
-          }))(a.options),
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  frame: ((r) => ({
+                    ...compact(r),
+                    minWidth:
+                      r?.minWidth == null
+                        ? undefined
+                        : typeof r.minWidth === "string"
+                          ? literal(r.minWidth, ["content"] as const)
+                          : r.minWidth,
+                    minHeight:
+                      r?.minHeight == null
+                        ? undefined
+                        : typeof r.minHeight === "string"
+                          ? literal(r.minHeight, ["content"] as const)
+                          : r.minHeight,
+                  }))(r.frame),
+                })(a.options),
         ),
       ),
   }),

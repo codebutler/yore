@@ -1,4 +1,4 @@
-version: 8
+version: 9
 project:
   name: ""
   description: ""
@@ -9,6 +9,8 @@ forms:
       name: Oscilloscope
       width: 420
       height: 280
+      handlers:
+        Load: formLoad
     controls:
       - id: c_scope
         type: Canvas
@@ -18,17 +20,21 @@ forms:
         width: 420
         height: 280
         tabIndex: 0
+        handlers:
+          Paint: scopePaint
+          Update: scopeUpdate
         props: {}
     menus: []
     code: |
-      import "gui/form" for Form
+      import "gui/form" for Form, FormLoadEvent
       import "gui/drawing" for Paint, Path, Gradient, Blur, Bounds, Border, Dash
       import "std/color" for Color
+      import "gui/toolkit" for CanvasUpdateEvent, Canvas, CanvasPaintEvent
 
       class Oscilloscope is Form {
         // Update moves time on; Paint draws the trace for that time only, so
         // a theme change repaints the same moment in the new accent.
-        Form_Load() {
+        formLoad(e as FormLoadEvent) {
           _t = 0
           _grid = Paint.new().stroke(1).color(Color.accent).alpha(0.35)
           _axis = Paint.new().stroke(1).color(Color.accent).alpha(0.6).pathEffect(Dash.new([4, 4]))
@@ -37,9 +43,9 @@ forms:
           scope.animate = true
         }
 
-        scope_Update(e) { _t = _t + e.elapsed }
+        scopeUpdate(e as CanvasUpdateEvent(of Canvas)) { _t = _t + e.elapsed }
 
-        scope_Paint(e) {
+        scopePaint(e as CanvasPaintEvent(of Canvas)) {
           var c = e.painter
           c.clear(Color.window)
           for (x in 0...(c.width / 20).ceil) c.drawLine(x * 20, 0, x * 20, c.height, _grid)

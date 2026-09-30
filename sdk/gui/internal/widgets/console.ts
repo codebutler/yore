@@ -9,25 +9,37 @@ import { Span } from "./span.ts";
 import { VirtualList } from "./virtual-list.ts";
 import { accentColor, foregroundColor, inputColor, warningColor } from "./widget.ts";
 
+/** What a transcript line is: printed output, a result, an error, the echoed input, or a note. */
 export type ConsoleEntryKind = "stdout" | "result" | "error" | "input" | "info";
+/** One line of a console's transcript. */
 export interface ConsoleEntry {
+  /** What the line is: `stdout`, `result`, `error`, `input` or `info`. */
   readonly kind: ConsoleEntryKind;
+  /** The line's text. */
   readonly text: string;
   /** An app-defined target (an error's source line, say). A linked entry is
    *  clickable, and `onLinkActivate` reports the entry back. */
   readonly link?: string;
 }
+/** A line the user entered at the prompt. */
 export interface ConsoleSubmission {
+  /** The text entered. */
   readonly line: string;
 }
+/** A console's prompt: its placeholder and the language it edits. */
+export interface ConsolePrompt {
+  /** Shown while the prompt is empty. */
+  readonly placeholder?: string;
+  /** The prompt editor's language (its highlighting and completion). */
+  readonly language?: CodeEditorLanguage;
+}
+
 export interface ConsoleOptions {
-  /** A read-only print sink has no prompt, history keys, or focus target.
+  /** null: a read-only print sink, with no prompt, history keys or focus target.
    *  The prompt is a one-line `CodeEditor` command line in `language`:
    *  Enter submits, Shift+Enter breaks the line, Up/Down on the first/last
    *  line walk the history. It never wraps and grows to `PROMPT_MAX_ROWS`. */
-  readonly prompt?:
-    | false
-    | { readonly placeholder?: string; readonly language?: CodeEditorLanguage };
+  readonly prompt?: ConsolePrompt | null;
   /** Code uses the monospace face; transcript uses the desktop UI face. */
   readonly appearance?: "code" | "transcript";
   /** Omit to retain the whole session, as both original consumers did. */
@@ -44,9 +56,21 @@ const PROMPT_LINE = 19.5;
 const PROMPT_PAD = 6 + 2; // + the 1px border, top and bottom
 const PROMPT_MAX_ROWS = 6;
 
-/** An output transcript and optional command line. Evaluation, continuation
+/**
+ * An output transcript and an optional command line. Evaluation, continuation
  * parsing, and persistence belong to the caller. The command line is a code
- * editor, so Tab indents (and accepts an open completion), as in any. */
+ * editor, so Tab indents (and accepts an open completion), as in any.
+ *
+ * @example
+ * ```wren
+ * import "gui/content" for Console
+ * var out = Console.new({"prompt": null})
+ * out.appendEntries({"kind": "stdout", "text": "Hello"})
+ * ```
+ *
+ * @wren-control icon=terminal size=320x120 min=80x40 event=Submit
+ * @wren-category Content
+ */
 export class Console extends Box {
   readonly #entries: ConsoleEntry[] = [];
   #pending: ConsoleEntry[] = [];
@@ -83,6 +107,7 @@ export class Console extends Box {
   #timer: ReturnType<typeof setTimeout> | undefined;
   #followTimer: ReturnType<typeof setTimeout> | undefined;
 
+  /** A transcript with a prompt, unless `prompt` is null (a print sink). */
   constructor(options: ConsoleOptions = {}) {
     super();
     this.#options = options;
@@ -110,7 +135,7 @@ export class Console extends Box {
       return { type: "consume" };
     });
     this.child(this.#output);
-    const promptOptions = options.prompt === false ? null : (options.prompt ?? {});
+    const promptOptions = options.prompt === null ? null : (options.prompt ?? {});
     const prompt = promptOptions ? new CodeEditor() : null;
     this.#prompt = prompt;
     if (prompt && promptOptions) {
@@ -151,6 +176,7 @@ export class Console extends Box {
     });
   }
 
+  /** Adds a line, or several, to the transcript (shown in batches, so a flood of output does not stall the desktop). */
   appendEntries(entry: ConsoleEntry | readonly ConsoleEntry[]): this {
     for (const item of "kind" in entry ? [entry] : entry) {
       this.#pending.push(
@@ -187,27 +213,34 @@ export class Console extends Box {
     );
   }
 
+  /**
+   * The user entered a line at the prompt.
+   *
+   * @wren-design
+   */
   onSubmit(handler: (event: ConsoleSubmission) => void): this {
     this.#subscribers.push(handler);
     return this;
   }
 
-  /** A busy evaluator can still receive/echo submissions without saving them. */
   /** A linked entry (`ConsoleEntry.link`) was clicked. */
   onLinkActivate(handler: (entry: ConsoleEntry) => void): this {
     this.#linkSubscribers.push(handler);
     return this;
   }
 
+  /** Whether entered lines join the history (a busy evaluator can still receive and echo submissions without saving them). */
   recordHistory(enabled: boolean): this {
     this.#recordHistory = enabled;
     return this;
   }
 
+  /** The lines entered so far, oldest first (what Up recalls). */
   getHistory(): readonly string[] {
     return Object.freeze([...this.#history]);
   }
 
+  /** Replaces the history (a saved session's, say). */
   setHistory(history: readonly string[]): this {
     this.#history = [...history];
     this.#cursor = this.#history.length;
@@ -215,6 +248,7 @@ export class Console extends Box {
     return this;
   }
 
+  /** The history changed: a line was entered, or it was replaced. */
   onHistoryChange(handler: (history: readonly string[]) => void): this {
     this.#historySubscribers.push(handler);
     return this;
@@ -234,16 +268,19 @@ export class Console extends Box {
     return this.#prompt;
   }
 
+  /** Puts the keyboard in the prompt. */
   focusPrompt(): this {
     if (this.#prompt) this.afterMount(() => this.#prompt?.focus());
     return this;
   }
 
+  /** Marks the prompt as continuing an unfinished entry (it shows … instead of >). */
   continuation(value: boolean): this {
     this.#promptLabel.text(value ? "…" : ">").color(value ? foregroundColor(0.45) : accentColor());
     return this;
   }
 
+  /** Empties the transcript. */
   clear(): this {
     clearTimeout(this.#timer);
     clearTimeout(this.#followTimer);

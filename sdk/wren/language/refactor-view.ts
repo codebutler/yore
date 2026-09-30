@@ -301,17 +301,11 @@ export function createReferencesView(opts: ReferencesViewOptions): ReferencesVie
         byId.set(id, ref);
         const text = ref.lineText.trim();
         const shown = text.length > MAX_LINE ? `${text.slice(0, MAX_LINE - 1)}…` : text;
-        const note = ref.declaration
-          ? " — declaration"
-          : ref.handler
-            ? " — handler"
-            : ref.possible
-              ? " — untyped send"
-              : "";
+        const note = ref.declaration ? " — declaration" : ref.possible ? " — untyped send" : "";
         return {
           id,
           label: `${ref.line}: ${shown}${note}`,
-          icon: ref.declaration ? "flag" : ref.handler ? "zap" : "arrow-right",
+          icon: ref.declaration ? "flag" : "arrow-right",
           muted: ref.possible,
         };
       }),

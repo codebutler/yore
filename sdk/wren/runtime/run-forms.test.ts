@@ -12,7 +12,12 @@ import {
   setProjectInfo,
   type ProjectDoc,
 } from "./project-model.ts";
-import { startTestRun } from "./test-run.ts";
+import { startTestRun as startRun } from "./test-run.ts";
+import { wireByName } from "./test-wiring.ts";
+
+/** The fixtures write their handlers as `button1_Click`; test-wiring.ts
+ *  wires them, as the Events panel would. */
+const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
 
 function withButton(doc: FormDoc, id: string): FormDoc {
   return addControl(doc, "Button", { rect: { x: 10, y: 10 }, id }).doc;
@@ -116,7 +121,7 @@ class Form2 is Form {
     run.vm.dispose();
   });
 
-  test("showDialog(arg) waits: Form_Load(arg), the dialog's events run inside the caller, close(result) returns", async () => {
+  test("showDialog(arg) waits: its Load gets e.arg, the dialog's events run inside the caller, close(result) returns", async () => {
     const run = await startTestRun(
       project(
         `import "gui/form" for Form
@@ -130,7 +135,7 @@ class Form1 is Form {
 `,
         `import "gui/form" for Form
 class Form2 is Form {
-  Form_Load(arg) { button1.text = arg }
+  Form_Load(e) { button1.text = e.arg }
   button1_Click() {
     System.print("in dialog: " + button1.text)
     close(button1.text + "!")
@@ -190,8 +195,8 @@ class Form1 is Form {
 `,
         `import "gui/form" for Form
 class Form2 is Form {
-  Form_Load(arg) {
-    if (arg == 42) close("early")
+  Form_Load(e) {
+    if (e.arg == 42) close("early")
   }
 }
 `,

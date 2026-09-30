@@ -172,6 +172,497 @@ What a ViewToggle's Change event carries.
 - `value` — `value: string`. Runs when the user selects another view, with its value.
 - `source` — `source: ViewToggle?`. The object the event happened to: the one whose handler or block it is.
 
+## CodeEditor (class is Widget, import "gui/content")
+
+A code editor: syntax colouring, bracket closing, find and replace, folding, bookmarks and completion, in the desktop's code face. Every field that edits code is one.
+
+- `static new()` (Wren) — `new()`. An empty editor, in plain text.
+- `doc(_)` → `gui/content.CodeEditor.doc` — `doc(document: string)`. Loads a new document (replacing the text, its history and marks).
+- `language()` → `gui/content.CodeEditor.language` — `language()`. The language it colours and folds (null: plain text).
+- `language(_)` → `gui/content.CodeEditor.language` — `language(language: ("markdown" | "html" | "wren" | "json" | "typescript")?)`. The language it colours and folds (null: plain text).
+- `readOnly(_)` → `gui/content.CodeEditor.readOnly` — `readOnly(readOnly: bool)`. Whether the text can be edited.
+- `lineNumbers()` → `gui/content.CodeEditor.lineNumbers` — `lineNumbers()`. Shows line numbers in a gutter.
+- `lineNumbers(_)` → `gui/content.CodeEditor.lineNumbers` — `lineNumbers(lineNumbers: bool?)`. Shows line numbers in a gutter.
+- `commandLine()` → `gui/content.CodeEditor.commandLine` — `commandLine()`. A command line (a REPL prompt): Enter reports `onSubmit` (Shift+Enter breaks the line), and Up on the first line or Down on the last reports `onHistoryStep`. An open completion list keeps those keys.
+- `commandLine(_)` → `gui/content.CodeEditor.commandLine` — `commandLine(on: bool?)`. A command line (a REPL prompt): Enter reports `onSubmit` (Shift+Enter breaks the line), and Up on the first line or Down on the last reports `onHistoryStep`. An open completion list keeps those keys.
+- `placeholder()` → `gui/content.CodeEditor.placeholder` — `placeholder()`. Text shown while the document is empty; null for none.
+- `placeholder(_)` → `gui/content.CodeEditor.placeholder` — `placeholder(text: string?)`. Text shown while the document is empty; null for none.
+- `fitContent()` → `gui/content.CodeEditor.fitContent` — `fitContent()`. A code sample in a page (Help's examples): as tall as its document, in a thin frame, so nothing scrolls up and down and the page's own scroll carries it. The height follows the document; long lines still scroll sideways. Pair it with `readOnly(true)` for a sample nobody edits.
+- `lineWrap()` → `gui/content.CodeEditor.lineWrap` — `lineWrap()`. Wraps long lines at the edge (off by default: they scroll sideways).
+- `lineWrap(_)` → `gui/content.CodeEditor.lineWrap` — `lineWrap(on: bool?)`. Wraps long lines at the edge (off by default: they scroll sideways).
+- `completions(_)` → `gui/content.CodeEditor.completions` — `completions(completions: {symbols: List<{name: string, kind: "object" | "class" | "function", detail: string?, info: string?, members: List<{name: string, kind: "property" | "method" | "event", detail: string?, info: string?, type: string?, callType: string?}>, type: string?, lines: {from: num, to: num}?, additionalEdits: List<{line: num, col: num, endLine: num, endCol: num, text: string}>?}>, types: List<{name: string, members: List<{name: string, kind: "property" | "method" | "event", detail: string?, info: string?, type: string?, callType: string?}>, element: string?}>?})`. The completion vocabulary: bare words complete from `symbols`, and `<Name>.` completes from that symbol's `members`. Data, not a callback — no app parsing runs inside the renderer. `null` turns completion off.
+- `contextCompletions(_)` → `gui/content.CodeEditor.contextCompletions` — `contextCompletions(value: {line: num, col: num, inString: bool, exclusive: bool, options: List<{label: string, apply: string?, kind: "value" | "key", detail: string?}>})`. Completions for one place, worked out by the app (the values an argument takes: `"left"`, a record's keys). Offered while the caret is there, inside a string literal too; the list opens by itself when a new place arrives under the caret. Data only; null offers none.
+- `diagnostics(_)` → `gui/content.CodeEditor.diagnostics` — `diagnostics(diagnostics: List<{line: num, col: num?, endCol: num?, message: string, severity: "error" | "warning" | "info"}>)`. Gutter marks + squiggles, each message shown on hover. `line` is 1-based; `col`/`endCol` narrow the squiggle to a span of the line. The renderer clamps to the live document, so a stale marker from an earlier run cannot point past the end. An empty list clears every mark and hides the lint gutter.
+- `separators(_)` → `gui/content.CodeEditor.separators` — `separators(lines: List<num>)`. Thin rules above these 1-based lines — a code editor's procedure separators. Data only: the app decides where procedures begin.
+- `breakpoints()` → `gui/content.CodeEditor.breakpoints` — `breakpoints()`. Show the breakpoint gutter with a mark on each 1-based line, or remove the gutter with `null`. A click in the gutter reports `onToggleBreakpoint`, and the app decides. Marks follow the text as it is edited (a line inserted above moves them down; deleting a marked line drops its mark) and `onBreakpointsMoved` reports the new set.
+- `breakpoints(_)` → `gui/content.CodeEditor.breakpoints` — `breakpoints(lines: List<num>?)`. Show the breakpoint gutter with a mark on each 1-based line, or remove the gutter with `null`. A click in the gutter reports `onToggleBreakpoint`, and the app decides. Marks follow the text as it is edited (a line inserted above moves them down; deleting a marked line drops its mark) and `onBreakpointsMoved` reports the new set.
+- `executionLine()` → `gui/content.CodeEditor.executionLine` — `executionLine()`. Highlight the 1-based line a stopped program resumes at; `null` clears it. The line is also scrolled into view.
+- `executionLine(_)` → `gui/content.CodeEditor.executionLine` — `executionLine(line: num?)`. Highlight the 1-based line a stopped program resumes at; `null` clears it. The line is also scrolled into view.
+- `dataTips(_)` → `gui/content.CodeEditor.dataTips` — `dataTips(on: bool)`. Report the expression the pointer rests on (`onHoverExpression`), so the app can answer with `dataTip` — a debugger's data tips.
+- `dataTip(_)` → `gui/content.CodeEditor.dataTip` — `dataTip(tip: {line: num, col: num, text: string, detail: string?, link: string?})`. The tip for the last hover: shown under the expression while the pointer stays on it. A tip for another place is ignored; null hides. `detail` adds a paragraph under `text`; `link` adds a link at its foot that reports `onDataTipLink`.
+- `foldRanges()` → `gui/content.CodeEditor.foldRanges` — `foldRanges()`. The regions a fold gutter offers to fold (1-based lines; the `from` line stays visible), or null for no fold gutter at all. Data only: the app decides what a region is (Wrench: its classes and members). Folds already made follow the text; a region that no longer exists unfolds.
+- `foldRanges(_)` → `gui/content.CodeEditor.foldRanges` — `foldRanges(ranges: List<{from: num, to: num}>?)`. The regions a fold gutter offers to fold (1-based lines; the `from` line stays visible), or null for no fold gutter at all. Data only: the app decides what a region is (Wrench: its classes and members). Folds already made follow the text; a region that no longer exists unfolds.
+- `signatureHelp(_)` → `gui/content.CodeEditor.signatureHelp` — `signatureHelp(help: {line: num, col: num, signatures: List<{label: string, parameters: List<{start: num, end: num}>, documentation: string?}>, active: num, activeParameter: num})`. Signature help: every way to call what the caret is inside, the one the arguments match, and the parameter being typed — drawn in a popup over the call that, like completion's list, stays inside the editor. Data only: the app decides when it shows (a typed `(` or `,`) and what it says; null hides it.
+- `highlights(_)` → `gui/content.CodeEditor.highlights` — `highlights(highlights: List<{line: num, col: num, endCol: num, kind: "declaration" | "write" | "read"}>)`. Mark every occurrence of the symbol under the caret (document highlight): a declaration differently from a use. The marks follow the text as it is edited until the next list replaces them; an empty list (the default) draws nothing.
+- `semanticTokens(_)` → `gui/content.CodeEditor.semanticTokens` — `semanticTokens(tokens: List<{line: num, col: num, endCol: num, type: "class" | "method" | "property" | "field" | "parameter" | "variable" | "object" | "module", modifiers: List<"declaration" | "static" | "library" | "binding" | "imported" | "deprecated">}>)`. Classify names (semantic colouring): each token draws over the syntax colouring by what it is — a class, a field, a parameter — and how (static, the library's, deprecated). The marks follow edits until the next list replaces them; an empty list (the default) draws nothing.
+- `inlayHints(_)` → `gui/content.CodeEditor.inlayHints` — `inlayHints(hints: List<{line: num, col: num, kind: "parameter" | "type", label: string}>)`. Draw inlay hints — a parameter's name before an argument, a variable's class after its name — that are never part of the text. They follow edits until the next list replaces them; an empty list (the default) draws nothing.
+- `codeActions()` → `gui/content.CodeEditor.codeActions` — `codeActions()`. Lightbulbs on these 1-based lines (code actions are offered there), or null for no lightbulb gutter at all (the default). An empty list keeps the gutter, so the text does not shift as lightbulbs come and go. A click reports `onCodeActionClick`; the app decides what shows.
+- `codeActions(_)` → `gui/content.CodeEditor.codeActions` — `codeActions(lines: List<num>?)`. Lightbulbs on these 1-based lines (code actions are offered there), or null for no lightbulb gutter at all (the default). An empty list keeps the gutter, so the text does not shift as lightbulbs come and go. A click reports `onCodeActionClick`; the app decides what shows.
+- `foldAll()` → `gui/content.CodeEditor.foldAll` — `foldAll()`. Fold every innermost region `foldRanges` offers (one that holds no other): members fold and the classes around them stay open, so the text reads as its outline.
+- `unfoldAll()` → `gui/content.CodeEditor.unfoldAll` — `unfoldAll()`. Unfold everything.
+- `caretBounds()` → `gui/content.CodeEditor.caretBounds` — `caretBounds() → {left: num, top: num, right: num, bottom: num}?`. Where the caret is drawn, in the page's client coordinates (the space a right-click reports and a popover anchors in), or null before the editor is laid out. An inline prompt (Rename) anchors here.
+- `expressionAtCaret()` → `gui/content.CodeEditor.expressionAtCaret` — `expressionAtCaret() → string`. The selected text when it is on one line, else the expression at the caret ("text1.text"); "" when there is none. For a Quick Watch.
+- `getValue()` → `gui/content.CodeEditor.getValue` — `getValue() → string`. The text now.
+- `setValue(_)` → `gui/content.CodeEditor.setValue` — `setValue(document: string)`. Replaces the text (the same as `doc`).
+- `getSelection()` → `gui/content.CodeEditor.getSelection` — `getSelection() → CodeEditorSelection`. Where the caret is: its line and column, 1-based.
+- `selectionRange()` → `gui/content.CodeEditor.selectionRange` — `selectionRange() → CodeEditorSelectionRange`. The main selection's extent, `from` before `to`; the two are equal when nothing is selected. Format Selection and Extract Method read it.
+- `canUndo()` → `gui/content.CodeEditor.canUndo` — `canUndo() → bool`. Whether there is an edit to undo.
+- `canRedo()` → `gui/content.CodeEditor.canRedo` — `canRedo() → bool`. Whether there is an undone edit to redo.
+- `history()` → `gui/content.CodeEditor.history` — `history() → CodeEditorHistory`. The undo history's step names — applied events oldest first, undone events next-redo first. Changes arrive with `onChange`.
+- `applyEdits(_)` → `gui/content.CodeEditor.applyEdits` — `applyEdits(edits: List<{line: num, col: num, endLine: num, endCol: num, text: string}>)`. Replace spans of the document (1-based, end exclusive) as ONE undo step named `label` — a rename's edits. Unlike `setValue`, the caret, bookmarks, folds and breakpoints follow the text, and the change is reported through `onChange` as the user's edit.
+- `applyEdits(_,_)` → `gui/content.CodeEditor.applyEdits` — `applyEdits(edits: List<{line: num, col: num, endLine: num, endCol: num, text: string}>, label: string?)`. Replace spans of the document (1-based, end exclusive) as ONE undo step named `label` — a rename's edits. Unlike `setValue`, the caret, bookmarks, folds and breakpoints follow the text, and the change is reported through `onChange` as the user's edit.
+- `labelNextEdit(_)` → `gui/content.CodeEditor.labelNextEdit` — `labelNextEdit(label: string)`. Name the undo step of the next document change the program makes (`setValue` of a restored version, say). Typing names its own steps.
+- `undo()` → `gui/content.CodeEditor.undo` — `undo()`. Undoes the last edit.
+- `redo()` → `gui/content.CodeEditor.redo` — `redo()`. Redoes the last undone edit.
+- `toggleBookmark()` → `gui/content.CodeEditor.toggleBookmark` — `toggleBookmark()`. Bookmarks — marks on lines that follow the text as it is edited (replacing the whole document clears them). Toggle acts on the caret's line; next/previous move the caret, wrapping around.
+- `nextBookmark()` → `gui/content.CodeEditor.nextBookmark` — `nextBookmark()`. Moves the caret to the next bookmarked line (wrapping round).
+- `previousBookmark()` → `gui/content.CodeEditor.previousBookmark` — `previousBookmark()`. Moves the caret to the previous bookmarked line (wrapping round).
+- `clearBookmarks()` → `gui/content.CodeEditor.clearBookmarks` — `clearBookmarks()`. Removes every bookmark.
+- `bookmarkCount()` → `gui/content.CodeEditor.bookmarkCount` — `bookmarkCount() → num`. How many lines are bookmarked.
+- `closeCompletion()` → `gui/content.CodeEditor.closeCompletion` — `closeCompletion() → bool`. Close the completion list; true when one was open. Escape does this inside the editor — but a dialog's Escape runs first, so an app whose editor sits in one closes the list itself (`onCompletionChange`).
+- `openSearch()` → `gui/content.CodeEditor.openSearch` — `openSearch()`. Open the in-editor find/replace panel (also bound to mod+f inside the editor). For an app's Edit ▸ Find menu item.
+- `findNext()` → `gui/content.CodeEditor.findNext` — `findNext()`. Selects the next match of the find panel's text.
+- `findPrevious()` → `gui/content.CodeEditor.findPrevious` — `findPrevious()`. Selects the previous match of the find panel's text.
+- `setSelection(_)` → `gui/content.CodeEditor.setSelection` — `setSelection(selection: {line: num, col: num})`. Move the caret to a 1-based line/column and scroll it into view.
+- `insertAtCursor(_)` → `gui/content.CodeEditor.insertAtCursor` — `insertAtCursor(text: string)`. Types text at the caret (replacing the selection).
+- `insertAtEnd(_)` → `gui/content.CodeEditor.insertAtEnd` — `insertAtEnd(text: string)`. Adds text as a line of its own at the end and puts the caret there (at `cursorOffset` into it, or after it).
+- `insertAtEnd(_,_)` → `gui/content.CodeEditor.insertAtEnd` — `insertAtEnd(text: string, cursorOffset: num?)`. Adds text as a line of its own at the end and puts the caret there (at `cursorOffset` into it, or after it).
+- `appendLine(_)` → `gui/content.CodeEditor.appendLine` — `appendLine(text: string)`. Adds a line at the end.
+- `replaceAll(_)` → `gui/content.CodeEditor.replaceAll` — `replaceAll(text: string)`. Replaces the whole text as one edit that can be undone (`doc` loads a new document instead).
+- `onChange(_)` → `gui/content.CodeEditor.onChange` — `onChange(fn: Fn(e))`. The text changed (by typing or from code): the text now.
+- `onUserEdit(_)` → `gui/content.CodeEditor.onUserEdit` — `onUserEdit(fn: Fn(e))`. The user changed the text (typing, pasting, undo), not code.
+- `onSelectionChange(_)` → `gui/content.CodeEditor.onSelectionChange` — `onSelectionChange(fn: Fn(e))`. The caret moved.
+- `onToggleBreakpoint(_)` → `gui/content.CodeEditor.onToggleBreakpoint` — `onToggleBreakpoint(fn: Fn(e))`. A click in the breakpoint gutter, with the 1-based line clicked.
+- `onBreakpointsMoved(_)` → `gui/content.CodeEditor.onBreakpointsMoved` — `onBreakpointsMoved(fn: Fn(e))`. An edit moved breakpoint marks; `lines` is the whole new set.
+- `onHoverExpression(_)` → `gui/content.CodeEditor.onHoverExpression` — `onHoverExpression(fn: Fn(e))`. With `dataTips(true)`: the pointer rests on an expression, or left it (null). Answer with `dataTip`.
+- `onSubmit(_)` → `gui/content.CodeEditor.onSubmit` — `onSubmit(fn: Fn(e))`. With `commandLine()`: Enter submitted this document.
+- `onHistoryStep(_)` → `gui/content.CodeEditor.onHistoryStep` — `onHistoryStep(fn: Fn(e))`. With `commandLine()`: Up on the first line (previous) or Down on the last (next) asked for a history step.
+- `onCompletionChange(_)` → `gui/content.CodeEditor.onCompletionChange` — `onCompletionChange(fn: Fn(e))`. The completion list opened (true) or closed (false).
+- `onCodeActionClick(_)` → `gui/content.CodeEditor.onCodeActionClick` — `onCodeActionClick(fn: Fn(e))`. A lightbulb was clicked: its 1-based line and where it is drawn (a menu of the line's code actions opens under it).
+- `onDataTipLink(_)` → `gui/content.CodeEditor.onDataTipLink` — `onDataTipLink(fn: Fn(e))`. The link of the data tip shown for this place was clicked.
+
+## Console (class is Box, import "gui/content")
+
+An output transcript and an optional command line. Evaluation, continuation parsing, and persistence belong to the caller. The command line is a code editor, so Tab indents (and accepts an open completion), as in any.
+
+- `static new()` (Wren) — `new()`. A transcript with a prompt, unless `prompt` is null (a print sink).
+- `static new(_)` (Wren) — `new(options: {prompt: {placeholder: string?, language: ("markdown" | "html" | "wren" | "json" | "typescript")?}?, appearance: ("code" | "transcript")?, maxScrollback: num?}?)`. A transcript with a prompt, unless `prompt` is null (a print sink).
+- `appendEntries(_)` → `gui/content.Console.appendEntries` — `appendEntries(entry: List<{kind: "stdout" | "result" | "error" | "input" | "info", text: string, link: string?}> | {kind: "stdout" | "result" | "error" | "input" | "info", text: string, link: string?})`. Adds a line, or several, to the transcript (shown in batches, so a flood of output does not stall the desktop).
+- `copyOutput()` → `gui/content.Console.copyOutput` — `copyOutput()`. Copy the entire transcript, including queued and offscreen entries.
+- `recordHistory(_)` → `gui/content.Console.recordHistory` — `recordHistory(enabled: bool)`. Whether entered lines join the history (a busy evaluator can still receive and echo submissions without saving them).
+- `getHistory()` → `gui/content.Console.getHistory` — `getHistory() → List<string>`. The lines entered so far, oldest first (what Up recalls).
+- `setHistory(_)` → `gui/content.Console.setHistory` — `setHistory(history: List<string>)`. Replaces the history (a saved session's, say).
+- `promptEditor()` → `gui/content.Console.promptEditor` — `promptEditor() → CodeEditor?`. The prompt's editor, for a language service to wire (completion, hover, signature help); null for a print sink.
+- `focusPrompt()` → `gui/content.Console.focusPrompt` — `focusPrompt()`. Puts the keyboard in the prompt.
+- `continuation(_)` → `gui/content.Console.continuation` — `continuation(value: bool)`. Marks the prompt as continuing an unfinished entry (it shows … instead of >).
+- `clear()` → `gui/content.Console.clear` — `clear()`. Empties the transcript.
+- `onSubmit(_)` → `gui/content.Console.onSubmit` — `onSubmit(fn: Fn(e))`. The user entered a line at the prompt.
+- `onLinkActivate(_)` → `gui/content.Console.onLinkActivate` — `onLinkActivate(fn: Fn(e))`. A linked entry (`ConsoleEntry.link`) was clicked.
+- `onHistoryChange(_)` → `gui/content.Console.onHistoryChange` — `onHistoryChange(fn: Fn(e))`. The history changed: a line was entered, or it was replaced.
+- `onPromptChange(_)` → `gui/content.Console.onPromptChange` — `onPromptChange(fn: Fn(e))`. The prompt's text changed: typed (`replaced` false), or put there by the Console — a submit's clear, a history recall — which the editor reports as no edit of its own.
+
+## MarkdownView (class is Box, import "gui/content")
+
+A styled document, rendered: headings, lists, tables, code, quotes and images, in a readable look (Help's by default).
+
+- `static new()` (Wren) — `new()`. A view of a document (none: empty until `document`).
+- `static new(_)` (Wren) — `new(document: StyledDocument?)`. A view of a document (none: empty until `document`).
+- `document(_)` → `gui/content.MarkdownView.document` — `document(document: StyledDocument)`. The document to show.
+- `bindDocument(_)` (Wren) — `bindDocument(signal: any)`. `document()` that follows a signal.
+- `look(_)` → `gui/content.MarkdownView.look` — `look(look: {font: ("ui" | "mono" | "code" | "classic-mono" | "serif" | "display" | "workbench" | "technical" | "chat" | "handwriting" | "prose")?, size: num?, lineHeight: (string | num)?, textLineHeight: num?, color: Color?, tracking: num?, maxWidth: num?, measure: Length?, padX: num?, padY: num?, headingFont: ("ui" | "mono" | "code" | "classic-mono" | "serif" | "display" | "workbench" | "technical" | "chat" | "handwriting" | "prose")?, headingColor: Color?, headingSizes: List<num>?, headingTracking: num?, headingGap: List<num>?, titleRule: bool?, blockGap: num?, itemGap: num?, listIndent: num?, itemSpacing: num?, itemLineHeight: num?, calloutPad: List<num>?})`. Change the look; unspecified fields keep the default document look.
+- `resources(_)` → `gui/content.MarkdownView.resources` — `resources(resources: List<{key: string, state: "ready" | "loading" | "missing" | "hidden", source: string?}>)`. Resolve resource-keyed images: a ready source shows, loading and hidden images take no space, a missing one says so.
+- `embed(_)` → `gui/content.MarkdownView.embed` — `embed(key: string)`. Fills the `embed` blocks with `key` with a widget (null leaves them empty). The view owns the widget from then on: it disposes the one a key held before, and every one when it is itself disposed.
+- `embed(_,_)` → `gui/content.MarkdownView.embed` — `embed(key: string, widget: Widget?)`. Fills the `embed` blocks with `key` with a widget (null leaves them empty). The view owns the widget from then on: it disposes the one a key held before, and every one when it is itself disposed.
+- `clearEmbeds()` → `gui/content.MarkdownView.clearEmbeds` — `clearEmbeds()`. Disposes every embedded widget (a new page brings its own).
+
+## RichTextEditor (class is Widget, import "gui/content")
+
+A word processor's page: styled text with headings, lists, links, colours and floating embeds, kept as HTML (Page's file format). Formatting commands act on the selection. The browser's editing surface stays in the renderer.
+
+- `static new(_)` (Wren) — `new(profile: string)`. An empty editor with a profile's look and commands (`word-processor`).
+- `getHtml()` → `gui/content.RichTextEditor.getHtml` — `getHtml() → string`. The content as HTML (Page's file format; theme colours stay theme colours).
+- `getStandaloneHtml()` → `gui/content.RichTextEditor.getStandaloneHtml` — `getStandaloneHtml() → string`. The markup for a file that leaves the desktop: every theme colour is written as the colour it paints now.
+- `setHtml(_)` → `gui/content.RichTextEditor.setHtml` — `setHtml(html: string)`. Replaces the content with HTML (a Page file's).
+- `getDocument()` → `gui/content.RichTextEditor.getDocument` — `getDocument() → StyledDocument`. The content as a styled document (runs, headings, lists, quotes, code, tables). Images and embeds have no styled-document form yet.
+- `setDocument(_)` → `gui/content.RichTextEditor.setDocument` — `setDocument(document: StyledDocument)`. Replace the content with a styled document (markdownDocument(src)…).
+- `plainText()` → `gui/content.RichTextEditor.plainText` — `plainText() → string`. The content's text, without formatting.
+- `length()` → `gui/content.RichTextEditor.length` — `length() → num`. How many characters the text has (the positions a range counts in).
+- `getNodes()` → `gui/content.RichTextEditor.getNodes` — `getNodes() → List<RichTextHtmlNode>`. The content's HTML as a tree of nodes (for an exporter that walks it).
+- `selection()` → `gui/content.RichTextEditor.selection` — `selection() → RichTextSelection?`. The selection now, or null when the editor has none.
+- `select(_)` → `gui/content.RichTextEditor.select` — `select(selection: {from: num, to: num})`. Selects a range of the text.
+- `selectedText()` → `gui/content.RichTextEditor.selectedText` — `selectedText() → string`. The selected text.
+- `format(_)` → `gui/content.RichTextEditor.format` — `format(command: "bold" | "italic" | "underline" | "strikeThrough" | "subscript" | "superscript" | "justifyLeft" | "justifyCenter" | "justifyRight" | "insertUnorderedList" | "insertOrderedList" | "outdent" | "indent" | "undo" | "redo" | "cut" | "copy" | "formatBlock" | "fontName" | "fontSize" | "foreColor")`. Applies a formatting command to the selection (`bold`, `justifyCenter`, `formatBlock` with `h1`, `fontSize` with a size…).
+- `format(_,_)` → `gui/content.RichTextEditor.format` — `format(command: "bold" | "italic" | "underline" | "strikeThrough" | "subscript" | "superscript" | "justifyLeft" | "justifyCenter" | "justifyRight" | "insertUnorderedList" | "insertOrderedList" | "outdent" | "indent" | "undo" | "redo" | "cut" | "copy" | "formatBlock" | "fontName" | "fontSize" | "foreColor", value: string?)`. Applies a formatting command to the selection (`bold`, `justifyCenter`, `formatBlock` with `h1`, `fontSize` with a size…).
+- `textColor(_)` → `gui/content.RichTextEditor.textColor` — `textColor(color: ThemeColor)`. Colour the selection. Pass `colorPaint(color)`: a theme colour or a light/dark pair stays live in the document, following the accent and the mode; a fixed colour is stored as itself.
+- `formatState(_)` → `gui/content.RichTextEditor.formatState` — `formatState(commands: List<"bold" | "italic" | "underline" | "strikeThrough" | "subscript" | "superscript" | "justifyLeft" | "justifyCenter" | "justifyRight" | "insertUnorderedList" | "insertOrderedList" | "outdent" | "indent" | "undo" | "redo" | "cut" | "copy" | "formatBlock" | "fontName" | "fontSize" | "foreColor">) → RichTextFormatState`. Which of `commands` are on at the selection, and its block style (`P`, `H1`…).
+- `insertInline(_)` → `gui/content.RichTextEditor.insertInline` — `insertInline(html: string)`. Inserts inline HTML at the selection (or over `at`).
+- `insertInline(_,_)` → `gui/content.RichTextEditor.insertInline` — `insertInline(html: string, at: {from: num, to: num}?)`. Inserts inline HTML at the selection (or over `at`).
+- `linkAt(_)` → `gui/content.RichTextEditor.linkAt` — `linkAt(at: num) → RichTextLinkInfo?`. The link at a text position, or null.
+- `setLink(_)` → `gui/content.RichTextEditor.setLink` — `setLink(range: {from: num, to: num})`. Links a range to an address (null: unlinks it), optionally replacing its text.
+- `setLink(_,_)` → `gui/content.RichTextEditor.setLink` — `setLink(range: {from: num, to: num}, href: string?)`. Links a range to an address (null: unlinks it), optionally replacing its text.
+- `setLink(_,_,_)` → `gui/content.RichTextEditor.setLink` — `setLink(range: {from: num, to: num}, href: string?, text: string?)`. Links a range to an address (null: unlinks it), optionally replacing its text.
+- `setHighlights(_,_)` → `gui/content.RichTextEditor.setHighlights` — `setHighlights(ranges: List<{from: num, to: num}>, activeIndex: num)`. Marks ranges (a find's matches), one of them as the current.
+- `clearHighlights()` → `gui/content.RichTextEditor.clearHighlights` — `clearHighlights()`. Removes the marks `setHighlights` made.
+- `revealHighlight(_)` → `gui/content.RichTextEditor.revealHighlight` — `revealHighlight(index: num)`. Scrolls a marked range into view and makes it the current.
+- `replaceRange(_,_)` → `gui/content.RichTextEditor.replaceRange` — `replaceRange(range: {from: num, to: num}, text: string)`. Replaces a range with plain text.
+- `pasteText(_,_)` → `gui/content.RichTextEditor.pasteText` — `pasteText(range: {from: num, to: num}, text: string)`. Paste plain text over `range`, line breaks included, leaving the caret after it. Fires no input event: the caller records the edit.
+- `selectedEmbed()` → `gui/content.RichTextEditor.selectedEmbed` — `selectedEmbed() → RichTextEmbedInfo?`. The embed that is selected, or null.
+- `embedRect(_)` → `gui/content.RichTextEditor.embedRect` — `embedRect(embedId: string) → Rect?`. Where an embed is on screen, or null when it is gone.
+- `embedLayout(_)` → `gui/content.RichTextEditor.embedLayout` — `embedLayout(embedId: string) → "left" | "right" | "inline"`. How an embed sits: floated left or right, or inline in the text.
+- `embedAttr(_,_)` → `gui/content.RichTextEditor.embedAttr` — `embedAttr(embedId: string, name: "data-text" | "data-style") → string?`. An embed's stored text or style (a FancyText's), or null.
+- `replaceEmbed(_,_)` → `gui/content.RichTextEditor.replaceEmbed` — `replaceEmbed(embedId: string, html: string) → string?`. Replaces an embed with new HTML; the new embed's id, or null when the old one is gone.
+- `removeEmbed(_)` → `gui/content.RichTextEditor.removeEmbed` — `removeEmbed(embedId: string)`. Deletes an embed.
+- `setEmbedSelected()` → `gui/content.RichTextEditor.setEmbedSelected` — `setEmbedSelected()`. Selects an embed (null: none).
+- `setEmbedSelected(_)` → `gui/content.RichTextEditor.setEmbedSelected` — `setEmbedSelected(embedId: string?)`. Selects an embed (null: none).
+- `setEmbedLayout(_,_)` → `gui/content.RichTextEditor.setEmbedLayout` — `setEmbedLayout(embedId: string, layout: "left" | "right" | "inline")`. Floats an embed left or right, or puts it inline.
+- `setEditable(_)` → `gui/content.RichTextEditor.setEditable` — `setEditable(editable: bool)`. Whether the text can be edited.
+- `hostRect()` → `gui/content.RichTextEditor.hostRect` — `hostRect() → Rect`. Where the editor's page is on screen.
+- `exportPdf()` → `gui/content.RichTextEditor.exportPdf` — `exportPdf() → bytes`. The content as a PDF file's bytes.
+- `onInput(_)` → `gui/content.RichTextEditor.onInput` — `onInput(fn: Fn(e))`. The user typed or deleted: the kind of input, its text, and whether an input method is composing.
+- `onSelectionChange(_)` → `gui/content.RichTextEditor.onSelectionChange` — `onSelectionChange(fn: Fn(e))`. The selection changed.
+- `onContextMenu(_)` → `gui/content.RichTextEditor.onContextMenu` — `onContextMenu(fn: Fn(e))`. Show the program's own menu for a right-click (or the menu key) in the editor; the browser's native menu is suppressed while a handler is set. Open it with `openContextMenu(request.x, request.y, …)`.
+- `onEmbedClick(_)` → `gui/content.RichTextEditor.onEmbedClick` — `onEmbedClick(fn: Fn(e))`. An embed was clicked or double-clicked (null: a click outside every embed).
+- `onEmbedGeometry(_)` → `gui/content.RichTextEditor.onEmbedGeometry` — `onEmbedGeometry(fn: Fn(e))`. The selected embed moved or resized: its id and where it is now (null: none selected).
+- `onKeys(_)` → `gui/content.RichTextEditor.onKeys` — `onKeys(fn: Fn(e))`. A key went down in the editor.
+
+## WebView (class is Widget, import "gui/content")
+
+A web page in a box: an address or an HTML document, sandboxed. Links and form submissions come back as events instead of navigating the desktop.
+
+- `static new()` (Wren) — `new()`. An empty view.
+- `source()` → `gui/content.WebView.source` — `source()`. Shows the page at an address (null: nothing).
+- `source(_)` → `gui/content.WebView.source` — `source(value: string?)`. Shows the page at an address (null: nothing).
+- `bindSource(_)` (Wren) — `bindSource(signal: any)`. Follows a signal with the address.
+- `document(_)` → `gui/content.WebView.document` — `document(value: string)`. Shows an HTML document given as text (instead of an address).
+- `sandbox(_)` → `gui/content.WebView.sandbox` — `sandbox(value: string)`. What the page may do, as the browser's sandbox flags (`allow-scripts allow-forms`…); none by default.
+- `referrerPolicy(_)` → `gui/content.WebView.referrerPolicy` — `referrerPolicy(value: string)`. Sends no referrer with the page's requests.
+- `onForm(_)` → `gui/content.WebView.onForm` — `onForm(fn: Fn(e))`. A form in the page was submitted: its method, fields and action address.
+- `onLoad(_)` → `gui/content.WebView.onLoad` — `onLoad(fn: Fn(e))`. The page finished loading.
+
+## MediaPlayer (class is Widget, import "gui/content")
+
+What `AudioPlayer` and `VideoPlayer` share: a source, the transport (play, pause, seek), and the playback clock as events.
+
+- `source()` → `gui/content.MediaPlayer.source` — `source()`. Plays from this address (null: nothing loaded).
+- `source(_)` → `gui/content.MediaPlayer.source` — `source(value: string?)`. Plays from this address (null: nothing loaded).
+- `bindSource(_)` (Wren) — `bindSource(signal: any)`. Follows a signal with the source address.
+- `controls()` → `gui/content.MediaPlayer.controls` — `controls()`. Shows the player's own controls (play, the seek bar, volume).
+- `controls(_)` → `gui/content.MediaPlayer.controls` — `controls(value: bool?)`. Shows the player's own controls (play, the seek bar, volume).
+- `load(_)` → `gui/content.MediaPlayer.load` — `load(url: string)`. Loads an address (the same as `source`), finishing once it is set.
+- `play()` → `gui/content.MediaPlayer.play` — `play()`. Starts playing; finishes when playback has started, or fails with why it could not (the player is not on screen, the media will not play).
+- `pause()` → `gui/content.MediaPlayer.pause` — `pause()`. Pauses playback.
+- `seek(_)` → `gui/content.MediaPlayer.seek` — `seek(seconds: num)`. Moves the playhead to a time, in seconds from the start.
+- `isPlaying()` → `gui/content.MediaPlayer.isPlaying` — `isPlaying() → bool`. Whether it is playing now.
+- `currentTime()` → `gui/content.MediaPlayer.currentTime` — `currentTime() → num`. The playhead's time, in seconds.
+- `duration()` → `gui/content.MediaPlayer.duration` — `duration() → num`. The media's length in seconds (0 until it is known).
+- `onLoaded(_)` → `gui/content.MediaPlayer.onLoaded` — `onLoaded(fn: Fn(e))`. The media loaded and can play.
+- `onTime(_)` → `gui/content.MediaPlayer.onTime` — `onTime(fn: Fn(e))`. The playhead moved: its time and the media's length, in seconds.
+- `onPlayingChange(_)` → `gui/content.MediaPlayer.onPlayingChange` — `onPlayingChange(fn: Fn(e))`. Playback started or stopped.
+
+## AudioPlayer (class is MediaPlayer, import "gui/content")
+
+Plays a sound file, with the player's own controls.
+
+- `static new()` (Wren) — `new()`. A player with nothing loaded.
+
+## VideoPlayer (class is MediaPlayer, import "gui/content")
+
+Plays a video, scaled to fit its box, with the player's own controls.
+
+- `static new()` (Wren) — `new()`. A player with nothing loaded; the picture fits inside its box.
+- `fit(_)` → `gui/content.VideoPlayer.fit` — `fit(value: "contain" | "cover" | "fill")`. How the picture fills the box: all of it inside (`contain`), the box covered (`cover`, cropping), or stretched (`fill`).
+
+## CodeEditorSelection (value, import "gui/content")
+
+A place in the text: a line and column, 1-based.
+
+- `line` — `line: num`. The line, from 1.
+- `col` — `col: num`. The column, from 1.
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorSelectionRange (value, import "gui/content")
+
+The main selection's extent, 1-based, `from` before `to` whichever way it was made; equal when nothing is selected (the caret).
+
+- `from` — `from: CodeEditorSelection`. Where it starts.
+- `to` — `to: CodeEditorSelection`. Where it ends (the same place for a caret).
+
+## CodeEditorHistory (value, import "gui/content")
+
+An editor's undo history: the steps it can undo and redo.
+
+- `undo` — `undo: List<CodeEditorHistoryStep>`. Applied events, oldest first.
+- `redo` — `redo: List<CodeEditorHistoryStep>`. Undone events, the next redo first.
+
+## CodeEditorHover (value, import "gui/content")
+
+The expression under the pointer: a name or a dotted chain of names up to the word the pointer is on (`text1.text`, `this.count`, `_total`), with the 1-based line and column it starts at.
+
+- `expression` — `expression: string`. The expression under the pointer (a dotted chain up to the word).
+- `line` — `line: num`. Its line, from 1.
+- `col` — `col: num`. Its column, from 1.
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorBounds (value, import "gui/content")
+
+A box in the page's client coordinates.
+
+- `left` — `left: num`. The left edge, in desktop pixels.
+- `top` — `top: num`. The top edge.
+- `right` — `right: num`. The right edge.
+- `bottom` — `bottom: num`. The bottom edge.
+
+## ConsoleSubmission (value, import "gui/content")
+
+A line the user entered at the prompt.
+
+- `line` — `line: string`. The text entered.
+- `source` — `source: Console?`. The object the event happened to: the one whose handler or block it is.
+
+## ConsoleEntry (value, import "gui/content")
+
+One line of a console's transcript.
+
+- `kind` — `kind: "stdout" | "result" | "error" | "input" | "info"`. What the line is: `stdout`, `result`, `error`, `input` or `info`.
+- `text` — `text: string`. The line's text.
+- `link` — `link: string?`. An app-defined target (an error's source line, say). A linked entry is clickable, and `onLinkActivate` reports the entry back.
+- `source` — `source: Console?`. The object the event happened to: the one whose handler or block it is.
+
+## RichTextHtmlNode (value, import "gui/content")
+
+One node of the content's HTML, as plain data (`getNodes`).
+
+- `nodeType` — `nodeType: num`. The node's kind: 1 an element, 3 text.
+- `nodeValue` — `nodeValue: string?`. A text node's text (null for an element).
+- `tagName` — `tagName: string`. An element's tag (`P`, `STRONG`…).
+- `textContent` — `textContent: string`. All the text inside it.
+- `childNodes` — `childNodes: List<RichTextHtmlNode>`. Its children, text nodes included.
+- `children` — `children: List<RichTextHtmlNode>`. Its element children.
+- `attrs` — `attrs: Map<string>`. Its attributes, by name.
+- `outerHTML` — `outerHTML: string`. Its HTML, itself included.
+
+## RichTextSelection (value, import "gui/content")
+
+A selection: a range of the text, and which way it was made.
+
+- `direction` — `direction: "forward" | "backward" | "none"`. Which way it was made: `forward`, `backward`, or `none`.
+- `from` — `from: num`. The first position (characters from the start).
+- `to` — `to: num`. The position after the last (the same as `from` for a caret).
+- `source` — `source: RichTextEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## RichTextFormatState (value, import "gui/content")
+
+Which formatting commands are on at the selection, and its block style.
+
+- `active` — `active: List<"bold" | "italic" | "underline" | "strikeThrough" | "subscript" | "superscript" | "justifyLeft" | "justifyCenter" | "justifyRight" | "insertUnorderedList" | "insertOrderedList" | "outdent" | "indent" | "undo" | "redo" | "cut" | "copy" | "formatBlock" | "fontName" | "fontSize" | "foreColor">`. The commands that are on at the selection.
+- `block` — `block: string`. The selection's block style (`P`, `H1`, `BLOCKQUOTE`…).
+
+## RichTextLinkInfo (value, import "gui/content")
+
+A link in the text: its range, address and text.
+
+- `from` — `from: num`. Where the link starts.
+- `to` — `to: num`. Where it ends.
+- `href` — `href: string`. Its address.
+- `text` — `text: string`. Its text.
+
+## RichTextEmbedInfo (value, import "gui/content")
+
+An embed in the text: its id, what it is, its position and where it is on screen.
+
+- `id` — `id: string`. The embed's id.
+- `kind` — `kind: "fancytext" | "clipart"`. What it is: a `fancytext` or `clipart`.
+- `from` — `from: num`. Its position in the text.
+- `rect` — `rect: Rect`. Where it is on screen.
+
+## RichTextInputSample (value, import "gui/content")
+
+An edit the user made: its kind (`insertText`, `deleteContentBackward`…), its text, and whether an input method is composing.
+
+- `inputType` — `inputType: string`. What kind of input it was (`insertText`, `deleteContentBackward`, `insertParagraph`…).
+- `data` — `data: string?`. The text it typed, or null.
+- `composing` — `composing: bool`. Whether an input method is still composing.
+- `source` — `source: RichTextEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## RichTextContextMenuRequest (value, import "gui/content")
+
+A context-menu request over a `RichTextEditor`: where (the same position and bounds fields as `Widget.onRightClick`'s sample, so a menu opens the same way over any widget) plus the editing state the menu acts on. The caret has already moved to the pressed place when it was outside the selection.
+
+- `selection` — `selection: RichTextSelection?`. The selection when it was pressed, or null.
+- `selectedText` — `selectedText: string`. The selected text.
+- `link` — `link: RichTextLinkInfo?`. The link under the pressed place, or null.
+- `embed` — `embed: RichTextEmbedInfo?`. The embed under the pressed place, or null.
+- `editable` — `editable: bool`. Whether the text can be edited.
+- `x` — `x: num`. Where the pointer was, in pixels from the left of the window.
+- `y` — `y: num`. Where the pointer was, in pixels from the top of the window.
+- `left` — `left: num`. The left edge, in pixels.
+- `top` — `top: num`. The top edge, in pixels.
+- `right` — `right: num`. The right edge, in pixels.
+- `bottom` — `bottom: num`. The bottom edge, in pixels.
+- `bounds` — `bounds: Rect`. The widget's rectangle when it happened.
+- `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+- `source` — `source: RichTextEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## RichTextEmbedClick (value, import "gui/content")
+
+A click on an embed: which one, and whether it was a double click.
+
+- `double` — `double: bool`. Whether it was a double click.
+- `id` — `id: string`. The embed's id.
+- `kind` — `kind: "fancytext" | "clipart"`. What it is: a `fancytext` or `clipart`.
+- `from` — `from: num`. Its position in the text.
+- `rect` — `rect: Rect`. Where it is on screen.
+- `source` — `source: RichTextEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## RichTextEmbedGeometry (value, import "gui/content")
+
+Where an embed is now (`onEmbedGeometry`).
+
+- `id` — `id: string`. The embed's id.
+- `rect` — `rect: Rect`. Where it is on screen.
+- `source` — `source: RichTextEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorHistoryStep (value, import "gui/content")
+
+One named step of the editor's undo history (the History panel).
+
+- `id` — `id: num`. The step's id (what `jumpTo` names).
+- `label` — `label: string`. What the step did ("Typing", "Paste", a rename).
+
+## CodeEditorChangeEvent (value, import "gui/content")
+
+What a CodeEditor's Change event carries.
+
+- `document` — `document: string`. The text changed (by typing or from code): the text now.
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorUserEditEvent (value, import "gui/content")
+
+What a CodeEditor's UserEdit event carries.
+
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorToggleBreakpointEvent (value, import "gui/content")
+
+What a CodeEditor's ToggleBreakpoint event carries.
+
+- `line` — `line: num`. A click in the breakpoint gutter, with the 1-based line clicked.
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorBreakpointsMovedEvent (value, import "gui/content")
+
+What a CodeEditor's BreakpointsMoved event carries.
+
+- `lines` — `lines: List<num>`. An edit moved breakpoint marks; `lines` is the whole new set.
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorSubmitEvent (value, import "gui/content")
+
+What a CodeEditor's Submit event carries.
+
+- `document` — `document: string`. With `commandLine()`: Enter submitted this document.
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorHistoryStepEvent (value, import "gui/content")
+
+What a CodeEditor's HistoryStep event carries.
+
+- `direction` — `direction: "previous" | "next"`. With `commandLine()`: Up on the first line (previous) or Down on the last (next) asked for a history step.
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorCompletionChangeEvent (value, import "gui/content")
+
+What a CodeEditor's CompletionChange event carries.
+
+- `open` — `open: bool`. The completion list opened (true) or closed (false).
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## CodeEditorCodeActionClickEvent (value, import "gui/content")
+
+What a CodeEditor's CodeActionClick event carries.
+
+- `line` — `line: num`. A lightbulb was clicked: its 1-based line and where it is drawn (a menu of the line's code actions opens under it).
+- `bounds` — `bounds: CodeEditorBounds`. A lightbulb was clicked: its 1-based line and where it is drawn (a menu of the line's code actions opens under it).
+- `source` — `source: CodeEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## ConsoleHistoryChangeEvent (value, import "gui/content")
+
+What a Console's HistoryChange event carries.
+
+- `history` — `history: List<string>`. The history changed: a line was entered, or it was replaced.
+- `source` — `source: Console?`. The object the event happened to: the one whose handler or block it is.
+
+## ConsolePromptChangeEvent (value, import "gui/content")
+
+What a Console's PromptChange event carries.
+
+- `text` — `text: string`. The prompt's text changed: typed (`replaced` false), or put there by the Console — a submit's clear, a history recall — which the editor reports as no edit of its own.
+- `replaced` — `replaced: bool`. The prompt's text changed: typed (`replaced` false), or put there by the Console — a submit's clear, a history recall — which the editor reports as no edit of its own.
+- `source` — `source: Console?`. The object the event happened to: the one whose handler or block it is.
+
+## RichTextEditorKeysEvent (value, import "gui/content")
+
+What a RichTextEditor's Keys event carries.
+
+- `type` — `type: string`. The kind of event.
+- `id` — `id: num`. The widget's id.
+- `kind` — `kind: "up" | "down"`. Whether the key went "down" or "up".
+- `key` — `key: string`. The key's value ("a", "Enter", "ArrowUp").
+- `code` — `code: string`. The physical key ("KeyA", "Enter"), whatever the layout.
+- `keyCode` — `keyCode: num?`. The key's number (65 for A), 0 when the platform has none.
+- `location` — `location: num?`. Which of a pair of keys (left or right Shift): 0 standard, 1 left, 2 right, 3 keypad.
+- `inText` — `inText: bool?`. Whether the focus is in a text field.
+- `repeat` — `repeat: bool`. Whether the key is repeating because it is held down.
+- `composing` — `composing: bool`. Whether an input method is composing text.
+- `modifiers` — `modifiers: EventModifiers`. The modifier keys held.
+- `source` — `source: RichTextEditor?`. The object the event happened to: the one whose handler or block it is.
+
+## WebViewFormEvent (value, import "gui/content")
+
+What a WebView's Form event carries.
+
+- `method` — `method: "GET" | "POST"`. A form in the page was submitted: its method, fields and action address.
+- `fields` — `fields: Map<string>`. A form in the page was submitted: its method, fields and action address.
+- `action` — `action: string`. A form in the page was submitted: its method, fields and action address.
+- `source` — `source: WebView?`. The object the event happened to: the one whose handler or block it is.
+
+## WebViewLoadEvent (value, import "gui/content")
+
+What a WebView's Load event carries.
+
+- `source` — `source: WebView?`. The object the event happened to: the one whose handler or block it is.
+
+## MediaPlayerLoadedEvent (value, import "gui/content")
+
+What a MediaPlayer's Loaded event carries.
+
+- `source` — `source: MediaPlayer?`. The object the event happened to: the one whose handler or block it is.
+
+## MediaPlayerTimeEvent (value, import "gui/content")
+
+What a MediaPlayer's Time event carries.
+
+- `currentTime` — `currentTime: num`. The playhead moved: its time and the media's length, in seconds.
+- `duration` — `duration: num`. The playhead moved: its time and the media's length, in seconds.
+- `source` — `source: MediaPlayer?`. The object the event happened to: the one whose handler or block it is.
+
+## MediaPlayerPlayingChangeEvent (value, import "gui/content")
+
+What a MediaPlayer's PlayingChange event carries.
+
+- `playing` — `playing: bool`. Playback started or stopped.
+- `source` — `source: MediaPlayer?`. The object the event happened to: the one whose handler or block it is.
+
 ## Document (class, import "gui/document")
 
 The document a window shows: its file, and its content as one value.
@@ -1061,6 +1552,55 @@ The dim, italic note an empty list or pane shows ("No tasks yet").
 - `static new()` (Wren) — `new()`. Makes a note with its text; with no text it centres itself over its parent.
 - `static new(_)` (Wren) — `new(text: string?)`. Makes a note with its text; with no text it centres itself over its parent.
 - `static new(_,_)` (Wren) — `new(text: string?, opts: {overlay: bool?, variant: ("inline" | "overlay" | "padded-overlay")?}?)`. Makes a note with its text; with no text it centres itself over its parent.
+
+## Block (value, import "gui/styled-document")
+
+One block of a styled document; `kind` says which, and which fields it has.
+
+- `kind` — `kind: string`. What the block is: `paragraph`, `heading`, `list`, `code`, `quote`, `table`, `rule`, `image` or `embed`.
+- `text` — `text: Run?`. A paragraph's or heading's text.
+- `spacing` — `spacing: BlockSpacing?`. Space before and after a paragraph or heading, when it differs from the look's.
+- `level` — `level: int?`. A heading's level, 1 to 6.
+- `ordered` — `ordered: bool?`. Whether a list is numbered.
+- `start` — `start: num?`. The first number of an ordered list.
+- `marker` — `marker: ("disc" | "square")?`. A bulleted list's marker: `disc` or `square`.
+- `loose` — `loose: bool?`. Items whose paragraphs keep their space (blank lines between them).
+- `items` — `items: List<ListItem>?`. A list's items.
+- `language` — `language: string?`. A code block's language (for its colouring; empty for none).
+- `code` — `code: string?`. A code block's text.
+- `blocks` — `blocks: List<Block>?`. A quote's blocks.
+- `callout` — `callout: bool?`. A tinted callout panel rather than a plain quotation rule.
+- `align` — `align: List<("left" | "right" | "center")?>?`. Each column's alignment (null: the default).
+- `header` — `header: List<Run>?`. A table's header cells.
+- `rows` — `rows: List<List<Run>>?`. A table's rows of cells.
+- `source` — `source: string?`. An address the view shows directly, or a resource key the host resolves (`MarkdownView.resources`).
+- `alt` — `alt: string?`. An image's description (read aloud, shown if it cannot load).
+- `caption` — `caption: Run?`. An image's caption.
+- `float` — `float: {width: num, maxHeight: num?}?`. Beside the text on the right, at this width (and no taller than maxHeight, scaled to fit), instead of in the flow.
+- `key` — `key: string?`. An embed's key: the host fills it with its own widget (`MarkdownView.embed`).
+
+## StyledDocument (value, import "gui/styled-document")
+
+Styled documents: blocks of styled text (paragraphs, headings, lists, code, quotes, tables, images) that a `MarkdownView` shows.
+
+- `static styledDocument(_)` → `gui/styled-document.StyledDocument.styledDocument` — `styledDocument(blocks: List<Block>) → StyledDocument`. A document from blocks.
+- `static documentText(_)` → `gui/styled-document.StyledDocument.documentText` — `documentText(document: StyledDocument) → string`. Every run-bearing block's text, in order — for search, a11y, tests.
+- `static markdown(_)` → `gui/styled-document.StyledDocument.markdown` — `markdown(source: string) → StyledDocument`. A document from markdown (GitHub-flavoured: tables, task lists, fenced code, strikethrough). Explicit: a plain string is never parsed.
+- `blocks` — `blocks: List<Block>`. Its blocks, in reading order.
+
+## BlockSpacing (value, import "gui/styled-document")
+
+Space around a paragraph or heading, in pixels, when it differs from the document look's (a word processor's "space before/after").
+
+- `before` — `before: num?`. Space above, in pixels.
+- `after` — `after: num?`. Space below, in pixels.
+
+## ListItem (value, import "gui/styled-document")
+
+One item of a list: its own blocks, and a checkbox state for a task.
+
+- `blocks` — `blocks: List<Block>`. The item's blocks.
+- `checked` — `checked: bool?`. true/false for a task-list item, absent for an ordinary one.
 
 ## StyledText (service, import "gui/styled-text")
 
@@ -2139,14 +2679,28 @@ Bold text inside a line of text.
 - `static new()` (Wren) — `new()`. Makes bold text from its text (or runs).
 - `static new(_)` (Wren) — `new(parts: (string | Run | List<string | Run>)?)`. Makes bold text from its text (or runs).
 
-## SelectEntry (value, import "gui/toolkit")
+## Length (value, import "gui/toolkit")
 
-One entry of a drop-down list: an option (a value and its label) or a header.
+A length: pixels, ems, characters, a percentage of the parent, a share of the viewport, a fraction of a grid, or a keyword (auto, fill, content).
 
-- `value` — `value: string?`. The value the option stands for.
-- `label` — `label: string?`. The text the option shows.
-- `trailingIcon` — `trailingIcon: string?`. An icon shown after the label.
-- `header` — `header: string?`. A header's text (a row that cannot be picked).
+- `unit` — `unit: string`. The length's unit ("px", "em", "percent"…) or keyword ("auto", "fill").
+- `value` — `value: num?`. The number of units.
+- `left` — `left: Length?`. A calculation's first length.
+- `operator` — `operator: ("add" | "subtract")?`. A calculation's "add" or "subtract".
+- `right` — `right: Length?`. A calculation's second length.
+- `name` — `name: ("safe-area-inset-top" | "safe-area-inset-right" | "safe-area-inset-bottom" | "safe-area-inset-left")?`. The safe-area inset an environment length names.
+
+## ThemeColor (value, import "gui/toolkit")
+
+A colour a widget paints: a theme token (accent, foreground…, with an opacity), a mix of two, a light/dark pair, or a fixed RGB.
+
+- `token` — `token: ("accent" | "background" | "foreground" | "warning" | "success" | "danger" | "share" | "window" | "button" | "input" | "inherit")?`. The theme colour's name ("accent", "foreground", "window"…).
+- `opacity` — `opacity: num?`. How opaque, from 0 to 1.
+- `mix` — `mix: List<ThemeColor>?`. The two colours a mix blends.
+- `ratio` — `ratio: num?`. Fraction contributed by the first color, from 0 through 1.
+- `light` — `light: ThemeColor?`. The colour in light mode.
+- `dark` — `dark: ThemeColor?`. The colour in dark mode.
+- `rgb` — `rgb: List<num>?`. Red, green and blue, each from 0 to 255.
 
 ## Rect (value, import "gui/toolkit")
 
@@ -2159,6 +2713,24 @@ A rectangle in pixels: its left and top, its width and height.
 - `width` — `width: num`. The width, in pixels.
 - `height` — `height: num`. The height, in pixels.
 
+## EventModifiers (value, import "gui/toolkit")
+
+The modifier keys held during an event: shift, ctrl, alt and meta.
+
+- `shift` — `shift: bool`. Whether Shift was held.
+- `alt` — `alt: bool`. Whether Alt (Option) was held.
+- `ctrl` — `ctrl: bool`. Whether Control was held.
+- `meta` — `meta: bool`. Whether Meta (Command) was held.
+
+## SelectEntry (value, import "gui/toolkit")
+
+One entry of a drop-down list: an option (a value and its label) or a header.
+
+- `value` — `value: string?`. The value the option stands for.
+- `label` — `label: string?`. The text the option shows.
+- `trailingIcon` — `trailingIcon: string?`. An icon shown after the label.
+- `header` — `header: string?`. A header's text (a row that cannot be picked).
+
 ## WordSample (value, import "gui/toolkit")
 
 A double-clicked word and where the pointer was.
@@ -2167,17 +2739,6 @@ A double-clicked word and where the pointer was.
 - `x` — `x: num`. Where the pointer was, in pixels from the left of the window.
 - `y` — `y: num`. Where the pointer was, in pixels from the top of the window.
 - `source` — `source: Widget?`. The object the event happened to: the one whose handler or block it is.
-
-## Length (value, import "gui/toolkit")
-
-A length: pixels, ems, characters, a percentage of the parent, a share of the viewport, a fraction of a grid, or a keyword (auto, fill, content).
-
-- `unit` — `unit: string`. The length's unit ("px", "em", "percent"…) or keyword ("auto", "fill").
-- `value` — `value: num?`. The number of units.
-- `left` — `left: Length?`. A calculation's first length.
-- `operator` — `operator: ("add" | "subtract")?`. A calculation's "add" or "subtract".
-- `right` — `right: Length?`. A calculation's second length.
-- `name` — `name: ("safe-area-inset-top" | "safe-area-inset-right" | "safe-area-inset-bottom" | "safe-area-inset-left")?`. The safe-area inset an environment length names.
 
 ## DragStartSample (value, import "gui/toolkit")
 
@@ -2319,15 +2880,6 @@ Where the pointer was when it entered or left a widget (x, y).
 
 - `x` — `x: num`. Where the pointer was, in pixels from the left of the window.
 - `y` — `y: num`. Where the pointer was, in pixels from the top of the window.
-
-## EventModifiers (value, import "gui/toolkit")
-
-The modifier keys held during an event: shift, ctrl, alt and meta.
-
-- `shift` — `shift: bool`. Whether Shift was held.
-- `alt` — `alt: bool`. Whether Alt (Option) was held.
-- `ctrl` — `ctrl: bool`. Whether Control was held.
-- `meta` — `meta: bool`. Whether Meta (Command) was held.
 
 ## CanvasPaintEvent (value, import "gui/toolkit")
 

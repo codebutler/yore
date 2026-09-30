@@ -17,7 +17,7 @@ import { desktopEnvironment } from "../sdk/system/environment/internal/ui-enviro
 import { startApp, stopApp, currentVisualId } from "../sdk/system/apps.ts";
 import { enterSaverMode, exitSaverMode } from "../sdk/system/wallpaper/internal/canvas-grid.ts";
 import { property as busProperty } from "../sdk/system/bus.ts";
-import { ScreensaverBackdrop } from "../sdk/gui/toolkit.ts";
+import { ScreensaverBackdrop } from "../sdk/gui/desktop.ts";
 import { pushKeyboardHandler } from "../sdk/platform/keyboard.ts";
 import { onContextMenuShield, onScreensaverPointerActivity } from "../sdk/platform/input.ts";
 import { captureFocus, restoreFocus, type FocusRestoreToken } from "../sdk/platform/focus.ts";

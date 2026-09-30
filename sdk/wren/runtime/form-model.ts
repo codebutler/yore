@@ -89,6 +89,10 @@ export interface FormSpec {
   readonly startPosition: FormStartPosition;
   /** Dragged controls and Filer's files can be dropped on the running form (F17). */
   readonly allowDrop: boolean;
+  /** The form's own events and the method each runs (`Load: loaded`), called
+   *  with the event (`loaded(e as FormLoadEvent)`). An event with no entry
+   *  runs nothing. */
+  readonly handlers?: Readonly<Record<string, string>>;
 }
 
 export interface ControlSpec {
@@ -110,11 +114,12 @@ export interface ControlSpec {
    *  same form. x/y are then relative to that control's top-left, and it
    *  moves, hides and disables with it. Absent = the form itself. */
   readonly parent?: string;
-  /** Events handled by a method other than the default `<Name>_<Event>`:
-   *  event → a method on the form's class, called with the event
-   *  (`digitClick(e)`, e.source the control), so several controls — of any
-   *  types — share it.
-   *  Absent (or an event missing from it) = the default handler. */
+  /** The control's events and the method each runs: event → a method on
+   *  the form's class, called with the event (`digitClick(e as
+   *  PressSample(of Button))`, e.source the control), so several controls —
+   *  of any types — can share one. A method's name means nothing: this map
+   *  is the only thing that wires an event. An event with no entry runs
+   *  nothing. */
   readonly handlers?: Readonly<Record<string, string>>;
   readonly props: Readonly<Record<string, PropValue>>;
 }
@@ -143,9 +148,9 @@ export interface MenuItemSpec {
   readonly visible: boolean;
   /** "Ctrl+S", "F5", "Ctrl+Shift+Z" (menu-model's parseShortcut); null = none. */
   readonly shortcut: string | null;
-  /** A method on the form that handles this item's Click instead of
-   *  `<Name>_Click`, so several items can share one; it gets an event whose
-   *  `source` is the item. null = `<Name>_Click`. */
+  /** The method on the form that handles this item's Click; it gets an
+   *  event whose `source` is the item, so several items can share one.
+   *  null = none: choosing the item runs nothing. */
   readonly handler: string | null;
   /** Free text for code (a recent file's path, say). */
   readonly tag: string;
@@ -366,21 +371,38 @@ export function renameControl(doc: FormDoc, id: string, name: string): FormDoc {
  *  to (a Wren identifier). */
 export const HANDLER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-/** The method that handles `event` for a control: the one assigned to it,
- *  else the default `<Name>_<Event>`. `shared` says which. */
+/** The method wired to `event` of a control (or the form), or null. */
 export function handlerOf(
-  control: Pick<ControlSpec, "name" | "handlers">,
+  owner: { readonly handlers?: Readonly<Record<string, string>> },
   event: string,
-): { method: string; shared: boolean } {
-  const assigned = control.handlers?.[event];
-  return assigned
-    ? { method: assigned, shared: true }
-    : { method: `${control.name}_${event}`, shared: false };
+): string | null {
+  return owner.handlers?.[event] ?? null;
 }
 
-/** Hand `event` of every control in `ids` to `method` (null = back to each
- *  one's default handler). Controls whose type has no such event are left
- *  alone. */
+/** A handlers map with `event` wired to `method` (null: unwired); absent
+ *  when it ends up empty. */
+function withHandler(
+  handlers: Readonly<Record<string, string>> | undefined,
+  event: string,
+  method: string | null,
+): Readonly<Record<string, string>> | undefined {
+  const { [event]: _was, ...rest } = handlers ?? {};
+  const next = method === null ? rest : { ...rest, [event]: method };
+  return Object.keys(next).length ? next : undefined;
+}
+
+/** Wire the form's own `event` to `method` (null = unwire it). */
+export function setFormHandler(doc: FormDoc, event: string, method: string | null): FormDoc {
+  if (method !== null && !HANDLER_RE.test(method))
+    throw new Error(`${method} is not a method name: letters, digits and underscores.`);
+  if ((doc.form.handlers?.[event] ?? null) === method) return doc;
+  const { handlers: _old, ...form } = doc.form;
+  const handlers = withHandler(doc.form.handlers, event, method);
+  return { ...doc, form: handlers ? { ...form, handlers } : form };
+}
+
+/** Wire `event` of every control in `ids` to `method` (null = unwire it).
+ *  Controls whose type has no such event are left alone. */
 export function setHandler(
   doc: FormDoc,
   ids: readonly string[],
@@ -394,11 +416,10 @@ export function setHandler(
   const controls = doc.controls.map((c) => {
     if (!wanted.has(c.id) || !controlType(c.type).events.some((e) => e.name === event)) return c;
     if ((c.handlers?.[event] ?? null) === method) return c;
-    const { [event]: _was, ...rest } = c.handlers ?? {};
-    const handlers = method === null ? rest : { ...rest, [event]: method };
+    const handlers = withHandler(c.handlers, event, method);
     const { handlers: _old, ...base } = c;
     changed = true;
-    return Object.keys(handlers).length ? { ...base, handlers } : base;
+    return handlers ? { ...base, handlers } : base;
   });
   return changed ? { ...doc, controls } : doc;
 }
@@ -1008,6 +1029,8 @@ export function formSpecRecord(form: FormSpec): YamlRecord {
   out.height = form.height;
   for (const key of FORM_SWITCHES) if (form[key] !== blank[key]) out[key] = form[key];
   if (form.backColor) out.backColor = colorYaml(form.backColor);
+  if (form.handlers && Object.keys(form.handlers).length)
+    out.handlers = Object.fromEntries(Object.entries(form.handlers).sort());
   return out;
 }
 
@@ -1305,6 +1328,7 @@ export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc 
       ? raw.form.startPosition
       : blank.startPosition,
     allowDrop: raw.form.allowDrop === true,
+    ...parseHandlers(raw.form.handlers, `${at}form.handlers`),
   };
   if (!CLASS_NAME_RE.test(form.name))
     throw new FormParseError(`form.name "${form.name}" is not a valid name.`);

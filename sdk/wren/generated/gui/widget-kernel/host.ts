@@ -36,7 +36,7 @@ export const membersWidgetNode = (o: M.WidgetNode): ClassImpl<typeof D.WidgetNod
         o.scrollIntoView(opt(a.block));
       },
       print: (a, _c) => {
-        o.print(((r) => ({ ...compact(r) }))(a.options));
+        o.print(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
       },
       dispose: (_a, _c) => {
         o.dispose();

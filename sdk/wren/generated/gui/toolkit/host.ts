@@ -948,7 +948,7 @@ export const membersButton = (o: M.Button): ClassImpl<typeof D.Button> => {
         o.tint();
       },
       dialog: (a, _c) => {
-        o.dialog(((r) => ({ ...compact(r) }))(a.opts));
+        o.dialog(((r) => (r == null ? undefined : { ...compact(r) }))(a.opts));
       },
       icon: (a, _c) => {
         o.icon(a.name, opt(a.label));
@@ -1146,7 +1146,10 @@ export const membersPrintHost = (o: M.PrintHost): ClassImpl<typeof D.PrintHost> 
     methods: {
       ...base.methods,
       printContent: (a, _c) => {
-        o.printContent(wrapWidgetNode.unwrap(a.content), ((r) => ({ ...compact(r) }))(a.options));
+        o.printContent(
+          wrapWidgetNode.unwrap(a.content),
+          ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
+        );
       },
       clearContent: (_a, _c) => {
         o.clearContent();
@@ -1647,7 +1650,10 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       },
       getPageSetup: (_a, _c) => o.getPageSetup(),
       printContent: (a, _c) => {
-        o.printContent(wrapWidgetNode.unwrap(a.content), ((r) => ({ ...compact(r) }))(a.options));
+        o.printContent(
+          wrapWidgetNode.unwrap(a.content),
+          ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
+        );
       },
       popupMenu: (a, _c) => {
         o.popupMenu(wrapMenu.unwrap(a.menu), opt(a.x), opt(a.y));
@@ -1950,10 +1956,14 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) =>
       wrapSurface.wrap(
         new M.Surface(
-          ((r) => ({
-            ...compact(r),
-            marker: r?.marker == null ? undefined : literal(r?.marker, ["context-menu"] as const),
-          }))(a.options),
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  marker:
+                    r.marker == null ? undefined : literal(r.marker, ["context-menu"] as const),
+                })(a.options),
         ),
       ),
   }),
@@ -1961,10 +1971,14 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) =>
       wrapOverlay.wrap(
         new M.Overlay(
-          ((r) => ({
-            ...compact(r),
-            marker: r?.marker == null ? undefined : literal(r?.marker, ["context-menu"] as const),
-          }))(a.options),
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  marker:
+                    r.marker == null ? undefined : literal(r.marker, ["context-menu"] as const),
+                })(a.options),
         ),
       ),
   }),
@@ -1993,16 +2007,19 @@ export const bindings: readonly ServiceBinding[] = [
               : typeof a.control === "object" && a.control !== null && !Array.isArray(a.control)
                 ? wrapWidgetNode.unwrap(a.control)
                 : a.control,
-          ((r) => ({
-            ...compact(r),
-            labelWidth:
-              r?.labelWidth == null
-                ? undefined
-                : typeof r?.labelWidth === "string"
-                  ? literal(r?.labelWidth, ["auto"] as const)
-                  : r?.labelWidth,
-            justify: r?.justify == null ? undefined : literal(r?.justify, ["between"] as const),
-          }))(a.opts),
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  labelWidth:
+                    r.labelWidth == null
+                      ? undefined
+                      : typeof r.labelWidth === "string"
+                        ? literal(r.labelWidth, ["auto"] as const)
+                        : r.labelWidth,
+                  justify: r.justify == null ? undefined : literal(r.justify, ["between"] as const),
+                })(a.opts),
         ),
       ),
   }),
@@ -2017,7 +2034,13 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.Img, { new: (_a, _c) => wrapImg.wrap(new M.Img()) }),
   constructorsOf(D.Link, {
     new: (a, _c) =>
-      wrapLink.wrap(new M.Link(opt(a.href), opt(a.text), ((r) => ({ ...compact(r) }))(a.options))),
+      wrapLink.wrap(
+        new M.Link(
+          opt(a.href),
+          opt(a.text),
+          ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
+        ),
+      ),
   }),
   constructorsOf(D.ListDetail, {
     new: (a, _c) =>
@@ -2025,15 +2048,20 @@ export const bindings: readonly ServiceBinding[] = [
         new M.ListDetail(
           a.list == null ? undefined : wrapWidget.unwrap(a.list),
           a.detail == null ? undefined : wrapWidget.unwrap(a.detail),
-          ((r) => ({
-            ...compact(r),
-            listHeader: r?.listHeader == null ? undefined : wrapWidget.unwrap(r?.listHeader),
-            detailHeader: r?.detailHeader == null ? undefined : wrapWidget.unwrap(r?.detailHeader),
-            detailBg: r?.detailBg == null ? undefined : revive(T_Color, r?.detailBg),
-            dividerColor: r?.dividerColor == null ? undefined : revive(T_Color, r?.dividerColor),
-            dividerHoverColor:
-              r?.dividerHoverColor == null ? undefined : revive(T_Color, r?.dividerHoverColor),
-          }))(a.opts),
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  listHeader: r.listHeader == null ? undefined : wrapWidget.unwrap(r.listHeader),
+                  detailHeader:
+                    r.detailHeader == null ? undefined : wrapWidget.unwrap(r.detailHeader),
+                  detailBg: r.detailBg == null ? undefined : revive(T_Color, r.detailBg),
+                  dividerColor:
+                    r.dividerColor == null ? undefined : revive(T_Color, r.dividerColor),
+                  dividerHoverColor:
+                    r.dividerHoverColor == null ? undefined : revive(T_Color, r.dividerHoverColor),
+                })(a.opts),
         ),
       ),
   }),
@@ -2056,7 +2084,7 @@ export const bindings: readonly ServiceBinding[] = [
                   trailing: r?.trailing == null ? undefined : wrapWidgetNode.unwrap(r.trailing),
                 }))(x),
               ),
-          ((r) => ({ ...compact(r) }))(a.opts),
+          ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
         ),
       ),
   }),
@@ -2073,24 +2101,27 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) =>
       wrapWindow.wrap(
         new M.Window(
-          ((r) => ({
-            ...compact(r),
-            frame: ((r) => ({
-              ...compact(r),
-              minWidth:
-                r?.minWidth == null
-                  ? undefined
-                  : typeof r.minWidth === "string"
-                    ? literal(r.minWidth, ["content"] as const)
-                    : r.minWidth,
-              minHeight:
-                r?.minHeight == null
-                  ? undefined
-                  : typeof r.minHeight === "string"
-                    ? literal(r.minHeight, ["content"] as const)
-                    : r.minHeight,
-            }))(r?.frame),
-          }))(a.options),
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  frame: ((r) => ({
+                    ...compact(r),
+                    minWidth:
+                      r?.minWidth == null
+                        ? undefined
+                        : typeof r.minWidth === "string"
+                          ? literal(r.minWidth, ["content"] as const)
+                          : r.minWidth,
+                    minHeight:
+                      r?.minHeight == null
+                        ? undefined
+                        : typeof r.minHeight === "string"
+                          ? literal(r.minHeight, ["content"] as const)
+                          : r.minHeight,
+                  }))(r.frame),
+                })(a.options),
         ),
       ),
   }),
@@ -2119,7 +2150,8 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) => wrapGhostButton.wrap(new M.GhostButton(opt(a.label))),
   }),
   constructorsOf(D.Input, {
-    new: (a, _c) => wrapInput.wrap(new M.Input(((r) => ({ ...compact(r) }))(a.opts))),
+    new: (a, _c) =>
+      wrapInput.wrap(new M.Input(((r) => (r == null ? undefined : { ...compact(r) }))(a.opts))),
   }),
   constructorsOf(D.IconButton, {
     new: (a, _c) => wrapIconButton.wrap(new M.IconButton(opt(a.icon), opt(a.label))),
@@ -2130,12 +2162,16 @@ export const bindings: readonly ServiceBinding[] = [
         new M.SplitView(
           a.paneA == null ? undefined : wrapWidget.unwrap(a.paneA),
           a.paneB == null ? undefined : wrapWidget.unwrap(a.paneB),
-          ((r) => ({
-            ...compact(r),
-            dividerColor: r?.dividerColor == null ? undefined : revive(T_Color, r?.dividerColor),
-            dividerHoverColor:
-              r?.dividerHoverColor == null ? undefined : revive(T_Color, r?.dividerHoverColor),
-          }))(a.opts),
+          ((r) =>
+            r == null
+              ? undefined
+              : {
+                  ...compact(r),
+                  dividerColor:
+                    r.dividerColor == null ? undefined : revive(T_Color, r.dividerColor),
+                  dividerHoverColor:
+                    r.dividerHoverColor == null ? undefined : revive(T_Color, r.dividerHoverColor),
+                })(a.opts),
         ),
       ),
   }),

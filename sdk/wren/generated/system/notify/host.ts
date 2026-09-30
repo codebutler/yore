@@ -25,7 +25,7 @@ export const membersProgressNotification = (
     props: {},
     methods: {
       update: (a, _c) => {
-        o.update(((r) => ({ ...compact(r) }))(a.progress));
+        o.update(((r) => (r == null ? undefined : { ...compact(r) }))(a.progress));
       },
       done: (a, _c) => {
         o.done(opt(a.text));
@@ -49,7 +49,7 @@ export const bindings: readonly ServiceBinding[] = [
     show: (a, _c) => {
       const r = M.notify(
         a.text,
-        ((r) => ({ ...compact(r) }))(a.opts),
+        ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
         ((f) =>
           f == null
             ? undefined
@@ -63,7 +63,7 @@ export const bindings: readonly ServiceBinding[] = [
     progress: (a, _c) => {
       const r = M.notifyProgress(
         a.text,
-        ((r) => ({ ...compact(r) }))(a.opts),
+        ((r) => (r == null ? undefined : { ...compact(r) }))(a.opts),
         ((f) =>
           f == null
             ? undefined

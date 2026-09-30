@@ -67,7 +67,7 @@ describe("blank project / parse / serialize", () => {
   });
 
   test("a file of any other version is refused, never upgraded", () => {
-    for (const version of [1, 2, 3, PROJECT_VERSION + 1, "4", undefined])
+    for (const version of [1, 2, 3, PROJECT_VERSION - 1, PROJECT_VERSION + 1, "4", undefined])
       expect(() => parseProject(writeYaml({ version, forms: [] }))).toThrow(WRONG_VERSION);
   });
 
@@ -177,7 +177,7 @@ describe("blank project / parse / serialize", () => {
   test("an app block that says something impossible is refused", () => {
     const bad = (app: string) =>
       [
-        "version: 8",
+        "version: 9",
         "project:",
         "  name: X",
         "  startup: f_1",

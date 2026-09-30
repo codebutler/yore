@@ -232,7 +232,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
 
   function refreshActiveState(): void {
     const { active, block } = surface.formatState(STATE_CMDS);
-    view.setActiveCmds(active);
+    view.setActiveCmds(new Set(active));
     view.setBlockStyle(!block || block === "DIV" ? "P" : block);
   }
 
@@ -335,7 +335,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     // same reason.
     const range = anchor ? { from: anchor.from, to: anchor.to } : (saved ?? { from: end, to: end });
     if (anchor && removeRequested) {
-      surface.setLink(range, { href: null });
+      surface.setLink(range, null);
       scheduleSave("Remove Link");
       return;
     }
@@ -347,7 +347,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     const text = (textInput.getValue() || url).trim();
     surface.focus();
     if (saved) surface.select(saved);
-    surface.setLink(range, { href: url, text });
+    surface.setLink(range, url, text);
     scheduleSave("Link");
     updateStatus();
   }

@@ -9,6 +9,7 @@ export const SynthSongEndedEvent = defineValue("SynthSongEndedEvent", {
   wire: "system/audio.SynthSongEndedEvent",
   description: "What a Synth's SongEnded event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("Synth"))) },
+  typeParams: [{ name: "T", bound: "Synth" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("Synth")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

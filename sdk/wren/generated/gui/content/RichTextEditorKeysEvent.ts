@@ -10,6 +10,7 @@ export const RichTextEditorKeysEvent = defineValue("RichTextEditorKeysEvent", {
   wire: "gui/content.RichTextEditorKeysEvent",
   description: "What a RichTextEditor's Keys event carries.",
   docs: "",
+  typeParams: [{ name: "T", bound: "RichTextEditor" }],
   fields: {
     type: t.string,
     id: t.num,
@@ -22,7 +23,7 @@ export const RichTextEditorKeysEvent = defineValue("RichTextEditorKeysEvent", {
     repeat: t.bool,
     composing: t.bool,
     modifiers: t.value(EventModifiers),
-    source: t.optional(t.handle(classRef("RichTextEditor"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("RichTextEditor")))),
   },
   fieldDocs: {
     type: "The kind of event.",

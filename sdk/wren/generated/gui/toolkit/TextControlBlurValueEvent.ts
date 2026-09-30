@@ -9,7 +9,11 @@ export const TextControlBlurValueEvent = defineValue("TextControlBlurValueEvent"
   wire: "gui/toolkit.TextControlBlurValueEvent",
   description: "What a TextControl's BlurValue event carries.",
   docs: "",
-  fields: { value: t.string, source: t.optional(t.handle(classRef("TextControl"))) },
+  typeParams: [{ name: "T", bound: "TextControl" }],
+  fields: {
+    value: t.string,
+    source: t.typeParam("T", t.optional(t.handle(classRef("TextControl")))),
+  },
   fieldDocs: {
     value: "The field lost the focus: its text.",
     source: "The object the event happened to: the one whose handler or block it is.",

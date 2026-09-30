@@ -9,11 +9,12 @@ export const SessionStatus = defineValue("SessionStatus", {
   wire: "net/yorelink.SessionStatus",
   description: "Where a session is.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Session" }],
   fields: {
     state: t.string,
     hostName: t.string,
     memberCount: t.num,
-    source: t.optional(t.handle(classRef("Session"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Session")))),
   },
   fieldDocs: {
     state: '"connecting", "connected", "disconnected" or "left".',

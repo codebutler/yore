@@ -11,7 +11,11 @@ export const VirtualListContentHeightChangeEvent = defineValue(
     wire: "gui/lists.VirtualListContentHeightChangeEvent",
     description: "What a VirtualList's ContentHeightChange event carries.",
     docs: "",
-    fields: { height: t.num, source: t.optional(t.handle(classRef("VirtualList"))) },
+    typeParams: [{ name: "T", bound: "VirtualList" }],
+    fields: {
+      height: t.num,
+      source: t.typeParam("T", t.optional(t.handle(classRef("VirtualList")))),
+    },
     fieldDocs: {
       height: "Reports the measured/estimated extent after a collection layout change.",
       source: "The object the event happened to: the one whose handler or block it is.",

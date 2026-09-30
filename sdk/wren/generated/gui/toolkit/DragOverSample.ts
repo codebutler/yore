@@ -9,13 +9,14 @@ export const DragOverSample = defineValue("DragOverSample", {
   wire: "gui/toolkit.DragOverSample",
   description: "A drag is over the widget.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Widget" }],
   fields: {
     state: t.enum(["enter", "over", "leave"]),
     x: t.num,
     y: t.num,
     dragSource: t.optional(t.handle(classRef("Widget"))),
     data: t.any,
-    source: t.optional(t.handle(classRef("Widget"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))),
   },
   fieldDocs: {
     state: '"enter" as the drag arrives, "over" as it moves, "leave" as it goes.',

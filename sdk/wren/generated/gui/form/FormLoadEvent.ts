@@ -9,7 +9,8 @@ export const FormLoadEvent = defineValue("FormLoadEvent", {
   wire: "gui/form.FormLoadEvent",
   description: "What a Form's Load event carries.",
   docs: "",
-  fields: { arg: t.any, source: t.optional(t.handle(classRef("Form"))) },
+  typeParams: [{ name: "T", bound: "Form" }],
+  fields: { arg: t.any, source: t.typeParam("T", t.optional(t.handle(classRef("Form")))) },
   fieldDocs: {
     arg: "The form is loading: set it up here. It gets showDialog's argument.",
     source: "The object the event happened to: the one whose handler or block it is.",

@@ -9,7 +9,11 @@ export const CodeEditorChangeEvent = defineValue("CodeEditorChangeEvent", {
   wire: "gui/content.CodeEditorChangeEvent",
   description: "What a CodeEditor's Change event carries.",
   docs: "",
-  fields: { document: t.string, source: t.optional(t.handle(classRef("CodeEditor"))) },
+  typeParams: [{ name: "T", bound: "CodeEditor" }],
+  fields: {
+    document: t.string,
+    source: t.typeParam("T", t.optional(t.handle(classRef("CodeEditor")))),
+  },
   fieldDocs: {
     document: "The text changed (by typing or from code): the text now.",
     source: "The object the event happened to: the one whose handler or block it is.",

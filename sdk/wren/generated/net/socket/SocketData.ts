@@ -9,7 +9,11 @@ export const SocketData = defineValue("SocketData", {
   wire: "net/socket.SocketData",
   description: "Bytes that arrived on a connection.",
   docs: "",
-  fields: { bytes: t.bytes, source: t.optional(t.handle(classRef("Connection"))) },
+  typeParams: [{ name: "T", bound: "Connection" }],
+  fields: {
+    bytes: t.bytes,
+    source: t.typeParam("T", t.optional(t.handle(classRef("Connection")))),
+  },
   fieldDocs: {
     bytes: "The bytes.",
     source: "The object the event happened to: the one whose handler or block it is.",

@@ -9,7 +9,11 @@ export const IconGridSelectionChangeEvent = defineValue("IconGridSelectionChange
   wire: "gui/lists.IconGridSelectionChangeEvent",
   description: "What a IconGrid's SelectionChange event carries.",
   docs: "",
-  fields: { ids: t.list(t.string), source: t.optional(t.handle(classRef("IconGrid"))) },
+  typeParams: [{ name: "T", bound: "IconGrid" }],
+  fields: {
+    ids: t.list(t.string),
+    source: t.typeParam("T", t.optional(t.handle(classRef("IconGrid")))),
+  },
   fieldDocs: {
     ids: "The user changed the selection (click, marquee or keys): the selected ids.",
     source: "The object the event happened to: the one whose handler or block it is.",

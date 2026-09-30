@@ -9,11 +9,12 @@ export const Datagram = defineValue("Datagram", {
   wire: "net/socket.Datagram",
   description: "A datagram that arrived on a UDP listener.",
   docs: "",
+  typeParams: [{ name: "T", bound: "UdpListener" }],
   fields: {
     host: t.string,
     port: t.int,
     bytes: t.bytes,
-    source: t.optional(t.handle(classRef("UdpListener"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("UdpListener")))),
   },
   fieldDocs: {
     host: "The sender's address.",

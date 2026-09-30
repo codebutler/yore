@@ -15,7 +15,12 @@ export const Surface = defineClass("Surface", {
   constructors: {
     new: ctor(
       {
-        options: t.optional(t.record({ shadow: t.optional(t.bool), marker: t.optional(t.string) })),
+        options: t.optional(
+          t.record({
+            shadow: t.optional(t.bool),
+            marker: t.optional(t.literals(t.string, ["context-menu"])),
+          }),
+        ),
       },
       "Makes a surface that is not up yet.",
       { host: true },

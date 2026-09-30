@@ -11,6 +11,7 @@ export const WidgetWheelEvent = defineValue("WidgetWheelEvent", {
   wire: "gui/toolkit.WidgetWheelEvent",
   description: "What a Widget's Wheel event carries.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Widget" }],
   fields: {
     type: t.string,
     id: t.num,
@@ -21,7 +22,7 @@ export const WidgetWheelEvent = defineValue("WidgetWheelEvent", {
     clientY: t.num,
     bounds: t.value(Rect),
     modifiers: t.value(EventModifiers),
-    source: t.optional(t.handle(classRef("Widget"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Widget")))),
   },
   fieldDocs: {
     type: "The kind of event.",

@@ -9,7 +9,11 @@ export const ConsoleHistoryChangeEvent = defineValue("ConsoleHistoryChangeEvent"
   wire: "gui/content.ConsoleHistoryChangeEvent",
   description: "What a Console's HistoryChange event carries.",
   docs: "",
-  fields: { history: t.list(t.string), source: t.optional(t.handle(classRef("Console"))) },
+  typeParams: [{ name: "T", bound: "Console" }],
+  fields: {
+    history: t.list(t.string),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Console")))),
+  },
   fieldDocs: {
     history: "The history changed: a line was entered, or it was replaced.",
     source: "The object the event happened to: the one whose handler or block it is.",

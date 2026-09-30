@@ -9,7 +9,8 @@ export const StatusToggleToggleEvent = defineValue("StatusToggleToggleEvent", {
   wire: "gui/bars.StatusToggleToggleEvent",
   description: "What a StatusToggle's Toggle event carries.",
   docs: "",
-  fields: { on: t.bool, source: t.optional(t.handle(classRef("StatusToggle"))) },
+  typeParams: [{ name: "T", bound: "StatusToggle" }],
+  fields: { on: t.bool, source: t.typeParam("T", t.optional(t.handle(classRef("StatusToggle")))) },
   fieldDocs: {
     on: "Runs when a click flips the toggle, with its new state.",
     source: "The object the event happened to: the one whose handler or block it is.",

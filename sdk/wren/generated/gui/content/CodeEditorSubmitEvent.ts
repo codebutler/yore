@@ -9,7 +9,11 @@ export const CodeEditorSubmitEvent = defineValue("CodeEditorSubmitEvent", {
   wire: "gui/content.CodeEditorSubmitEvent",
   description: "What a CodeEditor's Submit event carries.",
   docs: "",
-  fields: { document: t.string, source: t.optional(t.handle(classRef("CodeEditor"))) },
+  typeParams: [{ name: "T", bound: "CodeEditor" }],
+  fields: {
+    document: t.string,
+    source: t.typeParam("T", t.optional(t.handle(classRef("CodeEditor")))),
+  },
   fieldDocs: {
     document: "With `commandLine()`: Enter submitted this document.",
     source: "The object the event happened to: the one whose handler or block it is.",

@@ -20,10 +20,10 @@ export const FormRow = defineClass("FormRow", {
         control: t.optional(t.oneOf(t.handle(WidgetNode), t.list(t.handle(WidgetNode)))),
         opts: t.optional(
           t.record({
-            labelWidth: t.optional(t.oneOf(t.string, t.num)),
+            labelWidth: t.optional(t.oneOf(t.literals(t.string, ["auto"]), t.num)),
             gap: t.optional(t.num),
             align: t.optional(t.enum(["center", "start"])),
-            justify: t.optional(t.string),
+            justify: t.optional(t.literals(t.string, ["between"])),
             labelAlign: t.optional(t.enum(["left", "right"])),
           }),
         ),

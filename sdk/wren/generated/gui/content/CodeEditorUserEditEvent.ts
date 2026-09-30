@@ -9,6 +9,7 @@ export const CodeEditorUserEditEvent = defineValue("CodeEditorUserEditEvent", {
   wire: "gui/content.CodeEditorUserEditEvent",
   description: "What a CodeEditor's UserEdit event carries.",
   docs: "",
-  fields: { source: t.optional(t.handle(classRef("CodeEditor"))) },
+  typeParams: [{ name: "T", bound: "CodeEditor" }],
+  fields: { source: t.typeParam("T", t.optional(t.handle(classRef("CodeEditor")))) },
   fieldDocs: { source: "The object the event happened to: the one whose handler or block it is." },
 });

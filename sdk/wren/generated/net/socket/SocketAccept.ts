@@ -9,9 +9,10 @@ export const SocketAccept = defineValue("SocketAccept", {
   wire: "net/socket.SocketAccept",
   description: "A client connected to a listener.",
   docs: "",
+  typeParams: [{ name: "T", bound: "Listener" }],
   fields: {
     connection: t.handle(classRef("Connection")),
-    source: t.optional(t.handle(classRef("Listener"))),
+    source: t.typeParam("T", t.optional(t.handle(classRef("Listener")))),
   },
   fieldDocs: {
     connection: "The new connection to it.",

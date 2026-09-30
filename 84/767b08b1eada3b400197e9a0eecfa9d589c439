@@ -1,0 +1,121 @@
+shell/tray/sync.ts
+  s_79a33e3faac997::t_aeffffcb13b7f5 9-10,46,48-49,51-60,62-65
+  s_79a33e3faac997::t_73d4eaaa7def66 47,50
+sdk/wren/runtime/made-app.ts
+  s_79a33e3faac997::t_ce3823e0afd55a 21-22,138
+  s_79a33e3faac997::t_5043f18adee491 38
+sdk/system/apps.ts
+  s_79a33e3faac997::t_7cca8b5b6c3538 613-617
+sdk/wren/generated/gui/toolkit/Style.ts
+  s_79a33e3faac997::t_2aff40c1bf074d 88
+sdk/wren/generated/system/tray/TrayRect.ts
+  s_79a33e3faac997::t_2aff40c1bf074d 1-22
+sdk/wren/runtime/made-app.test.ts
+  s_79a33e3faac997::t_5043f18adee491 44-47
+sdk/wren/generated/host.ts
+  s_79a33e3faac997::t_2aff40c1bf074d 29,54
+apps/beacon/view.ts
+  s_79a33e3faac997::t_73d4eaaa7def66 248
+shell/taskbar/volume.ts
+  s_79a33e3faac997::t_aeffffcb13b7f5 11-16,202,204-206,208-211
+  s_79a33e3faac997::t_73d4eaaa7def66 203,207
+apps/wire/index.ts
+  s_79a33e3faac997::t_aeffffcb13b7f5 44,47-54
+  s_79a33e3faac997::t_73d4eaaa7def66 45-46
+sdk/wren/runtime/runtime.ts
+  s_79a33e3faac997::t_ce3823e0afd55a 344-345,711-724,1785-1790,2360
+apps/wrench/project-properties-view.ts
+  s_79a33e3faac997::t_18c4a2d70728e8 20,62,155-161,232
+sdk/wren/generated/system/tray/Tray.ts
+  s_79a33e3faac997::t_083aca19a12d96 68
+  s_79a33e3faac997::t_2aff40c1bf074d 1-67,69-88
+apps/chirp/index.ts
+  s_79a33e3faac997::t_73d4eaaa7def66 38
+apps/wrench/help.md
+  s_79a33e3faac997::t_18c6e246c6c7c7 1225,1227,1238-1241
+  s_79a33e3faac997::t_f9e209575a430a 1213-1217
+shell/taskbar/tray.test.ts
+  s_79a33e3faac997::t_c5456f6cef97b2 7,50-52
+  s_79a33e3faac997::t_d687eb197ad197 106-107
+sdk/system/tray.test.ts
+  s_79a33e3faac997::t_aeffffcb13b7f5 2-4,43-66
+  s_79a33e3faac997::t_007355c22eaa89 67
+sdk/wren/generated/system/tray/TrayClickSample.ts
+  s_79a33e3faac997::t_2aff40c1bf074d 1-51
+apps/mail/tray.ts
+  s_79a33e3faac997::t_aeffffcb13b7f5 9,37
+  s_79a33e3faac997::t_73d4eaaa7def66 38
+sdk/wren/generated/system/tray/TrayModifiers.ts
+  s_79a33e3faac997::t_2aff40c1bf074d 1-19
+apps/buzz/index.ts
+  s_79a33e3faac997::t_73d4eaaa7def66 188-189
+  s_79a33e3faac997::t_aeffffcb13b7f5 32-33,190-196
+sdk/system/apps-lifecycle.test.ts
+  s_79a33e3faac997::t_ff821ca0b7a5bc 15,168-175
+  s_79a33e3faac997::t_f523bd748efe74 176
+shell/tray/yorenet.ts
+  s_79a33e3faac997::t_73d4eaaa7def66 202-203
+  s_79a33e3faac997::t_aeffffcb13b7f5 18-19
+sdk/wren/generated/system/tray/TrayContextSample.ts
+  s_79a33e3faac997::t_2aff40c1bf074d 1-34
+apps/amp/index.ts
+  s_79a33e3faac997::t_73d4eaaa7def66 522
+  s_79a33e3faac997::t_aeffffcb13b7f5 46-47,523-525
+sdk/wren/generated/system/tray/index.ts
+  s_79a33e3faac997::t_2aff40c1bf074d 1-23
+apps/butler/index.ts
+  s_79a33e3faac997::t_73d4eaaa7def66 304-305
+  s_79a33e3faac997::t_aeffffcb13b7f5 303,306
+apps/stickies/index.ts
+  s_79a33e3faac997::t_73d4eaaa7def66 203-204
+apps/calendar/tray.ts
+  s_79a33e3faac997::t_aeffffcb13b7f5 16,69
+  s_79a33e3faac997::t_73d4eaaa7def66 70
+sdk/system/tray.ts
+  s_79a33e3faac997::t_eafb5e26896c5e 48-53
+  s_79a33e3faac997::t_06ffc5575e3f7c 1-33,35-46,55,57,59,61,63,65-72,75-80,83-89,91-113,115-118,120-136,139-141,144-146,149-151,154-157,160-174,177-205,208-235
+  s_79a33e3faac997::t_083aca19a12d96 152-153,158-159
+sdk/wren/generated/index.ts
+  s_79a33e3faac997::t_2aff40c1bf074d 31,60
+docs/wren/SIGNATURES.md
+  s_79a33e3faac997::t_2aff40c1bf074d 972,2454-2521
+apps/egg/index.ts
+  s_79a33e3faac997::t_73d4eaaa7def66 48-49
+  s_79a33e3faac997::t_aeffffcb13b7f5 50-56
+apps/linux/index.ts
+  s_79a33e3faac997::t_73d4eaaa7def66 196-197
+sdk/wren/generated/system/tray/host.ts
+  s_79a33e3faac997::t_2aff40c1bf074d 1-67
+apps/tasks/tray.ts
+  s_79a33e3faac997::t_73d4eaaa7def66 72
+  s_79a33e3faac997::t_aeffffcb13b7f5 16,71
+apps/wine/wine-worker-shell.ts
+  s_79a33e3faac997::t_c99f55e118874e 236,243-256
+  s_79a33e3faac997::t_aeffffcb13b7f5 237,239-242
+shell/taskbar/tray.ts
+  s_79a33e3faac997::t_aeffffcb13b7f5 13-18,53,148-153,156-160,185-187
+  s_79a33e3faac997::t_c489255446291d 3-4
+  s_79a33e3faac997::t_21ca15ed8ca04f 12,188-189
+sdk/system/tray/internal/model.ts
+  s_79a33e3faac997::t_2db0e121d1de37 36-37,39,41,43,45,47,49,52-53,57,59,61,63,65,67,69,71,73,75,78-91,93,95,97,99,101,103,105-107
+  s_79a33e3faac997::t_96733ca75108cb 1-35,38,40,42,44,46,48,50-51,54-56,58,60,62,64,66,68,70,72,74,76-77,92,94,96,98,100,102,104,108-207
+sdk/wren/tray-vm.test.ts
+  s_79a33e3faac997::t_0b336cbaffded0 1-30,46-51
+  s_79a33e3faac997::t_7a76d174869e67 31-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "84767b08b1eada3b400197e9a0eecfa9d589c439",
+  "prompts": {},
+  "sessions": {
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

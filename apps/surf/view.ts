@@ -762,7 +762,10 @@ function surfView(
     defaultPx: 168,
     min: 120,
     max: 360,
-  }).bindShowA(sidebarShown, { persist: true, legacyKey: SIDEBAR_SHOWN_KEY });
+    persistShown: true,
+  });
+  sidebarShown.set(content.storedShown("a", SIDEBAR_SHOWN_KEY) ?? sidebarShown.get());
+  content.bindShowA(sidebarShown);
 
   const root = cx.window;
   root.fill().minW(320).minH(220).child(content).child(status);

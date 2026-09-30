@@ -4,18 +4,33 @@ import { Surface, type SurfaceOptions } from "./surface.ts";
 import type { PressSample } from "./widget.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 
+/** How an overlay behaves. */
 export interface OverlayOptions extends SurfaceOptions {
-  /** Close when Escape reaches this overlay's keyboard-broker slot. */
+  /** Report `onDismiss` when Escape is pressed while it is up. */
   readonly dismissOnEscape?: boolean;
-  /** Called when a configured dismissal trigger fires. */
-  readonly onDismiss?: () => void;
 }
 
+/**
+ * A full-screen layer over the whole desktop (Quick Look, a picture
+ * viewer): a dimming backdrop and whatever panel it holds. A press on the
+ * backdrop itself, or Escape when `dismissOnEscape` is set, reports
+ * `onDismiss`; the program decides whether to close it.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Overlay, Label
+ * var shade = Overlay.new({"dismissOnEscape": true}).backdrop(0.2, 0.5).child(Label.new("Hello"))
+ * shade.onDismiss {|e| shade.close() }
+ * // shade.open() dims the desktop and shows the label.
+ * ```
+ */
 export class Overlay extends Surface {
   readonly #options: OverlayOptions;
+  readonly #dismiss: (() => void)[] = [];
   #unregisterEscape: (() => void) | null = null;
   #escapeCancelled = false;
 
+  /** Makes a hidden overlay; `open()` shows it. */
   constructor(options: OverlayOptions = {}) {
     super(options);
     this.#options = options;
@@ -23,8 +38,7 @@ export class Overlay extends Surface {
     this.onClick((event) => this.#backdropPress(event));
   }
 
-  /** Paint a theme-aware dimming backdrop without exposing CSS or a native
-   * element to the caller. */
+  /** Dims the desktop behind it: the backdrop's opacity in light and in dark mode, each 0 to 1. */
   backdrop(light: number, dark: number): this {
     if (![light, dark].every((value) => Number.isFinite(value) && value >= 0 && value <= 1)) {
       throw new Error("overlay backdrop opacity must be between 0 and 1");
@@ -37,21 +51,27 @@ export class Overlay extends Surface {
     });
   }
 
-  /** Install a value-only callback for presses on the backdrop itself.
-   * Presses in child panel content continue to bubble normally, but are not
-   * reported as backdrop presses. */
+  /** Runs when the backdrop itself is pressed (a press inside the panel is not one). */
   onBackdropPress(handler: (event: PressSample) => void): this {
     return this.onClick((event) => {
       if (event.id === this.id) handler(event);
     });
   }
 
+  /** Runs when the overlay is dismissed: its backdrop pressed, or Escape with `dismissOnEscape`. */
+  onDismiss(handler: () => void): this {
+    this.#dismiss.push(handler);
+    return this;
+  }
+
+  /** Shows the overlay on the desktop. */
   override open(environment: UiEnvironment): this {
     super.open(environment);
     if (this.#options.dismissOnEscape) this.#wireEscape();
     return this;
   }
 
+  /** Takes the overlay off the desktop. */
   override close(): void {
     this.#escapeCancelled = true;
     this.#unregisterEscape?.();
@@ -60,7 +80,11 @@ export class Overlay extends Surface {
   }
 
   #backdropPress(event: PressSample): void {
-    if (event.id === this.id) this.#options.onDismiss?.();
+    if (event.id === this.id) this.#dismissed();
+  }
+
+  #dismissed(): void {
+    for (const handler of this.#dismiss.slice()) handler();
   }
 
   #wireEscape(): void {
@@ -70,7 +94,7 @@ export class Overlay extends Surface {
         "overlay",
         (event) => {
           if (event.kind !== "down" || event.key !== "Escape") return;
-          this.#options.onDismiss?.();
+          this.#dismissed();
           return true;
         },
       );

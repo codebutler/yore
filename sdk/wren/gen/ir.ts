@@ -37,7 +37,7 @@ export type TypeIR = {
 
 /** What the embedder supplies for a parameter or field the script never
  *  passes (sdk/wren/bindings/define.ts `Caller`). */
-export type ContextIR = "window" | "signal" | "program" | "drawing";
+export type ContextIR = "window" | "signal" | "program" | "environment" | "drawing";
 
 export interface FieldIR {
   /** The Wren (and wire) name. */

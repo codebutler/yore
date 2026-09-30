@@ -1,0 +1,33 @@
+sdk/wren/generated/gui/tools/ToolPaletteLockEvent.ts
+  s_ca9a7794700a95::t_c51c3765c5972f 12-16
+sdk/wren/generated/gui/tools/ToolPaletteToggleEvent.ts
+  s_ca9a7794700a95::t_c51c3765c5972f 12-13
+sdk/wren/generated/gui/tools/PropertyEdit.ts
+  s_ca9a7794700a95::t_c51c3765c5972f 13,18
+sdk/wren/generated/gui/tools/PropertyPathRequest.ts
+  s_ca9a7794700a95::t_c51c3765c5972f 12,16
+sdk/wren/generated/gui/tools/ToolPaletteActionEvent.ts
+  s_ca9a7794700a95::t_c51c3765c5972f 12-13
+sdk/wren/generated/gui/tools/ToolPalettePickEvent.ts
+  s_ca9a7794700a95::t_c51c3765c5972f 12-16
+sdk/wren/generated/gui/tools/PropertyGridSelectEvent.ts
+  s_ca9a7794700a95::t_c51c3765c5972f 12-16
+sdk/wren/generated/gui/tools/ToolPaletteGroupPick.ts
+  s_ca9a7794700a95::t_c51c3765c5972f 12,16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e54a42427affe0efb7765702551186bdc355c389",
+  "prompts": {},
+  "sessions": {
+    "s_ca9a7794700a95": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "96a5162d-c689-4f28-9db7-d87d2cc9400b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

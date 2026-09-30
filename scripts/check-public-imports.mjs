@@ -52,6 +52,7 @@ const PUBLIC_WREN = new Set(
     "runtime/controls/project-controls",
     "runtime/controls/user-control",
     "runtime/controls/code-properties",
+    "runtime/surface-model",
     "runtime/controls/types",
     "runtime/controls/appearance",
   ].map((m) => `sdk/wren/${m}.ts`),

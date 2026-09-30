@@ -115,6 +115,45 @@ export interface AppSpec {
   /** Topics it sends with `Bus.emit`: declared, so they are its own and
    *  other programs find them in the Dictionary. */
   readonly events: readonly AppEvent[];
+  /** A document app (G7): the form that shows one file per window, and the
+   *  files it makes. null: not a document app. */
+  readonly document: DocumentSpec | null;
+}
+
+/** How a document's file holds its content. */
+export type DocumentContent = "text" | "json";
+
+/** The app's `document` block (Project Properties ▸ App ▸ Document). */
+export interface DocumentSpec {
+  /** The form whose copies are the document windows (its id, as the
+   *  startup object is: a rename leaves it pointing at the same form). */
+  readonly form: string;
+  /** Names the folders (`/Home/Library/<label>/Drafts`,
+   *  `/Home/Documents/<label>`) and the recent-files list. */
+  readonly label: string;
+  /** The VFS record type of its files (the app opens it). */
+  readonly type: string;
+  /** The files' icon (a glyph name, no `px-`); "" for the app's. */
+  readonly icon: string;
+  readonly content: DocumentContent;
+  /** The document menu's YoreLink… row (G7.3). */
+  readonly share: boolean;
+  /** The document menu's Export ▸ rows (G7.2): format ids, `md`, `html`… */
+  readonly exports: readonly string[];
+}
+
+const FORM_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** Why a document block cannot be stored, or null. */
+export function documentSpecProblem(doc: DocumentSpec): string | null {
+  if (!FORM_NAME_RE.test(doc.form)) return "A document app needs its document form.";
+  if (!doc.label.trim() || /[/\\]/.test(doc.label))
+    return "A document app needs a name for its folders, with no slashes.";
+  if (!TYPE_RE.test(doc.type)) return `"${doc.type}" is not a file type.`;
+  if (doc.content !== "text" && doc.content !== "json")
+    return `"${doc.content}" is not a kind of content: use text or json.`;
+  for (const e of doc.exports) if (!TYPE_RE.test(e)) return `"${e}" is not an export format.`;
+  return null;
 }
 
 /** The value types a verb's arguments, answer and an event's payload use
@@ -184,6 +223,7 @@ export const DEFAULT_APP_SPEC: AppSpec = {
   closeToTray: false,
   verbs: [],
   events: [],
+  document: null,
 };
 
 /** A URL scheme a made app may claim: RFC 3986's shape, lowercase. */
@@ -204,6 +244,10 @@ export function appSpecProblem(spec: AppSpec): string | null {
     if (!c.defaultName.trim()) return `"${c.label}" needs a file name.`;
   }
   for (const p of spec.packages) if (!TYPE_RE.test(p)) return `"${p}" is not a package id.`;
+  if (spec.document) {
+    const problem = documentSpecProblem(spec.document);
+    if (problem) return problem;
+  }
   for (const [what, list] of [
     ["verb", spec.verbs],
     ["event", spec.events],
@@ -270,6 +314,18 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
       description: e.description,
       payload: params(e.payload),
     }));
+  if (spec.document) {
+    const d = spec.document;
+    out.document = {
+      form: d.form,
+      label: d.label,
+      type: d.type,
+      ...(d.icon ? { icon: d.icon } : {}),
+      ...(d.content !== "text" ? { content: d.content } : {}),
+      ...(d.share ? { share: true } : {}),
+      ...(d.exports.length ? { exports: [...d.exports] } : {}),
+    };
+  }
   return Object.keys(out).length ? out : null;
 }
 
@@ -336,6 +392,27 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
       payload: paramList(r.payload, `${where}.payload`),
     }),
   );
+  let document: DocumentSpec | null = null;
+  if (raw.document !== undefined && raw.document !== null) {
+    const d = raw.document;
+    const where = `${at}.document`;
+    if (!isRecord(d)) throw new FormParseError(`${where} must be a mapping.`);
+    const exports = d.exports ?? [];
+    if (!Array.isArray(exports) || exports.some((x) => typeof x !== "string"))
+      throw new FormParseError(`${where}.exports must be a list of strings.`);
+    const content = d.content ?? "text";
+    if (content !== "text" && content !== "json")
+      throw new FormParseError(`${where}.content must be text or json.`);
+    document = {
+      form: str(d.form, `${where}.form`),
+      label: str(d.label, `${where}.label`),
+      type: str(d.type, `${where}.type`),
+      icon: d.icon === undefined ? "" : str(d.icon, `${where}.icon`),
+      content,
+      share: d.share === true,
+      exports: [...new Set(exports as string[])],
+    };
+  }
   const launch = raw.launch ?? "raise";
   if (launch !== "raise" && launch !== "new-window")
     throw new FormParseError(`${at}.launch must be raise or new-window.`);
@@ -349,6 +426,7 @@ export function parseAppSpec(raw: unknown, at = "project.app"): AppSpec {
     closeToTray: raw.closeToTray === true,
     verbs,
     events,
+    document,
   };
   const problem = appSpecProblem(spec);
   if (problem) throw new FormParseError(`${at}: ${problem}`);

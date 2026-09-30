@@ -16,13 +16,15 @@
  * ```wren
  * import "gui/form" for Form
  * class Jot is Form {
- *   Form_Load() {
- *     body.value = document.value
+ *   // The file's content as the window opens, and content from elsewhere.
+ *   showFile() {
+ *     System.print(document.value)
  *     document.onChange {|e|
- *       if (!e.local) body.value = e.value
+ *       if (!e.local) System.print(e.value)
  *     }
  *   }
- *   body_Change() { document.set(body.value, "Typing") }
+ *   // An edit: one Undo step, then saved.
+ *   typed(text) { document.set(text, "Typing") }
  * }
  * System.print(Jot is Class) //> true
  * ```

@@ -4,47 +4,21 @@ import { attachDocument, documentOf } from "../../gui/internal/document.ts";
 import {
   decodeDocument,
   documentCfgFor,
-  documentSpecRecord,
   encodeDocument,
   openDocumentFile,
-  parseDocumentSpec,
   type DocumentFileDeps,
 } from "./document-runtime.ts";
+import type { DocumentSpec } from "./project-model.ts";
 
-const SPEC = parseDocumentSpec({ form: "Jot", label: "Jotter", type: "jot", icon: "note" }).spec!;
-
-describe("the document block", () => {
-  test("parses with defaults and writes back only what is not one", () => {
-    expect(SPEC).toEqual({
-      form: "Jot",
-      label: "Jotter",
-      type: "jot",
-      icon: "note",
-      content: "text",
-      share: false,
-      exports: [],
-    });
-    expect(documentSpecRecord(SPEC)).toEqual({
-      form: "Jot",
-      label: "Jotter",
-      type: "jot",
-      icon: "note",
-    });
-    expect(parseDocumentSpec(null)).toEqual({ spec: null, problems: [] });
-  });
-  test("says what is wrong", () => {
-    expect(
-      parseDocumentSpec({ form: "1x", label: "a/b", type: "Jot", content: "xml", exports: "md" })
-        .problems,
-    ).toEqual([
-      "document.form: the name of a form of the project",
-      "document.label: a name, with no slashes",
-      "document.type: lowercase letters, digits and dashes",
-      'document.content: "text" or "json"',
-      "document.exports: a list of formats (md, html…)",
-    ]);
-  });
-});
+const SPEC: DocumentSpec = {
+  form: "f_jot",
+  label: "Jotter",
+  type: "jot",
+  icon: "note",
+  content: "text",
+  share: false,
+  exports: [],
+};
 
 test("content: text as it is; JSON parsed, an empty file an empty map, a broken one an error", () => {
   expect(decodeDocument("text", "hi")).toBe("hi");
@@ -71,7 +45,7 @@ test("the cfg: the app's folders, type and icon; opening and the form's menus go
 });
 
 function fakeFiles(body: string) {
-  const writes: { body: string; window: Window }[] = [];
+  const writes: { body: string; window?: Window }[] = [];
   const timers: (() => void)[] = [];
   let edited = false;
   let follower: { onPath(p: string): void; onGone(): void } | null = null;
@@ -98,7 +72,7 @@ test("a document: the file's value; set records a step, marks it edited and save
   const win = new Window();
   const steps: string[] = [];
   let gone = false;
-  const open = await openDocumentFile(files.deps, SPEC, "droplet:Jotter", "7", win, {
+  const open = await openDocumentFile(files.deps, SPEC, "droplet:Jotter", "7", () => win, {
     onGone: () => (gone = true),
     step: (label) => steps.push(label),
   });
@@ -141,4 +115,40 @@ test("a document: the file's value; set records a step, marks it edited and save
   await open.close();
   expect(files.writes.at(-1)!.body).toBe("third");
   expect(files.follower()).toBeNull();
+});
+
+describe("the app's document block (project-model)", () => {
+  test("round-trips, only what is not a default written", async () => {
+    const { appSpecRecord, parseAppSpec } = await import("./project-model.ts");
+    const spec = parseAppSpec({
+      document: {
+        form: "f_jot",
+        label: "Jotter",
+        type: "jot",
+        icon: "note",
+        exports: ["md", "md"],
+      },
+    });
+    expect(spec.document).toEqual({ ...SPEC, exports: ["md"] });
+    expect(appSpecRecord(spec)).toEqual({
+      document: { form: "f_jot", label: "Jotter", type: "jot", icon: "note", exports: ["md"] },
+    });
+    expect(parseAppSpec(null).document).toBeNull();
+  });
+  test("refuses what cannot be one", async () => {
+    const { parseAppSpec } = await import("./project-model.ts");
+    const bad = (document: unknown) => {
+      try {
+        parseAppSpec({ document });
+      } catch (e) {
+        return (e as Error).message;
+      }
+      return "";
+    };
+    expect(bad({ form: "f_jot", label: "a/b", type: "jot" })).toContain("with no slashes");
+    expect(bad({ form: "f_jot", label: "J", type: "Not a type" })).toContain("is not a file type");
+    expect(bad({ form: "f_jot", label: "J", type: "jot", content: "xml" })).toContain(
+      "content must be text or json",
+    );
+  });
 });

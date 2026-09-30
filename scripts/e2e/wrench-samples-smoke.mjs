@@ -208,8 +208,16 @@ class Form1 is Form {
   // Every event runs the method its Events row wires (a method's name means
   // nothing).
   doc = fm.setFormHandler(fm.setFormHandler(doc, "Load", "formLoad"), "KeyDown", "formKeyDown");
-  doc = fm.setHandler(fm.setHandler(doc, ["t1"], "Input", "typed"), ["t1"], "KeyDown", "keyDown");
-  doc = fm.setHandler(doc, ["b1"], "Click", "clicked");
+  // A handler is wired through the control types the project can use.
+  const { BUILTIN_CONTROLS: types } = await import("/sdk/wren/runtime/controls/registry.ts");
+  doc = fm.setHandler(
+    types,
+    fm.setHandler(types, doc, ["t1"], "Input", "typed"),
+    ["t1"],
+    "KeyDown",
+    "keyDown",
+  );
+  doc = fm.setHandler(types, doc, ["b1"], "Click", "clicked");
   const text = pm.serializeProject(pm.replaceForm(pm.blankProject(), "f_1", doc));
   await vfs.write("/Home/Documents/Wrench/smoke-keys.wrench", {
     type: "wrench",

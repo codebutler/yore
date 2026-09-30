@@ -136,24 +136,32 @@ lookup, and never hand-builds a completion list.
 - **Debug:** `localStorage["yore.wren.langDebug"]="1"` traces every resolve,
   hover, definition and scope as `[wren-lang]`; Wrench's tab wiring traces
   under `yore.wrench.navDebug` (`[wrench-nav]`).
-- **Types (slice 3):** a `TypeRef` may carry an `element` (`List<Control>`,
-  `Map<Contact>`, `Range<Num>`): a descriptor's `t.list(of)` return, a list
-  or map literal's first item, and an empty list's first `name.add(x)`
-  (`__all = []` … `__all.add(Contact.new(…))`, found in the class or the
-  local's scope). A subscript is a `[]` chain step (`chainParts`,
-  `completionChain`; hover expressions and completion chains keep
-  `list[0]`), and a completion type names its `element` key. A `for`
-  variable is its sequence's element (`LocalName.iterates`); a block
-  parameter is what the callee passes it (`LocalName.block` → the member's
-  `LangParam.blockParams`, from a descriptor's `t.fn({…})` or an event's
-  args; core Sequence methods use `ELEMENT_BLOCKS`); a user METHOD is typed
-  only when it plainly constructs its result (`constructedReturn`: `return
-  Foo.new(…)`, a lone `Foo.new(…)` body, or a local made that way). `Timers.every`'s
-  block gets no argument (`t.fn({})`), so `{|t| … }` is untyped by design.
-- **Known gaps:** a method's other results, a record's fields by string
-  (`Files.list(p)[0]["name"]`), a parameter the runtime does not describe,
-  and generics beyond one element level are untyped; chains through them
-  stop. Completion offers the members of a typed chain, never of an
+- **Types** are the type model's `Type` (`sdk/wren/typing/`, T5c): a class
+  with type arguments, a union, a literal, a record, a block, a type
+  parameter, `Any`. What the resolver asks of one is `sdk/wren/typing/ops.ts`:
+  `receiverClasses` (Null dropped; a refinement is its class — `Int` is
+  Num — unless a class of that name exists; a union's alternatives),
+  `subscriptElement`/`iterated` (through the ancestors: a
+  `SortedList(of Edit)` gives Edit; iterating a Map gives MapEntries),
+  `asSeenFrom` (a member's declared type with the owner's type parameters
+  replaced by the receiver's arguments: a `PressSample(of Button)`'s
+  `source` is a Button) and `label` (`List<Contact>`, `Map<Contact>` by its
+  value; T7 switches it to the notation). The service's `TypeEnv` reads
+  `LangClass.typeParams`/`superclassType` (user classes from the outline,
+  generated classes via `classDeclOf`). A union's members are those every
+  alternative has; its completion type is keyed by its label.
+- **Only what is certain is typed** (§ 3.8, T5b): an annotation; a literal;
+  a list or map literal whose every item is certain and of one class; a
+  `var` never assigned again; a constructor call; a member's declared type
+  (a binding's, an annotation, or an override's, § 3.9); a loop variable
+  from its sequence; a block parameter from what the callee passes. A
+  field is its declaration line only; a method's or getter's body is never
+  read. `Timers.every`'s block gets no argument (`t.fn({})`), so `{|t| … }`
+  is untyped by design.
+- **Known gaps:** a record's fields by string (`Files.list(p)[0]["name"]`,
+  T9), a parameter the runtime does not describe, and core members' results
+  beyond `CORE_RETURNS`/`ELEMENT_BLOCKS` (T6's `core.wren`); chains through
+  them stop. Completion offers the members of a typed chain, never of an
   untyped one.
 
 ## Signature help and document highlight (slice 2)
@@ -218,11 +226,10 @@ index alone brought up to date) and the resolver.
   checked). Compile errors stay the checker's;
   `compileErrorSpan` (`sdk/wren/diagnostics.ts`) turns `Error at 'tok'` into
   a column.
-- **A false positive is worse than a miss.** Types come from a STRICT query
-  (`strict` in service.ts): a variable or field assigned more than once, a
-  list or map literal's first item, what is `add`ed to a list and any
-  expression the chain walk does not wholly read give no type, so nothing is
-  reported through them. A receiver whose class has an ancestor the service
+- **A false positive is worse than a miss.** Every query is certain (above):
+  a variable assigned more than once and any expression the chain walk
+  does not wholly read give no type, so nothing is reported through them,
+  and a receiver that is not ONE class (a union) is never checked. A receiver whose class has an ancestor the service
   does not know is never checked (`membersOf` → null), nor is a name any
   DESCENDANT declares on the instance side (`definedBelow`: a `Control` may
   be a Button; `this` in a base class may be a subclass). Arity skips
@@ -500,12 +507,8 @@ variable. An annotation answers before anything is inferred, and before
 the strict query's reassignment check, so an annotated `var` assigned
 again keeps its type in diagnostics and hints. An unannotated override
 takes the overridden member's (same name, side and arity) parameter and
-result types (§ 3.9). The resolver still speaks `TypeRef`, so
-`sdk/wren/language/annotated.ts` (`annotationRef`) is the one edge that
-narrows the type model's `Type` to it: one class (`X or Null` is X, a
-string-literal union is String, `Int` is Num, a record is Map, `Fn(…)` is
-Fn), else nothing — `A or B`, `Any`, `Text` and a type parameter in scope
-name no class. T5c swaps the resolver to `Type` and deletes that file.
+result types (§ 3.9). An annotation's type is exactly its parse, with the
+class's and the member's type parameters in scope (`types` above).
 Declared types are in the symbol index's world signature, so editing one
 re-indexes the units that depend on it.
 

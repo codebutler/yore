@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import init from "../vendor/canvaskit/canvaskit.cjs";
@@ -164,7 +165,7 @@ test("desktop menu launches the full catalog and taskbar switches, hides and res
   });
   const runtimeScheduler = new RuntimeScheduler(scheduler);
   const vfs = createNativeVfs({
-    rootDirectory: await mkdtemp("/private/tmp/yore-shell-test-"),
+    rootDirectory: await mkdtemp(join(tmpdir(), "yore-shell-test-")),
     catalog: APPS,
   });
   await vfs.init();
@@ -252,7 +253,7 @@ test("desktop menu launches the full catalog and taskbar switches, hides and res
     windows: windowSystem,
     vfs: applicationVfs(vfs),
   });
-  const output = "/private/tmp/yore-desktop-shell-cpu";
+  const output = join(tmpdir(), "yore-desktop-shell-cpu");
   await mkdir(output, { recursive: true });
   const capture = async (name: string) => {
     host.drawNow();

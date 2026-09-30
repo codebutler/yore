@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Box, Surface, signal } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetEvent } from "../../sdk/platform/renderer/types.ts";
@@ -27,7 +29,7 @@ async function settle(predicate: () => boolean | Promise<boolean>) {
 }
 async function fixture(overrides: Partial<QuickLaunchDependencies> = {}) {
   const host = recordingEnvironment(1024, false);
-  const path = await mkdtemp("/private/tmp/yore-quick-launch-");
+  const path = await mkdtemp(join(tmpdir(), "yore-quick-launch-"));
   const vfs = createNativeVfs({
     rootDirectory: path,
     catalog: {

@@ -1,0 +1,43 @@
+sdk/wren/runtime/test-run.ts
+  s_79a33e3faac997::t_decd82566ca8e7 360
+  s_79a33e3faac997::t_81a309c7d6ec7a 627-632
+  s_79a33e3faac997::t_3baeb8b0315963 34-38,192-194,492-497,720-721,1206-1209
+  s_79a33e3faac997::t_b90929fb1d072a 206-208,1229,1232
+  s_79a33e3faac997::t_8f80a7ed5d21b5 606,614,617-626,633-643
+  s_79a33e3faac997::t_e3414e24282138 361-364
+apps/wrench/sample-catalog.ts
+  s_79a33e3faac997::t_93c4b4fcd9329a 140-142,144-145
+  s_79a33e3faac997::t_9ff8780e7b256f 143
+scripts/e2e/wrench-samples-smoke.mjs
+  s_79a33e3faac997::t_19b96353351068 826-839,841-842,844-863,870-872,874-876,878-882
+  s_79a33e3faac997::t_722f875a0b9ee4 864-869,877
+  s_79a33e3faac997::t_07a2edf4119604 843,873
+  s_79a33e3faac997::t_9ff8780e7b256f 840
+apps/wrench/samples/sticky-notes.wrench
+  s_79a33e3faac997::t_081fa27c121fc4 1-97,99-164,166-192
+  s_79a33e3faac997::t_ad338701878bda 98,165
+apps/wrench/samples.test.ts
+  s_79a33e3faac997::t_93c4b4fcd9329a 54,742-767,769-791
+  s_79a33e3faac997::t_b90929fb1d072a 768
+  s_79a33e3faac997::t_a4441bca94d0d3 792-793
+blog/2026-09-30-an-app-is-a-contract.md
+  s_79a33e3faac997::t_8a25a751ca2ee4 1-223
+docs/superpowers/plans/2026-09-29-wrench-g3.md
+  s_79a33e3faac997::t_f56a9c02510ab1 3-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c79386f7b0d6a8ae0772b3173a538d01fb956b90",
+  "prompts": {},
+  "sessions": {
+    "s_79a33e3faac997": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d92a49-3dcc-4292-8714-bc6dcd229a6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

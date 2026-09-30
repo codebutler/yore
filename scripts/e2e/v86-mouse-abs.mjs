@@ -69,7 +69,7 @@ page.on("console", (m) => {
   if (/error/i.test(m.type()) && !/favicon|Autoplay/.test(t))
     console.log(`[page:${m.type()}] ${t}`);
 });
-await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
+await page.goto(`${BASE}/?user=E2E&saver=0&welcome=0`, { waitUntil: "domcontentloaded" });
 await page.evaluate(async () => {
   localStorage["yore.machines.mouseDebug"] = "1";
   await navigator.serviceWorker.register(new URL("/sw.js", location.href), {
@@ -80,10 +80,11 @@ await page.evaluate(async () => {
 });
 await page.reload({ waitUntil: "domcontentloaded" });
 await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 20_000 });
+// Await real desktop startup: SW control alone does not bind host services.
+await page.evaluate(() => import("/shell/main.ts"));
 await page.evaluate(() => {
   localStorage["yore.machines.mouseDebug"] = "1";
 });
-await page.waitForTimeout(1500);
 
 // Boot-seeded windows re-seed on a timer and sit above the manager — hard-remove
 // them from the DOM before each interaction so they can't intercept clicks.

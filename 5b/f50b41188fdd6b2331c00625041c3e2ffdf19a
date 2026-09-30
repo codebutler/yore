@@ -1,0 +1,167 @@
+sdk/platform/renderer/icon-vectors.ts
+  s_d855e559231b49::t_62cd40f651f549 3983-3990
+  s_d855e559231b49::t_4d8717b8db34c3 3974-3982
+sdk/wren/generated/designer/ToolPalette.ts
+  s_d855e559231b49::t_62cd40f651f549 1-212
+sdk/wren/language/diagnostics.ts
+  s_d855e559231b49::t_62cd40f651f549 375,478,509,717
+sdk/wren/runtime/form-model.test.ts
+  s_d855e559231b49::t_62cd40f651f549 452,481,588,617,695-696
+sdk/wren/generated/gui/toolkit/Widget.ts
+  s_d855e559231b49::t_62cd40f651f549 294-305,311-322
+sdk/wren/typing/typing.test.ts
+  s_d855e559231b49::t_62cd40f651f549 225-226,308
+apps/wrench/view.ts
+  s_d855e559231b49::t_62cd40f651f549 785-797,799,814-818,824
+sdk/wren/generated/gui/tools/ArtboardResize.ts
+  s_d855e559231b49::t_62cd40f651f549 1-26
+sdk/wren/generated/gui/tools/ToolPalette.ts
+  s_d855e559231b49::t_62cd40f651f549 1-175
+docs/wren/SIGNATURES.md
+  s_d855e559231b49::t_62cd40f651f549 1114,1119,1840-1841,3136-3345
+  s_d855e559231b49::t_bfe067822782f1 3346
+sdk/platform/renderer/icon-assets.ts
+  s_d855e559231b49::t_62cd40f651f549 140
+sdk/wren/generated/designer/PropertyGrid.ts
+  s_d855e559231b49::t_62cd40f651f549 1-211
+apps/wrench/store.test.ts
+  s_d855e559231b49::t_62cd40f651f549 299
+apps/wrench/store.ts
+  s_d855e559231b49::t_62cd40f651f549 296
+sdk/wren/generated/gui/tools/WindowFrameInsets.ts
+  s_d855e559231b49::t_62cd40f651f549 1-28
+sdk/wren/generated/gui/toolkit/index.ts
+  s_d855e559231b49::t_62cd40f651f549 216
+sdk/wren/generated/host.ts
+  s_d855e559231b49::t_62cd40f651f549 17,62
+apps/wrench/props.test.ts
+  s_d855e559231b49::t_62cd40f651f549 94,218,370
+sdk/gui/internal/widgets/tool-palette.test.ts
+  s_d855e559231b49::t_62cd40f651f549 4,42,49-51,53-56,59-65,69-71,97,112-115,118-119,193-195,199-201,207-211,217-227,229-230,236-238,241-242,245-247,265-266,274-278,280,287-298,300-301,304-305,309,311,340-346,351-352,369-371,463-506
+docs/superpowers/plans/2026-09-29-wren-type-hints.md
+  s_d855e559231b49::t_62cd40f651f549 284,289,295-296,327,338
+sdk/wren/generated/gui/lists/Select.ts
+  s_d855e559231b49::t_62cd40f651f549 17-28,55-64
+sdk/wren/generated/designer/Artboard.ts
+  s_d855e559231b49::t_62cd40f651f549 8
+apps/burst/view.ts
+  s_d855e559231b49::t_62cd40f651f549 30,37,45,130-135,137-144,147
+sdk/gui/internal/widgets/property-grid.test.ts
+  s_d855e559231b49::t_62cd40f651f549 224,227,376,412,456-458,491,499-502,539,541,543,545,547,550,553,569,644,648-650
+sdk/wren/generated/gui/tools/ToolPaletteGroupPick.ts
+  s_d855e559231b49::t_62cd40f651f549 1-23
+apps/wrench/props.ts
+  s_d855e559231b49::t_62cd40f651f549 467,471,482
+sdk/wren/generated/gui/tools/index.ts
+  s_d855e559231b49::t_62cd40f651f549 1-65
+sdk/gui/tools.ts
+  s_d855e559231b49::t_62cd40f651f549 1-83
+sdk/wren/generated/gui/tools/ArtboardSize.ts
+  s_d855e559231b49::t_62cd40f651f549 1-14
+sdk/wren/generated/gui/tools/PropertyEdit.ts
+  s_d855e559231b49::t_62cd40f651f549 1-26
+sdk/wren/typing/model.ts
+  s_d855e559231b49::t_62cd40f651f549 11,52
+.claude/rules/wren.md
+  s_d855e559231b49::t_62cd40f651f549 143,716-722
+sdk/wren/gen/designer.test.ts
+  s_d855e559231b49::t_62cd40f651f549 85,115
+sdk/wren/gen/gen.test.ts
+  s_d855e559231b49::t_62cd40f651f549 159,166-169,173-176,178-194,201-202,245,248,251,258,267
+sdk/wren/generated/gui/tools/PropertyPathRequest.ts
+  s_d855e559231b49::t_62cd40f651f549 1-23
+sdk/wren/typing/ops.test.ts
+  s_d855e559231b49::t_62cd40f651f549 31-33
+.claude/rules/gui-apps.md
+  s_d855e559231b49::t_62cd40f651f549 446-467,524,878-880,887-891
+sdk/wren/generated/gui/tools/PropertyGridSelectEvent.ts
+  s_d855e559231b49::t_62cd40f651f549 1-21
+sdk/gui/internal/widgets/select-types.ts
+  s_d855e559231b49::t_62cd40f651f549 3-4
+sdk/gui/internal/widgets/artboard.ts
+  s_d855e559231b49::t_62cd40f651f549 98-99
+sdk/gui/internal/widgets/tool-palette.ts
+  s_d855e559231b49::t_62cd40f651f549 38-46,60-65,73-78,81,84-97,111-112,152-155,159,164-172,177,181-202,211-212,222,241-244,249,251,257,264-265,272-411,434-452,455-463,467,470-513,541,572,574-576,579,581,589-590,615-635,637,644-647,661
+sdk/wren/generated/gui/tools/ToolPaletteActionEvent.ts
+  s_d855e559231b49::t_62cd40f651f549 1-18
+sdk/wren/generated/gui/tools/ToolPaletteLockEvent.ts
+  s_d855e559231b49::t_62cd40f651f549 1-21
+sdk/wren/gen/emit-ts.ts
+  s_d855e559231b49::t_62cd40f651f549 631-636
+apps/wrench/make-app-view.ts
+  s_d855e559231b49::t_62cd40f651f549 98-101
+sdk/wren/generated/gui/tools/WindowFramePreview.ts
+  s_d855e559231b49::t_62cd40f651f549 1-79
+sdk/wren/generated/index.ts
+  s_d855e559231b49::t_62cd40f651f549 16,65
+sdk/wren/generated/designer/index.ts
+  s_d855e559231b49::t_62cd40f651f549 59,89,153,183
+docs/superpowers/plans/2026-09-25-wrench-g1.md
+  s_d855e559231b49::t_62cd40f651f549 746-759
+sdk/wren/generated/gui/tools/WindowFrameFlags.ts
+  s_d855e559231b49::t_62cd40f651f549 1-31
+sdk/wren/generated/gui/tools/ToolPalettePickEvent.ts
+  s_d855e559231b49::t_62cd40f651f549 1-21
+blog/2026-09-30-the-resolver-learns-generics.md
+  s_d855e559231b49::t_62cd40f651f549 89-95
+sdk/wren/generated/gui/lists/host.ts
+  s_d855e559231b49::t_62cd40f651f549 5,8,454,701-703
+sdk/wren/generated/gui/tools/host.ts
+  s_d855e559231b49::t_62cd40f651f549 1-376
+sdk/gui/internal/widgets/window-frame-preview.ts
+  s_d855e559231b49::t_62cd40f651f549 152-153
+apps/slide/view.ts
+  s_d855e559231b49::t_62cd40f651f549 25,126-137,145-147
+sdk/gui/internal/widgets/property-grid.ts
+  s_d855e559231b49::t_62cd40f651f549 105,107,115,121,127,133,139,141,143,145,151,153-154,163,165,173,175,177,179,186,193,203,205,207,209,211,213,218-219,221,223-224,227-236,274,276,278,282-289,324-331,350,352,356-357,421-423,429,434-435,441,454,459-463,469-481,488,493-494,498-504,507-508,512-524,568,570,1044-1045,1054,1157,1162
+apps/brush/view.ts
+  s_d855e559231b49::t_62cd40f651f549 88-92
+sdk/wren/typing/assign.ts
+  s_d855e559231b49::t_62cd40f651f549 15
+sdk/wren/gen/program.ts
+  s_d855e559231b49::t_62cd40f651f549 298-300,513-516,525-526,528,716-730,758-820,827-828,1092-1093,1095
+sdk/gui/toolkit.ts
+  s_d855e559231b49::t_62cd40f651f549 45-46,51
+sdk/wren/language/hints.ts
+  s_d855e559231b49::t_62cd40f651f549 207,246
+sdk/wren/generated/gui/toolkit/host.ts
+  s_d855e559231b49::t_62cd40f651f549 23,249,256
+sdk/wren/generated/gui/tools/Artboard.ts
+  s_d855e559231b49::t_62cd40f651f549 1-95
+sdk/wren/language/service.ts
+  s_d855e559231b49::t_62cd40f651f549 578,762,769,1153,1166,1206,1239,1351,1376,1419,1440,1494,1666,1677,1759,2080
+sdk/wren/gen/ir.ts
+  s_d855e559231b49::t_62cd40f651f549 28-35
+sdk/wren/generated/gui/tools/PropertyGrid.ts
+  s_d855e559231b49::t_62cd40f651f549 1-205
+docs/superpowers/plans/2026-09-30-g1-handoff.md
+  s_d855e559231b49::t_62cd40f651f549 1-155
+sdk/wren/generated/gui/tools/ToolPaletteToggleEvent.ts
+  s_d855e559231b49::t_62cd40f651f549 1-18
+sdk/wren/generated/designer/WindowFramePreview.ts
+  s_d855e559231b49::t_62cd40f651f549 8
+sdk/wren/generated/gui/tools/Tools.ts
+  s_d855e559231b49::t_62cd40f651f549 1-49
+sdk/wren/typing/binding.ts
+  s_d855e559231b49::t_62cd40f651f549 66
+sdk/wren/typing/ops.ts
+  s_d855e559231b49::t_62cd40f651f549 12,19,32,37,48,59-60,72-73,86,99,113
+apps/help/sdk-index.json
+  s_d855e559231b49::t_3fcc8474ad0b80 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5bf50b41188fdd6b2331c00625041c3e2ffdf19a",
+  "prompts": {},
+  "sessions": {
+    "s_d855e559231b49": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80cfea47-cbe8-4b86-9fb4-a883140b9e70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

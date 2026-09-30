@@ -6,7 +6,8 @@
 // path, or a command only it can carry out. Nothing here touches an editor.
 //
 // Fixes by rule:
-//   unknown-member / unknown-name   Change to <suggestion>
+//   unknown-member / unknown-name /
+//   unknown-type                    Change to <suggestion>
 //   missing-import                  Change to <module or name>
 //   wrong-arity                     Remove the parentheses (a property called
 //                                   as a method); Call name(…) (a method read
@@ -133,6 +134,7 @@ function quickFixes(host: ActionsHost, unit: SourceUnit, d: LangDiagnostic): Cod
   switch (d.code) {
     case "unknown-member":
     case "unknown-name":
+    case "unknown-type":
     case "missing-import": {
       const list = d.suggestions ?? [];
       for (const s of list)

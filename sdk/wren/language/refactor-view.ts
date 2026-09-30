@@ -42,6 +42,7 @@ const KIND_WORD: Readonly<Record<SymbolInfo["kind"], string>> = {
   variable: "variable",
   parameter: "parameter",
   object: "object",
+  type: "type",
 };
 
 // ── Rename ─────────────────────────────────────────────────────────────────

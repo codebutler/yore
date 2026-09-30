@@ -14,6 +14,7 @@
 // `localStorage["yore.wren.langDebug"]="1"` traces each unit's count and time
 // (`[wren-lang] semanticTokens`, service.ts).
 
+import { REFINEMENTS } from "../typing/model.ts";
 import type { UnitScopes } from "./scopes.ts";
 import { positionOf, tokenIndexFrom } from "./scopes.ts";
 import { parseImports } from "./imports.ts";
@@ -109,6 +110,8 @@ export function semanticTokens(host: SemanticHost, unitId: string): SemanticToke
       else if (key.startsWith("local:"))
         kind = { type: info.kind === "parameter" ? "parameter" : "variable", modifiers: [] };
       else if (key.startsWith("provider:")) kind = { type: "object", modifiers: [] };
+      else if (key.startsWith("record:") || key.startsWith("typeparam:"))
+        kind = { type: "type", modifiers: [] };
       else if (key.startsWith("ext:global:"))
         kind =
           info.kind === "class"
@@ -137,8 +140,19 @@ export function semanticTokens(host: SemanticHost, unitId: string): SemanticToke
     const kind = kindOf(o.key);
     if (kind) push(o.start, o.end, kind, o.declaration);
   }
-  // An import's module path is a name, not text: it reads as structure.
+  // The notation's own type names have no symbol behind them.
   const tokens = scopes.tokens;
+  for (const [start, role] of scopes.typeNames) {
+    if (role !== "use") continue;
+    const t = tokens[tokenIndexFrom(tokens, start)];
+    if (
+      t?.start === start &&
+      (t.text === "Any" || t.text in REFINEMENTS) &&
+      !host.classNamed(t.text)
+    )
+      push(t.start, t.end, { type: "type", modifiers: [] }, false);
+  }
+  // An import's module path is a name, not text: it reads as structure.
   for (const imp of parseImports(tokens)) {
     const k = tokenIndexFrom(tokens, imp.first.start);
     const path = tokens[k + 1];

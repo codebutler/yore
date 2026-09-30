@@ -54,7 +54,7 @@ apps/<name>/
 
 - NO `template.html`, NO `style.css`. The toolkit is zero-CSS: styling is
   fluent methods resolved to inline style; pseudo-states are JS-composed
-  refinements (`.hover(s => s.bg(...))`), not CSS rules.
+  refinements (`.hover(s => s.background(...))`), not CSS rules.
 - **Every app file is covered automatically.** `tsconfig.nodom.json` includes
   all `apps/**/*.ts(x)` and `scripts/check-app-nodom.mjs` permits no driver
   exceptions. `tsconfig.drivers.json` is deleted. If app code needs a native
@@ -358,7 +358,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   positions to items itself; replacing or clearing the overlay disposes it.
 
 - **A Window IS its content root — style it in one chain.** `cx.window` is an
-  ordinary widget for composition: `window.flexCol().fill().bg(windowColor())
+  ordinary widget for composition: `window.flexCol().fill().background(windowColor())
   .child(toolbar).child(host)` reads as one fluent chain, with no `.body` hop
   (the transitional `window.body` accessor is gone; so is the gate that
   policed it). The frame around it — titlebar, resize grip, chrome — is a
@@ -495,7 +495,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
     then clamp. **The widget never resizes itself:** apply a commit by writing
     the size signal and recording your own undo. It self-grows like
     `SplitView`. It is a `Box`, so a host whose surface paints the window
-    colour tints the backdrop with `.bg(…)` to keep the edge visible.
+    colour tints the backdrop with `.background(…)` to keep the edge visible.
     `.surfaceMargin(px)` moves the surface off the bevel (default 1px, Brush's;
     Wrench uses one grid cell). `.bindSurfaceInsets(signal<{ left, top, right,
     bottom }>)` declares a decoration the surface draws around its bound size
@@ -1183,7 +1183,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
   height: 100% }`, so spin's local copy of that rule was dead weight, not a
   necessary escape hatch) before reaching for a rule of your own.
 - Colors come from the token helpers (`accent(a)`, `fg(a)`, `warn(a)`,
-  `bgWindow()` …) — never hex; dark mode flips through the tokens.
+  `bgWindow()` …) — never hex; dark mode flips through the tokens. A widget's
+  colours are `background(c)` / `foreground(c)` (`null` puts back the
+  widget's own default); a toolkit widget styling ITSELF uses the protected
+  `paintBackground` / `paintForeground`, so its look never becomes the
+  "default" a user's `background(null)` returns to. There is no `bg`/`color`.
 - Widening the toolkit/reactive surface: only when a real caller appears
   (we deliberately trimmed unused exports once already).
 

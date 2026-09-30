@@ -28,14 +28,14 @@ export function buildVfsTab(): Box {
   // .mon-vfs-bar / .mon-vfs-bar-fill
   const fill = new Box()
     .h(14)
-    .bg(accent(0.55))
+    .background(accent(0.55))
     .motion(["width"], 400, "ease-out")
     .bindWidth(computed(() => percent(pct(usage.get(), quota.get()) * 100)));
   const bar = new Box()
     .h(14)
     .boxBorder()
     .border(accent(0.4))
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .clip()
     .child(fill)
     .bindVisible(computed(() => !unavailable.get() && !usageError.get()));
@@ -45,7 +45,7 @@ export function buildVfsTab(): Box {
     .selectable()
     .size(14)
     .tabularNums()
-    .color(fg(0.9))
+    .foreground(fg(0.9))
     .bindText(
       computed(() => {
         if (unavailable.get()) return "storage estimate unavailable in this browser";

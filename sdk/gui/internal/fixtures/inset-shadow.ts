@@ -78,7 +78,7 @@ export function insetShadowFixture(entry: (typeof insetShadowCases)[number]) {
   return new Box()
     .w(40)
     .h(24)
-    .bg(Color.rgb(255, 255, 255))
+    .background(Color.rgb(255, 255, 255))
     .border(Color.rgb(0, 0, 0), 2)
     .shadows(shadows);
 }

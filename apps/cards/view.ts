@@ -178,7 +178,7 @@ function cardsView(cx: ViewCx): {
     .minW(0)
     .scrollY()
     .thinScrollbar()
-    .bg(accent(0.03))
+    .background(accent(0.03))
     .boxBorder()
     .child(
       new SelectList<string>()
@@ -209,8 +209,8 @@ function cardsView(cx: ViewCx): {
     .letterSpacing(0.03)
     .padX(6)
     .padY(4)
-    .color(fg(0.9))
-    .bg(inputColor())
+    .foreground(fg(0.9))
+    .background(inputColor())
     .border(accent(0.4))
     .focusStyle(new Style().outline(transparent(), 0))
     .bindForeground(computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))))
@@ -262,8 +262,8 @@ function cardsView(cx: ViewCx): {
       .padX(6)
       .padY(4)
       .border(accent(0.4))
-      .bg(inputColor())
-      .color(fg(0.9))
+      .background(inputColor())
+      .foreground(fg(0.9))
       .rounded(3)
       .focusStyle(new Style().outline(transparent(), 0).border(accent(0.8)))
       .bindForeground(computed(() => (hasCard.get() ? fg(0.9) : fg(0.4))))
@@ -289,7 +289,7 @@ function cardsView(cx: ViewCx): {
       .gap(8)
       .marginY(2)
       .padX(4)
-      .child(new Label().w(56).flexNone().size(14).color(fg(0.6)).text(label))
+      .child(new Label().w(56).flexNone().size(14).foreground(fg(0.6)).text(label))
       .child(input);
     return { row, input };
   }
@@ -302,8 +302,8 @@ function cardsView(cx: ViewCx): {
     .padX(4)
     .padY(6)
     .noBorder()
-    .bg(transparent())
-    .color(fg(0.9))
+    .background(transparent())
+    .foreground(fg(0.9))
     .size(16)
     .lineHeight(1.35)
     .resize("none")
@@ -323,10 +323,10 @@ function cardsView(cx: ViewCx): {
       .padX(10)
       .padY(3)
       .border(accent(0.45))
-      .bg(bgWindow())
-      .color(fg(0.9))
+      .background(bgWindow())
+      .foreground(fg(0.9))
       .rounded(3)
-      .hover(new Style().bg(accent(0.18)));
+      .hover(new Style().background(accent(0.18)));
   }
   const mailBtn = actionButton("Send Mail")
     .bindEnabled(computed(() => hasMail.get()))
@@ -408,7 +408,7 @@ function cardsView(cx: ViewCx): {
     // background declaration; `bgWindow()` is the real token. Opaque is right:
     // nothing meaningful sits under the card, so a 95% wash would paint
     // identically.)
-    .bg(bgWindow())
+    .background(bgWindow())
     .linearGradient(180, [{ color: fg(0.04) }, { color: fg(0.04) }])
     .border(accent(0.35))
     .rounded(6)
@@ -430,7 +430,7 @@ function cardsView(cx: ViewCx): {
     // Window background (the old `rgb(var(--c-bg) / 0.4)` referenced a token
     // that doesn't exist — the style was dead and the pane showed the
     // Window's own bgWindow anyway, so the opaque token preserves the look).
-    .bg(bgWindow())
+    .background(bgWindow())
     .child(cardBox);
 
   const split = new SplitView(listPane, editorPane, {
@@ -441,7 +441,7 @@ function cardsView(cx: ViewCx): {
   });
 
   const win = cx.window;
-  win.fill().bg(bgWindow()).color(fg()).child(toolbar).child(split);
+  win.fill().background(bgWindow()).foreground(fg()).child(toolbar).child(split);
 
   // Reflect the active card into the editor fields whenever the store
   // changes. `changedCard` gates the title/notes writeback: within the SAME

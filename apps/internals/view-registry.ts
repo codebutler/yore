@@ -65,7 +65,7 @@ export function buildRegistryTab(win: Window): Box {
   const treeView = new Tree()
     .boxBorder()
     .borderRight(accent(0.3))
-    .bg(accent(0.03))
+    .background(accent(0.03))
     .padY(4)
     .onSelect((id, kind) => {
       selection.set(kind === "branch" ? { kind: "branch", path: id } : { kind: "leaf", key: id });
@@ -138,7 +138,7 @@ export function buildRegistryTab(win: Window): Box {
       .padY(4)
       .padX(6)
       .border(accent(0.3))
-      .bg(accent(0.05))
+      .background(accent(0.05))
       .wordBreak("break-all")
       .flexNone()
       .text(text);
@@ -163,7 +163,7 @@ export function buildRegistryTab(win: Window): Box {
           .cursor("pointer")
           .clip()
           .ellipsis()
-          .hover(new Style().bg(accent(0.1)))
+          .hover(new Style().background(accent(0.1)))
           .tooltip(k)
           .text(k)
           .onClick(() => {
@@ -182,7 +182,7 @@ export function buildRegistryTab(win: Window): Box {
       .lineNumbers()
       .doc(text)
       .foldRanges(jsonFoldRanges(text))
-      .bg(accent(0.03))
+      .background(accent(0.03))
       .grow();
   }
 
@@ -237,10 +237,10 @@ export function buildRegistryTab(win: Window): Box {
             .padY(6)
             .padX(8)
             .border(accent(0.25))
-            .bg(accent(0.03))
+            .background(accent(0.03))
             .grow()
             .minH(60)
-            .color(fg(0.9))
+            .foreground(fg(0.9))
             .text(preview)
         : valueEditor(raw, preview).readOnly(true).border(accent(0.25)).minH(60),
     );

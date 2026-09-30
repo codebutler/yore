@@ -128,7 +128,7 @@ export function createProblemsView(opts: ProblemsViewOptions): ProblemsView {
     .minH(0)
     .ariaLabel("Problems")
     .children([
-      new Label("").bindText(heading).size(12).color(fg(0.7)).padX(6).padY(4).flexNone(),
+      new Label("").bindText(heading).size(12).foreground(fg(0.7)).padX(6).padY(4).flexNone(),
       tree,
     ]);
   /** A list's identity, for telling a real change from none. */

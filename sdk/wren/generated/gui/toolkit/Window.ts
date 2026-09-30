@@ -14,7 +14,7 @@ export const Window = defineClass("Window", {
   wire: "gui/toolkit.Window",
   description:
     "The semantic application window: the program-facing content root, plus the typed frame API for its renderer-realized chrome.",
-  docs: "A Window IS its own content host, so ordinary fluent composition reads as one\nchain — `window.flexCol().fill().bg(windowColor()).child(toolbar)` styles and\nfills the content, exactly like any other widget. The frame around it\n(titlebar, resize grip) is renderer-owned and private; app code reaches it\nonly through the named frame methods below.\n\nThat split is the one sharp edge worth knowing: inherited widget methods act\non CONTENT (`hidden()`, `bindVisible()`, `opacity()`, `onPointerEvent()`,\n`measure()`), while the named frame methods act on the WINDOW\n(`setVisibility()`, `rect()`, `setGeometry()`, `onFramePointerEvent()`).",
+  docs: "A Window IS its own content host, so ordinary fluent composition reads as one\nchain — `window.flexCol().fill().background(windowColor()).child(toolbar)` styles and\nfills the content, exactly like any other widget. The frame around it\n(titlebar, resize grip) is renderer-owned and private; app code reaches it\nonly through the named frame methods below.\n\nThat split is the one sharp edge worth knowing: inherited widget methods act\non CONTENT (`hidden()`, `bindVisible()`, `opacity()`, `onPointerEvent()`,\n`measure()`), while the named frame methods act on the WINDOW\n(`setVisibility()`, `rect()`, `setGeometry()`, `onFramePointerEvent()`).",
   extends: Widget,
   constructors: {
     new: ctor(

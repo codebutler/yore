@@ -83,38 +83,40 @@ function signonView(cx: ViewCx, window: Window, opts: SignonOpts): Internal {
     .justify("center")
     .padX(12)
     .padY(20)
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .borderBottom(accent(0.3))
-    .color(accent(0.9))
+    .foreground(accent(0.9))
     .child(new Icon("buzz").w(96).h(96))
-    .child(new Span().mT(12).size(14).letterSpacing(0.06).color(fg(0.75)).text("BUZZ"));
+    .child(new Span().mT(12).size(14).letterSpacing(0.06).foreground(fg(0.75)).text("BUZZ"));
 
   const field = new Box()
     .flexCol()
     .gap(4)
-    .child(new Span().size(12).uppercase().letterSpacing(0.05).color(fg(0.55)).text("Screen Name"))
+    .child(
+      new Span().size(12).uppercase().letterSpacing(0.05).foreground(fg(0.55)).text("Screen Name"),
+    )
     .child(nameInput);
 
   const statusLine = new Span()
     .size(12)
     .italic()
-    .color(accent(0.9))
+    .foreground(accent(0.9))
     .bindVisible(computed(() => !!status.get()))
     .bindText(status);
 
   const progress = new Box()
     .h(6)
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .border(accent(0.3))
     .relative()
     .clip()
     .bindVisible(busy)
-    .child(new Box().absolute().top(0).bottom(0).left(0).w(percent(100)).bg(accent(0.4)));
+    .child(new Box().absolute().top(0).bottom(0).left(0).w(percent(100)).background(accent(0.4)));
 
   const errorBox = new Box()
     .size(13)
-    .color(fg(0.9))
-    .bg(accent(0.06))
+    .foreground(fg(0.9))
+    .background(accent(0.06))
     .border(accent(0.3))
     .padX(7)
     .padY(5)

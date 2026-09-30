@@ -445,7 +445,12 @@ export function buildRunView(doc: FormDoc): RunView {
         if (window !== next) return;
         for (const fn of keys) if (fn(sample)) return { type: "consume" };
       });
-      next.flexCol().fill().bg(formPaint(doc.form.backColor)).color(fg()).child(content);
+      next
+        .flexCol()
+        .fill()
+        .background(formPaint(doc.form.backColor))
+        .foreground(fg())
+        .child(content);
     },
     detach() {
       window?.remove(content);

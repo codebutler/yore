@@ -137,7 +137,7 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     .minH(0)
     .padY(4)
     .border(accentColor(0.35))
-    .bg(accentColor(0.06))
+    .background(accentColor(0.06))
     .clip()
     .child(tree);
 

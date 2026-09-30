@@ -65,7 +65,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .size(20)
     .lineHeight(1)
     .letterSpacing(0.04)
-    .color(accent(1))
+    .foreground(accent(1))
     .cursor("pointer")
     .tooltip("Toggle remaining / elapsed")
     .onClick(() => cb.onToggleTime());
@@ -74,7 +74,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     new Icon(name)
       .w(12)
       .h(12)
-      .color(accent(0.9))
+      .foreground(accent(0.9))
       .bindVisible(computed(() => store.displayState.get() === state));
   const stateBox = new Box()
     .flexRow()
@@ -86,7 +86,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .bindText(store.timeTot)
     .uiFont()
     .size(12)
-    .color(fg(0.55))
+    .foreground(fg(0.55))
     .letterSpacing(0.05);
   const metaRow = new Box().flexRow().items("center").gap(4).child(stateBox).child(timeTot);
 
@@ -98,7 +98,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .padX(10)
     .padY(5)
     .border(accent(0.4))
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .child(timeCur)
     .child(metaRow);
 
@@ -112,7 +112,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .minW(0)
     .grow()
     .border(accent(0.4))
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .child(nowPlayingHost);
 
   const muteIcon = (name: string, muted: boolean) =>
@@ -124,7 +124,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   // the full ToolButton face (14px / 3px 10px / minW 28) overflows the lead
   // window's fixed width and clips the SQ button.
   const miniBtn = (b: ToolButton): ToolButton =>
-    b.size(11).letterSpacing(0.05).padX(6).padY(2).minW(0).lineHeight(1).bg(bgWindow());
+    b.size(11).letterSpacing(0.05).padX(6).padY(2).minW(0).lineHeight(1).background(bgWindow());
 
   const muteBtn = miniBtn(new ToolButton())
     .tooltip("Mute")
@@ -193,7 +193,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
   const repeatOne = new Label()
     .text("1")
     .size(9)
-    .color(fg(0.95))
+    .foreground(fg(0.95))
     .bindVisible(computed(() => store.repeatMode.get() === "one"));
   const repeatBtn = new ToolButton()
     .child(new Icon("repeat"))
@@ -235,7 +235,7 @@ function controlsView(cx: ViewCx, opts: ControlsOpts): ViewHandle {
     .gap(4)
     .padX(6)
     .padY(6)
-    .bg(bgWindow())
+    .background(bgWindow())
     .child(displayGrid)
     .child(seekHost)
     .child(transport);
@@ -251,7 +251,7 @@ function hostWindow(window: Window, attach: (host: Box) => void): ViewHandle {
   return mountView(window, (cx) => {
     const host = new Box().grow().fill().minW(0).minH(0).relative();
     const root = cx.window;
-    root.flexCol().fill().bg(bgWindow()).child(host);
+    root.flexCol().fill().background(bgWindow()).child(host);
     attach(host);
     return { root };
   });
@@ -267,7 +267,7 @@ export function buildSequencerView(window: Window, driver: AmpDriver): ViewHandl
   return mountView(window, (cx) => {
     const host = new Box().grow().fill().minW(0).minH(0).relative();
     const root = cx.window;
-    root.flexCol().fill().bg(bgWindow()).child(host);
+    root.flexCol().fill().background(bgWindow()).child(host);
     driver.attachSequencer(host);
     return { root };
   });

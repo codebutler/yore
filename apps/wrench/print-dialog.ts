@@ -61,7 +61,7 @@ export function printDialogBody(initial: PrintWhat, page: PageSetup): DialogBody
       box("Code", "code"),
       box("Form As Text", "formAsText"),
       new Label(`Page: ${pageSetupSummary(page)} (Print Setup… changes it)`)
-        .color(fg(0.7))
+        .foreground(fg(0.7))
         .size(12)
         .mT(4),
     ]);
@@ -95,7 +95,7 @@ export function printSetupBody(initial: PageSetup): DialogBody<PageSetup> {
       row("Orientation", orientation),
       row("Margins", margin),
       new Label("Paper size is the printer's own; choose it in the print dialog.")
-        .color(fg(0.7))
+        .foreground(fg(0.7))
         .size(12)
         .mT(4),
     ]);

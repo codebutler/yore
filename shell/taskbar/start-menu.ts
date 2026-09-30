@@ -92,7 +92,7 @@ class StartMenuSurface extends Surface {
       .font('"VT323", monospace')
       .size(15)
       .letterSpacing(0.03)
-      .color(foregroundColor(0.9));
+      .foreground(foregroundColor(0.9));
   }
 }
 
@@ -270,7 +270,7 @@ export function positionQuickLaunchRoot(root: Box): Dispose {
         // when the mobile menu closes.
         .padX(visible ? 16 : 6)
         .borderBottom(visible ? accentColor(0.25) : transparentColor(), visible ? 1 : 0)
-        .bg(visible ? accentColor(0.04) : transparentColor())
+        .background(visible ? accentColor(0.04) : transparentColor())
         .z(visible ? 110001 : 0);
     }),
   );
@@ -508,7 +508,7 @@ async function showSubmenu(
     .minW(mobile ? 0 : 180)
     .maxW(mobile || narrow ? "100vw" : 240)
     .maxH(mobile ? "none" : "70vh")
-    .bg(windowColor())
+    .background(windowColor())
     .border(accentColor(0.6))
     .shadow(accentColor(0.2), 2, 2, 0)
     .repeatingLinearGradient(0, [
@@ -538,7 +538,7 @@ async function showSubmenu(
       .gap(8)
       .padX(14)
       .minH(44)
-      .bg(windowColor())
+      .background(windowColor())
       .repeatingLinearGradient(0, [
         { color: transparentColor(), position: px(0) },
         { color: transparentColor(), position: px(1) },
@@ -546,12 +546,12 @@ async function showSubmenu(
         { color: accentColor(0.05), position: px(2) },
       ])
       .borderBottom(accentColor(0.55))
-      .color(accentColor(0.95))
+      .foreground(accentColor(0.95))
       .weight(500)
       .letterSpacing(0.04)
       .cursor("pointer")
-      .hover(new Style().bg(accentColor(0.12)))
-      .active(new Style().bg(accentColor(0.18)))
+      .hover(new Style().background(accentColor(0.12)))
+      .active(new Style().background(accentColor(0.18)))
       .child(
         new Box()
           .block()
@@ -633,7 +633,7 @@ function buildRow(
   item: StartMenuItem,
   ownerDepth: number,
 ): { row: Box; kb: StartMenuKeyboardRow | null } {
-  if (item.separator) return { row: new Box().h(1).bg(accentColor(0.35)), kb: null };
+  if (item.separator) return { row: new Box().h(1).background(accentColor(0.35)), kb: null };
   const mobile = isMobile();
   const highlighted = signal(false);
   const folder = !!(item.submenuPath || item.submenuItems);
@@ -646,11 +646,11 @@ function buildRow(
     .padY(mobile ? 8 : 4)
     .size(mobile ? 17 : 15)
     .lineHeight("16px")
-    .color(foregroundColor(0.85))
+    .foreground(foregroundColor(0.85))
     .cursor("pointer")
     .bindSelected(highlighted)
-    .selectedStyle(new Style().bg(accentColor(0.1)))
-    .hover(new Style().bg(accentColor(0.1)))
+    .selectedStyle(new Style().background(accentColor(0.1)))
+    .hover(new Style().background(accentColor(0.1)))
     .child(glyphWidget(item.icon, item.vfsEntry));
   const label = new Span(item.label || "").ellipsis().grow();
   if (mobile) label.flexRow().items("center");
@@ -660,7 +660,7 @@ function buildRow(
       new Span("▸")
         .flexNone()
         .size(mobile ? 18 : 11)
-        .color(foregroundColor(0.55)),
+        .foreground(foregroundColor(0.55)),
     );
   row.onHoverChange((hovered, sample) => {
     if (isMobile()) return;
@@ -775,7 +775,7 @@ export async function toggleStartMenu() {
     .maxH(mobile ? "none" : narrow ? "calc(100vh - 28px)" : "70vh")
     .flexRow()
     .items("stretch")
-    .bg(windowColor())
+    .background(windowColor())
     .border(accentColor(0.6))
     .shadow(accentColor(0.2), 2, 2, 0);
   if (mobile)
@@ -792,7 +792,7 @@ export async function toggleStartMenu() {
       .relative()
       .w(24)
       .flexNone()
-      .bg(accentColor(0.9))
+      .background(accentColor(0.9))
       .borderRight(accentColor(0.35))
       .overflow("hidden")
       .child(
@@ -807,7 +807,7 @@ export async function toggleStartMenu() {
           .weight(700)
           .size(18)
           .letterSpacing(0.18)
-          .color(windowColor()),
+          .foreground(windowColor()),
       )
       .child(
         new Span(hostname)
@@ -821,7 +821,7 @@ export async function toggleStartMenu() {
           .technicalFont()
           .size(13)
           .letterSpacing(0.1)
-          .color(windowColor())
+          .foreground(windowColor())
           .opacity(0.7),
       ),
   );

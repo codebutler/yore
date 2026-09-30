@@ -673,7 +673,7 @@ export class DesignSurface extends Box {
           .top(line.y)
           .w(line.width)
           .h(line.height)
-          .bg(accentColor())
+          .background(accentColor())
           .noPointer(),
       );
     }
@@ -711,7 +711,7 @@ export class DesignSurface extends Box {
               .top(rect.y + rect.height * y - 4)
               .w(8)
               .h(8)
-              .bg(accentColor())
+              .background(accentColor())
               .cursor(handleCursor(handle))
               .noPointer(),
           );
@@ -1083,7 +1083,7 @@ function sizeBadge(rect: DesignRect, modes: DesignModes, child: boolean): Label 
     .lineHeight(`${height}px`)
     .nowrap()
     .rounded(child ? 2 : 3)
-    .bg(accentColor(child ? 0.8 : 1))
-    .color(windowColor())
+    .background(accentColor(child ? 0.8 : 1))
+    .foreground(windowColor())
     .noPointer();
 }

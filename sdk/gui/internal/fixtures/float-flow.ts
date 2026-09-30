@@ -16,8 +16,8 @@ export function floatFlowFixture() {
     .flow()
     .w(300)
     .p(10)
-    .bg(Color.window)
-    .color(Color.foreground)
+    .background(Color.window)
+    .foreground(Color.foreground)
     .size(14)
     .lineHeight(1.4);
   // Two floats in one right column (a flag over a map).
@@ -28,8 +28,8 @@ export function floatFlowFixture() {
     .mL(10)
     .mB(8)
     .floatSide("right")
-    .child(new Box().w(90).h(60).bg(Color.accent.withOpacity(0.6)))
-    .child(new Box().w(90).h(50).bg(Color.success.withOpacity(0.6)));
+    .child(new Box().w(90).h(60).background(Color.accent.withOpacity(0.6)))
+    .child(new Box().w(90).h(50).background(Color.success.withOpacity(0.6)));
   const first = new Paragraph()
     .text([
       "Beside the float ",
@@ -47,7 +47,7 @@ export function floatFlowFixture() {
     .h(40)
     .mL(10)
     .mB(8)
-    .bg(Color.danger.withOpacity(0.6))
+    .background(Color.danger.withOpacity(0.6))
     .floatSide("right")
     .clearFloats("right");
   const third = new Paragraph().text(WORDS);

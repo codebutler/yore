@@ -73,7 +73,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .child(new Icon("volume-2").bindName(computed(() => (muted.get() ? "volume-x" : "volume-2"))));
 
   const menu = new CardTableBar()
-    .child(new Label().text("Hearts").serif().size(20).color(fg()).padX(4))
+    .child(new Label().text("Hearts").serif().size(20).foreground(fg()).padX(4))
     .child(new Spacer())
     .child(newBtn)
     .child(muteBtn);
@@ -91,8 +91,8 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .padY(4)
     .padX(16)
     .border(accent(0.6))
-    .bg(accent(0.18))
-    .color(fg())
+    .background(accent(0.18))
+    .foreground(fg())
     .bindEnabled(computed(() => passEnabled.get()))
     .bindVisible(passVisible)
     .bindOpacity(computed(() => (passEnabled.get() ? 1 : 0.45)))
@@ -112,7 +112,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .top(6)
     .right(8)
     .size(14)
-    .color(fg(0.8))
+    .foreground(fg(0.8))
     .align("right")
     .noPointer()
     // The flexCol+gap live on each()'s own host (the rows' real parent) so
@@ -134,11 +134,11 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .minW(240)
     .padY(18)
     .padX(22)
-    .bg(bgWindow())
+    .background(bgWindow())
     .border(accent(0.5))
     .shadow(rgb(0, 0, 0, 0.4), 0, 8, 24)
     .uiFont()
-    .color(fg())
+    .foreground(fg())
     .align("center")
     .child(
       new Label().bindText(matchTitle).serif().weight(400).size(30).letterSpacing(0.02).padB(12),
@@ -151,7 +151,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
           .padY(4)
           .padX(6)
           .size(18)
-          .when(row.winner, (w) => w.bg(accent(0.16)).weight(600))
+          .when(row.winner, (w) => w.background(accent(0.16)).weight(600))
           .child(
             new Label()
               .w(24)
@@ -176,9 +176,9 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
             .padY(6)
             .padX(18)
             .border(accent(0.6))
-            .bg(accent(0.18))
-            .color(fg())
-            .hover(new Style().bg(accent(0.28)))
+            .background(accent(0.18))
+            .foreground(fg())
+            .hover(new Style().background(accent(0.28)))
             .onClick(() => opts.onNewMatch()),
         ),
     );
@@ -191,7 +191,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
     .flexRow()
     .items("center")
     .justify("center")
-    .bg(rgb(0, 0, 0, 0.35))
+    .background(rgb(0, 0, 0, 0.35))
     .z(1500)
     .backdropBlur(2)
     .bindVisible(computed(() => matchOver.get() !== null))
@@ -203,7 +203,7 @@ function heartsView(cx: ViewCx, opts: HeartsViewOpts): HeartsViewBody {
   table.child(passRow).child(scorePanel).child(matchOverlay);
 
   const root = cx.window;
-  root.flexCol().fill().bg(bgWindow()).color(fg()).child(menu).child(table);
+  root.flexCol().fill().background(bgWindow()).foreground(fg()).child(menu).child(table);
 
   return {
     root,

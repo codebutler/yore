@@ -369,7 +369,7 @@ export class IconGrid extends Widget {
         .z(1)
         .noPointer()
         .border(accentColor(0.7), 1, "dashed")
-        .bg(accentColor(0.12));
+        .background(accentColor(0.12));
       this.#marquee = {
         overlay,
         startX: event.startX,

@@ -127,7 +127,7 @@ function sessionGlyph(icon: string | undefined, expanded: boolean): WidgetNode {
 }
 
 function note(text: string): Label {
-  return new Label(text).size(13).padX(10).padY(4).color(foregroundColor(0.6));
+  return new Label(text).size(13).padX(10).padY(4).foreground(foregroundColor(0.6));
 }
 
 type SavedRow = SelectListItem<string> & { readonly version?: number; readonly session?: string };
@@ -357,7 +357,7 @@ export class HistoryPanel extends Box {
         new Label("")
           .size(13)
           .padX(10)
-          .color(foregroundColor(0.7))
+          .foreground(foregroundColor(0.7))
           .bindText(
             computed(() => {
               const g = pickedSession.get();

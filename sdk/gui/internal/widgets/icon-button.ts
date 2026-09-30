@@ -32,9 +32,9 @@ export class IconButton extends GhostButton {
       .padY(3)
       .border(transparentColor())
       .rounded(3)
-      .color(foregroundColor(0.9))
-      .hover(new Style().bg(foregroundColor(0.08)))
-      .active(new Style().bg(accentColor(0.18)))
+      .paintForeground(foregroundColor(0.9))
+      .hover(new Style().background(foregroundColor(0.08)))
+      .active(new Style().background(accentColor(0.18)))
       .child(this.#iconWidget);
     if (label !== undefined) this.tooltip(label).ariaLabel(label);
   }

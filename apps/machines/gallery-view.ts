@@ -99,12 +99,12 @@ function galleryView(window: Window, opts: GalleryViewOpts): Omit<GalleryViewHan
       .padY(10)
       .border(fg(0.15))
       .rounded(3)
-      .bg(bgButton())
+      .background(bgButton())
       .cursor("pointer")
       .align("center")
-      .hover(new Style().bg(accent(0.14)).border(accent(0.5)))
+      .hover(new Style().background(accent(0.14)).border(accent(0.5)))
       .bindSelected(isSelected)
-      .selectedStyle(new Style().bg(accent(0.85)).color(bgWindow()).border(accent(1)))
+      .selectedStyle(new Style().background(accent(0.85)).foreground(bgWindow()).border(accent(1)))
       .onClick(() => selected.set(entry));
     tile.onDoubleClick(() => {
       selected.set(entry);

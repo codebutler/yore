@@ -32,16 +32,16 @@ export function buildConsoleView(window: Window): ConsoleViewHandle {
       .size(14)
       .preWrap()
       .selectable()
-      .color(fg());
+      .foreground(fg());
     const stats = new Span();
     const root = window;
-    root.fill().bg(bgWindow()).child(log).child(new StatusBar().child(stats));
+    root.fill().background(bgWindow()).child(log).child(new StatusBar().child(stats));
 
     return {
       root,
       append(text, isError) {
         const line = new Span(text + "\n");
-        if (isError) line.color(danger());
+        if (isError) line.foreground(danger());
         log.child(line);
         log.scrollTo(0, Number.MAX_SAFE_INTEGER);
       },

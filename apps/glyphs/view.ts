@@ -170,17 +170,17 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
       .border(transparent())
       .rounded(3)
       .cursor("pointer")
-      .bg(accent(0.03))
+      .background(accent(0.03))
       .aspectRatio(1)
       .contentVisibility(32, 32)
-      .hover(new Style().bg(accent(0.14)).border(accent(0.5)))
+      .hover(new Style().background(accent(0.14)).border(accent(0.5)))
       .bindSelected(
         computed(() => {
           const sel = activeSelection.get();
           return !!sel && sel.setId === p.set.id && sel.file === p.file;
         }),
       )
-      .selectedStyle(new Style().bg(accent(0.28)).border(accent()))
+      .selectedStyle(new Style().background(accent(0.28)).border(accent()))
       .tooltip(p.set.id === "dotto" ? d?.dottoFileToEmoji[p.file] || stem : stem)
       .onClick(() => toggleSelect(p))
       .child(glyph);

@@ -71,8 +71,13 @@ export class ToolButton extends Button {
       .h(22)
       .p(0)
       .border(transparentColor())
-      .bg(transparentColor())
-      .hover(new Style().bg(accentColor(0.12)).border(accentColor(0.55)).color(accentColor()))
+      .paintBackground(transparentColor())
+      .hover(
+        new Style()
+          .background(accentColor(0.12))
+          .border(accentColor(0.55))
+          .foreground(accentColor()),
+      )
       .child(new Icon(name).w(14).h(14));
   }
 

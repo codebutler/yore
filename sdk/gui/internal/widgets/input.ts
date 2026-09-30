@@ -59,19 +59,19 @@ export class Input extends TextControl {
     return this.uiFont()
       .size(14)
       .letterSpacing(0.03)
-      .color(foregroundColor(0.9))
-      .bg(inputColor())
+      .paintForeground(foregroundColor(0.9))
+      .paintBackground(inputColor())
       .border(accentColor(0.4))
       .padY(4)
       .padX(6)
       .boxBorder()
       .minW(0)
-      .hover(new Style().bg(accentColor(0.06)).border(accentColor(0.25)))
+      .hover(new Style().background(accentColor(0.06)).border(accentColor(0.25)))
       .focusStyle(
         new Style()
-          .bg(windowColor())
+          .background(windowColor())
           .border(accentColor(0.55))
-          .color(foregroundColor())
+          .foreground(foregroundColor())
           .outline(accentColor(0.6), 1, -1),
       );
   }

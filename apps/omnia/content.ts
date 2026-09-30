@@ -114,17 +114,17 @@ function homeLink(link: HomeLink, onAction: (action: HomeAction) => void): Box {
           .top(0)
           .bottom(0)
           .w(3)
-          .bg(foregroundColor(0.35))
-          .parentHover(new Style().bg(accentColor())),
+          .background(foregroundColor(0.35))
+          .parentHover(new Style().background(accentColor())),
       )
       .child(
         new Label(link.title)
           .size(19)
           .weight("bold")
-          .color(foregroundColor(0.92))
-          .parentHover(new Style().color(accentColor())),
+          .foreground(foregroundColor(0.92))
+          .parentHover(new Style().foreground(accentColor())),
       )
-      .child(new Label(link.detail).size(15).italic().color(foregroundColor(0.65)))
+      .child(new Label(link.detail).size(15).italic().foreground(foregroundColor(0.65)))
   );
 }
 
@@ -145,7 +145,7 @@ function homeSplash(
     // A square the width sets (an Icon's default height is one line).
     .h(autoLength())
     .aspectRatio(1)
-    .color(foregroundColor())
+    .foreground(foregroundColor())
     .opacity(0.1)
     .noPointer()
     .ariaHidden();
@@ -158,7 +158,7 @@ function homeSplash(
         .size(markSize)
         .lineHeight(1)
         .letterSpacing(4 / markSize)
-        .color(foregroundColor(0.92)),
+        .foreground(foregroundColor(0.92)),
     )
     .child(
       new Label("1911")
@@ -167,7 +167,7 @@ function homeSplash(
         .lineHeight(1)
         .letterSpacing(0)
         .mL(10)
-        .color(accentColor()),
+        .foreground(accentColor()),
     );
   const head = new Box()
     .relative()
@@ -183,7 +183,7 @@ function homeSplash(
         .lineHeight(px(30))
         .letterSpacing(6 / 26)
         .mT(2)
-        .color(foregroundColor(0.6)),
+        .foreground(foregroundColor(0.6)),
     );
   const contents = each(
     links,
@@ -246,10 +246,10 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
     .maxW(ch(62))
     .alignSelf("start")
     .border(accentColor(0.4))
-    .bg(accentColor(0.08))
+    .background(accentColor(0.08))
     .bindHidden(computed(() => notice.get().state === "hidden"))
     .child(
-      new Label().color(foregroundColor(0.8)).bindText(
+      new Label().foreground(foregroundColor(0.8)).bindText(
         computed(() => {
           const count = figureCount.get();
           return `${count} figure${count === 1 ? "" : "s"} available on the Omnia Images disc.`;

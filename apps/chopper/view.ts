@@ -105,14 +105,14 @@ export function buildChopperView(window: Window): ChopperView {
       .controlId("chopper-funds-value")
       .displayFont()
       .size(13)
-      .color(fg(0.85));
+      .foreground(fg(0.85));
     const alerts = new Span()
       .growAuto()
       .clip()
       .nowrap()
       .uiFont()
       .size(13)
-      .color(accent(0.95))
+      .foreground(accent(0.95))
       .textShadow(accent(0.4), 0, 0, 4);
     const toolbar = new Toolbar()
       .gap(6)
@@ -124,7 +124,7 @@ export function buildChopperView(window: Window): ChopperView {
           .block()
           .displayFont()
           .size(13)
-          .color(fg(0.85))
+          .foreground(fg(0.85))
           .letterSpacing(0.06)
           .text("FUNDS ")
           .child(funds),
@@ -132,7 +132,12 @@ export function buildChopperView(window: Window): ChopperView {
       .child(alerts);
 
     const radar = new Canvas().block().wFull().h(28);
-    const radarBand = new Box().flexNone().h(28).bg(fg(0.06)).borderBottom(fg(0.18)).child(radar);
+    const radarBand = new Box()
+      .flexNone()
+      .h(28)
+      .background(fg(0.06))
+      .borderBottom(fg(0.18))
+      .child(radar);
 
     const battlefield = new Canvas().absolute().inset().fill().block().keepFocused();
     const orderButtons = new Map<string, Button>();
@@ -145,16 +150,16 @@ export function buildChopperView(window: Window): ChopperView {
         .minW(0)
         .padY(4)
         .padX(8)
-        .bg(transparent())
+        .background(transparent())
         .border(fg(0.2))
-        .color(fg(0.95))
+        .foreground(fg(0.95))
         .uiFont()
         .size(13)
         .align("left")
-        .hover(new Style().bg(accent(0.16)))
-        .child(new Span(hotkey).color(accent(0.9)))
+        .hover(new Style().background(accent(0.16)))
+        .child(new Span(hotkey).foreground(accent(0.9)))
         .child(new Span(label))
-        .child(new Span(String(cost)).align("right").color(fg(0.7)))
+        .child(new Span(String(cost)).align("right").foreground(fg(0.7)))
         .onClick(() => actions.onOrder(unit));
       orderButtons.set(unit, button);
       orderList.child(button);
@@ -168,10 +173,10 @@ export function buildChopperView(window: Window): ChopperView {
       .w(220)
       .padY(8)
       .padX(10)
-      .bg(background(0.88))
+      .background(background(0.88))
       .border(fg(0.3))
       .uiFont()
-      .color(fg(0.95))
+      .foreground(fg(0.95))
       .hidden()
       .child(
         new Span("ORDER UNITS")
@@ -184,26 +189,26 @@ export function buildChopperView(window: Window): ChopperView {
           .borderBottom(fg(0.18)),
       )
       .child(orderList)
-      .child(new Span("Tab to close").block().mT(6).size(11).align("center").color(fg(0.45)));
+      .child(new Span("Tab to close").block().mT(6).size(11).align("center").foreground(fg(0.45)));
 
     const menuTitle = new Span()
       .size(22)
       .letterSpacing(0.06)
       .align("center")
       .mB(6)
-      .color(accent(0.95));
+      .foreground(accent(0.95));
     const menuButton = (action: ChopperMenuAction, label: string) =>
       new Button(label)
         .minW(0)
         .padY(6)
         .padX(10)
-        .bg(transparent())
+        .background(transparent())
         .border(fg(0.25))
-        .color(fg(0.95))
+        .foreground(fg(0.95))
         .uiFont()
         .size(14)
         .align("left")
-        .hover(new Style().bg(accent(0.15)))
+        .hover(new Style().background(accent(0.15)))
         .onClick(() => actions.onMenuAction(action));
     const resumeButton = menuButton("resume", "Resume");
     const menuCard = new Box()
@@ -212,7 +217,7 @@ export function buildChopperView(window: Window): ChopperView {
       .padY(16)
       .padX(20)
       .minW(260)
-      .bg(background(0.95))
+      .background(background(0.95))
       .border(fg(0.3))
       .children([
         menuTitle,
@@ -229,24 +234,24 @@ export function buildChopperView(window: Window): ChopperView {
       .flexRow()
       .items("center")
       .justify("center")
-      .bg(background(0.7))
+      .background(background(0.7))
       .uiFont()
       .child(menuCard);
 
     const peers = new Box().h(120).scrollY().border(fg(0.15)).semantics({ role: "list" });
     const matches = new Box().h(120).scrollY().border(fg(0.15)).semantics({ role: "list" });
-    const lobbyStatus = new Span().size(12).align("center").color(fg(0.6));
+    const lobbyStatus = new Span().size(12).align("center").foreground(fg(0.6));
     const lobbyAction = (label: string, run: () => void) =>
       new Button(label)
         .minW(0)
         .padY(6)
         .padX(10)
-        .bg(transparent())
+        .background(transparent())
         .border(fg(0.25))
-        .color(fg(0.95))
+        .foreground(fg(0.95))
         .uiFont()
         .size(14)
-        .hover(new Style().bg(accent(0.15)))
+        .hover(new Style().background(accent(0.15)))
         .onClick(run);
     const lobbyCard = new Box()
       .flexCol()
@@ -254,14 +259,14 @@ export function buildChopperView(window: Window): ChopperView {
       .padY(16)
       .padX(20)
       .minW(420)
-      .bg(background(0.95))
+      .background(background(0.95))
       .border(fg(0.3))
       .child(
         new Span("NET BATTLE LOBBY")
           .size(22)
           .letterSpacing(0.06)
           .align("center")
-          .color(accent(0.95)),
+          .foreground(accent(0.95)),
       )
       .child(
         new Box()
@@ -275,14 +280,19 @@ export function buildChopperView(window: Window): ChopperView {
                   .mB(4)
                   .size(11)
                   .letterSpacing(0.18)
-                  .color(fg(0.6)),
+                  .foreground(fg(0.6)),
               )
               .child(peers),
           )
           .child(
             new Box()
               .child(
-                new Span("OPEN MATCHES").block().mB(4).size(11).letterSpacing(0.18).color(fg(0.6)),
+                new Span("OPEN MATCHES")
+                  .block()
+                  .mB(4)
+                  .size(11)
+                  .letterSpacing(0.18)
+                  .foreground(fg(0.6)),
               )
               .child(matches),
           ),
@@ -303,7 +313,7 @@ export function buildChopperView(window: Window): ChopperView {
       .flexRow()
       .items("center")
       .justify("center")
-      .bg(background(0.85))
+      .background(background(0.85))
       .uiFont()
       .hidden()
       .child(lobbyCard);
@@ -315,12 +325,12 @@ export function buildChopperView(window: Window): ChopperView {
       .gap(12)
       .hidden()
       .child(soloTitle)
-      .child(new Span("Click to play again").size(18).color(fg(0.7)));
+      .child(new Span("Click to play again").size(18).foreground(fg(0.7)));
     const countdown = new Span().size(120).letterSpacing(0.04).lineHeight(1).hidden();
     const matchTitle = new Span().size(56).letterSpacing(0.06);
     const rematchButton = resultButton("REMATCH").onClick(() => rematchAction());
     const exitButton = resultButton("EXIT").onClick(() => exitMatchAction());
-    const vote = new Span().size(16).color(fg(0.7)).mT(4).minH(20);
+    const vote = new Span().size(16).foreground(fg(0.7)).mT(4).minH(20);
     const matchResult = new Box()
       .flexCol()
       .items("center")
@@ -337,10 +347,10 @@ export function buildChopperView(window: Window): ChopperView {
       .items("center")
       .justify("center")
       .gap(12)
-      .bg(background(0.65))
+      .background(background(0.65))
       .backdropBlur(2)
       .uiFont()
-      .color(fg(0.95))
+      .foreground(fg(0.95))
       .cursor("pointer")
       .hidden()
       .children([solo, countdown, matchResult])
@@ -365,8 +375,8 @@ export function buildChopperView(window: Window): ChopperView {
     const statusbar = new StatusBar()
       .gap(12)
       .borderTop(accent(0.25))
-      .bg(accent(0.05))
-      .color(fg(0.85))
+      .background(accent(0.05))
+      .foreground(fg(0.85))
       .selectable()
       .children([
         barStat("HP", hpFill),
@@ -381,8 +391,8 @@ export function buildChopperView(window: Window): ChopperView {
       .fill()
       .minW(640)
       .minH(400)
-      .bg(bgWindow())
-      .color(fg())
+      .background(bgWindow())
+      .foreground(fg())
       .children([toolbar, radarBand, stage, statusbar]);
 
     let peerRows: Box[] = [];
@@ -408,9 +418,9 @@ export function buildChopperView(window: Window): ChopperView {
               .minW(0)
               .padY(2)
               .padX(6)
-              .bg(transparent())
+              .background(transparent())
               .border(accent(0.5))
-              .color(accent(0.95))
+              .foreground(accent(0.95))
               .uiFont()
               .size(12)
               .onClick(() => onJoin(matchId)),
@@ -498,7 +508,7 @@ export function buildChopperView(window: Window): ChopperView {
         rematchAction = rematch;
         exitMatchAction = exit;
         matchTitle.text(won ? "VICTORY" : "DEFEAT");
-        rematchButton.enabled(true).border(fg(0.4)).color(fg(0.95));
+        rematchButton.enabled(true).border(fg(0.4)).foreground(fg(0.95));
         vote.text("");
         solo.hidden();
         countdown.hidden();
@@ -509,7 +519,7 @@ export function buildChopperView(window: Window): ChopperView {
         rematchButton
           .enabled(!voted)
           .border(fg(voted ? 0.85 : 0.4))
-          .color(fg(voted ? 0.6 : 0.95));
+          .foreground(fg(voted ? 0.6 : 0.95));
         vote.text(text);
       },
     };
@@ -521,17 +531,17 @@ function resultButton(label: string): Button {
     .minW(0)
     .padY(6)
     .padX(18)
-    .bg(background(0.7))
+    .background(background(0.7))
     .border(fg(0.4))
-    .color(fg(0.95))
+    .foreground(fg(0.95))
     .uiFont()
     .size(22)
     .letterSpacing(0.1)
-    .hover(new Style().bg(fg(0.15)));
+    .hover(new Style().background(fg(0.15)));
 }
 
 function meterFill(): Box {
-  return new Box().block().hFull().wFull().bg(fg(0.85)).motion(["width"], 120, "linear");
+  return new Box().block().hFull().wFull().background(fg(0.85)).motion(["width"], 120, "linear");
 }
 
 function statRoot(label: string): Span {
@@ -541,19 +551,19 @@ function statRoot(label: string): Span {
     .gap(6)
     .uiFont()
     .size(12)
-    .color(fg(0.7))
+    .foreground(fg(0.7))
     .letterSpacing(0.1)
     .child(new Span(label).size(10).letterSpacing(0.18));
 }
 
 function barStat(label: string, fill: Box): Span {
   return statRoot(label).child(
-    new Span().inlineBlock().relative().w(80).h(8).bg(fg(0.12)).border(fg(0.3)).child(fill),
+    new Span().inlineBlock().relative().w(80).h(8).background(fg(0.12)).border(fg(0.3)).child(fill),
   );
 }
 
 function valueStat(label: string, initial: string): { root: Span; value: Span } {
-  const value = new Span(initial).displayFont().size(13).color(fg(0.95));
+  const value = new Span(initial).displayFont().size(13).foreground(fg(0.95));
   return { root: statRoot(label).child(value), value };
 }
 

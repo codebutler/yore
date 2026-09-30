@@ -337,7 +337,7 @@ export class DataTable extends Box {
       .align(spec?.align ?? "left")
       .padY(2)
       .padX(10)
-      .color(foregroundColor(0.95))
+      .foreground(foregroundColor(0.95))
       .borderBottom(accentColor(0.4))
       .noSelect()
       .ellipsis()
@@ -372,8 +372,8 @@ export class DataTable extends Box {
           .noSelect()
           .touchAction("none")
           .semantics({ role: "separator", label: `Resize ${header.label || header.id}` })
-          .bg(transparentColor())
-          .hover(new Style().bg(accentColor(0.5)))
+          .background(transparentColor())
+          .hover(new Style().background(accentColor(0.5)))
           .onClick(() => ({ type: "consume" }))
           .onDrag((event) => this.#resizeHeader(header.id, event)),
       );
@@ -415,8 +415,8 @@ export class DataTable extends Box {
       const value = rows[index];
       const row = new TableRow()
         .borderBottom(accentColor(0.12))
-        .when(index % 2 === 0, (widget) => widget.bg(accentColor(0.04)))
-        .hover(new Style().bg(accentColor(0.1)))
+        .when(index % 2 === 0, (widget) => widget.background(accentColor(0.04)))
+        .hover(new Style().background(accentColor(0.1)))
         // One handler for both: a row-click callback that refreshes (Filer's
         // selection) rebuilds every row, disposing this one before a separate
         // double-click listener on it could see the same press.
@@ -447,7 +447,7 @@ export class DataTable extends Box {
           return { type: "consume" };
         });
       }
-      if (value.original.selected) row.bg(accentColor(0.22)).semantics({ selected: true });
+      if (value.original.selected) row.background(accentColor(0.22)).semantics({ selected: true });
       else row.semantics({ selected: false });
       if (value.original.muted) row.opacity(0.55);
       for (const valueCell of value.cells) {
@@ -479,7 +479,7 @@ export class DataTable extends Box {
       // small for their em) and keeps the rows at their old height.
       .mono()
       .size(12)
-      .color(foregroundColor(0.9))
+      .foreground(foregroundColor(0.9))
       .children([head, body]);
     this.replaceChildren([this.#renderedTable]);
     this.#paintCursor();

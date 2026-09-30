@@ -119,15 +119,15 @@ function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
     .flexCol()
     .items("center")
     .justify("center")
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .borderBottom(accent(0.3))
-    .color(accent(0.9))
+    .foreground(accent(0.9))
     .child(modem);
   if (mobile) logo.flexNone().padT(36).padX(20).padB(28);
   else logo.padT(18).padX(12).padB(14);
 
   const status = new Box()
-    .color(accent(0.9))
+    .foreground(accent(0.9))
     .italic()
     .minH(17)
     .size(mobile ? 16 : 13);
@@ -138,11 +138,11 @@ function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
     .top(0)
     .bottom(0)
     .w("0%")
-    .bg(accent(0.5))
+    .background(accent(0.5))
     .motion(["width"], 250, "linear");
   const progressWrap = new Box()
     .h(6)
-    .bg(accent(0.06))
+    .background(accent(0.06))
     .border(accent(0.3))
     .clip()
     .relative()
@@ -150,8 +150,8 @@ function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
 
   const error = new Box()
     .size(13)
-    .color(fg(0.9))
-    .bg(accent(0.06))
+    .foreground(fg(0.9))
+    .background(accent(0.06))
     .border(accent(0.3))
     .padY(5)
     .padX(7);
@@ -168,11 +168,11 @@ function buildDialupBody(kit: DialupKit): { root: Widget; els: ModalEls } {
     .gaps(2, 12)
     .padY(8)
     .padX(10)
-    .bg(accent(0.04))
+    .background(accent(0.04))
     .border(accent(0.2))
     .mono()
     .size(12)
-    .color(fg(0.85))
+    .foreground(fg(0.85))
     .children([
       statLabel("Peers"),
       statPeers,

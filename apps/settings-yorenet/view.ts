@@ -115,7 +115,7 @@ function yoreNetSettingsView(
     .pane("shell", sharingTabs.remoteShellWidget);
 
   const root = cx.window;
-  root.fill().clip().size(16).color(fg(0.9));
+  root.fill().clip().size(16).foreground(fg(0.9));
   root
     // Inset from the window edge, so the tab frame does not double the
     // window's own border (a classic property sheet).

@@ -208,7 +208,7 @@ function tamaView(cx: ViewCx): TamaView {
     .gap(12)
     .p(16)
     .rounded(18)
-    .bg(accent(0.08))
+    .background(accent(0.08))
     .border(accent(0.35))
     .child(screen)
     .child(

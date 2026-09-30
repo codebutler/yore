@@ -43,8 +43,8 @@ function formImage(doc: FormDoc): Widget {
     .w(doc.form.width)
     .h(doc.form.height)
     .clip()
-    .bg(colorOf(doc.form.backColor) ?? bgWindow())
-    .color(fg());
+    .background(colorOf(doc.form.backColor) ?? bgWindow())
+    .foreground(fg());
   // Each control in its container's box, in that container's frame.
   const parents = parentMap(doc.controls);
   const boxes = new Map<string, Widget>();
@@ -106,7 +106,7 @@ export function printJob(
   sections.forEach((section, index) => {
     if (index) section.pageBreakBefore();
   });
-  return new Box().color(fg()).children(sections);
+  return new Box().foreground(fg()).children(sections);
 }
 
 function formSections(doc: FormDoc, what: PrintWhat, projectName: string): Widget[] {

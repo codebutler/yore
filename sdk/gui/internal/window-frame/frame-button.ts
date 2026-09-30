@@ -34,8 +34,8 @@ export class WinButton extends Widget {
       .noDrag()
       .active(styleOf({ background: mixPaint(foregroundColor(), 0.1, buttonColor()) }));
     this.border(foregroundColor(0.7));
-    this.bg(buttonColor());
-    this.color(foregroundColor(0.7));
+    this.paintBackground(buttonColor());
+    this.paintForeground(foregroundColor(0.7));
     if (kind === "close" && paper) {
       this.border(accentColor(0.75));
       this.paint({ background: mixPaint(accentColor(), 0.18, rgbColor(255, 255, 255)) });

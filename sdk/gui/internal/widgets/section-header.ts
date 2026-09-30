@@ -20,7 +20,7 @@ export class SectionHeader extends Label {
   /** Makes a caption, with its text if one is given. */
   constructor(text?: string) {
     super(...(text === undefined ? [] : [text]));
-    this.size(12).uppercase().letterSpacing(0.06).color(foregroundColor(0.55));
+    this.size(12).uppercase().letterSpacing(0.06).paintForeground(foregroundColor(0.55));
   }
 
   /** Adds a hairline under the caption. */

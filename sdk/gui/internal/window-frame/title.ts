@@ -10,8 +10,8 @@ export class WindowTitle extends Widget {
   documentTitle(): this {
     return this.content({ documentTitle: true })
       .cursor("pointer")
-      .hover(new Style().bg(accentColor(0.15)))
-      .active(new Style().bg(accentColor(0.25)))
+      .hover(new Style().background(accentColor(0.15)))
+      .active(new Style().background(accentColor(0.25)))
       .onPress(() => undefined);
   }
 }

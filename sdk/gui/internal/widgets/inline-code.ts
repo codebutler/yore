@@ -28,7 +28,7 @@ export class InlineCode extends InlineText {
     return this.inlineFlex()
       .padX(4)
       .rounded(2)
-      .bg(foregroundColor(0.08))
+      .paintBackground(foregroundColor(0.08))
       .border(foregroundColor(0.12));
   }
 }

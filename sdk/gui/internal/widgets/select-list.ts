@@ -76,11 +76,11 @@ class SelectListRow<T extends string | number> extends Box {
       .padX(10)
       .padY(3)
       .cursor("pointer")
-      .color(foregroundColor(0.85))
+      .paintForeground(foregroundColor(0.85))
       .ellipsis()
-      .hover(new Style().bg(accentColor(0.1)))
+      .hover(new Style().background(accentColor(0.1)))
       .bindSelected(selected)
-      .selectedStyle(new Style().bg(accentColor(0.28)).color(foregroundColor()))
+      .selectedStyle(new Style().background(accentColor(0.28)).foreground(foregroundColor()))
       .semantics({ role: "option", selected: selected.get() })
       .child(this.#label)
       .onClick((sample) => {
@@ -102,7 +102,7 @@ class SelectListRow<T extends string | number> extends Box {
           this.#label.replaceChildren(
             labelRuns(next.label, next.marks).map((run) =>
               run.marked
-                ? new Span(run.text).weight("bold").color(accentColor())
+                ? new Span(run.text).weight("bold").foreground(accentColor())
                 : new Span(run.text),
             ),
           );
@@ -132,7 +132,7 @@ class SelectListRow<T extends string | number> extends Box {
       return;
     }
     if (!this.#detail) {
-      this.#detail = new Span().size(12).color(foregroundColor(0.5)).flexNone().nowrap();
+      this.#detail = new Span().size(12).foreground(foregroundColor(0.5)).flexNone().nowrap();
       // The label takes the room between; the detail sits at the right,
       // before a key hint.
       this.#label.grow();
@@ -150,7 +150,12 @@ class SelectListRow<T extends string | number> extends Box {
       return;
     }
     if (!this.#shortcut) {
-      this.#shortcut = new Span().size(12).color(foregroundColor(0.55)).flexNone().nowrap().mL(8);
+      this.#shortcut = new Span()
+        .size(12)
+        .foreground(foregroundColor(0.55))
+        .flexNone()
+        .nowrap()
+        .mL(8);
       this.#label.grow();
       this.child(this.#shortcut);
     }
@@ -252,7 +257,7 @@ export class SelectList<T extends string | number = string | number> extends Wid
               if ("empty" in item) {
                 const placeholder = new Box()
                   .italic()
-                  .color(foregroundColor(0.5))
+                  .foreground(foregroundColor(0.5))
                   .padX(10)
                   .padY(3)
                   .align("center")

@@ -1,3 +1,4 @@
+import { formatParams, parseParams } from "./params.ts";
 import { describe, expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { addControl, setHandler } from "./form-model.ts";
@@ -8,8 +9,6 @@ import {
   DEFAULT_APP_SPEC,
   addForm,
   appSpecProblem,
-  formatParams,
-  parseParams,
   shareProject,
   splitExts,
   splitList,

@@ -28,17 +28,13 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import {
   STARTUP_MAIN,
-  PARAM_TYPES,
   appSpecProblem,
-  formatParams,
   hasMainRun,
-  parseParams,
   joinList,
   splitExts,
   splitList,
   type AppCreate,
   type AppEvent,
-  type AppParam,
   type AppVerb,
   type AppSpec,
   type DocumentSpec,
@@ -46,6 +42,12 @@ import {
   type ProjectInfo,
   EXPORT_FORMATS,
 } from "../../sdk/wren/runtime/project-model.ts";
+import {
+  PARAM_TYPES,
+  formatParams,
+  parseParams,
+  type AppParam,
+} from "../../sdk/wren/runtime/params.ts";
 
 export interface ProjectPropertiesBody {
   readonly body: Widget;

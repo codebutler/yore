@@ -36,6 +36,7 @@ const PUBLIC_WREN = new Set(
     "diagnostics",
     "runtime/runtime",
     "runtime/project-model",
+    "runtime/params",
     "runtime/form-model",
     "runtime/code-model",
     "runtime/menu-model",

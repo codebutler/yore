@@ -15,7 +15,7 @@
   "sdk/system/presence/internal/roster.ts -> sdk/net/chat/internal/sounds.ts",
   "sdk/system/scripting/apps.ts -> sdk/wren/app-dispatch.ts",
   "sdk/system/shell-server/internal/sessions.ts -> sdk/lib/sh/internal/ash/sh-session.ts",
-  "sdk/system/sync.ts -> shell/tray/sync.ts",
+  "sdk/system/sync/internal/shares.ts -> shell/tray/sync.ts",
   "sdk/system/sync/internal/bootstrap.ts -> shell/tray/sync.ts",
   "sdk/system/sync/invite.ts -> sdk/net/yorelink/invite.ts",
   "sdk/system/vnet/internal/guest-services.ts -> sdk/lib/emulator/internal/guest-ctl/protocol.ts",

@@ -200,7 +200,7 @@ log("pre-seed Tools ISO…");
 await page.evaluate(async () => {
   const vfs = await import("/sdk/system/files.ts");
   const { sha256Hex, verifyBytes } = await import("/sdk/system/packages/internal/verify.ts");
-  const { installCore } = await import("/sdk/system/packages.ts");
+  const { installCore } = await import("/sdk/system/packages/internal/install.ts");
   const resp = await fetch("/.cache/vmware-tools.iso");
   if (!resp.ok) throw new Error("iso " + resp.status);
   const blob = await resp.blob();

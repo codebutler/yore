@@ -91,7 +91,7 @@ export const DesignSurface = defineClass("DesignSurface", {
     ),
     getSurfaceSize: method({}, t.value(DesignSize), "The artboard's size."),
     bindSurfaceSize: method(
-      { signal: t.any },
+      { signal: t.follows(t.record({ width: t.num, height: t.num })) },
       t.void,
       "Follows a signal of the artboard's size (see `surfaceSize`).",
       { wren: "Signal.bind_(this, signal) {|v| this.surfaceSize(v) }\nreturn this", fluent: true },
@@ -157,7 +157,43 @@ export const DesignSurface = defineClass("DesignSurface", {
     ),
     getDesignItems: method({}, t.list(t.value(DesignItem)), "The items shown."),
     bindDesignItems: method(
-      { signal: t.any },
+      {
+        signal: t.follows(
+          t.list(
+            t.record({
+              id: t.string,
+              contentKey: t.optional(t.string),
+              minWidth: t.optional(t.num),
+              minHeight: t.optional(t.num),
+              resizable: t.optional(t.bool),
+              selectable: t.optional(t.bool),
+              locked: t.optional(t.bool),
+              hidden: t.optional(t.bool),
+              parent: t.optional(t.string),
+              container: t.optional(t.bool),
+              flow: t.optional(
+                t.record({
+                  direction: t.enum(["row", "column"]),
+                  gap: t.num,
+                  padding: t.num,
+                  justify: t.enum(["start", "center", "end", "between", "around"]),
+                  align: t.enum(["start", "center", "end", "stretch", "baseline"]),
+                }),
+              ),
+              sizing: t.optional(
+                t.record({
+                  width: t.enum(["fixed", "hug", "fill"]),
+                  height: t.enum(["fixed", "hug", "fill"]),
+                }),
+              ),
+              x: t.num,
+              y: t.num,
+              width: t.num,
+              height: t.num,
+            }),
+          ),
+        ),
+      },
       t.void,
       "Follows a signal of the items (see `designItems`).",
       { wren: "Signal.bind_(this, signal) {|v| this.designItems(v) }\nreturn this", fluent: true },
@@ -176,7 +212,7 @@ export const DesignSurface = defineClass("DesignSurface", {
     ),
     getSelection: method({}, t.list(t.string), "The selected items' ids, in picking order."),
     bindSelection: method(
-      { signal: t.any },
+      { signal: t.follows(t.list(t.string)) },
       t.void,
       "Follows a signal of the selection (see `selection`). Pair it with `onSelectionChange` to keep the signal following the user.",
       { wren: "Signal.bind_(this, signal) {|v| this.selection(v) }\nreturn this", fluent: true },
@@ -194,10 +230,20 @@ export const DesignSurface = defineClass("DesignSurface", {
       { fluent: true },
     ),
     getTool: method({}, t.value(DesignTool), "The current tool."),
-    bindTool: method({ signal: t.any }, t.void, "Follows a signal of the tool (see `tool`).", {
-      wren: "Signal.bind_(this, signal) {|v| this.tool(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindTool: method(
+      {
+        signal: t.follows(
+          t.record({
+            kind: t.enum(["pointer", "create", "interact"]),
+            token: t.optional(t.string),
+            id: t.optional(t.string),
+          }),
+        ),
+      },
+      t.void,
+      "Follows a signal of the tool (see `tool`).",
+      { wren: "Signal.bind_(this, signal) {|v| this.tool(v) }\nreturn this", fluent: true },
+    ),
     placed: method(
       {},
       t.list(t.value(DesignItem)),

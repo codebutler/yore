@@ -60,10 +60,25 @@ export const DocumentTabs = defineClass("DocumentTabs", {
       { fluent: true },
     ),
     getTabs: method({}, t.list(t.value(DocumentTab)), "The tabs shown."),
-    bindTabs: method({ signal: t.any }, t.void, "Follows a signal of the tab list (see `tabs`).", {
-      wren: "Signal.bind_(this, signal) {|v| this.tabs(v) }\nreturn this",
-      fluent: true,
-    }),
+    bindTabs: method(
+      {
+        signal: t.follows(
+          t.list(
+            t.record({
+              id: t.string,
+              title: t.string,
+              icon: t.optional(t.string),
+              dirty: t.optional(t.bool),
+              closable: t.optional(t.bool),
+              tooltip: t.optional(t.string),
+            }),
+          ),
+        ),
+      },
+      t.void,
+      "Follows a signal of the tab list (see `tabs`).",
+      { wren: "Signal.bind_(this, signal) {|v| this.tabs(v) }\nreturn this", fluent: true },
+    ),
     activeTab: method(
       { id: t.optional(t.string) },
       t.void,
@@ -72,7 +87,7 @@ export const DocumentTabs = defineClass("DocumentTabs", {
     ),
     getActiveTab: method({}, t.optional(t.string), "The id of the tab in front, or null."),
     bindActiveTab: method(
-      { signal: t.any },
+      { signal: t.follows(t.string) },
       t.void,
       "Follows a signal of the tab in front (see `activeTab`). Pair it with `onActivate` to keep the signal following the user.",
       { wren: "Signal.bind_(this, signal) {|v| this.activeTab(v) }\nreturn this", fluent: true },

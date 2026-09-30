@@ -1,0 +1,19 @@
+blog/2026-09-30-the-editor-learns-to-read-types.md
+  s_1a5e6f788db575::t_b1ad55a4b148b1 103-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c2d296708f77680cd90fdc85e4af4afa96913a48",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

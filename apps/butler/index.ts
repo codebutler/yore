@@ -300,10 +300,10 @@ export function create() {
       id: TRAY_ID,
       label: "B.U.T.L.E.R.",
       icon: "px-robot",
-      onClick: () => toggleAppVisibility("butler"),
-      onContextMenu: (e) => {
-        openSettingsMenu(e.x, e.y);
-      },
+    });
+    tray.onClick(TRAY_ID, () => toggleAppVisibility("butler"));
+    tray.onContextMenu(TRAY_ID, (e) => {
+      openSettingsMenu(e.x, e.y);
     });
   }
 

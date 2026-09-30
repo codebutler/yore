@@ -6,6 +6,8 @@ import {
   update as updateTray,
   remove as removeTray,
   has as hasTray,
+  onClick as onTrayClick,
+  onContextMenu as onTrayContextMenu,
 } from "../../sdk/system/tray.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import { statusProp, type TransferRow } from "../../sdk/system/sync/internal/status.ts";
@@ -41,26 +43,26 @@ function apply() {
       icon: "px-sync",
       label,
       attention,
-      onClick: () => {
-        void openSyncStatus();
-      },
-      onContextMenu: (e) => {
-        openContextMenu(
-          e.x,
-          e.y,
-          [
-            { label: "Open Sync Status", action: () => void openSyncStatus() },
-            {
-              label: "Sync Settings…",
-              action: async () => {
-                const { openApp } = await import("../../sdk/system/apps.ts");
-                await openApp("settings-sync");
-              },
+    });
+    onTrayClick(TRAY_ID, () => {
+      void openSyncStatus();
+    });
+    onTrayContextMenu(TRAY_ID, (e) => {
+      openContextMenu(
+        e.x,
+        e.y,
+        [
+          { label: "Open Sync Status", action: () => void openSyncStatus() },
+          {
+            label: "Sync Settings…",
+            action: async () => {
+              const { openApp } = await import("../../sdk/system/apps.ts");
+              await openApp("settings-sync");
             },
-          ],
-          desktopEnvironment(),
-        );
-      },
+          },
+        ],
+        desktopEnvironment(),
+      );
     });
   } else {
     updateTray(TRAY_ID, { label, attention, icon: "px-sync" });

@@ -155,4 +155,10 @@ export const SAMPLES: readonly SampleEntry[] = [
     description: "A YoreNet chat room: Rooms.join, a channel, who comes and goes.",
     icon: "users",
   },
+  {
+    file: "sticky-notes.wrench",
+    title: "Sticky Notes",
+    description: "Make it an app: a window per note, a tray icon, New ▸ Sticky Note, a verb.",
+    icon: "sticker",
+  },
 ];

@@ -1,0 +1,52 @@
+sdk/wren/language/symbols.ts
+  s_1a5e6f788db575::t_a30191881a66aa 572-574
+sdk/wren/language/annotations.test.ts
+  s_1a5e6f788db575::t_9703543a63bbbf 125-126
+  s_1a5e6f788db575::t_ae63bacab66586 1-46,49-83,86-110,116-124,129-149,151,156-189
+  s_1a5e6f788db575::t_3fa902bea48edd 47-48,84-85,127-128,150,152-155
+  s_1a5e6f788db575::t_58d024445273cd 111-115
+sdk/wren/language/hints.ts
+  s_1a5e6f788db575::t_dff1ff15ee87d5 232-233
+sdk/wren/outline.test.ts
+  s_1a5e6f788db575::t_f0c790134fcd27 156,197
+  s_1a5e6f788db575::t_bbb0ff9ed89a5d 92-155,157-196,198-212
+sdk/platform/code-editor-vendor.ts
+  s_1a5e6f788db575::t_d154a962d3d35c 129-131,134-151,159-170,177-187
+  s_1a5e6f788db575::t_f3fbc7d99e58f5 132-133,171-176
+  s_1a5e6f788db575::t_58d024445273cd 158
+sdk/wren/language/scopes.ts
+  s_1a5e6f788db575::t_a30191881a66aa 9-13,32-33,42-44,59-102,184,190-206,219-220,222,232,253-256,264,273-275,277,282,291,304,310,324
+  s_1a5e6f788db575::t_58d024445273cd 15
+sdk/wren/language/actions.ts
+  s_1a5e6f788db575::t_95fe52fd7f1b3e 489
+sdk/wren/format.test.ts
+  s_1a5e6f788db575::t_9c3c2a2cc56949 250-311
+sdk/wren/reference.ts
+  s_1a5e6f788db575::t_bf48c63b19ec4b 161-218,232-246,250,254-255,257-275,277-280,283-290,292-307,331,333-336,339
+sdk/platform/code-editor-vendor.test.ts
+  s_1a5e6f788db575::t_f3fbc7d99e58f5 97-138,141-143,146-161
+  s_1a5e6f788db575::t_58d024445273cd 139-140,144-145
+sdk/wren/outline.ts
+  s_1a5e6f788db575::t_91c0369d7a0b4d 218-393,417,419-424,444-449,464,541,565-566,572,582-587,591,598,603-609,626-629,683,702-713,729-734,736,739-741,751,762-784,794-796,808-865
+  s_1a5e6f788db575::t_285a4f6ef8fbbc 911-918
+.claude/rules/wren.md
+  s_1a5e6f788db575::t_e3290dd032f396 463-475
+docs/superpowers/plans/2026-09-29-wren-type-hints.md
+  s_1a5e6f788db575::t_184c72e707556a 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3fe26e7ef947ce6d01bfc55f6db9867ddf0330bf",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

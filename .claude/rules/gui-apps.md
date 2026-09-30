@@ -620,9 +620,9 @@ platform at boot. The document menu's Undo/Redo rows use them.
   builds it for you. A panel body does not scroll for you: content taller
   than its slot needs its own `.scrollY()` (Burst's Properties/Layers do).
 - Components before hand-rolling: `DesktopIconLabel`, `SelectionMarquee`,
-  `PreviewStamp`, and `ScreensaverBackdrop` are system-owned toolkit widgets
-  used by the desktop, icon-grid, preview, and screensaver hosts respectively;
-  applications should not construct them directly. `SplitView` (two panes + draggable
+  `PreviewStamp`, and `ScreensaverBackdrop` are system-owned widgets under
+  `sdk/gui/internal/widgets/` (the desktop, icon-grid, preview and screensaver
+  hosts import them there); they are not toolkit API. `SplitView` (two panes + draggable
   divider, px/ratio modes, persisted, collapsible sides), `Tree` (the full
   TreeView surface: nodes/expanded/value, dnd, context menu, keyboard — ONE
   Tab stop with roving selection: Up/Down/Home/End/PageUp/PageDown walk the

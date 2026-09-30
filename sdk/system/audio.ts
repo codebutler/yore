@@ -43,7 +43,7 @@ import {
 } from "../platform/audio.ts";
 import { FluidSynthBackend } from "../platform/vendors/fluid-synth.ts";
 import { parseMidi } from "../platform/vendors/midi-parser.ts";
-import { firstNoteSec, startPlaybackLoop, unwrapRiffMidi } from "./midi.ts";
+import { firstNoteSec, startPlaybackLoop, unwrapRiffMidi } from "./midi-playback.ts";
 import { mutedNow, storeMuted, storeVolume, volumeNow } from "./audio/internal/volume.ts";
 
 /**

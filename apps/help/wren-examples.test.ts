@@ -45,6 +45,7 @@ import { Audio } from "../../sdk/wren/generated/system/audio/Audio.ts";
 import { Sound } from "../../sdk/wren/generated/system/audio/Sound.ts";
 import { SoundStream } from "../../sdk/wren/generated/system/audio/SoundStream.ts";
 import { Synth } from "../../sdk/wren/generated/system/audio/Synth.ts";
+import { Midi } from "../../sdk/wren/generated/system/midi/Midi.ts";
 import { Speech } from "../../sdk/wren/generated/system/speech/Speech.ts";
 import { YoreNet } from "../../sdk/wren/generated/system/yorenet/YoreNet.ts";
 import { Packages } from "../../sdk/wren/generated/system/packages/Packages.ts";
@@ -607,6 +608,23 @@ function fakeDesktop() {
       }),
     synth: () => synth(),
   });
+  // The vendored @tonejs/midi global isn't loaded headless, so a fake but
+  // shaped result stands in for a real parse (docs/wren.md § "One public
+  // API": every real path is generated, only the vendor call is faked).
+  const midi = stub(Midi, {
+    parse: () => ({
+      duration: 1.5,
+      tracks: [
+        {
+          name: "Theme",
+          instrument: 0,
+          instrumentName: "Acoustic Grand Piano",
+          percussion: false,
+          notes: [{ time: 0, duration: 0.5, note: 60, name: "C4", velocity: 0.8 }],
+        },
+      ],
+    }),
+  });
   const voice = () => {
     let id = "espeak";
     let rate = 1;
@@ -786,6 +804,7 @@ function fakeDesktop() {
         http,
         archive,
         audio,
+        midi,
         speech,
         yorenet,
         packages,

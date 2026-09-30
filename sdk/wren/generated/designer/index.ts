@@ -2,6 +2,7 @@
 // change the TypeScript (@wren-control, @wren-design, @wren-default) and regenerate.
 
 import type { DesignerControl } from "../../bindings/designer.ts";
+import { ArtboardDesign } from "./Artboard.ts";
 import { ArticleDesign } from "./Article.ts";
 import { AudioPlayerDesign } from "./AudioPlayer.ts";
 import { BadgeDesign } from "./Badge.ts";
@@ -12,6 +13,8 @@ import { CanvasDesign } from "./Canvas.ts";
 import { CheckboxDesign } from "./Checkbox.ts";
 import { CodeBlockDesign } from "./CodeBlock.ts";
 import { CodeEditorDesign } from "./CodeEditor.ts";
+import { ColorPickerDesign } from "./ColorPicker.ts";
+import { ColorPickerPanelDesign } from "./ColorPickerPanel.ts";
 import { ColumnDesign } from "./Column.ts";
 import { ComboBoxDesign } from "./ComboBox.ts";
 import { ConsoleDesign } from "./Console.ts";
@@ -87,9 +90,11 @@ import { VideoPlayerDesign } from "./VideoPlayer.ts";
 import { ViewToggleDesign } from "./ViewToggle.ts";
 import { VirtualListDesign } from "./VirtualList.ts";
 import { WebViewDesign } from "./WebView.ts";
+import { WindowFramePreviewDesign } from "./WindowFramePreview.ts";
 
 /** Every control a designer places, by widget name. */
 export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
+  ArtboardDesign,
   ArticleDesign,
   AudioPlayerDesign,
   BadgeDesign,
@@ -100,6 +105,8 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   CheckboxDesign,
   CodeBlockDesign,
   CodeEditorDesign,
+  ColorPickerDesign,
+  ColorPickerPanelDesign,
   ColumnDesign,
   ComboBoxDesign,
   ConsoleDesign,
@@ -175,4 +182,5 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   ViewToggleDesign,
   VirtualListDesign,
   WebViewDesign,
+  WindowFramePreviewDesign,
 ];

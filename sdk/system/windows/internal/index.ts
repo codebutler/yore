@@ -2,12 +2,18 @@
 // browser realization lives in sdk/platform/renderer.
 
 import { CELL } from "./state.ts";
-import { desktopWindows } from "./browser-desktop-window-system.ts";
+import { windowAnimationState } from "./window-state.ts";
+import { desktopWindowSystem } from "./desktop-window-binding.ts";
 import { snapEnabled } from "./window-snap-prefs.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
 import { viewport, onViewportResize } from "../../../platform/viewport.ts";
 import { WindowHandle } from "../../../platform/window.ts";
-import { frameStateFor, nativeWindowHandle, semanticWindowForHandle } from "./semantic-window.ts";
+import {
+  frameStateFor,
+  nativeWindowHandle,
+  semanticWindowForHandle,
+  semanticWindowHandle,
+} from "./semantic-window.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WindowFrameEvent } from "../../../platform/renderer/window-frame-contract.ts";
 import {
@@ -27,8 +33,8 @@ import { WINDOW_Z } from "./window-system-constants.ts";
 export { TOPIC_WINDOWS_CHANGED, TOPIC_WINDOW_OPENED } from "./window-system-events.ts";
 
 type WindowIdentity = WindowHandle | Window;
-function frameOf(value: WindowIdentity): WindowHandle {
-  return nativeWindowHandle(value);
+function semanticOf(value: WindowIdentity): Window | null {
+  return value instanceof WindowHandle ? semanticWindowForHandle(value) : value;
 }
 export const Z = WINDOW_Z;
 
@@ -119,7 +125,7 @@ const flagDisposers = new WeakMap<WindowHandle, () => void>();
 const registrations = new WeakMap<WindowHandle, DesktopWindowRegistration>();
 export function registerWindow(
   frame: WindowHandle,
-  windowSystem: DesktopWindowSystem = desktopWindows,
+  windowSystem: DesktopWindowSystem = desktopWindowSystem(),
 ): DesktopWindowRegistration {
   const existing = registrations.get(frame);
   if (existing?.current()) return existing;
@@ -154,7 +160,7 @@ function unregisterRegistration(
   registration.unregister();
 }
 export function listWindowHandles(): WindowHandle[] {
-  return desktopWindows
+  return desktopWindowSystem()
     .windows()
     .map(nativeWindowHandle)
     .filter((frame) => registrations.get(frame)?.current() === true);
@@ -163,52 +169,68 @@ export function listSemanticWindows(): Window[] {
   // A window removed from the DOM by something other than its handle leaves
   // the registry only once the disconnect observer runs; skip it until then,
   // since its semantic Window is already unmounted and cannot answer.
-  return desktopWindows.windows().filter((win) => win.lifecycle === "mounted");
+  return desktopWindowSystem()
+    .windows()
+    .filter((win) => win.lifecycle === "mounted");
 }
 
-/** Exact browser-policy lifetime for action scheduling and close settlement. */
+/** Exact desktop-policy lifetime for action scheduling and close settlement. */
 export function windowRegistration(value: WindowIdentity): DesktopWindowRegistration | null {
-  const semanticWindow = semanticWindowForHandle(frameOf(value));
-  return semanticWindow ? desktopWindows.registration(semanticWindow) : null;
+  const semanticWindow = semanticOf(value);
+  return semanticWindow ? desktopWindowSystem().registration(semanticWindow) : null;
 }
 
 let revealHook: ((frame: WindowHandle) => boolean | void) | null = null;
-export function setWindowRevealHook(fn: (frame: WindowHandle) => boolean | void): void {
+export function setWindowRevealHook(fn: (frame: WindowHandle) => boolean | void): () => void {
   revealHook = fn;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (revealHook === fn) revealHook = null;
+  };
 }
-export function bringToFront(value: WindowIdentity): ReturnType<Window["applyFrameState"]> | null {
-  const frame = frameOf(value);
-  const semanticWindow = semanticWindowForHandle(frame);
-  if (!semanticWindow || !registrations.get(frame)?.current()) return null;
-  if (revealHook && frameStateFor(frame).offDesktop) revealHook(frame);
-  if (!registrations.get(frame)?.current()) return null;
-  return desktopWindows.bringToFront(semanticWindow);
+export function bringToFront(
+  value: WindowIdentity,
+  system: DesktopWindowSystem = desktopWindowSystem(),
+): ReturnType<Window["applyFrameState"]> | null {
+  const semanticWindow = semanticOf(value);
+  if (!semanticWindow) return null;
+  const registration = system.registration(semanticWindow);
+  if (!registration?.current()) return null;
+  const frame = semanticWindowHandle(semanticWindow);
+  if (revealHook && frame && semanticWindow.frameState().offDesktop) revealHook(frame);
+  if (!registration.current()) return null;
+  return system.bringToFront(semanticWindow);
 }
 export const activateWindow = bringToFront;
 export function focusPrevious(): void {
-  desktopWindows.focusPrevious();
+  desktopWindowSystem().focusPrevious();
 }
 export function removeFromActiveStack(value: WindowIdentity): void {
-  const semanticWindow = semanticWindowForHandle(frameOf(value));
-  if (semanticWindow) desktopWindows.removeFromActiveStack(semanticWindow);
+  const semanticWindow = semanticOf(value);
+  if (semanticWindow) desktopWindowSystem().removeFromActiveStack(semanticWindow);
+}
+export function activeSemanticWindow(): Window | null {
+  return desktopWindowSystem().activeWindow();
 }
 export function activeWindow(): WindowHandle | null {
-  const semanticWindow = desktopWindows.activeWindow();
+  const semanticWindow = desktopWindowSystem().activeWindow();
   return semanticWindow ? nativeWindowHandle(semanticWindow) : null;
 }
 export function activeWindowHandle(): WindowHandle | null {
   return activeWindow();
 }
 export function activeWindowGroup(): string | null {
-  return desktopWindows.activeGroup();
+  return desktopWindowSystem().activeGroup();
 }
 export function frontmostWindow(app: string): WindowHandle | null {
-  const semanticWindow = desktopWindows.frontmost(app);
+  const semanticWindow = desktopWindowSystem().frontmost(app);
   return semanticWindow ? nativeWindowHandle(semanticWindow) : null;
 }
 export function notifyWindowDeactivated(value: WindowIdentity): void {
-  const semanticWindow = semanticWindowForHandle(frameOf(value));
-  if (semanticWindow) desktopWindows.notifyDeactivated(semanticWindow);
+  const semanticWindow = semanticOf(value);
+  if (semanticWindow) desktopWindowSystem().notifyDeactivated(semanticWindow);
 }
 export function clampToViewport(
   frame: WindowHandle,
@@ -224,27 +246,39 @@ export function clampToViewport(
 }
 function clampAllWindows(): void {
   const wa = workingArea();
-  for (const m of listWindowHandles()) {
-    if (frameStateFor(m).minimized || frameStateFor(m).maximized || m.flag("snapped")) continue;
+  for (const m of listSemanticWindows()) {
+    const frame = semanticWindowHandle(m);
+    if (
+      m.frameState().minimized ||
+      m.frameState().maximized ||
+      (frame?.flag("snapped") ?? windowAnimationState(m).snapRegion !== null)
+    )
+      continue;
     const f = m.frame(),
       left = Math.max(wa.left, Math.min(Math.max(wa.left, wa.right - (f.width || 200)), f.left)),
       top = Math.max(wa.top, Math.min(Math.max(wa.top, wa.bottom - (f.height || 100)), f.top));
-    if (left !== f.left || top !== f.top) m.setFrame({ left, top });
+    if (left !== f.left || top !== f.top) m.setGeometry({ left, top });
   }
 }
 function reapplyMaximized(): void {
   const wa = workingArea();
-  for (const m of listWindowHandles()) {
-    if (frameStateFor(m).minimized) continue;
-    if (frameStateFor(m).maximized) {
-      m.setFrame({ left: wa.left, top: wa.top, width: wa.width, height: wa.height });
-      if (!isMobile()) m.applyHeight(wa.height);
+  for (const m of listSemanticWindows()) {
+    if (m.frameState().minimized) continue;
+    const frame = semanticWindowHandle(m);
+    if (m.frameState().maximized) {
+      m.setGeometry({ left: wa.left, top: wa.top, width: wa.width, height: wa.height });
+      if (!isMobile()) frame?.applyHeight(wa.height);
     }
-    if (m.flag("snapped")) {
-      const r = snapRectFor(m.snapRegion() ?? "", wa);
+    const snapped = frame
+      ? frame.flag("snapped")
+        ? frame.snapRegion()
+        : null
+      : windowAnimationState(m).snapRegion;
+    if (snapped) {
+      const r = snapRectFor(snapped, wa);
       if (r) {
-        m.setFrame(r);
-        if (!isMobile()) m.applyHeight(r.height);
+        m.setGeometry(r);
+        if (!isMobile()) frame?.applyHeight(r.height);
       }
     }
   }
@@ -253,7 +287,7 @@ function reapplyMaximized(): void {
 export function bindWindowFrame(
   semanticWindow: Window,
   frame: WindowHandle,
-  windowSystem: DesktopWindowSystem = desktopWindows,
+  windowSystem: DesktopWindowSystem = desktopWindowSystem(),
 ): void {
   const registration = registerWindow(frame, windowSystem);
   frame.onDisconnect(() => unregisterRegistration(frame, registration));
@@ -267,10 +301,6 @@ export function bindWindowFrame(
     wobble = null;
   };
   semanticWindow.onFrameEvent((event: WindowFrameEvent) => {
-    if (event.type === "intent") {
-      if (event.intent.type === "activate") bringToFront(frame);
-      if (event.intent.type === "collapse") semanticWindow.toggleCollapse();
-    }
     if (event.type === "drag-start" && fxEnabled("wobbly"))
       wobble = windowEffects().wobble(dragCompanions?.(frame) ?? [frame], event.gesture.pointer);
     if (event.type === "resize-start" && fxEnabled("wobbly"))
@@ -326,17 +356,17 @@ export function layout(): void {
   laidOut = true;
   for (const fn of layouts) fn({ wa: workingArea(), snap });
 }
-export function init(): void {
+export function init(): () => void {
   layout();
-  onViewportResize(() => {
+  const stopResize = onViewportResize(() => {
     onChrome();
     layout();
   });
-  const first = listWindowHandles().find(
-    (m) => !frameStateFor(m).minimized && !frameStateFor(m).pinned,
+  const first = listSemanticWindows().find(
+    (win) => !win.frameState().minimized && !win.frameState().pinned,
   );
-  const semanticWindow = first ? semanticWindowForHandle(first) : null;
-  if (semanticWindow) desktopWindows.bringToFront(semanticWindow);
+  if (first) desktopWindowSystem().bringToFront(first);
+  return stopResize;
 }
 
 registerWindowFrameDetachBridge((frame) => {
@@ -361,10 +391,10 @@ registerWindowFrameDetachBridge((frame) => {
 registerWindowFrameOwnerBridge((frame, owner) => {
   const semanticWindow = semanticWindowForHandle(frame);
   if (!semanticWindow) return;
-  desktopWindows.setOwner(semanticWindow, owner ? semanticWindowForHandle(owner) : null);
+  desktopWindowSystem().setOwner(semanticWindow, owner ? semanticWindowForHandle(owner) : null);
 });
 registerDesktopPointerBridge(() => {
-  desktopWindows.deactivateDesktop();
+  desktopWindowSystem().deactivateDesktop();
 });
 setDialogWorkingAreaProvider(workingArea);
 

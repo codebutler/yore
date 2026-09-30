@@ -1,3 +1,11 @@
+import {
+  initializeWindowSize,
+  placeWindow,
+  cascadePosition as sharedCascadePosition,
+  DEFAULT_WIDTH,
+  DEFAULT_HEIGHT,
+  type WindowPlacementHost,
+} from "./window-placement.ts";
 import { planInitialWindowSize } from "./window-size-plan.ts";
 // mountWindow(manifest) — creates a <yore-window> from JS and inserts it into
 // the desktop. Replaces the per-app <yore-window> blocks that used to live
@@ -246,6 +254,7 @@ import type { WindowGeometryStore, WindowManifest } from "./window-mount-contrac
 import {
   createSemanticWindowMounts,
   type DesktopWindowComposition,
+  type DesktopRootHost,
   type NormalWindowPresentationRequest,
   type SemanticWindowMounts,
 } from "./semantic-window-mounts.ts";
@@ -256,12 +265,16 @@ export type { WindowGeometryStore, WindowManifest } from "./window-mount-contrac
 type BodyPart = WidgetNode | null | undefined;
 type BodyNode = BodyPart | BodyPart[];
 
-export interface BrowserWindowMountDependencies {
+export interface DesktopWindowMountDependencies {
   readonly environment: UiEnvironment;
   readonly windowSystem: DesktopWindowSystem;
   readonly geometry: WindowGeometryStore;
-  readonly desktopRoot: () => ReturnType<typeof desktopRoot>;
-  readonly loadCanvasKit: CanvasKitLoader;
+  readonly root: DesktopRootHost;
+  /** Realization still required by the existing modal/sheet/document adapter. */
+  readonly browserPresentation?: {
+    readonly desktopRoot: () => ReturnType<typeof desktopRoot>;
+    readonly loadCanvasKit: CanvasKitLoader;
+  };
 }
 
 export interface BrowserWindowMounts {
@@ -283,7 +296,7 @@ export interface BrowserWindowMounts {
 }
 
 interface BrowserWindowMountState {
-  readonly dependencies: BrowserWindowMountDependencies;
+  readonly dependencies: DesktopWindowMountDependencies;
   readonly cache: WindowMountCache<string, SemanticWindow>;
   readonly mountedWindows: Set<SemanticWindow>;
   readonly fontReadyWindows: Map<
@@ -303,35 +316,19 @@ interface BrowserWindowMountState {
   disposed: boolean;
 }
 
-const CASCADE_STEP = 30;
-const CASCADE_WRAP = 8;
-const CASCADE_BASE_X = 120;
-const CASCADE_BASE_Y = 80;
-
-// Fallback dimensions for windows that don't supply width/height. Apps
-// SHOULD provide explicit sizes — a `position: absolute` yore-window with
-// no width gets sized to `viewport - left` and visibly shrinks when
-// dragged near the right edge. These defaults catch the case anyway so
-// the bug never reaches the user; a console warn surfaces it to the
-// author. Picked to roughly match a typical app footprint.
-const DEFAULT_WIDTH = 600;
-const DEFAULT_HEIGHT = 420;
 function snap(v: number) {
   return Math.round(v / CELL) * CELL;
 }
 function cascadePosition(state: BrowserWindowMountState) {
-  const i = state.cascadeIndex++ % CASCADE_WRAP;
-  return {
-    left: snap(CASCADE_BASE_X + i * CASCADE_STEP),
-    top: snap(CASCADE_BASE_Y + i * CASCADE_STEP),
-  };
+  return sharedCascadePosition(state.cascadeIndex++);
 }
 
 // The semantic lifecycle is authoritative for ownership. The private DOM
 // peer check closes the narrow MutationObserver gap after an external host
 // removal but before frame.onDisconnect has disposed the semantic mount.
 function isCachedWindowMounted(win: SemanticWindow): boolean {
-  return win.lifecycle === "mounted" && semanticWindowHandle(win)?.isConnected() === true;
+  const frame = semanticWindowHandle(win);
+  return win.lifecycle === "mounted" && (!frame || frame.isConnected());
 }
 
 function cacheKey(manifest: WindowManifest) {
@@ -431,8 +428,8 @@ async function mountWindow(
   return key ? state.cache.mount(key, create) : state.cache.run(create);
 }
 
-export function createBrowserWindowMounts(
-  dependencies: BrowserWindowMountDependencies,
+export function createDesktopWindowMounts(
+  dependencies: DesktopWindowMountDependencies,
 ): BrowserWindowMounts {
   const mountedWindows = new Set<SemanticWindow>();
   const cache = new WindowMountCache<string, SemanticWindow>(
@@ -456,7 +453,18 @@ export function createBrowserWindowMounts(
   const mobile = isMobile();
   const normalComposition: DesktopWindowComposition = {
     host: Object.freeze({
-      mountWindow: (appWindow: SemanticWindow) => mountBrowserNormalWindow(state, appWindow),
+      mountWindow: async (appWindow: SemanticWindow) => {
+        const mounted = await dependencies.root.mountWindow(appWindow);
+        state.mountedWindows.add(appWindow);
+        const frame = semanticWindowHandle(appWindow);
+        if (frame) state.normalRecords.set(appWindow, { frame });
+        appWindow.own(() => {
+          state.mountedWindows.delete(appWindow);
+          state.fontReadyWindows.delete(appWindow);
+          state.normalRecords.delete(appWindow);
+        });
+        return mounted;
+      },
     }),
     admission: Object.freeze({ admitWindow: () => {} }),
     presentation: Object.freeze({
@@ -515,34 +523,32 @@ function disposeBrowserWindowMounts(state: BrowserWindowMountState): void {
     throw new AggregateError(failures, "Browser window mount disposal failed");
 }
 
-async function mountBrowserNormalWindow(state: BrowserWindowMountState, appWindow: SemanticWindow) {
-  const { DomWidgetRenderer } = await import("../../../platform/renderer/dom-renderer.ts");
-  if (state.disposed) throw new Error("Browser window mounts have been disposed");
-  const environment = state.dependencies.environment;
-  const renderer = new DomWidgetRenderer(
-    undefined,
-    "broker",
-    environment.services.preferences,
-    state.dependencies.loadCanvasKit,
-  );
-  const mounted = environment.ownMount(
-    appWindow,
-    appWindow.mount(renderer, state.dependencies.desktopRoot(), environment),
-  );
-  state.mountedWindows.add(appWindow);
-  const frame = renderer.applicationWindow(appWindow.frameId());
-  registerSemanticWindow(appWindow, frame);
-  state.normalRecords.set(appWindow, { frame });
-
-  frame.onDisconnect(() => {
-    state.mountedWindows.delete(appWindow);
-    state.fontReadyWindows.delete(appWindow);
-    state.normalRecords.delete(appWindow);
-    mounted.dispose();
-  });
-
-  if (hostsEnabled()) wrapWindow(frame);
-  return mounted;
+/** Browser root realization only; window policy belongs to the shared mount owner. */
+export function browserWindowRoot(
+  environment: UiEnvironment,
+  presentation: NonNullable<DesktopWindowMountDependencies["browserPresentation"]>,
+): DesktopRootHost {
+  return {
+    async mountWindow(appWindow) {
+      const { DomWidgetRenderer } = await import("../../../platform/renderer/dom-renderer.ts");
+      if (environment.disposed) throw new Error("Desktop environment is disposed");
+      const renderer = new DomWidgetRenderer(
+        undefined,
+        "broker",
+        environment.services.preferences,
+        presentation.loadCanvasKit,
+      );
+      const mounted = environment.ownMount(
+        appWindow,
+        appWindow.mount(renderer, presentation.desktopRoot(), environment),
+      );
+      const frame = renderer.applicationWindow(appWindow.frameId());
+      registerSemanticWindow(appWindow, frame);
+      frame.onDisconnect(() => mounted.dispose());
+      if (hostsEnabled()) wrapWindow(frame);
+      return mounted;
+    },
+  };
 }
 
 async function completeBrowserNormalWindow(
@@ -551,108 +557,54 @@ async function completeBrowserNormalWindow(
   request: NormalWindowPresentationRequest,
   mobile: boolean,
 ): Promise<void> {
-  const record = state.normalRecords.get(appWindow);
-  if (!record || state.disposed) throw new Error("Browser normal-window realization became stale");
-  const { frame } = record;
-  const pKey = request.geometryKey;
-
-  const sizePlan = planInitialWindowSize(
-    { ...request, aspectBody: request.aspectBody ? "exact" : undefined },
-    snap,
-  );
-  if (sizePlan.frame) frame.setFrame(sizePlan.frame);
-  let restoredSize = false;
-  if (pKey && !mobile) {
-    const saved = state.dependencies.geometry.load(pKey);
-    if (saved) {
-      const geom: { left?: number; top?: number; width?: number; height?: number } = {};
-      if (Number.isFinite(saved.left)) geom.left = saved.left;
-      if (Number.isFinite(saved.top)) geom.top = saved.top;
-      if (!request.noResize) {
-        if (Number.isFinite(saved.width)) geom.width = saved.width;
-        if (Number.isFinite(saved.height)) geom.height = saved.height;
-      }
-      frame.setFrame(geom);
-      restoredSize = geom.width !== undefined || geom.height !== undefined;
-    }
-  }
-  if (sizePlan.content && !restoredSize) {
-    const content = sizePlan.content;
-    const apply = () => {
-      if (!state.disposed && appWindow.lifecycle === "mounted" && !isMobile())
-        appWindow.setBodySize(content.width, content.height);
-    };
-    const size = frame.offsetSize();
-    if (size.width > 0 && size.height > 0) apply();
-    else {
-      const stop = frame.observeSize((width, height) => {
-        if (width && height) {
-          stop();
-          apply();
-        }
+  const frame = semanticWindowHandle(appWindow);
+  const current = () =>
+    !state.disposed &&
+    state.mountedWindows.has(appWindow) &&
+    appWindow.lifecycle === "mounted" &&
+    (!frame || frame.isConnected());
+  if (!current()) throw new Error("Window realization became stale");
+  const placement: WindowPlacementHost = {
+    mobile,
+    current,
+    size: () => frame?.offsetSize() ?? appWindow.frame(),
+    observeSize: (listener) => {
+      if (frame) return frame.observeSize(listener);
+      let active = true;
+      appWindow.onResizeEvent(() => {
+        if (!active || !current()) return;
+        const size = appWindow.frame();
+        listener(size.width, size.height);
       });
-      appWindow.own(stop);
-    }
-  }
-  if (sizePlan.defaultFallback && !mobile && !request.noResize) {
-    queueMicrotask(() => {
-      if (state.normalRecords.get(appWindow) !== record || !frame.isConnected()) return;
-      const authored = appWindow.authoredGeometry();
-      if (authored.width === null && authored.height === null) {
-        frame.setFrame({ width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
-        console.warn(
-          `[mountWindow] "${request.app}/${request.title}" has no width/height — using ${DEFAULT_WIDTH}x${DEFAULT_HEIGHT} fallback. Pass {width, height} to the manifest.`,
-        );
-      }
-    });
-  }
+      return () => {
+        active = false;
+      };
+    },
+    microtask: queueMicrotask,
+    viewport,
+    nextPosition: () => cascadePosition(state),
+    geometryKey: () => frame?.geomKey() ?? request.geometryKey,
+    isSnapped: () => frame?.flag("snapped") ?? false,
+    onGeometrySettled: (listener) =>
+      frame ? frame.onGeomSettled(listener) : appWindow.onGeometryChange(listener),
+    geometry: state.dependencies.geometry,
+  };
+  initializeWindowSize(appWindow, request, placement);
 
-  bindWindowFrameActions(appWindow, frame);
   if (appWindow.group()) {
     const { bindClusterDrag } = await import("./cluster.ts");
-    if (state.normalRecords.get(appWindow) !== record)
-      throw new Error("Browser normal-window realization became stale");
+    if (!current()) throw new Error("Window realization became stale");
+    if (!frame) throw new Error("Cluster docking requires a window-frame presentation capability");
     bindClusterDrag(appWindow, frame);
   }
-  bindWindowFrame(appWindow, frame, state.dependencies.windowSystem);
+  if (frame) bindWindowFrame(appWindow, frame, state.dependencies.windowSystem);
 
-  if (pKey && !mobile) {
-    frame.onGeomSettled(() => {
-      if (frameStateFor(frame).maximized || frame.flag("snapped")) return;
-      const saveKey = frame.geomKey() || pKey;
-      const px = frame.frame();
-      const size = frame.offsetSize();
-      state.dependencies.geometry.save(saveKey, {
-        left: px.left,
-        top: px.top,
-        width: px.width || size.width,
-        height: px.height || size.height,
-      });
-    });
-  }
+  placeWindow(appWindow, request, placement);
 
-  const placed = appWindow.authoredGeometry();
-  if (placed.left === null && placed.top === null) {
-    if (request.center) {
-      const seed = cascadePosition(state);
-      frame.setFrame({ left: seed.left, top: seed.top });
-      const offSize = frame.observeSize((width, height) => {
-        if (!width || !height) return;
-        const screen = viewport();
-        frame.setFrame({
-          left: snap(Math.max(0, (screen.width - width) / 2)),
-          top: snap(Math.max(0, (screen.height - height) / 2)),
-        });
-        offSize();
-      });
-    } else {
-      const { left, top } = cascadePosition(state);
-      frame.setFrame({ left, top });
-    }
-  }
-
-  const onRevealed = () => playRevealEffect([frame]);
-  if (desktopFontsLoaded()) {
+  const onRevealed = () => playRevealEffect([appWindow]);
+  if (!frame) await state.dependencies.environment.services.fonts.ready(["ui", "mono", "display"]);
+  if (!current()) throw new Error("Window realization became stale");
+  if (!frame || desktopFontsLoaded()) {
     appWindow.reveal(false);
     onRevealed();
   } else {
@@ -662,7 +614,7 @@ async function completeBrowserNormalWindow(
       onRevealed,
     });
   }
-  if (mobile) maximizeWindow(frame);
+  if (mobile) maximizeWindow(appWindow);
 }
 
 async function doMountSpecialWindow(
@@ -671,7 +623,10 @@ async function doMountSpecialWindow(
   processScope: AppProcessScope | null,
 ) {
   if (!isSpecialSurface(manifest))
-    throw new Error("Browser special-surface mount cannot admit a normal application window");
+    throw new Error("Special-surface mount cannot admit a normal application window");
+  const presentation = state.dependencies.browserPresentation;
+  if (!presentation)
+    throw new Error("This renderer does not provide modal, sheet, or document window presentation");
   let mountedWindow: SemanticWindow | null = null;
   let releaseOwnership: (() => void) | null = null;
   let ownershipCurrent = false;
@@ -755,11 +710,11 @@ async function doMountSpecialWindow(
       undefined,
       "broker",
       environment.services.preferences,
-      state.dependencies.loadCanvasKit,
+      presentation.loadCanvasKit,
     );
     const mounted = environment.ownMount(
       appWindow,
-      appWindow.mount(renderer, modalHost ?? state.dependencies.desktopRoot(), environment),
+      appWindow.mount(renderer, modalHost ?? presentation.desktopRoot(), environment),
     );
     state.mountedWindows.add(appWindow);
     const frame = renderer.applicationWindow(appWindow.frameId());
@@ -1013,12 +968,12 @@ async function doMountSpecialWindow(
     // window's dock subtree through drags, and the window-manager (bound LAST
     // so its wobble decoration releases after the cluster policy settles a
     // drop) owns z/registry/activation/clamp/snap.
-    bindWindowFrameActions(appWindow, frame);
+    bindWindowFrameActions(appWindow);
     if (manifest.group) {
       const { bindClusterDrag } = await import("./cluster.ts");
       bindClusterDrag(appWindow, frame);
     }
-    bindWindowFrame(appWindow, frame, state.dependencies.windowSystem);
+    if (frame) bindWindowFrame(appWindow, frame, state.dependencies.windowSystem);
 
     // Document-menu click handler. The titlebar is realized synchronously during
     // mount, so the semantic title is already in the DOM by this point.

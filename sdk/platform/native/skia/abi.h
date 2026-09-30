@@ -1,0 +1,351 @@
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+#ifdef __cplusplus
+#include "include/core/SkCanvas.h"
+#include "include/core/SkColorFilter.h"
+#include "include/core/SkColorSpace.h"
+#include "include/core/SkData.h"
+#include "include/core/SkImageFilter.h"
+#include "include/core/SkMaskFilter.h"
+#include "include/core/SkPaint.h"
+#include "include/core/SkPathBuilder.h"
+#include "include/core/SkPathEffect.h"
+#include "include/core/SkShader.h"
+#include "include/core/SkSurface.h"
+#include "include/core/SkTypeface.h"
+#include "include/gpu/ganesh/GrDirectContext.h"
+#include "modules/skparagraph/include/ParagraphBuilder.h"
+#include "modules/skparagraph/include/TypefaceFontProvider.h"
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <limits>
+#include <memory>
+#include <pthread.h>
+#include <stdexcept>
+#include <unordered_map>
+#include <vector>
+namespace yore::skia {
+using namespace ::skia::textlayout;
+extern thread_local std::array<char, 512> error;
+inline void require(bool ok, const char *message) {
+  if (!ok)
+    throw std::runtime_error(message);
+}
+inline void mainThread() {
+  require(pthread_main_np() != 0, "Skia/SDL handle requires OS main thread");
+}
+template <class R, class F> R boundary(R failed, F fn) noexcept {
+  try {
+    mainThread();
+    error[0] = 0;
+    return fn();
+  } catch (const std::exception &e) {
+    snprintf(error.data(), error.size(), "%s", e.what());
+  } catch (...) {
+    snprintf(error.data(), error.size(), "native exception");
+  }
+  return failed;
+}
+struct Object {
+  virtual ~Object() = default;
+};
+extern std::unordered_map<uint32_t, std::shared_ptr<Object>> handles;
+extern uint32_t nextHandle;
+template <class T> std::shared_ptr<T> get(uint32_t h) {
+  auto it = handles.find(h);
+  require(it != handles.end(), "stale handle");
+  auto p = std::dynamic_pointer_cast<T>(it->second);
+  require(bool(p), "wrong handle type");
+  return p;
+}
+template <class T> uint32_t put(std::shared_ptr<T> p) {
+  require(nextHandle != 0, "handle space exhausted");
+  require(handles.size() < 100000, "native handle budget exceeded");
+  auto h = nextHandle++;
+  handles.emplace(h, std::move(p));
+  return h;
+}
+struct Surface;
+struct Host : Object {
+  virtual GrDirectContext *gpu() = 0;
+  virtual void flush(SkSurface *surface) = 0;
+  virtual ~Host() = default;
+};
+struct Surface : Object {
+  std::shared_ptr<Host> host;
+  sk_sp<SkSurface> surface;
+  bool frame = false, ended = false, presented = false;
+  virtual void end() {
+    if (ended)
+      return;
+    ended = true;
+    surface.reset();
+  }
+  virtual ~Surface() { end(); }
+  SkCanvas *canvas() {
+    require(!ended && !presented && bool(surface),
+            "released or submitted surface");
+    return surface->getCanvas();
+  }
+};
+struct Canvas : Object {
+  std::shared_ptr<Surface> owner;
+};
+struct Paint : Object {
+  SkPaint paint;
+  std::array<std::shared_ptr<Object>, 5> attachments;
+};
+struct Path : Object {
+  SkPath path;
+};
+struct PathBuilder : Object {
+  SkPathBuilder builder;
+};
+struct Style : Object {
+  TextStyle style;
+};
+template <class T> struct Ref : Object {
+  sk_sp<T> value;
+  std::vector<std::shared_ptr<Object>> owners;
+};
+struct Bytes : Object {
+  sk_sp<SkData> data;
+};
+struct Image : Object {
+  std::shared_ptr<Host> host;
+  sk_sp<SkImage> image;
+};
+struct Fonts : Object {
+  sk_sp<TypefaceFontProvider> provider = sk_make_sp<TypefaceFontProvider>();
+  sk_sp<FontCollection> collection = sk_make_sp<FontCollection>();
+  Fonts() {
+    collection->setAssetFontManager(provider);
+    collection->disableFontFallback();
+  }
+};
+struct Builder : Object {
+  std::unique_ptr<ParagraphBuilder> builder;
+};
+struct Text : Object {
+  std::unique_ptr<Paragraph> paragraph;
+};
+inline SkCanvas *canvas(uint32_t h) { return get<Canvas>(h)->owner->canvas(); }
+inline SkImageInfo rgba(int w, int h) {
+  require(w > 0 && h > 0 && w <= 16384 && h <= 16384, "invalid dimensions");
+  return SkImageInfo::Make(w, h, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType,
+                           SkColorSpace::MakeSRGB());
+}
+inline void span(const void *data, size_t length, int w, int h, size_t stride) {
+  require(data && w > 0 && h > 0, "invalid pixel span");
+  require(stride >= size_t(w) * 4, "invalid row stride");
+  require(size_t(h - 1) <=
+              (std::numeric_limits<size_t>::max() - size_t(w) * 4) / stride,
+          "pixel span overflow");
+  require(length >= size_t(h - 1) * stride + size_t(w) * 4, "short pixel span");
+}
+} // namespace yore::skia
+#define YORE_EXPORT extern "C" __attribute__((visibility("default")))
+#else
+#define YORE_EXPORT extern
+#endif
+
+#ifdef __cplusplus
+#define YORE_NOEXCEPT noexcept
+#else
+#define YORE_NOEXCEPT
+#endif
+YORE_EXPORT const char *ys_error(void) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_version(void) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_live(void) YORE_NOEXCEPT;
+YORE_EXPORT int ys_release(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_surface_raster(int w, int h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_surface_gpu(uint32_t h, int w, int ht) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_surface_canvas(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_surface_snapshot(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT int ys_pixels_write(uint32_t h, const uint8_t *data, size_t length,
+                                int w, int ht, size_t stride) YORE_NOEXCEPT;
+YORE_EXPORT int ys_pixels_read(uint32_t h, uint8_t *data, size_t length, int w,
+                               int ht, size_t stride) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_paint_create(void) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paint_alpha(uint32_t h, float alpha) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paint_color(uint32_t h, float r, float g, float b,
+                               float a) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_clear(uint32_t h, float r, float g, float b,
+                                float a) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_circle(uint32_t h, float x, float y, float radius,
+                                 uint32_t p) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_image(uint32_t h, uint32_t image, float x,
+                                float y) YORE_NOEXCEPT;
+YORE_EXPORT int ys_builder_text(uint32_t h, const uint8_t *text,
+                                size_t length) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_builder_build(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paragraph_layout(uint32_t h, float width, double *out,
+                                    size_t bytes) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paragraph_paint(uint32_t h, uint32_t c, float x,
+                                   float y) YORE_NOEXCEPT;
+YORE_EXPORT double ys_surface_width(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT double ys_surface_height(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT int ys_surface_flush(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_read(uint32_t h, int x, int y, int w, int ht,
+                               uint8_t *pixels, size_t length) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_write(uint32_t h, int x, int y, int w, int ht,
+                                const uint8_t *pixels,
+                                size_t length) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paint_get_color(uint32_t h, float *values,
+                                   size_t n) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paint_antialias(uint32_t h, int v) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paint_style(uint32_t h, int v) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paint_stroke_width(uint32_t h, float v) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paint_stroke_miter(uint32_t h, float v) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paint_cap(uint32_t h, int v) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paint_join(uint32_t h, int v) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paint_shader(uint32_t h, uint32_t v) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paint_color_filter(uint32_t h, uint32_t v) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paint_image_filter(uint32_t h, uint32_t v) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paint_mask_filter(uint32_t h, uint32_t v) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paint_path_effect(uint32_t h, uint32_t v) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_save(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_restore(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_save_layer(uint32_t h, uint32_t p,
+                                     const float *bounds, size_t n,
+                                     uint32_t backdrop, uint32_t flags,
+                                     int tile) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_translate(uint32_t h, float x, float y) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_scale(uint32_t h, float x, float y) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_rotate(uint32_t h, float angle, float x,
+                                 float y) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_concat(uint32_t h, const float *p,
+                                 size_t n) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_rect(uint32_t h, const float *p, size_t n,
+                               uint32_t paint) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_oval(uint32_t h, const float *p, size_t n,
+                               uint32_t paint) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_rrect(uint32_t h, const float *p, size_t n,
+                                uint32_t paint) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_drrect(uint32_t h, const float *o, size_t on,
+                                 const float *i, size_t in,
+                                 uint32_t paint) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_line(uint32_t h, float x, float y, float x2, float y2,
+                               uint32_t paint) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_path(uint32_t h, uint32_t path,
+                               uint32_t paint) YORE_NOEXCEPT;
+YORE_EXPORT int ys_clip_rect(uint32_t h, const float *p, size_t n, int op,
+                             int aa) YORE_NOEXCEPT;
+YORE_EXPORT int ys_clip_rrect(uint32_t h, const float *p, size_t n, int op,
+                              int aa) YORE_NOEXCEPT;
+YORE_EXPORT int ys_clip_path(uint32_t h, uint32_t p, int op,
+                             int aa) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_path_svg(const char *svg) YORE_NOEXCEPT;
+YORE_EXPORT int ys_path_fill(uint32_t h, int type) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_path_builder(void) YORE_NOEXCEPT;
+YORE_EXPORT int ys_path_move(uint32_t h, float x, float y) YORE_NOEXCEPT;
+YORE_EXPORT int ys_path_line(uint32_t h, float x, float y) YORE_NOEXCEPT;
+YORE_EXPORT int ys_path_close(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_path_detach(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_filter_luma(void) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_filter_matrix(const float *p, size_t n) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_filter_blend(const float *p, size_t n,
+                                     int mode) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_filter_compose(uint32_t outer,
+                                       uint32_t inner) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_filter_shadow(float x, float y, float sx, float sy,
+                                      const float *p, size_t n,
+                                      uint32_t input) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_mask_blur(int style, float sigma,
+                                  int respect) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_dash(const float *p, size_t n,
+                             float phase) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_gradient_linear(const float *xy, size_t xyn,
+                                        const float *colors, size_t cn,
+                                        const float *positions, size_t pn,
+                                        int mode, const float *transform,
+                                        size_t tn, int flags) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_gradient_radial(float x, float y, float radius,
+                                        const float *colors, size_t cn,
+                                        const float *positions, size_t pn,
+                                        int mode, const float *transform,
+                                        size_t tn, int flags) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_image_decode(const uint8_t *bytes,
+                                     size_t n) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_image_pixels(int w, int h, const uint8_t *bytes,
+                                     size_t n, size_t stride) YORE_NOEXCEPT;
+YORE_EXPORT double ys_image_width(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT double ys_image_height(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_image_png(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT double ys_bytes_size(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT int ys_bytes_copy(uint32_t h, uint8_t *bytes,
+                              size_t n) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_image_shader(uint32_t h, int tx, int ty, int filter,
+                                     int mip, const float *transform,
+                                     size_t tn) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_draw_image(uint32_t h, uint32_t image, float x,
+                                     float y, uint32_t paint) YORE_NOEXCEPT;
+YORE_EXPORT int ys_canvas_image_rect(uint32_t h, uint32_t image,
+                                     const float *source, size_t sn,
+                                     const float *dest, size_t dn, int filter,
+                                     int mip, uint32_t paint) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_text_style(const double *v, size_t vn,
+                                   const uint8_t *names, size_t nn,
+                                   const double *variations,
+                                   size_t an) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_fonts_create(void) YORE_NOEXCEPT;
+YORE_EXPORT int ys_fonts_register(uint32_t h, const uint8_t *bytes, size_t n,
+                                  const char *family) YORE_NOEXCEPT;
+YORE_EXPORT int ys_fonts_count(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_builder_create(uint32_t fonts, uint32_t text,
+                                       const double *v, size_t n,
+                                       const uint8_t *names, size_t nn,
+                                       const uint8_t *ellipsis,
+                                       size_t en) YORE_NOEXCEPT;
+YORE_EXPORT int ys_builder_push(uint32_t h, uint32_t style) YORE_NOEXCEPT;
+YORE_EXPORT int ys_builder_pop(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT int ys_builder_placeholder(uint32_t h, float width, float height,
+                                       int alignment, int baseline,
+                                       float offset) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paragraph_metrics(uint32_t h, double *v,
+                                     size_t n) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paragraph_missing(uint32_t h, uint32_t *values,
+                                     size_t n) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paragraph_glyph(uint32_t h, float x, float y,
+                                   uint32_t *values, size_t n) YORE_NOEXCEPT;
+YORE_EXPORT int ys_paragraph_rects(uint32_t h, int placeholders, uint32_t start,
+                                   uint32_t end, int heightStyle,
+                                   int widthStyle, float *values,
+                                   size_t n) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_surface_snapshot_rect(uint32_t h, const int32_t *bounds,
+                                              size_t n) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage) YORE_NOEXCEPT;
+YORE_EXPORT int ys_host_poll(uint32_t h, double *out,
+                             size_t bytes) YORE_NOEXCEPT;
+YORE_EXPORT int ys_host_event(uint32_t h, double *out, size_t n, uint8_t *text,
+                              size_t length) YORE_NOEXCEPT;
+YORE_EXPORT int ys_host_resize(uint32_t h, int w, int height) YORE_NOEXCEPT;
+YORE_EXPORT int ys_host_capture(uint32_t h, int capture) YORE_NOEXCEPT;
+YORE_EXPORT int ys_host_close(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h,
+                                      uint32_t revision) YORE_NOEXCEPT;
+YORE_EXPORT int ys_frame_present(uint32_t h) YORE_NOEXCEPT;
+
+YORE_EXPORT uint32_t ys_canvas_surface(uint32_t h, int w, int height,
+                                       int alpha) YORE_NOEXCEPT;
+YORE_EXPORT int ys_path_quad(uint32_t h, float x1, float y1, float x2,
+                             float y2) YORE_NOEXCEPT;
+YORE_EXPORT int ys_path_cubic(uint32_t h, float x1, float y1, float x2,
+                              float y2, float x, float y) YORE_NOEXCEPT;
+YORE_EXPORT int ys_path_arc(uint32_t h, const float *oval, size_t n,
+                            float start, float sweep, int move) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_gradient_sweep(float x, float y, const float *colors,
+                                       size_t cn, const float *positions,
+                                       size_t pn, int mode,
+                                       const float *transform, size_t tn,
+                                       int flags, float start,
+                                       float end) YORE_NOEXCEPT;
+
+YORE_EXPORT uint32_t ys_host_clipboard_read(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT int ys_host_clipboard_write(uint32_t h, const uint8_t *text,
+                                        size_t n) YORE_NOEXCEPT;
+
+YORE_EXPORT int ys_host_window_info(uint32_t h, double *out,
+                                    size_t n) YORE_NOEXCEPT;

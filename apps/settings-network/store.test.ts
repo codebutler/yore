@@ -1,3 +1,5 @@
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
+import { beforeEach as beforeStorageTest, afterEach as afterStorageTest } from "bun:test";
 import { describe, test, expect } from "bun:test";
 import {
   fieldsToConfig,
@@ -11,14 +13,13 @@ import {
 } from "./store.ts";
 
 const memStore = new Map<string, string>();
-(globalThis as unknown as { localStorage: Storage }).localStorage = {
-  getItem: (k: string) => memStore.get(k) ?? null,
-  setItem: (k: string, v: string) => void memStore.set(k, v),
-  removeItem: (k: string) => void memStore.delete(k),
-  clear: () => memStore.clear(),
-  key: () => null,
-  length: 0,
-} as Storage;
+let releaseStorage = () => {};
+beforeStorageTest(() => {
+  releaseStorage = bindTestStorage(memStore);
+});
+afterStorageTest(() => {
+  releaseStorage();
+});
 
 const fields: NetFormFields = {
   ip: "10.0.2.1",

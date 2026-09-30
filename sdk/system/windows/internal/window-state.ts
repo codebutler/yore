@@ -7,6 +7,8 @@ import type { WindowFrameAuthoredGeometry } from "../../../platform/renderer/win
 
 export interface WindowAnimationState {
   hideTimer: Dispose | null;
+  animating: boolean;
+  snapRegion: string | null;
   preMaxRect: Pick<WindowFrameAuthoredGeometry, "left" | "top" | "width" | "height"> | null;
 }
 
@@ -15,7 +17,7 @@ const states = new WeakMap<Window, WindowAnimationState>();
 export function windowAnimationState(win: Window): WindowAnimationState {
   let state = states.get(win);
   if (!state) {
-    state = { hideTimer: null, preMaxRect: null };
+    state = { hideTimer: null, preMaxRect: null, animating: false, snapRegion: null };
     states.set(win, state);
   }
   return state;

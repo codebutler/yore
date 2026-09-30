@@ -20,6 +20,11 @@ bun scripts/native/build-skia-dependencies.mjs --cache /path/to/native-cache --b
 bun scripts/native/build-skia-dependencies.mjs --cache /path/to/native-cache --build
 # Offline source and artifact integrity verification, no compilation or fetching.
 bun scripts/native/build-skia-dependencies.mjs --cache /path/to/native-cache
+# Optional historical maintained-binding proof, not used by the Bun FFI host.
+bun scripts/native/build-skia-dependencies.mjs --cache /path/to/native-cache --build --bindings-proof
+bun scripts/native/build-skia-dependencies.mjs --cache /path/to/native-cache --bindings-proof
+# Link the production Bun FFI C ABI against the verified native-only archives.
+bun scripts/native/build-skia-ffi.mjs --cache /path/to/native-cache --sdl /path/to/SDL-install
 ```
 
 The recipe uses upstream `tools/git-sync-deps`, GN and Ninja. Unicode data is
@@ -27,8 +32,13 @@ sparsely checked out from the official mirror at the same pinned commit; only
 the 18 files consumed by libgrapheme are downloaded. No Dawn, ANGLE, Emscripten,
 React UI runtime, or alternate graphics implementation is built.
 
-Outputs are `skia/out/NativeMetal/*.a`, `bindings/libnode-api-jsi.a`, and
-`bindings/libreact-native-skia.a` inside the cache. `verified-manifest.json`
+Default outputs are only `skia/out/NativeMetal/*.a` inside the cache. The
+explicit `--bindings-proof` option additionally builds `bindings/libnode-api-jsi.a`,
+`bindings/libreact-native-skia.a` and the linked `JsiSkApi` check; their evidence
+is written separately to `verified-bindings-manifest.json`. Existing proof
+sources and artifacts are retained. The Bun FFI host does not load them.
+
+The native-only `verified-manifest.json`
 records hashes, exact source manifests, arguments, compiler/SDK versions and
 archive sizes. Toolchain versions are recorded, not silently assumed to yield
 byte-identical outputs across Xcode releases. Sources remain in the cache so
@@ -37,7 +47,7 @@ Upstream dependency licenses remain alongside those source checkouts; a future
 packager must include them when redistributing linked code.
 
 No native binaries are committed or copied into the app in this foundation.
-Runtime will consume local built artifacts, with zero runtime downloads.
+The Bun FFI host consumes the local native library, with zero runtime downloads.
 The source checkout remains the development app source. No launch behavior is
 changed here.
 

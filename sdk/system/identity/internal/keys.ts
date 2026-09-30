@@ -1,3 +1,7 @@
+import {
+  identityPersistenceRevision,
+  assertIdentityPersistenceRevision,
+} from "./identity-persistence.ts";
 // The identity's key material: the Nostr secp256k1 keypair (BIP-340
 // Schnorr) held in IndexedDB, and the operations that need its private half
 // (sign, ECDH). System services (Mail, presence, sync, Nostr, YoreLink, the
@@ -45,6 +49,15 @@ export type PrefValue = string | boolean | Record<string, unknown>;
 let cached: Identity | null = null;
 let loadPromise: Promise<Identity> | null = null; // in-flight loadOrCreate(), shared by concurrent callers
 
+let cacheRevision = identityPersistenceRevision();
+function syncIdentityLifetime(): void {
+  const revision = identityPersistenceRevision();
+  if (revision === cacheRevision) return;
+  cacheRevision = revision;
+  cached = null;
+  loadPromise = null;
+}
+
 /** Mint a throwaway secp keypair (tests / one-shot). Not persisted. */
 export function generateKeypair(): {
   nostrPrivKey: Uint8Array<ArrayBuffer>;
@@ -76,6 +89,8 @@ function toIdentity(rec: IdentityRecord): Identity {
 
 /** The whole identity, private key included, loading or creating it once. */
 export async function loadOrCreate() {
+  syncIdentityLifetime();
+  const revision = cacheRevision;
   if (cached) return cached;
   // Concurrent callers must share ONE load. Otherwise two callers that both
   // arrive before `cached` is set each run getIdentity() → find no record on
@@ -85,6 +100,7 @@ export async function loadOrCreate() {
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
     let rec = await getIdentity();
+    assertIdentityPersistenceRevision(revision);
     if (!rec) {
       const kp = generateKeypair();
       rec = {
@@ -104,6 +120,7 @@ export async function loadOrCreate() {
         await setIdentity(rec);
       }
     }
+    assertIdentityPersistenceRevision(revision);
     cached = toIdentity(rec);
     return cached;
   })();
@@ -122,8 +139,12 @@ export async function saveIdentityFields(fields: {
   screenName?: string;
   profile?: string;
 }): Promise<void> {
+  syncIdentityLifetime();
+  const revision = cacheRevision;
   const cur = cached ?? (await loadOrCreate());
+  assertIdentityPersistenceRevision(revision);
   const rec = await currentRecord();
+  assertIdentityPersistenceRevision(revision);
   if (fields.screenName !== undefined) cur.screenName = rec.screenName = fields.screenName;
   if (fields.profile !== undefined) cur.profile = rec.profile = fields.profile;
   await setIdentity(rec);
@@ -132,20 +153,26 @@ export async function saveIdentityFields(fields: {
 /** Stores one desktop preference on the identity record (the script
  *  permission grants live here). Programs keep their values with Prefs. */
 export async function setPref(key: string, value: PrefValue) {
+  syncIdentityLifetime();
+  const revision = cacheRevision;
   const cur = cached ?? (await loadOrCreate());
+  assertIdentityPersistenceRevision(revision);
   cur.prefs[key] = value;
   const rec = await currentRecord();
+  assertIdentityPersistenceRevision(revision);
   rec.prefs = { ...rec.prefs, [key]: value };
   await setIdentity(rec);
 }
 
 /** The loaded identity, private key included, or null before loadOrCreate. */
 export function current() {
+  syncIdentityLifetime();
   return cached;
 }
 
 /** Like `current()`, but throws if `loadOrCreate()` hasn't run yet. */
 export function requireCurrent(): Identity {
+  syncIdentityLifetime();
   if (!cached) throw new Error("identity not loaded — call loadOrCreate first");
   return cached;
 }

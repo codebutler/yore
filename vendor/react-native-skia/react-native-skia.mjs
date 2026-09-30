@@ -4062,6 +4062,7 @@ export {
   ImageFormat,
   InputState,
   JsiSkApi,
+  JsiSkSurface,
   LineBreakType,
   MakeCubic,
   Matrix4,

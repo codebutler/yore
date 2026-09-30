@@ -1,0 +1,436 @@
+#include "../macos-helper/native-input-sdl.h"
+#include "abi.h"
+#include "include/gpu/ganesh/GrBackendSurface.h"
+#include "include/gpu/ganesh/SkSurfaceGanesh.h"
+#include "include/gpu/ganesh/mtl/GrMtlBackendContext.h"
+#include "include/gpu/ganesh/mtl/GrMtlBackendSurface.h"
+#include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
+#import <AppKit/AppKit.h>
+#import <Metal/Metal.h>
+#import <QuartzCore/CAMetalLayer.h>
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_metal.h>
+#include <atomic>
+#include <cstring>
+#include <deque>
+using namespace yore::skia;
+namespace {
+struct Event {
+  std::array<double, 16> values{};
+  std::string text;
+};
+struct Timing {
+  uint32_t frame = 0;
+  std::atomic<double> presented{0};
+};
+struct Presented {
+  uint32_t frame;
+  double submitted;
+  id<MTLCommandBuffer> command;
+  id<CAMetalDrawable> drawable;
+};
+struct MetalHost : Host {
+  SDL_Window *window = nullptr;
+  SDL_MetalView view = nullptr;
+  CAMetalLayer *layer = nil;
+  id<MTLDevice> device = nil;
+  id<MTLCommandQueue> queue = nil;
+  sk_sp<GrDirectContext> context;
+  std::vector<Presented> pending;
+  std::deque<Event> events;
+  std::deque<std::shared_ptr<Timing>> timings;
+  uint32_t revision = 1, active = 0, submitted = 0, completed = 0;
+  int width = 0, height = 0, logicalWidth = 0, logicalHeight = 0;
+  bool initialized = false, failInitialPoll = false;
+  double eventClockOffset = 0;
+  double lastPresented = 0;
+  uint32_t lastPresentedFrame = 0;
+  GrDirectContext *gpu() override { return context.get(); }
+  void flush(SkSurface *surface) override {
+    @autoreleasepool {
+      context->flushAndSubmit(surface);
+    }
+  }
+  void geometry() {
+    int w = 0, h = 0, lw = 0, lh = 0;
+    require(SDL_GetWindowSizeInPixels(window, &w, &h), SDL_GetError());
+    require(SDL_GetWindowSize(window, &lw, &lh), SDL_GetError());
+    if (w != width || h != height || lw != logicalWidth ||
+        lh != logicalHeight) {
+      width = w;
+      height = h;
+      logicalWidth = lw;
+      logicalHeight = lh;
+      ++revision;
+      layer.drawableSize = CGSizeMake(w, h);
+    }
+  }
+  void poll() {
+    require(!std::exchange(failInitialPoll, false),
+            "injected initial poll failure");
+    geometry();
+    for (auto it = pending.begin(); it != pending.end();) {
+      require(it->command.status != MTLCommandBufferStatusError,
+              "GPU command failed");
+      if (it->command.status == MTLCommandBufferStatusCompleted) {
+        ++completed;
+        it = pending.erase(it);
+      } else
+        ++it;
+    }
+    for (auto it = timings.begin(); it != timings.end();) {
+      const double when = (*it)->presented.load();
+      if (when > 0) {
+        if (when >= lastPresented) {
+          lastPresented = when;
+          lastPresentedFrame = (*it)->frame;
+        }
+        it = timings.erase(it);
+      } else
+        ++it;
+    }
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+      Event out;
+      out.values[1] = e.common.timestamp / 1e6 + eventClockOffset;
+      switch (e.type) {
+      case SDL_EVENT_QUIT:
+      case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+        out.values[0] = 1;
+        break;
+      case SDL_EVENT_MOUSE_MOTION:
+        out.values[0] = 2;
+        out.values[2] = e.motion.x;
+        out.values[3] = e.motion.y;
+        out.values[5] = e.motion.state;
+        break;
+      case SDL_EVENT_MOUSE_BUTTON_DOWN:
+      case SDL_EVENT_MOUSE_BUTTON_UP:
+        out.values[0] = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? 3 : 4;
+        out.values[2] = e.button.x;
+        out.values[3] = e.button.y;
+        out.values[4] = e.button.button;
+        break;
+      case SDL_EVENT_MOUSE_WHEEL:
+        out.values[0] = 5;
+        out.values[2] = e.wheel.mouse_x;
+        out.values[3] = e.wheel.mouse_y;
+        out.values[10] = e.wheel.x;
+        out.values[11] = e.wheel.y;
+        break;
+      case SDL_EVENT_KEY_DOWN:
+      case SDL_EVENT_KEY_UP: {
+        uint32_t modifiers = 0;
+        require(
+            yore::native::input::NormalizeSdlModifiers(e.key.mod, &modifiers),
+            "unsupported SDL modifiers");
+        out.values[0] = e.type == SDL_EVENT_KEY_DOWN ? 6 : 7;
+        out.values[6] = e.key.key;
+        out.values[7] = e.key.scancode;
+        out.values[8] = modifiers;
+        out.values[13] = e.key.raw;
+        out.values[15] =
+            uint32_t(yore::native::input::SdlKeyLocation(e.key.scancode));
+        out.values[9] = e.key.repeat;
+        out.text = SDL_GetKeyName(e.key.key);
+        break;
+      }
+      case SDL_EVENT_TEXT_INPUT:
+        out.values[0] = 8;
+        out.text = e.text.text;
+        break;
+      case SDL_EVENT_TEXT_EDITING:
+        out.values[0] = 9;
+        out.text = e.edit.text;
+        out.values[13] = e.edit.start;
+        out.values[14] = e.edit.length;
+        break;
+      case SDL_EVENT_WINDOW_FOCUS_LOST:
+        out.values[0] = 10;
+        break;
+      case SDL_EVENT_WINDOW_FOCUS_GAINED:
+        out.values[0] = 11;
+        break;
+      case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+      case SDL_EVENT_WINDOW_RESIZED:
+        out.values[0] = 12;
+        break;
+      default:
+        continue;
+      }
+      require(events.size() < 8192, "native input queue overflow");
+      out.values[12] = out.text.size();
+      events.push_back(std::move(out));
+    }
+  }
+  ~MetalHost() {
+    @autoreleasepool {
+      for (auto &p : pending)
+        [p.command waitUntilCompleted];
+      pending.clear();
+      if (context) {
+        context->flushAndSubmit(GrSyncCpu::kYes);
+        context->releaseResourcesAndAbandonContext();
+        context.reset();
+      }
+      layer = nil;
+      queue = nil;
+      device = nil;
+      if (view)
+        SDL_Metal_DestroyView(view);
+      if (window)
+        SDL_DestroyWindow(window);
+      if (initialized)
+        SDL_Quit();
+    }
+  }
+};
+struct Frame : Surface {
+  id<CAMetalDrawable> drawable = nil;
+  uint32_t revision = 0, handleId = 0;
+  void end() override {
+    @autoreleasepool {
+      if (ended)
+        return;
+      Surface::end();
+      drawable = nil;
+      auto owner = std::static_pointer_cast<MetalHost>(host);
+      if (owner->active == handleId)
+        owner->active = 0;
+    }
+  }
+  ~Frame() override { end(); }
+};
+} // namespace
+YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    @autoreleasepool {
+      require(w > 0 && h > 0, "invalid window dimensions");
+      for (auto &item : handles)
+        require(!std::dynamic_pointer_cast<Host>(item.second),
+                "one SDL host per process");
+      auto host = std::make_shared<MetalHost>();
+      host->pending.reserve(2);
+      require(SDL_SetHintWithPriority(SDL_HINT_KEYCODE_OPTIONS, "none",
+                                      SDL_HINT_OVERRIDE),
+              SDL_GetError());
+      require(SDL_Init(SDL_INIT_VIDEO), SDL_GetError());
+      host->initialized = true;
+      require(failStage != 1, "injected SDL initialization failure");
+      host->window =
+          SDL_CreateWindow("Yore", w, h,
+                           SDL_WINDOW_METAL | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                               SDL_WINDOW_RESIZABLE);
+      require(host->window, SDL_GetError());
+      require(failStage != 2, "injected window initialization failure");
+      host->view = SDL_Metal_CreateView(host->window);
+      require(host->view, SDL_GetError());
+      host->layer = (__bridge CAMetalLayer *)SDL_Metal_GetLayer(host->view);
+      host->device = MTLCreateSystemDefaultDevice();
+      host->queue = [host->device newCommandQueue];
+      require(host->device && host->queue, "Metal unavailable");
+      host->layer.device = host->device;
+      host->layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+      host->layer.framebufferOnly = NO;
+      GrMtlBackendContext backend;
+      backend.fDevice.reset(SkCFSafeRetain((__bridge GrMTLHandle)host->device));
+      backend.fQueue.reset(SkCFSafeRetain((__bridge GrMTLHandle)host->queue));
+      host->context = GrDirectContexts::MakeMetal(backend);
+      require(bool(host->context), "Skia Metal unavailable");
+      host->context->setResourceCacheLimit(256 * 1024 * 1024);
+      require(failStage != 3, "injected Metal initialization failure");
+      host->failInitialPoll = failStage == 4;
+      host->eventClockOffset =
+          CACurrentMediaTime() * 1000 - SDL_GetTicksNS() / 1e6;
+      host->geometry();
+      // Text input is enabled only when an editing session owns it. Shortcut
+      // events are not committed text; this host has no editing session yet.
+      return put(host);
+    }
+  });
+}
+// width,height,revision,submitted,completed,inflight,logicalWidth,logicalHeight,
+// latestPresentedTimeMs,latestPresentedFrame,SDL monotonic time ms.
+YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      require(out && bytes >= 15 * sizeof(double), "short host status");
+      auto host = get<MetalHost>(h);
+      host->poll();
+      out[0] = host->width;
+      out[1] = host->height;
+      out[2] = host->revision;
+      out[3] = host->submitted;
+      out[4] = host->completed;
+      out[5] = host->pending.size();
+      out[6] = host->logicalWidth;
+      out[7] = host->logicalHeight;
+      out[8] = host->lastPresented;
+      out[9] = host->lastPresentedFrame;
+      out[10] = CACurrentMediaTime() * 1000;
+      out[11] = [[NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[
+        NSAppearanceNameAqua, NSAppearanceNameDarkAqua
+      ]] isEqualToString:NSAppearanceNameDarkAqua];
+      out[12] =
+          NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+      const auto flags = SDL_GetWindowFlags(host->window);
+      out[13] = (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) != 0;
+      out[14] = (flags & SDL_WINDOW_INPUT_FOCUS) != 0;
+      return 1;
+    }
+  });
+}
+YORE_EXPORT int ys_host_event(uint32_t h, double *out, size_t n, uint8_t *text,
+                              size_t length) noexcept {
+  return boundary<int>(-1, [&] {
+    auto host = get<MetalHost>(h);
+    if (host->events.empty())
+      return 0;
+    require(out && n >= 16 * sizeof(double), "short event result");
+    auto &event = host->events.front();
+    memcpy(out, event.values.data(), 16 * sizeof(double));
+    if (length < event.text.size())
+      return 2;
+    if (!event.text.empty()) {
+      require(text, "missing event text buffer");
+      memcpy(text, event.text.data(), event.text.size());
+    }
+    host->events.pop_front();
+    return 1;
+  });
+}
+YORE_EXPORT int ys_host_resize(uint32_t h, int w, int height) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      require(SDL_SetWindowSize(host->window, w, height), SDL_GetError());
+      host->geometry();
+      return 1;
+    }
+  });
+}
+YORE_EXPORT int ys_host_capture(uint32_t h, int capture) noexcept {
+  return boundary<int>(-1, [&] {
+    get<MetalHost>(h);
+    require(SDL_CaptureMouse(capture), SDL_GetError());
+    return 1;
+  });
+}
+YORE_EXPORT int ys_host_close(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      require(!host->active, "host has active frame");
+      require(host.use_count() == 2, "host has live GPU resources");
+      handles.erase(h);
+      return 1;
+    }
+  });
+}
+YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      host->poll();
+      require(host->revision == revision, "stale geometry");
+      require(!host->active, "active frame exists");
+      require(host->pending.size() < 2, "presentation backpressure");
+      auto frame = std::make_shared<Frame>();
+      frame->host = host;
+      frame->frame = true;
+      frame->revision = revision;
+      frame->drawable = [host->layer nextDrawable];
+      require(frame->drawable, "drawable unavailable");
+      require(frame->drawable.texture.width == NSUInteger(host->width) &&
+                  frame->drawable.texture.height == NSUInteger(host->height),
+              "drawable geometry mismatch");
+      GrMtlTextureInfo texture;
+      texture.fTexture.reset(
+          SkCFSafeRetain((__bridge GrMTLHandle)frame->drawable.texture));
+      auto target =
+          GrBackendRenderTargets::MakeMtl(host->width, host->height, texture);
+      frame->surface = SkSurfaces::WrapBackendRenderTarget(
+          host->context.get(), target, kTopLeft_GrSurfaceOrigin,
+          kBGRA_8888_SkColorType, SkColorSpace::MakeSRGB(), nullptr);
+      require(bool(frame->surface), "drawable wrapping failed");
+      frame->handleId = put(frame);
+      host->active = frame->handleId;
+      return frame->handleId;
+    }
+  });
+}
+YORE_EXPORT int ys_frame_present(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto frame = get<Frame>(h);
+      require(!frame->ended && !frame->presented, "invalid frame receipt");
+      auto host = std::static_pointer_cast<MetalHost>(frame->host);
+      host->geometry();
+      require(host->active == h && host->revision == frame->revision,
+              "stale frame identity");
+      host->flush(frame->surface.get());
+      id<MTLCommandBuffer> command = [host->queue commandBuffer];
+      require(command, "presentation command unavailable");
+      require(host->timings.size() < 256, "presentation timing queue overflow");
+      auto timing = std::make_shared<Timing>();
+      timing->frame = h;
+      [frame->drawable addPresentedHandler:^(id<MTLDrawable> presented) {
+        timing->presented.store(presented.presentedTime * 1000);
+      }];
+      host->timings.push_back(timing);
+      [command presentDrawable:frame->drawable];
+      [command commit];
+      host->pending.push_back(
+          {h, SDL_GetTicksNS() / 1e6, command, frame->drawable});
+      ++host->submitted;
+      frame->presented = true;
+      return 1;
+    }
+  });
+}
+
+YORE_EXPORT uint32_t ys_host_clipboard_read(uint32_t h) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    get<MetalHost>(h);
+    if (!SDL_HasClipboardText())
+      return uint32_t(0);
+    std::unique_ptr<char, decltype(&SDL_free)> text(SDL_GetClipboardText(),
+                                                    SDL_free);
+    require(bool(text), SDL_GetError());
+    auto result = std::make_shared<Bytes>();
+    result->data = SkData::MakeWithCopy(text.get(), std::strlen(text.get()));
+    require(bool(result->data), "clipboard copy failed");
+    return put(result);
+  });
+}
+YORE_EXPORT int ys_host_clipboard_write(uint32_t h, const uint8_t *text,
+                                        size_t n) noexcept {
+  return boundary<int>(-1, [&] {
+    get<MetalHost>(h);
+    require(text && n > 0 && text[n - 1] == 0 && !std::memchr(text, 0, n - 1),
+            "invalid clipboard text span");
+    return SDL_SetClipboardText(reinterpret_cast<const char *>(text)) ? 1 : 0;
+  });
+}
+
+YORE_EXPORT int ys_host_window_info(uint32_t h, double *out,
+                                    size_t n) noexcept {
+  return boundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto host = get<MetalHost>(h);
+      require(out && n >= 3 * sizeof(double), "short window info");
+      NSWindow *window = (__bridge NSWindow *)SDL_GetPointerProperty(
+          SDL_GetWindowProperties(host->window),
+          SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+      require(window, "native window unavailable");
+      NSRect rect =
+          [window convertRectToScreen:[window.contentView
+                                          convertRect:window.contentView.bounds
+                                               toView:nil]];
+      out[0] = window.windowNumber;
+      out[1] = rect.origin.x;
+      out[2] = CGDisplayBounds(CGMainDisplayID()).size.height - NSMaxY(rect);
+      return 1;
+    }
+  });
+}

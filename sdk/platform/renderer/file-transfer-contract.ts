@@ -12,6 +12,8 @@ export interface FileDragExport {
 
 export interface FileDragSource {
   readonly paths: () => readonly string[];
+  /** Stable payload identity for movable items that have no filesystem path. */
+  readonly itemId?: string;
   readonly prepareExport?: () => Promise<FileDragExport | null>;
   readonly onStart?: (paths: readonly string[]) => void;
   readonly onEnd?: () => void;
@@ -31,9 +33,15 @@ export interface FileDropPoint {
 }
 
 export interface FileDropTarget {
-  readonly accepts?: (paths: readonly string[]) => boolean;
+  readonly accepts?: (paths: readonly string[], itemId?: string) => boolean;
   readonly dropEffect?: "copy" | "move" | "link";
-  readonly onDrop: (paths: readonly string[], point: FileDropPoint) => void | Promise<void>;
+  readonly onDrop: (
+    paths: readonly string[],
+    point: FileDropPoint,
+    itemId?: string,
+  ) => void | Promise<void>;
+  readonly onOver?: (paths: readonly string[], point: FileDropPoint, itemId?: string) => void;
+  readonly onLeave?: () => void;
   readonly onExternalDrop?: (
     files: readonly ExternalDropFile[],
     point: FileDropPoint,

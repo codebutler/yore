@@ -1,4 +1,4 @@
-// Browser services for the shared taskbar composition.
+// Original full taskbar composition, shared by desktop startup.
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { createDesktopBuzz } from "../../sdk/system/desktops.ts";
@@ -11,18 +11,13 @@ import { startMenuDependencies, bindStartMenu } from "./start-menu.ts";
 import { taskButtonsDependencies } from "./task-buttons.ts";
 import { trayDependencies } from "./tray.ts";
 import { initVolume } from "./volume.ts";
-import { installDomStyles } from "../../sdk/platform/renderer/dom-styles.ts";
 import { hostsEnabled, setHostedTaskbarDock } from "../../sdk/platform/compositor.ts";
-import { createDesktopSession } from "../desktop-session.ts";
-import { desktopUi } from "../bootstrap-ui.ts";
-import { vfs } from "../../sdk/system/files/internal/browser-files.ts";
-installDomStyles();
-export function createBrowserDesktopSession() {
+import { createDesktopSession, type DesktopSessionOptions } from "../desktop-session.ts";
+export function createDesktopShell(
+  options: Pick<DesktopSessionOptions, "environment" | "runtime" | "windows" | "vfs">,
+) {
   const session = createDesktopSession({
-    environment: desktopEnvironment(),
-    runtime: desktopUi.apps,
-    windows: desktopUi.windows,
-    vfs,
+    ...options,
     services: {
       startMenu: startMenuDependencies,
       quickLaunch: quickLaunchDependencies,
@@ -30,8 +25,6 @@ export function createBrowserDesktopSession() {
       tray: trayDependencies,
       clock: clockDependencies(),
       showDesktop: showDesktopDependencies,
-      desktopSurface: () => null,
-      windowIntentsHandledByHost: true,
       taskbar: {
         desktopEnvironment,
         isMobile,

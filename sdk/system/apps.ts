@@ -101,8 +101,15 @@ export const iconForType: AppRuntime["iconForType"] = (...args) =>
 
 type AppProvider = () => Promise<unknown> | void;
 const providers: AppProvider[] = [];
-export function registerAppProvider(provider: AppProvider): void {
+export function registerAppProvider(provider: AppProvider): () => void {
   providers.push(provider);
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    const index = providers.indexOf(provider);
+    if (index !== -1) providers.splice(index, 1);
+  };
 }
 export async function startAppProviders(): Promise<void> {
   for (const provider of providers.splice(0)) await provider();

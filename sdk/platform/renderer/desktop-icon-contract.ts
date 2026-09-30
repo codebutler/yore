@@ -1,0 +1,50 @@
+import type { ExternalDropFile, GlyphSpec } from "./types.ts";
+
+export interface DesktopArea {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface DesktopIconPosition {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface DesktopIconModel {
+  readonly id: string;
+  readonly name: string;
+  readonly glyph: GlyphSpec | null;
+  readonly isAlias: boolean;
+  readonly isShared?: boolean;
+  readonly isBuiltin: boolean;
+  readonly position: DesktopIconPosition;
+  readonly fixed?: boolean;
+  readonly srcPath?: string | null;
+  readonly folderDropPath?: string | null;
+  readonly onOpen: () => void;
+  readonly onContextMenu: (point: { readonly x: number; readonly y: number }) => void;
+  readonly onReposition?: (position: DesktopIconPosition) => void;
+  readonly onDrop?: (paths: readonly string[]) => void | Promise<void>;
+  readonly onExternalDrop?: (files: readonly ExternalDropFile[]) => void | Promise<void>;
+  readonly onGlyphUpgrade?: (apply: (spec: GlyphSpec) => void) => void;
+}
+
+export interface DesktopIconSurfaceOptions {
+  readonly workingArea: () => DesktopArea;
+  readonly clampPosition: (position: DesktopIconPosition, area: DesktopArea) => DesktopIconPosition;
+  readonly snapPosition?: (position: DesktopIconPosition, area: DesktopArea) => DesktopIconPosition;
+  readonly slotSize?: { readonly width: number; readonly height: number };
+  readonly onDesktopDrop?: (
+    paths: readonly string[],
+    point: { readonly x: number; readonly y: number },
+  ) => void | Promise<void>;
+  readonly onExternalDrop?: (
+    files: readonly ExternalDropFile[],
+    point: { readonly x: number; readonly y: number },
+  ) => void | Promise<void>;
+  readonly onResize?: () => void;
+}

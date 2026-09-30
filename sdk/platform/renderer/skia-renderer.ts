@@ -2,7 +2,7 @@ import { inverseTransformPoint, transformPoint } from "./paint-transform.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, sliderPointerFraction } from "./slider-defaults.ts";
 import { glyphRaster } from "./glyph-layout.ts";
 import { paddingBoxRect, roundedBox, roundedBoxContains } from "./box-geometry.ts";
-import type { CanvasKit, Surface } from "../../../vendor/canvaskit/canvaskit.cjs";
+import type { SkiaApi as CanvasKit, SkiaSurface as Surface } from "./skia-api.ts";
 import type {
   EventModifiers,
   HostFocusRequest,
@@ -51,6 +51,7 @@ import type {
   PreparedWindowFrameProjection,
   WindowFrameCommand,
   WindowFrameCommandResult,
+  WindowFrameContextSample,
   WindowFrameGeometry,
   WindowFrameAuthoredGeometry,
   WindowFrameIdentity,
@@ -135,6 +136,25 @@ interface SkiaPointerLifetime {
   retiring: boolean;
 }
 
+interface SkiaFileDragOwner {
+  readonly tree: SkiaTree;
+  readonly id: WidgetId;
+  readonly path: readonly ReturnType<SkiaTree["scene"]["get"]>[];
+}
+
+interface SkiaFileDrag {
+  readonly source: SkiaFileDragOwner;
+  readonly pointerId: number;
+  readonly lifetime: SkiaPointerLifetime;
+  readonly x: number;
+  readonly y: number;
+  revision: number;
+  started: boolean;
+  paths: readonly string[];
+  itemId?: string;
+  target: SkiaFileDragOwner | null;
+}
+
 interface SkiaPointerDelivery {
   lifetime?: SkiaPointerLifetime;
 }
@@ -147,6 +167,7 @@ interface SkiaPointerPresentationSnapshot {
 }
 
 interface SkiaHostPointerSnapshot {
+  readonly fileDrag: SkiaFileDrag | null;
   readonly pointerId: number;
   readonly lifetime: SkiaPointerLifetime;
   readonly sample: SkiaPointerSample | undefined;
@@ -210,6 +231,9 @@ export class SkiaTree {
   readonly images: SkiaImages;
   /** Host-owned real CanvasKit surfaces loaned to admitted Skia Canvas nodes. */
   readonly canvasSurfaces = new Map<WidgetId, SkiaCanvasSurface>();
+  readonly contextMenuListeners = new Set<{
+    readonly handler: (sample: WindowFrameContextSample) => void;
+  }>();
   readonly scrollOffsets = new Map<WidgetId, { left: number; top: number }>();
   readonly imageSources = new Map<WidgetId, SkiaImageSource>();
   readonly imageJobs = new Map<WidgetId, Promise<SkiaImageResult>>();
@@ -321,6 +345,14 @@ export class SkiaTree {
       () => target.reducedMotion,
       () => target.scale,
       (id) => this.canvasSurfaces.get(id)?.image() ?? null,
+      {
+        read: (source, signal) =>
+          target.assets?.read(source, signal) ??
+          Promise.reject(new Error("Skia target has no scene asset service")),
+        invalidate: () => {
+          if (!this.stopped) this.target.invalidate?.();
+        },
+      },
     );
     this.painter.hoveredLink = (id) => (this.hoverLink?.id === id ? this.hoverLink.link : null);
     if (progressStart !== undefined) {
@@ -397,6 +429,7 @@ export class SkiaTree {
   }
 
   syncCanvasSurfaces(): void {
+    this.painter.reconcileCanvasScenes(this.scene);
     const attached = new Set<WidgetId>();
     this.scene.walk((node) => attached.add(node.id));
     for (const [id, canvas] of this.canvasSurfaces) {
@@ -843,8 +876,13 @@ export class SkiaWidgetRenderer
 {
   readonly inputConfig: RendererInputConfig;
   readonly #trees = new Map<WidgetId, SkiaTree>();
+  #fileDrag: SkiaFileDrag | null = null;
 
-  constructor(keyboardDelivery: "direct" | "broker" = "direct") {
+  constructor(
+    keyboardDelivery: "direct" | "broker" = "direct",
+    /** Existing presentation order, topmost first; no independent root routing state. */
+    readonly fileDragRoots?: () => readonly SkiaTree[],
+  ) {
     this.inputConfig = {
       keyboardDelivery,
       tabExecutor: "shared",
@@ -932,6 +970,25 @@ export class SkiaWidgetRenderer
     for (const patch of patches)
       if (patch.type === "children") for (const child of patch.children) collectKinds(child);
     for (const patch of patches) {
+      if (
+        patch.type === "content" &&
+        tree.scene.has(patch.id) &&
+        ("canvasSurface" in patch.changes || "canvasScene" in patch.changes)
+      ) {
+        const node = tree.scene.get(patch.id);
+        if (node.kind === "canvas")
+          requireSkiaSnapshots(
+            [
+              {
+                id: node.id,
+                kind: node.kind,
+                state: { ...node.state, content: { ...node.state.content, ...patch.changes } },
+                children: [],
+              },
+            ],
+            "inserted-subtree",
+          );
+      }
       if (patch.type === "layout") validateGridAutoFillLayoutInput(patch.changes);
       if (patch.type === "children")
         for (const child of patch.children) {
@@ -1062,6 +1119,7 @@ export class SkiaWidgetRenderer
     tree.reconcileScrollOffsets();
     if (tree.stopped) return;
     this.#reconcileInput(tree);
+    this.#reconcileFileDrag(tree, patches);
     if (paperAppearanceChanged && !tree.stopped) tree.target.invalidate?.();
   }
 
@@ -1491,6 +1549,30 @@ export class SkiaWidgetRenderer
         if (node.kind !== "canvas" || !profile)
           throw new Error("Skia canvas-surface command requires an attached Canvas profile");
         validateCanvasSurfaceAction(profile, command.action);
+        if (command.action.type === "client-box" || command.action.type === "fit-backing") {
+          tree.flush();
+          const box = tree.layout.get(command.id).contentRect;
+          return {
+            type: "canvas-client-box",
+            box: { width: box.width, height: box.height, dpr: tree.target.scale },
+          };
+        }
+        if (command.action.type === "measure-text") {
+          const action = command.action;
+          tree.flush();
+          const typography = tree.layout.get(command.id).paint.typography;
+          const metrics = tree.target.text.measureCanvas(action.text, {
+            size: action.size,
+            letterSpacing:
+              typeof typography?.letterSpacing === "number" && typeof typography.size === "number"
+                ? (typography.letterSpacing * typography.size) / action.size
+                : 0,
+            family: action.family ?? "ui",
+            weight: action.weight ?? "normal",
+            nowrap: true,
+          });
+          return { type: "canvas-text-width", width: metrics.width };
+        }
         if (command.action.type === "set-backing") {
           tree.canvasSurface(command.id).resize(command.action.width, command.action.height);
           return { type: "none" };
@@ -1659,6 +1741,16 @@ export class SkiaWidgetRenderer
   #frame(tree: SkiaTree, command: WindowFrameCommand): WindowFrameCommandResult {
     const root = tree.scene.rootId;
     switch (command.type) {
+      case "on-context-menu": {
+        const listener = { handler: command.handler };
+        tree.contextMenuListeners.add(listener);
+        return {
+          type: "dispose",
+          dispose: () => {
+            tree.contextMenuListeners.delete(listener);
+          },
+        };
+      }
       case "configure":
         this.#configure(tree, command.identity);
         return { type: "none" };
@@ -2472,6 +2564,235 @@ export class SkiaWidgetRenderer
     };
   }
 
+  #fileDragOwner(tree: SkiaTree, id: WidgetId): SkiaFileDragOwner {
+    return { tree, id, path: this.#targetWidgets(tree, id).map((value) => tree.scene.get(value)) };
+  }
+
+  #fileDragOwnerCurrent(
+    owner: SkiaFileDragOwner,
+    capability: "fileDragSource" | "fileDropTarget",
+  ): boolean {
+    const { tree, id, path } = owner;
+    return (
+      this.#current(tree) &&
+      path.every(
+        (node, index) =>
+          attachedSceneNode(tree, node.id) === node &&
+          node.parent === (path[index + 1]?.id ?? null),
+      ) &&
+      tree.scene.get(id).state.interactions[capability] === true &&
+      this.#eligible(tree, id)
+    );
+  }
+
+  #fileDragCurrent(drag: SkiaFileDrag, revision = drag.revision): boolean {
+    return (
+      this.#fileDrag === drag &&
+      drag.revision === revision &&
+      drag.source.tree.pointerLifetimes.get(drag.pointerId) === drag.lifetime &&
+      !drag.lifetime.retiring &&
+      this.#fileDragOwnerCurrent(drag.source, "fileDragSource")
+    );
+  }
+
+  #finishFileDrag(
+    drag: SkiaFileDrag,
+    drop?: { owner: SkiaFileDragOwner; x: number; y: number },
+    skipSource = false,
+  ): void {
+    if (this.#fileDrag !== drag) return;
+    this.#fileDrag = null;
+    drag.revision++;
+    const target = drag.target;
+    drag.target = null;
+    const failures: unknown[] = [];
+    const attempt = (run: () => void) => {
+      try {
+        run();
+      } catch (error) {
+        failures.push(error);
+      }
+    };
+    if (drag.started && drag.source.tree.pointerLifetimes.get(drag.pointerId) === drag.lifetime) {
+      // Retire the exact pointer acquisition before completion callbacks can
+      // acquire its id again. Reuse ordinary cancellation identity checks,
+      // keeping the hover observation independent from drag completion.
+      const snapshot = this.#snapshotHostPointer(drag.source.tree, drag.pointerId, drag.lifetime);
+      this.#cancelHostPointer(
+        drag.source.tree,
+        { ...snapshot, fileDrag: null, presentation: null },
+        failures,
+      );
+    }
+    if (drop && this.#fileDragOwnerCurrent(drop.owner, "fileDropTarget")) {
+      attempt(() =>
+        drop.owner.tree.events({
+          type: "file-drop",
+          id: drop.owner.id,
+          point: { x: drop.x, y: drop.y },
+          drop: { type: "internal", paths: drag.paths, itemId: drag.itemId },
+        }),
+      );
+    } else if (target && this.#fileDragOwnerCurrent(target, "fileDropTarget")) {
+      attempt(() => target.tree.events({ type: "file-drop-leave", id: target.id }));
+    }
+    if (
+      drag.started &&
+      !skipSource &&
+      !this.#fileDragSourceReacquired(drag.source) &&
+      this.#fileDragOwnerCurrent(drag.source, "fileDragSource")
+    )
+      attempt(() => drag.source.tree.events({ type: "file-drag-end", id: drag.source.id }));
+    if (failures.length === 1) throw failures[0];
+    if (failures.length) throw new AggregateError(failures, "Skia file drag completion failed");
+  }
+
+  #fileDragSourceReacquired(source: SkiaFileDragOwner): boolean {
+    const replacement = this.#fileDrag;
+    return (
+      replacement !== null &&
+      replacement.started &&
+      replacement.source.tree === source.tree &&
+      replacement.source.id === source.id
+    );
+  }
+
+  #reconcileFileDrag(tree: SkiaTree, patches: readonly RenderPatch[]): void {
+    const drag = this.#fileDrag;
+    if (!drag) return;
+    const replaces = (owner: SkiaFileDragOwner, capability: "fileDragSource" | "fileDropTarget") =>
+      owner.tree === tree &&
+      patches.some(
+        (patch) =>
+          patch.type === "interactions" && patch.id === owner.id && capability in patch.changes,
+      );
+    if (replaces(drag.source, "fileDragSource")) {
+      // The kernel already holds the replacement callback. Never end the old
+      // operation by calling that new source's onEnd.
+      this.#finishFileDrag(drag, undefined, true);
+      return;
+    }
+    if (drag.target && replaces(drag.target, "fileDropTarget")) drag.target = null;
+    if (!this.#fileDragCurrent(drag)) this.#finishFileDrag(drag);
+    else if (drag.target && !this.#fileDragOwnerCurrent(drag.target, "fileDropTarget"))
+      drag.target = null;
+  }
+
+  #fileDropTarget(drag: SkiaFileDrag, x: number, y: number): SkiaFileDragOwner | null {
+    for (const tree of this.fileDragRoots?.() ?? [drag.source.tree]) {
+      if (!this.#current(tree)) continue;
+      const hit = this.#hit(tree, x, y);
+      if (hit === null) continue;
+      const id = this.#targetWidgets(tree, hit).find(
+        (value) => tree.scene.get(value).state.interactions.fileDropTarget,
+      );
+      // An opaque root without a drop target still occludes lower roots.
+      return id === undefined ? null : this.#fileDragOwner(tree, id);
+    }
+    return null;
+  }
+
+  #moveFileDrag(drag: SkiaFileDrag, sample: SkiaPointerSample): boolean {
+    const revision = ++drag.revision;
+    const owns = () => this.#fileDragCurrent(drag, revision);
+    const { tree } = drag.source;
+    if (!owns()) {
+      this.#finishFileDrag(drag);
+      return drag.started;
+    }
+    if (sample.type === "cancel" || sample.streamCapture === "lost") {
+      this.#finishFileDrag(drag);
+      return drag.started;
+    }
+    if (!drag.started) {
+      if (sample.type === "up" || sample.buttons !== 1) {
+        this.#finishFileDrag(drag);
+        return false;
+      }
+      // Internal mouse dragging uses the toolkit's four logical pixel gesture
+      // distance. This does not claim OS external-file drag negotiation.
+      if (sample.type !== "move" || Math.hypot(sample.x - drag.x, sample.y - drag.y) < 4)
+        return false;
+      drag.started = true;
+      const payload = tree.events({ type: "file-drag-start", id: drag.source.id });
+      if (!owns()) return true;
+      if (payload.type !== "file-drag-start") {
+        this.#finishFileDrag(drag, undefined, true);
+        return true;
+      }
+      if (!payload.paths.length && !payload.itemId) {
+        this.#finishFileDrag(drag);
+        return true;
+      }
+      drag.paths = Object.freeze([...payload.paths]);
+      drag.itemId = payload.itemId;
+      // Native HTML dragging cancels the ordinary pointer gesture. Retire only
+      // its captured handlers while keeping the physical stream for this drag.
+      const generic = drag.lifetime.generic;
+      drag.lifetime.generic = null;
+      const capture = tree.captures.get(drag.pointerId);
+      tree.pressed = null;
+      tree.pressedPath = null;
+      tree.linkPress = null;
+      if (tree.pointerId === drag.pointerId) tree.pointerId = null;
+      const cancel = { ...sample, type: "cancel" as const, buttons: 0, pressure: 0 };
+      const button = tree.buttonPointerOperations.get(drag.pointerId);
+      const check = tree.checkPointerOperations.get(drag.pointerId);
+      const slider = tree.sliderPointerOperations.get(drag.pointerId);
+      if (button) this.#sendButtonPointer(tree, button.id, cancel, false);
+      else if (check) this.#sendCheckPointer(tree, check.id, cancel, false);
+      else if (slider) this.#sendSliderPointer(tree, slider.id, cancel);
+      else if (generic) this.#sendPointer(tree, generic.id, cancel, generic.bounds);
+      if (!owns()) return true;
+      if (capture && tree.captures.get(drag.pointerId) === capture)
+        tree.captures.delete(drag.pointerId);
+    }
+    if (sample.type !== "move" && sample.type !== "up") return true;
+    tree.pointerSamples.set(drag.pointerId, sample);
+    const next = this.#fileDropTarget(drag, sample.x, sample.y);
+    if (!owns()) return true;
+    const previous = drag.target;
+    if (
+      previous &&
+      (previous.tree !== next?.tree ||
+        previous.id !== next?.id ||
+        previous.path[0] !== next?.path[0])
+    ) {
+      drag.target = null;
+      if (this.#fileDragOwnerCurrent(previous, "fileDropTarget"))
+        previous.tree.events({ type: "file-drop-leave", id: previous.id });
+      if (!owns()) return true;
+    }
+    drag.target = next;
+    let accepted = false;
+    if (next && this.#fileDragOwnerCurrent(next, "fileDropTarget")) {
+      const response = next.tree.events({
+        type: "file-drop-over",
+        id: next.id,
+        paths: drag.paths,
+        itemId: drag.itemId,
+        external: false,
+        point: { x: sample.x, y: sample.y },
+      });
+      if (!owns()) return true;
+      // Kernel rejects a callback-replaced target synchronously, before its
+      // queued interaction patch necessarily reaches this retained scene.
+      if (response.type !== "file-drop-over") drag.target = null;
+      accepted =
+        drag.target === next &&
+        this.#fileDragOwnerCurrent(next, "fileDropTarget") &&
+        response.type === "file-drop-over" &&
+        response.accepted &&
+        response.effect !== "none";
+    }
+    if (sample.type === "up" && ((sample.button ?? 0) === 0 || sample.buttons === 0))
+      this.#finishFileDrag(
+        drag,
+        accepted && next ? { owner: next, x: sample.x, y: sample.y } : undefined,
+      );
+    return true;
+  }
+
   pointer(tree: SkiaTree, sample: SkiaPointerSample): KeyDeliveryResult {
     const pointerId = sample.pointerId ?? 1;
     const delivery: SkiaPointerDelivery = {};
@@ -2482,7 +2803,11 @@ export class SkiaWidgetRenderer
         delivery.lifetime !== undefined &&
         tree.pointerLifetimes.get(pointerId) === delivery.lifetime
       )
-        this.#abortPointerStream(tree, pointerId);
+        try {
+          this.#abortPointerStream(tree, pointerId);
+        } catch (cleanup) {
+          throw new AggregateError([error, cleanup], "Skia pointer and cleanup failed");
+        }
       throw error;
     }
   }
@@ -2687,6 +3012,10 @@ export class SkiaWidgetRenderer
     return {
       pointerId,
       lifetime,
+      fileDrag:
+        this.#fileDrag?.source.tree === tree && this.#fileDrag.pointerId === pointerId
+          ? this.#fileDrag
+          : null,
       sample: tree.pointerSamples.get(pointerId),
       button: tree.buttonPointerOperations.get(pointerId),
       check: tree.checkPointerOperations.get(pointerId),
@@ -2736,6 +3065,7 @@ export class SkiaWidgetRenderer
     const {
       pointerId,
       lifetime,
+      fileDrag,
       sample,
       button,
       check,
@@ -2761,6 +3091,8 @@ export class SkiaWidgetRenderer
         failures.push(error);
       }
     };
+
+    if (fileDrag && this.#fileDrag === fileDrag) attempt(() => this.#finishFileDrag(fileDrag));
 
     if (button && tree.buttonPointerOperations.get(pointerId) === button)
       tree.buttonPointerOperations.delete(pointerId);
@@ -2976,6 +3308,19 @@ export class SkiaWidgetRenderer
       tree.pointerLifetimes.get(id) !== lifetime
     )
       return delivered();
+    const dragging = this.#fileDrag;
+    if (
+      dragging?.source.tree === tree &&
+      dragging.pointerId === id &&
+      dragging.lifetime === lifetime
+    ) {
+      if (this.#moveFileDrag(dragging, sample)) {
+        if ((sample.type === "up" && sample.buttons === 0) || sample.type === "cancel") {
+          if (tree.pointerLifetimes.get(id) === lifetime) this.#abortPointerStream(tree, id);
+        }
+        return delivered({ type: "consume" });
+      }
+    }
     const currentHit = hit !== null && this.#eligible(tree, hit) ? hit : null;
     const streamEnding = sample.type === "cancel" || (sample.type === "up" && sample.buttons === 0);
     const primaryTransition = (sample.button ?? 0) === 0;
@@ -3100,10 +3445,24 @@ export class SkiaWidgetRenderer
       const contextTarget = contextPath.find(
         (candidate) => tree.scene.get(candidate).state.interactions.contextPress,
       );
+      const contextNodes = contextPath.map((candidate) => attachedSceneNode(tree, candidate));
+      const listeners = [...tree.contextMenuListeners];
+      const currentContext = () =>
+        this.#current(tree) &&
+        tree.pointerPresentation === observation &&
+        tree.pointerLifetimes.get(id) === lifetime &&
+        !lifetime?.retiring &&
+        contextPath.length > 0 &&
+        tree.inputs.userInteractionEligible(tree.scene.rootId, [tree.scene.rootId]) &&
+        contextPath.every(
+          (candidate, index) =>
+            attachedSceneNode(tree, candidate) === contextNodes[index] &&
+            contextNodes[index]?.parent === (contextPath[index + 1] ?? null),
+        ) &&
+        this.#eligible(tree, contextPath[0], undefined, { presentation: true });
       if (
         contextTarget !== undefined &&
-        contextPath[0] !== undefined &&
-        this.#eligible(tree, contextPath[0], undefined, { presentation: true }) &&
+        currentContext() &&
         this.#eligible(tree, contextTarget, undefined, { presentation: true })
       )
         response = strongerRoutingResponse(
@@ -3116,6 +3475,65 @@ export class SkiaWidgetRenderer
             modifiers: sample.modifiers ?? modifiers,
           }),
         );
+      // Like the DOM's frame contextmenu listeners, these run on the same
+      // root as the semantic listener. stopPropagation does not stop sibling
+      // listeners; removal, replacement and a new pointer observation do.
+      for (const listener of listeners) {
+        if (!currentContext()) break;
+        if (!tree.contextMenuListeners.has(listener)) continue;
+        let delivering = true;
+        try {
+          listener.handler({
+            clientX: sample.x,
+            clientY: sample.y,
+            preventDefault: () => {
+              if (delivering && currentContext() && tree.contextMenuListeners.has(listener))
+                response = strongerRoutingResponse(response ?? { type: "ignored" }, {
+                  type: "prevent-default",
+                });
+            },
+          });
+        } finally {
+          delivering = false;
+        }
+      }
+    }
+    if (
+      firstDown &&
+      lifetime &&
+      sample.button !== 2 &&
+      sample.button !== 1 &&
+      sample.pointerType === "mouse" &&
+      sample.primary &&
+      sample.buttons === 1 &&
+      this.#current(tree) &&
+      tree.pointerPresentation === observation &&
+      tree.pointerLifetimes.get(id) === lifetime &&
+      !this.#fileDrag &&
+      response?.type !== "consume" &&
+      response?.type !== "prevent-default"
+    ) {
+      const source = presentationPath.find(
+        (candidate) =>
+          tree.scene.has(candidate) && tree.scene.get(candidate).state.interactions.fileDragSource,
+      );
+      if (source !== undefined && this.#eligible(tree, source)) {
+        const owner = this.#fileDragOwner(tree, source);
+        const drag: SkiaFileDrag = {
+          source: owner,
+          pointerId: id,
+          lifetime,
+          x: sample.x,
+          y: sample.y,
+          revision: 0,
+          started: false,
+          paths: [],
+          target: null,
+        };
+        this.#fileDrag = drag;
+        tree.events({ type: "file-drag-prepare", id: source });
+        if (!this.#fileDragCurrent(drag)) this.#finishFileDrag(drag);
+      }
     }
     if (controlEnding || streamEnding) {
       const pressed = tree.pointerId === id ? tree.pressed : null;
@@ -3169,6 +3587,10 @@ export class SkiaWidgetRenderer
    * their own operation in the throwing sink call before control returns. */
   #abortPointerStream(tree: SkiaTree, pointerId: number): void {
     if (tree.stopped) return;
+    const drag =
+      this.#fileDrag?.source.tree === tree && this.#fileDrag.pointerId === pointerId
+        ? this.#fileDrag
+        : null;
     tree.buttonPointerOperations.delete(pointerId);
     tree.checkPointerOperations.delete(pointerId);
     tree.sliderPointerOperations.delete(pointerId);
@@ -3182,6 +3604,7 @@ export class SkiaWidgetRenderer
       tree.pressed = null;
       tree.pressedPath = null;
     }
+    if (drag) this.#finishFileDrag(drag);
   }
 
   key(tree: SkiaTree, key: string, keys: EventModifiers = modifiers): boolean {
@@ -3714,7 +4137,20 @@ export class SkiaWidgetRenderer
   }
   unmount(tree: SkiaTree): void {
     if (tree.stopped) return;
-    this.#trees.delete(tree.scene.rootId);
+    // Drag leave callbacks can retire this root again or mount a replacement.
+    // Publish retirement before invoking them, then clean up this exact tree.
+    tree.stopped = true;
+    tree.contextMenuListeners.clear();
+    if (this.#trees.get(tree.scene.rootId) === tree) this.#trees.delete(tree.scene.rootId);
+    let dragFailure: unknown;
+    const drag = this.#fileDrag;
+    if (drag?.source.tree === tree) {
+      try {
+        this.#finishFileDrag(drag, undefined, true);
+      } catch (error) {
+        dragFailure = error;
+      }
+    } else if (drag?.target?.tree === tree) drag.target = null;
     tree.scrollOffsets.clear();
     for (const canvas of tree.canvasSurfaces.values()) canvas.dispose();
     tree.canvasSurfaces.clear();
@@ -3749,5 +4185,6 @@ export class SkiaWidgetRenderer
     tree.expandedSize = null;
     tree.bodyVisibility.clear();
     tree.stopped = true;
+    if (dragFailure !== undefined) throw dragFailure;
   }
 }

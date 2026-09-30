@@ -173,8 +173,30 @@ if (
   factory.type?.getText(factorySource) !== "Skia"
 )
   throw new Error("Factory signature changed; review declaration generation");
+const surfaceSource = ts.createSourceFile(
+  "JsiSkSurface.ts",
+  readFileSync(join(upstream, "skia/web/JsiSkSurface.ts"), "utf8"),
+  ts.ScriptTarget.Latest,
+  true,
+);
+const surfaceClass = surfaceSource.statements.find(
+  (node) => ts.isClassDeclaration(node) && node.name?.text === "JsiSkSurface",
+);
+const surfaceConstructor = surfaceClass?.members.find(ts.isConstructorDeclaration);
+if (
+  !surfaceConstructor ||
+  surfaceConstructor.parameters
+    .map((parameter) => parameter.type?.getText(surfaceSource))
+    .join(",") !== "CanvasKit,Surface" ||
+  !surfaceClass.heritageClauses?.some(
+    (clause) =>
+      clause.token === ts.SyntaxKind.ImplementsKeyword &&
+      clause.types.some((type) => type.getText(surfaceSource) === "SkSurface"),
+  )
+)
+  throw new Error("Maintained surface constructor changed; review declaration generation");
 const entryTypes =
-  'import type { CanvasKit } from "./declarations/dependencies/canvaskit/index.cjs";\nimport type { Skia } from "./declarations/skia/types/index.js";\nexport * from "./declarations/skia/types/index.js";\nexport declare const JsiSkApi: (CanvasKit: CanvasKit) => Skia;\n';
+  'import type { CanvasKit, Surface } from "./declarations/dependencies/canvaskit/index.cjs";\nimport type { Skia, SkSurface } from "./declarations/skia/types/index.js";\nexport * from "./declarations/skia/types/index.js";\nexport declare const JsiSkApi: (CanvasKit: CanvasKit) => Skia;\n/** Actual maintained class; host-owned CanvasKit surface enters the shared direct API here. */\nexport declare const JsiSkSurface: new (CanvasKit: CanvasKit, ref: Surface) => SkSurface;\n';
 writeFileSync(join(root, "react-native-skia.d.mts"), entryTypes);
 generated["react-native-skia.d.mts"] = sha256(entryTypes);
 generated["declarations/SharedValue.d.ts"] = sha256(

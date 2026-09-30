@@ -100,9 +100,9 @@ test("text measurement and painting share glyph positions, spacing and baseline"
         expect(y).toBeLessThan(40);
       }
     expect(lit).toBeGreaterThan(50);
-    expect(text.resourceCount).toBe(1); // One owned paragraph font provider.
+    expect(text.resourceCount).toBe(2); // Font provider plus the retained paint paragraph.
     text.measure("99", style);
-    expect(text.resourceCount).toBe(1);
+    expect(text.resourceCount).toBe(2);
   } finally {
     image?.delete();
     paint.delete();
@@ -382,18 +382,18 @@ test("ellipsis preserves natural metrics and uses native aligned truncation", ()
     expect(text.draw(surface.getCanvas(), value, styled, 10, 10, 40, paint)).toEqual(
       text.measure(value, styled),
     );
-    expect(text.resourceCount).toBe(1);
+    expect(text.resourceCount).toBe(15);
     expect(text.draw(surface.getCanvas(), "", base, 0, 0, 40, paint)).toEqual(
       text.measure("", base),
     );
     expect(text.draw(surface.getCanvas(), "\u00a0", base, 0, 0, 40, paint)).toEqual(
       text.measure("\u00a0", base),
     );
-    expect(text.resourceCount).toBe(1);
+    expect(text.resourceCount).toBe(17);
     expect(() => text.draw(surface.getCanvas(), "alpha beta 🙂", base, 0, 0, 40, paint)).toThrow(
       "Missing glyph",
     );
-    expect(text.resourceCount).toBe(1);
+    expect(text.resourceCount).toBe(17);
 
     surface.getCanvas().clear(kit.BLACK);
     surface.getCanvas().save();
@@ -642,6 +642,21 @@ test("zero-basis row text wraps at available width without shrinking below its w
   } finally {
     layout.dispose();
     scene.dispose();
+    text.dispose();
+  }
+});
+
+test("Canvas text preserves space advances while UI text keeps CSS whitespace collapse", () => {
+  const text = new SkiaText(kit, { ui: face });
+  const style = { family: "ui", size: 20, nowrap: true } as const;
+  try {
+    const cell = text.measureCanvas("A", style).width;
+    expect(text.measureCanvas(" A  B ", style).width).toBe(cell * 6);
+    expect(text.measureCanvas("\tA\n\fB\r", style).width).toBe(cell * 6);
+    expect(text.measureCanvas("   ", style).width).toBe(cell * 3);
+    expect(text.measure(" A  B ", style).width).toBe(cell * 3);
+    expect(text.measureCanvas("", style).width).toBe(0);
+  } finally {
     text.dispose();
   }
 });

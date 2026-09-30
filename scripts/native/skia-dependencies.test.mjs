@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import ts from "typescript-api";
 import {
   inside,
   refreshSources,
@@ -11,6 +10,8 @@ import {
   verifyBytes,
   verifySources,
 } from "./vendor-skia-sources.mjs";
+
+import { verifyArtifacts } from "./build-skia-dependencies.mjs";
 
 const temporary = [];
 const temp = () => {
@@ -23,6 +24,41 @@ afterEach(() => {
 });
 
 describe("pinned native Skia foundation", () => {
+  test("native-only artifact verification needs no JSI proof and rejects tampering", () => {
+    const cache = temp();
+    const pinPath = join(repository, "vendor/skia/manifest.json");
+    const pin = JSON.parse(readFileSync(pinPath, "utf8"));
+    const artifact = "skia/out/NativeMetal/libskia.a";
+    mkdirSync(join(cache, "skia/out/NativeMetal"), { recursive: true });
+    const bytes = Buffer.from("integrity fixture, not a compiled library");
+    writeFileSync(join(cache, artifact), bytes);
+    const evidence = {
+      schema: 2,
+      kind: "native-skia",
+      sourceManifestSha256: sha256(readFileSync(pinPath)),
+      sourceCommit: pin.commit,
+      patchSha256: pin.patch.sha256,
+      argsSha256: pin.argsSha256,
+      artifacts: [{ path: artifact, bytes: bytes.length, sha256: sha256(bytes) }],
+    };
+    expect(verifyArtifacts(cache, evidence)).toBe(1);
+    expect(existsSync(join(cache, "bindings"))).toBe(false);
+    expect(() => verifyArtifacts(cache, evidence, { bindingsProof: true })).toThrow(
+      "Missing explicit bindings proof",
+    );
+    expect(() =>
+      verifyArtifacts(cache, { ...evidence, kind: "native-skia-bindings-proof" }),
+    ).toThrow("Incomplete bindings proof provenance");
+    expect(() => verifyArtifacts(cache, { ...evidence, sourceCommit: "different" })).toThrow(
+      "Native source, patch or build arguments changed",
+    );
+    expect(() => verifyArtifacts(cache, { ...evidence, argsSha256: "different" })).toThrow(
+      "Native source, patch or build arguments changed",
+    );
+    writeFileSync(join(cache, artifact), "tampered");
+    expect(() => verifyArtifacts(cache, evidence)).toThrow("SHA256 mismatch");
+  });
+
   test("binding sources and patch results match the pinned manifests", () => {
     for (const name of ["node-api-jsi", "react-native-skia"]) {
       const root = join(repository, "vendor", name);
@@ -94,23 +130,36 @@ describe("pinned native Skia foundation", () => {
   });
 
   test("complete public declarations check strictly without stubs or consumer aliases", () => {
-    const program = ts.createProgram(
-      [join(repository, "vendor/react-native-skia/react-native-skia.d.mts")],
+    const config = join(temp(), "tsconfig.json");
+    writeFileSync(
+      config,
+      JSON.stringify({
+        files: [join(repository, "vendor/react-native-skia/react-native-skia.d.mts")],
+        compilerOptions: {
+          noEmit: true,
+          strict: true,
+          skipLibCheck: false,
+          types: [],
+          target: "ESNext",
+          module: "ESNext",
+          moduleResolution: "Bundler",
+        },
+      }),
+    );
+    // Project/declaration checking uses the repository's TypeScript 7 CLI,
+    // just like scripts/typecheck.mjs; TS6 is reserved for AST tooling.
+    const result = Bun.spawnSync(
+      [process.execPath, "--bun", "tsc", "-p", config, "--pretty", "false"],
       {
-        noEmit: true,
-        strict: true,
-        skipLibCheck: false,
-        types: [],
-        target: ts.ScriptTarget.ESNext,
-        module: ts.ModuleKind.ESNext,
-        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        cwd: repository,
+        stdout: "pipe",
+        stderr: "pipe",
       },
     );
-    expect(
-      ts
-        .getPreEmitDiagnostics(program)
-        .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")),
-    ).toEqual([]);
+    expect({
+      exitCode: result.exitCode,
+      diagnostics: result.stdout.toString() + result.stderr.toString(),
+    }).toEqual({ exitCode: 0, diagnostics: "" });
   });
 
   test("bundled maintained browser factory draws through the actual local CanvasKit API", async () => {

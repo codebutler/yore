@@ -18,13 +18,13 @@ import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { attachPreview } from "./task-preview.ts";
 import { previewCaptureEnabled as canPreview } from "../../sdk/system/windows/internal/window-preview.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
-import { viewport } from "../../sdk/platform/viewport.ts";
-import { onWindowResize } from "../../sdk/platform/display.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import type { TaskButtonsDependencies } from "./task-buttons-instance.ts";
 export const taskButtonsDependencies = {
   desktopEnvironment,
-  appsById: APPS,
+  get appsById() {
+    return APPS;
+  },
   listSemanticWindows,
   onWindowsChanged: (callback) => busOn(TOPIC_WINDOWS_CHANGED, callback),
   isDesktopSwitching,
@@ -39,11 +39,11 @@ export const taskButtonsDependencies = {
   canPreview,
   isVertical,
   taskbarEdge,
-  viewport,
-  onWindowResize,
   scheduleFrame,
 } satisfies Omit<
   TaskButtonsDependencies,
+  | "viewport"
+  | "onWindowResize"
   | "isQlPinned"
   | "pinToQuickLaunch"
   | "unpinFromQuickLaunch"

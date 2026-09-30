@@ -65,7 +65,7 @@ test("native paragraph measures distinct intrinsic widths and width-dependent li
     expect(text.measure("alpha\u00a0beta", style).minContentWidth).toBeCloseTo(80, 3);
     for (let i = 0; i < 10; i++) {
       text.measure("alpha beta", style, i % 2 ? 48 : 100);
-      expect(text.resourceCount).toBe(0);
+      expect(text.resourceCount).toBe(1); // Only the earlier paint paragraph is retained.
     }
   } finally {
     text.dispose();
@@ -89,6 +89,7 @@ test("paragraph failures release transient native handles", () => {
     text.dispose();
     fonts.dispose();
   }
+  expect(text.resourceCount).toBe(0);
 });
 
 test("provider setup failure releases its native handle", () => {
@@ -241,18 +242,20 @@ test("repeat measurements reuse the shaped result without building a paragraph",
       natural.maxContentWidth,
     );
     expect(builds).toBe(4);
-    // Drawing always shapes: it needs the native paragraph, not just metrics.
+    // The first paint shapes; later identical paints retain that native paragraph.
     const surface = kit.MakeSurface(120, 40)!;
     try {
       text.draw(surface.getCanvas(), "alpha beta", style, 0, 0, 120, kit.BLACK);
+      text.draw(surface.getCanvas(), "alpha beta", style, 8, 0, 120, kit.BLACK);
     } finally {
       surface.dispose();
     }
     expect(builds).toBe(5);
-    expect(text.resourceCount).toBe(0);
+    expect(text.resourceCount).toBe(1);
   } finally {
     builderPrototype.build = originalBuild;
     text.dispose();
     fonts.dispose();
   }
+  expect(text.resourceCount).toBe(0);
 });

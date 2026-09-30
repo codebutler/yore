@@ -13,7 +13,7 @@ export interface SurfaceOptions {
   /** Isolate children from document CSS in a renderer-owned shadow root. */
   readonly shadow?: boolean;
   /** Stable compatibility marker for a renderer-owned surface role. */
-  readonly marker?: "context-menu";
+  readonly marker?: "context-menu" | "desktop";
 }
 
 export class Surface extends Widget {

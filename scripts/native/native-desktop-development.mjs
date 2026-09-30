@@ -1,52 +1,42 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-/** Only native build inputs participate. App/shell edits are read by Bun at launch. */
-export async function nativeDesktopBuildFingerprint({ repository, sdlBuild, toolchain }) {
-  const inputs = {
-    toolchain,
-    bun: process.version,
-    platform: process.platform,
-    arch: process.arch,
+/** App source/assets remain live. Only compiled native inputs invalidate this cache. */
+export async function nativeDesktopBuildFingerprint({ repository, cache, sdl, toolchain }) {
+  const inputs = { toolchain, platform: process.platform, arch: process.arch };
+  const add = async (path) => {
+    inputs[path] = hash(await readFile(path));
   };
   for (const directory of [
-    "/opt/homebrew/opt/node/include/node",
-    "/usr/local/opt/node/include/node",
+    resolve(repository, "sdk/platform/native/skia"),
+    resolve(sdl, "include"),
   ]) {
-    let names;
-    try {
-      names = await readdir(directory);
-    } catch (error) {
-      if (error.code === "ENOENT") continue;
-      throw error;
-    }
-    for (const name of names.sort())
-      if (name.endsWith(".h"))
-        inputs[resolve(directory, name)] = hash(await readFile(resolve(directory, name)));
+    for (const name of (await readdir(directory, { recursive: true })).sort())
+      if (/\.(?:cc|mm|h)$/.test(name)) await add(resolve(directory, name));
   }
-  for (const directory of [
-    resolve(repository, "sdk/platform/native/macos-helper"),
-    resolve(sdlBuild, "install/include"),
-  ]) {
-    for (const name of (await readdir(directory, { recursive: true })).sort()) {
-      if (/\.(?:cc|mm|h)$/.test(name))
-        inputs[resolve(directory, name)] = hash(await readFile(resolve(directory, name)));
-    }
+  for (const name of ["native-input-sdl.cc", "native-input-sdl.h", "native-input-codec.h"])
+    await add(resolve(repository, "sdk/platform/native/macos-helper", name));
+  for (const name of [
+    "build-skia-ffi.mjs",
+    "build-skia-dependencies.mjs",
+    "native-desktop-development.mjs",
+  ])
+    await add(resolve(repository, "scripts/native", name));
+  await add(resolve(repository, "vendor/skia/manifest.json"));
+  const manifestPath = resolve(cache, "verified-manifest.json");
+  await add(manifestPath);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  for (const artifact of manifest.artifacts) {
+    if (!artifact.path.startsWith("skia/") || !artifact.path.endsWith(".a")) continue;
+    const path = resolve(cache, artifact.path);
+    await add(path);
+    assert.equal(inputs[path], artifact.sha256, `Native archive changed: ${path}`);
   }
-  const scripts = resolve(repository, "scripts/native");
-  for (const name of (await readdir(scripts)).sort()) {
-    if (/^(?:build-macos-helper-.*|calc-frame-queue|test-calc-frame-queue)\.mjs$/.test(name))
-      inputs[resolve(scripts, name)] = hash(await readFile(resolve(scripts, name)));
-  }
-  const sdl = JSON.parse(await readFile(resolve(sdlBuild, "build.json"), "utf8"));
-  assert.equal(sdl.classification, "pinned-sdl3-source-build");
-  inputs.sdl = sdl;
-  inputs.sdlLibrary = hash(await readFile(sdl.library.path));
-  assert.equal(inputs.sdlLibrary, sdl.library.sha256, "SDL build library changed");
+  await add(resolve(sdl, "lib/libSDL3.dylib"));
   return hash(JSON.stringify(inputs));
 }
 
@@ -59,33 +49,33 @@ async function readRecord(path) {
   }
 }
 
-async function outputsCurrent(outputs) {
-  if (!outputs?.helper?.path || !outputs?.addon?.path) return false;
-  for (const output of [outputs.helper, outputs.addon]) {
-    try {
-      if (hash(await readFile(output.path)) !== output.sha256) return false;
-    } catch (error) {
-      if (error.code === "ENOENT") return false;
-      throw error;
-    }
+async function outputCurrent(library) {
+  if (!library?.path || !library.sha256) return false;
+  try {
+    return hash(await readFile(library.path)) === library.sha256;
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
   }
-  return true;
 }
 
-/** Cache compiled native artifacts; never build, bundle, or copy JavaScript/assets. */
+/** The record is published only after a successful, verified native build. */
 export async function prepareNativeDesktopDevelopment({ fingerprint, outputDirectory, build }) {
   const cachePath = resolve(outputDirectory, "development-build.json");
   const cached = await readRecord(cachePath);
-  if (cached?.fingerprint === fingerprint && (await outputsCurrent(cached.outputs)))
-    return { ...cached.outputs, rebuilt: false };
-  await build();
-  const record = await readRecord(resolve(outputDirectory, "build.json"));
-  assert.ok(await outputsCurrent(record?.outputs), "Native build did not produce verified outputs");
+  if (cached?.fingerprint === fingerprint && (await outputCurrent(cached.library)))
+    return { library: cached.library, rebuilt: false };
+  const result = await build();
+  assert.ok(
+    await outputCurrent(result?.library),
+    "Native build did not produce a verified library",
+  );
+  await mkdir(outputDirectory, { recursive: true });
   const temporary = `${cachePath}.${process.pid}.tmp`;
   await writeFile(
     temporary,
-    `${JSON.stringify({ fingerprint, outputs: record.outputs }, null, 2)}\n`,
+    `${JSON.stringify({ fingerprint, library: result.library }, null, 2)}\n`,
   );
   await rename(temporary, cachePath);
-  return { ...record.outputs, rebuilt: true };
+  return { library: result.library, rebuilt: true };
 }

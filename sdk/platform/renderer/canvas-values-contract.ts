@@ -6,7 +6,7 @@
  * methods mirror the browser drawing API.
  */
 
-import type { CanvasKit, Surface } from "../../../vendor/canvaskit/canvaskit.cjs";
+import type { SkiaApi as CanvasKit, SkiaSurface as Surface } from "./skia-api.ts";
 import type { DrawableFrame } from "./camera-source-contract.ts";
 import type { CanvasPrimitive, ThemeColor } from "./types.ts";
 

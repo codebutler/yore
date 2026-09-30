@@ -15,7 +15,9 @@ export type { LauncherRecord } from "./quick-launch-instance.ts";
 export const quickLaunchDependencies: QuickLaunchDependencies = {
   desktopEnvironment,
   vfs: { list, stat, patch, remove, resolveAlias, mkAlias, watch },
-  appsById: APPS,
+  get appsById() {
+    return APPS;
+  },
   loadAppModule,
   openApp,
   openEntry,

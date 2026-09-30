@@ -1,4 +1,9 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { DomUiScheduler } from "../platform/renderer/dom-ui-scheduler.ts";
+import {
+  bindDesktopWindowSystem,
+  createDesktopWindowSystem,
+} from "./windows/internal/desktop-window-binding.ts";
 import { on } from "./bus.ts";
 import { windowHandle } from "../platform/window.ts";
 import {
@@ -28,6 +33,9 @@ import {
 
 let host: ReturnType<typeof recordingEnvironment>;
 let uninstallEnvironment = () => {};
+const scheduler = new DomUiScheduler(globalThis as unknown as globalThis.Window);
+const windowSystem = createDesktopWindowSystem(scheduler);
+let unbindWindowSystem = () => {};
 const registeredFrames = new Set<ReturnType<typeof windowHandle>>();
 const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, "document");
 const observerDescriptor = Object.getOwnPropertyDescriptor(globalThis, "MutationObserver");
@@ -48,6 +56,7 @@ beforeAll(() => {
     configurable: true,
     value: FakeCanvasElement,
   });
+  unbindWindowSystem = bindDesktopWindowSystem(windowSystem);
   host = recordingEnvironment();
   uninstallEnvironment = installDesktopEnvironment(host.environment);
 });
@@ -58,6 +67,9 @@ afterEach(() => {
 });
 
 afterAll(() => {
+  windowSystem.dispose();
+  unbindWindowSystem();
+  scheduler.dispose();
   uninstallEnvironment();
   host.environment.dispose();
   if (documentDescriptor) Object.defineProperty(globalThis, "document", documentDescriptor);
@@ -220,7 +232,7 @@ test("showSingleWindow stops when activation disposes its exact registration", (
   expect(listWindowHandles()).not.toContain(frame);
 });
 
-test("browser close publishes its native compatibility event only after the shared prompt accepts", async () => {
+test("browser close publishes its semantic close event only after the shared prompt accepts", async () => {
   const frame = semanticFrame(windowHandle(fakeDirtyWindow()));
   const semantic = semanticWindowForHandle(frame)!;
   const closing: unknown[] = [];
@@ -233,7 +245,7 @@ test("browser close publishes its native compatibility event only after the shar
 
     setWindowClosePrompt(semantic, async () => true);
     expect(await closeWindow(frame)).toBe(true);
-    expect(closing).toEqual([frame]);
+    expect(closing).toEqual([semantic]);
     expect(frame.isConnected()).toBe(true);
   } finally {
     clearWindowPolicyState(semantic);
@@ -256,7 +268,7 @@ test("an accepted native dismissal action reuses low-level detach without prompt
 
     expect(await closeWindow(frame)).toBe(true);
     expect(prompts).toBe(1);
-    expect(closing).toEqual([frame]);
+    expect(closing).toEqual([semantic]);
   } finally {
     clearWindowPolicyState(semantic);
     stop();

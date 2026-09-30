@@ -1,0 +1,383 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createNativeIdentity, createNativeStorage, checkoutAssets } from "./desktop.ts";
+
+test("native preferences persist independently of session state and notify actual changes", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "yore-native-storage-"));
+  const owner = createNativeStorage(directory);
+  try {
+    const changes: (string | null)[] = [];
+    const stop = owner.onLocalChange((key) => changes.push(key));
+    owner.local.setItem("theme", "dark");
+    owner.local.setItem("theme", "dark");
+    owner.session.setItem("temporary", "yes");
+    expect(changes).toEqual(["theme"]);
+    expect(owner.local.key(0)).toBe("theme");
+    owner.dispose();
+    owner.dispose();
+    stop();
+    expect(() => owner.local.getItem("theme")).toThrow("disposed");
+    const reopened = createNativeStorage(directory);
+    try {
+      expect(reopened.local.getItem("theme")).toBe("dark");
+      expect(reopened.session.length).toBe(0);
+      await expect(reopened.resetDatabases()).rejects.toThrow("not implemented");
+    } finally {
+      reopened.dispose();
+    }
+  } finally {
+    owner.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("native identity roundtrip preserves key byte view, nested preferences and separate neighbor settings", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "yore-native-identity-"));
+  const owner = createNativeIdentity(directory);
+  try {
+    const keyStorage = new Uint8Array(40).fill(17);
+    const record = {
+      nostrPrivKey: keyStorage.subarray(4, 36),
+      nostrPubkey: "ab".repeat(32),
+      screenName: "Native",
+      prefs: {
+        nested: {
+          disabled: false,
+          optional: undefined,
+          bytes: new Uint8Array([9, 8]),
+          values: [null, 3],
+        },
+      },
+    };
+    const original = structuredClone(record);
+    expect(await owner.getIdentity()).toBeNull();
+    await owner.setIdentity(record);
+    record.nostrPrivKey.fill(0);
+    record.prefs.nested.bytes.fill(0);
+    expect(await owner.getIdentity()).toEqual(original);
+    const neighbors = {
+      pubkey: record.nostrPubkey,
+      hostname: "test-host",
+      sharedPaths: ["/Home/Public"],
+      sharingEnabled: false,
+    };
+    await owner.writeNeighborIdentity(neighbors);
+    owner.dispose();
+    await expect(owner.getIdentity()).rejects.toThrow("disposed");
+    const reopened = createNativeIdentity(directory);
+    try {
+      const restored = (await reopened.getIdentity())!;
+      expect(restored).toEqual(original);
+      expect(restored.nostrPrivKey).toBeInstanceOf(Uint8Array);
+      expect(restored.nostrPrivKey.byteLength).toBe(32);
+      expect(await reopened.readNeighborIdentity()).toEqual(neighbors);
+      restored.nostrPrivKey.fill(1);
+      expect(await reopened.getIdentity()).toEqual(original);
+    } finally {
+      reopened.dispose();
+    }
+  } finally {
+    owner.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("native checkout asset reads honor containment and cancellation", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "yore-native-assets-"));
+  try {
+    await writeFile(join(directory, "asset.txt"), "direct checkout");
+    const assets = checkoutAssets(directory);
+    expect(new TextDecoder().decode(await assets.read("/asset.txt"))).toBe("direct checkout");
+    await expect(assets.read("../escape")).rejects.toThrow("outside checkout");
+    await expect(assets.read("https://example.com/file")).rejects.toThrow("outside checkout");
+    const cancellation = new AbortController();
+    cancellation.abort(new Error("test cancelled"));
+    await expect(assets.read("asset.txt", cancellation.signal)).rejects.toThrow("test cancelled");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+const gpuTest =
+  process.env.YORE_SKIA_FFI_LIBRARY && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
+gpuTest(
+  "native host capabilities drive paired shared renderer frames without idle redraw",
+  async () => {
+    const { createNativeRenderer, nativeControlBounds } = await import("./desktop.ts");
+    const { themePalette } = await import("../../sdk/platform/theme-palette.ts");
+    const { Box } = await import("../../sdk/gui/internal/widgets/box.ts");
+    const { Button } = await import("../../sdk/gui/internal/widgets/button.ts");
+    const { fileURLToPath } = await import("node:url");
+    const options: Parameters<typeof createNativeRenderer>[0] = {
+      library: process.env.YORE_SKIA_FFI_LIBRARY!,
+      repository: fileURLToPath(new URL("../../", import.meta.url)),
+      preferences: {
+        read: () => ({ palette: themePalette("light"), colorScheme: "light", reducedMotion: true }),
+        subscribe: () => () => {},
+      },
+      links: {
+        open: () => {
+          throw new Error("No link opener in renderer test");
+        },
+      },
+    };
+    for (const step of ["read", "subscribe"] as const) {
+      await expect(
+        createNativeRenderer({
+          ...options,
+          preferences: {
+            ...options.preferences,
+            [step]: () => {
+              throw new Error(`injected preferences ${step}`);
+            },
+          },
+        }),
+      ).rejects.toThrow(`injected preferences ${step}`);
+    }
+    const host = await createNativeRenderer(options);
+    try {
+      const root = new Box()
+        .w(180)
+        .h(100)
+        .controlId("host-test-root")
+        .child(new Button("Native GPU"));
+      const mount = host.host.environment.mount(root);
+      host.scheduler.advance(16);
+      await Bun.sleep(30);
+      const first = host.window.poll().submitted;
+      expect(first).toBeGreaterThan(0);
+      expect(nativeControlBounds(host.host, "host-test-root")?.width).toBe(180);
+      expect(nativeControlBounds(host.host, "missing")).toBeNull();
+      host.scheduler.advance(16);
+      expect(host.window.poll().submitted).toBe(first);
+      root.w(200);
+      host.scheduler.advance(16);
+      expect(host.window.poll().submitted).toBe(first + 1);
+      await Bun.sleep(30);
+      host.window.poll();
+      const resources = host.native.resources;
+      const png = host.screenshot();
+      expect(Array.from(png.subarray(0, 8))).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+      expect(host.native.resources).toBe(resources);
+      mount.dispose();
+      expect(nativeControlBounds(host.host, "host-test-root")).toBeNull();
+    } finally {
+      host.dispose();
+      host.dispose();
+    }
+    expect(host.native.resources).toBe(0);
+  },
+);
+
+test("native pump failure rejects closed only after awaited shutdown and preserves its identity", async () => {
+  const { createNativeDesktopLifetime } = await import("./desktop.ts");
+  const failure = new Error("injected native pump failure");
+  let release!: () => void;
+  let entered!: () => void;
+  const cleanupEntered = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const cleanupBlocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const order: string[] = [];
+  const lifetime = createNativeDesktopLifetime(
+    [
+      () => {
+        order.push("host released");
+      },
+      async () => {
+        order.push("app saving");
+        entered();
+        await cleanupBlocked;
+        order.push("app saved");
+      },
+    ],
+    new Set([
+      () => {
+        order.push("suspend");
+      },
+    ]),
+  );
+  let ticks = 0;
+  let settled = false;
+  const result = lifetime.closed.catch((error) => {
+    settled = true;
+    return error;
+  });
+  lifetime.startPump(() => {
+    ticks++;
+    throw failure;
+  });
+  await cleanupEntered;
+  try {
+    expect(lifetime.active).toBe(false);
+    expect(settled).toBe(false);
+    expect(order).toEqual(["suspend", "app saving"]);
+    await Bun.sleep(12);
+    expect(ticks).toBe(1);
+  } finally {
+    release();
+  }
+  expect(await result).toBe(failure);
+  expect(order).toEqual(["suspend", "app saving", "app saved", "host released"]);
+  await expect(lifetime.dispose()).rejects.toBe(failure);
+  expect(() => lifetime.startPump(() => {})).toThrow("cannot start");
+});
+
+test("native pump and cleanup failures both survive shutdown while later cleanup still runs", async () => {
+  const { createNativeDesktopLifetime } = await import("./desktop.ts");
+  const pumpError = new Error("pump");
+  const cleanupError = new Error("cleanup");
+  const order: string[] = [];
+  const lifetime = createNativeDesktopLifetime(
+    [
+      () => {
+        order.push("host released");
+      },
+      async () => {
+        await Promise.resolve();
+        throw cleanupError;
+      },
+    ],
+    new Set(),
+  );
+  const result = lifetime.closed.catch((error) => error);
+  lifetime.startPump(() => {
+    throw pumpError;
+  });
+  const failure = await result;
+  expect(failure).toBeInstanceOf(AggregateError);
+  expect(failure.errors).toEqual([pumpError, cleanupError]);
+  expect(order).toEqual(["host released"]);
+  expect(lifetime.active).toBe(false);
+});
+
+test("native normal close awaits cleanup, resolves closed and is idempotent under reentry", async () => {
+  const { createNativeDesktopLifetime } = await import("./desktop.ts");
+  let ticks = 0;
+  let closed = false;
+  const lifetime = createNativeDesktopLifetime(
+    [
+      async () => {
+        expect(lifetime.dispose()).toBe(closing);
+        await Promise.resolve();
+        closed = true;
+      },
+    ],
+    new Set(),
+  );
+  lifetime.startPump(() => {
+    ticks++;
+  });
+  const closing = lifetime.dispose();
+  expect(lifetime.dispose()).toBe(closing);
+  await lifetime.closed;
+  expect(closed).toBe(true);
+  expect(ticks).toBe(0);
+  expect(lifetime.active).toBe(false);
+});
+
+test("native paint preference reads avoid I/O and update exactly on OS or accent changes", async () => {
+  const { createNativePreferences } = await import("./desktop.ts");
+  const { themePalette } = await import("../../sdk/platform/theme-palette.ts");
+  const directory = await mkdtemp(join(tmpdir(), "yore-native-preferences-"));
+  const storage = createNativeStorage(directory);
+  let reads = 0;
+  const getItem = storage.local.getItem;
+  storage.local.getItem = (key) => {
+    reads++;
+    return getItem(key);
+  };
+  const preferences = createNativePreferences(storage, { dark: false, reducedMotion: false });
+  try {
+    const initial = preferences.read();
+    expect(initial).toEqual({
+      palette: themePalette("light", "blue"),
+      colorScheme: "light",
+      reducedMotion: false,
+    });
+    expect(
+      Array.from({ length: 1000 }, () => preferences.read()).every((value) => value === initial),
+    ).toBe(true);
+    expect(reads).toBe(1);
+    const changes: unknown[] = [];
+    const stop = preferences.subscribe(() => changes.push(preferences.read()));
+    preferences.updateOs({ dark: false, reducedMotion: false });
+    storage.local.setItem("unrelated", "ignored");
+    expect(reads).toBe(1);
+    expect(changes).toHaveLength(0);
+    preferences.updateOs({ dark: true, reducedMotion: true });
+    expect(reads).toBe(1);
+    expect(preferences.read()).toEqual({
+      palette: themePalette("dark", "blue"),
+      colorScheme: "dark",
+      reducedMotion: true,
+    });
+    storage.local.setItem("yore.accent", "purple");
+    expect(reads).toBe(2);
+    expect(preferences.read().palette).toEqual(themePalette("dark", "purple"));
+    storage.local.setItem("yore.accent", "purple");
+    expect(changes).toHaveLength(2);
+    storage.local.clear();
+    expect(preferences.read().palette).toEqual(themePalette("dark", "blue"));
+    expect(changes).toHaveLength(3);
+    storage.local.setItem("yore.accent", "purple");
+    storage.local.removeItem("yore.accent");
+    expect(preferences.read().palette).toEqual(themePalette("dark", "blue"));
+    expect(changes).toHaveLength(5);
+    storage.local.setItem("yore.accent", "not-an-accent");
+    expect(changes).toHaveLength(5);
+    stop();
+    storage.local.setItem("yore.accent", "purple");
+    expect(changes).toHaveLength(5);
+    preferences.dispose();
+    const before = reads;
+    storage.local.clear();
+    expect(reads).toBe(before);
+    expect(() => preferences.read()).toThrow("disposed");
+  } finally {
+    preferences.dispose();
+    storage.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("native preference notification snapshots survive subscriber reentry and disposal", async () => {
+  const { createNativePreferences } = await import("./desktop.ts");
+  const directory = await mkdtemp(join(tmpdir(), "yore-native-preference-reentry-"));
+  const storage = createNativeStorage(directory);
+  const preferences = createNativePreferences(storage, { dark: true, reducedMotion: false });
+  const calls: string[] = [];
+  try {
+    const stop = preferences.subscribe(() => {
+      calls.push("first");
+      preferences.subscribe(() => {
+        calls.push("later");
+      });
+    });
+    storage.local.setItem("yore.accent", "purple");
+    expect(calls).toEqual(["first"]);
+    stop();
+    preferences.updateOs({ dark: true, reducedMotion: true });
+    expect(calls).toEqual(["first", "later"]);
+    preferences.subscribe(() => {
+      calls.push("dispose");
+      preferences.dispose();
+    });
+    preferences.subscribe(() => {
+      calls.push("must not run");
+    });
+    storage.local.clear();
+    expect(calls).toEqual(["first", "later", "later", "dispose"]);
+    storage.local.setItem("yore.accent", "purple");
+    expect(calls).toHaveLength(4);
+    expect(() => preferences.updateOs({ dark: false, reducedMotion: false })).toThrow("disposed");
+  } finally {
+    preferences.dispose();
+    storage.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

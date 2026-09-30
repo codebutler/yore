@@ -4,8 +4,8 @@
   "typescript": "6.0.2",
   "inputs": {
     "manifest.json": "ea86d8045ebba505581c3077d193ac9adea26249816a538f8e07b325a332780a",
-    "entry.mjs": "b64c215f72339e6e25ab81127bfa2387dcc168dabba523b621cada2e56efdfe4",
-    "build.mjs": "0b984a0039ded9446447a67dc52d118b07ab842fb073b111f7b95eda79efded8",
+    "entry.mjs": "11f21948a8a7566868c071d22b83681fe6bb9d8c0d6ee6f6374bf6209b01aed2",
+    "build.mjs": "07f22d27bdb667ecbf5605e57064b59140067370e8768ffa65f727f198dde428",
     "../canvaskit/canvaskit.d.cts": "4e76bf070bc050035dff52d2301631e56641a3445cb9c2bd66133a3f27096001"
   },
   "files": {
@@ -104,8 +104,8 @@
     "declarations/skia/types/Skottie.d.ts": "9971138fa6d5f1a4301c31a351a4bbd0d59a68c632889474c9bd6a60b8355e59",
     "declarations/skia/types/Skia.d.ts": "c45e7aa768ac80399e4deccd78b551bc4f4c34c21832e2b056815ac0a471d667",
     "declarations/skia/types/index.d.ts": "ea1d9ce8f8ad70e854794e4f766b135e60d8bd2dad32db38e560e002f15aa965",
-    "react-native-skia.d.mts": "aa2c29e79fd5ef4f4a805cdf9af07749892abc1a77b5071d63655c545a3cbb5c",
+    "react-native-skia.d.mts": "78ded91dded99192c03e3d0cc8a5f287e877f4aa3f3e919f6d240defdd421df7",
     "declarations/SharedValue.d.ts": "0de3d68afc1b2fff36b2d927adf22c95cdd677d74417f535ba058bbac2d08472",
-    "react-native-skia.mjs": "7e27924deb394677c75ce8a1d21a5659238abcde545d6f016ce4c2bbcf6f8daf"
+    "react-native-skia.mjs": "b4d452179e75669362301f6778f7be199ae4aba0d84707600f520c6f3aac5228"
   }
 }

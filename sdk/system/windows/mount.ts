@@ -7,9 +7,15 @@ import type { AppProcessScope } from "../apps/internal/app-registry-types.ts";
 import { captureProcessScope } from "../apps.ts";
 import type { BrowserWindowMounts } from "./internal/browser-window-mounts.ts";
 let mountedOwner: BrowserWindowMounts | null = null;
-export function bindWindowMounts(owner: BrowserWindowMounts): void {
+export function bindWindowMounts(owner: BrowserWindowMounts): () => void {
   if (mountedOwner) throw new Error("Window mounts already bound");
   mountedOwner = owner;
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (mountedOwner === owner) mountedOwner = null;
+  };
 }
 function mounts(): BrowserWindowMounts {
   if (!mountedOwner) throw new Error("Window mounts have not been composed");

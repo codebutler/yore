@@ -1,10 +1,11 @@
+import { createWindowActions } from "../sdk/system/windows/internal/window-actions.ts";
+import { createDesktopBackground } from "../sdk/system/wallpaper/internal/canvas-grid.ts";
 import {
   Box,
   Button,
   Span,
   Surface,
   signal,
-  accentColor,
   foregroundColor,
   windowColor,
   type Window,
@@ -68,22 +69,21 @@ export interface DesktopSessionServices {
       | "toggleStartMenu"
     >
   >;
-  /** Browser icon/wallpaper startup still owns its existing desktop surface. */
-  desktopSurface?: () => Surface | null;
-  /** Browser window mounts already dispatch these intents. */
-  windowIntentsHandledByHost?: boolean;
 }
 
 /** Own the shared shell components beside this desktop's runtime and services. */
-export function createDesktopSession(options: {
+export interface DesktopSessionOptions {
   environment: UiEnvironment;
   runtime: AppRuntime;
   windows: DesktopWindowSystem;
   vfs: AppVfs;
   services?: DesktopSessionServices;
-}) {
+}
+
+export function createDesktopSession(options: DesktopSessionOptions) {
   const { environment, runtime, windows, vfs, services = {} } = options;
   let disposed = false;
+  const actions = createWindowActions(windows);
   let launchRevision = 0;
   let errorSurface: Surface | null = null;
   const roots: Surface[] = [];
@@ -126,13 +126,7 @@ export function createDesktopSession(options: {
     pinToQuickLaunch: quickLaunch.pinToQuickLaunch,
     unpinFromQuickLaunch: quickLaunch.unpinFromQuickLaunch,
   };
-  const desktop = services.desktopSurface
-    ? services.desktopSurface()
-    : new Surface({ shadow: false })
-        .controlId("yore-desktop")
-        .absolute()
-        .z(10)
-        .bg(accentColor(0.12));
+  let background: ReturnType<typeof createDesktopBackground> | null = null;
   let bar: Surface | null = null;
   let startTrigger: Box | null = null;
   const menu = createStartMenu({
@@ -243,7 +237,7 @@ export function createDesktopSession(options: {
 
   function refresh() {
     if (disposed) return;
-    const live = new Set(services.windowIntentsHandledByHost ? [] : windows.windows());
+    const live = new Set(windows.windows());
     for (const [win, off] of frameListeners) {
       if (live.has(win)) continue;
       off();
@@ -253,14 +247,8 @@ export function createDesktopSession(options: {
       if (frameListeners.has(win)) continue;
       frameListeners.set(
         win,
-        win.onFrameEvent((event) => {
+        win.onFrameEvent(() => {
           if (disposed) return;
-          if (event.type === "intent") {
-            if (event.intent.type === "activate") windows.bringToFront(win);
-            else if (event.intent.type === "minimize") windows.minimize(win);
-            else if (event.intent.type === "close")
-              void windows.close(win).catch((error) => showError(win.app() ?? "", error));
-          }
           refresh();
         }),
       );
@@ -268,8 +256,6 @@ export function createDesktopSession(options: {
     for (const listener of windowListeners) listener();
   }
   function layout() {
-    const { width, height } = environment.services.geometry.read();
-    desktop?.left(0).top(0).w(width).h(height);
     menu.closeStartMenu();
     closeError();
   }
@@ -283,6 +269,7 @@ export function createDesktopSession(options: {
       ...frameListeners.values(),
       unsubscribe,
       stopActivity,
+      () => background?.dispose(),
       menu.dispose,
       quickLaunch.dispose,
       tray.dispose,
@@ -301,10 +288,7 @@ export function createDesktopSession(options: {
   }
   try {
     layout();
-    if (desktop) {
-      roots.push(desktop);
-      desktop.open(environment);
-    }
+    background = createDesktopBackground(environment);
     bar = createTaskbar({
       desktopEnvironment,
       isMobile,
@@ -333,11 +317,11 @@ export function createDesktopSession(options: {
           },
           isDesktopSwitching: () => false,
           closeWindow: (win) => {
-            void windows.close(win).catch((error) => showError(win.app() ?? "", error));
+            void actions.closeWindow(win).catch((error) => showError(win.app() ?? "", error));
           },
-          minimizeWindow: (win) => windows.minimize(win),
-          restoreWindow: (win) => windows.show(win),
-          toggleMaximize: () => unsupported("Maximize"),
+          minimizeWindow: actions.minimizeWindow,
+          restoreWindow: actions.restoreWindow,
+          toggleMaximize: actions.toggleMaximize,
           appPath: runtime.appPath,
           glyphForApp: (id) => glyphFromName(runtime.APPS[id]?.icon || ""),
           isMobile,
@@ -376,7 +360,7 @@ export function createDesktopSession(options: {
       ...services.taskbar,
     });
     roots.push(bar);
-    if (desktop) unsubscribe = environment.services.geometry.subscribe(layout);
+    unsubscribe = environment.services.geometry.subscribe(layout);
     stopActivity = installGameActivityObserver({
       appsById: runtime.APPS,
       listSemanticWindows:

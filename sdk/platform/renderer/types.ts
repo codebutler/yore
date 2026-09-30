@@ -1084,6 +1084,7 @@ export type PaintRecipe =
   | "card-pile-clear"
   | "icon-grid"
   | "icon-grid-tile"
+  | "desktop-icon"
   | "playing-card"
   | "playing-card-back"
   | "card-status"
@@ -1296,7 +1297,7 @@ export interface SurfaceState {
   /** Keep the surface contents isolated from document CSS. */
   readonly shadow: boolean;
   /** Optional finite compatibility marker stamped by the renderer. */
-  readonly marker?: "context-menu";
+  readonly marker?: "context-menu" | "desktop";
   /** Theme-aware backdrop opacity, expressed as light/dark values. */
   readonly backdrop?: { readonly light: number; readonly dark: number };
 }
@@ -1925,15 +1926,18 @@ export type WidgetEvent =
       readonly type: "file-drop-over";
       readonly id: WidgetId;
       readonly paths: readonly string[];
+      readonly itemId?: string;
+      readonly point?: { readonly x: number; readonly y: number };
       readonly external: boolean;
     }
+  | { readonly type: "file-drop-leave"; readonly id: WidgetId }
   | {
       readonly type: "file-drop";
       readonly id: WidgetId;
       /** Where it was dropped, in client coordinates. */
       readonly point: { readonly x: number; readonly y: number };
       readonly drop:
-        | { readonly type: "internal"; readonly paths: readonly string[] }
+        | { readonly type: "internal"; readonly paths: readonly string[]; readonly itemId?: string }
         | {
             readonly type: "external";
             readonly files: readonly ExternalDropFile[];
@@ -2365,6 +2369,7 @@ export type WidgetEventResponse =
   | {
       readonly type: "file-drag-start";
       readonly paths: readonly string[];
+      readonly itemId?: string;
       readonly export: FileDragExport | null;
     }
   | {

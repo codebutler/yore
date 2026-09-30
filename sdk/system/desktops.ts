@@ -174,10 +174,11 @@ function updateBuzz() {
 }
 
 export function initVirtualDesktops() {
+  let disposed = false;
   // Activating a window that's parked on another desktop (app re-launch,
   // taskbar, etc.) spins the cube back to that desktop instead of doing
   // nothing. Returns true when a switch was kicked off.
-  setWindowRevealHook((win) => {
+  const stopReveal = setWindowRevealHook((win) => {
     const ws = workspaceOf(windowHandle(win));
     if (ws === current) return false;
     switchToDesktop(ws);
@@ -186,7 +187,7 @@ export function initVirtualDesktops() {
 
   updateBuzz();
 
-  pushHandler("virtual-desktops", (e) => {
+  const stopKeys = pushHandler("virtual-desktops", (e) => {
     if (!e.ctrl || !e.alt || e.meta) return false;
     if (isTextInput(e)) return false;
     if (e.key === "ArrowRight") {
@@ -207,10 +208,12 @@ export function initVirtualDesktops() {
   if (hostsEnabled()) {
     let warmed = false;
     const warm = () => {
-      if (warmed) return;
+      if (warmed || disposed) return;
       warmed = true;
       import("../platform/renderer/window-effects-cube.ts")
-        .then((m) => m.warmCube?.())
+        .then((m) => {
+          if (!disposed) return m.warmCube?.();
+        })
         .catch(() => {});
     };
     scheduleIdle(warm, 1500);
@@ -218,6 +221,14 @@ export function initVirtualDesktops() {
       if (event.phase === "enter") warm();
     });
   }
+  return () => {
+    disposed = true;
+    try {
+      stopKeys();
+    } finally {
+      stopReveal();
+    }
+  };
 }
 
 export function createDesktopBuzz(): Box {

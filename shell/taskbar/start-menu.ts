@@ -23,7 +23,9 @@ import type { StartMenuDependencies, createStartMenu } from "./start-menu-instan
 export const TOPIC_START_MENU_OPENED = "yore.startmenu.opened";
 export const startMenuDependencies = {
   desktopEnvironment,
-  appsById: APPS,
+  get appsById() {
+    return APPS;
+  },
   vfsList,
   vfsStat,
   isSharedPath,

@@ -1,7 +1,7 @@
 import { vfsWatch } from "../../files/internal/file-watch.ts";
 import { expect, test } from "bun:test";
 import { Box } from "../../../gui/toolkit.ts";
-import { recordingEnvironment } from "../../../gui/test-environment.ts";
+import { recordingWindowEnvironment as recordingEnvironment } from "../../../gui/test-environment.ts";
 import {
   consumeRestoredDocumentEdited,
   installSemanticDocumentPolicy,

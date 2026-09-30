@@ -36,7 +36,7 @@ function cycleWindow(direction: number) {
 }
 
 export function initWindowShortcuts() {
-  pushHandler(
+  return pushHandler(
     "window-shortcuts",
     (e) => {
       // Cmd (mac) or Ctrl (linux/win) modifies the shortcut keys. We never

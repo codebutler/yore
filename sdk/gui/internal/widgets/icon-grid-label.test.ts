@@ -37,3 +37,22 @@ test("IconGridLabel swaps in a toolkit input and commits on Enter", () => {
   expect(label.state.content.text).toBe("Work");
   expect(commits).toEqual(["Work"]);
 });
+
+test("disposing an active rename owns the detached label and cannot commit it", () => {
+  const renderer = new RecordingRenderer();
+  const label = new IconGridLabel("Home");
+  const root = new Box().child(label);
+  root.mount(renderer, "root");
+  const commits: string[] = [];
+  label.beginRename({
+    onCommit: (name) => {
+      commits.push(name);
+    },
+  });
+  const input = root.childNodes[0] as Input;
+  input.editValue("Work", 4, 4);
+  root.dispose();
+  expect(input.lifecycle).toBe("disposed");
+  expect(label.lifecycle).toBe("disposed");
+  expect(commits).toEqual([]);
+});

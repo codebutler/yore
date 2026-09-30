@@ -1,3 +1,13 @@
+import {
+  initializeWindowSize,
+  placeWindow,
+  cascadePosition,
+  type WindowPlacementHost,
+} from "./window-placement.ts";
+import { loadGeom, saveGeom } from "./window-geom-store.ts";
+import { windowAnimationState } from "./window-state.ts";
+import { isMobile } from "../../environment/internal/mobile.ts";
+import { createWindowActions } from "./window-actions.ts";
 import type { UiEnvironment, UiMount } from "../../../platform/ui-environment.ts";
 import type { Dispose } from "../../../gui/widget-kernel.ts";
 import { Window } from "../../../gui/toolkit.ts";
@@ -73,12 +83,13 @@ export interface SemanticWindowMounts {
   dispose(): void;
 }
 
-/** Normal multi-root composition for non-DOM environments. Browser-only placement
- * and persistence requests are rejected before body construction or mount. */
+/** Root realization with the original shared size, placement and persistence policy. */
 export function environmentDesktopWindowComposition(
   environment: UiEnvironment,
   documents?: DesktopWindowComposition["documents"],
 ): DesktopWindowComposition {
+  let cascadeIndex = 0;
+  const mobile = isMobile();
   return Object.freeze({
     host: Object.freeze({
       mountWindow: (appWindow: Window) => environment.mount(appWindow),
@@ -86,8 +97,6 @@ export function environmentDesktopWindowComposition(
     admission: Object.freeze({
       admitWindow(request: NormalWindowAdmissionRequest) {
         const unsupported = [
-          request.center ? "center" : null,
-          request.persistentGeometry ? "rememberGeom" : null,
           request.classNames ? "classNames" : null,
           request.trayTarget ? "trayId" : null,
         ].filter((value): value is string => value !== null);
@@ -96,10 +105,35 @@ export function environmentDesktopWindowComposition(
       },
     }),
     presentation: Object.freeze({
-      mobile: false,
+      mobile,
       completeWindowMount: (appWindow: Window, request: NormalWindowPresentationRequest) => {
-        if (request.contentWidth !== null && request.contentHeight !== null)
-          appWindow.setBodySize(request.contentWidth, request.contentHeight);
+        const placement: WindowPlacementHost = {
+          mobile,
+          current: () => !environment.disposed && appWindow.lifecycle === "mounted",
+          size: () => appWindow.frame(),
+          observeSize: (listener) => {
+            let active = true;
+            appWindow.onResizeEvent(() => {
+              if (!active || appWindow.lifecycle !== "mounted") return;
+              const size = appWindow.frame();
+              listener(size.width, size.height);
+            });
+            return () => {
+              active = false;
+            };
+          },
+          microtask: (callback) => {
+            appWindow.own(environment.services.scheduler.microtask(callback));
+          },
+          viewport: environment.services.geometry.read,
+          nextPosition: () => cascadePosition(cascadeIndex++),
+          geometryKey: () => request.geometryKey,
+          isSnapped: () => windowAnimationState(appWindow).snapRegion !== null,
+          onGeometrySettled: (listener) => appWindow.onGeometryChange(listener),
+          geometry: { load: loadGeom, save: saveGeom },
+        };
+        initializeWindowSize(appWindow, request, placement);
+        placeWindow(appWindow, request, placement);
       },
       isWindowMounted: (appWindow: Window) => appWindow.lifecycle === "mounted",
     }),
@@ -219,6 +253,7 @@ export function createSemanticWindowMounts(
   windowSystem: DesktopWindowSystem,
   reportLateError: (error: unknown) => void,
 ): SemanticWindowMounts {
+  const actions = createWindowActions(windowSystem);
   const mounted = new Set<Window>();
   const cache = new WindowMountCache<string, Window>(
     (appWindow) =>
@@ -338,6 +373,7 @@ export function createSemanticWindowMounts(
         });
       const registration = windowSystem.register(appWindow);
       unregister = registration.unregister;
+      appWindow.own(actions.bindWindowFrameActions(appWindow));
       releaseOwnership = processScope?.ownWindow(appWindow) ?? null;
       let ownershipCurrent = releaseOwnership !== null;
       appWindow.own(() => {

@@ -24,7 +24,13 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { APPS } from "../../sdk/system/apps.ts";
-import { loadPermissions, setPermission as storeSetPermission, type PermValue } from "./store.ts";
+import {
+  loadDecisions,
+  setPermission as storeSetPermission,
+  type AppDecision,
+  type PermValue,
+  type ProgramDecision,
+} from "./store.ts";
 
 // Registry entries are inferred-typed .js modules keyed by dynamic ids —
 // widen once at the boundary.
@@ -35,7 +41,8 @@ export interface SecurityView {
 }
 
 function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispose"> {
-  const perms = signal<Array<{ appId: string; value: PermValue }>>([]);
+  const perms = signal<AppDecision[]>([]);
+  const programs = signal<ProgramDecision[]>([]);
 
   // ── shared recipes (the Sharing redesign's header/panel language) ──
   function iconTile(name: string, size: number, iconSize: number): Box {
@@ -63,21 +70,32 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
 
   // ── data ──
   async function refresh(): Promise<void> {
-    perms.set(await loadPermissions());
+    const { apps, programs: acting } = await loadDecisions();
+    perms.set(apps);
+    programs.set(acting);
   }
 
-  async function setPermission(appId: string, value: string): Promise<void> {
-    await storeSetPermission(appId, value as PermValue | "ask");
+  async function setPermission(key: string, value: string): Promise<void> {
+    await storeSetPermission(key, value as PermValue | "ask");
     await refresh();
   }
 
+  const choice = (key: string, value: PermValue): Select =>
+    new Select([
+      { value: "always", label: "Always" },
+      { value: "never", label: "Never" },
+      { value: "ask", label: "Ask" },
+    ])
+      .flexNone()
+      .w(80)
+      .value(value)
+      .onChange((v) => void setPermission(key, v));
+
   // ── header band ──
   const summaryLine = computed(() => {
-    const n = perms.get().length;
+    const n = perms.get().length + programs.get().length;
     if (!n) return "No saved script decisions";
-    return n === 1
-      ? "1 app under a saved script decision"
-      : `${n} apps under saved script decisions`;
+    return n === 1 ? "1 saved script decision" : `${n} saved script decisions`;
   });
 
   const header = new Box()
@@ -97,10 +115,12 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
   // ── script permissions (issue #66) ──
   const permRows = each(
     computed(() =>
-      perms.get().length ? perms.get() : [{ appId: " empty", value: "always" as PermValue }],
+      perms.get().length
+        ? perms.get()
+        : [{ key: " empty", appId: " empty", value: "always" as PermValue }],
     ),
     (perm) =>
-      perm.appId === " empty"
+      perm.key === " empty"
         ? new EmptyState("No scripts have asked for permission.").padY(8)
         : new Box()
             .flexRow()
@@ -122,17 +142,7 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
                 .ellipsis()
                 .text(APP_META[perm.appId]?.label || perm.appId),
             )
-            .child(
-              new Select([
-                { value: "always", label: "Always" },
-                { value: "never", label: "Never" },
-                { value: "ask", label: "Ask" },
-              ])
-                .flexNone()
-                .w(80)
-                .value(perm.value)
-                .onChange((v) => void setPermission(perm.appId, v)),
-            ),
+            .child(choice(perm.key, perm.value)),
   )
     .flexCol()
     .gap(2)
@@ -149,6 +159,62 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     )
     .child(permRows);
 
+  // ── what programs may do as the user (sign, mail, Nostr, chat, share) ──
+  const EMPTY_PROGRAM: ProgramDecision = {
+    key: " empty",
+    title: "",
+    path: "",
+    doing: "",
+    value: "always",
+  };
+  const programRows = each(
+    computed(() => (programs.get().length ? programs.get() : [EMPTY_PROGRAM])),
+    (grant) =>
+      grant.key === " empty"
+        ? new EmptyState("No program has asked to act as you.").padY(8)
+        : new Box()
+            .flexRow()
+            .gap(8)
+            .padY(3)
+            .padX(10)
+            .hover(new Style().background(accent(0.08)))
+            .child(new Icon("script").w(16).h(16).foreground(accent(0.8)).flexNone())
+            .child(
+              new Box()
+                .flexCol()
+                .grow()
+                .minW(0)
+                .child(
+                  new Span()
+                    .foreground(fg(0.95))
+                    .ellipsis()
+                    .text(grant.title || grant.path),
+                )
+                .child(
+                  new Span()
+                    .size(13)
+                    .foreground(fg(0.55))
+                    .ellipsis()
+                    .text(grant.path ? `${grant.doing} · ${grant.path}` : grant.doing),
+                ),
+            )
+            .child(choice(grant.key, grant.value)),
+  )
+    .flexCol()
+    .gap(2)
+    .maxH(220)
+    .scrollY();
+
+  const programsPanel = flushPanel("Programs Acting as You")
+    .child(
+      hint(
+        "What programs may do as you: sign, send mail, post to Nostr, chat, " +
+          "share sessions. Each asks the first time; “Ask” makes it ask again. " +
+          "A program with no file yet asks every run.",
+      ).padX(10),
+    )
+    .child(programRows);
+
   const root = cx.window;
   root
     .title("Security")
@@ -160,7 +226,8 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     .w(384)
     .foreground(fg(0.9))
     .child(header)
-    .child(permsPanel);
+    .child(permsPanel)
+    .child(programsPanel);
 
   return { root, refresh };
 }

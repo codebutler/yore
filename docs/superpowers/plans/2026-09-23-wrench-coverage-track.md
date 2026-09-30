@@ -965,7 +965,13 @@ moved to `screensaver/internal/policy.ts` and takes the shell's runner at
 boot, deleting its upward ledger edge) and Speech's Talking Alerts; four
 public-imports rows and one layer row gone; sample `desk-setup.wrench`.
 Cosmetic settings are free; network, package and sync-pairing writes ask
-once per program; a program sees and gives up only its own grants.
+once per program; a program sees and gives up only its own grants. (G6d-2) `sdk/system/security.ts` is Wren's `Security`: `grants()` and
+`revoke(action)` over the calling program's own saved answers. Every
+per-program prompt is one `PROGRAM_ACTIONS` entry (`checkProgramMay(program,
+action)`; identity's signing gate folded into it), a program with no file
+is asked every run instead of sharing a title-only grant, and Settings ▸
+Security gained "Programs Acting as You". Sample: Note to Self's Forget
+Permission.
 
 **Apps (G6 together):** needs 39 / unlocks 28 — G6a 7 (archiver, atlas,
 flick, glyphs, help, omnia, viewer), G6b 7 (beacon, buzz, calendar, chirp,

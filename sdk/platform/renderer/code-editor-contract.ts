@@ -83,6 +83,32 @@ export interface CodeEditorCompletionScope {
   readonly types?: readonly CodeEditorCompletionType[];
 }
 
+/** One value a place in the text takes: an argument's literal (`"left"`),
+ *  a record's key. */
+export interface CodeEditorContextOption {
+  readonly label: string;
+  /** What accepting it writes, when not the label (`"title": `). */
+  readonly apply?: string;
+  readonly kind: "value" | "key";
+  readonly detail?: string;
+}
+
+/** Completions the app worked out for ONE place: the values an argument
+ *  takes where the caret is. They are offered from 1-based `line`/`col`
+ *  (where the word being completed starts: after the quote, inside a
+ *  string) while the caret stays on that line past it with only a word
+ *  typed — inside a string literal too, where the vocabulary scope offers
+ *  nothing. The app pushes a new value as the caret moves; null offers none. */
+export interface CodeEditorContextCompletion {
+  readonly line: number;
+  readonly col: number;
+  /** The place is inside a string literal: the typed word has no quote. */
+  readonly inString: boolean;
+  /** Only these; otherwise they lead the scope's own names. */
+  readonly exclusive: boolean;
+  readonly options: readonly CodeEditorContextOption[];
+}
+
 /** A marker in the gutter plus a squiggle under a span of one line, its
  *  message shown when the pointer rests on either. `line` is 1-BASED (Wren's
  *  convention, and every compiler's); `col`/`endCol` (1-based, end exclusive)
@@ -255,6 +281,9 @@ export interface CodeEditorState {
   readonly wrap: boolean;
   /** Completion vocabulary, or null for no completion at all. */
   readonly completions: CodeEditorCompletionScope | null;
+  /** Completions for the place the caret is (an argument's values), or
+   *  null (the default: none). */
+  readonly contextCompletions: CodeEditorContextCompletion | null;
   /** Current markers. Empty (the default) shows no lint gutter at all, so an
    *  editor that never diagnoses is pixel-identical to one without them. */
   readonly diagnostics: readonly CodeEditorDiagnostic[];

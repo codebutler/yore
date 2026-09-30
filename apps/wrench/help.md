@@ -887,7 +887,19 @@ import "/Home/Library/Wrench/Libraries/Contacts.wrench" for Contacts
 - A library can import other libraries. Two imports of one file, however
   they spell its path, are the same library.
 - A missing file, a file that is not a project, or a name the library does
-  not declare stops Start at the import line and says why.
+  not declare is marked on the import line as you type, and stops Start
+  there.
+- The editor knows a library's classes: completion offers them (choosing
+  one the project does not import yet adds it to the import line), a hover
+  shows their comments and where they are declared, and Go to Definition
+  (F12) opens the library in its own Wrench window at that line. A library
+  class cannot be renamed from here; open the library to rename it.
+- The Project Explorer lists the libraries under **Libraries**, each with
+  its modules; double-click one, or right-click ▸ **Open in Wrench**, to
+  edit it. A library that cannot be read is dimmed. When the library is
+  saved in another window, this project sees the change at once.
+- In the Call Stack a frame inside a library is its own row
+  (`Contacts › Contacts.add, line 12`); choose it to open the library there.
 - A run-time error inside a library names the library, its module and the
   line there.
 - Every Start uses the libraries as they are then: change a library and the

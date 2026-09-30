@@ -3,6 +3,7 @@
 
 import { defineValue, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Bitmap } from "./Bitmap.ts";
 import { Border } from "./Border.ts";
 import { Bounds } from "./Bounds.ts";
 import { Color } from "../../std/color/Color.ts";
@@ -116,6 +117,19 @@ export const Painter = defineValue("Painter", {
       {
         docs: '`radius` is one number or each corner\'s (`Corners`); `fill` may be\nnull for a border alone; `border` is left out for none.\n\n```wren\nimport "gui/toolkit" for Canvas\nimport "gui/drawing" for Border, Bounds\nimport "std/color" for Color\nCanvas.new().onPaint {|e|\n  e.painter.drawQuad(Bounds.new(8, 8, 120, 32), 6, Color.button, Border.new(1, Color.accent))\n}\n```',
       },
+    ),
+    drawImage: method(
+      { bitmap: t.handle(Bitmap), x: t.num, y: t.num, paint: t.optional(t.value(Paint)) },
+      t.void,
+      "Draws a picture with its top-left at x, y, at its own size; a paint gives it an alpha, a blend mode or a filter, and with antialias off keeps pixels square when scaled.",
+      {
+        docs: '```wren\nimport "gui/toolkit" for Canvas\nimport "gui/drawing" for Bitmap\nimport "system/files" for Files\nvar dot = Bitmap.new(Files.readBlob("/Home/Pictures/dot.png"))\nCanvas.new().onPaint {|e| e.painter.drawImage(dot, 10, 10) }\n```',
+      },
+    ),
+    drawImageRect: method(
+      { bitmap: t.handle(Bitmap), bounds: t.value(Bounds), paint: t.optional(t.value(Paint)) },
+      t.void,
+      "Draws a picture stretched to fill bounds.",
     ),
     drawText: method(
       {

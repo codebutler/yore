@@ -17,7 +17,7 @@
 import { flagLog } from "../../../platform/perf-debug.ts";
 import type { MenuItem } from "../../menu.ts";
 import { hiddenTabs, tabOverflow, type TabOverflowResult } from "../tab-overflow.ts";
-import { ToolButton } from "./tool-button.ts";
+import { ToolButton, toolButtonRows } from "./tool-button.ts";
 import type { Widget } from "./widget.ts";
 
 /** `localStorage["yore.tabs.overflowDebug"]="1"` traces every reflow: why it
@@ -139,13 +139,15 @@ export class TabStripOverflow {
 
   #ensureButton(): ToolButton {
     if (this.#button) return this.#button;
-    const button = new ToolButton()
-      .icon("overflow")
-      .tooltip("More tabs")
-      .ariaLabel("More tabs")
-      .flexNone()
-      .alignSelf("center")
-      .menu(() => this.#menuItems());
+    const button = toolButtonRows(
+      new ToolButton()
+        .icon("overflow")
+        .tooltip("More tabs")
+        .ariaLabel("More tabs")
+        .flexNone()
+        .alignSelf("center"),
+      () => this.#menuItems(),
+    );
     this.#button = button;
     this.#opts.place(button);
     return button;

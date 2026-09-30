@@ -5,12 +5,14 @@ import type { Window } from "../../gui/toolkit.ts";
 import { madeAppInstance, type MadeAppDeps } from "./made-app.ts";
 import { blankProject } from "./project-model.ts";
 import type { RunCallbacks, RunHandle, RunInfo, RunState } from "./runtime.ts";
+import type { ProgramIntent } from "../../system/program/internal/program.ts";
 
 interface FakeRun {
   cb: RunCallbacks;
   info: RunInfo;
   wins: Window[];
   ended: boolean;
+  intents: ProgramIntent[];
 }
 
 function harness(opts: { endAtStart?: string } = {}) {
@@ -19,7 +21,7 @@ function harness(opts: { endAtStart?: string } = {}) {
   const showing = new Set<Window>();
   const deps: MadeAppDeps = {
     startRun(_project, cb, info) {
-      const run: FakeRun = { cb, info, wins: [], ended: false };
+      const run: FakeRun = { cb, info, wins: [], ended: false, intents: [] };
       runs.push(run);
       const state = (s: RunState) => cb.state(s);
       if (opts.endAtStart) {
@@ -36,10 +38,14 @@ function harness(opts: { endAtStart?: string } = {}) {
           log.push("end");
           state("ended");
         },
+        deliver(intent: ProgramIntent) {
+          run.intents.push(intent);
+        },
       } as unknown as RunHandle;
     },
     load: async () => ({ project: blankProject(), title: "Clock", path: "/Home/Library" }),
     quit: () => log.push("quit"),
+    isSelf: (e) => e.appId === "droplet:Clock" || e.id === "own",
     showWindow: (w) => {
       showing.add(w);
       log.push("raise");
@@ -78,9 +84,10 @@ describe("made app lifecycle", () => {
     expect(h.runs).toHaveLength(1);
     const win = {} as Window;
     h.runs[0]!.wins.push(win);
-    await h.app.openFile({ path: "/x" });
+    await h.app.openFile({ id: "own", path: "/Home/Library/Scripts/Droplets/Clock.wrench" });
     expect(h.runs).toHaveLength(1);
     expect(h.log).toEqual(["raise"]);
+    expect(h.runs[0]!.intents).toEqual([{ kind: "launch" }]);
     expect(h.app.isVisible()).toBe(true);
     h.app.hide();
     expect(h.app.isVisible()).toBe(false);
@@ -117,5 +124,30 @@ describe("made app lifecycle", () => {
     h.runs[0]!.cb.state("ended");
     await h.app.show();
     expect(h.runs).toHaveLength(2);
+  });
+
+  test("a document opens in the running program (starting it first)", async () => {
+    const h = harness();
+    await h.app.openFile({ id: "n1", path: "/Home/Documents/a.note" });
+    expect(h.runs).toHaveLength(1);
+    await h.app.openFile({ id: "n2", path: "/Home/Documents/b.note" });
+    expect(h.runs).toHaveLength(1);
+    expect(h.runs[0]!.intents).toEqual([
+      { kind: "open", paths: ["/Home/Documents/a.note"] },
+      { kind: "open", paths: ["/Home/Documents/b.note"] },
+    ]);
+    // Its own /Apps entry is a launch, not a document.
+    await h.app.openFile({ appId: "droplet:Clock", path: "/Apps/Clock.app" });
+    expect(h.runs[0]!.intents.at(-1)).toEqual({ kind: "launch" });
+  });
+
+  test("a URL for its scheme reaches the program", async () => {
+    const h = harness();
+    await h.app.openUrl("notes:new?x=1", { scheme: "notes", rest: "new?x=1" });
+    await h.app.openUrl("Notes:open");
+    expect(h.runs[0]!.intents).toEqual([
+      { kind: "url", url: "notes:new?x=1", scheme: "notes", rest: "new?x=1" },
+      { kind: "url", url: "Notes:open", scheme: "notes", rest: "open" },
+    ]);
   });
 });

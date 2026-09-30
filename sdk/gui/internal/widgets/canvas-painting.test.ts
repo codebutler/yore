@@ -18,6 +18,8 @@ function fakeThread() {
       return 7;
     },
     resize: (surface, size) => log.push(`resize ${surface} ${size.width}x${size.height}`),
+    picture: (surface, frame, picture) =>
+      log.push(`picture ${surface} frame=${frame} steps=${picture.length}`),
     appearance: (surface, a) => log.push(`appearance ${surface} ${a.colorScheme}`),
     detach: (surface) => log.push(`detach ${surface}`),
   };
@@ -135,5 +137,20 @@ test("a theme change repaints without an Update", () => {
   expect(s.t.log).toContain("appearance 7 dark");
   expect(s.paints).toHaveLength(2);
   expect(s.updates).toHaveLength(updates);
+  s.canvas.dispose();
+});
+
+test("a picture (a PictureBox's pen drawing) is drawn whole in the thread, again on a theme change", async () => {
+  const { canvasPainting } = await import("./canvas.ts");
+  const s = setup(false);
+  s.t.idle();
+  const painting = canvasPainting(s.canvas);
+  painting.picture([
+    { op: "circle", x: 5, y: 5, radius: 3, paint: {} as never },
+    { op: "line", x0: 0, y0: 0, x1: 9, y1: 9, paint: {} as never },
+  ]);
+  expect(s.t.log.at(-1)).toBe("picture 7 frame=2 steps=2");
+  s.setScheme("dark");
+  expect(s.t.log.slice(-2)).toEqual(["appearance 7 dark", "picture 7 frame=3 steps=2"]);
   s.canvas.dispose();
 });

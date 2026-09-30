@@ -100,6 +100,50 @@ export interface DropletRecord {
   type?: string;
   icon?: FileIcon | null;
   startMenu?: unknown;
+  /** A made app's declarations (Make App's stamp, G3): see MadeAppDecl. */
+  app?: unknown;
+}
+
+/** What Make App stamps onto a made app's record from its project's app
+ *  block (sdk/wren/runtime/project-model.ts AppSpec, validated there): the
+ *  registry fields the desktop offers without loading the runtime. */
+export interface MadeAppDecl {
+  readonly scheme?: string;
+  readonly opens?: readonly string[];
+  readonly openExts?: readonly string[];
+  readonly creates?: readonly { label: string; type: string; defaultName: string }[];
+  readonly packages?: readonly string[];
+  readonly launch?: "raise" | "new-window";
+  readonly closeToTray?: boolean;
+}
+
+const stringList = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : [];
+
+/** The registry fields a made app's stamp declares (the record is read
+ *  loosely: a hand-edited record must not break registration). A file its
+ *  New ▸ row makes carries the app as its creator, so opening it launches
+ *  the app. */
+export function madeAppRegistryFields(app: unknown, appId: string) {
+  const d = (app && typeof app === "object" ? app : {}) as Record<string, unknown>;
+  const scheme = typeof d.scheme === "string" && d.scheme ? d.scheme : null;
+  const creates = (Array.isArray(d.creates) ? d.creates : []).flatMap((c: unknown) => {
+    const r = (c && typeof c === "object" ? c : {}) as Record<string, unknown>;
+    const { label, type, defaultName } = r;
+    if (typeof label !== "string" || typeof type !== "string" || typeof defaultName !== "string")
+      return [];
+    return [{ label, type, defaultName, defaultRecord: { type, creator: appId } }];
+  });
+  const opens = stringList(d.opens);
+  const openExts = stringList(d.openExts);
+  const packages = stringList(d.packages);
+  return {
+    ...(scheme ? { scheme } : {}),
+    ...(opens.length ? { opens } : {}),
+    ...(openExts.length ? { openExts } : {}),
+    ...(creates.length ? { creates } : {}),
+    ...(packages.length ? { packages } : {}),
+  };
 }
 
 /** The registry row a droplet file becomes (everything but its module).
@@ -119,6 +163,8 @@ export function dropletRegistration(entry: DropletRecord, hidden: boolean) {
       icon,
       fileIcon: icon,
       description: `Made with Wrench (${entry.name})`,
+      // A hidden (ad-hoc) run claims nothing: only the installed app does.
+      ...(hidden ? {} : madeAppRegistryFields(entry.app, dropletIdForStem(label))),
     } as const;
   }
   return {
@@ -187,6 +233,8 @@ export function madeAppRecord(opts: {
   icon: string;
   startMenu: boolean;
   sourceId: string;
+  /** The project's app block, as stored (null: every default). */
+  app?: MadeAppDecl | null;
 }) {
   return {
     type: "wrench",
@@ -195,6 +243,7 @@ export function madeAppRecord(opts: {
     icon: { base: madeAppIcon(opts.icon) },
     startMenu: opts.startMenu,
     madeFrom: opts.sourceId,
+    app: opts.app ?? null,
   };
 }
 

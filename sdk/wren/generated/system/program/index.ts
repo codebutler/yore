@@ -2,12 +2,14 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import type { AnyDesc } from "../../../bindings/define.ts";
+import { OpenEvent } from "./OpenEvent.ts";
+import { UrlEvent } from "./UrlEvent.ts";
 import { Program } from "./Program.ts";
-export { Program };
+export { OpenEvent, UrlEvent, Program };
 
-/** `import "system/program" for Program` */
+/** `import "system/program" for OpenEvent, UrlEvent, Program` */
 export const MODULE = {
   path: "system/program",
   file: "sdk/system/program.ts",
-  descriptors: [Program] as readonly AnyDesc[],
+  descriptors: [OpenEvent, UrlEvent, Program] as readonly AnyDesc[],
 } as const;

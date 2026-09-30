@@ -1,0 +1,45 @@
+sdk/wren/runtime/run-menus.test.ts
+  s_1a5e6f788db575::t_148e5bc3f90034 10-12
+  s_1a5e6f788db575::t_4c592ee0073002 7-9
+sdk/wren/runtime/test-wiring.ts
+  s_1a5e6f788db575::t_b02a1fa61d98fb 1-56
+sdk/wren/runtime/step-into.test.ts
+  s_1a5e6f788db575::t_8c827936f60e17 3,19-24,46,57
+sdk/wren/runtime/prelude.test.ts
+  s_1a5e6f788db575::t_8c827936f60e17 130-146
+  s_1a5e6f788db575::t_148e5bc3f90034 21-23
+  s_1a5e6f788db575::t_60bf8dee8e4241 18-20,389
+sdk/wren/runtime/run-forms.test.ts
+  s_1a5e6f788db575::t_8c827936f60e17 124,138,198-199
+  s_1a5e6f788db575::t_bda2f607a29f41 15-20
+sdk/wren/runtime/shared-handlers.test.ts
+  s_1a5e6f788db575::t_44bac584df78cd 16,31-33
+  s_1a5e6f788db575::t_770d01afd1a786 124,127,129,133-134,137-138,140-145
+sdk/wren/runtime/form-model.test.ts
+  s_1a5e6f788db575::t_d5e55adf2446cb 41,923,925-926,929-931,938-945
+  s_1a5e6f788db575::t_84a6e2bd52194b 946-947
+sdk/wren/runtime/code-model.test.ts
+  s_1a5e6f788db575::t_cedeeff08479f4 10,16,18,137-147,150-152,155-162,164-165,167-170,173-191,196-197,202-203,205,233-234,240
+sdk/wren/runtime/drag-drop.test.ts
+  s_1a5e6f788db575::t_148e5bc3f90034 15-17
+  s_1a5e6f788db575::t_c4aadb74582873 12-14,182
+sdk/wren/runtime/project-model.test.ts
+  s_1a5e6f788db575::t_a2b51e4ac8505b 70
+  s_1a5e6f788db575::t_d5e55adf2446cb 180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2f387c83cc4389a07349baa3674f925bba811aa2",
+  "prompts": {},
+  "sessions": {
+    "s_1a5e6f788db575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f024959d-9f51-4986-a315-37a15523d936",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

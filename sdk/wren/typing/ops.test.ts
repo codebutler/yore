@@ -26,12 +26,12 @@ describe("receiver", () => {
     expect(receiver(cls("Null"))).toBeNull();
   });
 
-  test("a refinement is its class; Text, Any and a parameter answer nothing", () => {
+  test("a refinement is its class; Printable, Any and a parameter answer nothing", () => {
     expect(receiver(cls("Int"))).toEqual(cls("Num"));
     expect(receiver(cls("FilePath"))).toEqual(cls("String"));
     // Path is a class (gui/drawing's), not a refinement.
     expect(receiver(cls("Path"))).toEqual(cls("Path"));
-    expect(receiver(cls("Text"))).toBeNull();
+    expect(receiver(cls("Printable"))).toBeNull();
     expect(receiver(P("Any"))).toBeNull();
     expect(receiver(param("T"))).toBeNull();
   });

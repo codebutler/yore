@@ -220,7 +220,7 @@ describe("annotated parameters are typed", () => {
       "Int",
       "Any",
       "Button or Num",
-      "Text",
+      "Printable",
     ])
       expect(typed(`f(e as ${text})`)?.type).toEqual(T(text));
   });

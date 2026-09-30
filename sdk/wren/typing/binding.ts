@@ -73,7 +73,7 @@ function baseType(w: WrenType): Type {
     case "path":
       return cls("FilePath");
     case "text":
-      return cls("Text");
+      return cls("Printable");
     case "bytes":
       return cls("Bytes");
     case "any":

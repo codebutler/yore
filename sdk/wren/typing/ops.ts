@@ -9,7 +9,7 @@
 //   Null` completes Contact's members. `possibly-null` is T8's, with
 //   narrowing (§ 3.6).
 // - A refinement is its class at lookup: an `Int` has Num's members, a
-//   `FilePath` String's; a `Text` is any value and has none it can promise.
+//   `FilePath` String's; a `Printable` is any value and has none it can promise.
 
 import { ANY, cls, nonNull, union, type Type } from "./model.ts";
 import { asAncestor, classBindings, instantiate, substitute, type TypeEnv } from "./members.ts";
@@ -18,7 +18,7 @@ const REFINED: Readonly<Record<string, string | null>> = {
   Int: "Num",
   FilePath: "String",
   Bytes: "String",
-  Text: null,
+  Printable: null,
 };
 
 /** Which argument a subscript gives, by class, nearest first: a Map is
@@ -29,7 +29,7 @@ const ELEMENT_ARG: Readonly<Record<string, number>> = { Map: 1, List: 0, Range: 
  *  no one class: Null dropped, a refinement its class, a literal its
  *  class, a record a Map, a block a Fn. A union stays a union of these
  *  (its members are what every alternative has); `Any`, a type parameter
- *  and `Text` answer with nothing certain. */
+ *  and `Printable` answer with nothing certain. */
 export function receiver(type: Type): Type | null {
   const t = nonNull(type);
   if (!t) return null;
